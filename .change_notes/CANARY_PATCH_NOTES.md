@@ -1,5 +1,33 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1
+
+### Review
+
+- Review docks in Spotify’s right sidebar on Windows and macOS and stays open while you browse. Drag the divider to resize it. Review shares its saved width with Now Playing, Queue, and Spotify’s other docked right panels.
+- Opening Review closes the active Spotify right panel and clears its toggle. Closing Review leaves the sidebar clear. Opening another Spotify panel closes Review.
+- The Review button shows the number of pending submissions across Priority and Backlog. Album covers appear in the queue and submission details.
+- **Play song** opens the synced lyrics preview with your current edits. **Open in editor** loads the submission in TTML Creator. Instrumental submissions can be reviewed without a lyrics file.
+- Right-click a line or word in Creator or the preview to add a timestamped quote to your decision note. You can also drag lines from Submitted Lyrics or the changes list. The note grows as you type.
+- **Approve with edits** approves the original submission, then submits your corrections as a separate revision under your signed-in account. Review keeps matching edits available after you close Creator. Use **Resume saved draft** after reloading Spotify.
+
+### TTML Creator
+
+- Play and pause respond immediately. Seeks update the playhead as soon as they take effect, and large drafts scroll more smoothly during playback and editing.
+- Copy selected lines or sections as plain text with **Ctrl+C** or **Cmd+C**. Right-click a section heading and choose **Select section** to copy it whole.
+- Merge a word or syllable with the next one from its context menu. Split a whole draft into syllables or split Japanese lyrics by character. Review Genius lyric fixes and section tags separately.
+- Creator fills available Spotify track details, including ISRC, release date, track and disc numbers, and label. Songwriters come from Apple Music, with Spotify’s Lyricists as a fallback. Creator preserves your metadata edits and omits artwork URLs from TTML exports.
+- Closing Creator without edits keeps your current lyrics. The draft preview opens automatically when your edits differ from the source.
+
+### Lyrics and settings
+
+- **Apple Music Style** joins the animator presets. A highlight sweeps across short words, and sustained words get a subtle ripple. **Lyssna (Legacy)** now sits below **Bouncy Lyrics**.
+- Experimental word sync groups parenthesized vocals that span multiple lines into one backing vocal. It preserves each part’s timing and adds missing commas at the joins.
+- Lyssna can pull writer credits from the song record when the lyrics file leaves them out. Apple Music and Spotify can fill in missing names.
+- Lyrics and Settings use slim scrollbars that appear when you hover nearby. Pinned credits sit below the lyrics scrollbar, and dragging responds from the first press.
+- The Settings footer returns with Discord, Ko-fi, and a version button that opens **Build Channels**. Liquid Glass also applies to update prompts, onboarding, pickers, and Creator popups.
+- Beta and Canary show the full release notes in-app when they receive a Stable release.
+
 ## v1.2.0-050ce07
 
 - Opening Review closes Queue, Connect, Now Playing, or any other active Spotify right sidebar. Closing Review leaves the sidebar clear.
