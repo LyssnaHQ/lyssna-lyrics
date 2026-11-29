@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.0-050ce07
+
+- Opening Review closes Queue, Connect, Now Playing, or any other active Spotify right sidebar. Closing Review leaves the sidebar clear.
+
 ## v1.2.0-0ebdbda
 
 - Review shares its width with Now Playing, Queue, and other docked Spotify panels. Resize any of them to set the width for the others.
