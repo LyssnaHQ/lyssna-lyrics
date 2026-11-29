@@ -657,6 +657,12 @@ export function getHost() {
     mainView() {
       return document.querySelector<HTMLElement>(".Root__main-view, .main-view-panel, #main-view");
     },
+    rightSidebarPanel() {
+      try {
+        const panel = layoutStorage?.getItem("ui.right_sidebar_content");
+        return typeof panel === "string" ? panel : undefined;
+      } catch { return undefined; }
+    },
     rightSidebarWidth: layoutStorage && typeof layoutStorage.getItem === "function" && typeof layoutStorage.setItem === "function"
       ? {
         read() {

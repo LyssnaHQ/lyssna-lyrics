@@ -303,7 +303,7 @@ function positionPopup() {
   popupRoot.style.top = `${top}px`;
 }
 
-function closeDevicePicker() {
+export function closeDevicePicker() {
   window.clearInterval(openRefreshHandle);
   openRefreshHandle = 0;
   popupContents?.unmount();

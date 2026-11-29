@@ -139,6 +139,12 @@ function isNativeButtonAvailable(button: HTMLButtonElement) {
     !button.closest('[inert], [aria-hidden="true"], [hidden]');
 }
 
+function findNativePlaybarNowPlayingToggle() {
+  const playbar = document.querySelector<HTMLElement>(PLAYBAR_SELECTOR);
+  return [...(playbar ?? document).querySelectorAll<HTMLButtonElement>(NATIVE_PLAYBAR_BUTTON_SELECTOR)]
+    .find(isNativeButtonAvailable);
+}
+
 function findNativeNowPlayingToggle() {
   const sidebar = findSidebar();
   const candidates = [...(sidebar ?? document).querySelectorAll<HTMLButtonElement>(SHOW_BUTTON_SELECTOR)];
@@ -149,9 +155,7 @@ function findNativeNowPlayingToggle() {
       .filter((candidate) => content && !content.contains(candidate));
     if (overlayButtons.length === 1) candidates.push(overlayButtons[0]);
   }
-  const playbar = document.querySelector<HTMLElement>(PLAYBAR_SELECTOR);
-  candidates.push(...(playbar ?? document).querySelectorAll<HTMLButtonElement>(NATIVE_PLAYBAR_BUTTON_SELECTOR));
-  return candidates.find(isNativeButtonAvailable) ?? null;
+  return candidates.find(isNativeButtonAvailable) ?? findNativePlaybarNowPlayingToggle() ?? null;
 }
 
 function findNowPlayingCloseButton() {
@@ -253,15 +257,45 @@ function cancelTransition() {
   transitionRunner = null;
 }
 
-export function closeNowPlayingView() {
-  cancelTransition();
-  if (!isQueueOpen()) {
-    const activeToggle = [...document.querySelectorAll<HTMLButtonElement>(
+function closeNativeRightPanel(readPanel: () => string | undefined) {
+  const active = readPanel();
+  if (active === "disabled") return;
+  if (active === "now_playing_view" || (!active && isNowPlayingOpen())) {
+    const toggle = [...document.querySelectorAll<HTMLButtonElement>(
       `${NATIVE_NPV_BUTTON_SELECTOR}:is([aria-pressed="true"], [data-active="true"], .main-genericButton-buttonActive)`,
     )].find(isNativeButtonAvailable);
-    if (activeToggle) activeToggle.click();
-    else if (findOpenNowPlayingView()) findNowPlayingCloseButton()?.click();
+    (toggle ?? findNowPlayingCloseButton())?.click();
+    return;
   }
+
+  const sidebar = findSidebar();
+  const close = sidebar && [...sidebar.querySelectorAll<HTMLButtonElement>(PANEL_CLOSE_BUTTON_SELECTOR)]
+    .find(isNativeButtonAvailable);
+  if (!active && !isQueueOpen() && !close) return;
+
+  // Panels such as Queue can return to Now Playing when Spotify closes them.
+  if (active && close) close.click();
+  let panel = readPanel();
+  if (panel === "disabled") return;
+
+  const toggle = findNativePlaybarNowPlayingToggle() ?? findNativeNowPlayingToggle();
+  if (!toggle) {
+    if (!active) close?.click();
+    if (readPanel() === "now_playing_view") findNowPlayingCloseButton()?.click();
+    return;
+  }
+  if (panel !== "now_playing_view") {
+    toggle.click();
+    panel = readPanel();
+  }
+  if (!panel || panel === "now_playing_view") {
+    (isNativeButtonAvailable(toggle) ? toggle : findNativeNowPlayingToggle())?.click();
+  }
+}
+
+export function closeSpotifyRightSidebar(readPanel: () => string | undefined) {
+  cancelTransition();
+  closeNativeRightPanel(readPanel);
   setProxyOpenState(false);
   scheduleSync();
 }

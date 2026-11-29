@@ -36,7 +36,8 @@ import { clock, usePlayback, usePlaybackControls, usePosition } from "./playback
 import { LyricsPopout, pictureInPicture } from "./popout";
 import { startEnhancements } from "./enhancements";
 import { startLocalPlaylistPlayback } from "./enhancements/features/localPlaylistPlayback";
-import { closeNowPlayingView } from "./enhancements/features/disablePeek";
+import { closeSpotifyRightSidebar } from "./enhancements/features/disablePeek";
+import { closeDevicePicker } from "./enhancements/features/devicePicker";
 import { getSetting, subscribeSettings } from "./enhancements/config";
 import { startVolumeDragController } from "./enhancements/features/volumeDrag";
 import { startPreferenceSync } from "./preference-sync";
@@ -1442,7 +1443,8 @@ export default function start(options: BuildOptions) {
 
   function openReviewSidebar() {
     if (disposed || reviewSidebar) return;
-    closeNowPlayingView();
+    closeDevicePicker();
+    closeSpotifyRightSidebar(host.rightSidebarPanel);
     const container = document.createElement("div");
     container.className = "lyssna-review-sidebar";
     container.setAttribute("data-scroll-size-contained", "");
