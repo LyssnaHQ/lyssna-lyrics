@@ -31,6 +31,7 @@ type AudioAnalysis = { segments?: AudioSegment[]; beats?: { start: number; durat
 type ImageSource = { url?: string; width?: number; maxWidth?: number };
 type SpotifyHttp = { get(url: string): Promise<unknown> };
 type ClipboardAPI = { copy?(value: string): Promise<void> | void };
+type SpotifyLayoutStorage = { getItem(key: string): unknown; setItem(key: string, value: number): void };
 type PlaybackToggle = { getValue(): Promise<boolean>; setValue(value: boolean): Promise<unknown> };
 type HeaderImages = { sources?: ImageSource[] };
 type TrackCredit = { name?: string; role?: string };
@@ -298,6 +299,7 @@ export function getHost() {
   } | undefined;
   if ((!kit && !spice) || !dom) throw new Error("Spotify host is unavailable");
   const history = () => (kit?.Platform.History ?? spice?.Platform?.History) as SpotifyHistory | undefined;
+  const layoutStorage = (kit?.Platform.LocalStorageAPI ?? spice?.Platform?.LocalStorageAPI) as SpotifyLayoutStorage | undefined;
   const customApps = new Set(["marketplace", "lyrics-plus", ...customAppRoutes(spice?.Config), ...customAppRoutes(kit?.Config)]);
   const spotifyWeb = kit?.Http ?? spice?.CosmosAsync;
   const otherMainView = (location?: HistoryLocation) => {
@@ -655,6 +657,16 @@ export function getHost() {
     mainView() {
       return document.querySelector<HTMLElement>(".Root__main-view, .main-view-panel, #main-view");
     },
+    rightSidebarWidth: layoutStorage && typeof layoutStorage.getItem === "function" && typeof layoutStorage.setItem === "function"
+      ? {
+        read() {
+          const width = layoutStorage.getItem("panel-width");
+          return typeof width === "number" && Number.isFinite(width) && width > 0 ? width : undefined;
+        },
+        save(width: number) {
+          layoutStorage.setItem("panel-width", width);
+        },
+      } : undefined,
     viewLocation: () => viewPath(history()?.location),
     restoreView(path: string) {
       history()?.replace(path);

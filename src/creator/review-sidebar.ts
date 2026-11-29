@@ -1,3 +1,5 @@
+import type { Host } from "../host";
+
 const nativeControls = [
   'button:is([data-testid="control-button-npv"], [data-testid="control-button-queue"], [data-testid="cover-art-button"])',
   'button:is([data-restore-focus-key="now_playing_view"], [data-restore-focus-key="queue"], [data-restore-focus-key="buddy_feed"])',
@@ -121,8 +123,10 @@ export function placeReviewSidebar(container: HTMLElement) {
 const reviewWidthKey = "lyssna-lyrics.review-sidebar-width";
 const minReviewWidth = 230;
 const maxReviewWidth = 600;
+const minSpotifyWidth = 280;
+const maxSpotifyWidth = 420;
 
-export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string) {
+export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string, spotifyWidth: Host["rightSidebarWidth"]) {
   const handle = document.createElement("div");
   handle.className = "review-resize-handle";
   handle.tabIndex = 0;
@@ -131,13 +135,16 @@ export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string) {
   handle.setAttribute("aria-orientation", "vertical");
   handle.setAttribute("aria-controls", panelId);
 
-  let preferred: number | undefined;
-  try {
-    const saved = Number(localStorage.getItem(reviewWidthKey));
-    if (Number.isFinite(saved) && saved > 0) preferred = saved;
-  } catch { /* Storage may be unavailable. */ }
-
   let floating = false;
+  const shared = () => !floating && !!spotifyWidth;
+  const readPreference = () => {
+    try {
+      if (shared()) return spotifyWidth?.read();
+      const saved = Number(localStorage.getItem(reviewWidthKey));
+      return Number.isFinite(saved) && saved > 0 ? saved : undefined;
+    } catch { return undefined; }
+  };
+  let preferred = readPreference();
   let width = 0;
   let min = minReviewWidth;
   let max = maxReviewWidth;
@@ -152,17 +159,21 @@ export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string) {
     handle.setAttribute("aria-valuetext", `${width} pixels`);
   };
   const syncWidth = () => {
+    const useSpotifyWidth = shared();
     const available = floating ? window.innerWidth - 16 : Math.floor(window.innerWidth * 0.55);
-    max = Math.max(1, Math.min(maxReviewWidth, available));
-    min = Math.min(minReviewWidth, max);
-    const defaultWidth = floating ? 420 : Math.min(420, window.innerWidth * 0.31);
+    max = Math.max(1, Math.min(useSpotifyWidth ? maxSpotifyWidth : maxReviewWidth, available));
+    min = Math.min(useSpotifyWidth ? minSpotifyWidth : minReviewWidth, max);
+    const defaultWidth = floating ? 420 : Math.min(420, window.innerWidth * (useSpotifyWidth ? 0.23 : 0.31));
     handle.setAttribute("aria-valuemin", String(min));
     handle.setAttribute("aria-valuemax", String(max));
     apply(fit(preferred ?? defaultWidth));
   };
   const save = () => {
     if (preferred === undefined) return;
-    try { localStorage.setItem(reviewWidthKey, String(preferred)); }
+    try {
+      if (shared()) spotifyWidth?.save(Math.max(minSpotifyWidth, preferred));
+      else localStorage.setItem(reviewWidthKey, String(preferred));
+    }
     catch { /* Width still applies to the open panel. */ }
   };
   const change = (size: number) => {
@@ -222,6 +233,7 @@ export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string) {
     place(nextFloating: boolean) {
       if (floating === nextFloating) return;
       floating = nextFloating;
+      preferred = readPreference();
       syncWidth();
     },
     dispose() {

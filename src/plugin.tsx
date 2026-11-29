@@ -1452,7 +1452,7 @@ export default function start(options: BuildOptions) {
     const panel = document.createElement("div");
     panel.className = "review-sidebar-content";
     panel.id = "lyssna-review-content";
-    const resize = resizeReviewSidebar(container, panel.id);
+    const resize = resizeReviewSidebar(container, panel.id, host.rightSidebarWidth);
     shadow.append(style, resize.handle, panel);
     reviewSidebar = { container, resize, placement: placeReviewSidebar(container), root: host.mount(panel),
       native: watchNativeSidebar(() => closeReview(false)) };
