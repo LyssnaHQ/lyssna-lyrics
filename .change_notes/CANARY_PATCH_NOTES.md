@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.0-9d8dbb6
+
+- Dock Review beside Spotify’s main view on macOS so the panel resizes the page as you drag its divider.
+
 ## v1.2.0-77988c4
 
 - Right-click lines or words in TTML Creator to add timestamped quotes to the open review for that song.
