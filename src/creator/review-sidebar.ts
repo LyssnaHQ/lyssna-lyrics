@@ -67,6 +67,57 @@ export function watchNativeSidebar(close: () => void) {
   };
 }
 
+export function placeReviewSidebar(container: HTMLElement) {
+  const mainAttribute = "data-lyssna-review-main";
+  const sidebarAttribute = "data-lyssna-review-native";
+  let main: HTMLElement | null = null;
+  let parent: HTMLElement | null = null;
+  let layout: HTMLElement | null = null;
+  let sidebar: HTMLElement | null = null;
+  let childCount = -1;
+
+  function setSidebar(next: HTMLElement | null) {
+    if (sidebar === next) return;
+    sidebar?.removeAttribute(sidebarAttribute);
+    sidebar = next;
+    sidebar?.setAttribute(sidebarAttribute, "");
+  }
+
+  return {
+    sync(nextMain: HTMLElement | null) {
+      const nextParent = nextMain?.parentElement ?? null;
+      if (main !== nextMain || parent !== nextParent) {
+        main?.removeAttribute(mainAttribute);
+        setSidebar(null);
+        main = nextMain;
+        parent = nextParent;
+        childCount = -1;
+        // Spotify's class names vary by client. Its desktop grid still uses named areas.
+        const areas = parent ? getComputedStyle(parent).gridTemplateAreas : "";
+        layout = parent && (parent.classList.contains("Root__top-container") ||
+          /\bmain-view\s+right-sidebar\b/u.test(areas)) ? parent : null;
+        if (layout) main?.setAttribute(mainAttribute, "");
+      }
+
+      const floating = !layout;
+      container.classList.toggle("floating", floating);
+      const target = layout ?? document.body;
+      if (container.parentElement !== target) target.append(container);
+      if (layout && (layout.childElementCount !== childCount || (sidebar && sidebar.parentElement !== layout))) {
+        childCount = layout.childElementCount;
+        setSidebar(layout.querySelector<HTMLElement>(":scope > .Root__right-sidebar") ??
+          Array.from(layout.children).find((child): child is HTMLElement => child instanceof HTMLElement &&
+            child !== main && child !== container && getComputedStyle(child).gridRowStart === "right-sidebar") ?? null);
+      }
+      return { floating, sidebar: sidebar ?? document.querySelector<HTMLElement>(".Root__right-sidebar") };
+    },
+    dispose() {
+      main?.removeAttribute(mainAttribute);
+      setSidebar(null);
+    },
+  };
+}
+
 const reviewWidthKey = "lyssna-lyrics.review-sidebar-width";
 const minReviewWidth = 230;
 const maxReviewWidth = 600;

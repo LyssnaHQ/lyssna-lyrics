@@ -211,10 +211,10 @@ html.lyssna-optimize-volume .main-nowPlayingBar-volumeBar .playback-progressbar-
   width: var(--lyssna-review-width, clamp(230px, 31vw, 420px));
   min-height: 0;
 }
-.Root__top-container:has(> .lyssna-review-sidebar) > .Root__main-view {
+:has(> .lyssna-review-sidebar:not(.floating)) > [data-lyssna-review-main] {
   grid-area: main-view;
 }
-.Root__top-container:has(> .lyssna-review-sidebar) > .Root__right-sidebar {
+:has(> .lyssna-review-sidebar:not(.floating)) > [data-lyssna-review-native] {
   display: none;
 }
 .lyssna-review-sidebar.floating {

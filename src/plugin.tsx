@@ -57,7 +57,7 @@ import { CreatorSurface, type CreatorPlayback } from "./creator/surface";
 import { createReviewEditor, useReviewComments, type ReviewEditor, type ReviewOpen } from "./creator/review-editor";
 import { ReviewPanel } from "./creator/review-panel";
 import { ReviewQuoteMenu, reviewQuoteTarget, type ReviewQuote, type ReviewQuoteTarget } from "./creator/review-quote-menu";
-import { resizeReviewSidebar, watchNativeSidebar } from "./creator/review-sidebar";
+import { placeReviewSidebar, resizeReviewSidebar, watchNativeSidebar } from "./creator/review-sidebar";
 import { reviewTopbar } from "./creator/review-topbar";
 import { startCreatorRepeatRecovery } from "./creator/repeat";
 import { restoreCreatorPlaybackTransitions } from "./creator/playback-transitions";
@@ -1172,6 +1172,7 @@ export default function start(options: BuildOptions) {
     container: HTMLElement;
     root: Root;
     native: ReturnType<typeof watchNativeSidebar>;
+    placement: ReturnType<typeof placeReviewSidebar>;
     resize: ReturnType<typeof resizeReviewSidebar>;
   } | undefined;
   let disposed = false;
@@ -1415,22 +1416,18 @@ export default function start(options: BuildOptions) {
     });
   }
 
-  function placeReviewSidebar() {
+  function syncReviewSidebar() {
     if (!reviewSidebar) return;
-    const layout = host.mainView()?.parentElement;
-    const docked = layout?.classList.contains("Root__top-container");
-    const target = docked && layout ? layout : document.body;
-    const { container, native, resize } = reviewSidebar;
-    container.classList.toggle("floating", !docked);
-    resize.place(!docked);
-    if (container.parentElement !== target) target.append(container);
-    native.sync(layout?.querySelector<HTMLElement>(":scope > .Root__right-sidebar") ??
-      document.querySelector<HTMLElement>(".Root__right-sidebar"));
+    const { placement, native, resize } = reviewSidebar;
+    const { floating, sidebar } = placement.sync(host.mainView());
+    resize.place(floating);
+    native.sync(sidebar);
   }
 
   function closeReview(restoreFocus = true) {
     if (!reviewSidebar) return;
     reviewSidebar.native.dispose();
+    reviewSidebar.placement.dispose();
     reviewSidebar.resize.dispose();
     reviewEditor.cancel();
     reviewSidebar.root.unmount();
@@ -1457,8 +1454,9 @@ export default function start(options: BuildOptions) {
     panel.id = "lyssna-review-content";
     const resize = resizeReviewSidebar(container, panel.id);
     shadow.append(style, resize.handle, panel);
-    reviewSidebar = { container, resize, root: host.mount(panel), native: watchNativeSidebar(() => closeReview(false)) };
-    placeReviewSidebar();
+    reviewSidebar = { container, resize, placement: placeReviewSidebar(container), root: host.mount(panel),
+      native: watchNativeSidebar(() => closeReview(false)) };
+    syncReviewSidebar();
     try { localStorage.setItem(reviewSidebarKey, "1"); } catch { /* Storage may be unavailable. */ }
     reviewButton?.sync(true);
     reviewSidebar.root.render(<ReviewPanel host={host} editor={reviewEditor} onClose={() => closeReview()}
@@ -1718,7 +1716,7 @@ export default function start(options: BuildOptions) {
     syncPlaybar();
     uploadAs.sync();
     reviewButton?.sync(!!reviewSidebar);
-    placeReviewSidebar();
+    syncReviewSidebar();
     if (pendingView) restoreView();
     else if (!rememberedView && !switchingLyricsView && host.viewLocation()) rememberView(false);
     const main = mainContainer && host.mainView();
