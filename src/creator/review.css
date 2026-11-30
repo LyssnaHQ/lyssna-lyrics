@@ -387,6 +387,7 @@
   background: transparent;
 }
 .review-list-end {
+  block-size: 1px;
   overflow-anchor: none;
 }
 .review-skeleton {

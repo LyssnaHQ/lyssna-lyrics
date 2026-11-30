@@ -71,6 +71,51 @@ const reviewTabs: [ReviewTab, string][] = [
   ["history", "History"],
 ];
 
+type ReviewHistoryPage = Awaited<ReturnType<typeof reviewHistory>>;
+
+function useReviewHistory() {
+  const [page, setPage] = useState<ReviewHistoryPage>();
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  const pending = useRef(false);
+
+  const load = useCallback(async (offset = 0) => {
+    if (pending.current) return;
+    pending.current = true;
+    setLoading(true);
+    setFailed(undefined);
+    try {
+      const result = await reviewHistory(offset);
+      setPage(previous => {
+        if (!offset || !previous) return result;
+        const seen = new Set(previous.items.map(item => item.id));
+        return { ...result, items: [...previous.items, ...result.items.filter(item => !seen.has(item.id))] };
+      });
+    } catch (error) {
+      setFailed(error instanceof Error ? error.message : String(error));
+    } finally {
+      pending.current = false;
+      setLoading(false);
+    }
+  }, []);
+
+  const remember = useCallback((submission: ReviewSubmission) => {
+    setPage(previous => {
+      if (!previous) return previous;
+      const reviewed = reviewDecisionLabel(submission.status);
+      const items = previous.items.filter(item => item.id !== submission.id);
+      if (reviewed) {
+        const index = items.findIndex(item => item.submitted_at < submission.submitted_at);
+        items.splice(index === -1 ? items.length : index, 0, submission);
+      }
+      if (!reviewed && items.length === previous.items.length) return previous;
+      return { ...previous, items };
+    });
+  }, []);
+
+  return { page, loading, failed, load, remember };
+}
+
 function ReviewSkeleton({ rows }: { rows: number }) {
   return (
     <div className="review-skeleton" role="status" aria-label="Loading submissions">
@@ -94,7 +139,7 @@ function ReviewList({
   onPick,
   onClose,
   onRefresh,
-  historyVersion,
+  historyCache,
 }: {
   host: Host;
   tab: ReviewTab;
@@ -103,11 +148,11 @@ function ReviewList({
   onPick: (submission: ReviewSubmission) => void;
   onClose: () => void;
   onRefresh(): void;
-  historyVersion: number;
+  historyCache: ReturnType<typeof useReviewHistory>;
 }) {
-  const [page, setPage] = useState<{ items: ReviewSubmission[]; nextOffset?: number }>();
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState<string>();
+  const [queueItems, setQueueItems] = useState<ReviewSubmission[]>();
+  const [queueLoading, setQueueLoading] = useState(false);
+  const [queueError, setQueueError] = useState<string>();
   const [opening, setOpening] = useState<string>();
   const [openError, setOpenError] = useState<string>();
   const ignored = useSyncExternalStore(ignoredReviews.subscribe, ignoredReviews.all);
@@ -116,13 +161,15 @@ function ReviewList({
   const [ignoreSelfApproved, setIgnoreSelfApproved] = useState(true);
   const [options, setOptions] = useState<{ item: ReviewSubmission; button: HTMLButtonElement }>();
   const menu = useRef<HTMLDivElement>(null);
-  const listEnd = useRef<HTMLParagraphElement>(null);
-  const lastWheelAt = useRef(-Infinity);
+  const listEnd = useRef<HTMLDivElement>(null);
   const request = useRef(0);
   const listRequest = useRef(0);
   const history = tab === "history";
-  const nextOffset = page?.nextOffset;
-  const items = page?.items;
+  const { load: loadHistory } = historyCache;
+  const nextOffset = history ? historyCache.page?.nextOffset : undefined;
+  const items = history ? historyCache.page?.items : queueItems;
+  const loading = history ? historyCache.loading : queueLoading;
+  const failed = history ? historyCache.failed : queueError;
   const hidden = items?.filter(item => ignored.has(item.id)).length ?? 0;
   const visible = history ? items?.filter(item => {
     if (ignoreInstrumentals && item.instrumental) return false;
@@ -155,80 +202,56 @@ function ReviewList({
       element.hidePopover();
     };
   }, [options]);
-  const load = useCallback(async (offset = 0) => {
+  const loadQueue = useCallback(async () => {
+    if (tab === "history") return;
     const id = ++listRequest.current;
-    if (!offset) setPage(undefined);
-    setLoading(true);
-    setFailed(undefined);
+    setQueueItems(undefined);
+    setQueueLoading(true);
+    setQueueError(undefined);
     try {
-      const result = tab === "history" ? await reviewHistory(offset) : { items: (await reviewQueue(tab)) ?? [] };
-      if (listRequest.current !== id) return;
-      setPage(previous => {
-        if (!offset || !previous) return result;
-        const seen = new Set(previous.items.map(item => item.id));
-        return { ...result, items: [...previous.items, ...result.items.filter(item => !seen.has(item.id))] };
-      });
+      const items = await reviewQueue(tab);
+      if (listRequest.current === id) setQueueItems(items ?? []);
     } catch (error) {
-      if (listRequest.current === id) setFailed(error instanceof Error ? error.message : String(error));
+      if (listRequest.current === id) setQueueError(error instanceof Error ? error.message : String(error));
     } finally {
-      if (listRequest.current === id) setLoading(false);
+      if (listRequest.current === id) setQueueLoading(false);
     }
   }, [tab]);
   useEffect(() => {
-    void load();
+    void loadQueue();
     return () => { listRequest.current++; request.current++; };
-  }, [historyVersion, load]);
+  }, [loadQueue]);
   useLayoutEffect(() => {
-    const root = listEnd.current?.closest<HTMLElement>(".review-panel");
-    if (!active || !root || nextOffset === undefined) return;
-    const currentRequest = listRequest.current;
-    let lastScrollTop = root.scrollTop;
-    let touchStartY: number | undefined;
-
-    // Filtered pages can leave the bottom visible indefinitely. Wait for
-    // another scroll before requesting a page, including when the list fits.
-    const loadNext = () => {
-      if (loading || failed || opening || listRequest.current !== currentRequest || !root.clientHeight) return;
-      if (root.scrollHeight - root.clientHeight - root.scrollTop > 1) return;
-      void load(nextOffset);
+    const end = listEnd.current;
+    if (!active || !end || nextOffset === undefined || loading || failed || opening) return;
+    const root = end.closest(".review-panel");
+    if (!root) return;
+    let watching = true;
+    let visible = false;
+    let timer: number | undefined;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      // A page can be entirely filtered out. Pace requests even if the end
+      // remains visible while we look for the next matching submission.
+      if (watching && visible && !document.hidden) {
+        timer = window.setTimeout(() => {
+          if (watching && end.isConnected && !document.hidden) void loadHistory(nextOffset);
+        }, 1_250);
+      }
     };
-    const scroll = () => {
-      const movedDown = root.scrollTop > lastScrollTop;
-      lastScrollTop = root.scrollTop;
-      if (movedDown) loadNext();
-    };
-    const wheel = (event: WheelEvent) => {
-      const now = performance.now();
-      const newGesture = now - lastWheelAt.current > 180;
-      lastWheelAt.current = now;
-      if (newGesture && event.deltaY > 0 && !event.ctrlKey) loadNext();
-    };
-    const keyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
-      if (event.key === "ArrowDown" || event.key === "PageDown" || event.key === "End") loadNext();
-    };
-    const touchStart = (event: TouchEvent) => {
-      touchStartY = event.touches.length === 1 ? event.touches[0].clientY : undefined;
-    };
-    const touchEnd = (event: TouchEvent) => {
-      const touch = event.changedTouches[0];
-      if (touch && touchStartY !== undefined && touchStartY - touch.clientY > 20) loadNext();
-      touchStartY = undefined;
-    };
-
-    root.addEventListener("scroll", scroll, { passive: true });
-    root.addEventListener("wheel", wheel, { passive: true });
-    root.addEventListener("keydown", keyDown);
-    root.addEventListener("touchstart", touchStart, { passive: true });
-    root.addEventListener("touchend", touchEnd, { passive: true });
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = !!entry?.isIntersecting && entry.intersectionRatio > 0;
+      schedule();
+    }, { root });
+    observer.observe(end);
+    document.addEventListener("visibilitychange", schedule);
     return () => {
-      root.removeEventListener("scroll", scroll);
-      root.removeEventListener("wheel", wheel);
-      root.removeEventListener("keydown", keyDown);
-      root.removeEventListener("touchstart", touchStart);
-      root.removeEventListener("touchend", touchEnd);
+      watching = false;
+      observer.disconnect();
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
     };
-  }, [active, nextOffset, loading, failed, opening, load]);
+  }, [active, nextOffset, loading, failed, opening, loadHistory]);
   async function pick(item: ReviewSubmission) {
     if (opening) return;
     const id = ++request.current;
@@ -250,8 +273,11 @@ function ReviewList({
         <button className="review-icon" disabled={loading || !!opening} onClick={() => {
           setOpenError(undefined);
           setOptions(undefined);
-          void load(failed ? nextOffset : undefined);
-          onRefresh();
+          if (history) void loadHistory(failed ? nextOffset : undefined);
+          else {
+            void loadQueue();
+            onRefresh();
+          }
         }} title="Refresh" aria-label={history ? "Refresh review history" : "Refresh queue"}>
           <RefreshCw size={15} />
         </button>
@@ -273,8 +299,8 @@ function ReviewList({
                 listRequest.current++;
                 setOptions(undefined);
                 setOpenError(undefined);
-                setFailed(undefined);
-                setPage(undefined);
+                setQueueError(undefined);
+                setQueueItems(undefined);
                 onTab(value);
               }}
             >
@@ -296,7 +322,7 @@ function ReviewList({
         )}
         {openError && <p className="review-empty" role="alert">{openError}</p>}
         {failed && <p className="review-empty" role="alert">{failed}</p>}
-        {page && nextOffset === undefined && !visible?.length && <p className="review-empty">{emptyMessage}</p>}
+        {items && nextOffset === undefined && !visible?.length && <p className="review-empty">{emptyMessage}</p>}
         {!!visible?.length && (
           <ul className="review-list">
             {visible.map(item => {
@@ -326,12 +352,8 @@ function ReviewList({
             {showIgnored ? "Hide ignored" : `Show ${hidden} ignored`}
           </button>
         )}
-        {!failed && (!page || loading) && <ReviewSkeleton rows={page ? 2 : 5} />}
-        {nextOffset !== undefined && (
-          <p className="review-empty review-list-end" ref={listEnd} hidden={loading || !!failed}>
-            {visible?.length ? "Scroll down for older submissions." : "Scroll down to look for older matches."}
-          </p>
-        )}
+        {!failed && (!items || loading) && <ReviewSkeleton rows={visible?.length ? 2 : 5} />}
+        {nextOffset !== undefined && <div className="review-list-end" ref={listEnd} aria-hidden="true" />}
       </div>
       {options && (
         <div ref={menu} className="review-options" popover="auto" role="group" aria-label="Submission options"
@@ -438,7 +460,8 @@ export function ReviewPanel({ host, editor, active, onPlay, onOpen, onRefresh, o
 }) {
   const [picked, setPicked] = useState<ReviewSubmission>();
   const [tab, setTab] = useState<ReviewTab>("priority");
-  const [historyVersion, setHistoryVersion] = useState(0);
+  const historyCache = useReviewHistory();
+  const { page: historyPage, loading: historyLoading, failed: historyError, load: loadHistory } = historyCache;
   const [notice, setNotice] = useState("");
   const { track, playing } = usePlayback(host);
   const draft = useSyncExternalStore(editor.subscribe, editor.draft);
@@ -451,6 +474,9 @@ export function ReviewPanel({ host, editor, active, onPlay, onOpen, onRefresh, o
   useLayoutEffect(() => {
     if (active && panel.current) panel.current.scrollTop = !picked && tab === "history" ? historyScroll.current : 0;
   }, [active, picked, tab]);
+  useEffect(() => {
+    if (active && !picked && tab === "history" && !historyPage && !historyLoading && !historyError) void loadHistory();
+  }, [active, picked, tab, historyPage, historyLoading, historyError, loadHistory]);
   const back = () => {
     const request = editor.request();
     if (request && request.submission.id === picked?.id) editor.cancel(request);
@@ -461,11 +487,12 @@ export function ReviewPanel({ host, editor, active, onPlay, onOpen, onRefresh, o
     <aside className="review-panel" aria-label="Review" ref={panel} tabIndex={-1}>
       {(tab === "history" || (active && !picked)) && (
         <div hidden={!active || !!picked}>
-          <ReviewList host={host} tab={tab} active={active && !picked} historyVersion={historyVersion} onTab={(next) => {
+          <ReviewList host={host} tab={tab} active={active && !picked} historyCache={historyCache} onTab={(next) => {
             historyScroll.current = 0;
             setTab(next);
           }} onPick={(submission) => {
             if (tab === "history") historyScroll.current = panel.current?.scrollTop ?? 0;
+            historyCache.remember(submission);
             setNotice("");
             setPicked(submission);
           }} onClose={onClose} onRefresh={onRefresh} />
@@ -477,12 +504,9 @@ export function ReviewPanel({ host, editor, active, onPlay, onOpen, onRefresh, o
           draft={draft}
           opening={opening?.submission.id === picked.id}
           onPlay={onPlay} onOpen={onOpen} onClose={onClose} onBack={back}
+          onSubmissionChanged={historyCache.remember}
           onDecided={(message) => {
             setNotice(message);
-            if (tab === "history") {
-              historyScroll.current = 0;
-              setHistoryVersion(version => version + 1);
-            }
             onRefresh();
             back();
           }} onRefresh={onRefresh} />
@@ -492,7 +516,7 @@ export function ReviewPanel({ host, editor, active, onPlay, onOpen, onRefresh, o
   );
 }
 
-function ReviewDetail({ host, editor, active, submission, playingUri, draft, opening, onPlay, onOpen, onDecided, onRefresh, onBack, onClose }: {
+function ReviewDetail({ host, editor, active, submission, playingUri, draft, opening, onPlay, onOpen, onSubmissionChanged, onDecided, onRefresh, onBack, onClose }: {
   host: Host;
   editor: ReviewEditor;
   active: boolean;
@@ -502,6 +526,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
   opening: boolean;
   onPlay(uri: string, lyrics?: Lyrics): void;
   onOpen(open: ReviewOpen): void;
+  onSubmissionChanged(submission: ReviewSubmission): void;
   onDecided(message: string): void;
   onRefresh(): void;
   onBack(): void;
@@ -611,6 +636,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
   const publishCorrection = async (saved: NonNullable<typeof correction>) => {
     try {
       const edited = await submitReviewEdit(saved.original, saved.ttml, saved.username);
+      onSubmissionChanged(edited);
       if (edited.status === "approved") refreshPublished(edited);
       onDecided(edited.status === "approved"
         ? `Approved ${submission.song_title}. Your edit is live on Lyssna.`
@@ -641,6 +667,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
       const latest = await reviewSubmission(id);
       if (latest.status !== "pending" || latest.head_revision_id !== submission.head_revision_id ||
         !!latest.instrumental !== instrumental) {
+        onSubmissionChanged(latest);
         host.notifyError("This submission changed. Open it again from the queue.");
         onRefresh();
         onBack();
@@ -651,6 +678,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
         reason: action === "reject" ? reason : undefined,
         note: note.trim() || undefined,
       });
+      onSubmissionChanged(decided);
       if (action === "approve") refreshPublished(decided);
       if (edit && account) {
         const saved = { original: decided, ttml: edit, username: account.username };
