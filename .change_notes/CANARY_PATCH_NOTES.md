@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-7dfea3b
+
+- Review History waits until you reach the end of the loaded rows before requesting another page. You can scroll through eight skeleton rows while waiting. Page sizes adjust to the available space and how many submissions match the filters.
+
 ## v1.2.1-417296f
 
 - Review History shows skeleton rows in the empty space until submissions fill the sidebar or History reaches the end. Larger pages and shorter pauses between requests fill filtered views faster.
