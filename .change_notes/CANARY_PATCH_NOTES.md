@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-80645af
+
+- Fix diagnostic log exports after closing Review. Logs now include the Spotify and mod versions, installed extension names, and system details for troubleshooting.
+
 ## v1.2.1-ba58795
 
 - Control diagnostic logging in Settings → Tools. It starts on for Beta and Canary, and off for Stable and hidden builds. Changing the checkbox saves your choice across channels.
