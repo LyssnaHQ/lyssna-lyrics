@@ -72,16 +72,20 @@ const reviewTabs: [ReviewTab, string][] = [
 ];
 
 type ReviewHistoryPage = Awaited<ReturnType<typeof reviewHistory>>;
+const historyRequestInterval = 650;
+const skeletonRowHeight = 76;
 
 function useReviewHistory() {
   const [page, setPage] = useState<ReviewHistoryPage>();
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState<string>();
   const pending = useRef(false);
+  const lastRequestAt = useRef(-Infinity);
 
   const load = useCallback(async (offset = 0) => {
     if (pending.current) return;
     pending.current = true;
+    lastRequestAt.current = performance.now();
     setLoading(true);
     setFailed(undefined);
     try {
@@ -113,7 +117,7 @@ function useReviewHistory() {
     });
   }, []);
 
-  return { page, loading, failed, load, remember };
+  return { page, loading, failed, load, remember, lastRequestAt };
 }
 
 function ReviewSkeleton({ rows }: { rows: number }) {
@@ -162,10 +166,11 @@ function ReviewList({
   const [options, setOptions] = useState<{ item: ReviewSubmission; button: HTMLButtonElement }>();
   const menu = useRef<HTMLDivElement>(null);
   const listEnd = useRef<HTMLDivElement>(null);
+  const [historyLoadingHeight, setHistoryLoadingHeight] = useState(0);
   const request = useRef(0);
   const listRequest = useRef(0);
   const history = tab === "history";
-  const { load: loadHistory } = historyCache;
+  const { load: loadHistory, lastRequestAt } = historyCache;
   const nextOffset = history ? historyCache.page?.nextOffset : undefined;
   const items = history ? historyCache.page?.items : queueItems;
   const loading = history ? historyCache.loading : queueLoading;
@@ -223,35 +228,44 @@ function ReviewList({
   }, [loadQueue]);
   useLayoutEffect(() => {
     const end = listEnd.current;
-    if (!active || !end || nextOffset === undefined || loading || failed || opening) return;
-    const root = end.closest(".review-panel");
-    if (!root) return;
-    let watching = true;
-    let visible = false;
+    const root = end?.closest<HTMLElement>(".review-panel");
+    if (!active || !end || !root || failed) return;
     let timer: number | undefined;
-    const schedule = () => {
-      window.clearTimeout(timer);
-      // A page can be entirely filtered out. Pace requests even if the end
-      // remains visible while we look for the next matching submission.
-      if (watching && visible && !document.hidden) {
+    const remainingHeight = () => {
+      if (document.hidden || !end.isConnected) return 0;
+      const panel = root.getBoundingClientRect();
+      const listBottom = end.getBoundingClientRect().top;
+      const viewportBottom = Math.min(panel.top + root.clientHeight, window.innerHeight);
+      return Math.max(0, Math.floor(viewportBottom - Math.max(panel.top, listBottom)));
+    };
+    const measure = () => {
+      const height = remainingHeight();
+      setHistoryLoadingHeight(height);
+      if (!height || loading || opening || nextOffset === undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      } else if (timer === undefined) {
+        // Pace consecutive requests when an entire page is filtered out.
+        const delay = Math.max(0, historyRequestInterval - (performance.now() - lastRequestAt.current));
         timer = window.setTimeout(() => {
-          if (watching && end.isConnected && !document.hidden) void loadHistory(nextOffset);
-        }, 1_250);
+          timer = undefined;
+          if (remainingHeight()) void loadHistory(nextOffset);
+        }, delay);
       }
     };
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = !!entry?.isIntersecting && entry.intersectionRatio > 0;
-      schedule();
-    }, { root });
-    observer.observe(end);
-    document.addEventListener("visibilitychange", schedule);
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    if (end.parentElement) observer.observe(end.parentElement);
+    root.addEventListener("scroll", measure, { passive: true });
+    document.addEventListener("visibilitychange", measure);
+    measure();
     return () => {
-      watching = false;
       observer.disconnect();
       window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", schedule);
+      root.removeEventListener("scroll", measure);
+      document.removeEventListener("visibilitychange", measure);
     };
-  }, [active, nextOffset, loading, failed, opening, loadHistory]);
+  }, [active, history, items, nextOffset, loading, failed, opening, loadHistory, lastRequestAt]);
   async function pick(item: ReviewSubmission) {
     if (opening) return;
     const id = ++request.current;
@@ -352,8 +366,16 @@ function ReviewList({
             {showIgnored ? "Hide ignored" : `Show ${hidden} ignored`}
           </button>
         )}
-        {!failed && (!items || loading) && <ReviewSkeleton rows={visible?.length ? 2 : 5} />}
-        {nextOffset !== undefined && <div className="review-list-end" ref={listEnd} aria-hidden="true" />}
+        {!failed && !history && (!items || loading) && <ReviewSkeleton rows={5} />}
+        {history && !failed && (!items || loading || nextOffset !== undefined) && (
+          <div className="review-list-end" ref={listEnd}>
+            {historyLoadingHeight > 0 && (
+              <div className="review-history-skeleton" style={{ height: historyLoadingHeight }}>
+                <ReviewSkeleton rows={Math.ceil(historyLoadingHeight / skeletonRowHeight)} />
+              </div>
+            )}
+          </div>
+        )}
       </div>
       {options && (
         <div ref={menu} className="review-options" popover="auto" role="group" aria-label="Submission options"
