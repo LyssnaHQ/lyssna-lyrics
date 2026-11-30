@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-322c545
+
+- Members can submit TTML files from Load TTML. Lyssna sends their submissions to the review queue.
+
 ## v1.2.1-42e76e6
 
 - Step 10 of the Creator walkthrough stays above the waveform, spectrogram, and playback controls. The recording tip appears after the walkthrough.
