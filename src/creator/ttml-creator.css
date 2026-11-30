@@ -1756,20 +1756,24 @@
     inset -1px 0 0 #1ed76099;
 }
 .ttml-spectrum-edge {
+  --edge-overhang: 5px;
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 8px;
+  width: calc(var(--edge-overhang) + min(10px, 40%));
   cursor: ew-resize;
+  touch-action: none;
 }
 .ttml-spectrum-edge.start {
-  left: -4px;
+  left: calc(-1 * var(--edge-overhang));
+  --edge-highlight: calc(var(--edge-overhang) - 1px);
 }
 .ttml-spectrum-edge.end {
-  right: -4px;
+  right: calc(-1 * var(--edge-overhang));
+  --edge-highlight: calc(100% - var(--edge-overhang) + 1px);
 }
 .ttml-spectrum-edge:hover {
-  background: linear-gradient(#fff, #fff) center / 2px 100% no-repeat;
+  background: linear-gradient(#fff, #fff) var(--edge-highlight) center / 2px 100% no-repeat;
 }
 .ttml-spectrum-tools {
   display: flex;
