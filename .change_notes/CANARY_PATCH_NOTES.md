@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-b075997
+
+- Creator automatically splits newly typed lyrics like `Woah-oh-oh-oh-oh` into timing segments, keeping the hyphens.
+
 ## v1.2.1-1020fb0
 
 - Spotify’s volume slider and mute control now adjust recorded audio playback in Creator and the lyrics preview.
