@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-417296f
+
+- Review History shows skeleton rows in the empty space until submissions fill the sidebar or History reaches the end. Larger pages and shorter pauses between requests fill filtered views faster.
+
 ## v1.2.1-8832954
 
 - Review History fills the visible sidebar automatically and waits between page requests. Loaded history stays available when you switch tabs or close Review. Use Refresh to fetch the latest entries.
