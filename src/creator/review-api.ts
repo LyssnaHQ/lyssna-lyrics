@@ -42,6 +42,7 @@ export interface ReviewSubmission {
   light_review: boolean;
   priority: boolean;
   submitted_at: string;
+  decided_by?: string;
   decided_at?: string;
   decision_note?: string;
   quality_grade?: number;

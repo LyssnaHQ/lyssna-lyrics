@@ -95,6 +95,8 @@ function ReviewList({
   const [openError, setOpenError] = useState<string>();
   const ignored = useSyncExternalStore(ignoredReviews.subscribe, ignoredReviews.all);
   const [showIgnored, setShowIgnored] = useState(false);
+  const [ignoreInstrumentals, setIgnoreInstrumentals] = useState(false);
+  const [ignoreSelfApproved, setIgnoreSelfApproved] = useState(false);
   const [options, setOptions] = useState<{ item: ReviewSubmission; button: HTMLButtonElement }>();
   const menu = useRef<HTMLDivElement>(null);
   const request = useRef(0);
@@ -102,9 +104,15 @@ function ReviewList({
   const history = tab === "history";
   const items = page?.items;
   const hidden = items?.filter(item => ignored.has(item.id)).length ?? 0;
-  const visible = history || showIgnored ? items : items?.filter(item => !ignored.has(item.id));
+  const visible = history ? items?.filter(item => {
+    if (ignoreInstrumentals && item.instrumental) return false;
+    const selfApproved = item.status === "approved" && item.decided_by === item.submitter_id;
+    return !ignoreSelfApproved || !selfApproved;
+  }) : showIgnored ? items : items?.filter(item => !ignored.has(item.id));
+  const historyFiltered = ignoreInstrumentals || ignoreSelfApproved;
   const emptyMessage = history
-    ? (page?.nextOffset === undefined ? "No reviewed submissions." : "No reviewed submissions on this page.")
+    ? (historyFiltered ? "No matching submissions."
+      : page?.nextOffset === undefined ? "No reviewed submissions." : "No reviewed submissions on this page.")
     : (hidden ? "No unignored submissions here." : "Nothing waiting here.");
   useLayoutEffect(() => {
     const element = menu.current;
@@ -204,6 +212,18 @@ function ReviewList({
             </button>
           ))}
         </div>
+        {history && (
+          <div className="review-history-filters" role="group" aria-label="History filters">
+            <label>
+              <input type="checkbox" checked={ignoreInstrumentals} onChange={event => setIgnoreInstrumentals(event.currentTarget.checked)} />
+              Ignore instrumentals
+            </label>
+            <label>
+              <input type="checkbox" checked={ignoreSelfApproved} onChange={event => setIgnoreSelfApproved(event.currentTarget.checked)} />
+              Ignore self-approved
+            </label>
+          </div>
+        )}
         {openError && <p className="review-empty" role="alert">{openError}</p>}
         {failed && <p className="review-empty" role="alert">{failed}</p>}
         {!page && !failed && <p className="review-empty">Loading…</p>}
