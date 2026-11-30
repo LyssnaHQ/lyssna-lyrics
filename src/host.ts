@@ -87,6 +87,12 @@ type PlayerAPI = {
     removeListener?(event: "update", listener: () => void): void;
   };
 };
+type VolumeEvent = { data?: { volume?: number }; volume?: number };
+type VolumeEvents = {
+  addListener?(event: "volume", listener: (event: VolumeEvent) => void): Removal | void;
+  removeListener?(event: "volume", listener: (event: VolumeEvent) => void): void;
+};
+type PlaybackAPI = { getEvents?(): VolumeEvents; _events?: VolumeEvents };
 
 type CreatorPlaybackContext = { source: { uri: string; url?: string }; track: { uri: string; uid?: string } };
 
@@ -740,6 +746,25 @@ export function getHost() {
       if (!events?.removeListener) return this.watch(listener, true);
       events.addListener("update", listener);
       return () => events.removeListener?.("update", listener);
+    },
+    watchVolume(listener: (volume: number) => void): Removal {
+      const playback = (kit?.Platform.PlaybackAPI ?? spice?.Platform?.PlaybackAPI) as PlaybackAPI | undefined;
+      const events = playback?.getEvents?.() ?? playback?._events;
+      let last: number | undefined;
+      const update = (event?: VolumeEvent) => {
+        const volume = event?.data?.volume ?? event?.volume ?? this.volume();
+        if (!Number.isFinite(volume) || volume < 0 || volume > 1 || volume === last) return;
+        last = volume;
+        listener(volume);
+      };
+      update();
+      if (events?.addListener && events.removeListener) {
+        const remove = events.addListener("volume", update);
+        return typeof remove === "function" ? remove : () => events.removeListener?.("volume", update);
+      }
+      // Older clients can miss volume changes in player state while paused.
+      const timer = window.setInterval(update, 125);
+      return () => window.clearInterval(timer);
     },
     button(label: string, click: () => void): LyricsButton {
       if (kit) {

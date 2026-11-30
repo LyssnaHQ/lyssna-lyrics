@@ -248,10 +248,14 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     };
   }, [track, duration, sourceKey, host]);
 
-  useEffect(() => host.watchControls(() => setVolume(host.volume())), [host]);
-  useEffect(() => {
-    if (audioElement.current && audioForSong) audioElement.current.volume = volume;
-  }, [audioForSong, volume]);
+  useLayoutEffect(() => {
+    const element = audioElement.current;
+    if (!audioForSong || !element) return host.watchControls(() => setVolume(host.volume()));
+    return host.watchVolume((level) => {
+      element.volume = level;
+      setVolume(level);
+    });
+  }, [audioForSong, host]);
   useEffect(() => {
     if (!notice) return;
     const timer = view.setTimeout(() => setNotice(undefined), 5000);
@@ -266,7 +270,6 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     const element = audioElement.current;
     const replay = audioForSong.replay;
     element.currentTime = replay ? (replay.positionMs - replay.startMs) / 1000 : host.position() / 1000;
-    element.volume = host.volume();
     element.playbackRate = replay?.speed ?? 1;
     element.preservesPitch = true;
     setLocalPlaying(false);
