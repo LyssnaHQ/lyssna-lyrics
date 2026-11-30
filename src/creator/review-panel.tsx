@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type RefObject } from "react";
 import {
   ArrowLeft,
   CircleCheck,
@@ -71,9 +71,25 @@ const reviewTabs: [ReviewTab, string][] = [
   ["history", "History"],
 ];
 
+function ReviewSkeleton({ rows }: { rows: number }) {
+  return (
+    <div className="review-skeleton" role="status" aria-label="Loading submissions">
+      <ul className="review-list" aria-hidden="true">
+        {Array.from({ length: rows }, (_, index) => (
+          <li key={index}>
+            <span className="review-cover" />
+            <span className="review-skeleton-lines"><span /><span /></span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function ReviewList({
   host,
   tab,
+  active,
   onTab,
   onPick,
   onClose,
@@ -82,6 +98,7 @@ function ReviewList({
 }: {
   host: Host;
   tab: ReviewTab;
+  active: boolean;
   onTab: (tab: ReviewTab) => void;
   onPick: (submission: ReviewSubmission) => void;
   onClose: () => void;
@@ -99,9 +116,11 @@ function ReviewList({
   const [ignoreSelfApproved, setIgnoreSelfApproved] = useState(false);
   const [options, setOptions] = useState<{ item: ReviewSubmission; button: HTMLButtonElement }>();
   const menu = useRef<HTMLDivElement>(null);
+  const listEnd = useRef<HTMLDivElement>(null);
   const request = useRef(0);
   const listRequest = useRef(0);
   const history = tab === "history";
+  const nextOffset = page?.nextOffset;
   const items = page?.items;
   const hidden = items?.filter(item => ignored.has(item.id)).length ?? 0;
   const visible = history ? items?.filter(item => {
@@ -111,8 +130,7 @@ function ReviewList({
   }) : showIgnored ? items : items?.filter(item => !ignored.has(item.id));
   const historyFiltered = ignoreInstrumentals || ignoreSelfApproved;
   const emptyMessage = history
-    ? (historyFiltered ? "No matching submissions."
-      : page?.nextOffset === undefined ? "No reviewed submissions." : "No reviewed submissions on this page.")
+    ? (historyFiltered ? "No matching submissions." : "No reviewed submissions.")
     : (hidden ? "No unignored submissions here." : "Nothing waiting here.");
   useLayoutEffect(() => {
     const element = menu.current;
@@ -159,6 +177,24 @@ function ReviewList({
     void load();
     return () => { listRequest.current++; request.current++; };
   }, [historyVersion, load]);
+  useLayoutEffect(() => {
+    const end = listEnd.current;
+    if (!active || !end || nextOffset === undefined || loading || failed || opening) return;
+    const root = end.closest(".review-panel");
+    if (!root) return;
+    const currentRequest = listRequest.current;
+    let watching = true;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!watching || !entry?.isIntersecting || !entry.intersectionRatio || listRequest.current !== currentRequest) return;
+      observer.disconnect();
+      void load(nextOffset);
+    }, { root });
+    observer.observe(end);
+    return () => {
+      watching = false;
+      observer.disconnect();
+    };
+  }, [active, nextOffset, loading, failed, opening, load]);
   async function pick(item: ReviewSubmission) {
     if (opening) return;
     const id = ++request.current;
@@ -180,7 +216,7 @@ function ReviewList({
         <button className="review-icon" disabled={!!opening} onClick={() => {
           setOpenError(undefined);
           setOptions(undefined);
-          void load();
+          void load(failed ? nextOffset : undefined);
           onRefresh();
         }} title="Refresh" aria-label={history ? "Refresh review history" : "Refresh queue"}>
           <RefreshCw size={15} />
@@ -226,8 +262,7 @@ function ReviewList({
         )}
         {openError && <p className="review-empty" role="alert">{openError}</p>}
         {failed && <p className="review-empty" role="alert">{failed}</p>}
-        {!page && !failed && <p className="review-empty">Loading…</p>}
-        {page && !visible?.length && <p className="review-empty">{emptyMessage}</p>}
+        {page && nextOffset === undefined && !visible?.length && <p className="review-empty">{emptyMessage}</p>}
         {!!visible?.length && (
           <ul className="review-list">
             {visible.map(item => {
@@ -257,11 +292,8 @@ function ReviewList({
             {showIgnored ? "Hide ignored" : `Show ${hidden} ignored`}
           </button>
         )}
-        {page?.nextOffset !== undefined && (
-          <button type="button" className="review-load-more" disabled={loading || !!opening} onClick={() => void load(page.nextOffset)}>
-            {loading ? "Loading…" : "Load more"}
-          </button>
-        )}
+        {!failed && (!page || loading) && <ReviewSkeleton rows={page ? 2 : 5} />}
+        {nextOffset !== undefined && <div className="review-list-end" ref={listEnd} aria-hidden="true" />}
       </div>
       {options && (
         <div ref={menu} className="review-options" popover="auto" role="group" aria-label="Submission options"
@@ -298,28 +330,44 @@ function ReviewList({
   );
 }
 
-function useReviewTrack(host: Host, submission: ReviewSubmission) {
+function useReviewTrack(host: Host, submission: ReviewSubmission, whenVisible?: RefObject<HTMLElement | null>) {
   const [track, setTrack] = useState<ReviewTrack>();
   useEffect(() => {
     let active = true;
-    void reviewTrackInfo(submission, host).then(
-      info => { if (active) setTrack(info); },
-      () => { if (active) setTrack({}); },
-    );
-    return () => { active = false; };
-  }, [host, submission]);
+    const lookup = () => {
+      void reviewTrackInfo(submission, host).then(
+        info => { if (active) setTrack(info); },
+        () => { if (active) setTrack({}); },
+      );
+    };
+    const target = whenVisible?.current;
+    let observer: IntersectionObserver | undefined;
+    if (target) {
+      observer = new IntersectionObserver(([entry]) => {
+        if (!active || !entry?.isIntersecting || !entry.intersectionRatio) return;
+        observer?.disconnect();
+        lookup();
+      }, { root: target.closest(".review-panel") });
+      observer.observe(target);
+    } else {
+      lookup();
+    }
+    return () => { active = false; observer?.disconnect(); };
+  }, [host, submission, whenVisible]);
   return track;
 }
 
 function ReviewSongRow({ host, submission, ignored, showDecision }: {
   host: Host; submission: ReviewSubmission; ignored?: string; showDecision: boolean;
 }) {
-  const track = useReviewTrack(host, submission);
+  const row = useRef<HTMLSpanElement>(null);
+  const track = useReviewTrack(host, submission, showDecision ? row : undefined);
   const decision = showDecision ? reviewDecisionLabel(submission.status) : undefined;
   return (
     <>
-      <TrackArtwork className="review-cover" src={track?.cover} />
-      <span className="review-song">
+      {showDecision && !track ? <span className="review-cover review-cover-pending" aria-hidden="true" />
+        : <TrackArtwork className="review-cover" src={track?.cover} />}
+      <span className="review-song" ref={row}>
         <strong>{submission.song_title}</strong>
         {track?.artists && <span>{track.artists}</span>}
         <small>
@@ -375,7 +423,7 @@ export function ReviewPanel({ host, editor, active, onPlay, onOpen, onRefresh, o
     <aside className="review-panel" aria-label="Review" ref={panel} tabIndex={-1}>
       {(tab === "history" || (active && !picked)) && (
         <div hidden={!active || !!picked}>
-          <ReviewList host={host} tab={tab} historyVersion={historyVersion} onTab={(next) => {
+          <ReviewList host={host} tab={tab} active={active && !picked} historyVersion={historyVersion} onTab={(next) => {
             historyScroll.current = 0;
             setTab(next);
           }} onPick={(submission) => {

@@ -386,8 +386,44 @@
   color: var(--muted);
   background: transparent;
 }
-.review-load-more {
-  justify-self: center;
+.review-list-end {
+  block-size: 1px;
+}
+.review-skeleton {
+  overflow-anchor: none;
+  pointer-events: none;
+}
+.review-skeleton li {
+  min-height: 72px;
+  gap: 12px;
+  padding-inline: 12px;
+}
+.review-skeleton-lines {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+}
+.review-skeleton-lines > span,
+.review-skeleton .review-cover,
+.review-cover-pending {
+  background: #ffffff14;
+}
+.review-skeleton-lines > span {
+  width: min(70%, 200px);
+  height: 9px;
+  border-radius: 99px;
+}
+.review-skeleton-lines > span:last-child {
+  width: min(44%, 128px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .review-skeleton li {
+    animation: review-skeleton-pulse 1.3s ease-in-out infinite alternate;
+  }
+  @keyframes review-skeleton-pulse {
+    from { opacity: .55; }
+    to { opacity: 1; }
+  }
 }
 .review-options {
   box-sizing: border-box;
