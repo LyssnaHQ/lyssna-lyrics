@@ -112,11 +112,12 @@ function ReviewList({
   const [openError, setOpenError] = useState<string>();
   const ignored = useSyncExternalStore(ignoredReviews.subscribe, ignoredReviews.all);
   const [showIgnored, setShowIgnored] = useState(false);
-  const [ignoreInstrumentals, setIgnoreInstrumentals] = useState(false);
-  const [ignoreSelfApproved, setIgnoreSelfApproved] = useState(false);
+  const [ignoreInstrumentals, setIgnoreInstrumentals] = useState(true);
+  const [ignoreSelfApproved, setIgnoreSelfApproved] = useState(true);
   const [options, setOptions] = useState<{ item: ReviewSubmission; button: HTMLButtonElement }>();
   const menu = useRef<HTMLDivElement>(null);
-  const listEnd = useRef<HTMLDivElement>(null);
+  const listEnd = useRef<HTMLParagraphElement>(null);
+  const lastWheelAt = useRef(-Infinity);
   const request = useRef(0);
   const listRequest = useRef(0);
   const history = tab === "history";
@@ -178,21 +179,54 @@ function ReviewList({
     return () => { listRequest.current++; request.current++; };
   }, [historyVersion, load]);
   useLayoutEffect(() => {
-    const end = listEnd.current;
-    if (!active || !end || nextOffset === undefined || loading || failed || opening) return;
-    const root = end.closest(".review-panel");
-    if (!root) return;
+    const root = listEnd.current?.closest<HTMLElement>(".review-panel");
+    if (!active || !root || nextOffset === undefined) return;
     const currentRequest = listRequest.current;
-    let watching = true;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!watching || !entry?.isIntersecting || !entry.intersectionRatio || listRequest.current !== currentRequest) return;
-      observer.disconnect();
+    let lastScrollTop = root.scrollTop;
+    let touchStartY: number | undefined;
+
+    // Filtered pages can leave the bottom visible indefinitely. Wait for
+    // another scroll before requesting a page, including when the list fits.
+    const loadNext = () => {
+      if (loading || failed || opening || listRequest.current !== currentRequest || !root.clientHeight) return;
+      if (root.scrollHeight - root.clientHeight - root.scrollTop > 1) return;
       void load(nextOffset);
-    }, { root });
-    observer.observe(end);
+    };
+    const scroll = () => {
+      const movedDown = root.scrollTop > lastScrollTop;
+      lastScrollTop = root.scrollTop;
+      if (movedDown) loadNext();
+    };
+    const wheel = (event: WheelEvent) => {
+      const now = performance.now();
+      const newGesture = now - lastWheelAt.current > 180;
+      lastWheelAt.current = now;
+      if (newGesture && event.deltaY > 0 && !event.ctrlKey) loadNext();
+    };
+    const keyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (event.key === "ArrowDown" || event.key === "PageDown" || event.key === "End") loadNext();
+    };
+    const touchStart = (event: TouchEvent) => {
+      touchStartY = event.touches.length === 1 ? event.touches[0].clientY : undefined;
+    };
+    const touchEnd = (event: TouchEvent) => {
+      const touch = event.changedTouches[0];
+      if (touch && touchStartY !== undefined && touchStartY - touch.clientY > 20) loadNext();
+      touchStartY = undefined;
+    };
+
+    root.addEventListener("scroll", scroll, { passive: true });
+    root.addEventListener("wheel", wheel, { passive: true });
+    root.addEventListener("keydown", keyDown);
+    root.addEventListener("touchstart", touchStart, { passive: true });
+    root.addEventListener("touchend", touchEnd, { passive: true });
     return () => {
-      watching = false;
-      observer.disconnect();
+      root.removeEventListener("scroll", scroll);
+      root.removeEventListener("wheel", wheel);
+      root.removeEventListener("keydown", keyDown);
+      root.removeEventListener("touchstart", touchStart);
+      root.removeEventListener("touchend", touchEnd);
     };
   }, [active, nextOffset, loading, failed, opening, load]);
   async function pick(item: ReviewSubmission) {
@@ -213,7 +247,7 @@ function ReviewList({
     <>
       <header className="review-head">
         <h3>Review</h3>
-        <button className="review-icon" disabled={!!opening} onClick={() => {
+        <button className="review-icon" disabled={loading || !!opening} onClick={() => {
           setOpenError(undefined);
           setOptions(undefined);
           void load(failed ? nextOffset : undefined);
@@ -293,7 +327,11 @@ function ReviewList({
           </button>
         )}
         {!failed && (!page || loading) && <ReviewSkeleton rows={page ? 2 : 5} />}
-        {nextOffset !== undefined && <div className="review-list-end" ref={listEnd} aria-hidden="true" />}
+        {nextOffset !== undefined && (
+          <p className="review-empty review-list-end" ref={listEnd} hidden={loading || !!failed}>
+            {visible?.length ? "Scroll down for older submissions." : "Scroll down to look for older matches."}
+          </p>
+        )}
       </div>
       {options && (
         <div ref={menu} className="review-options" popover="auto" role="group" aria-label="Submission options"
