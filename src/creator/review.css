@@ -110,9 +110,21 @@
   background: transparent;
   color: var(--muted);
 }
-.review-head .review-icon:hover:not(:disabled) {
+.review-head .review-icon:hover:not(:disabled, [aria-disabled="true"]) {
   color: inherit;
   background: var(--review-hover);
+}
+.review-head .review-icon[aria-disabled="true"] {
+  background: transparent;
+  cursor: default;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .review-head .review-icon[aria-busy="true"] svg {
+    animation: review-refresh-spin .8s linear infinite;
+  }
+  @keyframes review-refresh-spin {
+    to { transform: rotate(1turn); }
+  }
 }
 .review-queue,
 .review-detail {

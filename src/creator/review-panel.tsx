@@ -158,6 +158,7 @@ function ReviewList({
   const [queueItems, setQueueItems] = useState<ReviewSubmission[]>();
   const [queueLoading, setQueueLoading] = useState(false);
   const [queueError, setQueueError] = useState<string>();
+  const [refreshing, setRefreshing] = useState(false);
   const [opening, setOpening] = useState<string>();
   const [openError, setOpenError] = useState<string>();
   const ignored = useSyncExternalStore(ignoredReviews.subscribe, ignoredReviews.all);
@@ -175,6 +176,7 @@ function ReviewList({
   const items = history ? historyCache.page?.items : queueItems;
   const loading = history ? historyCache.loading : queueLoading;
   const failed = history ? historyCache.failed : queueError;
+  const refreshUnavailable = loading || refreshing || !!opening;
   const hidden = items?.filter(item => ignored.has(item.id)).length ?? 0;
   const visible = history ? items?.filter(item => {
     if (ignoreInstrumentals && item.instrumental) return false;
@@ -288,23 +290,31 @@ function ReviewList({
       if (request.current === id) setOpening(undefined);
     }
   }
+  async function refresh() {
+    if (refreshUnavailable) return;
+    setRefreshing(true);
+    setOpenError(undefined);
+    setOptions(undefined);
+    try {
+      if (history) {
+        const offset = failed ? nextOffset ?? 0 : 0;
+        const height = listEnd.current?.closest(".review-panel")?.clientHeight ?? 0;
+        await loadHistory(offset, historyPageSize(height, offset));
+      } else {
+        const pending = loadQueue();
+        onRefresh();
+        await pending;
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }
   return (
     <>
       <header className="review-head">
         <h3>Review</h3>
-        <button className="review-icon" disabled={loading || !!opening} onClick={() => {
-          setOpenError(undefined);
-          setOptions(undefined);
-          if (history) {
-            const offset = failed ? nextOffset ?? 0 : 0;
-            const height = listEnd.current?.closest(".review-panel")?.clientHeight ?? 0;
-            void loadHistory(offset, historyPageSize(height, offset));
-          }
-          else {
-            void loadQueue();
-            onRefresh();
-          }
-        }} title="Refresh" aria-label={history ? "Refresh review history" : "Refresh queue"}>
+        <button className="review-icon" aria-disabled={refreshUnavailable} aria-busy={refreshing}
+          onClick={() => void refresh()} title="Refresh" aria-label={history ? "Refresh review history" : "Refresh queue"}>
           <RefreshCw size={15} />
         </button>
         <button className="review-icon" onClick={onClose} aria-label="Close review">
