@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-c1e9c6e
+
+- The Review sidebar has a **History** tab for approvals, rejections, change requests, and reversions. Open a submission to read its decision note and grade when available. Use **Load more** to browse older submissions.
+
 ## v1.2.1-eddf456
 
 - Ignore pending submissions from the queue's options menu, with or without a reason. Ignored submissions stay out of your queue and badge count on this device. Use **Show ignored** to restore them.
