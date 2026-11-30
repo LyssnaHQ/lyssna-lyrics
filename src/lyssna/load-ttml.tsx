@@ -1,12 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { BulkTtml } from "./bulk-ttml";
 import type { Host, Track, TtmlTrack } from "../host";
 import type { LoadMode } from "../local-lyrics";
 import { confirmLocalTrackIsrc, matchLocalTrackIsrc, suggestLocalTrack, type LocalTrackSuggestion } from "../local-track-isrc";
 import { clock } from "../playback";
 import type { Settings } from "../settings";
-import { accountChanged, hasLyssnaSession, readLyssnaProfile } from "../lyssna-account";
-import { publishingRoles } from "../lyssna-submission";
+import { hasLyssnaSession, subscribeLyssnaAccount } from "../lyssna-account";
 import { importError, type BulkFile, type BulkLyric } from "../ttml-import";
 import type { TransferLyrics } from "./transfer-format";
 import { spotifySongKey } from "../spotify-song";
@@ -182,10 +181,11 @@ export function LoadTtml({
   const [bulkResults, setBulkResults] = useState<BulkLyric[] | null>(null);
   const many = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const signInRequired = "Sign in to Lyssna in Settings to submit lyrics";
-  const [submitBlock, setSubmitBlock] = useState<string | null>(() => hasLyssnaSession() ? "Checking your Lyssna account…" : signInRequired);
-  const submitBlocked = localRecording && !localRecording.isrc ? "A local file needs an ISRC match before it can be submitted" :
-    submitBlock ?? (song ? null : "Play the song you want to submit lyrics for");
+  const signedIn = useSyncExternalStore(subscribeLyssnaAccount, hasLyssnaSession);
+  const submitBlocked = localRecording && !localRecording.isrc ? "A local file needs an ISRC match before it can be submitted"
+    : !signedIn ? "Sign in to Lyssna in Settings to submit lyrics"
+    : !song ? "Play the song you want to submit lyrics for"
+    : null;
   const [saved, setSaved] = useState<TransferLyrics[] | null>(null);
   const [error, setError] = useState("");
   const batch = useRef<AbortController>(null);
@@ -202,18 +202,6 @@ export function LoadTtml({
   const submitInput = useRef<HTMLInputElement>(null);
   const pendingSubmit = useRef<(file: File) => Promise<void>>(undefined);
   const pending = useRef<(file: File) => Promise<void>>(undefined);
-  useEffect(() => {
-    let active = true;
-    const updateSession = () => { if (!hasLyssnaSession()) setSubmitBlock(signInRequired); };
-    window.addEventListener(accountChanged, updateSession);
-    if (hasLyssnaSession()) void readLyssnaProfile().catch(() => undefined).then((profile) => {
-      if (!active) return;
-      if (!hasLyssnaSession()) setSubmitBlock(signInRequired);
-      else if (!profile?.role) setSubmitBlock("Couldn’t check your Lyssna account");
-      else setSubmitBlock(publishingRoles.includes(profile.role) ? null : "Only Uploaders and above can submit from here");
-    });
-    return () => { active = false; window.removeEventListener(accountChanged, updateSession); };
-  }, []);
   useEffect(() => {
     if (view !== "database") return;
     let live = true;
@@ -339,7 +327,7 @@ export function LoadTtml({
                   submitInput.current.click();
                 }}>
                 <span className="load-ttml-icon"><Send size={15} /></span>
-                <span><strong>Submit to Lyssna</strong><small>{submitBlocked ?? "Upload a TTML for this song to Lyssna for everyone"}</small></span>
+                <span><strong>Submit to Lyssna</strong><small>{submitBlocked ?? "Upload a TTML for this song. Lyssna queues it for review if needed."}</small></span>
               </button>
             </div>
             {localRecording && <RecordingMatch key={localRecording.track.id} {...localRecording} busy={busy} act={act} />}

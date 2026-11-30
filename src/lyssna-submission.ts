@@ -8,7 +8,6 @@ import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 import { drawLocalArtwork, isLocalArtwork } from "./lyssna/local-artwork";
 import { localSongTags } from "./spotify-song";
 
-export const publishingRoles = ["uploader", "reviewer", "moderator", "admin"];
 export type SubmissionFeedback = { message: string } & (
   { approved: boolean; error?: false } | { approved: false; error: true }
 );
