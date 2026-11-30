@@ -302,7 +302,6 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   );
   const [scroll, setScroll] = useState(0);
   const [{ width, height: plotAreaHeight }, setPlotSize] = useState({ width: 0, height: 0 });
-  const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
   const [settings, setSettings] = useState(false);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const colorsPanel = useRef<HTMLDivElement>(null);
@@ -320,6 +319,9 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const rulerDrag = useRef<RulerDrag>(undefined);
   const rulerTip = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
+  const hoverLine = useRef<HTMLDivElement>(null);
+  const hoverTip = useRef<HTMLDivElement>(null);
+  const hoverPoint = useRef<{ x: number; y: number }>(undefined);
   const target = useRef({ zoom, scroll });
   const live = useRef({ zoom, scroll, width, duration });
   live.current = { zoom, scroll, width, duration };
@@ -404,7 +406,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     placed.current = true;
     if (outside && ((follow && playing && resting) || jumped || opening))
       updateViewport(target.current.zoom, x - width * 0.1);
-  });
+  }, true);
 
   const tileMs = localAudio ? AUDIO_TILE_MS : LIVE_TILE_MS;
   const tilePx = (tileMs / 1000) * zoom;
@@ -566,7 +568,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     event.preventDefault();
     const up = (done: PointerEvent) => {
       window.removeEventListener("pointerup", up);
-      onSeek(timeAt(done.clientX));
+      onSeek(timeAt(done.clientX) - offset);
     };
     window.addEventListener("pointerup", up);
   };
@@ -576,7 +578,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     rulerDrag.current = { pointerId: event.pointerId, startX: event.clientX };
-    setHover(null);
+    clearHover();
   };
   const moveRulerDrag = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const active = rulerDrag.current;
@@ -613,6 +615,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     const from =
       lines[at.line]?.units[at.unit]?.[edge === "end" ? "end" : "start"];
     if (from === undefined) return;
+    clearHover();
     dragMoved.current = false;
     setDrag({ at, edge, from, x: event.clientX, pointerId: event.pointerId });
   };
@@ -744,11 +747,32 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     window.addEventListener("pointerup", up, { once: true });
   };
 
-  const hoverMs = hover ? ((scroll + hover.x) / zoom) * 1000 : 0;
-  const plotHeight = Math.max(1, plotAreaHeight - RULER);
-  const hoverBand = hover && hover.y > RULER ? Math.max(0, Math.min(1, 1 - (hover.y - RULER) / plotHeight)) : null;
-  const hoverHz = !pitch && hoverBand !== null ? spectrumFrequency(hoverBand) : null;
-  const hoverNote = pitch && hoverBand !== null ? NOTES[Math.min(pitchBands - 1, Math.floor(hoverBand * pitchBands))] : null;
+  function paintHover() {
+    const point = hoverPoint.current;
+    const line = hoverLine.current;
+    const tip = hoverTip.current;
+    if (!line || !tip) return;
+    line.hidden = tip.hidden = !point;
+    if (!point) return;
+    const time = ((scroll + point.x) / zoom) * 1000;
+    const band = Math.max(0, Math.min(1, 1 - (point.y - RULER) / Math.max(1, plotAreaHeight - RULER)));
+    let text = formatTime(Math.round(time));
+    if (point.y > RULER) {
+      if (pitch) text += ` (${NOTES[Math.min(pitchBands - 1, Math.floor(band * pitchBands))]})`;
+      else {
+        const hz = spectrumFrequency(band);
+        text += ` (${(hz / 1000).toFixed(2)} kHz / ${noteName(hz)})`;
+      }
+    }
+    line.style.left = `${scroll + point.x}px`;
+    tip.style.left = `${point.x}px`;
+    if (tip.textContent !== text) tip.textContent = text;
+  }
+  function clearHover() {
+    hoverPoint.current = undefined;
+    paintHover();
+  }
+  useLayoutEffect(paintHover, [scroll, zoom, pitch, plotAreaHeight]);
   const gainPosition = pitch ? gain : Math.log2(gain / AUDIO_GAIN_CENTER);
   const gainLabel = `${Number(gain.toPrecision(3))}×`;
 
@@ -796,11 +820,12 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
         ref={area}
         className="ttml-spectrum-main"
         onPointerMove={(event) => {
-          if (rulerDrag.current) return;
+          if (rulerDrag.current || drag) return;
           const box = event.currentTarget.getBoundingClientRect();
-          setHover({ x: event.clientX - box.left, y: event.clientY - box.top });
+          hoverPoint.current = { x: event.clientX - box.left, y: event.clientY - box.top };
+          paintHover();
         }}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={clearHover}
         onContextMenu={(event) => event.preventDefault()}
       >
         <canvas
@@ -903,12 +928,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
               ref={playhead}
               className="ttml-spectrum-playhead"
             />
-            {hover && !drag && (
-              <div
-                className="ttml-spectrum-hover"
-                style={{ left: scroll + hover.x }}
-              />
-            )}
+            <div ref={hoverLine} className="ttml-spectrum-hover" hidden />
           </div>
           {!visible.length && (
             <p className="ttml-spectrum-empty">
@@ -925,14 +945,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
           </div>
         )}
         <div ref={rulerTip} className="ttml-spectrum-tip" aria-hidden="true" hidden />
-        {hover && !drag && (
-          <div className="ttml-spectrum-tip" style={{ left: hover.x }}>
-            {formatTime(Math.round(hoverMs))}
-            {hoverHz !== null &&
-              ` (${(hoverHz / 1000).toFixed(2)} kHz / ${noteName(hoverHz)})`}
-            {hoverNote && ` (${hoverNote})`}
-          </div>
-        )}
+        <div ref={hoverTip} className="ttml-spectrum-tip" aria-hidden="true" hidden />
       </div>
       <div className="ttml-spectrum-tools">
         {canShare && <button className={`ttml-spectrum-tool${liveSpectrum.status === "live" ? " on" : ""}${showIntro ? " guide-target" : ""}`}

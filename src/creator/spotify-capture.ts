@@ -30,22 +30,23 @@ type FrameBatch = { first: number; amplitudes: Float32Array };
 type ReplayBatch = { firstFrame: number; samples: Float32Array };
 const signalFloor = 10 ** (-120 / 20);
 const pcm24Scale = 0x800000;
-const capturePeakLimit = 10 ** (-1 / 20);
-const captureGain = (volume: number) =>
-  Number.isFinite(volume) && volume > 0 && volume < 1 ? 1 / volume : 1;
+const minimumCaptureVolume = 0.01;
+const limiterRange = 2;
+const limiterKnee = 0.97;
 const minimumVideo = { width: { max: 16 }, height: { max: 16 }, frameRate: { max: 1 } };
 
-function encodeCapture(samples: Float32Array, volume: number) {
-  let gain = captureGain(volume);
-  if (gain > 1) {
-    let peak = 0;
-    for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
-    gain = peak ? Math.max(1, Math.min(gain, capturePeakLimit / peak)) : 1;
-  }
-  const scale = pcm24Scale * gain;
+function encodeCapture(samples: Float32Array) {
   return Int32Array.from(samples, (sample) =>
-    Math.max(-pcm24Scale, Math.min(pcm24Scale - 1, Math.round(sample * scale))));
+    Math.max(-pcm24Scale, Math.min(pcm24Scale - 1, Math.round(sample * pcm24Scale))));
 }
+
+// The preceding gain node maps input ±2 onto this curve. Normal peaks retain
+// their shape, and only samples near full scale enter the soft ceiling.
+const captureLimiter = Float32Array.from({ length: 2049 }, (_, index) => {
+  const sample = (index / 1024 - 1) * limiterRange;
+  const over = Math.abs(sample) - limiterKnee;
+  return over <= 0 ? sample : Math.sign(sample) * (limiterKnee + over / (1 + over / (1 - limiterKnee)));
+});
 
 function captureError(error: unknown) {
   if (!(error instanceof Error)) return "Spotify couldn’t start audio sharing.";
@@ -105,6 +106,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     let saveTimer = 0;
     let worklet: AudioWorkletNode | undefined;
     let stopWatching: (() => void) | undefined;
+    let stopVolume: (() => void) | undefined;
     let configured = false;
     let spectrumWrites = Promise.resolve();
     let stopping: Promise<void> | undefined;
@@ -136,6 +138,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       view.clearInterval(saveTimer);
       view.removeEventListener(savedAudioCleared, clearSeals);
       stopWatching?.();
+      stopVolume?.();
       syncProcessing = undefined;
       if (worklet) {
         worklet.port.close();
@@ -249,6 +252,22 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       // Only connect the verified audio track. Captured video is never stored.
       const source = context.createMediaStreamSource(new view.MediaStream([audio]));
       const audioContext = context;
+      const gain = audioContext.createGain();
+      const limiter = audioContext.createWaveShaper();
+      limiter.curve = captureLimiter;
+      source.connect(gain).connect(limiter);
+      const captureLevel = (volume: number) =>
+        volume === 0 ? 0 : 1 / (limiterRange * Math.max(minimumCaptureVolume, Math.min(1, volume)));
+      const initialVolume = host.volume();
+      let volume = Number.isFinite(initialVolume) ? initialVolume : 1;
+      gain.gain.value = captureLevel(volume);
+      stopVolume = host.watchVolume(next => {
+        if (next === volume || !Number.isFinite(next)) return;
+        if (!next || !volume) transportRevision++;
+        volume = next;
+        gain.gain.setTargetAtTime(captureLevel(volume), audioContext.currentTime, 0.008);
+        syncProcessing?.();
+      });
       const halfWindowMs = 500 * SPECTRUM_WINDOW_SIZE / audioContext.sampleRate;
       let previousClock: { uri: string; ms: number; now: number; transportRevision: number } | undefined;
       let lastUri: string | undefined;
@@ -265,7 +284,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       setStatus("live");
       setMessage("");
       function musicTrack() {
-        if (usingLocalAudio || !host.playing() || host.djNarrating()) return;
+        if (!volume || usingLocalAudio || !host.playing() || host.djNarrating()) return;
         const track = host.track();
         if (!track) return;
         const uri = spotifySongUri(track.id);
@@ -314,7 +333,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           replayHeard = false;
         }
         previousClock = { ...playback, now };
-        return { uri, duration, ms, now, audioMs, volume: host.volume(), discontinuity };
+        return { uri, duration, ms, now, audioMs, discontinuity };
       };
       const acceptSignal = (signal: boolean, now: number) => {
         if (signal) noSignalSince = 0;
@@ -326,13 +345,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         heard = true;
         return true;
       };
-      const encodeFrame = (amplitudes: Float32Array, now: number, volume: number, start = 0) => {
+      const encodeFrame = (amplitudes: Float32Array, now: number, start = 0) => {
         let peak = 0;
         for (let row = 0; row < LIVE_ROWS; row++) peak = Math.max(peak, amplitudes[start + row]);
         if (!acceptSignal(peak > signalFloor, now)) return false;
-        const gain = captureGain(volume);
         for (let row = 0; row < LIVE_ROWS; row++) {
-          levels[row] = spectrumLevel(amplitudes[start + row] * gain);
+          levels[row] = spectrumLevel(amplitudes[start + row]);
         }
         return true;
       };
@@ -363,7 +381,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         setMessage("Saving spectrograms only. This client couldn’t start audio recording.");
         const analyser = audioContext.createAnalyser();
         analyser.fftSize = SPECTRUM_WINDOW_SIZE;
-        source.connect(analyser);
+        limiter.connect(analyser);
         const samples = new Float32Array(SPECTRUM_WINDOW_SIZE);
         const amplitudes = new Float32Array(LIVE_ROWS);
         const analyse = createSpectrumAnalyser(audioContext.sampleRate, LIVE_ROWS);
@@ -379,7 +397,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           }
           analyser.getFloatTimeDomainData(samples);
           analyse(samples, samples, samples.length / 2, amplitudes);
-          if (!encodeFrame(amplitudes, clock.now, clock.volume)) return;
+          if (!encodeFrame(amplitudes, clock.now)) return;
           const sample = Math.floor((clock.ms - halfWindowMs) / LIVE_SAMPLE_MS);
           const elapsed = clock.now - previousSampleAt;
           const distance = sample - previousSample;
@@ -415,12 +433,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             const sampleRate = audioContext.sampleRate;
             const firstFrame = Math.max(data.firstFrame, Math.ceil(replayFrom * sampleRate / 1000));
             const firstSample = (firstFrame - data.firstFrame) * 2;
-            if (clock.volume !== 0 && firstSample < data.samples.length) {
+            if (firstSample < data.samples.length) {
               replayOrigin ??= Math.round((clock.ms - clock.audioMs) * sampleRate / 1000);
               const startFrame = firstFrame + replayOrigin;
               const remaining = Math.round(clock.duration * sampleRate / 1000) - startFrame;
               if (remaining <= 0) return;
-              const samples = encodeCapture(data.samples.subarray(firstSample, firstSample + remaining * 2), clock.volume);
+              const samples = encodeCapture(data.samples.subarray(firstSample, firstSample + remaining * 2));
               const packet = { uri: clock.uri, duration: clock.duration, startFrame, sampleRate, samples, bitrate: host.captureBitrate() };
               replayHeard ||= samples.some((sample) => Math.abs(sample) >= 512);
               if (!replayHeard) {
@@ -433,9 +451,6 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
                 leadingAudio.length = 0;
               }
               appendReplay(packet);
-            } else if (clock.volume === 0) {
-              replayHeard = false;
-              leadingAudio.length = 0;
             }
             return;
           }
@@ -444,7 +459,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           for (let i = 0; i < data.amplitudes.length / LIVE_ROWS; i++) {
             if (session !== active) break;
             const sequence = data.first + i;
-            if ((sequence + 0.5) * LIVE_SAMPLE_MS < captureFrom || !encodeFrame(data.amplitudes, clock.now, clock.volume, i * LIVE_ROWS)) continue;
+            if ((sequence + 0.5) * LIVE_SAMPLE_MS < captureFrom || !encodeFrame(data.amplitudes, clock.now, i * LIVE_ROWS)) continue;
             writeFrame(clock.uri, clock.duration, sequence + offset, levels);
           }
         };
@@ -454,13 +469,13 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           stopWatching = undefined;
           syncProcessing = undefined;
           node.port.close();
-          source.disconnect(node);
+          limiter.disconnect(node);
           node.disconnect();
           worklet = undefined;
           view.clearInterval(timer);
           sampleOnTimer();
         };
-        source.connect(node).connect(output).connect(audioContext.destination);
+        limiter.connect(node).connect(output).connect(audioContext.destination);
         let processing: boolean | undefined;
         const syncWorklet = () => {
           const next = !!musicTrack();

@@ -24,6 +24,7 @@ import { exportSavedAudio } from "./recording-metadata";
 import { useCreatorPlaybar, usePreviewTransport } from "./playbar";
 import { useCreatorRepeat } from "./repeat";
 import { useCreatorPlaybackTransitions } from "./playback-transitions";
+import { createCreatorPlaybackClock } from "./playback-clock";
 import { creatorPitchSpectrum, creatorSpectrum, creatorWaveform } from "./audio";
 import { TtmlCreator } from "./ttml-creator";
 import type { ReviewEditor } from "./review-editor";
@@ -38,7 +39,8 @@ type EditorAudio = {
   url: string;
   name?: string;
   buffer?: AudioBuffer;
-  replay?: { startMs: number; endMs: number; positionMs: number; speed: number; resume: boolean; full: boolean };
+  positionMs: number;
+  replay?: { startMs: number; endMs: number; speed: number; resume: boolean; full: boolean };
 };
 
 export type CreatorPlayback = {
@@ -108,7 +110,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   const audioCacheGeneration = useRef(0);
   const clip = useRef<{ uri: string; end: number; from: number; expires: number; started: boolean }>(undefined);
   const activeScrub = useRef<CreatorScrub>(undefined);
-  const pausedAt = useRef<{ uri?: string; position: number; requested: number; settled?: number }>(undefined);
+  const playbackClock = useMemo(createCreatorPlaybackClock, []);
   const spotifyCommand = useRef<{ sent: boolean; wanted: boolean; timeout: number }>(undefined);
   const [spotifyIntent, setSpotifyIntent] = useState<boolean>();
   const audioForSong = audio?.uri === current?.uri ? audio : undefined;
@@ -164,17 +166,17 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   useLayoutEffect(() => {
     const unwatch = host.watch(() => {
       const pending = spotifyCommand.current;
-      if (!pending) return;
-      if (host.track()?.id !== current?.id) {
-        clearSpotifyCommand();
-        return;
+      if (pending) {
+        if (host.track()?.id !== current?.id) clearSpotifyCommand();
+        else if (host.playing() === pending.sent) {
+          clearSpotifyCommand();
+          requestSpotifyPlayback(pending.wanted);
+        }
       }
-      if (host.playing() !== pending.sent) return;
-      clearSpotifyCommand();
-      requestSpotifyPlayback(pending.wanted);
+      updatePosition();
     });
     return () => { unwatch(); clearSpotifyCommand(); };
-  }, [host, current?.id, audioForSong, previewing, clearSpotifyCommand, requestSpotifyPlayback]);
+  }, [host, current?.id, audioForSong, previewing, clearSpotifyCommand, requestSpotifyPlayback, updatePosition]);
   const captured = capture.recordings;
   const saved = recorded?.uri === current?.uri ? recorded : undefined;
   const fullRecording = completeAudio?.uri === current?.uri && completeAudio?.duration === duration ? completeAudio.recording : undefined;
@@ -219,9 +221,8 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   useCreatorRepeat(host, notify, !previewing);
   useCreatorPlaybackTransitions(host, !previewing);
   useLayoutEffect(() => {
-    pausedAt.current = undefined;
     if (previewing) clip.current = undefined;
-  }, [previewing, current?.uri, audioForSong]);
+  }, [previewing]);
 
   const sourceKey = enabledSources(settings).join(",");
   useEffect(() => {
@@ -266,11 +267,12 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     if (!audio) return;
     return () => URL.revokeObjectURL(audio.url);
   }, [audio]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!audioForSong || !audioElement.current) return;
     const element = audioElement.current;
     const replay = audioForSong.replay;
-    element.currentTime = replay ? (replay.positionMs - replay.startMs) / 1000 : host.position() / 1000;
+    playbackClock.seek(audioForSong.url, audioForSong.positionMs, view.performance.now());
+    element.currentTime = (audioForSong.positionMs - (replay?.startMs ?? 0)) / 1000;
     element.playbackRate = replay?.speed ?? 1;
     element.preservesPitch = true;
     setLocalPlaying(false);
@@ -278,42 +280,36 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     if (replay?.resume) void element.play().catch((error) => {
       if (audioElement.current === element && error.name !== "AbortError") notify("Couldn’t start the captured replay.", true);
     });
+    updatePosition();
     return () => { element.pause(); };
-  }, [audioForSong, host, notify]);
+  }, [audioForSong, notify, playbackClock, updatePosition, view]);
 
   const read = useCallback((at?: number) => {
     const element = audioForSong && audioElement.current;
     const now = view.performance.now();
-    const raw = element ? (audioForSong?.replay?.startMs ?? 0) + element.currentTime * 1000 : host.position();
-    const pause = pausedAt.current;
-    if (pause && pause.uri === current?.uri) {
-      const stillPlaying = element ? !element.paused : host.playing();
-      if (stillPlaying) {
-        if (pause.settled === undefined && now - pause.requested < 1500) return pause.position;
-        pausedAt.current = undefined;
-      } else if (pause.settled === undefined || Math.abs(raw - pause.settled) < 25) {
-        pause.settled ??= raw;
-        return pause.position;
-      } else pausedAt.current = undefined;
-    }
-    let adjusted = raw;
-    if (at !== undefined && (element ? !element.paused : spotifyCommand.current?.wanted ?? host.playing()))
-      adjusted += (at - now) * (element ? element.playbackRate : 1);
-    return Math.max(0, Math.min(adjusted, audioForSong?.replay?.endMs ?? Infinity));
-  }, [audioForSong, current?.uri, host, view]);
+    const replay = audioForSong?.replay;
+    const raw = element ? (replay?.startMs ?? 0) + element.currentTime * 1000 : audioForSong?.positionMs ?? host.position();
+    const rate = element
+      ? !element.paused && !element.ended && !element.seeking && element.readyState >= 2 ? element.playbackRate : 0
+      : host.playing() && spotifyCommand.current?.wanted !== false ? 1 : 0;
+    const position = playbackClock.read(audioForSong?.url ?? current?.uri, raw, now, rate, at);
+    return Math.max(replay?.startMs ?? 0, Math.min(position, replay?.endMs ?? (duration || Infinity)));
+  }, [audioForSong, current?.uri, duration, host, playbackClock, view]);
 
   const player = useCallback((request: PlayerRequest) => {
     const element = audioForSong && audioElement.current;
     switch (request.command) {
       case "play":
-        pausedAt.current = undefined;
         if (request.uri && request.uri !== current?.uri) {
           clearSpotifyCommand();
           element && element.pause();
           void host.playTrack(request.uri).catch((why) => notify(String(why), true));
         } else if (element) {
           if (previewing && host.playing()) host.toggle();
-          if (element.ended || element.currentTime >= element.duration) element.currentTime = 0;
+          if (element.ended || element.currentTime >= element.duration) {
+            playbackClock.seek(audioForSong.url, audioForSong.replay?.startMs ?? 0, view.performance.now());
+            element.currentTime = 0;
+          }
           void element.play().catch((why) => {
             if (audioElement.current !== element || why.name === "AbortError") return;
             setLocalPlaying(!element.paused);
@@ -321,34 +317,40 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
           });
           setLocalPlaying(!element.paused);
         } else requestSpotifyPlayback(true);
+        updatePosition();
         break;
       case "pause":
         clip.current = undefined;
-        if (!previewing) pausedAt.current = { uri: current?.uri, position: read(), requested: view.performance.now() };
+        read();
         if (element) {
           element.pause();
           setLocalPlaying(false);
         } else requestSpotifyPlayback(false);
+        updatePosition();
         break;
-      case "seek":
+      case "seek": {
+        if (!Number.isFinite(request.positionMs)) break;
         clip.current = undefined;
-        pausedAt.current = undefined;
+        const replay = audioForSong?.replay;
+        const start = replay?.startMs ?? 0;
+        const end = replay?.endMs ?? (element && Number.isFinite(element.duration) ? element.duration * 1000 : host.duration());
+        const position = Math.max(start, Math.min(end, request.positionMs));
+        playbackClock.seek(audioForSong?.url ?? current?.uri, position, view.performance.now());
         if (element) {
-          const replay = audioForSong?.replay;
-          const position = Math.min(request.positionMs, replay?.endMs ?? Infinity) - (replay?.startMs ?? 0);
-          element.currentTime = Math.max(0, position / 1000);
+          element.currentTime = (position - start) / 1000;
         } else {
           capture.transportChanged();
-          host.seek(Math.min(host.duration(), request.positionMs));
+          host.seek(position);
         }
         updatePosition();
         break;
+      }
       case "volume":
         if (element) element.volume = request.volume / 100;
         host.setVolume(request.volume / 100);
         setVolume(request.volume / 100);
     }
-  }, [audioForSong, capture, clearSpotifyCommand, current?.uri, host, notify, previewing, read, requestSpotifyPlayback, updatePosition, view]);
+  }, [audioForSong, capture, clearSpotifyCommand, current?.uri, host, notify, playbackClock, previewing, read, requestSpotifyPlayback, updatePosition, view]);
 
   const toggleForSpace = useCallback((typing: boolean) => {
     const element = audioForSong && audioElement.current;
@@ -420,7 +422,8 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     const from = read();
     const wasPlaying = element ? !element.paused : spotifyCommand.current?.wanted ?? host.playing();
     const start = audioForSong?.replay?.startMs ?? 0;
-    const end = audioForSong?.replay?.endMs ?? duration;
+    const end = audioForSong?.replay?.endMs ??
+      (element && Number.isFinite(element.duration) ? Math.min(duration, element.duration * 1000) : duration);
     // Leave enough time between seeks for Spotify to deliver audible audio.
     const interval = element ? 85 : 200;
     const previewLength = element ? 280 : 450;
@@ -536,17 +539,17 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     if (previewing && host.playing()) host.toggle();
     const { blob, startMs, endMs, full } = replay;
     const positionMs = full ? Math.max(0, Math.min(position, endMs)) : position >= startMs && position < endMs - 500 ? position : startMs;
-    setAudio({ uri, url: URL.createObjectURL(blob), replay: { startMs, endMs, positionMs, speed, resume, full } });
+    setAudio({ uri, url: URL.createObjectURL(blob), positionMs, replay: { startMs, endMs, speed, resume, full } });
   }, [capture, host, previewing]);
 
   useEffect(() => {
     const uri = current?.uri;
     if (previewing || !uri || !fullRecording || spotifyOnly === uri || audioForSong || deletingRecording ||
       activeUri.current !== uri || current.id !== host.track()?.id) return;
-    const position = host.position();
+    const position = read();
     const resume = host.playing() && position < fullRecording.endMs - 100;
     activateRecording(uri, fullRecording, 1, resume, position);
-  }, [activateRecording, audioForSong, current?.uri, deletingRecording, fullRecording, host, previewing, spotifyOnly]);
+  }, [activateRecording, audioForSong, current?.uri, deletingRecording, fullRecording, host, previewing, read, spotifyOnly]);
 
   async function replayCaptured(speed: number) {
     if (!current || current.id !== host.track()?.id) return;
@@ -561,7 +564,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     }
     if (generation !== audioLoad.current || activeUri.current !== current.uri || current.id !== host.track()?.id) return;
     if (!replay) { reportError("Share Spotify audio and play the section first."); return; }
-    activateRecording(current.uri, replay, speed, !previewing || host.playing(), position);
+    activateRecording(current.uri, replay, speed, !previewing || host.playing(), read());
   }
 
   async function removeRecording() {
@@ -607,7 +610,8 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
       try { buffer = await context.decodeAudioData(await file.arrayBuffer()); }
       finally { void context.close().catch(() => {}); }
       if (generation !== audioLoad.current) return;
-      setAudio({ uri: current.uri, url: URL.createObjectURL(file), name: file.name, buffer });
+      const positionMs = Math.max(0, Math.min(read(), buffer.duration * 1000));
+      setAudio({ uri: current.uri, url: URL.createObjectURL(file), name: file.name, buffer, positionMs });
     } catch {
       if (generation === audioLoad.current) notify("Couldn’t decode this audio file.", true);
     }
@@ -657,17 +661,22 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
       data-captured-replay={audioForSong.replay ? "" : undefined}
       data-full-recording={audioForSong.replay?.full ? "" : undefined}
       onSeeked={updatePosition}
-      onPlay={(event) => setLocalPlaying(!event.currentTarget.paused)}
-      onPause={(event) => setLocalPlaying(!event.currentTarget.paused)} onEnded={(event) => {
+      onPlaying={updatePosition}
+      onPlay={(event) => { setLocalPlaying(!event.currentTarget.paused); updatePosition(); }}
+      onPause={(event) => { setLocalPlaying(!event.currentTarget.paused); updatePosition(); }} onEnded={(event) => {
         setLocalPlaying(false);
-        if (!audioForSong.replay?.full) return;
-        if (host.repeat() === "track") {
+        const replay = audioForSong.replay;
+        if (replay?.full && host.repeat() === "track") {
+          playbackClock.seek(audioForSong.url, replay.startMs, view.performance.now());
           event.currentTarget.currentTime = 0;
           if (previewing) void event.currentTarget.play().catch(() => {});
-        } else if (previewing && current?.id === host.track()?.id) {
+        } else if (replay?.full && previewing && current?.id === host.track()?.id) {
           stopLocalForSpotify();
           host.next();
+        } else {
+          playbackClock.seek(audioForSong.url, replay?.endMs ?? event.currentTarget.currentTime * 1000, view.performance.now());
         }
+        updatePosition();
       }} />}
     <div className="lyssna-creator-body">
       {root && portal && <CreatorEnvironment.Provider value={{ root, portal, view, read, watchPosition, capture, waveform, spectrogram,

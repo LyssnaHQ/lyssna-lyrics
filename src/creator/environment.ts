@@ -48,7 +48,7 @@ export const useCreatorEnvironment = () => useContext(CreatorEnvironment);
 export const IS_MAC = /Mac/i.test(navigator.platform);
 export const MODIFIER = IS_MAC ? "Cmd" : "Ctrl";
 
-export function useCreatorTick(playing: boolean, enabled: boolean, onPosition: (position: number) => void) {
+export function useCreatorTick(playing: boolean, enabled: boolean, onPosition: (position: number) => void, everyFrame = false) {
   const { view, read, watchPosition } = useCreatorEnvironment();
   const callback = useRef(onPosition);
   useLayoutEffect(() => { callback.current = onPosition; });
@@ -64,7 +64,7 @@ export function useCreatorTick(playing: boolean, enabled: boolean, onPosition: (
     let frame = 0;
     let last = view.performance.now();
     const tick = (time: number) => {
-      if (time - last >= 15 && frameDue(last, time)) {
+      if ((everyFrame || time - last >= 15) && frameDue(last, time)) {
         last = time;
         update();
       }
@@ -72,7 +72,7 @@ export function useCreatorTick(playing: boolean, enabled: boolean, onPosition: (
     };
     frame = view.requestAnimationFrame(tick);
     return () => { view.cancelAnimationFrame(frame); unwatch(); };
-  }, [playing, enabled, view, read, watchPosition]);
+  }, [playing, enabled, view, read, watchPosition, everyFrame]);
 }
 
 export function useCreatorClock(playing: boolean, offset: number, enabled = true, boundaries?: number[]) {

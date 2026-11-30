@@ -1410,6 +1410,7 @@
   font-variant-numeric: tabular-nums;
 }
 .ttml-bar-wave {
+  position: relative;
   flex: 1;
   min-width: 0;
   height: 46px;
@@ -1418,6 +1419,45 @@
   background: #ffffff08;
   cursor: text;
   touch-action: none;
+  overflow: hidden;
+}
+.ttml-bar-wave > :is(canvas, .ttml-bar-played, .ttml-bar-playhead, .ttml-bar-hover) {
+  position: absolute;
+  inset: 0 auto 0 0;
+  pointer-events: none;
+}
+.ttml-bar-wave > canvas,
+.ttml-bar-played {
+  width: 100%;
+  height: 100%;
+}
+.ttml-bar-played {
+  background: #1ed7601f;
+  transform-origin: left;
+}
+.ttml-bar-playhead {
+  width: 2px;
+  margin-left: -1px;
+  background: #1ed760;
+}
+.ttml-bar-hover {
+  width: 1px;
+  background: #1ed760a6;
+}
+.ttml-bar-hover > span {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #000b;
+  color: #fff;
+  font: 11px "Cascadia Mono", Consolas, monospace;
+  white-space: nowrap;
+}
+.ttml-bar-hover[data-before] > span {
+  right: 4px;
+  left: auto;
 }
 .ttml-bar-wave:focus-visible {
   outline: 2px solid #fff;

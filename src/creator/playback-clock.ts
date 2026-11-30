@@ -1,0 +1,58 @@
+const settleMs = 250;
+const seekTimeoutMs = 800;
+const seekToleranceMs = 75;
+
+// Player samples can briefly report an older position after a transport
+// change. Keep the editor on one timeline while that sample catches up.
+export function createCreatorPlaybackClock() {
+  let last: { source: string | undefined; position: number; raw: number; time: number; rate: number } | undefined;
+  let settleUntil = 0;
+  let seek: { source: string | undefined; position: number; time: number } | undefined;
+
+  return {
+    seek(source: string | undefined, position: number, time: number) {
+      seek = { source, position, time };
+    },
+    read(source: string | undefined, raw: number, now: number, rate: number, at = now) {
+      const previous = last?.source === source ? last : undefined;
+      if (!Number.isFinite(raw)) raw = previous?.raw ?? 0;
+      let position = raw;
+      if (seek && seek.source === source) {
+        const elapsed = now - seek.time;
+        const expected = seek.position + elapsed * rate;
+        if (Math.abs(raw - seek.position) <= seekToleranceMs || Math.abs(raw - expected) <= seekToleranceMs) {
+          position = elapsed < settleMs ? expected : raw;
+          settleUntil = now + settleMs;
+          seek = undefined;
+        } else if (elapsed < seekTimeoutMs) position = expected;
+        else seek = undefined;
+      } else if (previous) {
+        position = previous.position;
+        const elapsed = Math.max(0, now - previous.time);
+        const rawDelta = raw - previous.raw;
+        if (!!previous.rate !== !!rate) {
+          settleUntil = now + settleMs;
+        } else if (!rate) {
+          if (now >= settleUntil && Math.abs(rawDelta) > 35) position = raw;
+        } else if ((now >= settleUntil && Math.abs(rawDelta - elapsed * rate) > 300 && Math.abs(rawDelta) > 250) ||
+          (elapsed > 250 && Math.abs(raw - position) > 250)) {
+          position = raw;
+        } else {
+          const step = elapsed * previous.rate;
+          const predicted = position + step;
+          const correction = (raw - predicted) * Math.min(1, elapsed / 65);
+          const adjustment = Math.max(-step * 0.45, Math.min(step * 0.45, correction));
+          // If the player has started progressing from an older anchor, let
+          // the playhead move with it while the timing error closes.
+          const limit = Math.max(raw + 65, position + Math.max(0, Math.min(rawDelta, step)) * 0.55);
+          position = Math.max(position, Math.min(limit, predicted + adjustment));
+        }
+      } else {
+        seek = undefined;
+        settleUntil = 0;
+      }
+      last = { source, position, raw, time: now, rate };
+      return position + (at - now) * rate;
+    },
+  };
+}

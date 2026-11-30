@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Gauge, Headphones, Pause, Play } from "lucide-react";
-import { useCreatorClock, useCreatorEnvironment, type RecordingStatus } from "./environment";
+import { useCreatorEnvironment, useCreatorTick, type RecordingStatus } from "./environment";
 import { RecordingDetails } from "./recording-meter";
 import { formatTime } from "./ttml-creator-model";
 import type { Track } from "./types";
@@ -51,14 +51,18 @@ export function TtmlBar({ playing, offset, duration, peaks, spans, onSeek, recor
   recording?: RecordingStatus;
   track: Track;
 }) {
-  const { view: window, manageStoredData } = useCreatorEnvironment();
-  const position = useCreatorClock(playing, offset);
+  const { view: window, read, manageStoredData } = useCreatorEnvironment();
+  const wave = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const playedFill = useRef<HTMLDivElement>(null);
+  const playhead = useRef<HTMLDivElement>(null);
+  const time = useRef<HTMLSpanElement>(null);
+  const hover = useRef<HTMLDivElement>(null);
+  const hoverLabel = useRef<HTMLSpanElement>(null);
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
-  const [dragging, setDragging] = useState<number | null>(null);
-  const [hover, setHover] = useState<number | null>(null);
+  const drag = useRef<{ pointer: number; position: number }>(undefined);
   useEffect(() => {
-    const element = canvas.current;
+    const element = wave.current;
     if (!element) return;
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
@@ -67,7 +71,6 @@ export function TtmlBar({ playing, offset, duration, peaks, spans, onSeek, recor
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const shown = dragging ?? position;
   // Keep the waveform geometry independent of playhead and hover updates.
   const envelope = useMemo(() => {
     if (!width || !height) return;
@@ -109,7 +112,7 @@ export function TtmlBar({ playing, offset, duration, peaks, spans, onSeek, recor
     path.closePath();
     return path;
   }, [width, height, peaks]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = canvas.current;
     const context = element?.getContext("2d");
     if (!element || !context || !envelope) return;
@@ -122,11 +125,8 @@ export function TtmlBar({ playing, offset, duration, peaks, spans, onSeek, recor
     context.clearRect(0, 0, width, height);
     const span = Math.max(1, duration);
     const x = (ms: number) => (Math.min(span, Math.max(0, ms)) / span) * width;
-    const played = x(shown);
     context.fillStyle = "#1ed76066";
     context.fill(envelope);
-    context.fillStyle = "#1ed7601f";
-    context.fillRect(0, 0, played, height);
     for (const line of spans) {
       if (!line.current) continue;
       const left = x(line.start);
@@ -137,68 +137,86 @@ export function TtmlBar({ playing, offset, duration, peaks, spans, onSeek, recor
       context.fillRect(left, 0, 1, height);
       context.fillRect(right - 1, 0, 1, height);
     }
-    if (hover !== null && dragging === null) {
-      context.fillStyle = "#1ed760a6";
-      context.fillRect(Math.round(hover), 0, 1, height);
-      const label = formatTime((hover / width) * span);
-      context.font = '11px "Cascadia Mono", Consolas, monospace';
-      const box = context.measureText(label).width + 10;
-      const at = hover + box + 4 > width ? hover - box - 4 : hover + 4;
-      context.fillStyle = "#000000b3";
-      context.beginPath();
-      context.roundRect(at, 4, box, 16, 4);
-      context.fill();
-      context.fillStyle = "#fff";
-      context.textBaseline = "middle";
-      context.fillText(label, at + 5, 12.5);
-    }
-    context.fillStyle = "#1ed760";
-    context.fillRect(Math.round(played) - 1, 0, 2, height);
-  }, [width, height, envelope, spans, shown, duration, hover, dragging, window]);
+  }, [width, height, envelope, spans, duration, window]);
+
+  function paintPosition(raw: number) {
+    const shown = Math.min(duration, Math.max(0, drag.current?.position ?? raw + offset));
+    const fraction = shown / Math.max(1, duration);
+    if (playedFill.current) playedFill.current.style.transform = `scaleX(${fraction})`;
+    if (playhead.current) playhead.current.style.transform = `translate3d(${fraction * width}px, 0, 0)`;
+    const value = String(Math.round(shown));
+    if (wave.current?.getAttribute("aria-valuenow") !== value) wave.current?.setAttribute("aria-valuenow", value);
+    const formatted = formatTime(shown);
+    if (time.current && time.current.textContent !== formatted) time.current.textContent = formatted;
+  }
+  useCreatorTick(playing, true, paintPosition, true);
+  useLayoutEffect(() => { paintPosition(read()); }, [duration, offset, read, width]);
+
+  function showHover(x?: number, position?: number) {
+    if (!hover.current || !hoverLabel.current) return;
+    hover.current.hidden = x === undefined;
+    if (x === undefined || position === undefined) return;
+    hover.current.style.transform = `translate3d(${x}px, 0, 0)`;
+    hover.current.toggleAttribute("data-before", x + 88 > width);
+    hoverLabel.current.textContent = formatTime(position);
+  }
 
   const timeAt = (clientX: number) => {
-    const box = canvas.current!.getBoundingClientRect();
-    return (
-      (Math.min(box.width, Math.max(0, clientX - box.left)) / box.width) *
-      duration
-    );
+    const box = wave.current!.getBoundingClientRect();
+    const x = Math.min(width, Math.max(0, clientX - box.left - wave.current!.clientLeft));
+    return { x, position: (x / Math.max(width, 1)) * duration };
   };
   return (
     <div className="ttml-bar">
-      <span className="ttml-bar-time">{formatTime(shown)}</span>
-      <canvas
-        ref={canvas}
+      <span className="ttml-bar-time" ref={time}>{formatTime(read() + offset)}</span>
+      <div
+        ref={wave}
         className={`ttml-bar-wave${peaks ? "" : " loading"}`}
         role="slider"
         aria-label="Song position"
         aria-valuemin={0}
         aria-valuemax={duration}
-        aria-valuenow={Math.round(shown)}
+        aria-valuenow={Math.round(read() + offset)}
         tabIndex={0}
         onPointerDown={(event) => {
+          if (event.button !== 0 || drag.current) return;
           event.currentTarget.setPointerCapture(event.pointerId);
-          setDragging(timeAt(event.clientX));
+          drag.current = { pointer: event.pointerId, position: timeAt(event.clientX).position };
+          showHover();
+          paintPosition(read());
         }}
         onPointerMove={(event) => {
-          setHover(
-            event.clientX - event.currentTarget.getBoundingClientRect().left,
-          );
-          if (dragging !== null) setDragging(timeAt(event.clientX));
+          const { x, position } = timeAt(event.clientX);
+          if (!drag.current) showHover(x, position);
+          else if (drag.current.pointer === event.pointerId) {
+            drag.current.position = position;
+            paintPosition(read());
+          }
         }}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={() => showHover()}
         onPointerUp={(event) => {
-          if (dragging === null) return;
-          onSeek(timeAt(event.clientX));
-          setDragging(null);
+          if (drag.current?.pointer !== event.pointerId) return;
+          drag.current = undefined;
+          onSeek(timeAt(event.clientX).position - offset);
+          paintPosition(read());
         }}
-        onPointerCancel={() => setDragging(null)}
+        onLostPointerCapture={(event) => {
+          if (drag.current?.pointer !== event.pointerId) return;
+          drag.current = undefined;
+          paintPosition(read());
+        }}
         onKeyDown={(event) => {
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
           event.preventDefault();
           event.stopPropagation();
-          onSeek(position + (event.key === "ArrowLeft" ? -3000 : 3000));
+          onSeek(read() + (event.key === "ArrowLeft" ? -3000 : 3000));
         }}
-      />
+      >
+        <canvas ref={canvas} aria-hidden="true" />
+        <div ref={playedFill} className="ttml-bar-played" aria-hidden="true" />
+        <div ref={playhead} className="ttml-bar-playhead" aria-hidden="true" />
+        <div ref={hover} className="ttml-bar-hover" aria-hidden="true" hidden><span ref={hoverLabel} /></div>
+      </div>
       <span className="ttml-bar-time">{formatTime(duration)}</span>
       {recording && <RecordingDetails view={window} track={{ uri: track.uri, name: track.name,
         artists: track.artists.map(({ name }) => name).join(", "), cover: track.album.images.find(({ url }) => url)?.url }}
