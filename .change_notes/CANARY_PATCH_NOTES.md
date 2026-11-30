@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-44574d3
+
+- Returning from a lyrics preview opens TTML Creator at the current playhead, including while paused.
+
 ## v1.2.1-7d791f0
 
 - Creator timing shortcuts respect the selected word and move focus forward with the timing cursor.
