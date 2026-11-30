@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-2e86110
+
+- Review History enables **Ignore instrumentals** and **Ignore self-approved** by default. Scroll down to request another page when the filters leave the list short.
+
 ## v1.2.1-0b025a0
 
 - Review History loads older submissions when you scroll to the bottom. Skeleton rows show while submissions load, and cover art loads as each row enters view.
