@@ -2050,6 +2050,8 @@
 .ttml-tour-card {
   position: absolute;
   display: grid;
+  box-sizing: border-box;
+  overflow-y: auto;
   gap: 8px;
   padding: 14px 16px;
   border: 1px solid #ffffff1a;

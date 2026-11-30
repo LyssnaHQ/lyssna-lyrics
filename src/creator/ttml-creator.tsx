@@ -3782,6 +3782,7 @@ export function TtmlCreator({
           onCursor={setCursor}
           onPlayUnit={playUnit}
           canCapture={here && !playingFullRecording}
+          touring={touring}
         />
       )}
       {barSlot && createPortal(

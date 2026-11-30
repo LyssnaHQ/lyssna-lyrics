@@ -17,6 +17,7 @@ interface Step {
   title: string;
   body: ReactNode;
   target?: string;
+  abovePlaybar?: boolean;
   // Steps with a try-it check move on by themselves once it passes.
   tryIt?: ReactNode;
   passes?: (event: Event) => boolean;
@@ -170,6 +171,7 @@ function steps(keys: KeyMap): Step[] {
     {
       title: "Waveform",
       target: ".ttml-bar-wave, .ttml-spectrum",
+      abovePlaybar: true,
       body: (
         <>
           Click or drag to seek. The current line is shaded. The arrow beside
@@ -213,30 +215,35 @@ function steps(keys: KeyMap): Step[] {
 }
 
 const CARD = 340;
+const MARGIN = 16;
+const SPOT_PADDING = 6;
+const GAP = 12;
+
+interface TourLayout {
+  index: number;
+  width: number;
+  height: number;
+  rect: DOMRect | null;
+  cardBottom?: number;
+}
 
 // The part of a target that can be seen: lines scroll inside their list as
 // the song plays, so a word can sit far outside it.
-function visible(target: Element | null) {
+function visible(target: Element | null, width: number, height: number) {
   if (!target) return null;
-  let box = target.getBoundingClientRect();
+  const box = target.getBoundingClientRect();
   const frame = target.closest(".ttml-lines")?.getBoundingClientRect();
   const left = Math.max(box.left, frame?.left ?? 0, 0);
   const top = Math.max(box.top, frame?.top ?? 0, 0);
-  const right = Math.min(box.right, frame?.right ?? innerWidth, innerWidth);
-  const bottom = Math.min(
-    box.bottom,
-    frame?.bottom ?? innerHeight,
-    innerHeight,
-  );
+  const right = Math.min(box.right, frame?.right ?? width, width);
+  const bottom = Math.min(box.bottom, frame?.bottom ?? height, height);
   if (right - left < 4 || bottom - top < 4) return null;
-  box = new DOMRect(left, top, right - left, bottom - top);
-  return box;
+  return new DOMRect(left, top, right - left, bottom - top);
 }
 // Tour buttons never take focus, so Space and Enter keep reaching the
 // creator's shortcuts.
 const keepFocus = (event: { preventDefault: () => void }) =>
   event.preventDefault();
-const GAP = 12;
 
 export function TtmlTour({
   keys,
@@ -251,30 +258,46 @@ export function TtmlTour({
   const all = steps(keys);
   const [index, setIndex] = useState(0);
   const [done, setDone] = useState(false);
-  const [rect, setRect] = useState<DOMRect | null>(null);
+  const [layout, setLayout] = useState<TourLayout | null>(null);
   const [height, setHeight] = useState(200);
   const card = useRef<HTMLDivElement>(null);
   const step = all[index];
   const last = index === all.length - 1;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setDone(false);
-    const find = () =>
-      step.target ? root.querySelector(step.target) ?? barSlot?.querySelector(step.target) ?? document.querySelector(step.target) : null;
-    const target = find();
-    target?.scrollIntoView({
-      block: target.closest(".ttml-lines") ? "center" : "nearest",
-      behavior: "smooth",
-    });
+    const { document } = window;
+    const find = () => step.target
+      ? root.querySelector(step.target) ?? barSlot?.querySelector(step.target) ?? document.querySelector(step.target)
+      : null;
+    if (!step.abovePlaybar) {
+      const target = find();
+      target?.scrollIntoView({
+        block: target.closest(".ttml-lines") ? "center" : "nearest",
+        behavior: "smooth",
+      });
+    }
     let shown = "";
     const update = () => {
-      const box = visible(find());
-      const key = box
-        ? `${box.left}:${box.top}:${box.width}:${box.height}`
-        : "";
+      const { innerWidth: width, innerHeight: height } = window;
+      const rect = visible(find(), width, height) ?? (step.abovePlaybar
+        ? visible(barSlot?.querySelector(".ttml-bar-wave") ?? null, width, height)
+        : null);
+      let cardBottom: number | undefined;
+      if (step.abovePlaybar) {
+        const playbar = document.querySelector('[data-testid="now-playing-bar"], .Root__now-playing-bar');
+        const controls = playbar?.querySelector('[data-testid="player-controls"], .player-controls');
+        // The floating transport can extend above the playbar itself.
+        cardBottom = Math.min(
+          rect ? rect.top - SPOT_PADDING : height,
+          visible(playbar, width, height)?.top ?? height,
+          visible(controls ?? null, width, height)?.top ?? height,
+        ) - GAP;
+      }
+      const key = `${width}:${height}:${cardBottom}:${rect?.left}:${rect?.top}:${rect?.width}:${rect?.height}`;
       if (key === shown) return;
       shown = key;
-      setRect(box && box.width ? box : null);
+      setLayout({ index, width, height, rect, cardBottom });
     };
     update();
     // Targets move as lines centre and the song plays.
@@ -284,11 +307,7 @@ export function TtmlTour({
       clearInterval(timer);
       window.removeEventListener("resize", update);
     };
-  }, [index, step.target, barSlot]);
-
-  useLayoutEffect(() => {
-    if (card.current) setHeight(card.current.offsetHeight);
-  }, [index, rect]);
+  }, [index, step.target, step.abovePlaybar, barSlot, root, window]);
 
   // One listener for the whole tour: the creator re-renders between
   // listeners of the same key press, and a listener swapped out mid-event
@@ -314,25 +333,37 @@ export function TtmlTour({
     return () => clearTimeout(timer);
   }, [done, last, onClose]);
 
-  const pad = 6;
-  let style: { left: number; top: number };
+  const currentLayout = layout?.index === index ? layout : null;
+  const { width: viewportWidth, height: viewportHeight, rect } = currentLayout ?? {
+    width: window.innerWidth,
+    height: window.innerHeight,
+    rect: null,
+  };
+  const cardBottom = currentLayout?.cardBottom;
+  const width = Math.min(CARD, viewportWidth - 2 * MARGIN);
+  const bottom = cardBottom ?? viewportHeight - MARGIN;
+  const maxHeight = Math.max(0, bottom - MARGIN);
+  const left = rect
+    ? Math.min(Math.max(MARGIN, rect.left), viewportWidth - width - MARGIN)
+    : (viewportWidth - width) / 2;
+  let top = (viewportHeight - height) / 2;
   if (rect) {
-    const below = rect.bottom + pad + GAP;
-    const top =
-      below + height < innerHeight - 16
-        ? below
-        : rect.top - pad - GAP - height >= 16
-          ? rect.top - pad - GAP - height
-          : innerHeight - height - 16;
-    style = {
-      left: Math.min(Math.max(16, rect.left), innerWidth - CARD - 16),
-      top: Math.max(16, Math.min(top, innerHeight - height - 16)),
-    };
-  } else
-    style = {
-      left: (innerWidth - CARD) / 2,
-      top: (innerHeight - height) / 2,
-    };
+    const above = rect.top - SPOT_PADDING - GAP - height;
+    const below = rect.bottom + SPOT_PADDING + GAP;
+    top = below + height <= bottom ? below : above >= MARGIN ? above : bottom - height;
+  }
+  const style = {
+    left,
+    width,
+    maxHeight,
+    ...(cardBottom === undefined
+      ? { top: Math.max(MARGIN, top) }
+      : { bottom: viewportHeight - cardBottom }),
+  };
+
+  useLayoutEffect(() => {
+    if (card.current) setHeight(card.current.offsetHeight);
+  }, [index, width, maxHeight, done]);
 
   return createPortal(
     <div className="ttml-tour">
@@ -340,10 +371,10 @@ export function TtmlTour({
         <div
           className="ttml-tour-spot"
           style={{
-            left: rect.left - pad,
-            top: rect.top - pad,
-            width: rect.width + pad * 2,
-            height: rect.height + pad * 2,
+            left: rect.left - SPOT_PADDING,
+            top: rect.top - SPOT_PADDING,
+            width: rect.width + SPOT_PADDING * 2,
+            height: rect.height + SPOT_PADDING * 2,
           }}
         />
       ) : (
@@ -354,7 +385,7 @@ export function TtmlTour({
         className="ttml-tour-card"
         role="dialog"
         aria-label="Walkthrough"
-        style={{ ...style, width: CARD }}
+        style={style}
       >
         <header>
           <small>

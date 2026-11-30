@@ -215,6 +215,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   onCursor,
   onPlayUnit,
   canCapture,
+  touring,
 }: {
   id: string;
   uri: string;
@@ -229,6 +230,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   onCursor: (at: Cursor) => void;
   onPlayUnit: (at: Cursor) => void;
   canCapture: boolean;
+  touring: boolean;
 }) {
   const { view: window, read, spectrogram, spectrumKey: audioKey, spectrumAudioUri } = useCreatorEnvironment();
   const enhancePerformance = useEnhancedPerformance();
@@ -236,7 +238,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const canShare = canCapture && !localAudio && duration > 0;
   const liveSpectrum = useLiveSpectrum(uri, canShare);
   const [introSeen, setIntroSeen] = useStored("lyssna.ttml-recording-intro", false, isBoolean);
-  const showIntro = canShare && !introSeen && liveSpectrum.status === "idle";
+  const showIntro = !touring && canShare && !introSeen && liveSpectrum.status === "idle";
   const shareButton = useRef<HTMLButtonElement>(null);
   const intro = useRef<HTMLDivElement>(null);
   const introId = useId();
