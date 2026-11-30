@@ -1,8 +1,9 @@
 # Lyssna Lyrics patch notes
 
-## v1.2.1-d643503
+## v1.2.1-3251567
 
 - Drag the spectrogram ruler to move the playhead and hear the audio as you scrub. Release to seek there and return to the previous play or pause state.
+- Spectrogram word edges have wider grab areas for resizing timings.
 
 ## v1.2.1-322c545
 
