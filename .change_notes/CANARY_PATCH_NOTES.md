@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-d5fa62b
+
+- Use **Ignore instrumentals** and **Ignore self-approved** under the History tab to hide instrumental submissions and approvals by the submitter.
+
 ## v1.2.1-c1e9c6e
 
 - The Review sidebar has a **History** tab for approvals, rejections, change requests, and reversions. Open a submission to read its decision note and grade when available. Use **Load more** to browse older submissions.
