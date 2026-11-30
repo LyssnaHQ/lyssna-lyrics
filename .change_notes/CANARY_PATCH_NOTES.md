@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-83339a8
+
+- Closing Creator previews a saved draft that differs from the source, even when you made no edits during that session.
+
 ## v1.2.1-323547f
 
 - Creator adds a space before the next word when you replace a split word's hyphen with a comma.
