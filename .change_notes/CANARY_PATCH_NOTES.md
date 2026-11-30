@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-e0cb6f9
+
+- Review queues show who is checking a submission. Open the submission to see when it’s available to review.
+- Apple Music lookups pause until the daily allowance resets. Cached lyrics stay available during the pause.
+
 ## v1.2.2-71ba225
 
 - **Approve with edits** uses the submitted revision as its starting point. It can resume a saved draft for that revision and keeps original timecodes for text corrections it can apply directly.
