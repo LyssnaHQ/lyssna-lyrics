@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-7ec03b9
+
+- The Creator playhead holds its position on pause, resumes smoothly, and responds immediately to seeks in Spotify, recordings, and imported audio.
+- Waveform and spectrogram markers move independently of the charts, with smoother motion on high-refresh displays.
+- New Spotify recordings compensate for the Spotify volume slider before saving audio or drawing the spectrogram. Peak limiting protects boosted audio from clipping.
+
 ## v1.2.2-e0cb6f9
 
 - Review queues show who is checking a submission. Open the submission to see when it’s available to review.
