@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-323547f
+
+- Creator adds a space before the next word when you replace a split word's hyphen with a comma.
+
 ## v1.2.1-44574d3
 
 - Returning from a lyrics preview opens TTML Creator at the current playhead, including while paused.
