@@ -139,6 +139,7 @@
   border-bottom: 1px solid #ffffff12;
 }
 .review-lanes button {
+  padding-inline: 9px;
   border-radius: 6px 6px 0 0;
   border-bottom: 2px solid transparent;
   color: var(--muted);
@@ -186,6 +187,11 @@
 .review-section h4 {
   margin: 0;
   font-size: 13px;
+}
+.review-decision-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .review-kinds {
   display: flex;
@@ -361,6 +367,9 @@
   color: var(--muted);
   background: transparent;
 }
+.review-load-more {
+  justify-self: center;
+}
 .review-options {
   box-sizing: border-box;
   position: fixed;
@@ -394,6 +403,10 @@
 }
 .review-song small {
   color: var(--muted);
+}
+.review-song .review-history-decision {
+  color: inherit;
+  font-weight: 600;
 }
 .review-song > span {
   overflow: hidden;

@@ -42,7 +42,9 @@ export interface ReviewSubmission {
   light_review: boolean;
   priority: boolean;
   submitted_at: string;
+  decided_at?: string;
   decision_note?: string;
+  quality_grade?: number;
   head_score: number;
   head_votes: number;
 }
@@ -83,6 +85,25 @@ const segment = (value: string) => encodeURIComponent(value);
 
 export const reviewQueue = (lane: ReviewLane, limit = 50) =>
   get<ReviewSubmission[]>(`/v1/queue?lane=${lane}&limit=${limit}`);
+
+const decisionLabels = new Map([
+  ["approved", "Approved"],
+  ["rejected", "Rejected"],
+  ["changes_requested", "Changes requested"],
+  ["reverted", "Reverted"],
+]);
+
+export const reviewDecisionLabel = (status: string) => decisionLabels.get(status);
+
+export async function reviewHistory(offset = 0) {
+  const limit = 50;
+  const submissions = await get<ReviewSubmission[]>(`/v1/submissions?status=all&limit=${limit}&offset=${offset}`);
+  return {
+    items: submissions.filter(submission => reviewDecisionLabel(submission.status)),
+    nextOffset: submissions.length === limit ? offset + limit : undefined,
+  };
+}
+
 export const reviewSubmission = (id: string) =>
   get<ReviewSubmission>(`/v1/submissions/${segment(id)}`);
 export const reviewComments = (id: string) =>
