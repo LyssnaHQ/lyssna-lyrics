@@ -16,7 +16,7 @@ import { Ambience } from "../lyssna/ambience";
 import { fromLrc } from "../lrc";
 import { submitLyssnaTtml, type SubmissionFeedback } from "../lyssna-submission";
 import { lyssnaInstallReady } from "../lyssna-api";
-import { CreatorEnvironment } from "./environment";
+import { CreatorEnvironment, type CreatorScrub } from "./environment";
 import { couldBeComplete, recordedCoverage, recordingPercent, savedAudioCleared, type RecordingCoverage, type SavedRecording } from "./captured-replay";
 import { recordedAudioSaved, type SpotifyCapture } from "./spotify-capture";
 import { recordingExportEnabled, type RecordingFormat } from "./recording-export";
@@ -107,6 +107,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   const audioLoad = useRef(0);
   const audioCacheGeneration = useRef(0);
   const clip = useRef<{ uri: string; end: number; from: number; expires: number; started: boolean }>(undefined);
+  const activeScrub = useRef<CreatorScrub>(undefined);
   const pausedAt = useRef<{ uri?: string; position: number; requested: number; settled?: number }>(undefined);
   const spotifyCommand = useRef<{ sent: boolean; wanted: boolean; timeout: number }>(undefined);
   const [spotifyIntent, setSpotifyIntent] = useState<boolean>();
@@ -412,6 +413,65 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     clip.current = { uri, end, from, started: false, expires: Date.now() + 4_000 + (end - from) / Math.max(0.25, rate) };
   }, [audioForSong?.replay, current?.uri, notify, player, rate]);
 
+  const beginScrub = useCallback((uri: string): CreatorScrub | undefined => {
+    if (uri !== current?.uri || host.track()?.id !== current.id) return;
+    activeScrub.current?.finish();
+    const element = audioForSong && audioElement.current;
+    const from = read();
+    const wasPlaying = element ? !element.paused : spotifyCommand.current?.wanted ?? host.playing();
+    const start = audioForSong?.replay?.startMs ?? 0;
+    const end = audioForSong?.replay?.endMs ?? duration;
+    // Leave enough time between seeks for Spotify to deliver audible audio.
+    const interval = element ? 85 : 200;
+    const previewLength = element ? 280 : 450;
+    let lastPreview = -Infinity;
+    let position = from;
+    let auditioning = wasPlaying;
+    let seekTimer: number | undefined;
+    let pauseTimer: number | undefined;
+    const stillCurrent = () => host.track()?.id === current.id && (audioElement.current ?? undefined) === (element ?? undefined);
+    const pause = () => {
+      if (auditioning && stillCurrent()) player({ command: "pause" });
+      auditioning = false;
+    };
+    const seek = (ms: number) => player({ command: "seek", positionMs: Math.round(ms) });
+    function audition() {
+      seekTimer = undefined;
+      if (activeScrub.current !== session || !stillCurrent()) return;
+      const firstPreview = lastPreview === -Infinity;
+      lastPreview = view.performance.now();
+      view.clearTimeout(pauseTimer);
+      const remaining = (end - position) / (element?.playbackRate ?? 1);
+      if (position < start || remaining <= 45) { pause(); return; }
+      if (firstPreview || !auditioning || Math.abs(read() - position) > interval / 2) seek(position);
+      if (!auditioning) player({ command: "play" });
+      auditioning = true;
+      pauseTimer = view.setTimeout(pause, Math.min(previewLength, remaining - 30));
+    }
+    const session: CreatorScrub = {
+      preview(ms) {
+        if (activeScrub.current !== session) return;
+        position = ms;
+        if (seekTimer !== undefined) return;
+        const wait = interval - (view.performance.now() - lastPreview);
+        if (wait <= 0) audition();
+        else seekTimer = view.setTimeout(audition, wait);
+      },
+      finish(ms = from) {
+        if (activeScrub.current !== session) return;
+        activeScrub.current = undefined;
+        view.clearTimeout(seekTimer);
+        view.clearTimeout(pauseTimer);
+        if (!stillCurrent()) return;
+        if (!wasPlaying) pause();
+        seek(Math.min(Math.max(start, end - 1), Math.max(start, ms)));
+        if (wasPlaying && !auditioning) player({ command: "play" });
+      },
+    };
+    activeScrub.current = session;
+    return session;
+  }, [audioForSong, current?.id, current?.uri, duration, host, player, read, view]);
+
   useEffect(() => {
     if (previewing) return;
     const timer = view.setInterval(() => {
@@ -430,6 +490,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   }, [current?.uri, player, previewing, read, view]);
   const returnToSpotify = useCallback(() => {
     returningToSpotify.current = true;
+    activeScrub.current?.finish();
     const element = audioElement.current;
     const track = host.track();
     const uri = track && spotifySongUri(track.id);
@@ -622,7 +683,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
         playingFullRecording: !!audioForSong?.replay?.full,
         replayAvailable: !deletingRecording && !!saved && saved.frames >= saved.sampleRate / 2, replayCaptured,
         spectrumKey: audio?.buffer ? audio.url : "spotify", spectrumAudioUri: audio?.buffer ? audio.uri : undefined,
-        openAudio, playClip, manageStoredData }}>
+        openAudio, playClip, beginScrub, manageStoredData }}>
         <TtmlCreator host={host} state={state} onPlayer={player} onToggle={toggle} draftPreview={previewing}
           onSpeed={setSpeed} notify={notify} barSlot={previewing ? undefined : playbar?.wave ?? bar} playbar={playbar}
           onClose={close}

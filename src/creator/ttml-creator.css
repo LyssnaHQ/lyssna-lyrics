@@ -1537,7 +1537,8 @@
   height: 30px;
   border-bottom: 1px solid #ffffff14;
   background: #0b0d1a;
-  cursor: pointer;
+  cursor: ew-resize;
+  touch-action: none;
 }
 .ttml-spectrum-plot {
   position: relative;

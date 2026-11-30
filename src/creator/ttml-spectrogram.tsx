@@ -1,6 +1,6 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowRightToLine, AudioLines, Eye, EyeOff, Plus, Settings2, Square, Trash2 } from "lucide-react";
-import { useCreatorEnvironment, useCreatorTick } from "./environment";
+import { useCreatorEnvironment, useCreatorTick, type CreatorScrub } from "./environment";
 import { useEnhancedPerformance } from "../enhancements/config";
 import { pitchBands, spectrumFrequency, spectrumFrequencyPosition } from "./audio";
 import { useLiveSpectrum } from "./live-spectrum";
@@ -201,6 +201,13 @@ interface Drag {
   x: number;
 }
 
+interface RulerDrag {
+  pointerId: number;
+  startX: number;
+  position?: number;
+  audio?: CreatorScrub;
+}
+
 export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   id,
   uri,
@@ -232,7 +239,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   canCapture: boolean;
   touring: boolean;
 }) {
-  const { view: window, read, spectrogram, spectrumKey: audioKey, spectrumAudioUri } = useCreatorEnvironment();
+  const { view: window, read, spectrogram, spectrumKey: audioKey, spectrumAudioUri, beginScrub } = useCreatorEnvironment();
   const enhancePerformance = useEnhancedPerformance();
   const localAudio = spectrumAudioUri === uri;
   const canShare = canCapture && !localAudio && duration > 0;
@@ -302,6 +309,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const area = useRef<HTMLDivElement>(null);
   const ruler = useRef<HTMLCanvasElement>(null);
   const rulerBacking = useRef<OffscreenCanvas>(undefined);
+  const rulerDrag = useRef<RulerDrag>(undefined);
+  const rulerTip = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
   const target = useRef({ zoom, scroll });
   const live = useRef({ zoom, scroll, width, duration });
@@ -367,14 +376,17 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   // Scrolling away while the song plays holds the view for a while before
   // following the playhead again.
   const browsed = useRef(-Infinity);
-  useCreatorTick(playing, true, raw => {
-    const shown = raw + offset;
+  const paintPosition = (shown: number) => {
     if (playhead.current) playhead.current.style.transform = `translate3d(${shown / 1000 * zoom}px, 0, 0)`;
     const value = String(Math.round(shown));
     if (ruler.current?.getAttribute("aria-valuenow") !== value) ruler.current?.setAttribute("aria-valuenow", value);
+  };
+  useCreatorTick(playing, true, raw => {
+    const shown = rulerDrag.current?.position ?? raw + offset;
+    paintPosition(shown);
     const jumped = Math.abs(shown - last.current) > 1000;
     last.current = shown;
-    if (!width || drag) return;
+    if (!width || drag || rulerDrag.current) return;
     const x = (shown / 1000) * target.current.zoom;
     const view = target.current.scroll;
     const outside = x < view || x > view + width - 24;
@@ -519,8 +531,22 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   }, [zoom, scroll, width, duration, window, enhancePerformance]);
 
   useLayoutEffect(() => {
-    if (playhead.current) playhead.current.style.transform = `translate3d(${(read() + offset) / 1000 * zoom}px, 0, 0)`;
+    paintPosition(rulerDrag.current?.position ?? read() + offset);
   }, [zoom, offset, read]);
+
+  useLayoutEffect(() => {
+    const cancel = () => {
+      const active = rulerDrag.current;
+      rulerDrag.current = undefined;
+      if (rulerTip.current) rulerTip.current.hidden = true;
+      active?.audio?.finish();
+    };
+    window.addEventListener("blur", cancel);
+    return () => {
+      window.removeEventListener("blur", cancel);
+      cancel();
+    };
+  }, [uri, window]);
 
   const timeAt = (clientX: number) => {
     const box = area.current!.getBoundingClientRect();
@@ -535,6 +561,41 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       onSeek(timeAt(done.clientX));
     };
     window.addEventListener("pointerup", up);
+  };
+
+  const startRulerDrag = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (event.button !== 0 || rulerDrag.current) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    rulerDrag.current = { pointerId: event.pointerId, startX: event.clientX };
+    setHover(null);
+  };
+  const moveRulerDrag = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const active = rulerDrag.current;
+    if (active?.pointerId !== event.pointerId) return;
+    if (active.position === undefined) {
+      if (Math.abs(event.clientX - active.startX) < 3) return;
+      active.audio = beginScrub(uri);
+    }
+    const position = timeAt(event.clientX);
+    if (position === active.position) return;
+    active.position = position;
+    paintPosition(position);
+    if (rulerTip.current) {
+      rulerTip.current.hidden = false;
+      rulerTip.current.style.left = `${position / 1000 * zoom - scroll}px`;
+      rulerTip.current.textContent = formatTime(Math.round(position));
+    }
+    active.audio?.preview(Math.max(0, position - offset));
+  };
+  const finishRulerDrag = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const active = rulerDrag.current;
+    if (active?.pointerId !== event.pointerId) return;
+    rulerDrag.current = undefined;
+    if (rulerTip.current) rulerTip.current.hidden = true;
+    const position = event.type === "pointerup" ? Math.max(0, timeAt(event.clientX) - offset) : undefined;
+    if (active.audio) active.audio.finish(position);
+    else if (position !== undefined) onSeek(position);
   };
 
   const grab = (event: React.PointerEvent, at: Cursor, edge: Drag["edge"]) => {
@@ -722,6 +783,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
         ref={area}
         className="ttml-spectrum-main"
         onPointerMove={(event) => {
+          if (rulerDrag.current) return;
           const box = event.currentTarget.getBoundingClientRect();
           setHover({ x: event.clientX - box.left, y: event.clientY - box.top });
         }}
@@ -735,8 +797,12 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
           aria-label="Spectrogram position"
           aria-valuemin={0}
           aria-valuemax={duration}
-          aria-valuenow={Math.round(read() + offset)}
-          onPointerDown={scrub}
+          aria-valuenow={Math.round(rulerDrag.current?.position ?? read() + offset)}
+          onPointerDown={startRulerDrag}
+          onPointerMove={moveRulerDrag}
+          onPointerUp={finishRulerDrag}
+          onPointerCancel={finishRulerDrag}
+          onLostPointerCapture={finishRulerDrag}
         />
         <div className="ttml-spectrum-plot" onPointerDown={scrub}>
           <div
@@ -839,6 +905,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
             {liveSpectrum.message || (liveSpectrum.status === "selecting" ? "Select this Spotify tab and share its audio." : "Sharing Spotify audio")}
           </div>
         )}
+        <div ref={rulerTip} className="ttml-spectrum-tip" aria-hidden="true" hidden />
         {hover && !drag && (
           <div className="ttml-spectrum-tip" style={{ left: hover.x }}>
             {formatTime(Math.round(hoverMs))}

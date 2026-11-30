@@ -16,6 +16,11 @@ export type RecordingStatus = {
   exportAudio(format: RecordingFormat): Promise<void>;
 };
 
+export type CreatorScrub = {
+  preview(position: number): void;
+  finish(position?: number): void;
+};
+
 export type CreatorEnvironmentValue = {
   root: HTMLElement;
   portal: HTMLElement;
@@ -34,6 +39,7 @@ export type CreatorEnvironmentValue = {
   waveform: (uri: string, buckets: number) => Promise<Uint8Array>;
   spectrogram: (uri: string, from: number, to: number, columns: number, rows: number, signal: AbortSignal) => Promise<Uint16Array>;
   playClip: (uri: string, start: number, end: number) => void;
+  beginScrub: (uri: string) => CreatorScrub | undefined;
 };
 
 export const CreatorEnvironment = createContext<CreatorEnvironmentValue>(null!);
