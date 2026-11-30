@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-e6da21f
+
+- Export a diagnostic log from Settings → Tools to troubleshoot the Creator timing shortcut and Review sidebar.
+
 ## v1.2.1-090df79
 
 - Review stays open while Spotify closes its previous side panel and docks correctly when Spotify wraps the main view in another container.
