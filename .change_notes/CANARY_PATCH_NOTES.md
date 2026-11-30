@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-8832954
+
+- Review History fills the visible sidebar automatically and waits between page requests. Loaded history stays available when you switch tabs or close Review. Use Refresh to fetch the latest entries.
+- Contributor avatars stay beside the first name when the lyrics credits wrap.
+
 ## v1.2.1-2e86110
 
 - Review History enables **Ignore instrumentals** and **Ignore self-approved** by default. Scroll down to request another page when the filters leave the list short.
