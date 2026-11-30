@@ -88,8 +88,17 @@ function LyssnaContributors({ attribution, wordSynced }: { attribution: NonNulla
   const contributors = ranked.slice(0, apple ? 4 : 5);
   const named = contributors.filter(({ share, text_share, timing_share }, index) =>
     index === 0 || Math.max(share, text_share ?? 0, timing_share ?? 0) >= 30).slice(0, 2);
-  return (apple || contributors.length > 0) && <div className="lyssna-community-credits lyssna-contributors">
-    <span>Contributors:</span>
+  const names = named.map(({ user_id, username }, index) => <span key={user_id ?? index}>
+    {username ? <a className="lyssna-credit-profile" onClick={openSong} href={songUrl ?? lyssnaProfile(username)} target="_blank" rel="noopener noreferrer">
+      <span className="lyssna-credit-name">{username}</span>
+    </a> : "Deleted user"}{(index < named.length - 1 || apple) && ","}
+  </span>);
+  if (apple) names.push(<span key="apple-music">
+    <a className="lyssna-credit-profile" onClick={openSong} href={songUrl} target="_blank" rel="noopener noreferrer">
+      <span className="lyssna-credit-name">Apple Music (sync)</span>
+    </a>
+  </span>);
+  const avatars = (
     <span className="lyssna-contributor-avatars">
       {contributors.map(({ user_id, username, avatar_url }, index) => {
         const name = username || "Deleted user";
@@ -110,18 +119,14 @@ function LyssnaContributors({ attribution, wordSynced }: { attribution: NonNulla
         <img src={appleMusicAvatar} alt="" />
       </a>}
     </span>
-    <span className="lyssna-contributor-names">
-      {named.map(({ user_id, username }, index) => <span key={user_id ?? index}>
-        {username ? <a className="lyssna-credit-profile" onClick={openSong} href={songUrl ?? lyssnaProfile(username)} target="_blank" rel="noopener noreferrer">
-          <span className="lyssna-credit-name">{username}</span>
-        </a> : "Deleted user"}{(index < named.length - 1 || apple) && ","}
-      </span>)}
-      {apple && <span>
-        <a className="lyssna-credit-profile" onClick={openSong} href={songUrl} target="_blank" rel="noopener noreferrer">
-          <span className="lyssna-credit-name">Apple Music (sync)</span>
-        </a>
-      </span>}
+  );
+  return (apple || contributors.length > 0) && <div className="lyssna-community-credits lyssna-contributors">
+    <span>Contributors:</span>
+    <span className="lyssna-contributor-lead">
+      {avatars}
+      {names[0]}
     </span>
+    {names.slice(1)}
   </div>;
 }
 

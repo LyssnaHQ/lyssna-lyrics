@@ -1477,18 +1477,20 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   z-index: 6;
 }
 
-.lyssna-lyrics-view .lyssna-contributor-names {
+.lyssna-lyrics-view .lyssna-contributor-lead {
   display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.35em;
+  align-items: flex-start;
+  gap: 0.45em;
+}
+
+.lyssna-lyrics-view .lyssna-contributors > :not(:first-child),
+.lyssna-lyrics-view .lyssna-contributor-lead > :last-child {
   min-width: 0;
   max-width: 100%;
 }
 
-.lyssna-lyrics-view .lyssna-contributor-names > span {
-  min-width: 0;
-  max-width: 100%;
+.lyssna-lyrics-view .lyssna-contributor-lead > :last-child {
+  align-self: center;
 }
 
 .lyssna-lyrics-view .lyssna-credit-person,
