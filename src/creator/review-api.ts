@@ -96,13 +96,12 @@ const decisionLabels = new Map([
 
 export const reviewDecisionLabel = (status: string) => decisionLabels.get(status);
 
-export async function reviewHistory(offset = 0) {
-  const limit = 200;
+export async function reviewHistory(offset: number, limit: number) {
   const maxOffset = 100_000; // The submissions API caps the offset here.
   const submissions = await get<ReviewSubmission[]>(`/v1/submissions?status=all&limit=${limit}&offset=${offset}`);
   return {
     items: submissions.filter(submission => reviewDecisionLabel(submission.status)),
-    nextOffset: submissions.length === limit && offset < maxOffset ? offset + limit : undefined,
+    nextOffset: submissions.length === limit && offset < maxOffset ? Math.min(offset + limit, maxOffset) : undefined,
   };
 }
 

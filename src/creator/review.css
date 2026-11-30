@@ -387,15 +387,7 @@
   background: transparent;
 }
 .review-list-end {
-  position: relative;
-  block-size: 1px;
   overflow-anchor: none;
-}
-.review-history-skeleton {
-  position: absolute;
-  inset: 0 0 auto;
-  overflow: clip;
-  pointer-events: none;
 }
 .review-skeleton {
   overflow-anchor: none;
