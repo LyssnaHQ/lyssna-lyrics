@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-cb6568a
+
+- Shift + double-click a selected segment in the word list or spectrogram to merge adjacent segments on that line into one timed word.
+- Spectrogram edge handles are wider for easier timing adjustments.
+
 ## v1.2.1-3251567
 
 - Drag the spectrogram ruler to move the playhead and hear the audio as you scrub. Release to seek there and return to the previous play or pause state.
