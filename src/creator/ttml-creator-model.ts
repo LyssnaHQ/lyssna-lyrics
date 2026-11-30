@@ -1956,7 +1956,9 @@ export function editUnit(
   }));
   const after = line.units.slice(at.unit + 1);
   // Deleting a word's first syllable makes the next syllable start the word.
-  if (!replaced.length && !unit.joined && after[0]?.joined)
+  const removedWordStart = !replaced.length && !unit.joined;
+  const replacedHyphenWithComma = unit.text.endsWith("-") && replaced.at(-1)?.text.endsWith(",");
+  if (after[0]?.joined && (removedWordStart || replacedHyphenWithComma))
     after[0] = { ...after[0], joined: false };
   const units = [...line.units.slice(0, at.unit), ...replaced, ...after];
   if (units.length) units[0] = { ...units[0], joined: false };
