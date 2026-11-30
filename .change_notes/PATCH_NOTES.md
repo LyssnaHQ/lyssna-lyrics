@@ -1,5 +1,30 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2
+
+### TTML Creator
+
+- Drag the spectrogram ruler to hear audio as the playhead follows your pointer. Release to seek there and restore the previous play or pause state. Wider word-edge handles make timing easier to resize.
+- Select adjacent segments on one line, then **Shift + double-click** a selected segment to merge them into one timed word. This works in the word list and spectrogram, and you can undo it in one step.
+- Timing shortcuts follow the selected word, and the highlight follows the timing cursor. Pressing **Space** in a text field still inserts a space and pauses playback. Leave the field to resume with Space.
+- Returning from the lyrics preview opens Creator at the playhead, even while paused. Closing Creator opens the preview when your saved draft differs from the source, even if you made no edits on that visit.
+- Spotify’s volume slider and mute control now adjust recorded audio in Creator and the lyrics preview.
+- The waveform walkthrough step stays above the playback controls. The recording tip appears after the walkthrough closes.
+
+### Review
+
+- **History** lists approvals, rejections, change requests, and reversions. **Ignore instrumentals** and **Ignore self-approved** are on by default.
+- History fills the visible space automatically and loads older entries as you scroll. Placeholder rows appear while pages load. Review remembers your last tab, keeps loaded history on this device, and checks stale entries when you open them.
+- Ignore pending submissions from their options menu, with an optional reason. Ignored items leave your queue and badge count. Use **Show ignored** to restore them.
+- Close Review and keep working in Creator or the submission preview. Reopen Review to return to the same submission and notes, or choose **Open on site** to view the submission on Lyssna.
+- Review stays open during Spotify’s handoff from another side panel and supports layouts that wrap the main view.
+
+### Submissions, credits, and diagnostics
+
+- Signed-in members can use **Load TTML → Submit to Lyssna** to send a file to the review queue.
+- Contributor avatars stay beside the first contributor’s name when credits wrap.
+- **Settings → Tools → Export log** saves recent diagnostics with Spotify and mod versions, installed extension names, and system details. Logging defaults to off on Stable and on in Beta and Canary. Your choice carries across channels.
+
 ## v1.2.1
 
 ### Review
