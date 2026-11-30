@@ -29,6 +29,7 @@ export const defaults = {
   lyrics_translations: false,
   ttml_creator: false,
   auto_record: false,
+  diagnostic_logging: undefined as boolean | undefined,
   ttml_reviewer: "off" as "off" | "temporary" | "always",
   experimental_word_sync: false,
   lyrics_animator: {} as AnimatorSettings,

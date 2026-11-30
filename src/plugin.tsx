@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { ChevronUp, Disc3, FilePenLine, FoldVertical, ListMusic, MessagesSquare, MicVocal, Music2, PanelLeftOpen, Settings as GearIcon, UnfoldVertical, X } from "lucide-react";
 import { getHost, type CanvasInfo, type Host, type Root, type Track } from "./host";
-import { logDiagnostic } from "./diagnostics";
+import { diagnosticLoggingEnabled, logDiagnostic, setDiagnosticLogging } from "./diagnostics";
 import { spotifySongUri } from "./spotify-song";
 import { useArtworkColor } from "./lyssna/artwork-color";
 import { Ambience } from "./lyssna/ambience";
@@ -1232,6 +1232,8 @@ export default function start(options: BuildOptions) {
   let detached: { mode: DetachedMode; view: Window; dismiss(): void; renderPreview(): void } | undefined;
   function applyRuntimeSettings() {
     const settings = readSettings();
+    const diagnosticsByDefault = !options.hiddenVersion && (options.channel === "beta" || options.channel === "canary");
+    setDiagnosticLogging(typeof settings.diagnostic_logging === "boolean" ? settings.diagnostic_logging : diagnosticsByDefault);
     document.documentElement.toggleAttribute(popupGlassAttribute, !!settings.liquid_glass);
     detached?.view.document.documentElement.toggleAttribute(popupGlassAttribute, !!settings.liquid_glass);
     const nextAutoRecord = settings.ttml_creator && settings.auto_record;
@@ -1430,7 +1432,8 @@ export default function start(options: BuildOptions) {
 
   function closeReview(restoreFocus = true, source: "panel" | "toolbar" | "native-panel" | "account" = "panel") {
     if (!reviewSidebar) return;
-    logDiagnostic("review", "close", { source, native: reviewPanelKind(host.rightSidebarPanel()), restoreFocus });
+    if (diagnosticLoggingEnabled())
+      logDiagnostic("review", "close", { source, native: reviewPanelKind(host.rightSidebarPanel()), restoreFocus });
     window.removeEventListener("resize", resizeReviewLayout);
     reviewSidebar.native.dispose();
     reviewSidebar.placement.dispose();
@@ -1458,13 +1461,13 @@ export default function start(options: BuildOptions) {
 
   function openReviewSidebar(source: "toolbar" | "restore") {
     if (disposed || reviewSidebar) return;
-    logDiagnostic("review", "open", {
+    if (diagnosticLoggingEnabled()) logDiagnostic("review", "open", {
       source, native: reviewPanelKind(host.rightSidebarPanel()), reused: !!reviewPanel,
       sharedWidthAvailable: !!host.rightSidebarWidth,
     });
     closeDevicePicker();
     closeSpotifyRightSidebar(host.rightSidebarPanel);
-    logDiagnostic("review", "native-handoff", { native: reviewPanelKind(host.rightSidebarPanel()) });
+    if (diagnosticLoggingEnabled()) logDiagnostic("review", "native-handoff", { native: reviewPanelKind(host.rightSidebarPanel()) });
     if (!reviewPanel) {
       const container = document.createElement("div");
       container.className = "lyssna-review-sidebar";

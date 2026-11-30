@@ -1,6 +1,6 @@
 import { ClipboardCheck } from "lucide-react";
 import type { Host } from "../host";
-import { logDiagnostic } from "../diagnostics";
+import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
 import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile, subscribeLyssnaAccount, type LyssnaProfile } from "../lyssna-account";
 import { lyssnaInstallReady } from "../lyssna-api";
 import { canReview, reviewQueue } from "./review-api";
@@ -29,6 +29,7 @@ export function reviewTopbar(host: Host, toggle: () => void, close: () => void, 
   let waiting: string[] = [];
   let placement: string | undefined;
   const reportPlacement = (value: string) => {
+    if (!diagnosticLoggingEnabled()) { placement = undefined; return; }
     if (placement === value) return;
     placement = value;
     logDiagnostic("review", "toolbar", { placement });
@@ -79,7 +80,7 @@ export function reviewTopbar(host: Host, toggle: () => void, close: () => void, 
       const hadAccess = allowed;
       const nextAccount = profile?.id ?? profile?.username;
       allowed = canReview(profile?.role);
-      if (hadAccess !== allowed) logDiagnostic("review", "toolbar-access", { allowed });
+      if (hadAccess !== allowed && diagnosticLoggingEnabled()) logDiagnostic("review", "toolbar-access", { allowed });
       if (hadAccess && (!allowed || account !== nextAccount)) {
         close();
         countRequest++;

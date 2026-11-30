@@ -1,4 +1,4 @@
-import { cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactElement, type ReactNode, type RefObject, type UIEventHandler } from "react";
+import { cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactElement, type ReactNode, type RefObject, type UIEventHandler } from "react";
 import { AlignLeft, AppWindow, ChevronLeft, ChevronUp, FileText, FlaskConical, Palette, Pin, Search, Settings2, SlidersHorizontal, WandSparkles, Wrench, X } from "lucide-react";
 import discordOutline from "../assets/discord-outline.svg";
 import discordSymbol from "../assets/discord-symbol.svg";
@@ -6,7 +6,7 @@ import kofiCup from "../assets/kofi-cup.png";
 import kofiOutline from "../assets/kofi-outline.svg";
 import EnhancementsSection from "./enhancements/section";
 import { getSetting } from "./enhancements/config";
-import { exportDiagnosticLog } from "./diagnostics";
+import { diagnosticLoggingEnabled, exportDiagnosticLog, subscribeDiagnosticLogging } from "./diagnostics";
 import { AnimatorPanel } from "./lyssna/animator-settings";
 import { appFontStyles, FontControl } from "./font-settings";
 import { HiddenSettings, SettingRow, SettingsQuery, SettingsSection, Toggle } from "./lyssna/setting-row";
@@ -153,6 +153,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
   const fonts = appFontStyles(settings);
   const { flag, range } = visuals;
   const version = options.hiddenVersion ?? options.channels[options.channel];
+  const diagnosticLogging = useSyncExternalStore(subscribeDiagnosticLogging, diagnosticLoggingEnabled);
   const activeBuild = options.hiddenVersion ? "Hidden build" : channelLabels[options.channel];
   const { selectHiddenBuild, clearHiddenBuild } = options;
   const activeHiddenKey = activeHiddenBuildKey();
@@ -448,20 +449,23 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
       </SettingRow>,
     ]],
     ["Tools", "Diagnostics", [
-      <SettingRow key="diagnostic-log" label="Diagnostic log" help="Export recent Creator timing and Review sidebar activity for troubleshooting."
+      <SettingRow key="diagnostic-log" label="Diagnostic logging" help="Record recent Creator timing and Review sidebar activity for troubleshooting."
         keywords="export log keyboard shortcut g reviewer sidebar debugging support">
-        <button type="button" className="pill outline" onClick={() => {
-          try {
-            exportDiagnosticLog(view, {
-              build: version,
-              channel: options.hiddenVersion ? "hidden" : options.channel,
-              disablePeek: getSetting("disablePeek"),
-              oldDevicePicker: getSetting("restoreOldDevicePicker"),
-              enhanceSpotifyPerformance: getSetting("enhanceSpotifyPerformance"),
-            });
-            setNotice("Diagnostic log exported.");
-          } catch { setNotice("Couldn’t export the diagnostic log."); }
-        }}>Export log</button>
+        <div className="settings-actions">
+          <button type="button" className="pill outline" onClick={() => {
+            try {
+              exportDiagnosticLog(view, {
+                build: version,
+                channel: options.hiddenVersion ? "hidden" : options.channel,
+                disablePeek: getSetting("disablePeek"),
+                oldDevicePicker: getSetting("restoreOldDevicePicker"),
+                enhanceSpotifyPerformance: getSetting("enhanceSpotifyPerformance"),
+              });
+              setNotice("Diagnostic log exported.");
+            } catch { setNotice("Couldn’t export the diagnostic log."); }
+          }}>Export log</button>
+          <Toggle label="Diagnostic logging" checked={diagnosticLogging} onChange={(diagnostic_logging) => change({ diagnostic_logging })} />
+        </div>
       </SettingRow>,
     ]],
     ["Advanced", "Backups", [

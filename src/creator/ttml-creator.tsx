@@ -42,7 +42,7 @@ import {
 } from "lucide-react";
 import { IS_MAC, MODIFIER, useCreatorClock, useCreatorEnvironment, useCreatorTick } from "./environment";
 import type { Host } from "../host";
-import { logDiagnostic, type DiagnosticFields } from "../diagnostics";
+import { diagnosticLoggingEnabled, logDiagnostic, subscribeDiagnosticLogging, type DiagnosticFields } from "../diagnostics";
 import type { CreatorState } from "./types";
 import type { Lyrics, PlayerRequest, Track } from "./types";
 import { readCreatorSongwriters } from "./current-lyrics";
@@ -1639,7 +1639,7 @@ export function TtmlCreator({
     manualTimingCursor.current = at;
     stateRef.current.cursor = at;
     setCursor(at);
-    logDiagnostic("creator", "manual-selection", { cursor: cursorLabel(at) });
+    if (diagnosticLoggingEnabled()) logDiagnostic("creator", "manual-selection", { cursor: cursorLabel(at) });
   }, []);
   const mergeSelectedWords = useCallback((event: ReactMouseEvent, at: Cursor) => {
     if (!event.shiftKey || event.button !== 0) return false;
@@ -1664,15 +1664,17 @@ export function TtmlCreator({
   const scrolledAt = useRef(0);
   const revealTimingWord = useRef(false);
   const editable = !draftPreview && !textMode && lines.length > 0 && !previewing;
+  const diagnosticLogging = useSyncExternalStore(subscribeDiagnosticLogging, diagnosticLoggingEnabled);
   useEffect(() => {
+    if (!diagnosticLogging) return;
     logDiagnostic("creator", "shortcut-state", {
       editable, timingEnabled: showSync, currentTrack: here, playing: isPlaying,
       localAudio: state.speedEnabled, defaultNextKey: keys.next === "g",
       textMode, previewing: draftPreview || previewing,
     });
-  }, [editable, showSync, here, isPlaying, state.speedEnabled, keys.next, textMode, draftPreview, previewing]);
+  }, [diagnosticLogging, editable, showSync, here, isPlaying, state.speedEnabled, keys.next, textMode, draftPreview, previewing]);
   useEffect(() => {
-    if (!editable) return;
+    if (!editable || !diagnosticLogging) return;
     let previous: string | undefined;
     const reportFocus = (target: EventTarget | null) => {
       const focus = timingFocus(target, root, window);
@@ -1691,14 +1693,14 @@ export function TtmlCreator({
       window.removeEventListener("focusin", onFocus, true);
       window.removeEventListener("blur", onBlur);
     };
-  }, [editable, root, window]);
+  }, [editable, diagnosticLogging, root, window]);
   useLayoutEffect(() => {
-    if (window.performance.now() - lastTimingDiagnostic.current > 1500) return;
+    if (!diagnosticLogging || window.performance.now() - lastTimingDiagnostic.current > 1500) return;
     const row = root.querySelector(`.ttml-line[data-line="${cursor.line}"]`);
     logDiagnostic("creator", "rendered-cursor", {
       cursor: cursorLabel(cursor), rowMounted: !!row, selectedTimingButton: !!row?.querySelector(".ttml-unit.selected"),
     });
-  }, [cursor, root, window]);
+  }, [cursor, diagnosticLogging, root, window]);
   useEffect(() => {
     if (!editable) return;
     let copiedOnPress = false;
@@ -1817,10 +1819,10 @@ export function TtmlCreator({
       const ctrl = IS_MAC ? event.metaKey : event.ctrlKey;
       const binding = showSync && !ctrl ? actionFor(keysRef.current, key) : undefined;
       const timingKey = binding === "start" || binding === "next" || binding === "end";
-      const target = event.composedPath()[0];
       // Track G and the configured Next shortcut only, outside typing fields.
-      const related = key === "g" || event.code === "KeyG" || key === keysRef.current.next;
-      const focus = related ? timingFocus(target ?? null, root, window) : undefined;
+      const related = diagnosticLoggingEnabled() && (key === "g" || event.code === "KeyG" || key === keysRef.current.next);
+      const diagnosticTarget = related ? event.composedPath()[0] : undefined;
+      const focus = related ? timingFocus(diagnosticTarget ?? null, root, window) : undefined;
       const prevented = event.defaultPrevented;
       const report = related && !focus?.endsWith("-field") ? (result: string, details?: DiagnosticFields) => {
         logDiagnostic("creator", "next-shortcut", {
@@ -1847,6 +1849,7 @@ export function TtmlCreator({
       // Spotify can deliver Delete's release without its initial keydown.
       if (release ? !deleteKey && !timingKey : deleteKey) { report?.("inapplicable-phase"); return; }
       if (event.isComposing) { report?.("composing"); return; }
+      const target = diagnosticTarget ?? event.composedPath()[0];
       if (!(target instanceof window.Element) || (release && !root.contains(target))) {
         report?.("outside-editor"); return;
       }

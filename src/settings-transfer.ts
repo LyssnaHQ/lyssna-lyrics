@@ -41,7 +41,7 @@ export function validatePreferences(input: Record<string, unknown>) {
       if (typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 10_000) patch[key] = value;
     } else if (typeof fallback === "string") {
       if (typeof value === "string" && value.length <= 100) patch[key] = value;
-    } else if (typeof fallback === "boolean") {
+    } else if (typeof fallback === "boolean" || key === "diagnostic_logging") {
       if (typeof value === "boolean") patch[key] = value;
     } else if (isRecord(value)) {
       patch[key] = value;

@@ -1,5 +1,5 @@
 import type { Host } from "../host";
-import { logDiagnostic } from "../diagnostics";
+import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
 
 const nativeControls = [
   'button:is([data-testid="control-button-npv"], [data-testid="control-button-queue"], [data-testid="cover-art-button"])',
@@ -44,7 +44,7 @@ export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: 
     // Queue can briefly restore Now Playing during the handoff to Review.
     const settling = performance.now() < graceEnds;
     const opened = !initial && !settling && active && active !== previous && (!slotChanged || native !== undefined);
-    if (initial || slotChanged || active !== previous || native !== previousNative) {
+    if (diagnosticLoggingEnabled() && (initial || slotChanged || active !== previous || native !== previousNative)) {
       logDiagnostic("review", "native-state", {
         previous: reviewPanelKind(previous), native: reviewPanelKind(native), active: reviewPanelKind(active),
         source: native === undefined ? "markup" : "spotify", slotChanged, hasSlot: !!sidebar,
@@ -58,11 +58,13 @@ export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: 
   };
   const observer = new MutationObserver(() => check());
   const choosePanel = (event: MouseEvent) => {
+    const logging = diagnosticLoggingEnabled();
+    if (!logging && (!event.isTrusted || event.defaultPrevented)) return;
     const target = event.composedPath()[0];
     if (!(target instanceof Element)) return;
     const button = target.closest<HTMLButtonElement>(nativeControls);
     if (!button) return;
-    const control = button.dataset.testid === "cover-art-button" ? "cover-art"
+    const control = !logging ? undefined : button.dataset.testid === "cover-art-button" ? "cover-art"
       : button.dataset.testid === "control-button-npv" ? "now-playing"
       : button.dataset.testid === "control-button-queue" ? "queue"
       : reviewPanelKind(button.dataset.restoreFocusKey);
@@ -70,7 +72,7 @@ export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: 
       : button.disabled || button.getAttribute("aria-disabled") === "true" ? "disabled"
       : button.dataset.spotifyPlusDevicePickerProxy === "true" ? "device-picker-proxy" : undefined;
     if (ignored) {
-      logDiagnostic("review", "native-control", { control, result: ignored });
+      if (logging) logDiagnostic("review", "native-control", { control, result: ignored });
       return;
     }
     const native = readPanel();
@@ -84,7 +86,7 @@ export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: 
       event.preventDefault();
       event.stopPropagation();
     }
-    logDiagnostic("review", "native-control", {
+    if (logging) logDiagnostic("review", "native-control", {
       control, active: reviewPanelKind(native), result: revealCurrent ? "reveal-current" : "yield",
     });
     close();
@@ -172,6 +174,10 @@ export function placeReviewSidebar(container: HTMLElement) {
               getComputedStyle(child).gridRowStart === "right-sidebar")) ?? null);
       }
       const native = sidebar ?? document.querySelector<HTMLElement>(".Root__right-sidebar");
+      if (!diagnosticLoggingEnabled()) {
+        lastPlacement = undefined;
+        return { floating, sidebar: native };
+      }
       const mode = floating ? "floating" : layout?.classList.contains("Root__top-container") ? "spotify-grid" : "named-grid";
       const wrappedMain = !!mainSlot && mainSlot !== main;
       const snapshot = `${mode}:${!!main}:${wrappedMain}:${!!sidebar}:${!!native}`;
@@ -184,6 +190,7 @@ export function placeReviewSidebar(container: HTMLElement) {
         window.cancelAnimationFrame(measureFrame);
         measureFrame = window.requestAnimationFrame(() => {
           measureFrame = 0;
+          if (!diagnosticLoggingEnabled()) return;
           const bounds = container.getBoundingClientRect();
           const mainBounds = (mainSlot ?? main)?.getBoundingClientRect();
           const overlap = mainBounds && Math.max(0, Math.min(mainBounds.right, bounds.right) - Math.max(mainBounds.left, bounds.left));
@@ -250,7 +257,8 @@ export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string, spoti
     handle.setAttribute("aria-valuemin", String(min));
     handle.setAttribute("aria-valuemax", String(max));
     const nextWidth = fit(preferred ?? defaultWidth);
-    if (width !== nextWidth) logDiagnostic("review", "width", { width: nextWidth, shared: useSpotifyWidth, preferred, min, max });
+    if (width !== nextWidth && diagnosticLoggingEnabled())
+      logDiagnostic("review", "width", { width: nextWidth, shared: useSpotifyWidth, preferred, min, max });
     apply(nextWidth);
   };
   const save = () => {
@@ -260,7 +268,7 @@ export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string, spoti
       else localStorage.setItem(reviewWidthKey, String(preferred));
     }
     catch { /* Width still applies to the open panel. */ }
-    logDiagnostic("review", "width-preference", { width: preferred, shared: shared() });
+    if (diagnosticLoggingEnabled()) logDiagnostic("review", "width-preference", { width: preferred, shared: shared() });
   };
   const change = (size: number) => {
     const next = fit(size);

@@ -14,9 +14,25 @@ const limit = 300;
 const entries: Record<Area, Entry[]> = { creator: [], review: [] };
 const dropped = { creator: 0, review: 0 };
 let sequence = 0;
+let logging = false;
+const subscribers = new Set<() => void>();
+
+export const diagnosticLoggingEnabled = () => logging;
+
+export function subscribeDiagnosticLogging(listener: () => void) {
+  subscribers.add(listener);
+  return () => { subscribers.delete(listener); };
+}
+
+export function setDiagnosticLogging(enabled: boolean) {
+  if (logging === enabled) return;
+  logging = enabled;
+  subscribers.forEach(listener => listener());
+}
 
 // Only pass fixed labels, flags and measurements. Keep raw keys, DOM text and identifiers out.
 export function logDiagnostic(area: Area, event: string, details: DiagnosticFields = {}) {
+  if (!logging) return;
   const buffer = entries[area];
   if (buffer.length === limit) {
     buffer.shift();
@@ -35,7 +51,7 @@ export function exportDiagnosticLog(view: Window, context: DiagnosticFields) {
     version: 1,
     exportedAt,
     context: {
-      ...context, platform,
+      ...context, platform, loggingEnabled: logging,
       spotify: agent.match(/Spotify\/([\d.]+)/i)?.[1],
       chromium: agent.match(/(?:Chrome|Chromium)\/([\d.]+)/i)?.[1],
       viewportWidth: view.innerWidth,
