@@ -1448,8 +1448,13 @@ export function TtmlCreator({
     contentOf(joinHyphenated(fromLyrics(availableSource)), "", undefined), [availableSource]);
   const draftLinesContent = useMemo(() => contentOf(lines, "", undefined), [lines]);
   useLayoutEffect(() => {
-    if (!track || initialDraft.current?.uri !== track.uri || lines !== linesRef.current) return;
-    showLive(track.uri, lines, initialDraft.current.content !== draftLinesContent);
+    const initial = initialDraft.current;
+    if (!track || initial?.uri !== track.uri || lines !== linesRef.current) return;
+    showLive(track.uri, {
+      lines,
+      edited: initial.content !== draftLinesContent,
+      saved: initial.stored,
+    });
   }, [draftLinesContent, lines, track]);
   const sourceContent = checkedSource && checkedSource.uri === track?.uri && checkedSource.basedOn === state.lyrics
     ? checkedSource.content : availableSourceContent;
