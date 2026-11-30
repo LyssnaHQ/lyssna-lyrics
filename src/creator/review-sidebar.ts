@@ -10,33 +10,40 @@ const nativeControls = [
 ].join(", ");
 
 const hiddenPanel = '[hidden], [inert], [aria-hidden="true"], .Root__right-sidebar-collapsed, [data-spotify-plus-peek-hidden="true"]';
+const panelSelector = 'aside[aria-label], #Desktop_PanelContainer_Id, [role="complementary"][aria-label]';
+const nativeCloseGraceMs = 1000;
 
 function activePanel(sidebar: HTMLElement | null) {
   // Read Spotify's panel state from its markup even while Review covers the native slot.
-  const panels = sidebar?.querySelectorAll<HTMLElement>('aside[aria-label], #Desktop_PanelContainer_Id, [role="complementary"][aria-label]');
-  return panels && Array.from(panels).find(element => !element.closest(hiddenPanel));
+  if (!sidebar || sidebar.closest(hiddenPanel)) return;
+  if (sidebar.matches(panelSelector)) return sidebar;
+  return Array.from(sidebar.querySelectorAll<HTMLElement>(panelSelector)).find(element => !element.closest(hiddenPanel));
 }
 
-export function watchNativeSidebar(close: () => void) {
+export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: () => void) {
   let sidebar: HTMLElement | null = null;
   let previous: string | undefined;
   let initial = true;
-  const check = () => {
-    const panel = activePanel(sidebar);
-    const active = panel?.getAttribute("aria-label") ?? panel?.id;
-    const opened = !initial && active && active !== previous;
+  const graceEnds = performance.now() + nativeCloseGraceMs;
+  const check = (slotChanged = false) => {
+    const native = readPanel() || undefined;
+    const panel = native ? undefined : activePanel(sidebar);
+    const active = native === "disabled" ? undefined : native ?? panel?.getAttribute("aria-label") ?? panel?.id;
+    // Queue can briefly restore Now Playing during the handoff to Review.
+    const settling = performance.now() < graceEnds;
+    const opened = !initial && !settling && active && active !== previous && (!slotChanged || native !== undefined);
     previous = active;
     initial = false;
     if (opened) close();
   };
-  const observer = new MutationObserver(check);
+  const observer = new MutationObserver(() => check());
   const choosePanel = (event: MouseEvent) => {
     const target = event.composedPath()[0];
-    if (event.defaultPrevented || !(target instanceof Element)) return;
+    if (!event.isTrusted || event.defaultPrevented || !(target instanceof Element)) return;
     const button = target.closest<HTMLButtonElement>(nativeControls);
     if (!button || button.disabled || button.getAttribute("aria-disabled") === "true" ||
       button.dataset.spotifyPlusDevicePickerProxy === "true") return;
-    const panel = activePanel(sidebar);
+    const panel = readPanel() === "disabled" ? undefined : activePanel(sidebar);
     const coverOpensCurrentPanel = button.dataset.testid === "cover-art-button" &&
       (panel?.matches('.NowPlayingView, [aria-label="Now playing view" i]') ||
         panel?.querySelector('[data-testid="NPV_Panel_OpenDiv"]'));
@@ -50,7 +57,8 @@ export function watchNativeSidebar(close: () => void) {
   window.addEventListener("click", choosePanel, true);
   return {
     sync(next: HTMLElement | null) {
-      if (sidebar !== next) {
+      const slotChanged = sidebar !== next;
+      if (slotChanged) {
         observer.disconnect();
         sidebar = next;
         if (sidebar) observer.observe(sidebar, {
@@ -60,7 +68,7 @@ export function watchNativeSidebar(close: () => void) {
           attributeFilter: ["class", "aria-label", "aria-hidden", "inert", "hidden", "data-spotify-plus-peek-hidden"],
         });
       }
-      check();
+      check(slotChanged);
     },
     dispose() {
       observer.disconnect();
@@ -69,12 +77,24 @@ export function watchNativeSidebar(close: () => void) {
   };
 }
 
+function findSidebarLayout(main: HTMLElement | null) {
+  for (let item = main; item?.parentElement && item.parentElement !== document.body; item = item.parentElement) {
+    const parent = item.parentElement;
+    if (parent.classList.contains("Root__top-container")) return { layout: parent, mainSlot: item };
+    const style = getComputedStyle(parent);
+    const areas = style.gridTemplateAreas.split(/[\s"]+/u);
+    if (style.display.includes("grid") && areas.includes("main-view") && areas.includes("right-sidebar"))
+      return { layout: parent, mainSlot: item };
+  }
+}
+
 export function placeReviewSidebar(container: HTMLElement) {
   const mainAttribute = "data-lyssna-review-main";
   const sidebarAttribute = "data-lyssna-review-native";
   let main: HTMLElement | null = null;
   let parent: HTMLElement | null = null;
   let layout: HTMLElement | null = null;
+  let mainSlot: HTMLElement | null = null;
   let sidebar: HTMLElement | null = null;
   let childCount = -1;
 
@@ -86,19 +106,21 @@ export function placeReviewSidebar(container: HTMLElement) {
   }
 
   return {
-    sync(nextMain: HTMLElement | null) {
+    sync(nextMain: HTMLElement | null, force = false) {
       const nextParent = nextMain?.parentElement ?? null;
-      if (main !== nextMain || parent !== nextParent) {
-        main?.removeAttribute(mainAttribute);
-        setSidebar(null);
+      if (force || main !== nextMain || parent !== nextParent ||
+        (layout && (mainSlot?.parentElement !== layout || !mainSlot.contains(nextMain)))) {
         main = nextMain;
         parent = nextParent;
+        const { layout: nextLayout, mainSlot: nextMainSlot } = findSidebarLayout(main) ?? { layout: null, mainSlot: null };
+        if (layout !== nextLayout || mainSlot !== nextMainSlot) {
+          mainSlot?.removeAttribute(mainAttribute);
+          setSidebar(null);
+          layout = nextLayout;
+          mainSlot = nextMainSlot;
+          mainSlot?.setAttribute(mainAttribute, "");
+        }
         childCount = -1;
-        // Spotify's class names vary by client. Its desktop grid still uses named areas.
-        const areas = parent ? getComputedStyle(parent).gridTemplateAreas : "";
-        layout = parent && (parent.classList.contains("Root__top-container") ||
-          /\bmain-view\s+right-sidebar\b/u.test(areas)) ? parent : null;
-        if (layout) main?.setAttribute(mainAttribute, "");
       }
 
       const floating = !layout;
@@ -109,12 +131,13 @@ export function placeReviewSidebar(container: HTMLElement) {
         childCount = layout.childElementCount;
         setSidebar(layout.querySelector<HTMLElement>(":scope > .Root__right-sidebar") ??
           Array.from(layout.children).find((child): child is HTMLElement => child instanceof HTMLElement &&
-            child !== main && child !== container && getComputedStyle(child).gridRowStart === "right-sidebar") ?? null);
+            child !== mainSlot && child !== container && (child.querySelector(".Root__right-sidebar") !== null ||
+              getComputedStyle(child).gridRowStart === "right-sidebar")) ?? null);
       }
       return { floating, sidebar: sidebar ?? document.querySelector<HTMLElement>(".Root__right-sidebar") };
     },
     dispose() {
-      main?.removeAttribute(mainAttribute);
+      mainSlot?.removeAttribute(mainAttribute);
       setSidebar(null);
     },
   };

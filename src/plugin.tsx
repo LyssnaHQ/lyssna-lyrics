@@ -1417,16 +1417,19 @@ export default function start(options: BuildOptions) {
     });
   }
 
-  function syncReviewSidebar() {
+  function syncReviewSidebar(forcePlacement = false) {
     if (!reviewSidebar) return;
     const { placement, native, resize } = reviewSidebar;
-    const { floating, sidebar } = placement.sync(host.mainView());
+    const { floating, sidebar } = placement.sync(host.mainView(), forcePlacement);
     resize.place(floating);
     native.sync(sidebar);
   }
 
+  const resizeReviewLayout = () => syncReviewSidebar(true);
+
   function closeReview(restoreFocus = true) {
     if (!reviewSidebar) return;
+    window.removeEventListener("resize", resizeReviewLayout);
     reviewSidebar.native.dispose();
     reviewSidebar.placement.dispose();
     reviewSidebar.resize.dispose();
@@ -1441,6 +1444,7 @@ export default function start(options: BuildOptions) {
   }
 
   function disposeReviewPanel() {
+    window.removeEventListener("resize", resizeReviewLayout);
     reviewSidebar?.native.dispose();
     reviewSidebar?.placement.dispose();
     reviewSidebar?.resize.dispose();
@@ -1471,7 +1475,8 @@ export default function start(options: BuildOptions) {
     const resize = resizeReviewSidebar(container, panelId, host.rightSidebarWidth);
     shadow.prepend(resize.handle);
     reviewSidebar = { resize, placement: placeReviewSidebar(container),
-      native: watchNativeSidebar(() => closeReview(false)) };
+      native: watchNativeSidebar(host.rightSidebarPanel, () => closeReview(false)) };
+    window.addEventListener("resize", resizeReviewLayout);
     syncReviewSidebar();
     try { localStorage.setItem(reviewSidebarKey, "1"); } catch { /* Storage may be unavailable. */ }
     reviewButton?.sync(true);
