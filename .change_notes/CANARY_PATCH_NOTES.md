@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-42e76e6
+
+- Step 10 of the Creator walkthrough stays above the waveform, spectrogram, and playback controls. The recording tip appears after the walkthrough.
+
 ## v1.2.1-b075997
 
 - Creator automatically splits newly typed lyrics like `Woah-oh-oh-oh-oh` into timing segments, keeping the hyphens.
