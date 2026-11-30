@@ -1949,11 +1949,15 @@ export function editUnit(
   if (!unit) return lines;
   const parts = parseText(text.replace(/[()]/g, ""))[0]?.units ?? [];
   if (parts.length === 1 && parts[0].text === unit.text) return lines;
-  const replaced = parts.map((part, index) => ({
-    text: part.text,
-    joined: index === 0 ? unit.joined : part.joined,
-    ...(parts.length === 1 && { start: unit.start, end: unit.end }),
-  }));
+  const punctuationOnly = parts.length === 1 &&
+    parts[0].text.replace(/\p{P}/gu, "") === unit.text.replace(/\p{P}/gu, "");
+  const replaced = punctuationOnly
+    ? [{ ...unit, text: parts[0].text }]
+    : parts.map((part, index) => ({
+      text: part.text,
+      joined: index === 0 ? unit.joined : part.joined,
+      ...(parts.length === 1 && { start: unit.start, end: unit.end }),
+    }));
   const after = line.units.slice(at.unit + 1);
   // Deleting a word's first syllable makes the next syllable start the word.
   const removedWordStart = !replaced.length && !unit.joined;
@@ -1967,6 +1971,29 @@ export function editUnit(
         index === at.line ? { ...each, units } : each,
       )
     : lines.filter((_, index) => index !== at.line);
+}
+
+/** Text-only review edits can keep the original TTML structure and timecodes. */
+export function timedTextEdits(before: CreatorLine[], after: CreatorLine[]) {
+  if (before.length !== after.length) return;
+  const edits: { start: number; end: number; before: string; after: string }[] = [];
+  for (const [lineIndex, from] of before.entries()) {
+    const to = after[lineIndex];
+    if (from === to) continue;
+    const { units: oldUnits, ...oldLine } = from;
+    const { units: newUnits, ...newLine } = to;
+    if (oldUnits.length !== newUnits.length || JSON.stringify(oldLine) !== JSON.stringify(newLine)) return;
+    for (const [unitIndex, previous] of oldUnits.entries()) {
+      if (previous === newUnits[unitIndex]) continue;
+      const { text: oldText, ...oldUnit } = previous;
+      const { text: newText, ...newUnit } = newUnits[unitIndex];
+      if (JSON.stringify(oldUnit) !== JSON.stringify(newUnit) || /\s/u.test(oldText + newText)) return;
+      if (oldText === newText) continue;
+      if (previous.start === undefined || previous.end === undefined) return;
+      edits.push({ start: previous.start, end: previous.end, before: oldText, after: newText });
+    }
+  }
+  return edits;
 }
 
 const SHORTEST_MS = 10;

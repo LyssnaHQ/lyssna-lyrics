@@ -1,6 +1,7 @@
 import type { CreatorLine, MetaEntry } from "./ttml-creator-model";
 import type { Track } from "./types";
 import type { AppleOriginal } from "../lyssna/types";
+import type { ReviewRevision } from "./review-editor";
 
 // Like amll-ttml-tool's autosave: the latest state per song plus a few dated
 // versions. The latest state stays in localStorage so it is written
@@ -14,6 +15,7 @@ export interface Draft {
   text: string;
   metadata?: MetaEntry[];
   appleOriginal?: AppleOriginal;
+  review?: ReviewRevision;
   savedAt?: number;
   song?: Track;
 }

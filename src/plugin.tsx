@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { ChevronUp, Disc3, FilePenLine, FoldVertical, ListMusic, MessagesSquare, MicVocal, Music2, PanelLeftOpen, Settings as GearIcon, UnfoldVertical, X } from "lucide-react";
 import { getHost, type CanvasInfo, type Host, type Root, type Track } from "./host";
 import { diagnosticLoggingEnabled, logDiagnostic, setDiagnosticLogging } from "./diagnostics";
@@ -56,7 +56,7 @@ import { SubmissionNotice } from "./submission-notice";
 import { useLocalTrackIsrc } from "./local-track-isrc";
 import { useFirstUploadNotice } from "./first-upload-notice";
 import { CreatorSurface, type CreatorPlayback } from "./creator/surface";
-import { createReviewEditor, useReviewComments, type ReviewEditor, type ReviewOpen } from "./creator/review-editor";
+import { createReviewEditor, matchesReview, useReviewComments, type ReviewEditor, type ReviewOpen, type ReviewPreview } from "./creator/review-editor";
 import { ReviewPanel } from "./creator/review-panel";
 import { ReviewQuoteMenu, reviewQuoteTarget, type ReviewQuote, type ReviewQuoteTarget } from "./creator/review-quote-menu";
 import { placeReviewSidebar, resizeReviewSidebar, reviewPanelKind, watchNativeSidebar } from "./creator/review-sidebar";
@@ -575,7 +575,8 @@ function FullscreenControls({ host, playing, settings, view, trackId, narrating,
 }
 
 type FullscreenMode = "display" | "cinema";
-type ReviewPreview = { uri: string; lyrics: Lyrics };
+const noReviewSubscription = () => () => {};
+const noReviewDraft = () => undefined;
 type SettingsRequest = { page: "settings" | "storage"; trigger?: HTMLElement | null };
 
 function requestDisplayFullscreen(parent: HTMLElement) {
@@ -610,9 +611,10 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const trackId = track?.id;
   const [creatorTrackId, setCreatorTrackId] = useState<string>();
   const [creatorPlayback, setCreatorPlayback] = useState<CreatorPlayback>();
-  const [originalDraftUri, setOriginalDraftUri] = useState<string>();
+  const [dismissedDetachedUri, setDismissedDetachedUri] = useState<string>();
+  const [showingOriginal, setShowingOriginal] = useState(false);
   const draftUri = trackId && !showCreator ? spotifySongUri(trackId) : undefined;
-  const savedDraft = useDraftPreview(detachedPreview && originalDraftUri === draftUri ? undefined : draftUri, !!detachedPreview);
+  const savedDraft = useDraftPreview(detachedPreview && dismissedDetachedUri === draftUri ? undefined : draftUri, !!detachedPreview);
   const duration = host.duration();
   const foundLyrics = useTrackLyrics(track, duration, view, preferences, host);
   const pendingDraft = !!savedDraft && !detachedPreview && foundLyrics.waiting && !foundLyrics.lyrics;
@@ -625,15 +627,25 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     if (draftUri && draftMatchesSource) dismissDraft(draftUri);
   }, [draftUri, draftMatchesSource]);
   const savedPreview = pendingDraft || draftMatchesSource ? undefined : savedDraft;
-  const reviewLyrics = reviewPreview && reviewPreview.uri === draftUri ? reviewPreview.lyrics : undefined;
-  const draft = reviewLyrics ?? savedPreview;
-  const editorDraft = reviewEditor?.draft();
+  const review = reviewPreview?.uri === draftUri ? reviewPreview : undefined;
+  const editorDraft = useSyncExternalStore(
+    review ? reviewEditor?.subscribe ?? noReviewSubscription : noReviewSubscription,
+    reviewEditor?.draft ?? noReviewDraft,
+  );
+  const currentReviewDraft = review && editorDraft?.uri === review.uri &&
+    editorDraft.submission.id === review.submission.id && editorDraft.submission.revision === review.submission.revision
+    ? editorDraft : undefined;
+  const editedReviewLines = currentReviewDraft?.submission.changed ? currentReviewDraft.lines : undefined;
+  const editedReview = useMemo(() => editedReviewLines && toLyrics(editedReviewLines), [editedReviewLines]);
+  const reviewLyrics = editedReview?.lines.length ? editedReview : review?.lyrics;
+  const preview = reviewLyrics ?? savedPreview;
+  const draft = showingOriginal ? undefined : preview;
   const onReviewQuote = useReviewComments(reviewEditor, draft ? draftUri : undefined,
-    !reviewLyrics && editorDraft?.uri === draftUri ? editorDraft?.submission : undefined);
+    review?.submission ?? (editorDraft?.uri === draftUri ? editorDraft?.submission : undefined));
   const [reviewerOverride, setReviewerOverride] = useState<boolean>();
-  const draftReviewer = draft ? reviewerOverride ?? (preferences.ttml_reviewer !== "off") : undefined;
+  const draftReviewer = preview ? reviewerOverride ?? (preferences.ttml_reviewer !== "off") : undefined;
   const settings = useReviewerSettings(preferences, trackId, draftReviewer);
-  const keepCreator = (!!draft || pendingDraft) && (preferences.ttml_creator || !!reviewLyrics) && !!trackId && creatorTrackId === trackId;
+  const keepCreator = (!!preview || pendingDraft) && (preferences.ttml_creator || !!reviewLyrics) && !!trackId && creatorTrackId === trackId;
   const attachedPlayback = (showCreator || keepCreator) && creatorPlayback?.trackId === trackId ? creatorPlayback : undefined;
   const detachedPlayback = detachedPreview?.playback?.trackId === trackId ? detachedPreview?.playback : undefined;
   const localPlayback = attachedPlayback ?? detachedPlayback;
@@ -646,6 +658,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const visualiser = useRef<VisualiserFrame | null>(null);
   const showVisualiser = settings.lyrics_visualiser && settings.lyrics_visualiser_opacity > 0 && !settings.reduce_motion && !narrating;
   useLayoutEffect(() => setReviewerOverride(undefined), [draftUri, preferences.ttml_reviewer]);
+  useLayoutEffect(() => setShowingOriginal(false), [trackId, reviewPreview]);
   useLayoutEffect(() => {
     if (showCreator) setCreatorTrackId(trackId);
     else if (!keepCreator) setCreatorTrackId(undefined);
@@ -787,11 +800,12 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     refreshLyrics(track ?? undefined, action);
   }
 
-  function showOriginalLyrics() {
+  function dismissPreview() {
+    setShowingOriginal(false);
     if (reviewLyrics) {
       if (draftUri && savedPreview) dismissDraft(draftUri);
       onDismissReviewPreview?.();
-    } else if (detachedPreview) setOriginalDraftUri(draftUri);
+    } else if (detachedPreview) setDismissedDetachedUri(draftUri);
     else if (draftUri) dismissDraft(draftUri);
   }
 
@@ -1002,7 +1016,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
           else setQuickPicker({ id: "lyrics-source", trackId: track.id });
         }}><ListMusic size={18} aria-hidden="true" /></button>
       {showSourcePicker && track && <SongSourcePicker id={sourcePickerId} track={track} trigger={quickPickerTrigger} view={view}
-        close={closeQuickPicker} onApplied={draft ? showOriginalLyrics : undefined}
+        close={closeQuickPicker} onApplied={preview ? dismissPreview : undefined}
         onError={() => host.notifyError("Couldn’t save this song’s lyrics source.")} />}
       <button type="button" className="icon-button" data-icon="upload" title="Load TTML" aria-label="Load TTML"
         aria-haspopup="dialog" onClick={(event) => openTtml(event.currentTarget)}><UploadIcon /></button>
@@ -1076,13 +1090,16 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
               duration={duration} lyrics={lyrics} waiting={waiting} localPlayback={localPlayback}
               visualiser={showVisualiser ? visualiser : undefined} onReviewQuote={onReviewQuote} />}
         </div>}
-        {draft && <div className="ttml-draft-banner">
-          <span role="status">{reviewLyrics ? "Showing the review preview" : "Showing your TTML draft"}</span>
-          {(reviewLyrics ? keepCreator && !!reviewEditor?.draft() : preferences.ttml_creator) && openCreator && <button type="button" onClick={() => {
+        {preview && <div className="ttml-draft-banner">
+          <button type="button" className="ttml-draft-close" aria-label="Close lyrics preview" title="Close preview" onClick={dismissPreview}>
+            <X size={15} aria-hidden="true" />
+          </button>
+          <span role="status">{showingOriginal ? "Showing original lyrics" : reviewLyrics ? "Showing the review preview" : "Showing your TTML draft"}</span>
+          {(reviewLyrics ? keepCreator && !!currentReviewDraft : preferences.ttml_creator) && openCreator && <button type="button" onClick={() => {
             if (fullscreen && !externalCinema) toggleFullscreen();
             openCreator();
           }}>Back to Creator</button>}
-          <button type="button" onClick={showOriginalLyrics}>Original lyrics</button>
+          <button type="button" aria-pressed={showingOriginal} onClick={() => setShowingOriginal(value => !value)}>Original lyrics</button>
           <button type="button" aria-pressed={draftReviewer} onClick={() => setReviewerOverride(!draftReviewer)}>Reviewer mode</button>
         </div>}
       </> : <div className="lyrics-message"><Music2 /><h2>Play something you love</h2><p>Your lyrics will appear here.</p></div>)}
@@ -1495,16 +1512,16 @@ export default function start(options: BuildOptions) {
 
   function renderReviewPanel() {
     reviewPanel?.root.render(<ReviewPanel host={host} editor={reviewEditor} active={!!reviewSidebar} onClose={() => closeReview()}
-      onRefresh={() => reviewButton?.refresh()} onOpen={openReviewDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, lyrics) => {
+      onRefresh={() => reviewButton?.refresh()} onOpen={openReviewDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, preview) => {
         const track = host.track();
         if (track && spotifySongUri(track.id) === uri) {
           const playback = creatorWindowPlayback?.trackId === track.id ? creatorWindowPlayback : undefined;
           if (playback ? !playback.playing : !host.playing()) (playback?.toggle ?? host.toggle)();
         } else void host.playTrack(uri).catch(error => host.notifyError(String(error)));
-        if (lyrics) {
-          reviewPreview = { uri, lyrics };
+        if (preview) {
+          reviewPreview = preview;
           void open("review-preview");
-        }
+        } else dismissReviewPreview();
       }} />);
   }
 
@@ -1515,7 +1532,7 @@ export default function start(options: BuildOptions) {
   }
 
   function openReviewDraft(request: ReviewOpen) {
-    dismissReviewPreview();
+    if (!matchesReview(reviewPreview?.submission, request.submission)) dismissReviewPreview();
     reviewEditor.open(request);
     void open("review-edit").then(() => {
       if (creatorOpen || reviewEditor.request() !== request) return;

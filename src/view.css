@@ -2418,10 +2418,6 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   app-region: no-drag;
 }
 
-.lyssna-lyrics-view .ttml-draft-banner > span {
-  margin-inline: 10px 0;
-}
-
 .lyssna-lyrics-view .ttml-draft-banner > button {
   padding: 6px 12px;
   border: 0;
@@ -2432,6 +2428,15 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   font-weight: 700;
   cursor: pointer;
   transition: background 0.15s;
+}
+
+.lyssna-lyrics-view .ttml-draft-banner > .ttml-draft-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
 }
 
 .lyssna-lyrics-view .ttml-draft-banner > button:hover {

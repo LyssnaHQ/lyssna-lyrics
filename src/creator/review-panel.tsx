@@ -15,15 +15,16 @@ import {
 } from "lucide-react";
 import type { Host } from "../host";
 import { cachedLyssnaProfile, readLyssnaProfile } from "../lyssna-account";
-import { parseLocalTtml, lyricsChanged } from "../local-lyrics";
-import { revalidateLyssnaSong } from "../lyssna-provider";
+import { parseLocalTtml } from "../local-lyrics";
+import { refreshPublishedLyrics } from "../lyric-sources";
 import { usePlayback } from "../playback";
 import { spotifySongUri } from "../spotify-song";
 import { TrackArtwork } from "../spotify-artwork";
-import { formatTime, fromLyrics, joinHyphenated, progress, toLyrics } from "./ttml-creator-model";
+import { formatTime } from "./ttml-creator-model";
 import { loadDraft } from "./ttml-saves";
+import { dismissSubmittedDraft } from "./ttml-working";
 import type { Lyrics } from "./types";
-import type { ReviewDraft, ReviewEditor, ReviewOpen } from "./review-editor";
+import { matchesReview, type ReviewDraft, type ReviewEditor, type ReviewOpen, type ReviewPreview } from "./review-editor";
 import { ignoredReviews, ignoreReasons } from "./review-ignore";
 import { readReviewHistory, saveReviewHistory, type ReviewHistorySnapshot } from "./review-history-storage";
 import type { ReviewQuote } from "./review-quote-menu";
@@ -538,7 +539,7 @@ export function ReviewPanel({ host, editor, active, onPlay, onOpen, onRefresh, o
   host: Host;
   editor: ReviewEditor;
   active: boolean;
-  onPlay(uri: string, lyrics?: Lyrics): void;
+  onPlay(uri: string, preview?: ReviewPreview): void;
   onOpen(open: ReviewOpen): void;
   onRefresh(): void;
   onClose(): void;
@@ -607,7 +608,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
   playingUri?: string;
   draft?: ReviewDraft;
   opening: boolean;
-  onPlay(uri: string, lyrics?: Lyrics): void;
+  onPlay(uri: string, preview?: ReviewPreview): void;
   onOpen(open: ReviewOpen): void;
   onSubmissionChanged(submission: ReviewSubmission): void;
   onDecided(message: string): void;
@@ -621,24 +622,14 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
   const quality = GRADES.find(([value]) => value === submission.quality_grade)?.[1];
   const [ttml, setTtml] = useState<string | null>();
   const [preview, setPreview] = useState<Lyrics>();
-  const editorDraft = draft && draft.uri === uri && (!draft.submission ||
-    (draft.submission.id === submission.id && draft.submission.revision === submission.head_revision_id)) ? draft : undefined;
-  const sourceLines = useMemo(() => preview && joinHyphenated(fromLyrics(preview)), [preview]);
-  const sourceLyrics = useMemo(() => sourceLines && toLyrics(sourceLines), [sourceLines]);
-  const sourceContent = useMemo(() => sourceLyrics && JSON.stringify(sourceLyrics.lines), [sourceLyrics]);
-  const editorLines = editorDraft?.lines;
-  const editorPreview = useMemo(() => editorLines && toLyrics(editorLines), [editorLines]);
-  const editorContent = useMemo(() => editorPreview?.lines.length
-    ? JSON.stringify(editorPreview.lines) : undefined, [editorPreview]);
-  const hasEdits = !!editorDraft?.ready && (editorDraft.submission?.changed ??
-    (!!sourceContent && !!editorContent && editorContent !== sourceContent));
-  const editorOpen = !!editorDraft?.open && (!!editorDraft.submission || hasEdits);
-  const hasSavedEdits = useMemo(() => {
-    if (!uri || editorDraft || !sourceContent) return false;
+  const editorDraft = draft?.uri === uri && matchesReview(draft?.submission, submission) ? draft : undefined;
+  const hasEdits = !!editorDraft?.ready && editorDraft.submission.changed;
+  const editorOpen = !!editorDraft?.open;
+  const hasSavedDraft = useMemo(() => {
+    if (!uri || editorDraft || !ttml) return false;
     const saved = loadDraft(uri);
-    if (!saved || !progress(saved.lines).done) return false;
-    return JSON.stringify(toLyrics(saved.lines).lines) !== sourceContent;
-  }, [uri, editorDraft, sourceContent]);
+    return !!saved?.lines.length && matchesReview(saved.review, submission);
+  }, [uri, editorDraft, ttml, submission]);
   const [showPreview, setShowPreview] = useState(false);
   const [diff, setDiff] = useState<DiffRow[] | null>();
   const [kinds, setKinds] = useState<{ kind: EditKind; lines: number }[]>([]);
@@ -652,7 +643,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
   const [quoteTooLong, setQuoteTooLong] = useState(false);
   const [reason, setReason] = useState<RejectReason>("low_effort");
   const [busy, setBusy] = useState(false);
-  const [correction, setCorrection] = useState<{ original: ReviewSubmission; ttml: string; username: string }>();
+  const [correction, setCorrection] = useState<{ original: ReviewSubmission; draft: ReviewDraft; ttml: string; username: string }>();
   const [decisionError, setDecisionError] = useState("");
   const [outcome, setOutcome] = useState<ReviewAction>("approve");
   const canQuote = submission.status === "pending" && !correction && !busy;
@@ -711,15 +702,16 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
   const refreshPublished = (published: ReviewSubmission) => {
     const trackId = uri?.split(":").at(-1);
     if (!trackId) return;
-    revalidateLyssnaSong(trackId, undefined, published.head_revision_id
+    const playing = host.track();
+    refreshPublishedLyrics(playing?.id === trackId ? playing : { id: trackId }, undefined, published.head_revision_id
       ? { songId: published.song_id, revision: published.head_revision_id }
       : undefined);
-    window.dispatchEvent(new CustomEvent(lyricsChanged, { detail: [trackId] }));
   };
   const publishCorrection = async (saved: NonNullable<typeof correction>) => {
     try {
       const edited = await submitReviewEdit(saved.original, saved.ttml, saved.username);
       onSubmissionChanged(edited);
+      dismissSubmittedDraft(saved.draft.uri, saved.draft.lines);
       if (edited.status === "approved") refreshPublished(edited);
       onDecided(edited.status === "approved"
         ? `Approved ${submission.song_title}. Your edit is live on Lyssna.`
@@ -743,8 +735,11 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
     setBusy(true);
     setDecisionError("");
     try {
-      const edit = withEdits ? editorDraft?.save() : undefined;
-      if (withEdits && !edit) throw new Error("The editor draft is unavailable.");
+      const candidate = withEdits ? editor.draft() : undefined;
+      const reviewDraft = candidate?.uri === uri && candidate?.ready && candidate.submission.changed &&
+        matchesReview(candidate.submission, submission) ? candidate : undefined;
+      const edit = reviewDraft?.save();
+      if (withEdits && !edit) throw new Error("Open this submission in TTML Creator to approve your corrections.");
       const account = edit ? cachedLyssnaProfile() ?? await readLyssnaProfile() : undefined;
       if (edit && !account) throw new Error("Sign in to Lyssna to submit your edit.");
       const latest = await reviewSubmission(id);
@@ -763,8 +758,8 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
       });
       onSubmissionChanged(decided);
       if (action === "approve") refreshPublished(decided);
-      if (edit && account) {
-        const saved = { original: decided, ttml: edit, username: account.username };
+      if (edit && account && reviewDraft) {
+        const saved = { original: decided, draft: reviewDraft, ttml: edit, username: account.username };
         setCorrection(saved);
         onRefresh();
         await publishCorrection(saved);
@@ -865,23 +860,22 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
           title={track && !uri ? "No Spotify link for this song" : undefined}
           onClick={() => {
             if (!uri) return;
-            const playedDraft = (hasEdits ? editorPreview : undefined) ??
-              (preview?.synced && preview.lines.every(line => line.words.length)
-                ? sourceLyrics
-                : preview);
-            onPlay(uri, playedDraft?.lines.length ? playedDraft : preview);
+            const revision = submission.head_revision_id;
+            onPlay(uri, preview && revision
+              ? { uri, submission: { id, revision }, lyrics: preview }
+              : undefined);
           }}
         >
           <Play size={14} /> {playingIt ? "Playing" : "Play song"}
         </button>
         {!instrumental && !correction && <button
           disabled={!uri || !ttml || editorOpen || opening || busy}
-          onClick={() => uri && ttml && onOpen({ submission, uri, ttml, resumeDraft: hasEdits })}
+          onClick={() => uri && ttml && onOpen({ submission, uri, ttml })}
         >
           <SquarePen size={14} />{" "}
           {opening ? "Opening…" : editorOpen ? "Opened in editor" : "Open in editor"}
         </button>}
-        {hasSavedEdits && !instrumental && !correction && <button
+        {hasSavedDraft && !instrumental && !correction && <button
           disabled={!uri || !ttml || opening || busy}
           onClick={() => uri && ttml && onOpen({ submission, uri, ttml, resumeDraft: true })}
         >
@@ -1112,7 +1106,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
                 title={
                   hasEdits
                     ? "Approve the original, then submit your Creator draft as an edit credited to you"
-                    : hasSavedEdits ? "Resume your saved draft first" : "Make corrections in TTML Creator first"
+                    : hasSavedDraft ? "Resume your review draft first" : "Make corrections to the submitted lyrics in TTML Creator first"
                 }
                 onClick={() => void decide("approve", true)}
               >

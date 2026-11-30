@@ -58,6 +58,22 @@ const attribute = (element: Element, name: string) => Array.from(element.attribu
 const role = (element: Element) => attribute(element, "role") ?? "";
 const lyssnaNamespace = "https://lyssna.org/ns/ttml";
 
+export function replaceLocalTtmlWords(text: string, edits: { start: number; end: number; before: string; after: string }[]) {
+  const xml = new DOMParser().parseFromString(text, "application/xml");
+  const body = xml.getElementsByTagNameNS("*", "body")[0];
+  if (!body) return;
+  const spans = Array.from(body.getElementsByTagNameNS("*", "span")).filter(span => !span.childElementCount);
+  for (const edit of edits) {
+    const matches = spans.filter(span => span.textContent?.trim() === edit.before &&
+      timestamp(span.getAttribute("begin")) === edit.start && timestamp(span.getAttribute("end")) === edit.end);
+    if (matches.length !== 1) return;
+    const span = matches[0];
+    spans.splice(spans.indexOf(span), 1);
+    span.textContent = span.textContent!.replace(edit.before, () => edit.after);
+  }
+  return new XMLSerializer().serializeToString(xml);
+}
+
 function readingWords(element: Element): Word[] {
   const words: Word[] = [];
   let space = false;

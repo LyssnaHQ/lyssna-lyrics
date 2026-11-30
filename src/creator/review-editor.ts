@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { ReviewSubmission } from "./review-api";
 import type { ReviewQuote } from "./review-quote-menu";
 import type { CreatorLine } from "./ttml-creator-model";
+import type { Lyrics } from "./types";
 
 export type ReviewOpen = {
   submission: ReviewSubmission;
@@ -10,12 +11,19 @@ export type ReviewOpen = {
   resumeDraft?: boolean;
 };
 
+export type ReviewRevision = { id: string; revision: string };
+export type ReviewPreview = { uri: string; submission: ReviewRevision; lyrics: Lyrics };
+
+export function matchesReview(revision: ReviewRevision | undefined, submission: ReviewSubmission) {
+  return !!revision && revision.id === submission.id && revision.revision === submission.head_revision_id;
+}
+
 export type ReviewDraft = {
   uri: string;
   lines: CreatorLine[];
   open: boolean;
   ready: boolean;
-  submission?: { id: string; revision?: string; changed: boolean };
+  submission: ReviewRevision & { changed: boolean };
   save(): string;
 };
 

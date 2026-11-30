@@ -47,9 +47,9 @@ import type { CreatorState } from "./types";
 import type { Lyrics, PlayerRequest, Track } from "./types";
 import { readCreatorSongwriters } from "./current-lyrics";
 import { creatorSpotifyTrack, readCreatorTrackMetadata } from "./track-metadata";
-import { parseLocalTtml } from "../local-lyrics";
+import { parseLocalTtml, replaceLocalTtmlWords } from "../local-lyrics";
 import type { SubmissionFeedback } from "../lyssna-submission";
-import { useReviewComments, type ReviewEditor } from "./review-editor";
+import { matchesReview, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
 import {
   dismissSubmittedDraft,
   publishDraftPreview,
@@ -125,6 +125,7 @@ import {
   replaceMatching,
   splitUnit,
   timed,
+  timedTextEdits,
   textOf,
   toText,
   toTtml,
@@ -387,7 +388,10 @@ export function TtmlCreator({
   const playing = state.playback.item;
   const pendingReview = useSyncExternalStore(reviewEditor.subscribe, reviewEditor.request);
   const [track, setTrack] = useState<Track | undefined>(playing);
-  const [reviewEdit, setReviewEdit] = useState<{ id: string; uri: string; revision?: string; baseline: string }>();
+  const [reviewEdit, setReviewEdit] = useState<ReviewRevision & {
+    uri: string; baseline: string; ttml: string; lines: CreatorLine[]; entries: MetaEntry[];
+  }>();
+  const [draftReview, setDraftReview] = useState<ReviewRevision>();
   const activeReview = reviewEdit?.uri === track?.uri ? reviewEdit : undefined;
   const commentOnQuote = useReviewComments(reviewEditor, track?.uri, activeReview);
   const reviewing = !!activeReview || !!pendingReview;
@@ -464,8 +468,8 @@ export function TtmlCreator({
   // mistaken for an edit and only real changes get a new save time.
   const [metadata, setMetadata] = useState<MetaEntry[] | undefined>();
   const [appleOriginal, setAppleOriginal] = useState<Lyrics["appleOriginal"]>();
-  const saved = useRef({ uri: "", content: "", loading: false, appleOriginal });
-  const current = useRef({ uri: "", lines, text, metadata, appleOriginal });
+  const saved = useRef({ uri: "", content: "", loading: false, appleOriginal, review: draftReview });
+  const current = useRef({ uri: "", lines, text, metadata, appleOriginal, review: draftReview });
   const versions = useRef<{ at?: number; changed: boolean }>({
     changed: false,
   });
@@ -489,12 +493,13 @@ export function TtmlCreator({
     if (!pending) return;
     pendingSave.current = undefined;
     window.clearTimeout(pending.timer);
-    const { uri, lines, text, metadata, appleOriginal } = current.current;
+    const { uri, lines, text, metadata, appleOriginal, review } = current.current;
     if (uri !== pending.song.uri || saved.current.uri !== uri) return;
     const content = contentOf(lines, text, metadata);
-    if (saved.current.content === content && saved.current.appleOriginal === appleOriginal) return;
+    if (saved.current.content === content && saved.current.appleOriginal === appleOriginal && saved.current.review === review) return;
     saved.current.content = content;
     saved.current.appleOriginal = appleOriginal;
+    saved.current.review = review;
     versions.current.changed = true;
     if (!lines.length && !text.trim()) {
       writeDraft(uri, null);
@@ -502,7 +507,7 @@ export function TtmlCreator({
       return;
     }
     const now = Date.now();
-    writeDraft(uri, { lines, text, metadata, appleOriginal, savedAt: now, song: pending.song });
+    writeDraft(uri, { lines, text, metadata, appleOriginal, review, savedAt: now, song: pending.song });
     if (updateStatus) setSavedAt(now);
     return now;
   }, [window]);
@@ -511,6 +516,8 @@ export function TtmlCreator({
     if (!track) return;
     const draft = loadDraft(track.uri);
     const loaded = joinHyphenated(draft?.lines ?? []);
+    setDraftReview(draft?.review);
+    setReviewEdit(undefined);
     initialDraft.current = { uri: track.uri, content: contentOf(loaded, "", undefined), stored: !!draft };
     replaceLines(loaded);
     setText(draft?.text ?? "");
@@ -526,6 +533,7 @@ export function TtmlCreator({
       ),
       loading: true,
       appleOriginal: draft?.appleOriginal,
+      review: draft?.review,
     };
     versions.current = { changed: false };
     // Opening at the song's position keeps a line picked elsewhere, such
@@ -548,6 +556,7 @@ export function TtmlCreator({
     if (
       !track ||
       !here ||
+      reviewing ||
       editedFor.current === track.uri ||
       state.lyrics_uri !== track.uri ||
       !lyrics?.lines.length ||
@@ -568,6 +577,7 @@ export function TtmlCreator({
   }, [
     track,
     here,
+    reviewing,
     state.lyrics,
     state.lyrics_uri,
     lines.length,
@@ -578,7 +588,7 @@ export function TtmlCreator({
 
   useEffect(() => {
     if (!track) return;
-    current.current = { uri: track.uri, lines, text, metadata, appleOriginal };
+    current.current = { uri: track.uri, lines, text, metadata, appleOriginal, review: draftReview };
     // The load above ran in this same commit; these are the previous song's.
     if (saved.current.loading) {
       saved.current.loading = false;
@@ -589,7 +599,7 @@ export function TtmlCreator({
     pendingSave.current = { song: track, timer: window.setTimeout(() => {
       if (flushDraft()) snapshot(false);
     }, 180) };
-  }, [track, lines, text, metadata, appleOriginal, window, flushDraft, snapshot]);
+  }, [track, lines, text, metadata, appleOriginal, draftReview, window, flushDraft, snapshot]);
 
   const lastPosition = useRef<{ track: Track | undefined; position: number }>(undefined);
   useEffect(() => {
@@ -1452,14 +1462,15 @@ export function TtmlCreator({
         : splitUnit(lines, at, cutAt(unit.text, choice.offsets)),
     );
   };
-  const seedable = here && state.lyrics_uri === track?.uri && !!state.lyrics?.lines.length && canSeed(state.lyrics);
-  const seedHint = seedable
+  const seedable = !reviewing && here && state.lyrics_uri === track?.uri && !!state.lyrics?.lines.length && canSeed(state.lyrics);
+  const seedHint = reviewing ? "Review uses the submitted lyrics" : seedable
     ? state.lyrics?.estimated_words ? "Estimated word timings you can edit" : `Use the lyrics from ${state.lyrics?.source}`
     : !here ? "Play this song to look up its lyrics"
       : state.lyrics_pending ? "Looking up lyrics…" : "No lyrics found from Creator sources";
   const startFromLyrics = () => {
     if (!state.lyrics || !seedable) return;
     const seeded = fromLyrics(state.lyrics);
+    setDraftReview(undefined);
     setAppleOriginal(state.lyrics.appleOriginal);
     setLines(seeded);
     setText(toText(seeded));
@@ -1556,6 +1567,7 @@ export function TtmlCreator({
       }];
       history.current.future = [];
       editedFor.current = track.uri;
+      setDraftReview(undefined);
       replaceLines(seeded);
       setText(toText(seeded));
       setMetadata(undefined);
@@ -2318,7 +2330,7 @@ export function TtmlCreator({
     }
     const { ttml: submittedTtml, submission } = pendingReview;
     const { uri } = track;
-    if (activeReview?.id === submission.id && activeReview.revision === submission.head_revision_id) {
+    if (matchesReview(activeReview, submission)) {
       reviewEditor.cancel(pendingReview);
       return;
     }
@@ -2327,24 +2339,22 @@ export function TtmlCreator({
       const lyrics = parseLocalTtml(submittedTtml);
       const loaded = joinHyphenated(fromLyrics(lyrics));
       if (!loaded.length) throw new Error("No lyric lines found.");
+      if (!submission.head_revision_id) throw new Error("The submission has no lyric revision.");
       const song = meta(track);
       const reviewMetadata = defaultMetadata(song);
       if (lyrics.songwriters?.length && !reviewMetadata.some((entry) => entry.key === "songwriters")) {
         reviewMetadata.push({ key: "songwriters", values: lyrics.songwriters });
       }
+      const reviewEntries = withTrackMetadata(reviewMetadata, song);
       const binding = {
         id: submission.id, uri, revision: submission.head_revision_id,
-        baseline: toTtml(loaded, song, withTrackMetadata(reviewMetadata, song)),
+        baseline: toTtml(loaded, song, reviewEntries), ttml: submittedTtml, lines: loaded, entries: reviewEntries,
       };
-      if (pendingReview.resumeDraft && linesRef.current.length) {
-        editedFor.current = uri;
-        setReviewEdit(binding);
-        reviewEditor.cancel(pendingReview);
-        return;
-      }
       flushDraft();
       const previous = loadDraft(uri);
-      if (previous) {
+      const resume = pendingReview.resumeDraft && previous?.lines.length && matchesReview(previous.review, submission)
+        ? previous : undefined;
+      if (previous && !resume) {
         await addVersion({
           uri, savedAt: Date.now(), lines: previous.lines, text: previous.text, metadata: previous.metadata, appleOriginal: previous.appleOriginal,
         });
@@ -2352,22 +2362,26 @@ export function TtmlCreator({
       if (!live || reviewEditor.request() !== pendingReview) return;
       editedFor.current = uri;
       setAppleOriginal(undefined);
-      setLines(loaded);
-      setText(toText(loaded));
-      setMetadata(reviewMetadata);
-      setCursor({ line: 0, unit: 0 });
+      const next = resume ? joinHyphenated(resume.lines) : loaded;
+      history.current = { past: [], future: [] };
+      replaceLines(next);
+      setDraftReview({ id: binding.id, revision: binding.revision });
+      setText(resume?.text ?? toText(next));
+      setMetadata(resume?.metadata ?? reviewMetadata);
+      setCursor(cursorAt(next, read()));
       setTextMode(false);
       setTab("write");
       setReviewEdit(binding);
       reviewEditor.cancel(pendingReview);
-      notify(previous ? "Submission opened. Your earlier draft is in Saves." : "Submission opened for review.");
+      notify(resume ? "Resumed your review draft." : previous
+        ? "Submission opened. Your earlier draft is in Saves." : "Submission opened for review.");
     })().catch((error) => {
       if (!live || reviewEditor.request() !== pendingReview) return;
       reviewEditor.cancel(pendingReview);
       notify(`Couldn’t open the submission: ${String(error)}`, true);
     });
     return () => { live = false; };
-  }, [pendingReview, playing, track, draftPreview, activeReview, reviewEditor, setLines, notify, flushDraft]);
+  }, [pendingReview, playing, track, draftPreview, activeReview, reviewEditor, replaceLines, notify, flushDraft, read]);
   const reviewTtml = useMemo(
     () => activeReview && done && songMetadata ? toTtml(lines, songMetadata, entries) : "",
     [activeReview, done, songMetadata, lines, entries],
@@ -2375,23 +2389,33 @@ export function TtmlCreator({
   useLayoutEffect(() => {
     const initial = initialDraft.current;
     if (!track || initial?.uri !== track.uri || lines !== linesRef.current) return;
+    if (!activeReview || pendingReview) {
+      reviewEditor.publish(undefined);
+      return;
+    }
     reviewEditor.publish({
       uri: track.uri,
       lines,
       open: !draftPreview,
-      ready: !!done && !!songMetadata && !textMode &&
-        (!!activeReview || initial.stored || initial.content !== draftLinesContent),
-      submission: activeReview && {
+      ready: done > 0 && !!songMetadata && !textMode,
+      submission: {
         id: activeReview.id,
         revision: activeReview.revision,
         changed: !!reviewTtml && reviewTtml !== activeReview.baseline && !textMode,
       },
       save() {
         if (root.isConnected && lines === linesRef.current) flushDraft();
-        return songMetadata ? toTtml(lines, songMetadata, entries) : "";
+        if (JSON.stringify(entries) === JSON.stringify(activeReview.entries)) {
+          const edits = timedTextEdits(activeReview.lines, lines);
+          if (edits?.length) {
+            const updated = replaceLocalTtmlWords(activeReview.ttml, edits);
+            if (updated) return updated;
+          }
+        }
+        return reviewTtml;
       },
     });
-  }, [reviewEditor, activeReview, reviewTtml, songMetadata, entries, textMode, flushDraft, lines, track, done, draftPreview, root, draftLinesContent]);
+  }, [reviewEditor, activeReview, pendingReview, reviewTtml, songMetadata, entries, textMode, flushDraft, lines, track, done, draftPreview, root]);
   useLayoutEffect(() => () => reviewEditor.closeDraft(), [reviewEditor]);
   const [editingMeta, setEditingMeta] = useState(false);
   const changeMetadata = (next: MetaEntry[]) => {
@@ -2429,6 +2453,8 @@ export function TtmlCreator({
         : fromLyrics(await onParse(file.name, source, track));
       if (!parsed.length)
         return notify(`No lyrics found in ${file.name}.`, true);
+      setReviewEdit(undefined);
+      setDraftReview(undefined);
       setAppleOriginal(undefined);
       setLines(parsed);
       setText(toText(parsed));
@@ -2532,6 +2558,8 @@ export function TtmlCreator({
       );
   };
   const restore = (version: DraftVersion) => {
+    setReviewEdit(undefined);
+    setDraftReview(undefined);
     setAppleOriginal(version.appleOriginal);
     setLines(version.lines);
     setText(version.text);
@@ -2674,6 +2702,13 @@ export function TtmlCreator({
     openAudio={here ? openAudio : undefined} onChange={(value) => slideSpeed(clampSpeed(value))} />;
 
   if (draftPreview) return playbar?.speed && here ? createPortal(speedControl(false), playbar.speed) : null;
+
+  if (pendingReview) return (
+    <section className="ttml-creator empty" aria-label="TTML Creator">
+      <p role="status">Opening submitted lyrics…</p>
+      {onClose && <button onClick={onClose}>Back to lyrics</button>}
+    </section>
+  );
 
   if (!track)
     return (

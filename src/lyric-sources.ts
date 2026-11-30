@@ -21,7 +21,7 @@ export const lyricSources = {
 export type LyricSource = keyof typeof lyricSources;
 export const sourceIds = Object.keys(lyricSources) as LyricSource[];
 const songSourcePrefix = "lyssna-lyrics.song-source.";
-const songSourceKey = (track: Track) => songSourcePrefix + track.id;
+const songSourceKey = (track: Pick<Track, "id">) => songSourcePrefix + track.id;
 
 export function songLyricSource(track: Track) {
   try {
@@ -86,7 +86,7 @@ export function refreshLyrics(track?: Track, action: Settings["lyrics_cache_acti
   window.dispatchEvent(trackId && action !== "all" ? new CustomEvent(lyricsChanged, { detail: [trackId] }) : new Event(lyricsChanged));
 }
 
-export function refreshPublishedLyrics(track: Track, isrc?: string, approved?: { songId: string; revision: string }) {
+export function refreshPublishedLyrics(track: Pick<Track, "id" | "isrc">, isrc?: string, approved?: { songId: string; revision: string }) {
   try { localStorage.removeItem(songSourceKey(track)); }
   catch { /* Still revalidate the published sync without local storage. */ }
   clearTemporaryLyrics(track.id);
