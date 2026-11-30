@@ -3,6 +3,7 @@ import type { Host } from "../host";
 import { accountChanged, hasLyssnaSession, readLyssnaProfile } from "../lyssna-account";
 import { lyssnaInstallReady } from "../lyssna-api";
 import { canReview, reviewQueue } from "./review-api";
+import { ignoredReviews } from "./review-ignore";
 
 const controlsSelector = ".main-globalNav-contentRight, .main-topBar-topbarContentRight";
 const actionRowSelector = ".main-actionButtons";
@@ -23,6 +24,7 @@ export function reviewTopbar(host: Host, toggle: () => void, close: () => void, 
   let pressed = false;
   let request = 0;
   let countRequest = 0;
+  let waiting: string[] = [];
   const renderCount = (count: number) => {
     button.title = count ? `${count > 99 ? "99+" : count} waiting for review` : label;
     button.setAttribute("aria-label", count ? `${label}, ${count > 99 ? "over 99" : count} waiting` : label);
@@ -31,12 +33,19 @@ export function reviewTopbar(host: Host, toggle: () => void, close: () => void, 
       {count > 0 && <span className="lyssna-review-count" aria-hidden="true">{count > 99 ? "99+" : count}</span>}
     </>);
   };
+  const updateCount = () => {
+    const ignored = ignoredReviews.all();
+    renderCount(waiting.filter(id => !ignored.has(id)).length);
+  };
+  const stopIgnoreUpdates = ignoredReviews.subscribe(updateCount);
   renderCount(0);
   const refresh = () => {
     if (!allowed || document.hidden) return;
     const id = ++countRequest;
     void Promise.all([reviewQueue("priority", 100), reviewQueue("backlog", 100)]).then(([priority, backlog]) => {
-      if (id === countRequest && allowed) renderCount(priority.length + backlog.length);
+      if (id !== countRequest || !allowed) return;
+      waiting = [...priority, ...backlog].map(submission => submission.id);
+      updateCount();
     }).catch(() => {});
   };
   const sync = (open = pressed) => {
@@ -57,15 +66,16 @@ export function reviewTopbar(host: Host, toggle: () => void, close: () => void, 
     const id = ++request;
     const apply = (next: boolean) => {
       if (id !== request) return;
-      const firstAccess = next && !allowed;
+      const hadAccess = allowed;
       allowed = next;
-      if (!allowed && pressed) close();
       if (!allowed) {
+        if (hadAccess) close();
         countRequest++;
-        renderCount(0);
+        waiting = [];
+        updateCount();
       }
       sync();
-      if (firstAccess) restore();
+      if (allowed && !hadAccess) restore();
       refresh();
     };
     if (!hasLyssnaSession()) apply(false);
@@ -87,6 +97,7 @@ export function reviewTopbar(host: Host, toggle: () => void, close: () => void, 
     dispose() {
       request++;
       countRequest++;
+      stopIgnoreUpdates();
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", checkVisible);
       window.removeEventListener(accountChanged, updateAccess);

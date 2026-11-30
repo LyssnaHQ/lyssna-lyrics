@@ -1169,9 +1169,8 @@ export default function start(options: BuildOptions) {
   let mainContainer: HTMLElement | undefined;
   const reviewEditor = createReviewEditor();
   let reviewPreview: ReviewPreview | undefined;
+  let reviewPanel: { container: HTMLElement; shadow: ShadowRoot; root: Root; panelId: string } | undefined;
   let reviewSidebar: {
-    container: HTMLElement;
-    root: Root;
     native: ReturnType<typeof watchNativeSidebar>;
     placement: ReturnType<typeof placeReviewSidebar>;
     resize: ReturnType<typeof resizeReviewSidebar>;
@@ -1183,7 +1182,7 @@ export default function start(options: BuildOptions) {
   let recorderPlayback: CreatorPlayback | undefined;
   let renderMainView: (() => void) | undefined;
   function syncRecorder() {
-    if (disposed || (!creatorEnabled && !(reviewSidebar && creatorOpen))) {
+    if (disposed || (!creatorEnabled && !creatorOpen)) {
       if (capture.state().status !== "idle") void capture.stop();
       recorder?.root.unmount();
       recorder?.container.remove();
@@ -1239,13 +1238,14 @@ export default function start(options: BuildOptions) {
     autoRecord = nextAutoRecord;
     showPlaybarPopout = settings.cinema_lyrics;
     showPlaybarCinema = settings.cinema_window;
+    const stopCreator = creatorEnabled && !settings.ttml_creator && !reviewSidebar;
     creatorEnabled = settings.ttml_creator;
     const motion = settings.animated_covers && !settings.reduce_motion;
     if (motion !== showSpotifyMotion) {
       showSpotifyMotion = motion;
       syncSpotifyMotion?.();
     }
-    if (!creatorEnabled && !reviewSidebar) setCreator(false);
+    if (stopCreator) setCreator(false);
     syncPlaybar();
     syncRecorder();
     setFrameCap(settings.animation_fps_cap_enabled ? settings.animation_fps_cap : 0);
@@ -1430,38 +1430,56 @@ export default function start(options: BuildOptions) {
     reviewSidebar.native.dispose();
     reviewSidebar.placement.dispose();
     reviewSidebar.resize.dispose();
-    reviewEditor.cancel();
-    reviewSidebar.root.unmount();
-    reviewSidebar.container.remove();
+    reviewSidebar.resize.handle.remove();
     reviewSidebar = undefined;
-    dismissReviewPreview();
+    // Keep the submission, notes and editor session when the sidebar is hidden.
+    reviewPanel?.container.remove();
+    renderReviewPanel();
     try { localStorage.removeItem(reviewSidebarKey); } catch { /* Storage may be unavailable. */ }
-    if (!creatorEnabled) setCreator(false);
     reviewButton?.sync(false);
     if (restoreFocus) reviewButton?.focus();
+  }
+
+  function disposeReviewPanel() {
+    reviewSidebar?.native.dispose();
+    reviewSidebar?.placement.dispose();
+    reviewSidebar?.resize.dispose();
+    reviewSidebar = undefined;
+    reviewPanel?.root.unmount();
+    reviewPanel?.container.remove();
+    reviewPanel = undefined;
   }
 
   function openReviewSidebar() {
     if (disposed || reviewSidebar) return;
     closeDevicePicker();
     closeSpotifyRightSidebar(host.rightSidebarPanel);
-    const container = document.createElement("div");
-    container.className = "lyssna-review-sidebar";
-    container.setAttribute("data-scroll-size-contained", "");
-    const shadow = container.attachShadow({ mode: "open" });
-    const style = document.createElement("style");
-    style.textContent = `${reviewCss}\n${scrollbars}`;
-    const panel = document.createElement("div");
-    panel.className = "review-sidebar-content";
-    panel.id = "lyssna-review-content";
-    const resize = resizeReviewSidebar(container, panel.id, host.rightSidebarWidth);
-    shadow.append(style, resize.handle, panel);
-    reviewSidebar = { container, resize, placement: placeReviewSidebar(container), root: host.mount(panel),
+    if (!reviewPanel) {
+      const container = document.createElement("div");
+      container.className = "lyssna-review-sidebar";
+      container.setAttribute("data-scroll-size-contained", "");
+      const shadow = container.attachShadow({ mode: "open" });
+      const style = document.createElement("style");
+      style.textContent = `${reviewCss}\n${scrollbars}`;
+      const panel = document.createElement("div");
+      panel.className = "review-sidebar-content";
+      panel.id = "lyssna-review-content";
+      shadow.append(style, panel);
+      reviewPanel = { container, shadow, root: host.mount(panel), panelId: panel.id };
+    }
+    const { container, shadow, panelId } = reviewPanel;
+    const resize = resizeReviewSidebar(container, panelId, host.rightSidebarWidth);
+    shadow.prepend(resize.handle);
+    reviewSidebar = { resize, placement: placeReviewSidebar(container),
       native: watchNativeSidebar(() => closeReview(false)) };
     syncReviewSidebar();
     try { localStorage.setItem(reviewSidebarKey, "1"); } catch { /* Storage may be unavailable. */ }
     reviewButton?.sync(true);
-    reviewSidebar.root.render(<ReviewPanel host={host} editor={reviewEditor} onClose={() => closeReview()}
+    renderReviewPanel();
+  }
+
+  function renderReviewPanel() {
+    reviewPanel?.root.render(<ReviewPanel host={host} editor={reviewEditor} active={!!reviewSidebar} onClose={closeReview}
       onRefresh={() => reviewButton?.refresh()} onOpen={openReviewDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, lyrics) => {
         const track = host.track();
         if (track && spotifySongUri(track.id) === uri) {
@@ -1617,7 +1635,13 @@ export default function start(options: BuildOptions) {
       openReviewSidebar();
       reviewButton?.refresh();
     }
-  }, closeReview, () => {
+  }, () => {
+    closeReview(false);
+    disposeReviewPanel();
+    reviewEditor.cancel();
+    dismissReviewPreview();
+    if (!creatorEnabled) setCreator(false);
+  }, () => {
     try { if (localStorage.getItem(reviewSidebarKey) === "1") openReviewSidebar(); }
     catch { /* Storage may be unavailable. */ }
   });
@@ -1777,10 +1801,7 @@ export default function start(options: BuildOptions) {
       uploadAs.dispose();
       button?.remove();
       reviewButton?.dispose();
-      reviewSidebar?.native.dispose();
-      reviewSidebar?.resize.dispose();
-      reviewSidebar?.root.unmount();
-      reviewSidebar?.container.remove();
+      disposeReviewPanel();
       viewButtons.dispose();
       playbarArtwork.dispose();
       nowPlayingMotion.dispose();

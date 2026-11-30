@@ -51,7 +51,8 @@
 .review-panel:focus {
   outline: none;
 }
-.review-panel button {
+.review-panel button,
+.review-buttons a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -65,7 +66,12 @@
   font-size: 13px;
   cursor: pointer;
 }
-.review-panel button:hover:not(:disabled) {
+.review-buttons a {
+  box-sizing: border-box;
+  text-decoration: none;
+}
+.review-panel button:hover:not(:disabled),
+.review-buttons a:hover {
   background: #ffffff21;
 }
 .review-panel button:disabled {
@@ -315,17 +321,67 @@
   background: var(--outcome);
   filter: brightness(1.1);
 }
-.review-list button {
+.review-list > li {
   display: flex;
-  width: 100%;
+  align-items: center;
+  border-radius: 8px;
+}
+.review-list > li:hover,
+.review-list > li:focus-within {
+  background: var(--review-hover);
+}
+.review-list .review-pick {
+  display: flex;
+  flex: 1;
+  min-width: 0;
   gap: 12px;
   padding: 10px 12px;
   background: transparent;
   text-align: left;
 }
-.review-list button:hover:not(:disabled),
-.review-list button[aria-busy="true"] {
+.review-list .review-pick:hover:not(:disabled),
+.review-list .review-pick[aria-busy="true"] {
   background: var(--review-hover);
+}
+.review-list .review-more {
+  flex: none;
+  width: 32px;
+  justify-content: center;
+  margin-inline-end: 6px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+}
+.review-ignored :is(.review-cover, .review-song) {
+  opacity: .65;
+}
+.review-panel .review-show-ignored {
+  justify-self: start;
+  margin-inline: 8px;
+  color: var(--muted);
+  background: transparent;
+}
+.review-options {
+  box-sizing: border-box;
+  position: fixed;
+  inset: auto;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  margin: 0;
+  padding: 4px;
+  border: 1px solid #ffffff24;
+  border-radius: 8px;
+  color: inherit;
+  background: var(--review-hover);
+  box-shadow: 0 8px 24px #0008;
+}
+.review-options:popover-open {
+  display: grid;
+}
+.review-options button {
+  background: transparent;
+  text-align: left;
 }
 .review-song {
   display: grid;

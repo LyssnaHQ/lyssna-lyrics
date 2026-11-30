@@ -3,6 +3,10 @@ import {
   ArrowLeft,
   CircleCheck,
   CircleX,
+  Ellipsis,
+  ExternalLink,
+  Eye,
+  EyeOff,
   MessageSquareWarning,
   Play,
   RefreshCw,
@@ -20,6 +24,7 @@ import { formatTime, fromLyrics, joinHyphenated, progress, toLyrics } from "./tt
 import { loadDraft } from "./ttml-saves";
 import type { Lyrics } from "./types";
 import type { ReviewDraft, ReviewEditor, ReviewOpen } from "./review-editor";
+import { ignoredReviews, ignoreReasons } from "./review-ignore";
 import type { ReviewQuote } from "./review-quote-menu";
 import {
   GRADES,
@@ -78,7 +83,35 @@ function ReviewQueue({
   const [refresh, setRefresh] = useState(0);
   const [opening, setOpening] = useState<string>();
   const [openError, setOpenError] = useState<string>();
+  const ignored = useSyncExternalStore(ignoredReviews.subscribe, ignoredReviews.all);
+  const [showIgnored, setShowIgnored] = useState(false);
+  const [options, setOptions] = useState<{ item: ReviewSubmission; button: HTMLButtonElement }>();
+  const menu = useRef<HTMLDivElement>(null);
   const request = useRef(0);
+  const hidden = items?.filter(item => ignored.has(item.id)).length ?? 0;
+  const visible = showIgnored ? items : items?.filter(item => !ignored.has(item.id));
+  useLayoutEffect(() => {
+    const element = menu.current;
+    if (!options || !element) return;
+    const position = () => {
+      const box = options.button.getBoundingClientRect();
+      const { offsetWidth: width, offsetHeight: height } = element;
+      element.style.left = `${Math.max(8, Math.min(box.right - width, window.innerWidth - width - 8))}px`;
+      element.style.top = `${Math.max(8, box.bottom + height + 12 <= window.innerHeight
+        ? box.bottom + 4 : box.top - height - 4)}px`;
+    };
+    element.showPopover({ source: options.button });
+    position();
+    element.querySelector("button")?.focus({ preventScroll: true });
+    const scroller = options.button.closest(".review-panel");
+    scroller?.addEventListener("scroll", position, { passive: true });
+    window.addEventListener("resize", position);
+    return () => {
+      scroller?.removeEventListener("scroll", position);
+      window.removeEventListener("resize", position);
+      element.hidePopover();
+    };
+  }, [options]);
   useEffect(() => {
     let live = true;
     setFailed(undefined);
@@ -143,20 +176,69 @@ function ReviewQueue({
           <p className="review-empty">{failed}</p>
         ) : items === null ? (
           <p className="review-empty">Loading…</p>
-        ) : !items.length ? (
-          <p className="review-empty">Nothing waiting here.</p>
+        ) : !visible?.length ? (
+          <p className="review-empty">{hidden ? "No unignored submissions here." : "Nothing waiting here."}</p>
         ) : (
           <ul className="review-list">
-            {items.map((item) => (
-              <li key={item.id}>
-                <button disabled={!!opening} aria-busy={opening === item.id} onClick={() => void pick(item)}>
-                  <ReviewSongRow host={host} submission={item} />
-                </button>
-              </li>
-            ))}
+            {visible.map(item => {
+              const reason = ignored.get(item.id);
+              return (
+                <li key={item.id} className={reason ? "review-ignored" : undefined}>
+                  <button className="review-pick" disabled={!!opening} aria-busy={opening === item.id} onClick={() => void pick(item)}>
+                    <ReviewSongRow host={host} submission={item} ignored={reason} />
+                  </button>
+                  <button type="button" className="review-more" disabled={!!opening}
+                    title="Submission options" aria-label={`Options for ${item.song_title}`}
+                    aria-expanded={options?.item.id === item.id}
+                    onClick={event => {
+                      if (options?.item.id === item.id) menu.current?.hidePopover();
+                      else setOptions({ item, button: event.currentTarget });
+                    }}>
+                    <Ellipsis size={16} />
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
+        {hidden > 0 && (
+          <button type="button" className="review-show-ignored" aria-pressed={showIgnored} onClick={() => setShowIgnored(!showIgnored)}>
+            {showIgnored ? <EyeOff size={14} /> : <Eye size={14} />}
+            {showIgnored ? "Hide ignored" : `Show ${hidden} ignored`}
+          </button>
+        )}
       </div>
+      {options && (
+        <div ref={menu} className="review-options" popover="auto" role="group" aria-label="Submission options"
+          onToggle={event => {
+            if (event.newState === "closed" && !event.currentTarget.matches(":popover-open")) setOptions(undefined);
+          }}
+          onKeyDown={event => {
+            if (event.key !== "Escape") return;
+            event.stopPropagation();
+            event.currentTarget.hidePopover();
+          }}>
+          {ignored.has(options.item.id) ? (
+            <button type="button" onClick={() => {
+              menu.current?.hidePopover();
+              ignoredReviews.restore(options.item.id);
+            }}>Stop ignoring</button>
+          ) : (
+            <>
+              <button type="button" onClick={() => {
+                menu.current?.hidePopover();
+                ignoredReviews.ignore(options.item.id);
+              }}>Ignore</button>
+              {ignoreReasons.map(reason => (
+                <button type="button" key={reason} onClick={() => {
+                  menu.current?.hidePopover();
+                  ignoredReviews.ignore(options.item.id, reason);
+                }}>{reason}</button>
+              ))}
+            </>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -174,7 +256,7 @@ function useReviewTrack(host: Host, submission: ReviewSubmission) {
   return track;
 }
 
-function ReviewSongRow({ host, submission }: { host: Host; submission: ReviewSubmission }) {
+function ReviewSongRow({ host, submission, ignored }: { host: Host; submission: ReviewSubmission; ignored?: string }) {
   const track = useReviewTrack(host, submission);
   return (
     <>
@@ -191,14 +273,16 @@ function ReviewSongRow({ host, submission }: { host: Host; submission: ReviewSub
               ? " · Light review"
               : ""}
         </small>
+        {ignored && <small>{ignored === "Ignored" ? ignored : `Ignored: ${ignored}`}</small>}
       </span>
     </>
   );
 }
 
-export function ReviewPanel({ host, editor, onPlay, onOpen, onRefresh, onClose, onDismissPreview }: {
+export function ReviewPanel({ host, editor, active, onPlay, onOpen, onRefresh, onClose, onDismissPreview }: {
   host: Host;
   editor: ReviewEditor;
+  active: boolean;
   onPlay(uri: string, lyrics?: Lyrics): void;
   onOpen(open: ReviewOpen): void;
   onRefresh(): void;
@@ -212,7 +296,9 @@ export function ReviewPanel({ host, editor, onPlay, onOpen, onRefresh, onClose, 
   const draft = useSyncExternalStore(editor.subscribe, editor.draft);
   const opening = useSyncExternalStore(editor.subscribe, editor.request);
   const panel = useRef<HTMLElement>(null);
-  useLayoutEffect(() => panel.current?.focus({ preventScroll: true }), []);
+  useLayoutEffect(() => {
+    if (active) panel.current?.focus({ preventScroll: true });
+  }, [active]);
   const back = () => {
     const request = editor.request();
     if (request && request.submission.id === picked?.id) editor.cancel(request);
@@ -222,13 +308,13 @@ export function ReviewPanel({ host, editor, onPlay, onOpen, onRefresh, onClose, 
   return (
     <aside className="review-panel" aria-label="Review" ref={panel} tabIndex={-1}>
       {picked ? (
-        <ReviewDetail key={picked.id} host={host} editor={editor} submission={picked}
+        <ReviewDetail key={picked.id} host={host} editor={editor} active={active} submission={picked}
           playingUri={playing && track ? spotifySongUri(track.id) : undefined}
           draft={draft}
           opening={opening?.submission.id === picked.id}
           onPlay={onPlay} onOpen={onOpen} onClose={onClose} onBack={back}
           onDecided={(message) => { setNotice(message); onRefresh(); back(); }} onRefresh={onRefresh} />
-      ) : (
+      ) : active && (
         <ReviewQueue host={host} lane={lane} onLane={setLane} onPick={(submission) => {
           setNotice("");
           setPicked(submission);
@@ -239,9 +325,10 @@ export function ReviewPanel({ host, editor, onPlay, onOpen, onRefresh, onClose, 
   );
 }
 
-function ReviewDetail({ host, editor, submission, playingUri, draft, opening, onPlay, onOpen, onDecided, onRefresh, onBack, onClose }: {
+function ReviewDetail({ host, editor, active, submission, playingUri, draft, opening, onPlay, onOpen, onDecided, onRefresh, onBack, onClose }: {
   host: Host;
   editor: ReviewEditor;
+  active: boolean;
   submission: ReviewSubmission;
   playingUri?: string;
   draft?: ReviewDraft;
@@ -451,10 +538,10 @@ function ReviewDetail({ host, editor, submission, playingUri, draft, opening, on
   }, []);
   const commentOnQuote = useCallback((quote: ReviewQuote) => appendQuote(formatQuote(quote), true), [appendQuote]);
   useLayoutEffect(() => {
-    if (uri && ttml && canQuote && !instrumental) {
+    if (active && uri && ttml && canQuote && !instrumental) {
       return editor.registerQuoteContext({ uri, id, revision: submission.head_revision_id, comment: commentOnQuote });
     }
-  }, [editor, uri, id, submission.head_revision_id, ttml, canQuote, instrumental, commentOnQuote]);
+  }, [active, editor, uri, id, submission.head_revision_id, ttml, canQuote, instrumental, commentOnQuote]);
   const quoteDrag = (text: string, startMs?: number) => {
     if (!canQuote || !text.trim()) return {};
     return {
@@ -520,6 +607,9 @@ function ReviewDetail({ host, editor, submission, playingUri, draft, opening, on
         >
           <SquarePen size={14} /> Resume saved draft
         </button>}
+        <a href={`https://lyssna.org/submission?id=${encodeURIComponent(id)}`} target="_blank" rel="noopener noreferrer">
+          <ExternalLink size={14} /> Open on site
+        </a>
       </div>
       {instrumental && <p className="review-instrumental">
         This submission marks the song as instrumental. Listen to confirm before approving.
