@@ -25,6 +25,7 @@ import { loadDraft } from "./ttml-saves";
 import type { Lyrics } from "./types";
 import type { ReviewDraft, ReviewEditor, ReviewOpen } from "./review-editor";
 import { ignoredReviews, ignoreReasons } from "./review-ignore";
+import { readReviewHistory, saveReviewHistory, type ReviewHistorySnapshot } from "./review-history-storage";
 import type { ReviewQuote } from "./review-quote-menu";
 import {
   GRADES,
@@ -71,17 +72,43 @@ const reviewTabs: [ReviewTab, string][] = [
   ["history", "History"],
 ];
 
-type ReviewHistoryPage = Awaited<ReturnType<typeof reviewHistory>>;
+const reviewTabKey = "lyssna-lyrics.review-tab";
+const historyEntryMaxAge = 5 * 60_000;
 const historyRequestInterval = 650;
 const skeletonRowHeight = 76;
 const historySkeletonRows = 8;
 
-function useReviewHistory() {
-  const [page, setPage] = useState<ReviewHistoryPage>();
+function savedReviewTab(): ReviewTab {
+  try {
+    const saved = localStorage.getItem(reviewTabKey);
+    return reviewTabs.find(([tab]) => tab === saved)?.[0] ?? "priority";
+  } catch {
+    return "priority";
+  }
+}
+
+function useReviewHistory(account: string | undefined) {
+  const [page, setPage] = useState<ReviewHistorySnapshot>();
+  const [ready, setReady] = useState(!account);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState<string>();
   const pending = useRef(false);
   const lastRequestAt = useRef(-Infinity);
+
+  useEffect(() => {
+    if (!account) return;
+    let active = true;
+    void readReviewHistory(account).then(saved => {
+      if (active) setPage(saved);
+    }).catch(() => {}).finally(() => {
+      if (active) setReady(true);
+    });
+    return () => { active = false; };
+  }, [account]);
+
+  useEffect(() => {
+    if (account && ready && page) void saveReviewHistory(account, page).catch(() => {});
+  }, [account, ready, page]);
 
   const load = useCallback(async (offset: number, limit: number) => {
     if (pending.current) return;
@@ -91,10 +118,17 @@ function useReviewHistory() {
     setFailed(undefined);
     try {
       const result = await reviewHistory(offset, limit);
+      const checked = Date.now();
       setPage(previous => {
-        if (!offset || !previous) return result;
-        const seen = new Set(previous.items.map(item => item.id));
-        return { ...result, items: [...previous.items, ...result.items.filter(item => !seen.has(item.id))] };
+        const existing = offset ? previous : undefined;
+        const checkedAt = new Map(existing?.checkedAt);
+        const items = existing ? [...existing.items] : [];
+        for (const item of result.items) {
+          if (checkedAt.has(item.id)) continue;
+          checkedAt.set(item.id, checked);
+          items.push(item);
+        }
+        return { nextOffset: result.nextOffset, items, checkedAt };
       });
     } catch (error) {
       setFailed(error instanceof Error ? error.message : String(error));
@@ -105,6 +139,7 @@ function useReviewHistory() {
   }, []);
 
   const remember = useCallback((submission: ReviewSubmission) => {
+    const checked = Date.now();
     setPage(previous => {
       if (!previous) return previous;
       const reviewed = reviewDecisionLabel(submission.status);
@@ -114,11 +149,14 @@ function useReviewHistory() {
         items.splice(index === -1 ? items.length : index, 0, submission);
       }
       if (!reviewed && items.length === previous.items.length) return previous;
-      return { ...previous, items };
+      const checkedAt = new Map(previous.checkedAt);
+      if (reviewed) checkedAt.set(submission.id, checked);
+      else checkedAt.delete(submission.id);
+      return { ...previous, items, checkedAt };
     });
   }, []);
 
-  return { page, loading, failed, load, remember, lastRequestAt };
+  return { page, ready, loading, failed, load, remember, lastRequestAt };
 }
 
 function ReviewSkeleton({ rows, loading = true }: { rows: number; loading?: boolean }) {
@@ -171,10 +209,10 @@ function ReviewList({
   const request = useRef(0);
   const listRequest = useRef(0);
   const history = tab === "history";
-  const { load: loadHistory, lastRequestAt } = historyCache;
+  const { load: loadHistory, lastRequestAt, ready: historyReady } = historyCache;
   const nextOffset = history ? historyCache.page?.nextOffset : undefined;
   const items = history ? historyCache.page?.items : queueItems;
-  const loading = history ? historyCache.loading : queueLoading;
+  const loading = history ? !historyReady || historyCache.loading : queueLoading;
   const failed = history ? historyCache.failed : queueError;
   const refreshUnavailable = loading || refreshing || !!opening;
   const hidden = items?.filter(item => ignored.has(item.id)).length ?? 0;
@@ -278,19 +316,27 @@ function ReviewList({
   }, [active, historyOffset, loading, failed, opening, loadHistory, lastRequestAt, historyPageSize]);
   async function pick(item: ReviewSubmission) {
     if (opening) return;
+    setOpenError(undefined);
+    const checkedAt = historyCache.page?.checkedAt.get(item.id);
+    if (history && checkedAt !== undefined && Date.now() - checkedAt < historyEntryMaxAge) {
+      onPick(item);
+      return;
+    }
     const id = ++request.current;
     setOpening(item.id);
-    setOpenError(undefined);
     try {
       const latest = await reviewSubmission(item.id);
-      if (request.current === id) onPick(latest);
+      if (request.current === id) {
+        historyCache.remember(latest);
+        onPick(latest);
+      }
     } catch (error) {
       if (request.current === id) setOpenError(String(error));
     } finally {
       if (request.current === id) setOpening(undefined);
     }
   }
-  async function refresh() {
+  async function refresh(height: number) {
     if (refreshUnavailable) return;
     setRefreshing(true);
     setOpenError(undefined);
@@ -298,7 +344,6 @@ function ReviewList({
     try {
       if (history) {
         const offset = failed ? nextOffset ?? 0 : 0;
-        const height = listEnd.current?.closest(".review-panel")?.clientHeight ?? 0;
         await loadHistory(offset, historyPageSize(height, offset));
       } else {
         const pending = loadQueue();
@@ -314,7 +359,8 @@ function ReviewList({
       <header className="review-head">
         <h3>Review</h3>
         <button className="review-icon" aria-disabled={refreshUnavailable} aria-busy={refreshing}
-          onClick={() => void refresh()} title="Refresh" aria-label={history ? "Refresh review history" : "Refresh queue"}>
+          onClick={event => void refresh(event.currentTarget.closest(".review-panel")?.clientHeight ?? 0)}
+          title="Refresh" aria-label={history ? "Refresh review history" : "Refresh queue"}>
           <RefreshCw size={15} />
         </button>
         <button className="review-icon" onClick={onClose} aria-label="Close review">
@@ -499,8 +545,9 @@ export function ReviewPanel({ host, editor, active, onPlay, onOpen, onRefresh, o
   onDismissPreview(): void;
 }) {
   const [picked, setPicked] = useState<ReviewSubmission>();
-  const [tab, setTab] = useState<ReviewTab>("priority");
-  const historyCache = useReviewHistory();
+  const [tab, setTab] = useState(savedReviewTab);
+  const [account] = useState(() => cachedLyssnaProfile()?.id);
+  const historyCache = useReviewHistory(account);
   const [notice, setNotice] = useState("");
   const { track, playing } = usePlayback(host);
   const draft = useSyncExternalStore(editor.subscribe, editor.draft);
@@ -526,9 +573,9 @@ export function ReviewPanel({ host, editor, active, onPlay, onOpen, onRefresh, o
           <ReviewList host={host} tab={tab} active={active && !picked} historyCache={historyCache} onTab={(next) => {
             historyScroll.current = 0;
             setTab(next);
+            try { localStorage.setItem(reviewTabKey, next); } catch { /* Keep the tab for this session. */ }
           }} onPick={(submission) => {
             if (tab === "history") historyScroll.current = panel.current?.scrollTop ?? 0;
-            historyCache.remember(submission);
             setNotice("");
             setPicked(submission);
           }} onClose={onClose} onRefresh={onRefresh} />

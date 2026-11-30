@@ -9,6 +9,7 @@ export const accountChanged = "lyssna-lyrics:account";
 type Tokens = { access_token: string; access_expires_at: string; refresh_token: string; refresh_expires_at: string };
 export type SignIn = { url: string; verifier: string; state: string };
 export type LyssnaProfile = {
+  id?: string;
   username: string;
   role?: string;
   reputation?: number;
@@ -175,12 +176,13 @@ async function fetchLyssnaProfile(): Promise<LyssnaProfile | undefined> {
   const response = await lyssnaAccountRequest("/v1/me");
   if (!response?.ok) return;
   const profile = await response.json() as {
-    user?: { username?: string; role?: string; reputation?: number; email_verified?: boolean };
+    user?: { id?: string; username?: string; role?: string; reputation?: number; email_verified?: boolean };
     tier?: { name?: string };
   } | null;
   const user = profile?.user;
   if (typeof user?.username !== "string" || !user.username) return;
   return {
+    id: typeof user.id === "string" && user.id ? user.id : undefined,
     username: user.username,
     role: typeof user.role === "string" && user.role ? user.role : undefined,
     reputation: typeof user.reputation === "number" && Number.isFinite(user.reputation) ? user.reputation : undefined,

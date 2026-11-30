@@ -1,6 +1,6 @@
 import { ClipboardCheck } from "lucide-react";
 import type { Host } from "../host";
-import { accountChanged, hasLyssnaSession, readLyssnaProfile } from "../lyssna-account";
+import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile, subscribeLyssnaAccount, type LyssnaProfile } from "../lyssna-account";
 import { lyssnaInstallReady } from "../lyssna-api";
 import { canReview, reviewQueue } from "./review-api";
 import { ignoredReviews } from "./review-ignore";
@@ -21,6 +21,7 @@ export function reviewTopbar(host: Host, toggle: () => void, close: () => void, 
   const root = host.mount(button);
 
   let allowed = false;
+  let account: string | undefined;
   let pressed = false;
   let request = 0;
   let countRequest = 0;
@@ -64,26 +65,28 @@ export function reviewTopbar(host: Host, toggle: () => void, close: () => void, 
   };
   const updateAccess = () => {
     const id = ++request;
-    const apply = (next: boolean) => {
+    const apply = (profile?: LyssnaProfile) => {
       if (id !== request) return;
       const hadAccess = allowed;
-      allowed = next;
-      if (!allowed) {
-        if (hadAccess) close();
+      const nextAccount = profile?.id ?? profile?.username;
+      allowed = canReview(profile?.role);
+      if (hadAccess && (!allowed || account !== nextAccount)) {
+        close();
         countRequest++;
         waiting = [];
         updateCount();
       }
+      account = nextAccount;
       sync();
       if (allowed && !hadAccess) restore();
       refresh();
     };
-    if (!hasLyssnaSession()) apply(false);
-    else void readLyssnaProfile().then((profile) => {
-      if (profile) apply(canReview(profile.role));
+    if (!cachedLyssnaProfile()) apply();
+    if (hasLyssnaSession()) void readLyssnaProfile().then((profile) => {
+      if (profile) apply(profile);
     }).catch(() => {});
   };
-  window.addEventListener(accountChanged, updateAccess);
+  const stopAccount = subscribeLyssnaAccount(updateAccess);
   window.addEventListener(lyssnaInstallReady, updateAccess);
   const checkVisible = () => { if (!document.hidden) updateAccess(); };
   document.addEventListener("visibilitychange", checkVisible);
@@ -100,7 +103,7 @@ export function reviewTopbar(host: Host, toggle: () => void, close: () => void, 
       stopIgnoreUpdates();
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", checkVisible);
-      window.removeEventListener(accountChanged, updateAccess);
+      stopAccount();
       window.removeEventListener(lyssnaInstallReady, updateAccess);
       button.removeEventListener("click", toggle);
       root.unmount();
