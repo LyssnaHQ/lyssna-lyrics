@@ -406,6 +406,7 @@ export function TtmlCreator({
   }, []);
   const [text, setText] = useState("");
   const [cursor, setCursor] = useState<Cursor>({ line: 0, unit: 0 });
+  const manualTimingCursor = useRef<Cursor | undefined>(undefined);
   const history = useRef<{ past: DraftHistory[]; future: DraftHistory[] }>({
     past: [],
     future: [],
@@ -1603,6 +1604,11 @@ export function TtmlCreator({
   };
   const stateRef = useRef({ lines, cursor });
   stateRef.current = { lines, cursor };
+  const selectTimingWord = (at: Cursor) => {
+    manualTimingCursor.current = at;
+    stateRef.current.cursor = at;
+    setCursor(at);
+  };
   const wordField = useRef<HTMLInputElement>(null);
   const scrolledAt = useRef(0);
   const revealTimingWord = useRef(false);
@@ -1699,6 +1705,7 @@ export function TtmlCreator({
   }, []);
   const selectedLine = lines[cursor.line];
   const selectedUnit = selectedLine?.units[cursor.unit];
+  const timingPresses = useRef(new Map<string, boolean>());
   // Enter keeps an edit and Escape drops it; either way the keys go back
   // to timing.
   const leaveField = (event: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -1710,14 +1717,38 @@ export function TtmlCreator({
     event.currentTarget.blur();
   };
   useEffect(() => {
-    if (!editable) return;
+    const pressed = timingPresses.current;
+    if (!editable) {
+      pressed.clear();
+      return;
+    }
+    const clearPressed = () => pressed.clear();
     const onKey = (event: KeyboardEvent) => {
       if (event.code === "Space" || event.key === " ") return;
+      const release = event.type === "keyup";
+      const key = event.key.toLowerCase();
+      const keyId = event.code && event.code !== "Unidentified" ? event.code : key;
+      const ctrl = IS_MAC ? event.metaKey : event.ctrlKey;
+      const binding = showSync && !ctrl ? actionFor(keysRef.current, key) : undefined;
+      const timingKey = binding === "start" || binding === "next" || binding === "end";
+      // A Spotify shortcut can swallow keydown. Run a lone timing keyup
+      // once, while keeping ordinary presses and typing on the keydown path.
+      if (release && pressed.has(keyId)) {
+        const handled = pressed.get(keyId);
+        pressed.delete(keyId);
+        if (handled) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+        return;
+      }
+      if (!release && timingKey && !event.repeat) pressed.set(keyId, false);
       const deleteKey = event.key === "Delete" || event.code === "Delete";
       // Spotify can deliver Delete's release without its initial keydown.
-      if (deleteKey !== (event.type === "keyup")) return;
-      const target = event.composedPath()[0] as HTMLElement | null;
-      if (deleteKey && !root.contains(target)) return;
+      if (release ? !deleteKey && !timingKey : deleteKey) return;
+      if (event.isComposing) return;
+      const target = event.composedPath()[0];
+      if (!(target instanceof window.Element) || (release && !root.contains(target))) return;
       if (target?.closest(".lyrics-settings-backdrop, .ttml-recording-popover, .ttml-spectrum-menu, .review-panel, .review-resize-handle")) return;
       if (root.querySelector(".ttml-menu, .ttml-dialog")) return;
       if (target?.closest(".ttml-bar button, .ttml-spectrum button") && event.key === "Enter") return;
@@ -1738,9 +1769,8 @@ export function TtmlCreator({
         (IS_MAC ? event.ctrlKey : event.metaKey)
       )
         return;
-      const { lines, cursor } = stateRef.current;
-      const ctrl = IS_MAC ? event.metaKey : event.ctrlKey;
-      const key = event.key.toLowerCase();
+      const lines = linesRef.current;
+      const { cursor } = stateRef.current;
       const erase = deleteKey || event.key === "Backspace";
       const words = groupRef.current,
         gaps = spacesRef.current;
@@ -1829,7 +1859,6 @@ export function TtmlCreator({
           Backspace: "clear",
         };
         const action = arrows[event.key] ?? actionFor(keysRef.current, key);
-        const timing = ["start", "next", "end"].includes(action ?? "");
         if (action === "previous")
           setCursor(previousCursor(lines, cursor) ?? cursor);
         else if (action === "following")
@@ -1850,22 +1879,29 @@ export function TtmlCreator({
           setCursor(to);
           const start = lines[to.line]?.units[to.unit]?.start;
           if (start !== undefined) seek(start);
-        } else if (event.repeat && timing) handled = true;
+        } else if (event.repeat && timingKey) handled = true;
         else if (action === "start") {
           const time = tap(event.timeStamp);
-          const at = timingCursor(lines, cursor, time);
+          const at = manualTimingCursor.current === cursor ? cursor : timingCursor(lines, cursor, time);
           setLines(markStart(lines, at, time));
-          if (at !== cursor) setCursor(at);
+          if (at !== cursor) {
+            revealTimingWord.current = true;
+            stateRef.current.cursor = at;
+            setCursor(at);
+          }
         }
         else if (action === "next" || action === "end") {
           const mark = action === "next" ? markNext : markEnd;
           const time = tap(event.timeStamp);
-          const result = mark(lines, timingCursor(lines, cursor, time), time);
+          const manual = manualTimingCursor.current === cursor;
+          const result = mark(lines, manual ? cursor : timingCursor(lines, cursor, time), time);
           if (result.lines !== lines) {
             scrolledAt.current = Date.now();
             revealTimingWord.current = true;
           }
           setLines(result.lines);
+          if (manual) manualTimingCursor.current = result.cursor;
+          stateRef.current.cursor = result.cursor;
           setCursor(result.cursor);
         } else if (action === "replay") {
           const line = lines[cursor.line];
@@ -1880,14 +1916,19 @@ export function TtmlCreator({
       }
       if (handled) {
         event.preventDefault();
-        event.stopPropagation();
+        if (timingKey) {
+          if (!release && !event.repeat) pressed.set(keyId, true);
+          event.stopImmediatePropagation();
+        } else event.stopPropagation();
       }
     };
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("keyup", onKey, true);
+    window.addEventListener("blur", clearPressed);
     return () => {
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("keyup", onKey, true);
+      window.removeEventListener("blur", clearPressed);
     };
   }, [
     editable,
@@ -1986,8 +2027,12 @@ export function TtmlCreator({
     cancelAnimationFrame(glide.current);
     if (touringRef.current) return;
     const container = list.current;
-    const word = container?.querySelector(".ttml-unit[aria-current='true']");
+    const word = container?.querySelector<HTMLElement>(".ttml-unit[aria-current='true']");
     if (!container || !word) return;
+    const active = focused();
+    if (active !== word && active?.matches(".ttml-unit") && container.contains(active)) {
+      word.focus({ preventScroll: true });
+    }
     const viewport = container.getBoundingClientRect();
     const selection = word.getBoundingClientRect();
     if (selection.top < viewport.top || selection.bottom > viewport.bottom) {
@@ -3414,7 +3459,7 @@ export function TtmlCreator({
                               (selected && (cursor.part ?? 0) === index);
                             return <span key={index} className={active ? "active" : undefined} onClick={(event) => {
                               event.stopPropagation();
-                              setCursor({ ...at, part: index });
+                              selectTimingWord({ ...at, part: index });
                             }}>{part}</span>;
                           })}
                         </span> : undefined;
@@ -3512,7 +3557,7 @@ export function TtmlCreator({
                               setGroup([]);
                               setSpaces([]);
                               setPicked(new Set());
-                              setCursor(at);
+                              selectTimingWord(at);
                             }}
                             onDoubleClick={() => {
                               if (!isPlaying) {

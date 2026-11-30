@@ -346,13 +346,14 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     }
   }, [audioForSong, capture, clearSpotifyCommand, current?.uri, host, notify, previewing, read, requestSpotifyPlayback, updatePosition, view]);
 
-  const toggle = useCallback(() => {
+  const toggleForSpace = useCallback((typing: boolean) => {
     const element = audioForSong && audioElement.current;
     const active = element ? !element.paused : spotifyCommand.current?.wanted ?? host.playing();
-    player({ command: active ? "pause" : "play" });
+    if (active || !typing) player({ command: active ? "pause" : "play" });
   }, [audioForSong, host, player]);
-  const togglePlayback = useRef(toggle);
-  useLayoutEffect(() => { togglePlayback.current = toggle; }, [toggle]);
+  const toggle = useCallback(() => toggleForSpace(false), [toggleForSpace]);
+  const spacePlayback = useRef(toggleForSpace);
+  useLayoutEffect(() => { spacePlayback.current = toggleForSpace; }, [toggleForSpace]);
 
   const stopLocalForSpotify = useCallback(() => {
     audioLoad.current++;
@@ -368,21 +369,20 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     function onSpace(event: KeyboardEvent) {
       if (event.code !== "Space" && event.key !== " ") return;
       const keydown = event.type === "keydown";
+      const target = event.composedPath()[0];
+      const typing = target instanceof view.HTMLElement && (target.isContentEditable || !!target.closest(
+        "textarea, input:is(:not([type]), [type='text'], [type='search'], [type='number'], [type='password'], [type='email'], [type='url'], [type='tel'])",
+      ));
       // Spotify can consume keydown before Creator sees it. A lone keyup
-      // can still control local audio without toggling Spotify twice.
-      const toggleNow = keydown ? !event.repeat : !spaceDown && !!audioElement.current;
+      // can still pause while typing or control local audio.
+      const toggleNow = keydown ? !event.repeat : !spaceDown && (typing || !!audioElement.current);
       spaceDown = keydown;
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
 
-      const target = event.composedPath()[0];
       if (previewing && target instanceof view.Element && target.closest("button, a[href], input, select, textarea, [contenteditable]")) return;
       event.stopImmediatePropagation();
-      if (target instanceof view.Element && target.closest(
-        "textarea, input:is(:not([type]), [type='text'], [type='search'], [type='number'], [type='password'], [type='email'], [type='url'], [type='tel']), [contenteditable]:not([contenteditable='false'])",
-      )) return;
-
-      event.preventDefault();
-      if (toggleNow) togglePlayback.current();
+      if (!typing) event.preventDefault();
+      if (toggleNow) spacePlayback.current(typing);
     }
 
     const resetSpace = () => { spaceDown = false; };
