@@ -2013,6 +2013,24 @@ export function TtmlCreator({
   // A line picked with the mouse is already in view; scrolling it to the
   // middle would move the word away from the pointer.
   const clickedLine = useRef(false);
+  const previewReturn = useRef<"preview" | "centering" | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (draftPreview || previewing) {
+      previewReturn.current = "preview";
+      return;
+    }
+    if (!previewReturn.current || !editable || !here || !list.current) return;
+    if (previewReturn.current === "preview") {
+      previewReturn.current = "centering";
+      clickedLine.current = false;
+      revealTimingWord.current = false;
+      setCursor(cursorAt(lines, read()));
+      return;
+    }
+    // The selected line is now rendered, including in windowed drafts.
+    previewReturn.current = undefined;
+    centre(cursor.line, true);
+  }, [draftPreview, previewing, editable, here, lines, read, cursor, centre]);
   useEffect(() => {
     if (clickedLine.current) {
       clickedLine.current = false;
@@ -2090,11 +2108,6 @@ export function TtmlCreator({
       }),
     [lines, rowTiming, cursor.line, picked],
   );
-  // Clicking a line in the preview seeks there, so coming back from it
-  // picks up at the line and word the song is on.
-  const selectPlaying = () => {
-    if (playingLine >= 0) setCursor(cursorAt(lines, read()));
-  };
   const typingInCreator = () => {
     const box = focused();
     return (
@@ -2585,7 +2598,6 @@ export function TtmlCreator({
                 disabled={value !== "write" && !lines.length}
                 onClick={() => {
                   setTextMode(false);
-                  if (tab === "preview" && value !== "preview") selectPlaying();
                   setTab(value);
                 }}
               >
