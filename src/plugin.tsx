@@ -1511,7 +1511,7 @@ export default function start(options: BuildOptions) {
   }
 
   function renderReviewPanel() {
-    reviewPanel?.root.render(<ReviewPanel host={host} editor={reviewEditor} active={!!reviewSidebar} onClose={() => closeReview()}
+    reviewPanel?.root.render(<ReviewPanel host={host} editor={reviewEditor} active={!!reviewSidebar} preview={reviewPreview} onClose={() => closeReview()}
       onRefresh={() => reviewButton?.refresh()} onOpen={openReviewDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, preview) => {
         const track = host.track();
         if (track && spotifySongUri(track.id) === uri) {
@@ -1520,6 +1520,7 @@ export default function start(options: BuildOptions) {
         } else void host.playTrack(uri).catch(error => host.notifyError(String(error)));
         if (preview) {
           reviewPreview = preview;
+          renderReviewPanel();
           void open("review-preview");
         } else dismissReviewPreview();
       }} />);
@@ -1528,6 +1529,7 @@ export default function start(options: BuildOptions) {
   function dismissReviewPreview() {
     if (!reviewPreview) return;
     reviewPreview = undefined;
+    renderReviewPanel();
     renderMainView?.();
   }
 
@@ -1591,7 +1593,7 @@ export default function start(options: BuildOptions) {
       enterFullscreen = undefined;
       showMainSettings = undefined;
       renderMainView = undefined;
-      reviewPreview = undefined;
+      dismissReviewPreview();
       setCreator(false);
       mainContainer = undefined;
       button?.setActive(false);

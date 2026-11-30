@@ -26,6 +26,7 @@ import { dismissSubmittedDraft } from "./ttml-working";
 import type { Lyrics } from "./types";
 import { matchesReview, type ReviewDraft, type ReviewEditor, type ReviewOpen, type ReviewPreview } from "./review-editor";
 import { ignoredReviews, ignoreReasons } from "./review-ignore";
+import { reviewPresenceInterval, useReviewPresence, type ReviewAvailability } from "./review-presence";
 import { readReviewHistory, saveReviewHistory, type ReviewHistorySnapshot } from "./review-history-storage";
 import type { ReviewQuote } from "./review-quote-menu";
 import {
@@ -209,6 +210,7 @@ function ReviewList({
   const listEnd = useRef<HTMLDivElement>(null);
   const request = useRef(0);
   const listRequest = useRef(0);
+  const queuePending = useRef(false);
   const history = tab === "history";
   const { load: loadHistory, lastRequestAt, ready: historyReady } = historyCache;
   const nextOffset = history ? historyCache.page?.nextOffset : undefined;
@@ -256,25 +258,45 @@ function ReviewList({
       element.hidePopover();
     };
   }, [options]);
-  const loadQueue = useCallback(async () => {
-    if (tab === "history") return;
+  const loadQueue = useCallback(async (quiet = false) => {
+    if (tab === "history" || (quiet && queuePending.current)) return;
     const id = ++listRequest.current;
-    setQueueItems(undefined);
-    setQueueLoading(true);
-    setQueueError(undefined);
+    queuePending.current = true;
+    if (!quiet) {
+      setQueueItems(undefined);
+      setQueueLoading(true);
+      setQueueError(undefined);
+    }
     try {
       const items = await reviewQueue(tab);
-      if (listRequest.current === id) setQueueItems(items ?? []);
+      if (listRequest.current === id) {
+        setQueueItems(items ?? []);
+        setQueueError(undefined);
+      }
     } catch (error) {
-      if (listRequest.current === id) setQueueError(error instanceof Error ? error.message : String(error));
+      if (!quiet && listRequest.current === id) setQueueError(error instanceof Error ? error.message : String(error));
     } finally {
-      if (listRequest.current === id) setQueueLoading(false);
+      if (listRequest.current === id) {
+        queuePending.current = false;
+        setQueueLoading(false);
+      }
     }
   }, [tab]);
   useEffect(() => {
+    if (!active || history) return;
     void loadQueue();
-    return () => { listRequest.current++; request.current++; };
-  }, [loadQueue]);
+    const update = () => { if (!document.hidden) void loadQueue(true); };
+    const timer = window.setInterval(update, reviewPresenceInterval);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+      queuePending.current = false;
+      listRequest.current++;
+      request.current++;
+      setOpening(undefined);
+    };
+  }, [active, history, loadQueue]);
   useLayoutEffect(() => {
     const end = listEnd.current;
     const root = end?.closest<HTMLElement>(".review-panel");
@@ -510,6 +532,7 @@ function ReviewSongRow({ host, submission, ignored, showDecision }: {
   const row = useRef<HTMLSpanElement>(null);
   const track = useReviewTrack(host, submission, showDecision ? row : undefined);
   const decision = showDecision ? reviewDecisionLabel(submission.status) : undefined;
+  const presence = !showDecision && submission.review_presence;
   return (
     <>
       {showDecision && !track ? <span className="review-cover review-cover-pending" aria-hidden="true" />
@@ -529,16 +552,20 @@ function ReviewSongRow({ host, submission, ignored, showDecision }: {
         {decision && <small className="review-history-decision">
           {decision}{submission.decided_at && ` · ${ago(submission.decided_at)}`}
         </small>}
+        {presence && Date.parse(presence.expires_at) > Date.now() && (
+          <small className="review-presence">Reviewing · @{presence.username}</small>
+        )}
         {ignored && <small>{ignored === "Ignored" ? ignored : `Ignored: ${ignored}`}</small>}
       </span>
     </>
   );
 }
 
-export function ReviewPanel({ host, editor, active, onPlay, onOpen, onRefresh, onClose, onDismissPreview }: {
+export function ReviewPanel({ host, editor, active, preview, onPlay, onOpen, onRefresh, onClose, onDismissPreview }: {
   host: Host;
   editor: ReviewEditor;
   active: boolean;
+  preview?: ReviewPreview;
   onPlay(uri: string, preview?: ReviewPreview): void;
   onOpen(open: ReviewOpen): void;
   onRefresh(): void;
@@ -553,6 +580,11 @@ export function ReviewPanel({ host, editor, active, onPlay, onOpen, onRefresh, o
   const { track, playing } = usePlayback(host);
   const draft = useSyncExternalStore(editor.subscribe, editor.draft);
   const opening = useSyncExternalStore(editor.subscribe, editor.request);
+  const trackUri = track ? spotifySongUri(track.id) : undefined;
+  const availability = useReviewPresence(picked, picked?.status === "pending" && (
+    active || (!!draft?.open && matchesReview(draft.submission, picked)) ||
+    (preview?.uri === trackUri && matchesReview(preview?.submission, picked))
+  ));
   const panel = useRef<HTMLElement>(null);
   const historyScroll = useRef(0);
   useLayoutEffect(() => {
@@ -584,8 +616,9 @@ export function ReviewPanel({ host, editor, active, onPlay, onOpen, onRefresh, o
       )}
       {picked && (
         <ReviewDetail key={picked.id} host={host} editor={editor} active={active} submission={picked}
-          playingUri={playing && track ? spotifySongUri(track.id) : undefined}
+          playingUri={playing ? trackUri : undefined}
           draft={draft}
+          availability={availability}
           opening={opening?.submission.id === picked.id}
           onPlay={onPlay} onOpen={onOpen} onClose={onClose} onBack={back}
           onSubmissionChanged={historyCache.remember}
@@ -600,13 +633,14 @@ export function ReviewPanel({ host, editor, active, onPlay, onOpen, onRefresh, o
   );
 }
 
-function ReviewDetail({ host, editor, active, submission, playingUri, draft, opening, onPlay, onOpen, onSubmissionChanged, onDecided, onRefresh, onBack, onClose }: {
+function ReviewDetail({ host, editor, active, submission, playingUri, draft, availability, opening, onPlay, onOpen, onSubmissionChanged, onDecided, onRefresh, onBack, onClose }: {
   host: Host;
   editor: ReviewEditor;
   active: boolean;
   submission: ReviewSubmission;
   playingUri?: string;
   draft?: ReviewDraft;
+  availability?: ReviewAvailability;
   opening: boolean;
   onPlay(uri: string, preview?: ReviewPreview): void;
   onOpen(open: ReviewOpen): void;
@@ -646,7 +680,8 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
   const [correction, setCorrection] = useState<{ original: ReviewSubmission; draft: ReviewDraft; ttml: string; username: string }>();
   const [decisionError, setDecisionError] = useState("");
   const [outcome, setOutcome] = useState<ReviewAction>("approve");
-  const canQuote = submission.status === "pending" && !correction && !busy;
+  const reviewBlocked = availability?.status === "checking" || availability?.status === "busy" || availability?.status === "changed";
+  const canQuote = submission.status === "pending" && !correction && !busy && !reviewBlocked;
   const quotingAllowed = useRef(canQuote);
   quotingAllowed.current = canQuote;
   const id = submission.id;
@@ -730,7 +765,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
     finally { setBusy(false); }
   };
   const decide = async (action: ReviewAction, withEdits = false) => {
-    if (busy || submission.status !== "pending" || !canDecide) return;
+    if (busy || reviewBlocked || submission.status !== "pending" || !canDecide) return;
     if (withEdits && !hasEdits) return;
     setBusy(true);
     setDecisionError("");
@@ -854,9 +889,17 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
         {who(submission)} · Tier {submission.submitter_tier} ·{" "}
         {ago(submission.submitted_at)}
       </p>
+      {availability?.status === "busy" && <p className="review-presence" role="status">
+        @{availability.reviewer.username} is reviewing this submission.
+      </p>}
+      {availability?.status === "checking" && <p className="review-meta" role="status">Checking reviewer availability…</p>}
+      {availability?.status === "changed" && <p className="review-presence" role="status">
+        This submission changed. Reopen it from the queue.
+      </p>}
+      {availability?.status === "unavailable" && <p className="review-meta" role="status">Couldn’t check reviewer availability.</p>}
       <div className="review-buttons">
         <button
-          disabled={!uri || opening || busy || (!instrumental && !!submission.head_revision_id && ttml === undefined)}
+          disabled={!uri || opening || busy || reviewBlocked || (!instrumental && !!submission.head_revision_id && ttml === undefined)}
           title={track && !uri ? "No Spotify link for this song" : undefined}
           onClick={() => {
             if (!uri) return;
@@ -869,14 +912,14 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
           <Play size={14} /> {playingIt ? "Playing" : "Play song"}
         </button>
         {!instrumental && !correction && <button
-          disabled={!uri || !ttml || editorOpen || opening || busy}
+          disabled={!uri || !ttml || editorOpen || opening || busy || reviewBlocked}
           onClick={() => uri && ttml && onOpen({ submission, uri, ttml })}
         >
           <SquarePen size={14} />{" "}
           {opening ? "Opening…" : editorOpen ? "Opened in editor" : "Open in editor"}
         </button>}
         {hasSavedDraft && !instrumental && !correction && <button
-          disabled={!uri || !ttml || opening || busy}
+          disabled={!uri || !ttml || opening || busy || reviewBlocked}
           onClick={() => uri && ttml && onOpen({ submission, uri, ttml, resumeDraft: true })}
         >
           <SquarePen size={14} /> Resume saved draft
@@ -1096,13 +1139,13 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
             <>
               <button
                 className="review-confirm"
-                disabled={busy || !canDecide}
+                disabled={busy || reviewBlocked || !canDecide}
                 onClick={() => void decide("approve")}
               >
                 <CircleCheck size={14} /> {instrumental ? "Approve as instrumental" : "Approve"}
               </button>
               {!instrumental && <button
-                disabled={busy || !ttml || !hasEdits}
+                disabled={busy || reviewBlocked || !ttml || !hasEdits}
                 title={
                   hasEdits
                     ? "Approve the original, then submit your Creator draft as an edit credited to you"
@@ -1116,7 +1159,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
           ) : outcome === "request-changes" ? (
             <button
               className="review-confirm"
-              disabled={busy || !canDecide || !note.trim()}
+              disabled={busy || reviewBlocked || !canDecide || !note.trim()}
               title={
                 note.trim() ? undefined : "Write a note saying what to change"
               }
@@ -1127,7 +1170,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ope
           ) : (
             <button
               className="review-confirm"
-              disabled={busy || !canDecide}
+              disabled={busy || reviewBlocked || !canDecide}
               onClick={() => void decide("reject")}
             >
               <CircleX size={14} /> Reject

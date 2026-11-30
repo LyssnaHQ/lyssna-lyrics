@@ -193,6 +193,8 @@ function coolDown(path: string) {
 
 export function resumeLyssnaRequests() { cooling.clear(); }
 
+let appleAllowanceResetsAt = 0;
+
 function validAnswer(value: LyricsView) {
   // a recording a reviewer marked instrumental counts as synced and has no song
   if (value.instrumental === true && !value.song) return value.source === "lyssna" && !!normalizeIsrc(value.isrc);
@@ -205,6 +207,8 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
   const cached = await readCache(path, current);
   if (!current()) return;
   if (!revalidate && cached && Date.now() < cached.freshUntil) return cached.value;
+  const appleOnly = new URL(path, "https://api.lyssna.org").searchParams.get("source") === "apple_music";
+  if (appleOnly && Date.now() < appleAllowanceResetsAt) return cached?.value ?? undefined;
   if (Date.now() < (cooling.get(path) ?? 0)) return cached?.value ?? undefined;
   try {
     // A cleared cache can still have a previous miss at the edge.
@@ -214,6 +218,12 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
     });
     if (!current()) return;
     if (!response || response.status === 429 || response.status >= 500) {
+      if (appleOnly && response?.status === 429) {
+        const retry = response.headers.get("Retry-After");
+        const problem = await response.json().catch(() => undefined) as { error?: string } | undefined;
+        if (problem?.error === "daily_cap" && retry && /^\d+$/.test(retry))
+          appleAllowanceResetsAt = Date.now() + Math.min(86_401, Number(retry)) * 1_000;
+      }
       coolDown(path);
       return cached?.value ?? undefined;
     }

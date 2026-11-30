@@ -25,6 +25,12 @@ export interface ReviewLink {
   external_id: string;
 }
 
+export interface ReviewPresence {
+  reviewer_id: string;
+  username: string;
+  expires_at: string;
+}
+
 export interface ReviewSubmission {
   id: string;
   song_id: string;
@@ -48,6 +54,7 @@ export interface ReviewSubmission {
   quality_grade?: number;
   head_score: number;
   head_votes: number;
+  review_presence?: ReviewPresence;
 }
 
 export interface ReviewComment {
@@ -107,6 +114,18 @@ export async function reviewHistory(offset: number, limit: number) {
 
 export const reviewSubmission = (id: string) =>
   get<ReviewSubmission>(`/v1/submissions/${segment(id)}`);
+
+export async function setReviewPresence(submission: Pick<ReviewSubmission, "id" | "head_revision_id">, session: string, active: boolean) {
+  const response = await lyssnaAccountRequest(`/v1/submissions/${segment(submission.id)}/review-presence`, {
+    session_id: session,
+    revision_id: submission.head_revision_id,
+    active,
+  }, "PUT");
+  if (response?.ok) return await response.json() as { presence?: ReviewPresence; ours: boolean };
+  if (response?.status === 404 || response?.status === 405) return;
+  if (response?.status === 409) return { changed: true } as const;
+  throw new Error("Couldn’t check reviewer availability.");
+}
 export const reviewComments = (id: string) =>
   get<ReviewComment[]>(`/v1/submissions/${segment(id)}/comments`);
 export const addReviewComment = (id: string, body: string) =>

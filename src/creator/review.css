@@ -475,6 +475,12 @@
   color: inherit;
   font-weight: 600;
 }
+.review-panel .review-presence {
+  margin: 0;
+  color: #f3ca73;
+  font-size: 12px;
+  font-weight: 600;
+}
 .review-song > span {
   overflow: hidden;
   color: var(--muted);
