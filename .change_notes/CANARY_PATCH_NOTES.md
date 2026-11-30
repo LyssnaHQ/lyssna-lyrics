@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-7d791f0
+
+- Creator timing shortcuts respect the selected word and move focus forward with the timing cursor.
+- Space types normally in Creator text fields and pauses playback. Leave the field and press Space again to resume.
+
 ## v1.2.1-29c6676
 
 - Review reopens on your last tab after restarting Spotify. History keeps loaded entries on this device and checks an individual entry for updates when you open it after five minutes.
