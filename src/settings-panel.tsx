@@ -5,7 +5,7 @@ import discordSymbol from "../assets/discord-symbol.svg";
 import kofiCup from "../assets/kofi-cup.png";
 import kofiOutline from "../assets/kofi-outline.svg";
 import EnhancementsSection from "./enhancements/section";
-import { getSetting } from "./enhancements/config";
+import { getSettings as readSpotifyTweaks } from "./enhancements/config";
 import { diagnosticLoggingEnabled, exportDiagnosticLog, subscribeDiagnosticLogging } from "./diagnostics";
 import { AnimatorPanel } from "./lyssna/animator-settings";
 import { appFontStyles, FontControl } from "./font-settings";
@@ -134,6 +134,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
   const [showChannels, setShowChannels] = useState(false);
   const [channelError, setChannelError] = useState("");
   const [transferring, setTransferring] = useState(false);
+  const [exportingLog, setExportingLog] = useState(false);
   const [marker, setMarker] = useState<{ left: number; width: number }>();
   const modal = useRef<HTMLDialogElement>(null);
   const channelsDialog = useRef<HTMLDialogElement>(null);
@@ -309,6 +310,29 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
     }
   }
 
+  async function exportLog() {
+    setExportingLog(true);
+    let tweaks: ReturnType<typeof readSpotifyTweaks> | undefined;
+    try { tweaks = readSpotifyTweaks(); } catch { /* The rest of the log can still export. */ }
+    try {
+      await exportDiagnosticLog(view, {
+        build: version,
+        channel: options.hiddenVersion ? "hidden" : options.channel,
+        disablePeek: tweaks?.disablePeek,
+        oldDevicePicker: tweaks?.restoreOldDevicePicker,
+        enhanceSpotifyPerformance: tweaks?.enhanceSpotifyPerformance,
+        creatorEnabled: settings.ttml_creator,
+        reduceMotion: settings.reduce_motion,
+        liquidGlass: settings.liquid_glass,
+      });
+      setNotice("Diagnostic log exported.");
+    } catch {
+      setNotice("Couldn’t export the diagnostic log.");
+    } finally {
+      setExportingLog(false);
+    }
+  }
+
   const emptyTrack = trackId ? undefined : "Play a song first.";
   const offset = trackId ? settings.lyric_song_offsets[trackId] ?? 0 : 0;
   const visualRowsByKey = new Map([...visuals.Look, ...visuals.Display, ...visuals.Effects, ...visuals.Layout]
@@ -449,21 +473,10 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
       </SettingRow>,
     ]],
     ["Tools", "Diagnostics", [
-      <SettingRow key="diagnostic-log" label="Diagnostic logging" help="Record recent Creator timing and Review sidebar activity for troubleshooting."
-        keywords="export log keyboard shortcut g reviewer sidebar debugging support">
+      <SettingRow key="diagnostic-log" label="Diagnostic logging" help="Record recent activity to help troubleshoot issues."
+        keywords="export log debugging support">
         <div className="settings-actions">
-          <button type="button" className="pill outline" onClick={() => {
-            try {
-              exportDiagnosticLog(view, {
-                build: version,
-                channel: options.hiddenVersion ? "hidden" : options.channel,
-                disablePeek: getSetting("disablePeek"),
-                oldDevicePicker: getSetting("restoreOldDevicePicker"),
-                enhanceSpotifyPerformance: getSetting("enhanceSpotifyPerformance"),
-              });
-              setNotice("Diagnostic log exported.");
-            } catch { setNotice("Couldn’t export the diagnostic log."); }
-          }}>Export log</button>
+          <button type="button" className="pill outline" disabled={exportingLog} onClick={() => void exportLog()}>Export log</button>
           <Toggle label="Diagnostic logging" checked={diagnosticLogging} onChange={(diagnostic_logging) => change({ diagnostic_logging })} />
         </div>
       </SettingRow>,

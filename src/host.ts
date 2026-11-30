@@ -16,7 +16,14 @@ type HistoryLocation = { pathname: string; search?: string; hash?: string };
 const viewPath = (location?: HistoryLocation) => location?.pathname
   ? `${location.pathname}${location.search ?? ""}${location.hash ?? ""}`
   : undefined;
-type HostConfig = { extensions?: unknown; custom_apps?: unknown; customApps?: unknown };
+type HostConfig = {
+  version?: unknown;
+  extensions?: unknown;
+  custom_apps?: unknown;
+  customApps?: unknown;
+  apps?: unknown;
+  current_theme?: unknown;
+};
 type SpotifyHistory = {
   location: HistoryLocation;
   entries?: HistoryLocation[];
@@ -139,6 +146,7 @@ export type Spicetify = {
 };
 
 type SpotiKit = {
+  version?: unknown;
   Config?: HostConfig;
   Platform: Record<string, unknown>;
   Http: SpotifyHttp;

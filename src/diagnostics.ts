@@ -1,4 +1,5 @@
 import { downloadStoredFile } from "./creator/recording-export";
+import { diagnosticEnvironment } from "./diagnostic-environment";
 
 type Area = "creator" | "review";
 export type DiagnosticFields = Record<string, string | number | boolean | null | undefined>;
@@ -30,6 +31,15 @@ export function setDiagnosticLogging(enabled: boolean) {
   subscribers.forEach(listener => listener());
 }
 
+function plainFields(fields: DiagnosticFields): DiagnosticFields {
+  const result: DiagnosticFields = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (value === null || typeof value === "string" || typeof value === "boolean" ||
+      (typeof value === "number" && Number.isFinite(value))) result[key] = value;
+  }
+  return result;
+}
+
 // Only pass fixed labels, flags and measurements. Keep raw keys, DOM text and identifiers out.
 export function logDiagnostic(area: Area, event: string, details: DiagnosticFields = {}) {
   if (!logging) return;
@@ -38,25 +48,18 @@ export function logDiagnostic(area: Area, event: string, details: DiagnosticFiel
     buffer.shift();
     dropped[area]++;
   }
-  buffer.push({ sequence: ++sequence, time: new Date().toISOString(), area, event, details });
+  buffer.push({ sequence: ++sequence, time: new Date().toISOString(), area, event, details: plainFields(details) });
 }
 
-export function exportDiagnosticLog(view: Window, context: DiagnosticFields) {
+export async function exportDiagnosticLog(view: Window, context: DiagnosticFields) {
+  const environment = await diagnosticEnvironment(view).catch(() => undefined);
   const exportedAt = new Date().toISOString();
-  const agent = view.navigator.userAgent;
-  const platform = /Windows/i.test(agent) ? "Windows" : /Macintosh/i.test(agent) ? "macOS"
-    : /Linux/i.test(agent) ? "Linux" : "unknown";
   const file = {
     format: "lyssna-lyrics-diagnostics",
     version: 1,
     exportedAt,
     context: {
-      ...context, platform, loggingEnabled: logging,
-      spotify: agent.match(/Spotify\/([\d.]+)/i)?.[1],
-      chromium: agent.match(/(?:Chrome|Chromium)\/([\d.]+)/i)?.[1],
-      viewportWidth: view.innerWidth,
-      viewportHeight: view.innerHeight,
-      pixelRatio: view.devicePixelRatio,
+      ...plainFields(context), ...environment, loggingEnabled: logging,
     },
     dropped,
     events: [...entries.creator, ...entries.review].sort((a, b) => a.sequence - b.sequence),

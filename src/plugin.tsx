@@ -1494,7 +1494,7 @@ export default function start(options: BuildOptions) {
   }
 
   function renderReviewPanel() {
-    reviewPanel?.root.render(<ReviewPanel host={host} editor={reviewEditor} active={!!reviewSidebar} onClose={closeReview}
+    reviewPanel?.root.render(<ReviewPanel host={host} editor={reviewEditor} active={!!reviewSidebar} onClose={() => closeReview()}
       onRefresh={() => reviewButton?.refresh()} onOpen={openReviewDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, lyrics) => {
         const track = host.track();
         if (track && spotifySongUri(track.id) === uri) {
