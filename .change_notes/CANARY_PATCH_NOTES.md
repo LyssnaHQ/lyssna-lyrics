@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-71ba225
+
+- **Approve with edits** uses the submitted revision as its starting point. It can resume a saved draft for that revision and keeps original timecodes for text corrections it can apply directly.
+- The review preview shows your latest edits. **Original lyrics** switches between the preview and the usual lyrics, and **×** closes the preview.
+
 ## v1.2.2
 
 ### TTML Creator
