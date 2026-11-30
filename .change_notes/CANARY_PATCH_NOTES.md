@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-eddf456
+
+- Ignore pending submissions from the queue's options menu, with or without a reason. Ignored submissions stay out of your queue and badge count on this device. Use **Show ignored** to restore them.
+- Close the Review sidebar to keep working in TTML Creator or the submission preview. Reopen Review to return to the same submission and notes.
+- Choose **Open on site** in Review to open the submission on Lyssna.
+
 ## v1.2.1
 
 ### Review
