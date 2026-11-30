@@ -1,5 +1,5 @@
 const repository = "LyssnaHQ/lyssna-lyrics";
-const catalogUrl = `https://raw.githubusercontent.com/${repository}/refs/heads/master/loader/channels.json`;
+const catalogUrl = `https://raw.githubusercontent.com/${repository}/master/loader/channels.json`;
 
 export default async function start(context) {
   const signal = context?.signal ?? new AbortController().signal;

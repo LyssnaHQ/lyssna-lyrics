@@ -1,7 +1,7 @@
 import { importBundle, importStableRelease, readStableRelease } from "./github-stable.mjs";
 
 const website = new URL("https://ipixelgalaxy.com/lyssna-plugin/");
-const repository = "https://raw.githubusercontent.com/LyssnaHQ/lyssna-lyrics/refs/heads/master/";
+const repository = "https://raw.githubusercontent.com/LyssnaHQ/lyssna-lyrics/master/";
 const stableCatalogUrl = new URL("loader/channels.json", repository);
 const testCatalogUrl = new URL("rewrite/v1.0/channels.json", website);
 const channelKey = "lyssna-lyrics.v1.channel";
