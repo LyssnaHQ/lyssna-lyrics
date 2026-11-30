@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-f140311
+
+- The Review refresh button stays visible while pages load automatically. The icon spins during a manual refresh.
+
 ## v1.2.1-7dfea3b
 
 - Review History waits until you reach the end of the loaded rows before requesting another page. You can scroll through eight skeleton rows while waiting. Page sizes adjust to the available space and how many submissions match the filters.
