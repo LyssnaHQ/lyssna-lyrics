@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-1020fb0
+
+- Spotify’s volume slider and mute control now adjust recorded audio playback in Creator and the lyrics preview.
+
 ## v1.2.1-83339a8
 
 - Closing Creator previews a saved draft that differs from the source, even when you made no edits during that session.
