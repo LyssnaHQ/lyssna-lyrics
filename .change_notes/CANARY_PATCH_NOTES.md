@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-29c6676
+
+- Review reopens on your last tab after restarting Spotify. History keeps loaded entries on this device and checks an individual entry for updates when you open it after five minutes.
+
 ## v1.2.1-f140311
 
 - The Review refresh button stays visible while pages load automatically. The icon spins during a manual refresh.
