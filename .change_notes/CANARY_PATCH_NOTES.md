@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.1-d643503
+
+- Drag the spectrogram ruler to move the playhead and hear the audio as you scrub. Release to seek there and return to the previous play or pause state.
+
 ## v1.2.1-322c545
 
 - Members can submit TTML files from Load TTML. Lyssna sends their submissions to the review queue.
