@@ -129,15 +129,18 @@ function hyphenSplit(word: string) {
 }
 
 /**
- * A hyphenated run of one sound, like "Ooh-ooh-ooh", as its syllables with
- * each hyphen kept on the piece before it; anything else stays whole.
+ * Split repeated sounds such as "Ooh-ooh-ooh" and "Woah-oh-oh" at their
+ * hyphens, keeping each hyphen on the preceding syllable.
  */
 export function repeatedPieces(text: string): string[] {
   const { chars, start, end, word } = core(text);
   if (!HYPHENATED.test(word)) return [text];
   const parts = word.split("-");
-  const sound = parts[0].toLowerCase();
-  if (!parts.every((part) => part.toLowerCase() === sound)) return [text];
+  const sound = parts[1].toLowerCase();
+  const repeated = parts[0].toLowerCase() === sound
+    ? parts.slice(1)
+    : parts.slice(2);
+  if (!repeated.length || !repeated.every((part) => part.toLowerCase() === sound)) return [text];
   const pieces = parts.map((part, index) =>
     index < parts.length - 1 ? `${part}-` : part,
   );
