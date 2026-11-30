@@ -2331,16 +2331,7 @@ export const duplicateLine = (lines: CreatorLine[], index: number) =>
       ]
     : lines;
 
-/**
- * Combines the word or syllable at `at` with the one after it, timed from
- * the first one's start to the second one's end. Separate words keep a space
- * between them.
- */
-export function mergeNext(lines: CreatorLine[], at: Cursor): CreatorLine[] {
-  const line = lines[at.line];
-  const first = line?.units[at.unit];
-  const second = line?.units[at.unit + 1];
-  if (!first || !second) return lines;
+function mergeUnits(first: CreatorUnit, second: CreatorUnit): CreatorUnit {
   const firstParts = romanParts(first);
   const secondParts = romanParts(second);
   const roman = [...firstParts, ...secondParts].join("|");
@@ -2349,7 +2340,7 @@ export function mergeNext(lines: CreatorLine[], at: Cursor): CreatorLine[] {
     ...(firstParts.length && secondParts.length ? [second.start ?? null] : []),
     ...secondParts.slice(1).map((_, index) => second.romanStarts?.[index] ?? null),
   ];
-  const merged: CreatorUnit = {
+  return {
     text: first.text + (second.joined ? "" : " ") + second.text,
     joined: first.joined,
     ...(roman && { roman }),
@@ -2364,6 +2355,13 @@ export function mergeNext(lines: CreatorLine[], at: Cursor): CreatorLine[] {
     }),
     ...(first.sungBy && { sungBy: first.sungBy }),
   };
+}
+
+/** Combines adjacent segments into one timed unit, preserving the lyric text. */
+export function mergeSegments(lines: CreatorLine[], at: Cursor, count: number): CreatorLine[] {
+  const units = lines[at.line]?.units.slice(at.unit, at.unit + count);
+  if (count < 2 || units?.length !== count) return lines;
+  const merged = units.reduce(mergeUnits);
   return lines.map((each, index) =>
     index === at.line
       ? {
@@ -2371,11 +2369,15 @@ export function mergeNext(lines: CreatorLine[], at: Cursor): CreatorLine[] {
           units: [
             ...each.units.slice(0, at.unit),
             merged,
-            ...each.units.slice(at.unit + 2),
+            ...each.units.slice(at.unit + count),
           ],
         }
       : each,
   );
+}
+
+export function mergeNext(lines: CreatorLine[], at: Cursor): CreatorLine[] {
+  return mergeSegments(lines, at, 2);
 }
 
 export function toggleJoin(lines: CreatorLine[], at: Cursor): CreatorLine[] {

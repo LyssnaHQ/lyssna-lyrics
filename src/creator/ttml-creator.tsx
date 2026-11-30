@@ -95,6 +95,7 @@ import {
   markNext,
   markStart,
   mergeNext,
+  mergeSegments,
   moveLine,
   moveWord,
   moveWords,
@@ -745,18 +746,20 @@ export function TtmlCreator({
   const [group, setGroup] = useState<Cursor[]>([]);
   const groupRef = useRef(group);
   groupRef.current = group;
+  const shiftClickSelection = useRef<{ at: Cursor; lines: CreatorLine[]; group: Cursor[] }>(undefined);
   // Picked Space blocks, each named by the word after it.
   const [spaces, setSpaces] = useState<Cursor[]>([]);
   const spacesRef = useRef(spaces);
   spacesRef.current = spaces;
   useEffect(() => {
+    shiftClickSelection.current = undefined;
     setGroup([]);
     setSpaces([]);
   }, [lines]);
   // Picks are single syllables, so one syllable of a word can be picked
   // without the rest.
-  const inGroup = (at: Cursor) =>
-    group.some((each) => each.line === at.line && each.unit === at.unit);
+  const inGroup = useCallback((at: Cursor) =>
+    group.some((each) => each.line === at.line && each.unit === at.unit), [group]);
   const isSpace = (at: Cursor) =>
     spaces.some((each) => each.line === at.line && each.unit === at.unit);
   const pickSpace = (event: ReactMouseEvent, at: Cursor) => {
@@ -772,7 +775,7 @@ export function TtmlCreator({
     setSpaces([at]);
     setGroup([]);
   };
-  const pickWord = (at: Cursor, range: boolean) => {
+  const pickWord = useCallback((at: Cursor, range: boolean) => {
     setPicked(new Set());
     const start = at;
     const base = group.length ? group : [cursor];
@@ -811,7 +814,17 @@ export function TtmlCreator({
         : [...base, start],
     );
     setCursor(at);
-  };
+  }, [cursor, group, lines]);
+  const pickModifiedWord = useCallback((event: ReactMouseEvent, at: Cursor) => {
+    if (!event.shiftKey && !event.ctrlKey && !event.metaKey) return false;
+    if (event.shiftKey && event.detail === 2) return true;
+    // The first click can change the range before the double-click arrives.
+    shiftClickSelection.current = event.shiftKey && inGroup(at) && group.length > 1
+      ? { at, lines, group }
+      : undefined;
+    pickWord(at, event.shiftKey);
+    return true;
+  }, [group, inGroup, lines, pickWord]);
   const moveDragged = (
     dragged: { at: Cursor; group?: Cursor[] },
     to: Cursor,
@@ -1609,11 +1622,30 @@ export function TtmlCreator({
   };
   const stateRef = useRef({ lines, cursor });
   stateRef.current = { lines, cursor };
-  const selectTimingWord = (at: Cursor) => {
+  const selectTimingWord = useCallback((at: Cursor) => {
     manualTimingCursor.current = at;
     stateRef.current.cursor = at;
     setCursor(at);
-  };
+  }, []);
+  const mergeSelectedWords = useCallback((event: ReactMouseEvent, at: Cursor) => {
+    if (!event.shiftKey || event.button !== 0) return false;
+    event.preventDefault();
+    const before = shiftClickSelection.current;
+    shiftClickSelection.current = undefined;
+    const selected = before?.lines === lines && before.at.line === at.line && before.at.unit === at.unit
+      ? before.group
+      : inGroup(at) ? group : [];
+    if (selected.length < 2) return true;
+    const ordered = [...selected].sort((a, b) => a.unit - b.unit);
+    const first = ordered[0];
+    if (!ordered.every((part, index) => part.line === at.line && part.unit === first.unit + index)) {
+      notify("Select adjacent segments on one line to merge them.", true);
+      return true;
+    }
+    setLines(mergeSegments(lines, first, ordered.length));
+    selectTimingWord(first);
+    return true;
+  }, [group, inGroup, lines, notify, selectTimingWord, setLines]);
   const wordField = useRef<HTMLInputElement>(null);
   const scrolledAt = useRef(0);
   const revealTimingWord = useRef(false);
@@ -3363,18 +3395,14 @@ export function TtmlCreator({
                                     }}
                                     onClick={(event) => {
                                       event.currentTarget.focus({ preventScroll: true });
-                                      if (
-                                        event.shiftKey ||
-                                        event.ctrlKey ||
-                                        event.metaKey
-                                      )
-                                        return pickWord(at, event.shiftKey);
+                                      if (pickModifiedWord(event, at)) return;
                                       setGroup([]);
                                       setSpaces([]);
                                       setPicked(new Set());
                                       setCursor(at);
                                     }}
-                                    onDoubleClick={() => {
+                                    onDoubleClick={(event) => {
+                                      if (mergeSelectedWords(event, at)) return;
                                       setCursor(at);
                                       setInline(at);
                                     }}
@@ -3565,18 +3593,14 @@ export function TtmlCreator({
                               event.currentTarget.focus({ preventScroll: true });
                               if (lineIndex !== cursor.line)
                                 clickedLine.current = true;
-                              if (
-                                event.shiftKey ||
-                                event.ctrlKey ||
-                                event.metaKey
-                              )
-                                return pickWord(at, event.shiftKey);
+                              if (pickModifiedWord(event, at)) return;
                               setGroup([]);
                               setSpaces([]);
                               setPicked(new Set());
                               selectTimingWord(at);
                             }}
-                            onDoubleClick={() => {
+                            onDoubleClick={(event) => {
+                              if (mergeSelectedWords(event, at)) return;
                               if (!isPlaying) {
                                 setCursor(at);
                                 setInline(at);
@@ -3777,9 +3801,12 @@ export function TtmlCreator({
           lines={lines}
           cursor={cursor}
           picked={picked}
+          selectedWords={group}
           onSeek={seek}
           onLines={setLines}
           onCursor={setCursor}
+          onPickWord={pickModifiedWord}
+          onMergeWords={mergeSelectedWords}
           onPlayUnit={playUnit}
           canCapture={here && !playingFullRecording}
           touring={touring}

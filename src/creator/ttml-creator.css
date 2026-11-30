@@ -1746,6 +1746,9 @@
   z-index: 2;
   background: #ffffff0f;
 }
+.ttml-spectrum-word.selected {
+  background: #1ed76026;
+}
 .ttml-spectrum-word.current {
   z-index: 1;
   background: #1ed76033;
@@ -1756,11 +1759,11 @@
     inset -1px 0 0 #1ed76099;
 }
 .ttml-spectrum-edge {
-  --edge-overhang: 5px;
+  --edge-overhang: 7px;
   position: absolute;
   top: 0;
   bottom: 0;
-  width: calc(var(--edge-overhang) + min(10px, 40%));
+  width: calc(var(--edge-overhang) + min(14px, 42%));
   cursor: ew-resize;
   touch-action: none;
 }

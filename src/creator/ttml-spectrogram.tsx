@@ -199,6 +199,7 @@ interface Drag {
   edge: "start" | "end" | "word";
   from: number;
   x: number;
+  pointerId: number;
 }
 
 interface RulerDrag {
@@ -217,9 +218,12 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   lines,
   cursor,
   picked,
+  selectedWords,
   onSeek,
   onLines,
   onCursor,
+  onPickWord,
+  onMergeWords,
   onPlayUnit,
   canCapture,
   touring,
@@ -232,9 +236,12 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   lines: CreatorLine[];
   cursor: Cursor;
   picked: ReadonlySet<number>;
+  selectedWords: readonly Cursor[];
   onSeek: (ms: number) => void;
   onLines: (lines: CreatorLine[]) => void;
   onCursor: (at: Cursor) => void;
+  onPickWord: (event: React.MouseEvent, at: Cursor) => boolean;
+  onMergeWords: (event: React.MouseEvent, at: Cursor) => boolean;
   onPlayUnit: (at: Cursor) => void;
   canCapture: boolean;
   touring: boolean;
@@ -302,6 +309,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const colorsId = useId();
   useAnchoredPopover(window, settings, settingsButton, colorsPanel);
   const [drag, setDrag] = useState<Drag | null>(null);
+  const dragMoved = useRef(false);
   const [preview, setPreview] = useState<CreatorLine[] | null>(null);
   const [, setLoaded] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
@@ -605,7 +613,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     const from =
       lines[at.line]?.units[at.unit]?.[edge === "end" ? "end" : "start"];
     if (from === undefined) return;
-    setDrag({ at, edge, from, x: event.clientX });
+    dragMoved.current = false;
+    setDrag({ at, edge, from, x: event.clientX, pointerId: event.pointerId });
   };
   // Playback moves the playhead every frame; reading it through refs keeps
   // the drag listeners, and the edit in progress, alive while it plays.
@@ -614,13 +623,13 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   useEffect(() => {
     if (!drag) return;
     let latest: CreatorLine[] | null = null;
-    let moved = false;
     const move = (event: PointerEvent) => {
+      if (event.pointerId !== drag.pointerId) return;
       const { lines, zoom, read, offset } = dragging.current;
       const position = read() + offset;
       const shift = event.clientX - drag.x;
-      if (!moved && Math.abs(shift) < 3) return;
-      moved = true;
+      if (!dragMoved.current && Math.abs(shift) < 3) return;
+      dragMoved.current = true;
       let time = drag.from + (shift / zoom) * 1000;
       if (
         !event.shiftKey &&
@@ -634,17 +643,20 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
           : moveEdge(lines, drag.at, drag.edge, time, event.altKey);
       setPreview(latest);
     };
-    const up = () => {
+    const finish = (event: PointerEvent) => {
+      if (event.pointerId !== drag.pointerId) return;
       const { lines, onLines } = dragging.current;
-      if (latest && latest !== lines) onLines(latest);
+      if (event.type === "pointerup" && latest && latest !== lines) onLines(latest);
       setDrag(null);
       setPreview(null);
     };
     window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up, { once: true });
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
     return () => {
       window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
     };
   }, [drag]);
 
@@ -652,6 +664,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const ms = (time: number) => (time / 1000) * zoom;
   const fromMs = (scroll / zoom) * 1000;
   const toMs = ((scroll + width) / zoom) * 1000;
+  const selectedKeys = useMemo(() => new Set(selectedWords.map(({ line, unit }) => `${line}:${unit}`)), [selectedWords]);
   const lanes = useMemo(() => vocalLanes(shownLines), [shownLines]);
   const bands = shownLines.flatMap((line, lineIndex) => {
     const chosen = lineIndex === cursor.line || picked.has(lineIndex);
@@ -838,7 +851,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
             {segments.map((segment) => (
               <div
                 key={segment.key}
-                className={`ttml-spectrum-word ${segment.kind}${segment.whole ? " whole" : ""}${segment.chosen ? " chosen" : ""}${segment.current ? " current" : ""}`}
+                className={`ttml-spectrum-word ${segment.kind}${segment.whole ? " whole" : ""}${segment.chosen ? " chosen" : ""}${selectedKeys.has(segment.key) ? " selected" : ""}${segment.current ? " current" : ""}`}
                 style={
                   {
                     left: ms(segment.start),
@@ -849,8 +862,14 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                 title={`${segment.text} ${formatTime(segment.start)} – ${formatTime(segment.end)}`}
                 onPointerDown={(event) => {
                   event.stopPropagation();
-                  onCursor(segment.at);
+                  if (segment.whole || (!event.shiftKey && !event.ctrlKey && !event.metaKey)) onCursor(segment.at);
                   if (!segment.whole) grab(event, segment.at, "word");
+                }}
+                onClick={(event) => {
+                  if (!segment.whole && !dragMoved.current) onPickWord(event, segment.at);
+                }}
+                onDoubleClick={(event) => {
+                  if (!segment.whole && !dragMoved.current) onMergeWords(event, segment.at);
                 }}
                 onContextMenu={(event) => {
                   event.preventDefault();
