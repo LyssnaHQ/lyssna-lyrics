@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import { IS_MAC, MODIFIER, useCreatorClock, useCreatorEnvironment, useCreatorTick } from "./environment";
 import type { Host } from "../host";
+import { logDiagnostic, type DiagnosticFields } from "../diagnostics";
 import type { CreatorState } from "./types";
 import type { Lyrics, PlayerRequest, Track } from "./types";
 import { readCreatorSongwriters } from "./current-lyrics";
@@ -226,6 +227,17 @@ const WORD_ROMAN_KEY = "lyssna.ttml-word-roman";
 type Tab = "write" | "sync" | "preview";
 const HISTORY_LIMIT = 200;
 const WINDOWED_DRAFT_LINES = 24;
+const shortcutFields = "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
+const shortcutOverlays = ".lyrics-settings-backdrop, .ttml-recording-popover, .ttml-spectrum-menu, .review-panel, .review-resize-handle";
+const cursorLabel = ({ line, unit, part }: Cursor) => `${line + 1}:${unit + 1}${part === undefined ? "" : `:${part + 1}`}`;
+
+function timingFocus(target: EventTarget | null, root: HTMLElement, view: Window & typeof globalThis) {
+  if (!(target instanceof view.Element)) return "none";
+  const region = target.closest(".review-panel, .review-resize-handle") ? "review"
+    : target.closest(shortcutOverlays) ? "overlay" : root.contains(target) ? "editor" : "outside";
+  const textField = !!target.closest(shortcutFields);
+  return textField ? `${region}-field` : region;
+}
 const ESTIMATED_ROW_HEIGHT = 72;
 const VOICE_CLASS = ["", " sung-second", " sung-third"];
 const WORD_VOICE_CLASS = [" sung-first", " sung-second", " sung-third"];
@@ -1622,10 +1634,12 @@ export function TtmlCreator({
   };
   const stateRef = useRef({ lines, cursor });
   stateRef.current = { lines, cursor };
+  const lastTimingDiagnostic = useRef(-Infinity);
   const selectTimingWord = useCallback((at: Cursor) => {
     manualTimingCursor.current = at;
     stateRef.current.cursor = at;
     setCursor(at);
+    logDiagnostic("creator", "manual-selection", { cursor: cursorLabel(at) });
   }, []);
   const mergeSelectedWords = useCallback((event: ReactMouseEvent, at: Cursor) => {
     if (!event.shiftKey || event.button !== 0) return false;
@@ -1650,6 +1664,41 @@ export function TtmlCreator({
   const scrolledAt = useRef(0);
   const revealTimingWord = useRef(false);
   const editable = !draftPreview && !textMode && lines.length > 0 && !previewing;
+  useEffect(() => {
+    logDiagnostic("creator", "shortcut-state", {
+      editable, timingEnabled: showSync, currentTrack: here, playing: isPlaying,
+      localAudio: state.speedEnabled, defaultNextKey: keys.next === "g",
+      textMode, previewing: draftPreview || previewing,
+    });
+  }, [editable, showSync, here, isPlaying, state.speedEnabled, keys.next, textMode, draftPreview, previewing]);
+  useEffect(() => {
+    if (!editable) return;
+    let previous: string | undefined;
+    const reportFocus = (target: EventTarget | null) => {
+      const focus = timingFocus(target, root, window);
+      if (focus === previous) return;
+      previous = focus;
+      logDiagnostic("creator", "focus", { focus });
+    };
+    const onFocus = (event: FocusEvent) => reportFocus(event.composedPath()[0] ?? null);
+    const onBlur = () => reportFocus(null);
+    let active = window.document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    reportFocus(active);
+    window.addEventListener("focusin", onFocus, true);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("focusin", onFocus, true);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [editable, root, window]);
+  useLayoutEffect(() => {
+    if (window.performance.now() - lastTimingDiagnostic.current > 1500) return;
+    const row = root.querySelector(`.ttml-line[data-line="${cursor.line}"]`);
+    logDiagnostic("creator", "rendered-cursor", {
+      cursor: cursorLabel(cursor), rowMounted: !!row, selectedTimingButton: !!row?.querySelector(".ttml-unit.selected"),
+    });
+  }, [cursor, root, window]);
   useEffect(() => {
     if (!editable) return;
     let copiedOnPress = false;
@@ -1768,11 +1817,25 @@ export function TtmlCreator({
       const ctrl = IS_MAC ? event.metaKey : event.ctrlKey;
       const binding = showSync && !ctrl ? actionFor(keysRef.current, key) : undefined;
       const timingKey = binding === "start" || binding === "next" || binding === "end";
+      const target = event.composedPath()[0];
+      // Track G and the configured Next shortcut only, outside typing fields.
+      const related = key === "g" || event.code === "KeyG" || key === keysRef.current.next;
+      const focus = related ? timingFocus(target ?? null, root, window) : undefined;
+      const prevented = event.defaultPrevented;
+      const report = related && !focus?.endsWith("-field") ? (result: string, details?: DiagnosticFields) => {
+        logDiagnostic("creator", "next-shortcut", {
+          phase: release ? "up" : "down", result, focus, binding: binding ?? "none",
+          physicalG: event.code === "KeyG", logicalG: key === "g", configuredNext: key === keysRef.current.next,
+          repeat: event.repeat, prevented, ctrl: event.ctrlKey, alt: event.altKey,
+          meta: event.metaKey, shift: event.shiftKey, ...details,
+        });
+      } : undefined;
       // A Spotify shortcut can swallow keydown. Run a lone timing keyup
       // once, while keeping ordinary presses and typing on the keydown path.
       if (release && pressed.has(keyId)) {
         const handled = pressed.get(keyId);
         pressed.delete(keyId);
+        report?.("paired-release", { downHandled: handled });
         if (handled) {
           event.preventDefault();
           event.stopImmediatePropagation();
@@ -1782,12 +1845,13 @@ export function TtmlCreator({
       if (!release && timingKey && !event.repeat) pressed.set(keyId, false);
       const deleteKey = event.key === "Delete" || event.code === "Delete";
       // Spotify can deliver Delete's release without its initial keydown.
-      if (release ? !deleteKey && !timingKey : deleteKey) return;
-      if (event.isComposing) return;
-      const target = event.composedPath()[0];
-      if (!(target instanceof window.Element) || (release && !root.contains(target))) return;
-      if (target?.closest(".lyrics-settings-backdrop, .ttml-recording-popover, .ttml-spectrum-menu, .review-panel, .review-resize-handle")) return;
-      if (root.querySelector(".ttml-menu, .ttml-dialog")) return;
+      if (release ? !deleteKey && !timingKey : deleteKey) { report?.("inapplicable-phase"); return; }
+      if (event.isComposing) { report?.("composing"); return; }
+      if (!(target instanceof window.Element) || (release && !root.contains(target))) {
+        report?.("outside-editor"); return;
+      }
+      if (target.closest(shortcutOverlays)) { report?.("overlay"); return; }
+      if (root.querySelector(".ttml-menu, .ttml-dialog")) { report?.("editor-dialog"); return; }
       if (target?.closest(".ttml-bar button, .ttml-spectrum button") && event.key === "Enter") return;
       if (
         (IS_MAC ? event.metaKey : event.ctrlKey) &&
@@ -1801,11 +1865,13 @@ export function TtmlCreator({
       }
       // Shortcuts take Cmd on macOS, where Ctrl is no modifier of ours.
       if (
-        target?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])") ||
+        target.closest(shortcutFields) ||
         event.altKey ||
         (IS_MAC ? event.ctrlKey : event.metaKey)
-      )
+      ) {
+        report?.("blocked-modifier");
         return;
+      }
       const lines = linesRef.current;
       const { cursor } = stateRef.current;
       const erase = deleteKey || event.key === "Backspace";
@@ -1813,6 +1879,7 @@ export function TtmlCreator({
         gaps = spacesRef.current;
       const pickedLines = pickedRef.current;
       let handled = true;
+      let timingDetails: DiagnosticFields | undefined;
       if (!ctrl && erase && pickedLines.size) {
         const next = removeLines(lines, pickedLines);
         setLines(next);
@@ -1931,7 +1998,16 @@ export function TtmlCreator({
           const mark = action === "next" ? markNext : markEnd;
           const time = tap(event.timeStamp);
           const manual = manualTimingCursor.current === cursor;
-          const result = mark(lines, manual ? cursor : timingCursor(lines, cursor, time), time);
+          const at = manual ? cursor : timingCursor(lines, cursor, time);
+          const result = mark(lines, at, time);
+          if (report) {
+            lastTimingDiagnostic.current = window.performance.now();
+            timingDetails = {
+              cursor: cursorLabel(cursor), edited: cursorLabel(at), next: cursorLabel(result.cursor),
+              manual, tapMs: time, changed: result.lines !== lines,
+              unitsOnLine: lines[at.line]?.units.length, pickedSegments: words.length, pickedLines: pickedLines.size,
+            };
+          }
           if (result.lines !== lines) {
             scrolledAt.current = Date.now();
             revealTimingWord.current = true;
@@ -1951,6 +2027,7 @@ export function TtmlCreator({
         } else if (action === "clear") setLines(clearTiming(lines, cursor));
         else handled = false;
       }
+      report?.(timingDetails ? "timed" : handled ? "handled" : "unhandled", timingDetails);
       if (handled) {
         event.preventDefault();
         if (timingKey) {

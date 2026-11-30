@@ -1,4 +1,5 @@
 import type { Host } from "../host";
+import { logDiagnostic } from "../diagnostics";
 
 const nativeControls = [
   'button:is([data-testid="control-button-npv"], [data-testid="control-button-queue"], [data-testid="cover-art-button"])',
@@ -12,6 +13,16 @@ const nativeControls = [
 const hiddenPanel = '[hidden], [inert], [aria-hidden="true"], .Root__right-sidebar-collapsed, [data-spotify-plus-peek-hidden="true"]';
 const panelSelector = 'aside[aria-label], #Desktop_PanelContainer_Id, [role="complementary"][aria-label]';
 const nativeCloseGraceMs = 1000;
+const panelKinds = new Set([
+  "disabled", "now_playing_view", "queue", "buddy_feed", "device_picker", "dodo_device_picker",
+  "birdhouse", "messaging", "edit_transition", "desktop_panelcontainer_id", "friend_activity", "connect",
+]);
+
+export function reviewPanelKind(value?: string) {
+  if (!value) return "none";
+  const kind = value.toLowerCase().replaceAll(" ", "_");
+  return panelKinds.has(kind) ? kind : "other";
+}
 
 function activePanel(sidebar: HTMLElement | null) {
   // Read Spotify's panel state from its markup even while Review covers the native slot.
@@ -23,6 +34,7 @@ function activePanel(sidebar: HTMLElement | null) {
 export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: () => void) {
   let sidebar: HTMLElement | null = null;
   let previous: string | undefined;
+  let previousNative: string | undefined;
   let initial = true;
   const graceEnds = performance.now() + nativeCloseGraceMs;
   const check = (slotChanged = false) => {
@@ -32,6 +44,14 @@ export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: 
     // Queue can briefly restore Now Playing during the handoff to Review.
     const settling = performance.now() < graceEnds;
     const opened = !initial && !settling && active && active !== previous && (!slotChanged || native !== undefined);
+    if (initial || slotChanged || active !== previous || native !== previousNative) {
+      logDiagnostic("review", "native-state", {
+        previous: reviewPanelKind(previous), native: reviewPanelKind(native), active: reviewPanelKind(active),
+        source: native === undefined ? "markup" : "spotify", slotChanged, hasSlot: !!sidebar,
+        settling, closesReview: !!opened,
+      });
+    }
+    previousNative = native;
     previous = active;
     initial = false;
     if (opened) close();
@@ -39,19 +59,34 @@ export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: 
   const observer = new MutationObserver(() => check());
   const choosePanel = (event: MouseEvent) => {
     const target = event.composedPath()[0];
-    if (!event.isTrusted || event.defaultPrevented || !(target instanceof Element)) return;
+    if (!(target instanceof Element)) return;
     const button = target.closest<HTMLButtonElement>(nativeControls);
-    if (!button || button.disabled || button.getAttribute("aria-disabled") === "true" ||
-      button.dataset.spotifyPlusDevicePickerProxy === "true") return;
-    const panel = readPanel() === "disabled" ? undefined : activePanel(sidebar);
+    if (!button) return;
+    const control = button.dataset.testid === "cover-art-button" ? "cover-art"
+      : button.dataset.testid === "control-button-npv" ? "now-playing"
+      : button.dataset.testid === "control-button-queue" ? "queue"
+      : reviewPanelKind(button.dataset.restoreFocusKey);
+    const ignored = !event.isTrusted ? "synthetic" : event.defaultPrevented ? "already-prevented"
+      : button.disabled || button.getAttribute("aria-disabled") === "true" ? "disabled"
+      : button.dataset.spotifyPlusDevicePickerProxy === "true" ? "device-picker-proxy" : undefined;
+    if (ignored) {
+      logDiagnostic("review", "native-control", { control, result: ignored });
+      return;
+    }
+    const native = readPanel();
+    const panel = native === "disabled" ? undefined : activePanel(sidebar);
     const coverOpensCurrentPanel = button.dataset.testid === "cover-art-button" &&
       (panel?.matches('.NowPlayingView, [aria-label="Now playing view" i]') ||
         panel?.querySelector('[data-testid="NPV_Panel_OpenDiv"]'));
     // If this toggle already owns the hidden native slot, reveal it without toggling it off.
-    if (panel && (coverOpensCurrentPanel || button.matches('[aria-pressed="true"], [data-active="true"]'))) {
+    const revealCurrent = !!panel && (coverOpensCurrentPanel || button.matches('[aria-pressed="true"], [data-active="true"]'));
+    if (revealCurrent) {
       event.preventDefault();
       event.stopPropagation();
     }
+    logDiagnostic("review", "native-control", {
+      control, active: reviewPanelKind(native), result: revealCurrent ? "reveal-current" : "yield",
+    });
     close();
   };
   window.addEventListener("click", choosePanel, true);
@@ -97,6 +132,8 @@ export function placeReviewSidebar(container: HTMLElement) {
   let mainSlot: HTMLElement | null = null;
   let sidebar: HTMLElement | null = null;
   let childCount = -1;
+  let lastPlacement: string | undefined;
+  let measureFrame = 0;
 
   function setSidebar(next: HTMLElement | null) {
     if (sidebar === next) return;
@@ -134,9 +171,32 @@ export function placeReviewSidebar(container: HTMLElement) {
             child !== mainSlot && child !== container && (child.querySelector(".Root__right-sidebar") !== null ||
               getComputedStyle(child).gridRowStart === "right-sidebar")) ?? null);
       }
-      return { floating, sidebar: sidebar ?? document.querySelector<HTMLElement>(".Root__right-sidebar") };
+      const native = sidebar ?? document.querySelector<HTMLElement>(".Root__right-sidebar");
+      const mode = floating ? "floating" : layout?.classList.contains("Root__top-container") ? "spotify-grid" : "named-grid";
+      const wrappedMain = !!mainSlot && mainSlot !== main;
+      const snapshot = `${mode}:${!!main}:${wrappedMain}:${!!sidebar}:${!!native}`;
+      if (snapshot !== lastPlacement) {
+        lastPlacement = snapshot;
+        logDiagnostic("review", "placement", {
+          mode, mainFound: !!main, wrappedMain, nativeSlot: !!sidebar, nativePanelFound: !!native,
+          viewportWidth: window.innerWidth, viewportHeight: window.innerHeight,
+        });
+        window.cancelAnimationFrame(measureFrame);
+        measureFrame = window.requestAnimationFrame(() => {
+          measureFrame = 0;
+          const bounds = container.getBoundingClientRect();
+          const mainBounds = (mainSlot ?? main)?.getBoundingClientRect();
+          const overlap = mainBounds && Math.max(0, Math.min(mainBounds.right, bounds.right) - Math.max(mainBounds.left, bounds.left));
+          logDiagnostic("review", "layout", {
+            mode, panelWidth: Math.round(bounds.width), panelHeight: Math.round(bounds.height),
+            mainWidth: mainBounds && Math.round(mainBounds.width), overlap: overlap === undefined ? undefined : Math.round(overlap),
+          });
+        });
+      }
+      return { floating, sidebar: native };
     },
     dispose() {
+      window.cancelAnimationFrame(measureFrame);
       mainSlot?.removeAttribute(mainAttribute);
       setSidebar(null);
     },
@@ -189,7 +249,9 @@ export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string, spoti
     const defaultWidth = floating ? 420 : Math.min(420, window.innerWidth * (useSpotifyWidth ? 0.23 : 0.31));
     handle.setAttribute("aria-valuemin", String(min));
     handle.setAttribute("aria-valuemax", String(max));
-    apply(fit(preferred ?? defaultWidth));
+    const nextWidth = fit(preferred ?? defaultWidth);
+    if (width !== nextWidth) logDiagnostic("review", "width", { width: nextWidth, shared: useSpotifyWidth, preferred, min, max });
+    apply(nextWidth);
   };
   const save = () => {
     if (preferred === undefined) return;
@@ -198,6 +260,7 @@ export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string, spoti
       else localStorage.setItem(reviewWidthKey, String(preferred));
     }
     catch { /* Width still applies to the open panel. */ }
+    logDiagnostic("review", "width-preference", { width: preferred, shared: shared() });
   };
   const change = (size: number) => {
     const next = fit(size);

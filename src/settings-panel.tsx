@@ -5,6 +5,8 @@ import discordSymbol from "../assets/discord-symbol.svg";
 import kofiCup from "../assets/kofi-cup.png";
 import kofiOutline from "../assets/kofi-outline.svg";
 import EnhancementsSection from "./enhancements/section";
+import { getSetting } from "./enhancements/config";
+import { exportDiagnosticLog } from "./diagnostics";
 import { AnimatorPanel } from "./lyssna/animator-settings";
 import { appFontStyles, FontControl } from "./font-settings";
 import { HiddenSettings, SettingRow, SettingsQuery, SettingsSection, Toggle } from "./lyssna/setting-row";
@@ -443,6 +445,23 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
       <SettingRow key="manage-storage" label="Manage Stored Data" help="Manage recordings, spectrograms, and cached animated cover art."
         keywords="clear cache storage disk audio cover art delete export spectral waveform">
         {submenuButton("storage", "Manage")}
+      </SettingRow>,
+    ]],
+    ["Tools", "Diagnostics", [
+      <SettingRow key="diagnostic-log" label="Diagnostic log" help="Export recent Creator timing and Review sidebar activity for troubleshooting."
+        keywords="export log keyboard shortcut g reviewer sidebar debugging support">
+        <button type="button" className="pill outline" onClick={() => {
+          try {
+            exportDiagnosticLog(view, {
+              build: version,
+              channel: options.hiddenVersion ? "hidden" : options.channel,
+              disablePeek: getSetting("disablePeek"),
+              oldDevicePicker: getSetting("restoreOldDevicePicker"),
+              enhanceSpotifyPerformance: getSetting("enhanceSpotifyPerformance"),
+            });
+            setNotice("Diagnostic log exported.");
+          } catch { setNotice("Couldn’t export the diagnostic log."); }
+        }}>Export log</button>
       </SettingRow>,
     ]],
     ["Advanced", "Backups", [

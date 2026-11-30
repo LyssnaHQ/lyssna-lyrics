@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { ChevronUp, Disc3, FilePenLine, FoldVertical, ListMusic, MessagesSquare, MicVocal, Music2, PanelLeftOpen, Settings as GearIcon, UnfoldVertical, X } from "lucide-react";
 import { getHost, type CanvasInfo, type Host, type Root, type Track } from "./host";
+import { logDiagnostic } from "./diagnostics";
 import { spotifySongUri } from "./spotify-song";
 import { useArtworkColor } from "./lyssna/artwork-color";
 import { Ambience } from "./lyssna/ambience";
@@ -58,7 +59,7 @@ import { CreatorSurface, type CreatorPlayback } from "./creator/surface";
 import { createReviewEditor, useReviewComments, type ReviewEditor, type ReviewOpen } from "./creator/review-editor";
 import { ReviewPanel } from "./creator/review-panel";
 import { ReviewQuoteMenu, reviewQuoteTarget, type ReviewQuote, type ReviewQuoteTarget } from "./creator/review-quote-menu";
-import { placeReviewSidebar, resizeReviewSidebar, watchNativeSidebar } from "./creator/review-sidebar";
+import { placeReviewSidebar, resizeReviewSidebar, reviewPanelKind, watchNativeSidebar } from "./creator/review-sidebar";
 import { reviewTopbar } from "./creator/review-topbar";
 import { startCreatorRepeatRecovery } from "./creator/repeat";
 import { restoreCreatorPlaybackTransitions } from "./creator/playback-transitions";
@@ -1427,8 +1428,9 @@ export default function start(options: BuildOptions) {
 
   const resizeReviewLayout = () => syncReviewSidebar(true);
 
-  function closeReview(restoreFocus = true) {
+  function closeReview(restoreFocus = true, source: "panel" | "toolbar" | "native-panel" | "account" = "panel") {
     if (!reviewSidebar) return;
+    logDiagnostic("review", "close", { source, native: reviewPanelKind(host.rightSidebarPanel()), restoreFocus });
     window.removeEventListener("resize", resizeReviewLayout);
     reviewSidebar.native.dispose();
     reviewSidebar.placement.dispose();
@@ -1454,10 +1456,15 @@ export default function start(options: BuildOptions) {
     reviewPanel = undefined;
   }
 
-  function openReviewSidebar() {
+  function openReviewSidebar(source: "toolbar" | "restore") {
     if (disposed || reviewSidebar) return;
+    logDiagnostic("review", "open", {
+      source, native: reviewPanelKind(host.rightSidebarPanel()), reused: !!reviewPanel,
+      sharedWidthAvailable: !!host.rightSidebarWidth,
+    });
     closeDevicePicker();
     closeSpotifyRightSidebar(host.rightSidebarPanel);
+    logDiagnostic("review", "native-handoff", { native: reviewPanelKind(host.rightSidebarPanel()) });
     if (!reviewPanel) {
       const container = document.createElement("div");
       container.className = "lyssna-review-sidebar";
@@ -1475,7 +1482,7 @@ export default function start(options: BuildOptions) {
     const resize = resizeReviewSidebar(container, panelId, host.rightSidebarWidth);
     shadow.prepend(resize.handle);
     reviewSidebar = { resize, placement: placeReviewSidebar(container),
-      native: watchNativeSidebar(host.rightSidebarPanel, () => closeReview(false)) };
+      native: watchNativeSidebar(host.rightSidebarPanel, () => closeReview(false, "native-panel")) };
     window.addEventListener("resize", resizeReviewLayout);
     syncReviewSidebar();
     try { localStorage.setItem(reviewSidebarKey, "1"); } catch { /* Storage may be unavailable. */ }
@@ -1635,19 +1642,19 @@ export default function start(options: BuildOptions) {
   const stopProfileSettings = host.profileMenuItem("Lyssna Lyrics settings", openProfileSettings);
   const uploadAs = uploadAsTopbar(host);
   reviewButton = reviewTopbar(host, () => {
-    if (reviewSidebar) closeReview();
+    if (reviewSidebar) closeReview(true, "toolbar");
     else {
-      openReviewSidebar();
+      openReviewSidebar("toolbar");
       reviewButton?.refresh();
     }
   }, () => {
-    closeReview(false);
+    closeReview(false, "account");
     disposeReviewPanel();
     reviewEditor.cancel();
     dismissReviewPreview();
     if (!creatorEnabled) setCreator(false);
   }, () => {
-    try { if (localStorage.getItem(reviewSidebarKey) === "1") openReviewSidebar(); }
+    try { if (localStorage.getItem(reviewSidebarKey) === "1") openReviewSidebar("restore"); }
     catch { /* Storage may be unavailable. */ }
   });
   const stopReleaseNotices = startReleaseNotices(host, options);

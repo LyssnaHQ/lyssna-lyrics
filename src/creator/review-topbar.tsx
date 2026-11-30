@@ -1,5 +1,6 @@
 import { ClipboardCheck } from "lucide-react";
 import type { Host } from "../host";
+import { logDiagnostic } from "../diagnostics";
 import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile, subscribeLyssnaAccount, type LyssnaProfile } from "../lyssna-account";
 import { lyssnaInstallReady } from "../lyssna-api";
 import { canReview, reviewQueue } from "./review-api";
@@ -26,6 +27,12 @@ export function reviewTopbar(host: Host, toggle: () => void, close: () => void, 
   let request = 0;
   let countRequest = 0;
   let waiting: string[] = [];
+  let placement: string | undefined;
+  const reportPlacement = (value: string) => {
+    if (placement === value) return;
+    placement = value;
+    logDiagnostic("review", "toolbar", { placement });
+  };
   const renderCount = (count: number) => {
     button.title = count ? `${count > 99 ? "99+" : count} waiting for review` : label;
     button.setAttribute("aria-label", count ? `${label}, ${count > 99 ? "over 99" : count} waiting` : label);
@@ -52,15 +59,17 @@ export function reviewTopbar(host: Host, toggle: () => void, close: () => void, 
   const sync = (open = pressed) => {
     pressed = open;
     if (button.getAttribute("aria-pressed") !== String(open)) button.setAttribute("aria-pressed", String(open));
-    if (!allowed) { button.remove(); return; }
+    if (!allowed) { button.remove(); reportPlacement("unavailable"); return; }
     const nav = document.querySelector(controlsSelector) ?? document.getElementById("global-nav-bar");
     const bell = nav?.querySelector(bellSelector);
     const row = bell?.closest(actionRowSelector) ?? nav?.querySelector(actionRowSelector);
     if (row) {
       if (row.firstElementChild !== button) row.prepend(button);
+      reportPlacement("action-row");
     } else {
       const anchor = (bell?.closest("[data-restore-focus-key]") ?? bell) ?? nav?.querySelector(friendsSelector);
       if (anchor && anchor.previousElementSibling !== button) anchor.before(button);
+      reportPlacement(anchor ? "beside-control" : "no-anchor");
     }
   };
   const updateAccess = () => {
@@ -70,6 +79,7 @@ export function reviewTopbar(host: Host, toggle: () => void, close: () => void, 
       const hadAccess = allowed;
       const nextAccount = profile?.id ?? profile?.username;
       allowed = canReview(profile?.role);
+      if (hadAccess !== allowed) logDiagnostic("review", "toolbar-access", { allowed });
       if (hadAccess && (!allowed || account !== nextAccount)) {
         close();
         countRequest++;
