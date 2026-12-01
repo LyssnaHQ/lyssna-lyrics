@@ -68,6 +68,7 @@ html.ll-enhancements-hideMiniplayerButton :is(button[data-testid="pip-toggle-but
 .lyssna-dj-prompt .lyssna-dj-prompt-count { margin-top: 4px; text-align: end; font-size: 12px; }
 .lyssna-dj-prompt .lyssna-dj-prompt-error { margin-top: 8px; }
 .lyssna-dj-prompt .lyssna-dj-prompt-voice-status { margin-top: 8px; font-size: 12px; }
+.lyssna-dj-prompt .lyssna-dj-voice-meter { width: 96px; height: 8px; margin-top: 5px; accent-color: #1ed760; }
 .lyssna-dj-prompt :is(.lyssna-dj-prompt-error, [data-over-limit]) { color: #ff9b9b; }
 .lyssna-dj-prompt footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .lyssna-dj-prompt button {
