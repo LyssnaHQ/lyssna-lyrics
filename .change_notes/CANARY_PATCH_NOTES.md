@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-79b3c0a
+
+- Right-click music in **What’s New** for Spotify’s native menu. Singles that resolve to a song get the track menu, including queue, playlist, and sharing actions.
+
 ## v1.2.2-7b549ae
 
 - Admins can mark the current song as winter, exclude it from snowfall, or restore automatic matching under **Tools → Account**.
