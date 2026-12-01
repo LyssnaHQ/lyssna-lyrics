@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-a548b2e
+
+- Opening a submission to review it marks you as its reviewer until you leave it or select **Release**. Only you can approve, reject or ask for changes while it’s yours; other reviewers see your name and can select **Take over**, which is logged.
+- Review queues update live with who is reviewing each submission, without checking every 30 seconds.
+
 ## v1.2.2-c47b175
 
 - Right-click DJ in Your Library and select **Ask DJ**. Sending a request starts DJ if it isn’t already active.
