@@ -2011,11 +2011,6 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   flex-basis: 10rem;
 }
 
-.lyssna-lyrics-view .settings-build-back {
-  justify-content: space-between;
-  min-height: 36px;
-}
-
 .lyssna-lyrics-view .lyrics-settings-backdrop.liquid-glass {
   --glass-fill: light-dark(#e9e9e56b, #16161a6b);
 }

@@ -1,6 +1,6 @@
 import { cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactElement, type ReactNode, type RefObject, type UIEventHandler } from "react";
 import {
-  Activity, AlignLeft, AppWindow, Archive, AudioLines, BadgeInfo, ChevronLeft, ChevronRight, ChevronUp, FileText, Film,
+  Activity, AlignLeft, AppWindow, Archive, AudioLines, BadgeInfo, ChevronLeft, ChevronUp, FileText, Film,
   FlaskConical, Gauge, Hammer, HardDrive, Highlighter, Image, Languages, LayoutTemplate, ListFilter, ListMusic,
   Maximize, Orbit, Palette, PanelRight, PanelsTopLeft, PenLine, Pin, RefreshCw, Search, Settings2,
   SlidersHorizontal, Sparkles, Timer, Type, UserRound, WandSparkles, Wrench, X, type LucideIcon,
@@ -682,9 +682,6 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
           )}
           {buildError && <p className="settings-alert" role="alert">{buildError}</p>}
           {channelError && <p className="settings-alert" role="alert">{channelError}</p>}
-          <button type="button" className="settings-footer-action settings-build-back" onClick={() => setShowChannels(false)}>
-            Back to settings <ChevronRight size={14} aria-hidden="true" />
-          </button>
         </SettingsScrollArea>
       </div>
     </section>}
