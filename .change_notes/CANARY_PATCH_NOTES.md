@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-7d9a369
+
+- **Star us on GitHub** now appears alongside Discord and Ko-fi in the Settings footer.
+
 ## v1.2.2-101e9b0
 
 - Welcome and update dialogs are wider. **Star us on GitHub** matches the Discord and Ko-fi buttons, with an outline star that fills gold on hover.
