@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-d7ac243
+
+- Snowfall pulses more gently, with slower fades and smaller changes in brightness and size.
+
 ## v1.2.2-d6eb8b5
 
 - Snowflakes render with sharper edges on large and high-DPI displays. The smallest flakes are easier to see.
