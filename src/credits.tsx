@@ -2,8 +2,8 @@ import { useContext, useEffect, useState, type CSSProperties, type MouseEvent, t
 import { UserRound } from "lucide-react";
 import appleMusicAvatar from "./apple-music-avatar.webp?inline";
 import { CREDIT_NAME_OVERRIDES, lookupDiscordUser, type DiscordIdentity } from "./discord-lookup";
-import { readLyssnaAppleCredit } from "./lyssna-provider";
-import type { Contributor, Lyrics } from "./lyssna/types";
+import { readLyssnaAppleCredit, readLyssnaPendingAuthor } from "./lyssna-provider";
+import type { Contributor, Lyrics, LyssnaContributor } from "./lyssna/types";
 import { lyssnaProfileUrl, lyssnaSongUrl, SongSheetContext } from "./song-sheet";
 
 function CreditPerson({ role, person, usernames }: { role: string; person: Contributor; usernames: boolean }) {
@@ -56,6 +56,7 @@ export function LyricCredits({ lyrics, expanded = false, discord = false, childr
         {maker && <CreditPerson key={`maker:${maker.id}`} role="Made by" person={maker} usernames={discord} />}
         {uploader && <CreditPerson key={`uploader:${uploader.id}`} role="Uploaded by" person={uploader} usernames={discord} />}
       </div>}
+      {lyrics.lyssna?.pending && <div className="lyrics-curation-note">These lyrics have not yet been curated</div>}
       {children}
     </div>
   );
@@ -64,12 +65,23 @@ export function LyricCredits({ lyrics, expanded = false, discord = false, childr
 function LyssnaContributors({ attribution, wordSynced }: { attribution: NonNullable<Lyrics["lyssna"]>; wordSynced: boolean }) {
   const songUrl = lyssnaSongUrl(attribution.songId);
   const open = useContext(SongSheetContext);
+  const pendingRevision = attribution.pending && !attribution.contributors.length ? attribution.revisionId : undefined;
+  const [pendingAuthor, setPendingAuthor] = useState<{ revisionId: string; author: LyssnaContributor }>();
+  useEffect(() => {
+    if (!pendingRevision) return;
+    let active = true;
+    void readLyssnaPendingAuthor(pendingRevision).then(author => {
+      if (active && author) setPendingAuthor({ revisionId: pendingRevision, author });
+    });
+    return () => { active = false; };
+  }, [pendingRevision]);
+
   const timingShares = attribution.contributors.map(({ timing_share }) => timing_share);
   const contributorTiming = timingShares.reduce<number>((sum, share) => sum + (share ?? 0), 0);
   // The API rounds each timing share to two decimal places and lists community contributors only.
   const hasRemainingTiming = timingShares.every(share => typeof share === "number" && Number.isFinite(share)) &&
     100 - contributorTiming > timingShares.length * 0.005 + 1e-8;
-  const revisionId = wordSynced && hasRemainingTiming ? attribution.revisionId : undefined;
+  const revisionId = wordSynced && hasRemainingTiming && !pendingRevision ? attribution.revisionId : undefined;
   const [appleCredit, setAppleCredit] = useState<{ revisionId: string; credited: boolean }>();
   useEffect(() => {
     if (!revisionId) return;
@@ -86,7 +98,8 @@ function LyssnaContributors({ attribution, wordSynced }: { attribution: NonNulla
     open(songUrl);
   };
   const apple = !!songUrl && revisionId !== undefined && appleCredit?.revisionId === revisionId && appleCredit.credited;
-  const ranked = attribution.contributors.toSorted((left, right) => right.share - left.share);
+  const ranked = pendingAuthor && pendingAuthor.revisionId === pendingRevision
+    ? [pendingAuthor.author] : attribution.contributors.toSorted((left, right) => right.share - left.share);
   const contributors = ranked.slice(0, apple ? 4 : 5);
   const named = contributors.filter(({ share, text_share, timing_share }, index) =>
     index === 0 || Math.max(share, text_share ?? 0, timing_share ?? 0) >= 30).slice(0, 2);

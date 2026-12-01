@@ -423,6 +423,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
         keywords={`sources order ${sourceSearch}`}>
         {submenuButton("sources", "Manage")}
       </SettingRow>,
+      flag("lyrics_display_uncurated", "Display uncurated lyrics",
+        "Show Lyssna syncs that are still awaiting review when available.", "lyssna community pending approval review"),
       flag("lyrics_prefer_apple_word_sync", "Prefer Apple Word Sync",
         "Use Apple Music when it has word timing. Switch between Apple Music and Lyssna in the lyrics footer when both have a sync.",
         "apple music lyssna source priority switch"),

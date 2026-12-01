@@ -111,7 +111,8 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
   const [season, setSeason] = useState<{ trackId: string; gimmicks: SongGimmicks }>();
   const sourceOrder = enabledSources(settings).join(",");
   const preferAppleWordSync = settings.lyrics_prefer_apple_word_sync;
-  const sourceKey = `${sourceOrder}/${preferAppleWordSync}`;
+  const displayUncurated = settings.lyrics_display_uncurated;
+  const sourceKey = `${sourceOrder}/${preferAppleWordSync}/${displayUncurated}`;
   useEffect(() => {
     if (!track) {
       setResult(undefined);
@@ -129,7 +130,7 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       const preferred = preference;
       let appleUnavailable = false;
       const { lyrics, syncVersions } = await readLyricsSelection(currentTrack, duration, enabled, host, {
-        preferred, preferAppleWordSync, onAppleUnavailable: () => { appleUnavailable = true; },
+        preferred, preferAppleWordSync, displayUncurated, onAppleUnavailable: () => { appleUnavailable = true; },
         onGimmicks: seasonal ? (gimmicks) => {
           if (generation === current) setSeason({ trackId: currentTrack.id, gimmicks });
         } : undefined,
@@ -192,7 +193,7 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       window.removeEventListener(lyssnaInstallReady, reconnect);
       view.document.removeEventListener("visibilitychange", resume);
     };
-  }, [track, duration, view, host, sourceOrder, sourceKey, preferAppleWordSync, seasonal]);
+  }, [track, duration, view, host, sourceOrder, sourceKey, preferAppleWordSync, displayUncurated, seasonal]);
   const current = result && result.track === track && result.sourceKey === sourceKey ? result : undefined;
   const sourceSwitch: keyof SyncVersions | undefined = current?.syncVersions &&
     (current.lyrics === current.syncVersions.apple ? "lyssna" : "apple");

@@ -10,7 +10,7 @@ import type { SongGimmicks } from "./lyssna-gimmicks";
 
 export const lyricSources = {
   local: { name: "Imported TTML", help: "Lyrics you loaded for the playing song." },
-  lyssna: { name: "Lyssna Lyrics", help: "Approved community lyrics from Lyssna. Receives the Spotify track ID and may check its ISRC." },
+  lyssna: { name: "Lyssna Lyrics", help: "Community lyrics from Lyssna. Receives the Spotify track ID and may check its ISRC." },
   apple: { name: "Apple Music", help: "Finds lyrics through Lyssna by ISRC, or searches Apple by title and artist." },
   spicy: { name: "Spicy Lyrics", help: "Word-synced community lyrics and Apple Music when Lyssna’s Apple Music source is unavailable. Sends the track ID to Spicy Lyrics." },
   spotify: { name: "Spotify", help: "Spotify’s lyrics through your signed-in Spotify session." },
@@ -131,8 +131,8 @@ export async function readLyrics(track: Track, duration: number, sources: LyricS
 }
 
 export async function readLyricsSelection(track: Track, duration: number, sources: LyricSource[], host: Host, {
-  preferred, onAppleUnavailable, preferAppleWordSync, onComparingSources, onGimmicks,
-}: ReadOptions & { preferAppleWordSync?: boolean; onComparingSources?: (lyrics: Lyrics) => void;
+  preferred, onAppleUnavailable, preferAppleWordSync, displayUncurated, onComparingSources, onGimmicks,
+}: ReadOptions & { preferAppleWordSync?: boolean; displayUncurated?: boolean; onComparingSources?: (lyrics: Lyrics) => void;
   onGimmicks?: (gimmicks: SongGimmicks) => void } = {}): Promise<LyricsSelection> {
   const available = (id: LyricSource) => !track.local || (id !== "spicy" && id !== "spotify");
   sources = sources.filter(available);
@@ -148,10 +148,13 @@ export async function readLyricsSelection(track: Track, duration: number, source
     onGimmicks(gimmicks);
   });
   let lyssnaLookup: Promise<Lyrics | null | undefined> | undefined;
-  const readCommunity = () => lyssnaLookup ??= readLyssnaLyrics(track, lookupIsrc, "lyssna", duration, reportCommunity).catch(() => undefined);
+  const readCommunity = () => lyssnaLookup ??= readLyssnaLyrics(track, lookupIsrc, "lyssna", duration, {
+    onGimmicks: reportCommunity, uncurated: displayUncurated,
+  }).catch(() => undefined);
   let appleLookup: Promise<Lyrics | null | undefined> | undefined;
-  const readApple = () => appleLookup ??= readLyssnaLyrics(track, lookupIsrc, "apple_music", duration,
-    onGimmicks && (gimmicks => { appleGimmicks = gimmicks; })).catch(() => undefined).then(lyrics => {
+  const readApple = () => appleLookup ??= readLyssnaLyrics(track, lookupIsrc, "apple_music", duration, {
+    onGimmicks: onGimmicks && (gimmicks => { appleGimmicks = gimmicks; }),
+  }).catch(() => undefined).then(lyrics => {
     if (lyrics === undefined) onAppleUnavailable?.();
     return lyrics;
   });

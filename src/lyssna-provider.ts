@@ -16,6 +16,7 @@ type LyricsView = {
   instrumental?: boolean;
   credit?: { text?: string };
   revision_id?: string;
+  status?: "approved" | "pending";
   ttml: string;
   offset_ms: number;
   timing_kind?: Lyrics["timing_kind"];
@@ -44,6 +45,7 @@ const trackIsrc = new Map<string, string>();
 const songPaths = new Map<string, Set<string>>();
 const parsed = new WeakMap<LyricsView, Lyrics>();
 const appleCredits = new Map<string, Promise<boolean | undefined>>();
+const pendingAuthors = new Map<string, Promise<LyssnaContributor | undefined>>();
 const songwriters = new Map<string, { expires: number; value: Promise<string[]> }>();
 let disk: Promise<Cache | undefined> | undefined;
 let writes = Promise.resolve();
@@ -76,6 +78,32 @@ export function readLyssnaAppleCredit(songId: string, revisionId: string) {
   appleCredits.set(revisionId, request);
   if (appleCredits.size > cacheLimit) appleCredits.delete(appleCredits.keys().next().value!);
   return request;
+}
+
+export function readLyssnaPendingAuthor(revisionId: string) {
+  if (!uuid.test(revisionId)) return Promise.resolve(undefined);
+  const cached = pendingAuthors.get(revisionId);
+  if (cached) return cached;
+  const request = load().catch(() => undefined).then(author => {
+    if (!author && pendingAuthors.get(revisionId) === request) pendingAuthors.delete(revisionId);
+    return author;
+  });
+  pendingAuthors.set(revisionId, request);
+  if (pendingAuthors.size > cacheLimit) pendingAuthors.delete(pendingAuthors.keys().next().value!);
+  return request;
+
+  async function load(): Promise<LyssnaContributor | undefined> {
+    // New pending syncs have an author, but no awarded contribution shares yet.
+    const revision = await lyssnaRequest(`/v1/revisions/${revisionId}`);
+    if (!revision?.ok) return;
+    const { author_id } = await revision.json() as { author_id?: string };
+    if (!author_id || !uuid.test(author_id)) return;
+    const profile = await lyssnaRequest(`/v1/users/${author_id}`);
+    if (!profile?.ok) return;
+    const { username, avatar_url } = await profile.json() as { username?: string; avatar_url?: string | null };
+    if (typeof username !== "string" || !username.trim()) return;
+    return { user_id: author_id, username, avatar_url: avatar_url ?? undefined, share: 0 };
+  }
 }
 
 export function readLyssnaSongwriters(songId: string) {
@@ -151,6 +179,7 @@ export function clearLyssnaCache() {
   cooling.clear();
   refreshes.clear();
   appleCredits.clear();
+  pendingAuthors.clear();
   songwriters.clear();
   for (const approval of approvals.values()) approval.fallback = undefined;
   writes = writes.then(async () => {
@@ -161,19 +190,23 @@ export function clearLyssnaCache() {
 
 type Source = "lyssna" | "apple_music";
 export const lyssnaAppleSource = "Apple Music (via Lyssna)";
-const communityPath = (trackId: string, isrc?: string) =>
-  trackId.startsWith("spotify:local:") && isrc
+function communityPath(trackId: string, isrc?: string, uncurated = false) {
+  const path = trackId.startsWith("spotify:local:") && isrc
     ? `/v1/lyrics/isrc/${isrc}?source=lyssna`
     : `/v1/lyrics/spotify/${trackId}?${isrc ? `isrc=${isrc}&` : ""}source=lyssna`;
+  return uncurated ? `${path}&channel=uncurated` : path;
+}
 
 export function revalidateLyssnaSong(trackId: string, isrc?: string, approved?: ApprovedUpload) {
   const normalizedIsrc = normalizeIsrc(isrc) ?? trackIsrc.get(trackId);
   const local = trackId.startsWith("spotify:local:");
   if (local && !normalizedIsrc) return;
   // The address a lookup used depends on whether the ISRC was known then, so both are refreshed.
-  const paths = [communityPath(trackId, normalizedIsrc)];
-  if (!local && normalizedIsrc) paths.push(communityPath(trackId));
-  paths.push(...(songPaths.get(trackId) ?? []));
+  const paths = new Set(songPaths.get(trackId));
+  for (const uncurated of [false, true]) {
+    paths.add(communityPath(trackId, normalizedIsrc, uncurated));
+    if (!local && normalizedIsrc) paths.add(communityPath(trackId, undefined, uncurated));
+  }
   for (const path of paths) {
     pending.delete(path);
     cooling.delete(path);
@@ -183,7 +216,8 @@ export function revalidateLyssnaSong(trackId: string, isrc?: string, approved?: 
   while (refreshes.size > cacheLimit) refreshes.delete(refreshes.keys().next().value!);
   if (approved && uuid.test(approved.songId) && uuid.test(approved.revision)) {
     for (const path of paths) {
-      if (new URL(path, "https://api.lyssna.org").searchParams.get("source") === "lyssna")
+      const { searchParams } = new URL(path, "https://api.lyssna.org");
+      if (searchParams.get("source") === "lyssna" && searchParams.get("channel") !== "uncurated")
         approvals.set(path, { ...approved, expires: Date.now() + 300_000 });
     }
     while (approvals.size > cacheLimit) approvals.delete(approvals.keys().next().value!);
@@ -427,7 +461,7 @@ async function readAppleLyrics(track: Track, isrc: string | undefined, duration:
 
 // A definitive miss is null. An unavailable lookup is undefined.
 export async function readLyssnaLyrics(track: Track, lookupIsrc: Host["lookupIsrc"], source: Source = "lyssna", duration = 0,
-  onGimmicks?: ReportGimmicks): Promise<Lyrics | null | undefined> {
+  { onGimmicks, uncurated = false }: { onGimmicks?: ReportGimmicks; uncurated?: boolean } = {}): Promise<Lyrics | null | undefined> {
   if (!track.local && !/^[A-Za-z0-9]{22}$/.test(track.id)) return;
   const isrc = await trackCode(track, lookupIsrc);
   if (track.local && !isrc) {
@@ -435,7 +469,7 @@ export async function readLyssnaLyrics(track: Track, lookupIsrc: Host["lookupIsr
     return null;
   }
   if (source === "apple_music") return readAppleLyrics(track, isrc, duration, onGimmicks);
-  const answer = await read(timedLookupPath(track.id, communityPath(track.id, isrc), duration));
+  const answer = await read(timedLookupPath(track.id, communityPath(track.id, isrc, uncurated), duration));
   if (answer?.gimmicks) onGimmicks?.(answer.gimmicks);
   const value = answer?.value;
   if (!value) return value;
@@ -452,6 +486,7 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
   const attribution = value.song && {
     songId: value.song.id,
     revisionId: value.revision_id,
+    pending: value.status === "pending",
     contributors: Array.isArray(value.contributors) ? value.contributors : [],
   };
   if ((value.instrumental || value.song?.instrumental) && !value.ttml?.trim()) {
