@@ -84,6 +84,8 @@
   overflow-wrap: anywhere;
 }
 
+.release-dialog h2[tabindex="-1"]:focus { outline: none; }
+
 .release-content > p {
   margin: 0;
   font-size: .9rem;
