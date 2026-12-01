@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowUpRight, MicVocal, Star, TriangleAlert, X } from "lucide-react";
+import { ArrowUpRight, MicVocal, TriangleAlert, X } from "lucide-react";
 import type { Host, Root } from "./host";
 import type { BuildOptions } from "./settings-panel";
 import { applySpotifyTweaksPreset, setSetting } from "./enhancements/config";
@@ -10,7 +10,6 @@ import { SupportLinks } from "./support-links";
 import noticeCss from "./release-notices.css?inline";
 import scrollbars from "./scrollbars.css?inline";
 
-const github = "https://github.com/LyssnaHQ/lyssna-lyrics";
 const guide = "https://lyssna.org/guides";
 const canaryNotesUrl = "https://ipixelgalaxy.com/lyssna-plugin/rewrite/v1.0/patch-notes.md";
 const lastBuildKey = "lyssna-lyrics.v1.last-public-build";
@@ -191,12 +190,7 @@ function ReleaseDialog({ title, className, content, primary, secondary, secondar
     </header>
     {content.map((node, index) => <div className="release-content" key={index} style={stagger(index + 1)}>{node}</div>)}
     <footer className="release-actions" style={stagger(content.length + 1)}>
-      {!hideLinks && <SupportLinks>
-        <a className="lyssna-support-link release-github" href={github} target="_blank" rel="noopener noreferrer">
-          <span className="lyssna-support-logo" aria-hidden="true"><Star size={24} /></span>
-          Star us on GitHub
-        </a>
-      </SupportLinks>}
+      {!hideLinks && <SupportLinks />}
       <div className="release-actions-main">
         <button type="button" className="release-quiet" onClick={() => leave(secondaryAction ?? dismiss)}>{secondary}</button>
         <button ref={primaryButton} type="button" className="release-primary" onClick={() => leave(primary.run)}>{primary.label}</button>

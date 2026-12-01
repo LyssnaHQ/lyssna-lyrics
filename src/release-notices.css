@@ -195,10 +195,6 @@
   color: #181818;
 }
 .release-actions .release-primary:hover, .release-toast .release-primary:hover { background: #fff; }
-.release-github:is(:hover, :focus-visible) svg {
-  color: #ffd45c;
-  fill: currentColor;
-}
 .release-actions .release-quiet, .release-toast-dismiss {
   color: var(--muted);
   background: transparent;
