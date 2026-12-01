@@ -249,10 +249,14 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
   const items = list ? mergeFeedbackNotifications(list, entries).filter(item => !unreadSubmissions.has(item.id)) : [];
   const isApproval = (entry: LyssnaNotification) => entry.kind === "submission.approved" &&
     notificationFeedbackSection(entry, list) === "approved";
-  const canMarkApprovals = !actingAs && (hasOlder || unread.some(isApproval));
+  const canMarkApprovals = hasOlder || unread.some(isApproval);
 
   async function markRead(action: () => Promise<void>) {
-    if (actingAs || acknowledging) return;
+    if (actingAs) {
+      host.notifyError("Notifications are read-only while using Act as.");
+      return;
+    }
+    if (acknowledging) return;
     const accountId = account.current;
     setAcknowledging(true);
     setNotificationError(undefined);
@@ -304,8 +308,8 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
         ? <button type="button" className="whats-new-notification-title" onClick={() => void openDetail(submissionId)}>{content}</button>
         : site ? <a className="whats-new-notification-title" href={site} target="_blank" rel="noopener noreferrer">{content}</a>
           : <div className="whats-new-notification-title">{content}</div>}
-      {!actingAs && <button type="button" disabled={acknowledging} onClick={() => void markRead(() => notifications.acknowledge([entry.id]))}
-        aria-label={`Mark ${title} as read`}>Mark as read</button>}
+      <button type="button" disabled={acknowledging} onClick={() => void markRead(() => notifications.acknowledge([entry.id]))}
+        aria-label={`Mark ${title} as read`}>Mark as read</button>
     </li>;
   };
 
@@ -329,7 +333,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
           {play && <button type="button" onClick={() => play()}><Play size={15} /> Play song</button>}
           {editable && track?.uri && <button type="button" disabled={opening} onClick={() => void edit()}><FilePenLine size={15} /> Open in editor</button>}
           <a href={`https://lyssna.org/submission?id=${encodeURIComponent(detailId)}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> Open on site</a>
-          {!actingAs && !!detailUnread.length && <button type="button" disabled={acknowledging}
+          {!!detailUnread.length && <button type="button" disabled={acknowledging}
             onClick={() => void markRead(() => notifications.acknowledge(detailUnread))}>Mark as read</button>}
         </div>
         <section className="whats-new-feedback-notes" aria-label="Reviewer feedback">
