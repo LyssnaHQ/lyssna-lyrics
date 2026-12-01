@@ -1,6 +1,6 @@
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { lyssnaInstallReady } from "./lyssna-api";
-import { readActAs } from "./lyssna-act-as";
+import { readActAs, subscribeActAs, withActAs } from "./lyssna-act-as";
 
 export type LyssnaNotification = {
   id: string;
@@ -10,43 +10,67 @@ export type LyssnaNotification = {
   created_at: string;
 };
 
-const empty: readonly LyssnaNotification[] = [];
+type NotificationSnapshot = {
+  entries: readonly LyssnaNotification[];
+  unread: number;
+  before?: string;
+};
+
+const empty: NotificationSnapshot = { entries: [], unread: 0 };
 const refreshInterval = 5 * 60_000;
 const minimumRefreshAge = 30_000;
+const countUnread = (entries: readonly LyssnaNotification[]) => entries.filter(entry => !entry.read).length;
 
 export function startLyssnaNotifications() {
-  let entries = empty;
+  let snapshot = empty;
   let accountId = cachedLyssnaProfile()?.id;
+  let actingAs = readActAs();
   let changedAt = 0;
   let generation = 0;
   let disposed = false;
   let inFlight: Promise<void> | undefined;
   const listeners = new Set<() => void>();
 
-  const publish = (next: readonly LyssnaNotification[]) => {
-    if (entries === next) return;
-    entries = next;
+  const publish = (next: NotificationSnapshot) => {
+    if (snapshot === next) return;
+    snapshot = next;
     listeners.forEach(listener => listener());
   };
 
-  async function refresh(force = false) {
+  async function loadPage(before?: string, force = false) {
     if (disposed || !hasLyssnaSession()) return;
     if (inFlight) return inFlight;
-    if (!force && Date.now() - changedAt < minimumRefreshAge) return;
+    if (!before && !force && Date.now() - changedAt < minimumRefreshAge) return;
     const current = generation;
+    const target = actingAs;
+    const limit = before ? 50 : 200;
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (before) { params.set("unread", "true"); params.set("before", before); }
+    const path = `/v1/me/notifications?${params}`;
     const request = (async () => {
       const account = cachedLyssnaProfile() ?? await readLyssnaProfile();
       if (current !== generation) return;
       if (!account?.id) throw new Error("Couldn’t identify the Lyssna account for notifications.");
+      if (target && account.role !== "admin") throw new Error("Only admins can view another account’s notifications.");
       accountId = account.id;
-      const response = await lyssnaAccountRequest("/v1/me/notifications?limit=200", undefined, undefined, accountId);
+      const response = await lyssnaAccountRequest(target ? withActAs(path, target) : path, undefined, undefined, accountId);
       if (current !== generation) return;
       if (!response?.ok) throw new Error("Couldn’t load Lyssna notifications. Try again.");
+      const header = response.headers.get("Lyssna-Unread") ?? "";
+      const total = /^\d+$/.test(header) ? Number(header) : NaN;
+      const hasTotal = Number.isSafeInteger(total);
+      // A server without the new contract can ignore "as" and send the admin's own notifications.
+      if (target && !hasTotal) throw new Error("Act as notifications are unavailable on this Lyssna API version.");
       const next: unknown = await response.json();
       if (!Array.isArray(next)) throw new Error("Lyssna returned an invalid notification list.");
       if (current !== generation) return;
-      changedAt = Date.now();
-      publish(next as LyssnaNotification[]);
+      const page = next as LyssnaNotification[];
+      const entries = before ? [...new Map([...snapshot.entries, ...page].map(entry => [entry.id, entry])).values()] : page;
+      const loadedUnread = countUnread(entries);
+      const unread = hasTotal ? total : loadedUnread;
+      const last = page.at(-1)?.id;
+      if (!before) changedAt = Date.now();
+      publish({ entries, unread, before: page.length === limit && unread > loadedUnread && last !== before ? last : undefined });
     })();
     inFlight = request;
     try { await request; }
@@ -55,30 +79,50 @@ export function startLyssnaNotifications() {
 
   async function acknowledge(ids: readonly string[]) {
     const owner = accountId;
-    if (disposed || !owner || readActAs() || cachedLyssnaProfile()?.id !== owner) return;
+    if (disposed || !owner || actingAs || readActAs() || cachedLyssnaProfile()?.id !== owner) return;
     const selected = new Set(ids);
-    const unread = entries.filter(entry => !entry.read && selected.has(entry.id)).map(entry => entry.id);
+    const unread = snapshot.entries.filter(entry => !entry.read && selected.has(entry.id)).map(entry => entry.id);
     // The API interprets an empty list as marking the entire account read.
     if (!unread.length) return;
     const response = await lyssnaAccountRequest("/v1/me/notifications/read", { ids: unread }, undefined, owner);
     if (!response?.ok) throw new Error("Couldn’t acknowledge the notifications. Try again.");
-    if (disposed || accountId !== owner || cachedLyssnaProfile()?.id !== owner) return;
+    if (disposed || actingAs || accountId !== owner || cachedLyssnaProfile()?.id !== owner) return;
     generation++;
     inFlight = undefined;
     changedAt = Date.now();
-    publish(entries.map(entry => selected.has(entry.id) ? { ...entry, read: true } : entry));
+    const read = new Set(unread);
+    const entries = snapshot.entries.map(entry => !entry.read && read.has(entry.id) ? { ...entry, read: true } : entry);
+    const remaining = countUnread(entries);
+    const total = Math.max(remaining, snapshot.unread - (countUnread(snapshot.entries) - remaining));
+    publish({ ...snapshot, entries, unread: total });
   }
 
+  const refresh = (force = false) => loadPage(undefined, force);
+  const loadOlder = async () => {
+    const current = generation;
+    await inFlight;
+    if (current === generation && snapshot.before) await loadPage(snapshot.before);
+  };
   const refreshVisible = () => { if (!document.hidden) void refresh().catch(() => {}); };
+  const reset = () => {
+    generation++;
+    inFlight = undefined;
+    changedAt = 0;
+    publish(empty);
+  };
   const stopAccount = subscribeLyssnaAccount(() => {
     const next = cachedLyssnaProfile()?.id;
     if (!hasLyssnaSession() || next !== accountId) {
       accountId = next;
-      generation++;
-      inFlight = undefined;
-      changedAt = 0;
-      publish(empty);
+      reset();
     }
+    refreshVisible();
+  });
+  const stopActAs = subscribeActAs(() => {
+    const next = readActAs();
+    if (next?.id === actingAs?.id) return;
+    actingAs = next;
+    reset();
     refreshVisible();
   });
   window.addEventListener(lyssnaInstallReady, refreshVisible);
@@ -87,17 +131,19 @@ export function startLyssnaNotifications() {
   const timer = window.setInterval(refreshVisible, refreshInterval);
   refreshVisible();
   return {
-    snapshot: () => entries,
+    snapshot: () => snapshot,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
     refresh,
+    loadOlder,
     acknowledge,
     dispose() {
       disposed = true;
       generation++;
       stopAccount();
+      stopActAs();
       window.clearInterval(timer);
       window.removeEventListener(lyssnaInstallReady, refreshVisible);
       window.removeEventListener("online", refreshVisible);

@@ -1,4 +1,3 @@
-import { readActAs, subscribeActAs } from "./lyssna-act-as";
 import type { LyssnaNotifications } from "./lyssna-notifications";
 
 export const whatsNewBell = `[data-testid="whats-new-feed-button"], button[aria-label="What's New" i], button[aria-label="Notifications" i]`;
@@ -67,11 +66,10 @@ export function whatsNewTopbar(toggle: () => void, notifications: LyssnaNotifica
     }
   };
   const updateBadge = () => {
-    unread = readActAs() ? 0 : notifications.snapshot().filter(item => !item.read).length;
+    unread = notifications.snapshot().unread;
     sync();
   };
   const stopNotifications = notifications.subscribe(updateBadge);
-  const stopActAs = subscribeActAs(updateBadge);
   updateBadge();
 
   return {
@@ -84,7 +82,6 @@ export function whatsNewTopbar(toggle: () => void, notifications: LyssnaNotifica
     },
     dispose() {
       stopNotifications();
-      stopActAs();
       window.removeEventListener("click", chooseBell, true);
       restoreBell();
     },

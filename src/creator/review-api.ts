@@ -83,6 +83,7 @@ interface ReviewSong {
   id: string;
   title: string;
   artists?: string[];
+  cover_url?: string;
   links?: ReviewLink[];
   current_revision_id?: string;
 }
@@ -166,43 +167,50 @@ export async function submitReviewEdit(original: ReviewSubmission, ttml: string,
 
 /** The Spotify track a submission is for: the song's own link, or for a new
  *  song, the one its submitter proposed. */
-async function reviewTrack(submission: ReviewSubmission) {
+async function reviewTrack(submission: ReviewTrackSource) {
   const spotify = (links?: ReviewLink[]) =>
     links?.find(
       (link) =>
         link.platform === "spotify" &&
         /^[A-Za-z0-9]{22}$/.test(link.external_id),
     )?.external_id;
-  const proposed = spotify(submission.proposed_links);
+  const source = submission.song_id ? submission : await reviewSubmission(submission.id).catch(() => undefined);
+  const proposed = spotify(source?.proposed_links);
   if (proposed) return { id: proposed };
-  const song = await get<ReviewSong>(`/v1/songs/${segment(submission.song_id)}`).catch(
+  if (!source?.song_id) return {};
+  const song = await get<ReviewSong>(`/v1/songs/${segment(source.song_id)}`).catch(
     () => undefined,
   );
   const linked = spotify(song?.links);
-  return { id: linked, artists: song?.artists?.join(", ") };
+  const cover = song?.cover_url?.startsWith("https://") ? song.cover_url : undefined;
+  return { id: linked, artists: song?.artists?.join(", "), cover };
 }
 
+export type ReviewTrackSource = Pick<ReviewSubmission, "id"> & Partial<Pick<ReviewSubmission, "song_id" | "proposed_links">>;
 export type ReviewTrack = { uri?: string; cover?: string; artists?: string };
 const reviewTracks = new Map<string, Promise<ReviewTrack>>();
 
-export function reviewTrackInfo(submission: ReviewSubmission, host: Host) {
-  const cached = reviewTracks.get(submission.id);
+export function reviewTrackInfo(submission: ReviewTrackSource, host: Host) {
+  const proposed = submission.proposed_links?.find(link => link.platform === "spotify")?.external_id;
+  const key = `${submission.id}:${submission.song_id ?? ""}:${proposed ?? ""}`;
+  const cached = reviewTracks.get(key);
   if (cached) return cached;
-  const info = reviewTrack(submission).then(async ({ id, artists }) => {
-    if (!id) return { artists };
+  const info = reviewTrack(submission).then(async ({ id, artists, cover }) => {
+    if (!id) return { artists, cover };
     const uri = `spotify:track:${id}`;
     const playing = host.track();
     if (playing?.id === id && playing.cover) return { uri, cover: playing.cover, artists: playing.artists };
+    if (cover && artists) return { uri, cover, artists };
     const track = await host.lookupTrack(id).catch(() => undefined);
     const covers = track?.album?.images;
-    return { uri, cover: covers?.at(-1)?.url, artists: track?.artists?.map(artist => artist.name).join(", ") || artists };
+    return { uri, cover: covers?.at(-1)?.url ?? cover, artists: track?.artists?.map(artist => artist.name).join(", ") || artists };
   });
-  reviewTracks.set(submission.id, info);
+  reviewTracks.set(key, info);
   if (reviewTracks.size > 128) reviewTracks.delete(reviewTracks.keys().next().value!);
   void info.then(track => {
-    if (!track.cover && reviewTracks.get(submission.id) === info) reviewTracks.delete(submission.id);
+    if (!track.cover && reviewTracks.get(key) === info) reviewTracks.delete(key);
   }, () => {
-    if (reviewTracks.get(submission.id) === info) reviewTracks.delete(submission.id);
+    if (reviewTracks.get(key) === info) reviewTracks.delete(key);
   });
   return info;
 }

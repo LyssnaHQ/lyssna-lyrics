@@ -8,8 +8,8 @@ import type { ReviewRevision } from "./review-editor";
 export const syncFeedbackChanged = "lyssna-lyrics:sync-feedback-changed";
 
 type FeedbackSection = "changes_requested" | "approved" | "other";
-export type SyncFeedbackItem = { id: string; title: string; label: string; date: string; section: FeedbackSection };
-export type SyncFeedbackList = { items: SyncFeedbackItem[]; otherSubmissions?: SyncFeedbackItem[]; owned?: Map<string, ReviewSubmission> };
+export type SyncFeedbackItem = { id: string; title: string; label: string; date: string; section: FeedbackSection; songId?: string };
+export type SyncFeedbackList = { items: SyncFeedbackItem[]; otherSubmissions?: SyncFeedbackItem[]; owned: Map<string, ReviewSubmission> };
 export type FeedbackReviewer = { username: string; avatar?: string };
 type FeedbackEvent = {
   kind: string; comment_id?: string; actor_id?: string; actor_name?: string; avatar_url?: string; note?: string; at: string;
@@ -33,7 +33,7 @@ const sectionForStatus = (status: string): FeedbackSection =>
   status === "changes_requested" || status === "approved" ? status : "other";
 const feedbackItem = (submission: ReviewSubmission, label: string): SyncFeedbackItem => ({
   id: submission.id, title: submission.song_title, label, date: submission.decided_at ?? submission.submitted_at,
-  section: sectionForStatus(submission.status),
+  section: sectionForStatus(submission.status), songId: submission.song_id,
 });
 const hasDecisionFeedback = (submission: ReviewSubmission) =>
   submission.status === "approved" || submission.status === "changes_requested" || !!submission.decision_note?.trim();
@@ -46,25 +46,23 @@ function actingAdmin(actingAs: ActAs) {
 }
 
 export async function listSyncFeedback(actingAs?: ActAs): Promise<SyncFeedbackList> {
+  const path = "/v1/me/submissions?limit=200";
+  const accountId = actingAs ? actingAdmin(actingAs) : undefined;
+  let submissions = await (await feedbackRequest(actingAs ? withActAs(path, actingAs) : path, { accountId })).json() as ReviewSubmission[];
   if (actingAs) {
-    const accountId = actingAdmin(actingAs);
-    // The personal submissions and notifications routes don't take an acting account.
-    const params = new URLSearchParams({ status: "all", q: actingAs.username, limit: "200" });
-    const submissions = await (await feedbackRequest(`/v1/submissions?${params}`, { accountId })).json() as ReviewSubmission[];
-    const items: SyncFeedbackItem[] = [];
-    const otherSubmissions: SyncFeedbackItem[] = [];
-    for (const submission of submissions) {
-      if (submission.submitter_id !== actingAs.id || isSelfApprovedSubmission(submission)) continue;
-      const label = reviewDecisionLabel(submission.status);
-      if (hasDecisionFeedback(submission)) items.push(feedbackItem(submission, label ?? "Reviewer note"));
-      else otherSubmissions.push(feedbackItem(submission, label ?? (submission.status === "pending" ? "Waiting for review" : "Submission")));
+    // Older deployments ignore "as" on this route. Keep the previous lookup in that case.
+    if (submissions.some(submission => submission.submitter_id !== actingAs.id)) {
+      const params = new URLSearchParams({ status: "all", q: actingAs.username, limit: "200" });
+      submissions = await (await feedbackRequest(`/v1/submissions?${params}`, { accountId })).json() as ReviewSubmission[];
     }
-    return { items: items.sort(newestFirst), otherSubmissions };
+    submissions = submissions.filter(submission => submission.submitter_id === actingAs.id);
   }
-  const submissions = await (await feedbackRequest("/v1/me/submissions?limit=200")).json() as ReviewSubmission[];
+  const visible = submissions.filter(submission => !isSelfApprovedSubmission(submission));
   return {
-    items: submissions.filter(submission => !isSelfApprovedSubmission(submission) && hasDecisionFeedback(submission))
+    items: visible.filter(hasDecisionFeedback)
       .map(submission => feedbackItem(submission, reviewDecisionLabel(submission.status) ?? "Reviewer note")).sort(newestFirst),
+    otherSubmissions: actingAs ? visible.filter(submission => !hasDecisionFeedback(submission)).map(submission =>
+      feedbackItem(submission, reviewDecisionLabel(submission.status) ?? (submission.status === "pending" ? "Waiting for review" : "Submission"))) : undefined,
     owned: new Map(submissions.map(submission => [submission.id, submission])),
   };
 }
@@ -83,7 +81,7 @@ export function notificationLabel(notification: LyssnaNotification) {
 export function notificationFeedbackSection(notification: LyssnaNotification, list?: SyncFeedbackList): FeedbackSection {
   const id = notification.payload?.submission_id;
   if (!id || !notification.kind.startsWith("submission.") || notification.kind === "submission.reply") return "other";
-  const submission = list?.owned?.get(id);
+  const submission = list?.owned.get(id);
   if (submission && isSelfApprovedSubmission(submission)) return "other";
   return sectionForStatus(submission?.status ?? notification.kind.slice("submission.".length));
 }
@@ -94,7 +92,7 @@ export function mergeFeedbackNotifications(list: SyncFeedbackList, notifications
     if (!notification.kind.startsWith("submission.") || notification.kind === "submission.reply") continue;
     const id = notification.payload?.submission_id;
     if (!id) continue;
-    const submission = list.owned?.get(id);
+    const submission = list.owned.get(id);
     const existing = items.get(id);
     if (existing && Date.parse(existing.date) >= Date.parse(notification.created_at)) continue;
     items.set(id, {
@@ -102,6 +100,7 @@ export function mergeFeedbackNotifications(list: SyncFeedbackList, notifications
       label: (submission && !isSelfApprovedSubmission(submission) ? reviewDecisionLabel(submission.status) : undefined)
         ?? existing?.label ?? notificationLabel(notification),
       date: notification.created_at, section: notificationFeedbackSection(notification, list),
+      songId: submission?.song_id ?? notification.payload.song_id,
     });
   }
   return [...items.values()].sort(newestFirst);

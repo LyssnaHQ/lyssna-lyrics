@@ -132,7 +132,7 @@
 }
 .whats-new-panel .whats-new-feedback-row {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 40px minmax(0, 1fr);
   width: 100%;
   padding: 10px 8px;
   background: transparent;
@@ -142,22 +142,23 @@
   gap: 6px;
   padding: 4px;
 }
-.whats-new-notification-row > :is(.whats-new-notification-title, .review-song) {
+.whats-new-notification-row > .whats-new-notification-title {
   flex: 1;
   min-width: 0;
 }
 .whats-new-panel .whats-new-notification-title {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 6px;
   color: inherit;
   background: transparent;
   text-align: start;
   text-decoration: none;
 }
-.whats-new-notification-row > button:last-child {
+.whats-new-notification-row > button:last-child:not(.whats-new-notification-title) {
   flex: none;
 }
-.whats-new-feedback-row > svg,
 .whats-new-feedback-notes h4 small {
   color: var(--muted);
 }

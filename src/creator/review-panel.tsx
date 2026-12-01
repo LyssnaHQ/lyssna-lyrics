@@ -29,6 +29,7 @@ import { ignoredReviews, ignoreReasons } from "./review-ignore";
 import { holderName, useQueueLocks, useReviewLock, type ReviewLockView } from "./review-lock";
 import { readReviewHistory, saveReviewHistory, type ReviewHistorySnapshot } from "./review-history-storage";
 import type { ReviewQuote } from "./review-quote-menu";
+import { useReviewTrack } from "./use-review-track";
 import {
   GRADES,
   REJECT_REASONS,
@@ -42,7 +43,6 @@ import {
   reviewHistory,
   reviewQueue,
   reviewSubmission,
-  reviewTrackInfo,
   revisionTtml,
   submitReviewEdit,
   type DiffRow,
@@ -54,7 +54,6 @@ import {
   type LockHolder,
   type ReviewLock,
   type ReviewSubmission,
-  type ReviewTrack,
 } from "./review-api";
 
 const ago = (iso: string) => {
@@ -501,33 +500,6 @@ function ReviewList({
       )}
     </>
   );
-}
-
-function useReviewTrack(host: Host, submission: ReviewSubmission, whenVisible?: RefObject<HTMLElement | null>) {
-  const [track, setTrack] = useState<ReviewTrack>();
-  useEffect(() => {
-    let active = true;
-    const lookup = () => {
-      void reviewTrackInfo(submission, host).then(
-        info => { if (active) setTrack(info); },
-        () => { if (active) setTrack({}); },
-      );
-    };
-    const target = whenVisible?.current;
-    let observer: IntersectionObserver | undefined;
-    if (target) {
-      observer = new IntersectionObserver(([entry]) => {
-        if (!active || !entry?.isIntersecting || !entry.intersectionRatio) return;
-        observer?.disconnect();
-        lookup();
-      }, { root: target.closest(".review-panel") });
-      observer.observe(target);
-    } else {
-      lookup();
-    }
-    return () => { active = false; observer?.disconnect(); };
-  }, [host, submission, whenVisible]);
-  return track;
 }
 
 function HolderFace({ holder }: { holder: LockHolder }) {
