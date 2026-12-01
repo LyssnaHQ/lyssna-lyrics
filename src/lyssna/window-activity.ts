@@ -25,17 +25,15 @@ export function onWindowActivity(listener: () => void) {
   };
 }
 
-/** Ambience frame rate: full while focused, reduced in the background. */
+/** Visible windows use the same frame rate whether or not they have focus. */
 export const ambienceFps = (activity: WindowActivity) =>
-  activity.minimized ? 0 : cappedFps(activity.focused ? 30 : 12);
+  activity.minimized ? 0 : cappedFps(60);
 
 /**
- * Longest side of the ambience canvas, in pixels. The canvas is blurred and
- * stretched to fill, so a smaller one looks the same in the background
- * while using less GPU time and memory.
+ * Longest side of the ambience canvas, in pixels.
  */
 export const ambienceSize = (activity: WindowActivity) =>
-  activity.focused && !activity.minimized ? 768 : 320;
+  activity.minimized ? 320 : 768;
 
 /** Latest window position in CSS pixels, as reported by Rust when moved. */
 let position: { x: number; y: number } | undefined;

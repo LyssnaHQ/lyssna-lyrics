@@ -95,7 +95,7 @@ export const Ambience = memo(function Ambience({
     };
     canvas.addEventListener("webglcontextlost", lost);
     let frame = 0,
-      last = 0,
+      nextFrame = 0,
       // Still ambience keeps drawing until this time so artwork crossfades,
       // which run on the wall clock, finish instead of freezing at the start.
       settle = 0,
@@ -118,15 +118,18 @@ export const Ambience = memo(function Ambience({
       performance.now() < settle;
     const tick = (time: number) => {
       if (!allowed() && !settling()) return;
-      if (time - last >= 1000 / Math.max(1, ambienceFps(windowActivity()))) {
+      if (time >= nextFrame - 1) {
+        const interval = 1000 / Math.max(1, ambienceFps(windowActivity()));
         engine.renderFrame();
-        last = time;
+        // Keep the cadence on high-refresh displays without drawing missed frames.
+        nextFrame = (time - nextFrame < interval ? nextFrame : time) + interval;
       }
       frame = view.requestAnimationFrame(tick);
     };
     const restart = () => {
       view.cancelAnimationFrame(frame);
       if (disposed) return;
+      nextFrame = 0;
       engine.start();
       engine.stop();
       engine.renderFrame();
@@ -166,7 +169,7 @@ export const Ambience = memo(function Ambience({
     });
     observer.observe(canvas);
     page.addEventListener("visibilitychange", restart);
-    // Background windows redraw a smaller canvas at a lower frame rate.
+    // Release canvas space when the Spotify window is hidden.
     const stopActivity = view === window ? onWindowActivity(resize) : undefined;
     if (view !== window) {
       view.addEventListener("focus", resize);
@@ -234,8 +237,8 @@ export const Ambience = memo(function Ambience({
           // Canvases are 9:16; keep that shape in the colour map.
           sampleWidth: video === motionVideo ? 96 : 72,
           sampleHeight: video === motionVideo ? 96 : 128,
-          // Background windows sample fewer frames, as they draw fewer.
-          frameRate: Math.max(1, ambienceFps(openerActivity())),
+          // The render loop already skips frames while the window is hidden.
+          frameRate: 30,
           // Fast cuts ease in instead of flashing across the panel.
           smoothing: 100,
           onError: () => {

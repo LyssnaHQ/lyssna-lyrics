@@ -1,162 +1,147 @@
-type SpeechResult = { isFinal: boolean; 0?: { transcript: string } };
-type LocalRecognition = {
-  lang: string;
-  processLocally: boolean;
-  continuous: boolean;
-  interimResults: boolean;
-  onaudiostart: (() => void) | null;
-  onspeechend: (() => void) | null;
-  onresult: ((event: { results: ArrayLike<SpeechResult> }) => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start(track: MediaStreamTrack): void;
-  abort(): void;
-};
-type SpeechOptions = { langs: string[]; processLocally: true };
-type SpeechRecognition = {
-  new(): LocalRecognition;
-  available(options: SpeechOptions): Promise<"available" | "downloadable" | "downloading" | "unavailable">;
-  install(options: SpeechOptions): Promise<boolean>;
-};
+import inputSource from "./dj-voice-input.js?raw";
+import workerSource from "./dj-voice-worker.js?raw";
+
 export type DJVoiceStage = "permission" | "preparing" | "listening" | "transcribing";
 
-export function localDJRecognition() {
-  const view = window as Window & { SpeechRecognition?: SpeechRecognition; webkitSpeechRecognition?: SpeechRecognition };
-  const engine = view.SpeechRecognition ?? view.webkitSpeechRecognition;
-  if (typeof navigator.mediaDevices?.getUserMedia === "function" && typeof engine === "function" && typeof engine.available === "function" &&
-      typeof engine.install === "function" && "processLocally" in engine.prototype) return engine;
+type WorkerReply = { ready?: boolean; text?: string; error?: boolean };
+
+const sampleRate = 16_000;
+const maxInputSeconds = 18;
+const noInputSeconds = 8;
+const speechThreshold = 0.008;
+const speechEndSeconds = 1;
+
+export function djVoiceAvailable() {
+  return typeof navigator.mediaDevices?.getUserMedia === "function" && typeof Worker === "function" &&
+    typeof AudioWorkletNode === "function" && typeof WebAssembly === "object";
 }
 
-const language = "en-US";
-const speechErrors: Record<string, string> = {
-  "audio-capture": "No microphone was available. Check your input device and Spotify’s microphone permissions.",
-  "not-allowed": "Microphone access was denied. Check Spotify’s microphone permissions.",
-  "service-not-allowed": "On-device voice recognition isn’t available in this Spotify client.",
-  "language-not-supported": "On-device English voice recognition isn’t available in this Spotify client.",
-};
-
-async function prepareSpeech(engine: SpeechRecognition, signal: AbortSignal) {
-  const options: SpeechOptions = { langs: [language], processLocally: true };
-  const availability = await engine.available(options);
-  signal.throwIfAborted();
-  if (availability === "unavailable") throw new Error(speechErrors["language-not-supported"]);
-  if (availability !== "available" && !await engine.install(options)) {
-    throw new Error("Couldn’t install Spotify’s on-device speech language pack. You can still type a request.");
-  }
+function scriptURL(source: string) {
+  return URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
 }
 
-function monitorInput(stream: MediaStream, level: (level: number) => void) {
-  let audio: AudioContext | undefined;
-  try {
-    const context = audio = new AudioContext();
-    const source = context.createMediaStreamSource(stream);
-    const analyser = context.createAnalyser();
-    analyser.fftSize = 1024;
-    source.connect(analyser);
-    const samples = new Float32Array(analyser.fftSize);
-    void context.resume().catch(() => {});
-    const timer = window.setInterval(() => {
-      if (context.state !== "running") return;
-      analyser.getFloatTimeDomainData(samples);
-      const rms = Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
-      level(Math.min(1, rms * 6));
-    }, 80);
-    return () => {
-      window.clearInterval(timer);
-      source.disconnect();
-      void context.close().catch(() => {});
+function runWorker(worker: Worker, signal: AbortSignal, samples?: Float32Array<ArrayBuffer>) {
+  return new Promise<WorkerReply>((resolve, reject) => {
+    signal.throwIfAborted();
+    const failure = () => new Error(samples ? "Couldn’t transcribe the request. Try again or type it."
+      : "Couldn’t load the on-device speech model. Try again or type your request.");
+    const done = () => {
+      clearTimeout(timeout);
+      signal.removeEventListener("abort", abort);
+      worker.onmessage = worker.onerror = null;
     };
-  } catch {
-    void audio?.close().catch(() => {});
+    const fail = (reason: unknown) => { done(); reject(reason); };
+    const abort = () => fail(signal.reason);
+    const timeout = window.setTimeout(() => fail(failure()), samples ? 30_000 : 85_000);
+    worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
+      done();
+      if (data.error) reject(failure());
+      else resolve(data);
+    };
+    worker.onerror = event => { event.preventDefault(); fail(failure()); };
+    signal.addEventListener("abort", abort, { once: true });
+    worker.postMessage(samples ?? null, samples ? [samples.buffer] : []);
+  });
+}
+
+async function recordSpeech(stream: MediaStream, signal: AbortSignal, listening: () => void, level: (level: number) => void) {
+  const audio = new AudioContext({ sampleRate });
+  const url = scriptURL(inputSource);
+  try {
+    await audio.audioWorklet.addModule(url);
+    signal.throwIfAborted();
+    const input = new AudioWorkletNode(audio, "lyssna-dj-voice-input", { channelCount: 1, channelCountMode: "explicit" });
+    const source = audio.createMediaStreamSource(stream);
+    // The worklet reads the mic and produces silence. Connecting its output keeps it processing.
+    source.connect(input).connect(audio.destination);
+    void audio.resume().catch(() => {});
+    return await new Promise<Float32Array<ArrayBuffer>>((resolve, reject) => {
+      const samples = new Float32Array(maxInputSeconds * sampleRate);
+      let written = 0;
+      let firstVoice = 0;
+      let lastVoice = 0;
+      let voiced = 0;
+      const noInput = () => new Error("No speech reached Spotify. Check your microphone and input level.");
+      const clean = () => {
+        clearTimeout(timeout);
+        signal.removeEventListener("abort", abort);
+        input.port.onmessage = null;
+        input.port.close();
+      };
+      const fail = (reason: unknown) => { clean(); reject(reason); };
+      const abort = () => fail(signal.reason);
+      const timeout = window.setTimeout(() => fail(noInput()), (maxInputSeconds + 2) * 1000);
+      signal.addEventListener("abort", abort, { once: true });
+      input.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+        const block = data.subarray(0, samples.length - written);
+        samples.set(block, written);
+        written += block.length;
+        const rms = Math.sqrt(block.reduce((sum, sample) => sum + sample * sample, 0) / block.length);
+        level(Math.min(1, rms * 6));
+        if (rms >= speechThreshold) {
+          firstVoice ||= written;
+          lastVoice = written;
+          voiced += block.length;
+        }
+        if (voiced >= sampleRate * 0.18 && (written === samples.length || written - lastVoice >= sampleRate * speechEndSeconds)) {
+          clean();
+          resolve(samples.slice(Math.max(0, firstVoice - sampleRate * 0.4), Math.min(written, lastVoice + sampleRate * 0.2)));
+        } else if (written === samples.length || (voiced < sampleRate * 0.18 && written >= sampleRate * noInputSeconds)) {
+          fail(noInput());
+        }
+      };
+      listening();
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+    void audio.close().catch(() => {});
   }
 }
 
-export async function recognizeDJPrompt(engine: SpeechRecognition, signal: AbortSignal, stage: (stage: DJVoiceStage) => void,
-  level: (level: number) => void) {
+export async function recognizeDJPrompt(cancelled: AbortSignal, stage: (stage: DJVoiceStage) => void, level: (level: number) => void) {
+  const session = new AbortController();
+  const signal = AbortSignal.any([cancelled, session.signal]);
+  signal.throwIfAborted();
   let stream: MediaStream | undefined;
-  let stopMeter: (() => void) | undefined;
+  let worker: Worker | undefined;
   let closed = false;
   const closeMicrophone = () => {
     closed = true;
-    stopMeter?.();
     stream?.getTracks().forEach(track => track.stop());
-    stopMeter = undefined;
-    stream = undefined;
   };
   signal.addEventListener("abort", closeMicrophone, { once: true });
   try {
-    const microphone = navigator.mediaDevices.getUserMedia({ audio: {
-      channelCount: { ideal: 1 }, echoCancellation: true, noiseSuppression: true, autoGainControl: true,
-    } }).then(acquired => {
-      if (closed) {
-        acquired.getTracks().forEach(track => track.stop());
-        return;
+    const url = scriptURL(workerSource);
+    try { worker = new Worker(url, { type: "module" }); }
+    finally { URL.revokeObjectURL(url); }
+    const microphone = navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: { ideal: 1 }, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    }).then(acquired => {
+      if (closed) acquired.getTracks().forEach(track => track.stop());
+      else {
+        stream = acquired;
+        stage("preparing");
       }
-      stream = acquired;
-      stage("preparing");
-      return acquired.getAudioTracks()[0];
+      return acquired;
     }, (error: unknown) => {
       const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError");
-      throw new Error(denied ? speechErrors["not-allowed"] : speechErrors["audio-capture"]);
+      throw new Error(denied ? "Microphone access was denied. Check Spotify’s microphone permissions."
+        : "No microphone was available. Check your input device and Spotify’s microphone permissions.");
     });
-    const [track] = await Promise.all([microphone, prepareSpeech(engine, signal)]);
+    const recording = microphone.then(async acquired => {
+      signal.throwIfAborted();
+      const samples = await recordSpeech(acquired, signal, () => stage("listening"), level);
+      closeMicrophone();
+      stage("transcribing");
+      return samples;
+    });
+    const [samples] = await Promise.all([recording, runWorker(worker, signal)]);
     signal.throwIfAborted();
-    if (!track || !stream) throw new Error(speechErrors["audio-capture"]);
-    let heardInput: boolean | undefined;
-    stopMeter = monitorInput(stream, (value) => {
-      heardInput = heardInput === true || value > 0.025;
-      level(value);
-    });
-    const noSpeech = () => new Error(heardInput === false
-      ? "No sound reached Spotify. Check your default microphone and input level."
-      : "DJ couldn’t recognize speech. Try again or type your request.");
-    return await transcribeTrack(engine, track, signal, stage, noSpeech);
+    const { text } = await runWorker(worker, signal, samples);
+    if (!text) throw new Error("DJ couldn’t recognize speech. Try again or type your request.");
+    return text;
   } finally {
-    signal.removeEventListener("abort", closeMicrophone);
-    closeMicrophone();
+    session.abort();
+    worker?.terminate();
   }
-}
-
-function transcribeTrack(engine: SpeechRecognition, track: MediaStreamTrack, signal: AbortSignal,
-  stage: (stage: DJVoiceStage) => void, noSpeech: () => Error) {
-  const recognition = new engine();
-  recognition.lang = language;
-  recognition.processLocally = true;
-  recognition.continuous = false;
-  recognition.interimResults = false;
-
-  return new Promise<string>((resolve, reject) => {
-    let transcript = "";
-    const clean = () => {
-      window.clearTimeout(timeout);
-      signal.removeEventListener("abort", abort);
-      recognition.onaudiostart = recognition.onspeechend = recognition.onresult = recognition.onerror = recognition.onend = null;
-    };
-    const fail = (reason: unknown) => {
-      clean();
-      recognition.abort();
-      reject(reason);
-    };
-    const abort = () => fail(signal.reason);
-    const timeout = window.setTimeout(() => fail(new Error("Voice request timed out. Try a shorter request.")), 30_000);
-
-    recognition.onaudiostart = () => stage("listening");
-    recognition.onspeechend = () => stage("transcribing");
-    recognition.onresult = ({ results }) => {
-      transcript = Array.from(results)
-        .filter(result => result.isFinal)
-        .map(result => result[0]?.transcript)
-        .join(" ").trim();
-    };
-    recognition.onerror = ({ error }) => fail(error === "no-speech" ? noSpeech()
-      : new Error(speechErrors[error] ?? "Couldn’t recognize your request. Try again or type it."));
-    recognition.onend = () => {
-      clean();
-      if (transcript) resolve(transcript);
-      else reject(noSpeech());
-    };
-    signal.addEventListener("abort", abort, { once: true });
-    try { recognition.start(track); }
-    catch (error) { fail(error); }
-  });
 }

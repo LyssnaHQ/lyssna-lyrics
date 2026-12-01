@@ -1078,7 +1078,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
         onClick={() => searchAgain(settings.lyrics_cache_action)}><RetryIcon /></button>}
       <button type="button" className="icon-button" data-icon="fullscreen" title={fullscreen ? "Exit full screen" : externalCinema ? "Full screen" : "Full screen (Shift for cinema)"}
         aria-label={fullscreen ? "Exit full screen" : "Full screen"}
-        aria-pressed={fullscreen} onClick={(event) => toggleFullscreen(event.shiftKey)}><FullScreenIcon /></button>
+        aria-pressed={fullscreen} onClick={(event) => toggleFullscreen(event.shiftKey)}><FullScreenIcon active={fullscreen} /></button>
       <button type="button" className="icon-button" data-icon="settings" title="Lyssna settings" aria-label="Lyssna settings"
         onClick={() => { setNotice(""); setSettingsPage("settings"); }}><GearIcon size={18} /></button>
       <button type="button" className="icon-button" title={returnToLyrics ? "Leave full screen" : "Close lyrics"}

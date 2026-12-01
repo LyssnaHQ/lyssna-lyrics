@@ -41,3 +41,7 @@ The WebAssembly romanizer uses [Lyssna's lyric-romanize crate](https://github.co
 The [Lindera IPADIC dictionary](https://github.com/lindera/mecab-ipadic) is embedded in the engine. Its copyright and license are included in `crates/lyric-romanize/licenses` alongside the Rust libraries' notices.
 
 The lyrics view uses [Lyssna's lyric-engine crate and its WebAssembly bindings](https://github.com/LyssLabs/lyssna-app/tree/679211d7b8b3f67649270df13653c232318f0598/crates/lyric-engine) under AGPL-3.0. The plugin includes the engine source in `crates/lyric-engine`. Lyssna Desktop's `scripts/build-lyric-engine.mjs` generates the bindings.
+
+## Ask DJ voice recognition
+
+Voice recognition downloads [Transformers.js](https://github.com/huggingface/transformers.js/blob/3.8.1/LICENSE) under Apache 2.0, [ONNX Runtime Web](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) under MIT, and the [quantized English Whisper tiny model](https://huggingface.co/Xenova/whisper-tiny.en/tree/79fb389fc764e7c395bd330e9531d9d32ada7049) from Hugging Face. Whisper's original [code and model weights](https://github.com/openai/whisper/blob/main/LICENSE) are MIT-licensed. The converted model is listed under Apache 2.0.

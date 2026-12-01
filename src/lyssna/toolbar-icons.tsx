@@ -105,16 +105,13 @@ export const RetryIcon = () => (
   </Icon>
 );
 
-/** Corners that push out and draw back in. */
-export const FullScreenIcon = () => (
+export const FullScreenIcon = ({ active = false }: { active?: boolean }) => (
   <Icon name="fullscreen">
     <g className="part-corner-out">
-      <path d="M15 3h6v6" />
-      <path d="m21 3-7 7" />
+      <path d={active ? "M13 5v6h6M20 4l-7 7" : "M15 3h6v6M21 3l-7 7"} />
     </g>
     <g className="part-corner-in">
-      <path d="m3 21 7-7" />
-      <path d="M9 21H3v-6" />
+      <path d={active ? "M5 13h6v6M4 20l7-7" : "M3 21l7-7M9 21H3v-6"} />
     </g>
   </Icon>
 );

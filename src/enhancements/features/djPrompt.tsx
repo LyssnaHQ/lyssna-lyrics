@@ -5,7 +5,7 @@ import { isDJPlaylist, maxDJPromptLength, type Host, type Root } from "../../hos
 import { waitForPlayer } from "../../playback";
 import { getSetting } from "../config";
 import { createContextMenuItem } from "./contextMenu";
-import { localDJRecognition, recognizeDJPrompt, type DJVoiceStage } from "./djVoice";
+import { djVoiceAvailable, recognizeDJPrompt, type DJVoiceStage } from "./djVoice";
 
 const djButton = "button:is([data-testid='dj-jump-button'], .Gf9V3C4X_WPPfvjwXujC, .lyssna-dj)";
 const nowPlayingPanel = ".main-nowPlayingView-panel, aside.NowPlayingView, aside[aria-label='Now playing view' i], aside:has([data-testid='NPV_Panel_OpenDiv'])";
@@ -25,7 +25,7 @@ function DJPrompt({ host, target, close }: { host: Host; target: DJPromptTarget;
   const [sending, setSending] = useState(false);
   const [voiceStage, setVoiceStage] = useState<DJVoiceStage>();
   const [voiceLevel, setVoiceLevel] = useState(0);
-  const [voiceEngine] = useState(localDJRecognition);
+  const [voiceSupported] = useState(djVoiceAvailable);
   const count = Array.from(text.trim()).length;
   const playlistUri = "playlistUri" in target ? target.playlistUri : undefined;
   const willStartDJ = playlistUri && !host.djPromptSession(playlistUri);
@@ -79,7 +79,7 @@ function DJPrompt({ host, target, close }: { host: Host; target: DJPromptTarget;
   }
 
   async function listen() {
-    if (!voiceEngine || sending || voiceCapture.current) return;
+    if (!voiceSupported || sending || voiceCapture.current) return;
     const capture = new AbortController();
     voiceCapture.current = capture;
     setError("");
@@ -92,7 +92,7 @@ function DJPrompt({ host, target, close }: { host: Host; target: DJPromptTarget;
     }, 90_000);
     capture.signal.addEventListener("abort", () => window.clearTimeout(setupTimer), { once: true });
     try {
-      const transcript = await recognizeDJPrompt(voiceEngine, capture.signal, (stage) => {
+      const transcript = await recognizeDJPrompt(capture.signal, (stage) => {
         if (stage === "listening" || stage === "transcribing") window.clearTimeout(setupTimer);
         if (voiceCapture.current === capture) setVoiceStage(stage);
       }, (level) => { if (voiceCapture.current === capture) setVoiceLevel(level); });
@@ -129,16 +129,16 @@ function DJPrompt({ host, target, close }: { host: Host; target: DJPromptTarget;
       </p>
       {voiceStage ? <p className="lyssna-dj-prompt-voice-status" role="status">
         {voiceStage === "permission" ? "Waiting for microphone access…" : voiceStage === "preparing"
-          ? "Preparing on-device voice recognition…" : voiceStage === "listening"
-            ? "Listening… Pause when you’re done to send your request." : "Recognizing your request…"}
-      </p> : voiceEngine && !sending && <p className="lyssna-dj-prompt-voice-status">
+          ? "Getting the microphone ready…" : voiceStage === "listening"
+            ? "Listening… Pause when you’re done to send your request." : "Recognizing your request. First use downloads about 55 MB."}
+      </p> : voiceSupported && !sending && <p className="lyssna-dj-prompt-voice-status">
         English voice requests are transcribed on this device, then sent to DJ as text.
       </p>}
       {voiceStage === "listening" && <meter className="lyssna-dj-voice-meter" min={0} max={1} value={voiceLevel}
         aria-label="Microphone input level" />}
       {error && <p className="lyssna-dj-prompt-error" role="alert">{error}</p>}
       <footer>
-        {voiceEngine && (voiceStage ? <button className="lyssna-dj-microphone" type="button" onClick={stopListening}>
+        {voiceSupported && (voiceStage ? <button className="lyssna-dj-microphone" type="button" onClick={stopListening}>
           <Square size={14} aria-hidden="true" /> Cancel voice
         </button> : <button className="lyssna-dj-microphone" type="button" disabled={sending} onClick={() => void listen()}>
           <Mic size={16} aria-hidden="true" /> Ask DJ

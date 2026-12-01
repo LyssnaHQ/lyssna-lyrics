@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { cloneElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { CircleCheck, CirclePlus, Disc3, Play, RefreshCw } from "lucide-react";
 import type { Host, SpotifyMenuProps } from "./host";
 import { TrackArtwork } from "./spotify-artwork";
-import { SpotifyReleaseMenuBoundary, SpotifyReleaseMenuScope } from "./spotify-release-menu-scope";
+import { SpotifyReleaseMenuBoundary, SpotifyReleaseMenuScope, useSpotifyReleaseMenu } from "./spotify-release-menu-scope";
 
 type Filter = "all" | "ALBUM" | "EPISODE";
 type Image = { url: string; width?: number };
@@ -76,20 +76,62 @@ function ResolvingTrackMenu({ host, loadTrack, onResolve, ...menuProps }: Spotif
   return Menu && MenuItem ? <Menu {...menuProps}><MenuItem disabled>Looking up track…</MenuItem></Menu> : null;
 }
 
+type MenuPosition = { x: number; y: number };
+
+function menuPosition(event: MouseEvent<HTMLElement>): MenuPosition {
+  if (event.clientX || event.clientY) return { x: event.clientX, y: event.clientY };
+  const { left, bottom } = event.currentTarget.getBoundingClientRect();
+  return { x: left, y: bottom };
+}
+
+function ReleaseFallbackMenu({ row, initial, label, actions }: {
+  row: ReactElement<{ onContextMenu?: (event: MouseEvent<HTMLLIElement>) => void; children?: ReactNode }>;
+  initial: RefObject<MenuPosition | undefined>;
+  label: string;
+  actions: { label: string; run(): void }[];
+}) {
+  const [position, setPosition] = useState(() => initial.current);
+  const menu = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = menu.current;
+    if (!element || !position) return;
+    if (!element.matches(":popover-open")) element.showPopover();
+    element.style.left = `${Math.max(8, Math.min(position.x, window.innerWidth - element.offsetWidth - 8))}px`;
+    element.style.top = `${Math.max(8, Math.min(position.y, window.innerHeight - element.offsetHeight - 8))}px`;
+    element.querySelector("button")?.focus({ preventScroll: true });
+  }, [position]);
+  return cloneElement(row, {
+    onContextMenu: event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.target instanceof Node && menu.current?.contains(event.target)) return;
+      setPosition(menuPosition(event));
+    },
+  }, row.props.children, <div ref={menu} className="review-options" popover="auto" role="group" aria-label={label}>
+    {actions.map(action => <button key={action.label} type="button" onClick={() => {
+      menu.current?.hidePopover();
+      action.run();
+    }}>{action.label}</button>)}
+  </div>);
+}
+
 function ReleaseRow({ item, host, saved, onSave, onMenuClose }: {
   item: Release; host: Host; saved?: boolean; onSave(): Promise<void>; onMenuClose(): void;
 }) {
   const [saving, setSaving] = useState(false);
   const [menuTrack, setMenuTrack] = useState<string | null>();
-  const trackRequest = useRef<Promise<string | null> | undefined>(undefined);
-  const loadTrack = useCallback(() => trackRequest.current ??= host.albumTracks(item.uri).then(tracks => {
+  const nativeMenu = useSpotifyReleaseMenu();
+  const lastMenuPosition = useRef<MenuPosition>(undefined);
+  const trackRequest = useRef<ReturnType<Host["albumTracks"]>>(undefined);
+  const loadTracks = useCallback(() => trackRequest.current ??= host.albumTracks(item.uri).catch(error => {
+    trackRequest.current = undefined;
+    throw error;
+  }), [host, item.uri]);
+  const loadTrack = useCallback(() => loadTracks().then(tracks => {
     if (tracks.length === 1) return tracks[0].uri;
     const matching = tracks.filter(track => track.name.localeCompare(item.title, undefined, { sensitivity: "accent" }) === 0);
     return matching.length === 1 ? matching[0].uri : null;
-  }).catch(() => {
-    trackRequest.current = undefined;
-    return null;
-  }), [host, item.uri, item.title]);
+  }).catch(() => null), [loadTracks, item.title]);
   const action = saved ? "Remove from Your Library" : "Save to Your Library";
   const date = newsDate(item.date);
   const toggle = async () => {
@@ -98,6 +140,7 @@ function ReleaseRow({ item, host, saved, onSave, onMenuClose }: {
     catch { host.notifyError("Couldn’t update Your Library. Try again."); }
     finally { setSaving(false); }
   };
+  const play = () => void host.playTrack(item.uri).catch(() => host.notifyError("Spotify couldn’t play this release."));
   const row = <li className="whats-new-release">
     <button type="button" className="whats-new-cover" aria-label={`Open ${item.title}`} onClick={() => host.navigate(item.path)}>
       <TrackArtwork src={item.cover} loading="lazy" />
@@ -113,19 +156,35 @@ function ReleaseRow({ item, host, saved, onSave, onMenuClose }: {
         {saved ? <CircleCheck size={17} /> : <CirclePlus size={17} />}
       </button>}
       {item.playable && <button type="button" className="review-icon whats-new-release-play" aria-label={`Play ${item.title}`} title="Play"
-        onClick={() => void host.playTrack(item.uri).catch(() => host.notifyError("Spotify couldn’t play this release."))}>
+        onClick={play}>
         <Play size={16} fill="currentColor" />
       </button>}
     </div>
   </li>;
+  const fallback = <ReleaseFallbackMenu row={row} initial={lastMenuPosition} label={`Actions for ${item.title}`} actions={[
+    { label: "Open in Spotify", run: () => host.navigate(item.path) },
+    ...(item.playable ? [{ label: "Play", run: play }] : []),
+    ...(item.playable && host.queueSpotifyItems ? [{
+      label: "Add to queue",
+      run: () => void (item.uri.startsWith("spotify:album:") ? loadTracks().then(tracks => tracks.map(track => track.uri))
+        : Promise.resolve([item.uri]))
+        .then(uris => host.queueSpotifyItems?.(uris))
+        .catch(() => host.notifyError("Spotify couldn’t add this release to the queue.")),
+    }] : []),
+    ...(saved !== undefined && !saving ? [{ label: action, run: () => void toggle() }] : []),
+    { label: "Copy Spotify link", run: () => void host.copyText(`https://open.spotify.com${item.path}`)
+      .catch(() => host.notifyError("Couldn’t copy the Spotify link.")) },
+  ]} />;
   const { RightClickMenu, AlbumMenu, TrackMenu, Menu, MenuItem } = host.spotifyMenus ?? {};
-  if (!RightClickMenu || !AlbumMenu || !item.uri.startsWith("spotify:album:")) return row;
+  if (!nativeMenu || !RightClickMenu || !AlbumMenu || !item.uri.startsWith("spotify:album:")) return fallback;
   const menu = menuTrack && TrackMenu ? <TrackMenu uri={menuTrack} saveTrackUri={menuTrack} albumUri={item.uri} artists={item.artists} />
     : menuTrack === undefined && TrackMenu && Menu && MenuItem && item.kind === "Single"
       ? <ResolvingTrackMenu host={host} loadTrack={loadTrack} onResolve={setMenuTrack} />
       : <AlbumMenu uri={item.uri} artistUri={item.artists[0]?.uri} isInLibrary={saved} />;
-  return <SpotifyReleaseMenuBoundary fallback={row}>
-    <RightClickMenu onHide={onMenuClose} menu={menu}>{row}</RightClickMenu>
+  return <SpotifyReleaseMenuBoundary fallback={fallback}>
+    <RightClickMenu onHide={onMenuClose} menu={menu}>
+      {cloneElement(row, { onContextMenuCapture: (event: MouseEvent<HTMLLIElement>) => { lastMenuPosition.current = menuPosition(event); } })}
+    </RightClickMenu>
   </SpotifyReleaseMenuBoundary>;
 }
 
@@ -217,7 +276,7 @@ export function WhatsNewReleases({ host, active, scroll, openNative }: {
       }} />)}</ul>
   </section>;
 
-  return <SpotifyReleaseMenuScope><div className="whats-new-pane" hidden={!active}>
+  return <SpotifyReleaseMenuScope active={active}><div className="whats-new-pane" hidden={!active}>
     <div className="whats-new-controls">
       <div className="review-choice" role="group" aria-label="Release type">
         {filters.map(([id, name]) => <button key={id} type="button" aria-pressed={filter === id} className={filter === id ? "active" : ""}

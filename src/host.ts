@@ -97,6 +97,7 @@ type PlayerState = {
 };
 type PlayerAPI = {
   _state?: PlayerState | null;
+  addToQueue?(items: { uri: string }[]): Promise<void>;
   sendSignal?(signal: string, parameters?: string): unknown;
   setRepeat?(mode: number): unknown;
   play?(source: { uri: string; url?: string }, context: Record<string, unknown>, options: {
@@ -375,6 +376,7 @@ export function getHost() {
     return isTtmlTrack(native) ? native : undefined;
   }
   const playerAPI = () => (kit?.Platform.PlayerAPI as PlayerAPI | undefined) ?? spice?.Player.origin;
+  const queuePlayer = (kit?.Platform.PlayerAPI ?? spice?.Platform?.PlayerAPI) as PlayerAPI | undefined;
   const playerState = (player = playerAPI()) => player?._state ?? kit?.Player.state ?? spice?.Player.data;
   function djPromptSession(state = playerState()) {
     if (isDJContext(state?.context)) return state?.sessionId || state?.context?.uri;
@@ -574,6 +576,10 @@ export function getHost() {
     },
     spotifyLibrary: (kit?.Platform.LibraryAPI ?? spice?.Platform?.LibraryAPI) as SpotifyLibrary | undefined,
     spotifyMenus: spice?.ReactComponent ?? kit?.ReactComponent,
+    queueSpotifyItems: typeof queuePlayer?.addToQueue === "function" ? async (uris: string[]) => {
+      if (!uris.length) throw new Error("This release has no available tracks.");
+      await queuePlayer.addToQueue?.(uris.map(uri => ({ uri })));
+    } : undefined,
     async searchTracks(query: string, limit = 6) {
       if (!spotifyWeb) throw new Error("Spotify search is unavailable.");
       const params = new URLSearchParams({ q: query, type: "track", limit: String(limit) });

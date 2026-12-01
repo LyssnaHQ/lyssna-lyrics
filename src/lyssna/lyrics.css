@@ -1045,10 +1045,12 @@
   .lyrics-page:not(.reduce-motion) [data-icon="retry"][aria-busy="true"] .part-spinner {
     animation: lyssna-refresh-spin 800ms linear infinite;
   }
-  .lyrics-page:not(.reduce-motion) [data-icon="fullscreen"]:is(:hover, :focus-visible) .part-corner-out {
+  .lyrics-page:not(.reduce-motion) [data-icon="fullscreen"]:not([aria-pressed="true"]):is(:hover, :focus-visible) .part-corner-out,
+  .lyrics-page:not(.reduce-motion) [data-icon="fullscreen"][aria-pressed="true"]:is(:hover, :focus-visible) .part-corner-in {
     translate: 1.5px -1.5px;
   }
-  .lyrics-page:not(.reduce-motion) [data-icon="fullscreen"]:is(:hover, :focus-visible) .part-corner-in {
+  .lyrics-page:not(.reduce-motion) [data-icon="fullscreen"]:not([aria-pressed="true"]):is(:hover, :focus-visible) .part-corner-in,
+  .lyrics-page:not(.reduce-motion) [data-icon="fullscreen"][aria-pressed="true"]:is(:hover, :focus-visible) .part-corner-out {
     translate: -1.5px 1.5px;
   }
   .lyrics-page:not(.reduce-motion) [data-icon="settings"]:is(:hover, :focus-visible) svg {
@@ -1871,6 +1873,7 @@
 .lyrics-fullscreen-times {
   display: flex;
   justify-content: space-between;
+  font-family: var(--lyric-font, inherit);
   font-size: 13px;
   color: light-dark(#000000a6, #ffffffa6);
   font-variant-numeric: tabular-nums;
@@ -2620,6 +2623,14 @@
 }
 :scope.immersive .lyrics-glass-seek input {
   inset: 0;
+}
+:scope.immersive .lyrics-glass-seek:has(input:enabled:is(:hover, :active, :focus-visible)) {
+  scale: 1 1.35;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :scope.immersive .lyrics-page:not(.reduce-motion) .lyrics-glass-seek {
+    transition: scale 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
 }
 :scope.immersive .lyrics-media .lyrics-glass-seek {
   height: 2.2cqw;
