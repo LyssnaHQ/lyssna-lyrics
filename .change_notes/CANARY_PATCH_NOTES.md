@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-f7896b6
+
+- Change requests stay unread and have no **Mark as read** button in the feedback list or submission details.
+
 ## v1.2.2-ea90e6c
 
 - **Act as** shows the individual and bulk **Mark as read** buttons in Sync feedback. Clicking either shows a read-only message.
