@@ -67,8 +67,9 @@ html.ll-enhancements-hideMiniplayerButton :is(button[data-testid="pip-toggle-but
 .lyssna-dj-prompt textarea:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .lyssna-dj-prompt .lyssna-dj-prompt-count { margin-top: 4px; text-align: end; font-size: 12px; }
 .lyssna-dj-prompt .lyssna-dj-prompt-error { margin-top: 8px; }
+.lyssna-dj-prompt .lyssna-dj-prompt-voice-status { margin-top: 8px; font-size: 12px; }
 .lyssna-dj-prompt :is(.lyssna-dj-prompt-error, [data-over-limit]) { color: #ff9b9b; }
-.lyssna-dj-prompt footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.lyssna-dj-prompt footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .lyssna-dj-prompt button {
   min-height: 36px;
   padding: 0 16px;
@@ -81,6 +82,7 @@ html.ll-enhancements-hideMiniplayerButton :is(button[data-testid="pip-toggle-but
   cursor: pointer;
 }
 .lyssna-dj-prompt button[type="submit"] { border-color: transparent; background: #f1f1f1; color: #141414; }
+.lyssna-dj-prompt .lyssna-dj-microphone { display: inline-flex; align-items: center; gap: 6px; margin-inline-end: auto; }
 .lyssna-dj-prompt button:not(:disabled):hover { filter: brightness(1.15); border-color: currentColor; }
 .lyssna-dj-prompt button:disabled { opacity: .5; cursor: default; }
 

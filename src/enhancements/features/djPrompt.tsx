@@ -1,9 +1,11 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Mic, Square } from "lucide-react";
 import { DJ_COVER } from "../../dj-interlude";
 import { isDJPlaylist, maxDJPromptLength, type Host, type Root } from "../../host";
 import { waitForPlayer } from "../../playback";
 import { getSetting } from "../config";
 import { createContextMenuItem } from "./contextMenu";
+import { localDJRecognition, recognizeDJPrompt, type DJVoiceStage } from "./djVoice";
 
 const djButton = "button:is([data-testid='dj-jump-button'], .Gf9V3C4X_WPPfvjwXujC, .lyssna-dj)";
 const nowPlayingPanel = ".main-nowPlayingView-panel, aside.NowPlayingView, aside[aria-label='Now playing view' i], aside:has([data-testid='NPV_Panel_OpenDiv'])";
@@ -15,11 +17,14 @@ type DJPromptTarget = { session: string } | { playlistUri: string };
 function DJPrompt({ host, target, close }: { host: Host; target: DJPromptTarget; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const voiceCapture = useRef<AbortController>(undefined);
   const title = useId();
   const help = useId();
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  const [voiceStage, setVoiceStage] = useState<DJVoiceStage>();
+  const [voiceEngine] = useState(localDJRecognition);
   const count = Array.from(text.trim()).length;
   const playlistUri = "playlistUri" in target ? target.playlistUri : undefined;
   const willStartDJ = playlistUri && !host.djPromptSession(playlistUri);
@@ -33,11 +38,16 @@ function DJPrompt({ host, target, close }: { host: Host; target: DJPromptTarget;
       return;
     }
     input.current?.focus({ preventScroll: true });
-    return () => { element.close(); };
+    return () => { voiceCapture.current?.abort(); element.close(); };
   }, [host]);
 
-  async function send() {
-    if (sending || !count || count > maxDJPromptLength) return;
+  async function send(prompt: string, inputKind: "text" | "voice" = "text") {
+    if (sending || voiceCapture.current) return;
+    const length = Array.from(prompt.trim()).length;
+    if (!length || length > maxDJPromptLength) {
+      if (inputKind === "voice") setError("Your request is too long. Shorten it and try again.");
+      return;
+    }
     if (!getSetting("djPrompting")) {
       dialog.current?.close();
       return;
@@ -51,7 +61,7 @@ function DJPrompt({ host, target, close }: { host: Host; target: DJPromptTarget;
       }
       const session = "session" in target ? target.session : host.djPromptSession(target.playlistUri);
       if (!session) throw new Error("Spotify couldn’t start DJ. Try again.");
-      await host.promptDJ(text, session);
+      await host.promptDJ(prompt, session, inputKind);
       dialog.current?.close();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Couldn’t send your DJ request.");
@@ -59,11 +69,50 @@ function DJPrompt({ host, target, close }: { host: Host; target: DJPromptTarget;
     }
   }
 
+  function stopListening() {
+    const capture = voiceCapture.current;
+    voiceCapture.current = undefined;
+    capture?.abort();
+    setVoiceStage(undefined);
+    input.current?.focus({ preventScroll: true });
+  }
+
+  async function listen() {
+    if (!voiceEngine || sending || voiceCapture.current) return;
+    const capture = new AbortController();
+    voiceCapture.current = capture;
+    setError("");
+    setVoiceStage("preparing");
+    const setupTimer = window.setTimeout(() => {
+      if (voiceCapture.current !== capture) return;
+      stopListening();
+      setError("On-device voice setup timed out. Try again or type your request.");
+    }, 90_000);
+    capture.signal.addEventListener("abort", () => window.clearTimeout(setupTimer), { once: true });
+    try {
+      const transcript = await recognizeDJPrompt(voiceEngine, capture.signal, (stage) => {
+        window.clearTimeout(setupTimer);
+        if (voiceCapture.current === capture) setVoiceStage(stage);
+      });
+      if (voiceCapture.current !== capture || capture.signal.aborted || !dialog.current?.open) return;
+      voiceCapture.current = undefined;
+      setVoiceStage(undefined);
+      setText(transcript);
+      await send(transcript, "voice");
+    } catch (reason) {
+      if (voiceCapture.current !== capture || capture.signal.aborted) return;
+      setError(reason instanceof Error ? reason.message : "Couldn’t start the microphone.");
+    } finally {
+      window.clearTimeout(setupTimer);
+      if (voiceCapture.current === capture) stopListening();
+    }
+  }
+
   return <dialog ref={dialog} className="lyssna-dj-prompt" aria-labelledby={title} aria-describedby={help}
-    onClose={close} onCancel={(event) => { if (sending) event.preventDefault(); }}
+    onClose={() => { voiceCapture.current?.abort(); close(); }} onCancel={(event) => { if (sending) event.preventDefault(); }}
     onKeyDown={(event) => event.stopPropagation()}
     onClick={(event) => { if (!sending && event.target === event.currentTarget) dialog.current?.close(); }}>
-    <form onSubmit={(event) => { event.preventDefault(); void send(); }}>
+    <form onSubmit={(event) => { event.preventDefault(); void send(text); }}>
       <header>
         <img src={DJ_COVER} alt="" width={44} height={44} />
         <div>
@@ -72,14 +121,25 @@ function DJPrompt({ host, target, close }: { host: Host; target: DJPromptTarget;
         </div>
       </header>
       <textarea ref={input} aria-label="DJ request" placeholder="Describe music, artists, or a mood"
-        value={text} readOnly={sending} onChange={(event) => setText(event.currentTarget.value)} />
+        value={text} readOnly={sending || !!voiceStage} onChange={(event) => setText(event.currentTarget.value)} />
       <p className="lyssna-dj-prompt-count" data-over-limit={count > maxDJPromptLength || undefined}>
         {count} / {maxDJPromptLength}
       </p>
+      {voiceStage ? <p className="lyssna-dj-prompt-voice-status" role="status">
+        {voiceStage === "preparing" ? "Preparing on-device voice recognition…" : voiceStage === "listening"
+          ? "Listening… Pause when you’re done to send your request." : "Recognizing your request…"}
+      </p> : voiceEngine && !sending && <p className="lyssna-dj-prompt-voice-status">
+        English voice requests are transcribed on this device, then sent to DJ as text.
+      </p>}
       {error && <p className="lyssna-dj-prompt-error" role="alert">{error}</p>}
       <footer>
+        {voiceEngine && (voiceStage ? <button className="lyssna-dj-microphone" type="button" onClick={stopListening}>
+          <Square size={14} aria-hidden="true" /> Cancel voice
+        </button> : <button className="lyssna-dj-microphone" type="button" disabled={sending} onClick={() => void listen()}>
+          <Mic size={16} aria-hidden="true" /> Use microphone
+        </button>)}
         <button type="button" disabled={sending} onClick={() => dialog.current?.close()}>Cancel</button>
-        <button type="submit" disabled={sending || !count || count > maxDJPromptLength}>
+        <button type="submit" disabled={sending || !!voiceStage || !count || count > maxDJPromptLength}>
           {sending ? "Sending…" : "Send to DJ"}
         </button>
       </footer>

@@ -264,9 +264,9 @@ function isDJContext(context?: PlayerState["context"]) {
 
 export const maxDJPromptLength = 500;
 
-function encodeDJPrompt(prompt: string) {
+function encodeDJPrompt(prompt: string, input: "text" | "voice") {
   const bytes = new TextEncoder().encode(prompt);
-  // Spotify expects a base64 PromptSignalPayload with UTF-8 text and input type TEXT (2).
+  // Spotify expects UTF-8 text with input type VOICE (1) or TEXT (2).
   const header = [0x0a];
   let length = bytes.length;
   while (length >= 128) {
@@ -274,7 +274,7 @@ function encodeDJPrompt(prompt: string) {
     length >>>= 7;
   }
   header.push(length);
-  return btoa(String.fromCharCode(...header, ...bytes, 0x10, 0x02));
+  return btoa(String.fromCharCode(...header, ...bytes, 0x10, input === "voice" ? 0x01 : 0x02));
 }
 
 function isDJNarration(state?: PlayerState | null) {
@@ -652,7 +652,7 @@ export function getHost() {
       if (requirePrompt && !state?.signals?.includes("prompt")) return;
       return djPromptSession(state);
     },
-    async promptDJ(text: string, session: string) {
+    async promptDJ(text: string, session: string, input: "text" | "voice" = "text") {
       const player = playerAPI();
       const state = playerState(player);
       if (!state || djPromptSession(state) !== session) throw new Error("The DJ session changed. Reopen Ask DJ to try again.");
@@ -664,7 +664,7 @@ export function getHost() {
         throw new Error("Enter a request of 1 to 500 characters with no unsupported characters.");
       }
       try {
-        await player.sendSignal("prompt", encodeDJPrompt(prompt));
+        await player.sendSignal("prompt", encodeDJPrompt(prompt, input));
       } catch (cause) {
         throw new Error("Spotify couldn’t send your DJ request. Try again.", { cause });
       }
