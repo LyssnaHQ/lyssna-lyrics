@@ -1,5 +1,5 @@
 :where(.lyrics-settings-head, .animator-panel-header, .load-ttml-head, .lyssna-dj-prompt header,
-       .release-dialog > header, .lyssna-song-sheet-grab, .ttml-dialog > header, .ttml-dialog > h3) {
+       .release-dialog > header, .ttml-dialog > header, .ttml-dialog > h3) {
   -webkit-app-region: drag;
   app-region: drag;
   cursor: grab;

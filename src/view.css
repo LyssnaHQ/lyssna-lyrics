@@ -3035,31 +3035,50 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   }
 }
 .lyssna-song-sheet {
-  --sheet-vertical-margin: min(12dvh, 120px);
+  --sheet-vertical-margin: max(var(--sheet-titlebar-end, 0px), min(12dvh, 120px));
   box-sizing: border-box;
+  position: fixed;
   inset: 0;
-  width: min(1200px, calc(100vw - 32px));
-  height: min(860px, calc(100dvh - 2 * var(--sheet-vertical-margin)));
+  width: 100%;
+  height: 100%;
   max-width: none;
   max-height: none;
-  margin: auto;
+  margin: 0;
   padding: 0;
-  border: 1px solid #ffffff24;
-  border-radius: 16px;
-  background: var(--lyssna-popup-fill-dark, #0a0a0b);
-  backdrop-filter: var(--lyssna-popup-blur, none);
+  border: 0;
+  background: var(--lyssna-popup-scrim, #0009);
   color: #fff;
   overflow: hidden;
   font: 14px/1.4 system-ui, sans-serif;
 }
 
+.lyssna-song-sheet[open] {
+  display: grid;
+  place-items: center;
+}
+
 .lyssna-song-sheet::backdrop {
-  background: var(--lyssna-popup-scrim, #0009);
+  background: transparent;
 }
 
 .lyssna-song-sheet-content {
   position: relative;
-  height: 100%;
+  box-sizing: border-box;
+  width: min(1200px, calc(100% - 32px));
+  height: min(860px, calc(100% - 2 * var(--sheet-vertical-margin)));
+  border: 1px solid #ffffff24;
+  border-radius: 16px;
+  background: var(--lyssna-popup-fill-dark, #0a0a0b);
+  backdrop-filter: var(--lyssna-popup-blur, none);
+  overflow: hidden;
+}
+
+.lyssna-song-sheet-window-drag {
+  position: absolute;
+  z-index: 1;
+  -webkit-app-region: drag;
+  app-region: drag;
+  user-select: none;
 }
 
 .lyssna-song-sheet-actions {
@@ -3070,22 +3089,6 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.lyssna-song-sheet-grab {
-  width: 40px;
-  height: 24px;
-  display: grid;
-  place-items: center;
-}
-
-.lyssna-song-sheet-grab::before {
-  width: 24px;
-  height: 4px;
-  border-radius: 4px;
-  background: currentColor;
-  opacity: .38;
-  content: "";
 }
 
 .lyssna-song-sheet-actions :is(button, a) {
