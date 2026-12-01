@@ -4,6 +4,25 @@ import { frameDue } from "./lyssna/frame-cap";
 import { isLocalArtwork } from "./lyssna/local-artwork";
 import { findLocalPlaybarArtwork, findPlaybarCover } from "./now-playing";
 
+export function waitForPlayer(host: Host, ready: () => boolean, timeout: number): Promise<boolean> {
+  if (ready()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let unwatch: (() => void) | undefined;
+    let finished = false;
+    const timer = window.setTimeout(() => finish(ready()), timeout);
+    unwatch = host.watchControls(() => { if (ready()) finish(true); });
+    function finish(result: boolean) {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(timer);
+      unwatch?.();
+      resolve(result);
+    }
+    if (finished) unwatch();
+    else if (ready()) finish(true);
+  });
+}
+
 function useLocalCover(track: ReturnType<Host["track"]>) {
   const [fallback, setFallback] = useState<{ track: NonNullable<typeof track>; url: string }>();
   useEffect(() => {

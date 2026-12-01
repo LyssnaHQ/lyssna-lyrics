@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { Host, Track } from "../host";
+import { waitForPlayer } from "../playback";
 import { spotifySongUri } from "../spotify-song";
 
 const sessions = new WeakMap<Host, symbol>();
@@ -18,25 +19,6 @@ function rememberRepeat(previous: RepeatChange["previous"]): RepeatChange {
   try { sessionStorage.setItem(repeatRecoveryKey, token); }
   catch { /* The editor can still restore the mode when it closes normally. */ }
   return { previous, token };
-}
-
-function waitForPlayer(host: Host, ready: () => boolean, timeout: number): Promise<boolean> {
-  if (ready()) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    let unwatch: (() => void) | undefined;
-    let finished = false;
-    const timer = window.setTimeout(() => finish(ready()), timeout);
-    unwatch = host.watchControls(() => { if (ready()) finish(true); });
-    function finish(result: boolean) {
-      if (finished) return;
-      finished = true;
-      window.clearTimeout(timer);
-      unwatch?.();
-      resolve(result);
-    }
-    if (finished) unwatch();
-    else if (ready()) finish(true);
-  });
 }
 
 async function restoreRepeat(host: Host, change: RepeatChange) {

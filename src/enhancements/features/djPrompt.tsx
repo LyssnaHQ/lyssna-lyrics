@@ -1,13 +1,18 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { DJ_COVER } from "../../dj-interlude";
-import { maxDJPromptLength, type Host, type Root } from "../../host";
+import { isDJPlaylist, maxDJPromptLength, type Host, type Root } from "../../host";
+import { waitForPlayer } from "../../playback";
 import { getSetting } from "../config";
+import { createContextMenuItem } from "./contextMenu";
 
 const djButton = "button:is([data-testid='dj-jump-button'], .Gf9V3C4X_WPPfvjwXujC, .lyssna-dj)";
 const nowPlayingPanel = ".main-nowPlayingView-panel, aside.NowPlayingView, aside[aria-label='Now playing view' i], aside:has([data-testid='NPV_Panel_OpenDiv'])";
 const sidebarControls = "a, button, input, textarea, select, [contenteditable], [role='button'], [role='menuitem']";
+const promptIcon = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H8l-3 2zM5 6h6M5 9h4"/></svg>';
 
-function DJPrompt({ host, session, close }: { host: Host; session: string; close: () => void }) {
+type DJPromptTarget = { session: string } | { playlistUri: string };
+
+function DJPrompt({ host, target, close }: { host: Host; target: DJPromptTarget; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const title = useId();
@@ -16,6 +21,8 @@ function DJPrompt({ host, session, close }: { host: Host; session: string; close
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const count = Array.from(text.trim()).length;
+  const playlistUri = "playlistUri" in target ? target.playlistUri : undefined;
+  const willStartDJ = playlistUri && !host.djPromptSession(playlistUri);
 
   useLayoutEffect(() => {
     const element = dialog.current!;
@@ -38,6 +45,12 @@ function DJPrompt({ host, session, close }: { host: Host; session: string; close
     setSending(true);
     setError("");
     try {
+      if (playlistUri && !host.djPromptSession(playlistUri)) {
+        await host.playTrack(playlistUri);
+        await waitForPlayer(host, () => !!host.djPromptSession(playlistUri, true), 8000);
+      }
+      const session = "session" in target ? target.session : host.djPromptSession(target.playlistUri);
+      if (!session) throw new Error("Spotify couldn’t start DJ. Try again.");
       await host.promptDJ(text, session);
       dialog.current?.close();
     } catch (reason) {
@@ -55,7 +68,7 @@ function DJPrompt({ host, session, close }: { host: Host; session: string; close
         <img src={DJ_COVER} alt="" width={44} height={44} />
         <div>
           <h2 id={title}>Ask DJ</h2>
-          <p id={help}>Tell DJ what you want to hear.</p>
+          <p id={help}>{willStartDJ ? "Sending a request will start DJ." : "Tell DJ what you want to hear."}</p>
         </div>
       </header>
       <textarea ref={input} aria-label="DJ request" placeholder="Describe music, artists, or a mood"
@@ -76,6 +89,19 @@ function DJPrompt({ host, session, close }: { host: Host; session: string; close
 
 export function startDJPromptController(host: Host) {
   let root: Root | undefined;
+  function open(target: DJPromptTarget) {
+    if (root || !getSetting("djPrompting")) return;
+    const container = document.createElement("div");
+    container.className = "lyssna-dj-prompt-mount";
+    document.body.append(container);
+    root = host.mount(container);
+    root.render(<DJPrompt host={host} target={target} close={() => {
+      root?.unmount();
+      root = undefined;
+      container.remove();
+    }} />);
+  }
+
   document.addEventListener("contextmenu", (event) => {
     if (event.defaultPrevented || !getSetting("djPrompting")) return;
     const target = event.composedPath()[0];
@@ -86,15 +112,11 @@ export function startDJPromptController(host: Host) {
     if (!session) return;
     event.preventDefault();
     event.stopPropagation();
-    if (root) return;
-    const container = document.createElement("div");
-    container.className = "lyssna-dj-prompt-mount";
-    document.body.append(container);
-    root = host.mount(container);
-    root.render(<DJPrompt host={host} session={session} close={() => {
-      root?.unmount();
-      root = undefined;
-      container.remove();
-    }} />);
+    open({ session });
   }, true);
+
+  const showAskDJ = (uris: string[]) => getSetting("djPrompting") && uris.length === 1 && isDJPlaylist(uris[0]);
+  createContextMenuItem("Ask DJ", (uris) => {
+    if (showAskDJ(uris)) open({ playlistUri: uris[0] });
+  }, showAskDJ, promptIcon).register();
 }

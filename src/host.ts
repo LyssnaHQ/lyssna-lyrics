@@ -246,7 +246,7 @@ function albumArtwork(track: SpotifyTrack) {
 }
 
 const repeatModes = ["off", "context", "track"] as const;
-const djContexts = new Set([
+const djPlaylists = new Set([
   "spotify:playlist:37i9dQZF1EYkqdzj48dyYq",
   "spotify:playlist:37i9dQZF1EYkqdzj8OSOas",
   "spotify:playlist:37i9dQZF1EYkqdzjdvy3mw",
@@ -254,8 +254,12 @@ const djContexts = new Set([
   "spotify:playlist:37i9dQZF1EYkqdzjmSSxKE",
   "spotify:playlist:37i9dQZF1EYkqdzjrzxMWI",
 ]);
+export function isDJPlaylist(uri?: string) {
+  return uri !== undefined && djPlaylists.has(uri);
+}
+
 function isDJContext(context?: PlayerState["context"]) {
-  return context?.metadata?.lexicon_set_type === "your_dj" || djContexts.has(context?.uri ?? "");
+  return context?.metadata?.lexicon_set_type === "your_dj" || isDJPlaylist(context?.uri);
 }
 
 export const maxDJPromptLength = 500;
@@ -642,7 +646,12 @@ export function getHost() {
     toggleLiked: () => kit ? kit.Player.setLiked?.(!kit.Player.liked) : spice?.Player.toggleHeart?.(),
     canJumpDJ: () => !!djAction(),
     jumpDJ: () => djAction()?.(),
-    djPromptSession: () => djPromptSession(),
+    djPromptSession(playlistUri?: string, requirePrompt = false) {
+      const state = playerState();
+      if (playlistUri && state?.context?.uri !== playlistUri) return;
+      if (requirePrompt && !state?.signals?.includes("prompt")) return;
+      return djPromptSession(state);
+    },
     async promptDJ(text: string, session: string) {
       const player = playerAPI();
       const state = playerState(player);

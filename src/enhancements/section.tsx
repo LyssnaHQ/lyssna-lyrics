@@ -24,7 +24,7 @@ const groups: { title: string; columns?: boolean; hide?: boolean; settings: Togg
     { key: "hideLyricsButton", label: "Hide Spotify lyrics button", description: "Keeps the Lyssna Lyrics button available." },
     { key: "hideMiniplayerButton", label: "Hide Miniplayer button" },
     { key: "disablePeek", label: "Disable Peek", description: "Use a regular Now Playing panel instead of Spotify’s floating preview." },
-    { key: "djPrompting", label: "DJ prompting", description: "Right-click the blue DJ button or the DJ sidebar to ask for music." },
+    { key: "djPrompting", label: "DJ prompting", description: "Ask for music from the DJ item in Your Library, the blue DJ button, or the DJ sidebar." },
   ] },
   { title: "Devices and sharing", columns: true, settings: [
     { key: "restoreOldDevicePicker", label: "Classic device picker", description: "Show devices in a compact popover instead of the sidebar." },
