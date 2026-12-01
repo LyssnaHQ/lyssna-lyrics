@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-d81e9c9
+
+- The GitHub button has tighter spacing around its star.
+- The Build Channels picker is shorter with the **Back to settings** row removed.
+
 ## v1.2.2-b690b94
 
 - **Animated covers** are on by default. Older saved Off values reset to On once because those versions saved the default and manual choices the same way.
