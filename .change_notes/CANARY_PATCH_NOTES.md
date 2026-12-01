@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-b6b64e4
+
+- Spotify’s **What’s New** bell opens a resizable sidebar and turns green while it’s open. Browse, play, and save Spotify releases with square artwork.
+- **Sync feedback** shows reviewer notes and comments on your submissions. Click a timestamp to jump to that spot, edit the submitted sync in Creator, and use **Resend for review** to update the same submission.
+
 ## v1.2.2-7d9a369
 
 - **Star us on GitHub** now appears alongside Discord and Ko-fi in the Settings footer.
