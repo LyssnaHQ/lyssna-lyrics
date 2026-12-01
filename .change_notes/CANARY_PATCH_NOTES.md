@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-0dc3dc6
+
+- The sync prompt matches the credit text, with even spacing between rows. **Switch?** uses the same color as contributor links.
+
 ## v1.2.2-f526301
 
 - The sync switch sits below the lyric provider and contributor credits. It scrolls with the credits when the footer is unpinned.
