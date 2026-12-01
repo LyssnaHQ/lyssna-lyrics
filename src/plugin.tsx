@@ -939,12 +939,6 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     } else finish();
   }
 
-  const returnToLyrics = fullscreen && !settings.lyrics_escape_exits;
-  function closeLyrics() {
-    if (returnToLyrics) toggleFullscreen();
-    else close();
-  }
-
   useLayoutEffect(() => {
     if (!fullscreenRequest) return;
     window.clearTimeout(timer.current);
@@ -1003,7 +997,8 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       else if (showTtml) closeTtml();
       else if (showSettings) closeSettings();
       else if (event.key === "F11") toggleFullscreen(event.shiftKey);
-      else closeLyrics();
+      else if (fullscreen && !settings.lyrics_escape_exits) toggleFullscreen();
+      else close();
     };
     view.document.addEventListener("keydown", keyboard);
     return () => view.document.removeEventListener("keydown", keyboard);
@@ -1076,13 +1071,11 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       {settings.lyrics_cache_button && <button type="button" className="icon-button" data-icon="retry" title="Refresh lyrics" aria-label="Refresh lyrics"
         aria-busy={foundLyrics.waiting} disabled={!track || foundLyrics.waiting}
         onClick={() => searchAgain(settings.lyrics_cache_action)}><RetryIcon /></button>}
+      <button type="button" className="icon-button" data-icon="settings" title="Lyssna settings" aria-label="Lyssna settings"
+        onClick={() => { setNotice(""); setSettingsPage("settings"); }}><GearIcon size={18} /></button>
       <button type="button" className="icon-button" data-icon="fullscreen" title={fullscreen ? "Exit full screen" : externalCinema ? "Full screen" : "Full screen (Shift for cinema)"}
         aria-label={fullscreen ? "Exit full screen" : "Full screen"}
         aria-pressed={fullscreen} onClick={(event) => toggleFullscreen(event.shiftKey)}><FullScreenIcon active={fullscreen} /></button>
-      <button type="button" className="icon-button" data-icon="settings" title="Lyssna settings" aria-label="Lyssna settings"
-        onClick={() => { setNotice(""); setSettingsPage("settings"); }}><GearIcon size={18} /></button>
-      <button type="button" className="icon-button" title={returnToLyrics ? "Leave full screen" : "Close lyrics"}
-        aria-label={returnToLyrics ? "Leave full screen" : "Close lyrics"} onClick={closeLyrics}><X size={18} /></button>
     </div>
   </div>;
   const renderCover = (controls?: ReactNode) => <div className="lyrics-media lyrics-motion-stage">
