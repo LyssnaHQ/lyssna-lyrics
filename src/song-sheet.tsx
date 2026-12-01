@@ -95,6 +95,7 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="lyssna-song-sheet-content">
       <div className="lyssna-song-sheet-actions" ref={actions}>
+        <span className="lyssna-song-sheet-grab" aria-hidden="true" />
         <a href={page} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> Open in browser</a>
         <button type="button" onClick={onClose} aria-label="Close Lyssna song page"><X size={18} /></button>
       </div>

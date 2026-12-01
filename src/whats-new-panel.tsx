@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, ExternalLink, FilePenLine, MessageSquare, RefreshCw, X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowLeft, ExternalLink, FilePenLine, MessageSquare, Play, RefreshCw, X } from "lucide-react";
 import type { Host } from "./host";
 import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs, subscribeActAs, type ActAs } from "./lyssna-act-as";
 import { TrackArtwork } from "./spotify-artwork";
+import type { LyssnaNotification, LyssnaNotifications } from "./lyssna-notifications";
 import { reviewDecisionLabel, reviewTrackInfo, revisionTtml, type ReviewTrack } from "./creator/review-api";
 import type { ReviewOpen } from "./creator/review-editor";
-import { canReviseSubmission, listSyncFeedback, readSyncFeedback, syncFeedbackChanged, type SyncFeedbackItem, type SyncFeedbackList } from "./creator/submission-feedback";
+import {
+  canReviseSubmission, listSyncFeedback, mergeFeedbackNotifications, notificationLabel, readSyncFeedback,
+  syncFeedbackChanged, type SyncFeedbackItem, type SyncFeedbackList,
+} from "./creator/submission-feedback";
 import { newsDate, WhatsNewReleases } from "./whats-new-releases";
 
 const timestampPattern = /(?<![\d:])(?:\d{1,3}:)?\d{1,3}:[0-5]\d(?:[.,]\d{1,3})?(?![\d:])/g;
@@ -27,8 +31,9 @@ function FeedbackText({ body, seek }: { body: string; seek?: (ms: number) => voi
 
 type FeedbackDetail = Awaited<ReturnType<typeof readSyncFeedback>>;
 
-function SyncFeedback({ host, active, actingAs, onEdit, onSeek, resetScroll }: {
-  host: Host; active: boolean; actingAs?: ActAs; onEdit(open: ReviewOpen): void; onSeek(uri: string, ms: number): Promise<void>; resetScroll(): void;
+function SyncFeedback({ host, active, actingAs, notifications, entries, onEdit, onPlay, resetScroll }: {
+  host: Host; active: boolean; actingAs?: ActAs; notifications: LyssnaNotifications; entries: readonly LyssnaNotification[];
+  onEdit(open: ReviewOpen): void; onPlay(uri: string, ms?: number): Promise<void>; resetScroll(): void;
 }) {
   const [signedIn, setSignedIn] = useState(hasLyssnaSession);
   const [accountGeneration, setAccountGeneration] = useState(0);
@@ -40,6 +45,8 @@ function SyncFeedback({ host, active, actingAs, onEdit, onSeek, resetScroll }: {
   const [track, setTrack] = useState<ReviewTrack>();
   const [detailError, setDetailError] = useState<string>();
   const [opening, setOpening] = useState(false);
+  const [acknowledging, setAcknowledging] = useState(false);
+  const [notificationError, setNotificationError] = useState<string>();
   const listRequest = useRef(0);
   const detailRequest = useRef(0);
   const editRequest = useRef(0);
@@ -51,15 +58,21 @@ function SyncFeedback({ host, active, actingAs, onEdit, onSeek, resetScroll }: {
     detailRequest.current++;
     editRequest.current++;
   }, []);
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (force = false) => {
     const request = ++listRequest.current;
     setLoading(true);
     setListError(undefined);
+    setNotificationError(undefined);
     try {
       await readLyssnaProfile();
       if (request !== listRequest.current) return;
       account.current = cachedLyssnaProfile()?.id;
-      const next = await listSyncFeedback(actingAs);
+      const [next] = await Promise.all([
+        listSyncFeedback(actingAs),
+        actingAs ? undefined : notifications.refresh(force).catch((error: unknown) => {
+          if (request === listRequest.current) setNotificationError(error instanceof Error ? error.message : "Couldn’t load notifications.");
+        }),
+      ]);
       if (request !== listRequest.current) return;
       lastLoaded.current = Date.now();
       setList(next);
@@ -68,7 +81,7 @@ function SyncFeedback({ host, active, actingAs, onEdit, onSeek, resetScroll }: {
     } finally {
       if (request === listRequest.current) setLoading(false);
     }
-  }, [actingAs]);
+  }, [actingAs, notifications]);
 
   const openDetail = useCallback(async (id: string) => {
     const request = ++detailRequest.current;
@@ -110,6 +123,8 @@ function SyncFeedback({ host, active, actingAs, onEdit, onSeek, resetScroll }: {
     setTrack(undefined);
     setDetailError(undefined);
     setOpening(false);
+    setNotificationError(undefined);
+    setAcknowledging(false);
   }), []);
 
   useEffect(() => {
@@ -137,7 +152,7 @@ function SyncFeedback({ host, active, actingAs, onEdit, onSeek, resetScroll }: {
 
   const submitter = detail?.submission;
   const editable = !!submitter && canReviseSubmission(submitter);
-  const edit = async (seekMs?: number) => {
+  const edit = async () => {
     if (!submitter || !track?.uri || !editable || !submitter.head_revision_id) return;
     const id = ++editRequest.current;
     const revision = submitter.head_revision_id;
@@ -147,7 +162,7 @@ function SyncFeedback({ host, active, actingAs, onEdit, onSeek, resetScroll }: {
       if (ttml.current?.id !== revision) ttml.current = { id: revision, text: revisionTtml(revision) };
       const text = await ttml.current.text;
       if (id !== editRequest.current || readActAs()?.id !== actingAs?.id) return;
-      onEdit({ submission: submitter, submitterId: submitter.submitter_id, uri: track.uri, ttml: text, resumeDraft: true, seekMs });
+      onEdit({ submission: submitter, submitterId: submitter.submitter_id, uri: track.uri, ttml: text, resumeDraft: true });
     } catch (error) {
       if (ttml.current?.id === revision) ttml.current = undefined;
       if (id === editRequest.current) setDetailError(error instanceof Error ? error.message : "Couldn’t open these lyrics in the editor.");
@@ -156,11 +171,30 @@ function SyncFeedback({ host, active, actingAs, onEdit, onSeek, resetScroll }: {
     }
   };
 
-  const seek = track?.uri ? (ms: number) => {
-    if (editable) void edit(ms);
-    else if (track.uri) void onSeek(track.uri, ms).catch((error: unknown) =>
-      setDetailError(error instanceof Error ? error.message : "Couldn’t jump to this timestamp."));
+  const uri = track?.uri;
+  const play = uri ? (ms?: number) => {
+    const request = detailRequest.current;
+    setDetailError(undefined);
+    void onPlay(uri, ms).catch((error: unknown) => {
+      if (request === detailRequest.current) setDetailError(error instanceof Error ? error.message : "Couldn’t play this song.");
+    });
   } : undefined;
+
+  const unread = actingAs ? [] : entries.filter(entry => !entry.read);
+  const detailUnread = detailId ? unread.filter(entry => entry.payload?.submission_id === detailId).map(entry => entry.id) : [];
+  const unreadSubmissions = new Set(unread.filter(entry => entry.kind !== "submission.reply").map(entry => entry.payload?.submission_id));
+  const items = list ? actingAs ? list.items : mergeFeedbackNotifications(list, entries).filter(item => !unreadSubmissions.has(item.id)) : [];
+
+  async function acknowledge(ids: string[]) {
+    if (acknowledging || !ids.length) return;
+    const accountId = account.current;
+    setAcknowledging(true);
+    setNotificationError(undefined);
+    try { await notifications.acknowledge(ids); }
+    catch (error) {
+      if (account.current === accountId) setNotificationError(error instanceof Error ? error.message : "Couldn’t acknowledge the notification.");
+    } finally { if (account.current === accountId) setAcknowledging(false); }
+  }
 
   const rows = (items: SyncFeedbackItem[]) => <ul className="review-list">{items.map(item => {
     const date = newsDate(item.date);
@@ -171,6 +205,25 @@ function SyncFeedback({ host, active, actingAs, onEdit, onSeek, resetScroll }: {
       </button>
     </li>;
   })}</ul>;
+
+  const notificationRows = () => <section className="whats-new-notifications" aria-label="Unread notifications">
+    <h4>Unread notifications</h4>
+    <ul className="review-list">{unread.map(entry => {
+      const label = notificationLabel(entry);
+      const { submission_id: submissionId, song_id: songId, song, name } = entry.payload ?? {};
+      const title = song || name || label;
+      const date = newsDate(entry.created_at);
+      const content = <span className="review-song"><strong>{title}</strong><small>{title !== label && `${label} · `}{date}</small></span>;
+      const site = submissionId ? `https://lyssna.org/submission?id=${encodeURIComponent(submissionId)}`
+        : songId ? `https://lyssna.org/song/${encodeURIComponent(songId)}` : undefined;
+      return <li key={entry.id} className="whats-new-notification-row">
+        {submissionId && entry.kind !== "submission.reply"
+          ? <button type="button" className="whats-new-notification-title" onClick={() => void openDetail(submissionId)}>{content}</button>
+          : site ? <a className="whats-new-notification-title" href={site} target="_blank" rel="noopener noreferrer">{content}</a> : content}
+        <button type="button" disabled={acknowledging} onClick={() => void acknowledge([entry.id])} aria-label={`Acknowledge ${label.toLowerCase()} for ${title}`}>Acknowledge</button>
+      </li>;
+    })}</ul>
+  </section>;
 
   return <div className="whats-new-pane" hidden={!active}>
     {signedIn && actingAs && <p className="review-empty" role="status">Acting as {actingAs.username}</p>}
@@ -189,14 +242,16 @@ function SyncFeedback({ host, active, actingAs, onEdit, onSeek, resetScroll }: {
             <small>{reviewDecisionLabel(submitter.status) ?? (submitter.status === "pending" ? "Waiting for review" : submitter.status)}</small></div>
         </div>
         <div className="review-buttons">
+          {play && <button type="button" onClick={() => play()}><Play size={15} /> Play song</button>}
           {editable && track?.uri && <button type="button" disabled={opening} onClick={() => void edit()}><FilePenLine size={15} /> Open in editor</button>}
           <a href={`https://lyssna.org/submission?id=${encodeURIComponent(detailId)}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> Open on site</a>
+          {!!detailUnread.length && <button type="button" disabled={acknowledging} onClick={() => void acknowledge(detailUnread)}>Acknowledge</button>}
         </div>
         <section className="whats-new-feedback-notes" aria-label="Reviewer feedback">
-          {submitter.decision_note?.trim() && <div><h4>Reviewer note</h4><FeedbackText body={submitter.decision_note} seek={seek} /></div>}
+          {submitter.decision_note?.trim() && <div><h4>Reviewer note</h4><FeedbackText body={submitter.decision_note} seek={play} /></div>}
           {detail.comments.map(comment => <article key={comment.id}>
             <h4>{comment.author_name ?? "Lyssna user"} <small>{newsDate(comment.created_at)}</small></h4>
-            <FeedbackText body={comment.body} seek={seek} />
+            <FeedbackText body={comment.body} seek={play} />
           </article>)}
           {!submitter.decision_note?.trim() && !detail.comments.length && <p className="review-empty">No comments on this submission yet.</p>}
         </section>
@@ -205,11 +260,12 @@ function SyncFeedback({ host, active, actingAs, onEdit, onSeek, resetScroll }: {
     </> : <>
       <div className="whats-new-controls"><h4>{actingAs ? "Submission feedback" : "Feedback on your submissions"}</h4>
         <button type="button" className="review-icon" aria-label="Refresh feedback" title="Refresh feedback" disabled={loading}
-          onClick={() => void refresh()}><RefreshCw size={15} /></button>
+          onClick={() => void refresh(true)}><RefreshCw size={15} /></button>
       </div>
-      {!!list?.items.length && rows(list.items)}
+      {!!unread.length && notificationRows()}
+      {!!items.length && rows(items)}
       {listError ? <p className="review-empty" role="alert">{listError}</p> : loading || !list
-        ? <p className="review-empty" role="status">Loading feedback…</p> : !list.items.length &&
+        ? <p className="review-empty" role="status">Loading feedback…</p> : !items.length && !unread.length &&
         <p className="review-empty">{actingAs ? "No reviewer notes or change requests." : "No feedback on your syncs yet."}</p>}
       {!!list?.otherSubmissions?.length && <details className="whats-new-other-submissions">
         <summary>Other submissions</summary>
@@ -217,14 +273,18 @@ function SyncFeedback({ host, active, actingAs, onEdit, onSeek, resetScroll }: {
         {rows(list.otherSubmissions)}
       </details>}
     </>}
+    {notificationError && <p className="review-empty" role="alert">{notificationError}</p>}
   </div>;
 }
 
-export function WhatsNewPanel({ host, active, onClose, openNative, onEdit, onSeek }: {
-  host: Host; active: boolean; onClose(): void; openNative(): void; onEdit(open: ReviewOpen): void; onSeek(uri: string, ms: number): Promise<void>;
+export function WhatsNewPanel({ host, active, onClose, openNative, notifications, onEdit, onPlay }: {
+  host: Host; active: boolean; onClose(): void; openNative(): void; notifications: LyssnaNotifications;
+  onEdit(open: ReviewOpen): void; onPlay(uri: string, ms?: number): Promise<void>;
 }) {
   const [tab, setTab] = useState<"releases" | "feedback">("releases");
   const [actingAs, setActingAs] = useState(readActAs);
+  const entries = useSyncExternalStore(notifications.subscribe, notifications.snapshot);
+  const unread = actingAs ? 0 : entries.filter(entry => !entry.read).length;
   const scroll = useRef<HTMLElement>(null);
   const resetScroll = useCallback(() => { if (scroll.current) scroll.current.scrollTop = 0; }, []);
   useEffect(() => subscribeActAs(() => { setActingAs(readActAs()); resetScroll(); }), [resetScroll]);
@@ -236,10 +296,10 @@ export function WhatsNewPanel({ host, active, onClose, openNative, onEdit, onSee
       <button type="button" className={tab === "releases" ? "active" : ""} aria-pressed={tab === "releases"}
         onClick={() => { setTab("releases"); resetScroll(); }}>Spotify releases</button>
       <button type="button" className={tab === "feedback" ? "active" : ""} aria-pressed={tab === "feedback"}
-        onClick={() => { setTab("feedback"); resetScroll(); }}>Sync feedback</button>
+        onClick={() => { setTab("feedback"); resetScroll(); }}>Sync feedback{unread > 0 && ` (${unread > 99 ? "99+" : unread})`}</button>
     </div>
     <WhatsNewReleases host={host} active={active && tab === "releases"} scroll={scroll} openNative={openNative} />
     <SyncFeedback key={actingAs?.id ?? "self"} host={host} active={active && tab === "feedback"} actingAs={actingAs}
-      onEdit={onEdit} onSeek={onSeek} resetScroll={resetScroll} />
+      notifications={notifications} entries={entries} onEdit={onEdit} onPlay={onPlay} resetScroll={resetScroll} />
   </aside>;
 }

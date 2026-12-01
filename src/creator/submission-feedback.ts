@@ -1,18 +1,13 @@
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile } from "../lyssna-account";
 import { readActAs, withActAs, type ActAs } from "../lyssna-act-as";
+import type { LyssnaNotification } from "../lyssna-notifications";
 import { reviewDecisionLabel, type ReviewComment, type ReviewSubmission } from "./review-api";
 import type { ReviewRevision } from "./review-editor";
 
 export const syncFeedbackChanged = "lyssna-lyrics:sync-feedback-changed";
 
-type FeedbackNotification = {
-  kind: string;
-  payload: { submission_id?: string; song?: string };
-  created_at: string;
-};
-
 export type SyncFeedbackItem = { id: string; title: string; label: string; date: string };
-export type SyncFeedbackList = { items: SyncFeedbackItem[]; otherSubmissions?: SyncFeedbackItem[] };
+export type SyncFeedbackList = { items: SyncFeedbackItem[]; otherSubmissions?: SyncFeedbackItem[]; owned?: Map<string, ReviewSubmission> };
 type FeedbackEvent = { kind: string; comment_id?: string; actor_id?: string; actor_name?: string; note?: string; at: string };
 
 const idPath = (id: string) => `/v1/submissions/${encodeURIComponent(id)}`;
@@ -32,7 +27,8 @@ async function feedbackRequest(path: string, { accountId, ttml }: { accountId?: 
 const feedbackItem = (submission: ReviewSubmission, label: string): SyncFeedbackItem => ({
   id: submission.id, title: submission.song_title, label, date: submission.decided_at ?? submission.submitted_at,
 });
-const hasDecisionFeedback = (submission: ReviewSubmission) => submission.status === "changes_requested" || !!submission.decision_note?.trim();
+const hasDecisionFeedback = (submission: ReviewSubmission) =>
+  submission.status === "approved" || submission.status === "changes_requested" || !!submission.decision_note?.trim();
 const newestFirst = (a: SyncFeedbackItem, b: SyncFeedbackItem) => Date.parse(b.date) - Date.parse(a.date);
 
 function actingAdmin(actingAs: ActAs) {
@@ -57,28 +53,39 @@ export async function listSyncFeedback(actingAs?: ActAs): Promise<SyncFeedbackLi
     }
     return { items: items.sort(newestFirst), otherSubmissions };
   }
-  const [submissions, notifications] = await Promise.all([
-    feedbackRequest("/v1/me/submissions?limit=200").then(response => response.json() as Promise<ReviewSubmission[]>),
-    feedbackRequest("/v1/me/notifications?limit=200").then(response => response.json() as Promise<FeedbackNotification[]>),
-  ]);
-  const owned = new Map(submissions.map(submission => [submission.id, submission]));
-  const items = new Map<string, SyncFeedbackItem>();
-  for (const submission of submissions) {
-    if (hasDecisionFeedback(submission)) items.set(submission.id, feedbackItem(submission, reviewDecisionLabel(submission.status) ?? "Reviewer note"));
-  }
+  const submissions = await (await feedbackRequest("/v1/me/submissions?limit=200")).json() as ReviewSubmission[];
+  return {
+    items: submissions.filter(hasDecisionFeedback).map(submission => feedbackItem(submission, reviewDecisionLabel(submission.status) ?? "Reviewer note")).sort(newestFirst),
+    owned: new Map(submissions.map(submission => [submission.id, submission])),
+  };
+}
+
+const notificationLabels = new Map([
+  ["submission.approved", "Approved"], ["submission.rejected", "Rejected"], ["submission.changes_requested", "Changes requested"],
+  ["submission.edited", "Updated by a reviewer"], ["submission.comment", "Reviewer comment"], ["submission.reply", "Submission reply"],
+  ["submission.reverted", "Reverted"], ["submission.replaced", "Replaced"], ["link_proposal.approved", "Link proposal approved"],
+  ["link_proposal.rejected", "Link proposal rejected"], ["tier.changed", "Lyssna tier changed"],
+]);
+
+export function notificationLabel(notification: LyssnaNotification) {
+  return notificationLabels.get(notification.kind) ?? "Lyssna update";
+}
+
+export function mergeFeedbackNotifications(list: SyncFeedbackList, notifications: readonly LyssnaNotification[]) {
+  const items = new Map(list.items.map(item => [item.id, item]));
   for (const notification of notifications) {
-    if (notification.kind !== "submission.comment") continue;
+    if (!notification.kind.startsWith("submission.") || notification.kind === "submission.reply") continue;
     const id = notification.payload?.submission_id;
     if (!id) continue;
-    const submission = owned.get(id);
+    const submission = list.owned?.get(id);
     const existing = items.get(id);
     if (existing && Date.parse(existing.date) >= Date.parse(notification.created_at)) continue;
     items.set(id, {
       id, title: submission?.song_title || notification.payload.song || "Submission",
-      label: existing?.label ?? "Reviewer comment", date: notification.created_at,
+      label: reviewDecisionLabel(submission?.status ?? "") ?? existing?.label ?? notificationLabel(notification), date: notification.created_at,
     });
   }
-  return { items: [...items.values()].sort(newestFirst) };
+  return [...items.values()].sort(newestFirst);
 }
 
 export async function readSyncFeedback(id: string, actingAs?: ActAs) {

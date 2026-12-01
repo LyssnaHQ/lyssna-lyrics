@@ -1,14 +1,16 @@
-import { useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import type { Host, Track } from "./host";
 import { confirmedLocalTrackIsrc } from "./local-track-isrc";
 import { lyricsChanged } from "./local-lyrics";
 import { lyssnaAccountRequest } from "./lyssna-account";
 import { lyssnaRequest } from "./lyssna-api";
 import { revalidateLyssnaSong } from "./lyssna-provider";
-import { SettingRow } from "./lyssna/setting-row";
+import { matchesSetting, SettingRow, SettingsQuery } from "./lyssna/setting-row";
 import { normalizeIsrc } from "./spotify-track-metadata";
 
 const choices = { automatic: null, winter: true, excluded: false } as const;
+const label = "Mark song as winter";
+const keywords = "admin seasonal snow snowfall song gimmick christmas effect classification";
 type Choice = keyof typeof choices;
 type Decision = { fits: boolean; decided: boolean };
 type Target = ({ songId: string; isrc?: string } | { songId?: undefined; isrc: string }) & { decision?: Decision };
@@ -33,6 +35,7 @@ async function readTarget(track: Track, host: Host): Promise<Target> {
   }
 
   const songId = match?.song?.id;
+  if (songId) isrc ??= normalizeIsrc(match?.isrcs?.[0]);
   if (!songId) {
     if (!isrc && !track.local) isrc = normalizeIsrc(await host.lookupIsrc(track.id).catch(() => undefined)) ?? normalizeIsrc(match?.isrcs?.[0]);
     if (!isrc) throw new Error("Lyssna couldn’t find a song or ISRC for this recording.");
@@ -50,68 +53,73 @@ function decisionChoice(decision?: Decision): Choice | "" {
 }
 
 export function WinterGimmickSetting({ host, track, accountId }: { host: Host; track?: Track; accountId: string }) {
+  const query = useContext(SettingsQuery);
+  const title = track ? `${track.title}${track.artists ? ` · ${track.artists}` : ""}` : undefined;
+  const visible = matchesSetting(query, "Tools Account", label, keywords, title);
   const [target, setTarget] = useState<Target>();
-  const [choice, setChoice] = useState<Choice | "">("");
-  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState<Choice>();
   const [message, setMessage] = useState<{ text: string; error?: boolean }>();
-  const current = () => !!track && host.track()?.id === track.id;
 
-  async function run(action: () => Promise<void>) {
-    if (!current()) {
+  useEffect(() => {
+    if (!track || !visible) return;
+    let active = true;
+    setMessage(undefined);
+    void readTarget(track, host).then(result => {
+      if (!active) return;
+      setTarget(result);
+      if (result.decision?.decided) refreshWinter(track.id, result.isrc);
+    }).catch((error: unknown) => {
+      if (active) setMessage({ text: error instanceof Error ? error.message : "Couldn’t reach Lyssna.", error: true });
+    });
+    return () => { active = false; };
+  }, [track, host, visible]);
+
+  async function save(choice: Choice) {
+    if (!track || !target || saving) return;
+    if (host.track()?.id !== track.id) {
       setMessage({ text: "The song changed. Try again for the current track.", error: true });
       return;
     }
-    setBusy(true);
+    setSaving(choice);
     setMessage(undefined);
-    try { await action(); }
-    catch (error) { setMessage({ text: error instanceof Error ? error.message : "Couldn’t reach Lyssna. Try again.", error: true }); }
-    finally { setBusy(false); }
+    try {
+      const fits = choices[choice];
+      const response = await lyssnaAccountRequest("/v1/gimmicks/winter", {
+        fits, ...(target.songId ? { songs: [target.songId] } : { isrcs: [target.isrc] }),
+      }, "PUT", accountId);
+      if (!response || response.status === 401) throw new Error("Sign in with your Lyssna admin account to mark songs.");
+      if (response.status === 403) throw new Error("This Lyssna session can’t mark songs. Check your admin access.");
+      if (!response.ok) throw new Error("Couldn’t save the Winter status. Try again.");
+      const result = await response.json() as { songs?: { fits: boolean }[]; isrcs?: { fits: boolean }[] };
+      const applies = (target.songId ? result.songs?.[0]?.fits : result.isrcs?.[0]?.fits) ?? fits;
+      setTarget({ ...target, decision: { decided: fits !== null, fits: applies === true } });
+      setMessage({ text: "Winter status saved." });
+      refreshWinter(track.id, target.isrc);
+    } catch (error) {
+      setMessage({ text: error instanceof Error && error.name === "Error" ? error.message : "Couldn’t confirm the change. Reopen Account to check.", error: true });
+    } finally { setSaving(undefined); }
   }
-
-  const manage = () => track && run(async () => {
-    const result = await readTarget(track, host);
-    setTarget(result);
-    setChoice(decisionChoice(result.decision));
-  });
-
-  const save = () => track && target && choice && run(async () => {
-    const fits = choices[choice];
-    const response = await lyssnaAccountRequest("/v1/gimmicks/winter", {
-      fits, ...(target.songId ? { songs: [target.songId] } : { isrcs: [target.isrc] }),
-    }, "PUT", accountId).catch(() => { throw new Error("Couldn’t confirm the change. Reopen this control to check the saved status."); });
-    if (!response || response.status === 401) throw new Error("Sign in with your Lyssna admin account to mark songs.");
-    if (response.status === 403) throw new Error("This Lyssna session can’t mark songs. Check your admin access.");
-    if (!response.ok) throw new Error("Couldn’t save the Winter status. Try again.");
-    const result = await response.json().catch(() => undefined) as { songs?: { fits: boolean }[]; isrcs?: { fits: boolean }[] } | undefined;
-    const applies = (target.songId ? result?.songs?.[0]?.fits : result?.isrcs?.[0]?.fits) ?? fits;
-    setTarget({ ...target, decision: { decided: fits !== null, fits: applies === true } });
-    const status = choice === "automatic" ? "Automatic restored." :
-      choice === "winter" ? "Marked as a winter song." : "Winter effect disabled for this song.";
-    setMessage({ text: status });
-    revalidateLyssnaSong(track.id, target.isrc);
-    window.dispatchEvent(new CustomEvent(lyricsChanged, { detail: [track.id] }));
-  });
 
   const decision = target?.decision;
   const status = decision && (decision.decided ? decision.fits ? "Winter song" : "No winter effect" : `Automatic · ${decision.fits ? "Winter effect applies in season" : "No winter effect"}`);
-  const title = track ? `${track.title}${track.artists ? ` · ${track.artists}` : ""}` : undefined;
   return <>
-    <SettingRow label="Mark song as winter" help={[title, status ?? (target?.isrc && !target.songId ? `Recording · ${target.isrc}` : undefined)].filter(Boolean).join(" · ")}
-      keywords="admin seasonal snow snowfall song gimmick christmas effect classification"
+    <SettingRow label={label} help={[title, status ?? (target?.isrc && !target.songId ? `Recording · ${target.isrc}` : undefined)].filter(Boolean).join(" · ")}
+      keywords={keywords}
       unavailable={track ? undefined : "Play a song to set its Winter effect."}>
-      {target ? <div className="settings-actions">
-        <select className="settings-select" aria-label="Winter effect for the current song" value={choice} disabled={busy}
-          onChange={(event) => setChoice(event.currentTarget.value as Choice)}>
-          <option value="" disabled>Choose status</option>
-          <option value="winter">Winter song</option>
-          <option value="excluded">No winter effect</option>
-          <option value="automatic">Automatic</option>
-        </select>
-        <button type="button" className="pill outline" disabled={busy || !choice || choice === decisionChoice(decision)}
-          onClick={() => void save()}>{busy ? "Saving…" : "Save"}</button>
-        <button type="button" className="pill outline" disabled={busy} onClick={() => { setTarget(undefined); setMessage(undefined); }}>Close</button>
-      </div> : <button type="button" className="pill outline" disabled={!track || busy} onClick={() => void manage()}>{busy ? "Looking up…" : "Manage"}</button>}
+      <select className="settings-select" aria-label="Winter effect for the current song" value={saving ?? decisionChoice(decision)}
+        disabled={!target || !!saving} aria-busy={!!saving || (!!track && !target && !message)}
+        onChange={(event) => void save(event.currentTarget.value as Choice)}>
+        <option value="" disabled>{target ? "Choose status" : track && !message ? "Looking up…" : "Unavailable"}</option>
+        <option value="winter">Winter song</option>
+        <option value="excluded">No winter effect</option>
+        <option value="automatic">Automatic</option>
+      </select>
     </SettingRow>
     {message && <p className="settings-alert" role={message.error ? "alert" : "status"}>{message.text}</p>}
   </>;
+}
+
+function refreshWinter(trackId: string, isrc?: string) {
+  revalidateLyssnaSong(trackId, isrc);
+  window.dispatchEvent(new CustomEvent(lyricsChanged, { detail: [trackId] }));
 }

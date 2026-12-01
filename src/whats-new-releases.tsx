@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { CircleCheck, CirclePlus, Disc3, Play, RefreshCw } from "lucide-react";
 import type { Host, SpotifyMenuProps } from "./host";
 import { TrackArtwork } from "./spotify-artwork";
+import { SpotifyReleaseMenuBoundary, SpotifyReleaseMenuScope } from "./spotify-release-menu-scope";
 
 type Filter = "all" | "ALBUM" | "EPISODE";
 type Image = { url: string; width?: number };
@@ -123,7 +124,9 @@ function ReleaseRow({ item, host, saved, onSave, onMenuClose }: {
     : menuTrack === undefined && TrackMenu && Menu && MenuItem && item.kind === "Single"
       ? <ResolvingTrackMenu host={host} loadTrack={loadTrack} onResolve={setMenuTrack} />
       : <AlbumMenu uri={item.uri} artistUri={item.artists[0]?.uri} isInLibrary={saved} />;
-  return <RightClickMenu onHide={onMenuClose} menu={menu}>{row}</RightClickMenu>;
+  return <SpotifyReleaseMenuBoundary fallback={row}>
+    <RightClickMenu onHide={onMenuClose} menu={menu}>{row}</RightClickMenu>
+  </SpotifyReleaseMenuBoundary>;
 }
 
 const filters: [Filter, string][] = [["all", "All"], ["ALBUM", "Music"], ["EPISODE", "Podcasts & Shows"]];
@@ -214,7 +217,7 @@ export function WhatsNewReleases({ host, active, scroll, openNative }: {
       }} />)}</ul>
   </section>;
 
-  return <div className="whats-new-pane" hidden={!active}>
+  return <SpotifyReleaseMenuScope><div className="whats-new-pane" hidden={!active}>
     <div className="whats-new-controls">
       <div className="review-choice" role="group" aria-label="Release type">
         {filters.map(([id, name]) => <button key={id} type="button" aria-pressed={filter === id} className={filter === id ? "active" : ""}
@@ -232,5 +235,5 @@ export function WhatsNewReleases({ host, active, scroll, openNative }: {
         <button onClick={openNative}>Open Spotify feed</button></div>
     </div> : !busy && !items.length && nextOffset === undefined && <p className="review-empty"><Disc3 size={14} /> No releases here yet.</p>}
     {nextOffset !== undefined && <div ref={end} className="whats-new-list-end" aria-hidden="true" />}
-  </div>;
+  </div></SpotifyReleaseMenuScope>;
 }

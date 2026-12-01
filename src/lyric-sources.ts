@@ -141,15 +141,17 @@ export async function readLyricsSelection(track: Track, duration: number, source
   const appleEnabled = sources.includes("apple");
   const compareSources = preferAppleWordSync && appleEnabled && sources.includes("lyssna");
   const spicyEnabled = sources.includes("spicy");
-  let hasGimmicks = false;
-  const reportGimmicks = onGimmicks && ((gimmicks: SongGimmicks) => {
-    hasGimmicks = true;
+  let hasCommunityGimmicks = false;
+  let appleGimmicks: SongGimmicks | undefined;
+  const reportCommunity = onGimmicks && ((gimmicks: SongGimmicks) => {
+    hasCommunityGimmicks = true;
     onGimmicks(gimmicks);
   });
   let lyssnaLookup: Promise<Lyrics | null | undefined> | undefined;
-  const readCommunity = () => lyssnaLookup ??= readLyssnaLyrics(track, lookupIsrc, "lyssna", duration, reportGimmicks).catch(() => undefined);
+  const readCommunity = () => lyssnaLookup ??= readLyssnaLyrics(track, lookupIsrc, "lyssna", duration, reportCommunity).catch(() => undefined);
   let appleLookup: Promise<Lyrics | null | undefined> | undefined;
-  const readApple = () => appleLookup ??= readLyssnaLyrics(track, lookupIsrc, "apple_music", duration, reportGimmicks).catch(() => undefined).then(lyrics => {
+  const readApple = () => appleLookup ??= readLyssnaLyrics(track, lookupIsrc, "apple_music", duration,
+    onGimmicks && (gimmicks => { appleGimmicks = gimmicks; })).catch(() => undefined).then(lyrics => {
     if (lyrics === undefined) onAppleUnavailable?.();
     return lyrics;
   });
@@ -235,6 +237,9 @@ export async function readLyricsSelection(track: Track, duration: number, source
     }
     return {};
   } finally {
-    if (onGimmicks && !hasGimmicks && !lyssnaLookup) void readCommunity();
+    if (onGimmicks && !hasCommunityGimmicks) void readCommunity().then(() => {
+      // Apple-only answers can miss a saved override on the linked Lyssna song.
+      if (!hasCommunityGimmicks && appleGimmicks) onGimmicks(appleGimmicks);
+    });
   }
 }

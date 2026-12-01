@@ -216,8 +216,8 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
   if (appleOnly && Date.now() < appleAllowanceResetsAt) return stale;
   if (Date.now() < (cooling.get(path) ?? 0)) return stale;
   try {
-    // A cleared cache can still have a previous miss at the edge.
-    const requestPath = revalidate && !cached?.value ? `${path}&fresh=${Date.now()}` : path;
+    // An explicit refresh must reach the API even if the edge still has the old validator.
+    const requestPath = revalidate ? `${path}&fresh=${Date.now()}` : path;
     const response = await lyssnaRequest(requestPath, {
       etag: cached?.etag, revalidate: revalidate && !cached?.etag, waitForInstall: true,
     });

@@ -2330,13 +2330,9 @@ export function TtmlCreator({
       setTrack(playing);
       return;
     }
-    const { ttml: submittedTtml, submission, seekMs, submitterId } = pendingReview;
+    const { ttml: submittedTtml, submission, submitterId } = pendingReview;
     const { uri } = track;
     if (matchesReview(activeReview, submission) && activeReview?.submitterId === submitterId) {
-      if (seekMs !== undefined) {
-        reviewPlayback.current.onPlayer({ command: "seek", positionMs: seekMs });
-        setCursor(cursorAt(linesRef.current, seekMs));
-      }
       reviewEditor.cancel(pendingReview);
       return;
     }
@@ -2374,13 +2370,12 @@ export function TtmlCreator({
       setDraftReview({ id: binding.id, revision: binding.revision, submitterId });
       setText(resume?.text ?? toText(next));
       setMetadata(resume?.metadata ?? reviewMetadata);
-      if (seekMs !== undefined) reviewPlayback.current.onPlayer({ command: "seek", positionMs: seekMs });
-      setCursor(cursorAt(next, seekMs ?? read()));
+      setCursor(cursorAt(next, read()));
       setTextMode(false);
       setTab("write");
       setReviewEdit(binding);
       reviewEditor.cancel(pendingReview);
-      if (seekMs === undefined) notify(resume ? "Resumed your draft." : previous
+      notify(resume ? "Resumed your draft." : previous
         ? "Submission opened. Your earlier draft is in Saves." : submitterId ? "Submission opened for edits." : "Submission opened for review.");
     })().catch((error) => {
       if (!live || reviewEditor.request() !== pendingReview) return;

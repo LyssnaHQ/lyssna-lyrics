@@ -138,6 +138,32 @@
   background: transparent;
   text-align: start;
 }
+.whats-new-notifications {
+  display: grid;
+  gap: 6px;
+}
+.whats-new-notifications h4 {
+  padding-inline: 4px;
+}
+.whats-new-notification-row {
+  gap: 6px;
+  padding: 4px;
+}
+.whats-new-notification-row > :is(.whats-new-notification-title, .review-song) {
+  flex: 1;
+  min-width: 0;
+}
+.whats-new-panel .whats-new-notification-title {
+  display: block;
+  padding: 6px;
+  color: inherit;
+  background: transparent;
+  text-align: start;
+  text-decoration: none;
+}
+.whats-new-notification-row > button:last-child {
+  flex: none;
+}
 .whats-new-feedback-row > svg,
 .whats-new-feedback-notes h4 small {
   color: var(--muted);

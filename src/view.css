@@ -199,6 +199,10 @@ button[data-lyssna-whats-new-active] {
 button[data-lyssna-whats-new-active] svg {
   fill: currentColor;
 }
+button:has(> .lyssna-whats-new-count) {
+  position: relative;
+  overflow: visible;
+}
 .lyssna-review-count {
   position: absolute;
   inset: 0 -4px auto auto;
@@ -3066,6 +3070,22 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.lyssna-song-sheet-grab {
+  width: 40px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+}
+
+.lyssna-song-sheet-grab::before {
+  width: 24px;
+  height: 4px;
+  border-radius: 4px;
+  background: currentColor;
+  opacity: .38;
+  content: "";
 }
 
 .lyssna-song-sheet-actions :is(button, a) {

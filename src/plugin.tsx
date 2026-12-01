@@ -69,6 +69,7 @@ import { placeReviewSidebar, resizeReviewSidebar, reviewPanelKind, watchNativeSi
 import { reviewTopbar } from "./creator/review-topbar";
 import { WhatsNewPanel } from "./whats-new-panel";
 import { whatsNewTopbar } from "./whats-new-topbar";
+import { startLyssnaNotifications } from "./lyssna-notifications";
 import { startCreatorRepeatRecovery } from "./creator/repeat";
 import { restoreCreatorPlaybackTransitions } from "./creator/playback-transitions";
 import { createSpotifyCapture, type SpotifyCapture } from "./creator/spotify-capture";
@@ -88,6 +89,7 @@ import whatsNewCss from "./whats-new.css?inline";
 import viewCss from "./view.css?inline";
 import meterCss from "./creator/recording-meter.css?inline";
 import scrollbars from "./scrollbars.css?inline";
+import windowDragCss from "./window-drag.css?inline";
 
 const popupGlassAttribute = "data-lyssna-liquid-glass";
 const sidebarStorage = { review: "lyssna-lyrics.review-sidebar-open", "whats-new": "lyssna-lyrics.whats-new-sidebar-open" };
@@ -1241,9 +1243,10 @@ export default function start(options: BuildOptions) {
 
 function startPlugin(host: Host, options: BuildOptions) {
   const capture = createSpotifyCapture(host);
+  const notifications = startLyssnaNotifications();
   const stopPreferenceSync = startPreferenceSync();
   const stylesheet = document.createElement("style");
-  stylesheet.textContent = `${fontCss}\n${desktopCss}\n${settingsCss}\n${ttmlCss}\n${meterCss}\n${viewCss}\n${scrollbars}`;
+  stylesheet.textContent = `${fontCss}\n${desktopCss}\n${settingsCss}\n${ttmlCss}\n${meterCss}\n${viewCss}\n${scrollbars}\n${windowDragCss}`;
   document.head.append(stylesheet);
   let button: ReturnType<Host["button"]> | undefined;
   let playbarButtons: ReturnType<typeof playbarViewButtons> | undefined;
@@ -1595,7 +1598,8 @@ function startPlugin(host: Host, options: BuildOptions) {
       return;
     }
     panels[kind]?.root.render(<WhatsNewPanel host={host} active={sidebar?.kind === kind} onClose={() => closeSidebar()}
-      openNative={() => { closeSidebar(false); whatsNewButton?.openNative(); }} onEdit={openSubmissionDraft} onSeek={seekFeedbackTrack} />);
+      openNative={() => { closeSidebar(false); whatsNewButton?.openNative(); }} notifications={notifications}
+      onEdit={openSubmissionDraft} onPlay={playFeedbackTrack} />);
   }
 
   function renderReviewPanel() {
@@ -1634,11 +1638,23 @@ function startPlugin(host: Host, options: BuildOptions) {
     });
   }
 
-  async function seekFeedbackTrack(uri: string, ms: number) {
+  async function playFeedbackTrack(uri: string, ms?: number) {
     feedbackSeek?.abort();
+    const current = () => spotifySongUri(host.track()?.id ?? "") === uri;
+    const localPlayback = () => {
+      const playback = creatorWindowPlayback;
+      return playback && spotifySongUri(playback.trackId) === uri ? playback : undefined;
+    };
+    if (ms === undefined) {
+      if (!current()) await host.playTrack(uri);
+      else {
+        const playback = localPlayback();
+        if (playback ? !playback.playing : !host.playing()) (playback?.toggle ?? host.toggle)();
+      }
+      return;
+    }
     const controller = new AbortController();
     feedbackSeek = controller;
-    const current = () => spotifySongUri(host.track()?.id ?? "") === uri;
     if (!current()) await new Promise<void>((resolve, reject) => {
       const finish = (error?: Error) => {
         remove();
@@ -1655,8 +1671,8 @@ function startPlugin(host: Host, options: BuildOptions) {
       void host.playTrack(uri).then(check, () => finish(new Error("Spotify couldn’t open the song.")));
     });
     if (controller.signal.aborted || !current()) return;
-    const playback = creatorWindowPlayback;
-    if (playback && spotifySongUri(playback.trackId) === uri) playback.seek(ms);
+    const playback = localPlayback();
+    if (playback) playback.seek(ms);
     else host.seek(Math.min(host.duration() || ms, ms));
   }
 
@@ -1786,8 +1802,11 @@ function startPlugin(host: Host, options: BuildOptions) {
   const uploadAs = uploadAsTopbar(host);
   whatsNewButton = whatsNewTopbar(() => {
     if (sidebar?.kind === "whats-new") closeSidebar(true, "toolbar");
-    else openSidebar("whats-new", "toolbar");
-  });
+    else {
+      openSidebar("whats-new", "toolbar");
+      void notifications.refresh().catch(() => {});
+    }
+  }, notifications);
   reviewButton = reviewTopbar(host, () => {
     if (sidebar?.kind === "review") closeSidebar(true, "toolbar");
     else {
@@ -1966,6 +1985,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       button?.remove();
       reviewButton?.dispose();
       whatsNewButton?.dispose();
+      notifications.dispose();
       feedbackSeek?.abort();
       disposeSidebarPanel("review");
       disposeSidebarPanel("whats-new");

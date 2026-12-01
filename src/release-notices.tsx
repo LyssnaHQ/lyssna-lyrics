@@ -9,6 +9,7 @@ import { legacyPreferencesMigrated } from "./settings";
 import { SupportLinks } from "./support-links";
 import noticeCss from "./release-notices.css?inline";
 import scrollbars from "./scrollbars.css?inline";
+import windowDragCss from "./window-drag.css?inline";
 
 const guide = "https://lyssna.org/guides";
 const canaryNotesUrl = "https://ipixelgalaxy.com/lyssna-plugin/rewrite/v1.0/patch-notes.md";
@@ -237,7 +238,7 @@ function noticeSurface() {
   mount.className = "lyssna-rewrite-release-notices";
   const shadow = mount.attachShadow({ mode: "open" });
   const style = document.createElement("style");
-  style.textContent = `${noticeCss}\n${scrollbars}`;
+  style.textContent = `${noticeCss}\n${scrollbars}\n${windowDragCss}`;
   const container = document.createElement("div");
   shadow.append(style, container);
   return { mount, container };

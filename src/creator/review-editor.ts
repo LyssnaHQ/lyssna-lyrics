@@ -9,7 +9,6 @@ export type ReviewOpen = {
   uri: string;
   ttml: string;
   resumeDraft?: boolean;
-  seekMs?: number;
   submitterId?: string;
 };
 
