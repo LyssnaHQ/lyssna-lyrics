@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-a644251
+
+- Only the active view is highlighted in the playbar. Click Lyrics or toggle TTML Creator off to return from the editor to lyrics.
+
 ## v1.2.2-e590276
 
 - **Sync feedback** shows change requests first and approvals below. Uploads approved by their own submitter stay out of the approvals list.
