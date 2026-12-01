@@ -10,7 +10,10 @@ export const syncFeedbackChanged = "lyssna-lyrics:sync-feedback-changed";
 type FeedbackSection = "changes_requested" | "approved" | "other";
 export type SyncFeedbackItem = { id: string; title: string; label: string; date: string; section: FeedbackSection };
 export type SyncFeedbackList = { items: SyncFeedbackItem[]; otherSubmissions?: SyncFeedbackItem[]; owned?: Map<string, ReviewSubmission> };
-type FeedbackEvent = { kind: string; comment_id?: string; actor_id?: string; actor_name?: string; note?: string; at: string };
+export type FeedbackReviewer = { username: string; avatar?: string };
+type FeedbackEvent = {
+  kind: string; comment_id?: string; actor_id?: string; actor_name?: string; avatar_url?: string; note?: string; at: string;
+};
 
 const idPath = (id: string) => `/v1/submissions/${encodeURIComponent(id)}`;
 
@@ -110,24 +113,37 @@ export async function readSyncFeedback(id: string, actingAs?: ActAs) {
   const path = idPath(id);
   const submission: ReviewSubmission = await (await feedbackRequest(actingAs ? withActAs(path, actingAs) : path, { accountId })).json();
   if (submission.submitter_id !== (actingAs?.id ?? accountId)) throw new Error("This submission belongs to another Lyssna account.");
-  let comments: ReviewComment[];
-  if (actingAs) {
-    const { events } = await (await feedbackRequest(withActAs(`${path}/timeline`, actingAs), { accountId })).json() as { events: FeedbackEvent[] };
-    comments = events.flatMap(event => event.kind === "comment" && event.comment_id && event.note ? [{
-      id: event.comment_id, author_id: event.actor_id ?? "", author_name: event.actor_name, body: event.note, created_at: event.at,
-    }] : []);
-  } else comments = await (await feedbackRequest(`${path}/comments`, { accountId })).json();
-  return { submission, comments };
+  const timeline = async () => {
+    const timelinePath = `${path}/timeline`;
+    const response = await feedbackRequest(actingAs ? withActAs(timelinePath, actingAs) : timelinePath, { accountId });
+    const { events } = await response.json() as { events: FeedbackEvent[] };
+    return events;
+  };
+  const note = submission.decision_note?.trim();
+  // Changes requested stores the note on the submission and the reviewer on the timeline.
+  const events = actingAs ? await timeline() : note && !submission.decided_by ? await timeline().catch(() => undefined) : undefined;
+  const comments: ReviewComment[] = events ? events.flatMap(event => event.kind === "comment" && event.comment_id && event.note ? [{
+    id: event.comment_id, author_id: event.actor_id ?? "", author_name: event.actor_name, body: event.note, created_at: event.at,
+  }] : []) : await (await feedbackRequest(`${path}/comments`, { accountId })).json();
+  const decision = note ? events?.findLast(event =>
+    (event.kind === "changes_requested" || event.kind === "approved" || event.kind === "rejected") && event.note?.trim() === note) : undefined;
+  return {
+    submission, comments, reviewer: feedbackReviewer(decision?.actor_name, decision?.avatar_url),
+    reviewerId: decision ? decision.actor_id : submission.decided_by,
+  };
+}
+
+function feedbackReviewer(username: unknown, avatarUrl: unknown): FeedbackReviewer | undefined {
+  if (typeof username !== "string" || !username.trim()) return;
+  const avatar = typeof avatarUrl === "string" && avatarUrl.startsWith("https://") ? avatarUrl : undefined;
+  return { username: username.trim(), avatar };
 }
 
 export async function readFeedbackReviewer(id: string, signal: AbortSignal) {
   const response = await lyssnaRequest(`/v1/users/${encodeURIComponent(id)}`, { waitForInstall: true, signal });
   if (!response?.ok) return;
   const profile = await response.json() as { username?: unknown; avatar_url?: unknown } | null;
-  if (typeof profile?.username !== "string" || !profile.username.trim()) return;
-  const avatar = typeof profile.avatar_url === "string" && profile.avatar_url.startsWith("https://")
-    ? profile.avatar_url : undefined;
-  return { username: profile.username.trim(), avatar };
+  return feedbackReviewer(profile?.username, profile?.avatar_url);
 }
 
 export function canReviseSubmission(submission: ReviewSubmission) {

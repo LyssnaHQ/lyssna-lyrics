@@ -10,7 +10,7 @@ import { reviewDecisionLabel, reviewTrackInfo, revisionTtml, type ReviewTrack } 
 import type { ReviewOpen } from "./creator/review-editor";
 import {
   canReviseSubmission, listSyncFeedback, mergeFeedbackNotifications, notificationFeedbackSection, notificationLabel, readFeedbackReviewer, readSyncFeedback,
-  syncFeedbackChanged, type SyncFeedbackItem, type SyncFeedbackList,
+  syncFeedbackChanged, type FeedbackReviewer, type SyncFeedbackItem, type SyncFeedbackList,
 } from "./creator/submission-feedback";
 import { newsDate, WhatsNewReleases } from "./whats-new-releases";
 
@@ -35,18 +35,21 @@ function FeedbackText({ body, seek }: { body: string; seek?: (ms: number) => voi
   return <p className="whats-new-feedback-text">{parts}{body.slice(end)}</p>;
 }
 
-function ReviewerNote({ body, reviewerId, seek }: { body: string; reviewerId?: string; seek?: (ms: number) => void }) {
+function ReviewerNote({ body, reviewerId, knownReviewer, seek }: {
+  body: string; reviewerId?: string; knownReviewer?: FeedbackReviewer; seek?: (ms: number) => void;
+}) {
   const open = useContext(SongSheetContext);
-  const [reviewer, setReviewer] = useState<Awaited<ReturnType<typeof readFeedbackReviewer>>>();
+  const [profile, setProfile] = useState<FeedbackReviewer>();
   useEffect(() => {
-    if (!reviewerId) return;
+    if (knownReviewer || !reviewerId) return;
     const request = new AbortController();
-    void readFeedbackReviewer(reviewerId, request.signal).then(profile => {
-      if (!request.signal.aborted) setReviewer(profile);
+    void readFeedbackReviewer(reviewerId, request.signal).then(result => {
+      if (!request.signal.aborted) setProfile(result);
     }).catch(() => {});
     return () => request.abort();
-  }, [reviewerId]);
+  }, [knownReviewer, reviewerId]);
 
+  const reviewer = knownReviewer ?? profile;
   const url = reviewer && lyssnaProfileUrl(reviewer.username);
   return <div>
     <div className="whats-new-reviewer-heading">
@@ -285,8 +288,8 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, onEdit, 
           {!!detailUnread.length && <button type="button" disabled={acknowledging} onClick={() => void acknowledge(detailUnread)}>Acknowledge</button>}
         </div>
         <section className="whats-new-feedback-notes" aria-label="Reviewer feedback">
-          {active && submitter.decision_note?.trim() && <SongSheetScope key={submitter.decided_by} container={document.body}>
-            <ReviewerNote body={submitter.decision_note} reviewerId={submitter.decided_by} seek={play} />
+          {active && submitter.decision_note?.trim() && <SongSheetScope key={detail.reviewerId} container={document.body}>
+            <ReviewerNote body={submitter.decision_note} reviewerId={detail.reviewerId} knownReviewer={detail.reviewer} seek={play} />
           </SongSheetScope>}
           {detail.comments.map(comment => <article key={comment.id}>
             <h4>{comment.author_name ?? "Lyssna user"} <small>{newsDate(comment.created_at)}</small></h4>
