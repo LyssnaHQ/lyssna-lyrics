@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-11bd001
+
+- Instrumental Canvases fill the height of the lyrics view and fade into the background on both sides. The track details and “🎵 This track is instrumental, enjoy the vibes!” appear over the bottom of the Canvas.
+
 ## v1.2.2-e644585
 
 - Opening a submission to review it marks you as its reviewer until you leave it or select **Release**. Only you can approve, reject or ask for changes while it’s yours; other reviewers see your name and can select **Take over**, which is logged.
