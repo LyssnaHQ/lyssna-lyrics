@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-f128485
+
+- Instrumental Canvases crop less on wide screens. The backdrop uses blurred, saturated frames from the Canvas so more of its color comes through.
+
 ## v1.2.2-11bd001
 
 - Instrumental Canvases fill the height of the lyrics view and fade into the background on both sides. The track details and “🎵 This track is instrumental, enjoy the vibes!” appear over the bottom of the Canvas.
