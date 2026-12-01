@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-6cf7f5d
+
+- The terms prompt has even spacing above and below its buttons. Open it from the developer console with `LyssnaLyrics.showTerms()`.
+
 ## v1.2.2-21d8c56
 
 - The terms prompt opens without a white outline around its title.
