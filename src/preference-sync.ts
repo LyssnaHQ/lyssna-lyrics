@@ -1,7 +1,7 @@
 import { storage } from "./enhancements/compat";
 import { enhancementPreferences, hasLegacyLoader, hasStandaloneSpotifyPlus, initializeEnhancementPreferences, readSpotifyPlusPreferences, saveEnhancementPreferences } from "./enhancements/config";
 import { isRecord, standalonePreferences, type SettingsRecord } from "./lyssna/transfer-format";
-import { legacyPreferencesMigrated, readSettings, restoreDesktopAnimatorDefault, saveSettings, settingsEvent, type Settings } from "./settings";
+import { applyAnimatedCoversDefault, legacyPreferencesMigrated, readSettings, restoreDesktopAnimatorDefault, saveSettings, settingsEvent, type Settings } from "./settings";
 import { validatePreferences } from "./settings-transfer";
 import { spicetify, spotikit } from "./host";
 
@@ -142,6 +142,7 @@ export function startPreferenceSync() {
     try {
       if (!initialized) {
         initializeEnhancementPreferences();
+        applyAnimatedCoversDefault();
         restoreDesktopAnimatorDefault();
         initialized = true;
       }

@@ -96,6 +96,7 @@ type StoredSettings = Partial<Settings> & {
   theme?: unknown;
   legacy_preferences_migrated?: boolean;
   desktop_animator_default_applied?: boolean;
+  animated_covers_default_applied?: boolean;
   lrcred_default_applied?: boolean;
   lyrics_credit_lyssna?: boolean;
   lyrics_prefer_apple?: boolean;
@@ -113,7 +114,8 @@ export function legacyPreferencesMigrated() {
 
 export function readSettings(): Settings {
   try {
-    const { legacy_preferences_migrated: _migrated, desktop_animator_default_applied: _animator, lrcred_default_applied,
+    const { legacy_preferences_migrated: _migrated, desktop_animator_default_applied: _animator,
+      animated_covers_default_applied: _covers, lrcred_default_applied,
       lyrics_credit_lyssna: _legacyCredit, lyrics_prefer_apple: _legacyApplePriority, theme: _legacyTheme, ...saved } = readRecord();
     const settings = { ...defaults, ...saved };
     const disabled = saved.lyrics_sources_disabled;
@@ -154,7 +156,19 @@ export function restoreDesktopAnimatorDefault() {
   saveSettings({ ...settings, lyrics_animator: { ...settings.lyrics_animator, preset: "Lyssna" } }, true);
 }
 
+export function applyAnimatedCoversDefault() {
+  const saved = readRecord();
+  if (saved.animated_covers_default_applied || saved.animated_covers !== false) return;
+  // Older builds saved Off with every settings change, without tracking the toggle separately.
+  localStorage.setItem(key, JSON.stringify({
+    ...saved, animated_covers: defaults.animated_covers, animated_covers_default_applied: true,
+  }));
+}
+
 export function saveSettings(settings: Settings, migrated = legacyPreferencesMigrated()) {
-  localStorage.setItem(key, JSON.stringify({ ...settings, legacy_preferences_migrated: migrated, desktop_animator_default_applied: true, lrcred_default_applied: true }));
+  localStorage.setItem(key, JSON.stringify({
+    ...settings, legacy_preferences_migrated: migrated, desktop_animator_default_applied: true,
+    animated_covers_default_applied: true, lrcred_default_applied: true,
+  }));
   window.dispatchEvent(new Event(settingsEvent));
 }
