@@ -17,7 +17,7 @@ export const defaults = {
   reduce_motion: false,
   cover_animation: true,
   canvas_lyrics: true,
-  animated_covers: false,
+  animated_covers: true,
   lyrics_snowfall: true,
   lyrics_visualiser: false,
   lyrics_visualiser_opacity: 40,
