@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentType, ReactElement, ReactNode } from "react";
 import { hosts } from "./host-react";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 import { localSongTags, spotifySongKey } from "./spotify-song";
@@ -41,6 +41,14 @@ type SpotifyLibrary = {
   contains(...uris: string[]): Promise<boolean[]>;
   add(options: { uris: string[] }): Promise<unknown>;
   remove(options: { uris: string[] }): Promise<unknown>;
+};
+export type SpotifyMenuProps = { onClose?: () => void };
+type SpotifyMenus = {
+  RightClickMenu?: ComponentType<{ menu: ReactElement; children: ReactElement; onHide?: () => void }>;
+  Menu?: ComponentType<SpotifyMenuProps & { children: ReactNode }>;
+  MenuItem?: ComponentType<{ disabled?: boolean; children: ReactNode }>;
+  AlbumMenu?: ComponentType<SpotifyMenuProps & { uri: string; artistUri?: string; isInLibrary?: boolean }>;
+  TrackMenu?: ComponentType<SpotifyMenuProps & { uri: string; saveTrackUri: string; albumUri: string; artists: { uri: string }[] }>;
 };
 type ClipboardAPI = { copy?(value: string): Promise<void> | void };
 type SpotifyLayoutStorage = { getItem(key: string): unknown; setItem(key: string, value: number): void };
@@ -111,6 +119,7 @@ type CreatorPlaybackContext = { source: { uri: string; url?: string }; track: { 
 
 export type Spicetify = {
   Config?: HostConfig;
+  ReactComponent?: SpotifyMenus;
   Platform?: Record<string, unknown>;
   _platform?: { isDeveloperMode?: boolean };
   showNotification?(message: string, error?: boolean): void;
@@ -153,6 +162,7 @@ export type Spicetify = {
 
 type SpotiKit = {
   version?: unknown;
+  ReactComponent?: SpotifyMenus;
   Config?: HostConfig;
   Platform: Record<string, unknown>;
   Http: SpotifyHttp;
@@ -563,6 +573,7 @@ export function getHost() {
       if (definition && request) await request(definition, { items: { items: ids.map(id => ({ id, state: "SEEN" })) } });
     },
     spotifyLibrary: (kit?.Platform.LibraryAPI ?? spice?.Platform?.LibraryAPI) as SpotifyLibrary | undefined,
+    spotifyMenus: spice?.ReactComponent ?? kit?.ReactComponent,
     async searchTracks(query: string, limit = 6) {
       if (!spotifyWeb) throw new Error("Spotify search is unavailable.");
       const params = new URLSearchParams({ q: query, type: "track", limit: String(limit) });

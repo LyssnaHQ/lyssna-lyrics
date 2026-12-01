@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { CircleCheck, CirclePlus, Disc3, Play, RefreshCw } from "lucide-react";
-import type { Host } from "./host";
+import type { Host, SpotifyMenuProps } from "./host";
 import { TrackArtwork } from "./spotify-artwork";
 
 type Filter = "all" | "ALBUM" | "EPISODE";
@@ -24,7 +24,10 @@ type FeedItem = {
   state?: { state?: string; timestamp?: { isoString?: string } };
   timestamp?: { isoString?: string };
 };
-type Release = { uri: string; path: string; title: string; byline: string; cover?: string; kind: string; date?: string; fresh: boolean; unseenId?: string; playable: boolean };
+type Release = {
+  uri: string; path: string; title: string; byline: string; artists: { uri: string }[]; cover?: string;
+  kind: string; date?: string; fresh: boolean; unseenId?: string; playable: boolean;
+};
 type Feed = {
   items?: FeedItem[];
   pagingInfo?: { nextOffset?: number | null };
@@ -40,9 +43,11 @@ function release(item: FeedItem): Release | undefined {
   const sources = content.coverArt?.sources?.length ? content.coverArt.sources : content.podcastV2?.data?.coverArt?.sources;
   const cover = sources?.find(image => (image.width ?? 0) >= 112)?.url ?? sources?.[0]?.url;
   const seen = Date.parse(item.state?.timestamp?.isoString ?? "");
+  const artists = content.artists?.items ?? [];
   return {
     uri: content.uri, path: `/${match[1]}/${match[2]}`, title: content.name, cover,
-    byline: music ? content.artists?.items?.map(artist => artist.profile?.name).filter(Boolean).join(", ") ?? "" : content.podcastV2?.data?.name ?? "",
+    byline: music ? artists.map(artist => artist.profile?.name).filter(Boolean).join(", ") : content.podcastV2?.data?.name ?? "",
+    artists: artists.flatMap(artist => artist.uri ? [{ uri: artist.uri }] : []),
     kind: podcast ? "Episode" : content.albumType === "SINGLE" ? "Single" : content.albumType === "EP" ? "EP" : content.albumType === "COMPILATION" ? "Compilation" : "Album",
     date: content.date?.isoString ?? content.releaseDate?.isoString ?? item.timestamp?.isoString,
     fresh: Number.isFinite(seen) ? Date.now() - seen <= 3_600_000 : item.state?.state === "NEW",
@@ -58,8 +63,32 @@ export function newsDate(date?: string) {
   return Number.isFinite(ms) ? dateFormat.format(ms) : undefined;
 }
 
-function ReleaseRow({ item, host, saved, onSave }: { item: Release; host: Host; saved?: boolean; onSave(): Promise<void> }) {
+function ResolvingTrackMenu({ host, loadTrack, onResolve, ...menuProps }: SpotifyMenuProps & {
+  host: Host; loadTrack: () => Promise<string | null>; onResolve(uri: string | null): void;
+}) {
+  const { Menu, MenuItem } = host.spotifyMenus ?? {};
+  useEffect(() => {
+    let open = true;
+    void loadTrack().then(uri => { if (open) onResolve(uri); });
+    return () => { open = false; };
+  }, [loadTrack, onResolve]);
+  return Menu && MenuItem ? <Menu {...menuProps}><MenuItem disabled>Looking up track…</MenuItem></Menu> : null;
+}
+
+function ReleaseRow({ item, host, saved, onSave, onMenuClose }: {
+  item: Release; host: Host; saved?: boolean; onSave(): Promise<void>; onMenuClose(): void;
+}) {
   const [saving, setSaving] = useState(false);
+  const [menuTrack, setMenuTrack] = useState<string | null>();
+  const trackRequest = useRef<Promise<string | null> | undefined>(undefined);
+  const loadTrack = useCallback(() => trackRequest.current ??= host.albumTracks(item.uri).then(tracks => {
+    if (tracks.length === 1) return tracks[0].uri;
+    const matching = tracks.filter(track => track.name.localeCompare(item.title, undefined, { sensitivity: "accent" }) === 0);
+    return matching.length === 1 ? matching[0].uri : null;
+  }).catch(() => {
+    trackRequest.current = undefined;
+    return null;
+  }), [host, item.uri, item.title]);
   const action = saved ? "Remove from Your Library" : "Save to Your Library";
   const date = newsDate(item.date);
   const toggle = async () => {
@@ -68,7 +97,7 @@ function ReleaseRow({ item, host, saved, onSave }: { item: Release; host: Host; 
     catch { host.notifyError("Couldn’t update Your Library. Try again."); }
     finally { setSaving(false); }
   };
-  return <li className="whats-new-release">
+  const row = <li className="whats-new-release">
     <button type="button" className="whats-new-cover" aria-label={`Open ${item.title}`} onClick={() => host.navigate(item.path)}>
       <TrackArtwork src={item.cover} loading="lazy" />
     </button>
@@ -88,6 +117,13 @@ function ReleaseRow({ item, host, saved, onSave }: { item: Release; host: Host; 
       </button>}
     </div>
   </li>;
+  const { RightClickMenu, AlbumMenu, TrackMenu, Menu, MenuItem } = host.spotifyMenus ?? {};
+  if (!RightClickMenu || !AlbumMenu || !item.uri.startsWith("spotify:album:")) return row;
+  const menu = menuTrack && TrackMenu ? <TrackMenu uri={menuTrack} saveTrackUri={menuTrack} albumUri={item.uri} artists={item.artists} />
+    : menuTrack === undefined && TrackMenu && Menu && MenuItem && item.kind === "Single"
+      ? <ResolvingTrackMenu host={host} loadTrack={loadTrack} onResolve={setMenuTrack} />
+      : <AlbumMenu uri={item.uri} artistUri={item.artists[0]?.uri} isInLibrary={saved} />;
+  return <RightClickMenu onHide={onMenuClose} menu={menu}>{row}</RightClickMenu>;
 }
 
 const filters: [Filter, string][] = [["all", "All"], ["ALBUM", "Music"], ["EPISODE", "Podcasts & Shows"]];
@@ -160,6 +196,13 @@ export function WhatsNewReleases({ host, active, scroll, openNative }: {
   const renderGroup = (title: string, group: Release[]) => group.length > 0 && <section className="whats-new-group">
     <h4>{title}</h4>
     <ul className="review-list">{group.map(item => <ReleaseRow key={item.uri} item={item} host={host} saved={saved[item.uri]}
+      onMenuClose={() => {
+        const library = host.spotifyLibrary;
+        if (saved[item.uri] === undefined || !library) return;
+        void library.contains(item.uri).then(([stored]) => {
+          if (typeof stored === "boolean") setSaved(before => ({ ...before, [item.uri]: stored }));
+        }).catch(() => {});
+      }}
       onSave={async () => {
         const library = host.spotifyLibrary;
         if (!library) return;
