@@ -1385,25 +1385,10 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   overflow-wrap: anywhere;
 }
 
-.lyssna-lyrics-view .lyrics-footer-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: end;
-  gap: 8px 16px;
-  max-width: 65%;
-}
-
-.lyssna-lyrics-view .lyrics-footer-actions > .lyrics-up-next {
-  flex: 0 1 auto;
-  max-width: 100%;
-}
-
 .lyssna-lyrics-view .lyrics-sync-prompt {
   color: light-dark(#131313cf, #ecececcf);
   font-size: 0.86em;
   line-height: 1.25;
-  text-align: end;
 }
 
 .lyssna-lyrics-view .lyrics-sync-switch {

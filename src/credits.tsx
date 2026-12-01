@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, type CSSProperties, type MouseEvent } from "react";
+import { useContext, useEffect, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { UserRound } from "lucide-react";
 import appleMusicAvatar from "./apple-music-avatar.webp?inline";
 import { CREDIT_NAME_OVERRIDES, lookupDiscordUser, type DiscordIdentity } from "./discord-lookup";
@@ -32,10 +32,11 @@ function CreditPerson({ role, person, usernames }: { role: string; person: Contr
   </span>;
 }
 
-export function LyricCredits({ lyrics, expanded = false, discord = false }: {
+export function LyricCredits({ lyrics, expanded = false, discord = false, children }: {
   lyrics: Lyrics;
   expanded?: boolean;
   discord?: boolean;
+  children?: ReactNode;
 }) {
   const { maker, uploader } = lyrics.attribution ?? {};
   const source = lyrics.source;
@@ -55,6 +56,7 @@ export function LyricCredits({ lyrics, expanded = false, discord = false }: {
         {maker && <CreditPerson key={`maker:${maker.id}`} role="Made by" person={maker} usernames={discord} />}
         {uploader && <CreditPerson key={`uploader:${uploader.id}`} role="Uploaded by" person={uploader} usernames={discord} />}
       </div>}
+      {children}
     </div>
   );
 }

@@ -62,6 +62,7 @@ export function LyricsDisplay({
   compact = false,
   writers = [],
   upNext,
+  syncPrompt,
   reviewQuotes = false,
 }: {
   lyrics: Lyrics;
@@ -73,6 +74,7 @@ export function LyricsDisplay({
   writers?: string[];
   /** Sits beside the credits at the end of the lyrics. */
   upNext?: ReactNode;
+  syncPrompt?: ReactNode;
   reviewQuotes?: boolean;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
@@ -84,6 +86,12 @@ export function LyricsDisplay({
   const writerNames = lyrics.songwriters?.length ? lyrics.songwriters : writers;
   const hasScrollingWriters = footerMode === "no_writers" && writerNames.length > 0;
   const writerCredits = <WriterCredits names={writerNames} />;
+  const footer = <div className={upNext ? "lyric-credits-row" : undefined}>
+    <LyricCredits lyrics={lyrics} expanded discord={settings.lyrics_discord_usernames !== false}>
+      {syncPrompt}
+    </LyricCredits>
+    {upNext}
+  </div>;
   useLayoutEffect(() => {
     const container = scroll.current;
     const credits = scrollingWriters.current;
@@ -621,16 +629,7 @@ export function LyricsDisplay({
           <div className={footerMode === "no_writers" ? "lyric-end-credits lyric-writers-end" : "lyric-end-credits"}
             ref={hasScrollingWriters ? scrollingWriters : undefined}>
             {writerCredits}
-            {footerMode === "off" && (
-              <div className={upNext ? "lyric-credits-row" : undefined}>
-                <LyricCredits
-                  lyrics={lyrics}
-                  expanded
-                  discord={settings.lyrics_discord_usernames !== false}
-                />
-                {upNext}
-              </div>
-            )}
+            {footerMode === "off" && footer}
           </div>
         )}
       </div>
@@ -643,14 +642,7 @@ export function LyricsDisplay({
           aria-label="Pinned lyrics footer"
         >
           {footerMode === "full" && writerCredits}
-          <div className={upNext ? "lyric-credits-row" : undefined}>
-            <LyricCredits
-              lyrics={lyrics}
-              expanded
-              discord={settings.lyrics_discord_usernames !== false}
-            />
-            {upNext}
-          </div>
+          {footer}
         </div>
       )}
       {!following &&

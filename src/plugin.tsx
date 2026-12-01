@@ -299,16 +299,13 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
     </button>
   </div>;
   const nextSync = sourceSwitch === "apple" ? "Apple Music" : "Community";
-  const footerActions = sourceSwitch ? <div className="lyrics-footer-actions">
-    <span className="lyrics-sync-prompt">
-      {nextSync} Sync is Available!{" "}
-      <button className="lyrics-sync-switch" type="button" aria-label={`Switch to ${nextSync} sync`} onClick={() => {
-        try { setSongLyricSource(track, sourceSwitch, { revalidate: false }); }
-        catch { host.notifyError("Couldn’t save this song’s lyrics source."); }
-      }}>Switch?</button>
-    </span>
-    {upNext}
-  </div> : upNext;
+  const syncPrompt = sourceSwitch && <div className="lyrics-sync-prompt">
+    {nextSync} Sync is Available!{" "}
+    <button className="lyrics-sync-switch" type="button" aria-label={`Switch to ${nextSync} sync`} onClick={() => {
+      try { setSongLyricSource(track, sourceSwitch, { revalidate: false }); }
+      catch { host.notifyError("Couldn’t save this song’s lyrics source."); }
+    }}>Switch?</button>
+  </div>;
 
   if (rendered) {
     const openQuoteMenu = onReviewQuote && ((event: MouseEvent<HTMLElement>) => {
@@ -327,15 +324,17 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
           showTranslations={settings.lyrics_translations}
           highlighter={settings.lyrics_highlighter ? markerColour(settings.lyrics_highlighter_color) : undefined}
           linkWidth={settings.gravity_links ? settings.gravity_link_width / 100 : 0}
-          credits={<div className={footerActions ? "lyric-credits-row" : undefined}>
+          credits={<div className={upNext ? "lyric-credits-row" : undefined}>
             <div className="gravity-credit-details">
               <WriterCredits names={rendered.songwriters?.length ? rendered.songwriters : fallbackWriters ?? []} />
-              <LyricCredits lyrics={rendered} expanded discord={settings.lyrics_discord_usernames} />
+              <LyricCredits lyrics={rendered} expanded discord={settings.lyrics_discord_usernames}>
+                {settings.lyrics_pinned_footer !== "off" && syncPrompt}
+              </LyricCredits>
             </div>
-            {footerActions}
+            {upNext}
           </div>} />
         : <LyricsDisplay lyrics={rendered} positionMs={time} playing={playing} settings={settings}
-          onSeek={seek} compact={compact} writers={fallbackWriters} upNext={footerActions} reviewQuotes={!!onReviewQuote} />}
+          onSeek={seek} compact={compact} writers={fallbackWriters} upNext={upNext} syncPrompt={syncPrompt} reviewQuotes={!!onReviewQuote} />}
       {onReviewQuote && quoteTarget && <ReviewQuoteMenu target={quoteTarget} view={view}
         close={() => setQuoteTarget(undefined)} onQuote={onReviewQuote} />}
     </div>;
