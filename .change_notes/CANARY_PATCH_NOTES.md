@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-08e6e51
+
+- Winter status saves directly from the dropdown under **Tools → Account**. Refreshing a saved mark bypasses stale lyrics cache entries, and the Lyssna song’s seasonal data takes priority when listening with Apple Music lyrics.
+- **Sync feedback** has a **Play song** button. Clicking a timestamp seeks while keeping your current view and the full comment visible.
+- The **What’s New** bell counts unread Lyssna notifications, including approvals. Use **Acknowledge** in Sync feedback to clear them.
+- Right-clicking a music release keeps the sidebar visible and uses Spotify’s menu configuration.
+- Drag overlay headers to move Spotify while settings, Ask DJ, and other Lyssna dialogs stay open.
+
 ## v1.2.2-79b3c0a
 
 - Right-click music in **What’s New** for Spotify’s native menu. Singles that resolve to a song get the track menu, including queue, playlist, and sharing actions.
