@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-f526301
+
+- The sync switch sits below the lyric provider and contributor credits. It scrolls with the credits when the footer is unpinned.
+- The **Ask DJ** voice button requests microphone access immediately and shows an input meter while listening. If recognition fails, it can distinguish a silent input from speech it couldn’t recognize.
+
 ## v1.2.2-6cf7f5d
 
 - The terms prompt has even spacing above and below its buttons. Open it from the developer console with `LyssnaLyrics.showTerms()`.
