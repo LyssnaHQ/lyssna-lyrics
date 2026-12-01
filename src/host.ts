@@ -74,6 +74,7 @@ type SpotifyTrack = {
 type PlayerState = {
   item?: SpotifyTrack;
   playbackId?: string;
+  sessionId?: string;
   isPaused?: boolean;
   playbackQuality?: { bitrateLevel?: number };
   context?: { uri?: string; url?: string; metadata?: Record<string, string> };
@@ -83,7 +84,7 @@ type PlayerState = {
 };
 type PlayerAPI = {
   _state?: PlayerState | null;
-  sendSignal?(signal: string): unknown;
+  sendSignal?(signal: string, parameters?: string): unknown;
   setRepeat?(mode: number): unknown;
   play?(source: { uri: string; url?: string }, context: Record<string, unknown>, options: {
     skipTo: { uri: string; uid?: string }; seekTo: number; initiallyPaused: boolean; alwaysPlaySomething: boolean;
@@ -257,6 +258,21 @@ function isDJContext(context?: PlayerState["context"]) {
   return context?.metadata?.lexicon_set_type === "your_dj" || djContexts.has(context?.uri ?? "");
 }
 
+export const maxDJPromptLength = 500;
+
+function encodeDJPrompt(prompt: string) {
+  const bytes = new TextEncoder().encode(prompt);
+  // Spotify expects a base64 PromptSignalPayload with UTF-8 text and input type TEXT (2).
+  const header = [0x0a];
+  let length = bytes.length;
+  while (length >= 128) {
+    header.push((length & 0x7f) | 0x80);
+    length >>>= 7;
+  }
+  header.push(length);
+  return btoa(String.fromCharCode(...header, ...bytes, 0x10, 0x02));
+}
+
 function isDJNarration(state?: PlayerState | null) {
   if (!state?.item) return false;
   const { item } = state;
@@ -341,6 +357,10 @@ export function getHost() {
   }
   const playerAPI = () => (kit?.Platform.PlayerAPI as PlayerAPI | undefined) ?? spice?.Player.origin;
   const playerState = (player = playerAPI()) => player?._state ?? kit?.Player.state ?? spice?.Player.data;
+  function djPromptSession(state = playerState()) {
+    if (isDJContext(state?.context)) return state?.sessionId || state?.context?.uri;
+  }
+
   function djAction() {
     const player = playerAPI();
     const state = playerState(player);
@@ -622,6 +642,24 @@ export function getHost() {
     toggleLiked: () => kit ? kit.Player.setLiked?.(!kit.Player.liked) : spice?.Player.toggleHeart?.(),
     canJumpDJ: () => !!djAction(),
     jumpDJ: () => djAction()?.(),
+    djPromptSession: () => djPromptSession(),
+    async promptDJ(text: string, session: string) {
+      const player = playerAPI();
+      const state = playerState(player);
+      if (!state || djPromptSession(state) !== session) throw new Error("The DJ session changed. Reopen Ask DJ to try again.");
+      if (!player?.sendSignal || !state.signals?.includes("prompt")) {
+        throw new Error("Spotify hasn’t enabled requests for this DJ session.");
+      }
+      const prompt = text.trim();
+      if (!prompt || Array.from(prompt).length > maxDJPromptLength || /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/.test(prompt)) {
+        throw new Error("Enter a request of 1 to 500 characters with no unsupported characters.");
+      }
+      try {
+        await player.sendSignal("prompt", encodeDJPrompt(prompt));
+      } catch (cause) {
+        throw new Error("Spotify couldn’t send your DJ request. Try again.", { cause });
+      }
+    },
     djNarrating: () => isDJNarration(playerState()),
     playbackId: () => playerState()?.playbackId,
     playbackContextUri: () => playerState()?.context?.uri,

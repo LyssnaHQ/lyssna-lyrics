@@ -19,6 +19,7 @@ const defaults = {
   hideLyricsButton: true,
   hideMiniplayerButton: true,
   disablePeek: true,
+  djPrompting: true,
   restoreOldDevicePicker: true,
   restoreOldShareMenu: true,
   showTrackCopyMenu: true,

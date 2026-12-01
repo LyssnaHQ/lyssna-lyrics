@@ -2,6 +2,63 @@ html.ll-enhancements-hideLyricsButton button[data-testid="lyrics-button"] { disp
 html.ll-enhancements-hideFriendActivityButton [data-restore-focus-key="buddy_feed"], html.ll-enhancements-hideFriendActivityButton button[aria-label="Friend Activity" i] { display: none !important; }
 html.ll-enhancements-hideMiniplayerButton :is(button[data-testid="pip-toggle-button"], [data-restore-focus-key="miniplayer"], button[aria-label*="miniplayer" i]) { display: none !important; }
 
+.lyssna-dj-prompt {
+  color-scheme: dark;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid #ffffff26;
+  border-radius: 16px;
+  background: var(--lyssna-popup-fill-dark, #1b1b1d);
+  backdrop-filter: var(--lyssna-popup-blur, none);
+  color: #f1f1f1;
+  box-shadow: 0 20px 48px -20px #000b;
+  font: 14px/1.4 var(--encore-body-font-stack, sans-serif);
+}
+
+.lyssna-dj-prompt::backdrop { background: var(--lyssna-popup-scrim, #0009); }
+.lyssna-dj-prompt form { padding: 22px; }
+.lyssna-dj-prompt header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.lyssna-dj-prompt header img { border-radius: 8px; }
+.lyssna-dj-prompt h2 { margin: 0; font-size: 21px; }
+.lyssna-dj-prompt p { margin: 0; color: #b3b3b3; }
+.lyssna-dj-prompt textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 96px;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid #ffffff38;
+  border-radius: 8px;
+  background: #ffffff0a;
+  color: inherit;
+  font: inherit;
+}
+.lyssna-dj-prompt textarea:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.lyssna-dj-prompt .lyssna-dj-prompt-count { margin-top: 4px; text-align: end; font-size: 12px; }
+.lyssna-dj-prompt .lyssna-dj-prompt-error { margin-top: 8px; }
+.lyssna-dj-prompt :is(.lyssna-dj-prompt-error, [data-over-limit]) { color: #ff9b9b; }
+.lyssna-dj-prompt footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.lyssna-dj-prompt button {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid #ffffff30;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.lyssna-dj-prompt button[type="submit"] { border-color: transparent; background: #f1f1f1; color: #141414; }
+.lyssna-dj-prompt button:not(:disabled):hover { filter: brightness(1.15); border-color: currentColor; }
+.lyssna-dj-prompt button:disabled { opacity: .5; cursor: default; }
+
 .lyssna-unavailable-track-menu {
   position: fixed;
   z-index: 10000;
