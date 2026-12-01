@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-935cc77
+
+- **Random** is highlighted as the selected playlist sort and uses Spotify’s checkmark on the right. Playlists using Random reshuffle each time you open them. Back and Forward keep the existing order.
+
 ## v1.2.2-5418961
 
 - **Random** in the playlist sort menu gives each playlist a stable random order for browsing and playback. Select it again to reshuffle. The option can be turned off under **Spotify Tweaks → Playlists**.
