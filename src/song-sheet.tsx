@@ -3,6 +3,7 @@ import { ExternalLink, X } from "lucide-react";
 import { getHost } from "./host";
 import { createPortal } from "./host-dom";
 import { readSettings } from "./settings";
+import { sheetSkeletonDocument } from "./song-sheet-skeleton";
 
 const site = "https://lyssna.org";
 const songIdPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
@@ -29,22 +30,6 @@ export function SongSheetScope({ children, container }: { children: ReactNode; c
   </SongSheetContext.Provider>;
 }
 
-function SheetSkeleton({ profile }: { profile: boolean }) {
-  return <div className="lyssna-sheet-skeleton" aria-hidden="true"
-    data-profile={profile || undefined} data-reduce-motion={readSettings().reduce_motion || undefined}>
-    <div className="lyssna-sheet-skeleton-head">
-      <span />
-      <div className="lyssna-sheet-skeleton-identity"><span /><span />{!profile && <span />}</div>
-    </div>
-    <div className="lyssna-sheet-skeleton-body">
-      <div className="lyssna-sheet-skeleton-lines">
-        {Array.from({ length: profile ? 6 : 10 }, (_, index) => <span key={index} />)}
-      </div>
-      <div className="lyssna-sheet-skeleton-cards"><span /><span /><span /></div>
-    </div>
-  </div>;
-}
-
 function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
   const dialog = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -53,7 +38,11 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
   const visited = useRef([address]);
   const [page, setPage] = useState(url);
   const [status, setStatus] = useState<"loading" | "failed" | "ready">("loading");
-  const profile = new URL(address).pathname.startsWith("/u/");
+  const [showSkeleton, setShowSkeleton] = useState(true);
+  const [reduceMotion] = useState(() => readSettings().reduce_motion);
+  const target = new URL(address);
+  const profile = target.pathname.startsWith("/u/");
+  const hasBack = !target.searchParams.has("opened");
   const pageName = profile ? "profile" : "song page";
 
   useLayoutEffect(() => {
@@ -71,6 +60,7 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
     };
     const navigate = (next: string) => {
       setStatus("loading");
+      setShowSkeleton(true);
       setAddress(next);
       setPage(site + new URL(next).pathname);
     };
@@ -140,11 +130,17 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
   }, [onClose]);
 
   useEffect(() => {
-    if (status !== "loading") return;
     const view = dialog.current?.ownerDocument.defaultView;
-    const timer = view?.setTimeout(() => setStatus("failed"), 8_000);
-    return () => view?.clearTimeout(timer);
-  }, [address, status]);
+    if (!view || status === "failed" || !showSkeleton) return;
+    const activeFrame = frame.current;
+    const animate = !reduceMotion && !view.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = status === "loading"
+      ? view.setTimeout(() => {
+        if (frame.current === activeFrame) setStatus(current => current === "loading" ? "failed" : current);
+      }, 8_000)
+      : view.setTimeout(() => setShowSkeleton(false), animate ? 140 : 0);
+    return () => view.clearTimeout(timer);
+  }, [address, status, showSkeleton, reduceMotion]);
 
   return <div ref={dialog} className="lyssna-song-sheet" role="dialog" popover="manual" aria-label={`Lyssna ${pageName}`}
     onKeyDown={event => {
@@ -157,15 +153,15 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
         <a href={page} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> Open in browser</a>
         <button type="button" onClick={onClose} aria-label={`Close Lyssna ${pageName}`}><X size={18} /></button>
       </div>
-      {status === "loading" && <>
-        <span className="lyssna-song-sheet-loading-label" role="status">Loading {pageName}…</span>
-        <SheetSkeleton profile={profile} />
-      </>}
+      {status === "loading" && <span className="lyssna-song-sheet-loading-label" role="status">Loading {pageName}…</span>}
       {status === "failed" && <p className="lyssna-song-sheet-error" role="status">
         The {pageName} couldn’t load here. You can open it in your browser.
       </p>}
       <iframe key={address} ref={frame} src={address} title={`Lyssna ${pageName}`} data-loading={status === "loading" || undefined}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" />
+      {showSkeleton && status !== "failed" && <iframe className="lyssna-song-sheet-placeholder"
+        title="" aria-hidden="true" tabIndex={-1} sandbox="" data-ready={status === "ready" || undefined}
+        data-reduce-motion={reduceMotion || undefined} srcDoc={sheetSkeletonDocument(profile, hasBack, reduceMotion)} />}
     </div>
   </div>;
 }
