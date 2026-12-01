@@ -1399,23 +1399,27 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   max-width: 100%;
 }
 
+.lyssna-lyrics-view .lyrics-sync-prompt {
+  color: light-dark(#131313cf, #ecececcf);
+  font-size: 0.86em;
+  line-height: 1.25;
+  text-align: end;
+}
+
 .lyssna-lyrics-view .lyrics-sync-switch {
   min-height: 24px;
   padding: 2px 0;
   border: 0;
   background: none;
-  color: light-dark(#131313cf, #ecececcf);
+  color: inherit;
   font: inherit;
-  font-size: 0.86em;
-  line-height: 1.25;
-  text-align: end;
+  text-decoration: underline;
   text-underline-offset: 0.18em;
   cursor: pointer;
 }
 
 .lyssna-lyrics-view .lyrics-sync-switch:is(:hover, :focus-visible) {
   color: light-dark(#131313, #fff);
-  text-decoration: underline;
 }
 
 .lyssna-lyrics-view .has-pinned-footer > .lyric-scroll:has(> .lyric-end-credits),

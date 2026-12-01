@@ -298,11 +298,15 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
         <span className="lyrics-up-next-artist">{upcoming.artist}</span></span>
     </button>
   </div>;
+  const nextSync = sourceSwitch === "apple" ? "Apple Music" : "Community";
   const footerActions = sourceSwitch ? <div className="lyrics-footer-actions">
-    <button className="lyrics-sync-switch" type="button" onClick={() => {
-      try { setSongLyricSource(track, sourceSwitch, { revalidate: false }); }
-      catch { host.notifyError("Couldn’t save this song’s lyrics source."); }
-    }}>Switch to {sourceSwitch === "apple" ? "Apple Music" : "Lyssna"}</button>
+    <span className="lyrics-sync-prompt">
+      {nextSync} Sync is Available!{" "}
+      <button className="lyrics-sync-switch" type="button" aria-label={`Switch to ${nextSync} sync`} onClick={() => {
+        try { setSongLyricSource(track, sourceSwitch, { revalidate: false }); }
+        catch { host.notifyError("Couldn’t save this song’s lyrics source."); }
+      }}>Switch?</button>
+    </span>
     {upNext}
   </div> : upNext;
 
