@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-adddb2c
+
+- **Listen on Spotify** closes the Lyssna embed when Spotify accepts the playback request.
+- In **Spotify releases**, titles underline on hover, artist names link to their Spotify pages, and release type labels open the matching album or single.
+
 ## v1.2.2-8850295
 
 - Reviewer names match the note heading’s text size in Sync feedback.
