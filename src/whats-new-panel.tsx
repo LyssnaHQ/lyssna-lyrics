@@ -247,15 +247,18 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
   const detailUnread = detailId ? unread.filter(entry => entry.payload?.submission_id === detailId).map(entry => entry.id) : [];
   const unreadSubmissions = new Set(unread.filter(entry => entry.kind !== "submission.reply").map(entry => entry.payload?.submission_id));
   const items = list ? mergeFeedbackNotifications(list, entries).filter(item => !unreadSubmissions.has(item.id)) : [];
+  const isApproval = (entry: LyssnaNotification) => entry.kind === "submission.approved" &&
+    notificationFeedbackSection(entry, list) === "approved";
+  const canMarkApprovals = !actingAs && (hasOlder || unread.some(isApproval));
 
-  async function acknowledge(ids: string[]) {
-    if (actingAs || acknowledging || !ids.length) return;
+  async function markRead(action: () => Promise<void>) {
+    if (actingAs || acknowledging) return;
     const accountId = account.current;
     setAcknowledging(true);
     setNotificationError(undefined);
-    try { await notifications.acknowledge(ids); }
+    try { await action(); }
     catch (error) {
-      if (account.current === accountId) setNotificationError(error instanceof Error ? error.message : "Couldn’t acknowledge the notification.");
+      if (account.current === accountId) setNotificationError(error instanceof Error ? error.message : "Couldn’t mark notifications as read.");
     } finally { if (account.current === accountId) setAcknowledging(false); }
   }
 
@@ -285,12 +288,14 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
   const notificationRow = (entry: LyssnaNotification) => {
     const label = notificationLabel(entry);
     const { submission_id: submissionId, song_id: songId, song, name } = entry.payload ?? {};
-    const title = song || name || label;
+    const tierChanged = entry.kind === "tier.changed";
+    const title = tierChanged ? label : song || name || label;
+    const description = tierChanged && name ? `New tier: ${name}` : title !== label ? label : undefined;
     const date = newsDate(entry.created_at);
     const content = <>
       {(submissionId || songId) && <FeedbackCover host={host} submission={submissionId ? list?.owned.get(submissionId) : undefined}
         submissionId={submissionId} songId={songId} />}
-      <span className="review-song"><strong>{title}</strong><small>{actingAs && "Unread · "}{title !== label && `${label} · `}{date}</small></span>
+      <span className="review-song"><strong>{title}</strong><small>{["Unread", description, date].filter(Boolean).join(" · ")}</small></span>
     </>;
     const site = submissionId ? `https://lyssna.org/submission?id=${encodeURIComponent(submissionId)}`
       : songId ? `https://lyssna.org/song/${encodeURIComponent(songId)}` : undefined;
@@ -299,13 +304,13 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
         ? <button type="button" className="whats-new-notification-title" onClick={() => void openDetail(submissionId)}>{content}</button>
         : site ? <a className="whats-new-notification-title" href={site} target="_blank" rel="noopener noreferrer">{content}</a>
           : <div className="whats-new-notification-title">{content}</div>}
-      {!actingAs && <button type="button" disabled={acknowledging} onClick={() => void acknowledge([entry.id])}
-        aria-label={`Acknowledge ${label.toLowerCase()} for ${title}`}>Acknowledge</button>}
+      {!actingAs && <button type="button" disabled={acknowledging} onClick={() => void markRead(() => notifications.acknowledge([entry.id]))}
+        aria-label={`Mark ${title} as read`}>Mark as read</button>}
     </li>;
   };
 
   return <div className="whats-new-pane" hidden={!active}>
-    {signedIn && actingAs && <p className="review-empty" role="status">Acting as {actingAs.username}</p>}
+    {signedIn && actingAs && <p className="review-empty" role="status">Acting as {actingAs.username} · Read-only notifications</p>}
     {!signedIn ? <p className="review-empty">Sign in to Lyssna in Settings to see feedback on your syncs.</p> : detailId ? <>
       <div className="whats-new-controls">
         <button type="button" onClick={back}><ArrowLeft size={15} /> All feedback</button>
@@ -324,7 +329,8 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
           {play && <button type="button" onClick={() => play()}><Play size={15} /> Play song</button>}
           {editable && track?.uri && <button type="button" disabled={opening} onClick={() => void edit()}><FilePenLine size={15} /> Open in editor</button>}
           <a href={`https://lyssna.org/submission?id=${encodeURIComponent(detailId)}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> Open on site</a>
-          {!actingAs && !!detailUnread.length && <button type="button" disabled={acknowledging} onClick={() => void acknowledge(detailUnread)}>Acknowledge</button>}
+          {!actingAs && !!detailUnread.length && <button type="button" disabled={acknowledging}
+            onClick={() => void markRead(() => notifications.acknowledge(detailUnread))}>Mark as read</button>}
         </div>
         <section className="whats-new-feedback-notes" aria-label="Reviewer feedback">
           {active && submitter.decision_note?.trim() && <SongSheetScope key={detail.reviewerId} container={document.body}>
@@ -340,19 +346,24 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
       {detailError && <p className="review-notice" role="alert">{detailError}</p>}
     </> : <>
       <div className="whats-new-controls"><h4>{actingAs ? "Submission feedback" : "Feedback on your submissions"}</h4>
-        <button type="button" className="review-icon" aria-label="Refresh feedback" title="Refresh feedback" disabled={loading || loadingOlder}
+        <button type="button" className="review-icon" aria-label="Refresh feedback" title="Refresh feedback" disabled={loading || loadingOlder || acknowledging}
           onClick={() => void refresh(true)}><RefreshCw size={15} /></button>
       </div>
       {feedbackSections.map(([section, label]) => {
         const pending = unread.filter(entry => notificationFeedbackSection(entry, list) === section);
         const submissions = items.filter(item => item.section === section);
-        if (!pending.length && !submissions.length) return null;
+        const showMarkAll = section === "approved" && canMarkApprovals;
+        if (!pending.length && !submissions.length && !showMarkAll) return null;
         return <section key={section} className="whats-new-group" aria-label={label}>
-          <h4>{label}</h4>
+          <div className="whats-new-group-heading"><h4>{label}</h4>
+            {showMarkAll && <button type="button" aria-label="Mark all approval notifications as read"
+              disabled={acknowledging || loading || loadingOlder}
+              onClick={() => void markRead(() => notifications.acknowledgeApprovals(isApproval))}>Mark all as read</button>}
+          </div>
           <ul className="review-list">{pending.map(notificationRow)}{submissions.map(feedbackRow)}</ul>
         </section>;
       })}
-      {hasOlder && <div className="review-buttons"><button type="button" disabled={loading || loadingOlder}
+      {hasOlder && <div className="review-buttons"><button type="button" disabled={loading || loadingOlder || acknowledging}
         onClick={() => void loadOlder()}>{loadingOlder ? "Loading…" : "Load older unread notifications"}</button></div>}
       {listError ? <p className="review-empty" role="alert">{listError}</p> : loading || !list
         ? <p className="review-empty" role="status">Loading feedback…</p> : !items.length && !unread.length &&

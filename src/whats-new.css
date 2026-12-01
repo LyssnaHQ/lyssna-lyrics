@@ -45,7 +45,12 @@
 .whats-new-pane :is(h4, p) {
   margin: 0;
 }
-.whats-new-group h4 {
+.whats-new-group-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
   margin: 0 4px 6px;
 }
 .review-list > .whats-new-release {

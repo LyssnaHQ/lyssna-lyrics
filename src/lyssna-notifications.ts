@@ -85,7 +85,7 @@ export function startLyssnaNotifications() {
     // The API interprets an empty list as marking the entire account read.
     if (!unread.length) return;
     const response = await lyssnaAccountRequest("/v1/me/notifications/read", { ids: unread }, undefined, owner);
-    if (!response?.ok) throw new Error("Couldn’t acknowledge the notifications. Try again.");
+    if (!response?.ok) throw new Error("Couldn’t mark the notifications as read. Try again.");
     if (disposed || actingAs || accountId !== owner || cachedLyssnaProfile()?.id !== owner) return;
     generation++;
     inFlight = undefined;
@@ -94,7 +94,7 @@ export function startLyssnaNotifications() {
     const entries = snapshot.entries.map(entry => !entry.read && read.has(entry.id) ? { ...entry, read: true } : entry);
     const remaining = countUnread(entries);
     const total = Math.max(remaining, snapshot.unread - (countUnread(snapshot.entries) - remaining));
-    publish({ ...snapshot, entries, unread: total });
+    publish({ entries, unread: total, before: total > remaining ? snapshot.before : undefined });
   }
 
   const refresh = (force = false) => loadPage(undefined, force);
@@ -103,6 +103,17 @@ export function startLyssnaNotifications() {
     await inFlight;
     if (current === generation && snapshot.before) await loadPage(snapshot.before);
   };
+  async function acknowledgeApprovals(isApproved: (entry: LyssnaNotification) => boolean) {
+    if (disposed || actingAs || !hasLyssnaSession()) return;
+    const current = generation;
+    await inFlight;
+    while (current === generation && snapshot.before) {
+      const before = snapshot.before;
+      await loadOlder();
+      if (snapshot.before === before) return;
+    }
+    if (current === generation) await acknowledge(snapshot.entries.filter(entry => !entry.read && isApproved(entry)).map(entry => entry.id));
+  }
   const refreshVisible = () => { if (!document.hidden) void refresh().catch(() => {}); };
   const reset = () => {
     generation++;
@@ -139,6 +150,7 @@ export function startLyssnaNotifications() {
     refresh,
     loadOlder,
     acknowledge,
+    acknowledgeApprovals,
     dispose() {
       disposed = true;
       generation++;
