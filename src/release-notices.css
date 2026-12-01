@@ -8,6 +8,14 @@
   -webkit-font-smoothing: antialiased;
 }
 
+@media not (prefers-reduced-transparency: reduce) {
+  :host([data-liquid-glass]) {
+    --lyssna-popup-fill-dark: #16161a96;
+    --lyssna-popup-blur: blur(24px) saturate(145%);
+    --lyssna-popup-scrim: #0005;
+  }
+}
+
 .release-dialog {
   color-scheme: dark;
   position: fixed;

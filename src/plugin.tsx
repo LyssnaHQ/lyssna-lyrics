@@ -73,7 +73,7 @@ import { fromLyrics, joinHyphenated, toLyrics } from "./creator/ttml-creator-mod
 import { dismissDraft, publishDraftPreview, useDraftPreview } from "./creator/ttml-working";
 import { trackLyssnaListens, useLyssnaPlay } from "./lyssna-plays";
 import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
-import { discordInvite, startReleaseNotices } from "./release-notices";
+import { acceptedTerms, discordInvite, startReleaseNotices, startTermsConsent } from "./release-notices";
 import fontCss from "./fonts/fonts.css?inline";
 import desktopCss from "./lyssna/lyrics.css?inline";
 import settingsCss from "./lyssna/settings.css?inline";
@@ -1218,6 +1218,18 @@ function ProfileSettings({ host, options, close, capture, request }: {
 
 export default function start(options: BuildOptions) {
   const host = getHost();
+  if (acceptedTerms()) return startPlugin(host, options);
+  let plugin: ReturnType<typeof startPlugin> | undefined;
+  const consent = startTermsConsent(host, readSettings().liquid_glass, () => {
+    plugin = startPlugin(host, options);
+  });
+  return {
+    open() { (plugin ?? consent).open(); },
+    dispose() { consent.dispose(); plugin?.dispose(); },
+  };
+}
+
+function startPlugin(host: Host, options: BuildOptions) {
   const capture = createSpotifyCapture(host);
   const stopPreferenceSync = startPreferenceSync();
   const stylesheet = document.createElement("style");

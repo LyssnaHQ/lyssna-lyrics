@@ -18,6 +18,8 @@ const lastCanaryBuildKey = "lyssna-lyrics.v1.last-canary-build";
 const tweaksSetupKey = "lyssna-lyrics.v1.spotify-tweaks-setup";
 const spectrogramFormatKey = "lyssna-lyrics.v1.spectrogram-format";
 const spectrogramFormat = "detail";
+const termsDecisionKey = "lyssna-lyrics.v1.terms-decision";
+const termsRevision = "1";
 const integrationEvent = "lyssna-lyrics:integration-state";
 const checkInterval = 120_000;
 const ease = "cubic-bezier(0.23, 1, 0.32, 1)";
@@ -127,13 +129,15 @@ type DialogOptions = {
   secondary: string;
   secondaryAction?(): void;
   hideLinks?: boolean;
+  focusHeading?: boolean;
   origin?: DOMRect;
   dismiss?(): void;
 };
 
-function ReleaseDialog({ title, content, primary, secondary, secondaryAction, hideLinks, origin, dismiss, close }: DialogOptions & { close(): void }) {
+function ReleaseDialog({ title, content, primary, secondary, secondaryAction, hideLinks, focusHeading, origin, dismiss, close }: DialogOptions & { close(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const primaryButton = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const startedOutside = useRef(false);
   const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -141,7 +145,7 @@ function ReleaseDialog({ title, content, primary, secondary, secondaryAction, hi
   useLayoutEffect(() => {
     const element = dialog.current!;
     element.showModal();
-    primaryButton.current?.focus({ preventScroll: true });
+    (focusHeading ? heading.current : primaryButton.current)?.focus({ preventScroll: true });
     if (origin && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const bounds = element.getBoundingClientRect();
       const x = origin.left + origin.width / 2 - bounds.left - bounds.width / 2;
@@ -157,7 +161,7 @@ function ReleaseDialog({ title, content, primary, secondary, secondaryAction, hi
       morph.current?.cancel();
       element.close();
     };
-  }, [origin]);
+  }, [focusHeading, origin]);
 
   function leave(action?: () => void) {
     if (closing.current !== undefined) return;
@@ -181,7 +185,7 @@ function ReleaseDialog({ title, content, primary, secondary, secondaryAction, hi
     onClick={(event) => { if (startedOutside.current && outside(event)) leave(dismiss); }}>
     <header style={stagger(0)}>
       <p className="release-brand"><MicVocal size={16} aria-hidden="true" />Lyssna Lyrics</p>
-      <h2 id={titleId}>{title}</h2>
+      <h2 id={titleId} ref={heading} tabIndex={focusHeading ? -1 : undefined}>{title}</h2>
     </header>
     {content.map((node, index) => <div className="release-content" key={index} style={stagger(index + 1)}>{node}</div>)}
     <footer className="release-actions" style={stagger(content.length + 1)}>
@@ -226,12 +230,81 @@ function ReleaseToast({ title, description, action, dismiss, warning }: {
       window.removeEventListener("resize", place);
     };
   }, []);
-  return <aside className="release-toast" ref={toast} aria-label="Lyssna Lyrics update">
+  return <aside className="release-toast" ref={toast} aria-label="Lyssna Lyrics notice">
     {warning && <TriangleAlert size={18} aria-hidden="true" />}
     <div className="release-toast-copy" role="status"><strong>{title}</strong><p>{description}</p></div>
     <button type="button" className="release-primary" onClick={() => action.run(toast.current?.getBoundingClientRect())}>{action.label}</button>
-    <button type="button" className="release-toast-dismiss" aria-label="Dismiss update" onClick={dismiss}><X size={14} /></button>
+    <button type="button" className="release-toast-dismiss" aria-label="Dismiss notice" onClick={dismiss}><X size={14} /></button>
   </aside>;
+}
+
+function noticeSurface() {
+  const mount = document.createElement("div");
+  mount.className = "lyssna-rewrite-release-notices";
+  const shadow = mount.attachShadow({ mode: "open" });
+  const style = document.createElement("style");
+  style.textContent = `${noticeCss}\n${scrollbars}`;
+  const container = document.createElement("div");
+  shadow.append(style, container);
+  return { mount, container };
+}
+
+function savedTermsDecision() {
+  try { return localStorage.getItem(termsDecisionKey); }
+  catch { return null; }
+}
+
+export function acceptedTerms() {
+  return savedTermsDecision() === `${termsRevision}:accepted`;
+}
+
+export function startTermsConsent(host: Host, glass: boolean, accept: () => void) {
+  const { mount, container } = noticeSurface();
+  mount.toggleAttribute("data-liquid-glass", glass);
+  document.body.append(mount);
+  const root = host.mount(container);
+  let disposed = false;
+  const removeMenu = host.profileMenuItem("Lyssna Lyrics terms", open);
+
+  function save(decision: "accepted" | "declined") {
+    try { localStorage.setItem(termsDecisionKey, `${termsRevision}:${decision}`); }
+    catch { host.notifyError("Couldn’t save your Lyssna Lyrics terms choice for next time."); }
+  }
+
+  function showInactive() {
+    if (disposed) return;
+    root.render(<ReleaseToast title="Lyssna Lyrics is off"
+      description="Accept the terms and privacy policy to start Lyssna Lyrics. You can reopen them from your Spotify profile menu."
+      action={{ label: "Review terms", run: open }} dismiss={() => root.render(null)} />);
+  }
+
+  function open() {
+    if (disposed) return;
+    root.render(<ReleaseDialog title="Terms of Service and Privacy Policy" hideLinks focusHeading
+      content={[
+        <p>Review Lyssna’s <a href="https://lyssna.org/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and{" "}
+          <a href="https://lyssna.org/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a> before starting Lyssna Lyrics.</p>,
+      ]}
+      primary={{ label: "Accept", run: () => {
+        save("accepted");
+        dispose();
+        accept();
+      } }}
+      secondary="Decline" secondaryAction={() => { save("declined"); showInactive(); }}
+      dismiss={showInactive} close={() => root.render(null)} />);
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    removeMenu();
+    root.unmount();
+    mount.remove();
+  }
+
+  if (savedTermsDecision() === `${termsRevision}:declined`) showInactive();
+  else open();
+  return { open, dispose };
 }
 
 export function startReleaseNotices(host: Host, options: BuildOptions) {
@@ -249,13 +322,7 @@ export function startReleaseNotices(host: Host, options: BuildOptions) {
   const hasUpdate = (next: string, current: string) => canary ? next !== current : compareVersions(next, current) > 0;
   const controller = new AbortController();
   const previewWindow = window as Window & { LyssnaLyrics?: Record<string, unknown> };
-  const mount = document.createElement("div");
-  mount.className = "lyssna-rewrite-release-notices";
-  const shadow = mount.attachShadow({ mode: "open" });
-  const style = document.createElement("style");
-  style.textContent = `${noticeCss}\n${scrollbars}`;
-  const container = document.createElement("div");
-  shadow.append(style, container);
+  const { mount, container } = noticeSurface();
   let root: Root | undefined;
   let noticeId = 0;
   let noticeOpen = false;
