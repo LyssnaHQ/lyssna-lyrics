@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-b182ac7
+
+- Snowflakes spin as they fall and pulse more smoothly with the music.
+
 ## v1.2.2-32887fe
 
 - Snowflakes fall behind the lyrics and pulse with the music. Snowfall is on for all songs during the experiment. Turn it off under **Effects → Music effects**.
