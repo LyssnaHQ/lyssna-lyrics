@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-101e9b0
+
+- Welcome and update dialogs are wider. **Star us on GitHub** matches the Discord and Ko-fi buttons, with an outline star that fills gold on hover.
+
 ## v1.2.2-a1ec584
 
 - **Enable seasonal effects** is on by default. Winter songs get snowfall in season. At New Year, a countdown to local midnight gives way to fireworks. Reduce Motion turns off the snowfall and fireworks.
