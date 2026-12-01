@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-8850295
+
+- Reviewer names match the note heading’s text size in Sync feedback.
+
 ## v1.2.2-126327a
 
 - Lyssna embeds dim Spotify’s top bar along with the rest of the window and leave it available for dragging.
