@@ -5,26 +5,19 @@ import { cappedFps } from "./lyssna/frame-cap";
 import type { Lyrics } from "./lyssna/types";
 import { preceding } from "./playback";
 
-function snowflakeSprite(page: Document) {
-  const sprite = page.createElement("canvas");
-  sprite.width = sprite.height = 40;
-  const context = sprite.getContext("2d");
-  if (!context) return sprite;
-  context.translate(20, 20);
-  context.strokeStyle = "#e9f5ff";
-  context.lineWidth = 2.4;
-  context.lineCap = "round";
-  context.beginPath();
+function snowflakePath() {
+  const path = new Path2D();
   for (let arm = 0; arm < 6; arm++) {
-    context.moveTo(0, 0);
-    context.lineTo(0, -18);
-    context.moveTo(-4, -14);
-    context.lineTo(0, -10);
-    context.lineTo(4, -14);
-    context.rotate(Math.PI / 3);
+    const angle = arm * Math.PI / 3;
+    const x = Math.sin(angle);
+    const y = -Math.cos(angle);
+    path.moveTo(0, 0);
+    path.lineTo(x * 0.45, y * 0.45);
+    path.moveTo(x * 0.35 + y * 0.1, y * 0.35 - x * 0.1);
+    path.lineTo(x * 0.25, y * 0.25);
+    path.lineTo(x * 0.35 - y * 0.1, y * 0.35 + x * 0.1);
   }
-  context.stroke();
-  return sprite;
+  return path;
 }
 
 export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read = host.position }: {
@@ -50,19 +43,18 @@ export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read =
     const context = canvas?.getContext("2d");
     if (!canvas || !page || !view || !context) return;
     const reduced = view.matchMedia("(prefers-reduced-motion: reduce)");
-    const sprite = snowflakeSprite(page);
+    const shape = snowflakePath();
     const flakes = Array.from({ length: 72 }, () => {
       const depth = Math.random();
       return {
         x: Math.random(), y: Math.random(), phase: Math.random() * Math.PI * 2,
-        size: 3 + depth * depth * 11, speed: 14 + depth * 30,
+        size: 6 + depth * depth * 8, speed: 14 + depth * 30,
         sway: 7 + depth * 20, opacity: 0.18 + depth * 0.38,
         spin: (0.35 + Math.random() * 0.7) * (Math.random() < 0.5 ? -1 : 1),
       };
     });
     let width = 0;
     let height = 0;
-    let scale = 1;
     let frame = 0;
     let last = -Infinity;
     let previousSecond: number | undefined;
@@ -90,6 +82,14 @@ export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read =
 
     const draw = () => {
       const position = playback.current.read();
+      // Render near display resolution while bounding the animated canvas on large windows.
+      const scale = Math.min(view.devicePixelRatio || 1, 2, Math.sqrt(4_194_304 / (width * height)), 4096 / Math.max(width, height));
+      const pixelWidth = Math.max(1, Math.round(width * scale));
+      const pixelHeight = Math.max(1, Math.round(height * scale));
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+      }
       context.clearRect(0, 0, canvas.width, canvas.height);
       if (!Number.isFinite(position) || position < 0) return;
       const second = position / 1000;
@@ -104,17 +104,22 @@ export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read =
       previousSecond = second;
       const travel = height + 28;
       const count = Math.max(22, Math.min(flakes.length, Math.round(width * height / 19_000)));
+      context.strokeStyle = "#e9f5ff";
+      context.lineCap = "round";
+      context.lineJoin = "round";
       for (let index = 0; index < count; index++) {
         const flake = flakes[index];
         const y = (flake.y * travel + second * flake.speed) % travel - 14;
         const x = flake.x * width + Math.sin(second * 0.6 + flake.phase) * (flake.sway + pulse * 5);
         const size = flake.size * (1 + pulse * 0.18);
+        const pixelSize = size * scale;
         const angle = flake.phase + second * flake.spin;
-        const cos = Math.cos(angle) * scale;
-        const sin = Math.sin(angle) * scale;
+        const cos = Math.cos(angle) * pixelSize;
+        const sin = Math.sin(angle) * pixelSize;
         context.setTransform(cos, sin, -sin, cos, x * scale, y * scale);
+        context.lineWidth = Math.max(0.072, 0.85 / pixelSize);
         context.globalAlpha = flake.opacity * (0.78 + pulse * 0.6);
-        context.drawImage(sprite, -size / 2, -size / 2, size, size);
+        context.stroke(shape);
       }
       context.resetTransform();
     };
@@ -150,13 +155,11 @@ export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read =
 
     const observer = new ResizeObserver(([entry]) => {
       ({ width, height } = entry.contentRect);
-      scale = Math.min(1, 1280 / Math.max(1, width, height));
-      canvas.width = Math.max(1, Math.round(width * scale));
-      canvas.height = Math.max(1, Math.round(height * scale));
       update();
     });
     observer.observe(canvas);
     const unwatch = host.watchControls(() => { if (!playback.current.playing) update(); });
+    view.addEventListener("resize", update);
     page.addEventListener("visibilitychange", update);
     reduced.addEventListener("change", update);
     refresh.current = update;
@@ -166,6 +169,7 @@ export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read =
       view.cancelAnimationFrame(frame);
       observer.disconnect();
       unwatch();
+      view.removeEventListener("resize", update);
       page.removeEventListener("visibilitychange", update);
       reduced.removeEventListener("change", update);
     };
