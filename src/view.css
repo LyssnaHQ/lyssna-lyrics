@@ -726,7 +726,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   height: 100%;
 }
 
-.lyssna-lyrics-view .canvas-lyrics .lyrics-album > .lyrics-canvas-cover {
+.lyssna-lyrics-view :is(.canvas-lyrics, .instrumental-canvas) .lyrics-album > .lyrics-canvas-cover {
   position: absolute;
   inset: -9% auto auto 0;
   width: var(--canvas-width);
@@ -765,7 +765,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   transform: scale(1.18);
 }
 
-.lyssna-lyrics-view .canvas-lyrics:not(.narrow) .lyrics-canvas-cover::after {
+.lyssna-lyrics-view :is(.canvas-lyrics, .instrumental-canvas):not(.narrow) .lyrics-canvas-cover::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -2883,28 +2883,48 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   text-shadow: 0 1px 5px #000a;
 }
 
-.lyssna-lyrics-view .lyrics-media.lyrics-instrumental-media {
-  width: min(calc(var(--lyrics-art, 320px) * 0.703125), 34.875dvh);
-  aspect-ratio: 9 / 16;
-  box-shadow: 0 18px 50px #0003;
+.lyssna-lyrics-view .lyrics-page.instrumental-canvas {
+  --canvas-width: 62%;
+  --instrumental-details-bottom: 22px;
 }
 
-.lyssna-lyrics-view .lyrics-instrumental-media > .lyrics-canvas-cover {
+.lyssna-lyrics-view .instrumental-canvas.toolbar-bottom {
+  --instrumental-details-bottom: 64px;
+}
+
+.lyssna-lyrics-view .instrumental-canvas .lyrics-album > .lyrics-canvas-cover {
+  inset-inline: 0;
+  margin-inline: auto;
+  mask-image: linear-gradient(to right,
+    transparent, #0002 8%, #0006 18%, #000b 28%, #000 38% 62%,
+    #000b 72%, #0006 82%, #0002 92%, transparent);
+}
+
+.lyssna-lyrics-view .lyrics-instrumental-details {
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  overflow: hidden;
+  inset-inline: 0;
+  bottom: calc(var(--instrumental-details-bottom) + var(--lyrics-dock-lift, 0px));
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: min(90%, 42rem);
+  margin-inline: auto;
+  text-shadow: 0 1px 8px #000c;
 }
 
-.lyssna-lyrics-view .lyrics-instrumental-label {
-  margin: 10px 0 0;
-  color: inherit;
-  font-family: var(--lyric-font, inherit);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  opacity: 0.72;
+.lyssna-lyrics-view .lyrics-instrumental-details :is(.lyrics-title, .lyrics-artists, .lyrics-instrumental-note) {
+  max-width: 100%;
+  margin: 0;
+}
+
+.lyssna-lyrics-view .lyrics-instrumental-details .lyrics-artists {
+  order: -1;
+  justify-content: center;
+}
+
+.lyssna-lyrics-view .lyrics-instrumental-details .lyrics-instrumental-note {
+  grid-row: auto;
 }
 
 .lyssna-lyrics-view.immersive .lyrics-page.no-lyrics .lyrics-album {

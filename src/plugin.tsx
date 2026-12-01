@@ -995,19 +995,17 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const banner = background === "artist" && artistHeader?.uri === artistUri ? artistHeader?.url : undefined;
   const backgroundImage = background === "cover" || background === "artist" ? banner || artwork : undefined;
   const compact = !coverOnly && (narrow || settings.lyrics_compact);
-  const className = `lyrics-page ${narrating ? "dj-narration" : ""} ${canvas ? "canvas-lyrics" : ""} ${compact ? "narrow" : ""}
+  const className = `lyrics-page ${narrating ? "dj-narration" : ""} ${canvas ? "canvas-lyrics" : ""} ${instrumentalCanvas ? "instrumental-canvas" : ""} ${compact ? "narrow" : ""}
     ${hideArtwork ? "no-artwork" : ""} ${settings.lyrics_artwork_right && !coverOnly ? "artwork-right" : ""} ${coverOnly ? "no-lyrics" : ""}
     ${background === "color" ? "colour-background" : ""} ${settings.lyrics_toolbar_bottom ? "toolbar-bottom" : ""}
     ${settings.reduce_motion ? "reduce-motion" : ""} ${settings.glass_seek ? "" : "flat-seek"}`;
   const pageStyle = { ...fonts, "--lyric-size": `${Math.round(settings.lyric_size * 1.6)}px`,
     "--lyrics-cover-color": coverColour, "--hero": coverColour } as CSSProperties;
-  const artworkDock = immersive && !!track?.cover && !canvas && !compact && !hideArtwork && !narrating;
+  const artworkDock = immersive && !!track?.cover && !displayedCanvas && !compact && !hideArtwork && !narrating;
   const toolbarOnCover = coverOnly && artworkDock;
-  const details = track && <>
-    <TrackMetadata host={host} track={track} year={year} yearPosition={settings.lyrics_year_position}
-      reduceMotion={settings.reduce_motion} orderByWidth={!!canvas} />
-    {instrumentalCanvas && <p className="lyrics-instrumental-label">Instrumental</p>}
-  </>;
+  const details = track && <TrackMetadata host={host} track={track} year={year} yearPosition={settings.lyrics_year_position}
+    reduceMotion={settings.reduce_motion} orderByWidth={!!canvas} />;
+  const instrumentalNote = <p className="lyrics-instrumental-note">🎵 This track is instrumental, enjoy the vibes!</p>;
   const toolbar = <div className={`lyrics-toolbar${settings.liquid_glass ? " liquid-glass" : ""}`} ref={quickToolbar} data-effect-picker={shownQuickPicker?.id}
     data-vertical={compact && !narrow || undefined} role="toolbar" aria-label="View controls">
     <div className="lyrics-toolbar-actions">
@@ -1069,14 +1067,11 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
         aria-label={returnToLyrics ? "Leave full screen" : "Close lyrics"} onClick={closeLyrics}><X size={18} /></button>
     </div>
   </div>;
-  const renderCanvas = (info: CanvasInfo) => <CanvasArtwork key={`${trackId}:${info.fileId ?? info.url}`}
-    info={info} cover={artwork ?? ""} playing={playing && !settings.reduce_motion}
-    onUnavailable={setUnavailableCanvas} onVideo={setCanvasVideo} heldFrame={heldFrame} />;
-  const renderCover = (controls?: ReactNode) => <div className={`lyrics-media lyrics-motion-stage${instrumentalCanvas ? " lyrics-instrumental-media" : ""}`}>
-    {instrumentalCanvas ? renderCanvas(instrumentalCanvas) : <><TrackArtwork className={`cover${settings.cover_animation && !settings.reduce_motion ? " crossfade" : ""}`}
+  const renderCover = (controls?: ReactNode) => <div className="lyrics-media lyrics-motion-stage">
+    <TrackArtwork className={`cover${settings.cover_animation && !settings.reduce_motion ? " crossfade" : ""}`}
       key={trackCover || trackId} src={cover} placeholder={placeholder}
       onUnavailable={() => { if (trackId && trackCover) setFailedCover({ trackId, url: trackCover }); }} />
-    <MotionArtwork cover={motion} playing={playing} /></>}
+    <MotionArtwork cover={motion} playing={playing} />
     {controls}
     {toolbarOnCover && toolbar}
   </div>;
@@ -1093,7 +1088,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   }
   return <>
     {!showCreator && hasAmbience && <Ambience image={artwork} animate={playing && background === "animated"}
-      reduceMotion={settings.reduce_motion} brightness={settings.lyrics_background_brightness} followCanvas={canvas ? "window" : false}
+      reduceMotion={settings.reduce_motion} brightness={settings.lyrics_background_brightness} followCanvas={displayedCanvas ? "window" : false}
       followMotion={background === "animated" && motion.state === "ready"} />}
     {!showCreator && backgroundImage && <img className="lyrics-background" src={backgroundImage}
       style={{ "--artwork-blur": `${settings.lyrics_background_blur}px` } as CSSProperties}
@@ -1114,8 +1109,12 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       {narrating && <DJInterlude playing={playing} reduceMotion={settings.reduce_motion} />}
       {!narrating && (track ? <>
         <div className="lyrics-album">
-          {artworkDock ? playback : <>{canvas ? renderCanvas(canvas) : renderCover()}
-          {details}</>}
+          {artworkDock ? playback : <>
+            {displayedCanvas ? <CanvasArtwork key={`${track.id}:${displayedCanvas.fileId ?? displayedCanvas.url}`}
+              info={displayedCanvas} cover={artwork ?? ""} playing={playing && !settings.reduce_motion}
+              onUnavailable={setUnavailableCanvas} onVideo={setCanvasVideo} heldFrame={heldFrame} /> : renderCover()}
+            {instrumentalCanvas ? <div className="lyrics-instrumental-details">{details}{instrumentalNote}</div> : details}
+          </>}
         </div>
         {!coverOnly && <div className="lyrics-body">
           {missing ? settings.lyrics_no_lyrics_notice && <MissingLyrics key={track.id} track={track} host={host}
@@ -1147,9 +1146,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       {!toolbarOnCover && toolbar}
       {!showSettings && notice && <div className="lyssna-popout-error" role="status">{notice}</div>}
       {!artworkDock && playback}
-      {!narrating && track && instrumental && !instrumentalCanvas && <p className="lyrics-instrumental-note">
-        🎵 This track is instrumental, enjoy the vibes!
-      </p>}
+      {!narrating && track && instrumental && !instrumentalCanvas && instrumentalNote}
     </section>}
     {!showCreator && showTtml && <LoadTtml song={track ? track.title || "Unknown song" : undefined} track={track ?? undefined}
       localRecording={track?.local ? { track, duration, host, isrc: localIsrc } : undefined}
