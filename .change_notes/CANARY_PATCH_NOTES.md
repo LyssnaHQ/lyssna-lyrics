@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-7b549ae
+
+- Admins can mark the current song as winter, exclude it from snowfall, or restore automatic matching under **Tools → Account**.
+- **Act as another user** now follows the selected account into **Sync feedback**. Admins can see that user’s review notes and change requests and open individual comment threads.
+- Settings section headings have icons throughout, including Spotify Tweaks.
+- **What’s New** keeps Save and Play aligned at the right edge of every release row.
+
 ## v1.2.2-b6b64e4
 
 - Spotify’s **What’s New** bell opens a resizable sidebar and turns green while it’s open. Browse, play, and save Spotify releases with square artwork.
