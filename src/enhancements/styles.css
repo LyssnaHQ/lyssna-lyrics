@@ -10,20 +10,22 @@ html.ll-enhancements-hideMiniplayerButton :is(button[data-testid="pip-toggle-but
 [data-lyssna-random-option] {
   width: 100%;
   border: 0;
-  background: transparent;
-  color: inherit;
-  padding: 8px 12px 8px 36px;
   text-align: start;
   cursor: pointer;
-  position: relative;
 }
-[data-lyssna-random-option]:is(:hover, :focus-visible) { background: #ffffff1a; }
-[data-lyssna-random-option][aria-checked="true"]::before {
-  position: absolute;
-  inset-inline-start: 12px;
-  content: "✓";
+[data-lyssna-random-option][aria-checked="true"] {
   color: var(--text-bright-accent, #1ed760);
 }
+[data-lyssna-random-check] {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin-inline-start: auto;
+  fill: currentColor;
+}
+[data-lyssna-random-inactive-sort],
+[data-lyssna-random-inactive-sort] > * { color: var(--text-base, #fff) !important; }
+[data-lyssna-random-inactive-sort] > :last-child:has(> svg) { display: none; }
 
 .lyssna-dj-prompt {
   color-scheme: dark;

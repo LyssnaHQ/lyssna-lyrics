@@ -766,7 +766,7 @@ export function getHost() {
       // Some Spotify clients open lyrics as a Now Playing sidebar variant.
       document.querySelector<HTMLButtonElement>(`${nativeLyricsButton}[aria-pressed="true"]`)?.click();
     },
-    watchViewSwitch(listener: (source: "route" | "lyrics") => void): Removal {
+    watchViewSwitch(listener: (source: "route" | "lyrics", action?: string) => void): Removal {
       const routes = history();
       let previous = viewPath(routes?.location);
       const unlisten = routes?.listen?.((_location, action) => {
@@ -774,7 +774,7 @@ export function getHost() {
         // Spotify replaces the history entry when reselecting the current playlist.
         if (current === previous && action !== "PUSH" && action !== "POP" && action !== "REPLACE") return;
         previous = current;
-        listener("route");
+        listener("route", action);
       });
       const selectLyrics = (event: MouseEvent) => {
         if (event.target instanceof Element && event.target.closest(otherLyricsButtons)) listener("lyrics");

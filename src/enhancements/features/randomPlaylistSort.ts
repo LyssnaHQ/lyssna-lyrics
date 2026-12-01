@@ -29,6 +29,7 @@ const playlistPath = /^\/playlist\/([A-Za-z0-9]{22})(?:[?#]|$)/;
 const triggerSelector = 'button[aria-controls^="sortboxlist-"]';
 const randomRow = "data-lyssna-random-option";
 const randomActive = "data-lyssna-random-sort";
+const inactiveSort = "data-lyssna-random-inactive-sort";
 const randomNumber = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
 function orderKey(seed: number, item: PlaylistEntry, index: number) {
@@ -39,11 +40,41 @@ function orderKey(seed: number, item: PlaylistEntry, index: number) {
   return hash >>> 0;
 }
 
-function sortControl(trigger: HTMLElement) {
+function sortControl(trigger: HTMLElement, playlist: string) {
+  let controller: SortControl | undefined;
+  let matchesPlaylist = false;
   for (const props of rowProps(trigger, 75)) {
-    const value = props.value as SortControl | undefined;
-    if (value && typeof value.setSortState === "function" && Object.hasOwn(value, "sortState")) return value;
+    const value = props.value as (SortControl & { list?: { uri?: string }; playlist?: { metadata?: { uri?: string } } }) | undefined;
+    const uri = value?.list?.uri ?? value?.playlist?.metadata?.uri ?? props.uri;
+    if (typeof uri === "string" && playlistUri.test(uri)) {
+      if (uri !== playlist) return;
+      matchesPlaylist = true;
+    }
+    if (value && typeof value.setSortState === "function" && Object.hasOwn(value, "sortState")) controller = value;
+    if (controller && matchesPlaylist) return controller;
   }
+}
+
+function styleRandomOption(option: HTMLButtonElement, sample: Element, selected: boolean, viewChoice?: Element) {
+  option.className = (selected ? viewChoice ?? sample : sample).className;
+  option.setAttribute("aria-checked", String(selected));
+  option.replaceChildren(...[...sample.children].map(node => node.cloneNode(true)));
+  const label = option.querySelector('[data-encore-id="text"]');
+  if (label) label.textContent = "Random";
+  else option.textContent = "Random";
+  if (!selected) return;
+  const trailing = viewChoice?.lastElementChild;
+  if (trailing?.querySelector("svg")) {
+    option.append(trailing.cloneNode(true));
+    return;
+  }
+  const spotify = spicetify() as (ReturnType<typeof spicetify> & { SVGIcons?: { check?: string } }) | undefined;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("data-lyssna-random-check", "");
+  svg.innerHTML = spotify?.SVGIcons?.check ?? '<path fill="none" stroke="currentColor" stroke-width="1.5" d="m1 8.5 4 4 10-10"/>';
+  option.append(svg);
 }
 
 export function startRandomPlaylistSort(host: Host) {
@@ -62,6 +93,8 @@ export function startRandomPlaylistSort(host: Host) {
   let frame = 0;
   let trigger: HTMLButtonElement | undefined;
   let triggerLabel: string | null = null;
+  let lastLocation = host.viewLocation();
+  let freshPlaylist: string | undefined;
 
   const enabled = () => getSetting("randomPlaylistSort");
   const random = (uri: string, query?: Query) =>
@@ -166,12 +199,17 @@ export function startRandomPlaylistSort(host: Host) {
     const next = playlist ? host.mainView()?.querySelector<HTMLButtonElement>(triggerSelector) : undefined;
     if (trigger !== next) clearLabel();
     trigger = next ?? undefined;
-    if (!trigger) return;
+    if (!trigger || !playlist) return;
     const current = trigger;
-    const sort = sortControl(current);
+    const uri = "spotify:playlist:" + playlist[1];
+    const sort = sortControl(current, uri);
     const state = sort?.sortState;
     const selected = Number.isSafeInteger(state?.lyssnaRandomSeed);
     const available = enabled();
+    if (sort && freshPlaylist === playlist[1]) {
+      freshPlaylist = undefined;
+      if (selected && state && available) sort.setSortState({ ...state, lyssnaRandomSeed: randomNumber() });
+    }
     if (selected && available) {
       if (current.getAttribute("aria-label") !== "Random") triggerLabel = current.getAttribute("aria-label");
       current.setAttribute(randomActive, "");
@@ -183,40 +221,52 @@ export function startRandomPlaylistSort(host: Host) {
     const menu = document.getElementById(current.getAttribute("aria-controls") ?? "");
     if (!menu || menu.getAttribute("role") !== "menu") return;
     const existing = menu.querySelector<HTMLButtonElement>("[" + randomRow + "]");
+    const rows = [...menu.children];
+    const sectionEnd = menu.querySelectorAll(':scope > [data-encore-id="menuSectionHeader"]')[1];
+    const sectionIndex = sectionEnd ? rows.indexOf(sectionEnd) : rows.length;
+    const sortOptions = rows.slice(0, sectionIndex)
+      .filter(row => row.getAttribute("role") === "menuitemradio" && !row.hasAttribute(randomRow));
+    for (const row of sortOptions) {
+      if (selected && available && row.getAttribute("aria-checked") === "true") {
+        row.setAttribute(inactiveSort, "");
+        row.setAttribute("aria-checked", "false");
+      } else if ((!selected || !available) && row.hasAttribute(inactiveSort)) {
+        row.removeAttribute(inactiveSort);
+        row.setAttribute("aria-checked", "true");
+      }
+    }
     if (!available || !sort) {
       existing?.remove();
       return;
     }
-    const sectionEnd = menu.querySelectorAll(':scope > [data-encore-id="menuSectionHeader"]')[1] ?? null;
-    const sortOptions = [...menu.children].slice(0, sectionEnd ? [...menu.children].indexOf(sectionEnd) : undefined)
-      .filter(row => row.getAttribute("role") === "menuitemradio" && !row.hasAttribute(randomRow));
-    const sample = sortOptions.find(row => row.getAttribute("aria-checked") === "false");
+    const sample = sortOptions.find(row => row.getAttribute("aria-checked") === "false" && !row.hasAttribute(inactiveSort));
     if (!sample) return;
-    for (const row of sortOptions) {
-      if (selected && row.getAttribute("aria-checked") === "true") row.setAttribute("aria-checked", "false");
-    }
+    const viewChoice = rows.slice(sectionIndex + 1).find(row => row.matches('[role="menuitemradio"][aria-checked="true"]'));
     if (existing) {
-      existing.setAttribute("aria-checked", String(selected));
+      if (existing.getAttribute("aria-checked") !== String(selected)) styleRandomOption(existing, sample, selected, viewChoice);
       return;
     }
     const option = document.createElement("button");
     option.type = "button";
-    option.className = sample.className;
     option.tabIndex = -1;
     option.setAttribute(randomRow, "");
     option.setAttribute("role", "menuitemradio");
-    option.setAttribute("aria-checked", String(selected));
-    option.textContent = "Random";
+    option.setAttribute("data-encore-id", "menuRow");
+    option.setAttribute("data-row-size", sample.getAttribute("data-row-size") ?? "small");
+    styleRandomOption(option, sample, selected, viewChoice);
     option.addEventListener("click", () => {
-      const controller = sortControl(current);
+      const controller = sortControl(current, uri);
       if (!enabled() || !current.isConnected || !controller) return;
       const present = controller.sortState;
       current.click();
       controller.setSortState({ field: present?.field ?? "TITLE", order: present?.order ?? "ASC", lyssnaRandomSeed: randomNumber() });
       schedule();
     });
-    useVisibleEncoreMenuOrder(menu);
-    menu.insertBefore(option, sectionEnd);
+    useVisibleEncoreMenuOrder(menu, () => !!menu.querySelector("[" + randomRow + "]"));
+    menu.insertBefore(option, sectionEnd ?? null);
+    if (selected && menu.contains(document.activeElement) && document.activeElement?.hasAttribute(inactiveSort)) {
+      option.focus({ preventScroll: true });
+    }
   }
 
   function schedule() {
@@ -226,11 +276,24 @@ export function startRandomPlaylistSort(host: Host) {
   const selector = triggerSelector + ', [role="menu"][id^="sortboxlist-"]';
   const observer = new MutationObserver(records => {
     if (!playlistPath.test(host.viewLocation() ?? "") && !trigger) return;
-    if (records.some(record => record.type === "attributes" || record.target instanceof Element && record.target.closest(selector) ||
+    const loadingPlaylist = freshPlaylist ? host.mainView() : null;
+    if (records.some(record => loadingPlaylist?.contains(record.target) || record.type === "attributes" ||
+      record.target instanceof Element && record.target.closest(selector) ||
       [...record.addedNodes, ...record.removedNodes].some(node => node instanceof Element && (node.matches(selector) || node.querySelector(selector))))) schedule();
   });
   observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-expanded"] });
-  host.watchViewSwitch(schedule);
+  host.watchViewSwitch((source, action) => {
+    if (source !== "route") return;
+    const location = host.viewLocation();
+    const previous = playlistPath.exec(lastLocation ?? "")?.[1];
+    const playlist = playlistPath.exec(location ?? "")?.[1];
+    if (action === "POP" || playlist !== previous) freshPlaylist = undefined;
+    if ((action === "PUSH" || action === "REPLACE") && (playlist !== previous || location === lastLocation)) {
+      freshPlaylist = playlist;
+    }
+    lastLocation = location;
+    schedule();
+  });
   subscribeSettings(schedule);
   schedule();
 }
