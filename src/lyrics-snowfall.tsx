@@ -57,6 +57,7 @@ export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read =
         x: Math.random(), y: Math.random(), phase: Math.random() * Math.PI * 2,
         size: 3 + depth * depth * 11, speed: 14 + depth * 30,
         sway: 7 + depth * 20, opacity: 0.18 + depth * 0.38,
+        spin: (0.35 + Math.random() * 0.7) * (Math.random() < 0.5 ? -1 : 1),
       };
     });
     let width = 0;
@@ -64,6 +65,8 @@ export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read =
     let scale = 1;
     let frame = 0;
     let last = -Infinity;
+    let previousSecond: number | undefined;
+    let pulse = 0;
     let requested = false;
     let active = true;
     let analysis: Awaited<ReturnType<Host["analysis"]>>;
@@ -90,17 +93,28 @@ export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read =
       context.clearRect(0, 0, canvas.width, canvas.height);
       if (!Number.isFinite(position) || position < 0) return;
       const second = position / 1000;
-      const pulse = pulseAt(second);
+      const target = pulseAt(second);
+      const elapsed = second - (previousSecond ?? second);
+      if (previousSecond === undefined || elapsed < 0 || elapsed > 0.25) {
+        pulse = target;
+      } else if (elapsed > 0) {
+        const response = target > pulse ? 0.055 : 0.125;
+        pulse += (target - pulse) * (1 - Math.exp(-elapsed / response));
+      }
+      previousSecond = second;
       const travel = height + 28;
       const count = Math.max(22, Math.min(flakes.length, Math.round(width * height / 19_000)));
-      context.setTransform(scale, 0, 0, scale, 0, 0);
       for (let index = 0; index < count; index++) {
         const flake = flakes[index];
         const y = (flake.y * travel + second * flake.speed) % travel - 14;
         const x = flake.x * width + Math.sin(second * 0.6 + flake.phase) * (flake.sway + pulse * 5);
         const size = flake.size * (1 + pulse * 0.18);
+        const angle = flake.phase + second * flake.spin;
+        const cos = Math.cos(angle) * scale;
+        const sin = Math.sin(angle) * scale;
+        context.setTransform(cos, sin, -sin, cos, x * scale, y * scale);
         context.globalAlpha = flake.opacity * (0.78 + pulse * 0.6);
-        context.drawImage(sprite, x - size / 2, y - size / 2, size, size);
+        context.drawImage(sprite, -size / 2, -size / 2, size, size);
       }
       context.resetTransform();
     };
