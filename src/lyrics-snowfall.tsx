@@ -29,7 +29,6 @@ export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read =
   read?: () => number;
 }) {
   const surface = useRef<HTMLCanvasElement>(null);
-  const refresh = useRef<() => void>(undefined);
   const cues = useMemo(() => lyrics?.synced ? lyrics.lines
     .filter(line => !line.background && Number.isFinite(line.start_ms) && line.end_ms > line.start_ms)
     .map(line => ({ start: line.start_ms / 1000 })).sort((a, b) => a.start - b.start) : [], [lyrics]);
@@ -57,7 +56,7 @@ export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read =
     let height = 0;
     let frame = 0;
     let last = -Infinity;
-    let previousSecond: number | undefined;
+    let driftTime = 0;
     let pulse = 0;
     let requested = false;
     let active = true;
@@ -80,8 +79,8 @@ export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read =
       return cue ? Math.max(0, 1 - (second - cue.start) / 0.3) ** 2 * 0.65 : 0;
     }
 
-    const draw = () => {
-      const position = playback.current.read();
+    const draw = (elapsed: number) => {
+      driftTime += elapsed;
       // Render near display resolution while bounding the animated canvas on large windows.
       const scale = Math.min(view.devicePixelRatio || 1, 2, Math.sqrt(4_194_304 / (width * height)), 4096 / Math.max(width, height));
       const pixelWidth = Math.max(1, Math.round(width * scale));
@@ -91,17 +90,11 @@ export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read =
         canvas.height = pixelHeight;
       }
       context.clearRect(0, 0, canvas.width, canvas.height);
-      if (!Number.isFinite(position) || position < 0) return;
-      const second = position / 1000;
-      const target = pulseAt(second);
-      const elapsed = second - (previousSecond ?? second);
-      if (previousSecond === undefined || elapsed < 0 || elapsed > 0.25) {
-        pulse = target;
-      } else if (elapsed > 0) {
-        const response = target > pulse ? 0.18 : 0.42;
-        pulse += (target - pulse) * (1 - Math.exp(-elapsed / response));
-      }
-      previousSecond = second;
+      const { playing, read: readPosition } = playback.current;
+      const position = playing ? readPosition() : -1;
+      const target = Number.isFinite(position) && position >= 0 ? pulseAt(position / 1000) : 0;
+      const response = target > pulse ? 0.18 : 0.42;
+      pulse += (target - pulse) * (1 - Math.exp(-elapsed / response));
       const travel = height + 28;
       const count = Math.max(22, Math.min(flakes.length, Math.round(width * height / 19_000)));
       context.strokeStyle = "#e9f5ff";
@@ -109,11 +102,11 @@ export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read =
       context.lineJoin = "round";
       for (let index = 0; index < count; index++) {
         const flake = flakes[index];
-        const y = (flake.y * travel + second * flake.speed) % travel - 14;
-        const x = flake.x * width + Math.sin(second * 0.6 + flake.phase) * flake.sway;
+        const y = (flake.y * travel + driftTime * flake.speed) % travel - 14;
+        const x = flake.x * width + Math.sin(driftTime * 0.6 + flake.phase) * flake.sway;
         const size = flake.size * (1 + pulse * 0.06);
         const pixelSize = size * scale;
-        const angle = flake.phase + second * flake.spin;
+        const angle = flake.phase + driftTime * flake.spin;
         const cos = Math.cos(angle) * pixelSize;
         const sin = Math.sin(angle) * pixelSize;
         context.setTransform(cos, sin, -sin, cos, x * scale, y * scale);
@@ -128,10 +121,11 @@ export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read =
       frame = 0;
       if (page.hidden || reduced.matches || !width || !height) return;
       if (now - last >= 1000 / cappedFps(30) - 1) {
+        const elapsed = Number.isFinite(last) ? Math.min((now - last) / 1000, 0.1) : 0;
         last = now;
-        draw();
+        draw(elapsed);
       }
-      if (playback.current.playing) frame = view.requestAnimationFrame(tick);
+      frame = view.requestAnimationFrame(tick);
     };
 
     const update = () => {
@@ -158,23 +152,18 @@ export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read =
       update();
     });
     observer.observe(canvas);
-    const unwatch = host.watchControls(() => { if (!playback.current.playing) update(); });
     view.addEventListener("resize", update);
     page.addEventListener("visibilitychange", update);
     reduced.addEventListener("change", update);
-    refresh.current = update;
     return () => {
       active = false;
-      refresh.current = undefined;
       view.cancelAnimationFrame(frame);
       observer.disconnect();
-      unwatch();
       view.removeEventListener("resize", update);
       page.removeEventListener("visibilitychange", update);
       reduced.removeEventListener("change", update);
     };
   }, [host, trackId, capture]);
 
-  useEffect(() => { refresh.current?.(); }, [read, playing, cues]);
   return <canvas ref={surface} className="lyrics-snowfall" aria-hidden="true" />;
 }
