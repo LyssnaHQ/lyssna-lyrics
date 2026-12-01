@@ -989,7 +989,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     const keyboard = (event: KeyboardEvent) => {
       if (showCreator && !showSettings) return;
       if (event.key !== "Escape" && event.key !== "F11") return;
-      if (parent.querySelector(".lyssna-song-sheet[open]") ||
+      if (parent.querySelector(".lyssna-song-sheet:popover-open") ||
         (event.key === "Escape" && parent.querySelector(".lyssna-review-quote-menu:popover-open"))) return;
       event.preventDefault();
       event.stopImmediatePropagation();

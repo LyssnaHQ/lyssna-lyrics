@@ -29,10 +29,9 @@ export function SongSheetScope({ children, container }: { children: ReactNode; c
 }
 
 function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const actions = useRef<HTMLDivElement>(null);
-  const windowDrag = useRef<HTMLDivElement>(null);
   const [address, setAddress] = useState(() => `${url}?embed&client=spicetify&navigation=sheet&opened=${Date.now()}`);
   const visited = useRef([address]);
   const [page, setPage] = useState(url);
@@ -42,19 +41,15 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
   useLayoutEffect(() => {
     const element = dialog.current!;
     const buttons = actions.current!;
-    const view = element.ownerDocument.defaultView!;
-    const titleBar = view.document.getElementById("body-drag-top");
-    const drag = windowDrag.current!;
-    const syncWindowDrag = () => {
+    const document = element.ownerDocument;
+    const view = document.defaultView!;
+    const titleBar = document.getElementById("global-nav-bar") ?? document.getElementById("body-drag-top");
+    let previousFocus = document.activeElement;
+    while (previousFocus?.shadowRoot?.activeElement) previousFocus = previousFocus.shadowRoot.activeElement;
+    const syncTitleBar = () => {
       const bounds = titleBar?.getBoundingClientRect();
-      drag.hidden = !bounds?.width || !bounds.height || !!view.document.fullscreenElement;
-      if (bounds && !drag.hidden) {
-        drag.style.left = `${bounds.left}px`;
-        drag.style.top = `${bounds.top}px`;
-        drag.style.width = `${bounds.width}px`;
-        drag.style.height = `${bounds.height}px`;
-        element.style.setProperty("--sheet-titlebar-end", `${bounds.bottom}px`);
-      } else element.style.removeProperty("--sheet-titlebar-end");
+      const bottom = bounds?.height && !document.fullscreenElement ? bounds.bottom : 0;
+      element.style.setProperty("--sheet-titlebar-end", `${bottom}px`);
     };
     const timer = view.setTimeout(() => setStatus("failed"), 8_000);
     const syncActions = () => {
@@ -99,11 +94,12 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
       }
     };
     view.addEventListener("message", receive);
-    element.showModal();
-    syncWindowDrag();
-    view.document.addEventListener("fullscreenchange", syncWindowDrag);
+    syncTitleBar();
+    element.showPopover();
+    buttons.querySelector("button")?.focus({ preventScroll: true });
+    document.addEventListener("fullscreenchange", syncTitleBar);
     const observer = new ResizeObserver(() => {
-      syncWindowDrag();
+      syncTitleBar();
       syncActions();
     });
     observer.observe(element);
@@ -111,18 +107,22 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
     if (titleBar) observer.observe(titleBar);
     return () => {
       observer.disconnect();
-      view.document.removeEventListener("fullscreenchange", syncWindowDrag);
+      document.removeEventListener("fullscreenchange", syncTitleBar);
       view.removeEventListener("message", receive);
       view.clearTimeout(timer);
-      element.close();
+      const restoreFocus = element.matches(":focus-within");
+      if (element.matches(":popover-open")) element.hidePopover();
+      if (restoreFocus && previousFocus instanceof view.HTMLElement && previousFocus.isConnected)
+        previousFocus.focus({ preventScroll: true });
     };
   }, [onClose]);
 
-  return <dialog ref={dialog} className="lyssna-song-sheet" aria-label={`Lyssna ${pageName}`}
-    onCancel={event => { event.preventDefault(); onClose(); }}
-    onKeyDown={event => { if (event.key === "Escape" || event.key === "F11") event.stopPropagation(); }}
-    onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <div ref={windowDrag} className="lyssna-song-sheet-window-drag" aria-hidden="true" hidden />
+  return <div ref={dialog} className="lyssna-song-sheet" role="dialog" popover="manual" aria-label={`Lyssna ${pageName}`}
+    onKeyDown={event => {
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); }
+      else if (event.key === "F11") event.stopPropagation();
+    }}>
+    <div className="lyssna-song-sheet-scrim" aria-hidden="true" onClick={onClose} />
     <div className="lyssna-song-sheet-content">
       <div className="lyssna-song-sheet-actions" ref={actions}>
         <a href={page} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> Open in browser</a>
@@ -133,5 +133,5 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
       <iframe key={address} ref={frame} src={address} title={`Lyssna ${pageName}`}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" />
     </div>
-  </dialog>;
+  </div>;
 }

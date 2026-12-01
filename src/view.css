@@ -3046,19 +3046,28 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   margin: 0;
   padding: 0;
   border: 0;
-  background: var(--lyssna-popup-scrim, #0009);
+  background: transparent;
   color: #fff;
   overflow: hidden;
+  pointer-events: none;
   font: 14px/1.4 system-ui, sans-serif;
 }
 
-.lyssna-song-sheet[open] {
+.lyssna-song-sheet:popover-open {
   display: grid;
   place-items: center;
 }
 
 .lyssna-song-sheet::backdrop {
   background: transparent;
+  pointer-events: none;
+}
+
+.lyssna-song-sheet-scrim {
+  position: absolute;
+  inset: var(--sheet-titlebar-end, 0px) 0 0;
+  background: var(--lyssna-popup-scrim, #0009);
+  pointer-events: auto;
 }
 
 .lyssna-song-sheet-content {
@@ -3071,14 +3080,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   background: var(--lyssna-popup-fill-dark, #0a0a0b);
   backdrop-filter: var(--lyssna-popup-blur, none);
   overflow: hidden;
-}
-
-.lyssna-song-sheet-window-drag {
-  position: absolute;
-  z-index: 1;
-  -webkit-app-region: drag;
-  app-region: drag;
-  user-select: none;
+  pointer-events: auto;
 }
 
 .lyssna-song-sheet-actions {
