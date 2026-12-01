@@ -1400,20 +1400,22 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 }
 
 .lyssna-lyrics-view .lyrics-sync-switch {
-  padding: 5px 10px;
-  border: 1px solid #ffffff38;
-  border-radius: 999px;
-  background: #0004;
-  color: #fff;
+  min-height: 24px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: light-dark(#131313cf, #ecececcf);
   font: inherit;
-  font-size: 0.78rem;
-  font-weight: 600;
+  font-size: 0.86em;
+  line-height: 1.25;
+  text-align: end;
+  text-underline-offset: 0.18em;
   cursor: pointer;
 }
 
 .lyssna-lyrics-view .lyrics-sync-switch:is(:hover, :focus-visible) {
-  background: #0008;
-  border-color: #ffffff80;
+  color: light-dark(#131313, #fff);
+  text-decoration: underline;
 }
 
 .lyssna-lyrics-view .has-pinned-footer > .lyric-scroll:has(> .lyric-end-credits),
