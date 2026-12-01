@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Music2 } from "lucide-react";
 import type { CanvasInfo, Host } from "./host";
 import { LyricsVisualiser } from "./lyssna/lyrics-visualiser";
@@ -7,6 +7,7 @@ import { playCanvasMedia } from "./canvas-media";
 import type { SpotifyCapture } from "./creator/spotify-capture";
 import { AMPLITUDE_COLUMN, LIVE_TILE_MS, liveSpectrumCleared, readLiveTiles, type LiveTile } from "./creator/spectrum-storage";
 import { spotifySongUri } from "./spotify-song";
+import { cappedFps } from "./lyssna/frame-cap";
 
 export function placeholderArtwork(page: Document = document) {
   const canvas = page.createElement("canvas");
@@ -138,6 +139,90 @@ export function CanvasArtwork({ info, cover, playing, onUnavailable, onVideo, he
     onDurationChange={(event) => syncFrame(event.currentTarget)} onLoadedData={(event) => syncFrame(event.currentTarget)}
     onCanPlay={(event) => syncFrame(event.currentTarget)} onPlaying={() => { frameSelected.current = true; }}
     aria-label="Spotify Canvas" /></div>;
+}
+
+export function InstrumentalCanvasBackdrop({ video, cover, brightness, animate }: {
+  video: HTMLVideoElement | null; cover?: string; brightness: number; animate: boolean;
+}) {
+  const surface = useRef<HTMLCanvasElement>(null);
+  const light = 0.65 * brightness / 100;
+  useEffect(() => {
+    const canvas = surface.current;
+    const frame = canvas?.parentElement;
+    if (!video || !canvas || !frame) return;
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) return;
+    const page = video.ownerDocument;
+    const view = page.defaultView ?? window;
+    const frameWidth = 80;
+    let callback = 0;
+    let lastDraw = -Infinity;
+    const filter = `blur(5px) saturate(2.5) brightness(${light})`;
+
+    // Sample the video already playing in the foreground at a small size.
+    const draw = (now: number) => {
+      if (page.hidden || !video.videoWidth || !video.videoHeight || video.readyState < video.HAVE_CURRENT_DATA) return;
+      const { width, height } = canvas;
+      const scale = 1.3 * Math.max(width / video.videoWidth, height / video.videoHeight);
+      const drawnWidth = video.videoWidth * scale;
+      const drawnHeight = video.videoHeight * scale;
+      context.filter = filter;
+      context.globalAlpha = canvas.hidden ? 1 : 0.3;
+      context.drawImage(video, (width - drawnWidth) / 2, (height - drawnHeight) / 2, drawnWidth, drawnHeight);
+      canvas.hidden = false;
+      lastDraw = now;
+    };
+    const stop = () => {
+      if (callback) video.cancelVideoFrameCallback(callback);
+      callback = 0;
+    };
+    const schedule = () => {
+      if (!animate || page.hidden || video.paused || video.ended) return;
+      callback = video.requestVideoFrameCallback((now) => {
+        callback = 0;
+        if (now - lastDraw >= 1000 / cappedFps(30) - 1) draw(now);
+        schedule();
+      });
+    };
+    const refresh = () => {
+      stop();
+      draw(view.performance.now());
+      schedule();
+    };
+    const resize = () => {
+      const height = Math.max(1, Math.round(frameWidth * frame.clientHeight / Math.max(1, frame.clientWidth)));
+      if (canvas.width !== frameWidth || canvas.height !== height) {
+        canvas.width = frameWidth;
+        canvas.height = height;
+        canvas.hidden = true;
+      }
+      refresh();
+    };
+    const reset = () => {
+      stop();
+      canvas.hidden = true;
+    };
+    const observer = new ResizeObserver(resize);
+    const videoEvents = ["loadeddata", "playing", "pause", "seeked"];
+    observer.observe(frame);
+    for (const event of videoEvents) video.addEventListener(event, refresh);
+    video.addEventListener("emptied", reset);
+    page.addEventListener("visibilitychange", refresh);
+    resize();
+    return () => {
+      reset();
+      observer.disconnect();
+      for (const event of videoEvents) video.removeEventListener(event, refresh);
+      video.removeEventListener("emptied", reset);
+      page.removeEventListener("visibilitychange", refresh);
+    };
+  }, [animate, light, video]);
+
+  return <div className="lyrics-instrumental-backdrop" aria-hidden="true"
+    style={{ "--canvas-backdrop-brightness": light } as CSSProperties}>
+    {cover && <img src={cover} alt="" />}
+    <canvas ref={surface} hidden />
+  </div>;
 }
 
 function preceding<Entry extends { start: number }>(entries: readonly Entry[], second: number): Entry | undefined {

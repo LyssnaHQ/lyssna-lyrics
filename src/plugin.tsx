@@ -32,7 +32,7 @@ import {
 } from "./lyric-sources";
 import { LyricCredits } from "./credits";
 import { SongSheetScope } from "./song-sheet";
-import { CanvasArtwork, placeholderArtwork, SpotifyVisualiser, TrackArtwork, useCanvas } from "./spotify-artwork";
+import { CanvasArtwork, InstrumentalCanvasBackdrop, placeholderArtwork, SpotifyVisualiser, TrackArtwork, useCanvas } from "./spotify-artwork";
 import { findNowPlaying, findNowPlayingCover, findPlaybarCover, nowPlayingArtistCard, nowPlayingArtwork, nowPlayingCanvas, placeNowPlayingPreview } from "./now-playing";
 import { TrackMetadata } from "./track-metadata";
 import { useDefaultLyricsFont } from "./lyrics-font-fallback";
@@ -1087,9 +1087,12 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     swapStart.current = new Map(Array.from(elements, (element) => [element, element.getBoundingClientRect()]));
   }
   return <>
-    {!showCreator && hasAmbience && <Ambience image={artwork} animate={playing && background === "animated"}
-      reduceMotion={settings.reduce_motion} brightness={settings.lyrics_background_brightness} followCanvas={displayedCanvas ? "window" : false}
-      followMotion={background === "animated" && motion.state === "ready"} />}
+    {!showCreator && hasAmbience && (instrumentalCanvas && !narrating
+      ? <InstrumentalCanvasBackdrop video={canvasVideo} cover={artwork} brightness={settings.lyrics_background_brightness}
+        animate={background === "animated"} />
+      : <Ambience image={artwork} animate={playing && background === "animated"} reduceMotion={settings.reduce_motion}
+        brightness={settings.lyrics_background_brightness} followCanvas={canvas ? "window" : false}
+        followMotion={background === "animated" && motion.state === "ready"} />)}
     {!showCreator && backgroundImage && <img className="lyrics-background" src={backgroundImage}
       style={{ "--artwork-blur": `${settings.lyrics_background_blur}px` } as CSSProperties}
       onError={banner ? () => setArtistHeader((current) => current?.url === banner && current.uri === artistUri ? undefined : current) : undefined} alt="" />}
