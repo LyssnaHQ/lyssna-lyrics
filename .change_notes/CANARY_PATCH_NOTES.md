@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-d6eb8b5
+
+- Snowflakes render with sharper edges on large and high-DPI displays. The smallest flakes are easier to see.
+
 ## v1.2.2-b182ac7
 
 - Snowflakes spin as they fall and pulse more smoothly with the music.
