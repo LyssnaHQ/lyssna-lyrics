@@ -106,7 +106,7 @@ export function FontControl({ field, settings, change, view }: {
   const options = uniqueFamilies([defaultLabel, spotifyMix, ...(value ? [value] : []), ...history, ...systemSuggestions])
     .filter((family) => family.toLowerCase().includes(filter));
   const expanded = enabled && open && options.length > 0;
-  useAnchoredPopover(view, expanded, control, list, true);
+  useAnchoredPopover(view, expanded, control, list, { matchWidth: true });
 
   function finish(family?: string) {
     setDraft(undefined);

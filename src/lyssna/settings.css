@@ -568,9 +568,6 @@
     justify-content: flex-start;
   }
 }
-.lyssna-build-channels .setting-label {
-  overflow-wrap: anywhere;
-}
 .lyrics-settings .setting-label {
   font-size: 13.5px;
   font-weight: 600;

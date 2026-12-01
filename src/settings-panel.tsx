@@ -1,6 +1,6 @@
 import { cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactElement, type ReactNode, type RefObject, type UIEventHandler } from "react";
 import {
-  Activity, AlignLeft, AppWindow, Archive, AudioLines, BadgeInfo, ChevronLeft, ChevronUp, FileText, Film,
+  Activity, AlignLeft, AppWindow, Archive, AudioLines, BadgeInfo, ChevronLeft, ChevronRight, ChevronUp, FileText, Film,
   FlaskConical, Gauge, Hammer, HardDrive, Highlighter, Image, Languages, LayoutTemplate, ListFilter, ListMusic,
   Maximize, Orbit, Palette, PanelRight, PanelsTopLeft, PenLine, Pin, RefreshCw, Search, Settings2,
   SlidersHorizontal, Sparkles, Timer, Type, UserRound, WandSparkles, Wrench, X, type LucideIcon,
@@ -23,6 +23,7 @@ import { StoredDataSettings } from "./creator/stored-data-settings";
 import { activeHiddenBuildKey, forgetHiddenBuild, readSavedHiddenBuilds, rememberHiddenBuild } from "./hidden-builds";
 import { OverlayScrollbar } from "./overlay-scrollbar";
 import { SupportLinks } from "./support-links";
+import { useAnchoredPopover } from "./anchored-popover";
 import type { Host, Track } from "./host";
 
 export type Channel = "stable" | "beta" | "canary";
@@ -134,7 +135,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
   const [exportingLog, setExportingLog] = useState(false);
   const [marker, setMarker] = useState<{ left: number; width: number }>();
   const modal = useRef<HTMLDialogElement>(null);
-  const channelsDialog = useRef<HTMLDialogElement>(null);
+  const channelsTrigger = useRef<HTMLButtonElement>(null);
+  const channelsPopover = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const channelScroll = useRef<HTMLDivElement>(null);
   const mainScroll = useRef(initial.scroll);
@@ -169,12 +171,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
     dialog.showModal();
     return () => dialog.close();
   }, [tuning]);
-  useLayoutEffect(() => {
-    const dialog = channelsDialog.current;
-    if (!showChannels || !dialog) return;
-    dialog.showModal();
-    return () => dialog.close();
-  }, [showChannels]);
+  useAnchoredPopover(view, showChannels, channelsTrigger, channelsPopover, { alignEnd: true });
 
   useLayoutEffect(() => {
     if (scroll.current) scroll.current.scrollTop = submenu ? submenuScroll.current : mainScroll.current;
@@ -247,6 +244,10 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
   }
 
   function openChannels() {
+    if (showChannels) {
+      setShowChannels(false);
+      return;
+    }
     setChannelError("");
     setBuildError("");
     try {
@@ -514,7 +515,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
       </SettingRow>,
       searching && <SettingRow key="channel" label="Build Channels" help={`${activeBuild}${version ? ` · v${version}` : ""}`}
         keywords="current build version canary stable beta access key private test release hidden build channel">
-        <button type="button" className="pill outline" aria-haspopup="dialog" onClick={openChannels}>Manage</button>
+        <button type="button" className="pill outline" aria-haspopup="dialog" aria-expanded={showChannels} aria-controls="lyssna-build-channels"
+          onClick={openChannels}>Manage</button>
       </SettingRow>,
     ]],
   ];
@@ -619,85 +621,81 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
       </SettingsScrollArea>
       {!submenu && <footer className="lyrics-settings-footer">
         <SupportLinks />
-        <button type="button" id="lyssna-open-builds" className="settings-footer-action settings-build-trigger"
-          aria-haspopup="dialog" aria-expanded={showChannels}
+        <button type="button" id="lyssna-open-builds" ref={channelsTrigger} className="settings-footer-action settings-build-trigger"
+          aria-haspopup="dialog" aria-expanded={showChannels} aria-controls="lyssna-build-channels"
           aria-label={`Build Channels, ${activeBuild}${version ? ` v${version}` : ""}`}
           title={`Build Channels · ${activeBuild}${version ? ` · v${version}` : ""}`} onClick={openChannels}>
           <span>{activeBuild}{version ? ` · v${version}` : ""}</span><ChevronUp size={13} aria-hidden="true" />
         </button>
       </footer>}
+      <div ref={channelsPopover} id="lyssna-build-channels" className="lyrics-settings lyssna-build-channels"
+        popover="auto" role="dialog" aria-label="Build Channels"
+        onToggle={event => {
+          if (event.currentTarget.matches(":popover-open")) {
+            event.currentTarget.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+          } else setShowChannels(false);
+        }}>
+        <SettingsScrollArea scroll={channelScroll} label="Scroll build channels">
+          <div className="lyrics-settings-group">
+            {(Object.keys(options.channels) as Channel[]).map((channel) => {
+              const current = channel === options.channel && !clearHiddenBuild;
+              return <SettingRow key={channel} label={channelLabels[channel]}
+                help={options.channels[channel] ? `v${options.channels[channel]}` : "No build published."}>
+                <button type="button" className="pill outline" disabled={switching || current || !options.channels[channel]}
+                  onClick={() => void runBuildAction(() => options.selectChannel(channel), setChannelError)}>
+                  {current ? "Current" : clearHiddenBuild ? "Switch and reload" : "Switch"}
+                </button>
+              </SettingRow>;
+            })}
+            {selectHiddenBuild && savedBuilds.map(build => {
+              const selected = build.key === activeHiddenKey;
+              const current = selected && !!options.hiddenVersion;
+              const ending = build.key.slice(-4);
+              return <SettingRow key={build.key} label={build.version ? `v${build.version}` : "Hidden build"}
+                help={`${selected && !current ? "Unavailable · " : ""}Key ending in ${ending}`}>
+                <div className="settings-actions">
+                  <button type="button" className="pill outline" disabled={switching || current}
+                    aria-label={current ? "Current hidden build" : `Switch to hidden build ending in ${ending}`}
+                    onClick={() => void runBuildAction(() => selectHiddenBuild(build.key), setBuildError)}>
+                    {current ? "Current" : selected ? "Retry" : "Switch"}
+                  </button>
+                  <button type="button" className="pill outline" disabled={switching}
+                    aria-label={`Remove hidden build ending in ${ending}`} onClick={() => removeHiddenBuild(build.key)}>Remove</button>
+                </div>
+              </SettingRow>;
+            })}
+          </div>
+          {selectHiddenBuild && showChannels && (
+            <form className="lyssna-build-key-form" aria-label="Add hidden build key" onSubmit={(event) => {
+              event.preventDefault();
+              addHiddenBuild();
+            }}>
+              <input type="password" autoComplete="off" aria-label="Hidden build key" placeholder="Paste hidden build key"
+                value={buildKey} disabled={switching} maxLength={64} onChange={(event) => {
+                  setBuildKey(event.target.value);
+                  setBuildError("");
+                }} />
+              <button type="submit" className="pill outline" disabled={switching || !buildKey.trim()}>Apply and reload</button>
+              {clearHiddenBuild && !savedBuilds.some(build => build.key === activeHiddenKey) && <button type="button" className="pill outline" disabled={switching}
+                onClick={() => void runBuildAction(clearHiddenBuild, setBuildError)}>Remove key</button>}
+            </form>
+          )}
+          {buildError && <p className="settings-alert" role="alert">{buildError}</p>}
+          {channelError && <p className="settings-alert" role="alert">{channelError}</p>}
+          <button type="button" className="settings-footer-action settings-build-back" onClick={() => setShowChannels(false)}>
+            Back to settings <ChevronRight size={14} aria-hidden="true" />
+          </button>
+        </SettingsScrollArea>
+      </div>
     </section>}
   </div>;
-  return tuning ? content : <>
-    <dialog ref={modal} className="lyssna-settings-dialog" aria-labelledby="lyssna-settings-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        if (submenu) back();
-        else close();
-      }}>{content}</dialog>
-    <dialog ref={channelsDialog} className={`lyrics-settings lyssna-build-channels${settings.liquid_glass ? " liquid-glass" : ""}`}
-      style={fonts} aria-labelledby="lyssna-build-channels-title"
-      onCancel={(event) => { event.preventDefault(); setShowChannels(false); }}
-      onKeyDown={(event) => { if (event.key === "Escape" || event.key === "F11") event.stopPropagation(); }}
-      onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
-        const box = event.currentTarget.getBoundingClientRect();
-        if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) setShowChannels(false);
-      }}>
-      <header className="lyrics-settings-head">
-        <h2 id="lyssna-build-channels-title">Build Channels</h2>
-        <button type="button" className="icon-button" aria-label="Close build channels" onClick={() => setShowChannels(false)}><X size={18} /></button>
-      </header>
-      <SettingsScrollArea scroll={channelScroll} label="Scroll build channels">
-        <div className="lyrics-settings-group">
-          {(Object.keys(options.channels) as Channel[]).map((channel) => {
-            const current = channel === options.channel && !clearHiddenBuild;
-            return <SettingRow key={channel} label={channelLabels[channel]}
-              help={options.channels[channel] ? `v${options.channels[channel]}` : "No build published."}>
-              <button type="button" className="pill outline" disabled={switching || current || !options.channels[channel]}
-                onClick={() => void runBuildAction(() => options.selectChannel(channel), setChannelError)}>
-                {current ? "Current" : clearHiddenBuild ? "Switch and reload" : "Switch"}
-              </button>
-            </SettingRow>;
-          })}
-          {selectHiddenBuild && savedBuilds.map(build => {
-            const selected = build.key === activeHiddenKey;
-            const current = selected && !!options.hiddenVersion;
-            const ending = build.key.slice(-4);
-            return <SettingRow key={build.key} label={build.version ? `v${build.version}` : "Hidden build"}
-              help={`${selected && !current ? "Unavailable · " : ""}Key ending in ${ending}`}>
-              <div className="settings-actions">
-                <button type="button" className="pill outline" disabled={switching || current}
-                  aria-label={current ? "Current hidden build" : `Switch to hidden build ending in ${ending}`}
-                  onClick={() => void runBuildAction(() => selectHiddenBuild(build.key), setBuildError)}>
-                  {current ? "Current" : selected ? "Retry" : "Switch"}
-                </button>
-                <button type="button" className="pill outline" disabled={switching}
-                  aria-label={`Remove hidden build ending in ${ending}`} onClick={() => removeHiddenBuild(build.key)}>Remove</button>
-              </div>
-            </SettingRow>;
-          })}
-        </div>
-        {selectHiddenBuild && showChannels && (
-          <form className="lyssna-build-key-form" aria-label="Add hidden build key" onSubmit={(event) => {
-            event.preventDefault();
-            addHiddenBuild();
-          }}>
-            <input type="password" autoComplete="off" aria-label="Hidden build key" placeholder="Paste hidden build key"
-              value={buildKey} disabled={switching} maxLength={64} onChange={(event) => {
-                setBuildKey(event.target.value);
-                setBuildError("");
-              }} />
-            <button type="submit" className="pill outline" disabled={switching || !buildKey.trim()}>Apply and reload</button>
-            {clearHiddenBuild && !savedBuilds.some(build => build.key === activeHiddenKey) && <button type="button" className="pill outline" disabled={switching}
-              onClick={() => void runBuildAction(clearHiddenBuild, setBuildError)}>Remove key</button>}
-          </form>
-        )}
-        {buildError && <p className="settings-alert" role="alert">{buildError}</p>}
-        {channelError && <p className="settings-alert" role="alert">{channelError}</p>}
-      </SettingsScrollArea>
-    </dialog>
-  </>;
+  return tuning ? content : <dialog ref={modal} className="lyssna-settings-dialog" aria-labelledby="lyssna-settings-title"
+    onCancel={(event) => {
+      event.preventDefault();
+      if (channelsPopover.current?.matches(":popover-open")) setShowChannels(false);
+      else if (submenu) back();
+      else close();
+    }}>{content}</dialog>;
 }
 
 function TimingOffsetSlider({ label, value, disabled, onChange }: {

@@ -1,12 +1,12 @@
 import { useLayoutEffect, type RefObject } from "react";
 
 export function useAnchoredPopover(view: Window, open: boolean, trigger: RefObject<HTMLElement | null>,
-  panel: RefObject<HTMLElement | null>, matchWidth = false) {
+  panel: RefObject<HTMLElement | null>, { matchWidth = false, alignEnd = false } = {}) {
   useLayoutEffect(() => {
     const element = panel.current;
     const button = trigger.current;
     if (!open || !element || !button || !element.showPopover) return;
-    element.showPopover();
+    element.showPopover(alignEnd ? { source: button } : undefined);
     const place = () => {
       const gap = 8;
       const box = button.getBoundingClientRect();
@@ -14,7 +14,8 @@ export function useAnchoredPopover(view: Window, open: boolean, trigger: RefObje
       const below = view.innerHeight - box.bottom - gap;
       if (matchWidth) element.style.width = `${box.width}px`;
       const opensAbove = matchWidth ? below < Math.min(element.scrollHeight, 224) && above > below : above >= below;
-      const left = Math.max(gap, Math.min(box.left, view.innerWidth - element.offsetWidth - gap));
+      const left = Math.max(gap, Math.min(alignEnd ? box.right - element.offsetWidth : box.left,
+        view.innerWidth - element.offsetWidth - gap));
       element.style.left = `${left}px`;
       element.style.top = opensAbove ? "auto" : `${box.bottom + gap}px`;
       element.style.bottom = opensAbove ? `${view.innerHeight - above}px` : "auto";
