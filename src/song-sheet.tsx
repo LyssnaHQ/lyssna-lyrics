@@ -1,7 +1,8 @@
-import { createContext, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ExternalLink, X } from "lucide-react";
 import { getHost } from "./host";
 import { createPortal } from "./host-dom";
+import { readSettings } from "./settings";
 
 const site = "https://lyssna.org";
 const songIdPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
@@ -28,6 +29,22 @@ export function SongSheetScope({ children, container }: { children: ReactNode; c
   </SongSheetContext.Provider>;
 }
 
+function SheetSkeleton({ profile }: { profile: boolean }) {
+  return <div className="lyssna-sheet-skeleton" aria-hidden="true"
+    data-profile={profile || undefined} data-reduce-motion={readSettings().reduce_motion || undefined}>
+    <div className="lyssna-sheet-skeleton-head">
+      <span />
+      <div className="lyssna-sheet-skeleton-identity"><span /><span />{!profile && <span />}</div>
+    </div>
+    <div className="lyssna-sheet-skeleton-body">
+      <div className="lyssna-sheet-skeleton-lines">
+        {Array.from({ length: profile ? 6 : 10 }, (_, index) => <span key={index} />)}
+      </div>
+      <div className="lyssna-sheet-skeleton-cards"><span /><span /><span /></div>
+    </div>
+  </div>;
+}
+
 function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
   const dialog = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -36,7 +53,8 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
   const visited = useRef([address]);
   const [page, setPage] = useState(url);
   const [status, setStatus] = useState<"loading" | "failed" | "ready">("loading");
-  const pageName = new URL(address).pathname.startsWith("/u/") ? "profile" : "song page";
+  const profile = new URL(address).pathname.startsWith("/u/");
+  const pageName = profile ? "profile" : "song page";
 
   useLayoutEffect(() => {
     const element = dialog.current!;
@@ -51,7 +69,11 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
       const bottom = bounds?.height && !document.fullscreenElement ? bounds.bottom : 0;
       element.style.setProperty("--sheet-titlebar-end", `${bottom}px`);
     };
-    const timer = view.setTimeout(() => setStatus("failed"), 8_000);
+    const navigate = (next: string) => {
+      setStatus("loading");
+      setAddress(next);
+      setPage(site + new URL(next).pathname);
+    };
     const syncActions = () => {
       const iframe = frame.current;
       if (!iframe?.contentWindow) return;
@@ -63,7 +85,6 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
       if (event.data?.type === "lyssna:sheet-close") onClose();
       if (event.data?.type === "lyssna:sheet-ready" && typeof event.data.path === "string" &&
           sheetPath.test(event.data.path)) {
-        view.clearTimeout(timer);
         setStatus("ready");
         setPage(site + event.data.path);
         syncActions();
@@ -79,11 +100,11 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
         target.searchParams.delete("opened");
         if (visited.current.at(-1) === target.href) return;
         visited.current.push(target.href);
-        setAddress(target.href);
+        navigate(target.href);
       }
       if (event.data?.type === "lyssna:sheet-back" && visited.current.length > 1) {
         visited.current.pop();
-        setAddress(visited.current.at(-1)!);
+        navigate(visited.current.at(-1)!);
       }
       if (event.data?.type === "lyssna:sheet-play" && typeof event.data.id === "string" &&
           trackIdPattern.test(event.data.id)) {
@@ -111,13 +132,19 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
       observer.disconnect();
       document.removeEventListener("fullscreenchange", syncTitleBar);
       view.removeEventListener("message", receive);
-      view.clearTimeout(timer);
       const restoreFocus = element.matches(":focus-within");
       if (element.matches(":popover-open")) element.hidePopover();
       if (restoreFocus && previousFocus instanceof view.HTMLElement && previousFocus.isConnected)
         previousFocus.focus({ preventScroll: true });
     };
   }, [onClose]);
+
+  useEffect(() => {
+    if (status !== "loading") return;
+    const view = dialog.current?.ownerDocument.defaultView;
+    const timer = view?.setTimeout(() => setStatus("failed"), 8_000);
+    return () => view?.clearTimeout(timer);
+  }, [address, status]);
 
   return <div ref={dialog} className="lyssna-song-sheet" role="dialog" popover="manual" aria-label={`Lyssna ${pageName}`}
     onKeyDown={event => {
@@ -130,9 +157,14 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
         <a href={page} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> Open in browser</a>
         <button type="button" onClick={onClose} aria-label={`Close Lyssna ${pageName}`}><X size={18} /></button>
       </div>
-      {status !== "ready" && <p role="status">{status === "loading" ? `Loading ${pageName}…`
-        : `The ${pageName} couldn’t load here. You can open it in your browser.`}</p>}
-      <iframe key={address} ref={frame} src={address} title={`Lyssna ${pageName}`}
+      {status === "loading" && <>
+        <span className="lyssna-song-sheet-loading-label" role="status">Loading {pageName}…</span>
+        <SheetSkeleton profile={profile} />
+      </>}
+      {status === "failed" && <p className="lyssna-song-sheet-error" role="status">
+        The {pageName} couldn’t load here. You can open it in your browser.
+      </p>}
+      <iframe key={address} ref={frame} src={address} title={`Lyssna ${pageName}`} data-loading={status === "loading" || undefined}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" />
     </div>
   </div>;
