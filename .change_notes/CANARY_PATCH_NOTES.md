@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-ab32cf3
+
+- Lyssna Lyrics starts after you accept the Terms of Service and Privacy Policy. If you decline, reopen the prompt from **Lyssna Lyrics terms** in Spotify’s profile menu.
+- **Ask DJ** accepts spoken requests in English on Spotify clients that support on-device speech recognition. Pause after speaking to send the transcript to DJ.
+
 ## v1.2.2-702fb62
 
 - The lyrics footer names the alternative sync and gives it a clickable **Switch?** link.
