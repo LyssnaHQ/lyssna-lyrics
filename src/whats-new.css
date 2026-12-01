@@ -94,27 +94,30 @@
   color: var(--muted);
   font-size: 12px;
 }
-.whats-new-release-text > span {
+.whats-new-release-text > span:not(.whats-new-artists) {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.whats-new-panel .whats-new-title {
+.whats-new-artists {
+  overflow-wrap: anywhere;
+}
+.whats-new-release-text a {
+  color: inherit;
+  text-decoration: none;
+}
+.whats-new-release-text a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.whats-new-release-text .whats-new-title {
   display: block;
-  min-height: 0;
   max-width: 100%;
-  padding: 0;
   overflow: hidden;
   color: var(--text-base, #f5f5f5);
-  background: transparent;
   text-align: start;
   white-space: nowrap;
   text-overflow: ellipsis;
   font-weight: 650;
-}
-.whats-new-panel .whats-new-title:hover {
-  background: transparent;
-  text-decoration: underline;
 }
 .whats-new-pane .review-empty {
   display: flex;

@@ -22,9 +22,11 @@ function Marquee({ children, text, className, reduceMotion }: {
   </div>;
 }
 
-function CatalogueLink({ host, uri, children }: { host: Host; uri?: string; children: ReactNode }) {
+export function CatalogueLink({ host, uri, className, children }: {
+  host: Host; uri?: string; className?: string; children: ReactNode;
+}) {
   const href = cataloguePath(uri);
-  return href ? <a href={href} onClick={(event) => {
+  return href ? <a className={className} href={href} onClick={(event) => {
     if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && host.navigate(href)) event.preventDefault();
   }}>{children}</a> : <>{children}</>;
 }

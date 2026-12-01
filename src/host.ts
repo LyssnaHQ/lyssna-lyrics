@@ -235,7 +235,7 @@ function isTtmlTrack(value: unknown): value is TtmlTrack {
 }
 
 export function cataloguePath(uri?: string) {
-  const match = /^(?:spotify:)(album|artist):([A-Za-z0-9]{22})$/.exec(uri ?? "");
+  const match = /^(?:spotify:)(album|artist|episode):([A-Za-z0-9]{22})$/.exec(uri ?? "");
   return match ? `/${match[1]}/${match[2]}` : undefined;
 }
 

@@ -1,8 +1,9 @@
-import { cloneElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
+import { cloneElement, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { CircleCheck, CirclePlus, Disc3, Play, RefreshCw } from "lucide-react";
 import type { Host, SpotifyMenuProps } from "./host";
 import { TrackArtwork } from "./spotify-artwork";
 import { SpotifyReleaseMenuBoundary, SpotifyReleaseMenuScope, useSpotifyReleaseMenu } from "./spotify-release-menu-scope";
+import { CatalogueLink } from "./track-metadata";
 
 type Filter = "all" | "ALBUM" | "EPISODE";
 type Image = { url: string; width?: number };
@@ -26,7 +27,7 @@ type FeedItem = {
   timestamp?: { isoString?: string };
 };
 type Release = {
-  uri: string; path: string; title: string; byline: string; artists: { uri: string }[]; cover?: string;
+  uri: string; path: string; title: string; byline?: string; artists: { uri?: string; name?: string }[]; cover?: string;
   kind: string; date?: string; fresh: boolean; unseenId?: string; playable: boolean;
 };
 type Feed = {
@@ -44,11 +45,10 @@ function release(item: FeedItem): Release | undefined {
   const sources = content.coverArt?.sources?.length ? content.coverArt.sources : content.podcastV2?.data?.coverArt?.sources;
   const cover = sources?.find(image => (image.width ?? 0) >= 112)?.url ?? sources?.[0]?.url;
   const seen = Date.parse(item.state?.timestamp?.isoString ?? "");
-  const artists = content.artists?.items ?? [];
   return {
     uri: content.uri, path: `/${match[1]}/${match[2]}`, title: content.name, cover,
-    byline: music ? artists.map(artist => artist.profile?.name).filter(Boolean).join(", ") : content.podcastV2?.data?.name ?? "",
-    artists: artists.flatMap(artist => artist.uri ? [{ uri: artist.uri }] : []),
+    byline: podcast ? content.podcastV2?.data?.name : undefined,
+    artists: (content.artists?.items ?? []).map(artist => ({ uri: artist.uri, name: artist.profile?.name })),
     kind: podcast ? "Episode" : content.albumType === "SINGLE" ? "Single" : content.albumType === "EP" ? "EP" : content.albumType === "COMPILATION" ? "Compilation" : "Album",
     date: content.date?.isoString ?? content.releaseDate?.isoString ?? item.timestamp?.isoString,
     fresh: Number.isFinite(seen) ? Date.now() - seen <= 3_600_000 : item.state?.state === "NEW",
@@ -141,14 +141,19 @@ function ReleaseRow({ item, host, saved, onSave, onMenuClose }: {
     finally { setSaving(false); }
   };
   const play = () => void host.playTrack(item.uri).catch(() => host.notifyError("Spotify couldn’t play this release."));
+  const album = item.uri.startsWith("spotify:album:");
+  const namedArtists = item.artists.filter(artist => artist.name);
   const row = <li className="whats-new-release">
     <button type="button" className="whats-new-cover" aria-label={`Open ${item.title}`} onClick={() => host.navigate(item.path)}>
       <TrackArtwork src={item.cover} loading="lazy" />
     </button>
     <div className="whats-new-release-text">
-      <button type="button" className="whats-new-title" onClick={() => host.navigate(item.path)}>{item.title}</button>
+      <CatalogueLink host={host} uri={item.uri} className="whats-new-title">{item.title}</CatalogueLink>
+      {album && namedArtists.length > 0 && <span className="whats-new-artists">{namedArtists.map(({ uri, name }, index) =>
+        <Fragment key={`${uri ?? name}:${index}`}>{index > 0 && ", "}<CatalogueLink host={host} uri={uri}>{name}</CatalogueLink></Fragment>,
+      )}</span>}
       {item.byline && <span>{item.byline}</span>}
-      <small>{item.kind}{date && ` · ${date}`}</small>
+      <small>{album ? <CatalogueLink host={host} uri={item.uri}>{item.kind}</CatalogueLink> : item.kind}{date && ` · ${date}`}</small>
     </div>
     <div className="whats-new-release-actions">
       {saved !== undefined && <button type="button" className={`review-icon${saved ? " saved" : ""}`} disabled={saving}
@@ -166,7 +171,7 @@ function ReleaseRow({ item, host, saved, onSave, onMenuClose }: {
     ...(item.playable ? [{ label: "Play", run: play }] : []),
     ...(item.playable && host.queueSpotifyItems ? [{
       label: "Add to queue",
-      run: () => void (item.uri.startsWith("spotify:album:") ? loadTracks().then(tracks => tracks.map(track => track.uri))
+      run: () => void (album ? loadTracks().then(tracks => tracks.map(track => track.uri))
         : Promise.resolve([item.uri]))
         .then(uris => host.queueSpotifyItems?.(uris))
         .catch(() => host.notifyError("Spotify couldn’t add this release to the queue.")),
@@ -176,11 +181,12 @@ function ReleaseRow({ item, host, saved, onSave, onMenuClose }: {
       .catch(() => host.notifyError("Couldn’t copy the Spotify link.")) },
   ]} />;
   const { RightClickMenu, AlbumMenu, TrackMenu, Menu, MenuItem } = host.spotifyMenus ?? {};
-  if (!nativeMenu || !RightClickMenu || !AlbumMenu || !item.uri.startsWith("spotify:album:")) return fallback;
-  const menu = menuTrack && TrackMenu ? <TrackMenu uri={menuTrack} saveTrackUri={menuTrack} albumUri={item.uri} artists={item.artists} />
+  if (!nativeMenu || !RightClickMenu || !AlbumMenu || !album) return fallback;
+  const menuArtists = item.artists.flatMap(({ uri }) => uri ? [{ uri }] : []);
+  const menu = menuTrack && TrackMenu ? <TrackMenu uri={menuTrack} saveTrackUri={menuTrack} albumUri={item.uri} artists={menuArtists} />
     : menuTrack === undefined && TrackMenu && Menu && MenuItem && item.kind === "Single"
       ? <ResolvingTrackMenu host={host} loadTrack={loadTrack} onResolve={setMenuTrack} />
-      : <AlbumMenu uri={item.uri} artistUri={item.artists[0]?.uri} isInLibrary={saved} />;
+      : <AlbumMenu uri={item.uri} artistUri={menuArtists[0]?.uri} isInLibrary={saved} />;
   return <SpotifyReleaseMenuBoundary fallback={fallback}>
     <RightClickMenu onHide={onMenuClose} menu={menu}>
       {cloneElement(row, { onContextMenuCapture: (event: MouseEvent<HTMLLIElement>) => { lastMenuPosition.current = menuPosition(event); } })}

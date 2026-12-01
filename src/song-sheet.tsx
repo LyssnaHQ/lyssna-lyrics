@@ -88,9 +88,11 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
       if (event.data?.type === "lyssna:sheet-play" && typeof event.data.id === "string" &&
           trackIdPattern.test(event.data.id)) {
         const host = getHost();
-        void host.playTrack(`spotify:track:${event.data.id}`).catch(() => {
-          view.open(`https://open.spotify.com/track/${event.data.id}`, "_blank", "noopener,noreferrer");
-        });
+        const id = event.data.id;
+        void host.playTrack(`spotify:track:${id}`).then(
+          () => { if (element.isConnected) onClose(); },
+          () => { view.open(`https://open.spotify.com/track/${id}`, "_blank", "noopener,noreferrer"); },
+        );
       }
     };
     view.addEventListener("message", receive);
