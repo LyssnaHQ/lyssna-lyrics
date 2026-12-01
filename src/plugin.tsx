@@ -1075,7 +1075,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
         onClick={() => { setNotice(""); setSettingsPage("settings"); }}><GearIcon size={18} /></button>
       <button type="button" className="icon-button" data-icon="fullscreen" title={fullscreen ? "Exit full screen" : externalCinema ? "Full screen" : "Full screen (Shift for cinema)"}
         aria-label={fullscreen ? "Exit full screen" : "Full screen"}
-        aria-pressed={fullscreen} onClick={(event) => toggleFullscreen(event.shiftKey)}><FullScreenIcon active={fullscreen} /></button>
+        data-fullscreen-active={fullscreen || undefined} onClick={(event) => toggleFullscreen(event.shiftKey)}><FullScreenIcon active={fullscreen} /></button>
     </div>
   </div>;
   const renderCover = (controls?: ReactNode) => <div className="lyrics-media lyrics-motion-stage">

@@ -108,10 +108,10 @@ export const RetryIcon = () => (
 export const FullScreenIcon = ({ active = false }: { active?: boolean }) => (
   <Icon name="fullscreen">
     <g className="part-corner-out">
-      <path d={active ? "M15 3v6h6M21 3l-6 6" : "M15 3h6v6M21 3l-7 7"} />
+      <path d={active ? "M14 4v6h6M22 2l-8 8" : "M15 3h6v6M21 3l-7 7"} />
     </g>
     <g className="part-corner-in">
-      <path d={active ? "M3 15h6v6M3 21l6-6" : "M3 21l7-7M9 21H3v-6"} />
+      <path d={active ? "M4 14h6v6M2 22l8-8" : "M3 21l7-7M9 21H3v-6"} />
     </g>
   </Icon>
 );

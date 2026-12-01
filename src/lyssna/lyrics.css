@@ -1045,13 +1045,17 @@
   .lyrics-page:not(.reduce-motion) [data-icon="retry"][aria-busy="true"] .part-spinner {
     animation: lyssna-refresh-spin 800ms linear infinite;
   }
-  .lyrics-page:not(.reduce-motion) [data-icon="fullscreen"]:not([aria-pressed="true"]):is(:hover, :focus-visible) .part-corner-out,
-  .lyrics-page:not(.reduce-motion) [data-icon="fullscreen"][aria-pressed="true"]:is(:hover, :focus-visible) .part-corner-in {
+  .lyrics-page:not(.reduce-motion) [data-icon="fullscreen"]:is(:hover, :focus-visible) .part-corner-out {
     translate: 1.5px -1.5px;
   }
-  .lyrics-page:not(.reduce-motion) [data-icon="fullscreen"]:not([aria-pressed="true"]):is(:hover, :focus-visible) .part-corner-in,
-  .lyrics-page:not(.reduce-motion) [data-icon="fullscreen"][aria-pressed="true"]:is(:hover, :focus-visible) .part-corner-out {
+  .lyrics-page:not(.reduce-motion) [data-icon="fullscreen"]:is(:hover, :focus-visible) .part-corner-in {
     translate: -1.5px 1.5px;
+  }
+  .lyrics-page:not(.reduce-motion) [data-icon="fullscreen"][data-fullscreen-active]:is(:hover, :focus-visible) .part-corner-out {
+    translate: -0.75px 0.75px;
+  }
+  .lyrics-page:not(.reduce-motion) [data-icon="fullscreen"][data-fullscreen-active]:is(:hover, :focus-visible) .part-corner-in {
+    translate: 0.75px -0.75px;
   }
   .lyrics-page:not(.reduce-motion) [data-icon="settings"]:is(:hover, :focus-visible) svg {
     rotate: 55deg;
