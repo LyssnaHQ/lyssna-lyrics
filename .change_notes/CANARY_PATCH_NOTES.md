@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-67143e8
+
+- Drag Spotify from its title bar while a Lyssna song or profile embed is open. The small grip inside the embed is gone.
+
 ## v1.2.2-20be1de
 
 - Change-request notes show the reviewer’s name and profile picture from the submission timeline when available.
