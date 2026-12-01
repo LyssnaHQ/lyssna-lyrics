@@ -20,9 +20,14 @@ function DJPrompt({ host, session, close }: { host: Host; session: string; close
   useLayoutEffect(() => {
     const element = dialog.current!;
     element.showModal();
+    if (!element.offsetWidth || !element.offsetHeight) {
+      element.close();
+      host.notifyError("Couldn’t open Ask DJ.");
+      return;
+    }
     input.current?.focus({ preventScroll: true });
     return () => { element.close(); };
-  }, []);
+  }, [host]);
 
   async function send() {
     if (sending || !count || count > maxDJPromptLength) return;
@@ -83,6 +88,7 @@ export function startDJPromptController(host: Host) {
     event.stopPropagation();
     if (root) return;
     const container = document.createElement("div");
+    container.className = "lyssna-dj-prompt-mount";
     document.body.append(container);
     root = host.mount(container);
     root.render(<DJPrompt host={host} session={session} close={() => {
