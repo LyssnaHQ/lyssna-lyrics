@@ -138,13 +138,6 @@
   background: transparent;
   text-align: start;
 }
-.whats-new-notifications {
-  display: grid;
-  gap: 6px;
-}
-.whats-new-notifications h4 {
-  padding-inline: 4px;
-}
 .whats-new-notification-row {
   gap: 6px;
   padding: 4px;

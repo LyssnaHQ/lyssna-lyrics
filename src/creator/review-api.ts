@@ -118,6 +118,9 @@ const decisionLabels = new Map([
 
 export const reviewDecisionLabel = (status: string) => decisionLabels.get(status);
 
+export const isSelfApprovedSubmission = (submission: ReviewSubmission) =>
+  submission.status === "approved" && submission.decided_by === submission.submitter_id;
+
 export async function reviewHistory(offset: number, limit: number) {
   const maxOffset = 100_000; // The submissions API caps the offset here.
   const submissions = await get<ReviewSubmission[]>(`/v1/submissions?status=all&limit=${limit}&offset=${offset}`);

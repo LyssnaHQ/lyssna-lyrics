@@ -36,6 +36,7 @@ import {
   decideReview,
   diffLines,
   editKinds,
+  isSelfApprovedSubmission,
   reviewComments,
   reviewDecisionLabel,
   reviewHistory,
@@ -225,8 +226,7 @@ function ReviewList({
   const hidden = items?.filter(item => ignored.has(item.id)).length ?? 0;
   const visible = history ? items?.filter(item => {
     if (ignoreInstrumentals && item.instrumental) return false;
-    const selfApproved = item.status === "approved" && item.decided_by === item.submitter_id;
-    return !ignoreSelfApproved || !selfApproved;
+    return !ignoreSelfApproved || !isSelfApprovedSubmission(item);
   }) : showIgnored ? items : items?.filter(item => !ignored.has(item.id));
   const historyFiltered = ignoreInstrumentals || ignoreSelfApproved;
   const historyOffset = history && !items ? 0 : nextOffset;

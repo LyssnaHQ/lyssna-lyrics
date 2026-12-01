@@ -8,12 +8,17 @@ import type { LyssnaNotification, LyssnaNotifications } from "./lyssna-notificat
 import { reviewDecisionLabel, reviewTrackInfo, revisionTtml, type ReviewTrack } from "./creator/review-api";
 import type { ReviewOpen } from "./creator/review-editor";
 import {
-  canReviseSubmission, listSyncFeedback, mergeFeedbackNotifications, notificationLabel, readSyncFeedback,
+  canReviseSubmission, listSyncFeedback, mergeFeedbackNotifications, notificationFeedbackSection, notificationLabel, readSyncFeedback,
   syncFeedbackChanged, type SyncFeedbackItem, type SyncFeedbackList,
 } from "./creator/submission-feedback";
 import { newsDate, WhatsNewReleases } from "./whats-new-releases";
 
 const timestampPattern = /(?<![\d:])(?:\d{1,3}:)?\d{1,3}:[0-5]\d(?:[.,]\d{1,3})?(?![\d:])/g;
+const feedbackSections = [
+  ["changes_requested", "Changes requested"],
+  ["other", "Other feedback"],
+  ["approved", "Approved"],
+] as const;
 
 function FeedbackText({ body, seek }: { body: string; seek?: (ms: number) => void }) {
   if (!seek) return <p className="whats-new-feedback-text">{body}</p>;
@@ -196,7 +201,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, onEdit, 
     } finally { if (account.current === accountId) setAcknowledging(false); }
   }
 
-  const rows = (items: SyncFeedbackItem[]) => <ul className="review-list">{items.map(item => {
+  const feedbackRow = (item: SyncFeedbackItem) => {
     const date = newsDate(item.date);
     return <li key={item.id}>
       <button type="button" className="whats-new-feedback-row" onClick={() => void openDetail(item.id)}>
@@ -204,26 +209,23 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, onEdit, 
         <span className="review-song"><strong>{item.title}</strong><small>{item.label}{date && ` · ${date}`}</small></span>
       </button>
     </li>;
-  })}</ul>;
+  };
 
-  const notificationRows = () => <section className="whats-new-notifications" aria-label="Unread notifications">
-    <h4>Unread notifications</h4>
-    <ul className="review-list">{unread.map(entry => {
-      const label = notificationLabel(entry);
-      const { submission_id: submissionId, song_id: songId, song, name } = entry.payload ?? {};
-      const title = song || name || label;
-      const date = newsDate(entry.created_at);
-      const content = <span className="review-song"><strong>{title}</strong><small>{title !== label && `${label} · `}{date}</small></span>;
-      const site = submissionId ? `https://lyssna.org/submission?id=${encodeURIComponent(submissionId)}`
-        : songId ? `https://lyssna.org/song/${encodeURIComponent(songId)}` : undefined;
-      return <li key={entry.id} className="whats-new-notification-row">
-        {submissionId && entry.kind !== "submission.reply"
-          ? <button type="button" className="whats-new-notification-title" onClick={() => void openDetail(submissionId)}>{content}</button>
-          : site ? <a className="whats-new-notification-title" href={site} target="_blank" rel="noopener noreferrer">{content}</a> : content}
-        <button type="button" disabled={acknowledging} onClick={() => void acknowledge([entry.id])} aria-label={`Acknowledge ${label.toLowerCase()} for ${title}`}>Acknowledge</button>
-      </li>;
-    })}</ul>
-  </section>;
+  const notificationRow = (entry: LyssnaNotification) => {
+    const label = notificationLabel(entry);
+    const { submission_id: submissionId, song_id: songId, song, name } = entry.payload ?? {};
+    const title = song || name || label;
+    const date = newsDate(entry.created_at);
+    const content = <span className="review-song"><strong>{title}</strong><small>{title !== label && `${label} · `}{date}</small></span>;
+    const site = submissionId ? `https://lyssna.org/submission?id=${encodeURIComponent(submissionId)}`
+      : songId ? `https://lyssna.org/song/${encodeURIComponent(songId)}` : undefined;
+    return <li key={entry.id} className="whats-new-notification-row">
+      {submissionId && entry.kind !== "submission.reply"
+        ? <button type="button" className="whats-new-notification-title" onClick={() => void openDetail(submissionId)}>{content}</button>
+        : site ? <a className="whats-new-notification-title" href={site} target="_blank" rel="noopener noreferrer">{content}</a> : content}
+      <button type="button" disabled={acknowledging} onClick={() => void acknowledge([entry.id])} aria-label={`Acknowledge ${label.toLowerCase()} for ${title}`}>Acknowledge</button>
+    </li>;
+  };
 
   return <div className="whats-new-pane" hidden={!active}>
     {signedIn && actingAs && <p className="review-empty" role="status">Acting as {actingAs.username}</p>}
@@ -262,15 +264,22 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, onEdit, 
         <button type="button" className="review-icon" aria-label="Refresh feedback" title="Refresh feedback" disabled={loading}
           onClick={() => void refresh(true)}><RefreshCw size={15} /></button>
       </div>
-      {!!unread.length && notificationRows()}
-      {!!items.length && rows(items)}
+      {feedbackSections.map(([section, label]) => {
+        const pending = unread.filter(entry => notificationFeedbackSection(entry, list) === section);
+        const submissions = items.filter(item => item.section === section);
+        if (!pending.length && !submissions.length) return null;
+        return <section key={section} className="whats-new-group" aria-label={label}>
+          <h4>{label}</h4>
+          <ul className="review-list">{pending.map(notificationRow)}{submissions.map(feedbackRow)}</ul>
+        </section>;
+      })}
       {listError ? <p className="review-empty" role="alert">{listError}</p> : loading || !list
         ? <p className="review-empty" role="status">Loading feedback…</p> : !items.length && !unread.length &&
         <p className="review-empty">{actingAs ? "No reviewer notes or change requests." : "No feedback on your syncs yet."}</p>}
       {!!list?.otherSubmissions?.length && <details className="whats-new-other-submissions">
         <summary>Other submissions</summary>
         <p className="review-empty">Open a submission to check its comments.</p>
-        {rows(list.otherSubmissions)}
+        <ul className="review-list">{list.otherSubmissions.map(feedbackRow)}</ul>
       </details>}
     </>}
     {notificationError && <p className="review-empty" role="alert">{notificationError}</p>}
