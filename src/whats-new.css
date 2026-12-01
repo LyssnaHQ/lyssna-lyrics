@@ -94,13 +94,10 @@
   color: var(--muted);
   font-size: 12px;
 }
-.whats-new-release-text > span:not(.whats-new-artists) {
+.whats-new-release-text > span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-.whats-new-artists {
-  overflow-wrap: anywhere;
 }
 .whats-new-release-text a {
   color: inherit;

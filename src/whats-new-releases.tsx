@@ -149,7 +149,7 @@ function ReleaseRow({ item, host, saved, onSave, onMenuClose }: {
     </button>
     <div className="whats-new-release-text">
       <CatalogueLink host={host} uri={item.uri} className="whats-new-title">{item.title}</CatalogueLink>
-      {album && namedArtists.length > 0 && <span className="whats-new-artists">{namedArtists.map(({ uri, name }, index) =>
+      {album && namedArtists.length > 0 && <span title={namedArtists.map(artist => artist.name).join(", ")}>{namedArtists.map(({ uri, name }, index) =>
         <Fragment key={`${uri ?? name}:${index}`}>{index > 0 && ", "}<CatalogueLink host={host} uri={uri}>{name}</CatalogueLink></Fragment>,
       )}</span>}
       {item.byline && <span>{item.byline}</span>}
