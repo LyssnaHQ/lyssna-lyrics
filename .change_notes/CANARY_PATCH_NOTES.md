@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-32887fe
+
+- Snowflakes fall behind the lyrics and pulse with the music. Snowfall is on for all songs during the experiment. Turn it off under **Effects → Music effects**.
+
 ## v1.2.2-935cc77
 
 - **Random** is highlighted as the selected playlist sort and uses Spotify’s checkmark on the right. Playlists using Random reshuffle each time you open them. Back and Forward keep the existing order.
