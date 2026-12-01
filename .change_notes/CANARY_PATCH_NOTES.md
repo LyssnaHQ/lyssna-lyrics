@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-b690b94
+
+- **Animated covers** are on by default. Older saved Off values reset to On once because those versions saved the default and manual choices the same way.
+
 ## v1.2.2-f7896b6
 
 - Change requests stay unread and have no **Mark as read** button in the feedback list or submission details.
