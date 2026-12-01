@@ -25,10 +25,24 @@ export interface ReviewLink {
   external_id: string;
 }
 
-export interface ReviewPresence {
-  reviewer_id: string;
+export interface LockHolder {
+  id: string;
   username: string;
+  avatar_url?: string;
+}
+
+/** The reviewer working on an open submission. */
+export interface ReviewLock {
+  submission_id: string;
+  user: LockHolder;
+  taken_at: string;
   expires_at: string;
+}
+
+export interface ReviewLockState {
+  lock: ReviewLock | null;
+  ours: boolean;
+  can_take_over: boolean;
 }
 
 export interface ReviewSubmission {
@@ -54,7 +68,7 @@ export interface ReviewSubmission {
   quality_grade?: number;
   head_score: number;
   head_votes: number;
-  review_presence?: ReviewPresence;
+  review_lock?: ReviewLock;
 }
 
 export interface ReviewComment {
@@ -83,6 +97,7 @@ async function request(path: string, body?: object) {
   if (problem?.error === "insufficient_scope") {
     throw new Error("This Lyssna sign-in lacks review access. Sign in again from Settings.");
   }
+  if (problem?.error === "takeover_banned") throw new Error("An admin has barred your account from taking over reviews.");
   if (response?.status === 403) throw new Error("Your Lyssna account can’t review this submission.");
   throw new Error(problem?.message || "Lyssna is temporarily unavailable. Try again later.");
 }
@@ -115,16 +130,11 @@ export async function reviewHistory(offset: number, limit: number) {
 export const reviewSubmission = (id: string) =>
   get<ReviewSubmission>(`/v1/submissions/${segment(id)}`);
 
-export async function setReviewPresence(submission: Pick<ReviewSubmission, "id" | "head_revision_id">, session: string, active: boolean) {
-  const response = await lyssnaAccountRequest(`/v1/submissions/${segment(submission.id)}/review-presence`, {
-    session_id: session,
-    revision_id: submission.head_revision_id,
-    active,
-  }, "PUT");
-  if (response?.ok) return await response.json() as { presence?: ReviewPresence; ours: boolean };
-  if (response?.status === 404 || response?.status === 405) return;
-  if (response?.status === 409) return { changed: true } as const;
-  throw new Error("Couldn’t check reviewer availability.");
+/** Takes a submission's review lock, or with takeover moves it from the reviewer holding it. */
+export const takeReviewLock = (id: string, takeover = false) =>
+  post<ReviewLockState>(`/v1/submissions/${segment(id)}/review-lock`, { takeover });
+export async function releaseReviewLock(id: string) {
+  await lyssnaAccountRequest(`/v1/submissions/${segment(id)}/review-lock`, undefined, "DELETE");
 }
 export const reviewComments = (id: string) =>
   get<ReviewComment[]>(`/v1/submissions/${segment(id)}/comments`);

@@ -1,5 +1,5 @@
 import { clearActAs } from "./lyssna-act-as";
-import { lyssnaRequest, prepareLyssnaInstall } from "./lyssna-api";
+import { lyssnaRequest, lyssnaStream, prepareLyssnaInstall } from "./lyssna-api";
 
 const clientId = "01a1f5b3-37b0-7d27-9434-efb756ccd7dd";
 const redirect = "https://lyssna.org/connect/code";
@@ -141,7 +141,7 @@ export async function lyssnaAccess(rejected?: string) {
   });
 }
 
-export async function lyssnaAccountRequest(path: string, body?: object, method?: "PUT") {
+export async function lyssnaAccountRequest(path: string, body?: object, method?: "PUT" | "DELETE") {
   let accessToken = await lyssnaAccess();
   if (!accessToken) return;
   const options = { body, method, waitForInstall: !!body };
@@ -151,6 +151,16 @@ export async function lyssnaAccountRequest(path: string, body?: object, method?:
   if (rejected?.error !== "unauthorized") return response;
   accessToken = await lyssnaAccess(accessToken);
   return accessToken ? lyssnaRequest(path, { ...options, accessToken }) : response;
+}
+
+/** An event stream of the signed-in account, with one retry on a rejected access token. */
+export async function lyssnaAccountStream(path: string, signal: AbortSignal) {
+  let accessToken = await lyssnaAccess();
+  if (!accessToken) return;
+  const response = await lyssnaStream(path, accessToken, signal);
+  if (response?.status !== 401) return response;
+  accessToken = await lyssnaAccess(accessToken);
+  return accessToken ? lyssnaStream(path, accessToken, signal) : response;
 }
 
 function currentProfileSession() {

@@ -23,7 +23,7 @@ function save(key: string, value: string) {
   catch { /* Keep using the in-memory install if storage is unavailable. */ }
 }
 
-type RequestOptions = { body?: object; method?: "PUT"; etag?: string; accessToken?: string; waitForInstall?: boolean; revalidate?: boolean };
+type RequestOptions = { body?: object; method?: "PUT" | "DELETE"; etag?: string; accessToken?: string; waitForInstall?: boolean; revalidate?: boolean };
 
 async function send(path: string, { body, method, etag, installation, accessToken, revalidate }: RequestOptions & {
   installation?: string;
@@ -162,6 +162,17 @@ export async function lyssnaRequest(path: string, options: RequestOptions = {}) 
 }
 
 export const lyssnaRetryAt = () => retryAfter;
+
+/** Opens a server-sent event stream. It has no timeout: it stays open until the signal aborts or the API ends it. */
+export async function lyssnaStream(path: string, accessToken: string, signal: AbortSignal) {
+  const url = new URL(path, origin);
+  if (url.origin !== origin) throw new Error("Invalid Lyssna API address.");
+  if (blocked) return;
+  const installation = install ?? (saved(installKey) || undefined);
+  const headers = new Headers({ "Lyssna-Key": projectKey, Accept: "text/event-stream", Authorization: `Bearer ${accessToken}` });
+  if (installation) headers.set("Lyssna-Install", installation);
+  return fetch(url, { headers, cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal });
+}
 
 let playClient: string | undefined;
 function listener() {

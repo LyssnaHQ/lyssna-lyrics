@@ -26,7 +26,7 @@ import { dismissSubmittedDraft } from "./ttml-working";
 import type { Lyrics } from "./types";
 import { matchesReview, type ReviewDraft, type ReviewEditor, type ReviewOpen, type ReviewPreview } from "./review-editor";
 import { ignoredReviews, ignoreReasons } from "./review-ignore";
-import { reviewPresenceInterval, useReviewPresence, type ReviewAvailability } from "./review-presence";
+import { holderName, useQueueLocks, useReviewLock, type ReviewLockView } from "./review-lock";
 import { readReviewHistory, saveReviewHistory, type ReviewHistorySnapshot } from "./review-history-storage";
 import type { ReviewQuote } from "./review-quote-menu";
 import {
@@ -50,6 +50,8 @@ import {
   type ReviewAction,
   type ReviewComment,
   type ReviewLane,
+  type LockHolder,
+  type ReviewLock,
   type ReviewSubmission,
   type ReviewTrack,
 } from "./review-api";
@@ -196,6 +198,8 @@ function ReviewList({
   historyCache: ReturnType<typeof useReviewHistory>;
 }) {
   const [queueItems, setQueueItems] = useState<ReviewSubmission[]>();
+  const locks = useQueueLocks(active && tab !== "history", (id) =>
+    setQueueItems(list => list?.filter(item => item.id !== id)));
   const [queueLoading, setQueueLoading] = useState(false);
   const [queueError, setQueueError] = useState<string>();
   const [refreshing, setRefreshing] = useState(false);
@@ -285,11 +289,10 @@ function ReviewList({
   useEffect(() => {
     if (!active || history) return;
     void loadQueue();
+    // who is reviewing what arrives through the lock stream; the list itself is read again when Spotify comes back
     const update = () => { if (!document.hidden) void loadQueue(true); };
-    const timer = window.setInterval(update, reviewPresenceInterval);
     document.addEventListener("visibilitychange", update);
     return () => {
-      window.clearInterval(timer);
       document.removeEventListener("visibilitychange", update);
       queuePending.current = false;
       listRequest.current++;
@@ -435,7 +438,8 @@ function ReviewList({
               return (
                 <li key={item.id} className={reason ? "review-ignored" : undefined}>
                   <button className="review-pick" disabled={!!opening} aria-busy={opening === item.id} onClick={() => void pick(item)}>
-                    <ReviewSongRow host={host} submission={item} ignored={reason} showDecision={history} />
+                    <ReviewSongRow host={host} submission={item} ignored={reason} showDecision={history}
+                      lock={locks ? locks[item.id] : item.review_lock} />
                   </button>
                   {!history && <button type="button" className="review-more" disabled={!!opening}
                     title="Submission options" aria-label={`Options for ${item.song_title}`}
@@ -526,13 +530,23 @@ function useReviewTrack(host: Host, submission: ReviewSubmission, whenVisible?: 
   return track;
 }
 
-function ReviewSongRow({ host, submission, ignored, showDecision }: {
-  host: Host; submission: ReviewSubmission; ignored?: string; showDecision: boolean;
+function HolderFace({ holder }: { holder: LockHolder }) {
+  const [broken, setBroken] = useState(false);
+  return (
+    <span className="review-holder-face" aria-hidden="true">
+      {holder.avatar_url && !broken
+        ? <img src={holder.avatar_url} alt="" onError={() => setBroken(true)} />
+        : (holder.username || "?").charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
+function ReviewSongRow({ host, submission, ignored, showDecision, lock }: {
+  host: Host; submission: ReviewSubmission; ignored?: string; showDecision: boolean; lock?: ReviewLock;
 }) {
   const row = useRef<HTMLSpanElement>(null);
   const track = useReviewTrack(host, submission, showDecision ? row : undefined);
   const decision = showDecision ? reviewDecisionLabel(submission.status) : undefined;
-  const presence = !showDecision && submission.review_presence;
   return (
     <>
       {showDecision && !track ? <span className="review-cover review-cover-pending" aria-hidden="true" />
@@ -552,8 +566,8 @@ function ReviewSongRow({ host, submission, ignored, showDecision }: {
         {decision && <small className="review-history-decision">
           {decision}{submission.decided_at && ` · ${ago(submission.decided_at)}`}
         </small>}
-        {presence && Date.parse(presence.expires_at) > Date.now() && (
-          <small className="review-presence">Reviewing · @{presence.username}</small>
+        {!showDecision && lock && (
+          <small className="review-holder"><HolderFace holder={lock.user} />{holderName(lock.user)} is reviewing</small>
         )}
         {ignored && <small>{ignored === "Ignored" ? ignored : `Ignored: ${ignored}`}</small>}
       </span>
@@ -581,10 +595,17 @@ export function ReviewPanel({ host, editor, active, preview, onPlay, onOpen, onR
   const draft = useSyncExternalStore(editor.subscribe, editor.draft);
   const opening = useSyncExternalStore(editor.subscribe, editor.request);
   const trackUri = track ? spotifySongUri(track.id) : undefined;
-  const availability = useReviewPresence(picked, picked?.status === "pending" && (
+  // The lock is held while the submission is in front of the reviewer: in the panel, the editor or the preview.
+  const deciding = useRef(false);
+  const lock = useReviewLock(picked, picked?.status === "pending" && (
     active || (!!draft?.open && matchesReview(draft.submission, picked)) ||
     (preview?.uri === trackUri && matchesReview(preview?.submission, picked))
-  ));
+  ), () => {
+    if (deciding.current) return;
+    setNotice("Someone else decided this submission, or it was withdrawn.");
+    onRefresh();
+    back();
+  });
   const panel = useRef<HTMLElement>(null);
   const historyScroll = useRef(0);
   useLayoutEffect(() => {
@@ -609,6 +630,7 @@ export function ReviewPanel({ host, editor, active, preview, onPlay, onOpen, onR
             try { localStorage.setItem(reviewTabKey, next); } catch { /* Keep the tab for this session. */ }
           }} onPick={(submission) => {
             if (tab === "history") historyScroll.current = panel.current?.scrollTop ?? 0;
+            deciding.current = false;
             setNotice("");
             setPicked(submission);
           }} onClose={onClose} onRefresh={onRefresh} />
@@ -618,7 +640,8 @@ export function ReviewPanel({ host, editor, active, preview, onPlay, onOpen, onR
         <ReviewDetail key={picked.id} host={host} editor={editor} active={active} submission={picked}
           playingUri={playing ? trackUri : undefined}
           draft={draft}
-          availability={availability}
+          lock={lock}
+          onDeciding={(value) => { deciding.current = value; }}
           opening={opening?.submission.id === picked.id}
           onPlay={onPlay} onOpen={onOpen} onClose={onClose} onBack={back}
           onSubmissionChanged={historyCache.remember}
@@ -633,14 +656,45 @@ export function ReviewPanel({ host, editor, active, preview, onPlay, onOpen, onR
   );
 }
 
-function ReviewDetail({ host, editor, active, submission, playingUri, draft, availability, opening, onPlay, onOpen, onSubmissionChanged, onDecided, onRefresh, onBack, onClose }: {
+/** Who is reviewing an open submission, with the button to take it, take it over or let it go. */
+function ReviewLockBar({ view }: { view: ReviewLockView }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const timer = window.setTimeout(() => setArmed(false), 4_000);
+    return () => window.clearTimeout(timer);
+  }, [armed]);
+  const { lock } = view;
+  return (
+    <div className="review-lock" data-state={!lock ? "free" : view.ours ? "ours" : "theirs"}>
+      {lock && <HolderFace holder={lock.user} />}
+      <p>
+        {!lock ? "Nobody is reviewing this right now."
+          : view.ours ? "You’re reviewing this. Other reviewers see it until you leave it or release it."
+          : `${holderName(lock.user)} started reviewing this ${ago(lock.taken_at)}.${view.canTakeOver ? "" : " An admin has barred your account from taking over reviews."}`}
+      </p>
+      {!lock ? <button disabled={view.busy} onClick={view.take}>Review this</button>
+        : view.ours ? <button disabled={view.busy} onClick={view.release}>Release</button>
+        : view.canTakeOver && <button disabled={view.busy} onClick={() => {
+          // two clicks, so a takeover is never an accident
+          if (!armed) return setArmed(true);
+          setArmed(false);
+          view.takeOver();
+        }}>{armed ? "Click again to take over" : "Take over"}</button>}
+      {(view.lost || view.error) && <p className="review-lock-notice" role="alert">{view.lost ?? view.error}</p>}
+    </div>
+  );
+}
+
+function ReviewDetail({ host, editor, active, submission, playingUri, draft, lock, onDeciding, opening, onPlay, onOpen, onSubmissionChanged, onDecided, onRefresh, onBack, onClose }: {
   host: Host;
   editor: ReviewEditor;
   active: boolean;
   submission: ReviewSubmission;
   playingUri?: string;
   draft?: ReviewDraft;
-  availability?: ReviewAvailability;
+  lock?: ReviewLockView;
+  onDeciding(deciding: boolean): void;
   opening: boolean;
   onPlay(uri: string, preview?: ReviewPreview): void;
   onOpen(open: ReviewOpen): void;
@@ -680,7 +734,8 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ava
   const [correction, setCorrection] = useState<{ original: ReviewSubmission; draft: ReviewDraft; ttml: string; username: string }>();
   const [decisionError, setDecisionError] = useState("");
   const [outcome, setOutcome] = useState<ReviewAction>("approve");
-  const reviewBlocked = availability?.status === "checking" || availability?.status === "busy" || availability?.status === "changed";
+  // another reviewer's lock keeps the decisions shut
+  const reviewBlocked = !!lock && !lock.free;
   const canQuote = submission.status === "pending" && !correction && !busy && !reviewBlocked;
   const quotingAllowed = useRef(canQuote);
   quotingAllowed.current = canQuote;
@@ -768,6 +823,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ava
     if (busy || reviewBlocked || submission.status !== "pending" || !canDecide) return;
     if (withEdits && !hasEdits) return;
     setBusy(true);
+    onDeciding(true);
     setDecisionError("");
     try {
       const candidate = withEdits ? editor.draft() : undefined;
@@ -808,6 +864,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ava
             : `Asked for changes to ${submission.song_title}.`,
       );
     } catch (error) {
+      onDeciding(false);
       const message = error instanceof Error ? error.message : String(error);
       setDecisionError(message);
       host.notifyError(message);
@@ -889,17 +946,10 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ava
         {who(submission)} · Tier {submission.submitter_tier} ·{" "}
         {ago(submission.submitted_at)}
       </p>
-      {availability?.status === "busy" && <p className="review-presence" role="status">
-        @{availability.reviewer.username} is reviewing this submission.
-      </p>}
-      {availability?.status === "checking" && <p className="review-meta" role="status">Checking reviewer availability…</p>}
-      {availability?.status === "changed" && <p className="review-presence" role="status">
-        This submission changed. Reopen it from the queue.
-      </p>}
-      {availability?.status === "unavailable" && <p className="review-meta" role="status">Couldn’t check reviewer availability.</p>}
+      {lock && !correction && <ReviewLockBar view={lock} />}
       <div className="review-buttons">
         <button
-          disabled={!uri || opening || busy || reviewBlocked || (!instrumental && !!submission.head_revision_id && ttml === undefined)}
+          disabled={!uri || opening || busy || (!instrumental && !!submission.head_revision_id && ttml === undefined)}
           title={track && !uri ? "No Spotify link for this song" : undefined}
           onClick={() => {
             if (!uri) return;
@@ -912,14 +962,14 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, ava
           <Play size={14} /> {playingIt ? "Playing" : "Play song"}
         </button>
         {!instrumental && !correction && <button
-          disabled={!uri || !ttml || editorOpen || opening || busy || reviewBlocked}
+          disabled={!uri || !ttml || editorOpen || opening || busy}
           onClick={() => uri && ttml && onOpen({ submission, uri, ttml })}
         >
           <SquarePen size={14} />{" "}
           {opening ? "Opening…" : editorOpen ? "Opened in editor" : "Open in editor"}
         </button>}
         {hasSavedDraft && !instrumental && !correction && <button
-          disabled={!uri || !ttml || opening || busy || reviewBlocked}
+          disabled={!uri || !ttml || opening || busy}
           onClick={() => uri && ttml && onOpen({ submission, uri, ttml, resumeDraft: true })}
         >
           <SquarePen size={14} /> Resume saved draft
