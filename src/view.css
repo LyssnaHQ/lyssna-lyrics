@@ -193,6 +193,12 @@ html.lyssna-optimize-volume .main-nowPlayingBar-volumeBar .playback-progressbar-
 .lyssna-review-topbar[aria-pressed="true"] {
   color: var(--text-bright-accent, #1ed760);
 }
+button[data-lyssna-whats-new-active] {
+  color: var(--text-bright-accent, #1ed760) !important;
+}
+button[data-lyssna-whats-new-active] svg {
+  fill: currentColor;
+}
 .lyssna-review-count {
   position: absolute;
   inset: 0 -4px auto auto;

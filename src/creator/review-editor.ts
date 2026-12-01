@@ -9,9 +9,11 @@ export type ReviewOpen = {
   uri: string;
   ttml: string;
   resumeDraft?: boolean;
+  seekMs?: number;
+  submitterId?: string;
 };
 
-export type ReviewRevision = { id: string; revision: string };
+export type ReviewRevision = { id: string; revision: string; submitterId?: string };
 export type ReviewPreview = { uri: string; submission: ReviewRevision; lyrics: Lyrics };
 
 export function matchesReview(revision: ReviewRevision | undefined, submission: ReviewSubmission) {

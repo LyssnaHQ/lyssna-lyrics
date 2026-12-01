@@ -141,16 +141,19 @@ export async function lyssnaAccess(rejected?: string) {
   });
 }
 
-export async function lyssnaAccountRequest(path: string, body?: object, method?: "PUT" | "DELETE") {
+export async function lyssnaAccountRequest(path: string, body?: object, method?: "PUT" | "DELETE", accountId?: string) {
+  const expected = accountId ? currentProfileSession() : undefined;
+  if (accountId && expected?.profile?.id !== accountId) return;
+  const accountUnchanged = () => !expected || currentProfileSession() === expected;
   let accessToken = await lyssnaAccess();
-  if (!accessToken) return;
+  if (!accessToken || !accountUnchanged()) return;
   const options = { body, method, waitForInstall: !!body };
   const response = await lyssnaRequest(path, { ...options, accessToken });
   if (response?.status !== 401) return response;
   const rejected = await response.clone().json().catch(() => null) as { error?: string } | null;
   if (rejected?.error !== "unauthorized") return response;
   accessToken = await lyssnaAccess(accessToken);
-  return accessToken ? lyssnaRequest(path, { ...options, accessToken }) : response;
+  return accessToken && accountUnchanged() ? lyssnaRequest(path, { ...options, accessToken }) : response;
 }
 
 /** An event stream of the signed-in account, with one retry on a rejected access token. */

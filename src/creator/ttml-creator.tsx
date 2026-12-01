@@ -50,6 +50,7 @@ import { creatorSpotifyTrack, readCreatorTrackMetadata } from "./track-metadata"
 import { parseLocalTtml, replaceLocalTtmlWords } from "../local-lyrics";
 import type { SubmissionFeedback } from "../lyssna-submission";
 import { matchesReview, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
+import { resendSync } from "./submission-feedback";
 import {
   dismissSubmittedDraft,
   publishDraftPreview,
@@ -393,6 +394,7 @@ export function TtmlCreator({
   }>();
   const [draftReview, setDraftReview] = useState<ReviewRevision>();
   const activeReview = reviewEdit?.uri === track?.uri ? reviewEdit : undefined;
+  const revisionToResend = draftReview?.submitterId ? draftReview : undefined;
   const commentOnQuote = useReviewComments(reviewEditor, track?.uri, activeReview);
   const reviewing = !!activeReview || !!pendingReview;
   useEffect(() => {
@@ -2328,9 +2330,13 @@ export function TtmlCreator({
       setTrack(playing);
       return;
     }
-    const { ttml: submittedTtml, submission } = pendingReview;
+    const { ttml: submittedTtml, submission, seekMs, submitterId } = pendingReview;
     const { uri } = track;
-    if (matchesReview(activeReview, submission)) {
+    if (matchesReview(activeReview, submission) && activeReview?.submitterId === submitterId) {
+      if (seekMs !== undefined) {
+        reviewPlayback.current.onPlayer({ command: "seek", positionMs: seekMs });
+        setCursor(cursorAt(linesRef.current, seekMs));
+      }
       reviewEditor.cancel(pendingReview);
       return;
     }
@@ -2347,12 +2353,12 @@ export function TtmlCreator({
       }
       const reviewEntries = withTrackMetadata(reviewMetadata, song);
       const binding = {
-        id: submission.id, uri, revision: submission.head_revision_id,
+        id: submission.id, uri, revision: submission.head_revision_id, submitterId,
         baseline: toTtml(loaded, song, reviewEntries), ttml: submittedTtml, lines: loaded, entries: reviewEntries,
       };
       flushDraft();
       const previous = loadDraft(uri);
-      const resume = pendingReview.resumeDraft && previous?.lines.length && matchesReview(previous.review, submission)
+      const resume = pendingReview.resumeDraft && previous?.lines.length && previous.review?.submitterId === submitterId && matchesReview(previous.review, submission)
         ? previous : undefined;
       if (previous && !resume) {
         await addVersion({
@@ -2365,16 +2371,17 @@ export function TtmlCreator({
       const next = resume ? joinHyphenated(resume.lines) : loaded;
       history.current = { past: [], future: [] };
       replaceLines(next);
-      setDraftReview({ id: binding.id, revision: binding.revision });
+      setDraftReview({ id: binding.id, revision: binding.revision, submitterId });
       setText(resume?.text ?? toText(next));
       setMetadata(resume?.metadata ?? reviewMetadata);
-      setCursor(cursorAt(next, read()));
+      if (seekMs !== undefined) reviewPlayback.current.onPlayer({ command: "seek", positionMs: seekMs });
+      setCursor(cursorAt(next, seekMs ?? read()));
       setTextMode(false);
       setTab("write");
       setReviewEdit(binding);
       reviewEditor.cancel(pendingReview);
-      notify(resume ? "Resumed your review draft." : previous
-        ? "Submission opened. Your earlier draft is in Saves." : "Submission opened for review.");
+      if (seekMs === undefined) notify(resume ? "Resumed your draft." : previous
+        ? "Submission opened. Your earlier draft is in Saves." : submitterId ? "Submission opened for edits." : "Submission opened for review.");
     })().catch((error) => {
       if (!live || reviewEditor.request() !== pendingReview) return;
       reviewEditor.cancel(pendingReview);
@@ -2386,10 +2393,20 @@ export function TtmlCreator({
     () => activeReview && done && songMetadata ? toTtml(lines, songMetadata, entries) : "",
     [activeReview, done, songMetadata, lines, entries],
   );
+  const saveReviewTtml = useCallback(() => {
+    if (activeReview && JSON.stringify(entries) === JSON.stringify(activeReview.entries)) {
+      const edits = timedTextEdits(activeReview.lines, lines);
+      if (edits?.length) {
+        const updated = replaceLocalTtmlWords(activeReview.ttml, edits);
+        if (updated) return updated;
+      }
+    }
+    return reviewTtml;
+  }, [activeReview, entries, lines, reviewTtml]);
   useLayoutEffect(() => {
     const initial = initialDraft.current;
     if (!track || initial?.uri !== track.uri || lines !== linesRef.current) return;
-    if (!activeReview || pendingReview) {
+    if (!activeReview || activeReview.submitterId || pendingReview) {
       reviewEditor.publish(undefined);
       return;
     }
@@ -2405,17 +2422,10 @@ export function TtmlCreator({
       },
       save() {
         if (root.isConnected && lines === linesRef.current) flushDraft();
-        if (JSON.stringify(entries) === JSON.stringify(activeReview.entries)) {
-          const edits = timedTextEdits(activeReview.lines, lines);
-          if (edits?.length) {
-            const updated = replaceLocalTtmlWords(activeReview.ttml, edits);
-            if (updated) return updated;
-          }
-        }
-        return reviewTtml;
+        return saveReviewTtml();
       },
     });
-  }, [reviewEditor, activeReview, pendingReview, reviewTtml, songMetadata, entries, textMode, flushDraft, lines, track, done, draftPreview, root]);
+  }, [reviewEditor, activeReview, pendingReview, reviewTtml, songMetadata, textMode, flushDraft, lines, track, done, draftPreview, root, saveReviewTtml]);
   useLayoutEffect(() => () => reviewEditor.closeDraft(), [reviewEditor]);
   const [editingMeta, setEditingMeta] = useState(false);
   const changeMetadata = (next: MetaEntry[]) => {
@@ -2521,13 +2531,17 @@ export function TtmlCreator({
   };
   const [submitting, setSubmitting] = useState(false);
   const submittable = !!track?.id && (!track.is_local || !!(here ? localIsrc : track.spotify?.isrc));
+  const submitLabel = revisionToResend ? "Resend for review" : "Submit to Lyssna";
+  const unchangedRevision = !!revisionToResend && !!activeReview && reviewTtml === activeReview.baseline;
   const submit = async () => {
     if (!track || submitting) return;
     flushDraft();
     const submitted = current.current;
     setSubmitting(true);
     try {
-      const feedback = await onSubmit(track, ttml(), appleOriginal);
+      const feedback = revisionToResend
+        ? await resendSync(revisionToResend, saveReviewTtml() || ttml())
+        : await onSubmit(track, ttml(), appleOriginal);
       if (!feedback) return;
       const latest = current.current;
       const sameSong = latest.uri === track.uri;
@@ -2820,17 +2834,18 @@ export function TtmlCreator({
           </span>
           <button
             onClick={() => void submit()}
-            disabled={!done || !submittable || submitting || resettingSource}
-            aria-label="Submit to Lyssna"
+            disabled={!done || (!revisionToResend && !submittable) || submitting || resettingSource ||
+              unchangedRevision || (!!revisionToResend && textMode)}
+            aria-label={submitLabel}
             aria-busy={submitting}
             title={
-              submittable
+              revisionToResend ? "Send changes back to the reviewer" : submittable
                 ? "Send these lyrics to Lyssna so everyone gets them"
                 : track.is_local ? "A local file needs an ISRC match before it can be submitted" : "Play a Spotify song to submit lyrics"
             }
           >
             <Send size={15} />
-            <span className="ttml-label">Submit to Lyssna</span>
+            <span className="ttml-label">{submitLabel}</span>
           </button>
           <button
             className="primary"

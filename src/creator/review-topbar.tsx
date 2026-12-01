@@ -5,11 +5,11 @@ import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile, subscribeLyss
 import { lyssnaInstallReady } from "../lyssna-api";
 import { canReview, reviewQueue } from "./review-api";
 import { ignoredReviews } from "./review-ignore";
+import { whatsNewBell } from "../whats-new-topbar";
 
 const controlsSelector = ".main-globalNav-contentRight, .main-topBar-topbarContentRight";
 const actionRowSelector = ".main-actionButtons";
 const friendsSelector = '[data-restore-focus-key="buddy_feed"], button[aria-label="Friend Activity" i]';
-const bellSelector = `[data-testid="whats-new-feed-button"], button[aria-label="What's New" i], button[aria-label="Notifications" i]`;
 
 export function reviewTopbar(host: Host, toggle: () => void, close: () => void, restore: () => void) {
   const button = document.createElement("button");
@@ -62,7 +62,7 @@ export function reviewTopbar(host: Host, toggle: () => void, close: () => void, 
     if (button.getAttribute("aria-pressed") !== String(open)) button.setAttribute("aria-pressed", String(open));
     if (!allowed) { button.remove(); reportPlacement("unavailable"); return; }
     const nav = document.querySelector(controlsSelector) ?? document.getElementById("global-nav-bar");
-    const bell = nav?.querySelector(bellSelector);
+    const bell = nav?.querySelector(whatsNewBell);
     const row = bell?.closest(actionRowSelector) ?? nav?.querySelector(actionRowSelector);
     if (row) {
       if (row.firstElementChild !== button) row.prepend(button);

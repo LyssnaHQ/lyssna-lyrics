@@ -37,6 +37,11 @@ export type AudioSegment = { start: number; duration: number; pitches: number[];
 type AudioAnalysis = { segments?: AudioSegment[]; beats?: { start: number; duration: number }[]; track?: { duration?: number } };
 type ImageSource = { url?: string; width?: number; maxWidth?: number };
 type SpotifyHttp = { get(url: string): Promise<unknown> };
+type SpotifyLibrary = {
+  contains(...uris: string[]): Promise<boolean[]>;
+  add(options: { uris: string[] }): Promise<unknown>;
+  remove(options: { uris: string[] }): Promise<unknown>;
+};
 type ClipboardAPI = { copy?(value: string): Promise<void> | void };
 type SpotifyLayoutStorage = { getItem(key: string): unknown; setItem(key: string, value: number): void };
 type PlaybackToggle = { getValue(): Promise<boolean>; setValue(value: boolean): Promise<unknown> };
@@ -543,6 +548,21 @@ export function getHost() {
       if (!player?.playUri) throw new Error("This Spotify client cannot open saved songs.");
       await player.playUri(uri);
     },
+    async whatsNew(offset: number, type?: "ALBUM" | "EPISODE"): Promise<unknown> {
+      const { definitions, request } = graph();
+      const definition = definitions?.queryWhatsNewFeed;
+      if (!definition || !request) throw new Error("Spotify’s release feed is unavailable here.");
+      return request(definition, {
+        offset, limit: 24, onlyUnPlayedItems: false, includedContentTypes: type ? [type] : [],
+        includeEpisodeContentRatingsV2: false,
+      });
+    },
+    async markWhatsNewSeen(ids: string[]) {
+      const { definitions, request } = graph();
+      const definition = definitions?.SetItemsStateInWhatsNewFeed;
+      if (definition && request) await request(definition, { items: { items: ids.map(id => ({ id, state: "SEEN" })) } });
+    },
+    spotifyLibrary: (kit?.Platform.LibraryAPI ?? spice?.Platform?.LibraryAPI) as SpotifyLibrary | undefined,
     async searchTracks(query: string, limit = 6) {
       if (!spotifyWeb) throw new Error("Spotify search is unavailable.");
       const params = new URLSearchParams({ q: query, type: "track", limit: String(limit) });

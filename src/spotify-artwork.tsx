@@ -32,14 +32,14 @@ export function placeholderArtwork(page: Document = document) {
   return canvas.toDataURL();
 }
 
-export function TrackArtwork({ src, alternate, className = "cover", placeholder, onUnavailable }: {
-  src?: string; alternate?: string; className?: string; placeholder?: string; onUnavailable?(): void;
+export function TrackArtwork({ src, alternate, className = "cover", placeholder, loading, onUnavailable }: {
+  src?: string; alternate?: string; className?: string; placeholder?: string; loading?: "lazy" | "eager"; onUnavailable?(): void;
 }) {
   const [failure, setFailure] = useState<{ src?: string; alternate?: string; urls: string[] }>();
   const failed = failure?.src === src && failure?.alternate === alternate ? failure?.urls : undefined;
   const cover = [src, alternate].find(url => url && !failed?.includes(url));
   const fallback = useMemo(() => cover ? undefined : placeholder ?? placeholderArtwork(), [cover, placeholder]);
-  if (cover) return <img className={className} src={cover} alt="" onError={() => {
+  if (cover) return <img className={className} src={cover} alt="" loading={loading} onError={() => {
     setFailure({ src, alternate, urls: [...(failed ?? []), cover] });
     if (!alternate || alternate === cover || failed?.includes(alternate)) onUnavailable?.();
   }} />;

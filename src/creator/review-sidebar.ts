@@ -216,12 +216,12 @@ const maxReviewWidth = 600;
 const minSpotifyWidth = 280;
 const maxSpotifyWidth = 420;
 
-export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string, spotifyWidth: Host["rightSidebarWidth"]) {
+export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string, spotifyWidth: Host["rightSidebarWidth"], label: string) {
   const handle = document.createElement("div");
   handle.className = "review-resize-handle";
   handle.tabIndex = 0;
   handle.setAttribute("role", "separator");
-  handle.setAttribute("aria-label", "Resize Review sidebar");
+  handle.setAttribute("aria-label", label);
   handle.setAttribute("aria-orientation", "vertical");
   handle.setAttribute("aria-controls", panelId);
 

@@ -1,0 +1,193 @@
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { CircleCheck, CirclePlus, Disc3, Play, RefreshCw } from "lucide-react";
+import type { Host } from "./host";
+import { TrackArtwork } from "./spotify-artwork";
+
+type Filter = "all" | "ALBUM" | "EPISODE";
+type Image = { url: string; width?: number };
+type Artist = { uri?: string; profile?: { name?: string } };
+type Content = {
+  __typename?: string;
+  uri?: string;
+  name?: string;
+  albumType?: string;
+  artists?: { items?: Artist[] };
+  coverArt?: { sources?: Image[] };
+  date?: { isoString?: string };
+  releaseDate?: { isoString?: string };
+  podcastV2?: { data?: { name?: string; coverArt?: { sources?: Image[] } } };
+  playability?: { playable?: boolean };
+};
+type FeedItem = {
+  id?: string;
+  content?: { data?: Content };
+  state?: { state?: string; timestamp?: { isoString?: string } };
+  timestamp?: { isoString?: string };
+};
+type Release = { uri: string; path: string; title: string; byline: string; cover?: string; kind: string; date?: string; fresh: boolean; unseenId?: string; playable: boolean };
+type Feed = {
+  items?: FeedItem[];
+  pagingInfo?: { nextOffset?: number | null };
+};
+
+function release(item: FeedItem): Release | undefined {
+  const content = item.content?.data;
+  const match = /^spotify:(album|episode):([\da-z]{22})$/i.exec(content?.uri ?? "");
+  if (!match || !content?.uri || !content.name) return;
+  const music = content.__typename === "Album" && match[1] === "album";
+  const podcast = content.__typename === "Episode" && match[1] === "episode";
+  if (!music && !podcast) return;
+  const sources = content.coverArt?.sources?.length ? content.coverArt.sources : content.podcastV2?.data?.coverArt?.sources;
+  const cover = sources?.find(image => (image.width ?? 0) >= 112)?.url ?? sources?.[0]?.url;
+  const seen = Date.parse(item.state?.timestamp?.isoString ?? "");
+  return {
+    uri: content.uri, path: `/${match[1]}/${match[2]}`, title: content.name, cover,
+    byline: music ? content.artists?.items?.map(artist => artist.profile?.name).filter(Boolean).join(", ") ?? "" : content.podcastV2?.data?.name ?? "",
+    kind: podcast ? "Episode" : content.albumType === "SINGLE" ? "Single" : content.albumType === "EP" ? "EP" : content.albumType === "COMPILATION" ? "Compilation" : "Album",
+    date: content.date?.isoString ?? content.releaseDate?.isoString ?? item.timestamp?.isoString,
+    fresh: Number.isFinite(seen) ? Date.now() - seen <= 3_600_000 : item.state?.state === "NEW",
+    unseenId: item.state?.state === "NEW" ? item.id : undefined,
+    playable: content.playability?.playable !== false,
+  };
+}
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+export function newsDate(date?: string) {
+  const ms = Date.parse(date ?? "");
+  return Number.isFinite(ms) ? dateFormat.format(ms) : undefined;
+}
+
+function ReleaseRow({ item, host, saved, onSave }: { item: Release; host: Host; saved?: boolean; onSave(): Promise<void> }) {
+  const [saving, setSaving] = useState(false);
+  const action = saved ? "Remove from Your Library" : "Save to Your Library";
+  const date = newsDate(item.date);
+  const toggle = async () => {
+    setSaving(true);
+    try { await onSave(); }
+    catch { host.notifyError("Couldn’t update Your Library. Try again."); }
+    finally { setSaving(false); }
+  };
+  return <li className="whats-new-release">
+    <button type="button" className="whats-new-cover" aria-label={`Open ${item.title}`} onClick={() => host.navigate(item.path)}>
+      <TrackArtwork src={item.cover} loading="lazy" />
+    </button>
+    <div className="whats-new-release-text">
+      <button type="button" className="whats-new-title" onClick={() => host.navigate(item.path)}>{item.title}</button>
+      {item.byline && <span>{item.byline}</span>}
+      <small>{item.kind}{date && ` · ${date}`}</small>
+    </div>
+    <div className="whats-new-release-actions">
+      {saved !== undefined && <button type="button" className={`review-icon${saved ? " saved" : ""}`} disabled={saving}
+        aria-label={`${action} · ${item.title}`} title={action} onClick={() => void toggle()}>
+        {saved ? <CircleCheck size={17} /> : <CirclePlus size={17} />}
+      </button>}
+      {item.playable && <button type="button" className="review-icon" aria-label={`Play ${item.title}`} title="Play"
+        onClick={() => void host.playTrack(item.uri).catch(() => host.notifyError("Spotify couldn’t play this release."))}>
+        <Play size={16} fill="currentColor" />
+      </button>}
+    </div>
+  </li>;
+}
+
+const filters: [Filter, string][] = [["all", "All"], ["ALBUM", "Music"], ["EPISODE", "Podcasts & Shows"]];
+
+export function WhatsNewReleases({ host, active, scroll, openNative }: {
+  host: Host; active: boolean; scroll: RefObject<HTMLElement | null>; openNative(): void;
+}) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const [items, setItems] = useState<Release[]>([]);
+  const [saved, setSaved] = useState<Record<string, boolean>>({});
+  const [nextOffset, setNextOffset] = useState<number>();
+  const [busy, setBusy] = useState(false);
+  const [failedOffset, setFailedOffset] = useState<number>();
+  const request = useRef(0);
+  const pending = useRef(false);
+  const last = useRef<{ filter: Filter; fetchedAt: number } | undefined>(undefined);
+  const end = useRef<HTMLDivElement>(null);
+  const load = useCallback(async (offset: number) => {
+    if (offset && pending.current) return;
+    const id = ++request.current;
+    pending.current = true;
+    setBusy(true);
+    setFailedOffset(undefined);
+    if (!offset) setNextOffset(undefined);
+    try {
+      const response = await host.whatsNew(offset, filter === "all" ? undefined : filter) as { data?: { whatsNewFeedItems?: Feed } };
+      if (id !== request.current) return;
+      const feed = response.data?.whatsNewFeedItems;
+      if (!Array.isArray(feed?.items)) throw new Error("Spotify returned no feed.");
+      const batch = feed.items.map(release).filter((item): item is Release => !!item);
+      setItems(before => [...new Map([...(offset ? before : []), ...batch].map(item => [item.uri, item])).values()]);
+      const unseen = batch.flatMap(item => item.unseenId ? [item.unseenId] : []);
+      if (unseen.length) void host.markWhatsNewSeen(unseen).catch(() => {});
+      last.current = { filter, fetchedAt: Date.now() };
+      const next = feed.pagingInfo?.nextOffset;
+      setNextOffset(typeof next === "number" && next > offset ? next : undefined);
+      const library = host.spotifyLibrary;
+      if (library && typeof library.contains === "function" && typeof library.add === "function" &&
+        typeof library.remove === "function" && batch.length) {
+        void library.contains(...batch.map(item => item.uri)).then(states => {
+          if (id !== request.current || !Array.isArray(states)) return;
+          setSaved(current => ({ ...current, ...Object.fromEntries(batch.map((item, index) => [item.uri, !!states[index]])) }));
+        }).catch(() => {});
+      }
+    } catch {
+      if (id === request.current) setFailedOffset(offset);
+    } finally {
+      if (id === request.current) {
+        setBusy(false);
+        pending.current = false;
+      }
+    }
+  }, [host, filter]);
+
+  useEffect(() => {
+    if (!active) return;
+    const changed = last.current?.filter !== filter;
+    if (changed) setItems([]);
+    if (changed || Date.now() - (last.current?.fetchedAt ?? 0) >= 5 * 60_000) void load(0);
+  }, [active, filter, load]);
+  useEffect(() => {
+    if (!active || busy || nextOffset === undefined || failedOffset !== undefined || !end.current || !scroll.current) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) void load(nextOffset);
+    }, { root: scroll.current });
+    observer.observe(end.current);
+    return () => observer.disconnect();
+  }, [active, busy, failedOffset, load, nextOffset, scroll]);
+
+  const renderGroup = (title: string, group: Release[]) => group.length > 0 && <section className="whats-new-group">
+    <h4>{title}</h4>
+    <ul className="review-list">{group.map(item => <ReleaseRow key={item.uri} item={item} host={host} saved={saved[item.uri]}
+      onSave={async () => {
+        const library = host.spotifyLibrary;
+        if (!library) return;
+        const current = saved[item.uri];
+        const options = { uris: [item.uri] };
+        if (current) await library.remove(options);
+        else await library.add(options);
+        setSaved(before => ({ ...before, [item.uri]: !current }));
+      }} />)}</ul>
+  </section>;
+
+  return <div className="whats-new-pane" hidden={!active}>
+    <div className="whats-new-controls">
+      <div className="review-choice" role="group" aria-label="Release type">
+        {filters.map(([id, name]) => <button key={id} type="button" aria-pressed={filter === id} className={filter === id ? "active" : ""}
+          onClick={() => setFilter(id)}>{name}</button>)}
+      </div>
+      <button type="button" className="review-icon" aria-label="Refresh releases" title="Refresh releases" disabled={busy}
+        onClick={() => void load(0)}><RefreshCw size={15} /></button>
+    </div>
+    {renderGroup("New", items.filter(item => item.fresh))}
+    {renderGroup("Earlier", items.filter(item => !item.fresh))}
+    {busy && <p className="review-empty" role="status">Loading releases…</p>}
+    {failedOffset !== undefined ? <div className="whats-new-message">
+      <p role="alert">Couldn’t load Spotify releases.</p>
+      <div className="review-buttons"><button onClick={() => void load(failedOffset)}>Retry</button>
+        <button onClick={openNative}>Open Spotify feed</button></div>
+    </div> : !busy && !items.length && nextOffset === undefined && <p className="review-empty"><Disc3 size={14} /> No releases here yet.</p>}
+    {nextOffset !== undefined && <div ref={end} className="whats-new-list-end" aria-hidden="true" />}
+  </div>;
+}

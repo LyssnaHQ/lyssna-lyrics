@@ -67,6 +67,8 @@ import { ReviewPanel } from "./creator/review-panel";
 import { ReviewQuoteMenu, reviewQuoteTarget, type ReviewQuote, type ReviewQuoteTarget } from "./creator/review-quote-menu";
 import { placeReviewSidebar, resizeReviewSidebar, reviewPanelKind, watchNativeSidebar } from "./creator/review-sidebar";
 import { reviewTopbar } from "./creator/review-topbar";
+import { WhatsNewPanel } from "./whats-new-panel";
+import { whatsNewTopbar } from "./whats-new-topbar";
 import { startCreatorRepeatRecovery } from "./creator/repeat";
 import { restoreCreatorPlaybackTransitions } from "./creator/playback-transitions";
 import { createSpotifyCapture, type SpotifyCapture } from "./creator/spotify-capture";
@@ -82,12 +84,14 @@ import desktopCss from "./lyssna/lyrics.css?inline";
 import settingsCss from "./lyssna/settings.css?inline";
 import ttmlCss from "./lyssna/load-ttml.css?inline";
 import reviewCss from "./creator/review.css?inline";
+import whatsNewCss from "./whats-new.css?inline";
 import viewCss from "./view.css?inline";
 import meterCss from "./creator/recording-meter.css?inline";
 import scrollbars from "./scrollbars.css?inline";
 
 const popupGlassAttribute = "data-lyssna-liquid-glass";
-const reviewSidebarKey = "lyssna-lyrics.review-sidebar-open";
+const sidebarStorage = { review: "lyssna-lyrics.review-sidebar-open", "whats-new": "lyssna-lyrics.whats-new-sidebar-open" };
+type SidebarKind = keyof typeof sidebarStorage;
 
 function useLiveSettings() {
   const [settings, setSettings] = useState(readSettings);
@@ -1244,6 +1248,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   let button: ReturnType<Host["button"]> | undefined;
   let playbarButtons: ReturnType<typeof playbarViewButtons> | undefined;
   let reviewButton: ReturnType<typeof reviewTopbar> | undefined;
+  let whatsNewButton: ReturnType<typeof whatsNewTopbar> | undefined;
   let showPlaybarPopout = false;
   let showPlaybarCinema = false;
   let showSpotifyMotion = false;
@@ -1253,12 +1258,15 @@ function startPlugin(host: Host, options: BuildOptions) {
   let mainContainer: HTMLElement | undefined;
   const reviewEditor = createReviewEditor();
   let reviewPreview: ReviewPreview | undefined;
-  let reviewPanel: { container: HTMLElement; shadow: ShadowRoot; root: Root; panelId: string } | undefined;
-  let reviewSidebar: {
+  const panels: Partial<Record<SidebarKind, { container: HTMLElement; shadow: ShadowRoot; root: Root; panelId: string }>> = {};
+  let sidebar: {
+    kind: SidebarKind;
     native: ReturnType<typeof watchNativeSidebar>;
     placement: ReturnType<typeof placeReviewSidebar>;
     resize: ReturnType<typeof resizeReviewSidebar>;
   } | undefined;
+  let openingSubmission = false;
+  let feedbackSeek: AbortController | undefined;
   let disposed = false;
   let autoRecord = false;
   let recorder: { root: Root; container: HTMLElement } | undefined;
@@ -1324,7 +1332,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     autoRecord = nextAutoRecord;
     showPlaybarPopout = settings.cinema_lyrics;
     showPlaybarCinema = settings.cinema_window;
-    const stopCreator = creatorEnabled && !settings.ttml_creator && !reviewSidebar;
+    const stopCreator = creatorEnabled && !settings.ttml_creator && !sidebar;
     creatorEnabled = settings.ttml_creator;
     const motion = settings.animated_covers && !settings.reduce_motion;
     if (motion !== showSpotifyMotion) {
@@ -1503,82 +1511,96 @@ function startPlugin(host: Host, options: BuildOptions) {
     });
   }
 
-  function syncReviewSidebar(forcePlacement = false) {
-    if (!reviewSidebar) return;
-    const { placement, native, resize } = reviewSidebar;
-    const { floating, sidebar } = placement.sync(host.mainView(), forcePlacement);
+  function syncSidebar(forcePlacement = false) {
+    if (!sidebar) return;
+    const { placement, native, resize } = sidebar;
+    const { floating, sidebar: nativeSlot } = placement.sync(host.mainView(), forcePlacement);
     resize.place(floating);
-    native.sync(sidebar);
+    native.sync(nativeSlot);
   }
 
-  const resizeReviewLayout = () => syncReviewSidebar(true);
+  const resizeSidebarLayout = () => syncSidebar(true);
 
-  function closeReview(restoreFocus = true, source: "panel" | "toolbar" | "native-panel" | "account" = "panel") {
-    if (!reviewSidebar) return;
+  function detachSidebar() {
+    if (!sidebar) return;
+    const { kind, native, placement, resize } = sidebar;
+    window.removeEventListener("resize", resizeSidebarLayout);
+    native.dispose();
+    placement.dispose();
+    resize.dispose();
+    resize.handle.remove();
+    sidebar = undefined;
+    panels[kind]?.container.remove();
+  }
+
+  function closeSidebar(restoreFocus = true, source: "panel" | "toolbar" | "native-panel" | "account" = "panel") {
+    const kind = sidebar?.kind;
+    if (!kind) return;
     if (diagnosticLoggingEnabled())
-      logDiagnostic("review", "close", { source, native: reviewPanelKind(host.rightSidebarPanel()), restoreFocus });
-    window.removeEventListener("resize", resizeReviewLayout);
-    reviewSidebar.native.dispose();
-    reviewSidebar.placement.dispose();
-    reviewSidebar.resize.dispose();
-    reviewSidebar.resize.handle.remove();
-    reviewSidebar = undefined;
-    // Keep the submission, notes and editor session when the sidebar is hidden.
-    reviewPanel?.container.remove();
-    renderReviewPanel();
-    try { localStorage.removeItem(reviewSidebarKey); } catch { /* Storage may be unavailable. */ }
-    reviewButton?.sync(false);
-    if (restoreFocus) reviewButton?.focus();
+      logDiagnostic("review", "close", { kind, source, native: reviewPanelKind(host.rightSidebarPanel()), restoreFocus });
+    detachSidebar();
+    renderSidebar(kind);
+    try { localStorage.removeItem(sidebarStorage[kind]); } catch { /* Storage may be unavailable. */ }
+    const button = kind === "review" ? reviewButton : whatsNewButton;
+    button?.sync(false);
+    if (restoreFocus) button?.focus();
   }
 
-  function disposeReviewPanel() {
-    window.removeEventListener("resize", resizeReviewLayout);
-    reviewSidebar?.native.dispose();
-    reviewSidebar?.placement.dispose();
-    reviewSidebar?.resize.dispose();
-    reviewSidebar = undefined;
-    reviewPanel?.root.unmount();
-    reviewPanel?.container.remove();
-    reviewPanel = undefined;
+  function disposeSidebarPanel(kind: SidebarKind) {
+    if (sidebar?.kind === kind) detachSidebar();
+    panels[kind]?.root.unmount();
+    delete panels[kind];
   }
 
-  function openReviewSidebar(source: "toolbar" | "restore") {
-    if (disposed || reviewSidebar) return;
+  function openSidebar(kind: SidebarKind, source: "toolbar" | "restore") {
+    if (disposed || sidebar?.kind === kind) return;
+    closeSidebar(false, "toolbar");
     if (diagnosticLoggingEnabled()) logDiagnostic("review", "open", {
-      source, native: reviewPanelKind(host.rightSidebarPanel()), reused: !!reviewPanel,
+      kind, source, native: reviewPanelKind(host.rightSidebarPanel()), reused: !!panels[kind],
       sharedWidthAvailable: !!host.rightSidebarWidth,
     });
     closeDevicePicker();
     closeSpotifyRightSidebar(host.rightSidebarPanel);
     if (diagnosticLoggingEnabled()) logDiagnostic("review", "native-handoff", { native: reviewPanelKind(host.rightSidebarPanel()) });
-    if (!reviewPanel) {
+    let mounted = panels[kind];
+    if (!mounted) {
       const container = document.createElement("div");
       container.className = "lyssna-review-sidebar";
       container.setAttribute("data-scroll-size-contained", "");
       const shadow = container.attachShadow({ mode: "open" });
       const style = document.createElement("style");
-      style.textContent = `${reviewCss}\n${scrollbars}`;
+      style.textContent = `${reviewCss}\n${kind === "whats-new" ? whatsNewCss : ""}\n${scrollbars}`;
       const panel = document.createElement("div");
       panel.className = "review-sidebar-content";
-      panel.id = "lyssna-review-content";
+      panel.id = `lyssna-${kind}-content`;
       shadow.append(style, panel);
-      reviewPanel = { container, shadow, root: host.mount(panel), panelId: panel.id };
+      mounted = panels[kind] = { container, shadow, root: host.mount(panel), panelId: panel.id };
     }
-    const { container, shadow, panelId } = reviewPanel;
-    const resize = resizeReviewSidebar(container, panelId, host.rightSidebarWidth);
+    const { container, shadow, panelId } = mounted;
+    const resize = resizeReviewSidebar(container, panelId, host.rightSidebarWidth,
+      kind === "review" ? "Resize Review sidebar" : "Resize What's New sidebar");
     shadow.prepend(resize.handle);
-    reviewSidebar = { resize, placement: placeReviewSidebar(container),
-      native: watchNativeSidebar(host.rightSidebarPanel, () => closeReview(false, "native-panel")) };
-    window.addEventListener("resize", resizeReviewLayout);
-    syncReviewSidebar();
-    try { localStorage.setItem(reviewSidebarKey, "1"); } catch { /* Storage may be unavailable. */ }
-    reviewButton?.sync(true);
-    renderReviewPanel();
+    sidebar = { kind, resize, placement: placeReviewSidebar(container),
+      native: watchNativeSidebar(host.rightSidebarPanel, () => closeSidebar(false, "native-panel")) };
+    window.addEventListener("resize", resizeSidebarLayout);
+    syncSidebar();
+    try { localStorage.setItem(sidebarStorage[kind], "1"); } catch { /* Storage may be unavailable. */ }
+    (kind === "review" ? reviewButton : whatsNewButton)?.sync(true);
+    renderSidebar(kind);
+  }
+
+  function renderSidebar(kind: SidebarKind) {
+    if (kind === "review") {
+      renderReviewPanel();
+      return;
+    }
+    panels[kind]?.root.render(<WhatsNewPanel host={host} active={sidebar?.kind === kind} onClose={() => closeSidebar()}
+      openNative={() => { closeSidebar(false); whatsNewButton?.openNative(); }} onEdit={openSubmissionDraft} onSeek={seekFeedbackTrack} />);
   }
 
   function renderReviewPanel() {
-    reviewPanel?.root.render(<ReviewPanel host={host} editor={reviewEditor} active={!!reviewSidebar} preview={reviewPreview} onClose={() => closeReview()}
-      onRefresh={() => reviewButton?.refresh()} onOpen={openReviewDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, preview) => {
+    panels.review?.root.render(<ReviewPanel host={host} editor={reviewEditor} active={sidebar?.kind === "review"} preview={reviewPreview} onClose={() => closeSidebar()}
+      onRefresh={() => reviewButton?.refresh()} onOpen={openSubmissionDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, preview) => {
         const track = host.track();
         if (track && spotifySongUri(track.id) === uri) {
           const playback = creatorWindowPlayback?.trackId === track.id ? creatorWindowPlayback : undefined;
@@ -1599,14 +1621,43 @@ function startPlugin(host: Host, options: BuildOptions) {
     renderMainView?.();
   }
 
-  function openReviewDraft(request: ReviewOpen) {
+  function openSubmissionDraft(request: ReviewOpen) {
     if (!matchesReview(reviewPreview?.submission, request.submission)) dismissReviewPreview();
     reviewEditor.open(request);
-    void open("review-edit").then(() => {
-      if (creatorOpen || reviewEditor.request() !== request) return;
-      reviewEditor.cancel(request);
+    if (openingSubmission) return;
+    openingSubmission = true;
+    void open("review-edit").finally(() => {
+      openingSubmission = false;
+      if (creatorOpen || !reviewEditor.request()) return;
+      reviewEditor.cancel();
       host.notifyError("Couldn’t open TTML Creator. Try opening the submission again.");
     });
+  }
+
+  async function seekFeedbackTrack(uri: string, ms: number) {
+    feedbackSeek?.abort();
+    const controller = new AbortController();
+    feedbackSeek = controller;
+    const current = () => spotifySongUri(host.track()?.id ?? "") === uri;
+    if (!current()) await new Promise<void>((resolve, reject) => {
+      const finish = (error?: Error) => {
+        remove();
+        window.clearTimeout(timeout);
+        controller.signal.removeEventListener("abort", cancel);
+        if (error) reject(error);
+        else resolve();
+      };
+      const cancel = () => finish();
+      const check = () => { if (current()) finish(); };
+      const remove = host.watch(check);
+      const timeout = window.setTimeout(() => finish(new Error("Spotify couldn’t open the song.")), 10_000);
+      controller.signal.addEventListener("abort", cancel, { once: true });
+      void host.playTrack(uri).then(check, () => finish(new Error("Spotify couldn’t open the song.")));
+    });
+    if (controller.signal.aborted || !current()) return;
+    const playback = creatorWindowPlayback;
+    if (playback && spotifySongUri(playback.trackId) === uri) playback.seek(ms);
+    else host.seek(Math.min(host.duration() || ms, ms));
   }
 
   async function open(mode?: FullscreenMode | "creator" | "review-edit" | "review-preview") {
@@ -1615,7 +1666,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       return;
     }
     if (mode === "creator" && !creatorEnabled && !creatorOpen) return;
-    if (mode === "review-edit" && !reviewSidebar) return;
+    if (mode === "review-edit" && sidebar?.kind !== (reviewEditor.request()?.submitterId ? "whats-new" : "review")) return;
     if (mode === "review-preview" && !reviewPreview) return;
     pendingView = undefined;
     if (close) {
@@ -1678,7 +1729,11 @@ function startPlugin(host: Host, options: BuildOptions) {
     const closeView = () => dismiss();
     const closeCreator = () => {
       setCreator(false);
-      window.requestAnimationFrame(() => reviewSidebar ? reviewButton?.focus() : playbarButtons?.focusCreator());
+      window.requestAnimationFrame(() => {
+        if (sidebar?.kind === "review") reviewButton?.focus();
+        else if (sidebar?.kind === "whats-new") whatsNewButton?.focus();
+        else playbarButtons?.focusCreator();
+      });
     };
     renderMainView = () => root.render(<SongSheetScope><LyricsView host={host} options={options} close={closeView} parent={parent} capture={capture}
       fullscreenRequest={fullscreenRequest} settingsRequest={settingsRequest} openCreator={() => setCreator(true)}
@@ -1729,22 +1784,28 @@ function startPlugin(host: Host, options: BuildOptions) {
   );
   const stopProfileSettings = host.profileMenuItem("Lyssna Lyrics settings", openProfileSettings);
   const uploadAs = uploadAsTopbar(host);
+  whatsNewButton = whatsNewTopbar(() => {
+    if (sidebar?.kind === "whats-new") closeSidebar(true, "toolbar");
+    else openSidebar("whats-new", "toolbar");
+  });
   reviewButton = reviewTopbar(host, () => {
-    if (reviewSidebar) closeReview(true, "toolbar");
+    if (sidebar?.kind === "review") closeSidebar(true, "toolbar");
     else {
-      openReviewSidebar("toolbar");
+      openSidebar("review", "toolbar");
       reviewButton?.refresh();
     }
   }, () => {
-    closeReview(false, "account");
-    disposeReviewPanel();
-    reviewEditor.cancel();
+    if (sidebar?.kind === "review") closeSidebar(false, "account");
+    disposeSidebarPanel("review");
+    if (!reviewEditor.request()?.submitterId) reviewEditor.cancel();
     dismissReviewPreview();
-    if (!creatorEnabled) setCreator(false);
+    if (!creatorEnabled && sidebar?.kind !== "whats-new") setCreator(false);
   }, () => {
-    try { if (localStorage.getItem(reviewSidebarKey) === "1") openReviewSidebar("restore"); }
+    try { if (!sidebar && localStorage.getItem(sidebarStorage.review) === "1") openSidebar("review", "restore"); }
     catch { /* Storage may be unavailable. */ }
   });
+  try { if (localStorage.getItem(sidebarStorage["whats-new"]) === "1") openSidebar("whats-new", "restore"); }
+  catch { /* Storage may be unavailable. */ }
   const stopReleaseNotices = startReleaseNotices(host, options);
   const stopEnhancementStartup = startEnhancements(host);
   const stopLocalPlaylistPlayback = startLocalPlaylistPlayback(host);
@@ -1841,8 +1902,9 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (unloading) return;
     syncPlaybar();
     uploadAs.sync();
-    reviewButton?.sync(!!reviewSidebar);
-    syncReviewSidebar();
+    reviewButton?.sync(sidebar?.kind === "review");
+    whatsNewButton?.sync(sidebar?.kind === "whats-new");
+    syncSidebar();
     if (pendingView) restoreView();
     else if (!rememberedView && !switchingLyricsView && host.viewLocation()) rememberView(false);
     const main = mainContainer && host.mainView();
@@ -1903,7 +1965,10 @@ function startPlugin(host: Host, options: BuildOptions) {
       uploadAs.dispose();
       button?.remove();
       reviewButton?.dispose();
-      disposeReviewPanel();
+      whatsNewButton?.dispose();
+      feedbackSeek?.abort();
+      disposeSidebarPanel("review");
+      disposeSidebarPanel("whats-new");
       viewButtons.dispose();
       playbarArtwork.dispose();
       nowPlayingMotion.dispose();
