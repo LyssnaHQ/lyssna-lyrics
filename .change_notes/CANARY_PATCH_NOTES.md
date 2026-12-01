@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-c47b175
+
+- Right-click DJ in Your Library and select **Ask DJ**. Sending a request starts DJ if it isn’t already active.
+
 ## v1.2.2-794a3fc
 
 - Right-clicking DJ now opens a visible Ask DJ dialog. Spotify stays interactive if the dialog can’t open.
