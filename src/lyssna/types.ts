@@ -42,6 +42,7 @@ type SourceTiming = "word" | "line" | "text" | "none" | null;
 export interface Lyrics {
   appleOriginal?: AppleOriginal;
   available?: { lyssna?: SourceTiming; apple_music?: SourceTiming };
+  effects?: { snow?: boolean };
   lyssna?: { songId: string; revisionId?: string; contributors: LyssnaContributor[] };
   /** Where lyrics from outside Lyssna come from, to count their plays. */
   external?: { source: "apple_music"; id: string };

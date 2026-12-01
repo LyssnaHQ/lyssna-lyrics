@@ -4,6 +4,17 @@ import { frameDue } from "./lyssna/frame-cap";
 import { isLocalArtwork } from "./lyssna/local-artwork";
 import { findLocalPlaybarArtwork, findPlaybarCover } from "./now-playing";
 
+export function preceding<Entry extends { start: number }>(entries: readonly Entry[], second: number): Entry | undefined {
+  let low = 0;
+  let high = entries.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (entries[middle].start <= second) low = middle + 1;
+    else high = middle;
+  }
+  return entries[low - 1];
+}
+
 export function waitForPlayer(host: Host, ready: () => boolean, timeout: number): Promise<boolean> {
   if (ready()) return Promise.resolve(true);
   return new Promise((resolve) => {

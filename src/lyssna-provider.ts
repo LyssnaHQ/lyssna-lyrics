@@ -19,6 +19,7 @@ type LyricsView = {
   offset_ms: number;
   timing_kind?: Lyrics["timing_kind"];
   available?: Lyrics["available"];
+  effects?: Lyrics["effects"];
   contributors?: LyssnaContributor[];
 };
 type CacheEntry = {
@@ -408,13 +409,16 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
   const sourceName = apple ? lyssnaAppleSource : "Lyssna";
   const creditText = typeof value.credit?.text === "string" ? value.credit.text.trim() : undefined;
   const credit = apple && creditText ? creditText.replace("Apple Music via Lyssna", sourceName) : creditText;
+  const snow = value.effects?.snow;
+  const effects = typeof snow === "boolean" ? { snow } : undefined;
   const attribution = value.song && {
     songId: value.song.id,
     revisionId: value.revision_id,
     contributors: Array.isArray(value.contributors) ? value.contributors : [],
   };
   if ((value.instrumental || value.song?.instrumental) && !value.ttml?.trim()) {
-    const result: Lyrics = { source: "Lyssna", credit, lyssna: attribution, available: value.available, lines: [], synced: false, instrumental: true };
+    const result: Lyrics = { source: "Lyssna", credit, lyssna: attribution, available: value.available, effects,
+      lines: [], synced: false, instrumental: true };
     parsed.set(value, result);
     return result;
   }
@@ -439,7 +443,7 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
     };
   }
   const result: Lyrics = {
-    ...lyrics, source: sourceName, credit, timing_kind: value.timing_kind, appleOriginal, available: value.available,
+    ...lyrics, source: sourceName, credit, timing_kind: value.timing_kind, appleOriginal, available: value.available, effects,
     synced: value.timing_kind !== "static" && lyrics.synced,
     lines: offset ? lyrics.lines.map(timed) : lyrics.lines,
     lyssna: attribution,

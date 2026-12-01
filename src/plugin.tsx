@@ -33,6 +33,7 @@ import {
 import { LyricCredits } from "./credits";
 import { SongSheetScope } from "./song-sheet";
 import { CanvasArtwork, InstrumentalCanvasBackdrop, placeholderArtwork, SpotifyVisualiser, TrackArtwork, useCanvas } from "./spotify-artwork";
+import { LyricsSnowfall } from "./lyrics-snowfall";
 import { findNowPlaying, findNowPlayingCover, findPlaybarCover, nowPlayingArtistCard, nowPlayingArtwork, nowPlayingCanvas, placeNowPlayingPreview } from "./now-playing";
 import { TrackMetadata } from "./track-metadata";
 import { useDefaultLyricsFont } from "./lyrics-font-fallback";
@@ -182,7 +183,8 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
   const current = result && result.track === track && result.sourceKey === sourceKey ? result : undefined;
   const sourceSwitch: keyof SyncVersions | undefined = current?.syncVersions &&
     (current.lyrics === current.syncVersions.apple ? "lyssna" : "apple");
-  return { lyrics: current?.lyrics, waiting: current?.waiting ?? (!!track && !!sourceOrder), sourceSwitch };
+  const snow = current?.lyrics?.effects?.snow ?? current?.syncVersions?.lyssna.effects?.snow ?? current?.syncVersions?.apple.effects?.snow;
+  return { lyrics: current?.lyrics, waiting: current?.waiting ?? (!!track && !!sourceOrder), sourceSwitch, snow };
 }
 
 function MissingLyrics({ track, host, openCreator, searchAgain, openTtml }: {
@@ -1146,6 +1148,9 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       </> : <div className="lyrics-message"><Music2 /><h2>Play something you love</h2><p>Your lyrics will appear here.</p></div>)}
       {track && showVisualiser && <SpotifyVisualiser key={track.id} host={host} trackId={track.id}
         opacity={settings.lyrics_visualiser_opacity} playing={playing} capture={capture} motion={visualiser} read={localPlayback?.read} />}
+      {track && !narrating && settings.lyrics_snowfall && !settings.reduce_motion && (foundLyrics.snow ?? true) &&
+        <LyricsSnowfall key={`snow:${track.id}`} host={host} trackId={track.id} playing={playing} capture={capture}
+          lyrics={foundLyrics.lyrics} read={localPlayback?.read} />}
       {!toolbarOnCover && toolbar}
       {!showSettings && notice && <div className="lyssna-popout-error" role="status">{notice}</div>}
       {!artworkDock && playback}

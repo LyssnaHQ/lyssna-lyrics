@@ -8,6 +8,7 @@ import type { SpotifyCapture } from "./creator/spotify-capture";
 import { AMPLITUDE_COLUMN, LIVE_TILE_MS, liveSpectrumCleared, readLiveTiles, type LiveTile } from "./creator/spectrum-storage";
 import { spotifySongUri } from "./spotify-song";
 import { cappedFps } from "./lyssna/frame-cap";
+import { preceding } from "./playback";
 
 export function placeholderArtwork(page: Document = document) {
   const canvas = page.createElement("canvas");
@@ -223,17 +224,6 @@ export function InstrumentalCanvasBackdrop({ video, cover, brightness, animate }
     {cover && <img src={cover} alt="" />}
     <canvas ref={surface} hidden />
   </div>;
-}
-
-function preceding<Entry extends { start: number }>(entries: readonly Entry[], second: number): Entry | undefined {
-  let low = 0;
-  let high = entries.length;
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    if (entries[middle].start <= second) low = middle + 1;
-    else high = middle;
-  }
-  return entries[low - 1];
 }
 
 export function SpotifyVisualiser({ host, trackId, playing, opacity, capture, motion, read }: {

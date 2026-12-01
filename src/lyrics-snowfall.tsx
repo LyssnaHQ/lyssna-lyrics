@@ -1,0 +1,162 @@
+import { useEffect, useMemo, useRef } from "react";
+import type { SpotifyCapture } from "./creator/spotify-capture";
+import type { Host } from "./host";
+import { cappedFps } from "./lyssna/frame-cap";
+import type { Lyrics } from "./lyssna/types";
+import { preceding } from "./playback";
+
+function snowflakeSprite(page: Document) {
+  const sprite = page.createElement("canvas");
+  sprite.width = sprite.height = 40;
+  const context = sprite.getContext("2d");
+  if (!context) return sprite;
+  context.translate(20, 20);
+  context.strokeStyle = "#e9f5ff";
+  context.lineWidth = 2.4;
+  context.lineCap = "round";
+  context.beginPath();
+  for (let arm = 0; arm < 6; arm++) {
+    context.moveTo(0, 0);
+    context.lineTo(0, -18);
+    context.moveTo(-4, -14);
+    context.lineTo(0, -10);
+    context.lineTo(4, -14);
+    context.rotate(Math.PI / 3);
+  }
+  context.stroke();
+  return sprite;
+}
+
+export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read = host.position }: {
+  host: Host;
+  trackId: string;
+  capture: SpotifyCapture;
+  playing: boolean;
+  lyrics?: Lyrics;
+  read?: () => number;
+}) {
+  const surface = useRef<HTMLCanvasElement>(null);
+  const refresh = useRef<() => void>(undefined);
+  const cues = useMemo(() => lyrics?.synced ? lyrics.lines
+    .filter(line => !line.background && Number.isFinite(line.start_ms) && line.end_ms > line.start_ms)
+    .map(line => ({ start: line.start_ms / 1000 })).sort((a, b) => a.start - b.start) : [], [lyrics]);
+  const playback = useRef({ read, playing, cues });
+  playback.current = { read, playing, cues };
+
+  useEffect(() => {
+    const canvas = surface.current;
+    const page = canvas?.ownerDocument;
+    const view = page?.defaultView;
+    const context = canvas?.getContext("2d");
+    if (!canvas || !page || !view || !context) return;
+    const reduced = view.matchMedia("(prefers-reduced-motion: reduce)");
+    const sprite = snowflakeSprite(page);
+    const flakes = Array.from({ length: 72 }, () => {
+      const depth = Math.random();
+      return {
+        x: Math.random(), y: Math.random(), phase: Math.random() * Math.PI * 2,
+        size: 3 + depth * depth * 11, speed: 14 + depth * 30,
+        sway: 7 + depth * 20, opacity: 0.18 + depth * 0.38,
+      };
+    });
+    let width = 0;
+    let height = 0;
+    let scale = 1;
+    let frame = 0;
+    let last = -Infinity;
+    let requested = false;
+    let active = true;
+    let analysis: Awaited<ReturnType<Host["analysis"]>>;
+
+    function pulseAt(second: number) {
+      const beats = analysis?.beats;
+      if (beats?.length) {
+        const beat = preceding(beats, second);
+        return beat ? Math.max(0, 1 - (second - beat.start) / 0.25) ** 2 : 0;
+      }
+      const captured = capture.spectrum(trackId);
+      if (captured?.length) {
+        const bands = Math.min(8, captured.length);
+        let bass = 0;
+        for (let index = 0; index < bands; index++) bass += captured[index];
+        return bass / (bands * 255);
+      }
+      const cue = preceding(playback.current.cues, second);
+      return cue ? Math.max(0, 1 - (second - cue.start) / 0.3) ** 2 * 0.65 : 0;
+    }
+
+    const draw = () => {
+      const position = playback.current.read();
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      if (!Number.isFinite(position) || position < 0) return;
+      const second = position / 1000;
+      const pulse = pulseAt(second);
+      const travel = height + 28;
+      const count = Math.max(22, Math.min(flakes.length, Math.round(width * height / 19_000)));
+      context.setTransform(scale, 0, 0, scale, 0, 0);
+      for (let index = 0; index < count; index++) {
+        const flake = flakes[index];
+        const y = (flake.y * travel + second * flake.speed) % travel - 14;
+        const x = flake.x * width + Math.sin(second * 0.6 + flake.phase) * (flake.sway + pulse * 5);
+        const size = flake.size * (1 + pulse * 0.18);
+        context.globalAlpha = flake.opacity * (0.78 + pulse * 0.6);
+        context.drawImage(sprite, x - size / 2, y - size / 2, size, size);
+      }
+      context.resetTransform();
+    };
+
+    const tick = (now: number) => {
+      frame = 0;
+      if (page.hidden || reduced.matches || !width || !height) return;
+      if (now - last >= 1000 / cappedFps(30) - 1) {
+        last = now;
+        draw();
+      }
+      if (playback.current.playing) frame = view.requestAnimationFrame(tick);
+    };
+
+    const update = () => {
+      if (page.hidden || reduced.matches) {
+        view.cancelAnimationFrame(frame);
+        frame = 0;
+        if (reduced.matches) context.clearRect(0, 0, canvas.width, canvas.height);
+        return;
+      }
+      if (!requested) {
+        requested = true;
+        void host.analysis(trackId)?.then(result => {
+          if (!active) return;
+          analysis = result;
+          update();
+        });
+      }
+      last = -Infinity;
+      if (!frame) frame = view.requestAnimationFrame(tick);
+    };
+
+    const observer = new ResizeObserver(([entry]) => {
+      ({ width, height } = entry.contentRect);
+      scale = Math.min(1, 1280 / Math.max(1, width, height));
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      update();
+    });
+    observer.observe(canvas);
+    const unwatch = host.watchControls(() => { if (!playback.current.playing) update(); });
+    page.addEventListener("visibilitychange", update);
+    reduced.addEventListener("change", update);
+    refresh.current = update;
+    return () => {
+      active = false;
+      refresh.current = undefined;
+      view.cancelAnimationFrame(frame);
+      observer.disconnect();
+      unwatch();
+      page.removeEventListener("visibilitychange", update);
+      reduced.removeEventListener("change", update);
+    };
+  }, [host, trackId, capture]);
+
+  useEffect(() => { refresh.current?.(); }, [read, playing, cues]);
+  return <canvas ref={surface} className="lyrics-snowfall" aria-hidden="true" />;
+}

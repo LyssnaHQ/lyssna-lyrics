@@ -403,7 +403,11 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
       (settings.space_gravity || includeDependentRows) && visualRowsByKey.get("lyrics_seek_compensation"),
     ]],
     ["Effects", "Highlighter", rowsFor("lyrics_highlighter", "highlighter-colour", "gravity_links", "gravity_link_width")],
-    ["Effects", "Visualiser", rowsFor("lyrics_visualiser", "lyrics_visualiser_opacity")],
+    ["Effects", "Music effects", [
+      flag("lyrics_snowfall", "Snowfall (experimental)", "Show snowflakes that pulse with the music behind the lyrics.",
+        "snow snowflake winter christmas seasonal beats"),
+      ...rowsFor("lyrics_visualiser", "lyrics_visualiser_opacity"),
+    ]],
     ["Views", "Artwork and layout", rowsFor("lyrics_compact", "lyrics_hide_artwork", "lyrics_artwork_right", "lyrics_up_next"), true],
     ["Views", "Controls and details", rowsFor("toolbar-position", "year")],
     ["Views", "Full screen", rowsFor("always-show", "fullscreen-volume", "escape", "fullscreen_animate_close", "glass_seek")],
