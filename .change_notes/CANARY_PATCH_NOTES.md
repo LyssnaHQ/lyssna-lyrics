@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-c2fd8af
+
+- **Build Channels** now opens in a compact popover above the version in Settings, matching the Lyssna desktop app layout.
+- **Sync feedback** has a per-notification **Mark as read** action and a bulk action in **Approved**. The bulk action leaves change requests unread.
+- Tier notifications name the new tier, and **Act as** labels notifications as read-only.
+
 ## v1.2.2-ae5415e
 
 - Spotify release artist names stay on one line and use an ellipsis when they run out of space. Hover the byline to see every name.
