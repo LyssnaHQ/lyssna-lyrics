@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-794a3fc
+
+- Right-clicking DJ now opens a visible Ask DJ dialog. Spotify stays interactive if the dialog can’t open.
+
 ## v1.2.2-0809afd
 
 - Right-click the blue DJ button or the Now Playing sidebar during a DJ session to send a text request. DJ prompting is on by default under Spotify Tweaks.
