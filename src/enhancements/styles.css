@@ -2,6 +2,29 @@ html.ll-enhancements-hideLyricsButton button[data-testid="lyrics-button"] { disp
 html.ll-enhancements-hideFriendActivityButton [data-restore-focus-key="buddy_feed"], html.ll-enhancements-hideFriendActivityButton button[aria-label="Friend Activity" i] { display: none !important; }
 html.ll-enhancements-hideMiniplayerButton :is(button[data-testid="pip-toggle-button"], [data-restore-focus-key="miniplayer"], button[aria-label*="miniplayer" i]) { display: none !important; }
 
+[data-lyssna-random-sort] > [data-sortbox-label] { display: none; }
+[data-lyssna-random-sort]::before { content: "Random"; }
+[data-lyssna-random-sort][data-action-bar-sort-label-visible="true"] { font-size: 0; }
+[data-lyssna-random-sort][data-action-bar-sort-label-visible="true"]::before { font-size: 0.875rem; }
+
+[data-lyssna-random-option] {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 8px 12px 8px 36px;
+  text-align: start;
+  cursor: pointer;
+  position: relative;
+}
+[data-lyssna-random-option]:is(:hover, :focus-visible) { background: #ffffff1a; }
+[data-lyssna-random-option][aria-checked="true"]::before {
+  position: absolute;
+  inset-inline-start: 12px;
+  content: "✓";
+  color: var(--text-bright-accent, #1ed760);
+}
+
 .lyssna-dj-prompt {
   color-scheme: dark;
   position: fixed;

@@ -23,6 +23,7 @@ const defaults = {
   restoreOldDevicePicker: true,
   restoreOldShareMenu: true,
   showTrackCopyMenu: true,
+  randomPlaylistSort: true,
   overridePlaylistFolderBehavior: false,
   showPlaylistMenuCoverArt: false,
   playlistOverrideFolderIds: [] as string[],

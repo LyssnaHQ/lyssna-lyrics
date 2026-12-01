@@ -70,6 +70,9 @@ export default function EnhancementsSection({ notice }: { notice: (message: stri
       })}
     </SettingsSection>)}
     <SettingsSection category="Spotify Tweaks" title="Playlists">
+      <SettingRow label="Random playlist sort" help="Add Random to the playlist sort menu. Select it again to reshuffle.">
+        <Toggle label="Random playlist sort" checked={settings.randomPlaylistSort} onChange={value => change("randomPlaylistSort", value)} />
+      </SettingRow>
       <SettingRow label="Custom playlist folders" help="Choose which folders appear in Add to playlist." keywords={folderKeywords}>
         <Toggle label="Custom playlist folders" checked={settings.overridePlaylistFolderBehavior}
           onChange={value => change("overridePlaylistFolderBehavior", value)} />
