@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-fb8520e
+
+- Right-clicking music in **What’s New** opens Spotify’s release menu. A fallback menu keeps playback, queue, library, and link actions available if Spotify’s menu fails.
+- **Ask DJ** now transcribes English voice requests on your device with Whisper. The first request downloads about 55 MB for the speech model and runtime.
+- The fullscreen toolbar shows inward arrows when fullscreen is active. The seek bar grows on hover or drag, and both timestamps use your lyrics font.
+- Animated artwork can run at 60 fps in visible Spotify windows, including when another app has focus. The animation frame-rate setting still applies.
+
 ## v1.2.2-08e6e51
 
 - Winter status saves directly from the dropdown under **Tools → Account**. Refreshing a saved mark bypasses stale lyrics cache entries, and the Lyssna song’s seasonal data takes priority when listening with Apple Music lyrics.
