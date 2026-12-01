@@ -35,16 +35,18 @@
 
 .lyssna-support-logo {
   display: grid;
+  place-items: center;
   flex: none;
   width: 35px;
   height: 24px;
 }
-.lyssna-support-logo::before,
+.lyssna-support-logo:has(> img)::before,
 .lyssna-support-logo img {
   grid-area: 1 / 1;
 }
-.lyssna-support-logo::before {
+.lyssna-support-logo:has(> img)::before {
   content: "";
+  place-self: stretch;
   background: currentColor;
   mask: var(--footer-logo-outline) center / contain no-repeat;
 }

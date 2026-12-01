@@ -4,7 +4,6 @@
   --surface: #1b1b1d;
   --ink: #f1f1f1;
   --muted: #b3b3b3;
-  --tint: #303030;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
   font-family: var(--encore-body-font-stack, var(--fallback-fonts, sans-serif));
   -webkit-font-smoothing: antialiased;
@@ -35,6 +34,10 @@
   backdrop-filter: var(--lyssna-popup-blur, none);
   box-shadow: inset 0 1px color-mix(in oklab, var(--ink) 22%, transparent), 0 20px 48px -20px #0009;
   color: var(--ink);
+}
+
+.release-dialog:has(.lyssna-support-links) {
+  width: min(54rem, calc(100vw - 32px));
 }
 
 .release-dialog[open] {
@@ -192,11 +195,6 @@
   color: #181818;
 }
 .release-actions .release-primary:hover, .release-toast .release-primary:hover { background: #fff; }
-.release-actions .release-github {
-  background: #ffffff0b;
-  box-shadow: inset 0 0 0 1px #ffffff26;
-}
-.release-actions .release-github:hover { background: var(--tint); }
 .release-github:is(:hover, :focus-visible) svg {
   color: #ffd45c;
   fill: currentColor;

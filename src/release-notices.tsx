@@ -192,8 +192,9 @@ function ReleaseDialog({ title, className, content, primary, secondary, secondar
     {content.map((node, index) => <div className="release-content" key={index} style={stagger(index + 1)}>{node}</div>)}
     <footer className="release-actions" style={stagger(content.length + 1)}>
       {!hideLinks && <SupportLinks>
-        <a className="release-github" href={github} target="_blank" rel="noopener noreferrer">
-          <Star size={15} aria-hidden="true" />Star us on GitHub
+        <a className="lyssna-support-link release-github" href={github} target="_blank" rel="noopener noreferrer">
+          <span className="lyssna-support-logo" aria-hidden="true"><Star size={24} /></span>
+          Star us on GitHub
         </a>
       </SupportLinks>}
       <div className="release-actions-main">
