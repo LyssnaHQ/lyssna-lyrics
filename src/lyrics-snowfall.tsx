@@ -98,7 +98,7 @@ export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read =
       if (previousSecond === undefined || elapsed < 0 || elapsed > 0.25) {
         pulse = target;
       } else if (elapsed > 0) {
-        const response = target > pulse ? 0.055 : 0.125;
+        const response = target > pulse ? 0.18 : 0.42;
         pulse += (target - pulse) * (1 - Math.exp(-elapsed / response));
       }
       previousSecond = second;
@@ -110,15 +110,15 @@ export function LyricsSnowfall({ host, trackId, capture, playing, lyrics, read =
       for (let index = 0; index < count; index++) {
         const flake = flakes[index];
         const y = (flake.y * travel + second * flake.speed) % travel - 14;
-        const x = flake.x * width + Math.sin(second * 0.6 + flake.phase) * (flake.sway + pulse * 5);
-        const size = flake.size * (1 + pulse * 0.18);
+        const x = flake.x * width + Math.sin(second * 0.6 + flake.phase) * flake.sway;
+        const size = flake.size * (1 + pulse * 0.06);
         const pixelSize = size * scale;
         const angle = flake.phase + second * flake.spin;
         const cos = Math.cos(angle) * pixelSize;
         const sin = Math.sin(angle) * pixelSize;
         context.setTransform(cos, sin, -sin, cos, x * scale, y * scale);
         context.lineWidth = Math.max(0.072, 0.85 / pixelSize);
-        context.globalAlpha = flake.opacity * (0.78 + pulse * 0.6);
+        context.globalAlpha = flake.opacity * (0.78 + pulse * 0.22);
         context.stroke(shape);
       }
       context.resetTransform();
