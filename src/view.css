@@ -1385,26 +1385,18 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   overflow-wrap: anywhere;
 }
 
-.lyssna-lyrics-view .lyrics-sync-prompt {
-  color: light-dark(#131313cf, #ecececcf);
-  font-size: 0.86em;
-  line-height: 1.25;
+.lyssna-lyrics-view .lyssna-provider-credits > div + :is(.lyssna-community-credits, .lyrics-sync-prompt) {
+  margin-block-start: 0.3em;
 }
 
 .lyssna-lyrics-view .lyrics-sync-switch {
-  min-height: 24px;
-  padding: 2px 0;
+  padding: 0;
   border: 0;
   background: none;
-  color: inherit;
   font: inherit;
   text-decoration: underline;
-  text-underline-offset: 0.18em;
+  text-underline-offset: 0.1em;
   cursor: pointer;
-}
-
-.lyssna-lyrics-view .lyrics-sync-switch:is(:hover, :focus-visible) {
-  color: light-dark(#131313, #fff);
 }
 
 .lyssna-lyrics-view .has-pinned-footer > .lyric-scroll:has(> .lyric-end-credits),
@@ -1459,7 +1451,6 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   align-items: center;
   column-gap: 1.1em;
   row-gap: 0.3em;
-  margin-top: 0.3em;
 }
 
 .lyssna-lyrics-view .lyssna-contributors {
@@ -1538,8 +1529,11 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   white-space: nowrap;
 }
 
-.lyssna-lyrics-view .lyssna-provider-credits .lyssna-credit-profile {
+.lyssna-lyrics-view .lyssna-provider-credits :is(.lyssna-credit-profile, .lyrics-sync-switch) {
   color: #fffc;
+}
+
+.lyssna-lyrics-view .lyssna-provider-credits .lyssna-credit-profile {
   text-decoration: none;
 }
 
@@ -1559,11 +1553,13 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   text-underline-offset: 0.1em;
 }
 
-.lyssna-lyrics-view a.lyssna-credit-profile .lyssna-credit-name {
+.lyssna-lyrics-view a.lyssna-credit-profile .lyssna-credit-name,
+.lyssna-lyrics-view .lyrics-sync-switch {
   transition: opacity 150ms ease;
 }
 
-.lyssna-lyrics-view a.lyssna-credit-profile:hover .lyssna-credit-name {
+.lyssna-lyrics-view a.lyssna-credit-profile:hover .lyssna-credit-name,
+.lyssna-lyrics-view .lyrics-sync-switch:hover {
   opacity: 0.6;
 }
 
