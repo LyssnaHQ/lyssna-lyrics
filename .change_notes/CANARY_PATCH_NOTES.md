@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-702fb62
+
+- The lyrics footer names the alternative sync and gives it a clickable **Switch?** link.
+
 ## v1.2.2-6a66d95
 
 - The Apple Music and Lyssna sync switch appears as muted text in the lyrics footer and underlines on hover or keyboard focus.
