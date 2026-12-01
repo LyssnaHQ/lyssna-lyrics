@@ -207,17 +207,17 @@ export async function readLyricsSelection(track: Track, duration: number, source
 
   async function select(lyrics: Lyrics, id: LyricSource, selected = false): Promise<LyricsSelection> {
     if (!compareSources || (id !== "lyssna" && id !== "apple") || lyrics.instrumental) return { lyrics };
-    if (id === "apple" && (lyrics.source !== lyssnaAppleSource || !lyrics.synced)) return { lyrics };
+    if (id === "apple" && (lyrics.source !== lyssnaAppleSource || !hasWordTiming(lyrics))) return { lyrics };
     const availability = lyrics.available?.apple_music;
-    // A known miss or a text-only Apple result cannot be switched to as a sync.
-    if (id === "lyssna" && (availability === "none" || availability === "text" || !lyrics.lyssna?.revisionId)) return { lyrics };
+    // A known Apple result without word timing can't be offered in the footer.
+    if (id === "lyssna" && ((availability != null && availability !== "word") || !lyrics.lyssna?.revisionId)) return { lyrics };
     onComparingSources?.(lyrics);
     const lyssna = id === "lyssna" ? lyrics : await readCommunity();
     if (!lyssna?.lyssna?.revisionId || lyssna.instrumental) return { lyrics };
     const apple = id === "apple" ? lyrics : await readApple();
-    if (!apple || apple.source !== lyssnaAppleSource || !apple.synced || apple.instrumental) return { lyrics };
+    if (!apple || apple.source !== lyssnaAppleSource || !hasWordTiming(apple) || apple.instrumental) return { lyrics };
     return {
-      lyrics: !selected && apple.timing_kind === "word" && hasWordTiming(apple) ? apple : lyrics,
+      lyrics: selected ? lyrics : apple,
       syncVersions: lyssna.synced ? { apple, lyssna } : undefined,
     };
   }
