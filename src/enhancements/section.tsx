@@ -1,15 +1,16 @@
 import { useContext, useId, useState, useSyncExternalStore } from "react";
+import { Gauge, ListMusic, Menu, PanelsTopLeft, Share2, type LucideIcon } from "lucide-react";
 import { getSettings, getCachedPlaylistFolders, setSetting, subscribeSettings, type EnhancementKey, type PlaylistFolderEntry } from "./config";
 import { refreshPlaylistFolderCache } from "./playlistFolders";
 import { matchesSetting, SettingRow, SettingsQuery, SettingsSection, Toggle } from "../lyssna/setting-row";
 import { externalEnhancementOwner } from "./index";
 
 type ToggleDefinition = { key: EnhancementKey; label: string; description?: string };
-const groups: { title: string; columns?: boolean; hide?: boolean; settings: ToggleDefinition[] }[] = [
-  { title: "Performance", settings: [
+const groups: { title: string; icon: LucideIcon; columns?: boolean; hide?: boolean; settings: ToggleDefinition[] }[] = [
+  { title: "Performance", icon: Gauge, settings: [
     { key: "enhanceSpotifyPerformance", label: "Enhance Spotify Performance", description: "Keep volume drags responsive, group Spotify interface updates, and reduce Creator redraws during lyrics previews." },
   ] },
-  { title: "Hide from profile menu", columns: true, hide: true, settings: [
+  { title: "Hide from profile menu", icon: Menu, columns: true, hide: true, settings: [
     { key: "hideYourUpdatesSection", label: "Your Updates" },
     { key: "hideHomeConfigMenuItem", label: "Home Config" },
     { key: "hideAccountMenuItem", label: "Account" },
@@ -19,14 +20,14 @@ const groups: { title: string; columns?: boolean; hide?: boolean; settings: Togg
     { key: "hidePrivateSessionMenuItem", label: "Private Session" },
     { key: "hideLogOutMenuItem", label: "Log Out" },
   ] },
-  { title: "Spotify buttons and panels", columns: true, settings: [
+  { title: "Spotify buttons and panels", icon: PanelsTopLeft, columns: true, settings: [
     { key: "hideFriendActivityButton", label: "Hide Friend Activity button" },
     { key: "hideLyricsButton", label: "Hide Spotify lyrics button", description: "Keeps the Lyssna Lyrics button available." },
     { key: "hideMiniplayerButton", label: "Hide Miniplayer button" },
     { key: "disablePeek", label: "Disable Peek", description: "Use a regular Now Playing panel instead of Spotify’s floating preview." },
     { key: "djPrompting", label: "DJ prompting", description: "Ask for music from the DJ item in Your Library, the blue DJ button, or the DJ sidebar." },
   ] },
-  { title: "Devices and sharing", columns: true, settings: [
+  { title: "Devices and sharing", icon: Share2, columns: true, settings: [
     { key: "restoreOldDevicePicker", label: "Classic device picker", description: "Show devices in a compact popover instead of the sidebar." },
     { key: "restoreOldShareMenu", label: "Refined share menu", description: "Put Copy Clean URL and Embed in Copy/Share." },
     { key: "showTrackCopyMenu", label: "Track copy menu", description: "Add track ID, song and artist names, and ISRC to Copy/Share." },
@@ -61,7 +62,7 @@ export default function EnhancementsSection({ notice }: { notice: (message: stri
   };
   return <>
     {owner && <SettingRow label={`${owner} controls Spotify tweaks`} help="Changes here apply when this plugin controls Spotify’s interface." />}
-    {groups.map(group => <SettingsSection key={group.title} category="Spotify Tweaks" title={group.title} columns={group.columns}>
+    {groups.map(group => <SettingsSection key={group.title} category="Spotify Tweaks" title={group.title} icon={group.icon} columns={group.columns}>
       {group.settings.map(setting => {
         const label = group.hide ? `Hide ${setting.label}` : setting.label;
         return <SettingRow key={setting.key} label={setting.label} help={setting.description} keywords={`${label} ${group.title}`}>
@@ -69,7 +70,7 @@ export default function EnhancementsSection({ notice }: { notice: (message: stri
         </SettingRow>;
       })}
     </SettingsSection>)}
-    <SettingsSection category="Spotify Tweaks" title="Playlists">
+    <SettingsSection category="Spotify Tweaks" title="Playlists" icon={ListMusic}>
       <SettingRow label="Random playlist sort" help="Add Random to the playlist sort menu. Select it again to reshuffle.">
         <Toggle label="Random playlist sort" checked={settings.randomPlaylistSort} onChange={value => change("randomPlaylistSort", value)} />
       </SettingRow>

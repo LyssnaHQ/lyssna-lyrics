@@ -82,7 +82,7 @@ function ReleaseRow({ item, host, saved, onSave }: { item: Release; host: Host; 
         aria-label={`${action} · ${item.title}`} title={action} onClick={() => void toggle()}>
         {saved ? <CircleCheck size={17} /> : <CirclePlus size={17} />}
       </button>}
-      {item.playable && <button type="button" className="review-icon" aria-label={`Play ${item.title}`} title="Play"
+      {item.playable && <button type="button" className="review-icon whats-new-release-play" aria-label={`Play ${item.title}`} title="Play"
         onClick={() => void host.playTrack(item.uri).catch(() => host.notifyError("Spotify couldn’t play this release."))}>
         <Play size={16} fill="currentColor" />
       </button>}

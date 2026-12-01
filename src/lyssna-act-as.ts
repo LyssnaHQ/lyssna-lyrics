@@ -1,7 +1,6 @@
 /**
- * Admins can upload as another Lyssna account, a reserved one (made for someone who has not signed up yet) or any
- * other. The choice is kept for a few hours, never longer, and is dropped on sign-out; the API only honours it
- * for admins.
+ * Admins can act as another Lyssna account, including a reserved account. The choice expires after four hours
+ * or on sign-out. The API only honours it for admins.
  */
 const key = "lyssna-lyrics.api.act-as";
 export const actAsChanged = "lyssna-lyrics:act-as";
@@ -57,8 +56,7 @@ export function subscribeActAs(update: () => void) {
   };
 }
 
-/** Adds the chosen account to an upload path; any other path is left alone. */
-export function withActAs(path: string) {
-  const chosen = readActAs();
+/** Adds the chosen account to an API path that supports acting as another user. */
+export function withActAs(path: string, chosen = readActAs()) {
   return chosen ? `${path}${path.includes("?") ? "&" : "?"}as=${chosen.id}` : path;
 }

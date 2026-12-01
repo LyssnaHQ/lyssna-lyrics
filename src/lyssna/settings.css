@@ -494,12 +494,19 @@
   display: none;
 }
 .lyrics-settings-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   margin: 0 0 8px 6px;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: light-dark(#00000080, #ffffff80);
+}
+.lyrics-settings-section h3 svg {
+  flex-shrink: 0;
+  color: light-dark(#000000a6, #ffffffa6);
 }
 .lyrics-settings-group {
   border-radius: 12px;

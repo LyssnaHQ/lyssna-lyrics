@@ -48,9 +48,9 @@
 .whats-new-group h4 {
   margin: 0 4px 6px;
 }
-.whats-new-release {
+.review-list > .whats-new-release {
   display: grid;
-  grid-template-columns: 54px minmax(0, 1fr) auto;
+  grid-template-columns: 54px minmax(0, 1fr) 60px;
   align-items: center;
   gap: 8px;
   padding: 6px 4px;
@@ -60,11 +60,13 @@
   background: #ffffff08;
 }
 .whats-new-release-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, 30px);
   align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  max-width: 60px;
+}
+.whats-new-release-play {
+  grid-column: 2;
+  grid-row: 1;
 }
 .whats-new-panel .whats-new-cover {
   width: 54px;
@@ -139,6 +141,12 @@
 .whats-new-feedback-row > svg,
 .whats-new-feedback-notes h4 small {
   color: var(--muted);
+}
+.whats-new-other-submissions > summary {
+  padding: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
 }
 .whats-new-feedback-song {
   display: flex;

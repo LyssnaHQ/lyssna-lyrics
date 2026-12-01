@@ -30,7 +30,7 @@ export function uploadAsTopbar(host: Host) {
     const button = document.querySelector<HTMLElement>(profileButton);
     if (!button) return;
 
-    const label = `Uploading as ${active.username}`;
+    const label = `Acting as ${active.username}`;
     const previousTitle = button.getAttribute("title");
     const previousDescription = button.getAttribute("aria-description");
     const node = document.createElement("span");
@@ -67,7 +67,7 @@ export function uploadAsTopbar(host: Host) {
     active = next;
     if (!next) return;
 
-    removeMenu = host.profileMenuItem(`Stop uploading as ${next.username}`, clearActAs, stopIcon);
+    removeMenu = host.profileMenuItem(`Stop acting as ${next.username}`, clearActAs, stopIcon);
     sync();
     void lyssnaRequest(`/v1/users/${encodeURIComponent(next.id)}`, { waitForInstall: true }).then(async response => {
       if (!response?.ok || active !== next) return;

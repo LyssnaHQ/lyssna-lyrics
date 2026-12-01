@@ -8,18 +8,14 @@ type Match = { id: string; username: string };
 const clock = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 
 /** Finds accounts by name (any part of it) or by user ID; reserved accounts come first. */
-async function findReserved(query: string): Promise<Match[]> {
+async function findAccounts(query: string): Promise<Match[]> {
   const response = await lyssnaAccountRequest(`/v1/users/act-as?limit=8&q=${encodeURIComponent(query.trim())}`);
-  if (!response?.ok) throw new Error(response?.status === 403 ? "Only admins can upload as another account." : "Couldn’t search Lyssna. Try again.");
+  if (!response?.ok) throw new Error(response?.status === 403 ? "Only admins can act as another user." : "Couldn’t search Lyssna. Try again.");
   const list: unknown = await response.json().catch(() => null);
   if (!Array.isArray(list)) return [];
   return list.filter((item): item is Match => typeof item?.id === "string" && typeof item?.username === "string");
 }
 
-/**
- * Admins only: choose an account, and uploads go to it until it is cleared or four hours pass. It is not
- * shown to anyone else, and the API refuses the request unless the account is an admin's to act as.
- */
 export function ActAsSettings() {
   const [active, setActive] = useState<ActAs | undefined>(readActAs);
   const [query, setQuery] = useState("");
@@ -31,16 +27,17 @@ export function ActAsSettings() {
   useEffect(() => subscribeActAs(() => setActive(readActAs())), []);
 
   useEffect(() => {
+    const mine = ++latest.current;
     const text = query.trim();
+    setMatches([]);
+    setError("");
     if (!text) {
-      setMatches([]);
-      setError("");
+      setBusy(false);
       return;
     }
-    const mine = ++latest.current;
+    setBusy(true);
     const timer = window.setTimeout(() => {
-      setBusy(true);
-      findReserved(text).then(
+      findAccounts(text).then(
         (found) => {
           if (mine !== latest.current) return;
           setMatches(found);
@@ -52,10 +49,10 @@ export function ActAsSettings() {
     return () => window.clearTimeout(timer);
   }, [query]);
 
-  return <SettingRow label={active ? `Uploading as ${active.username}` : "Upload as another account"}
+  return <SettingRow label={active ? `Acting as ${active.username}` : "Act as another user"}
     keywords="admin upload as reserved account act as impersonate user uuid">
     {active ? <button type="button" className="pill outline" onClick={clearActAs}
-      title={`Uploads go to ${active.username} until ${clock.format(active.until)}.`}>Stop uploading as {active.username}</button>
+      title={`Acting as ${active.username} until ${clock.format(active.until)}.`}>Stop acting as {active.username}</button>
     : <div className="lyssna-account-form lyssna-act-as-form">
       <input type="text" aria-label="Account name or user ID" placeholder="Name or user ID" autoComplete="off"
         spellCheck={false} maxLength={80} value={query} onChange={(event) => setQuery(event.target.value)} />

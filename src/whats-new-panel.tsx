@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ExternalLink, FilePenLine, MessageSquare, RefreshCw, X } from "lucide-react";
 import type { Host } from "./host";
 import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
+import { readActAs, subscribeActAs, type ActAs } from "./lyssna-act-as";
 import { TrackArtwork } from "./spotify-artwork";
 import { reviewDecisionLabel, reviewTrackInfo, revisionTtml, type ReviewTrack } from "./creator/review-api";
 import type { ReviewOpen } from "./creator/review-editor";
-import { canReviseSubmission, listSyncFeedback, readSyncFeedback, syncFeedbackChanged, type SyncFeedbackItem } from "./creator/submission-feedback";
+import { canReviseSubmission, listSyncFeedback, readSyncFeedback, syncFeedbackChanged, type SyncFeedbackItem, type SyncFeedbackList } from "./creator/submission-feedback";
 import { newsDate, WhatsNewReleases } from "./whats-new-releases";
 
 const timestampPattern = /(?<![\d:])(?:\d{1,3}:)?\d{1,3}:[0-5]\d(?:[.,]\d{1,3})?(?![\d:])/g;
@@ -26,12 +27,12 @@ function FeedbackText({ body, seek }: { body: string; seek?: (ms: number) => voi
 
 type FeedbackDetail = Awaited<ReturnType<typeof readSyncFeedback>>;
 
-function SyncFeedback({ host, active, onEdit, onSeek, resetScroll }: {
-  host: Host; active: boolean; onEdit(open: ReviewOpen): void; onSeek(uri: string, ms: number): Promise<void>; resetScroll(): void;
+function SyncFeedback({ host, active, actingAs, onEdit, onSeek, resetScroll }: {
+  host: Host; active: boolean; actingAs?: ActAs; onEdit(open: ReviewOpen): void; onSeek(uri: string, ms: number): Promise<void>; resetScroll(): void;
 }) {
   const [signedIn, setSignedIn] = useState(hasLyssnaSession);
   const [accountGeneration, setAccountGeneration] = useState(0);
-  const [items, setItems] = useState<SyncFeedbackItem[]>();
+  const [list, setList] = useState<SyncFeedbackList>();
   const [listError, setListError] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [detailId, setDetailId] = useState<string>();
@@ -45,6 +46,11 @@ function SyncFeedback({ host, active, onEdit, onSeek, resetScroll }: {
   const lastLoaded = useRef(0);
   const account = useRef(cachedLyssnaProfile()?.id);
   const ttml = useRef<{ id: string; text: Promise<string> } | undefined>(undefined);
+  useLayoutEffect(() => () => {
+    listRequest.current++;
+    detailRequest.current++;
+    editRequest.current++;
+  }, []);
   const refresh = useCallback(async () => {
     const request = ++listRequest.current;
     setLoading(true);
@@ -53,16 +59,16 @@ function SyncFeedback({ host, active, onEdit, onSeek, resetScroll }: {
       await readLyssnaProfile();
       if (request !== listRequest.current) return;
       account.current = cachedLyssnaProfile()?.id;
-      const next = await listSyncFeedback();
+      const next = await listSyncFeedback(actingAs);
       if (request !== listRequest.current) return;
       lastLoaded.current = Date.now();
-      setItems(next);
+      setList(next);
     } catch (error) {
       if (request === listRequest.current) setListError(error instanceof Error ? error.message : "Couldn’t load sync feedback.");
     } finally {
       if (request === listRequest.current) setLoading(false);
     }
-  }, []);
+  }, [actingAs]);
 
   const openDetail = useCallback(async (id: string) => {
     const request = ++detailRequest.current;
@@ -74,16 +80,16 @@ function SyncFeedback({ host, active, onEdit, onSeek, resetScroll }: {
     setDetailError(undefined);
     resetScroll();
     try {
-      const next = await readSyncFeedback(id);
+      const next = await readSyncFeedback(id, actingAs);
       if (request !== detailRequest.current) return;
-      account.current = next.submission.submitter_id;
+      account.current = cachedLyssnaProfile()?.id;
       setDetail(next);
       const info = await reviewTrackInfo(next.submission, host);
       if (request === detailRequest.current) setTrack(info);
     } catch (error) {
       if (request === detailRequest.current) setDetailError(error instanceof Error ? error.message : "Couldn’t open this submission.");
     }
-  }, [host, resetScroll]);
+  }, [host, resetScroll, actingAs]);
 
   useEffect(() => subscribeLyssnaAccount(() => {
     const next = cachedLyssnaProfile()?.id;
@@ -96,7 +102,7 @@ function SyncFeedback({ host, active, onEdit, onSeek, resetScroll }: {
     detailRequest.current++;
     editRequest.current++;
     ttml.current = undefined;
-    setItems(undefined);
+    setList(undefined);
     setLoading(false);
     setListError(undefined);
     setDetailId(undefined);
@@ -140,7 +146,7 @@ function SyncFeedback({ host, active, onEdit, onSeek, resetScroll }: {
     try {
       if (ttml.current?.id !== revision) ttml.current = { id: revision, text: revisionTtml(revision) };
       const text = await ttml.current.text;
-      if (id !== editRequest.current) return;
+      if (id !== editRequest.current || readActAs()?.id !== actingAs?.id) return;
       onEdit({ submission: submitter, submitterId: submitter.submitter_id, uri: track.uri, ttml: text, resumeDraft: true, seekMs });
     } catch (error) {
       if (ttml.current?.id === revision) ttml.current = undefined;
@@ -156,7 +162,18 @@ function SyncFeedback({ host, active, onEdit, onSeek, resetScroll }: {
       setDetailError(error instanceof Error ? error.message : "Couldn’t jump to this timestamp."));
   } : undefined;
 
+  const rows = (items: SyncFeedbackItem[]) => <ul className="review-list">{items.map(item => {
+    const date = newsDate(item.date);
+    return <li key={item.id}>
+      <button type="button" className="whats-new-feedback-row" onClick={() => void openDetail(item.id)}>
+        <MessageSquare size={18} aria-hidden="true" />
+        <span className="review-song"><strong>{item.title}</strong><small>{item.label}{date && ` · ${date}`}</small></span>
+      </button>
+    </li>;
+  })}</ul>;
+
   return <div className="whats-new-pane" hidden={!active}>
+    {signedIn && actingAs && <p className="review-empty" role="status">Acting as {actingAs.username}</p>}
     {!signedIn ? <p className="review-empty">Sign in to Lyssna in Settings to see feedback on your syncs.</p> : detailId ? <>
       <div className="whats-new-controls">
         <button type="button" onClick={back}><ArrowLeft size={15} /> All feedback</button>
@@ -186,18 +203,19 @@ function SyncFeedback({ host, active, onEdit, onSeek, resetScroll }: {
       </>}
       {detailError && <p className="review-notice" role="alert">{detailError}</p>}
     </> : <>
-      <div className="whats-new-controls"><h4>Feedback on your submissions</h4>
+      <div className="whats-new-controls"><h4>{actingAs ? "Submission feedback" : "Feedback on your submissions"}</h4>
         <button type="button" className="review-icon" aria-label="Refresh feedback" title="Refresh feedback" disabled={loading}
           onClick={() => void refresh()}><RefreshCw size={15} /></button>
       </div>
-      {!!items?.length && <ul className="review-list">{items.map(item => <li key={item.id}>
-        <button type="button" className="whats-new-feedback-row" onClick={() => void openDetail(item.id)}>
-          <MessageSquare size={18} aria-hidden="true" />
-          <span className="review-song"><strong>{item.title}</strong><small>{item.label}{newsDate(item.date) && ` · ${newsDate(item.date)}`}</small></span>
-        </button>
-      </li>)}</ul>}
-      {listError ? <p className="review-empty" role="alert">{listError}</p> : loading || !items
-        ? <p className="review-empty" role="status">Loading feedback…</p> : !items.length && <p className="review-empty">No feedback on your syncs yet.</p>}
+      {!!list?.items.length && rows(list.items)}
+      {listError ? <p className="review-empty" role="alert">{listError}</p> : loading || !list
+        ? <p className="review-empty" role="status">Loading feedback…</p> : !list.items.length &&
+        <p className="review-empty">{actingAs ? "No reviewer notes or change requests." : "No feedback on your syncs yet."}</p>}
+      {!!list?.otherSubmissions?.length && <details className="whats-new-other-submissions">
+        <summary>Other submissions</summary>
+        <p className="review-empty">Open a submission to check its comments.</p>
+        {rows(list.otherSubmissions)}
+      </details>}
     </>}
   </div>;
 }
@@ -206,8 +224,10 @@ export function WhatsNewPanel({ host, active, onClose, openNative, onEdit, onSee
   host: Host; active: boolean; onClose(): void; openNative(): void; onEdit(open: ReviewOpen): void; onSeek(uri: string, ms: number): Promise<void>;
 }) {
   const [tab, setTab] = useState<"releases" | "feedback">("releases");
+  const [actingAs, setActingAs] = useState(readActAs);
   const scroll = useRef<HTMLElement>(null);
   const resetScroll = useCallback(() => { if (scroll.current) scroll.current.scrollTop = 0; }, []);
+  useEffect(() => subscribeActAs(() => { setActingAs(readActAs()); resetScroll(); }), [resetScroll]);
   return <aside className="review-panel whats-new-panel" ref={scroll} aria-label="What's New">
     <header className="review-head"><h3>What’s New</h3>
       <button type="button" className="review-icon" aria-label="Close What's New" title="Close" onClick={onClose}><X size={17} /></button>
@@ -219,6 +239,7 @@ export function WhatsNewPanel({ host, active, onClose, openNative, onEdit, onSee
         onClick={() => { setTab("feedback"); resetScroll(); }}>Sync feedback</button>
     </div>
     <WhatsNewReleases host={host} active={active && tab === "releases"} scroll={scroll} openNative={openNative} />
-    <SyncFeedback host={host} active={active && tab === "feedback"} onEdit={onEdit} onSeek={onSeek} resetScroll={resetScroll} />
+    <SyncFeedback key={actingAs?.id ?? "self"} host={host} active={active && tab === "feedback"} actingAs={actingAs}
+      onEdit={onEdit} onSeek={onSeek} resetScroll={resetScroll} />
   </aside>;
 }

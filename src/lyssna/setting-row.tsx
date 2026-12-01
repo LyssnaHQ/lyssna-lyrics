@@ -1,19 +1,20 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { EyeOff } from "lucide-react";
+import { EyeOff, type LucideIcon } from "lucide-react";
 
 /** Current settings search text; rows that do not match it are hidden. */
 export const SettingsQuery = createContext("");
 const SettingLocation = createContext("");
 
-export function SettingsSection({ category, title, columns, children }: {
+export function SettingsSection({ category, title, icon: Icon, columns, children }: {
   category: string;
   title: string;
+  icon: LucideIcon;
   columns?: boolean;
   children: ReactNode;
 }) {
   const query = useContext(SettingsQuery);
   return <section className="lyrics-settings-section">
-    <h3>{query.trim() ? `${category} › ${title}` : title}</h3>
+    <h3><Icon size={14} aria-hidden="true" />{query.trim() ? `${category} › ${title}` : title}</h3>
     <div className={`lyrics-settings-group${columns ? " settings-toggle-grid" : ""}`}>
       <SettingLocation.Provider value={`${category} ${title}`}>{children}</SettingLocation.Provider>
     </div>

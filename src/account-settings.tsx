@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { ExternalLink, LogOut } from "lucide-react";
 import { beginLyssnaSignIn, cachedLyssnaProfile, finishLyssnaSignIn, hasLyssnaSession, lyssnaAccountRequest, lyssnaSignOut, readLyssnaProfile, subscribeLyssnaAccount, type LyssnaProfile, type SignIn } from "./lyssna-account";
 import { ActAsSettings } from "./lyssna-act-as-settings";
+import { WinterGimmickSetting } from "./gimmick-settings";
 import { SettingRow } from "./lyssna/setting-row";
-import type { Host } from "./host";
+import type { Host, Track } from "./host";
 
 async function accountPages<T>(path: string) {
   const items: T[] = [];
@@ -89,7 +90,7 @@ export function useSettingsAccount(visible: boolean) {
   return details;
 }
 
-export function AccountSettings({ ready, host, signedIn, profile }: AccountDetails & { ready: boolean; host: Host }) {
+export function AccountSettings({ ready, host, track, signedIn, profile }: AccountDetails & { ready: boolean; host: Host; track?: Track }) {
   const [pending, setPending] = useState<SignIn>();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -151,5 +152,6 @@ export function AccountSettings({ ready, host, signedIn, profile }: AccountDetai
     {error && <p className="settings-alert" role="alert">{error}</p>}
   </SettingRow>
   {admin && isrcStatus && <p className="settings-alert" role="status">{isrcStatus}</p>}
-  {admin && <ActAsSettings />}</>;
+  {admin && <ActAsSettings />}
+  {admin && account?.id && <WinterGimmickSetting key={`${account.id}:${track?.id ?? ""}`} host={host} track={track} accountId={account.id} />}</>;
 }
