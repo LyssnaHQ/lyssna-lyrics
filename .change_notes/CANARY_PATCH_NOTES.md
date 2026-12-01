@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-126327a
+
+- Lyssna embeds dim Spotify’s top bar along with the rest of the window and leave it available for dragging.
+
 ## v1.2.2-52cf052
 
 - Spotify’s top bar is available for window dragging while a Lyssna embed is open.
