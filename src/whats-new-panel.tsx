@@ -243,11 +243,18 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
     });
   } : undefined;
 
+  function canMarkNotificationRead(entry: LyssnaNotification) {
+    const id = entry.payload?.submission_id;
+    const submission = submitter && submitter.id === id ? submitter : id ? list?.owned.get(id) : undefined;
+    return entry.kind !== "submission.changes_requested" && submission?.status !== "changes_requested";
+  }
+
   const unread = entries.filter(entry => !entry.read);
-  const detailUnread = detailId ? unread.filter(entry => entry.payload?.submission_id === detailId).map(entry => entry.id) : [];
+  const detailUnread = detailId ? unread.filter(entry =>
+    entry.payload?.submission_id === detailId && canMarkNotificationRead(entry)).map(entry => entry.id) : [];
   const unreadSubmissions = new Set(unread.filter(entry => entry.kind !== "submission.reply").map(entry => entry.payload?.submission_id));
   const items = list ? mergeFeedbackNotifications(list, entries).filter(item => !unreadSubmissions.has(item.id)) : [];
-  const isApproval = (entry: LyssnaNotification) => entry.kind === "submission.approved" &&
+  const isApproval = (entry: LyssnaNotification) => entry.kind === "submission.approved" && canMarkNotificationRead(entry) &&
     notificationFeedbackSection(entry, list) === "approved";
   const canMarkApprovals = hasOlder || unread.some(isApproval);
 
@@ -308,8 +315,9 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
         ? <button type="button" className="whats-new-notification-title" onClick={() => void openDetail(submissionId)}>{content}</button>
         : site ? <a className="whats-new-notification-title" href={site} target="_blank" rel="noopener noreferrer">{content}</a>
           : <div className="whats-new-notification-title">{content}</div>}
-      <button type="button" disabled={acknowledging} onClick={() => void markRead(() => notifications.acknowledge([entry.id]))}
-        aria-label={`Mark ${title} as read`}>Mark as read</button>
+      {canMarkNotificationRead(entry) && <button type="button" disabled={acknowledging}
+        onClick={() => void markRead(() => notifications.acknowledge([entry.id]))}
+        aria-label={`Mark ${title} as read`}>Mark as read</button>}
     </li>;
   };
 
