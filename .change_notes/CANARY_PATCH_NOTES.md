@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-20be1de
+
+- Change-request notes show the reviewer’s name and profile picture from the submission timeline when available.
+
 ## v1.2.2-a644251
 
 - Only the active view is highlighted in the playbar. Click Lyrics or toggle TTML Creator off to return from the editor to lyrics.
