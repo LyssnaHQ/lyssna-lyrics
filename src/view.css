@@ -3046,7 +3046,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   margin: 0;
   padding: 0;
   border: 0;
-  background: transparent;
+  background: var(--lyssna-popup-scrim, #0009);
   color: #fff;
   overflow: hidden;
   pointer-events: none;
@@ -3066,7 +3066,6 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 .lyssna-song-sheet-scrim {
   position: absolute;
   inset: var(--sheet-titlebar-end, 0px) 0 0;
-  background: var(--lyssna-popup-scrim, #0009);
   pointer-events: auto;
 }
 
