@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-7196621
+
+- The fullscreen exit icon has longer stems and tighter arrow spacing. The button highlights on hover and clears the highlight when the pointer leaves.
+
 ## v1.2.2-d98a886
 
 - Fullscreen sits to the right of Settings. The inward arrows have more space at rest and move closer when hovered. The lyrics and fullscreen toolbars no longer show a separate Close lyrics button.
