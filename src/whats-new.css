@@ -179,6 +179,40 @@
   border-radius: 6px;
   background: #ffffff09;
 }
+.whats-new-reviewer-heading,
+.whats-new-reviewer-profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.whats-new-reviewer-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.whats-new-reviewer-profile {
+  max-width: 100%;
+  color: inherit;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.whats-new-reviewer-avatar {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--review-hover);
+}
+.whats-new-reviewer-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .whats-new-feedback-notes h4 small {
   margin-inline-start: 4px;
   font-weight: 400;

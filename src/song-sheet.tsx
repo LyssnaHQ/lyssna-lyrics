@@ -1,6 +1,7 @@
 import { createContext, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ExternalLink, X } from "lucide-react";
 import { getHost } from "./host";
+import { createPortal } from "./host-dom";
 
 const site = "https://lyssna.org";
 const songIdPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
@@ -11,14 +12,19 @@ export function lyssnaSongUrl(songId: string) {
   return songIdPattern.test(songId) ? `${site}/song/${songId}` : undefined;
 }
 
+export function lyssnaProfileUrl(username: string) {
+  return `${site}/u/${encodeURIComponent(username)}`;
+}
+
 export const SongSheetContext = createContext<((url: string) => void) | null>(null);
 
-export function SongSheetScope({ children }: { children: ReactNode }) {
+export function SongSheetScope({ children, container }: { children: ReactNode; container?: HTMLElement }) {
   const [url, setUrl] = useState<string>();
   const close = useCallback(() => setUrl(undefined), []);
+  const sheet = url && <SongSheet key={url} url={url} onClose={close} />;
   return <SongSheetContext.Provider value={setUrl}>
     {children}
-    {url && <SongSheet key={url} url={url} onClose={close} />}
+    {sheet && (container ? createPortal(sheet, container) : sheet)}
   </SongSheetContext.Provider>;
 }
 
@@ -29,13 +35,14 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
   const [address, setAddress] = useState(() => `${url}?embed&client=spicetify&navigation=sheet&opened=${Date.now()}`);
   const visited = useRef([address]);
   const [page, setPage] = useState(url);
-  const [status, setStatus] = useState("Loading song page…");
+  const [status, setStatus] = useState<"loading" | "failed" | "ready">("loading");
+  const pageName = new URL(address).pathname.startsWith("/u/") ? "profile" : "song page";
 
   useLayoutEffect(() => {
     const element = dialog.current!;
     const buttons = actions.current!;
     const view = element.ownerDocument.defaultView!;
-    const timer = view.setTimeout(() => setStatus("The song page couldn’t load here. You can open it in your browser."), 8_000);
+    const timer = view.setTimeout(() => setStatus("failed"), 8_000);
     const syncActions = () => {
       const iframe = frame.current;
       if (!iframe?.contentWindow) return;
@@ -48,7 +55,7 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
       if (event.data?.type === "lyssna:sheet-ready" && typeof event.data.path === "string" &&
           sheetPath.test(event.data.path)) {
         view.clearTimeout(timer);
-        setStatus("");
+        setStatus("ready");
         setPage(site + event.data.path);
         syncActions();
       }
@@ -90,17 +97,19 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
     };
   }, [onClose]);
 
-  return <dialog ref={dialog} className="lyssna-song-sheet" aria-label="Lyssna song page"
+  return <dialog ref={dialog} className="lyssna-song-sheet" aria-label={`Lyssna ${pageName}`}
     onCancel={event => { event.preventDefault(); onClose(); }}
+    onKeyDown={event => { if (event.key === "Escape" || event.key === "F11") event.stopPropagation(); }}
     onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="lyssna-song-sheet-content">
       <div className="lyssna-song-sheet-actions" ref={actions}>
         <span className="lyssna-song-sheet-grab" aria-hidden="true" />
         <a href={page} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> Open in browser</a>
-        <button type="button" onClick={onClose} aria-label="Close Lyssna song page"><X size={18} /></button>
+        <button type="button" onClick={onClose} aria-label={`Close Lyssna ${pageName}`}><X size={18} /></button>
       </div>
-      {status && <p role="status">{status}</p>}
-      <iframe key={address} ref={frame} src={address} title="Lyssna song page"
+      {status !== "ready" && <p role="status">{status === "loading" ? `Loading ${pageName}…`
+        : `The ${pageName} couldn’t load here. You can open it in your browser.`}</p>}
+      <iframe key={address} ref={frame} src={address} title={`Lyssna ${pageName}`}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" />
     </div>
   </dialog>;

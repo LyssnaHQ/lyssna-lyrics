@@ -1,5 +1,6 @@
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile } from "../lyssna-account";
 import { readActAs, withActAs, type ActAs } from "../lyssna-act-as";
+import { lyssnaRequest } from "../lyssna-api";
 import type { LyssnaNotification } from "../lyssna-notifications";
 import { isSelfApprovedSubmission, reviewDecisionLabel, type ReviewComment, type ReviewSubmission } from "./review-api";
 import type { ReviewRevision } from "./review-editor";
@@ -117,6 +118,16 @@ export async function readSyncFeedback(id: string, actingAs?: ActAs) {
     }] : []);
   } else comments = await (await feedbackRequest(`${path}/comments`, { accountId })).json();
   return { submission, comments };
+}
+
+export async function readFeedbackReviewer(id: string, signal: AbortSignal) {
+  const response = await lyssnaRequest(`/v1/users/${encodeURIComponent(id)}`, { waitForInstall: true, signal });
+  if (!response?.ok) return;
+  const profile = await response.json() as { username?: unknown; avatar_url?: unknown } | null;
+  if (typeof profile?.username !== "string" || !profile.username.trim()) return;
+  const avatar = typeof profile.avatar_url === "string" && profile.avatar_url.startsWith("https://")
+    ? profile.avatar_url : undefined;
+  return { username: profile.username.trim(), avatar };
 }
 
 export function canReviseSubmission(submission: ReviewSubmission) {

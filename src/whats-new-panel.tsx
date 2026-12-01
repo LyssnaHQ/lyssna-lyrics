@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, ExternalLink, FilePenLine, MessageSquare, Play, RefreshCw, X } from "lucide-react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowLeft, ExternalLink, FilePenLine, MessageSquare, Play, RefreshCw, UserRound, X } from "lucide-react";
 import type { Host } from "./host";
 import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs, subscribeActAs, type ActAs } from "./lyssna-act-as";
+import { lyssnaProfileUrl, SongSheetContext, SongSheetScope } from "./song-sheet";
 import { TrackArtwork } from "./spotify-artwork";
 import type { LyssnaNotification, LyssnaNotifications } from "./lyssna-notifications";
 import { reviewDecisionLabel, reviewTrackInfo, revisionTtml, type ReviewTrack } from "./creator/review-api";
 import type { ReviewOpen } from "./creator/review-editor";
 import {
-  canReviseSubmission, listSyncFeedback, mergeFeedbackNotifications, notificationFeedbackSection, notificationLabel, readSyncFeedback,
+  canReviseSubmission, listSyncFeedback, mergeFeedbackNotifications, notificationFeedbackSection, notificationLabel, readFeedbackReviewer, readSyncFeedback,
   syncFeedbackChanged, type SyncFeedbackItem, type SyncFeedbackList,
 } from "./creator/submission-feedback";
 import { newsDate, WhatsNewReleases } from "./whats-new-releases";
@@ -32,6 +33,40 @@ function FeedbackText({ body, seek }: { body: string; seek?: (ms: number) => voi
     end = start + stamp.length;
   }
   return <p className="whats-new-feedback-text">{parts}{body.slice(end)}</p>;
+}
+
+function ReviewerNote({ body, reviewerId, seek }: { body: string; reviewerId?: string; seek?: (ms: number) => void }) {
+  const open = useContext(SongSheetContext);
+  const [reviewer, setReviewer] = useState<Awaited<ReturnType<typeof readFeedbackReviewer>>>();
+  useEffect(() => {
+    if (!reviewerId) return;
+    const request = new AbortController();
+    void readFeedbackReviewer(reviewerId, request.signal).then(profile => {
+      if (!request.signal.aborted) setReviewer(profile);
+    }).catch(() => {});
+    return () => request.abort();
+  }, [reviewerId]);
+
+  const url = reviewer && lyssnaProfileUrl(reviewer.username);
+  return <div>
+    <div className="whats-new-reviewer-heading">
+      <h4>Reviewer note</h4>
+      {reviewer && url && <a className="whats-new-reviewer-profile" href={url} target="_blank" rel="noopener noreferrer"
+        aria-haspopup={open ? "dialog" : undefined} onClick={event => {
+          if (!open || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          open(url);
+        }}>
+        <span className="whats-new-reviewer-avatar" aria-hidden="true">
+          <UserRound size={14} />
+          {reviewer.avatar && <img src={reviewer.avatar} alt="" referrerPolicy="no-referrer"
+            onError={event => { event.currentTarget.hidden = true; }} />}
+        </span>
+        <span>{reviewer.username}</span>
+      </a>}
+    </div>
+    <FeedbackText body={body} seek={seek} />
+  </div>;
 }
 
 type FeedbackDetail = Awaited<ReturnType<typeof readSyncFeedback>>;
@@ -250,7 +285,9 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, onEdit, 
           {!!detailUnread.length && <button type="button" disabled={acknowledging} onClick={() => void acknowledge(detailUnread)}>Acknowledge</button>}
         </div>
         <section className="whats-new-feedback-notes" aria-label="Reviewer feedback">
-          {submitter.decision_note?.trim() && <div><h4>Reviewer note</h4><FeedbackText body={submitter.decision_note} seek={play} /></div>}
+          {active && submitter.decision_note?.trim() && <SongSheetScope key={submitter.decided_by} container={document.body}>
+            <ReviewerNote body={submitter.decision_note} reviewerId={submitter.decided_by} seek={play} />
+          </SongSheetScope>}
           {detail.comments.map(comment => <article key={comment.id}>
             <h4>{comment.author_name ?? "Lyssna user"} <small>{newsDate(comment.created_at)}</small></h4>
             <FeedbackText body={comment.body} seek={play} />

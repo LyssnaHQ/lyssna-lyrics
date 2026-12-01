@@ -4,7 +4,7 @@ import appleMusicAvatar from "./apple-music-avatar.webp?inline";
 import { CREDIT_NAME_OVERRIDES, lookupDiscordUser, type DiscordIdentity } from "./discord-lookup";
 import { readLyssnaAppleCredit } from "./lyssna-provider";
 import type { Contributor, Lyrics } from "./lyssna/types";
-import { lyssnaSongUrl, SongSheetContext } from "./song-sheet";
+import { lyssnaProfileUrl, lyssnaSongUrl, SongSheetContext } from "./song-sheet";
 
 function CreditPerson({ role, person, usernames }: { role: string; person: Contributor; usernames: boolean }) {
   const [identity, setIdentity] = useState<DiscordIdentity | null>(null);
@@ -91,7 +91,7 @@ function LyssnaContributors({ attribution, wordSynced }: { attribution: NonNulla
   const named = contributors.filter(({ share, text_share, timing_share }, index) =>
     index === 0 || Math.max(share, text_share ?? 0, timing_share ?? 0) >= 30).slice(0, 2);
   const names = named.map(({ user_id, username }, index) => <span key={user_id ?? index}>
-    {username ? <a className="lyssna-credit-profile" onClick={openSong} href={songUrl ?? lyssnaProfile(username)} target="_blank" rel="noopener noreferrer">
+    {username ? <a className="lyssna-credit-profile" onClick={openSong} href={songUrl ?? lyssnaProfileUrl(username)} target="_blank" rel="noopener noreferrer">
       <span className="lyssna-credit-name">{username}</span>
     </a> : "Deleted user"}{(index < named.length - 1 || apple) && ","}
   </span>);
@@ -111,7 +111,7 @@ function LyssnaContributors({ attribution, wordSynced }: { attribution: NonNulla
             onError={(event) => { event.currentTarget.hidden = true; }} />}
         </>;
         return username
-          ? <a key={user_id ?? index} className="lyssna-contributor-avatar" style={position} onClick={openSong} href={songUrl ?? lyssnaProfile(username)}
+          ? <a key={user_id ?? index} className="lyssna-contributor-avatar" style={position} onClick={openSong} href={songUrl ?? lyssnaProfileUrl(username)}
             target="_blank" rel="noopener noreferrer" title={name} aria-label={name}>{avatar}</a>
           : <span key={user_id ?? index} className="lyssna-contributor-avatar" style={position} role="img"
             title={name} aria-label={name}>{avatar}</span>;
@@ -130,8 +130,4 @@ function LyssnaContributors({ attribution, wordSynced }: { attribution: NonNulla
     </span>
     {names.slice(1)}
   </div>;
-}
-
-function lyssnaProfile(username: string) {
-  return `https://lyssna.org/u/${encodeURIComponent(username)}`;
 }
