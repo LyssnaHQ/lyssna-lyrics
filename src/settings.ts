@@ -80,6 +80,7 @@ export const defaults = {
   lyrics_cache_action: "song" as "song" | "reload" | "all",
   lyrics_source_order: ["local", "lyssna", "apple", "spicy", "spotify", "lrcred", "lrclib", "netease"] as string[],
   lyrics_sources_disabled: ["lrclib", "netease"] as string[],
+  lyrics_prefer_apple_word_sync: false,
   sync_other_plugin_preferences: false,
   settings_remember_place: true,
   settings_allow_hiding: false,

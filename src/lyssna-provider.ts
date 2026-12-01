@@ -18,6 +18,7 @@ type LyricsView = {
   ttml: string;
   offset_ms: number;
   timing_kind?: Lyrics["timing_kind"];
+  available?: Lyrics["available"];
   contributors?: LyssnaContributor[];
 };
 type CacheEntry = {
@@ -413,7 +414,7 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
     contributors: Array.isArray(value.contributors) ? value.contributors : [],
   };
   if ((value.instrumental || value.song?.instrumental) && !value.ttml?.trim()) {
-    const result: Lyrics = { source: "Lyssna", credit, lyssna: attribution, lines: [], synced: false, instrumental: true };
+    const result: Lyrics = { source: "Lyssna", credit, lyssna: attribution, available: value.available, lines: [], synced: false, instrumental: true };
     parsed.set(value, result);
     return result;
   }
@@ -438,7 +439,7 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
     };
   }
   const result: Lyrics = {
-    ...lyrics, source: sourceName, credit, timing_kind: value.timing_kind, appleOriginal,
+    ...lyrics, source: sourceName, credit, timing_kind: value.timing_kind, appleOriginal, available: value.available,
     synced: value.timing_kind !== "static" && lyrics.synced,
     lines: offset ? lyrics.lines.map(timed) : lyrics.lines,
     lyssna: attribution,

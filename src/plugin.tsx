@@ -26,7 +26,10 @@ import { downloadTtml, keepTemporaryLyricsFor, listLocalLyrics, lyricsChanged, r
 import { LoadTtml } from "./lyssna/load-ttml";
 import { useReviewerSettings } from "./ttml-reviewer";
 import { attachBulkLyrics, importLyricFile, loadBulkLyrics } from "./ttml-import";
-import { enabledSources, readLyrics, readMissingSongwriters, refreshLyrics, refreshPublishedLyrics, sourceIds, songLyricSource } from "./lyric-sources";
+import {
+  enabledSources, readLyricsSelection, readMissingSongwriters, refreshLyrics, refreshPublishedLyrics, setSongLyricSource,
+  sourceIds, songLyricSource, type SyncVersions,
+} from "./lyric-sources";
 import { LyricCredits } from "./credits";
 import { SongSheetScope } from "./song-sheet";
 import { CanvasArtwork, placeholderArtwork, SpotifyVisualiser, TrackArtwork, useCanvas } from "./spotify-artwork";
@@ -94,15 +97,17 @@ function useLiveSettings() {
 }
 
 function useTrackLyrics(track: Track | null, duration: number, view: Window, settings: Settings, host: Host) {
-  const [result, setResult] = useState<{ track: Track; sourceKey: string; lyrics?: Lyrics; waiting: boolean }>();
-  const sourceKey = enabledSources(settings).join(",");
+  const [result, setResult] = useState<{ track: Track; sourceKey: string; lyrics?: Lyrics; syncVersions?: SyncVersions; waiting: boolean }>();
+  const sourceOrder = enabledSources(settings).join(",");
+  const preferAppleWordSync = settings.lyrics_prefer_apple_word_sync;
+  const sourceKey = `${sourceOrder}/${preferAppleWordSync}`;
   useEffect(() => {
     if (!track) {
       setResult(undefined);
       return;
     }
     const currentTrack = track;
-    const enabled = sourceKey.split(",").filter((id): id is (typeof sourceIds)[number] => sourceIds.some((source) => source === id));
+    const enabled = sourceOrder.split(",").filter((id): id is (typeof sourceIds)[number] => sourceIds.some((source) => source === id));
     let generation = 0;
     let timer = 0;
     let appleRetries = 0;
@@ -112,13 +117,19 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       const current = ++generation;
       const preferred = preference;
       let appleUnavailable = false;
-      const lyrics = await readLyrics(currentTrack, duration, enabled, host, {
-        preferred, onAppleUnavailable: () => { appleUnavailable = true; },
-      }).catch(() => undefined);
+      const { lyrics, syncVersions } = await readLyricsSelection(currentTrack, duration, enabled, host, {
+        preferred, preferAppleWordSync, onAppleUnavailable: () => { appleUnavailable = true; },
+        onComparingSources: (lyrics) => {
+          if (generation !== current) return;
+          setResult(previous => previous?.track === currentTrack && previous.sourceKey === sourceKey && previous.lyrics
+            ? previous : { track: currentTrack, sourceKey, lyrics, waiting: false });
+        },
+      }).catch(() => ({ lyrics: undefined, syncVersions: undefined }));
       if (generation !== current) return;
       setResult((previous) => previous?.track === currentTrack && previous.sourceKey === sourceKey &&
-        previous.lyrics === lyrics && !previous.waiting
-        ? previous : { track: currentTrack, sourceKey, lyrics, waiting: false });
+        previous.lyrics === lyrics && previous.syncVersions?.apple === syncVersions?.apple &&
+        previous.syncVersions?.lyssna === syncVersions?.lyssna && !previous.waiting
+        ? previous : { track: currentTrack, sourceKey, lyrics, syncVersions, waiting: false });
       if (!view.document.hidden && navigator.onLine) {
         if (appleUnavailable && appleRetries < 2) {
           appleRetries++;
@@ -135,10 +146,18 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       const sourceChanged = preference !== nextPreference;
       preference = nextPreference;
       if (sourceChanged) appleRetries = 0;
-      setResult((previous) => ({
-        track: currentTrack, sourceKey, waiting: enabled.length > 0 || !!preference,
-        lyrics: event && !sourceChanged && previous?.track === currentTrack ? previous.lyrics : undefined,
-      }));
+      setResult((previous) => {
+        const sameTrack = previous?.track === currentTrack && previous.sourceKey === sourceKey ? previous : undefined;
+        const syncVersions = sameTrack?.syncVersions;
+        if (sourceChanged && syncVersions && (nextPreference === "apple" || nextPreference === "lyssna")) {
+          return { track: currentTrack, sourceKey, lyrics: syncVersions[nextPreference], syncVersions, waiting: false };
+        }
+        return {
+          track: currentTrack, sourceKey, waiting: enabled.length > 0 || !!preference,
+          lyrics: event && !sourceChanged ? sameTrack?.lyrics : undefined,
+          syncVersions: event && !sourceChanged ? syncVersions : undefined,
+        };
+      });
       void read();
     }
     const resume = () => { if (!view.document.hidden) void read(); };
@@ -159,9 +178,11 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       window.removeEventListener(lyssnaInstallReady, reconnect);
       view.document.removeEventListener("visibilitychange", resume);
     };
-  }, [track, duration, view, sourceKey]);
-  return result && result.track === track && result.sourceKey === sourceKey
-    ? { lyrics: result.lyrics, waiting: result.waiting } : { lyrics: undefined, waiting: !!track && !!sourceKey };
+  }, [track, duration, view, host, sourceOrder, sourceKey, preferAppleWordSync]);
+  const current = result && result.track === track && result.sourceKey === sourceKey ? result : undefined;
+  const sourceSwitch: keyof SyncVersions | undefined = current?.syncVersions &&
+    (current.lyrics === current.syncVersions.apple ? "lyssna" : "apple");
+  return { lyrics: current?.lyrics, waiting: current?.waiting ?? (!!track && !!sourceOrder), sourceSwitch };
 }
 
 function MissingLyrics({ track, host, openCreator, searchAgain, openTtml }: {
@@ -215,11 +236,12 @@ function MissingLyrics({ track, host, openCreator, searchAgain, openTtml }: {
   </div>;
 }
 
-function TrackLyrics({ track, host, playing, settings, compact = false, view = window, fullView = !compact, duration, lyrics, waiting, localPlayback, visualiser, onReviewQuote }: {
+function TrackLyrics({ track, host, playing, settings, compact = false, view = window, fullView = !compact, duration, lyrics, waiting, localPlayback, visualiser, onReviewQuote, sourceSwitch }: {
   track: Track; host: Host; playing: boolean; settings: Settings; compact?: boolean; view?: Window; fullView?: boolean;
   duration: number; lyrics?: Lyrics; waiting: boolean; localPlayback?: CreatorPlayback;
   visualiser?: RefObject<VisualiserFrame | null>;
   onReviewQuote?(quote: ReviewQuote): void;
+  sourceSwitch?: keyof SyncVersions;
 }) {
   const playMarker = useLyssnaPlay(host, track.id, lyrics?.lyssna?.songId, lyrics?.external, playing, view);
   const position = usePosition(host, playing, view, localPlayback?.read);
@@ -274,6 +296,13 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
         <span className="lyrics-up-next-artist">{upcoming.artist}</span></span>
     </button>
   </div>;
+  const footerActions = sourceSwitch ? <div className="lyrics-footer-actions">
+    <button className="lyrics-sync-switch" type="button" onClick={() => {
+      try { setSongLyricSource(track, sourceSwitch, { revalidate: false }); }
+      catch { host.notifyError("Couldn’t save this song’s lyrics source."); }
+    }}>Switch to {sourceSwitch === "apple" ? "Apple Music" : "Lyssna"}</button>
+    {upNext}
+  </div> : upNext;
 
   if (rendered) {
     const openQuoteMenu = onReviewQuote && ((event: MouseEvent<HTMLElement>) => {
@@ -292,15 +321,15 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
           showTranslations={settings.lyrics_translations}
           highlighter={settings.lyrics_highlighter ? markerColour(settings.lyrics_highlighter_color) : undefined}
           linkWidth={settings.gravity_links ? settings.gravity_link_width / 100 : 0}
-          credits={<div className={upNext ? "lyric-credits-row" : undefined}>
+          credits={<div className={footerActions ? "lyric-credits-row" : undefined}>
             <div className="gravity-credit-details">
               <WriterCredits names={rendered.songwriters?.length ? rendered.songwriters : fallbackWriters ?? []} />
               <LyricCredits lyrics={rendered} expanded discord={settings.lyrics_discord_usernames} />
             </div>
-            {upNext}
+            {footerActions}
           </div>} />
         : <LyricsDisplay lyrics={rendered} positionMs={time} playing={playing} settings={settings}
-          onSeek={seek} compact={compact} writers={fallbackWriters} upNext={upNext} reviewQuotes={!!onReviewQuote} />}
+          onSeek={seek} compact={compact} writers={fallbackWriters} upNext={footerActions} reviewQuotes={!!onReviewQuote} />}
       {onReviewQuote && quoteTarget && <ReviewQuoteMenu target={quoteTarget} view={view}
         close={() => setQuoteTarget(undefined)} onQuote={onReviewQuote} />}
     </div>;
@@ -366,7 +395,7 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand }: {
       </div>
     </header>
     {!collapsed && <div className="lyssna-now-playing-lines" data-scroll-size-contained=""><TrackLyrics track={track} host={host}
-      playing={playing} settings={settings} compact duration={duration} {...data} /></div>}
+      playing={playing} settings={settings} compact duration={duration} lyrics={data.lyrics} waiting={data.waiting} /></div>}
   </aside>;
 }
 
@@ -668,7 +697,8 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const lyrics = draft ?? foundLyrics.lyrics;
   const waiting = !draft && foundLyrics.waiting;
   const missing = !lyrics && !waiting;
-  const coverOnly = !!track && (lyrics?.instrumental || (immersive && missing));
+  const instrumental = !!lyrics?.instrumental;
+  const coverOnly = !!track && (instrumental || (immersive && missing));
   const localIsrc = useLocalTrackIsrc(track, duration, host, showTtml);
   const [leaving, setLeaving] = useState(false);
   const [narrow, setNarrow] = useState(false);
@@ -761,21 +791,25 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const { confirmFirstUpload, firstUploadNotice } = useFirstUploadNotice(fonts, settings.liquid_glass);
   const coverColour = useArtworkColor(artwork);
   const hideArtwork = settings.lyrics_hide_artwork && !coverOnly;
-  const canvasEnabled = settings.canvas_lyrics && !hideArtwork && !coverOnly;
+  const instrumentalCanvasAllowed = instrumental && !narrow && !settings.lyrics_hide_artwork &&
+    !settings.reduce_motion && !view.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const canvasEnabled = settings.canvas_lyrics && !hideArtwork && (!coverOnly || instrumentalCanvasAllowed);
   const canvasInfo = useCanvas(host, track?.id, canvasEnabled);
   const [unavailableCanvas, setUnavailableCanvas] = useState<CanvasInfo>();
-  const canvas = canvasInfo === unavailableCanvas ? undefined : canvasInfo;
+  const displayedCanvas = canvasInfo === unavailableCanvas ? undefined : canvasInfo;
+  const canvas = instrumental ? undefined : displayedCanvas;
+  const instrumentalCanvas = instrumental ? displayedCanvas : undefined;
   const [canvasVideo, setCanvasVideo] = useState<HTMLVideoElement | null>(null);
   const [canvasFrame, setCanvasFrame] = useState<{ video: HTMLVideoElement; seconds: number }>();
   const heldFrame = canvasFrame && canvasFrame.video === canvasVideo ? canvasFrame.seconds : undefined;
   useEffect(() => { setCanvasFrame((frame) => frame?.video === canvasVideo ? frame : undefined); }, [canvasVideo]);
   useEffect(() => setUnavailableCanvas(undefined), [track?.id, canvasEnabled]);
-  useLayoutEffect(() => { onSidebarCover?.(canvas ? track?.cover : undefined); }, [canvas, track?.cover, onSidebarCover]);
+  useLayoutEffect(() => { onSidebarCover?.(displayedCanvas ? track?.cover : undefined); }, [displayedCanvas, track?.cover, onSidebarCover]);
   const background = settings.lyrics_background;
   const artistUri = track?.artistUri;
   const albumUri = track?.albumUri;
   const motion = useAlbumMotionArtwork(albumUri, track?.albumUpc,
-    !showCreator && settings.animated_covers && !settings.reduce_motion && !hideArtwork && !canvas, view);
+    !showCreator && settings.animated_covers && !settings.reduce_motion && !hideArtwork && !displayedCanvas, view);
   const year = track?.year ?? (albumYear?.uri === albumUri ? albumYear?.year : undefined);
   useEffect(() => {
     if (settings.lyrics_year_position === "off" || track?.year || !albumUri || !/^spotify:album:[A-Za-z0-9]{22}$/.test(albumUri)) return;
@@ -969,8 +1003,11 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     "--lyrics-cover-color": coverColour, "--hero": coverColour } as CSSProperties;
   const artworkDock = immersive && !!track?.cover && !canvas && !compact && !hideArtwork && !narrating;
   const toolbarOnCover = coverOnly && artworkDock;
-  const details = track && <TrackMetadata host={host} track={track} year={year} yearPosition={settings.lyrics_year_position}
-    reduceMotion={settings.reduce_motion} orderByWidth={!!canvas} />;
+  const details = track && <>
+    <TrackMetadata host={host} track={track} year={year} yearPosition={settings.lyrics_year_position}
+      reduceMotion={settings.reduce_motion} orderByWidth={!!canvas} />
+    {instrumentalCanvas && <p className="lyrics-instrumental-label">Instrumental</p>}
+  </>;
   const toolbar = <div className={`lyrics-toolbar${settings.liquid_glass ? " liquid-glass" : ""}`} ref={quickToolbar} data-effect-picker={shownQuickPicker?.id}
     data-vertical={compact && !narrow || undefined} role="toolbar" aria-label="View controls">
     <div className="lyrics-toolbar-actions">
@@ -1032,11 +1069,14 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
         aria-label={returnToLyrics ? "Leave full screen" : "Close lyrics"} onClick={closeLyrics}><X size={18} /></button>
     </div>
   </div>;
-  const renderCover = (controls?: ReactNode) => <div className="lyrics-media lyrics-motion-stage">
-    <TrackArtwork className={`cover${settings.cover_animation && !settings.reduce_motion ? " crossfade" : ""}`}
+  const renderCanvas = (info: CanvasInfo) => <CanvasArtwork key={`${trackId}:${info.fileId ?? info.url}`}
+    info={info} cover={artwork ?? ""} playing={playing && !settings.reduce_motion}
+    onUnavailable={setUnavailableCanvas} onVideo={setCanvasVideo} heldFrame={heldFrame} />;
+  const renderCover = (controls?: ReactNode) => <div className={`lyrics-media lyrics-motion-stage${instrumentalCanvas ? " lyrics-instrumental-media" : ""}`}>
+    {instrumentalCanvas ? renderCanvas(instrumentalCanvas) : <><TrackArtwork className={`cover${settings.cover_animation && !settings.reduce_motion ? " crossfade" : ""}`}
       key={trackCover || trackId} src={cover} placeholder={placeholder}
       onUnavailable={() => { if (trackId && trackCover) setFailedCover({ trackId, url: trackCover }); }} />
-    <MotionArtwork cover={motion} playing={playing} />
+    <MotionArtwork cover={motion} playing={playing} /></>}
     {controls}
     {toolbarOnCover && toolbar}
   </div>;
@@ -1074,9 +1114,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       {narrating && <DJInterlude playing={playing} reduceMotion={settings.reduce_motion} />}
       {!narrating && (track ? <>
         <div className="lyrics-album">
-          {artworkDock ? playback : <>{canvas ? <CanvasArtwork key={`${track.id}:${canvas.fileId ?? canvas.url}`} info={canvas} cover={artwork ?? ""}
-            playing={playing && !settings.reduce_motion} onUnavailable={setUnavailableCanvas} onVideo={setCanvasVideo} heldFrame={heldFrame} />
-            : renderCover()}
+          {artworkDock ? playback : <>{canvas ? renderCanvas(canvas) : renderCover()}
           {details}</>}
         </div>
         {!coverOnly && <div className="lyrics-body">
@@ -1088,7 +1126,8 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
             })} />
             : <TrackLyrics key={track.id} track={track} host={host} playing={playing} settings={settings} view={view}
               duration={duration} lyrics={lyrics} waiting={waiting} localPlayback={localPlayback}
-              visualiser={showVisualiser ? visualiser : undefined} onReviewQuote={onReviewQuote} />}
+              visualiser={showVisualiser ? visualiser : undefined} onReviewQuote={onReviewQuote}
+              sourceSwitch={preview ? undefined : foundLyrics.sourceSwitch} />}
         </div>}
         {preview && <div className="ttml-draft-banner">
           <button type="button" className="ttml-draft-close" aria-label="Close lyrics preview" title="Close preview" onClick={dismissPreview}>
@@ -1108,7 +1147,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       {!toolbarOnCover && toolbar}
       {!showSettings && notice && <div className="lyssna-popout-error" role="status">{notice}</div>}
       {!artworkDock && playback}
-      {!narrating && track && lyrics?.instrumental && <p className="lyrics-instrumental-note">
+      {!narrating && track && instrumental && !instrumentalCanvas && <p className="lyrics-instrumental-note">
         🎵 This track is instrumental, enjoy the vibes!
       </p>}
     </section>}

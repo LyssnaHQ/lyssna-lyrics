@@ -4,7 +4,7 @@ import type { Lyrics } from "./lyssna/types";
 import { parseSpotifyLyrics, readLrcLib, readLrcRed, readNetease, within } from "./remote-lyrics";
 import type { Settings } from "./settings";
 import { readSpicyLyrics, spicyAppleSource, spicyCommunitySource } from "./spicy";
-import { clearLyssnaCache, readLyssnaLyrics, readLyssnaSongwriters, revalidateLyssnaSong } from "./lyssna-provider";
+import { clearLyssnaCache, lyssnaAppleSource, readLyssnaLyrics, readLyssnaSongwriters, revalidateLyssnaSong } from "./lyssna-provider";
 import { localTrackIsrc } from "./local-track-isrc";
 
 export const lyricSources = {
@@ -30,11 +30,13 @@ export function songLyricSource(track: Track) {
   } catch { return undefined; }
 }
 
-export function setSongLyricSource(track: Track, source?: LyricSource) {
+export function setSongLyricSource(track: Track, source?: LyricSource, { revalidate = true } = {}) {
   if (source) localStorage.setItem(songSourceKey(track), source);
   else localStorage.removeItem(songSourceKey(track));
-  cache.delete(track.id);
-  revalidateLyssnaSong(track.id, track.isrc);
+  if (revalidate) {
+    cache.delete(track.id);
+    revalidateLyssnaSong(track.id, track.isrc);
+  }
   window.dispatchEvent(new CustomEvent(lyricsChanged, { detail: [track.id] }));
 }
 
@@ -119,15 +121,26 @@ function hasWordTiming(lyrics: Lyrics) {
     lyrics.lines.some((line) => line.words.some((word) => word.end_ms > word.start_ms));
 }
 
-export async function readLyrics(track: Track, duration: number, sources: LyricSource[], host: Host, {
-  preferred, onAppleUnavailable,
-}: { preferred?: LyricSource; onAppleUnavailable?: () => void } = {}): Promise<Lyrics | undefined> {
+type ReadOptions = { preferred?: LyricSource; onAppleUnavailable?: () => void };
+export type SyncVersions = { apple: Lyrics; lyssna: Lyrics };
+type LyricsSelection = { lyrics?: Lyrics; syncVersions?: SyncVersions };
+
+export async function readLyrics(track: Track, duration: number, sources: LyricSource[], host: Host, options?: ReadOptions) {
+  return (await readLyricsSelection(track, duration, sources, host, options)).lyrics;
+}
+
+export async function readLyricsSelection(track: Track, duration: number, sources: LyricSource[], host: Host, {
+  preferred, onAppleUnavailable, preferAppleWordSync, onComparingSources,
+}: ReadOptions & { preferAppleWordSync?: boolean; onComparingSources?: (lyrics: Lyrics) => void } = {}): Promise<LyricsSelection> {
   const available = (id: LyricSource) => !track.local || (id !== "spicy" && id !== "spotify");
   sources = sources.filter(available);
   let isrcLookup: Promise<string | undefined> | undefined;
   const lookupIsrc = track.local ? () => isrcLookup ??= localTrackIsrc(track, duration, host) : host.lookupIsrc;
   const appleEnabled = sources.includes("apple");
+  const compareSources = preferAppleWordSync && appleEnabled && sources.includes("lyssna");
   const spicyEnabled = sources.includes("spicy");
+  let lyssnaLookup: Promise<Lyrics | null | undefined> | undefined;
+  const readCommunity = () => lyssnaLookup ??= readLyssnaLyrics(track, lookupIsrc, "lyssna", duration).catch(() => undefined);
   let appleLookup: Promise<Lyrics | null | undefined> | undefined;
   const readApple = () => appleLookup ??= readLyssnaLyrics(track, lookupIsrc, "apple_music", duration).catch(() => undefined).then(lyrics => {
     if (lyrics === undefined) onAppleUnavailable?.();
@@ -147,7 +160,7 @@ export async function readLyrics(track: Track, duration: number, sources: LyricS
     if (id === "local") {
       return readLocalLyrics(track.id, duration).catch(() => undefined);
     } else if (id === "lyssna") {
-      return (await readLyssnaLyrics(track, lookupIsrc, "lyssna", duration).catch(() => undefined)) ?? undefined;
+      return (await readCommunity()) ?? undefined;
     } else if (id === "apple") {
       const lyrics = await readApple();
       if (lyrics) return selected ? lyrics : preferWordTiming(lyrics);
@@ -184,14 +197,33 @@ export async function readLyrics(track: Track, duration: number, sources: LyricS
       return readCached(track.id, key, () => remoteReaders[id](sourceTrack, duration, AbortSignal.timeout(7_000)), 30_000);
     }
   }
+
+  async function select(lyrics: Lyrics, id: LyricSource, selected = false): Promise<LyricsSelection> {
+    if (!compareSources || (id !== "lyssna" && id !== "apple") || lyrics.instrumental) return { lyrics };
+    if (id === "apple" && (lyrics.source !== lyssnaAppleSource || !lyrics.synced)) return { lyrics };
+    const availability = lyrics.available?.apple_music;
+    // A known miss or a text-only Apple result cannot be switched to as a sync.
+    if (id === "lyssna" && (availability === "none" || availability === "text" || !lyrics.lyssna?.revisionId)) return { lyrics };
+    onComparingSources?.(lyrics);
+    const lyssna = id === "lyssna" ? lyrics : await readCommunity();
+    if (!lyssna?.lyssna?.revisionId || lyssna.instrumental) return { lyrics };
+    const apple = id === "apple" ? lyrics : await readApple();
+    if (!apple || apple.source !== lyssnaAppleSource || !apple.synced || apple.instrumental) return { lyrics };
+    return {
+      lyrics: !selected && apple.timing_kind === "word" && hasWordTiming(apple) ? apple : lyrics,
+      syncVersions: lyssna.synced ? { apple, lyssna } : undefined,
+    };
+  }
+
   if (preferred && available(preferred)) {
     const lyrics = await fromSource(preferred, true);
-    if (lyrics) return lyrics;
+    if (lyrics) return select(lyrics, preferred, true);
   }
   for (const id of sources) {
     // Spicy can still provide an Apple Music fallback in the usual order.
     if (id === preferred && id !== "spicy") continue;
     const lyrics = await fromSource(id);
-    if (lyrics) return lyrics;
+    if (lyrics) return select(lyrics, id);
   }
+  return {};
 }
