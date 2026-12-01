@@ -4,6 +4,7 @@ import { hasLyssnaSession, lyssnaAccountRequest } from "./lyssna-account";
 import { lyssnaRequest } from "./lyssna-api";
 import type { Line, Lyrics, LyssnaContributor } from "./lyssna/types";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
+import { localGimmickTime, parseSongGimmicks, type SongGimmicks } from "./lyssna-gimmicks";
 
 // What the lyrics route answers: Lyssna's lyrics (a song), Apple Music's through Lyssna (an apple_id), or a
 // recording marked instrumental (no song and no lyrics).
@@ -19,22 +20,23 @@ type LyricsView = {
   offset_ms: number;
   timing_kind?: Lyrics["timing_kind"];
   available?: Lyrics["available"];
-  effects?: Lyrics["effects"];
   contributors?: LyssnaContributor[];
 };
 type CacheEntry = {
   value: LyricsView | null;
+  gimmicks?: SongGimmicks;
   etag?: string;
   freshUntil: number;
   maxAge: number;
 };
+type LookupResult = { value?: LyricsView | null; gimmicks?: SongGimmicks };
 type ApprovedUpload = { songId: string; revision: string };
 type RecentApproval = ApprovedUpload & { expires: number; fallback?: { value: LyricsView; freshUntil: number } };
 
 const cacheName = "lyssna-lyrics.api-curated";
 const cacheLimit = 96;
 const memory = new Map<string, CacheEntry>();
-const pending = new Map<string, Promise<LyricsView | null | undefined>>();
+const pending = new Map<string, Promise<LookupResult | undefined>>();
 const cooling = new Map<string, number>();
 const refreshes = new Set<string>();
 const approvals = new Map<string, RecentApproval>();
@@ -205,13 +207,14 @@ function validAnswer(value: LyricsView) {
   return uuid.test(value.song?.id ?? "");
 }
 
-async function lookup(path: string, current: () => boolean, revalidate: boolean): Promise<LyricsView | null | undefined> {
+async function lookup(path: string, current: () => boolean, revalidate: boolean): Promise<LookupResult | undefined> {
   const cached = await readCache(path, current);
   if (!current()) return;
-  if (!revalidate && cached && Date.now() < cached.freshUntil) return cached.value;
+  if (!revalidate && cached && Date.now() < cached.freshUntil) return cached;
+  const stale = cached && { value: cached.value ?? undefined, gimmicks: cached.gimmicks };
   const appleOnly = new URL(path, "https://api.lyssna.org").searchParams.get("source") === "apple_music";
-  if (appleOnly && Date.now() < appleAllowanceResetsAt) return cached?.value ?? undefined;
-  if (Date.now() < (cooling.get(path) ?? 0)) return cached?.value ?? undefined;
+  if (appleOnly && Date.now() < appleAllowanceResetsAt) return stale;
+  if (Date.now() < (cooling.get(path) ?? 0)) return stale;
   try {
     // A cleared cache can still have a previous miss at the edge.
     const requestPath = revalidate && !cached?.value ? `${path}&fresh=${Date.now()}` : path;
@@ -219,80 +222,83 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
       etag: cached?.etag, revalidate: revalidate && !cached?.etag, waitForInstall: true,
     });
     if (!current()) return;
+    const etag = response?.headers.get("ETag") ?? (response?.status === 304 ? cached?.etag : undefined);
+    const same = response?.status === 304 || (response?.ok && etag && cached?.etag === etag);
+    const body = response && !same
+      ? await response.json().catch(() => undefined) as (LyricsView & { gimmicks?: unknown; error?: string }) | undefined : undefined;
+    if (!current()) return;
+    const gimmicks = parseSongGimmicks(body?.gimmicks) ?? cached?.gimmicks;
     if (!response || response.status === 429 || response.status >= 500) {
       if (appleOnly && response?.status === 429) {
         const retry = response.headers.get("Retry-After");
-        const problem = await response.json().catch(() => undefined) as { error?: string } | undefined;
-        if (problem?.error === "daily_cap" && retry && /^\d+$/.test(retry))
+        if (body?.error === "daily_cap" && retry && /^\d+$/.test(retry))
           appleAllowanceResetsAt = Date.now() + Math.min(86_401, Number(retry)) * 1_000;
       }
       coolDown(path);
-      return cached?.value ?? undefined;
+      return gimmicks ? { ...stale, gimmicks } : stale;
     }
     if (response.status !== 304 && response.status !== 404 && !response.ok) {
       coolDown(path);
-      return;
+      return gimmicks ? { gimmicks } : undefined;
     }
     if (response.status === 304 && !cached) return;
-    const etag = response.headers.get("ETag") ?? (response.status === 304 ? cached?.etag : undefined);
-    const same = response.status === 304 || (response.ok && etag && cached?.etag === etag);
     const value = same ? cached!.value
-      : response.status === 404 ? null : await response.json() as LyricsView;
-    if (!current()) return;
-    if (value && !validAnswer(value)) return;
+      : response.status === 404 ? null : body;
+    if (value === undefined || (value && !validAnswer(value))) return gimmicks ? { gimmicks } : undefined;
     const policy = response.headers.get("Cache-Control") ?? "";
     const maxAge = Number(/\bmax-age=(\d+)/i.exec(policy)?.[1] ??
       (response.status === 304 ? cached!.maxAge : 60));
     const age = Number(response.headers.get("Age") ?? 0) || 0;
     if (!/\bno-store\b/i.test(policy)) {
-      saveCache(path, { value, maxAge, freshUntil: Date.now() + Math.max(0, maxAge - age) * 1_000, etag });
+      saveCache(path, { value, gimmicks, maxAge, freshUntil: Date.now() + Math.max(0, maxAge - age) * 1_000, etag });
     }
-    return value;
+    return { value, gimmicks };
   } catch {
     if (!current()) return;
     coolDown(path);
-    return cached?.value ?? undefined;
+    return stale;
   }
 }
 
 async function lookupRefreshed(path: string, current: () => boolean, refresh: boolean) {
-  const value = await lookup(path, current, refresh);
+  const answer = await lookup(path, current, refresh);
   const approval = approvals.get(path);
-  if (!approval || !current()) return value;
-  if (value?.revision_id === approval.revision || Date.now() >= approval.expires) {
+  if (!approval || !current()) return answer;
+  const withFallback = () => approval.fallback ? { ...answer, value: approval.fallback.value } : answer;
+  if (answer?.value?.revision_id === approval.revision || Date.now() >= approval.expires) {
     approvals.delete(path);
-    return value;
+    return answer;
   }
-  if (!refresh && approval.fallback && approval.fallback.freshUntil > Date.now()) return approval.fallback.value;
+  if (!refresh && approval.fallback && approval.fallback.freshUntil > Date.now()) return withFallback();
 
   // The track URL can still have an older response while approval purges the edge.
   // Confirm the current revision and its timing offset before using the approved file.
   const songPath = `/v1/songs/${approval.songId}`;
   try {
     const songReply = await lyssnaRequest(`${songPath}?fresh=${approval.revision}`, { revalidate: true });
-    if (!songReply?.ok || !current()) return approval.fallback?.value ?? value;
+    if (!songReply?.ok || !current()) return withFallback();
     const song = await songReply.json() as { current_revision_id?: string; links?: { platform: string; external_id: string; offset_ms: number }[] };
     if (song.current_revision_id !== approval.revision) {
       if (current()) approvals.delete(path);
-      return value;
+      return answer;
     }
     const route = path.split("?")[0];
     const link = song.links?.find(({ platform, external_id }) =>
       (platform === "spotify" || platform === "isrc") && route === `/v1/lyrics/${platform}/${external_id}`);
-    if (!link || !Number.isFinite(link.offset_ms) || !current()) return value;
+    if (!link || !Number.isFinite(link.offset_ms) || !current()) return answer;
     const [file, credits] = await Promise.all([
       lyssnaRequest(`/v1/revisions/${approval.revision}/ttml`),
       lyssnaRequest(`${songPath}/contributors?fresh=${approval.revision}`, { revalidate: true }),
     ]);
-    if (!file?.ok || !credits?.ok || !current()) return approval.fallback?.value ?? value;
+    if (!file?.ok || !credits?.ok || !current()) return withFallback();
     const [ttml, contributors] = await Promise.all([file.text(), credits.json()]);
-    if (!current() || !Array.isArray(contributors)) return value;
+    if (!current() || !Array.isArray(contributors)) return answer;
     const confirmed: LyricsView = { song: { id: approval.songId }, revision_id: approval.revision,
       ttml, contributors, offset_ms: link.offset_ms };
     approval.fallback = { value: confirmed, freshUntil: Date.now() + 60_000 };
-    return confirmed;
+    return { ...answer, value: confirmed };
   } catch {
-    return approval.fallback?.value ?? value;
+    return withFallback();
   }
 }
 
@@ -301,7 +307,7 @@ function read(path: string) {
   if (existing) return existing;
   const generation = cacheGeneration;
   const refresh = refreshes.delete(path);
-  const request: Promise<LyricsView | null | undefined> = lookupRefreshed(path,
+  const request: Promise<LookupResult | undefined> = lookupRefreshed(path,
     () => cacheGeneration === generation && pending.get(path) === request, refresh).finally(() => {
     if (pending.get(path) === request) pending.delete(path);
   });
@@ -361,7 +367,33 @@ async function trackCode(track: Track, lookupIsrc: Host["lookupIsrc"]) {
   return isrc;
 }
 
-async function readAppleLyrics(track: Track, isrc: string | undefined, duration: number) {
+type ReportGimmicks = (gimmicks: SongGimmicks) => void;
+
+let newYearCalendar: { result: Promise<SongGimmicks | undefined>; expires: number } | undefined;
+
+function readNewYearCalendar() {
+  if (newYearCalendar && newYearCalendar.expires > Date.now()) return newYearCalendar.result;
+  // Local audio without an ISRC has no lyrics endpoint. The global schedule is shared across those files.
+  const entry = { expires: Infinity, result: load() };
+  newYearCalendar = entry;
+  return entry.result;
+
+  async function load() {
+    let ends = 0;
+    try {
+      const response = await lyssnaRequest("/v1/gimmicks", { waitForInstall: true });
+      if (!response?.ok) return;
+      const body = await response.json() as { gimmicks?: { name?: string; per_song?: boolean }[] };
+      const state = Array.isArray(body.gimmicks) ? body.gimmicks.find(item => item?.name === "new_year" && item.per_song === false) : undefined;
+      const calendar = parseSongGimmicks({ new_year: state });
+      if (calendar?.new_year) ends = localGimmickTime(calendar.new_year.ends);
+      return calendar;
+    } catch { return undefined; }
+    finally { entry.expires = Math.max(Date.now() + 300_000, ends); }
+  }
+}
+
+async function readAppleLyrics(track: Track, isrc: string | undefined, duration: number, onGimmicks?: ReportGimmicks) {
   const metadata = track.local ? undefined : await spotifyTrackMetadata(track.id);
   const length = duration > 0 ? duration : metadata?.duration_ms ?? 0;
   const codes = [...new Set([isrc, ...(metadata?.isrcs ?? [])].filter((code): code is string => !!code))].slice(0, 4);
@@ -377,7 +409,9 @@ async function readAppleLyrics(track: Track, isrc: string | undefined, duration:
     }
   }
   async function byId(platform: "isrc" | "apple_music", id: string) {
-    const value = await read(timedLookupPath(track.id, `/v1/lyrics/${platform}/${id}?source=apple_music`, length));
+    const answer = await read(timedLookupPath(track.id, `/v1/lyrics/${platform}/${id}?source=apple_music`, length));
+    if (answer?.gimmicks) onGimmicks?.(answer.gimmicks);
+    const value = answer?.value;
     if (value?.source === "apple_music") return parseLyrics(value, platform === "isrc" ? id : undefined, length);
     return value === undefined ? undefined : null;
   }
@@ -392,12 +426,18 @@ async function readAppleLyrics(track: Track, isrc: string | undefined, duration:
 }
 
 // A definitive miss is null. An unavailable lookup is undefined.
-export async function readLyssnaLyrics(track: Track, lookupIsrc: Host["lookupIsrc"], source: Source = "lyssna", duration = 0): Promise<Lyrics | null | undefined> {
+export async function readLyssnaLyrics(track: Track, lookupIsrc: Host["lookupIsrc"], source: Source = "lyssna", duration = 0,
+  onGimmicks?: ReportGimmicks): Promise<Lyrics | null | undefined> {
   if (!track.local && !/^[A-Za-z0-9]{22}$/.test(track.id)) return;
   const isrc = await trackCode(track, lookupIsrc);
-  if (source === "apple_music") return readAppleLyrics(track, isrc, duration);
-  if (track.local && !isrc) return null;
-  const value = await read(timedLookupPath(track.id, communityPath(track.id, isrc), duration));
+  if (track.local && !isrc) {
+    if (onGimmicks) void readNewYearCalendar().then(calendar => { if (calendar) onGimmicks(calendar); });
+    return null;
+  }
+  if (source === "apple_music") return readAppleLyrics(track, isrc, duration, onGimmicks);
+  const answer = await read(timedLookupPath(track.id, communityPath(track.id, isrc), duration));
+  if (answer?.gimmicks) onGimmicks?.(answer.gimmicks);
+  const value = answer?.value;
   if (!value) return value;
   if (value.source !== "apple_music") return parseLyrics(value);
 }
@@ -409,15 +449,13 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
   const sourceName = apple ? lyssnaAppleSource : "Lyssna";
   const creditText = typeof value.credit?.text === "string" ? value.credit.text.trim() : undefined;
   const credit = apple && creditText ? creditText.replace("Apple Music via Lyssna", sourceName) : creditText;
-  const snow = value.effects?.snow;
-  const effects = typeof snow === "boolean" ? { snow } : undefined;
   const attribution = value.song && {
     songId: value.song.id,
     revisionId: value.revision_id,
     contributors: Array.isArray(value.contributors) ? value.contributors : [],
   };
   if ((value.instrumental || value.song?.instrumental) && !value.ttml?.trim()) {
-    const result: Lyrics = { source: "Lyssna", credit, lyssna: attribution, available: value.available, effects,
+    const result: Lyrics = { source: "Lyssna", credit, lyssna: attribution, available: value.available,
       lines: [], synced: false, instrumental: true };
     parsed.set(value, result);
     return result;
@@ -443,7 +481,7 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
     };
   }
   const result: Lyrics = {
-    ...lyrics, source: sourceName, credit, timing_kind: value.timing_kind, appleOriginal, available: value.available, effects,
+    ...lyrics, source: sourceName, credit, timing_kind: value.timing_kind, appleOriginal, available: value.available,
     synced: value.timing_kind !== "static" && lyrics.synced,
     lines: offset ? lyrics.lines.map(timed) : lyrics.lines,
     lyssna: attribution,

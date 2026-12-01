@@ -33,7 +33,9 @@ import {
 import { LyricCredits } from "./credits";
 import { SongSheetScope } from "./song-sheet";
 import { CanvasArtwork, InstrumentalCanvasBackdrop, placeholderArtwork, SpotifyVisualiser, TrackArtwork, useCanvas } from "./spotify-artwork";
-import { LyricsSnowfall } from "./lyrics-snowfall";
+import { SeasonalEffects } from "./seasonal-effects";
+import type { SongGimmicks } from "./lyssna-gimmicks";
+import { startLyssnaPresence } from "./lyssna-presence";
 import { findNowPlaying, findNowPlayingCover, findPlaybarCover, nowPlayingArtistCard, nowPlayingArtwork, nowPlayingCanvas, placeNowPlayingPreview } from "./now-playing";
 import { TrackMetadata } from "./track-metadata";
 import { useDefaultLyricsFont } from "./lyrics-font-fallback";
@@ -73,7 +75,8 @@ import { fromLyrics, joinHyphenated, toLyrics } from "./creator/ttml-creator-mod
 import { dismissDraft, publishDraftPreview, useDraftPreview } from "./creator/ttml-working";
 import { trackLyssnaListens, useLyssnaPlay } from "./lyssna-plays";
 import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
-import { acceptedTerms, discordInvite, startReleaseNotices, startTermsConsent } from "./release-notices";
+import { acceptedTerms, startReleaseNotices, startTermsConsent } from "./release-notices";
+import { discordInvite } from "./support-links";
 import fontCss from "./fonts/fonts.css?inline";
 import desktopCss from "./lyssna/lyrics.css?inline";
 import settingsCss from "./lyssna/settings.css?inline";
@@ -97,8 +100,9 @@ function useLiveSettings() {
   return settings;
 }
 
-function useTrackLyrics(track: Track | null, duration: number, view: Window, settings: Settings, host: Host) {
+function useTrackLyrics(track: Track | null, duration: number, view: Window, settings: Settings, host: Host, seasonal = false) {
   const [result, setResult] = useState<{ track: Track; sourceKey: string; lyrics?: Lyrics; syncVersions?: SyncVersions; waiting: boolean }>();
+  const [season, setSeason] = useState<{ trackId: string; gimmicks: SongGimmicks }>();
   const sourceOrder = enabledSources(settings).join(",");
   const preferAppleWordSync = settings.lyrics_prefer_apple_word_sync;
   const sourceKey = `${sourceOrder}/${preferAppleWordSync}`;
@@ -120,6 +124,9 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       let appleUnavailable = false;
       const { lyrics, syncVersions } = await readLyricsSelection(currentTrack, duration, enabled, host, {
         preferred, preferAppleWordSync, onAppleUnavailable: () => { appleUnavailable = true; },
+        onGimmicks: seasonal ? (gimmicks) => {
+          if (generation === current) setSeason({ trackId: currentTrack.id, gimmicks });
+        } : undefined,
         onComparingSources: (lyrics) => {
           if (generation !== current) return;
           setResult(previous => previous?.track === currentTrack && previous.sourceKey === sourceKey && previous.lyrics
@@ -179,12 +186,12 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       window.removeEventListener(lyssnaInstallReady, reconnect);
       view.document.removeEventListener("visibilitychange", resume);
     };
-  }, [track, duration, view, host, sourceOrder, sourceKey, preferAppleWordSync]);
+  }, [track, duration, view, host, sourceOrder, sourceKey, preferAppleWordSync, seasonal]);
   const current = result && result.track === track && result.sourceKey === sourceKey ? result : undefined;
   const sourceSwitch: keyof SyncVersions | undefined = current?.syncVersions &&
     (current.lyrics === current.syncVersions.apple ? "lyssna" : "apple");
-  const snow = current?.lyrics?.effects?.snow ?? current?.syncVersions?.lyssna.effects?.snow ?? current?.syncVersions?.apple.effects?.snow;
-  return { lyrics: current?.lyrics, waiting: current?.waiting ?? (!!track && !!sourceOrder), sourceSwitch, snow };
+  const gimmicks = season?.trackId === track?.id ? season?.gimmicks : undefined;
+  return { lyrics: current?.lyrics, waiting: current?.waiting ?? (!!track && !!sourceOrder), sourceSwitch, gimmicks };
 }
 
 function MissingLyrics({ track, host, openCreator, searchAgain, openTtml }: {
@@ -650,7 +657,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const draftUri = trackId && !showCreator ? spotifySongUri(trackId) : undefined;
   const savedDraft = useDraftPreview(detachedPreview && dismissedDetachedUri === draftUri ? undefined : draftUri, !!detachedPreview);
   const duration = host.duration();
-  const foundLyrics = useTrackLyrics(track, duration, view, preferences, host);
+  const foundLyrics = useTrackLyrics(track, duration, view, preferences, host, preferences.lyrics_snowfall && !showCreator);
   const pendingDraft = !!savedDraft && !detachedPreview && foundLyrics.waiting && !foundLyrics.lyrics;
   const draftMatchesSource = useMemo(() => {
     if (!savedDraft || detachedPreview || !foundLyrics.lyrics?.lines.length) return false;
@@ -1151,9 +1158,9 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       </> : <div className="lyrics-message"><Music2 /><h2>Play something you love</h2><p>Your lyrics will appear here.</p></div>)}
       {track && showVisualiser && <SpotifyVisualiser key={track.id} host={host} trackId={track.id}
         opacity={settings.lyrics_visualiser_opacity} playing={playing} capture={capture} motion={visualiser} read={localPlayback?.read} />}
-      {track && !narrating && settings.lyrics_snowfall && !settings.reduce_motion && (foundLyrics.snow ?? true) &&
-        <LyricsSnowfall key={`snow:${track.id}`} host={host} trackId={track.id} playing={playing} capture={capture}
-          lyrics={foundLyrics.lyrics} read={localPlayback?.read} />}
+      {track && !narrating && settings.lyrics_snowfall && foundLyrics.gimmicks &&
+        <SeasonalEffects key={`season:${track.id}`} gimmicks={foundLyrics.gimmicks} view={view} reduceMotion={settings.reduce_motion}
+          host={host} trackId={track.id} playing={playing} capture={capture} lyrics={foundLyrics.lyrics} read={localPlayback?.read} />}
       {!toolbarOnCover && toolbar}
       {!showSettings && notice && <div className="lyssna-popout-error" role="status">{notice}</div>}
       {!artworkDock && playback}
@@ -1873,9 +1880,11 @@ function startPlugin(host: Host, options: BuildOptions) {
   const stopCreatorRepeatRecovery = startCreatorRepeatRecovery(host);
   restoreCreatorPlaybackTransitions(host);
   syncHost();
+  const stopPresence = startLyssnaPresence();
   return {
     dispose() {
       disposed = true;
+      stopPresence();
       stopCreatorRepeatRecovery();
       stopReleaseNotices();
       observer.disconnect();

@@ -5,6 +5,8 @@ const retryKey = "lyssna-lyrics.api.install-retry";
 const clientKey = "lyssna-lyrics.api.play-client";
 export const lyssnaInstallReady = "lyssna-lyrics:api-install-ready";
 export const lyssnaApiNotice = "lyssna-lyrics:api-notice";
+export const presencePath = "/v1/presence";
+const presenceListeners = new Set<(seconds: number) => void>();
 
 let install: string | undefined;
 let registering: Promise<string | undefined> | undefined;
@@ -23,10 +25,24 @@ function save(key: string, value: string) {
   catch { /* Keep using the in-memory install if storage is unavailable. */ }
 }
 
-type RequestOptions = { body?: object; method?: "PUT" | "DELETE"; etag?: string; accessToken?: string; waitForInstall?: boolean; revalidate?: boolean };
+type RequestOptions = { body?: object; method?: "POST" | "PUT" | "DELETE"; etag?: string; accessToken?: string;
+  waitForInstall?: boolean; revalidate?: boolean; signal?: AbortSignal };
 
-async function send(path: string, { body, method, etag, installation, accessToken, revalidate }: RequestOptions & {
-  installation?: string;
+export function watchPresenceHeader(listener: (seconds: number) => void) {
+  presenceListeners.add(listener);
+  return () => { presenceListeners.delete(listener); };
+}
+
+function observePresence(response: Response) {
+  const header = response.headers.get("Lyssna-Presence") ?? "";
+  if (!/^\d+$/.test(header)) return;
+  const seconds = Number(header);
+  if (!Number.isFinite(seconds) || seconds <= 0) return;
+  presenceListeners.forEach(listener => listener(Math.max(300, Math.min(86_400, seconds))));
+}
+
+async function send(path: string, { body, method, etag, installation, accessToken, revalidate, signal, keepalive }: RequestOptions & {
+  installation?: string; keepalive?: boolean;
 }) {
   const url = new URL(path, origin);
   if (url.origin !== origin) throw new Error("Invalid Lyssna API address.");
@@ -38,11 +54,13 @@ async function send(path: string, { body, method, etag, installation, accessToke
   const response = await fetch(url, {
     headers, method: method ?? (body ? "POST" : "GET"), body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,
     cache: revalidate ? "no-cache" : undefined,
-    credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(8_000),
+    credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", keepalive,
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8_000)]) : AbortSignal.timeout(8_000),
   });
+  if (installation && !signal?.aborted) observePresence(response);
   const source = url.searchParams.get("source");
   const limited = response.status === 429 || (response.status === 503 && response.headers.has("Retry-After"));
-  if (limited && source !== "apple_music") {
+  if (url.pathname !== presencePath && limited && source !== "apple_music") {
     if (response.status === 429 && source === "lyssna,apple_music") {
       const problem = await response.clone().json().catch(() => null) as { error?: string; message?: string } | null;
       if (problem?.error === "daily_cap" && problem.message?.includes("Apple Music lookups")) return { response };
@@ -134,19 +152,21 @@ export function prepareLyssnaInstall() {
 }
 
 export async function lyssnaRequest(path: string, options: RequestOptions = {}) {
-  if (blocked || Date.now() < retryAfter || !navigator.onLine) return;
+  const allowed = () => !blocked && !options.signal?.aborted && navigator.onLine && (path === presencePath || Date.now() >= retryAfter);
+  if (!allowed()) return;
   const installation = (install ??= saved(installKey) || undefined) ?? (options.waitForInstall ? await register() : undefined);
   if (!installation) { if (!options.body) void register(); return; }
-  if (blocked || Date.now() < retryAfter) return;
+  if (!allowed()) return;
   const first = await send(path, { ...options, installation });
   if (first.error !== "install_required") return first.response;
+  if (!allowed()) return;
   if (install === installation) {
     install = undefined;
     if (saved(installKey) === installation) save(installKey, "");
   }
   if (options.body && !options.waitForInstall) { void register(installation); return first.response; }
   const replacement = await register(installation);
-  if (replacement && !blocked && Date.now() >= retryAfter) {
+  if (replacement && allowed()) {
     const retried = await send(path, { ...options, installation: replacement });
     if (retried.error === "install_required") {
       blocked = true;
@@ -161,6 +181,11 @@ export async function lyssnaRequest(path: string, options: RequestOptions = {}) 
   }
 }
 
+export function leaveLyssnaPresence() {
+  const installation = install ?? (saved(installKey) || undefined);
+  if (installation && !blocked) void send(presencePath, { method: "DELETE", installation, keepalive: true }).catch(() => {});
+}
+
 export const lyssnaRetryAt = () => retryAfter;
 
 /** Opens a server-sent event stream. It has no timeout: it stays open until the signal aborts or the API ends it. */
@@ -171,7 +196,9 @@ export async function lyssnaStream(path: string, accessToken: string, signal: Ab
   const installation = install ?? (saved(installKey) || undefined);
   const headers = new Headers({ "Lyssna-Key": projectKey, Accept: "text/event-stream", Authorization: `Bearer ${accessToken}` });
   if (installation) headers.set("Lyssna-Install", installation);
-  return fetch(url, { headers, cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal });
+  const response = await fetch(url, { headers, cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal });
+  if (installation && !signal.aborted) observePresence(response);
+  return response;
 }
 
 let playClient: string | undefined;

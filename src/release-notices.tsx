@@ -6,10 +6,10 @@ import { applySpotifyTweaksPreset, setSetting } from "./enhancements/config";
 import { clearLiveSpectrograms, savedSpectrogramBytes } from "./creator/spectrum-storage";
 import { stopCreatorCaptures } from "./creator/capture-sessions";
 import { legacyPreferencesMigrated } from "./settings";
+import { SupportLinks } from "./support-links";
 import noticeCss from "./release-notices.css?inline";
 import scrollbars from "./scrollbars.css?inline";
 
-export const discordInvite = "https://discord.gg/qfYAsFQawp";
 const github = "https://github.com/LyssnaHQ/lyssna-lyrics";
 const guide = "https://lyssna.org/guides";
 const canaryNotesUrl = "https://ipixelgalaxy.com/lyssna-plugin/rewrite/v1.0/patch-notes.md";
@@ -191,14 +191,11 @@ function ReleaseDialog({ title, className, content, primary, secondary, secondar
     </header>
     {content.map((node, index) => <div className="release-content" key={index} style={stagger(index + 1)}>{node}</div>)}
     <footer className="release-actions" style={stagger(content.length + 1)}>
-      {!hideLinks && <div className="release-actions-links">
-        <a className="release-discord" href={discordInvite} aria-label="Join the Lyssna Discord" target="_blank" rel="noopener noreferrer">
-          <span>Discord</span>
-        </a>
+      {!hideLinks && <SupportLinks>
         <a className="release-github" href={github} target="_blank" rel="noopener noreferrer">
           <Star size={15} aria-hidden="true" />Star us on GitHub
         </a>
-      </div>}
+      </SupportLinks>}
       <div className="release-actions-main">
         <button type="button" className="release-quiet" onClick={() => leave(secondaryAction ?? dismiss)}>{secondary}</button>
         <button ref={primaryButton} type="button" className="release-primary" onClick={() => leave(primary.run)}>{primary.label}</button>

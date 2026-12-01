@@ -1,9 +1,5 @@
 import { cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactElement, type ReactNode, type RefObject, type UIEventHandler } from "react";
 import { AlignLeft, AppWindow, ChevronLeft, ChevronUp, FileText, FlaskConical, Palette, Pin, Search, Settings2, SlidersHorizontal, WandSparkles, Wrench, X } from "lucide-react";
-import discordOutline from "../assets/discord-outline.svg";
-import discordSymbol from "../assets/discord-symbol.svg";
-import kofiCup from "../assets/kofi-cup.png";
-import kofiOutline from "../assets/kofi-outline.svg";
 import EnhancementsSection from "./enhancements/section";
 import { getSettings as readSpotifyTweaks } from "./enhancements/config";
 import { diagnosticLoggingEnabled, exportDiagnosticLog, subscribeDiagnosticLogging } from "./diagnostics";
@@ -21,7 +17,7 @@ import { AccountSettings, useSettingsAccount } from "./account-settings";
 import { StoredDataSettings } from "./creator/stored-data-settings";
 import { activeHiddenBuildKey, forgetHiddenBuild, readSavedHiddenBuilds, rememberHiddenBuild } from "./hidden-builds";
 import { OverlayScrollbar } from "./overlay-scrollbar";
-import { discordInvite } from "./release-notices";
+import { SupportLinks } from "./support-links";
 import type { Host, Track } from "./host";
 
 export type Channel = "stable" | "beta" | "canary";
@@ -47,10 +43,6 @@ type Tab = (typeof tabs)[number][0];
 const tabId = (label: Tab) => `lyssna-settings-tab-${label.toLowerCase().replaceAll(" ", "-")}`;
 type Section = [Tab, string, ReactNode[], columns?: boolean];
 const placeKey = "lyssna-lyrics.settings-place";
-const footerLinks = [
-  { label: "Discord", href: discordInvite, logo: discordSymbol, outline: discordOutline },
-  { label: "Support us on Ko-fi", href: "https://ko-fi.com/lyssna", logo: kofiCup, outline: kofiOutline },
-];
 const submenus = {
   sources: "Manage Sources",
   library: "TTML Database",
@@ -404,8 +396,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
     ]],
     ["Effects", "Highlighter", rowsFor("lyrics_highlighter", "highlighter-colour", "gravity_links", "gravity_link_width")],
     ["Effects", "Music effects", [
-      flag("lyrics_snowfall", "Snowfall (experimental)", "Show snowflakes that pulse with the music behind the lyrics.",
-        "snow snowflake winter christmas seasonal beats"),
+      flag("lyrics_snowfall", "Enable seasonal effects", "Show snowfall on winter songs and a countdown and fireworks for New Year.",
+        "snow snowflake winter christmas seasonal new year fireworks countdown"),
       ...rowsFor("lyrics_visualiser", "lyrics_visualiser_opacity"),
     ]],
     ["Views", "Artwork and layout", rowsFor("lyrics_compact", "lyrics_hide_artwork", "lyrics_artwork_right", "lyrics_up_next"), true],
@@ -621,15 +613,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
         {notice && <p className="settings-alert" role="status">{notice}</p>}
       </SettingsScrollArea>
       {!submenu && <footer className="lyrics-settings-footer">
-        <nav className="settings-footer-links" aria-label="Lyssna links">
-          {footerLinks.map(({ label, href, logo, outline }) => <a key={href} className="settings-footer-action"
-            href={href} target="_blank" rel="noopener noreferrer">
-            <span className="settings-footer-logo" style={{ "--footer-logo-outline": `url("${outline}")` } as CSSProperties}>
-              <img src={logo} alt="" width={35} height={24} />
-            </span>
-            {label}
-          </a>)}
-        </nav>
+        <SupportLinks />
         <button type="button" id="lyssna-open-builds" className="settings-footer-action settings-build-trigger"
           aria-haspopup="dialog" aria-expanded={showChannels}
           aria-label={`Build Channels, ${activeBuild}${version ? ` v${version}` : ""}`}

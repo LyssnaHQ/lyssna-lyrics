@@ -884,7 +884,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   pointer-events: none;
 }
 
-.lyssna-lyrics-view .lyrics-snowfall {
+.lyssna-lyrics-view :is(.lyrics-snowfall, .lyrics-new-year-fireworks) {
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -892,6 +892,22 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   height: 100%;
   pointer-events: none;
 }
+
+.lyssna-lyrics-view .lyrics-new-year-countdown {
+  position: absolute;
+  inset-block-start: 18px;
+  inset-inline-end: 18px;
+  z-index: 4;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: #0008;
+  color: #fff;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.lyssna-lyrics-view .narrow .lyrics-new-year-countdown { inset-inline-end: 68px; }
 
 .lyssna-lyrics-view.lyssna-npv {
   position: relative;
