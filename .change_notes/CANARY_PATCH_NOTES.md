@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-5ffc838
+
+- Turn on **Display uncurated lyrics** under **Sources** to see pending Lyssna syncs. They use the usual credits layout and say **These lyrics have not yet been curated** below the contributors.
+
 ## v1.2.2-e6964b2
 
 - Song and profile embeds use the Lyssna web app’s skeleton layout and shimmer while the page loads.
