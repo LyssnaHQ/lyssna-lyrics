@@ -1251,6 +1251,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   let syncSpotifyMotion: ((panel?: HTMLElement | null) => void) | undefined;
   let creatorEnabled = false;
   let creatorOpen = false;
+  let close: ((forget?: boolean) => void) | undefined;
   let mainContainer: HTMLElement | undefined;
   const reviewEditor = createReviewEditor();
   let reviewPreview: ReviewPreview | undefined;
@@ -1309,6 +1310,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       if (previewDraft && track) publishDraftPreview(spotifySongUri(track.id));
     }
     creatorOpen = open;
+    button?.setActive(!!close && !open);
     mainContainer?.toggleAttribute("data-lyssna-creator-open", open);
     renderMainView?.();
     syncPlaybar();
@@ -1350,7 +1352,6 @@ function startPlugin(host: Host, options: BuildOptions) {
     recorder = undefined;
     void capture.stop();
   }
-  let close: ((forget?: boolean) => void) | undefined;
   let enterFullscreen: ((mode: FullscreenMode) => void) | undefined;
   let showMainSettings: ((request: SettingsRequest) => void) | undefined;
   let closeProfileSettings: (() => void) | undefined;
