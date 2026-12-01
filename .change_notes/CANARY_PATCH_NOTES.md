@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-ae5415e
+
+- Spotify release artist names stay on one line and use an ellipsis when they run out of space. Hover the byline to see every name.
+
 ## v1.2.2-adddb2c
 
 - **Listen on Spotify** closes the Lyssna embed when Spotify accepts the playback request.
