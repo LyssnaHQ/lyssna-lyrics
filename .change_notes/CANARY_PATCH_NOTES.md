@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-52cf052
+
+- Spotify’s top bar is available for window dragging while a Lyssna embed is open.
+- **Sync feedback** shows song covers as rows come into view.
+- **Act as** reads the selected account’s submissions and unread notifications when the Lyssna API supports it. The bell shows the full unread count, and Sync feedback can load older unread entries. Acknowledging notifications is available on your own account.
+
 ## v1.2.2-67143e8
 
 - Drag Spotify from its title bar while a Lyssna song or profile embed is open. The small grip inside the embed is gone.
