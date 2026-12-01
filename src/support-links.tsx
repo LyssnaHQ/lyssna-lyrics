@@ -22,7 +22,7 @@ export function SupportLinks() {
     </a>)}
     <a className="lyssna-support-link lyssna-support-github" href="https://github.com/LyssnaHQ/lyssna-lyrics"
       target="_blank" rel="noopener noreferrer">
-      <span className="lyssna-support-logo" aria-hidden="true"><Star size={24} /></span>
+      <Star size={24} aria-hidden="true" />
       Star us on GitHub
     </a>
   </nav>;

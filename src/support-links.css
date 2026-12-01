@@ -57,7 +57,13 @@
 .lyssna-support-link:is(:hover, :focus-visible) .lyssna-support-logo::before { opacity: 0; }
 .lyssna-support-link:is(:hover, :focus-visible) .lyssna-support-logo img { opacity: 1; }
 
-.lyssna-support-github:is(:hover, :focus-visible) svg {
+.lyssna-support-links .lyssna-support-github {
+  gap: 6px;
+}
+.lyssna-support-github > svg {
+  flex: none;
+}
+.lyssna-support-github:is(:hover, :focus-visible) > svg {
   color: #ffd45c;
   fill: currentColor;
 }
