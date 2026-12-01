@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-5418961
+
+- **Random** in the playlist sort menu gives each playlist a stable random order for browsing and playback. Select it again to reshuffle. The option can be turned off under **Spotify Tweaks → Playlists**.
+
 ## v1.2.2-f128485
 
 - Instrumental Canvases crop less on wide screens. The backdrop uses blurred, saturated frames from the Canvas so more of its color comes through.
