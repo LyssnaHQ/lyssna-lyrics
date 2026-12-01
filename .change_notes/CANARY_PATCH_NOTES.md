@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-e6964b2
+
+- Song and profile embeds use the Lyssna web app’s skeleton layout and shimmer while the page loads.
+- Snowflakes keep falling and spinning while playback is paused. Their response to the music fades out.
+
 ## v1.2.2-58cb5aa
 
 - Lyssna song and profile embeds show a web-style skeleton as soon as they open, including when navigating between pages inside the embed.
