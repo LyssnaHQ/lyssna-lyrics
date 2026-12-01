@@ -124,6 +124,7 @@ function PatchNotes({ url, from, to, mode }: { url: string; from: string; to: st
 type Action = { label: string; run(): void };
 type DialogOptions = {
   title: string;
+  className?: string;
   content: ReactNode[];
   primary: Action;
   secondary: string;
@@ -133,8 +134,9 @@ type DialogOptions = {
   origin?: DOMRect;
   dismiss?(): void;
 };
+type PreviewWindow = Window & { LyssnaLyrics?: Record<string, unknown> };
 
-function ReleaseDialog({ title, content, primary, secondary, secondaryAction, hideLinks, focusHeading, origin, dismiss, close }: DialogOptions & { close(): void }) {
+function ReleaseDialog({ title, className, content, primary, secondary, secondaryAction, hideLinks, focusHeading, origin, dismiss, close }: DialogOptions & { close(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const primaryButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -178,7 +180,7 @@ function ReleaseDialog({ title, content, primary, secondary, secondaryAction, hi
     return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
   }
   const stagger = (index: number) => ({ "--release-step": index }) as CSSProperties;
-  return <dialog ref={dialog} className="release-dialog" aria-labelledby={titleId}
+  return <dialog ref={dialog} className={className ? `release-dialog ${className}` : "release-dialog"} aria-labelledby={titleId}
     onKeyDown={(event) => event.stopPropagation()}
     onCancel={(event) => { event.preventDefault(); leave(dismiss); }}
     onPointerDown={(event) => { startedOutside.current = outside(event); }}
@@ -258,6 +260,23 @@ export function acceptedTerms() {
   return savedTermsDecision() === `${termsRevision}:accepted`;
 }
 
+function termsDialog(accept: () => void, decline?: () => void, dismiss?: () => void): DialogOptions {
+  return {
+    title: "Terms of Service and Privacy Policy",
+    className: "release-terms",
+    hideLinks: true,
+    focusHeading: true,
+    content: [
+      <p>Review Lyssna’s <a href="https://lyssna.org/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and{" "}
+        <a href="https://lyssna.org/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a> before starting Lyssna Lyrics.</p>,
+    ],
+    primary: { label: "Accept", run: accept },
+    secondary: "Decline",
+    secondaryAction: decline,
+    dismiss,
+  };
+}
+
 export function startTermsConsent(host: Host, glass: boolean, accept: () => void) {
   const { mount, container } = noticeSurface();
   mount.toggleAttribute("data-liquid-glass", glass);
@@ -265,6 +284,9 @@ export function startTermsConsent(host: Host, glass: boolean, accept: () => void
   const root = host.mount(container);
   let disposed = false;
   const removeMenu = host.profileMenuItem("Lyssna Lyrics terms", open);
+  const previewWindow = window as PreviewWindow;
+  const previousShowTerms = previewWindow.LyssnaLyrics?.showTerms;
+  previewWindow.LyssnaLyrics = { ...previewWindow.LyssnaLyrics, showTerms: open };
 
   function save(decision: "accepted" | "declined") {
     try { localStorage.setItem(termsDecisionKey, `${termsRevision}:${decision}`); }
@@ -280,23 +302,26 @@ export function startTermsConsent(host: Host, glass: boolean, accept: () => void
 
   function open() {
     if (disposed) return;
-    root.render(<ReleaseDialog title="Terms of Service and Privacy Policy" hideLinks focusHeading
-      content={[
-        <p>Review Lyssna’s <a href="https://lyssna.org/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and{" "}
-          <a href="https://lyssna.org/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a> before starting Lyssna Lyrics.</p>,
-      ]}
-      primary={{ label: "Accept", run: () => {
-        save("accepted");
-        dispose();
-        accept();
-      } }}
-      secondary="Decline" secondaryAction={() => { save("declined"); showInactive(); }}
-      dismiss={showInactive} close={() => root.render(null)} />);
+    const confirm = () => {
+      save("accepted");
+      dispose();
+      accept();
+    };
+    const decline = () => {
+      save("declined");
+      showInactive();
+    };
+    root.render(<ReleaseDialog {...termsDialog(confirm, decline, showInactive)} close={() => root.render(null)} />);
   }
 
   function dispose() {
     if (disposed) return;
     disposed = true;
+    const api = previewWindow.LyssnaLyrics;
+    if (api?.showTerms === open) {
+      if (previousShowTerms === undefined) delete api.showTerms;
+      else api.showTerms = previousShowTerms;
+    }
     removeMenu();
     root.unmount();
     mount.remove();
@@ -321,7 +346,7 @@ export function startReleaseNotices(host: Host, options: BuildOptions) {
   // The Canary manifest is authoritative because commit hashes don't sort by release order.
   const hasUpdate = (next: string, current: string) => canary ? next !== current : compareVersions(next, current) > 0;
   const controller = new AbortController();
-  const previewWindow = window as Window & { LyssnaLyrics?: Record<string, unknown> };
+  const previewWindow = window as PreviewWindow;
   const { mount, container } = noticeSurface();
   let root: Root | undefined;
   let noticeId = 0;
@@ -416,6 +441,9 @@ export function startReleaseNotices(host: Host, options: BuildOptions) {
 
   const demoVersion = version.split("-")[0].split(".").map((part, index) => index === 2 ? Number(part) + 1 : part).join(".");
   const previews = {
+    showTerms() {
+      if (!startupPending) show(termsDialog(() => {}));
+    },
     showStartup() {
       clearTimeout(loadingTimer);
       stopLoading?.();

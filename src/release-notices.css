@@ -151,6 +151,11 @@
   padding-top: 16px;
   border-top: 1px solid #ffffff17;
 }
+.release-dialog.release-terms {
+  --terms-action-gap: 20px;
+  padding-bottom: var(--terms-action-gap);
+}
+.release-terms > .release-actions { padding-top: var(--terms-action-gap); }
 .release-actions-main { justify-content: flex-end; margin-inline-start: auto; }
 
 .release-actions :is(button, a), .release-toast .release-primary {
