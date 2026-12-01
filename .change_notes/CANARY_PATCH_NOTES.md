@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-21d8c56
+
+- The terms prompt opens without a white outline around its title.
+
 ## v1.2.2-ab32cf3
 
 - Lyssna Lyrics starts after you accept the Terms of Service and Privacy Policy. If you decline, reopen the prompt from **Lyssna Lyrics terms** in Spotify’s profile menu.
