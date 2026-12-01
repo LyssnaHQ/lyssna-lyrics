@@ -1,10 +1,11 @@
 # Lyssna Lyrics patch notes
 
-## v1.2.2-a62ea32
+## v1.2.2-a1ec584
 
 - **Enable seasonal effects** is on by default. Winter songs get snowfall in season. At New Year, a countdown to local midnight gives way to fireworks. Reduce Motion turns off the snowfall and fireworks.
 - Lyssna Lyrics contributes to Lyssna’s online install count. Normal API use keeps the plugin online, with an occasional ping when idle.
 - Welcome and update dialogs now include the same Discord and Ko-fi buttons as Settings.
+- The lyrics footer offers Apple Music only when it has word timing.
 
 ## v1.2.2-0dc3dc6
 
