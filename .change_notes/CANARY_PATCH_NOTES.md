@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-e590276
+
+- **Sync feedback** shows change requests first and approvals below. Uploads approved by their own submitter stay out of the approvals list.
+- Reviewer notes show the reviewer’s name and profile picture when available. Click either to open their Lyssna profile inside Spotify.
+
 ## v1.2.2-7196621
 
 - The fullscreen exit icon has longer stems and tighter arrow spacing. The button highlights on hover and clears the highlight when the pointer leaves.
