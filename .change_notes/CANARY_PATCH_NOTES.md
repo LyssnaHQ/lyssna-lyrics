@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-6a66d95
+
+- The Apple Music and Lyssna sync switch appears as muted text in the lyrics footer and underlines on hover or keyboard focus.
+
 ## v1.2.2-d7ac243
 
 - Snowfall pulses more gently, with slower fades and smaller changes in brightness and size.
