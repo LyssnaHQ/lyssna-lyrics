@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-ea90e6c
+
+- **Act as** shows the individual and bulk **Mark as read** buttons in Sync feedback. Clicking either shows a read-only message.
+
 ## v1.2.2-c2fd8af
 
 - **Build Channels** now opens in a compact popover above the version in Settings, matching the Lyssna desktop app layout.
