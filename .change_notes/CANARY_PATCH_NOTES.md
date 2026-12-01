@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-58cb5aa
+
+- Lyssna song and profile embeds show a web-style skeleton as soon as they open, including when navigating between pages inside the embed.
+
 ## v1.2.2-d81e9c9
 
 - The GitHub button has tighter spacing around its star.
