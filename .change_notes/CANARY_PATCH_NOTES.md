@@ -1,9 +1,11 @@
 # Lyssna Lyrics patch notes
 
-## v1.2.2-a548b2e
+## v1.2.2-e644585
 
 - Opening a submission to review it marks you as its reviewer until you leave it or select **Release**. Only you can approve, reject or ask for changes while it’s yours; other reviewers see your name and can select **Take over**, which is logged.
 - Review queues update live with who is reviewing each submission, without checking every 30 seconds.
+- Enable **Prefer Apple Word Sync** in Sources to prioritize word-synced Apple Music lyrics. When Lyssna and Apple Music both have a sync, switch in the lyrics footer. Your choice is saved for that song.
+- Instrumental tracks with a Spotify Canvas play it centered in the lyrics view, with **Instrumental** under the artist. Album art is shown if the Canvas can’t play.
 
 ## v1.2.2-c47b175
 
