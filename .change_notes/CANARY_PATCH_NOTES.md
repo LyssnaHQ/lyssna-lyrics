@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-bce9ba4
+
+- Wrapped lyrics appear as larger text in the lower-right corner. Words light up in sync when word timing is available, and nearby lines fade into the background.
+- Wrapped loads lyrics while matching a story clip and loops short clips so the soundtrack keeps playing across cards that share it.
+- Wrapped holds on results and summary cards until you move forward.
+
 ## v1.3.1-02d3053
 
 - Wrapped plays Spotify’s original story clips and follows Spotify’s volume slider, including mute. Selecting a track still plays the full song.
