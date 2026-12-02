@@ -1,6 +1,6 @@
 export const wrappedFileLimit = 1024 * 1024;
 
-export type WrappedSong = { uri: string; title: string; artists: string; image?: string };
+export type WrappedSong = { uri: string; title: string; artists: string; image?: string; preview?: string };
 export type WrappedStory = {
   id: string;
   label: string;
@@ -48,10 +48,17 @@ function spotifyImage(value: unknown, texture = false) {
 
 function song(value: unknown): WrappedSong | undefined {
   const source = record(value);
-  const { uri } = source;
+  const { uri, preview } = source;
   const title = text(source.title);
   if (!title || typeof uri !== "string" || !/^spotify:track:[a-zA-Z0-9]{22}$/.test(uri)) return;
-  return { uri, title, artists: text(source.artists), image: spotifyImage(source.image) };
+  return {
+    uri, title, artists: text(source.artists), image: spotifyImage(source.image),
+    preview: typeof preview === "string" && /^https:\/\/p\.scdn\.co\/mp3-preview\/[a-zA-Z0-9]{1,80}$/.test(preview) ? preview : undefined,
+  };
+}
+
+export function wrappedStorySong(story: WrappedStory) {
+  return story.audio ?? story.songs.find(track => track.preview) ?? story.songs[0];
 }
 
 function story(value: unknown): WrappedStory | undefined {

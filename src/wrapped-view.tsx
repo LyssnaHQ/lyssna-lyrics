@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } f
 import { ChevronLeft, ChevronRight, FolderOpen, LoaderCircle, Music, Pause, Play, X } from "lucide-react";
 import type { Host } from "./host";
 import { readSettings } from "./settings";
-import { parseWrapped, storyDuration, wrappedFileLimit, wrappedHero, type Wrapped, type WrappedStory } from "./wrapped-data";
+import { parseWrapped, storyDuration, wrappedFileLimit, wrappedHero, wrappedStorySong, type Wrapped, type WrappedStory } from "./wrapped-data";
 import { loadSpotifyWrapped } from "./wrapped-spotify";
 import styles from "./wrapped-view.css?inline";
 
@@ -26,7 +26,7 @@ function WrappedView({ host, storageKey, initialLiveRecap, onLiveRecap, close }:
   const [loading, setLoading] = useState(false);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(() => readSettings().reduce_motion || window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const [music, setMusic] = useState(false);
+  const [music, setMusic] = useState(true);
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const input = useRef<HTMLInputElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -34,10 +34,13 @@ function WrappedView({ host, storageKey, initialLiveRecap, onLiveRecap, close }:
   const loadRequest = useRef<AbortController | undefined>(undefined);
   const hasView = useRef(true);
   const importSequence = useRef(0);
+  const playback = useRef(Promise.resolve());
+  const lastSoundtrack = useRef<string | undefined>(undefined);
   const stories = recap.wrapped?.stories ?? [];
   const story = showLoad ? undefined : stories[index];
   const hasStory = !!story;
-  const songUri = (story?.audio ?? story?.songs[0])?.uri;
+  const soundtrack = story && wrappedStorySong(story);
+  const songUri = soundtrack?.uri;
 
   useEffect(() => {
     hasView.current = true;
@@ -52,10 +55,29 @@ function WrappedView({ host, storageKey, initialLiveRecap, onLiveRecap, close }:
   }, [hasStory]);
 
   useEffect(() => {
-    if (!music || !songUri) return;
-    if (host.track()?.id === songUri.slice("spotify:track:".length) && host.playing()) return;
-    void host.playTrack(songUri).catch(() => host.notifyError("Spotify couldn’t play the Wrapped track."));
+    if (!music) {
+      lastSoundtrack.current = undefined;
+      return;
+    }
+    if (!songUri) return;
+    let active = true;
+    playback.current = playback.current.then(async () => {
+      if (!active || lastSoundtrack.current === songUri) return;
+      if (host.track()?.id === songUri.slice("spotify:track:".length)) {
+        if (!host.playing()) await host.toggle();
+      } else {
+        await host.playTrack(songUri);
+      }
+      lastSoundtrack.current = songUri;
+    }).catch(() => { if (active) host.notifyError("Spotify couldn’t play the Wrapped track."); });
+    return () => { active = false; };
   }, [host, music, songUri]);
+
+  function playTrack(uri: string) {
+    playback.current = playback.current.then(() => {
+      if (hasView.current) return host.playTrack(uri);
+    }).catch(() => { if (hasView.current) host.notifyError("Spotify couldn’t play the Wrapped track."); });
+  }
 
   async function loadFromSpotify() {
     if (loadRequest.current) return;
@@ -122,7 +144,6 @@ function WrappedView({ host, storageKey, initialLiveRecap, onLiveRecap, close }:
     catch { setNotice({ text: "Couldn’t remove the saved Wrapped file.", error: true }); return; }
     setIndex(0);
     setRecap({ wrapped: undefined, saved: false });
-    setMusic(false);
     setNotice(undefined);
     closeButton.current?.focus();
   }
@@ -177,8 +198,11 @@ function WrappedView({ host, storageKey, initialLiveRecap, onLiveRecap, close }:
             onAnimationEnd={() => step(1)} />}
         </span>)}
       </div>
-      <StoryCard story={story} index={index} onPlay={uri => void host.playTrack(uri)
-        .catch(() => host.notifyError("Spotify couldn’t play the Wrapped track."))} />
+      <StoryCard story={story} index={index} onPlay={playTrack} />
+      {music && soundtrack && <div className="wrapped-soundtrack" aria-label="Story soundtrack">
+        {soundtrack.image && <img src={soundtrack.image} alt="" />}
+        <span><strong>{soundtrack.title}</strong><small>{soundtrack.artists}</small></span>
+      </div>}
       <footer className="wrapped-footer">
         <button type="button" aria-label="Previous story" onClick={() => step(-1)} disabled={index === 0}><ChevronLeft size={21} /></button>
         <span aria-live="polite">{index + 1} / {stories.length}</span>
