@@ -3,7 +3,7 @@ import { UserRound } from "lucide-react";
 import appleMusicAvatar from "./apple-music-avatar.webp?inline";
 import { CREDIT_NAME_OVERRIDES, lookupDiscordUser, type DiscordIdentity } from "./discord-lookup";
 import { readLyssnaAppleCredit, readLyssnaPendingAuthor } from "./lyssna-provider";
-import type { Contributor, Lyrics, LyssnaContributor } from "./lyssna/types";
+import type { Contributor, Lyrics, LyssnaContributor, LyssnaReviewer } from "./lyssna/types";
 import { lyssnaProfileUrl, lyssnaSongUrl, SongSheetContext } from "./song-sheet";
 
 function CreditPerson({ role, person, usernames }: { role: string; person: Contributor; usernames: boolean }) {
@@ -92,47 +92,57 @@ function LyssnaContributors({ attribution, wordSynced }: { attribution: NonNulla
     return () => { active = false; };
   }, [attribution.songId, revisionId]);
 
-  const openSong = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (!songUrl || !open || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  const openCredit = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!open || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    open(songUrl);
+    open(event.currentTarget.href);
   };
   const apple = !!songUrl && revisionId !== undefined && appleCredit?.revisionId === revisionId && appleCredit.credited;
   const ranked = pendingAuthor && pendingAuthor.revisionId === pendingRevision
     ? [pendingAuthor.author] : attribution.contributors.toSorted((left, right) => right.share - left.share);
-  const contributors = ranked.slice(0, apple ? 4 : 5);
+  const contributorSlots = apple ? 4 : 5;
+  const contributors = ranked.slice(0, contributorSlots);
+  const reviewer = contributors.length || apple ? attribution.reviewers?.find(person =>
+    person?.user_id && person.username && ranked.every(contributor => contributor.user_id !== person.user_id)) : undefined;
+  const avatarStack: (LyssnaContributor | LyssnaReviewer | "apple-music")[] =
+    contributors.slice(0, contributorSlots - (reviewer ? 1 : 0));
+  if (apple) avatarStack.push("apple-music");
+  if (reviewer) avatarStack.splice(1, 0, reviewer);
   const named = contributors.filter(({ share, text_share, timing_share }, index) =>
     index === 0 || Math.max(share, text_share ?? 0, timing_share ?? 0) >= 30).slice(0, 2);
   const names = named.map(({ user_id, username }, index) => <span key={user_id ?? index}>
-    {username ? <a className="lyssna-credit-profile" onClick={openSong} href={songUrl ?? lyssnaProfileUrl(username)} target="_blank" rel="noopener noreferrer">
+    {username ? <a className="lyssna-credit-profile" onClick={openCredit} href={songUrl ?? lyssnaProfileUrl(username)} target="_blank" rel="noopener noreferrer">
       <span className="lyssna-credit-name">{username}</span>
     </a> : "Deleted user"}{(index < named.length - 1 || apple) && ","}
   </span>);
   if (apple) names.push(<span key="apple-music">
-    <a className="lyssna-credit-profile" onClick={openSong} href={songUrl} target="_blank" rel="noopener noreferrer">
+    <a className="lyssna-credit-profile" onClick={openCredit} href={songUrl} target="_blank" rel="noopener noreferrer">
       <span className="lyssna-credit-name">Apple Music (sync)</span>
     </a>
   </span>);
   const avatars = (
     <span className="lyssna-contributor-avatars">
-      {contributors.map(({ user_id, username, avatar_url }, index) => {
-        const name = username || "Deleted user";
-        const position = { "--avatar-layer": contributors.length - index + 1 } as CSSProperties;
+      {avatarStack.map((person, index) => {
+        const position = { "--avatar-layer": avatarStack.length - index } as CSSProperties;
+        if (person === "apple-music") return <a key={person} className="lyssna-contributor-avatar" style={position}
+          onClick={openCredit} href={songUrl} target="_blank" rel="noopener noreferrer" title="Apple Music sync" aria-label="Apple Music sync credit">
+          <img src={appleMusicAvatar} alt="" />
+        </a>;
+        const { user_id, username, avatar_url } = person;
+        const isReviewer = person === reviewer;
+        const name = isReviewer ? `Reviewed by ${username}` : username || "Deleted user";
         const avatar = <>
           <UserRound aria-hidden="true" />
           {username && avatar_url && <img key={avatar_url} src={avatar_url} alt="" loading="lazy" referrerPolicy="no-referrer"
             onError={(event) => { event.currentTarget.hidden = true; }} />}
         </>;
         return username
-          ? <a key={user_id ?? index} className="lyssna-contributor-avatar" style={position} onClick={openSong} href={songUrl ?? lyssnaProfileUrl(username)}
+          ? <a key={user_id ?? index} className="lyssna-contributor-avatar" style={position} onClick={openCredit}
+            href={(!isReviewer && songUrl) || lyssnaProfileUrl(username)}
             target="_blank" rel="noopener noreferrer" title={name} aria-label={name}>{avatar}</a>
           : <span key={user_id ?? index} className="lyssna-contributor-avatar" style={position} role="img"
             title={name} aria-label={name}>{avatar}</span>;
       })}
-      {apple && <a className="lyssna-contributor-avatar" style={{ "--avatar-layer": 1 } as CSSProperties}
-        onClick={openSong} href={songUrl} target="_blank" rel="noopener noreferrer" title="Apple Music sync" aria-label="Apple Music sync credit">
-        <img src={appleMusicAvatar} alt="" />
-      </a>}
     </span>
   );
   return (apple || contributors.length > 0) && <div className="lyssna-community-credits lyssna-contributors">

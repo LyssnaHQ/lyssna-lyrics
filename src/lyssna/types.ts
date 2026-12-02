@@ -32,6 +32,12 @@ export interface LyssnaContributor {
   timing_share?: number;
   original?: boolean;
 }
+export interface LyssnaReviewer {
+  user_id: string;
+  username: string;
+  avatar_url?: string;
+  approvals: number;
+}
 export interface AppleOriginal {
   apple_id: string;
   sha256: string;
@@ -42,7 +48,7 @@ type SourceTiming = "word" | "line" | "text" | "none" | null;
 export interface Lyrics {
   appleOriginal?: AppleOriginal;
   available?: { lyssna?: SourceTiming; apple_music?: SourceTiming };
-  lyssna?: { songId: string; revisionId?: string; pending?: boolean; contributors: LyssnaContributor[] };
+  lyssna?: { songId: string; revisionId?: string; pending?: boolean; contributors: LyssnaContributor[]; reviewers: LyssnaReviewer[] };
   /** Where lyrics from outside Lyssna come from, to count their plays. */
   external?: { source: "apple_music"; id: string };
   songwriters?: string[];

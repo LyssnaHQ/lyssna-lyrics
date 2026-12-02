@@ -2,7 +2,7 @@ import type { Host, Track } from "./host";
 import { lyricsChanged, parseLocalTtml } from "./local-lyrics";
 import { hasLyssnaSession, lyssnaAccountRequest } from "./lyssna-account";
 import { lyssnaRequest } from "./lyssna-api";
-import type { Line, Lyrics, LyssnaContributor } from "./lyssna/types";
+import type { Line, Lyrics, LyssnaContributor, LyssnaReviewer } from "./lyssna/types";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 import { localGimmickTime, parseSongGimmicks, type SongGimmicks } from "./lyssna-gimmicks";
 
@@ -22,11 +22,13 @@ type LyricsView = {
   timing_kind?: Lyrics["timing_kind"];
   available?: Lyrics["available"];
   contributors?: LyssnaContributor[];
+  reviewers?: LyssnaReviewer[];
 };
 type CacheEntry = {
   value: LyricsView | null;
   gimmicks?: SongGimmicks;
   etag?: string;
+  reviewersChecked?: true;
   freshUntil: number;
   maxAge: number;
 };
@@ -244,20 +246,24 @@ function validAnswer(value: LyricsView) {
 async function lookup(path: string, current: () => boolean, revalidate: boolean): Promise<LookupResult | undefined> {
   const cached = await readCache(path, current);
   if (!current()) return;
-  if (!revalidate && cached && Date.now() < cached.freshUntil) return cached;
+  // Older cached TTML can still match the server's ETag after reviewer credits are added.
+  const refreshReviewers = !!cached?.value?.song && cached.value.source !== "apple_music" &&
+    !cached.reviewersChecked && !Array.isArray(cached.value.reviewers);
+  if (!revalidate && !refreshReviewers && cached && Date.now() < cached.freshUntil) return cached;
   const stale = cached && { value: cached.value ?? undefined, gimmicks: cached.gimmicks };
   const appleOnly = new URL(path, "https://api.lyssna.org").searchParams.get("source") === "apple_music";
   if (appleOnly && Date.now() < appleAllowanceResetsAt) return stale;
   if (Date.now() < (cooling.get(path) ?? 0)) return stale;
   try {
     // An explicit refresh must reach the API even if the edge still has the old validator.
-    const requestPath = revalidate ? `${path}&fresh=${Date.now()}` : path;
+    const requestPath = revalidate || refreshReviewers ? `${path}&fresh=${Date.now()}` : path;
+    const validator = refreshReviewers ? undefined : cached?.etag;
     const response = await lyssnaRequest(requestPath, {
-      etag: cached?.etag, revalidate: revalidate && !cached?.etag, waitForInstall: true,
+      etag: validator, revalidate: (revalidate || refreshReviewers) && !validator, waitForInstall: true,
     });
     if (!current()) return;
     const etag = response?.headers.get("ETag") ?? (response?.status === 304 ? cached?.etag : undefined);
-    const same = response?.status === 304 || (response?.ok && etag && cached?.etag === etag);
+    const same = response?.status === 304 || (response?.ok && etag && validator === etag);
     const body = response && !same
       ? await response.json().catch(() => undefined) as (LyricsView & { gimmicks?: unknown; error?: string }) | undefined : undefined;
     if (!current()) return;
@@ -284,7 +290,7 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
       (response.status === 304 ? cached!.maxAge : 60));
     const age = Number(response.headers.get("Age") ?? 0) || 0;
     if (!/\bno-store\b/i.test(policy)) {
-      saveCache(path, { value, gimmicks, maxAge, freshUntil: Date.now() + Math.max(0, maxAge - age) * 1_000, etag });
+      saveCache(path, { value, gimmicks, maxAge, freshUntil: Date.now() + Math.max(0, maxAge - age) * 1_000, etag, reviewersChecked: true });
     }
     return { value, gimmicks };
   } catch {
@@ -327,8 +333,9 @@ async function lookupRefreshed(path: string, current: () => boolean, refresh: bo
     if (!file?.ok || !credits?.ok || !current()) return withFallback();
     const [ttml, contributors] = await Promise.all([file.text(), credits.json()]);
     if (!current() || !Array.isArray(contributors)) return answer;
+    const previous = answer?.value;
     const confirmed: LyricsView = { song: { id: approval.songId }, revision_id: approval.revision,
-      ttml, contributors, offset_ms: link.offset_ms };
+      ttml, contributors, reviewers: previous?.song?.id === approval.songId ? previous.reviewers : undefined, offset_ms: link.offset_ms };
     approval.fallback = { value: confirmed, freshUntil: Date.now() + 60_000 };
     return { ...answer, value: confirmed };
   } catch {
@@ -488,6 +495,7 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
     revisionId: value.revision_id,
     pending: value.status === "pending" || value.status === "changes_requested",
     contributors: Array.isArray(value.contributors) ? value.contributors : [],
+    reviewers: !apple && Array.isArray(value.reviewers) ? value.reviewers : [],
   };
   if ((value.instrumental || value.song?.instrumental) && !value.ttml?.trim()) {
     const result: Lyrics = { source: "Lyssna", credit, lyssna: attribution, available: value.available,
