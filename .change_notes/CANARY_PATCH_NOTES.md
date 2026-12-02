@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-7efac47
+
+- The uncurated notice clears on refresh when lyrics are approved without changing the revision.
+
 ## v1.3.1-ad1514e
 
 - Open **Wrapped** on Spotify Home to import a recap exported from Lyssna App. Browse the stories and play their tracks in Spotify. The imported recap stays on your device.
