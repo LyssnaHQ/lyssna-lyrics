@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-02d3053
+
+- Wrapped plays Spotify’s original story clips and follows Spotify’s volume slider, including mute. Selecting a track still plays the full song.
+- Three lyric lines appear in the lower-right corner when timed lyrics and a reliable clip match are available.
+
 ## v1.3.1-5f22e5f
 
 - Wrapped plays full songs in Spotify, so the usual playback and volume controls work. Synced lyrics follow Spotify’s playhead in the story view.
