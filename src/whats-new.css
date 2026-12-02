@@ -227,3 +227,14 @@
   overflow-wrap: anywhere;
   line-height: 1.55;
 }
+
+.whats-new-feedback-reply .review-reply {
+  align-items: flex-end;
+}
+
+.whats-new-feedback-reply textarea {
+  field-sizing: content;
+  min-block-size: 52px;
+  max-block-size: 180px;
+  resize: none;
+}

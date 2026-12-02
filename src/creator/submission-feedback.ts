@@ -17,8 +17,9 @@ type FeedbackEvent = {
 
 const idPath = (id: string) => `/v1/submissions/${encodeURIComponent(id)}`;
 
-async function feedbackRequest(path: string, { accountId, ttml }: { accountId?: string; ttml?: string } = {}) {
-  const response = await lyssnaAccountRequest(path, ttml === undefined ? undefined : { ttml }, ttml === undefined ? undefined : "PUT", accountId);
+async function feedbackRequest(path: string, { accountId, ttml, reply }: { accountId?: string; ttml?: string; reply?: string } = {}) {
+  const body = ttml !== undefined ? { ttml } : reply !== undefined ? { body: reply } : undefined;
+  const response = await lyssnaAccountRequest(path, body, ttml === undefined ? undefined : "PUT", accountId);
   if (response?.ok) return response;
   if (!hasLyssnaSession() || response?.status === 401) throw new Error("Sign in to Lyssna in Settings to see feedback.");
   if (response?.status === 403) throw new Error("Sign in to Lyssna again from Settings to access feedback.");
@@ -26,7 +27,8 @@ async function feedbackRequest(path: string, { accountId, ttml }: { accountId?: 
   const problem = await response?.json().catch(() => undefined) as { error?: string; message?: string } | undefined;
   if (problem?.error === "no_changes") throw new Error("Make a change to the submitted lyrics before resending them.");
   if (ttml !== undefined && response?.status === 409) throw new Error("This submission closed. Your draft is still saved.");
-  throw new Error(problem?.message || (ttml !== undefined ? "Couldn’t resend the lyrics. Your draft is still saved." : "Couldn’t load sync feedback. Try again."));
+  throw new Error(problem?.message || (ttml !== undefined ? "Couldn’t resend the lyrics. Your draft is still saved."
+    : reply !== undefined ? "Couldn’t send your reply. Try again." : "Couldn’t load sync feedback. Try again."));
 }
 
 const sectionForStatus = (status: string): FeedbackSection =>
@@ -75,12 +77,17 @@ const notificationLabels = new Map([
 ]);
 
 export function notificationLabel(notification: LyssnaNotification) {
+  if (notification.kind === "submission.edited" && notification.payload?.resubmitted) return "Resubmitted for review";
   return notificationLabels.get(notification.kind) ?? "Lyssna update";
+}
+
+export function isReviewerNotification(notification: LyssnaNotification) {
+  return notification.kind === "submission.reply" || (notification.kind === "submission.edited" && notification.payload?.resubmitted === true);
 }
 
 export function notificationFeedbackSection(notification: LyssnaNotification, list?: SyncFeedbackList): FeedbackSection {
   const id = notification.payload?.submission_id;
-  if (!id || !notification.kind.startsWith("submission.") || notification.kind === "submission.reply") return "other";
+  if (!id || !notification.kind.startsWith("submission.") || isReviewerNotification(notification)) return "other";
   const submission = list?.owned.get(id);
   if (submission && isSelfApprovedSubmission(submission)) return "other";
   return sectionForStatus(submission?.status ?? notification.kind.slice("submission.".length));
@@ -89,7 +96,7 @@ export function notificationFeedbackSection(notification: LyssnaNotification, li
 export function mergeFeedbackNotifications(list: SyncFeedbackList, notifications: readonly LyssnaNotification[]) {
   const items = new Map(list.items.map(item => [item.id, item]));
   for (const notification of notifications) {
-    if (!notification.kind.startsWith("submission.") || notification.kind === "submission.reply") continue;
+    if (!notification.kind.startsWith("submission.") || isReviewerNotification(notification)) continue;
     const id = notification.payload?.submission_id;
     if (!id) continue;
     const submission = list.owned.get(id);
@@ -148,6 +155,14 @@ export async function readFeedbackReviewer(id: string, signal: AbortSignal) {
 export function canReviseSubmission(submission: ReviewSubmission) {
   return !!submission.head_revision_id && !submission.instrumental &&
     (submission.status === "changes_requested" || submission.status === "pending");
+}
+
+export async function replyToSyncFeedback(submission: ReviewSubmission, reply: string): Promise<ReviewComment> {
+  const account = cachedLyssnaProfile() ?? await readLyssnaProfile();
+  if (!account || account.id !== submission.submitter_id || readActAs()) {
+    throw new Error("Sign in as the submitter to reply to this reviewer.");
+  }
+  return (await feedbackRequest(`${idPath(submission.id)}/comments`, { reply, accountId: account.id })).json();
 }
 
 export async function resendSync({ id, revision, submitterId }: ReviewRevision, ttml: string) {

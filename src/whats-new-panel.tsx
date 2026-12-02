@@ -6,12 +6,13 @@ import { readActAs, subscribeActAs, type ActAs } from "./lyssna-act-as";
 import { lyssnaProfileUrl, SongSheetContext, SongSheetScope } from "./song-sheet";
 import { TrackArtwork } from "./spotify-artwork";
 import type { LyssnaNotification, LyssnaNotifications } from "./lyssna-notifications";
-import { reviewDecisionLabel, reviewTrackInfo, revisionTtml, type ReviewTrack, type ReviewTrackSource } from "./creator/review-api";
+import { reviewDecisionLabel, reviewTrackInfo, revisionTtml, type ReviewComment, type ReviewSubmission, type ReviewTrack, type ReviewTrackSource } from "./creator/review-api";
 import type { ReviewOpen } from "./creator/review-editor";
 import { TimestampText } from "./creator/review-timestamps";
 import { useReviewTrack } from "./creator/use-review-track";
 import {
-  canReviseSubmission, listSyncFeedback, mergeFeedbackNotifications, notificationFeedbackSection, notificationLabel, readFeedbackReviewer, readSyncFeedback,
+  canReviseSubmission, isReviewerNotification, listSyncFeedback, mergeFeedbackNotifications, notificationFeedbackSection, notificationLabel,
+  readFeedbackReviewer, readSyncFeedback, replyToSyncFeedback,
   syncFeedbackChanged, type FeedbackReviewer, type SyncFeedbackItem, type SyncFeedbackList,
 } from "./creator/submission-feedback";
 import { newsDate, WhatsNewReleases } from "./whats-new-releases";
@@ -64,6 +65,41 @@ function ReviewerNote({ body, reviewerId, knownReviewer, seek }: {
 }
 
 type FeedbackDetail = Awaited<ReturnType<typeof readSyncFeedback>>;
+
+function FeedbackReply({ submission, onSent }: { submission: ReviewSubmission; onSent(comment: ReviewComment): void }) {
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string>();
+  const inFlight = useRef(false);
+  const text = draft.trim();
+  const tooLong = new TextEncoder().encode(text).length > 4000;
+
+  async function send() {
+    if (!text || tooLong || inFlight.current) return;
+    inFlight.current = true;
+    setSending(true);
+    setError(undefined);
+    try {
+      const comment = await replyToSyncFeedback(submission, text);
+      onSent(comment);
+      setDraft("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Couldn’t send your reply.");
+    } finally {
+      inFlight.current = false;
+      setSending(false);
+    }
+  }
+
+  return <div className="whats-new-feedback-reply">
+    <form className="review-reply" onSubmit={event => { event.preventDefault(); void send(); }}>
+      <textarea aria-label="Reply to the reviewer" placeholder="Reply to the reviewer…" maxLength={4000} rows={2}
+        value={draft} readOnly={sending} onChange={event => { setDraft(event.target.value); setError(undefined); }} />
+      <button type="submit" disabled={sending || !text || tooLong}>{sending ? "Sending…" : "Send reply"}</button>
+    </form>
+    {(error || tooLong) && <p className="review-notice" role="alert">{error ?? "This reply is too long. Shorten it and try again."}</p>}
+  </div>;
+}
 
 function FeedbackCover({ host, submission, submissionId, songId }: {
   host: Host; submission?: ReviewTrackSource; submissionId?: string; songId?: string;
@@ -243,7 +279,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
   const unread = entries.filter(entry => !entry.read);
   const detailUnread = detailId ? unread.filter(entry =>
     entry.payload?.submission_id === detailId && canMarkNotificationRead(entry)).map(entry => entry.id) : [];
-  const unreadSubmissions = new Set(unread.filter(entry => entry.kind !== "submission.reply").map(entry => entry.payload?.submission_id));
+  const unreadSubmissions = new Set(unread.filter(entry => !isReviewerNotification(entry)).map(entry => entry.payload?.submission_id));
   const items = list ? mergeFeedbackNotifications(list, entries).filter(item => !unreadSubmissions.has(item.id)) : [];
   const isApproval = (entry: LyssnaNotification) => entry.kind === "submission.approved" && canMarkNotificationRead(entry) &&
     notificationFeedbackSection(entry, list) === "approved";
@@ -302,7 +338,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
     const site = submissionId ? `https://lyssna.org/submission?id=${encodeURIComponent(submissionId)}`
       : songId ? `https://lyssna.org/song/${encodeURIComponent(songId)}` : undefined;
     return <li key={entry.id} className="whats-new-notification-row">
-      {submissionId && entry.kind !== "submission.reply"
+      {submissionId && !isReviewerNotification(entry)
         ? <button type="button" className="whats-new-notification-title" onClick={() => void openDetail(submissionId)}>{content}</button>
         : site ? <a className="whats-new-notification-title" href={site} target="_blank" rel="noopener noreferrer">{content}</a>
           : <div className="whats-new-notification-title">{content}</div>}
@@ -344,6 +380,10 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
             <FeedbackText body={comment.body} seek={seekFeedback} />
           </article>)}
           {!submitter.decision_note?.trim() && !detail.comments.length && <p className="review-empty">No comments on this submission yet.</p>}
+          {!actingAs && <FeedbackReply key={submitter.id} submission={submitter} onSent={comment => {
+            setDetail(previous => previous?.submission.id === submitter.id && !previous.comments.some(item => item.id === comment.id)
+              ? { ...previous, comments: [...previous.comments, comment] } : previous);
+          }} />}
         </section>
       </>}
       {detailError && <p className="review-notice" role="alert">{detailError}</p>}

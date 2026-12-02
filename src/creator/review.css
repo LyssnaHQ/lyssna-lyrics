@@ -302,7 +302,7 @@
   display: flex;
   gap: 6px;
 }
-.review-reply input,
+.review-reply :is(input, textarea),
 .review-decide textarea {
   flex: 1;
   min-width: 0;

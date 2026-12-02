@@ -5,7 +5,7 @@ import { readActAs, subscribeActAs, withActAs } from "./lyssna-act-as";
 export type LyssnaNotification = {
   id: string;
   kind: string;
-  payload: { submission_id?: string; song_id?: string; song?: string; name?: string };
+  payload: { submission_id?: string; song_id?: string; song?: string; name?: string; resubmitted?: boolean };
   read: boolean;
   created_at: string;
 };

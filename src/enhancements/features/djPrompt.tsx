@@ -25,6 +25,7 @@ function DJPrompt({ host, target, close }: { host: Host; target: DJPromptTarget;
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  const [waitingForIntro, setWaitingForIntro] = useState(false);
   const [voiceStage, setVoiceStage] = useState<DJVoiceStage>();
   const [voiceLevel, setVoiceLevel] = useState(0);
   const [voiceSupported] = useState(djVoiceAvailable);
@@ -65,6 +66,14 @@ function DJPrompt({ host, target, close }: { host: Host; target: DJPromptTarget;
         await host.playTrack(playlistUri);
         const ready = await waitForPlayer(host, () => !!host.djPromptSession(playlistUri, true), 8000);
         if (!ready) throw new Error("Spotify didn’t make DJ requests available. Try again once DJ is playing.");
+        if (host.djNarrating()) {
+          setWaitingForIntro(true);
+          const settled = await waitForPlayer(host, () => !host.djPromptSession(playlistUri) ||
+            (!host.djNarrating() && !!host.djPromptSession(playlistUri, true)), 25_000);
+          setWaitingForIntro(false);
+          if (!settled) throw new Error("DJ is still speaking. Try again once a song starts.");
+          if (!host.djPromptSession(playlistUri)) throw new Error("The DJ session changed. Reopen Ask DJ to try again.");
+        }
       }
       if (!dialog.current?.open) return;
       const session = "session" in target ? target.session : host.djPromptSession(target.playlistUri);
@@ -77,6 +86,7 @@ function DJPrompt({ host, target, close }: { host: Host; target: DJPromptTarget;
     } catch (reason) {
       logDiagnostic("dj", "request.failed", { dispatchStarted });
       requestInFlight.current = false;
+      setWaitingForIntro(false);
       setError(reason instanceof Error ? reason.message : "Couldn’t send your DJ request.");
       setSending(false);
     }
@@ -157,7 +167,7 @@ function DJPrompt({ host, target, close }: { host: Host; target: DJPromptTarget;
         </button>)}
         <button type="button" disabled={sending} onClick={() => { if (!requestInFlight.current) dialog.current?.close(); }}>Cancel</button>
         <button type="submit" disabled={sending || !!voiceStage || !count || count > maxDJPromptLength}>
-          {sending ? "Sending…" : "Send to DJ"}
+          {waitingForIntro ? "Waiting for DJ’s intro…" : sending ? "Sending…" : "Send to DJ"}
         </button>
       </footer>
     </form>

@@ -2153,6 +2153,11 @@ export function TtmlCreator({
   ]);
 
   const list = useRef<HTMLDivElement>(null);
+  const [lineList, setLineList] = useState<HTMLDivElement | null>(null);
+  const attachLineList = useCallback((element: HTMLDivElement | null) => {
+    list.current = element;
+    setLineList(element);
+  }, []);
   const windowRows = editable && lines.length >= WINDOWED_DRAFT_LINES && typeof IntersectionObserver !== "undefined";
   const [nearRows, setNearRows] = useState<ReadonlySet<number>>(new Set());
   const rowHeights = useRef(new Map<number, number>());
@@ -2161,12 +2166,13 @@ export function TtmlCreator({
     setNearRows(new Set());
   }, [track?.uri, windowRows]);
   useEffect(() => {
-    const container = list.current;
-    if (!windowRows || !container) return;
+    if (!windowRows || !lineList) return;
     const near = new Set<number>();
-    const observer = new IntersectionObserver((entries) => {
+    const observer = new window.IntersectionObserver((entries) => {
+      if (!lineList.isConnected) return;
       let changed = false;
       for (const { target, boundingClientRect, isIntersecting } of entries) {
+        if (target.parentElement !== lineList) continue;
         const row = target as HTMLElement;
         const index = Number(row.dataset.line);
         if (row.classList.contains("ttml-card") && boundingClientRect.height > 0) {
@@ -2178,10 +2184,21 @@ export function TtmlCreator({
         else near.delete(index);
       }
       if (changed) setNearRows(new Set(near));
-    }, { root: container, rootMargin: "240px 0px" });
-    container.querySelectorAll("[data-line]").forEach((row) => observer.observe(row));
-    return () => observer.disconnect();
-  }, [windowRows, lines.length, track?.uri]);
+    }, { root: lineList, rootMargin: "240px 0px" });
+    // Cards and placeholders swap DOM nodes as they enter and leave the viewport.
+    const changes = new window.MutationObserver(records => {
+      for (const { addedNodes, removedNodes } of records) {
+        for (const node of removedNodes) if (node instanceof window.Element) observer.unobserve(node);
+        for (const node of addedNodes) {
+          if (node instanceof window.Element && node.hasAttribute("data-line")) observer.observe(node);
+        }
+      }
+    });
+    setNearRows(new Set());
+    lineList.querySelectorAll(":scope > [data-line]").forEach(row => observer.observe(row));
+    changes.observe(lineList, { childList: true });
+    return () => { changes.disconnect(); observer.disconnect(); };
+  }, [windowRows, lines.length, track?.uri, lineList, window]);
   const glide = useRef(0);
   const reduceMotion = !!state.settings.reduce_motion;
   const centre = useCallback(
@@ -2794,7 +2811,7 @@ export function TtmlCreator({
 
   if (draftPreview) return playbar?.speed && here ? createPortal(speedControl(false), playbar.speed) : null;
 
-  if (pendingReview) return (
+  if (pendingReview && (!matchesReview(activeReview, pendingReview.submission) || activeReview?.submitterId !== pendingReview.submitterId)) return (
     <section className="ttml-creator empty" aria-label="TTML Creator">
       <p role="status">Opening submitted lyrics…</p>
       {onClose && <button onClick={onClose}>Back to lyrics</button>}
@@ -3297,7 +3314,7 @@ export function TtmlCreator({
           {pickBar}
           <div
             className="ttml-lines"
-            ref={list}
+            ref={attachLineList}
             onClick={(event) => {
               if (
                 (event.target as Element).closest(
