@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-8eef7f4
+
+- **Random** playlist sort highlights the active track and shows its play or pause button. The highlight follows playback as songs change.
+
 ## v1.2.2-25f8d7d
 
 - **Ask DJ** prevents overlapping submissions and waits for Spotify to accept requests when starting DJ from Your Library. Diagnostic exports record dispatches without saving the request text or transcript.
