@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-573125f
+
+- Wrapped prefers Lyssna’s community word sync when it’s available and the source is enabled.
+- Wrapped lyrics glide between lines and use your selected Lyssna animator, with the same wrapping and glyph spacing as the main lyrics view.
+
 ## v1.3.1-bce9ba4
 
 - Wrapped lyrics appear as larger text in the lower-right corner. Words light up in sync when word timing is available, and nearby lines fade into the background.
