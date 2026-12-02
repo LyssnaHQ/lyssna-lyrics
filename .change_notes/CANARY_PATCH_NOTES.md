@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-5f22e5f
+
+- Wrapped plays full songs in Spotify, so the usual playback and volume controls work. Synced lyrics follow Spotify’s playhead in the story view.
+- Wrapped starts songs at their story cue points when the recap includes them.
+
 ## v1.3.1-fe9d78a
 
 - **Wrapped** opens directly from Spotify Home. If it can’t load, the recap shows the error and a **Try again** button.
