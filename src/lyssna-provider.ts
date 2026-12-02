@@ -16,7 +16,7 @@ type LyricsView = {
   instrumental?: boolean;
   credit?: { text?: string };
   revision_id?: string;
-  status?: "approved" | "pending";
+  status?: "approved" | "pending" | "changes_requested";
   ttml: string;
   offset_ms: number;
   timing_kind?: Lyrics["timing_kind"];
@@ -486,7 +486,7 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
   const attribution = value.song && {
     songId: value.song.id,
     revisionId: value.revision_id,
-    pending: value.status === "pending",
+    pending: value.status === "pending" || value.status === "changes_requested",
     contributors: Array.isArray(value.contributors) ? value.contributors : [],
   };
   if ((value.instrumental || value.song?.instrumental) && !value.ttml?.trim()) {
