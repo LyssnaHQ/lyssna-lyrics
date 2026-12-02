@@ -159,6 +159,18 @@
 .wrapped-songs button span { display: grid; flex: 1; min-width: 0; }
 .wrapped-songs button strong, .wrapped-songs button small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wrapped-songs button small { opacity: .75; }
+.wrapped-captions {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  min-block-size: 3em;
+  padding: 2px 20px;
+  text-align: center;
+  text-wrap: balance;
+  font-size: clamp(15px, 2.2vw, 23px);
+  font-weight: 700;
+}
+.wrapped-captions span { padding: 4px 12px; border-radius: 8px; background: #0008; overflow-wrap: anywhere; }
 .wrapped-soundtrack {
   display: flex;
   align-items: center;

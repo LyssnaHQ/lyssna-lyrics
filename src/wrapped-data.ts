@@ -1,6 +1,6 @@
 const wrappedPayloadLimit = 1024 * 1024;
 
-export type WrappedSong = { uri: string; title: string; artists: string; image?: string; preview?: string };
+export type WrappedSong = { uri: string; title: string; artists: string; image?: string; preview?: string; startMs?: number };
 export type WrappedStory = {
   id: string;
   label: string;
@@ -51,9 +51,11 @@ function song(value: unknown): WrappedSong | undefined {
   const { uri, preview } = source;
   const title = text(source.title);
   if (!title || typeof uri !== "string" || !/^spotify:track:[a-zA-Z0-9]{22}$/.test(uri)) return;
+  const start = source.start_ms;
   return {
     uri, title, artists: text(source.artists), image: spotifyImage(source.image),
     preview: typeof preview === "string" && /^https:\/\/p\.scdn\.co\/mp3-preview\/[a-zA-Z0-9]{1,80}$/.test(preview) ? preview : undefined,
+    startMs: typeof start === "number" && Number.isSafeInteger(start) && start >= 0 && start <= 3_600_000 ? start : undefined,
   };
 }
 

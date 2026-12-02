@@ -7,7 +7,7 @@ import { useArtworkColor } from "./lyssna/artwork-color";
 import { Ambience } from "./lyssna/ambience";
 import { setFrameCap } from "./lyssna/frame-cap";
 import { FullscreenHeartIcon, FullscreenPauseIcon, FullscreenPlayIcon, FullscreenRepeatIcon, FullscreenShuffleIcon, FullscreenVolumeIcon, SkipNextIcon, SkipPreviousIcon } from "./lyssna/fullscreen-icons";
-import { LyricsDisplay, LyricsSkeleton, WriterCredits } from "./lyssna/renderer";
+import { activeLines, LyricsDisplay, LyricsSkeleton, WriterCredits } from "./lyssna/renderer";
 import { markerColour } from "./lyssna/highlighter";
 import { SpaceGravityLyrics } from "./lyssna/space-gravity-lyrics";
 import type { VisualiserFrame } from "./lyssna/visualiser-frame";
@@ -21,7 +21,7 @@ import { displayLyrics, needsWordSync } from "./word-sync";
 import type { AudioAnalysisData } from "./experimental-word-sync";
 import { readSettings, saveSettings, settingsEvent, type Settings } from "./settings";
 import { channelLabels, SettingsPanel, type BuildOptions } from "./settings-panel";
-import { appFontStyles, copySpotifyFonts, selectedFont } from "./font-settings";
+import { appFontStyles, copySpotifyFonts, fontFamily, selectedFont } from "./font-settings";
 import { downloadTtml, keepTemporaryLyricsFor, listLocalLyrics, lyricsChanged, removeLocalLyrics } from "./local-lyrics";
 import { LoadTtml } from "./lyssna/load-ttml";
 import { useReviewerSettings } from "./ttml-reviewer";
@@ -204,6 +204,30 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
     (current.lyrics === current.syncVersions.apple ? "lyssna" : "apple");
   const gimmicks = season?.trackId === track?.id ? season?.gimmicks : undefined;
   return { lyrics: current?.lyrics, waiting: current?.waiting ?? (!!track && !!sourceOrder), sourceSwitch, gimmicks };
+}
+
+function WrappedCaptions({ host }: { host: Host }) {
+  const { track, playing } = usePlayback(host);
+  const settings = useLiveSettings();
+  const { lyrics } = useTrackLyrics(track, host.duration(), window, settings, host);
+  const romanized = useRomanizedLyrics(lyrics, settings.romanized, false, settings.romaji_as_written);
+  const rendered = filterWords(romanized, settings.lyrics_word_filter);
+  if (!track || !rendered?.synced || rendered.instrumental) return null;
+  const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
+  return <WrappedLyricLine key={track.id} host={host} lyrics={rendered} playing={playing}
+    offset={offset} font={selectedFont(settings, "lyric_font")} />;
+}
+
+function WrappedLyricLine({ host, lyrics, playing, offset, font }: {
+  host: Host; lyrics: Lyrics; playing: boolean; offset: number; font?: string;
+}) {
+  const time = usePosition(host, playing) + offset;
+  const active = activeLines(lyrics.lines, time);
+  const lead = active.findLast(index => !lyrics.lines[index].background) ?? active.at(-1);
+  const line = lead === undefined ? undefined : lyrics.lines[lead];
+  return <div className="wrapped-captions" style={font ? { fontFamily: fontFamily(font) } : undefined}>
+    {line?.text && <span>{line.text}</span>}
+  </div>;
 }
 
 function MissingLyrics({ track, host, openCreator, searchAgain, openTtml }: {
@@ -1247,7 +1271,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   const stylesheet = document.createElement("style");
   stylesheet.textContent = `${fontCss}\n${desktopCss}\n${settingsCss}\n${ttmlCss}\n${meterCss}\n${viewCss}\n${scrollbars}\n${windowDragCss}`;
   document.head.append(stylesheet);
-  const wrapped = startWrapped(host);
+  const wrapped = startWrapped(host, <WrappedCaptions host={host} />);
   let button: ReturnType<Host["button"]> | undefined;
   let playbarButtons: ReturnType<typeof playbarViewButtons> | undefined;
   let reviewButton: ReturnType<typeof reviewTopbar> | undefined;

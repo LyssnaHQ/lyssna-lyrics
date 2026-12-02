@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Disc3, LoaderCircle, Music, Pause, Play, RotateCw, X } from "lucide-react";
 import type { Host } from "./host";
 import { readSettings } from "./settings";
@@ -7,8 +7,8 @@ import { loadSpotifyWrapped } from "./wrapped-spotify";
 import { createWrappedPlayback } from "./wrapped-playback";
 import styles from "./wrapped-view.css?inline";
 
-function WrappedView({ host, initialLiveRecap, onLiveRecap, close }: {
-  host: Host; initialLiveRecap?: Wrapped; onLiveRecap: (recap: Wrapped) => void; close: () => void;
+function WrappedView({ host, captions, initialLiveRecap, onLiveRecap, close }: {
+  host: Host; captions: ReactNode; initialLiveRecap?: Wrapped; onLiveRecap: (recap: Wrapped) => void; close: () => void;
 }) {
   const [recap, setRecap] = useState(initialLiveRecap);
   const [error, setError] = useState("");
@@ -28,7 +28,7 @@ function WrappedView({ host, initialLiveRecap, onLiveRecap, close }: {
     playback.current = player;
     return () => {
       playback.current = undefined;
-      player.dispose();
+      player.stop();
     };
   }, [host]);
 
@@ -100,6 +100,7 @@ function WrappedView({ host, initialLiveRecap, onLiveRecap, close }: {
         </span>)}
       </div>
       <StoryCard story={story} index={index} onPlay={uri => playback.current?.playTrack(uri)} />
+      {captions}
       {music && soundtrack && <div className="wrapped-soundtrack" aria-label="Story soundtrack">
         {soundtrack.image && <img src={soundtrack.image} alt="" />}
         <span><strong>{soundtrack.title}</strong><small>{soundtrack.artists}</small></span>
@@ -155,7 +156,7 @@ function StoryCard({ story, index, onPlay }: { story: WrappedStory; index: numbe
   </div>;
 }
 
-export function startWrapped(host: Host) {
+export function startWrapped(host: Host, captions: ReactNode) {
   const trigger = document.createElement("button");
   trigger.type = "button";
   trigger.className = "lyssna-wrapped-trigger";
@@ -190,7 +191,7 @@ export function startWrapped(host: Host) {
     const account = host.spotifyUsername();
     view = { element, root, account };
     trigger.setAttribute("aria-expanded", "true");
-    root.render(<WrappedView host={host}
+    root.render(<WrappedView host={host} captions={captions}
       initialLiveRecap={liveRecap?.account === account ? liveRecap?.wrapped : undefined}
       onLiveRecap={wrapped => { if (account && host.spotifyUsername() === account) liveRecap = { account, wrapped }; }} close={close} />);
   }

@@ -560,6 +560,14 @@ export function getHost() {
       if (!player?.playUri) throw new Error("This Spotify client cannot open saved songs.");
       await player.playUri(uri);
     },
+    async playTrackAt(uri: string, positionMs: number) {
+      const player = playerAPI();
+      if (!player?.play) return false;
+      await player.play({ uri }, {}, {
+        skipTo: { uri }, seekTo: Math.max(0, Math.round(positionMs)), initiallyPaused: false, alwaysPlaySomething: false,
+      });
+      return true;
+    },
     async whatsNew(offset: number, type?: "ALBUM" | "EPISODE"): Promise<unknown> {
       const { definitions, request } = graph();
       const definition = definitions?.queryWhatsNewFeed;
