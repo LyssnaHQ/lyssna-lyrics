@@ -223,7 +223,8 @@ export function LyricsDisplay({
     if (line.background || line.start_ms > scrollTime) return latest;
     return latest === undefined || line.start_ms >= lyrics.lines[latest].start_ms ? index : latest;
   }, undefined);
-  const primary = selected ?? latestLead ?? Math.max(0, lyrics.lines.findIndex((line) => !line.background));
+  const primary = selected ?? latestLead ?? (captions ? active.at(-1) : undefined)
+    ?? Math.max(0, lyrics.lines.findIndex((line) => !line.background));
   useEffect(() => {
     setFollowing(true);
   }, [lyrics]);

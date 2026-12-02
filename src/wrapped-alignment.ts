@@ -117,6 +117,26 @@ function bestMatch(scores: Float32Array) {
   return { frame: best, score: scores[best], margin: scores[best] - alternative };
 }
 
+function findClipStart(pitchScores: Float32Array, volumeScores?: Float32Array) {
+  const pitch = bestMatch(pitchScores);
+  if (!volumeScores) return pitch.score >= .33 && pitch.margin >= .09 ? pitch.frame : undefined;
+
+  const volume = bestMatch(volumeScores);
+  const agree = Math.abs(volume.frame - pitch.frame) <= 2 && volume.score >= .23;
+  if (pitch.score >= .33 && pitch.margin >= (agree ? .04 : .09)) return pitch.frame;
+
+  // Compare both signals at each candidate. Another chorus can have a higher
+  // loudness score without matching the pitches at that position.
+  const nearVolume = volumeScores.map((score, i) =>
+    Math.max(score, volumeScores[i - 1] ?? 0, volumeScores[i + 1] ?? 0));
+  const shared = bestMatch(pitchScores.map((score, i) => .62 * score + .38 * nearVolume[i]));
+  const pitchAtMatch = pitchScores[shared.frame];
+  const volumeAtMatch = nearVolume[shared.frame];
+  if (pitchAtMatch >= .34 && volumeAtMatch >= .17 && shared.margin >= .05) return shared.frame;
+  if (pitchAtMatch >= .31 && volumeAtMatch >= .48 && shared.margin >= .03 &&
+      Math.abs(shared.frame - volume.frame) <= 2) return shared.frame;
+}
+
 export async function alignWrappedClip(host: Host, trackId: string, preview: string, signal: AbortSignal) {
   const timeout = AbortSignal.any([signal, AbortSignal.timeout(7000)]);
   const [analysis, response] = await Promise.all([
@@ -137,12 +157,9 @@ export async function alignWrappedClip(host: Host, trackId: string, preview: str
   const track = trackFeatures(segments, duration);
   const pitchScores = await scoreMatches(track.pitches, sample.pitches, pitchCount, timeout);
   if (!pitchScores || timeout.aborted) return;
-  const pitchMatch = bestMatch(pitchScores);
   const volumeScores = await scoreMatches(track.loudness, sample.loudness, 1, timeout);
-  const volumeMatch = volumeScores && bestMatch(volumeScores);
-  // A second signal can distinguish similar choruses within the same track.
-  const agree = volumeMatch && Math.abs(volumeMatch.frame - pitchMatch.frame) <= 2 && volumeMatch.score >= .23;
-  if (timeout.aborted || pitchMatch.score < .33 || pitchMatch.margin < (agree ? .04 : .09)) return;
-  const offsetMs = Math.round((pitchMatch.frame - trimFrames) * secondsPerFrame * 1000);
+  const frame = findClipStart(pitchScores, volumeScores);
+  if (timeout.aborted || frame === undefined) return;
+  const offsetMs = Math.round((frame - trimFrames) * secondsPerFrame * 1000);
   return { offsetMs, durationMs: Math.round(duration * 1000) };
 }

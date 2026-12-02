@@ -189,6 +189,7 @@
   overflow-wrap: anywhere;
 }
 .wrapped-captions .lyric-line:not(.active) { opacity: .33; }
+.wrapped-captions .lyric-line.background-vocal { min-height: 0; }
 .wrapped-captions .lyric-caption-spacer { height: 50%; }
 .wrapped-captions:has(+ .wrapped-soundtrack) { inset-block-end: 64px; }
 .wrapped-view:has(.wrapped-captions) .wrapped-scroll::after {
@@ -199,7 +200,7 @@
 @container (max-width: 700px) {
   .wrapped-captions { width: min(42rem, 65%); }
 }
-.wrapped-soundtrack {
+.wrapped-view .wrapped-soundtrack {
   display: flex;
   align-items: center;
   align-self: center;
@@ -211,6 +212,7 @@
   border-radius: 8px;
   background: #0006;
   font-size: 13px;
+  text-align: start;
 }
 .wrapped-soundtrack img { width: 30px; height: 30px; object-fit: cover; border-radius: 4px; }
 .wrapped-soundtrack span { display: grid; min-width: 0; }

@@ -108,10 +108,12 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
       </div>
       <StoryCard story={story} index={index} onPlay={uri => playback.current?.playTrack(uri)} />
       {playingStory && renderCaptions(playingStory)}
-      {music && soundtrack && <div className="wrapped-soundtrack" aria-label="Story soundtrack">
+      {music && soundtrack && <button type="button" className="wrapped-soundtrack"
+        aria-label={`Play full song: ${soundtrack.title}`} title="Play full song in Spotify"
+        onClick={() => playback.current?.playTrack(soundtrack.uri)}>
         {soundtrack.image && <img src={soundtrack.image} alt="" />}
         <span><strong>{soundtrack.title}</strong><small>{soundtrack.artists}</small></span>
-      </div>}
+      </button>}
     </> : error ? <div className="wrapped-status">
       <div className="wrapped-failure">
         <div className="wrapped-failure-icon" aria-hidden="true"><Disc3 size={38} /></div>

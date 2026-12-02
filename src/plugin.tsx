@@ -137,7 +137,7 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       const preferred = preference;
       let appleUnavailable = false;
       const { lyrics, syncVersions } = await readLyricsSelection(currentTrack, duration, enabled, host, {
-        preferred, preferAppleWordSync, preferCommunityWordSync: captions, displayUncurated,
+        preferred, preferAppleWordSync, forCaptions: captions, displayUncurated,
         onAppleUnavailable: () => { appleUnavailable = true; },
         onGimmicks: seasonal ? (gimmicks) => {
           if (generation === current) setSeason({ trackId: currentTrack.id, gimmicks });
@@ -225,7 +225,7 @@ function WrappedCaptions({ host, playback }: { host: Host; playback: WrappedPlay
   const duration = clip ? clip.durationMs ?? 0 : host.duration();
   const { lyrics } = useTrackLyrics(track, duration, window, settings, host, { captions: true });
   const rendered = useRenderedLyrics(lyrics, track?.id, duration, settings, host, settings.experimental_word_sync, false);
-  const captions = useMemo(() => rendered && { ...rendered, lines: rendered.lines.filter(line => !line.background && line.text.trim()) }, [rendered]);
+  const captions = useMemo(() => rendered && { ...rendered, lines: rendered.lines.filter(line => line.text.trim()) }, [rendered]);
   const defaultFont = useDefaultLyricsFont(selectedFont(settings, "lyric_font"), captions, document);
   if (!track || !captions?.synced || captions.instrumental || !captions.lines.length || (clip && clip.offsetMs === undefined)) return null;
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
