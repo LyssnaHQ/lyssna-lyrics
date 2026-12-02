@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.0-6a2cf74
+
+- Resubmissions and submitter replies appear under **To review** in Sync feedback. Open them in the Review sidebar to see past reviewer notes and comments. Opening a pending submission takes the review lock if it is available.
+- Review notifications stay in **To review** until a decision. Feedback rows show cover art from the submitted Spotify link when available and drop the “Unread” label.
+
 ## v1.3.0-aa901e3
 
 - After a reviewer requests changes, submitting your revised lyrics from Creator updates your existing submission and sends it back for review.
