@@ -3295,3 +3295,24 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   margin: auto;
   border-inline-width: 5px;
 }
+.lyssna-wrapped-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid #d3bdf666;
+  border-radius: 999px;
+  margin: 0 6px;
+  padding: 0 13px;
+  min-height: 32px;
+  background: #a680d933;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.lyssna-wrapped-trigger:hover,
+.lyssna-wrapped-trigger[aria-expanded="true"] {
+  background: #a680d966;
+}

@@ -70,6 +70,7 @@ import { placeReviewSidebar, resizeReviewSidebar, reviewPanelKind, watchNativeSi
 import { reviewTopbar } from "./creator/review-topbar";
 import { WhatsNewPanel } from "./whats-new-panel";
 import { whatsNewTopbar } from "./whats-new-topbar";
+import { startWrapped } from "./wrapped-view";
 import { startLyssnaNotifications } from "./lyssna-notifications";
 import { cachedLyssnaProfile } from "./lyssna-account";
 import { readActAs } from "./lyssna-act-as";
@@ -1246,6 +1247,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   const stylesheet = document.createElement("style");
   stylesheet.textContent = `${fontCss}\n${desktopCss}\n${settingsCss}\n${ttmlCss}\n${meterCss}\n${viewCss}\n${scrollbars}\n${windowDragCss}`;
   document.head.append(stylesheet);
+  const wrapped = startWrapped(host);
   let button: ReturnType<Host["button"]> | undefined;
   let playbarButtons: ReturnType<typeof playbarViewButtons> | undefined;
   let reviewButton: ReturnType<typeof reviewTopbar> | undefined;
@@ -1939,6 +1941,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   }
   function syncHost() {
     if (unloading) return;
+    wrapped.sync();
     syncPlaybar();
     uploadAs.sync();
     reviewButton?.sync(sidebar?.kind === "review");
@@ -1989,6 +1992,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       stopCreatorRepeatRecovery();
       stopReleaseNotices();
       observer.disconnect();
+      wrapped.dispose();
       window.cancelAnimationFrame(hostSyncFrame);
       stopHostUpdateSettings();
       stopVolumeDrag();

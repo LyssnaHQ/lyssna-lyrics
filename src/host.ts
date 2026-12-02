@@ -763,6 +763,10 @@ export function getHost() {
     mainView() {
       return document.querySelector<HTMLElement>(".Root__main-view, .main-view-panel, #main-view");
     },
+    spotifyUsername() {
+      const value = kit?.Platform.username ?? spice?.Platform?.username;
+      return typeof value === "string" && value ? value : undefined;
+    },
     rightSidebarPanel() {
       try {
         const panel = layoutStorage?.getItem("ui.right_sidebar_content");
