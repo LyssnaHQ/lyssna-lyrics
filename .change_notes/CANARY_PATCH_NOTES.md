@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-6af36e0
+
+- The top reviewer who isn’t already credited as a contributor appears second in the lyrics avatar stack.
+
 ## v1.3.1-a184280
 
 - Open update notices and their Details dialogs refresh when a newer build is available. Stable and Beta check every five minutes. Canary checks every two minutes.
