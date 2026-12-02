@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-0941af3
+
+- Wrapped plays each story’s soundtrack automatically in Spotify. Stories that share a track let it keep playing, and the music button controls automatic playback.
+
 ## v1.3.1-8f21064
 
 - Open **Wrapped** on Spotify Home and choose **Load from Spotify** to view your recap with your current Spotify session. File import is still available.
