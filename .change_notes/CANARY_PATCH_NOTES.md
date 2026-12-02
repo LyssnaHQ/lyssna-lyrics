@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-7969f58
+
+- Submitters can reply to reviewers directly in **Sync feedback**.
+- Clicking a feedback timestamp keeps nearby rows visible in the TTML editor, including when it jumps inside an already open draft.
+- **Ask DJ** waits for the opening narration to finish when it starts DJ from Your Library.
+
 ## v1.2.2-8eef7f4
 
 - **Random** playlist sort highlights the active track and shows its play or pause button. The highlight follows playback as songs change.
