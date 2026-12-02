@@ -243,6 +243,10 @@ function validAnswer(value: LyricsView) {
   return uuid.test(value.song?.id ?? "");
 }
 
+function isUncurated(value?: LyricsView | null) {
+  return value?.status === "pending" || value?.status === "changes_requested";
+}
+
 async function lookup(path: string, current: () => boolean, revalidate: boolean): Promise<LookupResult | undefined> {
   const cached = await readCache(path, current);
   if (!current()) return;
@@ -255,11 +259,13 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
   if (appleOnly && Date.now() < appleAllowanceResetsAt) return stale;
   if (Date.now() < (cooling.get(path) ?? 0)) return stale;
   try {
-    // An explicit refresh must reach the API even if the edge still has the old validator.
-    const requestPath = revalidate || refreshReviewers ? `${path}&fresh=${Date.now()}` : path;
-    const validator = refreshReviewers ? undefined : cached?.etag;
+    // Approval can change the status while the revision and its ETag stay the same.
+    const refreshMetadata = refreshReviewers || isUncurated(cached?.value);
+    const fresh = revalidate || refreshMetadata;
+    const requestPath = fresh ? `${path}&fresh=${Date.now()}` : path;
+    const validator = refreshMetadata ? undefined : cached?.etag;
     const response = await lyssnaRequest(requestPath, {
-      etag: validator, revalidate: (revalidate || refreshReviewers) && !validator, waitForInstall: true,
+      etag: validator, revalidate: fresh && !validator, waitForInstall: true,
     });
     if (!current()) return;
     const etag = response?.headers.get("ETag") ?? (response?.status === 304 ? cached?.etag : undefined);
@@ -493,7 +499,7 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
   const attribution = value.song && {
     songId: value.song.id,
     revisionId: value.revision_id,
-    pending: value.status === "pending" || value.status === "changes_requested",
+    pending: isUncurated(value),
     contributors: Array.isArray(value.contributors) ? value.contributors : [],
     reviewers: !apple && Array.isArray(value.reviewers) ? value.reviewers : [],
   };
