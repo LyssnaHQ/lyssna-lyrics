@@ -28,6 +28,7 @@ import {
   Redo2,
   RotateCcw,
   Save,
+  Scissors,
   Send,
   Settings,
   Tags,
@@ -120,6 +121,7 @@ import {
   removeLine,
   setLineText,
   hasJapanese,
+  fixIngSplits,
   splitAllWords,
   splitJapanese,
   splitMatching,
@@ -1098,6 +1100,15 @@ export function TtmlCreator({
     restructure(next);
     notify(japanese ? "Split Japanese words per symbol." : "Split words into syllables.");
   };
+  const fixDraftIngSplits = () => {
+    const { lines: fixed, count } = fixIngSplits(lines);
+    if (!count) {
+      notify("No ing splits to fix.");
+      return;
+    }
+    setLines(fixed);
+    notify(`Fixed ${count} ing ${count === 1 ? "split" : "splits"}.`);
+  };
   const japanese = useMemo(() => hasJapanese(lines), [lines]);
   const splitButtons = <>
     <button onClick={() => splitDraft()} title="Split whole words using the syllable dictionary and your saved splits">
@@ -1106,6 +1117,10 @@ export function TtmlCreator({
     {japanese && <button onClick={() => splitDraft(true)} title="Split Japanese by symbol while preserving small kana, long vowels, and word readings">
       <Languages size={15} /> Split Japanese per symbol
     </button>}
+    <button type="button" disabled={!lines.length} onClick={fixDraftIngSplits}
+      title="Move the consonant into an existing ing or in’ split and shift its timing earlier">
+      <Scissors size={15} /> Fix ing splits
+    </button>
   </>;
   const [romanNote, setRomanNote] = useState("");
   const [syncRoman, setSyncRoman] = useState(

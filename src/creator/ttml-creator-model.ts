@@ -2217,6 +2217,44 @@ export function splitAllWords(
   return changed ? next : lines;
 }
 
+export function fixIngSplits(lines: CreatorLine[]) {
+  let count = 0;
+  const next = lines.map((line) => {
+    let units: CreatorUnit[] | undefined;
+    for (let index = 1; index < line.units.length; index++) {
+      const suffix = line.units[index];
+      if (!suffix.joined || line.units[index + 1]?.joined ||
+          !/^in(?:g|['’])\p{P}*$/iu.test(suffix.text)) continue;
+
+      const previous = line.units[index - 1];
+      // Y at the end of an English stem usually carries the vowel sound.
+      const consonant = /[b-df-hj-np-tv-xz]$/i.exec(previous.text)?.[0];
+      const stem = previous.text.slice(0, -1);
+      if (!consonant || !/[\p{L}\p{N}]/u.test(stem) || previous.roman || suffix.roman ||
+          previous.sungBy !== suffix.sungBy) continue;
+
+      // Move both existing edges by the same amount, keeping the preceding syllable timed.
+      const earliest = Math.max(0, (previous.start ?? -1) + 1);
+      const firstEdge = Math.min(previous.end ?? Infinity, suffix.start ?? Infinity);
+      const shift = Math.max(0, Math.min(50, firstEdge - earliest));
+      units ??= [...line.units];
+      units[index - 1] = {
+        ...previous,
+        text: stem,
+        end: previous.end === undefined ? undefined : previous.end - shift,
+      };
+      units[index] = {
+        ...suffix,
+        text: consonant + suffix.text,
+        start: suffix.start === undefined ? undefined : suffix.start - shift,
+      };
+      count++;
+    }
+    return units ? { ...line, units } : line;
+  });
+  return { lines: count ? next : lines, count };
+}
+
 const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
 
 /** Whether any word is Japanese; kana tells it apart from Chinese. */
