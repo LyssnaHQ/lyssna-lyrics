@@ -61,9 +61,10 @@ async function send(path: string, { body, method, etag, installation, accessToke
   const source = url.searchParams.get("source");
   const limited = response.status === 429 || (response.status === 503 && response.headers.has("Retry-After"));
   if (url.pathname !== presencePath && limited && source !== "apple_music") {
-    if (response.status === 429 && source === "lyssna,apple_music") {
+    if (response.status === 429 && (source === "lyssna,apple_music" || (url.pathname === "/v1/submissions" && body))) {
       const problem = await response.clone().json().catch(() => null) as { error?: string; message?: string } | null;
-      if (problem?.error === "daily_cap" && problem.message?.includes("Apple Music lookups")) return { response };
+      if (problem?.error === "open_limit" ||
+          (problem?.error === "daily_cap" && problem.message?.includes("Apple Music lookups"))) return { response };
     }
     const header = response.headers.get("Retry-After");
     const wait = header && /^\d+$/.test(header) ? Number(header) * 1_000 : Date.parse(header ?? "") - Date.now();

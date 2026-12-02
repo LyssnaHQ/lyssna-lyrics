@@ -1,6 +1,7 @@
 import type { Host, Track } from "./host";
-import { withActAs } from "./lyssna-act-as";
-import { hasLyssnaSession, lyssnaAccountRequest } from "./lyssna-account";
+import { resendTrackSync } from "./creator/submission-feedback";
+import { readActAs, withActAs } from "./lyssna-act-as";
+import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile } from "./lyssna-account";
 import { lyssnaRetryAt } from "./lyssna-api";
 import { readLyssnaLyrics } from "./lyssna-provider";
 import type { AppleOriginal } from "./lyssna/types";
@@ -29,6 +30,7 @@ const submissionErrors: Record<string, string> = {
 
 export async function submitLyssnaTtml(file: File, track: Track, host: Host, confirmFirstUpload: () => Promise<boolean>, appleOriginal?: AppleOriginal) {
   if (!hasLyssnaSession()) throw new Error(submissionErrors.unauthorized);
+  const actingAs = readActAs();
   const local = !!localSongTags(track.id);
   const localIsrc = local ? normalizeIsrc(track.isrc) : undefined;
   if (local && !localIsrc) throw new Error("Match the local file to an ISRC before submitting lyrics.");
@@ -60,16 +62,20 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
   const extraIsrcs = [...new Set([validIsrc, ...(metadata?.isrcs ?? [])].filter((value): value is string => !!value))];
   if (!local) links.push({ platform: "spotify", external_id: track.id });
   const artists = track.artistLinks?.map(({ name }) => name).filter(Boolean);
-  const path = withActAs("/v1/submissions");
+  const path = actingAs ? withActAs("/v1/submissions", actingAs) : "/v1/submissions";
+  const accountId = (cachedLyssnaProfile() ?? await readLyssnaProfile().catch(() => undefined))?.id;
   const body = {
     ttml, links, title: track.title,
     ...(extraIsrcs.length && { extra_isrcs: extraIsrcs }),
     artists: artists?.length ? artists : [track.artists || track.artist].filter(Boolean),
     album: track.album || undefined,
   };
-  const send = (payload: object) => lyssnaAccountRequest(path, payload).catch(() => {
-    throw new Error("Couldn’t confirm the upload. Check your submissions on Lyssna before trying again.");
-  });
+  const send = (payload: object) => {
+    if (readActAs()?.id !== actingAs?.id) throw new Error("The acting account changed. Your draft is still saved.");
+    return lyssnaAccountRequest(path, payload, undefined, accountId).catch(() => {
+      throw new Error("Couldn’t confirm the upload. Check your submissions on Lyssna before trying again.");
+    });
+  };
   let response = await send(original
     ? { ...body, apple_original: { apple_id: original.apple_id, sha256: original.sha256 } }
     : body);
@@ -82,6 +88,10 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
     problem = response?.ok ? undefined : await rejection(response);
   }
   if (!response?.ok) {
+    if (accountId && (problem?.error === "pending_exists" || problem?.error === "own_open_edit" || problem?.error === "open_limit")) {
+      const revision = await resendTrackSync(links, ttml, accountId, actingAs);
+      if (revision) return revision;
+    }
     const known = problem?.error && Object.hasOwn(submissionErrors, problem.error) && submissionErrors[problem.error];
     if (known) throw new Error(known);
     if (response?.status === 429 || Date.now() < lyssnaRetryAt()) throw new Error("Lyssna is rate limiting uploads. Try again later.");

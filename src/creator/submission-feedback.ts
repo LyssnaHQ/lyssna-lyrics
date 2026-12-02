@@ -2,7 +2,7 @@ import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssna
 import { readActAs, withActAs, type ActAs } from "../lyssna-act-as";
 import { lyssnaRequest } from "../lyssna-api";
 import type { LyssnaNotification } from "../lyssna-notifications";
-import { isSelfApprovedSubmission, reviewDecisionLabel, type ReviewComment, type ReviewSubmission } from "./review-api";
+import { isSelfApprovedSubmission, reviewDecisionLabel, type ReviewComment, type ReviewLink, type ReviewSubmission } from "./review-api";
 import type { ReviewRevision } from "./review-editor";
 
 export const syncFeedbackChanged = "lyssna-lyrics:sync-feedback-changed";
@@ -172,10 +172,38 @@ export async function resendSync({ id, revision, submitterId }: ReviewRevision, 
   if (!submitterId || !accountId || (actingAs?.id ?? accountId) !== submitterId) {
     throw new Error("Switch to the Lyssna account that submitted these lyrics. Your draft is still saved.");
   }
+  return updateSync({ id, revision, submitterId }, ttml, { accountId, actingAs });
+}
+
+export async function resendTrackSync(links: ReviewLink[], ttml: string, accountId: string, actingAs?: ActAs) {
+  const submitterId = actingAs?.id ?? accountId;
+  const path = "/v1/me/submissions?limit=200";
+  const submissions: ReviewSubmission[] = await (await feedbackRequest(actingAs ? withActAs(path, actingAs) : path, { accountId })).json();
+  const candidates = submissions.filter(submission => submission.submitter_id === submitterId &&
+    submission.status === "changes_requested" && canReviseSubmission(submission));
+  const sameRecording = (other?: ReviewLink[] | null) => other?.some(link => links.some(candidate =>
+    candidate.platform === link.platform && candidate.external_id === link.external_id));
+  const matches = (await Promise.all(candidates.map(async submission => {
+    if (sameRecording(submission.proposed_links)) return submission;
+    const response = await lyssnaRequest(`/v1/songs/${encodeURIComponent(submission.song_id)}`, { revalidate: true });
+    if (response?.status === 404) return;
+    if (!response?.ok) throw new Error("Couldn’t match your draft to a submission. Open it from Sync feedback to resend it.");
+    const song: { links?: ReviewLink[] } = await response.json();
+    if (sameRecording(song.links)) return submission;
+  }))).filter(submission => submission !== undefined);
+  if (matches.length > 1) throw new Error("More than one submission matches this song. Open the right one from Sync feedback.");
+  const [match] = matches;
+  if (!match?.head_revision_id) return;
+  return updateSync({ id: match.id, revision: match.head_revision_id, submitterId }, ttml, { accountId, actingAs, changesRequested: true });
+}
+
+async function updateSync({ id, revision, submitterId }: ReviewRevision, ttml: string,
+  { accountId, actingAs, changesRequested }: { accountId: string; actingAs?: ActAs; changesRequested?: boolean }) {
   const path = idPath(id);
   const asAccount = (path: string) => actingAs ? withActAs(path, actingAs) : path;
   const head: ReviewSubmission = await (await feedbackRequest(asAccount(path), { accountId })).json();
-  if (head.submitter_id !== submitterId || head.head_revision_id !== revision || !canReviseSubmission(head)) {
+  if (head.submitter_id !== submitterId || head.head_revision_id !== revision || !canReviseSubmission(head) ||
+      (changesRequested && head.status !== "changes_requested")) {
     throw new Error("This submission changed. Reopen it from Sync feedback. Your draft is still saved.");
   }
   if (readActAs()?.id !== actingAs?.id) throw new Error("The acting account changed. Your draft is still saved.");
