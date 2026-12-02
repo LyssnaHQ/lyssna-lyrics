@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-608ae71
+
+- **Fix ing splits** is available beside the syllable tools in the TTML editor. It moves the final consonant into an existing **ing** or **in’** split and shifts both timing edges up to 50 ms earlier.
+
 ## v1.2.2-350d543
 
 - Profile embeds return to the single-row layout with navigation buttons beside the docked search bar.
