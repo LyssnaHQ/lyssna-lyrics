@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-fe9d78a
+
+- **Wrapped** opens directly from Spotify Home. If it can’t load, the recap shows the error and a **Try again** button.
+- Left-click a story to advance and right-click to go back. The progress strip replaces the old arrows and count.
+- Wrapped plays Spotify’s chosen excerpts when available. Clicking a track plays the full song in Spotify.
+
 ## v1.3.1-0941af3
 
 - Wrapped plays each story’s soundtrack automatically in Spotify. Stories that share a track let it keep playing, and the music button controls automatic playback.
