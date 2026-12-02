@@ -27,6 +27,39 @@ html.ll-enhancements-hideMiniplayerButton :is(button[data-testid="pip-toggle-but
 [data-lyssna-random-inactive-sort] > * { color: var(--text-base, #fff) !important; }
 [data-lyssna-random-inactive-sort] > :last-child:has(> svg) { display: none; }
 
+:root :is(.main-trackList-trackListRow, [data-testid="tracklist-row"])[data-lyssna-random-playback-row] {
+  background-color: color-mix(in srgb, var(--text-base, #fff) 30%, transparent);
+}
+
+:root [data-lyssna-random-playback-row] .main-trackList-rowMainContentTitle {
+  color: var(--text-bright-accent, #1ed760);
+}
+
+[data-lyssna-random-playback-row]:has([data-lyssna-random-playback-button]) .main-trackList-rowSectionIndex :is(
+  .main-trackList-rowMarker, .main-trackList-rowImagePlayButton:not([data-lyssna-random-playback-button])
+) {
+  visibility: hidden;
+}
+
+:root [data-lyssna-random-playback-row] [data-lyssna-random-playback-button] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+[data-lyssna-random-playback-button]::before {
+  content: "";
+  border-block: 6px solid transparent;
+  border-inline-start: 9px solid currentColor;
+}
+
+[data-lyssna-random-playback-row="playing"] [data-lyssna-random-playback-button]::before {
+  box-sizing: border-box;
+  width: 10px;
+  height: 12px;
+  border: 0;
+  border-inline: 3px solid currentColor;
+}
+
 .lyssna-dj-prompt {
   color-scheme: dark;
   position: fixed;

@@ -1,7 +1,7 @@
 import { spicetify, spotikit, type Host } from "../../host";
 import { getSetting, subscribeSettings } from "../config";
 import { useVisibleEncoreMenuOrder } from "../dom";
-import { rowProps } from "./unavailableTrackMenu";
+import { rowProps, rowSelector } from "./unavailableTrackMenu";
 
 type Sort = { field: string; order: string; lyssnaRandomSeed?: number };
 type Query = { sort?: Sort; offset?: number; limit?: number; [key: string]: unknown };
@@ -26,10 +26,13 @@ type SortControl = { sortState?: Sort | null; setSortState(sort: Sort): void };
 
 const playlistUri = /^spotify:playlist:([A-Za-z0-9]{22})$/;
 const playlistPath = /^\/playlist\/([A-Za-z0-9]{22})(?:[?#]|$)/;
+const randomPlaybackContext = /^spotify:trackset:Lyssna Random ([A-Za-z0-9]{22}) [\da-f-]{36}$/;
 const triggerSelector = 'button[aria-controls^="sortboxlist-"]';
 const randomRow = "data-lyssna-random-option";
 const randomActive = "data-lyssna-random-sort";
 const inactiveSort = "data-lyssna-random-inactive-sort";
+const playbackRow = "data-lyssna-random-playback-row";
+const playbackButton = "data-lyssna-random-playback-button";
 const randomNumber = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
 function orderKey(seed: number, item: PlaylistEntry, index: number) {
@@ -38,6 +41,14 @@ function orderKey(seed: number, item: PlaylistEntry, index: number) {
     hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
   }
   return hash >>> 0;
+}
+
+function matchesPlaylistItem(row: HTMLElement, playlist: string, uid: string) {
+  for (const props of rowProps(row, 32)) {
+    const item = props.item as Track | undefined;
+    if (props.contextUri === playlist && (props.uid ?? item?.uid) === uid) return true;
+  }
+  return false;
 }
 
 function sortControl(trigger: HTMLElement, playlist: string) {
@@ -95,6 +106,9 @@ export function startRandomPlaylistSort(host: Host) {
   let triggerLabel: string | null = null;
   let lastLocation = host.viewLocation();
   let freshPlaylist: string | undefined;
+  let activeRow: HTMLElement | undefined;
+  let activeButton: HTMLButtonElement | undefined;
+  let lastPlayback: { context?: string; uid?: string; playing: boolean } | undefined;
 
   const enabled = () => getSetting("randomPlaylistSort");
   const random = (uri: string, query?: Query) =>
@@ -176,7 +190,7 @@ export function startRandomPlaylistSort(host: Host) {
       }));
       const { uri, uid } = queue[index];
       const playlist = playlistUri.exec(source.uri)![1];
-      return await play({ uri: "spotify:trackset:Lyssna " + playlist + " " + crypto.randomUUID(), pages: [{ items: queue }] },
+      return await play({ uri: `spotify:trackset:Lyssna Random ${playlist} ${crypto.randomUUID()}`, pages: [{ items: queue }] },
         { ...origin, viewURI: source.uri },
         { repeat: { off: 0, context: 1, track: 2 }[host.repeat()], ...options, shuffle: false, skipTo: { uri, uid, index } });
     } catch (error) {
@@ -194,9 +208,51 @@ export function startRandomPlaylistSort(host: Host) {
     }
   }
 
+  function syncPlaybackRow(view: HTMLElement | null | undefined, playlistId: string | undefined) {
+    const context = host.playbackContextUri();
+    const playlist = `spotify:playlist:${playlistId}`;
+    const uid = host.playbackItemUid();
+    const row = view && playlistId && uid && randomPlaybackContext.exec(context ?? "")?.[1] === playlistId
+      ? Array.from(view.querySelectorAll<HTMLElement>(rowSelector)).find(each => matchesPlaylistItem(each, playlist, uid))
+      : undefined;
+    if (activeRow !== row) {
+      activeRow?.removeAttribute(playbackRow);
+      activeButton?.remove();
+      activeRow = row;
+      activeButton = undefined;
+    }
+    if (!row) return;
+    const playing = host.playing();
+    row.setAttribute(playbackRow, playing ? "playing" : "paused");
+    const index = row.querySelector(".main-trackList-rowSectionIndex");
+    if (!index) {
+      activeButton?.remove();
+      activeButton = undefined;
+      return;
+    }
+    if (!activeButton?.isConnected || activeButton.parentElement !== index) {
+      activeButton?.remove();
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "main-trackList-rowImagePlayButton";
+      button.setAttribute(playbackButton, "");
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        const currentPlaylist = randomPlaybackContext.exec(host.playbackContextUri() ?? "")?.[1];
+        const currentUid = host.playbackItemUid();
+        if (currentPlaylist && currentUid && matchesPlaylistItem(row, `spotify:playlist:${currentPlaylist}`, currentUid)) host.toggle();
+      });
+      activeButton = button;
+      index.append(button);
+    }
+    activeButton.setAttribute("aria-label", playing ? "Pause" : "Play");
+  }
+
   function sync() {
     const playlist = playlistPath.exec(host.viewLocation() ?? "");
-    const next = playlist ? host.mainView()?.querySelector<HTMLButtonElement>(triggerSelector) : undefined;
+    const view = playlist ? host.mainView() : undefined;
+    syncPlaybackRow(view, playlist?.[1]);
+    const next = view?.querySelector<HTMLButtonElement>(triggerSelector);
     if (trigger !== next) clearLabel();
     trigger = next ?? undefined;
     if (!trigger || !playlist) return;
@@ -277,11 +333,27 @@ export function startRandomPlaylistSort(host: Host) {
   const observer = new MutationObserver(records => {
     if (!playlistPath.test(host.viewLocation() ?? "") && !trigger) return;
     const loadingPlaylist = freshPlaylist ? host.mainView() : null;
-    if (records.some(record => loadingPlaylist?.contains(record.target) || record.type === "attributes" ||
-      record.target instanceof Element && record.target.closest(selector) ||
-      [...record.addedNodes, ...record.removedNodes].some(node => node instanceof Element && (node.matches(selector) || node.querySelector(selector))))) schedule();
+    const randomPlaylist = randomPlaybackContext.exec(host.playbackContextUri() ?? "")?.[1];
+    const watchingRows = randomPlaylist && playlistPath.exec(host.viewLocation() ?? "")?.[1] === randomPlaylist;
+    const watched = watchingRows ? `${selector}, ${rowSelector}` : selector;
+    if (records.some(record => loadingPlaylist?.contains(record.target) || record.attributeName === "aria-expanded" ||
+      record.type === "attributes" && watchingRows && record.target instanceof Element && record.target.closest("[role='row']") ||
+      record.target instanceof Element && record.target.closest(watched) ||
+      [...record.addedNodes, ...record.removedNodes].some(node => node instanceof Element && (node.matches(watched) || node.querySelector(watched))))) schedule();
   });
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-expanded"] });
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-expanded", "aria-rowindex", "href"] });
+  host.watchControls(() => {
+    const context = host.playbackContextUri();
+    if (!activeRow && !randomPlaybackContext.test(context ?? "")) {
+      lastPlayback = undefined;
+      return;
+    }
+    const uid = host.playbackItemUid();
+    const playing = host.playing();
+    if (lastPlayback?.context === context && lastPlayback?.uid === uid && lastPlayback?.playing === playing) return;
+    lastPlayback = { context, uid, playing };
+    schedule();
+  });
   host.watchViewSwitch((source, action) => {
     if (source !== "route") return;
     const location = host.viewLocation();

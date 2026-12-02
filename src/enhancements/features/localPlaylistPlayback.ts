@@ -42,7 +42,7 @@ const headerButton = '[data-testid="action-bar-row"] button[data-encore-id="butt
 const libraryRow = ".main-yourLibraryX-listItem";
 const libraryAccent = "data-lyssna-library-playlist-playing";
 const librarySpeaker = "data-lyssna-library-speaker";
-const playlistContext = /^spotify:trackset:Lyssna ([A-Za-z0-9]{22}) [\da-f-]{36}$/;
+const playlistContext = /^spotify:trackset:Lyssna (?:Random )?([A-Za-z0-9]{22}) [\da-f-]{36}$/;
 
 function viewQuery(view: HTMLElement, rows: PlaylistRow[]) {
   const filter = view.querySelector<HTMLInputElement>(".x-filterBox-filterInput")?.value.trim() || undefined;
