@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Host } from "./host";
+import { cappedFps } from "./lyssna/frame-cap";
 import { lyssnaInstallReady, lyssnaRequest, lyssnaRetryAt } from "./lyssna-api";
 import { fetchSpotifyMedia } from "./spotify-media";
 import { clearStoredMotionArtwork, deleteStoredMotionArtwork, readStoredMotionArtwork, saveMotionArtwork } from "./motion-artwork-storage";
@@ -15,7 +17,7 @@ let clearing: Promise<void> | undefined;
 type MotionCover =
   | { state: "idle" }
   | { state: "loading"; progress?: number }
-  | { state: "ready"; url: string; progress?: number };
+  | { state: "ready"; url: string; retry?: () => void };
 type CoverLoad = {
   result: Promise<Blob | undefined>; cancel(): void; users: number;
   progress?: number; listeners: Set<(progress?: number) => void>;
@@ -199,9 +201,41 @@ function coverForUpc(upc: string) {
   return entry.value;
 }
 
+const albumId = (uri?: string) => /^spotify:album:([A-Za-z0-9]{22})$/.exec(uri ?? "")?.[1];
+
+export function startMotionArtworkPrefetch(host: Host, enabled: () => boolean) {
+  let target: string | undefined;
+  let timer: number | undefined;
+  if (!motionArtworkFormat(window)) return { sync() {}, dispose() {} };
+  function sync() {
+    const next = enabled() && host.playing() && !document.hidden ? host.upcomingAlbum() : undefined;
+    const wanted = albumId(next?.uri);
+    if (wanted === target) return;
+    target = wanted;
+    window.clearTimeout(timer);
+    if (!wanted) return;
+    timer = window.setTimeout(async () => {
+      const upc = normalizeUpc(next?.upc) ?? await albumUpc(wanted);
+      if (upc && target === wanted) void coverForUpc(upc);
+    }, 2500);
+  }
+  const unwatch = host.watchControls(sync);
+  document.addEventListener("visibilitychange", sync);
+  sync();
+  return {
+    sync,
+    dispose() {
+      target = undefined;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", sync);
+      unwatch();
+    },
+  };
+}
+
 export function useAlbumMotionArtwork(albumUri: string | undefined, suppliedUpc: string | undefined, enabled: boolean, view: Window = window) {
   const format = useMemo(() => motionArtworkFormat(view), [view]);
-  const album = /^spotify:album:([A-Za-z0-9]{22})$/.exec(albumUri ?? "")?.[1];
+  const album = albumId(albumUri);
   const key = enabled && album && format ? `${album}:${format}` : undefined;
   const [art, setArt] = useState<{ key: string; cover: MotionCover }>();
   useEffect(() => {
@@ -209,6 +243,7 @@ export function useAlbumMotionArtwork(albumUri: string | undefined, suppliedUpc:
     const cacheKey = key;
     let live = true;
     let looking = false;
+    let streaming = false;
     let timer: number | undefined;
     let objectUrl: string | undefined;
     let unsubscribe: (() => void) | undefined;
@@ -219,8 +254,30 @@ export function useAlbumMotionArtwork(albumUri: string | undefined, suppliedUpc:
       setArt({ key: cacheKey, cover: { state: "ready", url: objectUrl } });
     }
 
+    async function download(url: string, current: () => boolean) {
+      const load = loads.get(cacheKey) ?? startCoverLoad(cacheKey, url, format!);
+      load.users++;
+      const progress = (value?: number) => {
+        if (current()) setArt({ key: cacheKey, cover: { state: "loading", progress: value } });
+      };
+      progress(load.progress);
+      load.listeners.add(progress);
+      unsubscribe = () => {
+        load.listeners.delete(progress);
+        if (--load.users === 0 && loads.get(cacheKey) === load) {
+          loads.delete(cacheKey);
+          load.cancel();
+        }
+      };
+      const blob = await load.result;
+      unsubscribe?.();
+      unsubscribe = undefined;
+      if (current() && blob) show(blob);
+      else if (live) setArt((existing) => existing?.key === cacheKey ? undefined : existing);
+    }
+
     async function lookup() {
-      if (looking || objectUrl) return;
+      if (looking || objectUrl || streaming) return;
       looking = true;
       window.clearTimeout(timer);
       const revision = cacheRevision;
@@ -228,7 +285,7 @@ export function useAlbumMotionArtwork(albumUri: string | undefined, suppliedUpc:
       try {
         await clearing?.catch(() => {});
         if (!current()) return;
-        const cached = await readStoredMotionArtwork(cacheKey).catch(() => undefined) ?? recentCovers.get(cacheKey);
+        const cached = recentCovers.get(cacheKey) ?? await readStoredMotionArtwork(cacheKey).catch(() => undefined);
         if (!current()) return;
         if (cached) { show(cached); return; }
         const upc = normalizeUpc(suppliedUpc) ?? await albumUpc(album!);
@@ -240,26 +297,15 @@ export function useAlbumMotionArtwork(albumUri: string | undefined, suppliedUpc:
           if (!covers.has(upc) && delay > 0 && delay <= 15 * 60_000) timer = window.setTimeout(lookup, delay + 250);
           return;
         }
-        const load = loads.get(cacheKey) ?? startCoverLoad(cacheKey, url, format!);
-        load.users++;
-        const progress = (value?: number) => {
-          if (current()) setArt({ key: cacheKey, cover: { state: "loading", progress: value } });
-        };
-        progress(load.progress);
-        load.listeners.add(progress);
-        unsubscribe = () => {
-          load.listeners.delete(progress);
-          if (--load.users === 0 && loads.get(cacheKey) === load) {
-            loads.delete(cacheKey);
-            load.cancel();
-          }
-        };
-        const blob = await load.result;
-        unsubscribe?.();
-        unsubscribe = undefined;
-        if (current() && blob) show(blob);
-        else if (live) setArt(current() && format === "mp4"
-          ? { key: cacheKey, cover: { state: "ready", url } } : undefined);
+        if (format === "mp4" && !loads.has(cacheKey)) {
+          streaming = true;
+          setArt({ key: cacheKey, cover: { state: "ready", url, retry: () => {
+            if (!current() || !streaming) return;
+            streaming = false;
+            looking = true;
+            void download(url, current).finally(() => { looking = false; });
+          } } });
+        } else await download(url, current);
       } finally {
         looking = false;
       }
@@ -290,32 +336,106 @@ function CoverProgress({ value }: { value?: number }) {
 
 export function MotionArtwork({ cover, playing }: { cover: MotionCover; playing: boolean }) {
   if (cover.state === "loading") return <CoverProgress value={cover.progress} />;
-  if (cover.state === "ready") return <MotionVideo key={cover.url} url={cover.url} playing={playing} progress={cover.progress} />;
+  if (cover.state === "ready") return <MotionCanvas key={cover.url} url={cover.url} playing={playing} retry={cover.retry} />;
   return null;
 }
 
-function MotionVideo({ url, playing, progress }: { url: string; playing: boolean; progress?: number }) {
-  const ref = useRef<HTMLVideoElement>(null);
+function MotionCanvas({ url, playing, retry }: { url: string; playing: boolean; retry?: () => void }) {
+  const decoder = useRef<HTMLVideoElement>(null);
+  const surface = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const fail = useCallback(() => {
+    setFailed(true);
+    retry?.();
+  }, [retry]);
   useEffect(() => {
-    const video = ref.current;
+    const video = decoder.current;
+    const canvas = surface.current;
+    if (!video || !canvas || failed) return;
+    const context = canvas.getContext("2d", { alpha: false });
+    if (!context) { setFailed(true); return; }
+    const page = video.ownerDocument;
+    const view = page.defaultView ?? window;
+    let cancelFrame: (() => void) | undefined;
+    let painted = false;
+    let lastPaint = -Infinity;
+    let videoFrames = typeof video.requestVideoFrameCallback === "function";
+    const events = ["loadeddata", "playing", "pause", "seeked"];
+    function draw(now: number) {
+      if (!video || !canvas || !context || page.hidden || video.readyState < video.HAVE_CURRENT_DATA ||
+          !video.videoWidth || !video.videoHeight) return;
+      if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+      }
+      try { context.drawImage(video, 0, 0); } catch { return; }
+      lastPaint = now;
+      if (!painted) {
+        painted = true;
+        setReady(true);
+      }
+    }
+    function frame(now: number) {
+      cancelFrame = undefined;
+      if (now - lastPaint >= 1000 / cappedFps(videoFrames ? 60 : 30) - 1) draw(now);
+      schedule();
+    }
+    function schedule() {
+      if (!video || cancelFrame || page.hidden || video.paused || video.ended) return;
+      if (videoFrames) {
+        const id = video.requestVideoFrameCallback(frame);
+        cancelFrame = () => video.cancelVideoFrameCallback(id);
+      } else {
+        const id = view.requestAnimationFrame(frame);
+        cancelFrame = () => view.cancelAnimationFrame(id);
+      }
+    }
+    function refresh() {
+      cancelFrame?.();
+      cancelFrame = undefined;
+      draw(view.performance.now());
+      schedule();
+    }
+    function catchUp() {
+      if (!videoFrames || !video || video.paused || page.hidden || view.performance.now() - lastPaint < 320) return;
+      // Some webviews stop frame callbacks for a video used solely as a decoder.
+      videoFrames = false;
+      refresh();
+    }
+    for (const event of events) video.addEventListener(event, refresh);
+    video.addEventListener("timeupdate", catchUp);
+    page.addEventListener("visibilitychange", refresh);
+    video.src = url;
+    return () => {
+      cancelFrame?.();
+      for (const event of events) video.removeEventListener(event, refresh);
+      video.removeEventListener("timeupdate", catchUp);
+      page.removeEventListener("visibilitychange", refresh);
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, [url, failed, fail]);
+  useEffect(() => {
+    const video = decoder.current;
     if (!video) return;
     const page = video.ownerDocument;
     function sync() {
       if (playing && !page.hidden) void video!.play().catch((error: DOMException) => {
-        if (error.name === "NotSupportedError") setFailed(true);
+        if (error.name === "NotSupportedError") fail();
       });
       else video!.pause();
     }
     page.addEventListener("visibilitychange", sync);
     sync();
     return () => page.removeEventListener("visibilitychange", sync);
-  }, [playing, url, failed]);
+  }, [playing, url, failed, fail]);
   return failed ? null : <>
-    <video ref={ref} className="cover" data-motion-cover="" style={ready ? undefined : { visibility: "hidden" }} src={url} preload="auto"
-      onLoadedData={() => setReady(true)}
-      muted loop playsInline onError={() => setFailed(true)} aria-label="Apple Music animated cover" />
-    {!ready && <CoverProgress value={progress} />}
+    <video ref={decoder} className="motion-cover-decoder" data-motion-cover="" crossOrigin="anonymous"
+      preload="auto" muted loop playsInline disablePictureInPicture onError={fail} aria-hidden="true" />
+    <canvas ref={surface} className="cover motion-cover-frame" style={ready ? undefined : { visibility: "hidden" }}
+      role="img" aria-label="Apple Music animated cover" />
+    {!ready && <CoverProgress />}
   </>;
 }

@@ -81,7 +81,7 @@ import { PlaybarRecorder } from "./creator/auto-record";
 import { fromLyrics, joinHyphenated, toLyrics } from "./creator/ttml-creator-model";
 import { dismissDraft, publishDraftPreview, useDraftPreview } from "./creator/ttml-working";
 import { trackLyssnaListens, useLyssnaPlay } from "./lyssna-plays";
-import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
+import { MotionArtwork, startMotionArtworkPrefetch, useAlbumMotionArtwork } from "./motion-artwork";
 import { acceptedTerms, startReleaseNotices, startTermsConsent } from "./release-notices";
 import { discordInvite } from "./support-links";
 import fontCss from "./fonts/fonts.css?inline";
@@ -1884,6 +1884,8 @@ function startPlugin(host: Host, options: BuildOptions) {
 
   const playbarArtwork = spotifyMotionCover(host);
   const nowPlayingMotion = spotifyMotionCover(host);
+  const motionPrefetch = startMotionArtworkPrefetch(host, () => showSpotifyMotion);
+  window.addEventListener(settingsEvent, motionPrefetch.sync);
   const artistCard = nowPlayingArtistCard(host);
   syncSpotifyMotion = (panel = findNowPlaying()) => {
     playbarArtwork.sync(showSpotifyMotion ? findPlaybarCover() : null);
@@ -2010,6 +2012,8 @@ function startPlugin(host: Host, options: BuildOptions) {
       viewButtons.dispose();
       playbarArtwork.dispose();
       nowPlayingMotion.dispose();
+      motionPrefetch.dispose();
+      window.removeEventListener(settingsEvent, motionPrefetch.sync);
       artistCard.dispose();
       sidebarArtwork.dispose();
       disposeRuntimeSettings();

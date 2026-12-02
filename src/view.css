@@ -676,11 +676,23 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   pointer-events: none;
 }
 
-.lyssna-spotify-motion-cover > video {
+.lyssna-spotify-motion-cover > .motion-cover-frame {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.motion-cover-decoder {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.motion-cover-frame {
+  pointer-events: none;
 }
 
 .lyssna-cover-progress {

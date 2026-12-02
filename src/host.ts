@@ -727,6 +727,13 @@ export function getHost() {
       else routes.replace(path);
       return true;
     },
+    upcomingAlbum() {
+      const next = playerState()?.nextItems?.[0] ?? spice?.Queue?.nextTracks?.[0]?.contextTrack;
+      const uri = next?.album?.uri ?? next?.metadata?.album_uri;
+      const playing = currentTrack();
+      if (uri && uri !== (playing?.album?.uri ?? playing?.metadata?.album_uri))
+        return { uri, upc: next?.album?.upc ?? next?.metadata?.album_upc };
+    },
     upcoming() {
       const next = kit?.Queue?.next[0];
       if (next) return { title: next.title, artist: next.artist, image: artwork(next.image ?? "") };
