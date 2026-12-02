@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-350d543
+
+- Profile embeds return to the single-row layout with navigation buttons beside the docked search bar.
+
 ## v1.2.2-3f74710
 
 - Profile embeds keep **Back**, **Open in browser**, and **Close** above the scrolling page. The search and sort bar docks below the controls.
