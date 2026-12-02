@@ -1,5 +1,53 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.0
+
+### Highlights
+
+- **What’s New and sync feedback.** Spotify’s bell now opens a resizable sidebar for new releases and Lyssna feedback. See what reviewers asked you to change, click a timestamp to jump there in the TTML editor, and use **Resend for review** to update the same submission.
+- **Smoother syncing and recording.** The Creator playhead stays put when paused and responds immediately to seeks across Spotify playback, recorded audio, and imported files. New recordings compensate for Spotify’s volume slider before saving audio or drawing the spectrogram, so you can keep Spotify at a comfortable listening volume.
+- **Live reviewer status.** The Review queue shows who’s working on each submission and updates as reviewers open or release it. **Approve with edits** starts from the submitted revision and preserves the original timing when applying a text-only correction directly.
+- **Choose the sync you want.** Turn on **Prefer Apple Word Sync** to prioritize Apple Music’s word timing. When both versions are available, switch between Apple Music and the Lyssna community sync from the credits. Your choice is saved per song. **Display uncurated lyrics** also lets you see pending Lyssna syncs, clearly marked in the credits.
+- **Ask DJ by text or voice.** Right-click DJ in Your Library, the blue DJ button, or the DJ sidebar. Type what you want to hear or speak an English request. Voice is transcribed on your device and sent to Spotify as text.
+- **Seasonal effects and instrumental Canvas.** Winter songs get music-reactive snow, and New Year brings a countdown to local midnight followed by fireworks. Instrumental tracks with a Spotify Canvas get a full-height video framed by a backdrop drawn from its colors.
+
+### More changes
+
+#### TTML Creator
+
+- Genius starts looking up sections when the editor opens. Matching sections and duet assignments fill in on untouched drafts started from syncs that have no sections. Starting an empty draft from Genius keeps its sections and singers too.
+- **Sections from Genius** assigns duet sides in existing drafts. Section and singer changes alone keep the regular lyrics view when you close the editor.
+- **Fix “ing” splits** moves the preceding consonant into an existing **ing** or **in’** segment and shifts the timing boundary up to 50 ms earlier. It skips splits after a vowel.
+- Timing shortcuts can move an earlier line’s end back even when it already has an end time. The playhead moves smoothly over the waveform and spectrogram on high-refresh displays.
+
+#### What’s New and Review
+
+- **Spotify releases** has square artwork and aligned Save and Play controls. Right-click music for Spotify’s menu, with a fallback for playback, queue, library, and link actions. Artist names open artist pages, release type labels open the album or single, and long artist lists stay on one line.
+- The bell badge includes unread approvals. **Changes requested** appears first, **Approved** has **Mark all as read**, and change requests stay unread. You can also mark individual eligible notifications as read and load older unread items. Self-approved uploads are omitted from the approvals list.
+- Feedback details show cover art and the reviewer’s name and avatar when available. Click the reviewer to open their profile inside Spotify. Timestamps in reviewer comments are clickable in Review and Sync feedback.
+- Reply to the reviewer directly in **Sync feedback**. Jumping to a timestamp keeps neighboring lines visible in the editor.
+- Reviewers can release a submission or take over from another reviewer. The submission preview shows your latest edits, **Original lyrics** toggles the regular lyrics, and **×** closes the preview.
+
+#### Lyrics and appearance
+
+- The sync switch sits below contributor credits and scrolls with them when the footer is unpinned. Apple Music is only offered there when it has word timing. Cached Apple Music lyrics stay available when new lookups reach the daily limit.
+- Apple Music syllables stay joined when one of the timed spans also contains a preceding word. This keeps words like **together** from displaying as **to gether**.
+- Animated covers are on by default. Older Off values reset once because prior builds stored the default and manual choices the same way. Visible animated backgrounds can run at up to 60 fps while Spotify is unfocused, subject to your frame-rate setting.
+- Snowflakes spin and keep falling while paused. **Enable seasonal effects** is on by default under **Effects**. **Reduce Motion** hides snow and fireworks. Admins can override winter classification under **Tools → Account**.
+- Instrumental Canvas keeps the song details and the instrumental message over the video. Album art appears if Canvas is unavailable.
+- The fullscreen seek bar grows on hover or drag, and its timestamps use your lyrics font. The fullscreen button sits beside Settings and points inward when fullscreen is active. The playbar highlights the active Lyrics or Creator view.
+
+#### Spotify and Settings
+
+- **Random** playlist sort reshuffles browsing and playback order when you open a playlist or select Random again. The active track is highlighted with a play or pause button. Back and Forward retain the existing order. Turn it off under **Spotify Tweaks → Playlists**.
+- **DJ prompting** is on by default in Spotify Tweaks. A request from Your Library starts DJ if needed. The first voice request downloads about 55 MB for on-device recognition, and the dialog shows a microphone level meter while listening.
+- **Ask DJ** prevents overlapping submissions. Diagnostic exports show when a DJ request was dispatched, with no prompt text or transcript.
+- When a request starts DJ from Your Library, Ask DJ lets the opening narration finish before sending it.
+- Lyssna song and profile embeds show a shimmer while loading. Profile search docks beside the navigation controls. **Listen on Spotify** closes the embed once Spotify accepts the request. Drag Spotify’s title bar while an embed is open, or use the header in Lyssna dialogs like Settings and Ask DJ.
+- Settings sections have icons. **Build Channels** opens above the footer version, with long build names shortened so **Switch** and **Remove** stay beside them. Hover to see the full name.
+- Welcome and update dialogs include Discord, Ko-fi, and GitHub links. GitHub is also in the Settings footer.
+- Accept the [Terms of Service](https://lyssna.org/terms) and [Privacy Policy](https://lyssna.org/privacy) to start Lyssna Lyrics. If you decline, you can reopen them from Spotify’s profile menu. Active installs contribute to Lyssna’s aggregate online count.
+
 ## v1.2.2
 
 ### TTML Creator
