@@ -87,6 +87,8 @@ const historyRequestInterval = 650;
 const skeletonRowHeight = 76;
 const historySkeletonRows = 8;
 
+const reviewTime = (submission: ReviewSubmission) => Date.parse(submission.decided_at ?? submission.submitted_at);
+
 function savedReviewTab(): ReviewTab {
   try {
     const saved = localStorage.getItem(reviewTabKey);
@@ -153,10 +155,7 @@ function useReviewHistory(account: string | undefined) {
       if (!previous) return previous;
       const reviewed = reviewDecisionLabel(submission.status);
       const items = previous.items.filter(item => item.id !== submission.id);
-      if (reviewed) {
-        const index = items.findIndex(item => item.submitted_at < submission.submitted_at);
-        items.splice(index === -1 ? items.length : index, 0, submission);
-      }
+      if (reviewed) items.unshift(submission);
       if (!reviewed && items.length === previous.items.length) return previous;
       const checkedAt = new Map(previous.checkedAt);
       if (reviewed) checkedAt.set(submission.id, checked);
@@ -228,10 +227,12 @@ function ReviewList({
   const failed = history ? historyCache.failed : queueError;
   const refreshUnavailable = loading || refreshing || !!opening;
   const hidden = items?.filter(item => ignored.has(item.id)).length ?? 0;
-  const visible = history ? items?.filter(item => {
+  const historyItems = historyCache.page?.items;
+  const visibleHistory = useMemo(() => historyItems?.filter(item => {
     if (ignoreInstrumentals && item.instrumental) return false;
     return !ignoreSelfApproved || !isSelfApprovedSubmission(item);
-  }) : showIgnored ? items : items?.filter(item => !ignored.has(item.id));
+  }).sort((a, b) => reviewTime(b) - reviewTime(a)), [historyItems, ignoreInstrumentals, ignoreSelfApproved]);
+  const visible = history ? visibleHistory : showIgnored ? items : items?.filter(item => !ignored.has(item.id));
   const historyFiltered = ignoreInstrumentals || ignoreSelfApproved;
   const historyOffset = history && !items ? 0 : nextOffset;
   const matchCount = visible?.length ?? 0;
