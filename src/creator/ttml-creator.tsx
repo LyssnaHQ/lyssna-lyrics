@@ -213,9 +213,14 @@ import {
 const MIN_SPEED = 0.25;
 const IGNORED_GENIUS = "lyssna.ttml-ignored-genius";
 
+function geniusLookup(title: string, artist: string) {
+  const url = new URL("https://lyssna.org/genius");
+  url.search = new URLSearchParams({ v: "3", title, artist }).toString();
+  return url;
+}
+
 async function getGeniusText(title: string, artist: string) {
-  const query = new URLSearchParams({ title, artist });
-  const response = await fetch(`https://lyssna.org/genius?${query}`, { credentials: "omit", signal: AbortSignal.timeout(12_000) });
+  const response = await fetch(geniusLookup(title, artist), { credentials: "omit", signal: AbortSignal.timeout(12_000) });
   if (!response.ok) throw new Error("Genius lyrics unavailable");
   const { text } = await response.json() as { text?: unknown };
   if (typeof text !== "string" || !text.trim()) throw new Error("Genius lyrics missing");
@@ -722,8 +727,9 @@ export function TtmlCreator({
   const ignoreKey = (difference: GeniusChanges["differs"][number]) => JSON.stringify([track?.uri, difference.text, difference.genius]);
   const openGenius = () => {
     if (!track) return;
-    const query = new URLSearchParams({ q: [track.name, ...track.artists.map(({ name }) => name)].join(" ") });
-    window.open(`https://genius.com/search?${query}`, "_blank", "noopener,noreferrer");
+    const url = geniusLookup(track.name, track.artists[0]?.name ?? "");
+    url.searchParams.set("open", "1");
+    window.open(url.href, "_blank", "noopener,noreferrer");
     setTextMode(true);
     notify("Copy the plain lyrics from Genius and paste them into the editor.");
   };
