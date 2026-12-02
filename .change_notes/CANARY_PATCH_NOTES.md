@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-a2f3087
+
+- TTML Creator finds Genius lyrics by any of the song’s co-credited artists. **Open Genius in browser** opens the matched lyrics page when Genius finds one.
+
 ## v1.3.1-1abf2a0
 
 - Animated covers render on canvas and stream from Apple on compatible clients. Lyssna looks up the next album’s artwork ahead of time.
