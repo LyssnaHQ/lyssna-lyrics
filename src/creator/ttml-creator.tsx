@@ -82,6 +82,7 @@ import {
   toLyrics,
   clearTiming,
   duplicateLine,
+  duetsFromSingers,
   editUnit,
   appendWords,
   fileName,
@@ -92,6 +93,7 @@ import {
   joinHyphenated,
   cursorAt,
   keepTimings,
+  linesFromGenius,
   lineSpan,
   singingAt,
   markEnd,
@@ -209,6 +211,8 @@ import {
 
 const MIN_SPEED = 0.25;
 const IGNORED_GENIUS = "lyssna.ttml-ignored-genius";
+
+const seededFromApple = (lyrics: Lyrics) => !!lyrics.appleOriginal || lyrics.source === "Apple Music (via Lyssna)";
 
 async function getGeniusText(title: string, artist: string) {
   const query = new URLSearchParams({ title, artist });
@@ -426,6 +430,7 @@ export function TtmlCreator({
     setLinesRaw(next);
   }, []);
   const [text, setText] = useState("");
+  const geniusTextDraft = useRef<{ uri: string; text: string; lines: CreatorLine[] }>(undefined);
   const [cursor, setCursor] = useState<Cursor>({ line: 0, unit: 0 });
   const manualTimingCursor = useRef<Cursor | undefined>(undefined);
   const history = useRef<{ past: DraftHistory[]; future: DraftHistory[] }>({
@@ -522,6 +527,7 @@ export function TtmlCreator({
     const loaded = joinHyphenated(draft?.lines ?? []);
     setDraftReview(draft?.review);
     setReviewEdit(undefined);
+    geniusTextDraft.current = undefined;
     initialDraft.current = { uri: track.uri, content: contentOf(loaded, "", undefined), stored: !!draft };
     replaceLines(loaded);
     setText(draft?.text ?? "");
@@ -555,6 +561,25 @@ export function TtmlCreator({
   }, [window, flushDraft, snapshot]);
 
   const editedFor = useRef<string | undefined>(undefined);
+  const sectionAppleDraft = useCallback((song: Track, seeded: CreatorLine[], seededText: string, automatic = false) => {
+    const artist = song.artists[0]?.name ?? "";
+    void getGeniusText(song.name, artist).then((found) => {
+      const draft = current.current;
+      if (!root.isConnected || draft.uri !== song.uri || linesRef.current !== seeded || draft.text !== seededText || reviewEditor.request()) return;
+      const sectioned = applySections(seeded, found);
+      if (!sectioned) return;
+      const tagged = joinHyphenated(duetsFromSingers(sectioned, artist));
+      const taggedText = toText(tagged);
+      if (automatic && initialDraft.current?.uri === song.uri) {
+        initialDraft.current.content = contentOf(tagged, "", undefined);
+        if (saved.current.content === contentOf(seeded, seededText, draft.metadata)) {
+          saved.current.content = contentOf(tagged, taggedText, draft.metadata);
+        }
+      }
+      replaceLines(tagged);
+      setText(taggedText);
+    }).catch(() => {});
+  }, [root, reviewEditor, replaceLines]);
   useEffect(() => {
     const lyrics = state.lyrics;
     if (
@@ -571,13 +596,15 @@ export function TtmlCreator({
     if (lines.length || text.trim() || loadDraft(track.uri)) return;
     const seeded = joinHyphenated(fromLyrics(lyrics));
     if (!seeded.length) return;
+    const seededText = toText(seeded);
     initialDraft.current = { uri: track.uri, content: contentOf(seeded, "", undefined), stored: false };
     replaceLines(seeded);
     setAppleOriginal(lyrics.appleOriginal);
     setCursor(cursorAt(seeded, read()));
-    setText(toText(seeded));
-    saved.current.content = contentOf(seeded, toText(seeded), metadata);
+    setText(seededText);
+    saved.current.content = contentOf(seeded, seededText, metadata);
     saved.current.appleOriginal = lyrics.appleOriginal;
+    if (seededFromApple(lyrics)) sectionAppleDraft(track, seeded, seededText, true);
   }, [
     track,
     here,
@@ -588,6 +615,7 @@ export function TtmlCreator({
     text,
     metadata,
     replaceLines,
+    sectionAppleDraft,
   ]);
 
   useEffect(() => {
@@ -684,11 +712,13 @@ export function TtmlCreator({
   const fromGenius = async (kind?: GeniusKind) => {
     if (!track || fetchingGenius) return;
     const uri = track.uri;
+    const artist = track.artists[0]?.name ?? "";
     const previousText = current.current.text;
+    const fresh = !linesRef.current.length && !previousText.trim();
     setGeniusOpen(false);
     setFetchingGenius(true);
     try {
-      const found = await getGeniusText(track.name, track.artists[0]?.name ?? "");
+      const found = await getGeniusText(track.name, artist);
       if (current.current.uri !== uri) return;
       if (kind) {
         const before = current.current.lines;
@@ -698,17 +728,20 @@ export function TtmlCreator({
           notify("Genius has no sections that match these lines.", true);
           return;
         }
-        const applied = changed ? joinHyphenated(changed) : before;
+        const applied = changed ? joinHyphenated(kind === "sections" ? duetsFromSingers(changed, artist) : changed) : before;
         if (changed) setLines(applied);
         setGeniusReview({ uri, before, applied, text: found, kind });
       } else {
-        if (current.current.text !== previousText) {
+        if (current.current.text !== previousText || (fresh && linesRef.current.length)) {
           notify("Your lyrics changed while Genius was loading. Fetch again to replace the text.", true);
           return;
         }
         editedFor.current = uri;
         setAppleOriginal(undefined);
-        setText(geniusBackgrounds(found.replace(/[\uE000-\uE003]/g, "")));
+        const drafted = fresh ? linesFromGenius(found, artist) : [];
+        const nextText = drafted.length ? toText(drafted) : geniusBackgrounds(found.replace(/[\uE000-\uE003]/g, ""));
+        geniusTextDraft.current = drafted.length ? { uri, text: nextText, lines: drafted } : undefined;
+        setText(nextText);
         setTextMode(true);
       }
     } catch {
@@ -890,7 +923,10 @@ export function TtmlCreator({
     return () => window.removeEventListener("pointerdown", away, true);
   }, [draftPreview]);
   const applyText = () => {
-    const parsed = keepTimings(lines, parseText(text));
+    const geniusDraft = geniusTextDraft.current;
+    const imported = geniusDraft?.uri === track?.uri ? geniusDraft : undefined;
+    const parsed = imported?.text === text ? imported.lines : keepTimings(imported?.lines ?? lines, parseText(text));
+    geniusTextDraft.current = undefined;
     const unknown = [...new Set(unknownSections(text))];
     if (unknown.length) notify(`Unrecognized section names left out: ${unknown.slice(0, 3).join(", ")}`, true);
     setLines(parsed);
@@ -911,6 +947,7 @@ export function TtmlCreator({
     setTextMode(false);
   };
   const openText = () => {
+    geniusTextDraft.current = undefined;
     setText(toText(lines));
     setTextMode(true);
   };
@@ -1485,13 +1522,16 @@ export function TtmlCreator({
     : !here ? "Play this song to look up its lyrics"
       : state.lyrics_pending ? "Looking up lyrics…" : "No lyrics found from Creator sources";
   const startFromLyrics = () => {
-    if (!state.lyrics || !seedable) return;
+    if (!track || !state.lyrics || !seedable) return;
     const seeded = fromLyrics(state.lyrics);
     setDraftReview(undefined);
     setAppleOriginal(state.lyrics.appleOriginal);
     setLines(seeded);
-    setText(toText(seeded));
+    const normalized = linesRef.current;
+    const seededText = toText(normalized);
+    setText(seededText);
     setCursor({ line: 0, unit: 0 });
+    if (seededFromApple(state.lyrics)) sectionAppleDraft(track, normalized, seededText);
   };
   const [resettingSource, setResettingSource] = useState(false);
   const [checkedSource, setCheckedSource] = useState<{ uri: string; basedOn?: Lyrics; content: string }>();
@@ -2345,9 +2385,13 @@ export function TtmlCreator({
       setTrack(playing);
       return;
     }
-    const { ttml: submittedTtml, submission, submitterId } = pendingReview;
+    const { ttml: submittedTtml, submission, submitterId, positionMs } = pendingReview;
     const { uri } = track;
     if (matchesReview(activeReview, submission) && activeReview?.submitterId === submitterId) {
+      if (positionMs !== undefined) {
+        seek(positionMs);
+        setCursor(cursorAt(linesRef.current, read()));
+      }
       reviewEditor.cancel(pendingReview);
       return;
     }
@@ -2385,6 +2429,7 @@ export function TtmlCreator({
       setDraftReview({ id: binding.id, revision: binding.revision, submitterId });
       setText(resume?.text ?? toText(next));
       setMetadata(resume?.metadata ?? reviewMetadata);
+      if (positionMs !== undefined) seek(positionMs);
       setCursor(cursorAt(next, read()));
       setTextMode(false);
       setTab("write");
@@ -2398,7 +2443,7 @@ export function TtmlCreator({
       notify(`Couldn’t open the submission: ${String(error)}`, true);
     });
     return () => { live = false; };
-  }, [pendingReview, playing, track, draftPreview, activeReview, reviewEditor, replaceLines, notify, flushDraft, read]);
+  }, [pendingReview, playing, track, draftPreview, activeReview, reviewEditor, replaceLines, notify, flushDraft, read, seek]);
   const reviewTtml = useMemo(
     () => activeReview && done && songMetadata ? toTtml(lines, songMetadata, entries) : "",
     [activeReview, done, songMetadata, lines, entries],

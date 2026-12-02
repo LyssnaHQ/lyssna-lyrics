@@ -29,6 +29,7 @@ import { ignoredReviews, ignoreReasons } from "./review-ignore";
 import { holderName, useQueueLocks, useReviewLock, type ReviewLockView } from "./review-lock";
 import { readReviewHistory, saveReviewHistory, type ReviewHistorySnapshot } from "./review-history-storage";
 import type { ReviewQuote } from "./review-quote-menu";
+import { TimestampText } from "./review-timestamps";
 import { useReviewTrack } from "./use-review-track";
 import {
   GRADES,
@@ -552,7 +553,7 @@ export function ReviewPanel({ host, editor, active, preview, onPlay, onOpen, onR
   editor: ReviewEditor;
   active: boolean;
   preview?: ReviewPreview;
-  onPlay(uri: string, preview?: ReviewPreview): void;
+  onPlay(uri: string, preview?: ReviewPreview, positionMs?: number): void;
   onOpen(open: ReviewOpen): void;
   onRefresh(): void;
   onClose(): void;
@@ -668,7 +669,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
   lock?: ReviewLockView;
   onDeciding(deciding: boolean): void;
   opening: boolean;
-  onPlay(uri: string, preview?: ReviewPreview): void;
+  onPlay(uri: string, preview?: ReviewPreview, positionMs?: number): void;
   onOpen(open: ReviewOpen): void;
   onSubmissionChanged(submission: ReviewSubmission): void;
   onDecided(message: string): void;
@@ -761,6 +762,15 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
   const playingIt = !!uri && playingUri === uri;
   const instrumental = !!submission.instrumental;
   const canDecide = instrumental || !!ttml;
+  const playSubmission = (positionMs?: number) => {
+    if (!uri) return;
+    const revision = submission.head_revision_id;
+    const submissionPreview = preview && revision && (positionMs === undefined || !editorOpen)
+      ? { uri, submission: { id, revision }, lyrics: preview }
+      : undefined;
+    onPlay(uri, submissionPreview, positionMs);
+  };
+  const seek = uri ? playSubmission : undefined;
   const refreshPublished = (published: ReviewSubmission) => {
     const trackId = uri?.split(":").at(-1);
     if (!trackId) return;
@@ -923,13 +933,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
         <button
           disabled={!uri || opening || busy || (!instrumental && !!submission.head_revision_id && ttml === undefined)}
           title={track && !uri ? "No Spotify link for this song" : undefined}
-          onClick={() => {
-            if (!uri) return;
-            const revision = submission.head_revision_id;
-            onPlay(uri, preview && revision
-              ? { uri, submission: { id, revision }, lyrics: preview }
-              : undefined);
-          }}
+          onClick={() => playSubmission()}
         >
           <Play size={14} /> {playingIt ? "Playing" : "Play song"}
         </button>
@@ -1028,7 +1032,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
                     ? `@${comment.author_name}`
                     : "Deleted user"}
                 </strong>
-                <p>{comment.body}</p>
+                <p><TimestampText body={comment.body} seek={seek} /></p>
               </li>
             ))}
           </ul>
@@ -1062,7 +1066,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
             {(quality || submission.decided_at) && <p className="review-meta">
               {[quality, submission.decided_at && ago(submission.decided_at)].filter(Boolean).join(" · ")}
             </p>}
-            {submission.decision_note && <p className="review-decision-note">{submission.decision_note}</p>}
+            {submission.decision_note && <p className="review-decision-note"><TimestampText body={submission.decision_note} seek={seek} /></p>}
           </section>
         ) : <p className="review-empty">This submission is no longer waiting for review.</p>
       ) : <section className="review-section review-decide" data-outcome={outcome}>

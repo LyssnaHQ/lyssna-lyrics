@@ -1839,7 +1839,8 @@ export function timingCursor(
       if (unit.start !== undefined && unit.start <= time) last = index;
     });
     if (last < 0) continue;
-    if (units[last].end === undefined) return { line, unit: last };
+    const end = units[last].end;
+    if (end === undefined || end > time) return { line, unit: last };
     const next = units.findIndex(
       (unit, index) => index > last && unit.start === undefined,
     );
@@ -3518,6 +3519,24 @@ export function sectionVoices(lines: CreatorLine[], index: number): string[] {
     }
   }
   return [];
+}
+
+export function duetsFromSingers(lines: CreatorLine[], mainArtist: string): CreatorLine[] {
+  const main = mainArtist.trim().toLowerCase();
+  if (!main) return lines;
+  let voices: string[] = [];
+  return lines.map((line) => {
+    if (line.part !== undefined) voices = line.singer ? voicesOf(line.singer) : [];
+    const singer = line.sungBy ?? voices[0];
+    if (!singer) return line;
+    const opposite = singer.trim().toLowerCase() !== main;
+    return opposite === line.opposite ? line : { ...line, opposite };
+  });
+}
+
+export function linesFromGenius(styled: string, mainArtist: string): CreatorLine[] {
+  const parsed = parseText(geniusBackgrounds(unmark(namedVerses(styled))));
+  return duetsFromSingers(applySections(parsed, styled) ?? parsed, mainArtist);
 }
 
 /** Which voice sings a line, by its place in the section's list (0 is the first). */

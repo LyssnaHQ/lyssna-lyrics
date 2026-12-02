@@ -8,6 +8,7 @@ export type ReviewOpen = {
   submission: ReviewSubmission;
   uri: string;
   ttml: string;
+  positionMs?: number;
   resumeDraft?: boolean;
   submitterId?: string;
 };

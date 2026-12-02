@@ -1599,12 +1599,9 @@ function startPlugin(host: Host, options: BuildOptions) {
 
   function renderReviewPanel() {
     panels.review?.root.render(<ReviewPanel host={host} editor={reviewEditor} active={sidebar?.kind === "review"} preview={reviewPreview} onClose={() => closeSidebar()}
-      onRefresh={() => reviewButton?.refresh()} onOpen={openSubmissionDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, preview) => {
-        const track = host.track();
-        if (track && spotifySongUri(track.id) === uri) {
-          const playback = creatorWindowPlayback?.trackId === track.id ? creatorWindowPlayback : undefined;
-          if (playback ? !playback.playing : !host.playing()) (playback?.toggle ?? host.toggle)();
-        } else void host.playTrack(uri).catch(error => host.notifyError(String(error)));
+      onRefresh={() => reviewButton?.refresh()} onOpen={openSubmissionDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, preview, positionMs) => {
+        void playFeedbackTrack(uri, positionMs).catch(error => host.notifyError(String(error)));
+        if (positionMs !== undefined && !preview) return;
         if (preview) {
           reviewPreview = preview;
           renderReviewPanel();

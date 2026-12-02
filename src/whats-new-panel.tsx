@@ -8,6 +8,7 @@ import { TrackArtwork } from "./spotify-artwork";
 import type { LyssnaNotification, LyssnaNotifications } from "./lyssna-notifications";
 import { reviewDecisionLabel, reviewTrackInfo, revisionTtml, type ReviewTrack, type ReviewTrackSource } from "./creator/review-api";
 import type { ReviewOpen } from "./creator/review-editor";
+import { TimestampText } from "./creator/review-timestamps";
 import { useReviewTrack } from "./creator/use-review-track";
 import {
   canReviseSubmission, listSyncFeedback, mergeFeedbackNotifications, notificationFeedbackSection, notificationLabel, readFeedbackReviewer, readSyncFeedback,
@@ -15,7 +16,6 @@ import {
 } from "./creator/submission-feedback";
 import { newsDate, WhatsNewReleases } from "./whats-new-releases";
 
-const timestampPattern = /(?<![\d:])(?:\d{1,3}:)?\d{1,3}:[0-5]\d(?:[.,]\d{1,3})?(?![\d:])/g;
 const feedbackSections = [
   ["changes_requested", "Changes requested"],
   ["other", "Other feedback"],
@@ -23,17 +23,7 @@ const feedbackSections = [
 ] as const;
 
 function FeedbackText({ body, seek }: { body: string; seek?: (ms: number) => void }) {
-  if (!seek) return <p className="whats-new-feedback-text">{body}</p>;
-  const parts = [];
-  let end = 0;
-  for (const match of body.matchAll(timestampPattern)) {
-    const start = match.index;
-    const stamp = match[0];
-    const seconds = stamp.replace(",", ".").split(":").reduce((total, value) => total * 60 + Number(value), 0);
-    parts.push(body.slice(end, start), <button type="button" key={start} title={`Jump to ${stamp}`} onClick={() => seek(Math.round(seconds * 1000))}>{stamp}</button>);
-    end = start + stamp.length;
-  }
-  return <p className="whats-new-feedback-text">{parts}{body.slice(end)}</p>;
+  return <p className="whats-new-feedback-text"><TimestampText body={body} seek={seek} /></p>;
 }
 
 function ReviewerNote({ body, reviewerId, knownReviewer, seek }: {
@@ -215,7 +205,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
 
   const submitter = detail?.submission;
   const editable = !!submitter && canReviseSubmission(submitter);
-  const edit = async () => {
+  const edit = async (positionMs?: number) => {
     if (!submitter || !track?.uri || !editable || !submitter.head_revision_id) return;
     const id = ++editRequest.current;
     const revision = submitter.head_revision_id;
@@ -225,7 +215,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
       if (ttml.current?.id !== revision) ttml.current = { id: revision, text: revisionTtml(revision) };
       const text = await ttml.current.text;
       if (id !== editRequest.current || readActAs()?.id !== actingAs?.id) return;
-      onEdit({ submission: submitter, submitterId: submitter.submitter_id, uri: track.uri, ttml: text, resumeDraft: true });
+      onEdit({ submission: submitter, submitterId: submitter.submitter_id, uri: track.uri, ttml: text, resumeDraft: true, positionMs });
     } catch (error) {
       if (ttml.current?.id === revision) ttml.current = undefined;
       if (id === editRequest.current) setDetailError(error instanceof Error ? error.message : "Couldn’t open these lyrics in the editor.");
@@ -242,6 +232,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
       if (request === detailRequest.current) setDetailError(error instanceof Error ? error.message : "Couldn’t play this song.");
     });
   } : undefined;
+  const seekFeedback = editable && uri && submitter.head_revision_id ? (ms: number) => void edit(ms) : play;
 
   function canMarkNotificationRead(entry: LyssnaNotification) {
     const id = entry.payload?.submission_id;
@@ -346,11 +337,11 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
         </div>
         <section className="whats-new-feedback-notes" aria-label="Reviewer feedback">
           {active && submitter.decision_note?.trim() && <SongSheetScope key={detail.reviewerId} container={document.body}>
-            <ReviewerNote body={submitter.decision_note} reviewerId={detail.reviewerId} knownReviewer={detail.reviewer} seek={play} />
+            <ReviewerNote body={submitter.decision_note} reviewerId={detail.reviewerId} knownReviewer={detail.reviewer} seek={seekFeedback} />
           </SongSheetScope>}
           {detail.comments.map(comment => <article key={comment.id}>
             <h4>{comment.author_name ?? "Lyssna user"} <small>{newsDate(comment.created_at)}</small></h4>
-            <FeedbackText body={comment.body} seek={play} />
+            <FeedbackText body={comment.body} seek={seekFeedback} />
           </article>)}
           {!submitter.decision_note?.trim() && !detail.comments.length && <p className="review-empty">No comments on this submission yet.</p>}
         </section>
