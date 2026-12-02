@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-0059ef2
+
+- Review History sorts loaded entries by decision time, newest first.
+
 ## v1.3.1
 
 - **Resend revised lyrics from Creator.** After a reviewer requests changes, **Submit to Lyssna** updates your existing submission and sends it back for review.
