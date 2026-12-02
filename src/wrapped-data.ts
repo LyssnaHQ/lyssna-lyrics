@@ -1,6 +1,17 @@
 const wrappedPayloadLimit = 1024 * 1024;
 
 export type WrappedSong = { uri: string; title: string; artists: string; image?: string; preview?: string; startMs?: number };
+export type WrappedLine = { text: string; size: number; boxed?: string; colour?: string; byline?: boolean };
+export type WrappedPicture = { url: string; alt?: string };
+export type WrappedQuiz = {
+  choices: { text: string; detail?: string; image?: string; uri?: string }[];
+  answer?: number;
+  right: WrappedLine[];
+  wrong: WrappedLine[];
+  reveal: WrappedLine[];
+  before?: number;
+  after?: number;
+};
 export type WrappedStory = {
   id: string;
   label: string;
@@ -10,10 +21,13 @@ export type WrappedStory = {
   number?: number;
   texture?: string;
   audio?: WrappedSong;
-  lines: { text: string; size: number; boxed?: string }[];
+  lines: WrappedLine[];
   facts: { name: string; value: number }[];
   songs: WrappedSong[];
-  pictures: { url: string; alt?: string }[];
+  pictures: WrappedPicture[];
+  tiers?: WrappedLine[];
+  quiz?: WrappedQuiz;
+  save?: { uri: string; label: string; done: string };
 };
 export type Wrapped = { format: "lyssna-wrapped"; version: 1; stories: WrappedStory[] };
 
@@ -35,8 +49,10 @@ function select<T>(items: unknown, limit: number, read: (item: unknown) => T | u
 
 const color = (value: unknown) =>
   typeof value === "string" && /^#(?:[\da-f]{6}|[\da-f]{8})$/i.test(value) ? value : undefined;
+const spotifyTrack = (value: unknown): value is string => typeof value === "string" && /^spotify:track:[A-Za-z0-9]{22}$/.test(value);
+const integer = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 
-function spotifyImage(value: unknown, texture = false) {
+export function wrappedImage(value: unknown, texture = false) {
   if (typeof value !== "string" || value.length > 500) return;
   let url: URL;
   try { url = new URL(value); } catch { return; }
@@ -51,10 +67,10 @@ function song(value: unknown): WrappedSong | undefined {
   const source = record(value);
   const { uri, preview } = source;
   const title = text(source.title);
-  if (!title || typeof uri !== "string" || !/^spotify:track:[a-zA-Z0-9]{22}$/.test(uri)) return;
+  if (!title || !spotifyTrack(uri)) return;
   const start = source.start_ms;
   return {
-    uri, title, artists: text(source.artists), image: spotifyImage(source.image),
+    uri, title, artists: text(source.artists), image: wrappedImage(source.image),
     preview: typeof preview === "string" && /^https:\/\/p\.scdn\.co\/mp3-preview\/[a-zA-Z0-9]{1,80}$/.test(preview) ? preview : undefined,
     startMs: typeof start === "number" && Number.isSafeInteger(start) && start >= 0 && start <= 3_600_000 ? start : undefined,
   };
@@ -64,15 +80,40 @@ export function wrappedStorySong(story: WrappedStory) {
   return story.audio ?? story.songs.find(track => track.preview) ?? story.songs[0];
 }
 
+function lines(value: unknown) {
+  return select(value, 80, (item): WrappedLine | undefined => {
+    const line = record(item);
+    const words = text(line.text, 2000);
+    if (!words) return;
+    return { text: words, size: integer(line.size) ?? 0, boxed: color(line.boxed), colour: color(line.colour) };
+  });
+}
+
+function storyQuiz(value: unknown): WrappedQuiz | undefined {
+  const quiz = record(value);
+  if (!Array.isArray(quiz.choices)) return;
+  const originalAnswer = integer(quiz.answer);
+  let answer: number | undefined;
+  const choices = quiz.choices.slice(0, 12).flatMap((item, index) => {
+    const choice = record(item);
+    const name = text(choice.text);
+    if (!name) return [];
+    return [{ text: name, detail: text(choice.detail) || undefined, image: wrappedImage(choice.image),
+      uri: spotifyTrack(choice.uri) ? choice.uri : undefined, index }];
+  });
+  if (!choices.length) return;
+  const found = choices.findIndex(choice => choice.index === originalAnswer);
+  if (found >= 0) answer = found;
+  return { choices: choices.map(({ index, ...choice }) => choice), answer,
+    right: lines(quiz.right), wrong: lines(quiz.wrong), reveal: lines(quiz.reveal),
+    before: integer(quiz.before), after: integer(quiz.after) };
+}
+
 function story(value: unknown): WrappedStory | undefined {
   const source = record(value);
   const id = text(source.id, 150);
   if (!id) return;
-  const lines = select(source.lines, 80, (item) => {
-    const line = record(item);
-    const words = text(line.text, 2000);
-    if (words) return { text: words, size: typeof line.size === "number" ? line.size : 0, boxed: color(line.boxed) };
-  });
+  const storyLines = lines(source.lines);
   const facts = select(source.facts, 60, (item) => {
     const fact = record(item);
     const name = text(fact.name, 60);
@@ -80,17 +121,22 @@ function story(value: unknown): WrappedStory | undefined {
   });
   const pictures = select(source.pictures, 30, (item) => {
     const picture = record(item);
-    const url = spotifyImage(picture.url);
+    const url = wrappedImage(picture.url);
     if (url) return { url, alt: text(picture.alt) || undefined };
   });
   const songs = select(source.songs, 30, song);
   const audio = song(source.audio);
-  const number = typeof source.number === "number" && Number.isSafeInteger(source.number) ? source.number : undefined;
-  if (!lines.length && !songs.length && !pictures.length && !audio && !facts.length && number === undefined) return;
+  const number = integer(source.number);
+  const quiz = storyQuiz(source.quiz);
+  const save = record(source.save);
+  const saveUri = text(save.uri);
+  if (!storyLines.length && !songs.length && !pictures.length && !audio && !facts.length && number === undefined && !quiz) return;
   return {
     id, label: text(source.label), summary: text(source.summary) || undefined,
-    background: color(source.background), accent: color(source.accent), texture: spotifyImage(source.texture, true),
-    number, audio, lines, facts, songs, pictures,
+    background: color(source.background), accent: color(source.accent), texture: wrappedImage(source.texture, true),
+    number, audio, lines: storyLines, facts, songs, pictures, quiz, tiers: lines(source.tiers),
+    save: /^spotify:playlist:[A-Za-z0-9]{22}$/.test(saveUri) ? { uri: saveUri, label: text(save.label) || "Save to Your Library",
+      done: text(save.done) || "Saved to Your Library" } : undefined,
   };
 }
 
@@ -106,6 +152,7 @@ export function parseWrapped(raw: string): Wrapped {
 }
 
 export function wrappedHero(story: WrappedStory) {
+  if (story.quiz) return;
   if (story.number !== undefined) return { value: story.number, label: "" };
   const fact = story.facts.find(({ name, value }) => Number.isSafeInteger(value) && !/input$/i.test(name));
   if (!fact) return;
@@ -114,7 +161,7 @@ export function wrappedHero(story: WrappedStory) {
 }
 
 export function storyDuration(story: WrappedStory) {
-  const words = story.lines.reduce((count, line) => count + line.text.split(/\s+/).length, 0);
+  const words = [...story.lines, ...(story.quiz?.reveal ?? [])].reduce((count, line) => count + line.text.split(/\s+/).length, 0);
   return Math.min(16_000, Math.max(7000, 5500 + words * 160));
 }
 
