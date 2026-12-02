@@ -1,7 +1,7 @@
 import { downloadStoredFile } from "./creator/recording-export";
 import { diagnosticEnvironment } from "./diagnostic-environment";
 
-type Area = "creator" | "review";
+type Area = "creator" | "review" | "dj";
 export type DiagnosticFields = Record<string, string | number | boolean | null | undefined>;
 type Entry = {
   sequence: number;
@@ -12,8 +12,8 @@ type Entry = {
 };
 
 const limit = 300;
-const entries: Record<Area, Entry[]> = { creator: [], review: [] };
-const dropped = { creator: 0, review: 0 };
+const entries: Record<Area, Entry[]> = { creator: [], review: [], dj: [] };
+const dropped = { creator: 0, review: 0, dj: 0 };
 let sequence = 0;
 let logging = false;
 const subscribers = new Set<() => void>();
@@ -62,7 +62,7 @@ export async function exportDiagnosticLog(view: Window, context: DiagnosticField
       ...plainFields(context), ...environment, loggingEnabled: logging,
     },
     dropped,
-    events: [...entries.creator, ...entries.review].sort((a, b) => a.sequence - b.sequence),
+    events: Object.values(entries).flat().sort((a, b) => a.sequence - b.sequence),
   };
   downloadStoredFile(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }),
     `lyssna-diagnostics-${exportedAt.replace(/[:.]/g, "-")}`, "json");
