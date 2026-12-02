@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-ee4a3ad
+
+- The TTML editor adds Genius sections and duet assignments to untouched drafts started from Apple Music. Starting an empty draft from Genius keeps its sections and singers, and **Sections from Genius** assigns duet sides in existing drafts.
+- Timing taps can move an earlier line’s end back even when that line already has an end time.
+- Click a timestamp in review comments to jump to it. In **Sync feedback**, timestamps open editable submissions in the TTML editor at the selected time.
+
 ## v1.2.2-e857c22
 
 - The TTML editor labels the syllable tool **Fix “ing” splits**.
