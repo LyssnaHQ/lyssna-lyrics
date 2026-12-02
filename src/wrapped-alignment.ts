@@ -1,0 +1,148 @@
+import { createSpectrumAnalyser, spectrumFrequency } from "./creator/spectrum-analysis";
+import type { AudioSegment, Host } from "./host";
+
+const secondsPerFrame = .1;
+const pitchCount = 12;
+const trimFrames = 5;
+const previewLimit = 3 * 1024 * 1024;
+const nextTurn = () => new Promise<void>(resolve => window.setTimeout(resolve, 0));
+
+function trackFeatures(segments: AudioSegment[], duration: number) {
+  const frames = Math.ceil(duration / secondsPerFrame);
+  const pitches = new Float32Array(frames * pitchCount);
+  const loudness = new Float32Array(frames);
+  let index = 0;
+  for (let frame = 0; frame < frames; frame++) {
+    const time = (frame + .5) * secondsPerFrame;
+    while (index + 1 < segments.length && segments[index + 1].start <= time) index++;
+    const segment = segments[index];
+    const elapsed = time - segment.start;
+    const peak = segment.loudness_max;
+    const peakAt = segment.loudness_max_time ?? segment.duration / 2;
+    const start = segment.loudness_start ?? peak;
+    const end = segment.loudness_end ?? segments[index + 1]?.loudness_start ?? peak;
+    const level = elapsed < peakAt ? start + (peak - start) * elapsed / peakAt
+      : peak + (end - peak) * Math.min(1, (elapsed - peakAt) / Math.max(.001, segment.duration - peakAt));
+    loudness[frame] = elapsed >= 0 && elapsed <= segment.duration && Number.isFinite(level) ? level : -65;
+    if (segment.start <= time && time < segment.start + segment.duration && segment.pitches?.length === pitchCount) {
+      pitches.set(segment.pitches, frame * pitchCount);
+    }
+  }
+  return { pitches, loudness };
+}
+
+async function clipFeatures(clip: AudioBuffer, signal: AbortSignal) {
+  const frames = Math.max(0, Math.min(Math.floor(clip.duration / secondsPerFrame), 300) - 2 * trimFrames);
+  const pitches = new Float32Array(frames * pitchCount);
+  const loudness = new Float32Array(frames);
+  const left = clip.getChannelData(0);
+  const right = clip.numberOfChannels > 1 ? clip.getChannelData(1) : left;
+  const rows = 384;
+  const spectrum = new Float32Array(rows);
+  const scan = createSpectrumAnalyser(clip.sampleRate, rows);
+  const samplesPerFrame = secondsPerFrame * clip.sampleRate;
+  const notes = Array.from({ length: rows }, (_, row) => {
+    const hz = spectrumFrequency(1 - (row + .5) / rows);
+    const note = Math.round(69 + 12 * Math.log2(hz / 440));
+    return { pitch: (note + 120) % pitchCount, weight: hz >= 80 && hz <= 4000 ? 1 / Math.sqrt(hz) : 0 };
+  });
+  for (let frame = 0; frame < frames; frame++) {
+    const start = Math.floor((frame + trimFrames) * samplesPerFrame);
+    const end = Math.floor((frame + trimFrames + 1) * samplesPerFrame);
+    let power = 0;
+    for (let i = start; i < end; i++) power += (left[i] ** 2 + right[i] ** 2) / 2;
+    loudness[frame] = 10 * Math.log10(1e-7 + power / (end - start));
+    const at = frame * pitchCount;
+    scan(left, right, Math.round((start + end) / 2), spectrum);
+    for (let row = 1; row < rows - 1; row++) {
+      if (spectrum[row] > spectrum[row - 1] && spectrum[row] >= spectrum[row + 1]) {
+        const { pitch, weight } = notes[row];
+        pitches[at + pitch] += spectrum[row] * weight;
+      }
+    }
+    const peak = Math.max(...pitches.subarray(at, at + pitchCount));
+    if (peak > .00001) {
+      for (let pitch = 0; pitch < pitchCount; pitch++) pitches[at + pitch] = (pitches[at + pitch] / peak) ** .65;
+    }
+    if (frame % 8 === 7) {
+      await nextTurn();
+      if (signal.aborted) break;
+    }
+  }
+  return { pitches, loudness };
+}
+
+async function scoreMatches(track: Float32Array, clip: Float32Array, width: number, signal: AbortSignal) {
+  const frames = clip.length / width;
+  if (frames < 50 || track.length < clip.length) return;
+  const means = new Float64Array(width);
+  // Compare how each band changes through the clip, independent of its baseline.
+  for (let i = 0; i < clip.length; i++) means[i % width] += clip[i] / frames;
+  const centred = clip.map((value, i) => value - means[i % width]);
+  const clipPower = centred.reduce((total, value) => total + value ** 2, 0);
+  if (clipPower < frames * .05) return;
+  const sums = new Float64Array(track.length + width);
+  const powers = new Float64Array(track.length + width);
+  for (let i = 0; i < track.length; i++) {
+    sums[i + width] = sums[i] + track[i];
+    powers[i + width] = powers[i] + track[i] ** 2;
+  }
+  const scores = new Float32Array((track.length - clip.length) / width + 1);
+  for (let start = trimFrames; start < scores.length; start++) {
+    const at = start * width;
+    let variance = 0, dot = 0;
+    for (let band = 0; band < width; band++) {
+      const from = at + band;
+      const to = from + clip.length;
+      const sum = sums[to] - sums[from];
+      variance += powers[to] - powers[from] - sum * sum / frames;
+    }
+    for (let i = 0; i < clip.length; i++) dot += track[at + i] * centred[i];
+    if (variance > 0) scores[start] = dot / Math.sqrt(variance * clipPower);
+    if (start % 128 === 127) {
+      await nextTurn();
+      if (signal.aborted) return;
+    }
+  }
+  return scores;
+}
+
+function bestMatch(scores: Float32Array) {
+  let best = trimFrames;
+  for (let i = trimFrames + 1; i < scores.length; i++) if (scores[i] > scores[best]) best = i;
+  let alternative = 0;
+  for (let start = 0; start < scores.length; start++) {
+    if (Math.abs(start - best) > 6) alternative = Math.max(alternative, scores[start]);
+  }
+  return { frame: best, score: scores[best], margin: scores[best] - alternative };
+}
+
+export async function alignWrappedClip(host: Host, trackId: string, preview: string, signal: AbortSignal) {
+  const timeout = AbortSignal.any([signal, AbortSignal.timeout(7000)]);
+  const [analysis, response] = await Promise.all([
+    host.analysis(trackId),
+    fetch(preview, { credentials: "omit", redirect: "error", signal: timeout }),
+  ]);
+  const segments = analysis?.segments;
+  const duration = analysis?.track?.duration ?? 0;
+  if (timeout.aborted || !segments?.length || !(duration > 0 && duration <= 1800) || !response.ok) return;
+  const size = Number(response.headers.get("Content-Length"));
+  if (size > previewLimit) return;
+  const data = await response.arrayBuffer();
+  if (data.byteLength > previewLimit || timeout.aborted) return;
+  const clip = await new OfflineAudioContext(1, 1, 11_025).decodeAudioData(data);
+  if (timeout.aborted) return;
+  const sample = await clipFeatures(clip, timeout);
+  if (timeout.aborted) return;
+  const track = trackFeatures(segments, duration);
+  const pitchScores = await scoreMatches(track.pitches, sample.pitches, pitchCount, timeout);
+  if (!pitchScores || timeout.aborted) return;
+  const pitchMatch = bestMatch(pitchScores);
+  const volumeScores = await scoreMatches(track.loudness, sample.loudness, 1, timeout);
+  const volumeMatch = volumeScores && bestMatch(volumeScores);
+  // A second signal can distinguish similar choruses within the same track.
+  const agree = volumeMatch && Math.abs(volumeMatch.frame - pitchMatch.frame) <= 2 && volumeMatch.score >= .23;
+  if (timeout.aborted || pitchMatch.score < .33 || pitchMatch.margin < (agree ? .04 : .09)) return;
+  const offsetMs = Math.round((pitchMatch.frame - trimFrames) * secondsPerFrame * 1000);
+  return { offsetMs, durationMs: Math.round(duration * 1000) };
+}

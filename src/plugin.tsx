@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { ChevronUp, Disc3, FilePenLine, FoldVertical, ListMusic, MessagesSquare, MicVocal, Music2, PanelLeftOpen, Settings as GearIcon, UnfoldVertical, X } from "lucide-react";
 import { getHost, type CanvasInfo, type Host, type Root, type Track } from "./host";
 import { diagnosticLoggingEnabled, logDiagnostic, setDiagnosticLogging } from "./diagnostics";
-import { spotifySongUri } from "./spotify-song";
+import { spotifySongKey, spotifySongUri } from "./spotify-song";
 import { useArtworkColor } from "./lyssna/artwork-color";
 import { Ambience } from "./lyssna/ambience";
 import { setFrameCap } from "./lyssna/frame-cap";
@@ -71,6 +71,7 @@ import { reviewTopbar } from "./creator/review-topbar";
 import { WhatsNewPanel } from "./whats-new-panel";
 import { whatsNewTopbar } from "./whats-new-topbar";
 import { startWrapped } from "./wrapped-view";
+import type { WrappedClipPlayback, WrappedPlaybackState } from "./wrapped-playback";
 import { startLyssnaNotifications } from "./lyssna-notifications";
 import { cachedLyssnaProfile } from "./lyssna-account";
 import { readActAs } from "./lyssna-act-as";
@@ -206,28 +207,41 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
   return { lyrics: current?.lyrics, waiting: current?.waiting ?? (!!track && !!sourceOrder), sourceSwitch, gimmicks };
 }
 
-function WrappedCaptions({ host }: { host: Host }) {
-  const { track, playing } = usePlayback(host);
+function WrappedCaptions({ host, playback }: { host: Host; playback: WrappedPlaybackState }) {
+  const { track: nativeTrack, playing } = usePlayback(host);
+  const clip = "audio" in playback ? playback : undefined;
+  const song = clip?.song;
+  const clipTrack = useMemo<Track | null>(() => {
+    const id = spotifySongKey(song?.uri);
+    return song && id ? { id, title: song.title, artists: song.artists, cover: song.image ?? "" } : null;
+  }, [song]);
+  const track = "nativeUri" in playback
+    ? (nativeTrack?.id === spotifySongKey(playback.nativeUri) ? nativeTrack : null)
+    : (clip?.offsetMs === undefined ? null : clipTrack);
   const settings = useLiveSettings();
-  const { lyrics } = useTrackLyrics(track, host.duration(), window, settings, host);
+  const { lyrics } = useTrackLyrics(track, clip ? clip.durationMs ?? 0 : host.duration(), window, settings, host);
   const romanized = useRomanizedLyrics(lyrics, settings.romanized, false, settings.romaji_as_written);
   const rendered = filterWords(romanized, settings.lyrics_word_filter);
   if (!track || !rendered?.synced || rendered.instrumental) return null;
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
-  return <WrappedLyricLine key={track.id} host={host} lyrics={rendered} playing={playing}
+  return <WrappedLyricLines key={track.id} host={host} lyrics={rendered} clip={clip} playing={playing}
     offset={offset} font={selectedFont(settings, "lyric_font")} />;
 }
 
-function WrappedLyricLine({ host, lyrics, playing, offset, font }: {
-  host: Host; lyrics: Lyrics; playing: boolean; offset: number; font?: string;
+function WrappedLyricLines({ host, lyrics, clip, playing, offset, font }: {
+  host: Host; lyrics: Lyrics; clip?: WrappedClipPlayback; playing: boolean; offset: number; font?: string;
 }) {
-  const time = usePosition(host, playing) + offset;
-  const active = activeLines(lyrics.lines, time);
-  const lead = active.findLast(index => !lyrics.lines[index].background) ?? active.at(-1);
-  const line = lead === undefined ? undefined : lyrics.lines[lead];
-  return <div className="wrapped-captions" style={font ? { fontFamily: fontFamily(font) } : undefined}>
-    {line?.text && <span>{line.text}</span>}
-  </div>;
+  const readClip = useCallback(() => clip ? clip.audio.currentTime * 1000 + (clip.offsetMs ?? 0) : 0, [clip]);
+  const time = usePosition(host, !!clip || playing, window, clip ? readClip : host.position) + offset;
+  const lines = useMemo(() => lyrics.lines.filter(line => !line.background && line.text.trim()), [lyrics.lines]);
+  if (!lines.length) return null;
+  const active = activeLines(lines, time).at(-1);
+  const lead = active ?? lines.findLastIndex(line => line.start_ms <= time);
+  const first = Math.max(0, Math.min(lead - 1, lines.length - 3));
+  return <aside className="wrapped-captions" aria-label="Lyrics" style={font ? { fontFamily: fontFamily(font) } : undefined}>
+    {lines.slice(first, first + 3).map((line, index) =>
+      <span key={first + index} aria-current={first + index === active || undefined}>{line.text}</span>)}
+  </aside>;
 }
 
 function MissingLyrics({ track, host, openCreator, searchAgain, openTtml }: {
@@ -1271,7 +1285,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   const stylesheet = document.createElement("style");
   stylesheet.textContent = `${fontCss}\n${desktopCss}\n${settingsCss}\n${ttmlCss}\n${meterCss}\n${viewCss}\n${scrollbars}\n${windowDragCss}`;
   document.head.append(stylesheet);
-  const wrapped = startWrapped(host, <WrappedCaptions host={host} />);
+  const wrapped = startWrapped(host, playback => <WrappedCaptions host={host} playback={playback} />);
   let button: ReturnType<Host["button"]> | undefined;
   let playbarButtons: ReturnType<typeof playbarViewButtons> | undefined;
   let reviewButton: ReturnType<typeof reviewTopbar> | undefined;

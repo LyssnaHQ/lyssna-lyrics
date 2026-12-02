@@ -4,11 +4,13 @@ import type { Host } from "./host";
 import { readSettings } from "./settings";
 import { storyDuration, wrappedHero, wrappedStorySong, type Wrapped, type WrappedStory } from "./wrapped-data";
 import { loadSpotifyWrapped } from "./wrapped-spotify";
-import { createWrappedPlayback } from "./wrapped-playback";
+import { createWrappedPlayback, type WrappedPlaybackState } from "./wrapped-playback";
 import styles from "./wrapped-view.css?inline";
 
-function WrappedView({ host, captions, initialLiveRecap, onLiveRecap, close }: {
-  host: Host; captions: ReactNode; initialLiveRecap?: Wrapped; onLiveRecap: (recap: Wrapped) => void; close: () => void;
+type RenderCaptions = (playback: WrappedPlaybackState) => ReactNode;
+
+function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, close }: {
+  host: Host; renderCaptions: RenderCaptions; initialLiveRecap?: Wrapped; onLiveRecap: (recap: Wrapped) => void; close: () => void;
 }) {
   const [recap, setRecap] = useState(initialLiveRecap);
   const [error, setError] = useState("");
@@ -16,6 +18,7 @@ function WrappedView({ host, captions, initialLiveRecap, onLiveRecap, close }: {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(() => readSettings().reduce_motion || window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [music, setMusic] = useState(true);
+  const [playingStory, setPlayingStory] = useState<WrappedPlaybackState>();
   const closeButton = useRef<HTMLButtonElement>(null);
   const playback = useRef<ReturnType<typeof createWrappedPlayback> | undefined>(undefined);
   const stories = recap?.stories ?? [];
@@ -24,11 +27,11 @@ function WrappedView({ host, captions, initialLiveRecap, onLiveRecap, close }: {
 
   useEffect(() => {
     closeButton.current?.focus();
-    const player = createWrappedPlayback(host);
+    const player = createWrappedPlayback(host, setPlayingStory);
     playback.current = player;
     return () => {
       playback.current = undefined;
-      player.stop();
+      player.dispose();
     };
   }, [host]);
 
@@ -100,7 +103,7 @@ function WrappedView({ host, captions, initialLiveRecap, onLiveRecap, close }: {
         </span>)}
       </div>
       <StoryCard story={story} index={index} onPlay={uri => playback.current?.playTrack(uri)} />
-      {captions}
+      {playingStory && renderCaptions(playingStory)}
       {music && soundtrack && <div className="wrapped-soundtrack" aria-label="Story soundtrack">
         {soundtrack.image && <img src={soundtrack.image} alt="" />}
         <span><strong>{soundtrack.title}</strong><small>{soundtrack.artists}</small></span>
@@ -156,7 +159,7 @@ function StoryCard({ story, index, onPlay }: { story: WrappedStory; index: numbe
   </div>;
 }
 
-export function startWrapped(host: Host, captions: ReactNode) {
+export function startWrapped(host: Host, renderCaptions: RenderCaptions) {
   const trigger = document.createElement("button");
   trigger.type = "button";
   trigger.className = "lyssna-wrapped-trigger";
@@ -191,7 +194,7 @@ export function startWrapped(host: Host, captions: ReactNode) {
     const account = host.spotifyUsername();
     view = { element, root, account };
     trigger.setAttribute("aria-expanded", "true");
-    root.render(<WrappedView host={host} captions={captions}
+    root.render(<WrappedView host={host} renderCaptions={renderCaptions}
       initialLiveRecap={liveRecap?.account === account ? liveRecap?.wrapped : undefined}
       onLiveRecap={wrapped => { if (account && host.spotifyUsername() === account) liveRecap = { account, wrapped }; }} close={close} />);
   }
