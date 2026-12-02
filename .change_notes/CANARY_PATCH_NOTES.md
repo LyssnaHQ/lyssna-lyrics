@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-1f181dd
+
+- The TTML editor starts looking up Genius when it opens and fills in missing sections on untouched drafts started from existing syncs.
+- Section and singer assignments alone no longer open a draft preview when you close the editor.
+
 ## v1.2.2-d9c926a
 
 - Long build names end in an ellipsis, keeping **Switch** and **Remove** on the same row. Hover over a name to see it in full.
