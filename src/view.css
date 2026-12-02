@@ -1996,15 +1996,27 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   gap: 8px;
 }
 
-.lyssna-lyrics-view .lyssna-build-channels .setting-row {
+.lyssna-lyrics-view .plugin-settings .lyssna-build-channels .setting-row {
+  flex-wrap: nowrap;
   min-height: 52px;
   padding: 8px 12px;
   gap: 8px 12px;
 }
 
 .lyssna-lyrics-view .lyssna-build-channels .setting-text {
+  flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
+}
+
+.lyssna-lyrics-view .lyssna-build-channels :is(.setting-label, .setting-help) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lyssna-lyrics-view .lyssna-build-channels .settings-actions {
+  flex-wrap: nowrap;
 }
 
 .lyssna-lyrics-view .lyssna-build-channels .lyssna-build-key-form input {

@@ -641,9 +641,10 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
           <div className="lyrics-settings-group">
             {(Object.keys(options.channels) as Channel[]).map((channel) => {
               const current = channel === options.channel && !clearHiddenBuild;
+              const buildVersion = options.channels[channel];
               return <SettingRow key={channel} label={channelLabels[channel]}
-                help={options.channels[channel] ? `v${options.channels[channel]}` : "No build published."}>
-                <button type="button" className="pill outline" disabled={switching || current || !options.channels[channel]}
+                help={buildVersion ? <span title={`v${buildVersion}`}>v{buildVersion}</span> : "No build published."}>
+                <button type="button" className="pill outline" disabled={switching || current || !buildVersion}
                   onClick={() => void runBuildAction(() => options.selectChannel(channel), setChannelError)}>
                   {current ? "Current" : clearHiddenBuild ? "Switch and reload" : "Switch"}
                 </button>
@@ -653,7 +654,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
               const selected = build.key === activeHiddenKey;
               const current = selected && !!options.hiddenVersion;
               const ending = build.key.slice(-4);
-              return <SettingRow key={build.key} label={build.version ? `v${build.version}` : "Hidden build"}
+              const name = build.version ? `v${build.version}` : "Hidden build";
+              return <SettingRow key={build.key} label={<span title={name}>{name}</span>}
                 help={`${selected && !current ? "Unavailable · " : ""}Key ending in ${ending}`}>
                 <div className="settings-actions">
                   <button type="button" className="pill outline" disabled={switching || current}
