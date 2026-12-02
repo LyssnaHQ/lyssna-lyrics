@@ -163,8 +163,21 @@
 .wrapped-notice { margin: 6px 24px; padding: 6px 12px; border-radius: 8px; background: #0008; }
 .wrapped-notice[role="alert"] { color: #ffb7b7; }
 .wrapped-empty { display: grid; justify-items: center; align-content: center; gap: 12px; flex: 1; padding: 20px; text-align: center; }
-.wrapped-empty p { margin: 0; }
+.wrapped-empty p { max-width: 42ch; margin: 0; color: #ffffffc9; }
+.wrapped-empty .wrapped-load { padding: 0 20px; min-height: 44px; background: #fff; color: #171522; font-weight: 700; }
+.wrapped-empty .wrapped-load:hover { background: #e9e6f1; }
+.wrapped-loading-icon { animation: lyssna-wrapped-spin .8s linear infinite; }
+.wrapped-loading-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@keyframes lyssna-wrapped-spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) {
   .wrapped-story { animation: none; }
+  .wrapped-loading-icon { animation: none; }
 }

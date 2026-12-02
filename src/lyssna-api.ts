@@ -6,6 +6,7 @@ const clientKey = "lyssna-lyrics.api.play-client";
 export const lyssnaInstallReady = "lyssna-lyrics:api-install-ready";
 export const lyssnaApiNotice = "lyssna-lyrics:api-notice";
 export const presencePath = "/v1/presence";
+export const spotifyWrappedPath = "/v1/spotify/wrapped";
 const presenceListeners = new Set<(seconds: number) => void>();
 
 let install: string | undefined;
@@ -51,16 +52,18 @@ async function send(path: string, { body, method, etag, installation, accessToke
   if (etag) headers.set("If-None-Match", etag);
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
   if (body) headers.set("Content-Type", body instanceof Blob ? body.type : "application/json");
+  const wrapped = url.pathname === spotifyWrappedPath;
+  const timeout = AbortSignal.timeout(wrapped ? 20_000 : 8_000);
   const response = await fetch(url, {
     headers, method: method ?? (body ? "POST" : "GET"), body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,
-    cache: revalidate ? "no-cache" : undefined,
+    cache: wrapped ? "no-store" : revalidate ? "no-cache" : undefined,
     credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", keepalive,
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8_000)]) : AbortSignal.timeout(8_000),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (installation && !signal?.aborted) observePresence(response);
   const source = url.searchParams.get("source");
   const limited = response.status === 429 || (response.status === 503 && response.headers.has("Retry-After"));
-  if (url.pathname !== presencePath && limited && source !== "apple_music") {
+  if (!wrapped && url.pathname !== presencePath && limited && source !== "apple_music") {
     if (response.status === 429 && (source === "lyssna,apple_music" || (url.pathname === "/v1/submissions" && body))) {
       const problem = await response.clone().json().catch(() => null) as { error?: string; message?: string } | null;
       if (problem?.error === "open_limit" ||

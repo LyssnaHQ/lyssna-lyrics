@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { ChevronLeft, ChevronRight, FolderOpen, Music, Pause, Play, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, FolderOpen, LoaderCircle, Music, Pause, Play, X } from "lucide-react";
 import type { Host } from "./host";
 import { readSettings } from "./settings";
 import { parseWrapped, storyDuration, wrappedFileLimit, wrappedHero, type Wrapped, type WrappedStory } from "./wrapped-data";
+import { loadSpotifyWrapped } from "./wrapped-spotify";
 import styles from "./wrapped-view.css?inline";
 
 const storagePrefix = "lyssna.wrapped.";
@@ -14,25 +15,41 @@ function savedWrapped(key?: string) {
   } catch { return undefined; }
 }
 
-function WrappedView({ host, storageKey, close }: { host: Host; storageKey?: string; close: () => void }) {
-  const [wrapped, setWrapped] = useState<Wrapped | undefined>(() => savedWrapped(storageKey));
+function WrappedView({ host, storageKey, initialLiveRecap, onLiveRecap, close }: {
+  host: Host; storageKey?: string; initialLiveRecap?: Wrapped; onLiveRecap: (recap: Wrapped) => void; close: () => void;
+}) {
+  const [liveRecap, setLiveRecap] = useState(initialLiveRecap);
+  const [recap, setRecap] = useState(() => initialLiveRecap
+    ? { wrapped: initialLiveRecap, saved: false }
+    : { wrapped: savedWrapped(storageKey), saved: !!storageKey });
+  const [showLoad, setShowLoad] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(() => readSettings().reduce_motion || window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [music, setMusic] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const input = useRef<HTMLInputElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const loadButton = useRef<HTMLButtonElement>(null);
+  const loadRequest = useRef<AbortController | undefined>(undefined);
   const hasView = useRef(true);
   const importSequence = useRef(0);
-  const stories = wrapped?.stories ?? [];
-  const story = stories[index];
+  const stories = recap.wrapped?.stories ?? [];
+  const story = showLoad ? undefined : stories[index];
+  const hasStory = !!story;
   const songUri = (story?.audio ?? story?.songs[0])?.uri;
 
   useEffect(() => {
     hasView.current = true;
-    closeButton.current?.focus();
-    return () => { hasView.current = false; };
+    return () => {
+      hasView.current = false;
+      loadRequest.current?.abort();
+    };
   }, []);
+
+  useEffect(() => {
+    (hasStory ? closeButton : loadButton).current?.focus();
+  }, [hasStory]);
 
   useEffect(() => {
     if (!music || !songUri) return;
@@ -40,8 +57,42 @@ function WrappedView({ host, storageKey, close }: { host: Host; storageKey?: str
     void host.playTrack(songUri).catch(() => host.notifyError("Spotify couldn’t play the Wrapped track."));
   }, [host, music, songUri]);
 
+  async function loadFromSpotify() {
+    if (loadRequest.current) return;
+    if (liveRecap) {
+      setRecap({ wrapped: liveRecap, saved: false });
+      setIndex(0);
+      setShowLoad(false);
+      setNotice(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    loadRequest.current = controller;
+    ++importSequence.current;
+    setLoading(true);
+    setNotice(undefined);
+    try {
+      const wrapped = await loadSpotifyWrapped(controller.signal);
+      if (controller.signal.aborted) return;
+      onLiveRecap(wrapped);
+      setLiveRecap(wrapped);
+      setRecap({ wrapped, saved: false });
+      setIndex(0);
+      setShowLoad(false);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setNotice({ text: error instanceof Error ? error.message : "Couldn’t load Wrapped.", error: true });
+      }
+    } finally {
+      if (loadRequest.current === controller) {
+        loadRequest.current = undefined;
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+  }
+
   async function importFile(file?: File) {
-    if (!file) return;
+    if (!file || loadRequest.current) return;
     const sequence = ++importSequence.current;
     try {
       if (file.size > wrappedFileLimit) throw new Error("This Wrapped file is too large.");
@@ -54,8 +105,9 @@ function WrappedView({ host, storageKey, close }: { host: Host; storageKey?: str
           saved = true;
         } catch { /* Keep the imported recap open even when storage is unavailable. */ }
       }
-      setWrapped(next);
+      setRecap({ wrapped: next, saved });
       setIndex(0);
+      setShowLoad(false);
       setNotice(saved ? undefined : { text: "Wrapped is available until you close this view." });
     } catch (error) {
       if (hasView.current && sequence === importSequence.current) {
@@ -69,7 +121,7 @@ function WrappedView({ host, storageKey, close }: { host: Host; storageKey?: str
     try { if (storageKey) localStorage.removeItem(storageKey); }
     catch { setNotice({ text: "Couldn’t remove the saved Wrapped file.", error: true }); return; }
     setIndex(0);
-    setWrapped(undefined);
+    setRecap({ wrapped: undefined, saved: false });
     setMusic(false);
     setNotice(undefined);
     closeButton.current?.focus();
@@ -112,6 +164,9 @@ function WrappedView({ host, storageKey, close }: { host: Host; storageKey?: str
         onClick={() => setPaused(value => !value)}>{paused ? <Play size={18} /> : <Pause size={18} />}</button>}
       {story && <button type="button" aria-label="Import another Wrapped file" title="Import another Wrapped file"
         onClick={() => input.current?.click()}><FolderOpen size={18} /></button>}
+      {story && recap.wrapped !== liveRecap && <button type="button" onClick={() => { setNotice(undefined); setShowLoad(true); }}>
+        {liveRecap ? "View Spotify recap" : "Load from Spotify"}
+      </button>}
       <button ref={closeButton} type="button" aria-label="Close Wrapped" title="Close Wrapped" onClick={close}><X size={21} /></button>
     </header>
     {notice && <p className="wrapped-notice" role={notice.error ? "alert" : "status"}>{notice.text}</p>}
@@ -128,11 +183,18 @@ function WrappedView({ host, storageKey, close }: { host: Host; storageKey?: str
         <button type="button" aria-label="Previous story" onClick={() => step(-1)} disabled={index === 0}><ChevronLeft size={21} /></button>
         <span aria-live="polite">{index + 1} / {stories.length}</span>
         <button type="button" aria-label="Next story" onClick={() => step(1)} disabled={index === stories.length - 1}><ChevronRight size={21} /></button>
-        {storageKey && <button type="button" className="wrapped-remove" onClick={forget}>Remove saved Wrapped</button>}
+        {recap.saved && <button type="button" className="wrapped-remove" onClick={forget}>Remove saved Wrapped</button>}
       </footer>
     </> : <div className="wrapped-empty">
-      <p>Export your Wrapped from Lyssna App, then open the file here.</p>
-      <button type="button" onClick={() => input.current?.click()}><FolderOpen size={19} /> Open Wrapped file</button>
+      {!liveRecap && <p id="wrapped-spotify-consent">Lyssna sends your current Spotify access token to its API to fetch your recap from Spotify. The API discards the token and recap after the lookup.</p>}
+      <button ref={loadButton} className="wrapped-load" type="button" disabled={loading}
+        aria-describedby={liveRecap ? undefined : "wrapped-spotify-consent"} onClick={() => void loadFromSpotify()}>
+        {loading ? <><LoaderCircle size={18} className="wrapped-loading-icon" /> Loading from Spotify…</>
+          : liveRecap ? "View Spotify recap" : "Load from Spotify"}
+      </button>
+      {loading && <span className="wrapped-loading-status" role="status">Fetching your Wrapped stories</span>}
+      <button type="button" disabled={loading} onClick={() => input.current?.click()}><FolderOpen size={17} /> Open Wrapped file</button>
+      {showLoad && <button type="button" disabled={loading} onClick={() => { setNotice(undefined); setShowLoad(false); }}>Back to imported recap</button>}
     </div>}
   </section>;
 }
@@ -177,7 +239,8 @@ export function startWrapped(host: Host) {
   trigger.className = "lyssna-wrapped-trigger";
   trigger.textContent = "Wrapped";
   trigger.title = "Open your Spotify Wrapped";
-  let view: { element: HTMLElement; root: ReturnType<Host["mount"]> } | undefined;
+  let view: { element: HTMLElement; root: ReturnType<Host["mount"]>; account?: string } | undefined;
+  let liveRecap: { account: string; wrapped: Wrapped } | undefined;
 
   function close(refocus = true) {
     if (!view) return;
@@ -202,10 +265,12 @@ export function startWrapped(host: Host) {
     shadow.append(style, mount);
     main.append(element);
     const root = host.mount(mount);
-    view = { element, root };
-    trigger.setAttribute("aria-expanded", "true");
     const account = host.spotifyUsername();
-    root.render(<WrappedView host={host} storageKey={account ? storagePrefix + encodeURIComponent(account) : undefined} close={close} />);
+    view = { element, root, account };
+    trigger.setAttribute("aria-expanded", "true");
+    root.render(<WrappedView host={host} storageKey={account ? storagePrefix + encodeURIComponent(account) : undefined}
+      initialLiveRecap={liveRecap?.account === account ? liveRecap?.wrapped : undefined}
+      onLiveRecap={wrapped => { if (account && host.spotifyUsername() === account) liveRecap = { account, wrapped }; }} close={close} />);
   }
 
   trigger.setAttribute("aria-expanded", "false");
@@ -215,6 +280,9 @@ export function startWrapped(host: Host) {
     sync() {
       const path = host.viewLocation()?.split(/[?#]/)[0];
       const main = host.mainView();
+      const account = host.spotifyUsername();
+      if (liveRecap && liveRecap.account !== account) liveRecap = undefined;
+      if (view && view.account !== account) close(false);
       const home = (!path || path === "/" || path === "/home" || path.startsWith("/home/"))
         ? main?.querySelector<HTMLElement>('[data-testid="home-page"]') : undefined;
       if (!home) {

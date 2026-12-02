@@ -1,23 +1,36 @@
 type Token = { accessToken?: string };
+type AuthorizationState = { token?: Token };
 type TokenProvider = { getToken(options?: { forceRefresh?: boolean }): Promise<Token | null> };
 type Platform = {
-  AuthorizationAPI?: { getState?(): { token?: Token }; _tokenProvider?: TokenProvider };
+  AuthorizationAPI?: { getState?(): AuthorizationState; _state?: AuthorizationState; _tokenProvider?: TokenProvider };
   Registry?: { resolve?(key: symbol): TokenProvider | undefined };
   Session?: Token;
   version?: string;
   PlatformData?: { app_platform?: string };
 };
 
-export async function fetchSpotifyMedia(path: string | ((authenticated: boolean) => string), signal: AbortSignal) {
+function spotifyPlatform() {
   const { Spicetify, SpotiKit } = globalThis as { Spicetify?: { Platform?: Platform }; SpotiKit?: { Platform?: Platform } };
-  const platform = Spicetify?.Platform ?? SpotiKit?.Platform;
+  return Spicetify?.Platform ?? SpotiKit?.Platform;
+}
+
+export async function spotifyAccessToken(forceRefresh = false, platform = spotifyPlatform()) {
   const authorization = platform?.AuthorizationAPI;
-  const currentToken = authorization?.getState?.()?.token?.accessToken ?? platform?.Session?.accessToken;
+  if (!forceRefresh) {
+    const token = authorization?.getState?.()?.token?.accessToken
+      ?? authorization?._state?.token?.accessToken ?? platform?.Session?.accessToken;
+    if (token) return token;
+  }
   let provider = authorization?._tokenProvider;
   if (!provider) {
     try { provider = platform?.Registry?.resolve?.(Symbol.for("TokenProvider")); }
     catch { /* Older clients expose the token through Session. */ }
   }
+  return (await provider?.getToken(forceRefresh ? { forceRefresh: true } : undefined))?.accessToken;
+}
+
+export async function fetchSpotifyMedia(path: string | ((authenticated: boolean) => string), signal: AbortSignal) {
+  const platform = spotifyPlatform();
   const request = (token?: string) => {
     const headers = new Headers({ Accept: "application/json" });
     if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -26,10 +39,10 @@ export async function fetchSpotifyMedia(path: string | ((authenticated: boolean)
     return fetch(`https://spclient.wg.spotify.com${typeof path === "function" ? path(!!token) : path}`,
       { headers, signal, redirect: "error", credentials: "omit" });
   };
-  const token = currentToken ?? (await provider?.getToken())?.accessToken;
+  const token = await spotifyAccessToken(false, platform);
   let response = await request(token);
-  if (response.status === 401 && token && provider) {
-    const refreshed = (await provider.getToken({ forceRefresh: true }))?.accessToken;
+  if (response.status === 401 && token) {
+    const refreshed = await spotifyAccessToken(true, platform);
     if (refreshed && refreshed !== token) response = await request(refreshed);
   }
   return response;
