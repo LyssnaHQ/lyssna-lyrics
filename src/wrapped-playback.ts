@@ -15,18 +15,19 @@ export type WrappedPlaybackState = WrappedClipPlayback | { nativeUri: string };
 export function createWrappedPlayback(host: Host, onPlayback: (playback?: WrappedPlaybackState) => void) {
   const audio = new Audio();
   audio.preload = "none";
+  audio.loop = true;
   const clipTimings = new Map<string, { offsetMs: number; durationMs: number }>();
   let pending = Promise.resolve();
   let generation = 0;
   let soundtrack: string | undefined;
   let interrupted: { trackId: string; playbackId?: string } | undefined;
   let unwatchVolume: (() => void) | undefined;
-  let alignment: AbortController | undefined;
+  let clipSession: AbortController | undefined;
   let disposed = false;
 
   function stopClip() {
-    alignment?.abort();
-    alignment = undefined;
+    clipSession?.abort();
+    clipSession = undefined;
     unwatchVolume?.();
     unwatchVolume = undefined;
     if (!audio.hasAttribute("src")) return;
@@ -43,6 +44,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (playback?: Wrappe
     onPlayback();
   });
   function clipEnded() {
+    soundtrack = undefined;
     stopClip();
     onPlayback();
   }
@@ -76,6 +78,10 @@ export function createWrappedPlayback(host: Host, onPlayback: (playback?: Wrappe
       }
     }
     if (current !== generation) return;
+    const key = `${song.uri}/${preview}`;
+    const knownTiming = clipTimings.get(key);
+    const clip = { audio, song, durationMs: knownTiming?.durationMs, offsetMs: song.startMs ?? knownTiming?.offsetMs };
+    onPlayback(clip);
     unwatchVolume = host.watchVolume(volume => { audio.volume = volume; });
     audio.src = preview;
     let timer: number | undefined;
@@ -90,14 +96,13 @@ export function createWrappedPlayback(host: Host, onPlayback: (playback?: Wrappe
       window.clearTimeout(timer);
     }
     if (current !== generation) return;
-    const key = `${song.uri}/${preview}`;
-    const knownTiming = clipTimings.get(key);
-    const clip = { audio, song, durationMs: knownTiming?.durationMs, offsetMs: song.startMs ?? knownTiming?.offsetMs };
-    onPlayback(clip);
+    const controller = new AbortController();
+    clipSession = controller;
+    audio.addEventListener("error", () => {
+      if (current === generation) play(song.uri, { ...song, preview: undefined });
+    }, { once: true, signal: controller.signal });
     const trackId = spotifySongKey(song.uri);
     if (clip.offsetMs !== undefined || !trackId) return;
-    const controller = new AbortController();
-    alignment = controller;
     void alignWrappedClip(host, trackId, preview, controller.signal).then(timing => {
       if (!timing || current !== generation || controller.signal.aborted) return;
       clipTimings.set(key, timing);
@@ -135,6 +140,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (playback?: Wrappe
         } catch {
           if (current !== generation) return;
           stopClip();
+          onPlayback();
         }
       }
       await playNative(uri, current, song?.startMs, !song);

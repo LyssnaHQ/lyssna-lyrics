@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 import { Disc3, LoaderCircle, Music, Pause, Play, RotateCw, X } from "lucide-react";
 import type { Host } from "./host";
 import { readSettings } from "./settings";
-import { storyDuration, wrappedHero, wrappedStorySong, type Wrapped, type WrappedStory } from "./wrapped-data";
+import { storyDuration, wrappedHero, wrappedStoryHolds, wrappedStorySong, type Wrapped, type WrappedStory } from "./wrapped-data";
 import { loadSpotifyWrapped } from "./wrapped-spotify";
 import { createWrappedPlayback, type WrappedPlaybackState } from "./wrapped-playback";
 import styles from "./wrapped-view.css?inline";
@@ -24,6 +24,8 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
   const stories = recap?.stories ?? [];
   const story = stories[index];
   const soundtrack = story && wrappedStorySong(story);
+  const holds = !!story && wrappedStoryHolds(stories, index);
+  const autoplayLabel = holds ? "This recap card advances manually" : paused ? "Resume stories" : "Pause stories";
 
   useEffect(() => {
     closeButton.current?.focus();
@@ -53,12 +55,11 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
   useEffect(() => {
     if (!music) playback.current?.stop();
     else if (soundtrack) playback.current?.follow(soundtrack);
-  }, [host, music, soundtrack]);
+  }, [host, music, soundtrack, story]);
 
   function step(delta: number) {
     const next = index + delta;
     if (next >= 0 && next < stories.length) setIndex(next);
-    else if (next >= stories.length) setPaused(true);
   }
 
   function keys(event: KeyboardEvent<HTMLElement>) {
@@ -66,7 +67,7 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
     else if (!story) return;
     else if (event.key === "ArrowLeft") step(-1);
     else if (event.key === "ArrowRight") step(1);
-    else if (event.key === " " && !(event.target instanceof HTMLButtonElement)) setPaused(value => !value);
+    else if (event.key === " " && !holds && !(event.target instanceof HTMLButtonElement)) setPaused(value => !value);
     else return;
     event.preventDefault();
     event.stopPropagation();
@@ -91,14 +92,16 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
       <strong>Your Wrapped</strong>
       {story && <button type="button" aria-label="Play music as stories change" title="Play music as stories change"
         aria-pressed={music} onClick={() => setMusic(value => !value)}><Music size={18} /></button>}
-      {story && <button type="button" aria-label={paused ? "Resume stories" : "Pause stories"} title={paused ? "Resume stories" : "Pause stories"}
-        onClick={() => setPaused(value => !value)}>{paused ? <Play size={18} /> : <Pause size={18} />}</button>}
+      {story && <button type="button" aria-label={autoplayLabel} title={autoplayLabel} aria-disabled={holds || undefined}
+        onClick={() => { if (!holds) setPaused(value => !value); }}>
+        {paused || holds ? <Play size={18} /> : <Pause size={18} />}
+      </button>}
       <button ref={closeButton} type="button" aria-label="Close Wrapped" title="Close Wrapped" onClick={close}><X size={21} /></button>
     </header>
     {story ? <>
       <div className="wrapped-progress" aria-hidden="true">
-        {stories.map((item, at) => <span className={at < index ? "seen" : ""} key={`${item.id}:${at}`}>
-          {at === index && <i style={{ animationDuration: `${storyDuration(item)}ms`, animationPlayState: paused ? "paused" : "running" }}
+        {stories.map((item, at) => <span className={at < index || (at === index && holds) ? "seen" : ""} key={`${item.id}:${at}`}>
+          {at === index && !holds && <i style={{ animationDuration: `${storyDuration(item)}ms`, animationPlayState: paused ? "paused" : "running" }}
             onAnimationEnd={() => step(1)} />}
         </span>)}
       </div>

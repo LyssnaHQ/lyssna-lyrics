@@ -4,6 +4,7 @@ export type WrappedSong = { uri: string; title: string; artists: string; image?:
 export type WrappedStory = {
   id: string;
   label: string;
+  summary?: string;
   background?: string;
   accent?: string;
   number?: number;
@@ -87,7 +88,7 @@ function story(value: unknown): WrappedStory | undefined {
   const number = typeof source.number === "number" && Number.isSafeInteger(source.number) ? source.number : undefined;
   if (!lines.length && !songs.length && !pictures.length && !audio && !facts.length && number === undefined) return;
   return {
-    id, label: text(source.label),
+    id, label: text(source.label), summary: text(source.summary) || undefined,
     background: color(source.background), accent: color(source.accent), texture: spotifyImage(source.texture, true),
     number, audio, lines, facts, songs, pictures,
   };
@@ -115,4 +116,14 @@ export function wrappedHero(story: WrappedStory) {
 export function storyDuration(story: WrappedStory) {
   const words = story.lines.reduce((count, line) => count + line.text.split(/\s+/).length, 0);
   return Math.min(16_000, Math.max(7000, 5500 + words * 160));
+}
+
+export function wrappedStoryHolds(stories: WrappedStory[], index: number) {
+  const story = stories[index];
+  const next = stories[index + 1];
+  if (!next || story.summary || /^(?:summary|outro)(?:-|$)/i.test(story.id)) return true;
+  const section = (id?: string) => id?.replace(/-\d+$/, "");
+  const group = section(story.id);
+  const endsSection = group !== section(next.id) && !/^intro(?:-|$)/i.test(story.id);
+  return endsSection && (group === section(stories[index - 1]?.id) || story.songs.length > 1);
 }

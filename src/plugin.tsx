@@ -8,11 +8,12 @@ import { Ambience } from "./lyssna/ambience";
 import { setFrameCap } from "./lyssna/frame-cap";
 import { FullscreenHeartIcon, FullscreenPauseIcon, FullscreenPlayIcon, FullscreenRepeatIcon, FullscreenShuffleIcon, FullscreenVolumeIcon, SkipNextIcon, SkipPreviousIcon } from "./lyssna/fullscreen-icons";
 import { activeLines, LyricsDisplay, LyricsSkeleton, WriterCredits } from "./lyssna/renderer";
+import { wordGroups } from "./lyssna/lyric-motion";
 import { markerColour } from "./lyssna/highlighter";
 import { SpaceGravityLyrics } from "./lyssna/space-gravity-lyrics";
 import type { VisualiserFrame } from "./lyssna/visualiser-frame";
 import { CompactIcon, FullScreenIcon, HideArtworkIcon, RetryIcon, SwapSidesIcon, TranslateIcon, UploadIcon, WordSyncIcon } from "./lyssna/toolbar-icons";
-import type { Lyrics } from "./lyssna/types";
+import type { Line, Lyrics } from "./lyssna/types";
 import { useRomanizedLyrics } from "./lyssna/romanization";
 import { useTranslatedLyrics } from "./lyssna/translated-lyrics";
 import { setWindowActivity, setWindowPosition } from "./lyssna/window-activity";
@@ -112,7 +113,8 @@ function useLiveSettings() {
   return settings;
 }
 
-function useTrackLyrics(track: Track | null, duration: number, view: Window, settings: Settings, host: Host, seasonal = false) {
+function useTrackLyrics(track: Track | null, duration: number, view: Window, settings: Settings, host: Host,
+  seasonal = false, retainWhileRefreshing = false) {
   const [result, setResult] = useState<{ track: Track; sourceKey: string; lyrics?: Lyrics; syncVersions?: SyncVersions; waiting: boolean }>();
   const [season, setSeason] = useState<{ trackId: string; gimmicks: SongGimmicks }>();
   const sourceOrder = enabledSources(settings).join(",");
@@ -175,8 +177,8 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
         }
         return {
           track: currentTrack, sourceKey, waiting: enabled.length > 0 || !!preference,
-          lyrics: event && !sourceChanged ? sameTrack?.lyrics : undefined,
-          syncVersions: event && !sourceChanged ? syncVersions : undefined,
+          lyrics: (event || retainWhileRefreshing) && !sourceChanged ? sameTrack?.lyrics : undefined,
+          syncVersions: (event || retainWhileRefreshing) && !sourceChanged ? syncVersions : undefined,
         };
       });
       void read();
@@ -199,7 +201,7 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       window.removeEventListener(lyssnaInstallReady, reconnect);
       view.document.removeEventListener("visibilitychange", resume);
     };
-  }, [track, duration, view, host, sourceOrder, sourceKey, preferAppleWordSync, displayUncurated, seasonal]);
+  }, [track, duration, view, host, sourceOrder, sourceKey, preferAppleWordSync, displayUncurated, seasonal, retainWhileRefreshing]);
   const current = result && result.track === track && result.sourceKey === sourceKey ? result : undefined;
   const sourceSwitch: keyof SyncVersions | undefined = current?.syncVersions &&
     (current.lyrics === current.syncVersions.apple ? "lyssna" : "apple");
@@ -217,12 +219,12 @@ function WrappedCaptions({ host, playback }: { host: Host; playback: WrappedPlay
   }, [song]);
   const track = "nativeUri" in playback
     ? (nativeTrack?.id === spotifySongKey(playback.nativeUri) ? nativeTrack : null)
-    : (clip?.offsetMs === undefined ? null : clipTrack);
+    : clipTrack;
   const settings = useLiveSettings();
-  const { lyrics } = useTrackLyrics(track, clip ? clip.durationMs ?? 0 : host.duration(), window, settings, host);
+  const { lyrics } = useTrackLyrics(track, clip ? clip.durationMs ?? 0 : host.duration(), window, settings, host, false, true);
   const romanized = useRomanizedLyrics(lyrics, settings.romanized, false, settings.romaji_as_written);
   const rendered = filterWords(romanized, settings.lyrics_word_filter);
-  if (!track || !rendered?.synced || rendered.instrumental) return null;
+  if (!track || !rendered?.synced || rendered.instrumental || (clip && clip.offsetMs === undefined)) return null;
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
   return <WrappedLyricLines key={track.id} host={host} lyrics={rendered} clip={clip} playing={playing}
     offset={offset} font={selectedFont(settings, "lyric_font")} />;
@@ -236,12 +238,36 @@ function WrappedLyricLines({ host, lyrics, clip, playing, offset, font }: {
   const lines = useMemo(() => lyrics.lines.filter(line => !line.background && line.text.trim()), [lyrics.lines]);
   if (!lines.length) return null;
   const active = activeLines(lines, time).at(-1);
-  const lead = active ?? lines.findLastIndex(line => line.start_ms <= time);
-  const first = Math.max(0, Math.min(lead - 1, lines.length - 3));
+  const lead = active ?? Math.max(0, lines.findLastIndex(line => line.start_ms <= time));
   return <aside className="wrapped-captions" aria-label="Lyrics" style={font ? { fontFamily: fontFamily(font) } : undefined}>
-    {lines.slice(first, first + 3).map((line, index) =>
-      <span key={first + index} aria-current={first + index === active || undefined}>{line.text}</span>)}
+    {[lead - 1, lead, lead + 1].map((index, row) => {
+      const line = lines[index];
+      return <p className="wrapped-lyric-line" dir="auto" key={index}
+        data-neighbor={row === 0 ? "previous" : row === 2 ? "next" : undefined}
+        aria-current={index === active || undefined} style={{ gridRow: row + 1 }}>
+        {index === active && line?.words.length ? <WrappedTimedWords line={line} time={time} /> : line?.text}
+      </p>;
+    })}
   </aside>;
+}
+
+function WrappedTimedWords({ line, time }: { line: Line; time: number }) {
+  const groups = useMemo(() => wordGroups(line.words), [line.words]);
+  return <>{groups.map((group, index) => {
+    const before = group[0].text.match(/^\s+/u)?.[0];
+    const after = group.at(-1)?.text.match(/\s+$/u)?.[0];
+    return <Fragment key={index}>{before}<span className="wrapped-word-group">
+      {group.map((word, part) => {
+        const elapsed = (time - word.start_ms) / Math.max(1, word.end_ms - word.start_ms);
+        const progress = Math.min(100, Math.max(-12, elapsed * 112 - 12));
+        let text = word.text;
+        if (part === 0 && before) text = text.trimStart();
+        if (part === group.length - 1 && after) text = text.trimEnd();
+        return <span className="wrapped-lyric-word" key={part}
+          style={{ "--wrapped-word-progress": `${progress.toFixed(1)}%` } as CSSProperties}>{text}</span>;
+      })}
+    </span>{after}</Fragment>;
+  })}</>;
 }
 
 function MissingLyrics({ track, host, openCreator, searchAgain, openTtml }: {
