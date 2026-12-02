@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-e857c22
+
+- The TTML editor labels the syllable tool **Fix “ing” splits**.
+
 ## v1.2.2-608ae71
 
 - **Fix ing splits** is available beside the syllable tools in the TTML editor. It moves the final consonant into an existing **ing** or **in’** split and shifts both timing edges up to 50 ms earlier.
