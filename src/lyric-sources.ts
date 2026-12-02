@@ -122,7 +122,7 @@ function hasWordTiming(lyrics: Lyrics) {
     lyrics.lines.some((line) => line.words.some((word) => word.end_ms > word.start_ms));
 }
 
-type ReadOptions = { preferred?: LyricSource; onAppleUnavailable?: () => void; preferAppleWordSync?: boolean };
+type ReadOptions = { preferred?: LyricSource; onAppleUnavailable?: () => void; preferAppleWordSync?: boolean; preferCommunityWordSync?: boolean };
 export type SyncVersions = { apple: Lyrics; lyssna: Lyrics };
 type LyricsSelection = { lyrics?: Lyrics; syncVersions?: SyncVersions };
 
@@ -131,7 +131,7 @@ export async function readLyrics(track: Track, duration: number, sources: LyricS
 }
 
 export async function readLyricsSelection(track: Track, duration: number, sources: LyricSource[], host: Host, {
-  preferred, onAppleUnavailable, preferAppleWordSync, displayUncurated, onComparingSources, onGimmicks,
+  preferred, onAppleUnavailable, preferAppleWordSync, preferCommunityWordSync, displayUncurated, onComparingSources, onGimmicks,
 }: ReadOptions & { displayUncurated?: boolean; onComparingSources?: (lyrics: Lyrics) => void;
   onGimmicks?: (gimmicks: SongGimmicks) => void } = {}): Promise<LyricsSelection> {
   const available = (id: LyricSource) => !track.local || (id !== "spicy" && id !== "spotify");
@@ -228,6 +228,10 @@ export async function readLyricsSelection(track: Track, duration: number, source
   }
 
   try {
+    if (preferCommunityWordSync && sources.includes("lyssna")) {
+      const community = await readCommunity();
+      if (community && hasWordTiming(community)) return { lyrics: community };
+    }
     if (preferred && available(preferred)) {
       const lyrics = await fromSource(preferred, true);
       if (lyrics) return await select(lyrics, preferred, true);

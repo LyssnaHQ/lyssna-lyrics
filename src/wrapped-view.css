@@ -165,40 +165,31 @@
   z-index: 1;
   inset-inline-end: clamp(12px, 2.5vw, 28px);
   inset-block-end: 18px;
-  display: grid;
-  gap: .22em;
-  width: min(33ch, 42%);
+  --lyric-size: clamp(17px, 2.1cqw, 30px);
+  width: min(42rem, 48%);
+  height: min(6em, 35%);
   color: white;
-  font-size: clamp(16px, 2.1cqw, 30px);
-  font-weight: 750;
-  line-height: 1.2;
-  text-align: right;
+  color-scheme: dark;
+  font-size: var(--lyric-size);
   filter: drop-shadow(0 1px 2px #000c) drop-shadow(0 1px 8px #0009);
   pointer-events: none;
 }
-.wrapped-lyric-line {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  min-height: 1.2em;
-  margin: 0;
+.wrapped-captions .lyric-scroll {
+  box-sizing: border-box;
   overflow: hidden;
-  opacity: .44;
+  padding-inline: .5em;
+  mask-image: linear-gradient(transparent, #000 27%, #000 73%, transparent);
+}
+.wrapped-captions .lyric-line {
+  box-sizing: border-box;
+  min-height: 1.5em;
+  padding: .16em 0;
+  text-align: right;
+  transform-origin: right center;
   overflow-wrap: anywhere;
-  transition: opacity 200ms ease;
 }
-.wrapped-lyric-line[aria-current="true"] { opacity: 1; }
-.wrapped-lyric-line[data-neighbor] { -webkit-line-clamp: 1; font-size: .72em; opacity: .3; }
-.wrapped-lyric-line[data-neighbor="previous"] { mask-image: linear-gradient(transparent, black 62%); }
-.wrapped-lyric-line[data-neighbor="next"] { mask-image: linear-gradient(black 38%, transparent); }
-.wrapped-word-group { display: inline-block; max-inline-size: 100%; }
-.wrapped-lyric-word {
-  background: linear-gradient(to var(--wrapped-word-direction, right),
-    white var(--wrapped-word-progress), #fffa calc(var(--wrapped-word-progress) + 12%));
-  background-clip: text;
-  color: transparent;
-}
-.wrapped-lyric-line:dir(rtl) { --wrapped-word-direction: left; }
+.wrapped-captions .lyric-line:not(.active) { opacity: .33; }
+.wrapped-captions .lyric-caption-spacer { height: 50%; }
 .wrapped-captions:has(+ .wrapped-soundtrack) { inset-block-end: 64px; }
 .wrapped-view:has(.wrapped-captions) .wrapped-scroll::after {
   display: block;
@@ -206,7 +197,7 @@
   content: "";
 }
 @container (max-width: 700px) {
-  .wrapped-captions { width: min(33ch, 65%); }
+  .wrapped-captions { width: min(42rem, 65%); }
 }
 .wrapped-soundtrack {
   display: flex;
@@ -257,7 +248,6 @@
 @keyframes lyssna-wrapped-spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .wrapped-lyric-line { transition: none; }
   .wrapped-story { animation: none; }
   .wrapped-loading-icon { animation: none; }
 }

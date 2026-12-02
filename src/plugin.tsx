@@ -7,13 +7,12 @@ import { useArtworkColor } from "./lyssna/artwork-color";
 import { Ambience } from "./lyssna/ambience";
 import { setFrameCap } from "./lyssna/frame-cap";
 import { FullscreenHeartIcon, FullscreenPauseIcon, FullscreenPlayIcon, FullscreenRepeatIcon, FullscreenShuffleIcon, FullscreenVolumeIcon, SkipNextIcon, SkipPreviousIcon } from "./lyssna/fullscreen-icons";
-import { activeLines, LyricsDisplay, LyricsSkeleton, WriterCredits } from "./lyssna/renderer";
-import { wordGroups } from "./lyssna/lyric-motion";
+import { LyricsDisplay, LyricsSkeleton, WriterCredits } from "./lyssna/renderer";
 import { markerColour } from "./lyssna/highlighter";
 import { SpaceGravityLyrics } from "./lyssna/space-gravity-lyrics";
 import type { VisualiserFrame } from "./lyssna/visualiser-frame";
 import { CompactIcon, FullScreenIcon, HideArtworkIcon, RetryIcon, SwapSidesIcon, TranslateIcon, UploadIcon, WordSyncIcon } from "./lyssna/toolbar-icons";
-import type { Line, Lyrics } from "./lyssna/types";
+import type { Lyrics } from "./lyssna/types";
 import { useRomanizedLyrics } from "./lyssna/romanization";
 import { useTranslatedLyrics } from "./lyssna/translated-lyrics";
 import { setWindowActivity, setWindowPosition } from "./lyssna/window-activity";
@@ -22,7 +21,7 @@ import { displayLyrics, needsWordSync } from "./word-sync";
 import type { AudioAnalysisData } from "./experimental-word-sync";
 import { readSettings, saveSettings, settingsEvent, type Settings } from "./settings";
 import { channelLabels, SettingsPanel, type BuildOptions } from "./settings-panel";
-import { appFontStyles, copySpotifyFonts, fontFamily, selectedFont } from "./font-settings";
+import { appFontStyles, copySpotifyFonts, selectedFont } from "./font-settings";
 import { downloadTtml, keepTemporaryLyricsFor, listLocalLyrics, lyricsChanged, removeLocalLyrics } from "./local-lyrics";
 import { LoadTtml } from "./lyssna/load-ttml";
 import { useReviewerSettings } from "./ttml-reviewer";
@@ -114,7 +113,7 @@ function useLiveSettings() {
 }
 
 function useTrackLyrics(track: Track | null, duration: number, view: Window, settings: Settings, host: Host,
-  seasonal = false, retainWhileRefreshing = false) {
+  { seasonal = false, captions = false }: { seasonal?: boolean; captions?: boolean } = {}) {
   const [result, setResult] = useState<{ track: Track; sourceKey: string; lyrics?: Lyrics; syncVersions?: SyncVersions; waiting: boolean }>();
   const [season, setSeason] = useState<{ trackId: string; gimmicks: SongGimmicks }>();
   const sourceOrder = enabledSources(settings).join(",");
@@ -138,7 +137,8 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       const preferred = preference;
       let appleUnavailable = false;
       const { lyrics, syncVersions } = await readLyricsSelection(currentTrack, duration, enabled, host, {
-        preferred, preferAppleWordSync, displayUncurated, onAppleUnavailable: () => { appleUnavailable = true; },
+        preferred, preferAppleWordSync, preferCommunityWordSync: captions, displayUncurated,
+        onAppleUnavailable: () => { appleUnavailable = true; },
         onGimmicks: seasonal ? (gimmicks) => {
           if (generation === current) setSeason({ trackId: currentTrack.id, gimmicks });
         } : undefined,
@@ -172,13 +172,13 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       setResult((previous) => {
         const sameTrack = previous?.track === currentTrack && previous.sourceKey === sourceKey ? previous : undefined;
         const syncVersions = sameTrack?.syncVersions;
-        if (sourceChanged && syncVersions && (nextPreference === "apple" || nextPreference === "lyssna")) {
+        if (!captions && sourceChanged && syncVersions && (nextPreference === "apple" || nextPreference === "lyssna")) {
           return { track: currentTrack, sourceKey, lyrics: syncVersions[nextPreference], syncVersions, waiting: false };
         }
         return {
           track: currentTrack, sourceKey, waiting: enabled.length > 0 || !!preference,
-          lyrics: (event || retainWhileRefreshing) && !sourceChanged ? sameTrack?.lyrics : undefined,
-          syncVersions: (event || retainWhileRefreshing) && !sourceChanged ? syncVersions : undefined,
+          lyrics: captions || (event && !sourceChanged) ? sameTrack?.lyrics : undefined,
+          syncVersions: captions || (event && !sourceChanged) ? syncVersions : undefined,
         };
       });
       void read();
@@ -201,7 +201,7 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       window.removeEventListener(lyssnaInstallReady, reconnect);
       view.document.removeEventListener("visibilitychange", resume);
     };
-  }, [track, duration, view, host, sourceOrder, sourceKey, preferAppleWordSync, displayUncurated, seasonal, retainWhileRefreshing]);
+  }, [track, duration, view, host, sourceOrder, sourceKey, preferAppleWordSync, displayUncurated, seasonal, captions]);
   const current = result && result.track === track && result.sourceKey === sourceKey ? result : undefined;
   const sourceSwitch: keyof SyncVersions | undefined = current?.syncVersions &&
     (current.lyrics === current.syncVersions.apple ? "lyssna" : "apple");
@@ -220,54 +220,47 @@ function WrappedCaptions({ host, playback }: { host: Host; playback: WrappedPlay
   const track = "nativeUri" in playback
     ? (nativeTrack?.id === spotifySongKey(playback.nativeUri) ? nativeTrack : null)
     : clipTrack;
-  const settings = useLiveSettings();
-  const { lyrics } = useTrackLyrics(track, clip ? clip.durationMs ?? 0 : host.duration(), window, settings, host, false, true);
-  const romanized = useRomanizedLyrics(lyrics, settings.romanized, false, settings.romaji_as_written);
-  const rendered = filterWords(romanized, settings.lyrics_word_filter);
-  if (!track || !rendered?.synced || rendered.instrumental || (clip && clip.offsetMs === undefined)) return null;
+  const preferences = useLiveSettings();
+  const settings = useMemo(() => ({ ...preferences, lyrics_translations: false }), [preferences]);
+  const duration = clip ? clip.durationMs ?? 0 : host.duration();
+  const { lyrics } = useTrackLyrics(track, duration, window, settings, host, { captions: true });
+  const rendered = useRenderedLyrics(lyrics, track?.id, duration, settings, host, settings.experimental_word_sync, false);
+  const captions = useMemo(() => rendered && { ...rendered, lines: rendered.lines.filter(line => !line.background && line.text.trim()) }, [rendered]);
+  const defaultFont = useDefaultLyricsFont(selectedFont(settings, "lyric_font"), captions, document);
+  if (!track || !captions?.synced || captions.instrumental || !captions.lines.length || (clip && clip.offsetMs === undefined)) return null;
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
-  return <WrappedLyricLines key={track.id} host={host} lyrics={rendered} clip={clip} playing={playing}
-    offset={offset} font={selectedFont(settings, "lyric_font")} />;
-}
-
-function WrappedLyricLines({ host, lyrics, clip, playing, offset, font }: {
-  host: Host; lyrics: Lyrics; clip?: WrappedClipPlayback; playing: boolean; offset: number; font?: string;
-}) {
-  const readClip = useCallback(() => clip ? clip.audio.currentTime * 1000 + (clip.offsetMs ?? 0) : 0, [clip]);
-  const time = usePosition(host, !!clip || playing, window, clip ? readClip : host.position) + offset;
-  const lines = useMemo(() => lyrics.lines.filter(line => !line.background && line.text.trim()), [lyrics.lines]);
-  if (!lines.length) return null;
-  const active = activeLines(lines, time).at(-1);
-  const lead = active ?? Math.max(0, lines.findLastIndex(line => line.start_ms <= time));
-  return <aside className="wrapped-captions" aria-label="Lyrics" style={font ? { fontFamily: fontFamily(font) } : undefined}>
-    {[lead - 1, lead, lead + 1].map((index, row) => {
-      const line = lines[index];
-      return <p className="wrapped-lyric-line" dir="auto" key={index}
-        data-neighbor={row === 0 ? "previous" : row === 2 ? "next" : undefined}
-        aria-current={index === active || undefined} style={{ gridRow: row + 1 }}>
-        {index === active && line?.words.length ? <WrappedTimedWords line={line} time={time} /> : line?.text}
-      </p>;
-    })}
+  const fonts = appFontStyles(defaultFont ? { ...settings, lyrics_font_enabled: false } : settings);
+  return <aside className="wrapped-captions lyssna-lyrics-view" aria-label="Lyrics" style={fonts} data-lyrics-source={captions.source}>
+    <WrappedLyricLines key={track.id} host={host} lyrics={captions} clip={clip} playing={playing} offset={offset} settings={settings} />
   </aside>;
 }
 
-function WrappedTimedWords({ line, time }: { line: Line; time: number }) {
-  const groups = useMemo(() => wordGroups(line.words), [line.words]);
-  return <>{groups.map((group, index) => {
-    const before = group[0].text.match(/^\s+/u)?.[0];
-    const after = group.at(-1)?.text.match(/\s+$/u)?.[0];
-    return <Fragment key={index}>{before}<span className="wrapped-word-group">
-      {group.map((word, part) => {
-        const elapsed = (time - word.start_ms) / Math.max(1, word.end_ms - word.start_ms);
-        const progress = Math.min(100, Math.max(-12, elapsed * 112 - 12));
-        let text = word.text;
-        if (part === 0 && before) text = text.trimStart();
-        if (part === group.length - 1 && after) text = text.trimEnd();
-        return <span className="wrapped-lyric-word" key={part}
-          style={{ "--wrapped-word-progress": `${progress.toFixed(1)}%` } as CSSProperties}>{text}</span>;
-      })}
-    </span>{after}</Fragment>;
-  })}</>;
+function WrappedLyricLines({ host, lyrics, clip, playing, offset, settings }: {
+  host: Host; lyrics: Lyrics; clip?: WrappedClipPlayback; playing: boolean; offset: number; settings: Settings;
+}) {
+  const readClip = useCallback(() => clip ? clip.audio.currentTime * 1000 + (clip.offsetMs ?? 0) : 0, [clip]);
+  const time = usePosition(host, !!clip || playing, window, clip ? readClip : host.position) + offset;
+  return <LyricsDisplay lyrics={lyrics} positionMs={time} playing={!!clip || playing} settings={settings} compact captions />;
+}
+
+function useRenderedLyrics(lyrics: Lyrics | undefined, trackId: string | undefined, duration: number, settings: Settings,
+  host: Host, estimateTiming: boolean, romanizationBelow: boolean) {
+  const [analysis, setAnalysis] = useState<{ trackId: string; data: AudioAnalysisData }>();
+  const analyse = !!trackId && !!lyrics && estimateTiming && needsWordSync(lyrics, duration);
+  useEffect(() => {
+    if (!analyse || !trackId) return;
+    let active = true;
+    void host.analysis(trackId)?.then((data) => {
+      if (active && data) setAnalysis({ trackId, data: { track: data.track, segments: data.segments ?? [], beats: data.beats ?? [] } });
+    });
+    return () => { active = false; };
+  }, [host, trackId, analyse]);
+  const analysisForTrack = analysis?.trackId === trackId ? analysis?.data : undefined;
+  const translated = useTranslatedLyrics(lyrics, settings.lyrics_translations);
+  const timedLyrics = useMemo(() => displayLyrics(translated, estimateTiming, duration, analysisForTrack),
+    [translated, estimateTiming, duration, analysisForTrack]);
+  return filterWords(useRomanizedLyrics(timedLyrics, settings.romanized, romanizationBelow, settings.romaji_as_written),
+    settings.lyrics_word_filter);
 }
 
 function MissingLyrics({ track, host, openCreator, searchAgain, openTtml }: {
@@ -340,7 +333,6 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
   const gravity = fullView && settings.space_gravity && !!lyrics &&
     !lyrics.instrumental && (lyrics.synced || duration > 0);
   const estimateTiming = settings.experimental_word_sync || gravity || (!lyrics?.synced && settings.lyrics_highlighter);
-  const [analysis, setAnalysis] = useState<AudioAnalysisData>();
   const [quoteTarget, setQuoteTarget] = useState<ReviewQuoteTarget>();
   useEffect(() => setQuoteTarget(undefined), [onReviewQuote]);
   const [extraWriters, setExtraWriters] = useState<{ trackId: string; lyrics: Lyrics; appleEnabled: boolean; names: string[] }>();
@@ -353,21 +345,7 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
     }).catch(() => {});
     return () => { active = false; };
   }, [track, duration, host, lyrics, appleEnabled]);
-  const analyse = !!lyrics && estimateTiming && needsWordSync(lyrics, duration);
-  useEffect(() => {
-    if (!analyse) return;
-    let active = true;
-    void host.analysis(track.id)?.then((data) => {
-      if (active && data) setAnalysis({ track: data.track, segments: data.segments ?? [], beats: data.beats ?? [] });
-    });
-    return () => { active = false; };
-  }, [host, track.id, analyse]);
-  const translated = useTranslatedLyrics(lyrics, settings.lyrics_translations);
-  const timedLyrics = useMemo(() => displayLyrics(translated, estimateTiming, duration, analysis),
-    [translated, estimateTiming, duration, analysis]);
-  const romanized = useRomanizedLyrics(timedLyrics, settings.romanized,
-    settings.romanization_below && !gravity, settings.romaji_as_written);
-  const rendered = filterWords(romanized, settings.lyrics_word_filter);
+  const rendered = useRenderedLyrics(lyrics, track.id, duration, settings, host, estimateTiming, settings.romanization_below && !gravity);
   const fallbackWriters = extraWriters?.trackId === track.id && extraWriters.lyrics === lyrics &&
     extraWriters.appleEnabled === appleEnabled ? extraWriters.names : undefined;
   const defaultFont = useDefaultLyricsFont(selectedFont(settings, "lyric_font"), rendered, view.document);
@@ -733,7 +711,9 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const draftUri = trackId && !showCreator ? spotifySongUri(trackId) : undefined;
   const savedDraft = useDraftPreview(detachedPreview && dismissedDetachedUri === draftUri ? undefined : draftUri, !!detachedPreview);
   const duration = host.duration();
-  const foundLyrics = useTrackLyrics(track, duration, view, preferences, host, preferences.lyrics_snowfall && !showCreator);
+  const foundLyrics = useTrackLyrics(track, duration, view, preferences, host, {
+    seasonal: preferences.lyrics_snowfall && !showCreator,
+  });
   const pendingDraft = !!savedDraft && !detachedPreview && foundLyrics.waiting && !foundLyrics.lyrics;
   const draftMatchesSource = useMemo(() => {
     if (!savedDraft || detachedPreview || !foundLyrics.lyrics?.lines.length) return false;

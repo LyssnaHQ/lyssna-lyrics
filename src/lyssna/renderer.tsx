@@ -60,6 +60,7 @@ export function LyricsDisplay({
   settings,
   onSeek,
   compact = false,
+  captions = false,
   writers = [],
   upNext,
   syncPrompt,
@@ -69,8 +70,9 @@ export function LyricsDisplay({
   positionMs: number;
   playing: boolean;
   settings: Settings;
-  onSeek: (ms: number) => number;
+  onSeek?: (ms: number) => number;
   compact?: boolean;
+  captions?: boolean;
   writers?: string[];
   /** Sits beside the credits at the end of the lyrics. */
   upNext?: ReactNode;
@@ -82,7 +84,7 @@ export function LyricsDisplay({
   const [following, setFollowing] = useState(true);
   const [atEnd, setAtEnd] = useState(false);
   const [returnDirection, setReturnDirection] = useState<"up" | "down">("down");
-  const footerMode = settings.lyrics_pinned_footer ?? defaults.lyrics_pinned_footer;
+  const footerMode = captions ? "off" : settings.lyrics_pinned_footer ?? defaults.lyrics_pinned_footer;
   const writerNames = lyrics.songwriters?.length ? lyrics.songwriters : writers;
   const hasScrollingWriters = footerMode === "no_writers" && writerNames.length > 0;
   const writerCredits = <WriterCredits names={writerNames} />;
@@ -116,7 +118,7 @@ export function LyricsDisplay({
     browsedAt.current = performance.now();
     setFollowing(false);
   }, []);
-  const lines = useRef<(HTMLButtonElement | null)[]>([]);
+  const lines = useRef<(HTMLElement | null)[]>([]);
   const [pausedLine, setPausedLine] = useState<{ line: Line; index: number; from: number; target: number }>();
   const transport = useRef({ playing, positionMs, onSeek });
   transport.current = { playing, positionMs, onSeek };
@@ -132,12 +134,12 @@ export function LyricsDisplay({
   const lineActions = useMemo(
     () =>
       lyrics.lines.map((line, index) => ({
-        ref: (element: HTMLButtonElement | null) => {
+        ref: (element: HTMLElement | null) => {
           lines.current[index] = element;
         },
         click: () => {
-          if (lyrics.synced) {
-            const { playing, positionMs, onSeek } = transport.current;
+          const { playing, positionMs, onSeek } = transport.current;
+          if (lyrics.synced && onSeek) {
             const target = onSeek(line.start_ms);
             if (!playing) setPausedLine({ line, index, from: positionMs, target });
             setFollowing(true);
@@ -185,11 +187,11 @@ export function LyricsDisplay({
     };
   };
   const waiting = useRef<HTMLDivElement>(null);
-  const gap = lyrics.synced && selected === undefined ? vocalGap(lyrics.lines, positionMs) : undefined;
+  const gap = !captions && lyrics.synced && selected === undefined ? vocalGap(lyrics.lines, positionMs) : undefined;
   const scrollGap = gap && lyrics.lines.some((line) => !line.background && line.start_ms === gap.end) ? gap : undefined;
   const gaps = useMemo(
-    () => new Map(vocalGaps(lyrics.lines).map((item) => [item.after, item])),
-    [lyrics],
+    () => new Map(captions ? [] : vocalGaps(lyrics.lines).map((item) => [item.after, item])),
+    [lyrics, captions],
   );
   const waitingDots = (item: VocalGap) => {
     const visible = gap?.start === item.start;
@@ -346,7 +348,7 @@ export function LyricsDisplay({
       // faded line above the current one, as Spicy Lyrics' card does.
       // Expanded over the whole panel, it reads like the lyrics page: the
       // song starts a third down and the current line stays centred.
-      const card = compact && !container.closest(".lyric-preview.expanded");
+      const card = compact && !captions && !container.closest(".lyric-preview.expanded");
       const focus = card
         ? Math.min(40, container.clientHeight * 0.14)
         : container.clientHeight / 2;
@@ -356,7 +358,9 @@ export function LyricsDisplay({
         settings.lyrics_minimal && !compact && container.closest(".immersive")
           ? 0.4
           : 0.28;
-      const leadTop = `${card ? 8 : compact || !stacked ? container.clientHeight * opening : Math.max(0, focus - (lines.current[0]?.offsetHeight ?? 0) / 2)}px`;
+      const leadTop = `${card ? 8 : captions || (!compact && stacked)
+        ? Math.max(0, focus - (lines.current[0]?.offsetHeight ?? 0) / 2)
+        : container.clientHeight * opening}px`;
       if (container.style.getPropertyValue("--lead-top") !== leadTop)
         container.style.setProperty("--lead-top", leadTop);
       const height = container.clientHeight;
@@ -433,7 +437,7 @@ export function LyricsDisplay({
         );
         return;
       }
-      if (reworded || !placed.current) {
+      if (reworded || !placed.current || (captions && jumped.current)) {
         placed.current = true;
         reworded = false;
         view.cancelAnimationFrame(frame);
@@ -488,6 +492,7 @@ export function LyricsDisplay({
     settings.lyrics_minimal,
     settings.lyrics_smooth_scroll,
     footerMode,
+    captions,
     scrollGap?.start,
   ]);
   useLayoutEffect(() => {
@@ -569,10 +574,10 @@ export function LyricsDisplay({
             );
         }}
         ref={scroll}
-        onWheel={browse}
-        onTouchStart={browse}
-        tabIndex={0}
-        onKeyDown={(event) => {
+        onWheel={captions ? undefined : browse}
+        onTouchStart={captions ? undefined : browse}
+        tabIndex={captions ? undefined : 0}
+        onKeyDown={captions ? undefined : (event) => {
           if (
             [
               "ArrowUp",
@@ -598,6 +603,7 @@ export function LyricsDisplay({
                 reviewIndex={reviewQuotes ? index : undefined}
                 action={lineActions[index]}
                 playing={playing}
+                readOnly={captions}
                 past={!playing && scrollTime >= vocalEnd(line)}
                 blur={compact || playing ? 0 : lineBlur(distance)}
                 synced={lyrics.synced}
@@ -625,7 +631,8 @@ export function LyricsDisplay({
             </Fragment>
           );
         })}
-        {footerMode !== "full" && (
+        {captions && <div className="lyric-caption-spacer" />}
+        {!captions && footerMode !== "full" && (
           <div className={footerMode === "no_writers" ? "lyric-end-credits lyric-writers-end" : "lyric-end-credits"}
             ref={hasScrollingWriters ? scrollingWriters : undefined}>
             {writerCredits}
@@ -633,7 +640,7 @@ export function LyricsDisplay({
           </div>
         )}
       </div>
-      {!compact && <OverlayScrollbar scroll={scroll} label="Scroll lyrics" browse={browse}
+      {!compact && !captions && <OverlayScrollbar scroll={scroll} label="Scroll lyrics" browse={browse}
         edgeSelector=".lyrics-page, .lyrics-popout" contentKey={lyrics} />}
       {footerMode !== "off" && (
         <div
@@ -678,6 +685,7 @@ const LyricRow = memo(function LyricRow({
   reviewIndex,
   action,
   playing,
+  readOnly,
   past,
   blur,
   synced,
@@ -690,10 +698,11 @@ const LyricRow = memo(function LyricRow({
   line: Line;
   reviewIndex?: number;
   action: {
-    ref: (element: HTMLButtonElement | null) => void;
+    ref: (element: HTMLElement | null) => void;
     click: () => void;
   };
   playing: boolean;
+  readOnly?: boolean;
   past: boolean;
   blur: number;
   synced: boolean;
@@ -703,18 +712,19 @@ const LyricRow = memo(function LyricRow({
   time: number;
   translation?: boolean;
 }) {
+  const Element = readOnly ? "div" : "button";
   return (
-    <button
+    <Element
       ref={action.ref}
       className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}`}
       style={{ "--blur": `${blur}px` } as CSSProperties}
-      onClick={action.click}
-      disabled={!synced && reviewIndex === undefined}
-      aria-disabled={!synced || undefined}
+      onClick={readOnly ? undefined : action.click}
+      disabled={readOnly ? undefined : !synced && reviewIndex === undefined}
+      aria-disabled={readOnly ? undefined : !synced || undefined}
       data-review-line={reviewIndex}
       // Clicking seeks without taking focus, so Space stays with play and
       // pause.
-      onMouseDown={(event) => event.preventDefault()}
+      onMouseDown={readOnly ? undefined : (event) => event.preventDefault()}
     >
       <span className="lyric-main">
         {highlighter ? (
@@ -734,7 +744,7 @@ const LyricRow = memo(function LyricRow({
       {translation && line.translation && (
         <span className="lyric-translation">{line.translation}</span>
       )}
-    </button>
+    </Element>
   );
 });
 

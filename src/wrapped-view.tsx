@@ -5,6 +5,7 @@ import { readSettings } from "./settings";
 import { storyDuration, wrappedHero, wrappedStoryHolds, wrappedStorySong, type Wrapped, type WrappedStory } from "./wrapped-data";
 import { loadSpotifyWrapped } from "./wrapped-spotify";
 import { createWrappedPlayback, type WrappedPlaybackState } from "./wrapped-playback";
+import lyricsStyles from "./lyssna/lyrics.css?inline";
 import styles from "./wrapped-view.css?inline";
 
 type RenderCaptions = (playback: WrappedPlaybackState) => ReactNode;
@@ -188,7 +189,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions) {
     const element = document.createElement("div");
     const shadow = element.attachShadow({ mode: "open" });
     const style = document.createElement("style");
-    style.textContent = styles;
+    style.textContent = `${lyricsStyles}\n${styles}`;
     const mount = document.createElement("div");
     mount.className = "wrapped-mount";
     shadow.append(style, mount);
