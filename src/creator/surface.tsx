@@ -225,6 +225,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   }, [previewing]);
 
   const sourceKey = enabledSources(settings).join(",");
+  const preferAppleWordSync = settings.lyrics_prefer_apple_word_sync;
   useEffect(() => {
     if (!track) return;
     let generation = 0;
@@ -232,7 +233,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
       if (!track || (event instanceof CustomEvent && Array.isArray(event.detail) && !event.detail.includes(track.id))) return;
       const request = ++generation;
       const sources = sourceKey ? sourceKey.split(",") as LyricSource[] : [];
-      const lyrics = await currentCreatorLyrics(host, track, duration, sources).catch(() => undefined);
+      const lyrics = await currentCreatorLyrics(host, track, duration, sources, preferAppleWordSync).catch(() => undefined);
       if (request !== generation) return;
       const skeleton = lyrics && await seedTimings(host, lyrics, duration, track.id).catch(() => lyrics);
       if (request !== generation) return;
@@ -248,7 +249,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
       window.removeEventListener(lyricsChanged, reload);
       window.removeEventListener(lyssnaInstallReady, reload);
     };
-  }, [track, duration, sourceKey, host]);
+  }, [track, duration, sourceKey, preferAppleWordSync, host]);
 
   useLayoutEffect(() => {
     const element = audioElement.current;
@@ -706,7 +707,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
           onResetToSource={async (song) => {
             if (track?.id !== song.id || host.track()?.id !== song.id) return;
             const sources = enabledSources(settings).filter(source => source !== "local");
-            const lyrics = await currentCreatorLyrics(host, track, duration, sources);
+            const lyrics = await currentCreatorLyrics(host, track, duration, sources, preferAppleWordSync);
             if (!lyrics) return;
             const seeded = await seedTimings(host, lyrics, duration, song.id).catch(() => lyrics);
             if (host.track()?.id === song.id) return seeded;

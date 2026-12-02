@@ -122,7 +122,7 @@ function hasWordTiming(lyrics: Lyrics) {
     lyrics.lines.some((line) => line.words.some((word) => word.end_ms > word.start_ms));
 }
 
-type ReadOptions = { preferred?: LyricSource; onAppleUnavailable?: () => void };
+type ReadOptions = { preferred?: LyricSource; onAppleUnavailable?: () => void; preferAppleWordSync?: boolean };
 export type SyncVersions = { apple: Lyrics; lyssna: Lyrics };
 type LyricsSelection = { lyrics?: Lyrics; syncVersions?: SyncVersions };
 
@@ -132,7 +132,7 @@ export async function readLyrics(track: Track, duration: number, sources: LyricS
 
 export async function readLyricsSelection(track: Track, duration: number, sources: LyricSource[], host: Host, {
   preferred, onAppleUnavailable, preferAppleWordSync, displayUncurated, onComparingSources, onGimmicks,
-}: ReadOptions & { preferAppleWordSync?: boolean; displayUncurated?: boolean; onComparingSources?: (lyrics: Lyrics) => void;
+}: ReadOptions & { displayUncurated?: boolean; onComparingSources?: (lyrics: Lyrics) => void;
   onGimmicks?: (gimmicks: SongGimmicks) => void } = {}): Promise<LyricsSelection> {
   const available = (id: LyricSource) => !track.local || (id !== "spicy" && id !== "spotify");
   sources = sources.filter(available);

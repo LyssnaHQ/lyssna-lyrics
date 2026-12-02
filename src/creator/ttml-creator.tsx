@@ -1552,7 +1552,7 @@ export function TtmlCreator({
     setCursor({ line: 0, unit: 0 });
   };
   const [resettingSource, setResettingSource] = useState(false);
-  const [checkedSource, setCheckedSource] = useState<{ uri: string; basedOn?: Lyrics; content: string }>();
+  const [checkedSource, setCheckedSource] = useState<{ uri: string; basedOn?: Lyrics; content: string; name: string }>();
   const availableSource = state.lyrics_uri === track?.uri && state.lyrics?.lines.length &&
     state.lyrics.source !== "Imported TTML" && state.lyrics.source !== "Imported LRC" ? state.lyrics : undefined;
   const sourceLines = useMemo(() => state.lyrics_uri === track?.uri && state.lyrics?.lines.length
@@ -1571,9 +1571,11 @@ export function TtmlCreator({
         (!sourceLines || lyricsDifferForPreview(sourceLines, lines)),
     });
   }, [lines, track, sourceLines, state.lyrics_pending]);
-  const sourceContent = checkedSource && checkedSource.uri === track?.uri && checkedSource.basedOn === state.lyrics
-    ? checkedSource.content : availableSourceContent;
-  const resetLabel = resettingSource ? "Finding source…" : sourceContent === draftLinesContent ? "Already showing source" : "Reset to source";
+  const checked = checkedSource?.uri === track?.uri && checkedSource?.basedOn === state.lyrics ? checkedSource : undefined;
+  const sourceContent = checked?.content ?? availableSourceContent;
+  const sourceName = checked?.name ?? availableSource?.source;
+  const currentSource = sourceName && sourceContent === draftLinesContent ? `Current source: ${sourceName}` : undefined;
+  const resetLabel = resettingSource ? "Finding source…" : currentSource ?? "Reset to source";
   const [clearArmed, setClearArmed] = useState(false);
   useEffect(() => {
     if (!clearArmed) return;
@@ -1636,9 +1638,10 @@ export function TtmlCreator({
         return;
       }
       const content = contentOf(seeded, "", undefined);
-      setCheckedSource({ uri: draft.uri, basedOn: state.lyrics, content });
+      setCheckedSource({ uri: draft.uri, basedOn: state.lyrics, content, name: lyrics.source });
       if (draftLinesContent === content && (!textMode || draft.text === toText(seeded))) {
-        notify("Already showing source.");
+        setAppleOriginal(lyrics.appleOriginal);
+        notify(`Current source: ${lyrics.source}`);
         return;
       }
       history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), {
@@ -3154,7 +3157,7 @@ export function TtmlCreator({
                 disabled={!here || resettingSource || submitting}
                 aria-label={resetLabel}
                 aria-busy={resettingSource}
-                title={resetLabel === "Already showing source" ? resetLabel : "Replace this draft with the best available lyric source"}
+                title={currentSource ?? "Replace this draft with the best available lyric source"}
               >
                 <FileInput size={15} />
                 <span className="ttml-label">{resetLabel}</span>
