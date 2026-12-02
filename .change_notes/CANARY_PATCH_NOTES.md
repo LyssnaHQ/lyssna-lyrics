@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-1abf2a0
+
+- Animated covers render on canvas and stream from Apple on compatible clients. Lyssna looks up the next album’s artwork ahead of time.
+- TTML Creator honors **Prefer Apple Word Sync** when it opens or resets a draft. The source button names the current source when the draft matches it.
+
 ## v1.3.1-6af36e0
 
 - The top reviewer who isn’t already credited as a contributor appears second in the lyrics avatar stack.
