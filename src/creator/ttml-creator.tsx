@@ -94,6 +94,7 @@ import {
   cursorAt,
   keepTimings,
   linesFromGenius,
+  lyricsDifferForPreview,
   lineSpan,
   singingAt,
   markEnd,
@@ -211,8 +212,6 @@ import {
 
 const MIN_SPEED = 0.25;
 const IGNORED_GENIUS = "lyssna.ttml-ignored-genius";
-
-const seededFromApple = (lyrics: Lyrics) => !!lyrics.appleOriginal || lyrics.source === "Apple Music (via Lyssna)";
 
 async function getGeniusText(title: string, artist: string) {
   const query = new URLSearchParams({ title, artist });
@@ -403,6 +402,20 @@ export function TtmlCreator({
   const revisionToResend = draftReview?.submitterId ? draftReview : undefined;
   const commentOnQuote = useReviewComments(reviewEditor, track?.uri, activeReview);
   const reviewing = !!activeReview || !!pendingReview;
+  const geniusRequest = useRef<{ uri: string; text: Promise<string> }>(undefined);
+  const fetchGenius = useCallback((song: Track) => {
+    const cached = geniusRequest.current;
+    if (cached?.uri === song.uri) return cached.text;
+    const request = getGeniusText(song.name, song.artists[0]?.name ?? "").catch((error) => {
+      if (geniusRequest.current?.text === request) geniusRequest.current = undefined;
+      throw error;
+    });
+    geniusRequest.current = { uri: song.uri, text: request };
+    return request;
+  }, []);
+  useEffect(() => {
+    if (track && !draftPreview && !reviewing) void fetchGenius(track).catch(() => {});
+  }, [track, draftPreview, reviewing, fetchGenius]);
   useEffect(() => {
     if (!track && playing) setTrack(playing);
   }, [track, playing]);
@@ -423,7 +436,8 @@ export function TtmlCreator({
   }, [host, track, draftPreview, reviewing]);
 
   const [lines, setLinesRaw] = useState<CreatorLine[]>([]);
-  const initialDraft = useRef<{ uri: string; content: string; stored: boolean } | undefined>(undefined);
+  const initialDraft = useRef<{ uri: string; lines: CreatorLine[]; stored: boolean }>(undefined);
+  const sectionSeed = useRef<{ uri: string; lines: CreatorLine[]; text: string; automatic: boolean }>(undefined);
   const linesRef = useRef(lines);
   const replaceLines = useCallback((next: CreatorLine[]) => {
     linesRef.current = next;
@@ -528,7 +542,8 @@ export function TtmlCreator({
     setDraftReview(draft?.review);
     setReviewEdit(undefined);
     geniusTextDraft.current = undefined;
-    initialDraft.current = { uri: track.uri, content: contentOf(loaded, "", undefined), stored: !!draft };
+    initialDraft.current = { uri: track.uri, lines: loaded, stored: !!draft };
+    sectionSeed.current = undefined;
     replaceLines(loaded);
     setText(draft?.text ?? "");
     setMetadata(draft?.metadata);
@@ -561,25 +576,6 @@ export function TtmlCreator({
   }, [window, flushDraft, snapshot]);
 
   const editedFor = useRef<string | undefined>(undefined);
-  const sectionAppleDraft = useCallback((song: Track, seeded: CreatorLine[], seededText: string, automatic = false) => {
-    const artist = song.artists[0]?.name ?? "";
-    void getGeniusText(song.name, artist).then((found) => {
-      const draft = current.current;
-      if (!root.isConnected || draft.uri !== song.uri || linesRef.current !== seeded || draft.text !== seededText || reviewEditor.request()) return;
-      const sectioned = applySections(seeded, found);
-      if (!sectioned) return;
-      const tagged = joinHyphenated(duetsFromSingers(sectioned, artist));
-      const taggedText = toText(tagged);
-      if (automatic && initialDraft.current?.uri === song.uri) {
-        initialDraft.current.content = contentOf(tagged, "", undefined);
-        if (saved.current.content === contentOf(seeded, seededText, draft.metadata)) {
-          saved.current.content = contentOf(tagged, taggedText, draft.metadata);
-        }
-      }
-      replaceLines(tagged);
-      setText(taggedText);
-    }).catch(() => {});
-  }, [root, reviewEditor, replaceLines]);
   useEffect(() => {
     const lyrics = state.lyrics;
     if (
@@ -597,14 +593,14 @@ export function TtmlCreator({
     const seeded = joinHyphenated(fromLyrics(lyrics));
     if (!seeded.length) return;
     const seededText = toText(seeded);
-    initialDraft.current = { uri: track.uri, content: contentOf(seeded, "", undefined), stored: false };
+    initialDraft.current = { uri: track.uri, lines: seeded, stored: false };
+    sectionSeed.current = { uri: track.uri, lines: seeded, text: seededText, automatic: true };
     replaceLines(seeded);
     setAppleOriginal(lyrics.appleOriginal);
     setCursor(cursorAt(seeded, read()));
     setText(seededText);
     saved.current.content = contentOf(seeded, seededText, metadata);
     saved.current.appleOriginal = lyrics.appleOriginal;
-    if (seededFromApple(lyrics)) sectionAppleDraft(track, seeded, seededText, true);
   }, [
     track,
     here,
@@ -615,7 +611,6 @@ export function TtmlCreator({
     text,
     metadata,
     replaceLines,
-    sectionAppleDraft,
   ]);
 
   useEffect(() => {
@@ -632,6 +627,29 @@ export function TtmlCreator({
       if (flushDraft()) snapshot(false);
     }, 180) };
   }, [track, lines, text, metadata, appleOriginal, draftReview, window, flushDraft, snapshot]);
+
+  useEffect(() => {
+    const seed = sectionSeed.current;
+    if (!track || draftPreview || reviewing || !seed || seed.uri !== track.uri ||
+        seed.lines !== lines || seed.text !== text || lines.some(line => line.part)) return;
+    let active = true;
+    void fetchGenius(track).then(found => {
+      const draft = current.current;
+      if (!active || !root.isConnected || sectionSeed.current !== seed || draft.uri !== seed.uri ||
+          linesRef.current !== seed.lines || draft.text !== seed.text || reviewEditor.request()) return;
+      sectionSeed.current = undefined;
+      const sections = applySections(lines, found);
+      if (!sections) return;
+      const tagged = duetsFromSingers(sections, track.artists[0]?.name ?? "");
+      const taggedText = toText(tagged);
+      if (seed.automatic && saved.current.content === contentOf(lines, text, draft.metadata)) {
+        saved.current.content = contentOf(tagged, taggedText, draft.metadata);
+      }
+      replaceLines(tagged);
+      setText(taggedText);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [track, draftPreview, reviewing, lines, text, fetchGenius, reviewEditor, replaceLines, root]);
 
   const lastPosition = useRef<{ track: Track | undefined; position: number }>(undefined);
   useEffect(() => {
@@ -718,7 +736,7 @@ export function TtmlCreator({
     setGeniusOpen(false);
     setFetchingGenius(true);
     try {
-      const found = await getGeniusText(track.name, artist);
+      const found = await fetchGenius(track);
       if (current.current.uri !== uri) return;
       if (kind) {
         const before = current.current.lines;
@@ -1529,26 +1547,30 @@ export function TtmlCreator({
     setLines(seeded);
     const normalized = linesRef.current;
     const seededText = toText(normalized);
+    sectionSeed.current = { uri: track.uri, lines: normalized, text: seededText, automatic: false };
     setText(seededText);
     setCursor({ line: 0, unit: 0 });
-    if (seededFromApple(state.lyrics)) sectionAppleDraft(track, normalized, seededText);
   };
   const [resettingSource, setResettingSource] = useState(false);
   const [checkedSource, setCheckedSource] = useState<{ uri: string; basedOn?: Lyrics; content: string }>();
   const availableSource = state.lyrics_uri === track?.uri && state.lyrics?.lines.length &&
     state.lyrics.source !== "Imported TTML" && state.lyrics.source !== "Imported LRC" ? state.lyrics : undefined;
-  const availableSourceContent = useMemo(() => availableSource &&
-    contentOf(joinHyphenated(fromLyrics(availableSource)), "", undefined), [availableSource]);
+  const sourceLines = useMemo(() => state.lyrics_uri === track?.uri && state.lyrics?.lines.length
+    ? joinHyphenated(fromLyrics(state.lyrics)) : undefined, [state.lyrics_uri, state.lyrics, track?.uri]);
+  const availableSourceContent = useMemo(() => availableSource && sourceLines && contentOf(sourceLines, "", undefined),
+    [availableSource, sourceLines]);
   const draftLinesContent = useMemo(() => contentOf(lines, "", undefined), [lines]);
   useLayoutEffect(() => {
     const initial = initialDraft.current;
     if (!track || initial?.uri !== track.uri || lines !== linesRef.current) return;
+    const edited = lyricsDifferForPreview(initial.lines, lines);
     showLive(track.uri, {
       lines,
-      edited: initial.content !== draftLinesContent,
-      saved: initial.stored,
+      edited,
+      previewOnClose: (edited || (initial.stored && !state.lyrics_pending)) &&
+        (!sourceLines || lyricsDifferForPreview(sourceLines, lines)),
     });
-  }, [draftLinesContent, lines, track]);
+  }, [lines, track, sourceLines, state.lyrics_pending]);
   const sourceContent = checkedSource && checkedSource.uri === track?.uri && checkedSource.basedOn === state.lyrics
     ? checkedSource.content : availableSourceContent;
   const resetLabel = resettingSource ? "Finding source…" : sourceContent === draftLinesContent ? "Already showing source" : "Reset to source";

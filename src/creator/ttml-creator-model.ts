@@ -2945,6 +2945,32 @@ export function problems(lines: CreatorLine[]): string[] {
   return found;
 }
 
+/** Section labels and their singer assignments alone don't replace live lyrics on close. */
+export function lyricsDifferForPreview(before: CreatorLine[], after: CreatorLine[]): boolean {
+  if (before === after) return false;
+  if (before.length !== after.length) return true;
+
+  let beforeSinger: string | undefined;
+  let afterSinger: string | undefined;
+  return after.some((line, index) => {
+    const original = before[index];
+    if (original.part) beforeSinger = voicesOf(original.singer ?? "")[0];
+    if (line.part) afterSinger = voicesOf(line.singer ?? "")[0];
+    if (original === line) return false;
+    if (original.background !== line.background || original.translation !== line.translation ||
+        original.romanization !== line.romanization || original.units.length !== line.units.length) return true;
+    if (!!original.opposite !== !!line.opposite &&
+        (original.sungBy ?? beforeSinger) === (line.sungBy ?? afterSinger)) return true;
+    return original.units !== line.units && line.units.some((unit, at) => {
+      const prior = original.units[at];
+      return prior !== unit && (prior.text !== unit.text || prior.joined !== unit.joined ||
+        prior.start !== unit.start || prior.end !== unit.end || prior.roman !== unit.roman ||
+        prior.romanSpaced !== unit.romanSpaced ||
+        JSON.stringify(prior.romanStarts) !== JSON.stringify(unit.romanStarts));
+    });
+  });
+}
+
 export function toLyrics(lines: CreatorLine[]): Lyrics {
   const shown: Line[] = [];
   // Background vocals sit with the singer before them, as in the TTML file.

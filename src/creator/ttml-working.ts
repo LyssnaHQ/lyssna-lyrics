@@ -3,7 +3,7 @@ import { type CreatorLine, toLyrics } from "./ttml-creator-model";
 import type { Lyrics } from "./types";
 
 const working = new Map<string, CreatorLine[]>();
-type LiveDraft = { lines: CreatorLine[]; edited: boolean; saved: boolean };
+type LiveDraft = { lines: CreatorLine[]; edited: boolean; previewOnClose: boolean };
 const live = new Map<string, LiveDraft>();
 const dismissed = new Map<string, { scope: "main" | "all"; lines?: CreatorLine[] }>();
 export const liveDraftChanged = "lyssna-lyrics:live-draft-changed";
@@ -39,7 +39,7 @@ let shown = showsPreview();
 // Detached previews follow the open editor, including its initial lyrics.
 export function showLive(uri: string, draft: LiveDraft) {
   const previous = live.get(uri);
-  if (previous?.lines === draft.lines && previous.edited === draft.edited && previous.saved === draft.saved) return;
+  if (previous?.lines === draft.lines && previous.edited === draft.edited && previous.previewOnClose === draft.previewOnClose) return;
   live.set(uri, draft);
   window.dispatchEvent(new CustomEvent(liveDraftChanged, { detail: uri }));
 }
@@ -49,7 +49,7 @@ export function publishDraftPreview(uri: string, requested = false) {
   if (!draft) return;
   const dismissal = dismissed.get(uri);
   const dismissedEverywhere = dismissal?.scope === "all" && dismissal.lines === draft.lines;
-  if (!requested && (dismissedEverywhere || (!draft.saved && !draft.edited))) return;
+  if (!requested && (dismissedEverywhere || !draft.previewOnClose)) return;
   dismissed.delete(uri);
   if (draft.lines.length) working.set(uri, draft.lines);
   else working.delete(uri);
