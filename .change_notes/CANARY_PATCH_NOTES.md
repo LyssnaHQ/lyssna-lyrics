@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-d9d31ca
+
+- **Display uncurated lyrics** shows the uncurated notice and contributor credit when the API serves a sync marked **Changes requested**.
+
 ## v1.2.2-04bc410
 
 - Apple Music syllables stay joined when a timed span contains both a full word and the start of the next word. This fixes the gap in **together** on **Golden**.
