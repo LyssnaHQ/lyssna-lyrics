@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-3f74710
+
+- Profile embeds keep **Back**, **Open in browser**, and **Close** above the scrolling page. The search and sort bar docks below the controls.
+
 ## v1.2.2-5ffc838
 
 - Turn on **Display uncurated lyrics** under **Sources** to see pending Lyssna syncs. They use the usual credits layout and say **These lyrics have not yet been curated** below the contributors.
