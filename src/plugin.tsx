@@ -64,12 +64,16 @@ import { useFirstUploadNotice } from "./first-upload-notice";
 import { CreatorSurface, type CreatorPlayback } from "./creator/surface";
 import { createReviewEditor, matchesReview, useReviewComments, type ReviewEditor, type ReviewOpen, type ReviewPreview } from "./creator/review-editor";
 import { ReviewPanel } from "./creator/review-panel";
+import { canReview, reviewSubmission, type ReviewSubmission } from "./creator/review-api";
 import { ReviewQuoteMenu, reviewQuoteTarget, type ReviewQuote, type ReviewQuoteTarget } from "./creator/review-quote-menu";
 import { placeReviewSidebar, resizeReviewSidebar, reviewPanelKind, watchNativeSidebar } from "./creator/review-sidebar";
 import { reviewTopbar } from "./creator/review-topbar";
 import { WhatsNewPanel } from "./whats-new-panel";
 import { whatsNewTopbar } from "./whats-new-topbar";
 import { startLyssnaNotifications } from "./lyssna-notifications";
+import { cachedLyssnaProfile } from "./lyssna-account";
+import { readActAs } from "./lyssna-act-as";
+import { isReviewerNotification } from "./creator/submission-feedback";
 import { startCreatorRepeatRecovery } from "./creator/repeat";
 import { restoreCreatorPlaybackTransitions } from "./creator/playback-transitions";
 import { createSpotifyCapture, type SpotifyCapture } from "./creator/spotify-capture";
@@ -1259,6 +1263,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   const panels: Partial<Record<SidebarKind, { container: HTMLElement; shadow: ShadowRoot; root: Root; panelId: string }>> = {};
   let sidebar: {
     kind: SidebarKind;
+    notificationSubmission?: ReviewSubmission;
     native: ReturnType<typeof watchNativeSidebar>;
     placement: ReturnType<typeof placeReviewSidebar>;
     resize: ReturnType<typeof resizeReviewSidebar>;
@@ -1550,7 +1555,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     delete panels[kind];
   }
 
-  function openSidebar(kind: SidebarKind, source: "toolbar" | "restore") {
+  function openSidebar(kind: SidebarKind, source: "toolbar" | "restore" | "feedback", notificationSubmission?: ReviewSubmission) {
     if (disposed || sidebar?.kind === kind) return;
     closeSidebar(false, "toolbar");
     if (diagnosticLoggingEnabled()) logDiagnostic("review", "open", {
@@ -1578,7 +1583,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     const resize = resizeReviewSidebar(container, panelId, host.rightSidebarWidth,
       kind === "review" ? "Resize Review sidebar" : "Resize What's New sidebar");
     shadow.prepend(resize.handle);
-    sidebar = { kind, resize, placement: placeReviewSidebar(container),
+    sidebar = { kind, notificationSubmission, resize, placement: placeReviewSidebar(container),
       native: watchNativeSidebar(host.rightSidebarPanel, () => closeSidebar(false, "native-panel")) };
     window.addEventListener("resize", resizeSidebarLayout);
     syncSidebar();
@@ -1594,11 +1599,32 @@ function startPlugin(host: Host, options: BuildOptions) {
     }
     panels[kind]?.root.render(<WhatsNewPanel host={host} active={sidebar?.kind === kind} onClose={() => closeSidebar()}
       openNative={() => { closeSidebar(false); whatsNewButton?.openNative(); }} notifications={notifications}
-      onEdit={openSubmissionDraft} onPlay={playFeedbackTrack} />);
+      onEdit={openSubmissionDraft} onReview={openNotifiedReview} onPlay={playFeedbackTrack} />);
+  }
+
+  async function openNotifiedReview(id: string, signal: AbortSignal) {
+    if (readActAs()) throw new Error("Switch back to your Lyssna account to review this submission.");
+    const panel = sidebar;
+    const profile = cachedLyssnaProfile();
+    if (!canReview(profile?.role)) throw new Error("Sign in with a Lyssna reviewer account to open this review.");
+    const submission = await reviewSubmission(id);
+    if (signal.aborted || !panel || sidebar !== panel || readActAs() || cachedLyssnaProfile()?.id !== profile?.id) return;
+    if (submission.status !== "pending" && submission.status !== "changes_requested") acknowledgeReviewed(id);
+    if (!matchesReview(reviewPreview?.submission, submission)) dismissReviewPreview();
+    openSidebar("review", "feedback", submission);
+  }
+
+  function acknowledgeReviewed(id: string) {
+    const entries = notifications.snapshot().entries.filter(entry => !entry.read &&
+      isReviewerNotification(entry) && entry.payload?.submission_id === id);
+    if (!entries.length) return;
+    void notifications.acknowledge(entries.map(entry => entry.id)).catch(error => host.notifyError(String(error)));
   }
 
   function renderReviewPanel() {
     panels.review?.root.render(<ReviewPanel host={host} editor={reviewEditor} active={sidebar?.kind === "review"} preview={reviewPreview} onClose={() => closeSidebar()}
+      notificationSubmission={sidebar?.notificationSubmission} onBackToFeedback={() => openSidebar("whats-new", "feedback")}
+      onReviewed={acknowledgeReviewed}
       onRefresh={() => reviewButton?.refresh()} onOpen={openSubmissionDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, preview, positionMs) => {
         void playFeedbackTrack(uri, positionMs).catch(error => host.notifyError(String(error)));
         if (positionMs !== undefined && !preview) return;

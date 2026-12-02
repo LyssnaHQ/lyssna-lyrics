@@ -18,6 +18,7 @@ import {
 import { newsDate, WhatsNewReleases } from "./whats-new-releases";
 
 const feedbackSections = [
+  ["to_review", "To review"],
   ["changes_requested", "Changes requested"],
   ["other", "Other feedback"],
   ["approved", "Approved"],
@@ -105,10 +106,8 @@ function FeedbackCover({ host, submission, submissionId, songId }: {
   host: Host; submission?: ReviewTrackSource; submissionId?: string; songId?: string;
 }) {
   const target = useRef<HTMLDivElement>(null);
-  const source = useMemo(() => {
-    const id = submissionId ?? (songId && `song:${songId}`);
-    return submission ?? (id ? { id, song_id: songId } : undefined);
-  }, [submission, submissionId, songId]);
+  const source = useMemo(() => submission ?? (submissionId || songId ? { id: submissionId, song_id: songId } : undefined),
+    [submission, submissionId, songId]);
   const track = useReviewTrack(host, source, target);
   return <div ref={target} aria-hidden="true">
     {source && !track ? <span className="review-cover review-cover-pending" />
@@ -116,9 +115,10 @@ function FeedbackCover({ host, submission, submissionId, songId }: {
   </div>;
 }
 
-function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder, onEdit, onPlay, resetScroll }: {
+function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder, onEdit, onReview, onPlay, resetScroll }: {
   host: Host; active: boolean; actingAs?: ActAs; notifications: LyssnaNotifications; entries: readonly LyssnaNotification[];
   hasOlder: boolean;
+  onReview(id: string, signal: AbortSignal): Promise<void>;
   onEdit(open: ReviewOpen): void; onPlay(uri: string, ms?: number): Promise<void>; resetScroll(): void;
 }) {
   const [signedIn, setSignedIn] = useState(hasLyssnaSession);
@@ -132,11 +132,13 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
   const [track, setTrack] = useState<ReviewTrack>();
   const [detailError, setDetailError] = useState<string>();
   const [opening, setOpening] = useState(false);
+  const [openingReview, setOpeningReview] = useState<string>();
   const [acknowledging, setAcknowledging] = useState(false);
   const [notificationError, setNotificationError] = useState<string>();
   const listRequest = useRef(0);
   const detailRequest = useRef(0);
   const editRequest = useRef(0);
+  const reviewRequest = useRef<AbortController>(undefined);
   const lastLoaded = useRef(0);
   const account = useRef(cachedLyssnaProfile()?.id);
   const ttml = useRef<{ id: string; text: Promise<string> } | undefined>(undefined);
@@ -219,6 +221,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
   useEffect(() => {
     if (signedIn && active && (Date.now() - lastLoaded.current >= 30_000)) void refresh();
   }, [signedIn, active, refresh, accountGeneration]);
+  useEffect(() => () => reviewRequest.current?.abort(), [active, accountGeneration, detailId]);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -271,6 +274,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
   const seekFeedback = editable && uri && submitter.head_revision_id ? (ms: number) => void edit(ms) : play;
 
   function canMarkNotificationRead(entry: LyssnaNotification) {
+    if (isReviewerNotification(entry)) return false;
     const id = entry.payload?.submission_id;
     const submission = submitter && submitter.id === id ? submitter : id ? list?.owned.get(id) : undefined;
     return entry.kind !== "submission.changes_requested" && submission?.status !== "changes_requested";
@@ -313,6 +317,21 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
     }
   }
 
+  async function openReview(id: string) {
+    if (reviewRequest.current) return;
+    const request = new AbortController();
+    reviewRequest.current = request;
+    setOpeningReview(id);
+    setNotificationError(undefined);
+    try { await onReview(id, request.signal); }
+    catch (error) {
+      if (!request.signal.aborted) setNotificationError(error instanceof Error ? error.message : "Couldn’t open this review.");
+    } finally {
+      reviewRequest.current = undefined;
+      setOpeningReview(undefined);
+    }
+  }
+
   const feedbackRow = (item: SyncFeedbackItem) => {
     const date = newsDate(item.date);
     return <li key={item.id}>
@@ -326,6 +345,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
   const notificationRow = (entry: LyssnaNotification) => {
     const label = notificationLabel(entry);
     const { submission_id: submissionId, song_id: songId, song, name } = entry.payload ?? {};
+    const forReviewer = isReviewerNotification(entry);
     const tierChanged = entry.kind === "tier.changed";
     const title = tierChanged ? label : song || name || label;
     const description = tierChanged && name ? `New tier: ${name}` : title !== label ? label : undefined;
@@ -333,13 +353,15 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
     const content = <>
       {(submissionId || songId) && <FeedbackCover host={host} submission={submissionId ? list?.owned.get(submissionId) : undefined}
         submissionId={submissionId} songId={songId} />}
-      <span className="review-song"><strong>{title}</strong><small>{["Unread", description, date].filter(Boolean).join(" · ")}</small></span>
+      <span className="review-song"><strong>{title}</strong><small>{[description, date].filter(Boolean).join(" · ")}</small></span>
     </>;
     const site = submissionId ? `https://lyssna.org/submission?id=${encodeURIComponent(submissionId)}`
       : songId ? `https://lyssna.org/song/${encodeURIComponent(songId)}` : undefined;
     return <li key={entry.id} className="whats-new-notification-row">
-      {submissionId && !isReviewerNotification(entry)
-        ? <button type="button" className="whats-new-notification-title" onClick={() => void openDetail(submissionId)}>{content}</button>
+      {submissionId
+        ? <button type="button" className="whats-new-notification-title" disabled={forReviewer && !!openingReview}
+          aria-busy={forReviewer && openingReview === submissionId}
+          onClick={() => void (forReviewer ? openReview(submissionId) : openDetail(submissionId))}>{content}</button>
         : site ? <a className="whats-new-notification-title" href={site} target="_blank" rel="noopener noreferrer">{content}</a>
           : <div className="whats-new-notification-title">{content}</div>}
       {canMarkNotificationRead(entry) && <button type="button" disabled={acknowledging}
@@ -388,7 +410,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
       </>}
       {detailError && <p className="review-notice" role="alert">{detailError}</p>}
     </> : <>
-      <div className="whats-new-controls"><h4>{actingAs ? "Submission feedback" : "Feedback on your submissions"}</h4>
+      <div className="whats-new-controls"><h4>Submission feedback</h4>
         <button type="button" className="review-icon" aria-label="Refresh feedback" title="Refresh feedback" disabled={loading || loadingOlder || acknowledging}
           onClick={() => void refresh(true)}><RefreshCw size={15} /></button>
       </div>
@@ -421,8 +443,9 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
   </div>;
 }
 
-export function WhatsNewPanel({ host, active, onClose, openNative, notifications, onEdit, onPlay }: {
+export function WhatsNewPanel({ host, active, onClose, openNative, notifications, onEdit, onReview, onPlay }: {
   host: Host; active: boolean; onClose(): void; openNative(): void; notifications: LyssnaNotifications;
+  onReview(id: string, signal: AbortSignal): Promise<void>;
   onEdit(open: ReviewOpen): void; onPlay(uri: string, ms?: number): Promise<void>;
 }) {
   const [tab, setTab] = useState<"releases" | "feedback">("releases");
@@ -443,6 +466,6 @@ export function WhatsNewPanel({ host, active, onClose, openNative, notifications
     </div>
     <WhatsNewReleases host={host} active={active && tab === "releases"} scroll={scroll} openNative={openNative} />
     <SyncFeedback key={actingAs?.id ?? "self"} host={host} active={active && tab === "feedback"} actingAs={actingAs}
-      notifications={notifications} entries={entries} hasOlder={!!before} onEdit={onEdit} onPlay={onPlay} resetScroll={resetScroll} />
+      notifications={notifications} entries={entries} hasOlder={!!before} onEdit={onEdit} onReview={onReview} onPlay={onPlay} resetScroll={resetScroll} />
   </aside>;
 }

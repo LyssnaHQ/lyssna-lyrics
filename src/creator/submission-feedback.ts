@@ -2,18 +2,16 @@ import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssna
 import { readActAs, withActAs, type ActAs } from "../lyssna-act-as";
 import { lyssnaRequest } from "../lyssna-api";
 import type { LyssnaNotification } from "../lyssna-notifications";
-import { isSelfApprovedSubmission, reviewDecisionLabel, type ReviewComment, type ReviewLink, type ReviewSubmission } from "./review-api";
+import { isReviewDecision, isSelfApprovedSubmission, reviewDecisionLabel, timelineComments,
+  type ReviewComment, type ReviewLink, type ReviewSubmission, type ReviewTimelineEvent } from "./review-api";
 import type { ReviewRevision } from "./review-editor";
 
 export const syncFeedbackChanged = "lyssna-lyrics:sync-feedback-changed";
 
-type FeedbackSection = "changes_requested" | "approved" | "other";
+type FeedbackSection = "to_review" | "changes_requested" | "approved" | "other";
 export type SyncFeedbackItem = { id: string; title: string; label: string; date: string; section: FeedbackSection; songId?: string };
 export type SyncFeedbackList = { items: SyncFeedbackItem[]; otherSubmissions?: SyncFeedbackItem[]; owned: Map<string, ReviewSubmission> };
 export type FeedbackReviewer = { username: string; avatar?: string };
-type FeedbackEvent = {
-  kind: string; comment_id?: string; actor_id?: string; actor_name?: string; avatar_url?: string; note?: string; at: string;
-};
 
 const idPath = (id: string) => `/v1/submissions/${encodeURIComponent(id)}`;
 
@@ -87,7 +85,8 @@ export function isReviewerNotification(notification: LyssnaNotification) {
 
 export function notificationFeedbackSection(notification: LyssnaNotification, list?: SyncFeedbackList): FeedbackSection {
   const id = notification.payload?.submission_id;
-  if (!id || !notification.kind.startsWith("submission.") || isReviewerNotification(notification)) return "other";
+  if (!id || !notification.kind.startsWith("submission.")) return "other";
+  if (isReviewerNotification(notification)) return "to_review";
   const submission = list?.owned.get(id);
   if (submission && isSelfApprovedSubmission(submission)) return "other";
   return sectionForStatus(submission?.status ?? notification.kind.slice("submission.".length));
@@ -122,17 +121,14 @@ export async function readSyncFeedback(id: string, actingAs?: ActAs) {
   const timeline = async () => {
     const timelinePath = `${path}/timeline`;
     const response = await feedbackRequest(actingAs ? withActAs(timelinePath, actingAs) : timelinePath, { accountId });
-    const { events } = await response.json() as { events: FeedbackEvent[] };
+    const { events } = await response.json() as { events: ReviewTimelineEvent[] };
     return events;
   };
   const note = submission.decision_note?.trim();
   // Changes requested stores the note on the submission and the reviewer on the timeline.
   const events = actingAs ? await timeline() : note && !submission.decided_by ? await timeline().catch(() => undefined) : undefined;
-  const comments: ReviewComment[] = events ? events.flatMap(event => event.kind === "comment" && event.comment_id && event.note ? [{
-    id: event.comment_id, author_id: event.actor_id ?? "", author_name: event.actor_name, body: event.note, created_at: event.at,
-  }] : []) : await (await feedbackRequest(`${path}/comments`, { accountId })).json();
-  const decision = note ? events?.findLast(event =>
-    (event.kind === "changes_requested" || event.kind === "approved" || event.kind === "rejected") && event.note?.trim() === note) : undefined;
+  const comments: ReviewComment[] = events ? timelineComments(events) : await (await feedbackRequest(`${path}/comments`, { accountId })).json();
+  const decision = note ? events?.findLast(event => isReviewDecision(event) && event.note?.trim() === note) : undefined;
   return {
     submission, comments, reviewer: feedbackReviewer(decision?.actor_name, decision?.avatar_url),
     reviewerId: decision ? decision.actor_id : submission.decided_by,

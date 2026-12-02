@@ -38,14 +38,17 @@ import {
   decideReview,
   diffLines,
   editKinds,
+  isReviewDecision,
   isSelfApprovedSubmission,
   reviewComments,
   reviewDecisionLabel,
   reviewHistory,
   reviewQueue,
   reviewSubmission,
+  reviewTimeline,
   revisionTtml,
   submitReviewEdit,
+  timelineComments,
   type DiffRow,
   type EditKind,
   type RejectReason,
@@ -55,6 +58,7 @@ import {
   type LockHolder,
   type ReviewLock,
   type ReviewSubmission,
+  type ReviewTimelineEvent,
 } from "./review-api";
 
 const ago = (iso: string) => {
@@ -548,18 +552,23 @@ function ReviewSongRow({ host, submission, ignored, showDecision, lock }: {
   );
 }
 
-export function ReviewPanel({ host, editor, active, preview, onPlay, onOpen, onRefresh, onClose, onDismissPreview }: {
+export function ReviewPanel({ host, editor, active, preview, notificationSubmission, onPlay, onOpen, onRefresh, onClose,
+  onBackToFeedback, onReviewed, onDismissPreview }: {
   host: Host;
   editor: ReviewEditor;
   active: boolean;
   preview?: ReviewPreview;
+  notificationSubmission?: ReviewSubmission;
   onPlay(uri: string, preview?: ReviewPreview, positionMs?: number): void;
   onOpen(open: ReviewOpen): void;
   onRefresh(): void;
   onClose(): void;
+  onBackToFeedback(): void;
+  onReviewed(id: string): void;
   onDismissPreview(): void;
 }) {
-  const [picked, setPicked] = useState<ReviewSubmission>();
+  const [picked, setPicked] = useState(notificationSubmission);
+  const [fromFeedback, setFromFeedback] = useState(!!notificationSubmission);
   const [tab, setTab] = useState(savedReviewTab);
   const [account] = useState(() => cachedLyssnaProfile()?.id);
   const historyCache = useReviewHistory(account);
@@ -582,16 +591,25 @@ export function ReviewPanel({ host, editor, active, preview, onPlay, onOpen, onR
   const panel = useRef<HTMLElement>(null);
   const historyScroll = useRef(0);
   useLayoutEffect(() => {
+    if (!notificationSubmission) return;
+    deciding.current = false;
+    setNotice("");
+    setPicked(notificationSubmission);
+    setFromFeedback(true);
+  }, [notificationSubmission]);
+  useLayoutEffect(() => {
     if (active) panel.current?.focus({ preventScroll: true });
   }, [active]);
   useLayoutEffect(() => {
     if (active && panel.current) panel.current.scrollTop = !picked && tab === "history" ? historyScroll.current : 0;
   }, [active, picked, tab]);
-  const back = () => {
+  const back = (returnToFeedback = false) => {
     const request = editor.request();
     if (request && request.submission.id === picked?.id) editor.cancel(request);
     onDismissPreview();
     setPicked(undefined);
+    setFromFeedback(false);
+    if (returnToFeedback && fromFeedback && active) onBackToFeedback();
   };
   return (
     <aside className="review-panel" aria-label="Review" ref={panel} tabIndex={-1}>
@@ -610,14 +628,16 @@ export function ReviewPanel({ host, editor, active, preview, onPlay, onOpen, onR
         </div>
       )}
       {picked && (
-        <ReviewDetail key={picked.id} host={host} editor={editor} active={active} submission={picked}
+        <ReviewDetail key={`${picked.id}:${picked.head_revision_id}:${picked.status}`} host={host} editor={editor} active={active} submission={picked}
           playingUri={playing ? trackUri : undefined}
           draft={draft}
           lock={lock}
           onDeciding={(value) => { deciding.current = value; }}
           opening={opening?.submission.id === picked.id}
-          onPlay={onPlay} onOpen={onOpen} onClose={onClose} onBack={back}
+          onPlay={onPlay} onOpen={onOpen} onClose={onClose} onBack={() => back(true)}
+          backLabel={fromFeedback ? "Back to Sync feedback" : "Back to the queue"}
           onSubmissionChanged={historyCache.remember}
+          onReviewed={onReviewed}
           onDecided={(message) => {
             setNotice(message);
             onRefresh();
@@ -659,7 +679,8 @@ function ReviewLockBar({ view }: { view: ReviewLockView }) {
   );
 }
 
-function ReviewDetail({ host, editor, active, submission, playingUri, draft, lock, onDeciding, opening, onPlay, onOpen, onSubmissionChanged, onDecided, onRefresh, onBack, onClose }: {
+function ReviewDetail({ host, editor, active, submission, playingUri, draft, lock, onDeciding, opening, onPlay, onOpen,
+  onSubmissionChanged, onReviewed, onDecided, onRefresh, onBack, backLabel, onClose }: {
   host: Host;
   editor: ReviewEditor;
   active: boolean;
@@ -672,9 +693,11 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
   onPlay(uri: string, preview?: ReviewPreview, positionMs?: number): void;
   onOpen(open: ReviewOpen): void;
   onSubmissionChanged(submission: ReviewSubmission): void;
+  onReviewed(id: string): void;
   onDecided(message: string): void;
   onRefresh(): void;
   onBack(): void;
+  backLabel: string;
   onClose(): void;
 }) {
   const track = useReviewTrack(host, submission);
@@ -695,6 +718,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
   const [diff, setDiff] = useState<DiffRow[] | null>();
   const [kinds, setKinds] = useState<{ kind: EditKind; lines: number }[]>([]);
   const [comments, setComments] = useState<ReviewComment[]>();
+  const [reviewNotes, setReviewNotes] = useState<ReviewTimelineEvent[]>([]);
   const [reply, setReply] = useState("");
   const [sending, setSending] = useState(false);
   const [commentError, setCommentError] = useState(false);
@@ -729,14 +753,23 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
           host.notifyError(String(error));
         },
       );
-    reviewComments(id).then(
-      (list) => live && setComments(list),
-      () => live && setCommentError(true),
-    );
     return () => {
       live = false;
     };
   }, [submission, id, host]);
+  useEffect(() => {
+    let live = true;
+    setCommentError(false);
+    const load = async () => {
+      const events = await reviewTimeline(id).catch(() => undefined);
+      if (!live) return;
+      if (events) setReviewNotes(events.filter(event => isReviewDecision(event) && event.note?.trim()));
+      const list = events ? timelineComments(events) : await reviewComments(id);
+      if (live) setComments(list);
+    };
+    void load().catch(() => { if (live) setCommentError(true); });
+    return () => { live = false; };
+  }, [id, submission]);
   useEffect(() => {
     if (!ttml || submission.kind !== "edit" || !submission.base_revision_id)
       return setDiff(null);
@@ -829,6 +862,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
         reason: action === "reject" ? reason : undefined,
         note: note.trim() || undefined,
       });
+      onReviewed(id);
       onSubmissionChanged(decided);
       if (action === "approve") refreshPublished(decided);
       if (edit && account && reviewDraft) {
@@ -856,7 +890,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
   };
   const send = async () => {
     const body = reply.trim();
-    if (!body || sending) return;
+    if (!body || sending || (comments === undefined && !commentError)) return;
     setSending(true);
     try {
       const comment = await addReviewComment(id, body);
@@ -914,7 +948,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
   return (
     <div className="review-detail">
       <header className="review-head">
-        <button className="review-icon" disabled={busy} onClick={onBack} aria-label="Back to the queue">
+        <button className="review-icon" disabled={busy} onClick={onBack} aria-label={backLabel} title={backLabel}>
           <ArrowLeft size={16} />
         </button>
         <TrackArtwork className="review-cover" src={track?.cover} />
@@ -1015,6 +1049,16 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
           )}
         </section>
       )}
+      {(!!reviewNotes.length || submission.decision_note?.trim()) && <section className="review-section">
+        <h4>Review notes</h4>
+        {reviewNotes.length ? <ul className="review-comments">
+          {reviewNotes.map((entry, index) => <li key={`${entry.at}:${index}`}>
+            <strong>{reviewDecisionLabel(entry.kind)}{entry.actor_name && ` · @${entry.actor_name}`}</strong>
+            <small className="review-meta"> {ago(entry.at)}</small>
+            <p><TimestampText body={entry.note ?? ""} seek={seek} /></p>
+          </li>)}
+        </ul> : <p className="review-decision-note"><TimestampText body={submission.decision_note ?? ""} seek={seek} /></p>}
+      </section>}
       <section className="review-section">
         <h4>Comments</h4>
         {commentError && !comments ? (
@@ -1046,7 +1090,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
             onChange={(event) => setReply(event.target.value)}
             onKeyDown={(event) => event.key === "Enter" && void send()}
           />
-          <button onClick={() => void send()} disabled={!reply.trim() || sending}>
+          <button onClick={() => void send()} disabled={!reply.trim() || sending || (comments === undefined && !commentError)}>
             Send
           </button>
         </div>
@@ -1066,7 +1110,6 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
             {(quality || submission.decided_at) && <p className="review-meta">
               {[quality, submission.decided_at && ago(submission.decided_at)].filter(Boolean).join(" · ")}
             </p>}
-            {submission.decision_note && <p className="review-decision-note"><TimestampText body={submission.decision_note} seek={seek} /></p>}
           </section>
         ) : <p className="review-empty">This submission is no longer waiting for review.</p>
       ) : <section className="review-section review-decide" data-outcome={outcome}>
