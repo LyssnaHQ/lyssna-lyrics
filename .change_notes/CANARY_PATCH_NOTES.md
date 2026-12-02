@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-8f21064
+
+- Open **Wrapped** on Spotify Home and choose **Load from Spotify** to view your recap with your current Spotify session. File import is still available.
+
 ## v1.3.1-7efac47
 
 - The uncurated notice clears on refresh when lyrics are approved without changing the revision.
