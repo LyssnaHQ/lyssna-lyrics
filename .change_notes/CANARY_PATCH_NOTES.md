@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-25f8d7d
+
+- **Ask DJ** prevents overlapping submissions and waits for Spotify to accept requests when starting DJ from Your Library. Diagnostic exports record dispatches without saving the request text or transcript.
+
 ## v1.2.2-d9d31ca
 
 - **Display uncurated lyrics** shows the uncurated notice and contributor credit when the API serves a sync marked **Changes requested**.
