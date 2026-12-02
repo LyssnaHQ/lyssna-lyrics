@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.0-aa901e3
+
+- After a reviewer requests changes, submitting your revised lyrics from Creator updates your existing submission and sends it back for review.
+
 ## v1.3.0
 
 ### Highlights
