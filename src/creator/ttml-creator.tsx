@@ -1103,11 +1103,11 @@ export function TtmlCreator({
   const fixDraftIngSplits = () => {
     const { lines: fixed, count } = fixIngSplits(lines);
     if (!count) {
-      notify("No ing splits to fix.");
+      notify("No “ing” splits to fix.");
       return;
     }
     setLines(fixed);
-    notify(`Fixed ${count} ing ${count === 1 ? "split" : "splits"}.`);
+    notify(`Fixed ${count} “ing” ${count === 1 ? "split" : "splits"}.`);
   };
   const japanese = useMemo(() => hasJapanese(lines), [lines]);
   const splitButtons = <>
@@ -1118,8 +1118,8 @@ export function TtmlCreator({
       <Languages size={15} /> Split Japanese per symbol
     </button>}
     <button type="button" disabled={!lines.length} onClick={fixDraftIngSplits}
-      title="Move the consonant into an existing ing or in’ split and shift its timing earlier">
-      <Scissors size={15} /> Fix ing splits
+      title="Move the consonant into an existing “ing” or “in’” split and shift its timing earlier">
+      <Scissors size={15} /> Fix “ing” splits
     </button>
   </>;
   const [romanNote, setRomanNote] = useState("");
