@@ -1,4 +1,4 @@
-export const wrappedFileLimit = 1024 * 1024;
+const wrappedPayloadLimit = 1024 * 1024;
 
 export type WrappedSong = { uri: string; title: string; artists: string; image?: string; preview?: string };
 export type WrappedStory = {
@@ -92,13 +92,13 @@ function story(value: unknown): WrappedStory | undefined {
 }
 
 export function parseWrapped(raw: string): Wrapped {
-  const error = () => new Error("Choose a Wrapped file exported from Lyssna App.");
-  if (raw.length > wrappedFileLimit) throw error();
+  const error = () => new Error("Invalid Wrapped recap.");
+  if (raw.length > wrappedPayloadLimit) throw error();
   let source: Record<string, unknown>;
   try { source = record(JSON.parse(raw)); } catch { throw error(); }
   if (source.format !== "lyssna-wrapped" || source.version !== 1) throw error();
   const stories = select(source.stories, 100, story);
-  if (!stories.length) throw new Error("This Wrapped file has no stories to show.");
+  if (!stories.length) throw new Error("This recap has no stories to show.");
   return { format: "lyssna-wrapped", version: 1, stories };
 }
 

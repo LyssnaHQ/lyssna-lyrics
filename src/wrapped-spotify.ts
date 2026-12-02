@@ -36,7 +36,7 @@ export async function loadSpotifyWrapped(signal: AbortSignal): Promise<Wrapped> 
     throw new Error(minutes > 0 ? `Try loading Wrapped again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`
       : "Too many Wrapped lookups. Try again in a few minutes.");
   }
-  throw new Error("Wrapped couldn’t load from Spotify right now. Try again or open a Wrapped file.");
+  throw new Error("Spotify didn’t return your recap. Try again in a moment.");
 }
 
 function parseSpotifyWrapped(raw: string) {
