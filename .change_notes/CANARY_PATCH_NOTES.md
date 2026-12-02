@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.2.2-04bc410
+
+- Apple Music syllables stay joined when a timed span contains both a full word and the start of the next word. This fixes the gap in **together** on **Golden**.
+
 ## v1.2.2-1f181dd
 
 - The TTML editor starts looking up Genius when it opens and fills in missing sections on untouched drafts started from existing syncs.
