@@ -1469,6 +1469,8 @@ function splitAppleSyllables(syllables: GeneratedWord[]): {
       syllable.EndTime,
       false
     );
+    // A span can end mid-word, such as "know to" followed by "gether".
+    generatedWords[generatedWords.length - 1].IsPartOfWord = syllable.IsPartOfWord;
     assignWordText(generatedWords, "TransliteratedText", syllable.TransliteratedText);
     assignWordText(generatedWords, "GibberishText", syllable.GibberishText);
     splitSyllables ??= syllables.slice(0, index);
