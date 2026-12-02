@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-bc1a48d
+
+- Wrapped adopts Lyssna App’s story designs, with animated artwork, a visualiser ring, ranked lists, genre picks, year timelines, and downloadable summary cards.
+- Wrapped can show interactive quizzes, animated stat reveals, and playlist save buttons when the recap supplies them.
+- Quiet Spotify volume settings now play Wrapped clips at a lower level.
+
 ## v1.3.1-269202b
 
 - Wrapped shows synced backing vocals alongside the lead. When a source only has plain text, Wrapped looks for timed lyrics from the other enabled sources.
