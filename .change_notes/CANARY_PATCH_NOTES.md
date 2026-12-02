@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-a184280
+
+- Open update notices and their Details dialogs refresh when a newer build is available. Stable and Beta check every five minutes. Canary checks every two minutes.
+
 ## v1.3.1-0059ef2
 
 - Review History sorts loaded entries by decision time, newest first.
