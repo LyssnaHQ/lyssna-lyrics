@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-269202b
+
+- Wrapped shows synced backing vocals alongside the lead. When a source only has plain text, Wrapped looks for timed lyrics from the other enabled sources.
+- More story clips can be matched to their full tracks for synced lyrics. Click the soundtrack to play the full song in Spotify.
+
 ## v1.3.1-573125f
 
 - Wrapped prefers Lyssna’s community word sync when it’s available and the source is enabled.
