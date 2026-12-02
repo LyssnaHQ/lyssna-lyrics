@@ -21,7 +21,8 @@ const spectrogramFormat = "detail";
 const termsDecisionKey = "lyssna-lyrics.v1.terms-decision";
 const termsRevision = "1";
 const integrationEvent = "lyssna-lyrics:integration-state";
-const checkInterval = 120_000;
+const checkInterval = 5 * 60_000;
+const canaryCheckInterval = 2 * 60_000;
 const ease = "cubic-bezier(0.23, 1, 0.32, 1)";
 const openExternal = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
 
@@ -38,6 +39,7 @@ function compareVersions(a: string, b: string) {
 }
 
 type PatchNotesMode = "range" | "canary" | "release";
+type UpdateNotice = { kind: "toast" } | { kind: "details"; origin?: DOMRect };
 
 // Port of the Legacy patch notes parser by iPixelGalaxy.
 function getPatchNotes(markdown: string, from: string, to: string, mode: PatchNotesMode) {
@@ -330,6 +332,7 @@ export function startReleaseNotices(host: Host, options: BuildOptions) {
   if (!installed) return () => {};
   const version = installed;
   const canary = options.channel === "canary" && !options.hiddenVersion;
+  const interval = canary ? canaryCheckInterval : checkInterval;
   const publicTestChannel = options.channel !== "stable" && !options.hiddenVersion;
   const patchNotes = canary ? canaryNotesUrl : options.patchNotesUrl;
   function notesFor(to: string): { url: string | undefined; mode: PatchNotesMode } {
@@ -343,25 +346,28 @@ export function startReleaseNotices(host: Host, options: BuildOptions) {
   const { mount, container } = noticeSurface();
   let root: Root | undefined;
   let noticeId = 0;
-  let noticeOpen = false;
+  let notice: "other" | UpdateNotice | undefined;
   let startupPending = !options.hiddenVersion;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let checkTimer: ReturnType<typeof setTimeout> | undefined;
   let loadingTimer: ReturnType<typeof setTimeout> | undefined;
   let stopLoading: (() => void) | undefined;
 
-  function render(node: ReactNode) {
+  function render(node: ReactNode, update?: UpdateNotice) {
     if (controller.signal.aborted) return;
     clearTimeout(toastTimer);
     if (!root) {
       document.body.append(mount);
       root = host.mount(container);
     }
-    noticeOpen = node !== null;
+    notice = node === null ? undefined : update ?? "other";
     root.render(node);
   }
   const close = () => render(null);
-  const show = (dialog: DialogOptions) => render(<ReleaseDialog key={++noticeId} {...dialog} close={close} />);
+  const show = (dialog: DialogOptions, update?: UpdateNotice) => {
+    const replace = update && notice !== "other" && notice?.kind === update.kind;
+    render(<ReleaseDialog key={replace ? noticeId : ++noticeId} {...dialog} close={close} />, update);
+  };
   const showFirstLoad = () => show({
     title: "Welcome to Lyssna Lyrics",
     content: [
@@ -408,28 +414,33 @@ export function startReleaseNotices(host: Host, options: BuildOptions) {
     });
   }
 
-  function presentUpdate(to: string, apply: () => void) {
-    const { url, mode } = notesFor(to);
+  function presentUpdate(to: string, apply: () => void, view: UpdateNotice = { kind: "toast" }) {
     const warn = () => {
       render(<ReleaseToast key={++noticeId} title={`Staying on ${version}`} warning
         description="Updating allows us to provide you with features and bug fixes that have never been seen before 👀"
         action={{ label: "Update", run: () => { close(); apply(); } }} dismiss={close} />);
       toastTimer = setTimeout(close, 9000);
     };
-    render(<ReleaseToast key={++noticeId} title={`Lyssna Lyrics ${to} is out`}
-      description={`You’re on ${version}.`} dismiss={warn}
-      action={{ label: "Details", run: (origin) => show({
-        title: `Version ${to} is out`,
-        content: [
-          <p>You’re on <strong>{version}</strong>. Updating reloads Spotify, which takes a few seconds.</p>,
-          ...(url && mode !== "range" ? [<PatchNotes url={url} from={version} to={to} mode={mode} />] : []),
-          ...(url && mode !== "release" ? [<p className="release-small">See what changed in the <a href={url} target="_blank" rel="noopener noreferrer">patch notes</a>.</p>] : []),
-        ],
-        primary: { label: "Update and reload", run: apply },
-        secondary: "Not now",
-        dismiss: warn,
-        origin,
-      }) }} />);
+    if (view.kind === "toast") {
+      const replace = notice !== "other" && notice?.kind === "toast";
+      render(<ReleaseToast key={replace ? noticeId : ++noticeId} title={`Lyssna Lyrics ${to} is out`}
+        description={`You’re on ${version}.`} dismiss={warn}
+        action={{ label: "Details", run: (origin) => presentUpdate(to, apply, { kind: "details", origin }) }} />, view);
+      return;
+    }
+    const { url, mode } = notesFor(to);
+    show({
+      title: `Version ${to} is out`,
+      content: [
+        <p>You’re on <strong>{version}</strong>. Updating reloads Spotify, which takes a few seconds.</p>,
+        ...(url && mode !== "range" ? [<PatchNotes key={to} url={url} from={version} to={to} mode={mode} />] : []),
+        ...(url && mode !== "release" ? [<p className="release-small">See what changed in the <a href={url} target="_blank" rel="noopener noreferrer">patch notes</a>.</p>] : []),
+      ],
+      primary: { label: "Update and reload", run: apply },
+      secondary: "Not now",
+      dismiss: warn,
+      origin: view.origin,
+    }, view);
   }
 
   const demoVersion = version.split("-")[0].split(".").map((part, index) => index === 2 ? Number(part) + 1 : part).join(".");
@@ -526,14 +537,18 @@ export function startReleaseNotices(host: Host, options: BuildOptions) {
       const check = async () => {
         try {
           const latest = await latestVersion(controller.signal);
-          if (latest && latest !== announced && !noticeOpen && !startupPending && !controller.signal.aborted && hasUpdate(latest, version)) {
-            presentUpdate(latest, () => window.location.reload());
+          if (!latest || startupPending || controller.signal.aborted) return;
+          if (!hasUpdate(latest, version)) {
+            if (announced && notice && notice !== "other") close();
+            announced = null;
+          } else if (latest !== announced && notice !== "other") {
+            presentUpdate(latest, () => window.location.reload(), notice);
             announced = latest;
           }
         } catch { /* Keep the current build after an update check fails. */ }
-        finally { if (!controller.signal.aborted) checkTimer = setTimeout(check, checkInterval); }
+        finally { if (!controller.signal.aborted) checkTimer = setTimeout(check, interval); }
       };
-      checkTimer = setTimeout(check, noticeOpen ? checkInterval : 1000);
+      checkTimer = setTimeout(check, notice ? interval : 1000);
     }
   }
 
