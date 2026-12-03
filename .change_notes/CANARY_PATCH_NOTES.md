@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-1e1e296
+
+- The Wrapped button disappears when Spotify reports that the recap is unavailable.
+
 ## v1.3.1-46437ac
 
 - Spotify content stays covered at Wrapped’s rounded corners.
