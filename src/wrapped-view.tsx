@@ -8,13 +8,14 @@ import { usePlayback } from "./playback";
 import { readSettings, settingsEvent } from "./settings";
 import { SongSheetScope } from "./song-sheet";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
-import { storyDuration, wrappedImage, wrappedStoryHolds, wrappedStorySong, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
+import { isListeningPlaceStory, storyDuration, wrappedImage, wrappedStoryHolds, wrappedStorySong, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
 import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory } from "./wrapped-layout";
 import { loadSpotifyWrapped, spotifyWrappedAvailability } from "./wrapped-spotify";
 import { createWrappedPlayback } from "./wrapped-playback";
 import { LEAD_MS, SaveButton, StoryContent, StoryDownload, summaryContext } from "./wrapped-story";
 import { WrappedRing } from "./wrapped-ring";
 import { WrappedCanvas } from "./wrapped-canvas";
+import { WrappedVideo } from "./wrapped-video";
 import { preloadWrappedLyrics, type WrappedLyricCache } from "./wrapped-lyrics";
 import lyricsStyles from "./lyssna/lyrics.css?inline";
 import styles from "./wrapped-view.css?inline";
@@ -106,6 +107,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
   const place = current && places.get(current.id);
   const placeSongs = current && placeTracks?.get(current);
   const story = useMemo(() => current && withPlace(current, place?.label), [current, place]);
+  const listeningPlace = !!story && isListeningPlaceStory(story);
+  const artistVideo = listeningPlace ? undefined : story?.video;
   const layout = useMemo(() => {
     if (!story) return;
     const result = storyLayout(story, next);
@@ -120,7 +123,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
   const rememberedAge = useMemo(() => rememberedListeningAge(account, stories, current), [account, stories, current]);
   const answered = chosenAnswer ?? rememberedAge?.answer ?? null;
   const waitingForAnswer = !!story?.quiz && answered === null;
-  const interactiveResult = !!(story?.quiz || layout?.years.length || layout?.cards.length || layout?.picks.length || layout?.deck);
+  const interactiveResult = !!(artistVideo || story?.quiz || layout?.years.length || layout?.cards.length || layout?.picks.length || layout?.deck);
   const holds = !!story && (interactiveResult || reduceMotion ||
     wrappedStoryHolds(stories, index));
   const slideDuration = current && (place?.rank === 2 || place?.rank === 3 ? 16_000 : storyDuration(current));
@@ -145,7 +148,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
       if (id && id !== canvasTrack) return id;
     }
   }, [stories, index, canvasTrack, placeSongs, selection]);
-  const canvasTracks = settings.canvas_lyrics && !reduceMotion && music
+  const canvasTracks = settings.canvas_lyrics && !reduceMotion && music && !artistVideo
     ? [canvasTrack, nextCanvasTrack].filter((id): id is string => !!id) : [];
   const feature = layout?.feature;
   const nativeCover = trackId === canvasTrack ? native.track?.cover : undefined;
@@ -203,12 +206,12 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
   }, [intro]);
 
   useEffect(() => {
-    if (!music) playback.current?.stop(true);
+    if (!music || artistVideo) playback.current?.stop(true, !!artistVideo);
     else if (current && soundtrack) playback.current?.follow(soundtrack);
-  }, [host, music, soundtrack, current]);
+  }, [host, music, soundtrack, current, artistVideo]);
 
   useEffect(() => {
-    const places = stories.filter(item => item.id.startsWith("wrapped-places-"));
+    const places = stories.filter(isListeningPlaceStory);
     if (!places.length) return;
     let live = true;
     void Promise.all(places.map(async item => [item, await listeningPlaceTracks(host, item)] as const)).then(tracks => {
@@ -347,6 +350,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
       <div className="wrapped-canvas" ref={setBackgroundCanvas} />
       {canvasStaging && canvasTracks.map(id => <WrappedCanvas key={id} host={host} trackId={id} staging={canvasStaging}
         target={story && id === canvasTrack ? backgroundCanvas : null} onReady={setCanvasReady} />)}
+      {listeningPlace && story?.video &&
+        <WrappedVideo key={story.video.id} clip={story.video} host={host} backdrop paused={reduceMotion || paused || holding} />}
       {intro ? <div className="wrapped-intro-grooves" /> : <><span className="wrapped-blob one" /><span className="wrapped-blob two" /></>}
       {story && <WrappedRing host={host} trackId={trackId} playing={!!playingUri && native.playing} genreBars={genreBars}
         color={story.accent ?? "#cded74"} reduceMotion={reduceMotion} />}
@@ -372,7 +377,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
         </button>)}
       </nav>
       <div className="wrapped-controls">
-        {story && <button type="button" aria-label="Play music as stories change" title="Play music as stories change"
+        {story && !artistVideo && <button type="button" aria-label="Play music as stories change" title="Play music as stories change"
           aria-pressed={music} onClick={() => setMusic(value => !value)}><Music size={18} /></button>}
         {story && <button type="button" aria-label={autoplayLabel} title={autoplayLabel} disabled={holds}
           onClick={() => setPaused(value => !value)}>
@@ -395,6 +400,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
           The server discards your token and recap after the request.
         </p>
       </div>
+    </article> : artistVideo ? <article className="wrapped-story artist-message-story" aria-label="Artist message">
+      <WrappedVideo key={artistVideo.id} clip={artistVideo} host={host} />
     </article> : story && layout ? <>
       <StoryContent key={`story:${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
         reduceMotion={reduceMotion} answered={answered} onAnswer={answerQuiz}

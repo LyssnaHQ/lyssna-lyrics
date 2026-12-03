@@ -1,4 +1,5 @@
 node_modules/
 dist/
 crates/lyric-romanize/target/
+crates/wrapped-audio/target/
 AGENTS.md

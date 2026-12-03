@@ -49,6 +49,7 @@ const licenses = ["lucide-react/LICENSE", "@kawarp/core/LICENSE", "transliterati
 for (const path of ["src/fonts/Inter-OFL.txt", "src/fonts/Metropolis-Unlicense.txt", "src/fonts/Adobe-Blank-OFL.txt"]) {
   licenses.push(readFileSync(path, "utf8").trim());
 }
+licenses.push(readFileSync("crates/wrapped-audio/THIRD_PARTY_LICENSES.txt", "utf8").trim());
 // Use line comments so a third-party notice can contain a literal block-comment terminator.
 const header = [notices.trim(), ...licenses].join("\n\n").split(/\r?\n/).map((line) => `// ${line}`).join("\n");
 const bundle = `${header}\n${readFileSync(payload, "utf8")}`;

@@ -3,6 +3,7 @@ const wrappedPayloadLimit = 1024 * 1024;
 export type WrappedSong = { uri: string; title: string; artists: string; image?: string; preview?: string; startMs?: number };
 export type WrappedLine = { text: string; size: number; boxed?: string; colour?: string; byline?: boolean };
 export type WrappedPicture = { url: string; alt?: string };
+export type WrappedVideo = { id: string; ms: number };
 export type WrappedQuiz = {
   choices: { text: string; detail?: string; image?: string; uri?: string }[];
   answer?: number;
@@ -25,6 +26,7 @@ export type WrappedStory = {
   facts: { name: string; value: number }[];
   songs: WrappedSong[];
   pictures: WrappedPicture[];
+  video?: WrappedVideo;
   tiers?: WrappedLine[];
   quiz?: WrappedQuiz;
   save?: { uri: string; label: string; done: string };
@@ -79,6 +81,10 @@ function song(value: unknown): WrappedSong | undefined {
 
 export function wrappedStorySong(story: WrappedStory) {
   return story.audio ?? story.songs.find(track => track.startMs !== undefined) ?? story.songs.find(track => track.preview) ?? story.songs[0];
+}
+
+export function isListeningPlaceStory(story: WrappedStory) {
+  return story.id.startsWith("wrapped-places-") && story.lines.some(line => /^your listening place$/i.test(line.text));
 }
 
 function lines(value: unknown) {
@@ -177,11 +183,15 @@ function story(value: unknown): WrappedStory | undefined {
   const quiz = storyQuiz(source.quiz);
   const save = record(source.save);
   const saveUri = text(save.uri);
-  if (!storyLines.length && !songs.length && !pictures.length && !audio && !facts.length && number === undefined && !quiz) return;
+  const media = record(source.video);
+  const duration = integer(media.ms);
+  const video = typeof media.id === "string" && /^[0-9a-f]{16,80}$/i.test(media.id) && duration && duration <= 90_000
+    ? { id: media.id, ms: duration } : undefined;
+  if (!storyLines.length && !songs.length && !pictures.length && !audio && !facts.length && number === undefined && !quiz && !video) return;
   return listeningMinutesTiers(legacyListeningAge({
     id, label: text(source.label), summary: text(source.summary) || undefined,
     background: color(source.background), accent: color(source.accent), texture: wrappedImage(source.texture, true),
-    number, audio, lines: storyLines, facts, songs, pictures, quiz, tiers: lines(source.tiers),
+    number, audio, lines: storyLines, facts, songs, pictures, video, quiz, tiers: lines(source.tiers),
     save: /^spotify:playlist:[A-Za-z0-9]{22}$/.test(saveUri) ? { uri: saveUri, label: text(save.label) || "Save to Your Library",
       done: text(save.done) || "Saved to Your Library" } : undefined,
   }));

@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { ArrowUpRight, Check, Download, LoaderCircle, Play, Plus } from "lucide-react";
 import type { Host } from "./host";
 import type { WrappedLine, WrappedQuiz, WrappedSong, WrappedStory } from "./wrapped-data";
-import { wrappedHero as storyHero } from "./wrapped-data";
+import { isListeningPlaceStory, wrappedHero as storyHero } from "./wrapped-data";
 import { lineKind, storyLayout, type WrappedCard, type WrappedPick, type WrappedYear } from "./wrapped-layout";
 import { drawCard, type CardStyle } from "./wrapped-card";
 import { WrappedDeck } from "./wrapped-deck";
+import { WrappedPlaceTracks } from "./wrapped-place";
 import { downloadStoredFile } from "./creator/recording-export";
 
 export const LEAD_MS = 420;
@@ -64,6 +65,9 @@ export function StoryContent({
     years.length > 0 ||
     !!feature;
   const hasRank = entries.some(entry => entry.rank !== undefined && !!entry.eyebrow);
+  const placeTracks = isListeningPlaceStory(story) ? (entries.length ? entries : songs.map(song => ({
+    title: song.title, sub: song.artists, image: song.image, uri: song.uri,
+  }))).slice(0, 2) : [];
   const deckSongs = useMemo(() => [...story.songs, ...(story.audio ? [story.audio] : [])], [story]);
   let order = 0;
   const enter = () => ({ "--enter": order++ }) as CSSProperties;
@@ -146,7 +150,8 @@ export function StoryContent({
           {years.length > 0 && <YearTimeline years={years} style={enter()} onPick={onPick} />}
           {deck && <WrappedDeck kind={deck} entries={entries} songs={packSongs ?? deckSongs} pack={!!packSongs}
             style={enter()} onPick={onPick} onComplete={onAdvance} reduceMotion={reduceMotion} />}
-          {!deck && entries.length > 0 && (
+          {placeTracks.length > 0 && <WrappedPlaceTracks entries={placeTracks} playingUri={playingUri} onPlay={onPlay} style={enter()} />}
+          {!placeTracks.length && !deck && entries.length > 0 && (
             <ol className="wrapped-entries">
               {entries.map((entry, at) => {
                 const uri = entry.uri ?? entry.extra?.uri;
@@ -226,7 +231,7 @@ export function StoryContent({
               ))}
             </div>
           )}
-          {songs.length > 0 && (
+          {!placeTracks.length && songs.length > 0 && (
             <ol
               className={`wrapped-songs ${songs.length > 5 ? "grid" : "ranked"}`}
               style={enter()}

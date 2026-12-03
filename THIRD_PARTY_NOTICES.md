@@ -45,3 +45,7 @@ The lyrics view uses [Lyssna's lyric-engine crate and its WebAssembly bindings](
 ## Ask DJ voice recognition
 
 Voice recognition downloads [Transformers.js](https://github.com/huggingface/transformers.js/blob/3.8.1/LICENSE) under Apache 2.0, [ONNX Runtime Web](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) under MIT, and the [quantized English Whisper tiny model](https://huggingface.co/Xenova/whisper-tiny.en/tree/79fb389fc764e7c395bd330e9531d9d32ada7049) from Hugging Face. Whisper's original [code and model weights](https://github.com/openai/whisper/blob/main/LICENSE) are MIT-licensed. The converted model is listed under Apache 2.0.
+
+## Wrapped artist messages
+
+Wrapped’s local AAC decoder uses [Symphonia 0.5.5](https://crates.io/crates/symphonia/0.5.5) under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/). The source and dependency lockfile for the WebAssembly build are in `crates/wrapped-audio`. Run `npm run build:wrapped-audio` with Rust’s `wasm32-unknown-unknown` target to regenerate the decoder. Its dependency notices accompany the built plugin.

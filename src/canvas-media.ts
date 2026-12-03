@@ -19,7 +19,7 @@ async function getManifest(fileId: string, signal: AbortSignal) {
   return await response.json() as Manifest;
 }
 
-function mediaReady(target: EventTarget, name: string, signal: AbortSignal, action?: () => void) {
+export function mediaReady(target: EventTarget, name: string, signal: AbortSignal, action?: () => void) {
   return new Promise<void>((resolve, reject) => {
     signal.throwIfAborted();
     const listeners = new AbortController();

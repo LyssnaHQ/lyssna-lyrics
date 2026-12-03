@@ -101,14 +101,16 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
     setWrappedCue(host);
   }
 
-  function stop(pause = false) {
+  function stop(pause = false, includeCurrent = false) {
     soundtrack = undefined;
     const current = ++generation;
+    const currentTrack = includeCurrent ? host.track()?.id : undefined;
     clearSegment();
     if (!lifetime.signal.aborted) onPlayback();
     pending = pending.then(async () => {
       try {
-        if (pause && current === generation && playingTrack && host.track()?.id === playingTrack && host.playing()) {
+        const target = currentTrack ?? playingTrack;
+        if (pause && current === generation && target && host.track()?.id === target && host.playing()) {
           await host.toggle();
         }
       } finally {
