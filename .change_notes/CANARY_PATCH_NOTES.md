@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-c089c46
+
+- Your Top Songs and Your All-Time Top Songs show personal listen counts beside the artists when Spotify supplies them. Hover over the count to see Spotify’s note when available.
+- Fixed a Wrapped layout bug that stacked previous stories underneath the current slide.
+
 ## v1.3.1-cfbe4c7
 
 - Wrapped card downloads work with translucent story colours.
