@@ -1,5 +1,5 @@
 import { clearActAs } from "./lyssna-act-as";
-import { lyssnaApiOrigin, lyssnaRequest, lyssnaRetryAt, lyssnaStream, prepareLyssnaInstall } from "./lyssna-api";
+import { lyssnaRequest, lyssnaRetryAt, lyssnaStream, prepareLyssnaInstall } from "./lyssna-api";
 
 const clientId = "01a1f5b3-37b0-7d27-9434-efb756ccd7dd";
 const website = "https://lyssna.org";
@@ -76,18 +76,14 @@ const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
 const challengeFor = async (verifier: string) =>
   base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
 
-export type LyssnaSignInAction = "approve" | "register" | "discord" | "login";
+export type LyssnaSignInAction = "approve" | "register";
 
 export function lyssnaSignInUrl(approvalUrl: string, action: LyssnaSignInAction) {
   if (action === "approve") return approvalUrl;
   const approval = new URL(approvalUrl);
-  if (action === "discord" && approval.pathname === "/connect/approve") return approval.href;
-  const account = new URL(action === "register" ? "/register" : "/login", website);
+  const account = new URL("/register", website);
   account.searchParams.set("return", approval.pathname + approval.search);
-  if (action !== "discord") return account.href;
-  const oauth = new URL("/v1/auth/oauth/discord/start", lyssnaApiOrigin);
-  oauth.searchParams.set("return", account.pathname + account.search);
-  return oauth.href;
+  return account.href;
 }
 
 export async function beginLyssnaHandoff(signal: AbortSignal): Promise<SignInHandoff | undefined> {

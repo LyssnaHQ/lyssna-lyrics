@@ -2262,8 +2262,8 @@
   justify-content: center;
   gap: 8px;
 }
-.wrapped-account-options button:not([data-action="register"]) { background: #ffffff0d; color: #edf4ed; border: 1px solid #ffffff35; }
-.wrapped-account-options button:not([data-action="register"]):hover:not(:disabled) { background: #ffffff20; }
+.wrapped-account-options button[data-action="approve"] { background: #ffffff0d; color: #edf4ed; border: 1px solid #ffffff35; }
+.wrapped-account-options button[data-action="approve"]:hover:not(:disabled) { background: #ffffff20; }
 .wrapped-thanks .wrapped-account-terms {
   display: block;
   max-width: 62ch;

@@ -1,6 +1,6 @@
 import { observeReviewLinkPolicy } from "./review-link-policy";
 
-export const lyssnaApiOrigin = "https://api.lyssna.org";
+const lyssnaApiOrigin = "https://api.lyssna.org";
 const projectKey = "lk_pub_0eaYf5RZnJ-pj2NfP2k2QWVlOZDFTdPK";
 const installKey = "lyssna-lyrics.api.install";
 const retryKey = "lyssna-lyrics.api.install-retry";
