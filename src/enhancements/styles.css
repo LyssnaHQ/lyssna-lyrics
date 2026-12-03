@@ -347,12 +347,16 @@ html.ll-enhancements-profile-cleanup :is(
   cursor: pointer;
 }
 
-.SpotifyPlusDevicePickerRow:hover {
+.SpotifyPlusDevicePickerRow:hover:enabled {
   background: rgba(255, 255, 255, 0.08);
 }
 
 .SpotifyPlusDevicePickerRow:disabled {
   opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.SpotifyPlusDevicePickerRow[aria-busy="true"] {
   cursor: progress;
 }
 

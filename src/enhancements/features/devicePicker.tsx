@@ -7,7 +7,14 @@ type ConnectDevice = {
   type?: string;
   platform?: string;
   isGroup?: boolean;
-  [key: string]: unknown;
+  isLocal?: boolean;
+  isDisabled?: boolean;
+  connectStateId?: string;
+};
+
+type ConnectTransferApi = {
+  pullToLocalDevice?(loggingParams: { interactionId: string }, action: "move-playback"): Promise<void>;
+  transferPlayback?(deviceId: string, loggingParams: { interactionId: string }): Promise<void>;
 };
 
 import { SETTINGS_CHANGED_EVENT, getSettings } from "../config";
@@ -27,6 +34,7 @@ let managedTooltipRoot: HTMLDivElement | null = null;
 let managedTooltipButton: HTMLElement | null = null;
 let openRefreshHandle = 0;
 let isOpening = false;
+let transferPending = false;
 
 function isEnabled() {
   return getSettings().restoreOldDevicePicker;
@@ -39,21 +47,6 @@ function getConnectDevicesApi() {
         getActiveDevice?: () => Promise<ConnectDevice | null>;
       }
     | undefined;
-}
-
-function getConnectTransferApi() {
-  return (
-    (Spicetify.Platform?.ConnectAPI as
-      | {
-          transferPlayback?: (deviceId: string, loggingParams?: Record<string, unknown>) => Promise<void>;
-        }
-      | undefined) ??
-    (Spicetify.Platform?.ConnectTransferAPI as
-      | {
-          transferPlayback?: (deviceId: string, loggingParams?: Record<string, unknown>) => Promise<void>;
-        }
-      | undefined)
-  );
 }
 
 function isConnectSidebar(element: Element) {
@@ -107,6 +100,10 @@ const deviceKinds = new Map<string, DeviceKind>([
 ]);
 const platforms = new Set<string>(["windows", "mac", "linux", "android", "playstation", "xbox"]);
 
+function isLocalDevice(device: ConnectDevice) {
+  return device.isLocal === true || device.id === "local_device";
+}
+
 function PickerIcon({ device, fallback }: { device?: ConnectDevice | null; fallback?: SVGElement | null }) {
   const type = device?.type?.toLowerCase().replace(/[\s_-]/g, "") ?? "";
   const name = device?.name ?? "";
@@ -122,10 +119,8 @@ function PickerIcon({ device, fallback }: { device?: ConnectDevice | null; fallb
 }
 
 function getDeviceLabel(device: ConnectDevice | null | undefined) {
-  if (!device) return "This computer";
-  if (device.id === "local_device") {
-    return "This computer";
-  }
+  if (!device) return "No active device";
+  if (isLocalDevice(device)) return "This computer";
   return device.name ?? "Unknown device";
 }
 
@@ -328,13 +323,23 @@ function syncDevicePickerMode(host: Host) {
   restoreManagedButtons();
 }
 
-async function transferPlayback(deviceId: string) {
-  const transferApi = getConnectTransferApi();
+async function transferPlayback(device: ConnectDevice) {
+  const transfer = Spicetify.Platform?.ConnectTransferAPI as ConnectTransferApi | undefined;
+  const connect = Spicetify.Platform?.ConnectAPI as ConnectTransferApi | undefined;
+  const logging = { interactionId: "" };
+  const local = isLocalDevice(device);
+  if (local) {
+    const pullApi = transfer?.pullToLocalDevice ? transfer : connect;
+    // Spotify's local row pulls the current session into this client.
+    if (pullApi?.pullToLocalDevice) return pullApi.pullToLocalDevice(logging, "move-playback");
+  }
+
+  const transferApi = transfer?.transferPlayback ? transfer : connect;
   if (!transferApi?.transferPlayback) {
     throw new Error("transferPlayback unavailable");
   }
 
-  await transferApi.transferPlayback(deviceId, {});
+  return transferApi.transferPlayback((local && device.connectStateId) || device.id, logging);
 }
 
 function createPopupRoot() {
@@ -369,7 +374,8 @@ async function renderPopupContents(root: HTMLDivElement) {
   if (popupRoot !== root || !popupContents) return;
 
   const devices = Array.isArray(devicesRaw) ? devicesRaw : [];
-  const others = devices.filter(device => device?.id && device.id !== activeDevice?.id && device.name);
+  const others = devices.filter(device => device?.id && device.id !== activeDevice?.id &&
+    (isLocalDevice(device) || device.name));
   const fallback = popupButton?.querySelector("svg");
   popupContents.render(<>
     <div className="SpotifyPlusDevicePickerCurrent">
@@ -385,15 +391,19 @@ async function renderPopupContents(root: HTMLDivElement) {
       <div className="SpotifyPlusDevicePickerSectionHeading">Select another device</div>
       <div className="SpotifyPlusDevicePickerList lyssna-device-scroll">
         {others.length ? others.map(device =>
-          <button className="SpotifyPlusDevicePickerRow" type="button" key={device.id} onClick={async event => {
+          <button className="SpotifyPlusDevicePickerRow" type="button" key={device.id} disabled={device.isDisabled} onClick={async event => {
+            if (transferPending) return;
             const button = event.currentTarget;
-            button.disabled = true;
+            transferPending = true;
+            button.setAttribute("aria-busy", "true");
             try {
-              await transferPlayback(device.id);
+              await transferPlayback(device);
               if (popupRoot === root) closeDevicePicker();
             } catch {
-              button.disabled = false;
               Spicetify.showNotification?.("Lyssna Lyrics: failed to transfer playback", true);
+            } finally {
+              transferPending = false;
+              button.removeAttribute("aria-busy");
             }
           }}>
             <PickerIcon device={device} fallback={fallback} />
