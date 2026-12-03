@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-1d83abf
+
+- The Wrapped button beside Search uses Lyssna’s green.
+- The Wrapped intro explains how the server uses your Spotify session token. Select Get Started to load the recap and show the story controls.
+
 ## v1.3.1-07f42ff
 
 - Wrapped has a Lyssna button beside Spotify Search. The logo rolls to reveal the label on hover or keyboard focus.
