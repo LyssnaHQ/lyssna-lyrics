@@ -29,7 +29,7 @@ import { ignoredReviews, ignoreReasons } from "./review-ignore";
 import { holderName, useQueueLocks, useReviewLock, type ReviewLockView } from "./review-lock";
 import { readReviewHistory, saveReviewHistory, type ReviewHistorySnapshot } from "./review-history-storage";
 import type { ReviewQuote } from "./review-quote-menu";
-import { TimestampText } from "./review-timestamps";
+import { ReviewThread } from "./review-thread";
 import { useReviewTrack } from "./use-review-track";
 import {
   GRADES,
@@ -720,6 +720,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
   const [kinds, setKinds] = useState<{ kind: EditKind; lines: number }[]>([]);
   const [comments, setComments] = useState<ReviewComment[]>();
   const [reviewNotes, setReviewNotes] = useState<ReviewTimelineEvent[]>([]);
+  const [sentId, setSentId] = useState<string>();
   const [reply, setReply] = useState("");
   const [sending, setSending] = useState(false);
   const [commentError, setCommentError] = useState(false);
@@ -896,6 +897,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
     try {
       const comment = await addReviewComment(id, body);
       setComments((list) => [...(list ?? []), comment]);
+      setSentId(comment.id);
       setReply((current) => current.trim() === body ? "" : current);
     } catch (error) {
       host.notifyError(String(error));
@@ -1050,38 +1052,10 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
           )}
         </section>
       )}
-      {(!!reviewNotes.length || submission.decision_note?.trim()) && <section className="review-section">
-        <h4>Review notes</h4>
-        {reviewNotes.length ? <ul className="review-comments">
-          {reviewNotes.map((entry, index) => <li key={`${entry.at}:${index}`}>
-            <strong>{reviewDecisionLabel(entry.kind)}{entry.actor_name && ` · @${entry.actor_name}`}</strong>
-            <small className="review-meta"> {ago(entry.at)}</small>
-            <p><TimestampText body={entry.note ?? ""} seek={seek} /></p>
-          </li>)}
-        </ul> : <p className="review-decision-note"><TimestampText body={submission.decision_note ?? ""} seek={seek} /></p>}
-      </section>}
       <section className="review-section">
-        <h4>Comments</h4>
-        {commentError && !comments ? (
-          <p className="review-empty">Couldn’t load comments.</p>
-        ) : comments === undefined ? (
-          <p className="review-empty">Loading…</p>
-        ) : !comments.length ? (
-          <p className="review-empty">No comments yet.</p>
-        ) : (
-          <ul className="review-comments">
-            {comments.map((comment) => (
-              <li key={comment.id}>
-                <strong>
-                  {comment.author_name
-                    ? `@${comment.author_name}`
-                    : "Deleted user"}
-                </strong>
-                <p><TimestampText body={comment.body} seek={seek} /></p>
-              </li>
-            ))}
-          </ul>
-        )}
+        <h4>Conversation</h4>
+        <ReviewThread comments={comments} notes={reviewNotes} submission={submission} failed={commentError}
+          sentId={sentId} seek={seek} />
         <div className="review-reply">
           <input
             value={reply}

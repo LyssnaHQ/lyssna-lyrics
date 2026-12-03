@@ -75,6 +75,7 @@ export interface ReviewComment {
   id: string;
   author_id: string;
   author_name?: string;
+  avatar_url?: string | null;
   body: string;
   created_at: string;
 }
@@ -85,7 +86,8 @@ export type ReviewTimelineEvent = {
 
 export function timelineComments(events: ReviewTimelineEvent[]): ReviewComment[] {
   return events.flatMap(event => event.kind === "comment" && event.comment_id && event.note ? [{
-    id: event.comment_id, author_id: event.actor_id ?? "", author_name: event.actor_name, body: event.note, created_at: event.at,
+    id: event.comment_id, author_id: event.actor_id ?? "", author_name: event.actor_name,
+    avatar_url: event.avatar_url ?? null, body: event.note, created_at: event.at,
   }] : []);
 }
 
