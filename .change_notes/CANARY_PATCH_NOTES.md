@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-9c90523
+
+- Wrapped checks song starts for interludes, including starts matched to Spotify previews. When an interlude is detected, playback starts one sung line further in when available.
+- Wrapped’s final screen offers site signup, Discord signup, and login. Choose an option to open it in your browser and connect Spotify after approval.
+
 ## v1.3.1-9082213
 
 - Use `lyssnaWrappedPlaylists.add("Playlist name")` to fill an open slot in the current recap. An optional Spotify playlist link attaches its cover and opens the playlist from the ranking.
