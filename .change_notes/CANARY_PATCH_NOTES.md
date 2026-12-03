@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.0-00d7d0b
+
+- One browser approval now connects your existing reviewer, moderator, or admin access when you sign in. If you’re already signed in with an older session, use **Connect staff access** for a one-time browser approval without pasting a code.
+
 ## v1.4.0-41376a3
 
 - Use **Connect staff access** in Settings to restore your review and admin tools after signing in through the browser. Approve with your Lyssna account, then paste the result into Spotify.
