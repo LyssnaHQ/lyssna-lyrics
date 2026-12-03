@@ -3320,6 +3320,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   block-size: var(--wrapped-button-size);
 }
 .lyssna-wrapped-trigger {
+  --wrapped-roll: 440ms cubic-bezier(.45, 0, .3, 1);
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
@@ -3343,13 +3344,13 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   font-weight: 700;
   cursor: pointer;
   -webkit-app-region: no-drag;
-  transition: inline-size 260ms cubic-bezier(.23, 1, .36, 1), color 180ms, background 180ms;
+  transition: inline-size var(--wrapped-roll), color 180ms, background 180ms;
 }
 .lyssna-wrapped-trigger svg {
   flex: none;
   width: 22px;
   height: 22px;
-  transition: transform 300ms cubic-bezier(.23, 1, .36, 1);
+  transition: transform var(--wrapped-roll);
 }
 .lyssna-wrapped-trigger span {
   flex: none;
