@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-d8bdfdf
+
+- Wrapped uses 25% opacity for the Kawarp effect behind lyrics.
+
 ## v1.3.1-37b35a5
 
 - Minutes Listened changes badges at 500, 2,000, 10,000, 50,000, and 100,000 minutes and pauses briefly at each count.
