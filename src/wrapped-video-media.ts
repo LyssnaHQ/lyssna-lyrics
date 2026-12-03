@@ -1,6 +1,7 @@
 import { mediaReady } from "./canvas-media";
 import { fetchSpotifyMedia } from "./spotify-media";
 import type { WrappedVideo } from "./wrapped-data";
+import { playSoftwareScene, type SoftwareScene } from "./wrapped-place-video";
 import decoderUrl from "../crates/wrapped-audio/wrapped-audio.wasm?url&inline";
 
 type Profile = { id: number; mime_type: string; file_type: string; max_bitrate: number; video_codec?: string; audio_codec?: string };
@@ -21,7 +22,7 @@ type AudioDecoderExports = {
 };
 
 const mime = (profile: Profile) => `${profile.mime_type}; codecs="${profile.video_codec ?? profile.audio_codec}"`;
-const supported = (profile: Profile) => MediaSource.isTypeSupported(mime(profile));
+const supported = (profile: Profile) => globalThis.MediaSource?.isTypeSupported(mime(profile));
 
 async function decodeVoice(chunks: ArrayBuffer[], signal: AbortSignal) {
   const wasm = Uint8Array.from(atob(decoderUrl.slice(decoderUrl.indexOf(",") + 1)), char => char.charCodeAt(0));
@@ -42,7 +43,8 @@ async function decodeVoice(chunks: ArrayBuffer[], signal: AbortSignal) {
   return new Blob([wave], { type: "audio/wav" });
 }
 
-export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedVideo, withVoice: boolean, signal: AbortSignal) {
+export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedVideo, withVoice: boolean, signal: AbortSignal,
+  scene?: SoftwareScene) {
   function clearVideo() {
     element.pause();
     element.removeAttribute("src");
@@ -56,7 +58,7 @@ export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedV
     try {
       await mediaReady(element, "loadeddata", direct, () => { element.src = directUrl; });
       signal.throwIfAborted();
-      return { wave: undefined, voiceData: undefined, voiceAvailable: withVoice };
+      return { wave: undefined, voiceData: undefined, voiceAvailable: withVoice, software: false };
     } catch (error) {
       signal.removeEventListener("abort", clearVideo);
       clearVideo();
@@ -78,12 +80,18 @@ export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedV
   const period = (content?.segment_length ?? 4) * 1_000;
   const count = Math.ceil((end - start) / period);
   if (!Array.isArray(content?.profiles) || !bases.length || !init || !segment || content.encryption_infos?.length ||
-      !Number.isInteger(count) || count < 1 || count > 60 || start < 0 || end - start > 90_000 || !globalThis.MediaSource) {
+      !Number.isInteger(count) || count < 1 || count > 60 || start < 0 || end - start > (scene ? 180_000 : 90_000)) {
     throw new Error("This Wrapped video format is unavailable.");
   }
 
-  const profiles = content.profiles.filter(profile => profile.file_type === "mp4").sort((a, b) => b.max_bitrate - a.max_bitrate);
-  const picture = profiles.find(profile => profile.mime_type === "video/mp4" && profile.video_codec && supported(profile));
+  const profiles = content.profiles.filter(profile => profile.file_type === "mp4" || profile.file_type === "webm")
+    .sort((a, b) => b.max_bitrate - a.max_bitrate);
+  const videoProfiles = profiles.filter(profile => profile.mime_type.startsWith("video/") && profile.video_codec);
+  const native = videoProfiles.filter(supported);
+  const software = !native.length && scene ? videoProfiles.filter(profile => /^avc[13]\./.test(profile.video_codec!)) : [];
+  const candidates = native.length ? native : software;
+  const picture = scene ? candidates.find(profile => profile.max_bitrate <= (native.length ? 1_800_000 : 850_000)) ?? candidates.at(-1)
+    : candidates[0];
   const audioProfiles = withVoice ? profiles.filter(profile => profile.mime_type === "audio/mp4" && profile.audio_codec) : [];
   const voice = audioProfiles.find(supported) ?? audioProfiles.find(profile => profile.audio_codec === "mp4a.40.2");
   if (!picture) throw new Error("This Spotify client can’t play the video format.");
@@ -107,14 +115,22 @@ export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedV
   async function load(profile: Profile) {
     const header = await chunk(init!, profile);
     if (/pssh|tenc|encv|enca/.test(new TextDecoder().decode(header))) throw new Error("This Wrapped video is encrypted.");
-    return [header, ...await Promise.all(Array.from({ length: count }, (_, index) =>
-      chunk(segment!, profile, start + index * period)))];
+    const parts = [header];
+    for (let first = 0; first < count; first += 5) {
+      parts.push(...await Promise.all(Array.from({ length: Math.min(5, count - first) }, (_, index) =>
+        chunk(segment!, profile, start + (first + index) * period))));
+    }
+    return parts;
   }
 
   const [videoParts, voiceParts] = await Promise.all([load(picture), voice && load(voice).catch(() => undefined)]);
-  const audioInVideo = voice && voiceParts && supported(voice) ? voice : undefined;
+  const audioInVideo = native.length && voice && voiceParts && supported(voice) ? voice : undefined;
   const wave = voiceParts && !audioInVideo ? await decodeVoice(voiceParts, deadline).catch(() => undefined) : undefined;
   deadline.throwIfAborted();
+  if (scene && software.length) {
+    await playSoftwareScene(scene, videoParts, signal);
+    return { wave, voiceData: undefined, voiceAvailable: !!wave, software: true };
+  }
   const media = new MediaSource();
   const source = URL.createObjectURL(media);
   function detach() {
@@ -132,7 +148,7 @@ export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedV
     await Promise.all([append(videoBuffer, videoParts), audioBuffer && append(audioBuffer, voiceParts!)]);
     media.endOfStream();
     const voiceData = wave ?? (audioInVideo && voiceParts ? new Blob(voiceParts, { type: audioInVideo.mime_type }) : undefined);
-    return { wave, voiceData, voiceAvailable: !!voiceData };
+    return { wave, voiceData, voiceAvailable: !!voiceData, software: false };
   } catch (error) {
     signal.removeEventListener("abort", detach);
     detach();

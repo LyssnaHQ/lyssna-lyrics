@@ -12,6 +12,7 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
   onEnd?: () => void; onBeforePlay?: () => Promise<void> | undefined;
 }) {
   const video = useRef<HTMLVideoElement>(null);
+  const sceneCanvas = useRef<HTMLCanvasElement>(null);
   const audio = useRef<HTMLAudioElement>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -19,6 +20,7 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
   const [needsPlay, setNeedsPlay] = useState(false);
   const [finished, setFinished] = useState(false);
   const [voiceData, setVoiceData] = useState<Blob>();
+  const [software, setSoftware] = useState(false);
   const replaying = useRef(false);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
@@ -30,8 +32,21 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
     if (!element) return;
     const controller = new AbortController();
     let waveUrl: string | undefined;
-    const stopVolume = withVoice ? host.watchVolume(volume => { element.volume = volume; }) : undefined;
-    void loadWrappedVideo(element, clip, withVoice, controller.signal).then(result => {
+    const stopVolume = withVoice ? host.watchVolume(volume => {
+      element.volume = volume;
+      if (voice) voice.volume = volume;
+    }) : undefined;
+    const canvas = sceneCanvas.current;
+    void loadWrappedVideo(element, clip, withVoice, controller.signal, backdrop && canvas ? {
+      canvas, paused: () => pausedRef.current,
+      onTime: seconds => {
+        const length = voice?.duration;
+        if (voice && length && Number.isFinite(length) && Math.abs(voice.currentTime - seconds % length) > .18) {
+          voice.currentTime = seconds % length;
+        }
+      },
+      onFailure: () => { voice?.pause(); setFailed(true); },
+    } : undefined).then(result => {
       if (controller.signal.aborted) return;
       if (voice && result.wave) {
         waveUrl = URL.createObjectURL(result.wave);
@@ -39,6 +54,7 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
       }
       setSilent(!backdrop && !result.voiceAvailable);
       if (!backdrop) setVoiceData(result.voiceData);
+      setSoftware(result.software);
       setReady(true);
     }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => {
@@ -81,7 +97,13 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
 
   useEffect(() => {
     const element = video.current;
-    if (!ready || !element) return;
+    if (!ready || failed || !element) return;
+    if (software) {
+      const voice = audio.current;
+      if (paused) voice?.pause();
+      else if (voice?.hasAttribute("src")) void voice.play().catch(() => {});
+      return;
+    }
     if (paused) { element.pause(); return; }
     if (element.ended) return;
     let active = true;
@@ -91,7 +113,7 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
       if (active && !backdrop) setNeedsPlay(true);
     });
     return () => { active = false; };
-  }, [ready, paused, backdrop, onBeforePlay]);
+  }, [ready, failed, paused, backdrop, software, onBeforePlay]);
 
   useEffect(() => { if (failed) onEnd?.(); }, [failed, onEnd]);
 
@@ -131,12 +153,13 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
   }
 
   if (backdrop) return <>
-    <video className="wrapped-place-video" ref={video} data-ready={ready && !failed || undefined}
+    <video className="wrapped-place-video" ref={video} data-ready={ready && !failed && !software || undefined}
       muted={!sceneAudio || muted} loop playsInline preload="auto" onError={() => { if (ready) setFailed(true); }}
       onPlaying={() => syncVoice(true)} onTimeUpdate={() => syncVoice()} onVolumeChange={() => syncVoice()}
       onSeeking={() => audio.current?.pause()} onSeeked={() => syncVoice(true)}
       onWaiting={() => audio.current?.pause()} onPause={() => audio.current?.pause()} />
-    {sceneAudio && <audio ref={audio} preload="auto" />}
+    <canvas className="wrapped-place-video" ref={sceneCanvas} data-ready={ready && !failed && software || undefined} />
+    {sceneAudio && <audio ref={audio} preload="auto" muted={software && muted} loop={software} />}
   </>;
 
   return <div className="wrapped-artist-message" data-finished={finished || undefined}>

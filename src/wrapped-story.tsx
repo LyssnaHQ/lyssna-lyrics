@@ -61,6 +61,7 @@ export function StoryContent({
     picks,
     deck,
     packSongs,
+    packArt,
     feature,
     dense,
     spotlight,
@@ -74,7 +75,7 @@ export function StoryContent({
   const hasRank = entries.some(entry => entry.rank !== undefined && !!entry.eyebrow);
   const albumRanking = /^top-albums(?:-|$)/i.test(story.id) &&
     entries.length > 0 && entries.every(entry => entry.rank !== undefined && !entry.eyebrow);
-  const placeTracks = isListeningPlaceStory(story) ? (entries.length ? entries : songs.map(song => ({
+  const placeTracks = isListeningPlaceStory(story) ? (entries.length && !story.scene?.tracks.length ? entries : (story.scene?.tracks.length ? story.scene.tracks : songs).map(song => ({
     title: song.title, sub: song.artists, image: song.image, uri: song.uri,
   }))).slice(0, 2) : [];
   const deckSongs = useMemo(() => [...story.songs, ...(story.audio ? [story.audio] : [])], [story]);
@@ -159,7 +160,7 @@ export function StoryContent({
         <div className="wrapped-media">
           {feature && renderFeature(feature)}
           {years.length > 0 && <YearTimeline years={years} style={enter()} onPick={onPick} />}
-          {deck && <WrappedDeck kind={deck} entries={entries} songs={packSongs ?? deckSongs} pack={!!packSongs}
+          {deck && <WrappedDeck kind={deck} entries={entries} songs={packSongs ?? deckSongs} pack={!!packSongs} packArt={packArt}
             style={enter()} onPick={onPick} onComplete={onAdvance} reduceMotion={reduceMotion} />}
           {placeTracks.length > 0 && <WrappedPlaceTracks entries={placeTracks} playingUri={playingUri} onPlay={onPlay} style={enter()} />}
           {!placeTracks.length && !deck && entries.length > 0 && (

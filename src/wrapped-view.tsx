@@ -117,11 +117,13 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const branded = intro || finale;
   const next = stories[index + 1];
   const place = current && places.get(current.id);
-  const placeSongs = current && placeTracks?.get(current);
+  const placeSongs = current?.scene?.tracks.length ? current.scene.tracks : current && placeTracks?.get(current);
   const story = useMemo(() => current && withPlace(current, place?.label), [current, place]);
   const listeningPlace = !!story && isListeningPlaceStory(story);
-  const placePanorama = story && listeningPlace ? story.video?.thumbnail ?? listeningPlacePanorama(story) : undefined;
-  const placeScene = listeningPlace && !!(placePanorama || story?.video);
+  const placeClip = listeningPlace ? story?.scene?.video ?? story?.video : undefined;
+  const placePanorama = story && listeningPlace
+    ? story.scene?.thumbnail ?? placeClip?.thumbnail ?? listeningPlacePanorama(story) : undefined;
+  const placeScene = listeningPlace && !!(placePanorama || placeClip);
   const artistVideo = listeningPlace ? undefined : story?.video;
   const layout = useMemo(() => {
     if (!story) return;
@@ -250,7 +252,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   }, []);
 
   useEffect(() => {
-    const places = stories.filter(isListeningPlaceStory);
+    const places = stories.filter(item => isListeningPlaceStory(item) && !item.scene?.tracks.length);
     if (!places.length) return;
     let live = true;
     void Promise.all(places.map(async item => [item, await listeningPlaceTracks(host, item)] as const)).then(tracks => {
@@ -454,8 +456,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       <StoryContent key={`story:${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
         countFinished={minutesCount && countFinished} onCountFinished={minutesCount ? finishCount : undefined}
         reduceMotion={reduceMotion} answered={answered} onAnswer={answerQuiz}
-        placeScene={placeScene ? { panorama: placePanorama, background: story.video &&
-          <WrappedVideo clip={story.video} host={host} backdrop sceneAudio muted={!music || !!selection || !!playingUri}
+        placeScene={placeScene ? { panorama: placePanorama, background: placeClip &&
+          <WrappedVideo clip={placeClip} host={host} backdrop sceneAudio muted={!music || !!selection || !!playingUri}
             paused={reduceMotion || paused || holding || suspended} />,
           onCenterTrack: (entry, manual) => {
             const uri = entry?.uri;

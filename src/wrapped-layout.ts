@@ -1,4 +1,4 @@
-import type { WrappedLine, WrappedPicture, WrappedSong, WrappedStory } from "./wrapped-data";
+import type { WrappedArtistCard, WrappedLine, WrappedPackArt, WrappedPicture, WrappedSong, WrappedStory } from "./wrapped-data";
 
 export function lineKind(size: number) {
   if (size >= 1 && size <= 3) return "headline";
@@ -19,6 +19,7 @@ export type WrappedEntry = {
   uri?: string;
   note?: string;
   details?: WrappedPair[];
+  artistCard?: WrappedArtistCard;
   /** A second picture that goes with this one, such as an artist's top song. */
   extra?: { image: string; title: string; uri?: string };
 };
@@ -149,11 +150,25 @@ export type WrappedPair = { label: string; value: string };
 const artistStat = /^(first stream|tracks played|days listened|listening power|top fan(?:\s*%)?|global fan(?:\s*(?:#|rank))?|top song)(?=\s|:|$)\s*(?::\s*)?(.*)$/i;
 
 function artistCardPack(story: WrappedStory, reveal?: WrappedStory) {
-  if (story.id !== "artist-cards-1" || reveal?.id !== "artist-cards-2") return;
+  if (!reveal || (story.pack?.variant !== "intro" || reveal.pack?.variant !== "reveal") &&
+    (story.id !== "artist-cards-1" || reveal.id !== "artist-cards-2")) return;
   const songs = reveal.songs.map(song => ({
     ...song,
     image: song.image ?? reveal.pictures.find(picture => picture.alt === song.title)?.url,
   }));
+  if (reveal.pack?.cards.length) {
+    const entries = [...reveal.pack.cards].sort((a, b) => b.rank - a.rank).map((card): WrappedEntry => {
+      const track = songs.find(song => song.title === card.topSong?.title && song.artists.split(/,\s*/).includes(card.name))
+        ?? songs.find(song => song.artists.split(/,\s*/).includes(card.name));
+      return { title: card.name, rank: card.rank, image: card.image, uri: track?.uri, artistCard: card };
+    });
+    return { entries, packSongs: songs, packArt: {
+      wrapper: story.pack?.art.wrapper ?? reveal.pack.art.wrapper,
+      title: story.pack?.art.title ?? reveal.pack.art.title,
+      logo: story.pack?.art.logo ?? reveal.pack.art.logo,
+      light: reveal.pack.art.light, border: reveal.pack.art.border,
+    } };
+  }
   const heading = reveal.lines.findIndex(line => /^your top artist$/i.test(line.text));
   const topArtistNote = heading >= 0 ? reveal.lines[heading + 1]?.text : undefined;
   const entries: WrappedEntry[] = [];
@@ -475,6 +490,7 @@ const emptyLayout = {
   picks: [] as WrappedPick[],
   deck: undefined as "album" | "artist" | undefined,
   packSongs: undefined as WrappedSong[] | undefined,
+  packArt: undefined as WrappedPackArt | undefined,
   feature: null as WrappedFeature | null,
   dense: false,
   spotlight: false,

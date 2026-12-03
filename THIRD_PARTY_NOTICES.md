@@ -49,3 +49,5 @@ Voice recognition downloads [Transformers.js](https://github.com/huggingface/tra
 ## Wrapped artist messages
 
 Wrapped’s local AAC decoder uses [Symphonia 0.5.5](https://crates.io/crates/symphonia/0.5.5) under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/). The source and dependency lockfile for the WebAssembly build are in `crates/wrapped-audio`. Run `npm run build:wrapped-audio` with Rust’s `wasm32-unknown-unknown` target to regenerate the decoder. Its dependency notices accompany the built plugin.
+
+Listening Place uses [Mediabunny](https://github.com/Vanilagy/mediabunny) under MPL 2.0 to read fragmented MP4 and [Cisco OpenH264](https://github.com/cisco/openh264) compiled by [OpenH264 Kotlin Multiplatform](https://github.com/Enaium/openh264-kmp) for H.264 playback. The licenses accompany the built plugin.

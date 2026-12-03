@@ -1,0 +1,91 @@
+import PlaceDecoder from "./wrapped-place-decoder.worker?worker&inline";
+
+export type SoftwareScene = {
+  canvas: HTMLCanvasElement;
+  paused(): boolean;
+  onTime(seconds: number): void;
+  onFailure(): void;
+};
+
+export function playSoftwareScene({ canvas, paused, onTime, onFailure }: SoftwareScene, parts: ArrayBuffer[], signal: AbortSignal) {
+  const file = new Blob(parts, { type: "video/mp4" });
+  const context = canvas.getContext("2d", { alpha: false });
+  if (!context || !globalThis.VideoFrame) throw new Error("Software video is unavailable.");
+  const worker = new PlaceDecoder();
+  return new Promise<void>((resolve, reject) => {
+    let next: VideoFrame | undefined;
+    let animation = 0;
+    let lastTick: number | undefined;
+    let time = 0;
+    let started = false;
+    let firstFrame = window.setTimeout(() => fail(), 8_000);
+
+    function stop() {
+      worker.terminate();
+      window.cancelAnimationFrame(animation);
+      window.clearTimeout(firstFrame);
+      next?.close();
+      signal.removeEventListener("abort", abort);
+    }
+
+    function abort() {
+      stop();
+      reject(signal.reason);
+    }
+
+    function fail() {
+      stop();
+      if (started) onFailure();
+      else reject(new Error("The Listening Place video couldn’t be decoded."));
+    }
+
+    function tick(now: number) {
+      const frame = next;
+      if (!frame || signal.aborted) return;
+      const running = !paused();
+      if (running && lastTick !== undefined) time += Math.min(100, now - lastTick);
+      lastTick = running ? now : undefined;
+      if (frame.timestamp === 0 || (running && time >= frame.timestamp / 1_000)) {
+        try {
+          if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
+            canvas.width = frame.displayWidth;
+            canvas.height = frame.displayHeight;
+          }
+          context!.drawImage(frame, 0, 0);
+        } catch {
+          fail();
+          return;
+        }
+        next = undefined;
+        frame.close();
+        onTime(time / 1_000);
+        if (!started) {
+          started = true;
+          window.clearTimeout(firstFrame);
+          resolve();
+        }
+        worker.postMessage(null);
+      } else {
+        animation = window.requestAnimationFrame(tick);
+      }
+    }
+
+    worker.onmessage = ({ data }: MessageEvent<VideoFrame | null | string>) => {
+      if (typeof data === "string" || (!data && !started)) {
+        fail();
+      } else if (data) {
+        next = data;
+        animation = window.requestAnimationFrame(tick);
+      } else {
+        time = 0;
+        lastTick = undefined;
+        worker.postMessage(file);
+      }
+    };
+    worker.onerror = fail;
+    worker.onmessageerror = fail;
+    signal.addEventListener("abort", abort, { once: true });
+    if (signal.aborted) abort();
+    else worker.postMessage(file);
+  });
+}

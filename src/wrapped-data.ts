@@ -7,6 +7,19 @@ export type WrappedVideo = ({ id: string; url?: string } | { id?: never; url: st
   ms?: number;
   thumbnail?: string;
 };
+export type WrappedArtistCard = {
+  name: string;
+  rank: number;
+  image?: string;
+  sticker?: string;
+  foil?: string;
+  colour?: string;
+  colours: string[];
+  backColours: string[];
+  stats: { slot: string; label: string; value: string }[];
+  topSong?: { label: string; title: string; image?: string };
+};
+export type WrappedPackArt = { wrapper?: string; title?: string; light?: string; logo?: string; border?: string };
 export type WrappedQuiz = {
   choices: { text: string; detail?: string; image?: string; uri?: string }[];
   answer?: number;
@@ -31,6 +44,8 @@ export type WrappedStory = {
   songs: WrappedSong[];
   pictures: WrappedPicture[];
   video?: WrappedVideo;
+  scene?: { video?: WrappedVideo; thumbnail?: string; tracks: WrappedSong[] };
+  pack?: { variant: string; art: WrappedPackArt; cards: WrappedArtistCard[] };
   tiers?: WrappedLine[];
   quiz?: WrappedQuiz;
   save?: { uri: string; label: string; done: string; name?: string };
@@ -109,14 +124,62 @@ function spotifyMediaUrl(value: unknown) {
     /\.(?:scdn\.co|spotifycdn\.com)$/.test(url.hostname)) return url.href;
 }
 
-function storyVideo(value: unknown): WrappedVideo | undefined {
+function storyVideo(value: unknown, scene = false): WrappedVideo | undefined {
   const media = record(value);
-  const id = text(media.id ?? media.manifest_id);
+  const manifest = scene && typeof media.url === "string" ? URL.parse(media.url) : undefined;
+  const manifestId = manifest?.origin === "https://spclient.wg.spotify.com" && !manifest.username && !manifest.password
+    ? /^\/manifests\/v9\/(?:hls|json)\/sources\/([a-f\d]{32})\/(?:master\.m3u8|options\/supports_drm)$/i.exec(manifest.pathname)?.[1]
+    : undefined;
+  const id = text(media.id ?? media.manifest_id ?? manifestId);
   const url = spotifyMediaUrl(media.url);
   const duration = integer(media.ms);
-  const fields = { ms: duration && duration <= 90_000 ? duration : undefined, thumbnail: spotifyMediaUrl(media.thumbnail_url) };
+  const fields = { ms: duration && duration <= (scene ? 180_000 : 90_000) ? duration : undefined,
+    thumbnail: spotifyMediaUrl(media.thumbnail ?? media.thumbnail_url) };
   if (/^[0-9a-f]{16,80}$/i.test(id)) return { id, url, ...fields };
   if (url) return { url, ...fields };
+}
+
+function packPicture(value: unknown) {
+  const url = typeof value === "string" ? value : record(value).url;
+  return wrappedImage(url) ?? wrappedImage(url, true);
+}
+
+function packColour(value: unknown) {
+  const shade = color(value);
+  return shade?.length === 9 ? `#${shade.slice(3)}${shade.slice(1, 3)}` : shade;
+}
+
+function storyPack(value: unknown, artistCards: unknown): WrappedStory["pack"] {
+  const pack = record(value);
+  const art = {
+    wrapper: packPicture(pack.wrapper_image), title: packPicture(pack.title_image), light: packPicture(pack.opening_light),
+    logo: packPicture(pack.logo), border: packPicture(pack.artist_border),
+  };
+  const cards = select(artistCards, 10, (item): WrappedArtistCard | undefined => {
+    const card = record(item);
+    const name = text(card.name);
+    const rank = integer(card.rank);
+    if (!name || !rank || rank > 99) return;
+    const stats = select(card.stats, 6, value => {
+      const stat = record(value);
+      const slot = text(stat.slot, 24);
+      const label = text(stat.label, 100);
+      const statValue = text(stat.value, 100);
+      const secondary = text(stat.secondary, 100);
+      if (/^(?:front_(?:left|right)|back_(?:top|mid)_(?:left|right))$/.test(slot) && label && statValue) {
+        return { slot, label, value: secondary ? `${statValue}${secondary}` : statValue };
+      }
+    });
+    const top = record(card.top_song);
+    const title = text(top.name);
+    return {
+      name, rank, stats, image: packPicture(card.image), sticker: packPicture(card.sticker), foil: packPicture(card.text_foil),
+      colour: packColour(card.text_colour), colours: select(card.colours, 20, packColour),
+      backColours: select(card.back_colours, 20, packColour),
+      topSong: title ? { title, label: text(top.label) || "Top song", image: packPicture(top.art) } : undefined,
+    };
+  });
+  if (cards.length || Object.values(art).some(Boolean)) return { variant: text(pack.variant), art, cards };
 }
 
 function lines(value: unknown) {
@@ -216,11 +279,19 @@ function story(value: unknown): WrappedStory | undefined {
   const save = record(source.save);
   const saveUri = text(save.uri);
   const video = storyVideo(source.video);
-  if (!storyLines.length && !songs.length && !pictures.length && !audio && !facts.length && number === undefined && !quiz && !video) return;
+  const sceneData = record(source.scene);
+  const sceneVideo = storyVideo(sceneData.video, true);
+  const sceneThumbnail = spotifyMediaUrl(record(sceneData.video).thumbnail);
+  const sceneTracks = select(sceneData.tracks, 2, song);
+  const scene = sceneVideo || sceneThumbnail || sceneTracks.length
+    ? { video: sceneVideo, thumbnail: sceneThumbnail, tracks: sceneTracks } : undefined;
+  const pack = storyPack(source.pack, source.cards);
+  if (!storyLines.length && !songs.length && !pictures.length && !audio && !facts.length && number === undefined &&
+    !quiz && !video && !scene && !pack) return;
   return listeningMinutesTiers(legacyListeningAge({
     id, label: text(source.label), summary: text(source.summary) || undefined,
     background: color(source.background), accent: color(source.accent), texture: wrappedImage(source.texture, true),
-    number, audio, audioGroup: text(source.audio_group) || undefined, lines: storyLines, facts, songs, pictures, video, quiz,
+    number, audio, audioGroup: text(source.audio_group) || undefined, lines: storyLines, facts, songs, pictures, video, scene, pack, quiz,
     tiers: lines(source.tiers),
     save: /^spotify:playlist:[A-Za-z0-9]{22}$/.test(saveUri) ? { uri: saveUri, label: text(save.label) || "Save to Your Library",
       done: text(save.done) || "Saved to Your Library", name: text(save.name) || undefined } : undefined,

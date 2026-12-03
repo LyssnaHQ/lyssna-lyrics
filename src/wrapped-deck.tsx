@@ -2,18 +2,19 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 import { ChevronLeft, ChevronRight, Disc3, MicVocal, Play, RotateCw, UserRound } from "lucide-react";
 import { spotifySongKey } from "./spotify-song";
 import { spotifyTrackMetadata } from "./spotify-track-metadata";
-import type { WrappedSong } from "./wrapped-data";
+import type { WrappedPackArt, WrappedSong } from "./wrapped-data";
 import type { WrappedEntry } from "./wrapped-layout";
 
 const nameKey = (name: string) => name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 const packOpenMs = 520;
 const swipeMs = 280;
 
-export function WrappedDeck({ kind, entries, songs, pack, style, onPick, onComplete, reduceMotion }: {
+export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick, onComplete, reduceMotion }: {
   kind: "artist" | "album";
   entries: WrappedEntry[];
   songs: WrappedSong[];
   pack: boolean;
+  packArt?: WrappedPackArt;
   style: CSSProperties;
   reduceMotion: boolean;
   onPick(song: WrappedSong): void;
@@ -54,7 +55,11 @@ export function WrappedDeck({ kind, entries, songs, pack, style, onPick, onCompl
   useEffect(() => () => window.clearTimeout(dismissTimer.current), []);
   useEffect(() => {
     if (!pack) return;
-    for (const card of entries) if (card.image) new Image().src = card.image;
+    for (const { image, artistCard } of entries) {
+      for (const url of [image, artistCard?.sticker, artistCard?.foil, artistCard?.topSong?.image]) {
+        if (url) new Image().src = url;
+      }
+    }
   }, [pack, entries]);
   useEffect(() => {
     if (opened) stackControl.current?.focus({ preventScroll: true });
@@ -166,12 +171,15 @@ export function WrappedDeck({ kind, entries, songs, pack, style, onPick, onCompl
 
   if (!entry) return null;
   const track = trackFor(entry);
-  const canFlip = kind === "artist" && !!entry.details?.length;
+  const canFlip = kind === "artist" && !!(entry.artistCard || entry.details?.length);
   const stackCards = stacked ? entries.slice(index, index + 4).map((item, depth) => ({ item, depth })).reverse() : [];
   const advance = index === entries.length - 1 ? "continue to the next story" : `reveal the next ${kind}`;
   const stackLabel = `${entry.title}, rank ${entry.rank ?? index + 1}. Drag away or press Enter to ${advance}.`;
   if (pack && !opened) return <button className="wrapped-pack" type="button" data-opening={opening} aria-disabled={opening}
-    style={{ ...style, "--pack-open-time": `${packOpenMs}ms` } as CSSProperties}
+    aria-label="Open artist card pack" data-art={!!packArt?.wrapper || undefined}
+    style={{ ...style, "--pack-open-time": `${packOpenMs}ms`,
+      "--pack-wrapper": packArt?.wrapper && `url(${JSON.stringify(packArt.wrapper)})`,
+    } as CSSProperties}
     onClick={() => {
       if (opening) return;
       const reveal = () => {
@@ -185,8 +193,11 @@ export function WrappedDeck({ kind, entries, songs, pack, style, onPick, onCompl
         dismissTimer.current = window.setTimeout(reveal, packOpenMs);
       }
     }}>
-    <span className="wrapped-pack-brand"><MicVocal aria-hidden="true" /> Lyssna Lyrics</span>
-    <strong>Top {entries.length}<br />artists</strong>
+    <span className="wrapped-pack-brand">{packArt?.logo
+      ? <img src={packArt.logo} alt="" draggable={false} /> : <><MicVocal aria-hidden="true" /> Lyssna Lyrics</>}</span>
+    {packArt?.title ? <img className="wrapped-pack-title" src={packArt.title} alt="" draggable={false} />
+      : <strong>Top {entries.length}<br />artists</strong>}
+    {packArt?.light && <img className="wrapped-pack-light" src={packArt.light} alt="" draggable={false} />}
     <span className="wrapped-pack-label">Open pack</span>
   </button>;
 
@@ -197,7 +208,7 @@ export function WrappedDeck({ kind, entries, songs, pack, style, onPick, onCompl
         aria-hidden={kind === "album" || undefined} {...gesture}>
         {stackCards.map(({ item, depth }) => <div key={index + depth} aria-hidden={depth > 0 || undefined}
           className="wrapped-stack-card" data-depth={depth}>
-          {pack ? <ArtistPackCard entry={item} flipped={depth === 0 && flipped} /> : <AlbumArtwork entry={item} />}
+          {pack ? <ArtistPackCard entry={item} flipped={depth === 0 && flipped} border={packArt?.border} /> : <AlbumArtwork entry={item} />}
         </div>)}
       </div>
       {!pack && <div className="wrapped-album-captions" aria-live="polite">
@@ -244,23 +255,47 @@ export function WrappedDeck({ kind, entries, songs, pack, style, onPick, onCompl
   </section>;
 }
 
-function ArtistPackCard({ entry, flipped }: { entry: WrappedEntry; flipped: boolean }) {
-  return <div className="wrapped-artist-foil" key={String(flipped)} data-flipped={flipped} aria-live="polite">
+function ArtistPackCard({ entry, flipped, border }: { entry: WrappedEntry; flipped: boolean; border?: string }) {
+  const card = entry.artistCard;
+  const side = flipped ? "back_" : "front_";
+  const stats = card ? card.stats.filter(stat => stat.slot.startsWith(side)) : entry.details;
+  const colours = flipped && card?.backColours.length ? card.backColours : card?.colours;
+  const top = card?.topSong;
+  return <div className="wrapped-artist-foil" key={String(flipped)} data-flipped={flipped} data-card={!!card || undefined}
+    style={card && {
+      "--card-colour": card.colour,
+      "--card-palette": colours && colours.length > 1 ? `linear-gradient(148deg, ${colours.join(", ")})` : colours?.[0],
+      "--card-foil": card.foil && `url(${JSON.stringify(card.foil)})`,
+    } as CSSProperties} aria-live="polite">
     <header>
       <MicVocal size={18} aria-label="Lyssna Lyrics" />
       <span>#{entry.rank}</span>
     </header>
     {flipped ? <div className="wrapped-artist-details">
-      {entry.extra && <img src={entry.extra.image} alt="" draggable={false} />}
-      <dl className="wrapped-deck-stats">
-        {entry.details?.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-      </dl>
+      {!card && entry.extra && <img src={entry.extra.image} alt="" draggable={false} />}
+      <ArtistCardStats stats={stats} />
+      {top && <div className="wrapped-artist-top-song">
+        {top.image && <img src={top.image} alt="" draggable={false} />}
+        <div><small>{top.label}</small><strong>{top.title}</strong></div>
+      </div>}
       {entry.note && <p>{entry.note}</p>}
-    </div> : <div className="wrapped-artist-portrait">
-      {entry.image ? <img src={entry.image} alt="" draggable={false} /> : <UserRound aria-hidden="true" />}
+    </div> : <div className="wrapped-artist-card-front">
+      <div className="wrapped-artist-portrait">
+        {entry.image ? <img src={entry.image} alt="" draggable={false} /> : <UserRound aria-hidden="true" />}
+        {border && <img className="wrapped-artist-border" src={border} alt="" draggable={false} />}
+        {card?.sticker && <img className="wrapped-artist-sticker" src={card.sticker} alt="" draggable={false} />}
+      </div>
+      {card && <ArtistCardStats stats={stats} />}
     </div>}
     <h2>{entry.title}</h2>
   </div>;
+}
+
+function ArtistCardStats({ stats }: { stats?: WrappedEntry["details"] }) {
+  if (!stats?.length) return null;
+  return <dl className="wrapped-deck-stats">
+    {stats.map(({ label, value }, index) => <div key={index}><dt>{label}</dt><dd>{value}</dd></div>)}
+  </dl>;
 }
 
 function AlbumArtwork({ entry }: { entry: WrappedEntry }) {
