@@ -1566,7 +1566,8 @@
   font-size: clamp(13px, 5.5cqw, 20px);
   font-weight: 850;
 }
-.wrapped-artist-card .wrapped-artist-flip {
+.wrapped-artist-face[aria-hidden="true"] { pointer-events: none; }
+.wrapped-artist-face .wrapped-artist-flip {
   position: absolute;
   inset: var(--card-padding) var(--card-padding) auto auto;
   width: clamp(28px, 12cqw, 44px);
@@ -1577,9 +1578,8 @@
   background: #111724d9;
   border-color: #fff6;
 }
-.wrapped-artist-card .wrapped-artist-flip:hover { background: #263747; }
-.wrapped-artist-flip > svg { transition: transform 260ms ease-out; }
-.wrapped-artist-turn[data-flipped="true"] + .wrapped-artist-flip > svg { transform: rotate(180deg); }
+.wrapped-artist-face .wrapped-artist-flip:hover { background: #263747; }
+.wrapped-artist-face .wrapped-artist-flip:focus-visible { outline: none; border-color: #b6dfd9; background: #324956; }
 .wrapped-artist-portrait {
   position: relative;
   display: grid;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { ChevronLeft, ChevronRight, Disc3, MicVocal, Play, RotateCw, UserRound } from "lucide-react";
 import { spotifySongKey } from "./spotify-song";
 import { spotifyTrackMetadata } from "./spotify-track-metadata";
@@ -260,13 +260,33 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
 function ArtistPackCard({ entry, flipped, border, onFlip }: {
   entry: WrappedEntry; flipped: boolean; border?: string; onFlip?: () => void;
 }) {
+  const frontFlip = useRef<HTMLButtonElement>(null);
+  const backFlip = useRef<HTMLButtonElement>(null);
+  const moveFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    (flipped ? backFlip : frontFlip).current?.focus({ preventScroll: true });
+  }, [flipped]);
   const card = entry.artistCard;
   const top = card?.topSong;
   const front = card?.stats.filter(stat => stat.slot.startsWith("front_"));
   const back = card ? card.stats.filter(stat => stat.slot.startsWith("back_")) : entry.details;
   const palette = (colours?: string[]) => colours && colours.length > 1 ? `linear-gradient(148deg, ${colours.join(", ")})` : colours?.[0];
-  const flipLabel = flipped ? "Show portrait" : "Show stats";
   const heading = <header><MicVocal size={18} aria-label="Lyssna Lyrics" /><span>#{entry.rank}</span></header>;
+  function flipButton(backFace: boolean) {
+    if (!onFlip) return;
+    const label = backFace ? "Show portrait" : "Show stats";
+    return <button type="button" className="wrapped-artist-flip" ref={backFace ? backFlip : frontFlip}
+      tabIndex={flipped === backFace ? 0 : -1} aria-label={`${label} for ${entry.title}`} title={label}
+      onPointerDown={event => event.preventDefault()} onClick={event => {
+        moveFocus.current = event.detail === 0;
+        if (!moveFocus.current) event.currentTarget.blur();
+        onFlip();
+      }}>
+      <RotateCw size={16} aria-hidden="true" />
+    </button>;
+  }
   return <div className="wrapped-artist-card"
     style={card && {
       "--card-colour": card.colour,
@@ -277,6 +297,7 @@ function ArtistPackCard({ entry, flipped, border, onFlip }: {
     <div className="wrapped-artist-turn" data-flipped={flipped} aria-live="polite">
       <div className="wrapped-artist-face front" aria-hidden={flipped || undefined}>
         {heading}
+        {flipButton(false)}
         <div className="wrapped-artist-portrait">
           {entry.image ? <img src={entry.image} alt="" draggable={false} /> : <UserRound aria-hidden="true" />}
           {border && <img className="wrapped-artist-border" src={border} alt="" draggable={false} />}
@@ -287,6 +308,7 @@ function ArtistPackCard({ entry, flipped, border, onFlip }: {
       </div>
       <div className="wrapped-artist-face back" aria-hidden={!flipped || undefined}>
         {heading}
+        {flipButton(true)}
         <h2>{entry.title}</h2>
         <div className="wrapped-artist-details">
           <ArtistCardStats stats={back} />
@@ -298,10 +320,6 @@ function ArtistPackCard({ entry, flipped, border, onFlip }: {
         </div>
       </div>
     </div>
-    {onFlip && <button type="button" className="wrapped-artist-flip" onClick={onFlip}
-      aria-label={`${flipLabel} for ${entry.title}`} title={flipLabel}>
-      <RotateCw size={16} aria-hidden="true" />
-    </button>}
   </div>;
 }
 

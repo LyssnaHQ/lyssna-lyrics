@@ -32,9 +32,18 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
     if (!element) return;
     const controller = new AbortController();
     let waveUrl: string | undefined;
-    const stopVolume = withVoice ? host.watchVolume(volume => {
-      element.volume = volume;
-      if (voice) voice.volume = volume;
+    let volume = 0;
+    const syncVolume = (level: number) => {
+      // An unavailable device volume must never leave newly loaded media at full volume.
+      volume = Number.isFinite(level) && level >= 0 && level <= 1 ? level : 0;
+      if (element.volume !== volume) element.volume = volume;
+      if (voice && voice.volume !== volume) voice.volume = volume;
+    };
+    if (withVoice) syncVolume(host.volume());
+    const stopVolume = withVoice ? host.watchVolume(syncVolume) : undefined;
+    const stopControls = backdrop && withVoice ? host.watchControls(() => {
+      const level = host.volume();
+      if (level !== volume) syncVolume(level);
     }) : undefined;
     const canvas = sceneCanvas.current;
     void loadWrappedVideo(element, clip, withVoice, controller.signal, backdrop && canvas ? {
@@ -48,8 +57,10 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
       onFailure: () => { voice?.pause(); setFailed(true); },
     } : undefined).then(result => {
       if (controller.signal.aborted) return;
+      if (withVoice) syncVolume(host.volume());
       if (voice && result.wave) {
         waveUrl = URL.createObjectURL(result.wave);
+        voice.volume = volume;
         voice.src = waveUrl;
       }
       setSilent(!backdrop && !result.voiceAvailable);
@@ -60,6 +71,7 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
     return () => {
       controller.abort();
       stopVolume?.();
+      stopControls?.();
       if (voice && waveUrl) {
         voice.pause();
         voice.removeAttribute("src");
@@ -137,6 +149,7 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
   }
 
   function syncVoice(start = false) {
+    if (software) return;
     const element = video.current;
     const voice = audio.current;
     if (!element || !voice?.hasAttribute("src")) return;

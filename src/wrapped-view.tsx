@@ -13,7 +13,7 @@ import { readSettings, settingsEvent } from "./settings";
 import { SongSheetScope } from "./song-sheet";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
 import { isListeningPlaceStory, storyDuration, wrappedHero, wrappedImage, wrappedStoryHolds, wrappedStorySong, wrappedStorySoundtrack, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
-import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory } from "./wrapped-layout";
+import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory, type WrappedEntry } from "./wrapped-layout";
 import { loadSpotifyWrapped, spotifyWrappedAvailability } from "./wrapped-spotify";
 import { createWrappedPlayback } from "./wrapped-playback";
 import { LEAD_MS, SaveButton, StoryContent, StoryDownload, summaryContext } from "./wrapped-story";
@@ -33,6 +33,13 @@ const thanksStory: WrappedStory = {
 };
 
 type RenderCaptions = (uri: string, preloadedLyrics: WrappedLyricCache) => ReactNode;
+type ConsolePlaylist = { rank: number; title: string };
+const playlistConsole = window as Window & {
+  lyssnaWrappedPlaylists?: {
+    remove(rankOrTitle: number | string): ConsolePlaylist[];
+    reset(): ConsolePlaylist[];
+  };
+};
 
 async function listeningPlaceTracks(host: Host, story: WrappedStory) {
   const layout = storyLayout(story);
@@ -97,6 +104,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const [backgroundCanvas, setBackgroundCanvas] = useState<HTMLDivElement | null>(null);
   const [readyCanvases, setReadyCanvases] = useState<ReadonlySet<string>>(() => new Set());
   const [playlistCovers, setPlaylistCovers] = useState<ReadonlyMap<string, { uri: string; image?: string }>>();
+  const [editedPlaylists, setEditedPlaylists] = useState<WrappedEntry[]>();
   const [placeTracks, setPlaceTracks] = useState<ReadonlyMap<WrappedStory, WrappedSong[]>>();
   const placeTiming = useRef<{ story: WrappedStory; remaining: number }>(undefined);
   const hold = useRef<{ timer: number; held: boolean }>(undefined);
@@ -108,6 +116,12 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const artistLevels = useRef<WrappedAudioLevels>(undefined);
   const showingArtistVideo = useRef(false);
   const stories = useMemo(() => recap ? [...recap.stories, thanksStory] : [], [recap]);
+  const playlistRanking = useMemo(() => {
+    for (const candidate of stories.filter(wrappedPlaylistStory)) {
+      const entries = storyLayout(candidate).entries;
+      if (entries.length) return { id: candidate.id, entries };
+    }
+  }, [stories]);
   const preloadedLyrics = useMemo<WrappedLyricCache>(() => new Map(), [host]);
   const places = useMemo(() => countdownPlaces(stories), [stories]);
   const summary = useMemo(() => summaryContext(recap?.stories ?? []), [recap]);
@@ -129,11 +143,12 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const layout = useMemo(() => {
     if (!story) return;
     const result = storyLayout(story, next, summary.artists);
+    if (playlistRanking?.id === story.id) return { ...result, entries: editedPlaylists ?? playlistRanking.entries.slice(0, 5) };
     if (!placeSongs?.length || !result.entries.length) return result;
     return { ...result, entries: result.entries.map(entry => ({
       ...entry, uri: placeSongs.find(song => song.title === entry.title)?.uri ?? entry.uri,
     })) };
-  }, [story, next, placeSongs, summary.artists]);
+  }, [story, next, placeSongs, summary.artists, playlistRanking, editedPlaylists]);
   const openingSong = index < firstSoundtrack ? wrappedStorySong(stories[firstSoundtrack]) : undefined;
   const soundtrack = placeScene ? selection : selection ?? placeSongs?.[0] ?? layout?.years[0]?.song ??
     wrappedStorySoundtrack(stories, index) ?? openingSong;
@@ -293,6 +308,42 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     }).catch(() => {});
     return () => { live = false; };
   }, [stories]);
+
+  useEffect(() => {
+    if (!playlistRanking) return;
+    const removed = new Set<WrappedEntry>();
+    const visible = () => playlistRanking.entries.filter(entry => !removed.has(entry)).slice(0, 5);
+    const list = () => visible().map(({ title }, index) => ({ rank: index + 1, title }));
+    function update() {
+      const entries = visible().map((entry, index) => ({ ...entry, rank: index + 1, eyebrow: undefined }));
+      setEditedPlaylists(entries);
+      return list();
+    }
+    const commands = {
+      remove(rankOrTitle: number | string) {
+        if (typeof rankOrTitle !== "number" && typeof rankOrTitle !== "string") {
+          throw new TypeError("Use a playlist rank or full name.");
+        }
+        const entries = visible();
+        const matches = typeof rankOrTitle === "number"
+          ? entries.filter((_, index) => index + 1 === rankOrTitle)
+          : entries.filter(entry => entry.title.toLowerCase() === rankOrTitle.trim().toLowerCase());
+        if (!matches.length) throw new Error("Playlist not found in the current Wrapped ranking.");
+        if (matches.length > 1) throw new Error("More than one playlist has that name. Use its rank instead.");
+        removed.add(matches[0]);
+        return update();
+      },
+      reset() {
+        removed.clear();
+        setEditedPlaylists(undefined);
+        return list();
+      },
+    };
+    playlistConsole.lyssnaWrappedPlaylists = commands;
+    return () => {
+      if (playlistConsole.lyssnaWrappedPlaylists === commands) delete playlistConsole.lyssnaWrappedPlaylists;
+    };
+  }, [playlistRanking]);
 
   useEffect(() => {
     if (!stories.length) return;

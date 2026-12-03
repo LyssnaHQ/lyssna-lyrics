@@ -4,7 +4,7 @@ import type { Host } from "./host";
 import { Spicetify } from "./enhancements/compat";
 import type { WrappedLine, WrappedQuiz, WrappedSong, WrappedStory } from "./wrapped-data";
 import { isListeningPlaceStory, wrappedHero as storyHero } from "./wrapped-data";
-import { lineKind, rankedArtistCards, storyLayout, type WrappedCard, type WrappedEntry, type WrappedPick, type WrappedYear } from "./wrapped-layout";
+import { lineKind, rankedArtistCards, storyLayout, wrappedPlaylistStory, type WrappedCard, type WrappedEntry, type WrappedPick, type WrappedYear } from "./wrapped-layout";
 import { createCardRenderer, type CardStyle } from "./wrapped-card";
 import { WrappedDeck } from "./wrapped-deck";
 import { WrappedPlaceScene, WrappedPlaceTracks } from "./wrapped-place";
@@ -73,6 +73,7 @@ export function StoryContent({
     years.length > 0 ||
     !!feature;
   const hasRank = entries.some(entry => entry.rank !== undefined && !!entry.eyebrow);
+  const playlistRanking = wrappedPlaylistStory(story);
   const albumRanking = /^top-albums(?:-|$)/i.test(story.id) &&
     entries.length > 0 && entries.every(entry => entry.rank !== undefined && !entry.eyebrow);
   const placeTracks = isListeningPlaceStory(story) ? (entries.length && !story.scene?.tracks.length ? entries : (story.scene?.tracks.length ? story.scene.tracks : songs).map(song => ({
@@ -199,7 +200,7 @@ export function StoryContent({
                   } : undefined}
                   title={label}
                 >
-                  {!albumRanking && entries.length > 2 && !entry.eyebrow && (
+                  {!albumRanking && (playlistRanking || entries.length > 2) && !entry.eyebrow && (
                     <span className="wrapped-rank">
                       <b>{entry.rank ?? at + 1}</b>
                       {playlist ? <ArrowUpRight aria-hidden /> : <Play aria-hidden />}
@@ -599,13 +600,14 @@ export function StoryDownload({ story, layout, playlistCovers, summary, answer }
   const heading = layout.lines.find(line => ["title", "headline"].includes(lineKind(line.size)));
   const hero = storyHero(story);
   const isMinutes = /^minutes-listened(?:-|$)/i.test(story.id);
-  const entries = layout.entries.length ? layout.entries.map(entry => ({ title: entry.title,
+  const playlists = wrappedPlaylistStory(story);
+  const entries = playlists || layout.entries.length ? layout.entries.map(entry => ({ title: entry.title,
     image: entry.image ?? playlistCovers?.get(entry.title)?.image })) : layout.songs;
   const quizAge = story.quiz?.after;
   const sections: WrappedCard["sections"] = [];
   let title = heading?.text ?? story.label;
   let caption: string | undefined;
-  if (entries.length >= 2) {
+  if (entries.length >= 2 || (playlists && entries.length)) {
     sections.push({ label: isListeningPlaceStory(story) ? "Songs from your listening place" : "Your ranking",
       values: entries.slice(0, 5).map(entry => ({ text: entry.title, big: false })) });
   } else if (layout.picks.length) {
