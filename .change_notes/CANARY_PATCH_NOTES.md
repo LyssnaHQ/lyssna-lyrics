@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-cfbe4c7
+
+- Wrapped card downloads work with translucent story colours.
+
 ## v1.3.1-2634ffa
 
 - Browse your top albums and artists with the card controls, arrow keys, or a swipe. Artist cards can flip to show stats when Spotify supplies them, and cards can play their associated track.
