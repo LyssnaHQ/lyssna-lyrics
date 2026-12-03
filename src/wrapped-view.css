@@ -921,6 +921,26 @@
   background: #00000052;
   box-shadow: inset 0 0 0 2px var(--wrapped-accent);
 }
+.wrapped-album-ranking li {
+  background: linear-gradient(110deg, color-mix(in srgb, var(--wrapped-accent) 21%, #141322ba), #1413228c 75%);
+}
+.wrapped-album-ranking li.now {
+  background: linear-gradient(110deg, color-mix(in srgb, var(--wrapped-accent) 32%, #141322d6), #141322a8 75%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wrapped-accent) 55%, transparent);
+}
+.wrapped-album-ranking .wrapped-album-credit {
+  display: flex;
+  align-items: center;
+  gap: .55em;
+  color: #ffffffe0;
+}
+.wrapped-album-credit b {
+  color: var(--wrapped-accent);
+  background: #11101c9c;
+  border-radius: .45em;
+  padding: .2em .45em;
+  font-variant-numeric: tabular-nums;
+}
 .wrapped-entries img {
   flex-shrink: 0;
   width: clamp(40px, min(9cqw, 11.6cqh), 120px);

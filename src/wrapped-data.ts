@@ -87,11 +87,11 @@ export function wrappedStorySong(story: WrappedStory) {
 export function wrappedStorySoundtrack(stories: WrappedStory[], index: number) {
   const story = stories[index];
   if (!story) return;
-  if (story.audio) return story.audio;
+  const own = wrappedStorySong(story);
+  if (own) return own;
   for (let previous = index - 1; story.audioGroup && stories[previous]?.audioGroup === story.audioGroup; previous--) {
     if (stories[previous].audio) return stories[previous].audio;
   }
-  return wrappedStorySong(story);
 }
 
 export function isListeningPlaceStory(story: WrappedStory) {

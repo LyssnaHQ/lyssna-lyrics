@@ -68,6 +68,8 @@ export function StoryContent({
     years.length > 0 ||
     !!feature;
   const hasRank = entries.some(entry => entry.rank !== undefined && !!entry.eyebrow);
+  const albumRanking = /^top-albums(?:-|$)/i.test(story.id) &&
+    entries.length > 0 && entries.every(entry => entry.rank !== undefined && !entry.eyebrow);
   const placeTracks = isListeningPlaceStory(story) ? (entries.length ? entries : songs.map(song => ({
     title: song.title, sub: song.artists, image: song.image, uri: song.uri,
   }))).slice(0, 2) : [];
@@ -156,7 +158,7 @@ export function StoryContent({
             style={enter()} onPick={onPick} onComplete={onAdvance} reduceMotion={reduceMotion} />}
           {placeTracks.length > 0 && <WrappedPlaceTracks entries={placeTracks} playingUri={playingUri} onPlay={onPlay} style={enter()} />}
           {!placeTracks.length && !deck && entries.length > 0 && (
-            <ol className="wrapped-entries">
+            <ol className={albumRanking ? "wrapped-entries wrapped-album-ranking" : "wrapped-entries"}>
               {entries.map((entry, at) => {
                 const uri = entry.uri ?? entry.extra?.uri;
                 const playlist = playlistCovers?.get(entry.title);
@@ -172,7 +174,7 @@ export function StoryContent({
                     (
                       entries.some((item) => item.uri ?? item.extra?.uri)
                         ? (entry.uri ?? entry.extra?.uri) === playingUri
-                        : hasRank ? entry.rank === 1 : !!entry.eyebrow && at === entries.length - 1
+                        : (hasRank || albumRanking) ? entry.rank === 1 : !!entry.eyebrow && at === entries.length - 1
                     )
                       ? "now"
                       : undefined
@@ -191,7 +193,7 @@ export function StoryContent({
                   } : undefined}
                   title={label}
                 >
-                  {entries.length > 2 && !entry.eyebrow && (
+                  {!albumRanking && entries.length > 2 && !entry.eyebrow && (
                     <span className="wrapped-rank">
                       <b>{entry.rank ?? at + 1}</b>
                       {playlist ? <ArrowUpRight aria-hidden /> : <Play aria-hidden />}
@@ -206,8 +208,11 @@ export function StoryContent({
                   )}
                   <div>
                     {entry.eyebrow && <small>{entry.eyebrow}</small>}
+                    {albumRanking && <span className="wrapped-album-credit">
+                      <b>#{entry.rank}</b>{entry.sub}
+                    </span>}
                     <strong>{entry.title}</strong>
-                    {entry.sub && <span>{entry.sub}</span>}
+                    {!albumRanking && entry.sub && <span>{entry.sub}</span>}
                     {entry.note && <p>{entry.note}</p>}
                     {entry.extra && (
                       <em>

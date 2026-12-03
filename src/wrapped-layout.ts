@@ -34,6 +34,8 @@ function rankEntries(entries: WrappedEntry[]) {
     ? entries.sort((left, right) => left.rank! - right.rank!) : entries;
 }
 
+const RANK = /^#?([1-9]\d?)$/;
+
 export function wrappedPlaylistStory(story: WrappedStory) {
   return /^top-playlists?(?:-|$)/i.test(story.id) ||
     story.lines.some(line => /^(?:your\s+)?top playlists$/i.test(line.text));
@@ -53,6 +55,7 @@ function storyEntries(story: WrappedStory) {
     ["body", "detail"].includes(lineKind(lines[at].size));
   const items: WrappedEntry[] = [];
   const pictures = story.pictures;
+  const topAlbums = /^top-albums(?:-|$)/i.test(story.id);
   for (let index = 0; index < pictures.length; index++) {
     const picture = pictures[index];
     if (!picture.alt) continue;
@@ -62,6 +65,18 @@ function storyEntries(story: WrappedStory) {
     if (at < 0) continue;
     used.add(at);
     const item: WrappedEntry = { image: picture.url, title: picture.alt };
+    const rank = topAlbums && RANK.exec(lines[at - 1]?.text ?? "");
+    if (rank) {
+      item.rank = Number(rank[1]);
+      used.add(at - 1);
+      const credit = lines[at + 1]?.text;
+      if (credit && !alts.has(credit) && !RANK.test(credit)) {
+        item.sub = credit;
+        used.add(at + 1);
+      }
+      items.push(item);
+      continue;
+    }
     if (small(at - 1) && lines[at - 1].size !== lines[at].size) {
       item.eyebrow = lines[at - 1].text;
       item.rank = labelledRank(item.eyebrow);
@@ -224,8 +239,6 @@ function storyYears(story: WrappedStory) {
   });
   return { years, rest: lines.slice(0, first) };
 }
-
-const RANK = /^#?([1-9]\d?)$/;
 
 /** Top songs and playlists: each title-sized line starts the next place. */
 function storyRanked(story: WrappedStory) {

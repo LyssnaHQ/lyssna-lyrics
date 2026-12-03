@@ -105,6 +105,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const preloadedLyrics = useMemo<WrappedLyricCache>(() => new Map(), [recap]);
   const places = useMemo(() => countdownPlaces(stories), [stories]);
   const summary = useMemo(() => summaryContext(stories), [stories]);
+  const firstSoundtrack = useMemo(() => stories.findIndex(item => !!wrappedStorySong(item)), [stories]);
   const intro = !recap && !error;
   const current = stories[index];
   const next = stories[index + 1];
@@ -123,8 +124,9 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       ...entry, uri: placeSongs.find(song => song.title === entry.title)?.uri ?? entry.uri,
     })) };
   }, [story, next, placeSongs]);
+  const openingSong = index < firstSoundtrack ? wrappedStorySong(stories[firstSoundtrack]) : undefined;
   const soundtrack = placeScene ? selection : selection ?? placeSongs?.[0] ?? layout?.years[0]?.song ??
-    wrappedStorySoundtrack(stories, index);
+    wrappedStorySoundtrack(stories, index) ?? openingSong;
   const twinTrack = current?.id === "wrapped-twin-4" ? wrappedStorySong(current) : undefined;
   const save = story?.save ?? (twinTrack ? { uri: twinTrack.uri, label: "Save to Liked Songs", done: "Saved to Liked Songs" } : undefined);
   const rememberedAge = useMemo(() => rememberedListeningAge(account, stories, current), [account, stories, current]);
@@ -226,9 +228,9 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     const leavingArtistVideo = showingArtistVideo.current && !artistVideo;
     showingArtistVideo.current = !!artistVideo;
     if (artistVideo) return;
-    if (music && soundtrack) playback.current?.follow(soundtrack);
-    else if (music && leavingArtistVideo && !placeScene) playback.current?.resumeAfterVideo();
-    else playback.current?.stop(true);
+    if (!music || (placeScene && !soundtrack)) playback.current?.stop(true);
+    else if (soundtrack) playback.current?.follow(soundtrack);
+    else if (leavingArtistVideo) playback.current?.resumeAfterVideo();
   }, [host, music, soundtrack, current, artistVideo, suspended, placeScene]);
 
   const pauseVideoSoundtrack = useCallback(() => playback.current?.pauseForVideo(), []);
