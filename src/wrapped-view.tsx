@@ -170,8 +170,10 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     })) };
   }, [story, next, placeSongs, summary.artists, playlistRanking, editedPlaylists]);
   const openingSong = index < firstSoundtrack ? wrappedStorySong(stories[firstSoundtrack]) : undefined;
-  const clipAudio = current && !selection && !placeScene && !artistVideo ? wrappedStoryAudioClip(current, campaign2026) : undefined;
-  const soundtrack = clipAudio ? undefined : placeScene ? selection : selection ?? placeSongs?.[0] ?? layout?.years[0]?.song ??
+  const firstYearSong = layout?.years[0]?.song;
+  const clipAudio = current && !selection && !firstYearSong && !placeScene && !artistVideo
+    ? wrappedStoryAudioClip(current, campaign2026) : undefined;
+  const soundtrack = clipAudio ? undefined : placeScene ? selection : selection ?? placeSongs?.[0] ?? firstYearSong ??
     wrappedStorySoundtrack(stories, index) ?? artistPackTrack(layout) ?? openingSong;
   const twinTrack = current?.id === "wrapped-twin-4" ? wrappedStorySong(current) : undefined;
   const save = story?.save ?? (twinTrack ? { uri: twinTrack.uri, label: "Save to Liked Songs", done: "Saved to Liked Songs" } : undefined);

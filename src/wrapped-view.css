@@ -990,12 +990,6 @@
   font-size: clamp(29px, min(5cqw, 8cqh), 65px);
   text-shadow: 0 2px 18px #0008;
 }
-.album-ranking-story .wrapped-line.boxed > span {
-  margin: 0;
-  padding: 0;
-  background: none;
-  line-height: inherit;
-}
 .wrapped-album-ranking {
   --album-cover: clamp(40px, min(7cqw, 9cqh), 84px);
   display: grid;
