@@ -1,7 +1,9 @@
 # Lyssna Lyrics patch notes
 
-## v1.3.1-33e469f
+## v1.3.1-5f41eb3
 
+- Wrapped preloads lyrics for one upcoming song and reuses them when captions open.
+- Wrapped and Apple song lookups wait before retrying after rate limits.
 - Time Machine automatically plays the first year’s song when the year picker opens.
 - Top Albums uses the same dark title backing as other Wrapped stories.
 
