@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-d97100d
+
+- Wrapped artist cards are about 40% larger when space allows. The foil and both faces flip together, and the flip button is on the card. Swiping to the next artist still plays their track.
+- Random Wrapped song starts can skip an interlude and begin at the next synced lyric.
+- Settings uses distinct notices for confirmations, warnings, and errors. Results like diagnostic log exports stay visible above the footer until dismissed or you leave the page.
+
 ## v1.3.1-c803c8f
 
 - **Sign in** in Settings and **Sign up now** in Wrapped open Lyssna in your browser on the first click. Spotify connects once you approve.
