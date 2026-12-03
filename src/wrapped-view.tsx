@@ -379,7 +379,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
       <div className="wrapped-controls">
         {story && !artistVideo && <button type="button" aria-label="Play music as stories change" title="Play music as stories change"
           aria-pressed={music} onClick={() => setMusic(value => !value)}><Music size={18} /></button>}
-        {story && <button type="button" aria-label={autoplayLabel} title={autoplayLabel} disabled={holds}
+        {story && !artistVideo && <button type="button" aria-label={autoplayLabel} title={autoplayLabel} disabled={holds}
           onClick={() => setPaused(value => !value)}>
           {paused || holds ? <Play size={18} fill="currentColor" /> : <Pause size={18} fill="currentColor" />}
         </button>}

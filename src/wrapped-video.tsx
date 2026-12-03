@@ -12,6 +12,7 @@ export function WrappedVideo({ clip, host, backdrop = false, paused = false }: {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [silent, setSilent] = useState(false);
+  const [needsPlay, setNeedsPlay] = useState(false);
 
   useEffect(() => {
     const element = video.current;
@@ -42,10 +43,13 @@ export function WrappedVideo({ clip, host, backdrop = false, paused = false }: {
   }, [clip, host, backdrop]);
 
   useEffect(() => {
-    if (!ready || !video.current) return;
-    if (paused) video.current.pause();
-    else void video.current.play().catch(() => {});
-  }, [ready, paused]);
+    const element = video.current;
+    if (!ready || !element) return;
+    if (paused) element.pause();
+    else void element.play().catch(() => {
+      if (!backdrop && video.current === element) setNeedsPlay(true);
+    });
+  }, [ready, paused, backdrop]);
 
   function syncVoice(start = false) {
     const element = video.current;
@@ -66,17 +70,18 @@ export function WrappedVideo({ clip, host, backdrop = false, paused = false }: {
   if (backdrop) return <video className="wrapped-place-video" ref={video} data-ready={ready && !failed || undefined}
     muted loop playsInline onError={() => setFailed(true)} />;
 
-  return <div className="wrapped-artist-message" data-playable="" onKeyDown={event => {
-    if (["ArrowLeft", "ArrowRight", " "].includes(event.key)) event.stopPropagation();
-  }}>
-    <video ref={video} data-ready={ready && !failed || undefined} aria-label="Artist message" controls={ready && !failed}
-      playsInline controlsList="nodownload" onError={() => setFailed(true)}
-      onPlaying={() => syncVoice(true)} onTimeUpdate={() => syncVoice()} onVolumeChange={() => syncVoice()}
+  return <div className="wrapped-artist-message">
+    <video ref={video} data-ready={ready && !failed || undefined} aria-label="Artist message"
+      playsInline onError={() => setFailed(true)}
+      onPlaying={() => { setNeedsPlay(false); syncVoice(true); }} onTimeUpdate={() => syncVoice()} onVolumeChange={() => syncVoice()}
       onRateChange={() => syncVoice()} onSeeked={() => syncVoice(true)} onSeeking={() => audio.current?.pause()}
       onWaiting={() => audio.current?.pause()} onPause={() => audio.current?.pause()} onEnded={() => audio.current?.pause()} />
     <audio ref={audio} preload="auto" />
     {failed ? <p role="status">Artist video unavailable.</p> : !ready
       ? <p role="status"><LoaderCircle size={18} aria-hidden="true" /> Loading artist video…</p>
-      : silent && <p role="status">Voice audio unavailable for this video.</p>}
+      : silent && <p className="wrapped-artist-audio-status" role="status">Voice audio unavailable for this video.</p>}
+    {ready && !failed && needsPlay && <button type="button" className="wrapped-artist-start" onClick={() => {
+      void video.current?.play().catch(() => {});
+    }}>Play artist message</button>}
   </div>;
 }
