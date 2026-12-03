@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-fca6820
+
+- The Wrapped logo spins in place while the label expands to its right.
+
 ## v1.3.1-136688e
 
 - The Wrapped logo rolls smoothly as the Search-bar button expands and contracts.
