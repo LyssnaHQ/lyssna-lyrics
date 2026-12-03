@@ -1,5 +1,56 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.0
+
+### Lyssna Lyrics 1.4.0 is out 🎉
+
+Already installed? Look for the update notice inside Spotify. New to Lyssna Lyrics? [Install the plugin](https://github.com/LyssnaHQ/lyssna-lyrics#install).
+
+### ✨ Highlights
+
+- **Spotify Wrapped on desktop.** Open **Wrapped** beside Search when your recap is available.
+- **Sign in to Lyssna from Spotify.** Open **Sign in** in Settings and approve the connection on Lyssna. The approval page supports signing in with Discord in the app or your browser.
+- **One review conversation.** Read comments and review notes together, in order, with profile pictures and timestamps.
+
+### 🎁 Spotify Wrapped
+
+- Hear the recap soundtrack at your Spotify volume. Synced lyrics appear in Wrapped or move to **Now Playing** when its sidebar is open.
+- Tear open your **Artist Cards** pack, flip cards to see listening stats, and swipe through your artists and albums.
+- Drag around your **Listening Place**. Bring a featured song into the center to play it. The scene plays video and ambient audio when Spotify supplies them.
+- Watch and replay artist greetings. Your song picks up where it paused when the greeting ends.
+- Guess your listening age and jump between years in **Time Machine** to hear each year’s featured song.
+- Save your Wrapped playlist and the song from your **Audio Twin**. Both controls show when the item is already in your library.
+- Download story and recap cards as PNGs. If you open a playlist or browse away, choose **Resume Wrapped** to return to the same story.
+
+### 🎤 Lyrics and playback
+
+- Lyrics credits can show a reviewer’s avatar alongside the contributors.
+- **Your Top Songs** and **Your All-Time Top Songs** show your personal listen counts when Spotify supplies them.
+- **Ask DJ** closes as soon as you send a request. If the request starts DJ, it goes through after the opening narration.
+
+### ✍️ TTML Creator
+
+- Creator honors **Prefer Apple Word Sync** when opening or resetting a draft.
+- Genius matching checks co-credited artists, and **Open Genius in browser** opens the matched song page.
+- **Load audio** matches the editor’s other buttons. Playbar controls show Spotify-style hover labels, and the spectrogram toggle sits at the far left of the controls.
+
+### 🔍 Reviewing
+
+- Select and copy conversation text. Links to sites allowed by Lyssna open in your browser.
+- **Review** and **Sync feedback** reopen the selected submission after a Spotify refresh or restart. **What’s New** remembers which tab you were on.
+- Threads with **Changes requested** move up in History when new activity appears. Approved submissions stay sorted by approval time.
+
+### ⚙️ Settings
+
+- Drag Spotify by its top edge while Lyssna Settings is open.
+- Messages such as **Log exported** stay above the Settings footer until you dismiss them or leave the page.
+
+### 🛠️ Fixes
+
+- Switch playback back to **This computer** from the classic device picker.
+- The uncurated lyric notice clears on refresh when the same revision is approved.
+- Open update notices and their details refresh when a newer build becomes available.
+
 ## v1.3.1
 
 - **Resend revised lyrics from Creator.** After a reviewer requests changes, **Submit to Lyssna** updates your existing submission and sends it back for review.
