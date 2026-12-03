@@ -1682,7 +1682,8 @@ function startPlugin(host: Host, options: BuildOptions) {
   }
 
   function renderReviewPanel() {
-    panels.review?.root.render(<ReviewPanel host={host} editor={reviewEditor} active={sidebar?.kind === "review"} preview={reviewPreview} onClose={() => closeSidebar()}
+    panels.review?.root.render(<ReviewPanel host={host} editor={reviewEditor} notifications={notifications}
+      active={sidebar?.kind === "review"} preview={reviewPreview} onClose={() => closeSidebar()}
       notificationSubmission={sidebar?.notificationSubmission} onBackToFeedback={() => openSidebar("whats-new", "feedback")}
       onReviewed={acknowledgeReviewed}
       onRefresh={() => reviewButton?.refresh()} onOpen={openSubmissionDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, preview, positionMs) => {

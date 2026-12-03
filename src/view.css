@@ -153,6 +153,11 @@ html.lyssna-optimize-volume .main-nowPlayingBar-volumeBar .playback-progressbar-
   reading-flow: flex-visual;
 }
 
+.lyssna-editor-spectrogram-slot {
+  /* Also precede controls whose extensions assign a negative flex order. */
+  order: -2147483648;
+}
+
 :is(.main-nowPlayingBar-extraControls, .now-playing-bar-extra-controls, :has(> [data-lyssna-playbar-lyrics]))
   > :is([data-lyssna-playbar-lyrics], #LyssnaLyrics_PageButton, button[data-testid="lyrics-button"]) {
   order: -3;
@@ -277,6 +282,20 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   color: var(--spice-button, #1ed760);
 }
 
+.lyssna-playbar-tooltip {
+  position: fixed;
+  z-index: 9999;
+  max-width: calc(100vw - 16px);
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--background-elevated-highlight, #282828);
+  box-shadow: 0 4px 12px #0006;
+  color: var(--text-base, #fff);
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
 :is(.Root__now-playing-bar, [data-testid="now-playing-bar"]):has(.lyssna-editor-dock) {
   position: relative;
   z-index: 8;
@@ -383,7 +402,24 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 }
 .lyssna-editor-speed input:enabled:is(:hover, :focus-visible)::-webkit-slider-thumb { opacity: 1; }
 .lyssna-editor-speed output { min-width: 38px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.lyssna-editor-audio-controls .lyssna-playbar-view-button:disabled { opacity: .42; cursor: default; }
+.lyssna-editor-audio-picker {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  color: #f3f3f3;
+  background: #ffffff12;
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lyssna-editor-audio-picker:hover:enabled { background: #ffffff21; }
+.lyssna-editor-audio-picker:disabled { opacity: .4; cursor: default; }
 .lyssna-editor-play-slot:empty,
 .lyssna-editor-play-slot:not(:empty) + [data-testid="control-button-playpause"] { display: none; }
 [data-lyssna-preview-playing] svg path { d: path("M2.7 1a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7zm8 0a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7z"); }

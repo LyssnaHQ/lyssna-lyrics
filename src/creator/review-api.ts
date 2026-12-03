@@ -64,6 +64,7 @@ export interface ReviewSubmission {
   submitted_at: string;
   decided_by?: string;
   decided_at?: string;
+  last_activity_at?: string;
   decision_note?: string;
   quality_grade?: number;
   head_score: number;
@@ -103,8 +104,8 @@ interface ReviewSong {
   current_revision_id?: string;
 }
 
-async function request(path: string, body?: object) {
-  const response = await lyssnaAccountRequest(path, body);
+async function request(path: string, body?: object, accountId?: string) {
+  const response = await lyssnaAccountRequest(path, body, undefined, accountId);
   if (response?.ok) return response;
   const problem = await response?.json().catch(() => undefined) as { error?: string; message?: string } | undefined;
   if (!hasLyssnaSession() || response?.status === 401) {
@@ -118,7 +119,7 @@ async function request(path: string, body?: object) {
   throw new Error(problem?.message || "Lyssna is temporarily unavailable. Try again later.");
 }
 
-const get = async <T>(path: string): Promise<T> => (await request(path)).json();
+const get = async <T>(path: string, accountId?: string): Promise<T> => (await request(path, undefined, accountId)).json();
 const post = async <T>(path: string, body: object): Promise<T> => (await request(path, body)).json();
 const segment = (value: string) => encodeURIComponent(value);
 
@@ -146,8 +147,8 @@ export async function reviewHistory(offset: number, limit: number) {
   };
 }
 
-export const reviewSubmission = (id: string) =>
-  get<ReviewSubmission>(`/v1/submissions/${segment(id)}`);
+export const reviewSubmission = (id: string, accountId?: string) =>
+  get<ReviewSubmission>(`/v1/submissions/${segment(id)}`, accountId);
 
 /** Takes a submission's review lock, or with takeover moves it from the reviewer holding it. */
 export const takeReviewLock = (id: string, takeover = false) =>

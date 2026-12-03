@@ -15,9 +15,12 @@ import {
 } from "lucide-react";
 import type { Host } from "../host";
 import { cachedLyssnaProfile, readLyssnaProfile } from "../lyssna-account";
+import { readActAs } from "../lyssna-act-as";
+import type { LyssnaNotifications } from "../lyssna-notifications";
 import { parseLocalTtml } from "../local-lyrics";
 import { refreshPublishedLyrics } from "../lyric-sources";
 import { usePlayback } from "../playback";
+import { readSidebarDetail, saveSidebarDetail } from "../sidebar-location";
 import { spotifySongUri } from "../spotify-song";
 import { TrackArtwork } from "../spotify-artwork";
 import { formatTime } from "./ttml-creator-model";
@@ -27,7 +30,7 @@ import type { Lyrics } from "./types";
 import { matchesReview, type ReviewDraft, type ReviewEditor, type ReviewOpen, type ReviewPreview } from "./review-editor";
 import { ignoredReviews, ignoreReasons } from "./review-ignore";
 import { holderName, useQueueLocks, useReviewLock, type ReviewLockView } from "./review-lock";
-import { readReviewHistory, saveReviewHistory, type ReviewHistorySnapshot } from "./review-history-storage";
+import { readReviewActivity, readReviewHistory, saveReviewActivity, saveReviewHistory, type ReviewHistorySnapshot } from "./review-history-storage";
 import type { ReviewQuote } from "./review-quote-menu";
 import { ReviewThread } from "./review-thread";
 import { useReviewTrack } from "./use-review-track";
@@ -61,8 +64,8 @@ import {
   type ReviewTimelineEvent,
 } from "./review-api";
 
-const ago = (iso: string) => {
-  const minutes = Math.max(0, (Date.now() - Date.parse(iso)) / 60000);
+const ago = (at: string | number) => {
+  const minutes = Math.max(0, (Date.now() - (typeof at === "number" ? at : Date.parse(at))) / 60000);
   if (minutes < 60) return `${Math.round(minutes)}m ago`;
   if (minutes < 60 * 24) return `${Math.round(minutes / 60)}h ago`;
   return `${Math.round(minutes / 60 / 24)}d ago`;
@@ -88,6 +91,10 @@ const skeletonRowHeight = 76;
 const historySkeletonRows = 8;
 
 const reviewTime = (submission: ReviewSubmission) => Date.parse(submission.decided_at ?? submission.submitted_at);
+const activityTime = (submission: ReviewSubmission, activity: Map<string, number>) =>
+  submission.status === "changes_requested"
+    ? Math.max(Date.parse(submission.last_activity_at ?? "") || 0, activity.get(submission.id) ?? 0)
+    : 0;
 
 function savedReviewTab(): ReviewTab {
   try {
@@ -98,13 +105,40 @@ function savedReviewTab(): ReviewTab {
   }
 }
 
-function useReviewHistory(account: string | undefined) {
+function useReviewHistory(account: string | undefined, notifications: LyssnaNotifications) {
   const [page, setPage] = useState<ReviewHistorySnapshot>();
   const [ready, setReady] = useState(!account);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState<string>();
   const pending = useRef(false);
   const lastRequestAt = useRef(-Infinity);
+  const [activity, setActivity] = useState(() => readReviewActivity(account));
+  const { entries } = useSyncExternalStore(notifications.subscribe, notifications.snapshot);
+
+  const rememberActivity = useCallback((events: [string, number][]) => {
+    setActivity(previous => {
+      let next: Map<string, number> | undefined;
+      for (const [id, at] of events) {
+        if (!Number.isFinite(at) || at <= ((next ?? previous).get(id) ?? 0)) continue;
+        (next ??= new Map(previous)).set(id, at);
+      }
+      return next ?? previous;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!account || readActAs()) return;
+    rememberActivity(entries.flatMap(entry => {
+      const id = entry.payload?.submission_id;
+      if (id && (entry.kind === "submission.reply" || entry.kind === "submission.comment" ||
+        entry.kind === "submission.changes_requested" || entry.kind === "submission.edited")) {
+        return [[id, Date.parse(entry.created_at)] as [string, number]];
+      }
+      return [];
+    }));
+  }, [account, entries, rememberActivity]);
+
+  useEffect(() => { if (account) saveReviewActivity(account, activity); }, [account, activity]);
 
   useEffect(() => {
     if (!account) return;
@@ -164,7 +198,7 @@ function useReviewHistory(account: string | undefined) {
     });
   }, []);
 
-  return { page, ready, loading, failed, load, remember, lastRequestAt };
+  return { page, ready, loading, failed, load, remember, lastRequestAt, activity, rememberActivity };
 }
 
 function ReviewSkeleton({ rows, loading = true }: { rows: number; loading?: boolean }) {
@@ -231,7 +265,9 @@ function ReviewList({
   const visibleHistory = useMemo(() => historyItems?.filter(item => {
     if (ignoreInstrumentals && item.instrumental) return false;
     return !ignoreSelfApproved || !isSelfApprovedSubmission(item);
-  }).sort((a, b) => reviewTime(b) - reviewTime(a)), [historyItems, ignoreInstrumentals, ignoreSelfApproved]);
+  }).sort((a, b) => Math.max(reviewTime(b), activityTime(b, historyCache.activity)) -
+    Math.max(reviewTime(a), activityTime(a, historyCache.activity))),
+  [historyItems, ignoreInstrumentals, ignoreSelfApproved, historyCache.activity]);
   const visible = history ? visibleHistory : showIgnored ? items : items?.filter(item => !ignored.has(item.id));
   const historyFiltered = ignoreInstrumentals || ignoreSelfApproved;
   const historyOffset = history && !items ? 0 : nextOffset;
@@ -444,6 +480,7 @@ function ReviewList({
                 <li key={item.id} className={reason ? "review-ignored" : undefined}>
                   <button className="review-pick" disabled={!!opening} aria-busy={opening === item.id} onClick={() => void pick(item)}>
                     <ReviewSongRow host={host} submission={item} ignored={reason} showDecision={history}
+                      activity={history ? activityTime(item, historyCache.activity) : 0}
                       lock={locks ? locks[item.id] : item.review_lock} />
                   </button>
                   {!history && <button type="button" className="review-more" disabled={!!opening}
@@ -519,8 +556,8 @@ function HolderFace({ holder }: { holder: LockHolder }) {
   );
 }
 
-function ReviewSongRow({ host, submission, ignored, showDecision, lock }: {
-  host: Host; submission: ReviewSubmission; ignored?: string; showDecision: boolean; lock?: ReviewLock;
+function ReviewSongRow({ host, submission, ignored, showDecision, activity, lock }: {
+  host: Host; submission: ReviewSubmission; ignored?: string; showDecision: boolean; activity: number; lock?: ReviewLock;
 }) {
   const row = useRef<HTMLSpanElement>(null);
   const track = useReviewTrack(host, submission, showDecision ? row : undefined);
@@ -542,7 +579,8 @@ function ReviewSongRow({ host, submission, ignored, showDecision, lock }: {
               : ""}
         </small>
         {decision && <small className="review-history-decision">
-          {decision}{submission.decided_at && ` · ${ago(submission.decided_at)}`}
+          {decision}{activity > reviewTime(submission) ? ` · Active ${ago(activity)}` :
+            submission.decided_at && ` · ${ago(submission.decided_at)}`}
         </small>}
         {!showDecision && lock && (
           <small className="review-holder"><HolderFace holder={lock.user} />{holderName(lock.user)} is reviewing</small>
@@ -553,10 +591,11 @@ function ReviewSongRow({ host, submission, ignored, showDecision, lock }: {
   );
 }
 
-export function ReviewPanel({ host, editor, active, preview, notificationSubmission, onPlay, onOpen, onRefresh, onClose,
+export function ReviewPanel({ host, editor, notifications, active, preview, notificationSubmission, onPlay, onOpen, onRefresh, onClose,
   onBackToFeedback, onReviewed, onDismissPreview }: {
   host: Host;
   editor: ReviewEditor;
+  notifications: LyssnaNotifications;
   active: boolean;
   preview?: ReviewPreview;
   notificationSubmission?: ReviewSubmission;
@@ -572,7 +611,8 @@ export function ReviewPanel({ host, editor, active, preview, notificationSubmiss
   const [fromFeedback, setFromFeedback] = useState(!!notificationSubmission);
   const [tab, setTab] = useState(savedReviewTab);
   const [account] = useState(() => cachedLyssnaProfile()?.id);
-  const historyCache = useReviewHistory(account);
+  const [savedDetail, setSavedDetail] = useState(() => !notificationSubmission ? readSidebarDetail("review", account) : undefined);
+  const historyCache = useReviewHistory(account, notifications);
   const [notice, setNotice] = useState("");
   const { track, playing } = usePlayback(host);
   const draft = useSyncExternalStore(editor.subscribe, editor.draft);
@@ -591,13 +631,29 @@ export function ReviewPanel({ host, editor, active, preview, notificationSubmiss
   });
   const panel = useRef<HTMLElement>(null);
   const historyScroll = useRef(0);
-  useLayoutEffect(() => {
-    if (!notificationSubmission) return;
+  const selectReview = useCallback((submission: ReviewSubmission, viaFeedback = false) => {
     deciding.current = false;
     setNotice("");
-    setPicked(notificationSubmission);
-    setFromFeedback(true);
-  }, [notificationSubmission]);
+    setSavedDetail(undefined);
+    setPicked(submission);
+    setFromFeedback(viaFeedback);
+    saveSidebarDetail("review", account, { id: submission.id, fromFeedback: viaFeedback });
+  }, [account]);
+  useLayoutEffect(() => {
+    if (notificationSubmission) selectReview(notificationSubmission, true);
+  }, [notificationSubmission, selectReview]);
+  useEffect(() => {
+    if (!active || !savedDetail || !account || cachedLyssnaProfile()?.id !== account) return;
+    let live = true;
+    void reviewSubmission(savedDetail.id, account).then(submission => {
+      if (live && cachedLyssnaProfile()?.id === account) selectReview(submission, savedDetail.fromFeedback);
+    }, () => {
+      if (!live || cachedLyssnaProfile()?.id !== account) return;
+      setSavedDetail(undefined);
+      setNotice("Couldn’t reopen the last submission.");
+    });
+    return () => { live = false; };
+  }, [active, savedDetail, account, selectReview]);
   useLayoutEffect(() => {
     if (active) panel.current?.focus({ preventScroll: true });
   }, [active]);
@@ -608,23 +664,24 @@ export function ReviewPanel({ host, editor, active, preview, notificationSubmiss
     const request = editor.request();
     if (request && request.submission.id === picked?.id) editor.cancel(request);
     onDismissPreview();
+    saveSidebarDetail("review", account);
     setPicked(undefined);
     setFromFeedback(false);
     if (returnToFeedback && fromFeedback && active) onBackToFeedback();
   };
   return (
     <aside className="review-panel" aria-label="Review" ref={panel} tabIndex={-1}>
-      {(tab === "history" || (active && !picked)) && (
-        <div hidden={!active || !!picked}>
-          <ReviewList host={host} tab={tab} active={active && !picked} historyCache={historyCache} onTab={(next) => {
+      {active && savedDetail && <p className="review-notice" role="status">Reopening submission…</p>}
+      {(tab === "history" || (active && !picked && !savedDetail)) && (
+        <div hidden={!active || !!picked || !!savedDetail}>
+          <ReviewList host={host} tab={tab} active={active && !picked && !savedDetail} historyCache={historyCache} onTab={(next) => {
             historyScroll.current = 0;
             setTab(next);
+            saveSidebarDetail("review", account);
             try { localStorage.setItem(reviewTabKey, next); } catch { /* Keep the tab for this session. */ }
           }} onPick={(submission) => {
             if (tab === "history") historyScroll.current = panel.current?.scrollTop ?? 0;
-            deciding.current = false;
-            setNotice("");
-            setPicked(submission);
+            selectReview(submission);
           }} onClose={onClose} onRefresh={onRefresh} />
         </div>
       )}
@@ -638,6 +695,7 @@ export function ReviewPanel({ host, editor, active, preview, notificationSubmiss
           onPlay={onPlay} onOpen={onOpen} onClose={onClose} onBack={() => back(true)}
           backLabel={fromFeedback ? "Back to Sync feedback" : "Back to the queue"}
           onSubmissionChanged={historyCache.remember}
+          onActivity={historyCache.rememberActivity}
           onReviewed={onReviewed}
           onDecided={(message) => {
             setNotice(message);
@@ -681,7 +739,7 @@ function ReviewLockBar({ view }: { view: ReviewLockView }) {
 }
 
 function ReviewDetail({ host, editor, active, submission, playingUri, draft, lock, onDeciding, opening, onPlay, onOpen,
-  onSubmissionChanged, onReviewed, onDecided, onRefresh, onBack, backLabel, onClose }: {
+  onSubmissionChanged, onActivity, onReviewed, onDecided, onRefresh, onBack, backLabel, onClose }: {
   host: Host;
   editor: ReviewEditor;
   active: boolean;
@@ -694,6 +752,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
   onPlay(uri: string, preview?: ReviewPreview, positionMs?: number): void;
   onOpen(open: ReviewOpen): void;
   onSubmissionChanged(submission: ReviewSubmission): void;
+  onActivity(events: [string, number][]): void;
   onReviewed(id: string): void;
   onDecided(message: string): void;
   onRefresh(): void;
@@ -769,11 +828,17 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
       if (!live) return;
       if (events) setReviewNotes(events.filter(event => isReviewDecision(event) && event.note?.trim()));
       const list = events ? timelineComments(events) : await reviewComments(id);
-      if (live) setComments(list);
+      if (!live) return;
+      setComments(list);
+      if (submission.status === "changes_requested") {
+        const latest = (events?.map(event => event.at) ?? list.map(comment => comment.created_at))
+          .reduce((max, at) => Math.max(max, Date.parse(at) || 0), 0);
+        if (latest) onActivity([[id, latest]]);
+      }
     };
     void load().catch(() => { if (live) setCommentError(true); });
     return () => { live = false; };
-  }, [id, submission]);
+  }, [id, submission, onActivity]);
   useEffect(() => {
     if (!ttml || submission.kind !== "edit" || !submission.base_revision_id)
       return setDiff(null);
@@ -868,6 +933,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
       });
       onReviewed(id);
       onSubmissionChanged(decided);
+      if (decided.status === "changes_requested") onActivity([[id, Date.parse(decided.decided_at ?? "") || Date.now()]]);
       if (action === "approve") refreshPublished(decided);
       if (edit && account && reviewDraft) {
         const saved = { original: decided, draft: reviewDraft, ttml: edit, username: account.username };
@@ -899,6 +965,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
     try {
       const comment = await addReviewComment(id, body);
       setComments((list) => [...(list ?? []), comment]);
+      if (submission.status === "changes_requested") onActivity([[id, Date.parse(comment.created_at)]]);
       setSentId(comment.id);
       setReply((current) => current.trim() === body ? "" : current);
     } catch (error) {

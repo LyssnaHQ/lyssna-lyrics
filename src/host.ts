@@ -2,6 +2,7 @@ import type { ComponentType, ReactElement, ReactNode } from "react";
 import { hosts } from "./host-react";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 import { localSongTags, spotifySongKey } from "./spotify-song";
+import { attachSpotifyTooltip } from "./spotify-tooltip";
 
 type Removal = () => void;
 type RepeatMode = "off" | "context" | "track";
@@ -911,19 +912,20 @@ export function getHost() {
       if (kit) {
         const button = (kit.Playbar ?? kit.Topbar).add({ label, icon: lyssnaLogo, onClick: click });
         if (kit.Playbar && button.element) button.element.dataset.lyssnaPlaybarLyrics = "";
+        const detachTooltip = button.element?.title ? attachSpotifyTooltip(button.element, label) : undefined;
         return {
           setActive(active: boolean) { button.active = active; },
-          remove: () => button.remove(),
+          remove() { detachTooltip?.(); button.remove(); },
         };
       }
       const element = document.createElement("button");
       element.type = "button";
       element.className = "lyssna-playbar-view-button lyssna-playbar-button";
       element.dataset.lyssnaPlaybarLyrics = "";
-      element.title = label;
       element.setAttribute("aria-label", label);
       element.setAttribute("aria-pressed", "false");
       element.innerHTML = lyssnaLogo;
+      const detachTooltip = attachSpotifyTooltip(element, label);
       element.addEventListener("click", click);
       return {
         setActive(active: boolean) {
@@ -933,6 +935,7 @@ export function getHost() {
           if (controls && element.parentElement !== controls) controls.prepend(element);
         },
         remove() {
+          detachTooltip();
           element.removeEventListener("click", click);
           element.remove();
         },

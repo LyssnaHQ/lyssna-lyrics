@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Gauge, Headphones, Pause, Play } from "lucide-react";
+import { useSpotifyTooltip } from "../spotify-tooltip";
 import { useCreatorEnvironment, useCreatorTick, type RecordingStatus } from "./environment";
 import { RecordingDetails } from "./recording-meter";
 import { formatTime } from "./ttml-creator-model";
@@ -9,6 +10,7 @@ export function CreatorSpeed({ speed, min, max, disabled, onChange, openAudio, s
   speed: number; min: number; max: number; disabled: boolean; onChange(value: number): void; openAudio?: () => void;
   showAudioPicker?: boolean;
 }) {
+  const audioPicker = useSpotifyTooltip("Open local audio for speed and spectrogram", showAudioPicker);
   return <div className="lyssna-editor-audio-controls">
     <label className="lyssna-editor-speed" title={disabled ? "Share Spotify audio or open a local file to change speed" : "Playback speed"}>
       <Gauge size={15} aria-hidden="true" />
@@ -20,22 +22,26 @@ export function CreatorSpeed({ speed, min, max, disabled, onChange, openAudio, s
         onPointerUp={(event) => event.currentTarget.blur()} />
       <output>{speed.toFixed(2)}×</output>
     </label>
-    {showAudioPicker && <button type="button" className="lyssna-playbar-view-button" aria-label="Open local audio"
-      title="Open local audio for speed and spectrogram" disabled={!openAudio} onClick={openAudio}>
-      <Headphones size={17} />
+    {showAudioPicker && <button ref={audioPicker} type="button" className="lyssna-editor-audio-picker"
+      disabled={!openAudio} onClick={openAudio}>
+      <Headphones size={15} aria-hidden="true" /> Load audio
     </button>}
   </div>;
 }
 
 export function CreatorPlay({ playing, onToggle }: { playing: boolean; onToggle(): void }) {
-  return <button type="button" className="ttml-bar-play" onClick={onToggle} aria-label={playing ? "Pause" : "Play"}>
+  const label = playing ? "Pause" : "Play";
+  const button = useSpotifyTooltip(label);
+  return <button ref={button} type="button" className="ttml-bar-play" onClick={onToggle} aria-label={label}>
     {playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
   </button>;
 }
 
 export function CreatorSpectrogramToggle({ open, id, onToggle }: { open: boolean; id: string; onToggle(): void }) {
-  return <button type="button" className="lyssna-playbar-view-button" aria-label="Spectrogram" aria-expanded={open}
-    aria-controls={open ? id : undefined} title={open ? "Hide the spectrogram" : "Show the spectrogram"} onClick={onToggle}>
+  const label = open ? "Hide the spectrogram" : "Show the spectrogram";
+  const button = useSpotifyTooltip(label);
+  return <button ref={button} type="button" className="lyssna-playbar-view-button" aria-label={label} aria-expanded={open}
+    aria-controls={open ? id : undefined} onClick={onToggle}>
     {open ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
   </button>;
 }

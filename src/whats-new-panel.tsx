@@ -5,6 +5,7 @@ import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile, subscribeLyss
 import { readActAs, subscribeActAs, type ActAs } from "./lyssna-act-as";
 import { lyssnaProfileUrl, SongSheetContext, SongSheetScope } from "./song-sheet";
 import { TrackArtwork } from "./spotify-artwork";
+import { readSidebarDetail, saveSidebarDetail } from "./sidebar-location";
 import type { LyssnaNotification, LyssnaNotifications } from "./lyssna-notifications";
 import { reviewDecisionLabel, reviewTrackInfo, revisionTtml, type ReviewComment, type ReviewSubmission, type ReviewTrack, type ReviewTrackSource } from "./creator/review-api";
 import type { ReviewOpen } from "./creator/review-editor";
@@ -137,6 +138,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
   const [notificationError, setNotificationError] = useState<string>();
   const listRequest = useRef(0);
   const detailRequest = useRef(0);
+  const restoreDetail = useRef(true);
   const editRequest = useRef(0);
   const reviewRequest = useRef<AbortController>(undefined);
   const lastLoaded = useRef(0);
@@ -174,6 +176,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
   }, [actingAs, notifications]);
 
   const openDetail = useCallback(async (id: string) => {
+    restoreDetail.current = false;
     const request = ++detailRequest.current;
     editRequest.current++;
     setOpening(false);
@@ -186,6 +189,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
       const next = await readSyncFeedback(id, actingAs);
       if (request !== detailRequest.current) return;
       account.current = cachedLyssnaProfile()?.id;
+      saveSidebarDetail("sync-feedback", account.current, { id }, actingAs?.id);
       setDetail(next);
       const info = await reviewTrackInfo(next.submission, host);
       if (request === detailRequest.current) setTrack(info);
@@ -200,6 +204,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
     if (next && next === account.current) return;
     account.current = next;
     setAccountGeneration(value => value + 1);
+    restoreDetail.current = true;
     lastLoaded.current = 0;
     listRequest.current++;
     detailRequest.current++;
@@ -221,6 +226,17 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
   useEffect(() => {
     if (signedIn && active && (Date.now() - lastLoaded.current >= 30_000)) void refresh();
   }, [signedIn, active, refresh, accountGeneration]);
+  useEffect(() => {
+    if (!active || !signedIn || !restoreDetail.current) return;
+    let live = true;
+    void readLyssnaProfile().then(profile => {
+      if (!live || !profile?.id || !restoreDetail.current) return;
+      restoreDetail.current = false;
+      const location = readSidebarDetail("sync-feedback", profile.id, actingAs?.id);
+      if (location) void openDetail(location.id);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [active, signedIn, accountGeneration, actingAs?.id, openDetail]);
   useEffect(() => () => reviewRequest.current?.abort(), [active, accountGeneration, detailId]);
 
   useEffect(() => {
@@ -235,6 +251,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
   }, [active, detailId, openDetail, refresh, signedIn]);
 
   const back = () => {
+    saveSidebarDetail("sync-feedback", account.current, undefined, actingAs?.id);
     detailRequest.current++;
     editRequest.current++;
     setDetailId(undefined);
@@ -443,16 +460,28 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
   </div>;
 }
 
+const whatsNewTabKey = "lyssna-lyrics.whats-new-tab";
+type WhatsNewTab = "releases" | "feedback";
+
 export function WhatsNewPanel({ host, active, onClose, openNative, notifications, onEdit, onReview, onPlay }: {
   host: Host; active: boolean; onClose(): void; openNative(): void; notifications: LyssnaNotifications;
   onReview(id: string, signal: AbortSignal): Promise<void>;
   onEdit(open: ReviewOpen): void; onPlay(uri: string, ms?: number): Promise<void>;
 }) {
-  const [tab, setTab] = useState<"releases" | "feedback">("releases");
+  const [tab, setTab] = useState<WhatsNewTab>(() => {
+    try { if (localStorage.getItem(whatsNewTabKey) === "feedback") return "feedback"; }
+    catch { /* Use the default tab. */ }
+    return "releases";
+  });
   const [actingAs, setActingAs] = useState(readActAs);
   const { entries, unread, before } = useSyncExternalStore(notifications.subscribe, notifications.snapshot);
   const scroll = useRef<HTMLElement>(null);
   const resetScroll = useCallback(() => { if (scroll.current) scroll.current.scrollTop = 0; }, []);
+  function selectTab(next: WhatsNewTab) {
+    setTab(next);
+    resetScroll();
+    try { localStorage.setItem(whatsNewTabKey, next); } catch { /* Keep the tab for this visit. */ }
+  }
   useEffect(() => subscribeActAs(() => { setActingAs(readActAs()); resetScroll(); }), [resetScroll]);
   return <aside className="review-panel whats-new-panel" ref={scroll} aria-label="What's New">
     <header className="review-head"><h3>What’s New</h3>
@@ -460,9 +489,9 @@ export function WhatsNewPanel({ host, active, onClose, openNative, notifications
     </header>
     <div className="review-lanes" role="group" aria-label="What's New sections">
       <button type="button" className={tab === "releases" ? "active" : ""} aria-pressed={tab === "releases"}
-        onClick={() => { setTab("releases"); resetScroll(); }}>Spotify releases</button>
+        onClick={() => selectTab("releases")}>Spotify releases</button>
       <button type="button" className={tab === "feedback" ? "active" : ""} aria-pressed={tab === "feedback"}
-        onClick={() => { setTab("feedback"); resetScroll(); }}>Sync feedback{unread > 0 && ` (${unread > 99 ? "99+" : unread})`}</button>
+        onClick={() => selectTab("feedback")}>Sync feedback{unread > 0 && ` (${unread > 99 ? "99+" : unread})`}</button>
     </div>
     <WhatsNewReleases host={host} active={active && tab === "releases"} scroll={scroll} openNative={openNative} />
     <SyncFeedback key={actingAs?.id ?? "self"} host={host} active={active && tab === "feedback"} actingAs={actingAs}
