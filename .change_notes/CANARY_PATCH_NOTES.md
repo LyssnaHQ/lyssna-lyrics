@@ -1,5 +1,27 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.1
+
+### Lyssna Lyrics 1.4.1 is out 🎉
+
+Look for the update notice in Spotify, or [install Lyssna Lyrics](https://github.com/LyssnaHQ/lyssna-lyrics#install).
+
+### ✨ Highlights
+
+- **Your account beside Search.** Click your avatar and name in Lyssna Settings to open your account. If you’re signed out, **Sign in** opens the approval page in your browser.
+
+### 🔍 Reviewing
+
+- One browser approval now connects the reviewer, moderator, or admin access your Lyssna account already has. If you’re signed in and the review queue asks for access, open **Account** in Settings and choose **Connect staff access**.
+
+### 🎁 Spotify Wrapped
+
+- The visualizer reacts to Spotify’s ambient music. In **Listening Place**, it also follows the featured song you bring into the center.
+
+### 🛠️ Fixes
+
+- Sign-in, Review, and Wrapped show when the API returns an error, the plugin is waiting to retry, or the connection times out. The message includes the HTTP status and retry time when available.
+
 ## v1.4.0-12b26d3
 
 - The Account button switches the main Settings panel to your account. Search and the other settings tabs stay visible.

@@ -1,8 +1,8 @@
 {
   "protocol": 1,
   "stableRelease": {
-    "tag": "v1.4.0",
-    "digest": "sha256:cbae0e16a82913150c8ab7f0c4932cee849e9ee994f47a0e62bb11430631ccc9"
+    "tag": "v1.4.1",
+    "digest": "sha256:00c1f4fc70b2e4951f2ff8d13fec9db3a3db095653691ff564eba389e76f62c8"
   },
   "lyssnaSignIn": true
 }
