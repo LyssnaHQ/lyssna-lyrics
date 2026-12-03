@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-37b35a5
+
+- Minutes Listened changes badges at 500, 2,000, 10,000, 50,000, and 100,000 minutes and pauses briefly at each count.
+- Wrapped story headings and counters use the wider Spotify Mix title font. The lyrics panel uses the Lyrics view’s Kawarp effect at 75% opacity.
+- Downloads show Spotify’s logo and Wrapped address with a smaller Lyssna credit in the card’s accent color.
+
 ## v1.3.1-aefd08e
 
 - Wrapped plays the opening song again and keeps the soundtrack going across stories without their own song.
