@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-02216c3
+
+- Wrapped plays full tracks through Spotify with your usual volume controls. Each story starts at its supplied or matched timestamp when available, or at a repeatable spot near the middle. If you stay on the story, playback loops back to that spot at the end of the song.
+
 ## v1.3.1-03912f7
 
 - Wrapped’s listening-minute count rises a little slower, and its cheers are easier to read as they pop in.
