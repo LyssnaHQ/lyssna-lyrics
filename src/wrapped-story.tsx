@@ -6,7 +6,7 @@ import { isListeningPlaceStory, wrappedHero as storyHero } from "./wrapped-data"
 import { lineKind, storyLayout, type WrappedCard, type WrappedPick, type WrappedYear } from "./wrapped-layout";
 import { drawCard, type CardStyle } from "./wrapped-card";
 import { WrappedDeck } from "./wrapped-deck";
-import { WrappedPlaceTracks } from "./wrapped-place";
+import { WrappedPlaceScene, WrappedPlaceTracks } from "./wrapped-place";
 import { downloadStoredFile } from "./creator/recording-export";
 
 export const LEAD_MS = 420;
@@ -20,6 +20,7 @@ export function StoryContent({
   summary,
   genreBars,
   playlistCovers,
+  placeScene,
   onOpenPlaylist,
   answered,
   onAnswer,
@@ -35,6 +36,7 @@ export function StoryContent({
   summary: SummaryContext;
   genreBars: RefObject<HTMLSpanElement | null>;
   playlistCovers?: ReadonlyMap<string, { uri: string; image?: string }>;
+  placeScene?: { panorama?: string; background?: ReactNode };
   onOpenPlaylist(uri: string): void;
   answered: number | null;
   onAnswer: (choice: number) => void;
@@ -71,6 +73,7 @@ export function StoryContent({
   const deckSongs = useMemo(() => [...story.songs, ...(story.audio ? [story.audio] : [])], [story]);
   let order = 0;
   const enter = () => ({ "--enter": order++ }) as CSSProperties;
+  if (placeScene) return <WrappedPlaceScene story={story} entries={placeTracks} playingUri={playingUri} onPlay={onPlay} {...placeScene} />;
   if (cards.length)
     return (
       <article

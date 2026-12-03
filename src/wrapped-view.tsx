@@ -16,6 +16,7 @@ import { LEAD_MS, SaveButton, StoryContent, StoryDownload, summaryContext } from
 import { WrappedRing } from "./wrapped-ring";
 import { WrappedCanvas } from "./wrapped-canvas";
 import { WrappedVideo } from "./wrapped-video";
+import { listeningPlacePanorama } from "./wrapped-place";
 import { preloadWrappedLyrics, type WrappedLyricCache } from "./wrapped-lyrics";
 import lyricsStyles from "./lyssna/lyrics.css?inline";
 import styles from "./wrapped-view.css?inline";
@@ -108,6 +109,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
   const placeSongs = current && placeTracks?.get(current);
   const story = useMemo(() => current && withPlace(current, place?.label), [current, place]);
   const listeningPlace = !!story && isListeningPlaceStory(story);
+  const placePanorama = story && listeningPlace ? listeningPlacePanorama(story) : undefined;
+  const placeScene = listeningPlace && !!(placePanorama || story?.video);
   const artistVideo = listeningPlace ? undefined : story?.video;
   const layout = useMemo(() => {
     if (!story) return;
@@ -148,7 +151,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
       if (id && id !== canvasTrack) return id;
     }
   }, [stories, index, canvasTrack, placeSongs, selection]);
-  const canvasTracks = settings.canvas_lyrics && !reduceMotion && music && !artistVideo
+  const canvasTracks = settings.canvas_lyrics && !reduceMotion && music && !artistVideo && !placeScene
     ? [canvasTrack, nextCanvasTrack].filter((id): id is string => !!id) : [];
   const feature = layout?.feature;
   const nativeCover = trackId === canvasTrack ? native.track?.cover : undefined;
@@ -350,10 +353,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
       <div className="wrapped-canvas" ref={setBackgroundCanvas} />
       {canvasStaging && canvasTracks.map(id => <WrappedCanvas key={id} host={host} trackId={id} staging={canvasStaging}
         target={story && id === canvasTrack ? backgroundCanvas : null} onReady={setCanvasReady} />)}
-      {listeningPlace && story?.video &&
-        <WrappedVideo key={story.video.id} clip={story.video} host={host} backdrop paused={reduceMotion || paused || holding} />}
       {intro ? <div className="wrapped-intro-grooves" /> : <><span className="wrapped-blob one" /><span className="wrapped-blob two" /></>}
-      {story && <WrappedRing host={host} trackId={trackId} playing={!!playingUri && native.playing} genreBars={genreBars}
+      {story && !placeScene && <WrappedRing host={host} trackId={trackId} playing={!!playingUri && native.playing} genreBars={genreBars}
         color={story.accent ?? "#cded74"} reduceMotion={reduceMotion} />}
       {story && <span key={`${story.id}:${index}`} className="wrapped-burst" />}
     </div>
@@ -405,6 +406,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
     </article> : story && layout ? <>
       <StoryContent key={`story:${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
         reduceMotion={reduceMotion} answered={answered} onAnswer={answerQuiz}
+        placeScene={placeScene ? { panorama: placePanorama, background: story.video &&
+          <WrappedVideo clip={story.video} host={host} backdrop paused={reduceMotion || paused || holding} /> } : undefined}
         playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined}
         onOpenPlaylist={uri => { host.navigate(`/playlist/${uri.split(":").at(-1)}`); }}
         onPlay={uri => {

@@ -1,6 +1,107 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { ChevronLeft, ChevronRight, Music2, Play } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight, Mouse, Music2, Play } from "lucide-react";
+import type { WrappedStory } from "./wrapped-data";
 import type { WrappedEntry } from "./wrapped-layout";
+import boatPanorama from "../assets/wrapped-boat.webp";
+
+type Look = { x: number; y: number };
+const clampLook = (value: number) => Math.max(-1, Math.min(1, value));
+
+export function listeningPlacePanorama(story: WrappedStory) {
+  const heading = story.lines.findIndex(line => /^your listening place$/i.test(line.text));
+  const title = heading < 0 ? undefined : story.lines[heading + 1]?.text;
+  return title && /\bboat\b/i.test(title) ? boatPanorama : undefined;
+}
+
+export function WrappedPlaceScene({ story, entries, playingUri, panorama, background, onPlay }: {
+  story: WrappedStory; entries: WrappedEntry[]; playingUri?: string; panorama?: string;
+  background?: ReactNode; onPlay(uri: string): void;
+}) {
+  const scene = useRef<HTMLElement>(null);
+  const look = useRef<Look>({ x: 0, y: 0 });
+  const gesture = useRef<{ id: number; origin: Look; camera: Look; moving: boolean }>(undefined);
+  const suppressClick = useRef(false);
+  const [explored, setExplored] = useState(false);
+  const heading = story.lines.findIndex(line => /^your listening place$/i.test(line.text));
+  const title = story.lines[heading + 1]?.text || story.label;
+  const description = story.lines[heading + 2]?.text;
+
+  function moveCamera(x: number, y: number) {
+    if (!scene.current) return;
+    look.current = { x: clampLook(x), y: clampLook(y) };
+    scene.current.style.setProperty("--look-x", String(look.current.x));
+    scene.current.style.setProperty("--look-y", String(look.current.y));
+  }
+
+  function end(event: PointerEvent<HTMLElement>, completed = false) {
+    if (gesture.current?.id !== event.pointerId) return;
+    suppressClick.current = completed && gesture.current.moving;
+    gesture.current = undefined;
+    delete event.currentTarget.dataset.dragging;
+  }
+
+  return <article ref={scene} className="wrapped-place-scene" tabIndex={0} aria-label={`${title}. Use arrow keys to look around.`}
+    onPointerDown={event => {
+      if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;
+      suppressClick.current = false;
+      if (event.target.closest("button")) return;
+      event.stopPropagation();
+      gesture.current = { id: event.pointerId, origin: { x: event.clientX, y: event.clientY }, camera: look.current, moving: false };
+    }} onPointerMove={event => {
+      const drag = gesture.current;
+      if (drag?.id !== event.pointerId) return;
+      const dx = event.clientX - drag.origin.x;
+      const dy = event.clientY - drag.origin.y;
+      if (!drag.moving) {
+        if (Math.hypot(dx, dy) < 6) return;
+        drag.moving = true;
+        event.currentTarget.setPointerCapture(drag.id);
+        event.currentTarget.dataset.dragging = "";
+        setExplored(true);
+      }
+      moveCamera(drag.camera.x + dx / Math.max(1, event.currentTarget.clientWidth * .32),
+        drag.camera.y + dy / Math.max(1, event.currentTarget.clientHeight * .32));
+    }} onPointerUp={event => end(event, true)} onPointerCancel={end} onLostPointerCapture={end}
+    onPointerLeave={event => { if (!gesture.current?.moving) end(event); }}
+    onClickCapture={event => {
+      if (!suppressClick.current || event.detail === 0) return;
+      suppressClick.current = false;
+      event.stopPropagation();
+    }} onKeyDown={event => {
+      const offsets: Record<string, Look> = {
+        ArrowLeft: { x: .2, y: 0 }, ArrowRight: { x: -.2, y: 0 }, ArrowUp: { x: 0, y: .2 }, ArrowDown: { x: 0, y: -.2 },
+      };
+      const offset = offsets[event.key];
+      if (!offset) return;
+      event.preventDefault();
+      event.stopPropagation();
+      moveCamera(look.current.x + offset.x, look.current.y + offset.y);
+      setExplored(true);
+    }}>
+    <div className="wrapped-place-landscape" aria-hidden="true">
+      {panorama && <img src={panorama} alt="" draggable={false} />}
+      {background}
+    </div>
+    <div className="wrapped-place-heading">
+      <span>Your listening place</span>
+      <h1>{title}</h1>
+      {description && <p>{description}</p>}
+    </div>
+    <div className="wrapped-place-hotspots">
+      {entries.map((entry, index) => <button type="button" className="wrapped-place-hotspot" key={`${entry.title}:${index}`}
+        aria-label={entry.uri ? `Play ${entry.title}` : entry.title} aria-disabled={!entry.uri || undefined}
+        aria-current={entry.uri && entry.uri === playingUri || undefined}
+        onClick={() => { if (entry.uri) onPlay(entry.uri); }}>
+        <span className="wrapped-place-art">
+          {entry.image ? <img src={entry.image} alt="" draggable={false} /> : <Music2 size={19} aria-hidden="true" />}
+        </span>
+        <span><strong>{entry.title}</strong>{entry.sub && <small>{entry.sub}</small>}</span>
+        {entry.uri && <Play size={15} aria-hidden="true" />}
+      </button>)}
+    </div>
+    {!explored && <span className="wrapped-place-explore" aria-hidden="true"><Mouse size={15} /> Drag to look around</span>}
+  </article>;
+}
 
 export function WrappedPlaceTracks({ entries, playingUri, onPlay, style }: {
   entries: WrappedEntry[]; playingUri?: string; onPlay(uri: string): void; style: CSSProperties;
