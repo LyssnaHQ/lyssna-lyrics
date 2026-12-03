@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FeedbackNotice } from "./feedback-notice";
 import { beginLyssnaHandoff, beginLyssnaSignIn, finishLyssnaHandoff, finishLyssnaSignIn, lyssnaSignInUrl,
   type LyssnaSignInAction, type SignIn, type SignInHandoff, type StaffAccount } from "./lyssna-account";
@@ -10,8 +10,8 @@ const accountOptions = [
   { action: "approve", label: "Sign in" },
 ] as const;
 
-export function LyssnaSignIn({ signup = false, staff, signInRequested }: {
-  signup?: boolean; staff?: StaffAccount; signInRequested?: RefObject<boolean>;
+export function LyssnaSignIn({ signup = false, staff, consumeSignInRequest }: {
+  signup?: boolean; staff?: StaffAccount; consumeSignInRequest?: () => void;
 }) {
   const [action, setAction] = useState<LyssnaSignInAction>("approve");
   const [pending, setPending] = useState<Pending>();
@@ -85,13 +85,13 @@ export function LyssnaSignIn({ signup = false, staff, signInRequested }: {
   }
 
   useEffect(() => {
-    if (!signInRequested?.current) return;
+    if (!consumeSignInRequest) return;
     const timer = window.setTimeout(() => {
-      signInRequested.current = false;
+      consumeSignInRequest();
       start();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [signInRequested]);
+  }, [consumeSignInRequest]);
 
   const handoff = pending?.handoff;
   const manual = pending?.manual;

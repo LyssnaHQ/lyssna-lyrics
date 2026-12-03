@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useState } from "react";
 import { ExternalLink, LogOut } from "lucide-react";
 import { FeedbackNotice, type Feedback, type ReportFeedback } from "./feedback-notice";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, lyssnaNeedsStaffAccess, lyssnaSignOut, readLyssnaProfile, subscribeLyssnaAccount, type LyssnaProfile } from "./lyssna-account";
@@ -98,8 +98,8 @@ export function useSettingsAccount(visible: boolean) {
   return details;
 }
 
-export function AccountSettings({ ready, host, track, signedIn, profile, profileError, signInRequested }: AccountDetails & {
-  ready: boolean; host: Host; track?: Track; signInRequested?: RefObject<boolean>;
+export function AccountSettings({ ready, host, track, signedIn, profile, profileError, consumeSignInRequest }: AccountDetails & {
+  ready: boolean; host: Host; track?: Track; consumeSignInRequest?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -138,7 +138,7 @@ export function AccountSettings({ ready, host, track, signedIn, profile, profile
       {account?.id && connectStaff && <LyssnaSignIn staff={{ id: account.id, moderate }} />}
       <button type="button" className="pill outline" disabled={busy}
         onClick={() => void run(lyssnaSignOut)}><LogOut size={14} /> Sign out</button>
-    </div> : ready && <LyssnaSignIn signInRequested={signInRequested} />}
+    </div> : ready && <LyssnaSignIn consumeSignInRequest={consumeSignInRequest} />}
   </SettingRow>
   {error && <FeedbackNotice tone="error">{error}</FeedbackNotice>}
   {signedIn && profileError && <FeedbackNotice tone="error">{profileError}</FeedbackNotice>}

@@ -1,4 +1,4 @@
-import { cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactElement, type ReactNode, type RefObject, type UIEventHandler } from "react";
+import { cloneElement, isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactElement, type ReactNode, type RefObject, type UIEventHandler } from "react";
 import {
   Activity, AlignLeft, AppWindow, Archive, AudioLines, BadgeInfo, ChevronLeft, ChevronUp, FileText, Film,
   FlaskConical, Gauge, Hammer, HardDrive, Highlighter, Image, Languages, LayoutTemplate, ListFilter, ListMusic,
@@ -46,12 +46,11 @@ const tabs = [
   ["Appearance", Palette], ["Lyrics", AlignLeft], ["Effects", FlaskConical], ["Views", AppWindow],
   ["Spotify Tweaks", WandSparkles], ["Sources", FileText], ["Tools", Wrench], ["Advanced", SlidersHorizontal],
 ] as const;
-type Tab = (typeof tabs)[number][0];
+type Tab = (typeof tabs)[number][0] | "Account";
 const tabId = (label: Tab) => `lyssna-settings-tab-${label.toLowerCase().replaceAll(" ", "-")}`;
 type Section = [tab: Tab, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean];
 const placeKey = "lyssna-lyrics.settings-place";
 const submenus = {
-  account: "Account",
   sources: "Manage Sources",
   library: "TTML Database",
   storage: "Manage Stored Data",
@@ -61,19 +60,23 @@ const submenus = {
 type Submenu = keyof typeof submenus;
 type Place = { tab: Tab; scroll: number; submenu?: Submenu; submenuScroll?: number };
 const oldTabs: Record<string, Tab> = {
-  Account: "Appearance", General: "Appearance", Library: "Sources", Layout: "Views", About: "Advanced", Credits: "Advanced",
+  General: "Appearance", Library: "Sources", Layout: "Views", About: "Advanced", Credits: "Advanced",
 };
 
 function readPlace(remember: boolean): Place {
   try {
     const place = remember && JSON.parse(localStorage.getItem(placeKey) ?? "null");
     if (place && typeof place.tab === "string") {
+      if (place.submenu === "account" || place.tab === "Account") {
+        const scroll = place.submenu === "account" ? place.submenuScroll : place.scroll;
+        return { tab: "Account", scroll: Number.isFinite(scroll) ? scroll : 0 };
+      }
       const oldTab = Object.hasOwn(oldTabs, place.tab) ? oldTabs[place.tab] : undefined;
       const tab = place.submenu === "storage" ? "Tools" : place.submenu === "hidden" || place.submenu === "credits" ? "Advanced"
         : oldTab ?? tabs.find(([label]) => label === place.tab)?.[0];
       if (tab) return {
         tab, scroll: !oldTab && Number.isFinite(place.scroll) ? place.scroll : 0,
-        submenu: place.tab === "Account" ? "account" : place.tab === "Credits" || place.tab === "About" ? "credits"
+        submenu: place.tab === "Credits" || place.tab === "About" ? "credits"
           : Object.hasOwn(submenus, place.submenu) ? place.submenu : undefined,
         submenuScroll: Number.isFinite(place.submenuScroll) ? place.submenuScroll : undefined,
       };
@@ -147,7 +150,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const openedFrom = useRef<Submenu>(initialSubmenu);
   const tabButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const transferInput = useRef<HTMLInputElement>(null);
-  const signInRequested = useRef(false);
+  const [signInRequested, setSignInRequested] = useState(false);
+  const consumeSignInRequest = useCallback(() => setSignInRequested(false), []);
   const searching = !!query.trim();
   const account = useSettingsAccount(!tuning);
   const profile = account.signedIn ? account.profile : undefined;
@@ -205,8 +209,9 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
 
   const report: ReportFeedback = (message, tone = "info") => setNotice(message ? { message, tone } : undefined);
 
-  function select(next: Tab) {
+  function select(next: Tab, signIn = false) {
     setTab(next);
+    setSignInRequested(signIn);
     setQuery("");
     setNotice(undefined);
     mainScroll.current = 0;
@@ -577,9 +582,10 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         </button>}
         <h2 id="lyssna-settings-title">{submenu ? submenus[submenu] : <><Settings2 size={20} />Lyssna Lyrics settings</>}</h2>
         {!submenu && <div className="lyrics-settings-head-actions">
-          <button id="lyssna-open-account" type="button" className="lyrics-settings-account"
+          <button id={tabId("Account")} type="button" className="lyrics-settings-account"
             aria-label={profile ? `Account settings for ${profile.username}` : account.signedIn ? "Account settings" : "Sign in to Lyssna"}
-            onClick={() => { signInRequested.current = !account.signedIn; openSubmenu("account"); }}>
+            aria-pressed={tab === "Account" && !searching} aria-controls="lyssna-settings-content"
+            onClick={() => select("Account", !account.signedIn && options.lyssnaSignIn === true)}>
             {avatar && avatar !== failedAvatar ? <img src={avatar} alt="" onError={() => setFailedAvatar(avatar)} />
               : <UserRound size={16} aria-hidden="true" />}
             <span>{profile?.username ?? (account.signedIn ? "Account" : "Sign in")}</span>
@@ -590,12 +596,12 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         <button type="button" className="icon-button" aria-label="Close settings" onClick={close}><X size={18} /></button>
       </header>
       {!submenu && <div className="lyrics-settings-tabs" role="tablist" aria-label="Settings categories">
-        <span className="lyrics-settings-marker" aria-hidden="true" style={marker && !searching
+        <span className="lyrics-settings-marker" aria-hidden="true" style={marker && !searching && tab !== "Account"
           ? { opacity: 1, transform: `translateX(${marker.left}px)`, width: marker.width } : { opacity: 0 }} />
         {tabs.map(([label, Icon], index) => <button type="button" key={label} ref={(element) => { tabButtons.current[index] = element; }}
           role="tab" aria-selected={tab === label && !searching} className={tab === label && !searching ? "active" : ""}
           id={tabId(label)} aria-controls="lyssna-settings-content"
-          tabIndex={(!searching && tab === label) || (searching && index === 0) ? 0 : -1}
+          tabIndex={(!searching && tab === label) || ((searching || tab === "Account") && index === 0) ? 0 : -1}
           onClick={() => select(label)} onKeyDown={(event) => {
             let next: number;
             if (event.key === "Home") next = 0;
@@ -616,9 +622,6 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           writePlace({ tab, scroll: mainScroll.current, submenu, submenuScroll: submenu ? top : undefined });
         }
       }}>
-        {submenu === "account" && <div className="lyrics-settings-group">
-          <AccountSettings ready={options.lyssnaSignIn === true} host={host} track={track} signInRequested={signInRequested} {...account} />
-        </div>}
         {submenu === "sources" && <SourcesManager settings={settings} change={change} />}
         {submenu === "library" && <LyricsLibrary notice={report} />}
         {submenu === "storage" && <StoredDataSettings host={host} notice={report} />}
@@ -636,8 +639,12 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
             aria-label={searching ? "Search results" : undefined} aria-labelledby={searching ? undefined : tabId(tab)}>
             {searching && <SettingsSection category="Settings" title="Account" icon={UserRound}>
               <SettingRow label="Lyssna account" keywords="profile sign in login sign out reviewer moderator admin staff access">
-                <button type="button" className="pill outline" onClick={() => openSubmenu("account")}>Open account</button>
+                <button type="button" className="pill outline" onClick={() => select("Account")}>Open account</button>
               </SettingRow>
+            </SettingsSection>}
+            {!searching && tab === "Account" && <SettingsSection category="Settings" title="Account" icon={UserRound}>
+              <AccountSettings ready={options.lyssnaSignIn === true} host={host} track={track}
+                consumeSignInRequest={signInRequested ? consumeSignInRequest : undefined} {...account} />
             </SettingsSection>}
             {sections.filter(([key]) => searching || key === tab).map(([key, title, icon, rows, columns]) => (
               <SettingsSection key={`${key}-${title}`} category={key} title={title} icon={icon} columns={columns}>{rows}</SettingsSection>
