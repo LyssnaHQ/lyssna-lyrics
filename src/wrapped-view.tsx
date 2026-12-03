@@ -36,10 +36,27 @@ type RenderCaptions = (uri: string, preloadedLyrics: WrappedLyricCache) => React
 type ConsolePlaylist = { rank: number; title: string };
 const playlistConsole = window as Window & {
   lyssnaWrappedPlaylists?: {
+    add(title: string, spotifyLink?: string): ConsolePlaylist[];
     remove(rankOrTitle: number | string): ConsolePlaylist[];
     reset(): ConsolePlaylist[];
   };
 };
+
+function playlistUri(link: string) {
+  if (typeof link !== "string") throw new TypeError("Use a Spotify playlist link or URI.");
+  const supplied = link.trim();
+  const existing = /^spotify:playlist:([a-z\d]{22})$/i.exec(supplied)?.[1];
+  if (existing) return `spotify:playlist:${existing}`;
+  const url = URL.parse(supplied);
+  const id = url?.origin === "https://open.spotify.com" &&
+    /^\/(?:intl-[a-z-]+\/)?playlist\/([a-z\d]{22})\/?$/i.exec(url.pathname)?.[1];
+  if (id) return `spotify:playlist:${id}`;
+  throw new TypeError("Use a Spotify playlist link or URI.");
+}
+
+function artistPackTrack(layout?: ReturnType<typeof storyLayout>) {
+  return layout?.packSongs?.find(song => song.uri === layout.entries[0]?.uri) ?? layout?.packSongs?.[0];
+}
 
 async function listeningPlaceTracks(host: Host, story: WrappedStory) {
   const layout = storyLayout(story);
@@ -151,7 +168,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   }, [story, next, placeSongs, summary.artists, playlistRanking, editedPlaylists]);
   const openingSong = index < firstSoundtrack ? wrappedStorySong(stories[firstSoundtrack]) : undefined;
   const soundtrack = placeScene ? selection : selection ?? placeSongs?.[0] ?? layout?.years[0]?.song ??
-    wrappedStorySoundtrack(stories, index) ?? openingSong;
+    wrappedStorySoundtrack(stories, index) ?? artistPackTrack(layout) ?? openingSong;
   const twinTrack = current?.id === "wrapped-twin-4" ? wrappedStorySong(current) : undefined;
   const save = story?.save ?? (twinTrack ? { uri: twinTrack.uri, label: "Save to Liked Songs", done: "Saved to Liked Songs" } : undefined);
   const rememberedAge = useMemo(() => rememberedListeningAge(account, stories, current), [account, stories, current]);
@@ -312,7 +329,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   useEffect(() => {
     if (!playlistRanking) return;
     const removed = new Set<WrappedEntry>();
-    const visible = () => playlistRanking.entries.filter(entry => !removed.has(entry)).slice(0, 5);
+    const added: WrappedEntry[] = [];
+    const visible = () => [...playlistRanking.entries, ...added].filter(entry => !removed.has(entry)).slice(0, 5);
     const list = () => visible().map(({ title }, index) => ({ rank: index + 1, title }));
     function update() {
       const entries = visible().map((entry, index) => ({ ...entry, rank: index + 1, eyebrow: undefined }));
@@ -320,6 +338,26 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       return list();
     }
     const commands = {
+      add(title: string, spotifyLink?: string) {
+        if (typeof title !== "string" || !title.trim()) throw new TypeError("Enter a playlist name.");
+        title = title.trim();
+        const entries = visible();
+        if (entries.length >= 5) throw new Error("Remove a playlist to free up a spot first.");
+        if (entries.some(entry => entry.title.toLowerCase() === title.toLowerCase())) {
+          throw new Error("That playlist name is already in the ranking.");
+        }
+        const entry: WrappedEntry = { title, uri: spotifyLink === undefined ? undefined : playlistUri(spotifyLink) };
+        added.push(entry);
+        void (async () => {
+          const uri = entry.uri ?? await lookupPlaylistUriByName(title);
+          if (!uri || playlistConsole.lyssnaWrappedPlaylists !== commands || !added.includes(entry) || removed.has(entry)) return;
+          const image = wrappedImage(getPlaylistImageSource(uri)) ?? wrappedImage(await getPlaylistImageFromGraphQL(uri));
+          if (playlistConsole.lyssnaWrappedPlaylists !== commands || !added.includes(entry) || removed.has(entry)) return;
+          Object.assign(entry, { uri, image });
+          update();
+        })().catch(() => {});
+        return update();
+      },
       remove(rankOrTitle: number | string) {
         if (typeof rankOrTitle !== "number" && typeof rankOrTitle !== "string") {
           throw new TypeError("Use a playlist rank or full name.");
@@ -335,6 +373,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       },
       reset() {
         removed.clear();
+        added.length = 0;
         setEditedPlaylists(undefined);
         return list();
       },
@@ -355,7 +394,13 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   useEffect(() => {
     if (suspended || !music || !current) return;
     const player = playback.current;
-    const next = stories.slice(index + 1).map(wrappedStorySong)
+    const next = stories.slice(index + 1).map((item, offset) => {
+      const song = wrappedStorySong(item);
+      if (song) return song;
+      if (item.pack?.variant === "intro" || item.id === "artist-cards-1") {
+        return artistPackTrack(storyLayout(item, stories[index + offset + 2]));
+      }
+    })
       .find(song => song?.preview && song.startMs === undefined && song.preview !== soundtrack?.preview);
     if (!next) return;
     const timer = window.setTimeout(() => void player?.prepare(next), 500);

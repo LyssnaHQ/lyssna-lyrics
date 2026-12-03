@@ -923,26 +923,54 @@
   background: #00000052;
   box-shadow: inset 0 0 0 2px var(--wrapped-accent);
 }
-.wrapped-album-ranking li {
-  background: linear-gradient(110deg, color-mix(in srgb, var(--wrapped-accent) 21%, #141322ba), #1413228c 75%);
+.wrapped-album-ranking {
+  --album-cover: clamp(40px, min(7cqw, 8.5cqh), 84px);
+  gap: 0;
+  box-sizing: border-box;
+  padding: 4px 12px;
+  border: 1px solid #ffffff14;
+  border-radius: 12px;
+  background: #151515b8;
 }
-.wrapped-album-ranking li.now {
-  background: linear-gradient(110deg, color-mix(in srgb, var(--wrapped-accent) 32%, #141322d6), #141322a8 75%);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wrapped-accent) 55%, transparent);
-}
-.wrapped-album-ranking .wrapped-album-credit {
-  display: flex;
+.wrapped-album-ranking > li {
+  display: grid;
+  grid-template-columns: 1.8em var(--album-cover) minmax(0, 1fr);
   align-items: center;
-  gap: .55em;
-  color: #ffffffe0;
+  gap: clamp(8px, 1.2cqw, 16px);
+  padding: clamp(7px, 1.15cqh, 12px) 4px;
+  border-radius: 0;
+  background: transparent;
 }
-.wrapped-album-credit b {
+.wrapped-album-ranking > li + li { border-top: 1px solid #ffffff1c; }
+.wrapped-album-ranking > li.now { background: #ffffff0e; box-shadow: none; }
+.wrapped-album-ranking > li[data-playable]:hover { background: #ffffff14; }
+.wrapped-album-ranking > li > .wrapped-rank {
+  width: auto;
   color: var(--wrapped-accent);
-  background: #11101c9c;
-  border-radius: .45em;
-  padding: .2em .45em;
+  text-align: center;
+  font-size: clamp(13px, 1.35cqw, 19px);
   font-variant-numeric: tabular-nums;
 }
+.wrapped-album-ranking > li > img, .wrapped-album-placeholder {
+  width: var(--album-cover);
+  aspect-ratio: 1;
+  border-radius: 4px;
+  box-shadow: none;
+}
+.wrapped-album-placeholder {
+  display: grid;
+  place-items: center;
+  background: #252525;
+  color: #b3b3b3;
+}
+.wrapped-album-ranking > li strong {
+  color: #fff;
+  font-size: clamp(16px, min(2cqw, 2.65cqh), 28px);
+  font-weight: 700;
+  line-height: 1.15;
+}
+.wrapped-album-ranking > li.now strong { color: var(--wrapped-accent); }
+.wrapped-album-ranking div > .wrapped-album-credit { color: #bcbcbc; font-weight: 500; }
 .wrapped-entries img {
   flex-shrink: 0;
   width: clamp(40px, min(9cqw, 11.6cqh), 120px);
@@ -1820,7 +1848,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.wrapped-entries li:not(:has(img)) .wrapped-rank {
+.wrapped-entries:not(.wrapped-album-ranking) li:not(:has(img)) .wrapped-rank {
   width: 1.6em;
   font-size: clamp(28px, 3cqw, 44px);
 }
@@ -1967,8 +1995,8 @@
 .wrapped-entries li {
   transition: background-color 200ms ease;
 }
-.wrapped-entries li[class]:not(.now):hover,
-.wrapped-entries li:not([class]):hover {
+.wrapped-entries:not(.wrapped-album-ranking) li[class]:not(.now):hover,
+.wrapped-entries:not(.wrapped-album-ranking) li:not([class]):hover {
   background: #00000040;
 }
 .wrapped-save {

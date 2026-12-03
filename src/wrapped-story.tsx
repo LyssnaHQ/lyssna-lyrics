@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { ArrowUpRight, Check, Download, Play, Plus } from "lucide-react";
+import { ArrowUpRight, Check, Download, Music2, Play, Plus } from "lucide-react";
 import type { Host } from "./host";
 import { Spicetify } from "./enhancements/compat";
 import type { WrappedLine, WrappedQuiz, WrappedSong, WrappedStory } from "./wrapped-data";
@@ -169,9 +169,10 @@ export function StoryContent({
               {entries.map((entry, at) => {
                 const uri = entry.uri ?? entry.extra?.uri;
                 const playlist = playlistCovers?.get(entry.title);
+                const playlistTarget = playlistRanking && entry.uri?.startsWith("spotify:playlist:") ? entry.uri : playlist?.uri;
                 const image = entry.image ?? playlist?.image;
-                const action = playlist ? () => onOpenPlaylist(playlist.uri) : uri ? () => onPlay(uri) : undefined;
-                const label = playlist ? `Open playlist ${entry.title}` : uri ? `Play ${entry.extra?.title ?? entry.title}` : undefined;
+                const action = playlistTarget ? () => onOpenPlaylist(playlistTarget) : uri ? () => onPlay(uri) : undefined;
+                const label = playlistTarget ? `Open playlist ${entry.title}` : uri ? `Play ${entry.extra?.title ?? entry.title}` : undefined;
                 return (
                 <li
                   key={`${entry.title}:${at}`}
@@ -181,7 +182,7 @@ export function StoryContent({
                     (
                       entries.some((item) => item.uri ?? item.extra?.uri)
                         ? (entry.uri ?? entry.extra?.uri) === playingUri
-                        : (hasRank || albumRanking) ? entry.rank === 1 : !!entry.eyebrow && at === entries.length - 1
+                        : !albumRanking && (hasRank ? entry.rank === 1 : !!entry.eyebrow && at === entries.length - 1)
                     )
                       ? "now"
                       : undefined
@@ -200,12 +201,13 @@ export function StoryContent({
                   } : undefined}
                   title={label}
                 >
-                  {!albumRanking && (playlistRanking || entries.length > 2) && !entry.eyebrow && (
+                  {(albumRanking || playlistRanking || entries.length > 2) && !entry.eyebrow && (
                     <span className="wrapped-rank">
                       <b>{entry.rank ?? at + 1}</b>
-                      {playlist ? <ArrowUpRight aria-hidden /> : <Play aria-hidden />}
+                      {playlistTarget ? <ArrowUpRight aria-hidden /> : <Play aria-hidden />}
                     </span>
                   )}
+                  {!image && albumRanking && <span className="wrapped-album-placeholder" aria-hidden="true"><Music2 size={23} /></span>}
                   {image && (
                     <img
                       src={image}
@@ -215,11 +217,8 @@ export function StoryContent({
                   )}
                   <div>
                     {entry.eyebrow && <small>{entry.eyebrow}</small>}
-                    {albumRanking && <span className="wrapped-album-credit">
-                      <b>#{entry.rank}</b>{entry.sub}
-                    </span>}
                     <strong>{entry.title}</strong>
-                    {!albumRanking && entry.sub && <span>{entry.sub}</span>}
+                    {entry.sub && <span className={albumRanking ? "wrapped-album-credit" : undefined}>{entry.sub}</span>}
                     {entry.note && <p>{entry.note}</p>}
                     {entry.extra && (
                       <em>

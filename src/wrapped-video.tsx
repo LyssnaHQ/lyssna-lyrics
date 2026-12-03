@@ -6,6 +6,10 @@ import type { WrappedVideo as Clip } from "./wrapped-data";
 import { loadWrappedVideo } from "./wrapped-video-media";
 import type { WrappedAudioLevels } from "./wrapped-ring";
 
+// Scene ambience needs headroom against Spotify's normalized music. At a half-volume
+// slider, the quadratic taper and -3 dB trim give about 18% browser gain.
+const sceneGain = (level: number) => .7 * level ** 2;
+
 export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false, muted = false, paused = false, levels, onEnd, onBeforePlay }: {
   clip: Clip; host: Host; backdrop?: boolean; sceneAudio?: boolean; muted?: boolean; paused?: boolean;
   levels?: RefObject<WrappedAudioLevels | undefined>;
@@ -32,10 +36,11 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
     if (!element) return;
     const controller = new AbortController();
     let waveUrl: string | undefined;
-    let volume = 0;
-    const syncVolume = (level: number) => {
+    let sliderVolume = 0;
+    const syncVolume = (requested: number) => {
       // An unavailable device volume must never leave newly loaded media at full volume.
-      volume = Number.isFinite(level) && level >= 0 && level <= 1 ? level : 0;
+      sliderVolume = Number.isFinite(requested) && requested >= 0 && requested <= 1 ? requested : 0;
+      const volume = backdrop ? sceneGain(sliderVolume) : sliderVolume;
       if (element.volume !== volume) element.volume = volume;
       if (voice && voice.volume !== volume) voice.volume = volume;
     };
@@ -43,7 +48,7 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
     const stopVolume = withVoice ? host.watchVolume(syncVolume) : undefined;
     const stopControls = backdrop && withVoice ? host.watchControls(() => {
       const level = host.volume();
-      if (level !== volume) syncVolume(level);
+      if (level !== sliderVolume) syncVolume(level);
     }) : undefined;
     const canvas = sceneCanvas.current;
     void loadWrappedVideo(element, clip, withVoice, controller.signal, backdrop && canvas ? {
@@ -60,7 +65,7 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
       if (withVoice) syncVolume(host.volume());
       if (voice && result.wave) {
         waveUrl = URL.createObjectURL(result.wave);
-        voice.volume = volume;
+        voice.volume = element.volume;
         voice.src = waveUrl;
       }
       setSilent(!backdrop && !result.voiceAvailable);
