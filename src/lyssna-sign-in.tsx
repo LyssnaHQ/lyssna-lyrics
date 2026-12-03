@@ -54,7 +54,7 @@ export function LyssnaSignIn({ signup = false, staff }: { signup?: boolean; staf
   function start(nextAction: LyssnaSignInAction = "approve", useCode = false) {
     void run("starting", async signal => {
       setAction(nextAction);
-      if (useCode || staff) {
+      if (useCode) {
         const manual = await beginLyssnaSignIn(staff);
         if (signal.aborted) return;
         setPending({ manual });
@@ -77,7 +77,7 @@ export function LyssnaSignIn({ signup = false, staff }: { signup?: boolean; staf
       try {
         window.open(lyssnaSignInUrl(handoff.url, nextAction), "_blank", "noopener,noreferrer");
       } catch { /* Keep the approval link available if the browser does not open. */ }
-      await finishLyssnaHandoff(handoff, signal);
+      await finishLyssnaHandoff(handoff, signal, staff);
       if (!signal.aborted) cancel();
     });
   }
