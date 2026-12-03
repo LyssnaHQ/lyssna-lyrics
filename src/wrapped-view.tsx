@@ -12,13 +12,14 @@ import { usePlayback } from "./playback";
 import { readSettings, settingsEvent } from "./settings";
 import { SongSheetScope } from "./song-sheet";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
-import { isListeningPlaceStory, storyDuration, wrappedHero, wrappedImage, wrappedStoryHolds, wrappedStorySong, wrappedStorySoundtrack, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
+import { isListeningPlaceStory, storyDuration, wrappedHero, wrappedImage, wrappedStoryAudioClip, wrappedStoryHolds, wrappedStorySong, wrappedStorySoundtrack, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
 import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory, type WrappedEntry } from "./wrapped-layout";
 import { loadSpotifyWrapped, spotifyWrappedAvailability } from "./wrapped-spotify";
 import { createWrappedPlayback } from "./wrapped-playback";
 import { LEAD_MS, SaveButton, StoryContent, StoryDownload, summaryContext } from "./wrapped-story";
 import { WrappedRing, type WrappedAudioLevels } from "./wrapped-ring";
 import { WrappedCanvas } from "./wrapped-canvas";
+import { WrappedClipAudio } from "./wrapped-audio";
 import { WrappedVideo } from "./wrapped-video";
 import { listeningPlacePanorama } from "./wrapped-place";
 import { preloadWrappedLyrics, prepareWrappedLyricCue, type WrappedLyricCache } from "./wrapped-lyrics";
@@ -142,6 +143,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const preloadedLyrics = useMemo<WrappedLyricCache>(() => new Map(), [host]);
   const places = useMemo(() => countdownPlaces(stories), [stories]);
   const summary = useMemo(() => summaryContext(recap?.stories ?? []), [recap]);
+  const campaign2026 = useMemo(() => stories.some(item =>
+    item.texture?.startsWith("https://campaigns-service.spotifycdn.com/wrapped-2026/")), [stories]);
   const firstSoundtrack = useMemo(() => stories.findIndex(item => !!wrappedStorySong(item)), [stories]);
   const intro = !recap;
   const current = stories[index];
@@ -167,7 +170,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     })) };
   }, [story, next, placeSongs, summary.artists, playlistRanking, editedPlaylists]);
   const openingSong = index < firstSoundtrack ? wrappedStorySong(stories[firstSoundtrack]) : undefined;
-  const soundtrack = placeScene ? selection : selection ?? placeSongs?.[0] ?? layout?.years[0]?.song ??
+  const clipAudio = current && !selection && !placeScene && !artistVideo ? wrappedStoryAudioClip(current, campaign2026) : undefined;
+  const soundtrack = clipAudio ? undefined : placeScene ? selection : selection ?? placeSongs?.[0] ?? layout?.years[0]?.song ??
     wrappedStorySoundtrack(stories, index) ?? artistPackTrack(layout) ?? openingSong;
   const twinTrack = current?.id === "wrapped-twin-4" ? wrappedStorySong(current) : undefined;
   const save = story?.save ?? (twinTrack ? { uri: twinTrack.uri, label: "Save to Liked Songs", done: "Saved to Liked Songs" } : undefined);
@@ -275,12 +279,13 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     const leavingArtistVideo = showingArtistVideo.current && !artistVideo;
     showingArtistVideo.current = !!artistVideo;
     if (artistVideo) return;
-    if (!music || (placeScene && !soundtrack)) playback.current?.stop(true);
+    const silent = !soundtrack && !clipAudio && (placeScene || /^listening-age(?:-|$)/i.test(current.id));
+    if (!music || silent) playback.current?.stop(true);
     else if (soundtrack) playback.current?.follow(soundtrack);
-    else if (leavingArtistVideo) playback.current?.resumeAfterVideo();
-  }, [host, music, soundtrack, current, artistVideo, suspended, placeScene]);
+    else if (leavingArtistVideo && !clipAudio) playback.current?.resumeAfterVideo();
+  }, [host, music, soundtrack, current, artistVideo, suspended, placeScene, clipAudio]);
 
-  const pauseVideoSoundtrack = useCallback(() => playback.current?.pauseForVideo(), []);
+  const pauseSpotifySoundtrack = useCallback(() => playback.current?.pauseForVideo(), []);
   const restoreVideoSoundtrack = useCallback(() => {
     playback.current?.resumeAfterVideo();
   }, []);
@@ -501,6 +506,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
         color={story.accent ?? "#cded74"} reduceMotion={reduceMotion} videoLevels={artistVideo ? artistLevels : undefined} />}
       {story && !finale && <span key={`${story.id}:${index}`} className="wrapped-burst" />}
     </div>
+    {clipAudio && <WrappedClipAudio key={clipAudio} url={clipAudio} host={host}
+      playing={music && !suspended} beforePlay={pauseSpotifySoundtrack} />}
     {(!intro || error) && <header className="wrapped-top">
       {!intro && <nav ref={storyProgress} className="wrapped-progress" aria-label="Wrapped stories" onKeyDown={event => {
         const direction = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
@@ -549,7 +556,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       </div>
     </article> : finale ? <WrappedThankYou /> : artistVideo ? <article className="wrapped-story artist-message-story" aria-label="Artist message">
       <WrappedVideo key={artistVideo.id ?? artistVideo.url} clip={artistVideo} host={host} paused={suspended} levels={!reduceMotion ? artistLevels : undefined}
-        onEnd={restoreVideoSoundtrack} onBeforePlay={pauseVideoSoundtrack} />
+        onEnd={restoreVideoSoundtrack} onBeforePlay={pauseSpotifySoundtrack} />
     </article> : story && layout ? <>
       <StoryContent key={`story:${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
         countFinished={minutesCount && countFinished} onCountFinished={minutesCount ? finishCount : undefined}

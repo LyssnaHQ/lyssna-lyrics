@@ -121,6 +121,10 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
     </form>}
     {!pending && handoffUnavailable && <button type="button" className={secondary} disabled={phase === "starting"}
       onClick={() => start(action, true)}>Use a code instead</button>}
+    {signup && <p className="wrapped-account-terms">
+      By signing in, you agree to Lyssna’s <a href="https://lyssna.org/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+      {" and "}<a href="https://lyssna.org/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a>.
+    </p>}
     {error && <FeedbackNotice tone="error">{error}</FeedbackNotice>}
   </div>;
 }

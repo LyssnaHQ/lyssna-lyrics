@@ -38,6 +38,7 @@ export type WrappedStory = {
   number?: number;
   texture?: string;
   audio?: WrappedSong;
+  audioUrl?: string;
   audioGroup?: string;
   lines: WrappedLine[];
   facts: { name: string; value: number }[];
@@ -110,6 +111,33 @@ export function wrappedStorySoundtrack(stories: WrappedStory[], index: number) {
   for (let previous = index - 1; story.audioGroup && stories[previous]?.audioGroup === story.audioGroup; previous--) {
     if (stories[previous].audio) return stories[previous].audio;
   }
+}
+
+const campaignAudioHost = "campaigns-service.spotifycdn.com";
+const campaignAudio2026: Readonly<Record<string, string>> = {
+  "listening-age": "listening-age-intro-109bd5af6cc38980e675a9a48fe3e43f",
+  "relationship-status-intro": "relationship-status-intro-1419eef0051f5ccb5eea034ff2aadeae",
+  "relationship-status-reveal": "relationship-status-reveal-sound-d48c8c6142a2d83806af048c6987765d",
+  "wrapped-places": "listening-places-intro-track-393e279d34573d4648808c25b17522a4",
+  "artist-cards": "artist-cards-intro-1b02c21611170620f0e5a410b59cb02c",
+  "wrapped-twin-intro": "wrapped-twin-intro-4d117ca4020ee3368c53d37a28c1e50f",
+  "time-machine": "time-machine-intro-eaa82da783a1c9d82cba5ac4aa15f96a",
+};
+
+function wrappedAudioUrl(value: unknown) {
+  if (typeof value !== "string" || value.length > 2048) return;
+  const url = URL.parse(value);
+  if (url?.protocol !== "https:" || url.username || url.password || url.port) return;
+  if (url.hostname === campaignAudioHost && /^\/wrapped-\d{4}\/tracks\/[\w-]+\.mp3$/.test(url.pathname) ||
+      url.hostname === "p.scdn.co" && /^\/mp3-preview\/[a-z\d]+$/i.test(url.pathname)) return url.href;
+}
+
+export function wrappedStoryAudioClip(story: WrappedStory, campaign2026: boolean) {
+  if (story.audio) return;
+  if (story.audioUrl) return story.audioUrl;
+  // Older recap responses omit the campaign clip when there is no track URI.
+  if (!campaign2026 || !story.audioGroup || !Object.hasOwn(campaignAudio2026, story.audioGroup)) return;
+  return `https://${campaignAudioHost}/wrapped-2026/tracks/${campaignAudio2026[story.audioGroup]}.mp3`;
 }
 
 export function isListeningPlaceStory(story: WrappedStory) {
@@ -291,7 +319,8 @@ function story(value: unknown): WrappedStory | undefined {
   return listeningMinutesTiers(legacyListeningAge({
     id, label: text(source.label), summary: text(source.summary) || undefined,
     background: color(source.background), accent: color(source.accent), texture: wrappedImage(source.texture, true),
-    number, audio, audioGroup: text(source.audio_group) || undefined, lines: storyLines, facts, songs, pictures, video, scene, pack, quiz,
+    number, audio, audioUrl: wrappedAudioUrl(source.audio_url), audioGroup: text(source.audio_group) || undefined,
+    lines: storyLines, facts, songs, pictures, video, scene, pack, quiz,
     tiers: lines(source.tiers),
     save: /^spotify:playlist:[A-Za-z0-9]{22}$/.test(saveUri) ? { uri: saveUri, label: text(save.label) || "Save to Your Library",
       done: text(save.done) || "Saved to Your Library", name: text(save.name) || undefined } : undefined,

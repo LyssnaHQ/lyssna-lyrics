@@ -365,8 +365,15 @@ const ordinal = (place: number) => {
     tens >= 11 && tens <= 13
       ? "th"
       : (["th", "st", "nd", "rd"][place % 10] ?? "th");
-  return `${place}${suffix} place`;
+  return `${place}${suffix}`;
 };
+
+const yearOrdinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+
+export function timeMachineHeading(text: string, yearIndex: number) {
+  const year = yearOrdinals[yearIndex] ?? ordinal(yearIndex + 1);
+  return text.replace(/\bfirst(?=\s+year\b)/i, first => first === "First" ? year[0].toUpperCase() + year.slice(1) : year);
+}
 
 /** The countdown to the top song: each song's story gets its place above
  * the title, counting down to the top one. */
@@ -386,7 +393,7 @@ export function countdownPlaces(stories: WrappedStory[]) {
       const own = story.lines.find((line) =>
         /^your top song$/i.test(line.text.trim()),
       );
-      places.set(story.id, { rank: place, label: place === 1 ? (own?.text ?? "Your top song") : ordinal(place) });
+      places.set(story.id, { rank: place, label: place === 1 ? (own?.text ?? "Your top song") : `${ordinal(place)} place` });
     });
   }
   return places;

@@ -4,7 +4,7 @@ import type { Host } from "./host";
 import { Spicetify } from "./enhancements/compat";
 import type { WrappedLine, WrappedQuiz, WrappedSong, WrappedStory } from "./wrapped-data";
 import { isListeningPlaceStory, wrappedHero as storyHero } from "./wrapped-data";
-import { lineKind, rankedArtistCards, storyLayout, wrappedPlaylistStory, type WrappedCard, type WrappedEntry, type WrappedPick, type WrappedYear } from "./wrapped-layout";
+import { lineKind, rankedArtistCards, storyLayout, timeMachineHeading, wrappedPlaylistStory, type WrappedCard, type WrappedEntry, type WrappedPick, type WrappedYear } from "./wrapped-layout";
 import { createCardRenderer, type CardStyle } from "./wrapped-card";
 import { WrappedDeck } from "./wrapped-deck";
 import { WrappedPlaceScene, WrappedPlaceTracks } from "./wrapped-place";
@@ -80,6 +80,7 @@ export function StoryContent({
     title: song.title, sub: song.artists, image: song.image, uri: song.uri,
   }))).slice(0, 2) : [];
   const deckSongs = useMemo(() => [...story.songs, ...(story.audio ? [story.audio] : [])], [story]);
+  const [yearIndex, setYearIndex] = useState(0);
   let order = 0;
   const enter = () => ({ "--enter": order++ }) as CSSProperties;
   if (placeScene) return <WrappedPlaceScene story={story} entries={placeTracks} playingUri={playingUri} {...placeScene} />;
@@ -101,6 +102,7 @@ export function StoryContent({
     <article
       className={[
         "wrapped-story",
+        albumRanking && "album-ranking-story",
         (deck === "album" || !!packSongs) && "stack-story",
         media && "with-media",
         dense && "dense",
@@ -122,7 +124,7 @@ export function StoryContent({
         {lines.map((line) => (
           <TextLine
             key={line.text}
-            line={line}
+            line={years.length ? { ...line, text: timeMachineHeading(line.text, yearIndex) } : line}
             style={enter()}
             words={spotlight}
             song={story.audio}
@@ -160,12 +162,13 @@ export function StoryContent({
       {media && (
         <div className="wrapped-media">
           {feature && renderFeature(feature)}
-          {years.length > 0 && <YearTimeline years={years} style={enter()} onPick={onPick} />}
+          {years.length > 0 && <YearTimeline years={years} shown={yearIndex} onSelect={setYearIndex} style={enter()} onPick={onPick} />}
           {deck && <WrappedDeck kind={deck} entries={entries} songs={packSongs ?? deckSongs} pack={!!packSongs} packArt={packArt}
             style={enter()} onPick={onPick} onComplete={onAdvance} reduceMotion={reduceMotion} />}
           {placeTracks.length > 0 && <WrappedPlaceTracks entries={placeTracks} playingUri={playingUri} onPlay={onPlay} style={enter()} />}
           {!placeTracks.length && !deck && entries.length > 0 && (
-            <ol className={albumRanking ? "wrapped-entries wrapped-album-ranking" : "wrapped-entries"}>
+            <ol className={albumRanking ? "wrapped-entries wrapped-album-ranking" : "wrapped-entries"}
+              style={albumRanking ? { "--album-rows": Math.max(1, entries.length - 1) } as CSSProperties : undefined}>
               {entries.map((entry, at) => {
                 const uri = entry.uri ?? entry.extra?.uri;
                 const playlist = playlistCovers?.get(entry.title);
@@ -188,6 +191,7 @@ export function StoryContent({
                       : undefined
                   }
                   onClick={action ? event => { event.stopPropagation(); action(); } : undefined}
+                  data-featured={albumRanking && at === 0 && entry.rank === 1 ? "" : undefined}
                   data-playable={action ? "" : undefined}
                   tabIndex={action ? 0 : undefined}
                   role={action ? "button" : undefined}
@@ -510,14 +514,17 @@ export function SaveButton({ save, host, suspended }: { save: NonNullable<Wrappe
 /** One year at a time, picked by the listener. */
 function YearTimeline({
   years,
+  shown,
+  onSelect,
   style,
   onPick,
 }: {
   years: WrappedYear[];
+  shown: number;
+  onSelect: (index: number) => void;
   style: CSSProperties;
   onPick: (song: WrappedSong) => void;
 }) {
-  const [shown, setShown] = useState(0);
   const year = years[shown];
   return (
     <div className="wrapped-years" style={style}>
@@ -536,7 +543,7 @@ function YearTimeline({
         )}
         {year.text && <p>{year.text}</p>}
       </div>
-      <div className="wrapped-year-picker" role="tablist">
+      <div className="wrapped-year-picker" role="tablist" aria-label="Listening years">
         {years.map((item, at) => (
           <button
             key={item.year}
@@ -544,7 +551,7 @@ function YearTimeline({
             aria-selected={at === shown}
             className={at === shown ? "now" : at < shown ? "seen" : ""}
             onClick={() => {
-              setShown(at);
+              onSelect(at);
               if (item.song) onPick(item.song);
             }}
           >
