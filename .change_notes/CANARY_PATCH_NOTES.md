@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-1a0b803
+
+- Fixed switching playback back to This computer in the classic device picker. Devices Spotify reports as unavailable are disabled.
+
 ## v1.3.1-d8874c2
 
 - Wrapped shows the track’s cover art as a softly blurred backdrop when Canvas is unavailable. The artwork drifts and rotates gently, and stays still with Reduce Motion.
