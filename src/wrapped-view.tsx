@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { ArrowRight, Disc3, LoaderCircle, MicVocal, Music, Pause, Play, RotateCw, X } from "lucide-react";
-import type { Host } from "./host";
+import { lyssnaLogo, type Host } from "./host";
 import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "./enhancements/playlist-artwork";
 import { lookupPlaylistUriByName } from "./enhancements/playlistFolders";
 import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
@@ -448,11 +448,14 @@ function sameArtwork(one?: string, other?: string) {
 }
 
 export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen: () => void) {
+  const slot = document.createElement("div");
+  slot.className = "lyssna-wrapped-slot";
   const trigger = document.createElement("button");
   trigger.type = "button";
   trigger.className = "lyssna-wrapped-trigger";
-  trigger.textContent = "Wrapped";
-  trigger.title = "Open your Spotify Wrapped";
+  trigger.innerHTML = `${lyssnaLogo}<span>Wrapped</span>`;
+  trigger.setAttribute("aria-label", "Spotify Wrapped");
+  slot.append(trigger);
   let view: { element: HTMLElement; root: ReturnType<Host["mount"]>; account?: string } | undefined;
   let liveRecap: { account: string; wrapped: Wrapped } | undefined;
 
@@ -472,6 +475,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
     if (!main) return;
     onOpen();
     const element = document.createElement("div");
+    element.className = "lyssna-wrapped-host";
     const shadow = element.attachShadow({ mode: "open" });
     const style = document.createElement("style");
     style.textContent = `${lyricsStyles}\n${styles}`;
@@ -494,32 +498,19 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
   return {
     dismiss() { close(false); },
     sync() {
-      const path = host.viewLocation()?.split(/[?#]/)[0];
       const main = host.mainView();
       const account = host.spotifyUsername();
       if (liveRecap && liveRecap.account !== account) liveRecap = undefined;
       if (view && view.account !== account) close(false);
-      const home = (!path || path === "/" || path === "/home" || path.startsWith("/home/"))
-        ? main?.querySelector<HTMLElement>('[data-testid="home-page"]') : undefined;
-      if (!home) {
-        if (trigger.isConnected) trigger.remove();
-        close(false);
-        return;
-      }
-      const chips = home.querySelector(".main-home-filterChipsContainer .contentSpacing")
-        ?? main?.querySelector(".main-home-filterChipsContainer .contentSpacing");
-      const chip = chips?.querySelector('button[data-encore-id="chip"]');
-      const parent = chip?.parentElement?.parentElement ?? chips ?? home.querySelector(".main-home-homeHeader") ?? home;
-      if (trigger.parentElement !== parent) {
-        if (parent === home) home.prepend(trigger);
-        else parent.append(trigger);
-      }
+      const search = document.querySelector(".main-globalNav-searchContainer > .main-globalNav-searchInputSection");
+      if (search && search.nextElementSibling !== slot) search.after(slot);
+      else if (!search) slot.remove();
       if (view && main && view.element.parentElement !== main) main.append(view.element);
     },
     dispose() {
       close(false);
       trigger.removeEventListener("click", toggle);
-      trigger.remove();
+      slot.remove();
     },
   };
 }

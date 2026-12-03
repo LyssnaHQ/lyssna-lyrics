@@ -250,7 +250,7 @@ export const spicetify = () => hosts.Spicetify as (typeof hosts.Spicetify & Spic
 export const spotikit = () => hosts.SpotiKit as (typeof hosts.SpotiKit & SpotiKit) | undefined;
 
 // Lyssna's player uses Lucide Mic2, an alias of MicVocal.
-const icon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 7.601-5.994 8.19a1 1 0 0 0 .1 1.298l.817.818a1 1 0 0 0 1.314.087L15.09 12"/><path d="M16.5 21.174C15.5 20.5 14.372 20 13 20c-2.058 0-3.928 2.356-6 2-2.072-.356-2.775-3.369-1.5-4.5"/><circle cx="16" cy="7" r="5"/></svg>';
+export const lyssnaLogo = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 7.601-5.994 8.19a1 1 0 0 0 .1 1.298l.817.818a1 1 0 0 0 1.314.087L15.09 12"/><path d="M16.5 21.174C15.5 20.5 14.372 20 13 20c-2.058 0-3.928 2.356-6 2-2.072-.356-2.775-3.369-1.5-4.5"/><circle cx="16" cy="7" r="5"/></svg>';
 
 function artwork(url: string) {
   return url.replace(/^spotify:image:/, "https://i.scdn.co/image/");
@@ -309,6 +309,7 @@ function isDJNarration(state?: PlayerState | null) {
 }
 const nativeLyricsButton = 'button[data-testid="lyrics-button"]';
 const otherLyricsButtons = `${nativeLyricsButton}, #LyssnaLyrics_PageButton, #LyssnaLyrics_FullscreenButton`;
+const homeButton = '[data-testid="home-button"], .main-globalNav-searchContainer > button.main-globalNav-navLink:not(.custom-navlink), #global-nav-bar a[href="/"], #global-nav-bar a[href="/home"]';
 const lyricsRoute = (location?: HistoryLocation) => /^\/(?:lyrics|spicylyrics|lyssnalyrics)(?:\/|$)/i.test(location?.pathname ?? "");
 
 function customAppRoutes(config?: HostConfig) {
@@ -509,7 +510,7 @@ export function getHost() {
   }
 
   return {
-    profileMenuItem(label: string, onSelect: () => void, menuIcon = icon.replace('width="20" height="20"', 'width="16" height="16"')): Removal {
+    profileMenuItem(label: string, onSelect: () => void, menuIcon = lyssnaLogo.replace('width="20" height="20"', 'width="16" height="16"')): Removal {
       if (kit?.ProfileMenu) {
         const item = kit.ProfileMenu.add({ label, icon: menuIcon, onSelect });
         return () => item.remove();
@@ -849,7 +850,7 @@ export function getHost() {
       // Some Spotify clients open lyrics as a Now Playing sidebar variant.
       document.querySelector<HTMLButtonElement>(`${nativeLyricsButton}[aria-pressed="true"]`)?.click();
     },
-    watchViewSwitch(listener: (source: "route" | "lyrics", action?: string) => void): Removal {
+    watchViewSwitch(listener: (source: "route" | "lyrics" | "home", action?: string) => void): Removal {
       const routes = history();
       let previous = viewPath(routes?.location);
       const unlisten = routes?.listen?.((_location, action) => {
@@ -859,13 +860,15 @@ export function getHost() {
         previous = current;
         listener("route", action);
       });
-      const selectLyrics = (event: MouseEvent) => {
-        if (event.target instanceof Element && event.target.closest(otherLyricsButtons)) listener("lyrics");
+      const selectView = (event: MouseEvent) => {
+        if (!(event.target instanceof Element)) return;
+        if (event.target.closest(otherLyricsButtons)) listener("lyrics");
+        else if (event.target.closest(homeButton)) listener("home");
       };
-      document.addEventListener("click", selectLyrics, true);
+      document.addEventListener("click", selectView, true);
       return () => {
         unlisten?.();
-        document.removeEventListener("click", selectLyrics, true);
+        document.removeEventListener("click", selectView, true);
       };
     },
     watch(listener: () => void, progress = false): Removal {
@@ -906,7 +909,7 @@ export function getHost() {
     },
     button(label: string, click: () => void): LyricsButton {
       if (kit) {
-        const button = (kit.Playbar ?? kit.Topbar).add({ label, icon, onClick: click });
+        const button = (kit.Playbar ?? kit.Topbar).add({ label, icon: lyssnaLogo, onClick: click });
         if (kit.Playbar && button.element) button.element.dataset.lyssnaPlaybarLyrics = "";
         return {
           setActive(active: boolean) { button.active = active; },
@@ -920,7 +923,7 @@ export function getHost() {
       element.title = label;
       element.setAttribute("aria-label", label);
       element.setAttribute("aria-pressed", "false");
-      element.innerHTML = icon;
+      element.innerHTML = lyssnaLogo;
       element.addEventListener("click", click);
       return {
         setActive(active: boolean) {
