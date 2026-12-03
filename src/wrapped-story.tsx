@@ -24,6 +24,7 @@ export function StoryContent({
   onAnswer,
   onPlay,
   onPick,
+  onAdvance,
 }: {
   story: WrappedStory;
   playingUri?: string;
@@ -38,6 +39,7 @@ export function StoryContent({
   onAnswer: (choice: number) => void;
   onPlay: (uri: string) => void;
   onPick: (song: WrappedSong) => void;
+  onAdvance: () => void;
 }) {
   const hero = storyHero(story);
   const {
@@ -83,6 +85,7 @@ export function StoryContent({
     <article
       className={[
         "wrapped-story",
+        (deck === "album" || !!packSongs) && "stack-story",
         media && "with-media",
         dense && "dense",
         spotlight && "spotlight",
@@ -142,7 +145,7 @@ export function StoryContent({
           {feature && renderFeature(feature)}
           {years.length > 0 && <YearTimeline years={years} style={enter()} onPick={onPick} />}
           {deck && <WrappedDeck kind={deck} entries={entries} songs={packSongs ?? deckSongs} pack={!!packSongs}
-            style={enter()} onPick={onPick} reduceMotion={reduceMotion} />}
+            style={enter()} onPick={onPick} onComplete={onAdvance} reduceMotion={reduceMotion} />}
           {!deck && entries.length > 0 && (
             <ol className="wrapped-entries">
               {entries.map((entry, at) => {

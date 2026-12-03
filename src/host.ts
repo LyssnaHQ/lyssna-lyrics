@@ -69,6 +69,13 @@ type CatalogueResult = {
   }; artistUnion?: {
     headerImage?: { data?: HeaderImages };
     visuals?: { headerImage?: HeaderImages; gallery?: { items?: HeaderImages[] } };
+  }; searchV2?: {
+    topResultsV2?: { itemsV2?: { item?: { data?: {
+      uri?: string;
+      name?: string;
+      artists?: { items?: { profile?: { name?: string } }[] };
+      albumOfTrack?: { coverArt?: HeaderImages };
+    } } }[] };
   } };
 };
 export type CanvasInfo = { fileId?: string; type?: string; url?: string };
@@ -594,6 +601,25 @@ export function getHost() {
       const result = await spotifyWeb.get(`https://api.spotify.com/v1/search?${params}`) as { tracks?: { items?: unknown[] } };
       if (!Array.isArray(result?.tracks?.items)) throw new Error("Spotify search is unavailable.");
       return [...new Map(result.tracks.items.filter(isTtmlTrack).map((track) => [track.uri, track])).values()];
+    },
+    async searchTrackSuggestions(searchTerm: string): Promise<TtmlTrack[]> {
+      const { definitions, request } = graph();
+      const definition = definitions?.searchModalResults;
+      if (!definition || !request) throw new Error("Spotify desktop search is unavailable.");
+      const result = await request(definition, {
+        searchTerm, offset: 0, limit: 6, numberOfTopResults: 6,
+        includeAudiobooks: false, includePreReleases: false, includeAuthors: false,
+        includePodcasts: false, includeLocalConcertsField: false,
+      });
+      const items = result.data?.searchV2?.topResultsV2?.itemsV2;
+      if (!Array.isArray(items)) throw new Error("Spotify desktop search is unavailable.");
+      return items.flatMap(({ item }) => {
+        const track = item?.data;
+        if (!track?.name || !track.uri || !spotifySongKey(track.uri)) return [];
+        const artists = track.artists?.items?.flatMap(({ profile }) => profile?.name ? [{ name: profile.name }] : []) ?? [];
+        const images = track.albumOfTrack?.coverArt?.sources?.flatMap(source => source.url ? [{ url: source.url }] : []);
+        return [{ uri: track.uri, name: track.name, artists, album: { images } }];
+      });
     },
     async albumTracks(uri: string) {
       const { definitions, request } = graph();

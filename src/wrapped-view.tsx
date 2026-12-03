@@ -39,7 +39,8 @@ async function listeningPlaceTracks(host: Host, story: WrappedStory) {
     const title = trackName(entry.title);
     const existing = known.find(song => trackName(song.title) === title && trackName(song.artists.split(/,\s*/)[0]) === artist);
     if (existing) return existing;
-    const results = await host.searchTracks(`${entry.title} ${primaryArtist}`).catch(() => []);
+    const query = `${entry.title} ${primaryArtist}`;
+    const results = await host.searchTrackSuggestions(query).catch(() => host.searchTracks(query)).catch(() => []);
     const matches = results.filter(track => trackName(track.name) === title && track.artists.some(item => trackName(item.name) === artist));
     const match = matches.find(track => track.album?.images?.some(image => sameArtwork(entry.image, image.url))) ?? matches[0];
     if (match) return { uri: match.uri, title: entry.title, artists: credit ?? primaryArtist, image: entry.image };
@@ -87,6 +88,7 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
   const placeTiming = useRef<{ story: WrappedStory; remaining: number }>(undefined);
   const hold = useRef<{ timer: number; held: boolean }>(undefined);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const storyProgress = useRef<HTMLElement>(null);
   const playback = useRef<ReturnType<typeof createWrappedPlayback>>(undefined);
   const genreBars = useRef<HTMLSpanElement>(null);
   const stories = useMemo(() => recap?.stories ?? [], [recap]);
@@ -337,7 +339,7 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
       {story && <span key={`${story.id}:${index}`} className="wrapped-burst" />}
     </div>
     <header className="wrapped-top">
-      <nav className="wrapped-progress" aria-label="Wrapped stories" onKeyDown={event => {
+      <nav ref={storyProgress} className="wrapped-progress" aria-label="Wrapped stories" onKeyDown={event => {
         const direction = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
         if (!direction) return;
         const next = index + direction;
@@ -393,6 +395,10 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
           } else playback.current?.playTrack(uri);
         }}
         onPick={song => { setSelection(song); setMusic(true); }}
+        onAdvance={() => {
+          storyProgress.current?.querySelectorAll("button")[index + 2]?.focus({ preventScroll: true });
+          step(1);
+        }}
         renderFeature={item => {
           const image = item.image || (featureMatches ? cover : undefined);
           if (!image && !featureMatches) return null;
