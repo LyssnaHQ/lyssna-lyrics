@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-3b0a087
+
+- Wrapped plays the artist greeting and pauses Spotify’s soundtrack while the greeting is open. The voice follows Spotify’s volume.
+- Drag between the two Listening Place songs to switch tracks. The story plays a background video when the recap includes one.
+
 ## v1.3.1-1a0b803
 
 - Fixed switching playback back to This computer in the classic device picker. Devices Spotify reports as unavailable are disabled.
