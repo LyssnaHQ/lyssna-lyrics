@@ -1214,7 +1214,7 @@
 }
 .wrapped-artist-message video {
   position: absolute;
-  inset: 0;
+  inset: clamp(16px, 3cqh, 32px) 0 0;
   margin: auto;
   display: none;
   width: min(100%, calc(var(--artist-video-height) * var(--artist-aspect, .5625)));
