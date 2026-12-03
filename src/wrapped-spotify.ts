@@ -1,7 +1,6 @@
 import { lyssnaRequest, spotifyWrappedPath } from "./lyssna-api";
 import { fetchSpotifyMedia, spotifyAccessToken } from "./spotify-media";
 import { parseWrapped, type Wrapped } from "./wrapped-data";
-import { readStoredWrapped, saveStoredWrapped } from "./wrapped-storage";
 
 export async function spotifyWrappedAvailability(signal: AbortSignal): Promise<boolean | undefined> {
   const response = await fetchSpotifyMedia("/campaigns-service/v1/campaigns/wrapped/consumer/eligible",
@@ -12,13 +11,7 @@ export async function spotifyWrappedAvailability(signal: AbortSignal): Promise<b
   if (typeof data?.is_eligible === "boolean") return data.is_eligible;
 }
 
-export async function loadSpotifyWrapped(account: string | undefined, signal: AbortSignal): Promise<Wrapped> {
-  const cached = account ? await readStoredWrapped(account).catch(() => undefined) : undefined;
-  signal.throwIfAborted();
-  if (cached) {
-    try { return parseWrapped(cached); }
-    catch { /* A stale or unreadable recap can be replaced with a fresh one. */ }
-  }
+export async function loadSpotifyWrapped(signal: AbortSignal): Promise<Wrapped> {
   const token = await spotifyAccessToken().catch(() => undefined);
   signal.throwIfAborted();
   if (!token) throw new Error("Sign in to Spotify to load your Wrapped.");
@@ -33,7 +26,7 @@ export async function loadSpotifyWrapped(account: string | undefined, signal: Ab
     if (response?.ok) {
       const raw = await response.text();
       signal.throwIfAborted();
-      return { wrapped: parseSpotifyWrapped(raw), raw };
+      return { wrapped: parseSpotifyWrapped(raw) };
     }
     const body = await response?.json().catch(() => undefined) as { error?: string } | undefined;
     return { status: response?.status, error: body?.error, retryAfter: response?.headers.get("Retry-After") };
@@ -45,10 +38,7 @@ export async function loadSpotifyWrapped(account: string | undefined, signal: Ab
     signal.throwIfAborted();
     if (refreshed && refreshed !== token) result = await request(refreshed);
   }
-  if (result.wrapped) {
-    if (account) await saveStoredWrapped(account, result.raw).catch(() => {});
-    return result.wrapped;
-  }
+  if (result.wrapped) return result.wrapped;
   if (result.error === "wrapped_unavailable") throw new Error("Spotify has no Wrapped stories for this account.");
   if (result.error === "spotify_token_rejected" || result.error === "bad_spotify_token") {
     throw new Error("Spotify couldn’t verify your session. Sign in again and try loading Wrapped.");

@@ -11,7 +11,6 @@ import { spotifySongKey, spotifySongUri } from "./spotify-song";
 import { storyDuration, wrappedImage, wrappedStoryHolds, wrappedStorySong, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
 import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory } from "./wrapped-layout";
 import { loadSpotifyWrapped, spotifyWrappedAvailability } from "./wrapped-spotify";
-import { deleteStoredWrapped } from "./wrapped-storage";
 import { createWrappedPlayback } from "./wrapped-playback";
 import { LEAD_MS, SaveButton, StoryContent, StoryDownload, summaryContext } from "./wrapped-story";
 import { WrappedRing } from "./wrapped-ring";
@@ -65,10 +64,10 @@ function rememberedListeningAge(account: string | undefined, stories: WrappedSto
   return { key, recap, answer };
 }
 
-function WrappedView({ host, account, renderCaptions, nowPlayingOpen, initialLiveRecap, onLiveRecap, close }: {
-  host: Host; account?: string; renderCaptions: RenderCaptions; initialLiveRecap?: Wrapped;
+function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
+  host: Host; account?: string; renderCaptions: RenderCaptions;
   nowPlayingOpen: boolean;
-  onLiveRecap: (recap: Wrapped) => void; close: () => void;
+  close: () => void;
 }) {
   const [recap, setRecap] = useState<Wrapped>();
   const [started, setStarted] = useState(false);
@@ -185,20 +184,15 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, initialLiv
 
   useEffect(() => {
     if (!started) return;
-    if (initialLiveRecap) {
-      setRecap(initialLiveRecap);
-      return;
-    }
     const controller = new AbortController();
-    void loadSpotifyWrapped(account, controller.signal).then(wrapped => {
+    void loadSpotifyWrapped(controller.signal).then(wrapped => {
       if (controller.signal.aborted) return;
-      onLiveRecap(wrapped);
       setRecap(wrapped);
     }, reason => {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Try again in a moment.");
     });
     return () => controller.abort();
-  }, [started, initialLiveRecap, attempt, onLiveRecap, account]);
+  }, [started, attempt]);
 
   useEffect(() => {
     (intro ? startButton : closeButton).current?.focus({ preventScroll: true });
@@ -391,9 +385,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, initialLiv
             <>Get Started <ArrowRight size={18} aria-hidden="true" /></>}
         </button>
         <p id="lyssna-wrapped-privacy" className="wrapped-intro-privacy">
-          Lyssna saves your recap on this device so you can replay it after restarting Spotify.
-          If a fresh recap is needed, Lyssna’s server temporarily uses your Spotify session token to fetch it,
-          then discards the token and recap.
+          When you select Get Started, Lyssna’s server temporarily uses your Spotify session token to fetch your Wrapped.
+          The server discards your token and recap after the request.
         </p>
       </div>
     </article> : story && layout ? <>
@@ -463,6 +456,10 @@ function sameArtwork(one?: string, other?: string) {
 }
 
 export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen: () => void) {
+  // Remove recaps saved by earlier Canary builds.
+  try { indexedDB.deleteDatabase("lyssna-wrapped"); }
+  catch { /* Access to browser storage may be disabled. */ }
+
   const slot = document.createElement("div");
   slot.className = "lyssna-wrapped-slot";
   const trigger = document.createElement("button");
@@ -478,7 +475,6 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
     nowPlayingOpen: boolean; render(nowPlayingOpen: boolean): void } | undefined;
   let nowPlayingPanel: HTMLElement | null = null;
   const nowPlayingSize = new ResizeObserver(syncNowPlayingVisibility);
-  let liveRecap: { account: string; wrapped: Wrapped } | undefined;
   let availability: { account?: string; checked?: boolean; eligible?: boolean; request?: AbortController; timer?: number } | undefined;
 
   function syncTrigger() {
@@ -497,10 +493,6 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
       state.request = undefined;
       state.checked = true;
       if (eligible !== undefined) state.eligible = eligible;
-      if (eligible === false) {
-        liveRecap = undefined;
-        if (state.account) void deleteStoredWrapped(state.account).catch(() => {});
-      }
       syncTrigger();
       state.timer = window.setTimeout(checkAvailability, availabilityIntervalMs);
     });
@@ -564,13 +556,8 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
     main.append(element);
     const root = host.mount(mount);
     const account = host.spotifyUsername();
-    const initialLiveRecap = liveRecap?.account === account ? liveRecap?.wrapped : undefined;
-    const onLiveRecap = (wrapped: Wrapped) => {
-      if (account && host.spotifyUsername() === account) liveRecap = { account, wrapped };
-    };
     const render = (nowPlayingOpen: boolean) => root.render(<SongSheetScope container={element.ownerDocument.body}>
-      <WrappedView host={host} account={account} renderCaptions={renderCaptions} nowPlayingOpen={nowPlayingOpen}
-        initialLiveRecap={initialLiveRecap} onLiveRecap={onLiveRecap} close={close} />
+      <WrappedView host={host} account={account} renderCaptions={renderCaptions} nowPlayingOpen={nowPlayingOpen} close={close} />
     </SongSheetScope>);
     const nowPlayingOpen = isNowPlayingOpen();
     view = { element, root, account, nowPlayingOpen, render };
@@ -597,7 +584,6 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
     sync() {
       const main = host.mainView();
       const account = host.spotifyUsername();
-      if (liveRecap && liveRecap.account !== account) liveRecap = undefined;
       if (view && view.account !== account) close(false);
       if (!availability || availability.account !== account) {
         clearAvailability();
