@@ -17,7 +17,9 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
   useEffect(() => () => operation.current?.abort(), []);
   useEffect(() => { if (pending) browserLink.current?.focus({ preventScroll: true }); }, [pending]);
 
-  async function run(nextPhase: Phase, task: (signal: AbortSignal) => Promise<void>) {
+  const browserUrl = (url: string) => signup ? lyssnaSignupUrl(url) : url;
+
+  async function run(nextPhase: "starting" | "connecting", task: (signal: AbortSignal) => Promise<void>) {
     if (operation.current) return;
     const controller = new AbortController();
     operation.current = controller;
@@ -27,7 +29,7 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
       await task(controller.signal);
     } catch (why) {
       if (controller.signal.aborted) return;
-      if (nextPhase === "polling") setPending(undefined);
+      if (nextPhase === "starting") setPending(undefined);
       setError(why instanceof Error && why.name === "Error" ? why.message : "Couldn’t contact Lyssna. Try again.");
     } finally {
       if (operation.current === controller && !controller.signal.aborted) {
@@ -56,11 +58,18 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
       setHandoffUnavailable(false);
       const handoff = await beginLyssnaHandoff(signal);
       if (signal.aborted) return;
-      if (handoff) setPending({ handoff });
-      else {
+      if (!handoff) {
         setHandoffUnavailable(true);
         setError("Automatic sign-in is temporarily unavailable. Try again later or use a code.");
+        return;
       }
+      setPending({ handoff });
+      setPhase("polling");
+      try {
+        window.open(browserUrl(handoff.url), "_blank", "noopener,noreferrer");
+      } catch { /* Keep the approval link available if the browser does not open. */ }
+      await finishLyssnaHandoff(handoff, signal);
+      if (!signal.aborted) cancel();
     });
   }
 
@@ -84,13 +93,9 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
         Check that this code matches on lyssna.org <strong>{handoff.checkCode}</strong>
       </p>}
       {manual && <p className="lyssna-sign-in-instructions">Approve on Lyssna, then paste the sign-in result here.</p>}
-      <a ref={browserLink} className={primary} href={signup ? lyssnaSignupUrl(url) : url} target="_blank" rel="noopener noreferrer"
-        onClick={() => {
-          if (handoff) void run("polling", async signal => {
-            await finishLyssnaHandoff(handoff, signal);
-            if (!signal.aborted) cancel();
-          });
-        }}>{signup ? "Continue to lyssna.org" : "Open Lyssna sign-in"}</a>
+      <a ref={browserLink} className={primary} href={browserUrl(url)} target="_blank" rel="noopener noreferrer">
+        {signup ? "Continue to lyssna.org" : "Open Lyssna sign-in"}
+      </a>
       {manual && <>
         <input type="text" aria-label="Lyssna sign-in result" placeholder="Paste sign-in result" autoComplete="off" spellCheck={false}
           maxLength={2048} disabled={phase === "connecting"} value={code} onChange={event => setCode(event.target.value)} />
