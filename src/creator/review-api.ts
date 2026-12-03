@@ -1,5 +1,6 @@
 import type { Host } from "../host";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile } from "../lyssna-account";
+import { lyssnaResponseError } from "../lyssna-api";
 import type { Line, Lyrics } from "./types";
 
 export type ReviewLane = "priority" | "backlog";
@@ -105,17 +106,22 @@ interface ReviewSong {
 }
 
 async function request(path: string, body?: object, accountId?: string) {
-  const response = await lyssnaAccountRequest(path, body, undefined, accountId);
+  const response = await lyssnaAccountRequest(path, body, undefined, accountId, true);
   if (response?.ok) return response;
   const problem = await response?.json().catch(() => undefined) as { error?: string; message?: string } | undefined;
   if (!hasLyssnaSession() || response?.status === 401) {
-    throw new Error("Sign in to Lyssna in the Account tab of Settings to review lyrics.");
+    throw new Error("Open Account beside the Lyssna Settings search and sign in to review lyrics.");
   }
   if (problem?.error === "insufficient_scope") {
-    throw new Error("Choose Connect staff access in the Account tab of Lyssna Settings to use the review queue.");
+    throw new Error("Open Account beside the Lyssna Settings search and choose Connect staff access to use the review queue.");
   }
   if (problem?.error === "takeover_banned") throw new Error("An admin has barred your account from taking over reviews.");
-  if (response?.status === 403) throw new Error("Your Lyssna account can’t review this submission.");
+  if (response?.status === 403 && (!problem?.error || problem.error === "forbidden")) {
+    throw new Error("Your Lyssna account can’t review this submission (HTTP 403).");
+  }
+  if (response && (response.status === 429 || response.status >= 500 || response.status === 403)) {
+    throw await lyssnaResponseError(response, "complete the review request", problem?.error);
+  }
   throw new Error(problem?.message || "Lyssna is temporarily unavailable. Try again later.");
 }
 

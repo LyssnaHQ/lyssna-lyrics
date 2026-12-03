@@ -370,12 +370,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lyrics-settings-search {
+.lyrics-settings-head-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  width: 200px;
+}
+:is(.lyrics-settings-search, .lyrics-settings-account) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   height: 32px;
   padding: 0 10px;
   border-radius: 999px;
@@ -385,7 +390,27 @@
     background 0.15s,
     box-shadow 0.15s;
 }
-.lyrics-settings-search:focus-within {
+.lyrics-settings-search { width: 200px; }
+.lyrics-settings-account {
+  border: 0;
+  max-width: 152px;
+  color: light-dark(#000, #fff);
+  cursor: pointer;
+}
+.lyrics-settings-account > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lyrics-settings-account > :is(img, svg) { flex: none; }
+.lyrics-settings-account > img {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.lyrics-settings-search:focus-within,
+.lyrics-settings-account:is(:focus-visible, :hover) {
   background: light-dark(#00000017, #ffffff17);
   box-shadow: 0 0 0 1px #ffffff40;
 }

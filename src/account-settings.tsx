@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { ExternalLink, LogOut } from "lucide-react";
 import { FeedbackNotice, type Feedback, type ReportFeedback } from "./feedback-notice";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, lyssnaNeedsStaffAccess, lyssnaSignOut, readLyssnaProfile, subscribeLyssnaAccount, type LyssnaProfile } from "./lyssna-account";
@@ -70,7 +70,7 @@ function IsrcBackfill({ host, setStatus }: { host: Host; setStatus: ReportFeedba
   </>;
 }
 
-type AccountDetails = { signedIn: boolean; profile?: LyssnaProfile | null };
+type AccountDetails = { signedIn: boolean; profile?: LyssnaProfile | null; profileError?: string };
 
 export function useSettingsAccount(visible: boolean) {
   const [details, setDetails] = useState<AccountDetails>(() => ({ signedIn: hasLyssnaSession(), profile: cachedLyssnaProfile() }));
@@ -82,9 +82,13 @@ export function useSettingsAccount(visible: boolean) {
       const profile = cachedLyssnaProfile();
       setDetails({ signedIn, profile });
       if (!signedIn) return;
-      void readLyssnaProfile().catch(() => undefined).then(() => {
+      void readLyssnaProfile().then(() => {
         if (current !== generation) return;
         setDetails({ signedIn: hasLyssnaSession(), profile: cachedLyssnaProfile() ?? null });
+      }, error => {
+        if (current !== generation) return;
+        setDetails({ signedIn: hasLyssnaSession(), profile: cachedLyssnaProfile() ?? null,
+          profileError: error instanceof Error ? error.message : "Couldn’t load your Lyssna account." });
       });
     }
     const unsubscribe = subscribeLyssnaAccount(refresh);
@@ -94,7 +98,9 @@ export function useSettingsAccount(visible: boolean) {
   return details;
 }
 
-export function AccountSettings({ ready, host, track, signedIn, profile }: AccountDetails & { ready: boolean; host: Host; track?: Track }) {
+export function AccountSettings({ ready, host, track, signedIn, profile, profileError, signInRequested }: AccountDetails & {
+  ready: boolean; host: Host; track?: Track; signInRequested?: RefObject<boolean>;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [isrcStatus, setIsrcStatus] = useState<Feedback>();
@@ -132,9 +138,10 @@ export function AccountSettings({ ready, host, track, signedIn, profile }: Accou
       {account?.id && connectStaff && <LyssnaSignIn staff={{ id: account.id, moderate }} />}
       <button type="button" className="pill outline" disabled={busy}
         onClick={() => void run(lyssnaSignOut)}><LogOut size={14} /> Sign out</button>
-    </div> : ready && <LyssnaSignIn />}
+    </div> : ready && <LyssnaSignIn signInRequested={signInRequested} />}
   </SettingRow>
   {error && <FeedbackNotice tone="error">{error}</FeedbackNotice>}
+  {signedIn && profileError && <FeedbackNotice tone="error">{profileError}</FeedbackNotice>}
   {admin && isrcStatus && <FeedbackNotice tone={isrcStatus.tone}>{isrcStatus.message}</FeedbackNotice>}
   {admin && <ActAsSettings />}
   {admin && account?.id && <WinterGimmickSetting key={`${account.id}:${track?.id ?? ""}`} host={host} track={track} accountId={account.id} />}</>;

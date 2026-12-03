@@ -43,7 +43,7 @@ export type BuildOptions = {
 };
 
 const tabs = [
-  ["Account", UserRound], ["Appearance", Palette], ["Lyrics", AlignLeft], ["Effects", FlaskConical], ["Views", AppWindow],
+  ["Appearance", Palette], ["Lyrics", AlignLeft], ["Effects", FlaskConical], ["Views", AppWindow],
   ["Spotify Tweaks", WandSparkles], ["Sources", FileText], ["Tools", Wrench], ["Advanced", SlidersHorizontal],
 ] as const;
 type Tab = (typeof tabs)[number][0];
@@ -51,6 +51,7 @@ const tabId = (label: Tab) => `lyssna-settings-tab-${label.toLowerCase().replace
 type Section = [tab: Tab, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean];
 const placeKey = "lyssna-lyrics.settings-place";
 const submenus = {
+  account: "Account",
   sources: "Manage Sources",
   library: "TTML Database",
   storage: "Manage Stored Data",
@@ -60,7 +61,7 @@ const submenus = {
 type Submenu = keyof typeof submenus;
 type Place = { tab: Tab; scroll: number; submenu?: Submenu; submenuScroll?: number };
 const oldTabs: Record<string, Tab> = {
-  General: "Appearance", Library: "Sources", Layout: "Views", About: "Advanced", Credits: "Advanced",
+  Account: "Appearance", General: "Appearance", Library: "Sources", Layout: "Views", About: "Advanced", Credits: "Advanced",
 };
 
 function readPlace(remember: boolean): Place {
@@ -72,7 +73,7 @@ function readPlace(remember: boolean): Place {
         : oldTab ?? tabs.find(([label]) => label === place.tab)?.[0];
       if (tab) return {
         tab, scroll: !oldTab && Number.isFinite(place.scroll) ? place.scroll : 0,
-        submenu: place.tab === "Credits" || place.tab === "About" ? "credits"
+        submenu: place.tab === "Account" ? "account" : place.tab === "Credits" || place.tab === "About" ? "credits"
           : Object.hasOwn(submenus, place.submenu) ? place.submenu : undefined,
         submenuScroll: Number.isFinite(place.submenuScroll) ? place.submenuScroll : undefined,
       };
@@ -146,8 +147,12 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const openedFrom = useRef<Submenu>(initialSubmenu);
   const tabButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const transferInput = useRef<HTMLInputElement>(null);
+  const signInRequested = useRef(false);
   const searching = !!query.trim();
-  const account = useSettingsAccount(!tuning && !submenu && (tab === "Account" || searching));
+  const account = useSettingsAccount(!tuning);
+  const profile = account.signedIn ? account.profile : undefined;
+  const [failedAvatar, setFailedAvatar] = useState<string>();
+  const avatar = profile?.avatarUrl;
   const includeDependentRows = searching || submenu === "hidden";
   const visuals = visualRows(settings, change, () => setTuning(true), includeDependentRows);
   const fonts = appFontStyles(settings);
@@ -343,9 +348,6 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     .map((row) => [visualRowKey(row), row]));
   const rowsFor = (...keys: string[]) => keys.map((key) => visualRowsByKey.get(key));
   const sections: Section[] = [
-    ["Account", "Account", UserRound, [
-      <AccountSettings key="lyssna-account" ready={options.lyssnaSignIn === true} host={host} track={track} {...account} />,
-    ]],
     ["Appearance", "Fonts", Type, [
       <SettingRow key="lyric-font" label="Lyrics font" help="Choose a font or type an installed family name."
         keywords="font typeface spotify mix installed">
@@ -530,7 +532,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   ];
   const hiddenRows = new Map<string, ReactElement<ComponentProps<typeof SettingRow>>>();
   for (const section of sections) {
-    if (section[0] === "Account" || section[0] === "Tools" || section[0] === "Advanced") continue;
+    if (section[0] === "Tools" || section[0] === "Advanced") continue;
     section[3] = section[3].map((row) => {
       if (!isValidElement(row) || row.type !== SettingRow || row.key === null) return row;
       const setting = row as ReactElement<ComponentProps<typeof SettingRow>>;
@@ -574,8 +576,17 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           <ChevronLeft size={16} />Back
         </button>}
         <h2 id="lyssna-settings-title">{submenu ? submenus[submenu] : <><Settings2 size={20} />Lyssna Lyrics settings</>}</h2>
-        {!submenu && <label className="lyrics-settings-search"><Search size={15} /><input aria-label="Search settings" placeholder="Search settings…" value={query}
-          onChange={(event) => { setQuery(event.target.value); scroll.current?.scrollTo({ top: 0 }); }} /></label>}
+        {!submenu && <div className="lyrics-settings-head-actions">
+          <button id="lyssna-open-account" type="button" className="lyrics-settings-account"
+            aria-label={profile ? `Account settings for ${profile.username}` : account.signedIn ? "Account settings" : "Sign in to Lyssna"}
+            onClick={() => { signInRequested.current = !account.signedIn; openSubmenu("account"); }}>
+            {avatar && avatar !== failedAvatar ? <img src={avatar} alt="" onError={() => setFailedAvatar(avatar)} />
+              : <UserRound size={16} aria-hidden="true" />}
+            <span>{profile?.username ?? (account.signedIn ? "Account" : "Sign in")}</span>
+          </button>
+          <label className="lyrics-settings-search"><Search size={15} /><input aria-label="Search settings" placeholder="Search settings…" value={query}
+            onChange={(event) => { setQuery(event.target.value); scroll.current?.scrollTo({ top: 0 }); }} /></label>
+        </div>}
         <button type="button" className="icon-button" aria-label="Close settings" onClick={close}><X size={18} /></button>
       </header>
       {!submenu && <div className="lyrics-settings-tabs" role="tablist" aria-label="Settings categories">
@@ -605,6 +616,9 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           writePlace({ tab, scroll: mainScroll.current, submenu, submenuScroll: submenu ? top : undefined });
         }
       }}>
+        {submenu === "account" && <div className="lyrics-settings-group">
+          <AccountSettings ready={options.lyssnaSignIn === true} host={host} track={track} signInRequested={signInRequested} {...account} />
+        </div>}
         {submenu === "sources" && <SourcesManager settings={settings} change={change} />}
         {submenu === "library" && <LyricsLibrary notice={report} />}
         {submenu === "storage" && <StoredDataSettings host={host} notice={report} />}
@@ -620,6 +634,11 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         {!submenu && <HiddenSettings.Provider value={hiding}><SettingsQuery.Provider value={query}>
           <div id="lyssna-settings-content" role={searching ? "region" : "tabpanel"}
             aria-label={searching ? "Search results" : undefined} aria-labelledby={searching ? undefined : tabId(tab)}>
+            {searching && <SettingsSection category="Settings" title="Account" icon={UserRound}>
+              <SettingRow label="Lyssna account" keywords="profile sign in login sign out reviewer moderator admin staff access">
+                <button type="button" className="pill outline" onClick={() => openSubmenu("account")}>Open account</button>
+              </SettingRow>
+            </SettingsSection>}
             {sections.filter(([key]) => searching || key === tab).map(([key, title, icon, rows, columns]) => (
               <SettingsSection key={`${key}-${title}`} category={key} title={title} icon={icon} columns={columns}>{rows}</SettingsSection>
             ))}

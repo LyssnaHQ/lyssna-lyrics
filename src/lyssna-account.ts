@@ -1,5 +1,5 @@
 import { clearActAs } from "./lyssna-act-as";
-import { lyssnaRequest, lyssnaRetryAt, lyssnaStream, prepareLyssnaInstall } from "./lyssna-api";
+import { lyssnaRequest, lyssnaResponseError, lyssnaRetryAt, lyssnaStream, prepareLyssnaInstall } from "./lyssna-api";
 
 const clientId = "01a1f5b3-37b0-7d27-9434-efb756ccd7dd";
 const website = "https://lyssna.org";
@@ -23,6 +23,7 @@ export type SignInHandoff = {
 export type LyssnaProfile = {
   id?: string;
   username: string;
+  avatarUrl?: string;
   role?: string;
   reputation?: number;
   tier?: string;
@@ -90,14 +91,14 @@ export function lyssnaSignInUrl(approvalUrl: string, action: LyssnaSignInAction)
 
 export async function beginLyssnaHandoff(signal: AbortSignal): Promise<SignInHandoff | undefined> {
   const verifier = random();
-  const response = await lyssnaRequest("/v1/oauth/handoff", { signal, waitForInstall: true, body: {
+  const response = await lyssnaRequest("/v1/oauth/handoff", { signal, waitForInstall: true, reportUnavailable: true, body: {
     scope, code_challenge: await challengeFor(verifier), code_challenge_method: "S256",
   } });
   signal.throwIfAborted();
   if (response && [404, 405, 501].includes(response.status)) return;
-  if (response?.status === 422 && (await response.json().catch(() => null))?.error === "invalid_scope") return;
-  if (response?.status === 429) throw new Error("Too many Lyssna sign-in requests. Try again in a few minutes.");
-  if (!response?.ok) throw new Error("Lyssna sign-in is temporarily unavailable. Try again later.");
+  if (!response) return;
+  if (response.status === 422 && (await response.clone().json().catch(() => null))?.error === "invalid_scope") return;
+  if (!response.ok) throw await lyssnaResponseError(response, "start sign-in");
   const data = await response.json().catch(() => null);
   const approval = typeof data?.approval_url === "string" ? URL.parse(data.approval_url) : null;
   if (approval?.origin !== website || approval.pathname !== "/connect/approve" || approval.username || approval.password ||
@@ -107,7 +108,7 @@ export async function beginLyssnaHandoff(signal: AbortSignal): Promise<SignInHan
     typeof data.check_code !== "string" || !/^[BCDFGHJKLMNPQRSTVWXZ]{4}$/.test(data.check_code) ||
     !Number.isSafeInteger(data.expires_in) || data.expires_in < 1 ||
     !Number.isSafeInteger(data.interval) || data.interval < 1 || data.interval >= data.expires_in) {
-    throw new Error("Lyssna returned an incomplete sign-in request. Try again.");
+    throw new Error("Lyssna returned an incomplete sign-in request (HANDOFF_RESPONSE_INVALID).");
   }
   return {
     url: approval.href, verifier, pollToken: data.poll_token, checkCode: data.check_code,
@@ -130,8 +131,14 @@ function waitForPoll(ms: number, signal: AbortSignal) {
   });
 }
 
-export async function finishLyssnaHandoff(pending: SignInHandoff, signal: AbortSignal, staff?: StaffAccount) {
+export async function finishLyssnaHandoff(pending: SignInHandoff, signal: AbortSignal, staff?: StaffAccount,
+  reportWait?: (message: string) => void) {
   let interval = pending.interval;
+  let lastProblem = "";
+  function report(message: string) {
+    lastProblem = message;
+    reportWait?.(message);
+  }
   while (Date.now() < pending.expiresAt) {
     const nextPoll = Math.max(Date.now() + interval, lyssnaRetryAt());
     await waitForPoll(Math.min(pending.expiresAt, nextPoll) - Date.now(), signal);
@@ -140,39 +147,49 @@ export async function finishLyssnaHandoff(pending: SignInHandoff, signal: AbortS
       if (cachedLyssnaProfile()?.id !== staff.id) throw new Error("Your Lyssna session changed. Start again.");
       if (!lyssnaNeedsStaffAccess(staff.moderate)) return;
     } else if (hasLyssnaSession()) return;
-    const response = await lyssnaRequest("/v1/auth/token", { signal, waitForInstall: true, body: {
+    const response = await lyssnaRequest("/v1/auth/token", { signal, waitForInstall: true, reportUnavailable: true, body: {
       grant_type: "urn:lyssna:params:oauth:grant-type:handoff", poll_token: pending.pollToken,
       code_verifier: pending.verifier, client_id: clientId,
-    } }).catch(() => undefined);
+    } }).catch(error => {
+      if (!signal.aborted && error instanceof Error) report(error.message);
+      return undefined;
+    });
     signal.throwIfAborted();
-    if (!response || response.status === 429 || response.status >= 500) continue;
+    if (!response) continue;
+    if (response.status === 429 || response.status >= 500) {
+      report((await lyssnaResponseError(response, "finish sign-in")).message);
+      continue;
+    }
     if (response.ok) {
       await acceptSignIn(response, signal, staff);
       return;
     }
     const problem = await response.json().catch(() => null);
-    if (problem?.error === "authorization_pending") continue;
+    if (problem?.error === "authorization_pending") { report(""); continue; }
     if (problem?.error === "slow_down") {
       interval += 5000;
+      report((await lyssnaResponseError(response, "check browser approval", problem.error)).message);
       continue;
     }
     if (problem?.error === "access_denied") throw new Error("Sign-in was declined on Lyssna.");
     if (problem?.error === "expired_token") break;
-    throw new Error("Lyssna couldn’t finish signing you in. Start again.");
+    throw await lyssnaResponseError(response, "finish sign-in", problem?.error);
   }
-  throw new Error("This sign-in request expired. Start again.");
+  throw new Error(lastProblem ? `${lastProblem} The sign-in request expired.` : "This sign-in request expired (EXPIRED_TOKEN). Start again.");
 }
 
 async function acceptSignIn(response: Response, signal: AbortSignal, staff?: StaffAccount) {
   const next: unknown = await response.json();
-  if (!tokens(next)) throw new Error("Lyssna returned an incomplete sign-in.");
+  if (!tokens(next)) throw new Error("Lyssna returned an incomplete sign-in (TOKEN_RESPONSE_INVALID).");
 
   if (staff) {
     if (typeof next.scope !== "string" || missingStaffScopes(next.scope, staff.moderate)) {
       throw new Error("Lyssna didn’t grant staff access.");
     }
-    const identity = await lyssnaRequest("/v1/me", { accessToken: next.access_token, signal });
-    if (!identity?.ok) throw new Error("Couldn’t verify your Lyssna account. Start again.");
+    const identity = await lyssnaRequest("/v1/me", { accessToken: next.access_token, signal, waitForInstall: true, reportUnavailable: true });
+    signal.throwIfAborted();
+    if (!identity) return;
+    if (!identity.ok) throw await lyssnaResponseError(identity, "verify your account");
     const profile = await identity.json();
     if (profile?.user?.id !== staff.id) {
       throw new Error("Approve staff access with the same Lyssna account shown in Settings.");
@@ -212,11 +229,12 @@ export async function finishLyssnaSignIn(pending: SignIn, pasted: string, signal
   if (!code || query.getAll("code").length !== 1 || !/^[A-Za-z0-9_-]{16,256}$/.test(code)) {
     throw new Error("Paste the full sign-in result from Lyssna.");
   }
-  const response = await lyssnaRequest("/v1/auth/token", { signal, waitForInstall: true, body: {
+  const response = await lyssnaRequest("/v1/auth/token", { signal, waitForInstall: true, reportUnavailable: true, body: {
     grant_type: "authorization_code", code, code_verifier: pending.verifier, redirect_uri: redirect, client_id: clientId,
   } });
-  if (!response || response.status === 429 || response.status >= 500) throw new Error("Lyssna sign-in is temporarily unavailable. Try again later.");
-  if (!response.ok) throw new Error("Lyssna couldn’t use this code. Start sign-in again.");
+  signal.throwIfAborted();
+  if (!response) return;
+  if (!response.ok) throw await lyssnaResponseError(response, "exchange the sign-in code");
   await acceptSignIn(response, signal, pending.staff);
 }
 
@@ -245,7 +263,7 @@ export function subscribeLyssnaAccount(update: () => void) {
   };
 }
 
-export async function lyssnaAccess(rejected?: string) {
+export async function lyssnaAccess(rejected?: string, reportUnavailable = false) {
   const current = readTokens();
   if (!current) return;
   const usable = (entry: Tokens) => entry.access_token !== rejected && Date.parse(entry.access_expires_at) > Date.now();
@@ -258,35 +276,46 @@ export async function lyssnaAccess(rejected?: string) {
       saveTokens();
       return;
     }
+    let response: Response | undefined;
     try {
-      const response = await lyssnaRequest("/v1/auth/token", { waitForInstall: true, body: {
+      response = await lyssnaRequest("/v1/auth/token", { waitForInstall: true, reportUnavailable, body: {
         grant_type: "refresh_token", refresh_token: latest.refresh_token, client_id: clientId,
       } });
-      if (!response || [403, 429, 503].includes(response.status)) return;
-      if (response.ok) {
-        const next: unknown = await response.json();
-        if (tokens(next)) {
-          saveTokens(next, latest);
-          return next.access_token;
-        }
+    } catch (error) {
+      if (reportUnavailable) throw error;
+      return;
+    }
+    if (!response) return;
+    if (response.status >= 500 || [403, 429].includes(response.status)) {
+      if (reportUnavailable) throw await lyssnaResponseError(response, "renew your Lyssna session");
+      return;
+    }
+    if (response.ok) {
+      const next: unknown = await response.json().catch(() => null);
+      if (tokens(next)) {
+        saveTokens(next, latest);
+        return next.access_token;
       }
-    } catch { /* The server may have already rotated the refresh token. */ }
+      if (reportUnavailable) throw new Error("Lyssna returned an incomplete session (TOKEN_RESPONSE_INVALID).");
+      return;
+    }
     saveTokens();
   });
 }
 
-export async function lyssnaAccountRequest(path: string, body?: object, method?: "PUT" | "DELETE", accountId?: string) {
+export async function lyssnaAccountRequest(path: string, body?: object, method?: "PUT" | "DELETE", accountId?: string,
+  reportUnavailable = false) {
   const expected = accountId ? currentProfileSession() : undefined;
   if (accountId && expected?.profile?.id !== accountId) return;
   const accountUnchanged = () => !expected || currentProfileSession() === expected;
-  let accessToken = await lyssnaAccess();
+  let accessToken = await lyssnaAccess(undefined, reportUnavailable);
   if (!accessToken || !accountUnchanged()) return;
-  const options = { body, method, waitForInstall: !!body };
+  const options = { body, method, waitForInstall: !!body || reportUnavailable, reportUnavailable };
   const response = await lyssnaRequest(path, { ...options, accessToken });
   if (response?.status !== 401) return response;
   const rejected = await response.clone().json().catch(() => null) as { error?: string } | null;
   if (rejected?.error !== "unauthorized") return response;
-  accessToken = await lyssnaAccess(accessToken);
+  accessToken = await lyssnaAccess(accessToken, reportUnavailable);
   return accessToken && accountUnchanged() ? lyssnaRequest(path, { ...options, accessToken }) : response;
 }
 
@@ -320,10 +349,11 @@ export async function readLyssnaProfile(): Promise<LyssnaProfile | undefined> {
 }
 
 async function fetchLyssnaProfile(): Promise<LyssnaProfile | undefined> {
-  const response = await lyssnaAccountRequest("/v1/me");
-  if (!response?.ok) return;
+  const response = await lyssnaAccountRequest("/v1/me", undefined, undefined, undefined, true);
+  if (!response) return;
+  if (!response.ok) throw await lyssnaResponseError(response, "load your account");
   const profile = await response.json() as {
-    user?: { id?: string; username?: string; role?: string; reputation?: number; email_verified?: boolean };
+    user?: { id?: string; username?: string; avatar_url?: string; role?: string; reputation?: number; email_verified?: boolean };
     tier?: { name?: string };
   } | null;
   const user = profile?.user;
@@ -331,6 +361,7 @@ async function fetchLyssnaProfile(): Promise<LyssnaProfile | undefined> {
   return {
     id: typeof user.id === "string" && user.id ? user.id : undefined,
     username: user.username,
+    avatarUrl: typeof user.avatar_url === "string" && user.avatar_url.startsWith("https://") ? user.avatar_url : undefined,
     role: typeof user.role === "string" && user.role ? user.role : undefined,
     reputation: typeof user.reputation === "number" && Number.isFinite(user.reputation) ? user.reputation : undefined,
     tier: typeof profile?.tier?.name === "string" && profile.tier.name ? profile.tier.name : undefined,

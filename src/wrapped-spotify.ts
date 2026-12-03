@@ -1,4 +1,4 @@
-import { lyssnaRequest, retryAfterMs, spotifyWrappedPath } from "./lyssna-api";
+import { lyssnaRequest, lyssnaResponseError, retryAfterMs, spotifyWrappedPath } from "./lyssna-api";
 import { fetchSpotifyMedia, spotifyAccessToken } from "./spotify-media";
 import { parseWrapped, type Wrapped } from "./wrapped-data";
 
@@ -6,7 +6,7 @@ let wrappedRetryAt = 0;
 
 function wrappedRateLimit() {
   const minutes = Math.max(1, Math.ceil((wrappedRetryAt - Date.now()) / 60_000));
-  return new Error(`Too many Wrapped lookups. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`);
+  return new Error(`Wrapped lookups are paused after HTTP 429 (WRAPPED_BACKOFF). Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`);
 }
 
 export async function spotifyWrappedAvailability(signal: AbortSignal): Promise<boolean | undefined> {
@@ -29,8 +29,9 @@ export async function loadSpotifyWrapped(signal: AbortSignal): Promise<Wrapped> 
     const response = await lyssnaRequest(spotifyWrappedPath, {
       body: { spotify_access_token: token },
       waitForInstall: true,
+      reportUnavailable: true,
       signal,
-    }).catch(() => undefined);
+    });
     signal.throwIfAborted();
     if (response?.ok) {
       const raw = await response.text();
@@ -38,7 +39,7 @@ export async function loadSpotifyWrapped(signal: AbortSignal): Promise<Wrapped> 
       return { wrapped: parseSpotifyWrapped(raw) };
     }
     const body = await response?.json().catch(() => undefined) as { error?: string } | undefined;
-    return { status: response?.status, error: body?.error, retryAfter: response?.headers.get("Retry-After") };
+    return { response, error: body?.error };
   }
 
   let result = await request(token);
@@ -52,10 +53,10 @@ export async function loadSpotifyWrapped(signal: AbortSignal): Promise<Wrapped> 
   if (result.error === "spotify_token_rejected" || result.error === "bad_spotify_token") {
     throw new Error("Spotify couldn’t verify your session. Sign in again and try loading Wrapped.");
   }
-  if (result.status === 429) {
-    wrappedRetryAt = Math.max(wrappedRetryAt, Date.now() + Math.max(1_000, retryAfterMs(result.retryAfter) ?? 60_000));
-    throw wrappedRateLimit();
+  if (result.response?.status === 429) {
+    wrappedRetryAt = Math.max(wrappedRetryAt, Date.now() + Math.max(1_000, retryAfterMs(result.response.headers.get("Retry-After")) ?? 60_000));
   }
+  if (result.response) throw await lyssnaResponseError(result.response, "load Wrapped", result.error);
   throw new Error("Spotify didn’t return your recap. Try again in a moment.");
 }
 

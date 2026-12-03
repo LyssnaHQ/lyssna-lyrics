@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { FeedbackNotice } from "./feedback-notice";
 import { beginLyssnaHandoff, beginLyssnaSignIn, finishLyssnaHandoff, finishLyssnaSignIn, lyssnaSignInUrl,
   type LyssnaSignInAction, type SignIn, type SignInHandoff, type StaffAccount } from "./lyssna-account";
@@ -10,7 +10,9 @@ const accountOptions = [
   { action: "approve", label: "Sign in" },
 ] as const;
 
-export function LyssnaSignIn({ signup = false, staff }: { signup?: boolean; staff?: StaffAccount }) {
+export function LyssnaSignIn({ signup = false, staff, signInRequested }: {
+  signup?: boolean; staff?: StaffAccount; signInRequested?: RefObject<boolean>;
+}) {
   const [action, setAction] = useState<LyssnaSignInAction>("approve");
   const [pending, setPending] = useState<Pending>();
   const [phase, setPhase] = useState<Phase>();
@@ -69,7 +71,7 @@ export function LyssnaSignIn({ signup = false, staff }: { signup?: boolean; staf
       if (signal.aborted) return;
       if (!handoff) {
         setHandoffUnavailable(true);
-        setError("Automatic sign-in is temporarily unavailable. Try again later or use a code.");
+        setError("This Lyssna server couldn’t start automatic sign-in (HANDOFF_UNSUPPORTED). Use a code instead.");
         return;
       }
       setPending({ handoff });
@@ -77,10 +79,19 @@ export function LyssnaSignIn({ signup = false, staff }: { signup?: boolean; staf
       try {
         window.open(lyssnaSignInUrl(handoff.url, nextAction), "_blank", "noopener,noreferrer");
       } catch { /* Keep the approval link available if the browser does not open. */ }
-      await finishLyssnaHandoff(handoff, signal, staff);
+      await finishLyssnaHandoff(handoff, signal, staff, message => { if (!signal.aborted) setError(message); });
       if (!signal.aborted) cancel();
     });
   }
+
+  useEffect(() => {
+    if (!signInRequested?.current) return;
+    const timer = window.setTimeout(() => {
+      signInRequested.current = false;
+      start();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [signInRequested]);
 
   const handoff = pending?.handoff;
   const manual = pending?.manual;
