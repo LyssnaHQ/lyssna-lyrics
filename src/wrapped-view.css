@@ -3,6 +3,7 @@
   inset: 0;
   z-index: 30;
   display: block;
+  background: #121212;
 }
 
 .wrapped-mount { height: 100%; }
@@ -16,7 +17,7 @@
   flex-direction: column;
   color: #fff;
   background: var(--wrapped-bg);
-  border-radius: 8px;
+  /* Spotify's main panel supplies the rounded outer clip. */
   font: 500 15px/1.4 var(--encore-body-font-stack, system-ui, sans-serif);
   overflow: hidden;
   user-select: none;
