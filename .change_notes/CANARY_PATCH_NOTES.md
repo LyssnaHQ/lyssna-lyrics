@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-54b954a
+
+- Wrapped recap cards show their text while artwork loads. Downloads still use full-resolution PNGs.
+- The artist ranking and recap cards use Spotify’s ranked artist data so short names like NF appear in their original positions.
+
 ## v1.3.1-26f5102
 
 - Wrapped artist videos sit slightly lower, with more space below the progress bar.
