@@ -1,6 +1,6 @@
 # Lyssna Lyrics patch notes
 
-## v1.3.1-7ad7e45
+## v1.3.1-8b45e05
 
 - Wrapped hides lone song rows from the story and keeps them in the soundtrack control.
 - The Wrapped visualizer reacts to the preview audio even when a track timestamp is unavailable.
