@@ -267,7 +267,7 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
       <div className="wrapped-canvas" ref={setBackgroundCanvas} />
       {canvasStaging && canvasTracks.map(id => <WrappedCanvas key={id} host={host} trackId={id} staging={canvasStaging}
         target={story && id === canvasTrack ? backgroundCanvas : null} onReady={setCanvasReady} />)}
-      {!intro && <><span className="wrapped-blob one" /><span className="wrapped-blob two" /></>}
+      {intro ? <div className="wrapped-intro-grooves" /> : <><span className="wrapped-blob one" /><span className="wrapped-blob two" /></>}
       {story && <WrappedRing host={host} trackId={trackId} playing={!!playingUri && native.playing} genreBars={genreBars}
         color={story.accent ?? "#cded74"} reduceMotion={reduceMotion} />}
       {story && <span key={`${story.id}:${index}`} className="wrapped-burst" />}
@@ -306,7 +306,7 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
     {intro ? <article className="wrapped-story wrapped-intro">
       <div className="wrapped-intro-content">
         <h1>Spotify Wrapped</h1>
-        <p>Brought to you by <strong><MicVocal size={19} aria-hidden="true" /> Lyssna Lyrics</strong></p>
+        <p><span>Brought to you by</span><strong><MicVocal size={19} aria-hidden="true" /> Lyssna Lyrics</strong></p>
         <button type="button" disabled={!recap} onClick={() => {
           closeButton.current?.focus({ preventScroll: true });
           step(1);

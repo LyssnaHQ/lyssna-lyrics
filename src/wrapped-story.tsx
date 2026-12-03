@@ -737,7 +737,7 @@ function CountUp({
   const tierIndex = Math.floor(fraction * tiers.length) - 1;
   const tier = tiers[tierIndex];
   const colour = tier?.colour ?? palette[tierIndex % palette.length] ?? "var(--wrapped-accent)";
-  return <strong className="wrapped-count" style={tiers.length ? { color: colour } : undefined}>
+  return <strong className="wrapped-count" style={tiers.length ? { "--tier-colour": colour } as CSSProperties : undefined}>
     {!!tiers.length && <span className="wrapped-count-cheer">
       {tier && <span key={tierIndex} className="wrapped-tier">{tier.text}</span>}
     </span>}
