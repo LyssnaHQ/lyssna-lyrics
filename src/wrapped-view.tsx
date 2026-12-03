@@ -10,7 +10,7 @@ import { SongSheetScope } from "./song-sheet";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
 import { storyDuration, wrappedImage, wrappedStoryHolds, wrappedStorySong, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
 import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory } from "./wrapped-layout";
-import { loadSpotifyWrapped } from "./wrapped-spotify";
+import { loadSpotifyWrapped, spotifyWrappedAvailability } from "./wrapped-spotify";
 import { createWrappedPlayback } from "./wrapped-playback";
 import { LEAD_MS, SaveButton, StoryContent, StoryDownload, summaryContext } from "./wrapped-story";
 import { WrappedRing } from "./wrapped-ring";
@@ -20,6 +20,7 @@ import lyricsStyles from "./lyssna/lyrics.css?inline";
 import styles from "./wrapped-view.css?inline";
 
 const HOLD_MS = 220;
+const availabilityIntervalMs = 6 * 60 * 60 * 1000;
 const ignoreNavigation = "button, a, [data-playable], .wrapped-now";
 
 type RenderCaptions = (uri: string, preloadedLyrics: WrappedLyricCache) => ReactNode;
@@ -472,6 +473,35 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
   let logoSpin: Animation | undefined;
   let view: { element: HTMLElement; root: ReturnType<Host["mount"]>; account?: string } | undefined;
   let liveRecap: { account: string; wrapped: Wrapped } | undefined;
+  let availability: { account?: string; checked?: boolean; eligible?: boolean; request?: AbortController; timer?: number } | undefined;
+
+  function syncTrigger() {
+    const search = document.querySelector(".main-globalNav-searchContainer > .main-globalNav-searchInputSection");
+    if (!search || !availability?.checked || availability.eligible === false) slot.remove();
+    else if (search.nextElementSibling !== slot) search.after(slot);
+  }
+
+  function checkAvailability() {
+    const state = availability;
+    if (!state) return;
+    const request = new AbortController();
+    state.request = request;
+    void spotifyWrappedAvailability(request.signal).catch(() => undefined).then(eligible => {
+      if (request.signal.aborted || availability !== state) return;
+      state.request = undefined;
+      state.checked = true;
+      if (eligible !== undefined) state.eligible = eligible;
+      if (eligible === false) liveRecap = undefined;
+      syncTrigger();
+      state.timer = window.setTimeout(checkAvailability, availabilityIntervalMs);
+    });
+  }
+
+  function clearAvailability() {
+    availability?.request?.abort();
+    window.clearTimeout(availability?.timer);
+    availability = undefined;
+  }
 
   function spinLogo() {
     if (logoSpin?.playState === "running" || reducedMotion.matches || readSettings().reduce_motion) return;
@@ -530,12 +560,16 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
       const account = host.spotifyUsername();
       if (liveRecap && liveRecap.account !== account) liveRecap = undefined;
       if (view && view.account !== account) close(false);
-      const search = document.querySelector(".main-globalNav-searchContainer > .main-globalNav-searchInputSection");
-      if (search && search.nextElementSibling !== slot) search.after(slot);
-      else if (!search) slot.remove();
+      if (!availability || availability.account !== account) {
+        clearAvailability();
+        availability = { account };
+        checkAvailability();
+      }
+      syncTrigger();
       if (view && main && view.element.parentElement !== main) main.append(view.element);
     },
     dispose() {
+      clearAvailability();
       close(false);
       trigger.removeEventListener("click", toggle);
       trigger.removeEventListener("pointerenter", spinLogo);

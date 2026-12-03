@@ -1,6 +1,15 @@
 import { lyssnaRequest, spotifyWrappedPath } from "./lyssna-api";
-import { spotifyAccessToken } from "./spotify-media";
+import { fetchSpotifyMedia, spotifyAccessToken } from "./spotify-media";
 import { parseWrapped, type Wrapped } from "./wrapped-data";
+
+export async function spotifyWrappedAvailability(signal: AbortSignal): Promise<boolean | undefined> {
+  const response = await fetchSpotifyMedia("/campaigns-service/v1/campaigns/wrapped/consumer/eligible",
+    AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
+  if (response.status === 404 || response.status === 410) return false;
+  if (!response.ok) return;
+  const data = await response.json() as { is_eligible?: unknown } | null;
+  if (typeof data?.is_eligible === "boolean") return data.is_eligible;
+}
 
 export async function loadSpotifyWrapped(signal: AbortSignal): Promise<Wrapped> {
   const token = await spotifyAccessToken().catch(() => undefined);
