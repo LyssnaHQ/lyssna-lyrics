@@ -1,5 +1,15 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-aab9e51
+
+- Listening Place songs respond to dragging after you revisit the scene. You can also drag from either song card.
+- Artist greetings have a softer frame and drive the visualizer with their audio. Skipping a greeting resumes the interrupted song when the next story has no soundtrack.
+- Wrapped stops carrying a section’s soundtrack into unrelated stories without music.
+- The Wrapped playlist save button is centered. The Audio Twin recommendation can be saved to Liked Songs and shows when it’s already saved.
+- Time Machine fits more years on one row in wide windows. Album and artist stacks no longer show a focus rectangle around the whole deck.
+- The translucent Wrapped lyrics panel uses a subtle Kawarp animation based on the current cover art.
+- Downloaded cards label the recap data as Spotify Wrapped and credit Lyssna in a smaller footer.
+
 ## v1.3.1-2a882a9
 
 - Opening a playlist or another Spotify view pauses Wrapped. Use Resume Wrapped above the player to return to the same story.
