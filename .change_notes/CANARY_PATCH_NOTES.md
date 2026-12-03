@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-b9a4a1e
+
+- Wrapped shows listening-age guesses as buttons and reveals the result after you choose, including on older recap responses.
+- Wrapped puts lyrics in the bottom-left corner and the soundtrack in the bottom-right. The pointer appears over controls.
+
 ## v1.3.1-bc1a48d
 
 - Wrapped adopts Lyssna App’s story designs, with animated artwork, a visualiser ring, ranked lists, genre picks, year timelines, and downloadable summary cards.
