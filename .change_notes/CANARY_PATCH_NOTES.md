@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-5cdfb48
+
+- Top Songs slides play Spotify Canvas in the background and keep the original cover art on the floating card.
+
 ## v1.3.1-8c1a6c9
 
 - Wrapped opens with a Lyssna Lyrics intro. Rankings start at #1, and the lyrics card no longer pushes slide content upward.
