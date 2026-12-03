@@ -43,7 +43,7 @@ export type BuildOptions = {
 };
 
 const tabs = [
-  ["Appearance", Palette], ["Lyrics", AlignLeft], ["Effects", FlaskConical], ["Views", AppWindow],
+  ["Account", UserRound], ["Appearance", Palette], ["Lyrics", AlignLeft], ["Effects", FlaskConical], ["Views", AppWindow],
   ["Spotify Tweaks", WandSparkles], ["Sources", FileText], ["Tools", Wrench], ["Advanced", SlidersHorizontal],
 ] as const;
 type Tab = (typeof tabs)[number][0];
@@ -77,8 +77,8 @@ function readPlace(remember: boolean): Place {
         submenuScroll: Number.isFinite(place.submenuScroll) ? place.submenuScroll : undefined,
       };
     }
-  } catch { /* Start at Appearance if settings storage is unavailable. */ }
-  return { tab: "Appearance", scroll: 0 };
+  } catch { /* Open the first tab if settings storage is unavailable. */ }
+  return { tab: tabs[0][0], scroll: 0 };
 }
 
 function writePlace(place: Place) {
@@ -147,7 +147,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const tabButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const transferInput = useRef<HTMLInputElement>(null);
   const searching = !!query.trim();
-  const account = useSettingsAccount(!tuning && !submenu && (tab === "Tools" || searching));
+  const account = useSettingsAccount(!tuning && !submenu && (tab === "Account" || searching));
   const includeDependentRows = searching || submenu === "hidden";
   const visuals = visualRows(settings, change, () => setTuning(true), includeDependentRows);
   const fonts = appFontStyles(settings);
@@ -343,6 +343,9 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     .map((row) => [visualRowKey(row), row]));
   const rowsFor = (...keys: string[]) => keys.map((key) => visualRowsByKey.get(key));
   const sections: Section[] = [
+    ["Account", "Account", UserRound, [
+      <AccountSettings key="lyssna-account" ready={options.lyssnaSignIn === true} host={host} track={track} {...account} />,
+    ]],
     ["Appearance", "Fonts", Type, [
       <SettingRow key="lyric-font" label="Lyrics font" help="Choose a font or type an installed family name."
         keywords="font typeface spotify mix installed">
@@ -463,9 +466,6 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         </div>
       </SettingRow>,
     ]],
-    ["Tools", "Account", UserRound, [
-      <AccountSettings key="lyssna-account" ready={options.lyssnaSignIn === true} host={host} track={track} {...account} />,
-    ]],
     ["Tools", "Creator and recording", PenLine, [
       flag("ttml_creator", "TTML Creator", "Add an editor button beside fullscreen in the playbar to write and time lyrics for the playing song.",
         "ttml creator maker editor sync timing word by word karaoke amll make lyrics"),
@@ -530,7 +530,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   ];
   const hiddenRows = new Map<string, ReactElement<ComponentProps<typeof SettingRow>>>();
   for (const section of sections) {
-    if (section[0] === "Tools" || section[0] === "Advanced") continue;
+    if (section[0] === "Account" || section[0] === "Tools" || section[0] === "Advanced") continue;
     section[3] = section[3].map((row) => {
       if (!isValidElement(row) || row.type !== SettingRow || row.key === null) return row;
       const setting = row as ReactElement<ComponentProps<typeof SettingRow>>;

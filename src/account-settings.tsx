@@ -123,7 +123,7 @@ export function AccountSettings({ ready, host, track, signedIn, profile }: Accou
     : profile === null ? "Signed in. Couldn’t load account details." : "Checking…")
     : ready ? "Connect your Lyssna account to Spotify." : "Sign-in is awaiting setup on Lyssna.org.";
   return <><SettingRow label={account ? `Lyssna Account · ${account.username}` : "Lyssna account"} help={help}
-    keywords={`lyssna account profile login sign in sign out reputation tier email${admin ? " add isrc links catalogue backfill" : ""}`}>
+    keywords={`lyssna account profile login sign in sign out reputation tier email staff reviewer moderator${admin ? " add isrc links catalogue backfill" : ""}`}>
     {signedIn ? <div className="settings-actions lyssna-account-actions">
       {admin && !connectStaff && <IsrcBackfill key={account?.username} host={host}
         setStatus={(message, tone = "info") => setIsrcStatus(message ? { message, tone } : undefined)} />}

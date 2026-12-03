@@ -109,10 +109,10 @@ async function request(path: string, body?: object, accountId?: string) {
   if (response?.ok) return response;
   const problem = await response?.json().catch(() => undefined) as { error?: string; message?: string } | undefined;
   if (!hasLyssnaSession() || response?.status === 401) {
-    throw new Error("Sign in to Lyssna in Settings to review lyrics.");
+    throw new Error("Sign in to Lyssna in the Account tab of Settings to review lyrics.");
   }
   if (problem?.error === "insufficient_scope") {
-    throw new Error("Open Lyssna Settings and choose Connect staff access to use the review queue.");
+    throw new Error("Choose Connect staff access in the Account tab of Lyssna Settings to use the review queue.");
   }
   if (problem?.error === "takeover_banned") throw new Error("An admin has barred your account from taking over reviews.");
   if (response?.status === 403) throw new Error("Your Lyssna account can’t review this submission.");
