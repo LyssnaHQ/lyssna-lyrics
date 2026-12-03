@@ -325,7 +325,7 @@ const ordinal = (place: number) => {
 /** The countdown to the top song: each song's story gets its place above
  * the title, counting down to the top one. */
 export function countdownPlaces(stories: WrappedStory[]) {
-  const places = new Map<string, string>();
+  const places = new Map<string, { rank: number; label: string }>();
   const groups = new Map<string, WrappedStory[]>();
   for (const story of stories) {
     const group = story.id.replace(/-\d+$/, "");
@@ -340,10 +340,7 @@ export function countdownPlaces(stories: WrappedStory[]) {
       const own = story.lines.find((line) =>
         /^your top song$/i.test(line.text.trim()),
       );
-      places.set(
-        story.id,
-        place === 1 ? (own?.text ?? "Your top song") : ordinal(place),
-      );
+      places.set(story.id, { rank: place, label: place === 1 ? (own?.text ?? "Your top song") : ordinal(place) });
     });
   }
   return places;

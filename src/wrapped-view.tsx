@@ -105,7 +105,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
   const next = stories[index + 1];
   const place = current && places.get(current.id);
   const placeSongs = current && placeTracks?.get(current);
-  const story = useMemo(() => current && withPlace(current, place), [current, place]);
+  const story = useMemo(() => current && withPlace(current, place?.label), [current, place]);
   const layout = useMemo(() => {
     if (!story) return;
     const result = storyLayout(story, next);
@@ -123,6 +123,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
   const interactiveResult = !!(story?.quiz || layout?.years.length || layout?.cards.length || layout?.picks.length || layout?.deck);
   const holds = !!story && (interactiveResult || reduceMotion ||
     wrappedStoryHolds(stories, index));
+  const slideDuration = current && (place?.rank === 2 || place?.rank === 3 ? 16_000 : storyDuration(current));
   const autoplayLabel = holds ? "This recap card advances manually" : paused ? "Resume stories" : "Pause stories";
 
   const native = usePlayback(host);
@@ -361,7 +362,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
           key={`${item.id}:${at}`} aria-current={at === index ? "step" : undefined}
           aria-label={`${at + 1}. ${item.lines[0]?.text || item.label || "Story"}`} tabIndex={at === index ? 0 : -1}
           onClick={() => jump(at)}>
-          {at === index && !holds && <i style={{ animationDuration: `${storyDuration(item)}ms`,
+          {at === index && !holds && <i style={{ animationDuration: `${slideDuration}ms`,
             animationPlayState: paused || holding ? "paused" : "running" }} onAnimationEnd={() => step(1)} />}
         </button>)}
       </nav>

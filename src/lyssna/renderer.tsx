@@ -233,6 +233,8 @@ export function LyricsDisplay({
   const lastPosition = useRef(lyricTime),
     jumped = useRef(false);
   const positionJumped = Math.abs(lyricTime - lastPosition.current) > 1500;
+  // A seek can leave the same lead line selected, especially during an instrumental gap.
+  const instantSeek = (compact || captions) && positionJumped;
   if (positionJumped) jumped.current = true;
   lastPosition.current = lyricTime;
   const animator = useRef<LyricAnimator>(undefined);
@@ -340,6 +342,7 @@ export function LyricsDisplay({
       }
     };
     const retarget = () => {
+      if (!container.clientHeight) return;
       const stacked = container
         .closest(".lyrics-page")
         ?.classList.contains("narrow");
@@ -438,7 +441,7 @@ export function LyricsDisplay({
         );
         return;
       }
-      if (reworded || !placed.current || (captions && jumped.current)) {
+      if (reworded || !placed.current || ((compact || captions) && jumped.current)) {
         placed.current = true;
         reworded = false;
         view.cancelAnimationFrame(frame);
@@ -493,7 +496,9 @@ export function LyricsDisplay({
     settings.lyrics_minimal,
     settings.lyrics_smooth_scroll,
     footerMode,
+    compact,
     captions,
+    instantSeek,
     scrollGap?.start,
   ]);
   useLayoutEffect(() => {
