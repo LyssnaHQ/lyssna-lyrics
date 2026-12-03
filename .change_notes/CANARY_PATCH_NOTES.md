@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-d8874c2
+
+- Wrapped shows the track’s cover art as a softly blurred backdrop when Canvas is unavailable. The artwork drifts and rotates gently, and stays still with Reduce Motion.
+
 ## v1.3.1-29de4ea
 
 - Now Playing aligns to the first audible lyric when a Wrapped preview starts mid-line.
