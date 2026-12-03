@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-0320bb1
+
+- The artist greeting fades out when it ends and brings back the song from where it paused. Select Replay artist message to watch it again.
+
 ## v1.3.1-3ced82e
 
 - The boat Listening Place fills the Wrapped view. Drag or use the arrow keys to look around, then select either song in the scene to play it.
