@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.0-644c408
+
+- Open your account from your avatar and name beside Settings search. When you’re signed out, **Sign in** starts browser approval directly.
+- Sign-in, Review, and Wrapped show API error codes and distinguish rate limits from local cooldowns and connection failures.
+
 ## v1.4.0-7fe9cab
 
 - **Account** is the first tab in Lyssna Settings. Sign in, open your profile, or manage staff access there.
