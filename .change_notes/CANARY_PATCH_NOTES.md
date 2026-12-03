@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-c803c8f
+
+- **Sign in** in Settings and **Sign up now** in Wrapped open Lyssna in your browser on the first click. Spotify connects once you approve.
+
 ## v1.3.1-5248a0c
 
 - Listening Place plays Spotify’s scene video and ambient audio. Drag a song toward the center to hear it.
