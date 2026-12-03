@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-cc9ee8b
+
+- Drag Spotify from the top edge while Lyssna Settings is open.
+- When automatic Lyssna sign-in is unavailable, Settings and Wrapped offer **Use a code instead** as a separate action.
+- Wrapped shows load errors and a retry button on the start screen.
+- Listening Place can play a video from a direct URL or a Spotify manifest when the recap supplies one.
+
 ## v1.3.1-e75b2e5
 
 - The Wrapped finale says Lyssna Lyrics Wrapped is planned for signed-in users in 2027. Select **Sign up now** to create and connect a Lyssna account.
