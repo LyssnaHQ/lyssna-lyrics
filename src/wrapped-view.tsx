@@ -67,10 +67,11 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
   host: Host; account?: string; renderCaptions: RenderCaptions; initialLiveRecap?: Wrapped;
   onLiveRecap: (recap: Wrapped) => void; close: () => void;
 }) {
-  const [recap, setRecap] = useState(initialLiveRecap);
+  const [recap, setRecap] = useState<Wrapped>();
+  const [started, setStarted] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [index, setIndex] = useState(-1);
+  const [index, setIndex] = useState(0);
   const [chosenAnswer, setChosenAnswer] = useState<number | null>(null);
   const [selection, setSelection] = useState<WrappedSong>();
   const [settings, setSettings] = useState(readSettings);
@@ -87,6 +88,7 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
   const [placeTracks, setPlaceTracks] = useState<ReadonlyMap<WrappedStory, WrappedSong[]>>();
   const placeTiming = useRef<{ story: WrappedStory; remaining: number }>(undefined);
   const hold = useRef<{ timer: number; held: boolean }>(undefined);
+  const startButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const storyProgress = useRef<HTMLElement>(null);
   const playback = useRef<ReturnType<typeof createWrappedPlayback>>(undefined);
@@ -96,7 +98,7 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
   const places = useMemo(() => countdownPlaces(stories), [stories]);
   const summary = useMemo(() => summaryContext(stories), [stories]);
   const firstSoundtrack = useMemo(() => stories.findIndex(item => !!wrappedStorySong(item)), [stories]);
-  const intro = index < 0 && !error;
+  const intro = !recap && !error;
   const current = stories[index];
   const next = stories[index + 1];
   const place = current && places.get(current.id);
@@ -162,7 +164,6 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
   }, []);
 
   useEffect(() => {
-    closeButton.current?.focus();
     const player = createWrappedPlayback(host, setPlayingStory);
     playback.current = player;
     const media = matchMedia("(prefers-reduced-motion: reduce)");
@@ -180,7 +181,11 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
   }, [host]);
 
   useEffect(() => {
-    if (initialLiveRecap) return;
+    if (!started) return;
+    if (initialLiveRecap) {
+      setRecap(initialLiveRecap);
+      return;
+    }
     const controller = new AbortController();
     void loadSpotifyWrapped(controller.signal).then(wrapped => {
       if (controller.signal.aborted) return;
@@ -190,13 +195,16 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Try again in a moment.");
     });
     return () => controller.abort();
-  }, [initialLiveRecap, attempt, onLiveRecap]);
+  }, [started, initialLiveRecap, attempt, onLiveRecap]);
+
+  useEffect(() => {
+    (intro ? startButton : closeButton).current?.focus({ preventScroll: true });
+  }, [intro]);
 
   useEffect(() => {
     if (!music) playback.current?.stop(true);
     else if (current && soundtrack) playback.current?.follow(soundtrack);
-    else if (intro && firstSong) void playback.current?.prepare(firstSong);
-  }, [host, music, soundtrack, current, intro, firstSong]);
+  }, [host, music, soundtrack, current]);
 
   useEffect(() => {
     const places = stories.filter(item => item.id.startsWith("wrapped-places-"));
@@ -257,7 +265,7 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
   }, [music, stories, index, current, soundtrack]);
 
   function jump(next: number) {
-    if (!stories.length || next < -1 || next >= stories.length || next === index) return;
+    if (!stories.length || next < 0 || next >= stories.length || next === index) return;
     placeTiming.current = undefined;
     setChosenAnswer(null);
     setSelection(undefined);
@@ -277,7 +285,7 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
 
   function keys(event: KeyboardEvent<HTMLElement>) {
     if (event.key === "Escape") close();
-    else if (!story && !intro) return;
+    else if (!story) return;
     else if (event.key === "ArrowLeft") step(-1);
     else if (event.key === "ArrowRight") step(1);
     else if (event.key === " " && story && !holds && !(event.target instanceof HTMLButtonElement)) setPaused(value => !value);
@@ -311,7 +319,7 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
   function clickStory(event: MouseEvent<HTMLElement>, direction: number) {
     const held = hold.current?.held;
     cancelPress();
-    if ((!story && !intro) || !(event.target instanceof Element) || event.target.closest(ignoreNavigation)) return;
+    if (!story || !(event.target instanceof Element) || event.target.closest(ignoreNavigation)) return;
     event.preventDefault();
     event.stopPropagation();
     if (direction < 0 || !held) step(direction);
@@ -327,7 +335,10 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
 
   return <section className={`wrapped-view${reduceMotion ? " reduce-motion" : ""}`} aria-label="Your Spotify Wrapped" style={storyStyle} onKeyDown={keys}
     onPointerDown={press} onPointerUp={release} onPointerLeave={cancelPress} onPointerCancel={cancelPress}
-    onClick={event => clickStory(event, 1)} onContextMenu={event => clickStory(event, -1)}>
+    onClick={event => clickStory(event, 1)} onContextMenu={event => {
+      if (intro) event.preventDefault();
+      else clickStory(event, -1);
+    }}>
     <div className="wrapped-backdrop" aria-hidden="true">
       <div className="wrapped-canvas-staging" ref={setCanvasStaging} />
       <div className="wrapped-canvas" ref={setBackgroundCanvas} />
@@ -338,19 +349,17 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
         color={story.accent ?? "#cded74"} reduceMotion={reduceMotion} />}
       {story && <span key={`${story.id}:${index}`} className="wrapped-burst" />}
     </div>
-    <header className="wrapped-top">
+    {!intro && <header className="wrapped-top">
       <nav ref={storyProgress} className="wrapped-progress" aria-label="Wrapped stories" onKeyDown={event => {
         const direction = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
         if (!direction) return;
         const next = index + direction;
-        if (next < -1 || next >= stories.length) return;
+        if (next < 0 || next >= stories.length) return;
         event.preventDefault();
         event.stopPropagation();
-        event.currentTarget.querySelectorAll("button")[next + 1]?.focus();
+        event.currentTarget.querySelectorAll("button")[next]?.focus();
         jump(next);
       }}>
-        {!!stories.length && <button type="button" className="seen" aria-label="Intro" aria-current={intro ? "step" : undefined}
-          tabIndex={index === -1 ? 0 : -1} onClick={() => jump(-1)} />}
         {stories.map((item, at) => <button type="button" className={at < index || (at === index && holds && !waitingForAnswer) ? "seen" : ""}
           key={`${item.id}:${at}`} aria-current={at === index ? "step" : undefined}
           aria-label={`${at + 1}. ${item.lines[0]?.text || item.label || "Story"}`} tabIndex={at === index ? 0 : -1}
@@ -368,18 +377,20 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
         </button>}
         <button ref={closeButton} type="button" aria-label="Close Wrapped" title="Close Wrapped" onClick={close}><X size={20} /></button>
       </div>
-    </header>
+    </header>}
     {intro ? <article className="wrapped-story wrapped-intro">
       <div className="wrapped-intro-content">
         <h1>Spotify Wrapped</h1>
         <p><span>Brought to you by</span><strong><MicVocal size={19} aria-hidden="true" /> Lyssna Lyrics</strong></p>
-        <button type="button" disabled={!recap} onClick={() => {
-          closeButton.current?.focus({ preventScroll: true });
-          step(1);
-        }}>
-          {recap ? <>Start Wrapped <ArrowRight size={18} aria-hidden="true" /></> : <>
-            <LoaderCircle size={18} className="spin" aria-hidden="true" /> Loading Wrapped…</>}
+        <button ref={startButton} type="button" aria-disabled={started} aria-describedby="lyssna-wrapped-privacy"
+          onClick={() => setStarted(true)}>
+          {started ? <><LoaderCircle size={18} className="spin" aria-hidden="true" /> Loading Wrapped…</> :
+            <>Get Started <ArrowRight size={18} aria-hidden="true" /></>}
         </button>
+        <p id="lyssna-wrapped-privacy" className="wrapped-intro-privacy">
+          When you select Get Started, Lyssna’s server temporarily uses your Spotify session token to fetch your Wrapped.
+          The server discards your token and recap after the request.
+        </p>
       </div>
     </article> : story && layout ? <>
       <StoryContent key={`story:${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
@@ -396,7 +407,7 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
         }}
         onPick={song => { setSelection(song); setMusic(true); }}
         onAdvance={() => {
-          storyProgress.current?.querySelectorAll("button")[index + 2]?.focus({ preventScroll: true });
+          storyProgress.current?.querySelectorAll("button")[index + 1]?.focus({ preventScroll: true });
           step(1);
         }}
         renderFeature={item => {

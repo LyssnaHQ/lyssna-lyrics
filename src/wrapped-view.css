@@ -1741,6 +1741,12 @@
   font-size: clamp(15px, 2.4cqmin, 20px);
 }
 .wrapped-intro p strong { display: inline-flex; align-items: center; gap: 6px; color: var(--wrapped-accent); white-space: nowrap; }
+.wrapped-intro .wrapped-intro-privacy {
+  display: block;
+  max-width: 52ch;
+  font-size: 13px;
+  line-height: 1.5;
+}
 .wrapped-intro button {
   display: inline-flex;
   align-items: center;
@@ -1756,8 +1762,8 @@
   font: inherit;
   font-weight: 750;
 }
-.wrapped-intro button:hover:not(:disabled) { background: #40e477; }
-.wrapped-intro button:disabled { opacity: .65; }
+.wrapped-intro button:hover:not([aria-disabled="true"]) { background: #40e477; }
+.wrapped-intro button[aria-disabled="true"] { opacity: .65; cursor: wait; }
 .wrapped-view .spin { animation: lyssna-wrapped-spin .8s linear infinite; }
 .wrapped-view button:focus-visible, .wrapped-view [data-playable]:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .wrapped-view button:not(:disabled), .wrapped-view [data-playable] { cursor: pointer; }
