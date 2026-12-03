@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-46437ac
+
+- Spotify content stays covered at Wrapped’s rounded corners.
+
 ## v1.3.1-3321aa5
 
 - Spotify’s search dropdown appears above Wrapped while it’s open.
