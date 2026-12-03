@@ -1141,13 +1141,15 @@
   font-size: clamp(28px, 3cqw, 44px);
 }
 .wrapped-story.cards {
+  --recap-block-padding: clamp(48px, 8cqh, 96px);
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-block: var(--recap-block-padding);
 }
 .wrapped-cards {
   display: flex;
-  gap: clamp(12px, 2.4cqw, 40px);
+  gap: clamp(12px, 2.4cqw, 32px);
   justify-content: center;
   align-items: center;
   width: 100%;
@@ -1155,9 +1157,12 @@
 }
 .wrapped-card {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  max-width: 440px;
   height: 100%;
   justify-content: center;
   font-size: clamp(11px, 1.1cqw, 15px);
@@ -1168,8 +1173,9 @@
 }
 .wrapped-card img,
 .wrapped-card-wait {
-  width: auto;
-  height: min(calc(100% - 4.5em), calc((100cqw - 160px) / 3 * 16 / 9));
+  flex: none;
+  width: min(100%, 440px, calc((100cqh - 2 * var(--recap-block-padding) - 4.5em) * 9 / 16));
+  height: auto;
   aspect-ratio: 9 / 16;
   border-radius: 16px;
   box-shadow: 0 24px 60px #00000080;
@@ -1199,8 +1205,7 @@
 }
 @container (max-width: 720px) {
   .wrapped-cards { justify-content: flex-start; overflow-x: auto; scroll-snap-type: x mandatory; }
-  .wrapped-card { flex: 0 0 100%; min-width: 0; scroll-snap-align: center; }
-  .wrapped-card img, .wrapped-card-wait { height: min(calc(100% - 4.5em), 110cqw); max-width: 100%; object-fit: contain; }
+  .wrapped-card { flex: 0 0 100%; max-width: none; scroll-snap-align: center; }
   .wrapped-view:has(.wrapped-story-download) .wrapped-now { max-width: min(54%, 380px); }
   .wrapped-view:has(.wrapped-story-download) .wrapped-save { bottom: 68px; }
 }
