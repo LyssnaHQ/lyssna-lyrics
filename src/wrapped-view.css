@@ -513,14 +513,13 @@
   overflow: hidden;
   opacity: 0;
 }
-.wrapped-feature-canvas,
 .wrapped-canvas-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
 .wrapped-canvas-layer { opacity: 0; }
-:is(.wrapped-canvas, .wrapped-feature-canvas) > .wrapped-canvas-layer[data-ready] {
+.wrapped-canvas > .wrapped-canvas-layer[data-ready] {
   opacity: 1;
   animation: wrapped-canvas-in 720ms cubic-bezier(.22, .75, .24, 1) both;
 }
@@ -574,11 +573,6 @@
   height: 100%;
   object-fit: cover;
 }
-.wrapped-feature-canvas video {
-  object-fit: contain;
-  background: #13131ac7;
-}
-.wrapped-feature:has(.wrapped-canvas-layer[data-ready]) .lyssna-cover-progress { display: none; }
 .wrapped-feature .motion-cover-decoder {
   position: absolute;
   width: 1px;
