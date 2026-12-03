@@ -2,26 +2,24 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Host } from "./host";
 import { cappedFps } from "./lyssna/frame-cap";
 import { preceding } from "./playback";
-import { wrappedSpectrumBands as bands, wrappedSpectrumFrameMs } from "./wrapped-alignment";
-import type { WrappedClipPlayback } from "./wrapped-playback";
 
+const bands = 24;
 const genreBands = [2, 5, 8, 12, 17];
 
-export function WrappedRing({ host, trackId, clip, readPosition, playing, color, reduceMotion, genreBars }: {
-  host: Host; trackId?: string; clip?: WrappedClipPlayback; readPosition: () => number; playing: () => boolean; color: string; reduceMotion: boolean;
+export function WrappedRing({ host, trackId, playing, color, reduceMotion, genreBars }: {
+  host: Host; trackId?: string; playing: boolean; color: string; reduceMotion: boolean;
   genreBars: RefObject<HTMLSpanElement | null>;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const live = useRef({ readPosition, playing, clip });
-  live.current = { readPosition, playing, clip };
-  const isClip = !!clip;
+  const live = useRef(playing);
+  live.current = playing;
   const [track, setTrack] = useState<{ id: string; analysis: Awaited<ReturnType<Host["analysis"]>> }>();
   useEffect(() => {
-    if (!trackId || isClip || reduceMotion) return;
+    if (!trackId || reduceMotion) return;
     let live = true;
     void host.analysis(trackId)?.then(analysis => { if (live) setTrack({ id: trackId, analysis }); });
     return () => { live = false; };
-  }, [host, trackId, isClip, reduceMotion]);
+  }, [host, trackId, reduceMotion]);
   const segments = track?.id === trackId ? track?.analysis?.segments : undefined;
 
   useEffect(() => {
@@ -38,13 +36,7 @@ export function WrappedRing({ host, trackId, clip, readPosition, playing, color,
       const width = element!.clientWidth;
       const size = Math.round(width * Math.min(1.5, window.devicePixelRatio || 1));
       if (size !== element!.width || size !== element!.height) element!.width = element!.height = size;
-      const { clip, readPosition, playing } = live.current;
-      const clipBands = playing() ? clip?.bars : undefined;
-      const clipFrame = clip && clipBands?.length
-        ? Math.min(clipBands.length / bands - 1, Math.floor(clip.audio.currentTime * 1000 / wrappedSpectrumFrameMs)) * bands
-        : 0;
-      const time = readPosition() / 1000;
-      const segment = !clip && playing() && segments ? preceding(segments, time) : undefined;
+      const segment = live.current && segments ? preceding(segments, host.position() / 1000) : undefined;
       const volume = segment ? Math.max(0, Math.min(1, (segment.loudness_max + 32) / 32)) : 0;
       const centre = size / 2;
       const radius = size * .3;
@@ -61,7 +53,7 @@ export function WrappedRing({ host, trackId, clip, readPosition, playing, color,
       ink.stroke();
       for (let i = 0; i < bands; i++) {
         const pitch = segment?.pitches?.[Math.round(i * 11 / (bands - 1))] ?? 0;
-        const target = clipBands ? (clipBands[clipFrame + i] ?? 0) / 255 : Number.isFinite(pitch) ? pitch * volume : 0;
+        const target = Number.isFinite(pitch) ? pitch * volume : 0;
         levels[i] += (target - levels[i]) * (target > levels[i] ? .5 : .14);
       }
       if (genreBars.current) {
@@ -88,7 +80,7 @@ export function WrappedRing({ host, trackId, clip, readPosition, playing, color,
     const observer = reduceMotion ? new ResizeObserver(() => { last = 0; draw(performance.now()); }) : undefined;
     observer?.observe(element);
     return () => { cancelAnimationFrame(frame); observer?.disconnect(); };
-  }, [segments, color, reduceMotion, genreBars]);
+  }, [host, segments, color, reduceMotion, genreBars]);
 
   return <canvas ref={canvas} className="wrapped-ring" aria-hidden="true" />;
 }

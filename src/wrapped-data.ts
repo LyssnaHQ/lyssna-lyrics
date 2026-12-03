@@ -77,7 +77,7 @@ function song(value: unknown): WrappedSong | undefined {
 }
 
 export function wrappedStorySong(story: WrappedStory) {
-  return story.audio ?? story.songs.find(track => track.preview) ?? story.songs[0];
+  return story.audio ?? story.songs.find(track => track.startMs !== undefined) ?? story.songs.find(track => track.preview) ?? story.songs[0];
 }
 
 function lines(value: unknown) {

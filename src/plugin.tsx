@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { ChevronUp, Disc3, FilePenLine, FoldVertical, ListMusic, MessagesSquare, MicVocal, Music2, PanelLeftOpen, Settings as GearIcon, UnfoldVertical, X } from "lucide-react";
 import { getHost, type CanvasInfo, type Host, type Root, type Track } from "./host";
 import { diagnosticLoggingEnabled, logDiagnostic, setDiagnosticLogging } from "./diagnostics";
@@ -71,8 +71,7 @@ import { reviewTopbar } from "./creator/review-topbar";
 import { WhatsNewPanel } from "./whats-new-panel";
 import { whatsNewTopbar } from "./whats-new-topbar";
 import { startWrapped } from "./wrapped-view";
-import { preparedWrappedLyrics, wrappedLyricTrack, wrappedTrackDuration, type WrappedLyricCache } from "./wrapped-lyrics";
-import type { WrappedClipPlayback, WrappedPlaybackState } from "./wrapped-playback";
+import { preparedWrappedLyrics, wrappedTrackDuration, type WrappedLyricCache } from "./wrapped-lyrics";
 import { startLyssnaNotifications } from "./lyssna-notifications";
 import { cachedLyssnaProfile } from "./lyssna-account";
 import { readActAs } from "./lyssna-act-as";
@@ -220,42 +219,30 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
   return { lyrics: current?.lyrics, waiting: current?.waiting ?? (!!track && !!sourceOrder), sourceSwitch, gimmicks };
 }
 
-function WrappedCaptions({ host, playback, preloadedLyrics }: { host: Host; playback: WrappedPlaybackState; preloadedLyrics: WrappedLyricCache }) {
+function WrappedCaptions({ host, uri, preloadedLyrics }: { host: Host; uri: string; preloadedLyrics: WrappedLyricCache }) {
   const { track: nativeTrack, playing } = usePlayback(host);
-  const clip = "audio" in playback ? playback : undefined;
-  const song = clip?.song;
-  const clipTrack = useMemo(() => song ? wrappedLyricTrack(song) : null, [song]);
-  const track = "nativeUri" in playback
-    ? (nativeTrack?.id === spotifySongKey(playback.nativeUri) ? nativeTrack : null)
-    : clipTrack;
+  const track = nativeTrack?.id === spotifySongKey(uri) ? nativeTrack : null;
   const preferences = useLiveSettings();
   const settings = useMemo(() => ({ ...preferences, lyrics_translations: false }), [preferences]);
-  const duration = clip ? clip.durationMs ?? 0 : host.duration();
+  const duration = track ? host.duration() : 0;
   const { lyrics } = useTrackLyrics(track, duration, window, settings, host, { preloadedLyrics });
   const rendered = useRenderedLyrics(lyrics, track?.id, duration, settings, host, settings.experimental_word_sync, false);
   const captions = useMemo(() => rendered && { ...rendered, lines: rendered.lines.filter(line => line.text.trim()) }, [rendered]);
   const defaultFont = useDefaultLyricsFont(selectedFont(settings, "lyric_font"), captions, document);
-  const playWithLyrics = clip?.playWithLyrics;
-  useEffect(() => {
-    if (!playWithLyrics || !captions?.synced || captions.instrumental) return;
-    const lastLine = captions.lines.at(-1);
-    if (lastLine) playWithLyrics(duration || lastLine.end_ms);
-  }, [playWithLyrics, captions, duration]);
-  if (!track || !captions?.synced || captions.instrumental || !captions.lines.length || (clip && clip.offsetMs === undefined)) return null;
+  if (!track || !captions?.synced || captions.instrumental || !captions.lines.length) return null;
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
   const fonts = appFontStyles(defaultFont ? { ...settings, lyrics_font_enabled: false } : settings);
   return <div className="wrapped-captions lyssna-lyrics-view" aria-label="Lyrics" style={fonts} data-lyrics-source={captions.source}>
-    <WrappedLyricLines key={track.id} host={host} lyrics={captions} clip={clip} playing={playing} offset={offset} settings={settings} />
+    <WrappedLyricLines key={track.id} host={host} lyrics={captions} playing={playing} offset={offset} settings={settings} />
     <div className="wrapped-lyric-credit"><LyricCredits lyrics={captions} expanded discord={settings.lyrics_discord_usernames} /></div>
   </div>;
 }
 
-function WrappedLyricLines({ host, lyrics, clip, playing, offset, settings }: {
-  host: Host; lyrics: Lyrics; clip?: WrappedClipPlayback; playing: boolean; offset: number; settings: Settings;
+function WrappedLyricLines({ host, lyrics, playing, offset, settings }: {
+  host: Host; lyrics: Lyrics; playing: boolean; offset: number; settings: Settings;
 }) {
-  const readClip = useCallback(() => clip ? clip.audio.currentTime * 1000 + (clip.offsetMs ?? 0) : 0, [clip]);
-  const time = usePosition(host, !!clip || playing, window, clip ? readClip : host.position) + offset;
-  return <LyricsDisplay lyrics={lyrics} positionMs={time} playing={!!clip || playing} settings={settings} compact captions />;
+  const time = usePosition(host, playing) + offset;
+  return <LyricsDisplay lyrics={lyrics} positionMs={time} playing={playing} settings={settings} compact captions />;
 }
 
 function useRenderedLyrics(lyrics: Lyrics | undefined, trackId: string | undefined, duration: number, settings: Settings,
@@ -1306,8 +1293,8 @@ function startPlugin(host: Host, options: BuildOptions) {
   const stylesheet = document.createElement("style");
   stylesheet.textContent = `${fontCss}\n${desktopCss}\n${settingsCss}\n${ttmlCss}\n${meterCss}\n${viewCss}\n${scrollbars}\n${windowDragCss}`;
   document.head.append(stylesheet);
-  const wrapped = startWrapped(host, (playback, preloadedLyrics) =>
-    <WrappedCaptions host={host} playback={playback} preloadedLyrics={preloadedLyrics} />);
+  const wrapped = startWrapped(host, (uri, preloadedLyrics) =>
+    <WrappedCaptions host={host} uri={uri} preloadedLyrics={preloadedLyrics} />);
   let button: ReturnType<Host["button"]> | undefined;
   let playbarButtons: ReturnType<typeof playbarViewButtons> | undefined;
   let reviewButton: ReturnType<typeof reviewTopbar> | undefined;

@@ -1,19 +1,13 @@
 import type { Host } from "./host";
 import { waitForPlayer } from "./playback";
-import { spotifySongKey } from "./spotify-song";
+import { spotifySongKey, spotifySongUri } from "./spotify-song";
 import { analyzeWrappedClip } from "./wrapped-alignment";
 import type { WrappedSong } from "./wrapped-data";
 import { wrappedTrackDuration } from "./wrapped-lyrics";
 
-export type WrappedClipPlayback = {
-  song: WrappedSong;
-  audio: HTMLAudioElement;
-  offsetMs?: number;
-  durationMs?: number;
-  bars?: Uint8Array;
-  playWithLyrics?: (durationMs: number) => void;
-};
-export type WrappedPlaybackState = WrappedClipPlayback | { nativeUri: string };
+const cueWaitMs = 1600;
+const loopLeadMs = 200;
+const pendingCloses = new WeakMap<Host, Promise<void>>();
 
 function fallbackPosition(uri: string, durationMs: number) {
   if (!(durationMs > 0)) return;
@@ -23,165 +17,171 @@ function fallbackPosition(uri: string, durationMs: number) {
   return Math.round(durationMs * fraction);
 }
 
-export function createWrappedPlayback(host: Host, onPlayback: (playback?: WrappedPlaybackState) => void) {
-  const audio = new Audio();
-  audio.preload = "none";
-  audio.loop = true;
-  audio.volume = 0;
+type Segment = {
+  id: string;
+  start: number;
+  position: number;
+  playbackId?: string;
+  lastCheck?: number;
+  lastSeek: number;
+};
+
+export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => void) {
   const lifetime = new AbortController();
-  const clipAnalyses = new Map<string, Promise<Awaited<ReturnType<typeof analyzeWrappedClip>>>>();
-  let pending = Promise.resolve();
+  const cuePoints = new Map<string, Promise<number | undefined>>();
+  let pending = pendingCloses.get(host) ?? Promise.resolve();
   let generation = 0;
   let soundtrack: string | undefined;
-  let interrupted: { trackId: string; playbackId?: string } | undefined;
-  let unwatchVolume: (() => void) | undefined;
-  let clipSession: AbortController | undefined;
-  let disposed = false;
+  let playingTrack: string | undefined;
+  let segment: Segment | undefined;
+  let previousRepeat: ReturnType<Host["repeat"]> | undefined;
+  let timer = 0;
 
   function prepare(song: WrappedSong) {
     const trackId = spotifySongKey(song.uri);
-    if (!song.preview || !trackId || lifetime.signal.aborted) return;
+    if (song.startMs !== undefined || !song.preview || !trackId || lifetime.signal.aborted) return;
     const key = `${song.uri}/${song.preview}`;
-    let analysis = clipAnalyses.get(key);
-    if (!analysis) {
-      analysis = analyzeWrappedClip(host, trackId, song.preview, lifetime.signal, song.startMs).catch(() => undefined);
-      clipAnalyses.set(key, analysis);
+    let cue = cuePoints.get(key);
+    if (!cue) {
+      cue = analyzeWrappedClip(host, trackId, song.preview, lifetime.signal).catch(() => undefined);
+      cuePoints.set(key, cue);
     }
-    return analysis;
+    return cue;
   }
 
-  function stopClip() {
-    clipSession?.abort();
-    clipSession = undefined;
-    unwatchVolume?.();
-    unwatchVolume = undefined;
-    if (!audio.hasAttribute("src")) return;
-    audio.pause();
-    audio.removeAttribute("src");
-    audio.load();
-  }
-
-  const unwatchPlayback = host.watchControls(() => {
-    if (!audio.hasAttribute("src") || !host.playing()) return;
-    ++generation;
-    interrupted = undefined;
-    stopClip();
-    onPlayback();
-  });
-  function clipEnded() {
-    soundtrack = undefined;
-    stopClip();
-    onPlayback();
-  }
-  audio.addEventListener("ended", clipEnded);
-
-  async function restorePlayback() {
-    const prior = interrupted;
-    interrupted = undefined;
-    if (prior && prior.trackId === host.track()?.id && prior.playbackId === host.playbackId() && !host.playing()) {
-      await host.toggle();
+  async function startPosition(song: WrappedSong, id: string) {
+    if (song.startMs !== undefined) return song.startMs;
+    const cue = prepare(song);
+    const duration = host.track()?.id === id && host.duration() > 0
+      ? Promise.resolve(host.duration())
+      : wrappedTrackDuration(id);
+    if (cue) {
+      let deadline = 0;
+      try {
+        const aligned = await Promise.race([cue, new Promise<undefined>(resolve => {
+          deadline = window.setTimeout(resolve, cueWaitMs);
+        })]);
+        if (aligned !== undefined) return aligned;
+      } finally {
+        window.clearTimeout(deadline);
+      }
     }
+    return fallbackPosition(song.uri, await duration);
   }
 
-  function stop() {
+  async function restoreRepeat() {
+    const repeat = previousRepeat;
+    previousRepeat = undefined;
+    if (repeat !== undefined && host.repeat() === "track") await host.setRepeat(repeat);
+  }
+
+  function clearSegment() {
+    segment = undefined;
+    window.clearTimeout(timer);
+  }
+
+  function stop(pause = false) {
     soundtrack = undefined;
     const current = ++generation;
-    stopClip();
-    if (!disposed) onPlayback();
+    clearSegment();
+    if (!lifetime.signal.aborted) onPlayback();
     pending = pending.then(async () => {
-      if (current === generation) await restorePlayback();
+      try {
+        if (pause && current === generation && playingTrack && host.track()?.id === playingTrack && host.playing()) {
+          await host.toggle();
+        }
+      } finally {
+        playingTrack = undefined;
+        await restoreRepeat();
+      }
     }).catch(() => {});
   }
 
-  async function playClip(song: WrappedSong, preview: string, current: number) {
-    if (host.playing()) {
-      const trackId = host.track()?.id;
-      interrupted = trackId ? { trackId, playbackId: host.playbackId() } : undefined;
-      await host.toggle();
-      if (!await waitForPlayer(host, () => !host.playing() || current !== generation, 750)) {
-        throw new Error("Spotify is still playing.");
-      }
-    }
-    if (current !== generation) return;
-    const clip: WrappedClipPlayback = { audio, song, offsetMs: song.startMs };
-    onPlayback(clip);
-    audio.volume = 0;
-    // HTML media volume is linear gain. Use a taper so quiet slider settings stay quiet.
-    unwatchVolume = host.watchVolume(volume => { audio.volume = volume * volume; });
-    const timing = prepare(song);
-    audio.src = preview;
-    let timer: number | undefined;
-    try {
-      await Promise.race([
-        audio.play(),
-        new Promise<never>((_, reject) => {
-          timer = window.setTimeout(() => reject(new Error("Wrapped clip timed out.")), 3000);
-        }),
-      ]);
-    } finally {
-      window.clearTimeout(timer);
-    }
-    if (current !== generation) return;
-    const controller = new AbortController();
-    clipSession = controller;
-    audio.addEventListener("error", () => {
-      if (current === generation) play(song.uri, { ...song, preview: undefined });
-    }, { once: true, signal: controller.signal });
-    void Promise.resolve(timing).then(analysis => {
-      if (current !== generation || controller.signal.aborted) return;
-      const offsetMs = analysis?.offsetMs ?? song.startMs;
-      onPlayback({ ...clip, ...analysis, offsetMs, playWithLyrics: offsetMs === undefined ? durationMs => {
-        if (current === generation && !controller.signal.aborted) {
-          play(song.uri, { ...song, preview: undefined }, durationMs);
-        }
-      } : undefined });
-    });
-  }
-
-  async function playNative(uri: string, current: number, startMs?: number, manual = false) {
-    const isCurrentTrack = () => host.track()?.id === spotifySongKey(uri);
-    if (!manual && isCurrentTrack()) {
-      if (startMs !== undefined) await host.seek(startMs);
-      if (current === generation && !host.playing()) await host.toggle();
+  function checkLoop() {
+    window.clearTimeout(timer);
+    const active = segment;
+    if (!active) return;
+    const id = host.track()?.id;
+    if (id && id !== active.id) {
+      stop();
       return;
     }
-    if (startMs !== undefined && await host.playTrackAt(uri, startMs)) return;
-    if (current !== generation) return;
-    await host.playTrack(uri);
-    if (startMs !== undefined &&
-        await waitForPlayer(host, () => current !== generation || isCurrentTrack(), 2500) &&
-        current === generation && isCurrentTrack()) {
-      await host.seek(startMs);
+    if (id !== active.id || !host.playing()) {
+      active.lastCheck = undefined;
+      return;
     }
+
+    const duration = host.duration();
+    const position = host.position();
+    if (!(duration > 0) || !Number.isFinite(position)) return;
+    const playbackId = host.playbackId();
+    const now = performance.now();
+    const reachedEnd = active.lastCheck !== undefined && position + 1000 < active.position &&
+      active.position + now - active.lastCheck >= duration - loopLeadMs;
+    const restarted = position < active.start && (reachedEnd || active.position > duration - 2000 ||
+      (!!playbackId && !!active.playbackId && playbackId !== active.playbackId));
+    active.playbackId = playbackId;
+    active.position = position;
+    active.lastCheck = now;
+    if ((restarted || position >= duration - loopLeadMs) && now - active.lastSeek >= 900) {
+      active.lastSeek = now;
+      // Native Repeat One protects the queue if the webview sleeps through the end.
+      void Promise.resolve().then(() => {
+        if (segment === active && host.track()?.id === active.id && host.playing()) return host.seek(active.start);
+      }).catch(() => {});
+    }
+    timer = window.setTimeout(checkLoop, Math.min(5000, Math.max(80, duration - position - loopLeadMs, active.lastSeek + 900 - now)));
   }
 
-  function play(uri: string, song?: WrappedSong, durationHint?: number) {
+  const unwatchControls = host.watchControls(checkLoop);
+  document.addEventListener("visibilitychange", checkLoop);
+
+  function play(uri: string, song?: WrappedSong) {
+    const id = spotifySongKey(uri);
+    if (!id) return;
     const current = ++generation;
-    stopClip();
+    clearSegment();
     onPlayback();
-    pending = pending.then(async () => {
+    const cue = song ? startPosition(song, id).catch(() => undefined) : Promise.resolve(0);
+    void cue.then(start => {
       if (current !== generation) return;
-      if (song?.preview) {
-        try {
-          await playClip(song, song.preview, current);
-          return;
-        } catch {
-          if (current !== generation) return;
-          stopClip();
-          onPlayback();
+      pending = pending.then(async () => {
+        if (current !== generation) return;
+        const onTrack = () => host.track()?.id === id;
+        playingTrack = id;
+        let playedAt = false;
+        if (!song || !onTrack()) {
+          playedAt = await host.playTrackAt(uri, start ?? 0).catch(() => false);
+          if (!playedAt && current === generation) await host.playTrack(uri);
+          await waitForPlayer(host, () => current !== generation || (onTrack() && host.playing()), 2500);
         }
-      }
-      let cue = song?.startMs;
-      const id = song && spotifySongKey(uri);
-      if (cue === undefined && id) cue = fallbackPosition(uri, await wrappedTrackDuration(id, durationHint));
-      if (current !== generation) return;
-      await playNative(uri, current, cue, !song);
-      interrupted = undefined;
-      if (current === generation) onPlayback({ nativeUri: uri });
-    }).catch(async () => {
-      if (current !== generation) return;
-      host.notifyError("Spotify couldn’t play the Wrapped track.");
-      try { await restorePlayback(); } catch { /* Spotify can reject playback after a device change. */ }
+        if (current !== generation) return;
+        if (!onTrack()) throw new Error("Spotify did not start the selected track.");
+        const duration = host.duration();
+        const requested = start ?? fallbackPosition(uri, duration) ?? 0;
+        const loopStart = duration > 0 ? Math.min(requested, Math.max(0, duration - 1000)) : requested;
+        if (!playedAt || Math.abs(host.position() - loopStart) > 1000) await host.seek(loopStart);
+        if (current !== generation || !onTrack()) return;
+        if (!host.playing()) await host.toggle();
+        if (current !== generation || !onTrack()) return;
+        segment = { id, start: loopStart, position: host.position(), playbackId: host.playbackId(), lastSeek: -Infinity };
+        onPlayback(spotifySongUri(id));
+        checkLoop();
+        if (host.repeat() !== "track" && !host.repeatTrackBlocked() && segment?.id === id) {
+          previousRepeat ??= host.repeat();
+          try {
+            await host.setRepeat("track");
+            await waitForPlayer(host, () => host.repeat() === "track", 700);
+          } catch { /* The playhead can still loop in the current client. */ }
+        }
+      }).catch(async () => {
+        if (current !== generation) return;
+        soundtrack = undefined;
+        playingTrack = undefined;
+        clearSegment();
+        host.notifyError("Spotify couldn’t play the Wrapped track.");
+        await restoreRepeat().catch(() => {});
+      });
     });
   }
 
@@ -196,11 +196,15 @@ export function createWrappedPlayback(host: Host, onPlayback: (playback?: Wrappe
     prepare,
     stop,
     dispose() {
-      disposed = true;
       lifetime.abort();
-      unwatchPlayback();
-      audio.removeEventListener("ended", clipEnded);
+      unwatchControls();
+      document.removeEventListener("visibilitychange", checkLoop);
       stop();
+      const closing = pending;
+      pendingCloses.set(host, closing);
+      void closing.finally(() => {
+        if (pendingCloses.get(host) === closing) pendingCloses.delete(host);
+      });
     },
   };
 }
