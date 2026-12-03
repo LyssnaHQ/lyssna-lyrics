@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-b0283d8
+
+- **Ask DJ** closes as soon as you submit. If the request starts DJ, Spotify’s intro plays while the plugin queues your request.
+
 ## v1.3.1-ac8c197
 
 - Review and Sync feedback reopen the selected submission after a Spotify refresh or restart. What’s New remembers its selected tab.
