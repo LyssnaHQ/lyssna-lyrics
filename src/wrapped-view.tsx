@@ -11,6 +11,7 @@ import { spotifySongKey, spotifySongUri } from "./spotify-song";
 import { storyDuration, wrappedImage, wrappedStoryHolds, wrappedStorySong, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
 import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory } from "./wrapped-layout";
 import { loadSpotifyWrapped, spotifyWrappedAvailability } from "./wrapped-spotify";
+import { deleteStoredWrapped } from "./wrapped-storage";
 import { createWrappedPlayback } from "./wrapped-playback";
 import { LEAD_MS, SaveButton, StoryContent, StoryDownload, summaryContext } from "./wrapped-story";
 import { WrappedRing } from "./wrapped-ring";
@@ -188,7 +189,7 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
       return;
     }
     const controller = new AbortController();
-    void loadSpotifyWrapped(controller.signal).then(wrapped => {
+    void loadSpotifyWrapped(account, controller.signal).then(wrapped => {
       if (controller.signal.aborted) return;
       onLiveRecap(wrapped);
       setRecap(wrapped);
@@ -196,7 +197,7 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Try again in a moment.");
     });
     return () => controller.abort();
-  }, [started, initialLiveRecap, attempt, onLiveRecap]);
+  }, [started, initialLiveRecap, attempt, onLiveRecap, account]);
 
   useEffect(() => {
     (intro ? startButton : closeButton).current?.focus({ preventScroll: true });
@@ -389,8 +390,9 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
             <>Get Started <ArrowRight size={18} aria-hidden="true" /></>}
         </button>
         <p id="lyssna-wrapped-privacy" className="wrapped-intro-privacy">
-          When you select Get Started, Lyssna’s server temporarily uses your Spotify session token to fetch your Wrapped.
-          The server discards your token and recap after the request.
+          Lyssna saves your recap on this device so you can replay it after restarting Spotify.
+          If a fresh recap is needed, Lyssna’s server temporarily uses your Spotify session token to fetch it,
+          then discards the token and recap.
         </p>
       </div>
     </article> : story && layout ? <>
@@ -491,7 +493,10 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
       state.request = undefined;
       state.checked = true;
       if (eligible !== undefined) state.eligible = eligible;
-      if (eligible === false) liveRecap = undefined;
+      if (eligible === false) {
+        liveRecap = undefined;
+        if (state.account) void deleteStoredWrapped(state.account).catch(() => {});
+      }
       syncTrigger();
       state.timer = window.setTimeout(checkAvailability, availabilityIntervalMs);
     });
