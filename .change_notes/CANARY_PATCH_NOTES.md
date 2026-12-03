@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-3ced82e
+
+- The boat Listening Place fills the Wrapped view. Drag or use the arrow keys to look around, then select either song in the scene to play it.
+
 ## v1.3.1-cae710e
 
 - The Wrapped artist greeting uses the full available height and hides the browser’s video controls.
