@@ -1,13 +1,16 @@
 import { useEffect, useRef } from "react";
 import type { Host } from "./host";
+import { useWrappedAudioLevels, type WrappedAudioMeter } from "./wrapped-audio-levels";
 
-export function WrappedClipAudio({ url, host, playing, beforePlay }: {
+export function WrappedClipAudio({ url, host, playing, beforePlay, meter }: {
   url: string;
   host: Host;
   playing: boolean;
   beforePlay: () => Promise<void> | undefined;
+  meter?: WrappedAudioMeter;
 }) {
   const ref = useRef<HTMLAudioElement>(null);
+  useWrappedAudioLevels(ref, url, meter);
   useEffect(() => {
     const element = ref.current;
     if (!element) return;

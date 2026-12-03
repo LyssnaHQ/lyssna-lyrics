@@ -58,7 +58,7 @@ export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedV
     try {
       await mediaReady(element, "loadeddata", direct, () => { element.src = directUrl; });
       signal.throwIfAborted();
-      return { wave: undefined, voiceData: undefined, voiceAvailable: withVoice, software: false };
+      return { wave: undefined, voiceData: withVoice ? directUrl : undefined, voiceAvailable: withVoice, software: false };
     } catch (error) {
       signal.removeEventListener("abort", clearVideo);
       clearVideo();
@@ -129,7 +129,7 @@ export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedV
   deadline.throwIfAborted();
   if (scene && software.length) {
     await playSoftwareScene(scene, videoParts, signal);
-    return { wave, voiceData: undefined, voiceAvailable: !!wave, software: true };
+    return { wave, voiceData: wave, voiceAvailable: !!wave, software: true };
   }
   const media = new MediaSource();
   const source = URL.createObjectURL(media);

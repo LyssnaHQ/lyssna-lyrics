@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, RotateCcw } from "lucide-react";
-import { createSpectrumAnalyser } from "./creator/spectrum-analysis.js";
 import type { Host } from "./host";
 import type { WrappedVideo as Clip } from "./wrapped-data";
 import { loadWrappedVideo } from "./wrapped-video-media";
-import type { WrappedAudioLevels } from "./wrapped-ring";
+import { useWrappedAudioLevels, type WrappedAudioMeter } from "./wrapped-audio-levels";
 
 // Scene ambience needs headroom against Spotify's normalized music. At a half-volume
 // slider, the quadratic taper and -3 dB trim give about 18% browser gain.
@@ -12,7 +11,7 @@ const sceneGain = (level: number) => .7 * level ** 2;
 
 export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false, muted = false, paused = false, levels, onEnd, onBeforePlay }: {
   clip: Clip; host: Host; backdrop?: boolean; sceneAudio?: boolean; muted?: boolean; paused?: boolean;
-  levels?: RefObject<WrappedAudioLevels | undefined>;
+  levels?: WrappedAudioMeter;
   onEnd?: () => void; onBeforePlay?: () => Promise<void> | undefined;
 }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -23,7 +22,7 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
   const [silent, setSilent] = useState(false);
   const [needsPlay, setNeedsPlay] = useState(false);
   const [finished, setFinished] = useState(false);
-  const [voiceData, setVoiceData] = useState<Blob>();
+  const [analysis, setAnalysis] = useState<{ clip: Clip; data: Blob | string; separate: boolean }>();
   const [software, setSoftware] = useState(false);
   const replaying = useRef(false);
   const pausedRef = useRef(paused);
@@ -69,7 +68,7 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
         voice.src = waveUrl;
       }
       setSilent(!backdrop && !result.voiceAvailable);
-      if (!backdrop) setVoiceData(result.voiceData);
+      if (result.voiceData) setAnalysis({ clip, data: result.voiceData, separate: !!result.wave });
       setSoftware(result.software);
       setReady(true);
     }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
@@ -86,31 +85,8 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
     };
   }, [clip, host, backdrop, withVoice]);
 
-  useEffect(() => {
-    const element = video.current;
-    if (!levels || !voiceData || !element) return;
-    let live = true;
-    let read: WrappedAudioLevels | undefined;
-    void (async () => {
-      const buffer = await new OfflineAudioContext(1, 1, 48_000).decodeAudioData(await voiceData.arrayBuffer());
-      if (!live) return;
-      const left = buffer.getChannelData(0);
-      const right = buffer.getChannelData(buffer.numberOfChannels > 1 ? 1 : 0);
-      let analyse: ReturnType<typeof createSpectrumAnalyser> | undefined;
-      read = output => {
-        if (element.paused || element.ended || element.muted || element.seeking || !element.volume) return false;
-        analyse ??= createSpectrumAnalyser(buffer.sampleRate, output.length);
-        analyse(left, right, Math.round(element.currentTime * buffer.sampleRate), output);
-        for (let i = 0; i < output.length; i++) {
-          const db = 20 * Math.log10(output[i] * element.volume);
-          output[i] = Math.max(0, Math.min(1, (db + 76) / 54));
-        }
-        return true;
-      };
-      levels.current = read;
-    })().catch(() => {});
-    return () => { live = false; if (levels.current === read) levels.current = undefined; };
-  }, [levels, voiceData]);
+  useWrappedAudioLevels(analysis?.separate ? audio : video,
+    analysis?.clip === clip && !failed ? analysis.data : undefined, levels);
 
   useEffect(() => {
     const element = video.current;

@@ -18,7 +18,8 @@ import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory, type Wra
 import { loadSpotifyWrapped, spotifyWrappedAvailability } from "./wrapped-spotify";
 import { createWrappedPlayback } from "./wrapped-playback";
 import { LEAD_MS, SaveButton, StoryContent, StoryDownload, summaryContext } from "./wrapped-story";
-import { WrappedRing, type WrappedAudioLevels } from "./wrapped-ring";
+import { WrappedRing } from "./wrapped-ring";
+import type { WrappedAudioLevels } from "./wrapped-audio-levels";
 import { WrappedCanvas } from "./wrapped-canvas";
 import { WrappedClipAudio } from "./wrapped-audio";
 import { WrappedVideo } from "./wrapped-video";
@@ -132,7 +133,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const storyProgress = useRef<HTMLElement>(null);
   const playback = useRef<ReturnType<typeof createWrappedPlayback>>(undefined);
   const genreBars = useRef<HTMLSpanElement>(null);
-  const artistLevels = useRef<WrappedAudioLevels>(undefined);
+  const mediaLevels = useRef<WrappedAudioLevels>(undefined);
   const showingArtistVideo = useRef(false);
   const stories = useMemo(() => recap ? [...recap.stories, thanksStory] : [], [recap]);
   const playlistRanking = useMemo(() => {
@@ -493,6 +494,10 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     "--wrapped-grain": !branded && grain ? `url(${JSON.stringify(grain)})` : "none",
     "--lead": reduceMotion ? "0ms" : `${LEAD_MS}ms`,
   } as CSSProperties;
+  const meter = reduceMotion ? undefined : mediaLevels;
+  const ring = story && !finale && !suspended && <WrappedRing host={host} trackId={trackId}
+    playing={!!playingUri && native.playing} genreBars={genreBars} color={story.accent ?? "#cded74"}
+    reduceMotion={reduceMotion} meter={meter} place={placeScene} />;
 
   return <section className={`wrapped-view${reduceMotion ? " reduce-motion" : ""}`} aria-label="Your Spotify Wrapped" style={storyStyle} onKeyDown={keys}
     onPointerDown={press} onPointerUp={release} onPointerLeave={cancelPress} onPointerCancel={cancelPress}
@@ -508,12 +513,11 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       {canvasStaging && canvasTracks.map(id => <WrappedCanvas key={id} host={host} trackId={id} staging={canvasStaging}
         target={story && id === canvasTrack ? backgroundCanvas : null} onReady={setCanvasReady} />)}
       {branded ? <div className="wrapped-intro-grooves" /> : <><span className="wrapped-blob one" /><span className="wrapped-blob two" /></>}
-      {story && !finale && !placeScene && !suspended && <WrappedRing host={host} trackId={trackId} playing={!!playingUri && native.playing} genreBars={genreBars}
-        color={story.accent ?? "#cded74"} reduceMotion={reduceMotion} videoLevels={artistVideo ? artistLevels : undefined} />}
+      {!placeScene && ring}
       {story && !finale && <span key={`${story.id}:${index}`} className="wrapped-burst" />}
     </div>
     {clipAudio && <WrappedClipAudio key={clipAudio} url={clipAudio} host={host}
-      playing={music && !suspended} beforePlay={pauseSpotifySoundtrack} />}
+      playing={music && !suspended} beforePlay={pauseSpotifySoundtrack} meter={meter} />}
     {(!intro || error) && <header className="wrapped-top">
       {!intro && <nav ref={storyProgress} className="wrapped-progress" aria-label="Wrapped stories" onKeyDown={event => {
         const direction = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
@@ -561,7 +565,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
         </p>
       </div>
     </article> : finale ? <WrappedThankYou /> : artistVideo ? <article className="wrapped-story artist-message-story" aria-label="Artist message">
-      <WrappedVideo key={artistVideo.id ?? artistVideo.url} clip={artistVideo} host={host} paused={suspended} levels={!reduceMotion ? artistLevels : undefined}
+      <WrappedVideo key={artistVideo.id ?? artistVideo.url} clip={artistVideo} host={host} paused={suspended} levels={meter}
         onEnd={restoreVideoSoundtrack} onBeforePlay={pauseSpotifySoundtrack} />
     </article> : story && layout ? <>
       <StoryContent key={`story:${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
@@ -569,7 +573,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
         reduceMotion={reduceMotion} answered={answered} onAnswer={answerQuiz}
         placeScene={placeScene ? { panorama: placePanorama, background: placeClip &&
           <WrappedVideo clip={placeClip} host={host} backdrop sceneAudio muted={!music || !!selection || !!playingUri}
-            paused={reduceMotion || paused || holding || suspended} />,
+            paused={reduceMotion || paused || holding || suspended} levels={meter} />,
           onCenterTrack: (entry, manual) => {
             const uri = entry?.uri;
             setSelection(uri ? placeSongs?.find(song => song.uri === uri) ?? story.songs.find(song => song.uri === uri)
@@ -600,6 +604,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
             {item.caption && <figcaption>{item.caption}</figcaption>}
           </figure>;
         }} />
+      {placeScene && ring}
       {save && <SaveButton key={save.uri} save={save} host={host} suspended={suspended} />}
       <StoryDownload key={`download:${story.id}:${index}`} story={story} layout={layout} answer={answered} summary={summary}
         playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined} />
