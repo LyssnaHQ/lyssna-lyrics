@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.0-12b26d3
+
+- The Account button switches the main Settings panel to your account. Search and the other settings tabs stay visible.
+
 ## v1.4.0-644c408
 
 - Open your account from your avatar and name beside Settings search. When you’re signed out, **Sign in** starts browser approval directly.
