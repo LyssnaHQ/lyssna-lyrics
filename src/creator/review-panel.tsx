@@ -1052,7 +1052,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
           )}
         </section>
       )}
-      <section className="review-section">
+      <section className="review-section review-conversation">
         <h4>Conversation</h4>
         <ReviewThread comments={comments} notes={reviewNotes} submission={submission} failed={commentError}
           sentId={sentId} seek={seek} />

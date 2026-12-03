@@ -143,13 +143,21 @@
 }
 .review-queue,
 .review-detail {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
   padding-bottom: 16px;
   gap: 12px;
 }
 .review-queue {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   padding-inline: 8px;
+}
+.review-detail {
+  display: flex;
+  flex: 1 0 0;
+  flex-direction: column;
+}
+.review-detail > * {
+  flex-shrink: 0;
 }
 .review-detail > :not(.review-head) {
   margin-inline: 16px;
@@ -234,6 +242,14 @@
   margin: 0;
   font-size: 13px;
 }
+.review-conversation {
+  display: flex;
+  flex: 1 0 0;
+  flex-direction: column;
+}
+.review-conversation > :not(.review-thread) {
+  flex-shrink: 0;
+}
 .review-kinds {
   display: flex;
   flex-wrap: wrap;
@@ -257,13 +273,15 @@
 .review-diff,
 .review-thread {
   display: grid;
-  gap: 4px;
-  max-height: 220px;
   margin: 0;
   padding: 0;
   overflow-y: auto;
   list-style: none;
   font-size: 13px;
+}
+.review-diff {
+  gap: 4px;
+  max-height: 220px;
 }
 .review-diff li {
   padding: 3px 8px;
@@ -290,8 +308,11 @@
   background: #f5c4511a;
 }
 .review-thread {
-  gap: 0;
-  max-height: min(360px, 48vh);
+  flex: 1 0 0;
+  min-height: min(96px, 24vh);
+  align-content: start;
+  /* Long messages scroll inside the space left by the other review controls. */
+  contain: size;
   padding-inline-end: 6px;
   scrollbar-gutter: stable;
   -webkit-user-select: text;
