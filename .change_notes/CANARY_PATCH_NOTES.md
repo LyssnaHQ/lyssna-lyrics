@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-726d24f
+
+- Conversation timestamps follow the author’s name. The yellow **Changes requested** status appears beside **Show submitted lyrics**.
+
 ## v1.3.1-9b094dd
 
 - The review conversation fills the available sidebar height while leaving room for the reply box and review controls.
