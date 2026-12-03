@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-2a882a9
+
+- Opening a playlist or another Spotify view pauses Wrapped. Use Resume Wrapped above the player to return to the same story.
+- The save button shows the Wrapped playlist’s name and checks whether it is already in Your Library.
+- Ranking cards fit shorter windows, the last lyric stays at the bottom of the lyrics panel, and artist greetings keep the full video frame in view.
+- Listening Place songs brighten and play as you move them toward the center. When a recap includes scene audio, it plays between songs.
+
 ## v1.3.1-0320bb1
 
 - The artist greeting fades out when it ends and brings back the song from where it paused. Select Replay artist message to watch it again.
