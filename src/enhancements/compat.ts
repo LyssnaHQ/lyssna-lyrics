@@ -19,7 +19,10 @@ type PlayerData = { item?: { uri?: string; uid?: string }; context?: { uri?: str
 type Platform = {
   PlaylistAPI?: {
     getMetadata?(uri: string): Promise<PlaylistMetadata | undefined>;
-    getContents?(uri: string, options: { limit: number }): Promise<{ items?: { uri?: string; link?: string }[] }>;
+    getContents?(uri: string, options: { offset?: number; limit: number }): Promise<{
+      totalLength?: number;
+      items?: { uri?: string; link?: string; uid?: string; formatListAttributes?: Record<string, string> }[];
+    }>;
     add?(playlist: string, tracks: string[], options: object): Promise<unknown>;
   };
   RootlistAPI?: {

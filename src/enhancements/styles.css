@@ -474,3 +474,14 @@ html.ll-enhancements-profile-cleanup :is(
   left: 50%;
   transform: translateX(-50%);
 }
+.lyssna-playlist-listens {
+  color: var(--playlist-listens-colour);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.lyssna-playlist-listens::after {
+  content: " · " / "";
+  color: var(--text-subdued, #b3b3b3);
+  font-weight: 400;
+  white-space: pre;
+}

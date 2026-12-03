@@ -7,6 +7,7 @@ import { startDevicePickerController } from "./features/devicePicker";
 import { startShareMenuController } from "./features/shareMenu";
 import { startDJPromptController } from "./features/djPrompt";
 import { startRandomPlaylistSort } from "./features/randomPlaylistSort";
+import { startPlaylistListens } from "./features/playlistListens";
 import styles from "./styles.css?inline";
 
 const integrationEvent = "lyssna-lyrics:integration-state";
@@ -60,7 +61,7 @@ export function startEnhancements(host: Host) {
     syncVisibility();
     for (const start of [startProfileMenuController, startPlaylistMenuController, startDisablePeekController,
       () => startDevicePickerController(host), () => startShareMenuController(host), () => startDJPromptController(host),
-      () => startRandomPlaylistSort(host)]) {
+      () => startRandomPlaylistSort(host), () => startPlaylistListens(host)]) {
       try { start(); } catch (error) { console.warn("[Lyssna Lyrics] Enhancement unavailable:", error); }
     }
   }
