@@ -467,8 +467,23 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
   trigger.innerHTML = `${lyssnaLogo}<span>Wrapped</span>`;
   trigger.setAttribute("aria-label", "Spotify Wrapped");
   slot.append(trigger);
+  const logo = trigger.querySelector("svg");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  let logoSpin: Animation | undefined;
   let view: { element: HTMLElement; root: ReturnType<Host["mount"]>; account?: string } | undefined;
   let liveRecap: { account: string; wrapped: Wrapped } | undefined;
+
+  function spinLogo() {
+    if (logoSpin?.playState === "running" || reducedMotion.matches || readSettings().reduce_motion) return;
+    logoSpin = logo?.animate({ transform: ["rotate(0turn)", "rotate(1turn)"] }, {
+      duration: 620,
+      easing: "cubic-bezier(.45, 0, .3, 1)",
+    });
+  }
+
+  function focusLogo() {
+    if (trigger.matches(":focus-visible:not(:hover)")) spinLogo();
+  }
 
   function close(refocus = true) {
     if (!view) return;
@@ -505,6 +520,8 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
 
   trigger.setAttribute("aria-expanded", "false");
   trigger.addEventListener("click", toggle);
+  trigger.addEventListener("pointerenter", spinLogo);
+  trigger.addEventListener("focus", focusLogo);
 
   return {
     dismiss() { close(false); },
@@ -521,6 +538,9 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
     dispose() {
       close(false);
       trigger.removeEventListener("click", toggle);
+      trigger.removeEventListener("pointerenter", spinLogo);
+      trigger.removeEventListener("focus", focusLogo);
+      logoSpin?.cancel();
       slot.remove();
     },
   };

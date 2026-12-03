@@ -3321,7 +3321,6 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   block-size: var(--wrapped-button-size);
 }
 .lyssna-wrapped-trigger {
-  --wrapped-roll: 440ms cubic-bezier(.45, 0, .3, 1);
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
@@ -3344,13 +3343,12 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   font-weight: 700;
   cursor: pointer;
   -webkit-app-region: no-drag;
-  transition: inline-size var(--wrapped-roll), color 180ms, background 180ms;
+  transition: inline-size 440ms cubic-bezier(.45, 0, .3, 1), color 180ms, background 180ms;
 }
 .lyssna-wrapped-trigger svg {
   flex: none;
   width: 22px;
   height: 22px;
-  transition: transform var(--wrapped-roll);
 }
 .lyssna-wrapped-trigger span {
   flex: none;
@@ -3363,12 +3361,11 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   color: #6be894;
   background: #1c3826;
 }
-.lyssna-wrapped-trigger:is(:hover, :focus-visible) svg { transform: rotate(360deg); }
 .lyssna-wrapped-trigger:is(:hover, :focus-visible) span { opacity: 1; }
 .lyssna-wrapped-trigger[aria-expanded="true"] { background: #214730; }
 @media (max-width: 1180px) {
   .lyssna-wrapped-slot { inline-size: var(--wrapped-label-size); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lyssna-wrapped-trigger, .lyssna-wrapped-trigger :is(svg, span) { transition: none; }
+  .lyssna-wrapped-trigger, .lyssna-wrapped-trigger span { transition: none; }
 }
