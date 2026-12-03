@@ -54,6 +54,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
   let soundtrack: string | undefined;
   let playingTrack: string | undefined;
   let segment: Segment | undefined;
+  let interrupted: { id: string; segment?: Segment; soundtrack?: string } | undefined;
   let previousRepeat: ReturnType<Host["repeat"]> | undefined;
   let timer = 0;
 
@@ -101,22 +102,64 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
     setWrappedCue(host);
   }
 
-  function stop(pause = false, includeCurrent = false) {
+  function stop(pause = false) {
     soundtrack = undefined;
+    interrupted = undefined;
     const current = ++generation;
-    const currentTrack = includeCurrent ? host.track()?.id : undefined;
     clearSegment();
     if (!lifetime.signal.aborted) onPlayback();
     pending = pending.then(async () => {
       try {
-        const target = currentTrack ?? playingTrack;
-        if (pause && current === generation && target && host.track()?.id === target && host.playing()) {
+        if (pause && current === generation && playingTrack && host.track()?.id === playingTrack && host.playing()) {
           await host.toggle();
         }
       } finally {
         playingTrack = undefined;
         await restoreRepeat();
       }
+    }).catch(() => {});
+  }
+
+  function pauseForVideo() {
+    const previousSegment = segment ?? interrupted?.segment;
+    const previousSoundtrack = soundtrack ?? interrupted?.soundtrack;
+    soundtrack = undefined;
+    const current = ++generation;
+    clearSegment();
+    onPlayback();
+    pending = pending.then(async () => {
+      if (current !== generation) return;
+      const id = host.track()?.id;
+      if (!id || !host.playing()) return;
+      const active = previousSegment?.id === id ? previousSegment : undefined;
+      await host.toggle();
+      const paused = await waitForPlayer(host, () => host.track()?.id !== id || !host.playing(), 1500);
+      if (current === generation && paused && host.track()?.id === id) {
+        interrupted = { id, segment: active, soundtrack: active ? previousSoundtrack : undefined };
+      }
+    }).catch(() => {});
+    return pending;
+  }
+
+  function resumeAfterVideo() {
+    const current = generation;
+    pending = pending.then(async () => {
+      if (current !== generation) return;
+      const paused = interrupted;
+      if (!paused || host.track()?.id !== paused.id) {
+        interrupted = undefined;
+        return;
+      }
+      if (!host.playing()) await host.toggle();
+      if (current !== generation) return;
+      interrupted = undefined;
+      if (host.track()?.id !== paused.id || !paused.segment) return;
+      soundtrack = paused.soundtrack;
+      segment = paused.segment;
+      segment.lastCheck = undefined;
+      setWrappedCue(host, { trackId: paused.id, positionMs: host.position(), requestedAt: performance.now() });
+      onPlayback(spotifySongUri(paused.id));
+      checkLoop();
     }).catch(() => {});
   }
 
@@ -165,6 +208,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
   function play(uri: string, song?: WrappedSong) {
     const id = spotifySongKey(uri);
     if (!id) return;
+    interrupted = undefined;
     const current = ++generation;
     clearSegment();
     onPlayback();
@@ -221,6 +265,8 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
     },
     playTrack(uri: string) { play(uri); },
     prepare,
+    pauseForVideo,
+    resumeAfterVideo,
     stop,
     dispose() {
       lifetime.abort();

@@ -1174,8 +1174,10 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+  transition: opacity 520ms ease;
 }
 .wrapped-artist-message video[data-ready] { display: block; }
+.wrapped-artist-message[data-finished] video { opacity: 0; }
 .wrapped-artist-message p {
   position: absolute;
   display: flex;
@@ -1196,6 +1198,35 @@
   position: absolute;
   font: inherit;
   cursor: pointer;
+}
+.wrapped-artist-replay {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 24px 12px 12px;
+  border-color: color-mix(in srgb, var(--wrapped-accent) 55%, transparent);
+  background: color-mix(in srgb, #171717 91%, var(--wrapped-accent));
+  box-shadow: 0 12px 38px #0008;
+  font-weight: 750;
+  animation: wrapped-artist-replay-in 460ms ease-out 100ms both;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+.wrapped-artist-replay svg {
+  box-sizing: content-box;
+  padding: 9px;
+  border-radius: 50%;
+  background: var(--wrapped-accent);
+  color: #141414;
+  transition: transform 300ms cubic-bezier(.2, .7, .25, 1);
+}
+.wrapped-artist-replay:is(:hover, :focus-visible) {
+  border-color: var(--wrapped-accent);
+  background: color-mix(in srgb, #171717 82%, var(--wrapped-accent));
+}
+.wrapped-artist-replay:is(:hover, :focus-visible) svg { transform: rotate(-45deg); }
+@keyframes wrapped-artist-replay-in {
+  from { opacity: 0; transform: translateY(8px) scale(.97); }
+  to { opacity: 1; transform: none; }
 }
 .wrapped-deck-card {
   display: grid;

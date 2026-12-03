@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, RotateCcw } from "lucide-react";
 import type { Host } from "./host";
 import type { WrappedVideo as Clip } from "./wrapped-data";
 import { loadWrappedVideo } from "./wrapped-video-media";
 
-export function WrappedVideo({ clip, host, backdrop = false, paused = false }: {
+export function WrappedVideo({ clip, host, backdrop = false, paused = false, onEnd, onReplay }: {
   clip: Clip; host: Host; backdrop?: boolean; paused?: boolean;
+  onEnd?: () => void; onReplay?: () => Promise<void> | undefined;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const audio = useRef<HTMLAudioElement>(null);
@@ -13,6 +14,8 @@ export function WrappedVideo({ clip, host, backdrop = false, paused = false }: {
   const [failed, setFailed] = useState(false);
   const [silent, setSilent] = useState(false);
   const [needsPlay, setNeedsPlay] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const replaying = useRef(false);
 
   useEffect(() => {
     const element = video.current;
@@ -51,6 +54,27 @@ export function WrappedVideo({ clip, host, backdrop = false, paused = false }: {
     });
   }, [ready, paused, backdrop]);
 
+  useEffect(() => { if (failed) onEnd?.(); }, [failed, onEnd]);
+
+  async function playMessage() {
+    const element = video.current;
+    if (!element || replaying.current) return;
+    replaying.current = true;
+    try {
+      if (finished) {
+        await onReplay?.();
+        if (video.current !== element) return;
+        element.currentTime = element.seekable.length ? element.seekable.start(0) : 0;
+        if (audio.current?.hasAttribute("src")) audio.current.currentTime = 0;
+      }
+      await element.play();
+    } catch {
+      if (video.current === element) setNeedsPlay(true);
+    } finally {
+      replaying.current = false;
+    }
+  }
+
   function syncVoice(start = false) {
     const element = video.current;
     const voice = audio.current;
@@ -70,18 +94,23 @@ export function WrappedVideo({ clip, host, backdrop = false, paused = false }: {
   if (backdrop) return <video className="wrapped-place-video" ref={video} data-ready={ready && !failed || undefined}
     muted loop playsInline onError={() => setFailed(true)} />;
 
-  return <div className="wrapped-artist-message">
+  return <div className="wrapped-artist-message" data-finished={finished || undefined}>
     <video ref={video} data-ready={ready && !failed || undefined} aria-label="Artist message"
       playsInline onError={() => setFailed(true)}
-      onPlaying={() => { setNeedsPlay(false); syncVoice(true); }} onTimeUpdate={() => syncVoice()} onVolumeChange={() => syncVoice()}
+      onPlaying={() => { setFinished(false); setNeedsPlay(false); syncVoice(true); }} onTimeUpdate={() => syncVoice()} onVolumeChange={() => syncVoice()}
       onRateChange={() => syncVoice()} onSeeked={() => syncVoice(true)} onSeeking={() => audio.current?.pause()}
-      onWaiting={() => audio.current?.pause()} onPause={() => audio.current?.pause()} onEnded={() => audio.current?.pause()} />
+      onWaiting={() => audio.current?.pause()} onPause={() => audio.current?.pause()} onEnded={() => {
+        audio.current?.pause();
+        setFinished(true);
+        onEnd?.();
+      }} />
     <audio ref={audio} preload="auto" />
     {failed ? <p role="status">Artist video unavailable.</p> : !ready
       ? <p role="status"><LoaderCircle size={18} aria-hidden="true" /> Loading artist video…</p>
-      : silent && <p className="wrapped-artist-audio-status" role="status">Voice audio unavailable for this video.</p>}
-    {ready && !failed && needsPlay && <button type="button" className="wrapped-artist-start" onClick={() => {
-      void video.current?.play().catch(() => {});
-    }}>Play artist message</button>}
+      : silent && !finished && <p className="wrapped-artist-audio-status" role="status">Voice audio unavailable for this video.</p>}
+    {ready && !failed && (finished || needsPlay) && <button type="button"
+      className={`wrapped-artist-start${finished ? " wrapped-artist-replay" : ""}`} onClick={() => { void playMessage(); }}>
+      {finished ? <><RotateCcw size={21} aria-hidden="true" /> Replay artist message</> : "Play artist message"}
+    </button>}
   </div>;
 }

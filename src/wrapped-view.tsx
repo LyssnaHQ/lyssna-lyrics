@@ -209,9 +209,18 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
   }, [intro]);
 
   useEffect(() => {
-    if (!music || artistVideo) playback.current?.stop(true, !!artistVideo);
+    if (artistVideo) void playback.current?.pauseForVideo();
+  }, [host, artistVideo]);
+
+  useEffect(() => {
+    if (artistVideo) return;
+    if (!music) playback.current?.stop(true);
     else if (current && soundtrack) playback.current?.follow(soundtrack);
   }, [host, music, soundtrack, current, artistVideo]);
+
+  const restoreVideoSoundtrack = useCallback(() => {
+    playback.current?.resumeAfterVideo();
+  }, []);
 
   useEffect(() => {
     const places = stories.filter(isListeningPlaceStory);
@@ -402,7 +411,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
         </p>
       </div>
     </article> : artistVideo ? <article className="wrapped-story artist-message-story" aria-label="Artist message">
-      <WrappedVideo key={artistVideo.id} clip={artistVideo} host={host} />
+      <WrappedVideo key={artistVideo.id} clip={artistVideo} host={host}
+        onEnd={restoreVideoSoundtrack} onReplay={() => playback.current?.pauseForVideo()} />
     </article> : story && layout ? <>
       <StoryContent key={`story:${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
         reduceMotion={reduceMotion} answered={answered} onAnswer={answerQuiz}
