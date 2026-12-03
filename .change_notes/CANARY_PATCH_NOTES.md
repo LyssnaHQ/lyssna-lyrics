@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-8c1a6c9
+
+- Wrapped opens with a Lyssna Lyrics intro. Rankings start at #1, and the lyrics card no longer pushes slide content upward.
+- Top Playlists can fill in missing covers from your Spotify library.
+- Wrapped preloads Canvas for the upcoming soundtrack. The video slides over the cover once its first frame is ready.
+
 ## v1.3.1-02216c3
 
 - Wrapped plays full tracks through Spotify with your usual volume controls. Each story starts at its supplied or matched timestamp when available, or at a repeatable spot near the middle. If you stay on the story, playback loops back to that spot at the end of the song.
