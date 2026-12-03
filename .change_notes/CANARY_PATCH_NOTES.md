@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-4a20c7a
+
+- The Top Artists pack tears open to reveal a swipeable stack of foil cards with round artist portraits.
+- Album covers and artist cards can be dragged across the Wrapped panel in any direction. Dismissing the last one advances the story.
+- Listening Place finds its featured tracks through Spotify desktop search when the recap only includes their names.
+
 ## v1.3.1-2744945
 
 - The Wrapped genre visualizer bars keep an even width as their heights move with the music.
