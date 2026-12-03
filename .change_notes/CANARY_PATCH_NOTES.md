@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-1b4a0de
+
+- Wrapped shows lyrics in Now Playing when its sidebar is open and lyrics are enabled. Closing the sidebar restores lyrics in the recap.
+- The Now Playing lyrics card sits below the track header on newer Spotify layouts.
+
 ## v1.3.1-c53f5cd
 
 - Wrapped saves your recap on this device so you can replay it after restarting Spotify without fetching it from Lyssna again.
