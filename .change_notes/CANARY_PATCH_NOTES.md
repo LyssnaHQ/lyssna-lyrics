@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-21d3b7b
+
+- The Wrapped logo makes one slower turn on hover or keyboard focus.
+
 ## v1.3.1-fca6820
 
 - The Wrapped logo spins in place while the label expands to its right.
