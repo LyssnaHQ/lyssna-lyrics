@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-d5dc4cb
+
+- Now Playing jumps to the current lyric when Wrapped starts a track partway through.
+- Wrapped gives the second- and third-place songs 16 seconds each before auto-advancing.
+
 ## v1.3.1-78ce535
 
 - Wrapped fetches a fresh recap each time you select Get Started. The update removes recaps saved by earlier Canary builds.
