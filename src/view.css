@@ -1975,6 +1975,13 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   background: transparent;
 }
 
+/* The modal covers Spotify's native drag region. Leave room for window controls. */
+.lyssna-settings-window-grab {
+  position: absolute;
+  inset: 0 144px auto 76px;
+  height: 48px;
+}
+
 .lyssna-lyrics-view .lyssna-build-channels {
   position: fixed;
   inset: auto;

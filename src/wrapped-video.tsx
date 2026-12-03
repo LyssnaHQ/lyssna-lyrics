@@ -132,7 +132,7 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
 
   if (backdrop) return <>
     <video className="wrapped-place-video" ref={video} data-ready={ready && !failed || undefined}
-      muted={!sceneAudio || muted} loop playsInline onError={() => setFailed(true)}
+      muted={!sceneAudio || muted} loop playsInline preload="auto" onError={() => { if (ready) setFailed(true); }}
       onPlaying={() => syncVoice(true)} onTimeUpdate={() => syncVoice()} onVolumeChange={() => syncVoice()}
       onSeeking={() => audio.current?.pause()} onSeeked={() => syncVoice(true)}
       onWaiting={() => audio.current?.pause()} onPause={() => audio.current?.pause()} />
@@ -141,7 +141,7 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
 
   return <div className="wrapped-artist-message" data-finished={finished || undefined}>
     <video ref={video} data-ready={ready && !failed || undefined} aria-label="Artist message"
-      playsInline onError={() => setFailed(true)}
+      playsInline onError={() => { if (ready) setFailed(true); }}
       onLoadedMetadata={({ currentTarget: element }) => {
         if (element.videoHeight) element.style.setProperty("--artist-aspect", String(element.videoWidth / element.videoHeight));
       }}

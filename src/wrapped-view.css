@@ -164,6 +164,7 @@
 .wrapped-controls {
   display: flex;
   gap: 8px;
+  margin-inline-start: auto;
 }
 .wrapped-controls button {
   display: grid;
@@ -177,15 +178,6 @@
 }
 .wrapped-controls button:hover {
   background: #00000073;
-}
-.wrapped-status {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  flex: 1;
-  place-items: center;
-  color: #ffffffb3;
-  text-align: center;
 }
 .wrapped-story {
   --story-width: 1500px;
@@ -2011,33 +2003,6 @@
   .wrapped-view:has(.wrapped-save) .wrapped-now { bottom: 96px; }
   .wrapped-save { max-width: 84%; }
 }
-.wrapped-failure {
-  display: grid;
-  justify-items: center;
-  gap: 22px;
-  max-width: 27rem;
-  padding: clamp(24px, 5vw, 54px);
-  border: 1px solid #d7bcff38;
-  border-radius: 28px;
-  background: radial-gradient(ellipse at 50% 0%, #a387df30, transparent 70%), #181124;
-  box-shadow: 0 18px 64px #10072180;
-}
-.wrapped-failure-icon {
-  display: grid;
-  place-items: center;
-  width: 76px;
-  height: 76px;
-  border: 1px solid #deceff55;
-  border-radius: 50%;
-  color: #e6d9ff;
-  background: radial-gradient(circle, #b899ff3d, #b899ff08);
-  box-shadow: 0 0 0 8px #dac8fb0c, 0 0 0 15px #dac8fb06;
-}
-.wrapped-failure h2 { margin: 0 0 8px; letter-spacing: -.035em; font-size: clamp(24px, 4vw, 42px); line-height: 1.05; }
-.wrapped-failure p { max-width: 32ch; margin: 0 auto; color: #e1d7ee; }
-.wrapped-failure button { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding-inline: 18px;
-  border: 0; border-radius: 999px; background: #ece2ff; color: #201336; font: inherit; font-weight: 700; cursor: pointer; }
-.wrapped-failure button:hover { background: white; }
 .wrapped-intro-grooves {
   position: absolute;
   inset: 0;
@@ -2089,6 +2054,12 @@
   font-size: clamp(15px, 2.4cqmin, 20px);
 }
 .wrapped-intro p strong { display: inline-flex; align-items: center; gap: 6px; color: var(--wrapped-accent); white-space: nowrap; }
+.wrapped-intro .wrapped-intro-error {
+  max-width: 48ch;
+  color: #ffc1b4;
+  font-size: 14px;
+  text-wrap: balance;
+}
 .wrapped-intro .wrapped-intro-privacy {
   display: block;
   max-width: 52ch;

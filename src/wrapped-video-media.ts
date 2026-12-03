@@ -5,7 +5,8 @@ import decoderUrl from "../crates/wrapped-audio/wrapped-audio.wasm?url&inline";
 
 type Profile = { id: number; mime_type: string; file_type: string; max_bitrate: number; video_codec?: string; audio_codec?: string };
 type Manifest = {
-  contents?: { profiles: Profile[]; segment_length?: number; encryption_infos?: unknown[] }[];
+  contents?: { profiles: Profile[]; segment_length?: number; encryption_infos?: unknown[];
+    start_time_millis?: number; end_time_millis?: number }[];
   base_urls?: string[];
   initialization_template?: string;
   segment_template?: string;
@@ -42,6 +43,28 @@ async function decodeVoice(chunks: ArrayBuffer[], signal: AbortSignal) {
 }
 
 export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedVideo, withVoice: boolean, signal: AbortSignal) {
+  function clearVideo() {
+    element.pause();
+    element.removeAttribute("src");
+    element.load();
+  }
+
+  const directUrl = clip.url;
+  if (directUrl) {
+    const direct = AbortSignal.any([signal, AbortSignal.timeout(8_000)]);
+    signal.addEventListener("abort", clearVideo, { once: true });
+    try {
+      await mediaReady(element, "loadeddata", direct, () => { element.src = directUrl; });
+      signal.throwIfAborted();
+      return { wave: undefined, voiceData: undefined, voiceAvailable: withVoice };
+    } catch (error) {
+      signal.removeEventListener("abort", clearVideo);
+      clearVideo();
+      signal.throwIfAborted();
+      if (!clip.id) throw error;
+    }
+  }
+
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(24_000)]);
   const response = await fetchSpotifyMedia(`/manifests/v9/json/sources/${clip.id}/options/supports_drm`, deadline);
   if (!response.ok) throw new Error("Spotify’s video manifest is unavailable.");
@@ -50,8 +73,8 @@ export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedV
   const bases = manifest.base_urls ?? [];
   const init = manifest.initialization_template;
   const segment = manifest.segment_template;
-  const start = manifest.start_time_millis ?? 0;
-  const end = manifest.end_time_millis ?? clip.ms;
+  const start = manifest.start_time_millis ?? content?.start_time_millis ?? 0;
+  const end = manifest.end_time_millis ?? content?.end_time_millis ?? clip.ms ?? 0;
   const period = (content?.segment_length ?? 4) * 1_000;
   const count = Math.ceil((end - start) / period);
   if (!Array.isArray(content?.profiles) || !bases.length || !init || !segment || content.encryption_infos?.length ||
@@ -96,9 +119,7 @@ export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedV
   const source = URL.createObjectURL(media);
   function detach() {
     URL.revokeObjectURL(source);
-    element.pause();
-    element.removeAttribute("src");
-    element.load();
+    clearVideo();
   }
   signal.addEventListener("abort", detach, { once: true });
   try {

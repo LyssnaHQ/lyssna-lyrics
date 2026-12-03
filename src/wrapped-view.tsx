@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
-import { ArrowRight, Disc3, LoaderCircle, MicVocal, Music, Pause, Play, RotateCw, X } from "lucide-react";
+import { ArrowRight, LoaderCircle, MicVocal, Music, Pause, Play, RotateCw, X } from "lucide-react";
 import { lyssnaLogo, type Host } from "./host";
 import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "./enhancements/playlist-artwork";
 import { lookupPlaylistUriByName } from "./enhancements/playlistFolders";
@@ -81,7 +81,6 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const [recap, setRecap] = useState<Wrapped>();
   const [started, setStarted] = useState(false);
   const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
   const [index, setIndex] = useState(0);
   const [countFinished, setCountFinished] = useState(false);
   const [chosenAnswer, setChosenAnswer] = useState<number | null>(null);
@@ -112,7 +111,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const places = useMemo(() => countdownPlaces(stories), [stories]);
   const summary = useMemo(() => summaryContext(recap?.stories ?? []), [recap]);
   const firstSoundtrack = useMemo(() => stories.findIndex(item => !!wrappedStorySong(item)), [stories]);
-  const intro = !recap && !error;
+  const intro = !recap;
   const current = stories[index];
   const finale = current === thanksStory;
   const branded = intro || finale;
@@ -121,7 +120,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const placeSongs = current && placeTracks?.get(current);
   const story = useMemo(() => current && withPlace(current, place?.label), [current, place]);
   const listeningPlace = !!story && isListeningPlaceStory(story);
-  const placePanorama = story && listeningPlace ? listeningPlacePanorama(story) : undefined;
+  const placePanorama = story && listeningPlace ? story.video?.thumbnail ?? listeningPlacePanorama(story) : undefined;
   const placeScene = listeningPlace && !!(placePanorama || story?.video);
   const artistVideo = listeningPlace ? undefined : story?.video;
   const layout = useMemo(() => {
@@ -215,10 +214,12 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       if (controller.signal.aborted) return;
       setRecap(wrapped);
     }, reason => {
-      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Try again in a moment.");
+      if (controller.signal.aborted) return;
+      setError(reason instanceof Error ? reason.message : "Try again in a moment.");
+      setStarted(false);
     });
     return () => controller.abort();
-  }, [started, attempt]);
+  }, [started]);
 
   useEffect(() => {
     if (suspended) return;
@@ -400,8 +401,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
         color={story.accent ?? "#cded74"} reduceMotion={reduceMotion} videoLevels={artistVideo ? artistLevels : undefined} />}
       {story && !finale && <span key={`${story.id}:${index}`} className="wrapped-burst" />}
     </div>
-    {!intro && <header className="wrapped-top">
-      <nav ref={storyProgress} className="wrapped-progress" aria-label="Wrapped stories" onKeyDown={event => {
+    {(!intro || error) && <header className="wrapped-top">
+      {!intro && <nav ref={storyProgress} className="wrapped-progress" aria-label="Wrapped stories" onKeyDown={event => {
         const direction = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
         if (!direction) return;
         const next = index + direction;
@@ -418,7 +419,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
           {at === index && !holds && <i style={{ animationDuration: `${slideDuration}ms`,
             animationPlayState: paused || holding || suspended ? "paused" : "running" }} onAnimationEnd={() => { if (!suspended) step(1); }} />}
         </button>)}
-      </nav>
+      </nav>}
       <div className="wrapped-controls">
         {story && !artistVideo && <button type="button" aria-label="Play music as stories change" title="Play music as stories change"
           aria-pressed={music} onClick={() => setMusic(value => !value)}><Music size={18} /></button>}
@@ -433,18 +434,21 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       <div className="wrapped-intro-content">
         <h1>Spotify Wrapped</h1>
         <p><span>Brought to you by</span><strong><MicVocal size={19} aria-hidden="true" /> Lyssna Lyrics</strong></p>
-        <button ref={startButton} type="button" aria-disabled={started} aria-describedby="lyssna-wrapped-privacy"
-          onClick={() => setStarted(true)}>
+        <button ref={startButton} type="button" aria-disabled={started}
+          aria-describedby={error ? "lyssna-wrapped-error lyssna-wrapped-privacy" : "lyssna-wrapped-privacy"}
+          onClick={() => { setError(""); setStarted(true); }}>
           {started ? <><LoaderCircle size={18} className="spin" aria-hidden="true" /> Loading Wrapped…</> :
+            error ? <><RotateCw size={16} aria-hidden="true" /> Try again</> :
             <>Get Started <ArrowRight size={18} aria-hidden="true" /></>}
         </button>
+        {error && <p id="lyssna-wrapped-error" className="wrapped-intro-error" role="alert">{error}</p>}
         <p id="lyssna-wrapped-privacy" className="wrapped-intro-privacy">
           When you select Get Started, Lyssna’s server temporarily uses your Spotify session token to fetch your Wrapped.
           The server discards your token and recap after the request.
         </p>
       </div>
     </article> : finale ? <WrappedThankYou /> : artistVideo ? <article className="wrapped-story artist-message-story" aria-label="Artist message">
-      <WrappedVideo key={artistVideo.id} clip={artistVideo} host={host} paused={suspended} levels={!reduceMotion ? artistLevels : undefined}
+      <WrappedVideo key={artistVideo.id ?? artistVideo.url} clip={artistVideo} host={host} paused={suspended} levels={!reduceMotion ? artistLevels : undefined}
         onEnd={restoreVideoSoundtrack} onBeforePlay={pauseVideoSoundtrack} />
     </article> : story && layout ? <>
       <StoryContent key={`story:${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
@@ -491,17 +495,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
         onPlay={uri => playback.current?.playTrack(uri)}>
         {playingStory && (!nowPlayingOpen || settings.lyrics_hide_npv) && renderCaptions(playingStory, preloadedLyrics)}
       </Soundtrack>}
-    </> : error ? <div className="wrapped-status">
-      <div className="wrapped-failure">
-        <div className="wrapped-failure-icon" aria-hidden="true"><Disc3 size={38} /></div>
-        <div role="alert"><h2>Wrapped couldn’t load</h2><p>{error}</p></div>
-        <button type="button" onClick={() => {
-          closeButton.current?.focus();
-          setError("");
-          setAttempt(value => value + 1);
-        }}><RotateCw size={16} /> Try again</button>
-      </div>
-    </div> : null}
+    </> : null}
   </section>;
 }
 

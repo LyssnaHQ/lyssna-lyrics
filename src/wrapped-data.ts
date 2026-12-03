@@ -3,7 +3,10 @@ const wrappedPayloadLimit = 1024 * 1024;
 export type WrappedSong = { uri: string; title: string; artists: string; image?: string; preview?: string; startMs?: number };
 export type WrappedLine = { text: string; size: number; boxed?: string; colour?: string; byline?: boolean };
 export type WrappedPicture = { url: string; alt?: string };
-export type WrappedVideo = { id: string; ms: number };
+export type WrappedVideo = ({ id: string; url?: string } | { id?: never; url: string }) & {
+  ms?: number;
+  thumbnail?: string;
+};
 export type WrappedQuiz = {
   choices: { text: string; detail?: string; image?: string; uri?: string }[];
   answer?: number;
@@ -95,7 +98,25 @@ export function wrappedStorySoundtrack(stories: WrappedStory[], index: number) {
 }
 
 export function isListeningPlaceStory(story: WrappedStory) {
-  return story.id.startsWith("wrapped-places-") && story.lines.some(line => /^your listening place$/i.test(line.text));
+  return story.id === "wrapped-places-2" ||
+    (story.id.startsWith("wrapped-places-") && story.lines.some(line => /^your listening place$/i.test(line.text)));
+}
+
+function spotifyMediaUrl(value: unknown) {
+  if (typeof value !== "string" || value.length > 2048) return;
+  const url = URL.parse(value);
+  if (url?.protocol === "https:" && !url.username && !url.password && !url.port &&
+    /\.(?:scdn\.co|spotifycdn\.com)$/.test(url.hostname)) return url.href;
+}
+
+function storyVideo(value: unknown): WrappedVideo | undefined {
+  const media = record(value);
+  const id = text(media.id ?? media.manifest_id);
+  const url = spotifyMediaUrl(media.url);
+  const duration = integer(media.ms);
+  const fields = { ms: duration && duration <= 90_000 ? duration : undefined, thumbnail: spotifyMediaUrl(media.thumbnail_url) };
+  if (/^[0-9a-f]{16,80}$/i.test(id)) return { id, url, ...fields };
+  if (url) return { url, ...fields };
 }
 
 function lines(value: unknown) {
@@ -194,10 +215,7 @@ function story(value: unknown): WrappedStory | undefined {
   const quiz = storyQuiz(source.quiz);
   const save = record(source.save);
   const saveUri = text(save.uri);
-  const media = record(source.video);
-  const duration = integer(media.ms);
-  const video = typeof media.id === "string" && /^[0-9a-f]{16,80}$/i.test(media.id) && duration && duration <= 90_000
-    ? { id: media.id, ms: duration } : undefined;
+  const video = storyVideo(source.video);
   if (!storyLines.length && !songs.length && !pictures.length && !audio && !facts.length && number === undefined && !quiz && !video) return;
   return listeningMinutesTiers(legacyListeningAge({
     id, label: text(source.label), summary: text(source.summary) || undefined,

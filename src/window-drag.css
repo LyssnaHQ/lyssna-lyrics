@@ -1,4 +1,4 @@
-:where(.lyrics-settings-head, .animator-panel-header, .load-ttml-head, .lyssna-dj-prompt header,
+:where(.lyssna-settings-window-grab, .lyrics-settings-head, .animator-panel-header, .load-ttml-head, .lyssna-dj-prompt header,
        .release-dialog > header, .ttml-dialog > header, .ttml-dialog > h3) {
   -webkit-app-region: drag;
   app-region: drag;

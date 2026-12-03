@@ -10,6 +10,7 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
   const [pending, setPending] = useState<Pending>();
   const [phase, setPhase] = useState<Phase>();
   const [error, setError] = useState("");
+  const [handoffUnavailable, setHandoffUnavailable] = useState(false);
   const [code, setCode] = useState("");
   const operation = useRef<AbortController>(null);
   const browserLink = useRef<HTMLAnchorElement>(null);
@@ -45,11 +46,21 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
     setError("");
   }
 
-  function start() {
+  function start(useCode = false) {
     void run("starting", async signal => {
+      if (useCode) {
+        const manual = await beginLyssnaSignIn();
+        if (!signal.aborted) setPending({ manual });
+        return;
+      }
+      setHandoffUnavailable(false);
       const handoff = await beginLyssnaHandoff(signal);
-      const request = handoff ? { handoff } : { manual: await beginLyssnaSignIn() };
-      if (!signal.aborted) setPending(request);
+      if (signal.aborted) return;
+      if (handoff) setPending({ handoff });
+      else {
+        setHandoffUnavailable(true);
+        setError("Automatic sign-in is temporarily unavailable. Try again later or use a code.");
+      }
     });
   }
 
@@ -59,7 +70,7 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
   const primary = signup ? "wrapped-signup" : "pill outline";
   const secondary = signup ? "wrapped-sign-in-cancel" : "pill outline";
   return <div className="lyssna-sign-in">
-    {!url ? <button type="button" className={primary} disabled={phase === "starting"} onClick={start}>
+    {!url ? <button type="button" className={primary} disabled={phase === "starting"} onClick={() => start()}>
       {phase === "starting" ? "Preparing sign-in…" : signup ? "Sign up now" : "Sign in"}
       {signup && phase !== "starting" && <ArrowRight size={18} aria-hidden="true" />}
     </button> : <form className="lyssna-account-form" onSubmit={event => {
@@ -70,7 +81,7 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
       });
     }}>
       {handoff && <p className="lyssna-sign-in-instructions">
-        Match this code on lyssna.org <strong>{handoff.checkCode}</strong>
+        Check that this code matches on lyssna.org <strong>{handoff.checkCode}</strong>
       </p>}
       {manual && <p className="lyssna-sign-in-instructions">Approve on Lyssna, then paste the sign-in result here.</p>}
       <a ref={browserLink} className={primary} href={signup ? lyssnaSignupUrl(url) : url} target="_blank" rel="noopener noreferrer"
@@ -88,8 +99,12 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
         </button>
       </>}
       <button type="button" className={secondary} onClick={cancel}>Cancel</button>
-      {phase === "polling" && <p className="lyssna-sign-in-instructions" role="status">Waiting for approval on lyssna.org…</p>}
+      {phase === "polling" && <p className="lyssna-sign-in-instructions" role="status">
+        Approve on lyssna.org, then return to Spotify.
+      </p>}
     </form>}
     {error && <p className={signup ? "wrapped-sign-in-error" : "settings-alert"} role="alert">{error}</p>}
+    {!pending && handoffUnavailable && <button type="button" className={secondary} disabled={phase === "starting"}
+      onClick={() => start(true)}>Use a code instead</button>}
   </div>;
 }
