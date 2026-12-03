@@ -1353,12 +1353,16 @@
   flex-direction: column;
   align-items: inherit;
   gap: clamp(10px, 1.6cqh, 18px);
+  animation-name: wrapped-pick-enter;
 }
 .wrapped-story:not(.with-media) .wrapped-picks {
   align-items: center;
 }
 .wrapped-pick {
-  padding: 0.08em 0.32em 0.12em;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28em;
+  padding: 0.08em 0.42em 0.12em 0.3em;
   border: 0;
   border-radius: 10px;
   background: #23232399;
@@ -1370,22 +1374,15 @@
   letter-spacing: -0.02em;
   cursor: pointer;
   opacity: 0;
-  animation: wrapped-rise 560ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  animation: wrapped-pick-enter 560ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
   animation-delay: calc(var(--enter, 0) * 160ms + var(--lead, 0ms));
   transition:
-    color 200ms ease,
-    background-color 200ms ease,
-    transform 200ms ease;
-}
-.wrapped-pick {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.28em;
-  padding: 0.08em 0.42em 0.12em 0.3em;
-  transition:
     background-color 160ms ease,
-    color 160ms ease,
-    transform 160ms ease;
+    color 160ms ease;
+}
+@keyframes wrapped-pick-enter {
+  from { opacity: 0; transform: translateY(26px); }
+  to { opacity: 1; transform: none; }
 }
 .wrapped-pick svg {
   flex: none;
@@ -1399,7 +1396,6 @@
 .wrapped-pick:hover {
   background: #232323;
   color: #fff;
-  transform: scale(1.03);
 }
 .wrapped-pick:hover svg {
   background: #fff;
@@ -1408,7 +1404,6 @@
 .wrapped-pick.now {
   background: #232323;
   color: var(--wrapped-accent);
-  transform: scale(1.04);
 }
 .wrapped-pick.now svg {
   background: var(--wrapped-accent);
@@ -1556,14 +1551,16 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  gap: .045em;
+  gap: 3px;
+  gap: round(nearest, .045em, 1px);
   width: .84em;
   height: .84em;
   border-radius: 50%;
   background: var(--wrapped-accent);
 }
 .wrapped-genre-bars i {
-  width: .06em;
+  flex: 0 0 3px;
+  flex-basis: round(nearest, .06em, 1px);
   height: calc(.12em + var(--level, .12) * .47em);
   border-radius: 1em;
   background: #000;
