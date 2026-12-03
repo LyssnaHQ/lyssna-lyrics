@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { AudioLines, Check, Download, LoaderCircle, Play, Plus } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { Check, Download, LoaderCircle, Play, Plus } from "lucide-react";
 import type { Host } from "./host";
 import type { WrappedLine, WrappedQuiz, WrappedSong, WrappedStory } from "./wrapped-data";
 import { wrappedHero as storyHero } from "./wrapped-data";
@@ -16,6 +16,7 @@ export function StoryContent({
   renderFeature,
   reduceMotion,
   summary,
+  genreBars,
   answered,
   onAnswer,
   onPlay,
@@ -27,6 +28,7 @@ export function StoryContent({
   renderFeature: (feature: NonNullable<ReturnType<typeof storyLayout>["feature"]>) => ReactNode;
   reduceMotion: boolean;
   summary: SummaryContext;
+  genreBars: RefObject<HTMLSpanElement | null>;
   answered: number | null;
   onAnswer: (choice: number) => void;
   onPlay: (uri: string) => void;
@@ -84,13 +86,8 @@ export function StoryContent({
       <div className="wrapped-words">
         {hero && (
           <div className="wrapped-hero" style={enter()}>
-            <strong>
-              <CountUp value={hero.value} delay={LEAD_MS} reduceMotion={reduceMotion} />
-            </strong>
+            <CountUp value={hero.value} delay={LEAD_MS} reduceMotion={reduceMotion} tiers={story.tiers} />
             {hero.label && <span>{hero.label}</span>}
-            {story.tiers && story.tiers.length > 0 && (
-              <Tiers tiers={story.tiers} reduceMotion={reduceMotion} />
-            )}
           </div>
         )}
         {lines.map((line) => (
@@ -106,6 +103,7 @@ export function StoryContent({
           <Picks
             picks={picks}
             playingUri={playingUri}
+            genreBars={genreBars}
             enter={enter}
             onPick={onPick}
           />
@@ -335,13 +333,8 @@ function QuizCard({
     <div className={`wrapped-quiz ${done ? "done" : ""}`}>
       {number != null && (
         <div className="wrapped-hero" style={enter()}>
-          <strong key={done ? "after" : "before"}>
-            {done && quiz.before != null ? (
-              <CountUp value={number} from={quiz.before} reduceMotion={reduceMotion} />
-            ) : (
-              number.toLocaleString()
-            )}
-          </strong>
+          {done && quiz.before != null ? <CountUp value={number} from={quiz.before} reduceMotion={reduceMotion} />
+            : <strong>{number.toLocaleString()}</strong>}
         </div>
       )}
       <div className="wrapped-choices" role="group" style={enter()}>
@@ -396,11 +389,13 @@ function QuizCard({
 function Picks({
   picks,
   playingUri,
+  genreBars,
   enter,
   onPick,
 }: {
   picks: WrappedPick[];
   playingUri?: string;
+  genreBars: RefObject<HTMLSpanElement | null>;
   enter: () => CSSProperties;
   onPick: (song: WrappedSong) => void;
 }) {
@@ -434,7 +429,9 @@ function Picks({
           onClick={() => choose(at)}
         >
           {at === shown ? (
-            <AudioLines aria-hidden />
+            <span ref={genreBars} className="wrapped-genre-bars" aria-hidden="true">
+              <i /><i /><i /><i /><i />
+            </span>
           ) : (
             <Play aria-hidden />
           )}
@@ -643,61 +640,41 @@ function SummaryCard({
   );
 }
 
-/** Spotify flashes its cheers as the count climbs, ending on the last. */
-function Tiers({ tiers, reduceMotion }: { tiers: WrappedLine[]; reduceMotion: boolean }) {
-  const [shown, setShown] = useState(-1);
-  useEffect(() => {
-    if (reduceMotion) return;
-    const timers = tiers.map((_, at) =>
-      window.setTimeout(
-        () => setShown(at),
-        LEAD_MS + ((at + 1) * 1400) / tiers.length,
-      ),
-    );
-    return () => timers.forEach(window.clearTimeout);
-  }, [tiers, reduceMotion]);
-  const tier = reduceMotion ? tiers.at(-1) : tiers[shown];
-  if (!tier) return null;
-  return (
-    <span
-      key={shown}
-      className="wrapped-tier"
-      style={
-        { "--tier": tier.colour ?? "var(--wrapped-accent)" } as CSSProperties
-      }
-    >
-      {tier.text}
-    </span>
-  );
-}
-
 /** Spotify counts its big numbers up; so does this. */
 function CountUp({
   value,
   from = 0,
   delay = 0,
   reduceMotion,
+  tiers = [],
 }: {
   value: number;
   from?: number;
   delay?: number;
   reduceMotion: boolean;
+  tiers?: WrappedLine[];
 }) {
-  const [shown, setShown] = useState(from);
+  const [progress, setProgress] = useState(0);
   useEffect(() => {
     if (reduceMotion) return;
     let frame = 0;
     let start = 0;
     const tick = (now: number) => {
       start ||= now + delay;
-      const progress = Math.min(Math.max((now - start) / 1400, 0), 1);
-      setShown(
-        Math.round(from + (value - from) * (1 - Math.pow(1 - progress, 3))),
-      );
-      if (progress < 1) frame = requestAnimationFrame(tick);
+      const fraction = Math.min(Math.max((now - start) / 1400, 0), 1);
+      setProgress(fraction);
+      if (fraction < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [value, from, delay, reduceMotion]);
-  return <>{(reduceMotion ? value : shown).toLocaleString()}</>;
+  const fraction = reduceMotion ? 1 : progress;
+  const shown = Math.round(from + (value - from) * (1 - (1 - fraction) ** 3));
+  const tierIndex = Math.floor(fraction * tiers.length) - 1;
+  const tier = tiers[tierIndex];
+  return <strong className="wrapped-count">
+    {shown.toLocaleString()}
+    {tier && <span key={tierIndex} className="wrapped-tier"
+      style={{ "--tier": tier.colour ?? "var(--wrapped-accent)" } as CSSProperties}>{tier.text}</span>}
+  </strong>;
 }

@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Host } from "./host";
 import { cappedFps } from "./lyssna/frame-cap";
 import { preceding } from "./playback";
 import { wrappedSpectrumBands as bands, wrappedSpectrumFrameMs } from "./wrapped-alignment";
 import type { WrappedClipPlayback } from "./wrapped-playback";
 
-export function WrappedRing({ host, trackId, clip, readPosition, playing, color, reduceMotion }: {
+const genreBands = [2, 5, 8, 12, 17];
+
+export function WrappedRing({ host, trackId, clip, readPosition, playing, color, reduceMotion, genreBars }: {
   host: Host; trackId?: string; clip?: WrappedClipPlayback; readPosition: () => number; playing: () => boolean; color: string; reduceMotion: boolean;
+  genreBars: RefObject<HTMLSpanElement | null>;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef({ readPosition, playing, clip });
@@ -61,6 +64,12 @@ export function WrappedRing({ host, trackId, clip, readPosition, playing, color,
         const target = clipBands ? (clipBands[clipFrame + i] ?? 0) / 255 : Number.isFinite(pitch) ? pitch * volume : 0;
         levels[i] += (target - levels[i]) * (target > levels[i] ? .5 : .14);
       }
+      if (genreBars.current) {
+        genreBands.forEach((band, index) => {
+          const bar = genreBars.current?.children[index] as HTMLElement | undefined;
+          bar?.style.setProperty("--level", Math.min(1, levels[band] * 1.4).toFixed(2));
+        });
+      }
       for (let bar = 0; bar < bands * 2; bar++) {
         const index = bar < bands ? bar : bands * 2 - bar - 1;
         const level = levels[index];
@@ -79,7 +88,7 @@ export function WrappedRing({ host, trackId, clip, readPosition, playing, color,
     const observer = reduceMotion ? new ResizeObserver(() => { last = 0; draw(performance.now()); }) : undefined;
     observer?.observe(element);
     return () => { cancelAnimationFrame(frame); observer?.disconnect(); };
-  }, [segments, color, reduceMotion]);
+  }, [segments, color, reduceMotion, genreBars]);
 
   return <canvas ref={canvas} className="wrapped-ring" aria-hidden="true" />;
 }

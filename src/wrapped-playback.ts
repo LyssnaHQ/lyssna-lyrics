@@ -3,6 +3,7 @@ import { waitForPlayer } from "./playback";
 import { spotifySongKey } from "./spotify-song";
 import { analyzeWrappedClip } from "./wrapped-alignment";
 import type { WrappedSong } from "./wrapped-data";
+import { wrappedTrackDuration } from "./wrapped-lyrics";
 
 export type WrappedClipPlayback = {
   song: WrappedSong;
@@ -10,9 +11,17 @@ export type WrappedClipPlayback = {
   offsetMs?: number;
   durationMs?: number;
   bars?: Uint8Array;
-  playWithLyrics?: (startMs: number) => void;
+  playWithLyrics?: (durationMs: number) => void;
 };
 export type WrappedPlaybackState = WrappedClipPlayback | { nativeUri: string };
+
+function fallbackPosition(uri: string, durationMs: number) {
+  if (!(durationMs > 0)) return;
+  let hash = 2166136261;
+  for (let i = 0; i < uri.length; i++) hash = Math.imul(hash ^ uri.charCodeAt(i), 16777619);
+  const fraction = .35 + (hash >>> 0) / 2 ** 32 * .3;
+  return Math.round(durationMs * fraction);
+}
 
 export function createWrappedPlayback(host: Host, onPlayback: (playback?: WrappedPlaybackState) => void) {
   const audio = new Audio();
@@ -121,8 +130,10 @@ export function createWrappedPlayback(host: Host, onPlayback: (playback?: Wrappe
     void Promise.resolve(timing).then(analysis => {
       if (current !== generation || controller.signal.aborted) return;
       const offsetMs = analysis?.offsetMs ?? song.startMs;
-      onPlayback({ ...clip, ...analysis, offsetMs, playWithLyrics: offsetMs === undefined ? startMs => {
-        if (current === generation && !controller.signal.aborted) play(song.uri, { ...song, preview: undefined, startMs });
+      onPlayback({ ...clip, ...analysis, offsetMs, playWithLyrics: offsetMs === undefined ? durationMs => {
+        if (current === generation && !controller.signal.aborted) {
+          play(song.uri, { ...song, preview: undefined }, durationMs);
+        }
       } : undefined });
     });
   }
@@ -144,7 +155,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (playback?: Wrappe
     }
   }
 
-  function play(uri: string, song?: WrappedSong) {
+  function play(uri: string, song?: WrappedSong, durationHint?: number) {
     const current = ++generation;
     stopClip();
     onPlayback();
@@ -160,7 +171,11 @@ export function createWrappedPlayback(host: Host, onPlayback: (playback?: Wrappe
           onPlayback();
         }
       }
-      await playNative(uri, current, song?.startMs, !song);
+      let cue = song?.startMs;
+      const id = song && spotifySongKey(uri);
+      if (cue === undefined && id) cue = fallbackPosition(uri, await wrappedTrackDuration(id, durationHint));
+      if (current !== generation) return;
+      await playNative(uri, current, cue, !song);
       interrupted = undefined;
       if (current === generation) onPlayback({ nativeUri: uri });
     }).catch(async () => {

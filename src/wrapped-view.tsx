@@ -12,6 +12,7 @@ import { loadSpotifyWrapped } from "./wrapped-spotify";
 import { createWrappedPlayback, type WrappedPlaybackState } from "./wrapped-playback";
 import { LEAD_MS, SaveButton, StoryContent, summaryContext } from "./wrapped-story";
 import { WrappedRing } from "./wrapped-ring";
+import { preloadWrappedLyrics, type WrappedLyricCache } from "./wrapped-lyrics";
 import lyricsStyles from "./lyssna/lyrics.css?inline";
 import styles from "./wrapped-view.css?inline";
 
@@ -19,7 +20,7 @@ const HOLD_MS = 220;
 const ignoreNavigation = "button, a, [data-playable], .wrapped-now";
 const ignoreVideo = () => {};
 
-type RenderCaptions = (playback: WrappedPlaybackState) => ReactNode;
+type RenderCaptions = (playback: WrappedPlaybackState, preloadedLyrics: WrappedLyricCache) => ReactNode;
 
 function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, close }: {
   host: Host; renderCaptions: RenderCaptions; initialLiveRecap?: Wrapped; onLiveRecap: (recap: Wrapped) => void; close: () => void;
@@ -41,7 +42,9 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
   const hold = useRef<{ timer: number; held: boolean }>(undefined);
   const closeButton = useRef<HTMLButtonElement>(null);
   const playback = useRef<ReturnType<typeof createWrappedPlayback>>(undefined);
+  const genreBars = useRef<HTMLSpanElement>(null);
   const stories = useMemo(() => recap?.stories ?? [], [recap]);
+  const preloadedLyrics = useMemo<WrappedLyricCache>(() => new Map(), [recap]);
   const places = useMemo(() => countdownPlaces(stories), [stories]);
   const summary = useMemo(() => summaryContext(stories), [stories]);
   const firstSoundtrack = useMemo(() => stories.findIndex(item => !!wrappedStorySong(item)), [stories]);
@@ -126,6 +129,13 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
   }, [host, music, soundtrack, current]);
 
   useEffect(() => {
+    if (!stories.length) return;
+    const controller = new AbortController();
+    void preloadWrappedLyrics(host, stories, settings, preloadedLyrics, controller.signal);
+    return () => controller.abort();
+  }, [host, stories, settings, preloadedLyrics]);
+
+  useEffect(() => {
     if (!music || !current) return;
     const player = playback.current;
     const next = stories.slice(index + 1).map(wrappedStorySong)
@@ -204,7 +214,7 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
     <div className="wrapped-backdrop" aria-hidden="true">
       {canvas && !featureMatches && <div className="wrapped-canvas">{canvasArtwork()}</div>}
       <span className="wrapped-blob one" /><span className="wrapped-blob two" />
-      {story && <WrappedRing host={host} trackId={trackId} clip={clip} readPosition={readPosition} playing={activePlaying}
+      {story && <WrappedRing host={host} trackId={trackId} clip={clip} readPosition={readPosition} playing={activePlaying} genreBars={genreBars}
         color={story.accent ?? "#cded74"} reduceMotion={reduceMotion} />}
       {story && <span key={`${story.id}:${index}`} className="wrapped-burst" />}
     </div>
@@ -227,7 +237,7 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
       </div>
     </header>
     {story && layout ? <>
-      <StoryContent key={`${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary}
+      <StoryContent key={`${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
         reduceMotion={reduceMotion} answered={answered} onAnswer={setAnswered}
         onPlay={uri => {
           const song = story.songs.find(item => item.uri === uri);
@@ -250,7 +260,7 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
       {story.save && <SaveButton key={story.save.uri} save={story.save} host={host} />}
       {(music || playingUri) && shownSoundtrack && <Soundtrack song={shownSoundtrack}
         onPlay={uri => playback.current?.playTrack(uri)}>
-        {playingStory && renderCaptions(playingStory)}
+        {playingStory && renderCaptions(playingStory, preloadedLyrics)}
       </Soundtrack>}
     </> : error ? <div className="wrapped-status">
       <div className="wrapped-failure">

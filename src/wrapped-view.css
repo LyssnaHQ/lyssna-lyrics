@@ -431,8 +431,8 @@
   overflow: hidden;
   border-radius: 12px;
   border: 1px solid #ffffff24;
-  background: #151623a1;
-  backdrop-filter: blur(12px);
+  background: #15162370;
+  backdrop-filter: blur(9px);
 }
 .wrapped-now:has(.wrapped-captions) { width: min(380px, 60%); }
 .wrapped-now-song {
@@ -624,10 +624,11 @@
     transform: none;
   }
 }
-.wrapped-tier {
+.wrapped-count > .wrapped-tier {
   position: absolute;
   right: -0.4em;
   top: -0.2em;
+  margin: 0;
   padding: 8px 18px;
   border-radius: 999px;
   color: #121212;
@@ -638,6 +639,7 @@
   box-shadow: 0 10px 30px #00000059;
   animation: wrapped-tier 420ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
+.wrapped-count { position: relative; }
 @keyframes wrapped-tier {
   from {
     opacity: 0;
@@ -1276,8 +1278,55 @@
   color: #ffffffa6;
   font: 500 11px/1.25 var(--encore-body-font-stack, system-ui, sans-serif);
 }
-.wrapped-lyric-credit > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wrapped-lyric-credit .lyssna-provider-credits { position: static; color: inherit; font: inherit; padding: 0; text-align: start; }
+.wrapped-lyric-credit .lyssna-provider-credits > div {
+  overflow-wrap: anywhere;
+}
+.wrapped-lyric-credit .lyssna-community-credits,
+.wrapped-lyric-credit .lyssna-contributor-lead,
+.wrapped-lyric-credit :is(.lyssna-credit-person, .lyssna-credit-profile) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4em;
+}
+.wrapped-lyric-credit .lyssna-community-credits { display: flex; margin-top: .3em; }
+.wrapped-lyric-credit .lyssna-contributor-avatars { display: inline-flex; align-items: center; }
+.wrapped-lyric-credit .lyssna-contributor-avatar {
+  position: relative;
+  z-index: var(--avatar-layer, 0);
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid #fff5;
+  border-radius: 50%;
+  background: #272832;
+  overflow: hidden;
+}
+.wrapped-lyric-credit .lyssna-contributor-avatar + .lyssna-contributor-avatar { margin-inline-start: -5px; }
+.wrapped-lyric-credit .lyssna-contributor-avatar svg { width: 10px; height: 10px; }
+.wrapped-lyric-credit .lyssna-contributor-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.wrapped-lyric-credit .lyssna-credit-profile img { width: 14px; height: 14px; border-radius: 50%; object-fit: cover; }
 .wrapped-lyric-credit a { color: inherit; }
+.wrapped-genre-bars {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: .045em;
+  width: .84em;
+  height: .84em;
+  border-radius: 50%;
+  background: var(--wrapped-accent);
+}
+.wrapped-genre-bars i {
+  width: .06em;
+  height: calc(.12em + var(--level, .12) * .47em);
+  border-radius: 1em;
+  background: #000;
+  transition: height 60ms linear;
+}
 .wrapped-view:has(.wrapped-captions) .wrapped-story {
   padding-block-end: calc(min(228px, 34cqh) + 76px);
 }

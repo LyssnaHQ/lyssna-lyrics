@@ -134,6 +134,27 @@ function legacyListeningAge(story: WrappedStory) {
   return { ...story, lines: prompt, quiz: { choices, answer, right, wrong, reveal, before, after } };
 }
 
+function listeningMinutesTiers(story: WrappedStory): WrappedStory {
+  if (!/^minutes-listened(?:-|$)/i.test(story.id) || story.number === undefined) return story;
+  if (story.tiers?.length) {
+    const tags = new Set(story.tiers.map(tier => tier.text));
+    return { ...story, lines: story.lines.filter(line => !tags.has(line.text)) };
+  }
+
+  // Older Wrapped responses flatten the tags into the lines around the count.
+  const label = story.lines.findIndex(line => /^minutes listened$/i.test(line.text));
+  const header = story.lines[label];
+  if (!header?.boxed) return story;
+  let end = label + 1;
+  for (const line of story.lines.slice(end)) {
+    if (line.boxed !== header.boxed || line.size !== header.size ||
+        /\p{N}/u.test(line.text) || line.text.split(/\s+/).length > 5) break;
+    end++;
+  }
+  if (end - label < 3) return story;
+  return { ...story, tiers: story.lines.slice(label + 1, end), lines: [...story.lines.slice(0, label + 1), ...story.lines.slice(end)] };
+}
+
 function story(value: unknown): WrappedStory | undefined {
   const source = record(value);
   const id = text(source.id, 150);
@@ -156,13 +177,13 @@ function story(value: unknown): WrappedStory | undefined {
   const save = record(source.save);
   const saveUri = text(save.uri);
   if (!storyLines.length && !songs.length && !pictures.length && !audio && !facts.length && number === undefined && !quiz) return;
-  return legacyListeningAge({
+  return listeningMinutesTiers(legacyListeningAge({
     id, label: text(source.label), summary: text(source.summary) || undefined,
     background: color(source.background), accent: color(source.accent), texture: wrappedImage(source.texture, true),
     number, audio, lines: storyLines, facts, songs, pictures, quiz, tiers: lines(source.tiers),
     save: /^spotify:playlist:[A-Za-z0-9]{22}$/.test(saveUri) ? { uri: saveUri, label: text(save.label) || "Save to Your Library",
       done: text(save.done) || "Saved to Your Library" } : undefined,
-  });
+  }));
 }
 
 export function parseWrapped(raw: string): Wrapped {
