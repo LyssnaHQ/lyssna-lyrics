@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-03e0513
+
+- Wrapped preloads lyrics for recap songs, shows contributor credits, and uses a more transparent lyrics card.
+- The listening-minute cheers appear one at a time as the count rises, and the active genre’s bars move with the music.
+- When Wrapped falls back to the full song, it picks a repeatable spot near the middle based on the Spotify track ID.
+
 ## v1.3.1-c6ae000
 
 - Wrapped uses Lyssna App’s translucent song card, with synced lyrics, instrumental countdowns, and the lyrics source above the track.
