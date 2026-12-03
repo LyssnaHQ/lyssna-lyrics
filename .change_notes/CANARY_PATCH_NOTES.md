@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-9082213
+
+- Use `lyssnaWrappedPlaylists.add("Playlist name")` to fill an open slot in the current recap. An optional Spotify playlist link attaches its cover and opens the playlist from the ranking.
+- Top Albums uses a compact list with aligned ranks and covers, white titles, and muted artist credits.
+- Listening Place ambience uses a quieter volume curve. Artist card packs start playing their soundtrack before you open them.
+
 ## v1.3.1-54bad33
 
 - Use `lyssnaWrappedPlaylists.remove(rankOrTitle)` in Spotify DevTools to hide a playlist for the current recap. The next ranked playlist fills the gap when available. Use `lyssnaWrappedPlaylists.reset()` to restore the ranking.
