@@ -288,6 +288,12 @@ function isDJContext(context?: PlayerState["context"]) {
 
 export const maxDJPromptLength = 500;
 
+export function validDJPrompt(text: string) {
+  const prompt = text.trim();
+  return !!prompt && Array.from(prompt).length <= maxDJPromptLength &&
+    !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/.test(prompt);
+}
+
 function encodeDJPrompt(prompt: string, input: "text" | "voice") {
   const bytes = new TextEncoder().encode(prompt);
   // Spotify expects UTF-8 text with input type VOICE (1) or TEXT (2).
@@ -733,7 +739,7 @@ export function getHost() {
         throw new Error("Spotify hasn’t enabled requests for this DJ session.");
       }
       const prompt = text.trim();
-      if (!prompt || Array.from(prompt).length > maxDJPromptLength || /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/.test(prompt)) {
+      if (!validDJPrompt(prompt)) {
         throw new Error("Enter a request of 1 to 500 characters with no unsupported characters.");
       }
       try {
