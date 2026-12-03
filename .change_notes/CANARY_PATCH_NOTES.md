@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-6c0876c
+
+- Top Albums gives the number-one album a larger cover beside the ranking. Smaller windows show all ranks in a single compact list.
+- Time Machine updates the heading to match the selected listening year.
+- Wrapped’s signup screen links to Lyssna’s Privacy Policy and Terms of Service.
+- Wrapped plays Spotify’s 2026 audio clips for Listening Age, Sound Status, Listening Place, Artist Cards, the Wrapped Twin intro, and Time Machine. The clips follow Spotify’s volume.
+
 ## v1.3.1-9c90523
 
 - Wrapped checks song starts for interludes, including starts matched to Spotify previews. When an interlude is detected, playback starts one sung line further in when available.
