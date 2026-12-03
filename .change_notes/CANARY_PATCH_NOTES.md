@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.0-41376a3
+
+- Use **Connect staff access** in Settings to restore your review and admin tools after signing in through the browser. Approve with your Lyssna account, then paste the result into Spotify.
+- The Wrapped visualizer reacts to Spotify’s ambient music and follows the featured songs in Listening Place.
+
 ## v1.3.1-0a1c047
 
 - Wrapped offers Create account and Sign in. The sign-in page includes Discord desktop and browser options.
