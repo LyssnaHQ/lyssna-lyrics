@@ -2095,7 +2095,7 @@
   font-size: 13px;
   line-height: 1.5;
 }
-.wrapped-intro button {
+.wrapped-intro :is(button, .wrapped-signup) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2109,9 +2109,13 @@
   color: #0c160e;
   font: inherit;
   font-weight: 750;
+  text-decoration: none;
 }
-.wrapped-intro button:hover:not([aria-disabled="true"]) { background: #40e477; }
+.wrapped-intro :is(button, .wrapped-signup):hover:not([aria-disabled="true"]) { background: #40e477; }
 .wrapped-intro button[aria-disabled="true"] { opacity: .65; cursor: wait; }
+.wrapped-thanks h1 { max-width: 15ch; text-wrap: balance; }
+.wrapped-thanks .wrapped-intro-content > svg { color: var(--wrapped-accent); }
+.wrapped-signup:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .wrapped-view .spin { animation: lyssna-wrapped-spin .8s linear infinite; }
 .wrapped-view button:focus-visible, .wrapped-view [data-playable]:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .wrapped-view .wrapped-deck:focus-visible { outline: none; }

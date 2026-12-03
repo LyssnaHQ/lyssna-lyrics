@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { ArrowRight, Disc3, LoaderCircle, MicVocal, Music, Pause, Play, RotateCw, X } from "lucide-react";
 import { lyssnaLogo, type Host } from "./host";
 import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "./enhancements/playlist-artwork";
 import { lookupPlaylistUriByName } from "./enhancements/playlistFolders";
+import { hasLyssnaSession, subscribeLyssnaAccount } from "./lyssna-account";
 import { Ambience } from "./lyssna/ambience";
 import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
 import { usePlayback } from "./playback";
@@ -25,6 +26,9 @@ import styles from "./wrapped-view.css?inline";
 const HOLD_MS = 220;
 const availabilityIntervalMs = 6 * 60 * 60 * 1000;
 const ignoreNavigation = "button, a, [data-playable], .wrapped-now";
+const thanksStory: WrappedStory = {
+  id: "lyssna-thanks", label: "Thanks for being part of Lyssna", lines: [], facts: [], songs: [], pictures: [],
+};
 
 type RenderCaptions = (uri: string, preloadedLyrics: WrappedLyricCache) => ReactNode;
 
@@ -101,13 +105,15 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const genreBars = useRef<HTMLSpanElement>(null);
   const artistLevels = useRef<WrappedAudioLevels>(undefined);
   const showingArtistVideo = useRef(false);
-  const stories = useMemo(() => recap?.stories ?? [], [recap]);
+  const stories = useMemo(() => recap ? [...recap.stories, thanksStory] : [], [recap]);
   const preloadedLyrics = useMemo<WrappedLyricCache>(() => new Map(), [recap]);
   const places = useMemo(() => countdownPlaces(stories), [stories]);
-  const summary = useMemo(() => summaryContext(stories), [stories]);
+  const summary = useMemo(() => summaryContext(recap?.stories ?? []), [recap]);
   const firstSoundtrack = useMemo(() => stories.findIndex(item => !!wrappedStorySong(item)), [stories]);
   const intro = !recap && !error;
   const current = stories[index];
+  const finale = current === thanksStory;
+  const branded = intro || finale;
   const next = stories[index + 1];
   const place = current && places.get(current.id);
   const placeSongs = current && placeTracks?.get(current);
@@ -157,7 +163,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       if (id && id !== canvasTrack) return id;
     }
   }, [stories, index, canvasTrack, placeSongs, selection]);
-  const canvasTracks = !suspended && settings.canvas_lyrics && !reduceMotion && music && !artistVideo && !placeScene
+  const canvasTracks = !suspended && !finale && settings.canvas_lyrics && !reduceMotion && music && !artistVideo && !placeScene
     ? [canvasTrack, nextCanvasTrack].filter((id): id is string => !!id) : [];
   const feature = layout?.feature;
   const nativeCover = trackId === canvasTrack ? native.track?.cover : undefined;
@@ -359,9 +365,9 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
 
   const grain = story?.texture ?? stories.find(item => item.texture)?.texture;
   const storyStyle = {
-    "--wrapped-bg": intro ? "#101612" : story?.background ?? "#171522",
-    "--wrapped-accent": intro ? "#1ed760" : story?.accent ?? "#cded74",
-    "--wrapped-grain": !intro && grain ? `url(${JSON.stringify(grain)})` : "none",
+    "--wrapped-bg": branded ? "#101612" : story?.background ?? "#171522",
+    "--wrapped-accent": branded ? "#1ed760" : story?.accent ?? "#cded74",
+    "--wrapped-grain": !branded && grain ? `url(${JSON.stringify(grain)})` : "none",
     "--lead": reduceMotion ? "0ms" : `${LEAD_MS}ms`,
   } as CSSProperties;
 
@@ -372,16 +378,16 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       else clickStory(event, -1);
     }}>
     <div className="wrapped-backdrop" aria-hidden="true">
-      {story && shownSoundtrack?.image && <img className="wrapped-backdrop-cover" src={shownSoundtrack.image}
+      {!finale && story && shownSoundtrack?.image && <img className="wrapped-backdrop-cover" src={shownSoundtrack.image}
         alt="" decoding="async" data-canvas-ready={canvasReady || undefined} />}
       <div className="wrapped-canvas-staging" ref={setCanvasStaging} />
       <div className="wrapped-canvas" ref={setBackgroundCanvas} />
       {canvasStaging && canvasTracks.map(id => <WrappedCanvas key={id} host={host} trackId={id} staging={canvasStaging}
         target={story && id === canvasTrack ? backgroundCanvas : null} onReady={setCanvasReady} />)}
-      {intro ? <div className="wrapped-intro-grooves" /> : <><span className="wrapped-blob one" /><span className="wrapped-blob two" /></>}
-      {story && !placeScene && !suspended && <WrappedRing host={host} trackId={trackId} playing={!!playingUri && native.playing} genreBars={genreBars}
+      {branded ? <div className="wrapped-intro-grooves" /> : <><span className="wrapped-blob one" /><span className="wrapped-blob two" /></>}
+      {story && !finale && !placeScene && !suspended && <WrappedRing host={host} trackId={trackId} playing={!!playingUri && native.playing} genreBars={genreBars}
         color={story.accent ?? "#cded74"} reduceMotion={reduceMotion} videoLevels={artistVideo ? artistLevels : undefined} />}
-      {story && <span key={`${story.id}:${index}`} className="wrapped-burst" />}
+      {story && !finale && <span key={`${story.id}:${index}`} className="wrapped-burst" />}
     </div>
     {!intro && <header className="wrapped-top">
       <nav ref={storyProgress} className="wrapped-progress" aria-label="Wrapped stories" onKeyDown={event => {
@@ -426,7 +432,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
           The server discards your token and recap after the request.
         </p>
       </div>
-    </article> : artistVideo ? <article className="wrapped-story artist-message-story" aria-label="Artist message">
+    </article> : finale ? <WrappedThankYou /> : artistVideo ? <article className="wrapped-story artist-message-story" aria-label="Artist message">
       <WrappedVideo key={artistVideo.id} clip={artistVideo} host={host} paused={suspended} levels={!reduceMotion ? artistLevels : undefined}
         onEnd={restoreVideoSoundtrack} onBeforePlay={pauseVideoSoundtrack} />
     </article> : story && layout ? <>
@@ -485,6 +491,20 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       </div>
     </div> : null}
   </section>;
+}
+
+function WrappedThankYou() {
+  const signedIn = useSyncExternalStore(subscribeLyssnaAccount, hasLyssnaSession);
+  return <article className="wrapped-story wrapped-intro wrapped-thanks" aria-labelledby="lyssna-wrapped-thanks">
+    <div className="wrapped-intro-content">
+      <MicVocal size={38} aria-hidden="true" />
+      <h1 id="lyssna-wrapped-thanks">{thanksStory.label}</h1>
+      <p>We’re planning Lyssna Lyrics Wrapped for 2027.</p>
+      {!signedIn && <a href="https://lyssna.org/register" className="wrapped-signup" target="_blank" rel="noopener noreferrer">
+        Create a Lyssna account <ArrowRight size={18} aria-hidden="true" />
+      </a>}
+    </div>
+  </article>;
 }
 
 function Soundtrack({ song, reduceMotion, onPlay, children }: {
