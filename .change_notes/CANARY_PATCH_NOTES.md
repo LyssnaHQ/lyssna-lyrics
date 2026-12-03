@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-786a90b
+
+- Open a Wrapped artist card pack, swipe through your top artists, and flip each card to see its featured track and available listening stats.
+- Listening Place plays its two featured tracks in order, highlights the one playing, and keeps the second playing until you move on.
+
 ## v1.3.1-9a91c74
 
 - Drag each Wrapped album cover away in any direction to reveal the next, all the way to the end of the stack. The album arrows and dots are gone.
