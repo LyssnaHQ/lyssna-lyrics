@@ -59,7 +59,8 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
   const story = useMemo(() => current && withPlace(current, place), [current, place]);
   const layout = useMemo(() => story && storyLayout(story), [story]);
   const firstSong = firstSoundtrack < 0 ? undefined : wrappedStorySong(stories[firstSoundtrack]);
-  const soundtrack = selection ?? (current && wrappedStorySong(current)) ?? (index < firstSoundtrack ? firstSong : undefined);
+  const soundtrack = selection ?? layout?.years[0]?.song ?? (current && wrappedStorySong(current)) ??
+    (index < firstSoundtrack ? firstSong : undefined);
   const waitingForAnswer = !!story?.quiz && answered === null;
   const interactiveResult = !!(layout?.years.length || layout?.cards.length || layout?.picks.length);
   const holds = !!story && (waitingForAnswer || interactiveResult || reduceMotion ||

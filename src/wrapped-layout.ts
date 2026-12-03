@@ -120,7 +120,7 @@ export type WrappedYear = {
   year: string;
   text?: string;
   image?: string;
-  song?: { title: string; artists: string };
+  song?: WrappedSong;
 };
 export type WrappedCard = {
   title: string;
@@ -152,8 +152,7 @@ function storyYears(story: WrappedStory) {
   years.forEach((year, at) => {
     year.image = covers[at];
     const song = story.songs[at];
-    if (song && story.songs.length >= years.length)
-      year.song = { title: song.title, artists: song.artists };
+    if (song && story.songs.length >= years.length) year.song = song;
   });
   return { years, rest: lines.slice(0, first) };
 }

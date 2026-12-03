@@ -134,7 +134,7 @@ export function StoryContent({
       {media && (
         <div className="wrapped-media">
           {feature && renderFeature(feature)}
-          {years.length > 0 && <YearTimeline years={years} style={enter()} />}
+          {years.length > 0 && <YearTimeline years={years} style={enter()} onPick={onPick} />}
           {entries.length > 0 && (
             <ol className="wrapped-entries">
               {entries.map((entry, at) => {
@@ -474,9 +474,11 @@ export function SaveButton({ save, host }: { save: NonNullable<WrappedStory["sav
 function YearTimeline({
   years,
   style,
+  onPick,
 }: {
   years: WrappedYear[];
   style: CSSProperties;
+  onPick: (song: WrappedSong) => void;
 }) {
   const [shown, setShown] = useState(0);
   const year = years[shown];
@@ -504,7 +506,10 @@ function YearTimeline({
             role="tab"
             aria-selected={at === shown}
             className={at === shown ? "now" : at < shown ? "seen" : ""}
-            onClick={() => setShown(at)}
+            onClick={() => {
+              setShown(at);
+              if (item.song) onPick(item.song);
+            }}
           >
             {item.year}
           </button>
