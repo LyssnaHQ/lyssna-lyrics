@@ -187,11 +187,11 @@ export function LyricsDisplay({
     };
   };
   const waiting = useRef<HTMLDivElement>(null);
-  const gap = !captions && lyrics.synced && selected === undefined ? vocalGap(lyrics.lines, positionMs) : undefined;
+  const gap = lyrics.synced && selected === undefined ? vocalGap(lyrics.lines, positionMs) : undefined;
   const scrollGap = gap && lyrics.lines.some((line) => !line.background && line.start_ms === gap.end) ? gap : undefined;
   const gaps = useMemo(
-    () => new Map(captions ? [] : vocalGaps(lyrics.lines).map((item) => [item.after, item])),
-    [lyrics, captions],
+    () => new Map(vocalGaps(lyrics.lines).map((item) => [item.after, item])),
+    [lyrics],
   );
   const waitingDots = (item: VocalGap) => {
     const visible = gap?.start === item.start;

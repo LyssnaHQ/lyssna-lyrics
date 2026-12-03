@@ -30,7 +30,7 @@ import {
   enabledSources, readLyricsSelection, readMissingSongwriters, refreshLyrics, refreshPublishedLyrics, setSongLyricSource,
   sourceIds, songLyricSource, type SyncVersions,
 } from "./lyric-sources";
-import { LyricCredits } from "./credits";
+import { LyricCredits, LyricProviderCredit } from "./credits";
 import { SongSheetScope } from "./song-sheet";
 import { CanvasArtwork, InstrumentalCanvasBackdrop, placeholderArtwork, SpotifyVisualiser, TrackArtwork, useCanvas } from "./spotify-artwork";
 import { SeasonalEffects } from "./seasonal-effects";
@@ -236,9 +236,10 @@ function WrappedCaptions({ host, playback }: { host: Host; playback: WrappedPlay
   if (!track || !captions?.synced || captions.instrumental || !captions.lines.length || (clip && clip.offsetMs === undefined)) return null;
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
   const fonts = appFontStyles(defaultFont ? { ...settings, lyrics_font_enabled: false } : settings);
-  return <aside className="wrapped-captions lyssna-lyrics-view" aria-label="Lyrics" style={fonts} data-lyrics-source={captions.source}>
+  return <div className="wrapped-captions lyssna-lyrics-view" aria-label="Lyrics" style={fonts} data-lyrics-source={captions.source}>
     <WrappedLyricLines key={track.id} host={host} lyrics={captions} clip={clip} playing={playing} offset={offset} settings={settings} />
-  </aside>;
+    <div className="wrapped-lyric-credit"><LyricProviderCredit lyrics={captions} /></div>
+  </div>;
 }
 
 function WrappedLyricLines({ host, lyrics, clip, playing, offset, settings }: {

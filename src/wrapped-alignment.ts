@@ -154,6 +154,62 @@ function findClipStart(pitchScores: Float32Array, volumeScores?: Float32Array) {
       Math.abs(shared.frame - volume.frame) <= 2) return shared.frame;
 }
 
+async function confirmClipStart(
+  clip: AudioBuffer, segments: AudioSegment[], duration: number, pitchScores: Float32Array, signal: AbortSignal,
+) {
+  const pitch = bestMatch(pitchScores);
+  if (pitch.score < .32 || pitch.margin < .045 || signal.aborted) return;
+
+  const step = .025;
+  const edge = 30;
+  const count = Math.floor(Math.min(30, clip.duration) / step) - 2 * edge;
+  if (count < 50) return;
+  const bars = new Float32Array(80);
+  const previous = new Float32Array(bars.length);
+  const flux = new Float32Array(count);
+  const left = clip.getChannelData(0);
+  const right = clip.numberOfChannels > 1 ? clip.getChannelData(1) : left;
+  const scan = createSpectrumAnalyser(clip.sampleRate, bars.length);
+  for (let frame = 0; frame < count; frame++) {
+    scan(left, right, Math.round((frame + edge) * step * clip.sampleRate), bars);
+    for (let band = 4; band < 74; band++) {
+      const level = Math.log1p(2000 * bars[band]);
+      if (frame > 0) flux[frame] += Math.max(0, level - previous[band]);
+      previous[band] = level;
+    }
+    if (frame % 24 === 23) {
+      await nextTurn();
+      if (signal.aborted) return;
+    }
+  }
+
+  // Spotify's segment boundaries often follow changes in the spectrum.
+  // Compare those events against the changes in the decoded preview.
+  const markers = new Float32Array(Math.ceil(duration / step) + 1);
+  for (const segment of segments) {
+    const center = Math.round(segment.start / step);
+    for (let delta = -2; delta <= 2; delta++) {
+      const frame = center + delta;
+      if (frame >= 0 && frame < markers.length) markers[frame] = Math.max(markers[frame], 1 - Math.abs(delta) * .28);
+    }
+  }
+  const scores = await scoreMatches(markers, flux, 1, signal);
+  if (!scores || signal.aborted) return;
+  const end = scores.length - edge;
+  if (end <= edge) return;
+  let best = edge;
+  for (let frame = edge + 1; frame < end; frame++) if (scores[frame] > scores[best]) best = frame;
+  let alternative = 0;
+  for (let frame = edge; frame < end; frame++) {
+    if (Math.abs(frame - best) > 24) alternative = Math.max(alternative, scores[frame]);
+  }
+  const seconds = (best - edge) * step;
+  const pitchSeconds = (pitch.frame - trimFrames) * secondsPerFrame;
+  if (scores[best] >= .4 && scores[best] - alternative >= .08 && Math.abs(seconds - pitchSeconds) <= .2) {
+    return Math.round(seconds * 1000);
+  }
+}
+
 export async function analyzeWrappedClip(host: Host, trackId: string, preview: string, signal: AbortSignal, cueMs?: number):
   Promise<{ bars?: Uint8Array; offsetMs?: number; durationMs?: number } | undefined> {
   const timeout = AbortSignal.any([signal, AbortSignal.timeout(7000)]);
@@ -185,7 +241,9 @@ export async function analyzeWrappedClip(host: Host, trackId: string, preview: s
   if (!pitchScores || timeout.aborted) return result;
   const volumeScores = await scoreMatches(track.loudness, sample.loudness, 1, timeout);
   const frame = findClipStart(pitchScores, volumeScores);
-  if (timeout.aborted || frame === undefined) return result;
-  const offsetMs = Math.round((frame - trimFrames) * secondsPerFrame * 1000);
+  if (timeout.aborted) return result;
+  const offsetMs = frame === undefined
+    ? await confirmClipStart(clip, segments, duration, pitchScores, timeout)
+    : Math.round((frame - trimFrames) * secondsPerFrame * 1000);
   return { ...result, offsetMs };
 }

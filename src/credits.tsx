@@ -32,6 +32,20 @@ function CreditPerson({ role, person, usernames }: { role: string; person: Contr
   </span>;
 }
 
+export function LyricProviderCredit({ lyrics }: { lyrics: Lyrics }) {
+  const source = lyrics.source;
+  const credit = lyrics.credit?.replace(/^Lyrics provided by\b:?\s*/i, "") || source;
+  const via = /\s+(\(via [^()]+\))$/i.exec(credit);
+  const provider = via ? credit.slice(0, via.index) : credit;
+  const timing = lyrics.estimated_words ? (lyrics.estimated_lines ? "(+ estimated line and word timing)" : "(+ estimated word timing)")
+    : lyrics.split_words ? "(+ extra splits)" : "";
+  return <div>Lyrics provided by: {source === "lrc.red"
+    ? <a href="https://lrc.red/" target="_blank" rel="noopener noreferrer">{provider}</a> : provider}
+    {via && <> <span className="lyssna-credit-suffix">{via[1]}</span></>}
+    {timing && <> <span className="lyssna-credit-suffix">{timing}</span></>}
+  </div>;
+}
+
 export function LyricCredits({ lyrics, expanded = false, discord = false, children }: {
   lyrics: Lyrics;
   expanded?: boolean;
@@ -39,19 +53,9 @@ export function LyricCredits({ lyrics, expanded = false, discord = false, childr
   children?: ReactNode;
 }) {
   const { maker, uploader } = lyrics.attribution ?? {};
-  const source = lyrics.source;
-  const credit = lyrics.credit?.replace(/^Lyrics provided by\b:?\s*/i, "") || source;
-  const via = /\s+(\(via [^()]+\))$/i.exec(credit);
-  const provider = via ? credit.slice(0, via.index) : credit;
-  const timing = lyrics.estimated_words ? (lyrics.estimated_lines ? "(+ estimated line and word timing)" : "(+ estimated word timing)")
-    : lyrics.split_words ? "(+ extra splits)" : "";
   return (
     <div className={`lyric-source lyssna-provider-credits${expanded ? " expanded" : ""}`}>
-      <div>Lyrics provided by: {source === "lrc.red"
-        ? <a href="https://lrc.red/" target="_blank" rel="noopener noreferrer">{provider}</a> : provider}
-        {via && <> <span className="lyssna-credit-suffix">{via[1]}</span></>}
-        {timing && <> <span className="lyssna-credit-suffix">{timing}</span></>}
-      </div>
+      <LyricProviderCredit lyrics={lyrics} />
       {lyrics.lyssna ? <LyssnaContributors attribution={lyrics.lyssna} wordSynced={lyrics.timing_kind === "word"} /> : (maker || uploader) && <div className="lyssna-community-credits">
         {maker && <CreditPerson key={`maker:${maker.id}`} role="Made by" person={maker} usernames={discord} />}
         {uploader && <CreditPerson key={`uploader:${uploader.id}`} role="Uploaded by" person={uploader} usernames={discord} />}

@@ -16,7 +16,7 @@ import lyricsStyles from "./lyssna/lyrics.css?inline";
 import styles from "./wrapped-view.css?inline";
 
 const HOLD_MS = 220;
-const ignoreNavigation = "button, a, [data-playable]";
+const ignoreNavigation = "button, a, [data-playable], .wrapped-now";
 const ignoreVideo = () => {};
 
 type RenderCaptions = (playback: WrappedPlaybackState) => ReactNode;
@@ -62,7 +62,9 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
   const playingUri = clip?.song.uri ?? (playingStory && "nativeUri" in playingStory && playingStory.nativeUri === nativeUri
     ? nativeUri : undefined);
   const trackId = spotifySongKey(playingUri);
-  const shownSoundtrack = soundtrack ?? clip?.song;
+  const shownSoundtrack = clip?.song ?? (playingUri && playingUri === nativeUri && native.track
+    ? { uri: playingUri, title: native.track.title, artists: native.track.artists, image: native.track.cover }
+    : soundtrack);
   const activePlaying = clip ? () => !clip.audio.paused : () => !!playingUri && native.playing;
   const readPosition = clip ? () => clip.offsetMs === undefined ? -1 : clip.offsetMs + clip.audio.currentTime * 1000 : host.position;
   const canvasInfo = useCanvas(host, trackId, settings.canvas_lyrics && !reduceMotion);
@@ -245,10 +247,11 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
             {item.caption && <figcaption>{item.caption}</figcaption>}
           </figure>;
         }} />
-      {playingStory && renderCaptions(playingStory)}
       {story.save && <SaveButton key={story.save.uri} save={story.save} host={host} />}
-      {music && shownSoundtrack && <Soundtrack song={shownSoundtrack}
-        onPlay={uri => playback.current?.playTrack(uri)} />}
+      {(music || playingUri) && shownSoundtrack && <Soundtrack song={shownSoundtrack}
+        onPlay={uri => playback.current?.playTrack(uri)}>
+        {playingStory && renderCaptions(playingStory)}
+      </Soundtrack>}
     </> : error ? <div className="wrapped-status">
       <div className="wrapped-failure">
         <div className="wrapped-failure-icon" aria-hidden="true"><Disc3 size={38} /></div>
@@ -265,12 +268,15 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
   </section>;
 }
 
-function Soundtrack({ song, onPlay }: { song: WrappedSong; onPlay: (uri: string) => void }) {
-  return <button type="button" className="wrapped-now" aria-label={`Play full song: ${song.title}`} title="Play full song in Spotify"
-    onClick={() => onPlay(song.uri)}>
-    {song.image && <img src={song.image} alt="" draggable={false} />}
-    <span><strong>{song.title}</strong><small>{song.artists}</small></span>
-  </button>;
+function Soundtrack({ song, onPlay, children }: { song: WrappedSong; onPlay: (uri: string) => void; children?: ReactNode }) {
+  return <aside className="wrapped-now" aria-label="Wrapped soundtrack">
+    {children}
+    <button type="button" className="wrapped-now-song" aria-label={`Play full song: ${song.title}`} title="Play full song in Spotify"
+      onClick={() => onPlay(song.uri)}>
+      {song.image && <img src={song.image} alt="" draggable={false} />}
+      <span><strong>{song.title}</strong><small>{song.artists}</small></span>
+    </button>
+  </aside>;
 }
 
 function sameArtwork(one?: string, other?: string) {
