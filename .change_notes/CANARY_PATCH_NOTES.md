@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-c53f5cd
+
+- Wrapped saves your recap on this device so you can replay it after restarting Spotify without fetching it from Lyssna again.
+
 ## v1.3.1-1e1e296
 
 - The Wrapped button disappears when Spotify reports that the recap is unavailable.
