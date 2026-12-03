@@ -9,6 +9,26 @@ const cueWaitMs = 1600;
 const loopLeadMs = 200;
 const pendingCloses = new WeakMap<Host, Promise<void>>();
 
+export type WrappedCue = { trackId: string; positionMs: number; requestedAt: number };
+const playbackCues = new WeakMap<Host, WrappedCue>();
+const cueListeners = new Set<() => void>();
+
+export function subscribeWrappedCue(listener: () => void) {
+  cueListeners.add(listener);
+  return () => { cueListeners.delete(listener); };
+}
+
+export function currentWrappedCue(host: Host, trackId: string) {
+  const cue = playbackCues.get(host);
+  return cue?.trackId === trackId ? cue : undefined;
+}
+
+function setWrappedCue(host: Host, cue?: WrappedCue) {
+  if (cue) playbackCues.set(host, cue);
+  else if (!playbackCues.delete(host)) return;
+  cueListeners.forEach(listener => listener());
+}
+
 function fallbackPosition(uri: string, durationMs: number) {
   if (!(durationMs > 0)) return;
   let hash = 2166136261;
@@ -78,6 +98,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
   function clearSegment() {
     segment = undefined;
     window.clearTimeout(timer);
+    setWrappedCue(host);
   }
 
   function stop(pause = false) {
@@ -127,7 +148,10 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
       active.lastSeek = now;
       // Native Repeat One protects the queue if the webview sleeps through the end.
       void Promise.resolve().then(() => {
-        if (segment === active && host.track()?.id === active.id && host.playing()) return host.seek(active.start);
+        if (segment === active && host.track()?.id === active.id && host.playing()) {
+          setWrappedCue(host, { trackId: active.id, positionMs: active.start, requestedAt: performance.now() });
+          return host.seek(active.start);
+        }
       }).catch(() => {});
     }
     timer = window.setTimeout(checkLoop, Math.min(5000, Math.max(80, duration - position - loopLeadMs, active.lastSeek + 900 - now)));
@@ -160,6 +184,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
         const duration = host.duration();
         const requested = start ?? fallbackPosition(uri, duration) ?? 0;
         const loopStart = duration > 0 ? Math.min(requested, Math.max(0, duration - 1000)) : requested;
+        setWrappedCue(host, { trackId: id, positionMs: loopStart, requestedAt: performance.now() });
         if (!playedAt || Math.abs(host.position() - loopStart) > 1000) await host.seek(loopStart);
         if (current !== generation || !onTrack()) return;
         if (!host.playing()) await host.toggle();

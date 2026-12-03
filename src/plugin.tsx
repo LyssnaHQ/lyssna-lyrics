@@ -71,6 +71,7 @@ import { reviewTopbar } from "./creator/review-topbar";
 import { WhatsNewPanel } from "./whats-new-panel";
 import { whatsNewTopbar } from "./whats-new-topbar";
 import { startWrapped } from "./wrapped-view";
+import { currentWrappedCue, subscribeWrappedCue, type WrappedCue } from "./wrapped-playback";
 import { preparedWrappedLyrics, wrappedTrackDuration, type WrappedLyricCache } from "./wrapped-lyrics";
 import { startLyssnaNotifications } from "./lyssna-notifications";
 import { cachedLyssnaProfile } from "./lyssna-account";
@@ -316,17 +317,21 @@ function MissingLyrics({ track, host, openCreator, searchAgain, openTtml }: {
   </div>;
 }
 
-function TrackLyrics({ track, host, playing, settings, compact = false, view = window, fullView = !compact, duration, lyrics, waiting, localPlayback, visualiser, onReviewQuote, sourceSwitch }: {
+function TrackLyrics({ track, host, playing, settings, compact = false, view = window, fullView = !compact, duration, lyrics, waiting, localPlayback, visualiser, onReviewQuote, sourceSwitch, wrappedCue }: {
   track: Track; host: Host; playing: boolean; settings: Settings; compact?: boolean; view?: Window; fullView?: boolean;
   duration: number; lyrics?: Lyrics; waiting: boolean; localPlayback?: CreatorPlayback;
   visualiser?: RefObject<VisualiserFrame | null>;
   onReviewQuote?(quote: ReviewQuote): void;
   sourceSwitch?: keyof SyncVersions;
+  wrappedCue?: WrappedCue;
 }) {
   const playMarker = useLyssnaPlay(host, track.id, lyrics?.lyssna?.songId, lyrics?.external, playing, view);
   const position = usePosition(host, playing, view, localPlayback?.read);
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
-  const time = position + offset;
+  // Spotify's progress can still report the previous position while a preview seek settles.
+  const pendingCue = wrappedCue && performance.now() - wrappedCue.requestedAt < 750 &&
+    Math.abs(position - wrappedCue.positionMs) > 1000;
+  const time = (pendingCue ? wrappedCue.positionMs : position) + offset;
   function seek(ms: number) {
     const target = Math.max(0, Math.min(duration || Infinity, Math.round(ms - offset)));
     (localPlayback?.seek ?? host.seek)(target);
@@ -397,7 +402,8 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
             {upNext}
           </div>} />
         : <LyricsDisplay lyrics={rendered} positionMs={time} playing={playing} settings={settings}
-          onSeek={seek} compact={compact} writers={fallbackWriters} upNext={upNext} syncPrompt={syncPrompt} reviewQuotes={!!onReviewQuote} />}
+          onSeek={seek} compact={compact} writers={fallbackWriters} upNext={upNext} syncPrompt={syncPrompt}
+          reviewQuotes={!!onReviewQuote} followCue={wrappedCue} />}
       {onReviewQuote && quoteTarget && <ReviewQuoteMenu target={quoteTarget} view={view}
         close={() => setQuoteTarget(undefined)} onQuote={onReviewQuote} />}
     </div>;
@@ -424,6 +430,7 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand }: {
 }) {
   const fonts = appFontStyles(settings);
   const duration = host.duration();
+  const wrappedCue = useSyncExternalStore(subscribeWrappedCue, () => currentWrappedCue(host, track.id));
   const data = useTrackLyrics(track, duration, window, settings, host);
   const hasLyrics = !!data.lyrics?.lines.length;
   const [mode, setMode] = useState<NowPlayingMode>(() => {
@@ -463,7 +470,8 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand }: {
       </div>
     </header>
     {!collapsed && <div className="lyssna-now-playing-lines" data-scroll-size-contained=""><TrackLyrics track={track} host={host}
-      playing={playing} settings={settings} compact duration={duration} lyrics={data.lyrics} waiting={data.waiting} /></div>}
+      playing={playing} settings={settings} compact duration={duration} lyrics={data.lyrics} waiting={data.waiting}
+      wrappedCue={wrappedCue} /></div>}
   </aside>;
 }
 

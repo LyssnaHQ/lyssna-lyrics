@@ -65,6 +65,7 @@ export function LyricsDisplay({
   upNext,
   syncPrompt,
   reviewQuotes = false,
+  followCue,
 }: {
   lyrics: Lyrics;
   positionMs: number;
@@ -78,6 +79,7 @@ export function LyricsDisplay({
   upNext?: ReactNode;
   syncPrompt?: ReactNode;
   reviewQuotes?: boolean;
+  followCue?: object;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
   const scrollingWriters = useRef<HTMLDivElement>(null);
@@ -271,6 +273,11 @@ export function LyricsDisplay({
   // The first placement, as the page opens or an effect switches, lands on
   // the current line at once rather than sliding up from the top.
   const placed = useRef(false);
+  useLayoutEffect(() => {
+    if (!followCue) return;
+    placed.current = false;
+    setFollowing(true);
+  }, [followCue]);
   const wording = useRef({
     lyrics,
     timing,
@@ -499,6 +506,7 @@ export function LyricsDisplay({
     compact,
     captions,
     instantSeek,
+    followCue,
     scrollGap?.start,
   ]);
   useLayoutEffect(() => {
