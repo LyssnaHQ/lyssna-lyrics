@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-2634ffa
+
+- Browse your top albums and artists with the card controls, arrow keys, or a swipe. Artist cards can flip to show stats when Spotify supplies them, and cards can play their associated track.
+- Open your top playlists directly from Wrapped when they match a playlist in your Spotify library. Pick tracks on the Listening Place story and jump between stories from the progress bar.
+- Download Lyssna cards for individual results such as listening minutes, listening age, and rankings. The final recap cards scroll sideways on smaller windows.
+- The listening-minute cheers appear above the count, and the number changes colour as the cheers change.
+
 ## v1.3.1-f6c0077
 
 - Choosing a year on the Wrapped timeline now plays that year’s song in Spotify.
