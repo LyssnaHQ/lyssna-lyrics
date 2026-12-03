@@ -8,6 +8,7 @@ const HEIGHT = 1920;
 const SIDE = 80;
 const COLUMN = 485;
 const ART_BOTTOM = 960;
+let exportLogo: Promise<HTMLImageElement | null> | undefined;
 
 export type CardStyle = {
   background: string;
@@ -98,22 +99,33 @@ function swirl(
   palette: string[],
   seed: number,
 ) {
+  // Only the blurred background needs fewer pixels. Artwork and text use the full export canvas.
+  const bleed = 60;
+  const width = WIDTH + 2 * bleed;
+  const height = ART_BOTTOM + 2 * bleed;
+  const scale = 1 / 3;
+  const layer = document.createElement("canvas");
+  layer.width = width * scale;
+  layer.height = height * scale;
+  const paint = layer.getContext("2d");
+  if (!paint) return;
+  paint.scale(scale, scale);
+  paint.translate(bleed, bleed);
   let state = seed * 9301 + 49297;
   const random = () => {
     state = (state * 9301 + 49297) % 233280;
     return state / 233280;
   };
   const colours = palette.length ? palette : ["#a1a2f7", "#cded74"];
-  context.save();
-  context.filter = "blur(34px)";
-  context.fillStyle = colours[0];
-  context.fillRect(-60, -60, WIDTH + 120, ART_BOTTOM + 120);
+  paint.filter = `blur(${34 * scale}px)`;
+  paint.fillStyle = colours[0];
+  paint.fillRect(-bleed, -bleed, width, height);
   const centre = { x: WIDTH * (0.3 + random() * 0.4), y: 420 + random() * 160 };
   for (let ring = 16; ring > 0; ring--) {
-    context.strokeStyle = colours[ring % colours.length];
-    context.lineWidth = 46 + random() * 60;
-    context.beginPath();
-    context.ellipse(
+    paint.strokeStyle = colours[ring % colours.length];
+    paint.lineWidth = 46 + random() * 60;
+    paint.beginPath();
+    paint.ellipse(
       centre.x + (random() - 0.5) * 120,
       centre.y + (random() - 0.5) * 80,
       ring * 70,
@@ -122,9 +134,9 @@ function swirl(
       0,
       Math.PI * 2,
     );
-    context.stroke();
+    paint.stroke();
   }
-  context.restore();
+  context.drawImage(layer, -bleed, -bleed, width, height);
 }
 
 /** Plain words with their numbers set bold, as "Top 0.05% fan". */
@@ -155,6 +167,10 @@ export async function drawCard(card: WrappedCard, style: CardStyle, seed = 0, st
   const font = getComputedStyle(document.body).fontFamily || "sans-serif";
   const type = (size: number, weight = 800) =>
     (context.font = `${weight} ${size}px ${font}`);
+  const assets = Promise.all([
+    Promise.all(style.art.map(url => picture(wrappedImage(url)))),
+    exportLogo ??= picture(spotifyLogo),
+  ]);
 
   context.fillStyle = style.background;
   context.fillRect(0, 0, WIDTH, HEIGHT);
@@ -167,10 +183,7 @@ export async function drawCard(card: WrappedCard, style: CardStyle, seed = 0, st
   context.fillStyle = style.background;
   context.fillRect(0, ART_BOTTOM, WIDTH, HEIGHT - ART_BOTTOM);
 
-  const [art, logo] = await Promise.all([
-    Promise.all(style.art.map(url => picture(wrappedImage(url)))),
-    picture(spotifyLogo),
-  ]);
+  const [art, logo] = await assets;
   const images = art.filter((image): image is HTMLImageElement => !!image);
   context.shadowColor = "#00000066";
   context.shadowBlur = 40;
@@ -271,5 +284,10 @@ export async function drawCard(card: WrappedCard, style: CardStyle, seed = 0, st
   context.fillText("SPOTIFY.COM/WRAPPED", WIDTH - SIDE, HEIGHT - 102);
   type(23, 500);
   context.fillText("Powered by lyssna.org", WIDTH - SIDE, HEIGHT - 66);
-  return canvas.toDataURL("image/png");
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(blob => {
+      if (blob) resolve(blob);
+      else reject(new Error("Couldn’t encode Wrapped card."));
+    }, "image/png");
+  });
 }

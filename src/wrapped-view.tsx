@@ -10,7 +10,7 @@ import { usePlayback } from "./playback";
 import { readSettings, settingsEvent } from "./settings";
 import { SongSheetScope } from "./song-sheet";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
-import { isListeningPlaceStory, storyDuration, wrappedImage, wrappedStoryHolds, wrappedStorySong, wrappedStorySoundtrack, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
+import { isListeningPlaceStory, storyDuration, wrappedHero, wrappedImage, wrappedStoryHolds, wrappedStorySong, wrappedStorySoundtrack, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
 import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory } from "./wrapped-layout";
 import { loadSpotifyWrapped, spotifyWrappedAvailability } from "./wrapped-spotify";
 import { createWrappedPlayback } from "./wrapped-playback";
@@ -82,6 +82,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [index, setIndex] = useState(0);
+  const [countFinished, setCountFinished] = useState(false);
   const [chosenAnswer, setChosenAnswer] = useState<number | null>(null);
   const [selection, setSelection] = useState<WrappedSong>();
   const [settings, setSettings] = useState(readSettings);
@@ -138,7 +139,9 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const rememberedAge = useMemo(() => rememberedListeningAge(account, stories, current), [account, stories, current]);
   const answered = chosenAnswer ?? rememberedAge?.answer ?? null;
   const waitingForAnswer = !!story?.quiz && answered === null;
-  const interactiveResult = !!(artistVideo || placeScene || story?.quiz || layout?.years.length || layout?.cards.length || layout?.picks.length || layout?.deck);
+  const minutesCount = !!story && /^minutes-listened(?:-|$)/i.test(story.id) && !!wrappedHero(story);
+  const finishCount = useCallback(() => setCountFinished(true), []);
+  const interactiveResult = !!(minutesCount || artistVideo || placeScene || story?.quiz || layout?.years.length || layout?.cards.length || layout?.picks.length || layout?.deck);
   const holds = !!story && (interactiveResult || reduceMotion ||
     wrappedStoryHolds(stories, index));
   const slideDuration = current && (place?.rank === 2 || place?.rank === 3 ? 16_000 : storyDuration(current));
@@ -305,12 +308,18 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   function jump(next: number) {
     if (!stories.length || next < 0 || next >= stories.length || next === index) return;
     placeTiming.current = undefined;
+    setCountFinished(false);
     setChosenAnswer(null);
     setSelection(undefined);
     setIndex(next);
   }
 
   function step(delta: number) { jump(index + delta); }
+
+  function advance() {
+    if (minutesCount && !countFinished && !reduceMotion) finishCount();
+    else step(1);
+  }
 
   function answerQuiz(answer: number) {
     if (answered !== null || !story?.quiz?.choices[answer]) return;
@@ -325,7 +334,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     if (event.key === "Escape") close();
     else if (!story) return;
     else if (event.key === "ArrowLeft") step(-1);
-    else if (event.key === "ArrowRight") step(1);
+    else if (event.key === "ArrowRight") advance();
     else if (event.key === " " && story && !holds && !(event.target instanceof HTMLButtonElement)) setPaused(value => !value);
     else if (waitingForAnswer && /^[1-9]$/.test(event.key) && Number(event.key) <= (story?.quiz?.choices.length ?? 0)) {
       answerQuiz(Number(event.key) - 1);
@@ -360,7 +369,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     if (!story || !(event.target instanceof Element) || event.target.closest(ignoreNavigation)) return;
     event.preventDefault();
     event.stopPropagation();
-    if (direction < 0 || !held) step(direction);
+    if (direction < 0) step(-1);
+    else if (!held) advance();
   }
 
   const grain = story?.texture ?? stories.find(item => item.texture)?.texture;
@@ -437,6 +447,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
         onEnd={restoreVideoSoundtrack} onBeforePlay={pauseVideoSoundtrack} />
     </article> : story && layout ? <>
       <StoryContent key={`story:${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
+        countFinished={minutesCount && countFinished} onCountFinished={minutesCount ? finishCount : undefined}
         reduceMotion={reduceMotion} answered={answered} onAnswer={answerQuiz}
         placeScene={placeScene ? { panorama: placePanorama, background: story.video &&
           <WrappedVideo clip={story.video} host={host} backdrop sceneAudio muted={!music || !!selection || !!playingUri}

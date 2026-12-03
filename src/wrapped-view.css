@@ -500,7 +500,7 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  opacity: .25;
+  opacity: .5;
 }
 .wrapped-now:has(.wrapped-captions) > .wrapped-now-ambience { display: block; }
 .wrapped-now-ambience > .ambience { background: transparent; }

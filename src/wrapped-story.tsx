@@ -17,6 +17,8 @@ export function StoryContent({
   playingUri,
   layout,
   renderFeature,
+  countFinished,
+  onCountFinished,
   reduceMotion,
   summary,
   genreBars,
@@ -33,6 +35,8 @@ export function StoryContent({
   playingUri?: string;
   layout: ReturnType<typeof storyLayout>;
   renderFeature: (feature: NonNullable<ReturnType<typeof storyLayout>["feature"]>) => ReactNode;
+  countFinished: boolean;
+  onCountFinished?: () => void;
   reduceMotion: boolean;
   summary: SummaryContext;
   genreBars: RefObject<HTMLSpanElement | null>;
@@ -108,7 +112,8 @@ export function StoryContent({
       <div className="wrapped-words">
         {hero && (
           <div className="wrapped-hero" style={enter()}>
-            <CountUp value={hero.value} delay={LEAD_MS} reduceMotion={reduceMotion} tiers={story.tiers} palette={summary.palette} />
+            <CountUp value={hero.value} delay={LEAD_MS} reduceMotion={reduceMotion} tiers={story.tiers} palette={summary.palette}
+              finished={countFinished} onComplete={onCountFinished} />
             {hero.label && <span>{hero.label}</span>}
           </div>
         )}
@@ -584,6 +589,7 @@ export function StoryDownload({ story, layout, playlistCovers, summary, answer }
 }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const prepared = useRef<{ key: string; png: Promise<Blob> }>(undefined);
   if (layout.cards.length || (story.quiz && answer === null)) return null;
   const heading = layout.lines.find(line => ["title", "headline"].includes(lineKind(line.size)));
   const hero = storyHero(story);
@@ -618,12 +624,24 @@ export function StoryDownload({ story, layout, playlistCovers, summary, answer }
   const card = { title, sections, caption };
   const style: CardStyle = { art: artwork, shape: artwork.length > 1 ? "collage" : "square", palette: summary.palette,
     background: story.background ?? "#15131f", accent: story.accent ?? "#cded74" };
-  return <button type="button" className="wrapped-story-download" disabled={busy} onClick={async () => {
+
+  function prepareCard() {
+    const key = JSON.stringify([card, style]);
+    if (prepared.current?.key === key) return prepared.current.png;
+    const png = drawCard(card, style, 0, true).catch(error => {
+      if (prepared.current?.png === png) prepared.current = undefined;
+      throw error;
+    });
+    prepared.current = { key, png };
+    return png;
+  }
+
+  const warm = () => { void prepareCard().catch(() => {}); };
+  return <button type="button" className="wrapped-story-download" disabled={busy} onPointerEnter={warm} onFocus={warm} onClick={async () => {
     setBusy(true);
     setFailed(false);
     try {
-      const png = await drawCard(card, style, 0, true);
-      downloadStoredFile(await fetch(png).then(response => response.blob()), title, "png");
+      downloadStoredFile(await prepareCard(), title, "png");
     } catch { setFailed(true); }
     finally { setBusy(false); }
   }}>
@@ -702,34 +720,42 @@ function SummaryCard({
   cardStyle: CardStyle;
   style: CSSProperties;
 }) {
-  const [png, setPng] = useState("");
+  const [preview, setPreview] = useState<{ key: string; blob: Blob; url: string }>();
+  const [failed, setFailed] = useState("");
   const [saved, setSaved] = useState("");
-  const key = JSON.stringify([card, cardStyle]);
+  const key = JSON.stringify([seed, card, cardStyle]);
+  const png = preview?.key === key ? preview : undefined;
   useEffect(() => {
     let live = true;
+    let url: string | undefined;
     drawCard(card, cardStyle, seed).then(
-      (drawn) => live && setPng(drawn),
-      () => undefined,
+      blob => {
+        if (!live) return;
+        url = URL.createObjectURL(blob);
+        setPreview({ key, blob, url });
+      },
+      () => { if (live) setFailed(key); },
     );
     return () => {
       live = false;
+      if (url) URL.revokeObjectURL(url);
     };
     // The card is redrawn only when what it shows changes.
-  }, [key, seed]);
+  }, [key]);
   const save = () => {
-    setSaved("Saving…");
-    void fetch(png).then(response => response.blob()).then(blob => {
-      downloadStoredFile(blob, card.title, "png");
+    if (!png) return;
+    try {
+      downloadStoredFile(png.blob, card.title, "png");
       setSaved("Download started");
-    }).catch(() => setSaved("Couldn't download"));
+    } catch { setSaved("Couldn't download"); }
   };
   return (
     <figure className="wrapped-card" style={style}>
       {png ? (
-        <img src={png} alt={card.title} draggable={false} />
+        <img src={png.url} alt={card.title} draggable={false} />
       ) : (
         <span className="wrapped-card-wait">
-          <LoaderCircle className="spin" size={28} aria-label="Drawing" />
+          {failed === key ? "Couldn’t draw this card." : <LoaderCircle className="spin" size={28} aria-label="Drawing" />}
         </span>
       )}
       <figcaption>
@@ -751,6 +777,8 @@ function CountUp({
   reduceMotion,
   tiers = [],
   palette = [],
+  finished = false,
+  onComplete,
 }: {
   value: number;
   from?: number;
@@ -758,6 +786,8 @@ function CountUp({
   reduceMotion: boolean;
   tiers?: WrappedLine[];
   palette?: string[];
+  finished?: boolean;
+  onComplete?: () => void;
 }) {
   const [elapsed, setElapsed] = useState(0);
   const showMilestones = tiers.length > 0;
@@ -770,7 +800,7 @@ function CountUp({
   const stepMs = countMs + holdMs;
   const duration = stepMs * (targets.length - 1) + countMs;
   useEffect(() => {
-    if (reduceMotion) return;
+    if (reduceMotion || finished) return;
     let frame = 0;
     let start = 0;
     const tick = (now: number) => {
@@ -778,11 +808,12 @@ function CountUp({
       const elapsed = Math.min(Math.max(now - start, 0), duration);
       setElapsed(elapsed);
       if (elapsed < duration) frame = requestAnimationFrame(tick);
+      else onComplete?.();
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [value, from, delay, reduceMotion, duration]);
-  const time = reduceMotion ? duration : elapsed;
+  }, [value, from, delay, reduceMotion, duration, finished, onComplete]);
+  const time = reduceMotion || finished ? duration : elapsed;
   const step = Math.min(Math.floor(time / stepMs), targets.length - 1);
   const fraction = Math.min((time - step * stepMs) / countMs, 1);
   const startValue = targets[step - 1] ?? from;
