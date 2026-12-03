@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-07f42ff
+
+- Wrapped has a Lyssna button beside Spotify Search. The logo rolls to reveal the label on hover or keyboard focus.
+- Home appears inactive while Lyrics or Wrapped is open. Selecting Home returns to Spotify’s Home page.
+
 ## v1.3.1-7cc109f
 
 - Album covers and artist cards now slide smoothly into place as you swipe. Longer album titles stay below the stack without moving it.
