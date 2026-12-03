@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-ac8c197
+
+- Review and Sync feedback reopen the selected submission after a Spotify refresh or restart. What’s New remembers its selected tab.
+- Changes-requested entries in Review History move up when the plugin sees new activity in their conversations. Approved entries use their approval dates.
+- Lyssna’s playbar controls show Spotify-style tooltips. The spectrogram toggle sits at the far left of the controls.
+- **Load audio** uses the editor’s button style in its existing spot.
+
 ## v1.3.1-726d24f
 
 - Conversation timestamps follow the author’s name. The yellow **Changes requested** status appears beside **Show submitted lyrics**.
