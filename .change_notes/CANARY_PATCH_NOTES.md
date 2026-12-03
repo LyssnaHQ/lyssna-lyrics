@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-e75b2e5
+
+- The Wrapped finale says Lyssna Lyrics Wrapped is planned for signed-in users in 2027. Select **Sign up now** to create and connect a Lyssna account.
+- Wrapped and account settings can pick up browser approval automatically when the Lyssna sign-in API is available. The existing copy-and-paste flow is available while the new endpoint is rolled out.
+
 ## v1.3.1-381f825
 
 - Clicking while Minutes Listened counts up reveals the final total. The next click advances to the next story.
