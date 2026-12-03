@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-f8cd07b
+
+- The review sidebar puts comments and review notes in one chronological thread with profile pictures and timestamps.
+- Select and copy review messages. Approved Lyssna, Spotify, Genius, Apple Music, and YouTube links open in your browser.
+
 ## v1.3.1-cc9ee8b
 
 - Drag Spotify from the top edge while Lyssna Settings is open.
