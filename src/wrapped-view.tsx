@@ -441,7 +441,7 @@ function sameArtwork(one?: string, other?: string) {
   return !!left && left === other?.match(suffix)?.[1];
 }
 
-export function startWrapped(host: Host, renderCaptions: RenderCaptions) {
+export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen: () => void) {
   const trigger = document.createElement("button");
   trigger.type = "button";
   trigger.className = "lyssna-wrapped-trigger";
@@ -464,6 +464,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions) {
     if (view) { close(); return; }
     const main = host.mainView();
     if (!main) return;
+    onOpen();
     const element = document.createElement("div");
     const shadow = element.attachShadow({ mode: "open" });
     const style = document.createElement("style");
@@ -485,6 +486,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions) {
   trigger.addEventListener("click", toggle);
 
   return {
+    dismiss() { close(false); },
     sync() {
       const path = host.viewLocation()?.split(/[?#]/)[0];
       const main = host.mainView();

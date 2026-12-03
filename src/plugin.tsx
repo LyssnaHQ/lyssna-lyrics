@@ -1294,7 +1294,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   stylesheet.textContent = `${fontCss}\n${desktopCss}\n${settingsCss}\n${ttmlCss}\n${meterCss}\n${viewCss}\n${scrollbars}\n${windowDragCss}`;
   document.head.append(stylesheet);
   const wrapped = startWrapped(host, (uri, preloadedLyrics) =>
-    <WrappedCaptions host={host} uri={uri} preloadedLyrics={preloadedLyrics} />);
+    <WrappedCaptions host={host} uri={uri} preloadedLyrics={preloadedLyrics} />, () => close?.());
   let button: ReturnType<Host["button"]> | undefined;
   let playbarButtons: ReturnType<typeof playbarViewButtons> | undefined;
   let reviewButton: ReturnType<typeof reviewTopbar> | undefined;
@@ -1543,7 +1543,10 @@ function startPlugin(host: Host, options: BuildOptions) {
         detached = { mode, view, dismiss, renderPreview: renderDetached };
         playbarButtons?.setPopoutActive(!cinema);
         playbarButtons?.setCinemaActive(cinema);
-        if (cinema && !previewingCreator) close?.();
+        if (cinema) {
+          wrapped.dismiss();
+          if (!previewingCreator) close?.();
+        }
         syncNowPlaying();
         renderDetached();
       } catch (error) {
@@ -1751,6 +1754,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (mode === "creator" && !creatorEnabled && !creatorOpen) return;
     if (mode === "review-edit" && sidebar?.kind !== (reviewEditor.request()?.submitterId ? "whats-new" : "review")) return;
     if (mode === "review-preview" && !reviewPreview) return;
+    wrapped.dismiss();
     pendingView = undefined;
     if (close) {
       if (mode === "review-edit") setCreator(true);
@@ -1845,6 +1849,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       if (unloading || restoringRoute || switchingLyricsView) return;
       const route = host.viewLocation();
       if (pendingView && source === "route" && (route === "/" || route === pendingView.route)) return;
+      wrapped.dismiss();
       pendingView = undefined;
       if (close) close();
       else rememberView(false);
