@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-03912f7
+
+- Wrapped’s listening-minute count rises a little slower, and its cheers are easier to read as they pop in.
+
 ## v1.3.1-03e0513
 
 - Wrapped preloads lyrics for recap songs, shows contributor credits, and uses a more transparent lyrics card.
