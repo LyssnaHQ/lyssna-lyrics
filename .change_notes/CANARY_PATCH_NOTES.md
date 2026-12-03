@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-9a91c74
+
+- Drag each Wrapped album cover away in any direction to reveal the next, all the way to the end of the stack. The album arrows and dots are gone.
+- Lyssna contributor links in Wrapped open the same embed as the main lyrics view.
+
 ## v1.3.1-55760e2
 
 - The Wrapped intro centers the Lyssna Lyrics credit and adds drifting green grooves to the background.
