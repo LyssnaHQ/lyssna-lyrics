@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-60b873a
+
+- Spotify Canvas stays in the background throughout Wrapped, including the track from your twin’s library. The floating card keeps the cover art.
+
 ## v1.3.1-c089c46
 
 - Your Top Songs and Your All-Time Top Songs show personal listen counts beside the artists when Spotify supplies them. Hover over the count to see Spotify’s note when available.
