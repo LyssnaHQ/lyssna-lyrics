@@ -2334,6 +2334,12 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   align-items: center;
   gap: 8px;
 }
+.lyssna-lyrics-view .lyssna-sign-in-instructions {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+}
+.lyssna-lyrics-view .lyssna-sign-in-instructions strong { letter-spacing: .15em; }
 
 .lyssna-lyrics-view .lyssna-creator-container {
   position: absolute;

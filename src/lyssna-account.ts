@@ -1,13 +1,23 @@
 import { clearActAs } from "./lyssna-act-as";
-import { lyssnaRequest, lyssnaStream, prepareLyssnaInstall } from "./lyssna-api";
+import { lyssnaRequest, lyssnaRetryAt, lyssnaStream, prepareLyssnaInstall } from "./lyssna-api";
 
 const clientId = "01a1f5b3-37b0-7d27-9434-efb756ccd7dd";
-const redirect = "https://lyssna.org/connect/code";
+const website = "https://lyssna.org";
+const redirect = website + "/connect/code";
+const scope = "profile submit vote notifications";
 const key = "lyssna-lyrics.api.account";
 export const accountChanged = "lyssna-lyrics:account";
 
 type Tokens = { access_token: string; access_expires_at: string; refresh_token: string; refresh_expires_at: string };
 export type SignIn = { url: string; verifier: string; state: string };
+export type SignInHandoff = {
+  url: string;
+  verifier: string;
+  pollToken: string;
+  checkCode: string;
+  expiresAt: number;
+  interval: number;
+};
 export type LyssnaProfile = {
   id?: string;
   username: string;
@@ -63,19 +73,108 @@ function serialize<T>(task: () => Promise<T>): Promise<T> {
 
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
+const challengeFor = async (verifier: string) =>
+  base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+
+export function lyssnaSignupUrl(approvalUrl: string) {
+  const approval = new URL(approvalUrl);
+  const signup = new URL("/register", website);
+  signup.searchParams.set("return", approval.pathname + approval.search);
+  return signup.href;
+}
+
+export async function beginLyssnaHandoff(signal: AbortSignal): Promise<SignInHandoff | undefined> {
+  const verifier = random();
+  const response = await lyssnaRequest("/v1/oauth/handoff", { signal, waitForInstall: true, body: {
+    scope, code_challenge: await challengeFor(verifier), code_challenge_method: "S256",
+  } });
+  signal.throwIfAborted();
+  if (response && [404, 405, 501].includes(response.status)) return;
+  if (response?.status === 429) throw new Error("Too many Lyssna sign-in requests. Try again in a few minutes.");
+  if (!response?.ok) throw new Error("Lyssna sign-in is temporarily unavailable. Try again later.");
+  const data = await response.json().catch(() => null);
+  const approval = typeof data?.approval_url === "string" ? URL.parse(data.approval_url) : null;
+  if (approval?.origin !== website || approval.pathname !== "/connect/approve" || approval.username || approval.password ||
+    typeof data.request_id !== "string" || !/^[A-Za-z0-9_-]{16,256}$/.test(data.request_id) ||
+    approval.searchParams.get("request") !== data.request_id ||
+    typeof data.poll_token !== "string" || !data.poll_token ||
+    typeof data.check_code !== "string" || !/^[BCDFGHJKLMNPQRSTVWXZ]{4}$/.test(data.check_code) ||
+    !Number.isSafeInteger(data.expires_in) || data.expires_in < 1 ||
+    !Number.isSafeInteger(data.interval) || data.interval < 1 || data.interval >= data.expires_in) {
+    throw new Error("Lyssna returned an incomplete sign-in request. Try again.");
+  }
+  return {
+    url: approval.href, verifier, pollToken: data.poll_token, checkCode: data.check_code,
+    expiresAt: Date.now() + data.expires_in * 1000, interval: data.interval * 1000,
+  };
+}
+
+function waitForPoll(ms: number, signal: AbortSignal) {
+  signal.throwIfAborted();
+  return new Promise<void>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      signal.removeEventListener("abort", cancel);
+      resolve();
+    }, ms);
+    function cancel() {
+      window.clearTimeout(timer);
+      reject(signal.reason);
+    }
+    signal.addEventListener("abort", cancel, { once: true });
+  });
+}
+
+export async function finishLyssnaHandoff(pending: SignInHandoff, signal: AbortSignal) {
+  let interval = pending.interval;
+  while (Date.now() < pending.expiresAt) {
+    const nextPoll = Math.max(Date.now() + interval, lyssnaRetryAt());
+    await waitForPoll(Math.min(pending.expiresAt, nextPoll) - Date.now(), signal);
+    if (Date.now() >= pending.expiresAt) break;
+    if (hasLyssnaSession()) return;
+    const response = await lyssnaRequest("/v1/auth/token", { signal, waitForInstall: true, body: {
+      grant_type: "urn:lyssna:params:oauth:grant-type:handoff", poll_token: pending.pollToken,
+      code_verifier: pending.verifier, client_id: clientId,
+    } }).catch(() => undefined);
+    signal.throwIfAborted();
+    if (!response || response.status === 429 || response.status >= 500) continue;
+    if (response.ok) {
+      await acceptSignIn(response, signal);
+      return;
+    }
+    const problem = await response.json().catch(() => null);
+    if (problem?.error === "authorization_pending") continue;
+    if (problem?.error === "slow_down") {
+      interval += 5000;
+      continue;
+    }
+    if (problem?.error === "access_denied") throw new Error("Sign-in was declined on Lyssna.");
+    if (problem?.error === "expired_token") break;
+    throw new Error("Lyssna couldn’t finish signing you in. Start again.");
+  }
+  throw new Error("This sign-in request expired. Start again.");
+}
+
+async function acceptSignIn(response: Response, signal: AbortSignal) {
+  const next: unknown = await response.json();
+  if (!tokens(next)) throw new Error("Lyssna returned an incomplete sign-in.");
+  await serialize(async () => {
+    signal.throwIfAborted();
+    if (!hasLyssnaSession()) saveTokens(next);
+  });
+}
 
 export async function beginLyssnaSignIn(): Promise<SignIn> {
   prepareLyssnaInstall();
   const verifier = random();
   const state = random();
-  const challenge = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
-  const url = new URL("https://lyssna.org/authorize");
+  const challenge = await challengeFor(verifier);
+  const url = new URL("/authorize", website);
   url.search = new URLSearchParams({ client_id: clientId, redirect_uri: redirect, state,
-    code_challenge: challenge, code_challenge_method: "S256", scope: "profile submit vote notifications" }).toString();
+    code_challenge: challenge, code_challenge_method: "S256", scope }).toString();
   return { url: url.href, verifier, state };
 }
 
-export async function finishLyssnaSignIn(pending: SignIn, pasted: string) {
+export async function finishLyssnaSignIn(pending: SignIn, pasted: string, signal: AbortSignal) {
   const query = new URLSearchParams(pasted.trim().replace(/^.*\?/, ""));
   const code = query.get("code");
   if (query.getAll("state").length !== 1 || query.get("state") !== pending.state) {
@@ -85,16 +184,12 @@ export async function finishLyssnaSignIn(pending: SignIn, pasted: string) {
   if (!code || query.getAll("code").length !== 1 || !/^[A-Za-z0-9_-]{16,256}$/.test(code)) {
     throw new Error("Paste the full sign-in result from Lyssna.");
   }
-  await serialize(async () => {
-    const response = await lyssnaRequest("/v1/auth/token", { waitForInstall: true, body: {
-      grant_type: "authorization_code", code, code_verifier: pending.verifier, redirect_uri: redirect, client_id: clientId,
-    } });
-    if (!response || response.status === 429 || response.status >= 500) throw new Error("Lyssna sign-in is temporarily unavailable. Try again later.");
-    if (!response.ok) throw new Error("Lyssna couldn’t use this code. Start sign-in again.");
-    const next: unknown = await response.json();
-    if (!tokens(next)) throw new Error("Lyssna returned an incomplete sign-in.");
-    saveTokens(next);
-  });
+  const response = await lyssnaRequest("/v1/auth/token", { signal, waitForInstall: true, body: {
+    grant_type: "authorization_code", code, code_verifier: pending.verifier, redirect_uri: redirect, client_id: clientId,
+  } });
+  if (!response || response.status === 429 || response.status >= 500) throw new Error("Lyssna sign-in is temporarily unavailable. Try again later.");
+  if (!response.ok) throw new Error("Lyssna couldn’t use this code. Start sign-in again.");
+  await acceptSignIn(response, signal);
 }
 
 export const hasLyssnaSession = () => Boolean(readTokens());

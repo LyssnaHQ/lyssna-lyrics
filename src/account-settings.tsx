@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, LogOut } from "lucide-react";
-import { beginLyssnaSignIn, cachedLyssnaProfile, finishLyssnaSignIn, hasLyssnaSession, lyssnaAccountRequest, lyssnaSignOut, readLyssnaProfile, subscribeLyssnaAccount, type LyssnaProfile, type SignIn } from "./lyssna-account";
+import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, lyssnaSignOut, readLyssnaProfile, subscribeLyssnaAccount, type LyssnaProfile } from "./lyssna-account";
 import { ActAsSettings } from "./lyssna-act-as-settings";
+import { LyssnaSignIn } from "./lyssna-sign-in";
 import { WinterGimmickSetting } from "./gimmick-settings";
 import { SettingRow } from "./lyssna/setting-row";
 import type { Host, Track } from "./host";
@@ -91,8 +92,6 @@ export function useSettingsAccount(visible: boolean) {
 }
 
 export function AccountSettings({ ready, host, track, signedIn, profile }: AccountDetails & { ready: boolean; host: Host; track?: Track }) {
-  const [pending, setPending] = useState<SignIn>();
-  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [isrcStatus, setIsrcStatus] = useState("");
@@ -117,38 +116,16 @@ export function AccountSettings({ ready, host, track, signedIn, profile }: Accou
   ].filter(Boolean).join(" · ");
   const help = signedIn ? (account ? details || "Signed in to Lyssna."
     : profile === null ? "Signed in. Couldn’t load account details." : "Checking…")
-    : pending ? "Approve on Lyssna, then paste the sign-in result here within one minute."
     : ready ? "Connect your Lyssna account to Spotify." : "Sign-in is awaiting setup on Lyssna.org.";
   return <><SettingRow label={account ? `Lyssna Account · ${account.username}` : "Lyssna account"} help={help}
-    keywords={`lyssna account profile login sign in sign out reputation tier email${admin ? " add isrc links catalogue backfill" : ""}`} stacked={!!pending}>
+    keywords={`lyssna account profile login sign in sign out reputation tier email${admin ? " add isrc links catalogue backfill" : ""}`}>
     {signedIn ? <div className="settings-actions lyssna-account-actions">
       {admin && <IsrcBackfill key={account?.username} host={host} setStatus={setIsrcStatus} />}
       {account && <a className="pill outline" href={`https://lyssna.org/u/${encodeURIComponent(account.username)}`}
         target="_blank" rel="noopener noreferrer">Profile <ExternalLink size={13} /></a>}
       <button type="button" className="pill outline" disabled={busy}
         onClick={() => void run(lyssnaSignOut)}><LogOut size={14} /> Sign out</button>
-    </div>
-      : ready && (pending ? <form className="lyssna-account-form" onSubmit={(event) => {
-        event.preventDefault();
-        if (busy || !code.trim()) return;
-        void run(async () => {
-          await finishLyssnaSignIn(pending, code);
-          setPending(undefined);
-          setCode("");
-        });
-      }}>
-        <a className="pill outline" href={pending.url} target="_blank" rel="noopener noreferrer">Open Lyssna sign-in</a>
-        <input type="text" aria-label="Lyssna sign-in result" placeholder="Paste sign-in result"
-          autoComplete="off" spellCheck={false} maxLength={2048} disabled={busy} value={code}
-          onChange={(event) => setCode(event.target.value)} />
-        <button type="submit" className="pill outline" disabled={busy || !code.trim()}>Connect</button>
-        <button type="button" className="pill outline" disabled={busy} onClick={() => {
-          setPending(undefined);
-          setCode("");
-          setError("");
-        }}>Cancel</button>
-      </form> : <button type="button" className="pill outline" disabled={busy}
-        onClick={() => void run(async () => setPending(await beginLyssnaSignIn()))}>Sign in</button>)}
+    </div> : ready && <LyssnaSignIn />}
     {error && <p className="settings-alert" role="alert">{error}</p>}
   </SettingRow>
   {admin && isrcStatus && <p className="settings-alert" role="status">{isrcStatus}</p>}

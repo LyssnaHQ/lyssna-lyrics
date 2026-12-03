@@ -523,6 +523,12 @@
   gap: 10px;
   padding-block: 12px;
 }
+.lyrics-settings .setting-row:has(.lyssna-sign-in .lyssna-account-form) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.lyrics-settings .lyssna-sign-in:has(.lyssna-account-form) { width: 100%; }
 .lyrics-settings .setting-row + .setting-row {
   border-top: 1px solid light-dark(#0000000d, #ffffff0d);
 }

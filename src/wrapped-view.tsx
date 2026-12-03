@@ -4,6 +4,7 @@ import { lyssnaLogo, type Host } from "./host";
 import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "./enhancements/playlist-artwork";
 import { lookupPlaylistUriByName } from "./enhancements/playlistFolders";
 import { hasLyssnaSession, subscribeLyssnaAccount } from "./lyssna-account";
+import { LyssnaSignIn } from "./lyssna-sign-in";
 import { Ambience } from "./lyssna/ambience";
 import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
 import { usePlayback } from "./playback";
@@ -25,7 +26,7 @@ import styles from "./wrapped-view.css?inline";
 
 const HOLD_MS = 220;
 const availabilityIntervalMs = 6 * 60 * 60 * 1000;
-const ignoreNavigation = "button, a, [data-playable], .wrapped-now";
+const ignoreNavigation = "button, a, [data-playable], .wrapped-now, .lyssna-sign-in";
 const thanksStory: WrappedStory = {
   id: "lyssna-thanks", label: "Thanks for being part of Lyssna", lines: [], facts: [], songs: [], pictures: [],
 };
@@ -332,7 +333,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
 
   function keys(event: KeyboardEvent<HTMLElement>) {
     if (event.key === "Escape") close();
-    else if (!story) return;
+    else if (!story || (event.target instanceof Element && event.target.closest(".lyssna-sign-in"))) return;
     else if (event.key === "ArrowLeft") step(-1);
     else if (event.key === "ArrowRight") advance();
     else if (event.key === " " && story && !holds && !(event.target instanceof HTMLButtonElement)) setPaused(value => !value);
@@ -510,10 +511,8 @@ function WrappedThankYou() {
     <div className="wrapped-intro-content">
       <MicVocal size={38} aria-hidden="true" />
       <h1 id="lyssna-wrapped-thanks">{thanksStory.label}</h1>
-      <p>We’re planning Lyssna Lyrics Wrapped for 2027.</p>
-      {!signedIn && <a href="https://lyssna.org/register" className="wrapped-signup" target="_blank" rel="noopener noreferrer">
-        Create a Lyssna account <ArrowRight size={18} aria-hidden="true" />
-      </a>}
+      <p>Lyssna Lyrics Wrapped is planned for 2027 and will be available to signed-in Lyssna users.</p>
+      {signedIn ? <p role="status"><strong>You’re signed in to Lyssna.</strong></p> : <LyssnaSignIn signup />}
     </div>
   </article>;
 }
