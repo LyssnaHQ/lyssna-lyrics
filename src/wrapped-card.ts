@@ -192,7 +192,7 @@ export async function drawCard(card: WrappedCard, style: CardStyle, seed = 0, st
   context.fillRect(0, 0, WIDTH, HEIGHT);
   swirl(context, style.palette, seed + 1);
   const fade = context.createLinearGradient(0, ART_BOTTOM - 220, 0, ART_BOTTOM);
-  fade.addColorStop(0, `${style.background}00`);
+  fade.addColorStop(0, `${style.background.slice(0, 7)}00`);
   fade.addColorStop(1, style.background);
   context.fillStyle = fade;
   context.fillRect(0, ART_BOTTOM - 220, WIDTH, 220);
