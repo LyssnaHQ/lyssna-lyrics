@@ -473,7 +473,7 @@ function baseLayout(story: WrappedStory) {
   return {
     lines,
     pictures: pictures.slice(0, 6),
-    songs,
+    songs: songs.length === 1 ? [] : songs,
     entries: [] as WrappedEntry[],
     feature,
     dense: words > 55 || lines.length > 9,

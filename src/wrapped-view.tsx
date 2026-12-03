@@ -202,7 +202,7 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
     <div className="wrapped-backdrop" aria-hidden="true">
       {canvas && !featureMatches && <div className="wrapped-canvas">{canvasArtwork()}</div>}
       <span className="wrapped-blob one" /><span className="wrapped-blob two" />
-      {story && <WrappedRing host={host} trackId={trackId} readPosition={readPosition} playing={activePlaying}
+      {story && <WrappedRing host={host} trackId={trackId} clip={clip} readPosition={readPosition} playing={activePlaying}
         color={story.accent ?? "#cded74"} reduceMotion={reduceMotion} />}
       {story && <span key={`${story.id}:${index}`} className="wrapped-burst" />}
     </div>

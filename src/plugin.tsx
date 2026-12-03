@@ -227,6 +227,12 @@ function WrappedCaptions({ host, playback }: { host: Host; playback: WrappedPlay
   const rendered = useRenderedLyrics(lyrics, track?.id, duration, settings, host, settings.experimental_word_sync, false);
   const captions = useMemo(() => rendered && { ...rendered, lines: rendered.lines.filter(line => line.text.trim()) }, [rendered]);
   const defaultFont = useDefaultLyricsFont(selectedFont(settings, "lyric_font"), captions, document);
+  const playWithLyrics = clip?.playWithLyrics;
+  useEffect(() => {
+    if (!playWithLyrics || !captions?.synced || captions.instrumental) return;
+    const first = captions.lines.find(line => !line.background) ?? captions.lines[0];
+    if (first) playWithLyrics(Math.max(0, first.start_ms - 700));
+  }, [playWithLyrics, captions]);
   if (!track || !captions?.synced || captions.instrumental || !captions.lines.length || (clip && clip.offsetMs === undefined)) return null;
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
   const fonts = appFontStyles(defaultFont ? { ...settings, lyrics_font_enabled: false } : settings);

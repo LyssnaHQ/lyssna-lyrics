@@ -1,7 +1,7 @@
 import type { Host } from "./host";
 import { waitForPlayer } from "./playback";
 import { spotifySongKey } from "./spotify-song";
-import { alignWrappedClip } from "./wrapped-alignment";
+import { analyzeWrappedClip } from "./wrapped-alignment";
 import type { WrappedSong } from "./wrapped-data";
 
 export type WrappedClipPlayback = {
@@ -9,6 +9,8 @@ export type WrappedClipPlayback = {
   audio: HTMLAudioElement;
   offsetMs?: number;
   durationMs?: number;
+  bars?: Uint8Array;
+  playWithLyrics?: (startMs: number) => void;
 };
 export type WrappedPlaybackState = WrappedClipPlayback | { nativeUri: string };
 
@@ -18,7 +20,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (playback?: Wrappe
   audio.loop = true;
   audio.volume = 0;
   const lifetime = new AbortController();
-  const clipTimings = new Map<string, Promise<Awaited<ReturnType<typeof alignWrappedClip>>>>();
+  const clipAnalyses = new Map<string, Promise<Awaited<ReturnType<typeof analyzeWrappedClip>>>>();
   let pending = Promise.resolve();
   let generation = 0;
   let soundtrack: string | undefined;
@@ -29,14 +31,14 @@ export function createWrappedPlayback(host: Host, onPlayback: (playback?: Wrappe
 
   function prepare(song: WrappedSong) {
     const trackId = spotifySongKey(song.uri);
-    if (song.startMs !== undefined || !song.preview || !trackId || lifetime.signal.aborted) return;
+    if (!song.preview || !trackId || lifetime.signal.aborted) return;
     const key = `${song.uri}/${song.preview}`;
-    let timing = clipTimings.get(key);
-    if (!timing) {
-      timing = alignWrappedClip(host, trackId, song.preview, lifetime.signal).catch(() => undefined);
-      clipTimings.set(key, timing);
+    let analysis = clipAnalyses.get(key);
+    if (!analysis) {
+      analysis = analyzeWrappedClip(host, trackId, song.preview, lifetime.signal, song.startMs).catch(() => undefined);
+      clipAnalyses.set(key, analysis);
     }
-    return timing;
+    return analysis;
   }
 
   function stopClip() {
@@ -92,7 +94,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (playback?: Wrappe
       }
     }
     if (current !== generation) return;
-    const clip = { audio, song, offsetMs: song.startMs };
+    const clip: WrappedClipPlayback = { audio, song, offsetMs: song.startMs };
     onPlayback(clip);
     audio.volume = 0;
     // HTML media volume is linear gain. Use a taper so quiet slider settings stay quiet.
@@ -116,8 +118,12 @@ export function createWrappedPlayback(host: Host, onPlayback: (playback?: Wrappe
     audio.addEventListener("error", () => {
       if (current === generation) play(song.uri, { ...song, preview: undefined });
     }, { once: true, signal: controller.signal });
-    void timing?.then(aligned => {
-      if (aligned && current === generation && !controller.signal.aborted) onPlayback({ ...clip, ...aligned });
+    void Promise.resolve(timing).then(analysis => {
+      if (current !== generation || controller.signal.aborted) return;
+      const offsetMs = analysis?.offsetMs ?? song.startMs;
+      onPlayback({ ...clip, ...analysis, offsetMs, playWithLyrics: offsetMs === undefined ? startMs => {
+        if (current === generation && !controller.signal.aborted) play(song.uri, { ...song, preview: undefined, startMs });
+      } : undefined });
     });
   }
 
