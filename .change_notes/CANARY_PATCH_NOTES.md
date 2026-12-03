@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-2744945
+
+- The Wrapped genre visualizer bars keep an even width as their heights move with the music.
+
 ## v1.3.1-03faf60
 
 - Wrapped closes when you open Lyrics, the TTML editor, fullscreen lyrics, or navigate to another Spotify view.
