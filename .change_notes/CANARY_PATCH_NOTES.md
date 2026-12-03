@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-54bad33
+
+- Use `lyssnaWrappedPlaylists.remove(rankOrTitle)` in Spotify DevTools to hide a playlist for the current recap. The next ranked playlist fills the gap when available. Use `lyssnaWrappedPlaylists.reset()` to restore the ranking.
+- Listening Place assigns Spotify’s volume to scene audio before it plays and follows volume changes.
+- Both faces of Wrapped artist cards carry the flip button. The control turns with the card and no longer keeps a ring after clicking.
+
 ## v1.3.1-54b954a
 
 - Wrapped recap cards show their text while artwork loads. Downloads still use full-resolution PNGs.
