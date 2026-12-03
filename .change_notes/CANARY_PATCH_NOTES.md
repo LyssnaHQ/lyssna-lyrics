@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.0-7fe9cab
+
+- **Account** is the first tab in Lyssna Settings. Sign in, open your profile, or manage staff access there.
+
 ## v1.4.0-00d7d0b
 
 - One browser approval now connects your existing reviewer, moderator, or admin access when you sign in. If you’re already signed in with an older session, use **Connect staff access** for a one-time browser approval without pasting a code.
