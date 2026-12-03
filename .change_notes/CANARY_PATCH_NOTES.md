@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-55760e2
+
+- The Wrapped intro centers the Lyssna Lyrics credit and adds drifting green grooves to the background.
+- Listening-minute cheers appear one at a time as badges over the count.
+- Long paragraphs, including the Sound Status description, reveal faster.
+
 ## v1.3.1-2d5d22f
 
 - Wrapped has a simpler green Lyssna Lyrics intro and shorter waits on stories that advance automatically.
