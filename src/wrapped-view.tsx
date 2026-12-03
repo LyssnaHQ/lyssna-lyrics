@@ -65,8 +65,9 @@ function rememberedListeningAge(account: string | undefined, stories: WrappedSto
   return { key, recap, answer };
 }
 
-function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRecap, close }: {
+function WrappedView({ host, account, renderCaptions, nowPlayingOpen, initialLiveRecap, onLiveRecap, close }: {
   host: Host; account?: string; renderCaptions: RenderCaptions; initialLiveRecap?: Wrapped;
+  nowPlayingOpen: boolean;
   onLiveRecap: (recap: Wrapped) => void; close: () => void;
 }) {
   const [recap, setRecap] = useState<Wrapped>();
@@ -427,7 +428,7 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
         playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined} />
       {(music || playingUri) && shownSoundtrack && <Soundtrack song={shownSoundtrack}
         onPlay={uri => playback.current?.playTrack(uri)}>
-        {playingStory && renderCaptions(playingStory, preloadedLyrics)}
+        {playingStory && (!nowPlayingOpen || settings.lyrics_hide_npv) && renderCaptions(playingStory, preloadedLyrics)}
       </Soundtrack>}
     </> : error ? <div className="wrapped-status">
       <div className="wrapped-failure">
@@ -473,7 +474,10 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
   const logo = trigger.querySelector("svg");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let logoSpin: Animation | undefined;
-  let view: { element: HTMLElement; root: ReturnType<Host["mount"]>; account?: string } | undefined;
+  let view: { element: HTMLElement; root: ReturnType<Host["mount"]>; account?: string;
+    nowPlayingOpen: boolean; render(nowPlayingOpen: boolean): void } | undefined;
+  let nowPlayingPanel: HTMLElement | null = null;
+  const nowPlayingSize = new ResizeObserver(syncNowPlayingVisibility);
   let liveRecap: { account: string; wrapped: Wrapped } | undefined;
   let availability: { account?: string; checked?: boolean; eligible?: boolean; request?: AbortController; timer?: number } | undefined;
 
@@ -520,10 +524,24 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
     if (trigger.matches(":focus-visible:not(:hover)")) spinLogo();
   }
 
+  function isNowPlayingOpen() {
+    return !!nowPlayingPanel?.checkVisibility({ visibilityProperty: true }) &&
+      !nowPlayingPanel.closest('[aria-hidden="true"], [inert], .Root__right-sidebar-collapsed');
+  }
+
+  function syncNowPlayingVisibility() {
+    if (!view) return;
+    const nowPlayingOpen = isNowPlayingOpen();
+    if (nowPlayingOpen === view.nowPlayingOpen) return;
+    view.nowPlayingOpen = nowPlayingOpen;
+    view.render(nowPlayingOpen);
+  }
+
   function close(refocus = true) {
     if (!view) return;
     const current = view;
     view = undefined;
+    nowPlayingSize.disconnect();
     current.root.unmount();
     current.element.remove();
     trigger.setAttribute("aria-expanded", "false");
@@ -546,11 +564,19 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
     main.append(element);
     const root = host.mount(mount);
     const account = host.spotifyUsername();
-    view = { element, root, account };
+    const initialLiveRecap = liveRecap?.account === account ? liveRecap?.wrapped : undefined;
+    const onLiveRecap = (wrapped: Wrapped) => {
+      if (account && host.spotifyUsername() === account) liveRecap = { account, wrapped };
+    };
+    const render = (nowPlayingOpen: boolean) => root.render(<SongSheetScope container={element.ownerDocument.body}>
+      <WrappedView host={host} account={account} renderCaptions={renderCaptions} nowPlayingOpen={nowPlayingOpen}
+        initialLiveRecap={initialLiveRecap} onLiveRecap={onLiveRecap} close={close} />
+    </SongSheetScope>);
+    const nowPlayingOpen = isNowPlayingOpen();
+    view = { element, root, account, nowPlayingOpen, render };
+    if (nowPlayingPanel) nowPlayingSize.observe(nowPlayingPanel);
     trigger.setAttribute("aria-expanded", "true");
-    root.render(<SongSheetScope container={element.ownerDocument.body}><WrappedView host={host} account={account} renderCaptions={renderCaptions}
-      initialLiveRecap={liveRecap?.account === account ? liveRecap?.wrapped : undefined}
-      onLiveRecap={wrapped => { if (account && host.spotifyUsername() === account) liveRecap = { account, wrapped }; }} close={close} /></SongSheetScope>);
+    render(nowPlayingOpen);
   }
 
   trigger.setAttribute("aria-expanded", "false");
@@ -560,6 +586,14 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
 
   return {
     dismiss() { close(false); },
+    setNowPlayingPanel(panel: HTMLElement | null) {
+      if (panel !== nowPlayingPanel) {
+        nowPlayingSize.disconnect();
+        nowPlayingPanel = panel;
+        if (view && panel) nowPlayingSize.observe(panel);
+      }
+      syncNowPlayingVisibility();
+    },
     sync() {
       const main = host.mainView();
       const account = host.spotifyUsername();

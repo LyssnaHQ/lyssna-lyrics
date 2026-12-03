@@ -1983,6 +1983,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   function syncNowPlaying(panel = findNowPlaying()) {
     if (disposed) return;
     const lyricsOpen = !!(mainContainer || detached);
+    wrapped.setNowPlayingPanel(lyricsOpen ? null : panel);
     const mute = lyricsOpen ? panel ?? undefined : undefined;
     if (mute !== mutedPreviewPanel) {
       mutedPreviewPanel?.classList.remove("lyssna-npv-hide-lyrics");

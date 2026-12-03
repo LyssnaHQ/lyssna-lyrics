@@ -2,6 +2,7 @@ import type { Host, Track } from "./host";
 import { isLocalArtwork } from "./lyssna/local-artwork";
 
 const panelContent = '[data-testid="NPV_Panel_OpenDiv"]';
+const panelBody = ".main-nowPlayingView-panel";
 const nativePreview = '[data-testid="lyrics-npv-section"]';
 const trackVisual = '[data-testid="track-visual-enhancement"]';
 const canvasSurface = '[data-canvas-surface], .main-nowPlayingView-canvasVisualEnhancement, .canvasVideoContainerNPV';
@@ -39,7 +40,7 @@ export function findNowPlayingCover(panel: HTMLElement | null) {
 
 export function findNowPlaying() {
   return document.querySelector<HTMLElement>(
-    `aside.NowPlayingView, aside[aria-label="Now playing view" i], aside#Desktop_PanelContainer_Id:has(${panelContent}, ${trackVisual}, [data-canvas-surface], [data-testid="cover-art-slot"]), .now-playing-view`,
+    `aside.NowPlayingView, aside[aria-label="Now playing view" i], aside#Desktop_PanelContainer_Id:has(${panelContent}, ${panelBody}, ${trackVisual}, [data-canvas-surface], [data-testid="cover-art-slot"]), .now-playing-view`,
   ) ?? document.querySelector<HTMLElement>(panelContent);
 }
 
@@ -56,7 +57,7 @@ export function placeNowPlayingPreview(panel: HTMLElement, preview: HTMLElement)
     return;
   }
 
-  const content = panel.querySelector(panelContent) ?? panel;
+  const content = panel.querySelector(panelBody) ?? panel.querySelector(panelContent) ?? panel;
   // When Spotify has no preview for the track, place ours after the song
   // header or artwork, ahead of the sidebar's other sections.
   const header = content.querySelector(`.main-nowPlayingView-nowPlayingWidget, .main-trackInfo-container, ${trackVisual}, [data-testid="cover-art-slot"], [data-canvas-surface]`);
