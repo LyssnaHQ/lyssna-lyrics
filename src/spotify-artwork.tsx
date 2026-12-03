@@ -79,13 +79,14 @@ function canvasUrl(value?: string) {
   } catch { /* Keep the cover when Spotify has no usable Canvas URL. */ }
 }
 
-export function CanvasArtwork({ info, cover, playing, onUnavailable, onVideo, heldFrame }: {
+export function CanvasArtwork({ info, cover, playing, onUnavailable, onVideo, heldFrame, preparing }: {
   info: CanvasInfo; cover: string; playing: boolean; onUnavailable(info: CanvasInfo): void;
-  onVideo(video: HTMLVideoElement | null): void; heldFrame?: number;
+  onVideo(video: HTMLVideoElement | null): void; heldFrame?: number; preparing?: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const frameSelected = useRef(false);
   function syncFrame(video: HTMLVideoElement) {
+    if (preparing) { video.pause(); return; }
     if (heldFrame === undefined && playing) {
       void video.play().catch(() => {});
       return;
@@ -134,7 +135,7 @@ export function CanvasArtwork({ info, cover, playing, onUnavailable, onVideo, he
   }, [info, onUnavailable]);
   useEffect(() => {
     if (ref.current) syncFrame(ref.current);
-  }, [playing, heldFrame]);
+  }, [playing, heldFrame, preparing]);
   return <div className="lyrics-canvas-cover"><video ref={attach} data-canvas-video=""
     poster={cover || undefined} preload="auto" muted autoPlay={playing && heldFrame === undefined} loop playsInline
     onDurationChange={(event) => syncFrame(event.currentTarget)} onLoadedData={(event) => syncFrame(event.currentTarget)}

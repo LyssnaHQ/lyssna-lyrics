@@ -58,7 +58,8 @@ export function wrappedImage(value: unknown, texture = false) {
   try { url = new URL(value); } catch { return; }
   if (url.protocol !== "https:" || url.username || url.password || url.port) return;
   if (texture ? url.hostname === "campaigns-service.spotifycdn.com"
-    : url.hostname === "i.scdn.co" || /^image-cdn-[a-z0-9-]+\.spotifycdn\.com$/.test(url.hostname)) {
+    : url.hostname === "i.scdn.co" || url.hostname === "mosaic.scdn.co" ||
+      /^image-cdn-[a-z0-9-]+\.spotifycdn\.com$/.test(url.hostname)) {
     return url.href;
   }
 }

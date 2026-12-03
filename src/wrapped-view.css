@@ -76,7 +76,8 @@
   }
 }
 .wrapped-top {
-  position: relative;
+  position: absolute;
+  inset: 0 0 auto;
   z-index: 2;
   display: flex;
   align-items: center;
@@ -154,7 +155,7 @@
   max-width: 1500px;
   min-height: 0;
   margin: 0 auto;
-  padding: 3vh clamp(28px, 5vw, 88px) 96px;
+  padding: clamp(64px, 8cqh, 96px) clamp(28px, 5vw, 88px);
   overflow: auto;
   scrollbar-width: none;
 }
@@ -490,17 +491,30 @@
 .wrapped-canvas {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
   opacity: 0.22;
   filter: saturate(1.2) blur(1px);
-  animation: wrapped-fade 1.2s ease forwards;
 }
-@keyframes wrapped-fade {
-  from {
-    opacity: 0;
-  }
+.wrapped-canvas-staging {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+.wrapped-feature-canvas,
+.wrapped-canvas-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.wrapped-canvas-layer { opacity: 0; }
+:is(.wrapped-canvas, .wrapped-feature-canvas) > .wrapped-canvas-layer[data-ready] {
+  opacity: 1;
+  animation: wrapped-canvas-in 720ms cubic-bezier(.22, .75, .24, 1) both;
+}
+@keyframes wrapped-canvas-in {
+  from { opacity: 0; transform: translateY(10px) scale(1.025); }
+  to { opacity: 1; transform: none; }
 }
 .wrapped-burst {
   position: absolute;
@@ -540,21 +554,19 @@
     wrapped-feature-in var(--lead, 900ms) cubic-bezier(0.2, 0.8, 0.2, 1) both,
     wrapped-float 7s ease-in-out var(--lead, 900ms) infinite alternate;
 }
-.wrapped-feature.has-canvas {
-  aspect-ratio: 9 / 16;
-  width: auto;
-  height: min(72cqh, 760px);
-}
 .wrapped-feature img,
-.wrapped-feature video {
+.wrapped-canvas-layer .lyrics-canvas-cover,
+.wrapped-canvas-layer video {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.wrapped-canvas .lyrics-canvas-cover,
-.wrapped-canvas video,
-.wrapped-feature .lyrics-canvas-cover { width: 100%; height: 100%; object-fit: cover; }
+.wrapped-feature-canvas video {
+  object-fit: contain;
+  background: #13131ac7;
+}
+.wrapped-feature:has(.wrapped-canvas-layer[data-ready]) .lyssna-cover-progress { display: none; }
 .wrapped-feature .motion-cover-decoder {
   position: absolute;
   width: 1px;
@@ -1329,9 +1341,6 @@
   background: #000;
   transition: height 60ms linear;
 }
-.wrapped-view:has(.wrapped-captions) .wrapped-story {
-  padding-block-end: calc(min(228px, 34cqh) + 76px);
-}
 @container (max-width: 700px) {
   .wrapped-now { max-width: 65%; }
   .wrapped-view:has(.wrapped-save) .wrapped-now { max-width: 45%; }
@@ -1365,7 +1374,55 @@
 .wrapped-failure button { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding-inline: 18px;
   border: 0; border-radius: 999px; background: #ece2ff; color: #201336; font: inherit; font-weight: 700; cursor: pointer; }
 .wrapped-failure button:hover { background: white; }
-.wrapped-loading { display: grid; justify-items: center; gap: 12px; }
+.wrapped-intro-content {
+  display: grid;
+  justify-items: center;
+  gap: clamp(12px, 2.3cqh, 26px);
+  text-align: center;
+  color: #f8f6ff;
+}
+.wrapped-intro-mark {
+  display: grid;
+  place-items: center;
+  width: clamp(68px, 12cqmin, 116px);
+  aspect-ratio: 1;
+  border: 1px solid #cbc1ff70;
+  border-radius: 32%;
+  color: #f1ebff;
+  background: linear-gradient(150deg, #7966cb80, #252138);
+  box-shadow: 0 0 60px #9677ef37, 0 12px 40px #0006;
+}
+.wrapped-intro-mark svg { width: 48%; height: 48%; stroke-width: 1.6; }
+.wrapped-intro h1 {
+  margin: 0;
+  font-size: clamp(40px, 10cqmin, 126px);
+  line-height: .98;
+  letter-spacing: -.065em;
+  font-weight: 850;
+}
+.wrapped-intro p {
+  margin: 0;
+  color: #e4ddf6;
+  font-size: clamp(15px, 3cqmin, 26px);
+}
+.wrapped-intro p strong { color: #c9bdff; }
+.wrapped-intro button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #e1d7ff;
+  color: #211638;
+  font: inherit;
+  font-weight: 750;
+}
+.wrapped-intro button:hover:not(:disabled) { background: #f5efff; }
+.wrapped-intro button:disabled { opacity: .65; }
 .wrapped-view .spin { animation: lyssna-wrapped-spin .8s linear infinite; }
 .wrapped-view button:focus-visible, .wrapped-view [data-playable]:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .wrapped-view button:not(:disabled), .wrapped-view [data-playable] { cursor: pointer; }

@@ -17,6 +17,7 @@ export function StoryContent({
   reduceMotion,
   summary,
   genreBars,
+  playlistCovers,
   answered,
   onAnswer,
   onPlay,
@@ -29,6 +30,7 @@ export function StoryContent({
   reduceMotion: boolean;
   summary: SummaryContext;
   genreBars: RefObject<HTMLSpanElement | null>;
+  playlistCovers?: ReadonlyMap<string, string>;
   answered: number | null;
   onAnswer: (choice: number) => void;
   onPlay: (uri: string) => void;
@@ -54,6 +56,7 @@ export function StoryContent({
     entries.length > 0 ||
     years.length > 0 ||
     !!feature;
+  const hasRank = entries.some(entry => entry.rank !== undefined && !!entry.eyebrow);
   let order = 0;
   const enter = () => ({ "--enter": order++ }) as CSSProperties;
   if (cards.length)
@@ -136,17 +139,17 @@ export function StoryContent({
             <ol className="wrapped-entries">
               {entries.map((entry, at) => {
                 const uri = entry.uri ?? entry.extra?.uri;
+                const image = entry.image ?? playlistCovers?.get(entry.title);
                 return (
                 <li
                   key={`${entry.title}:${at}`}
                   style={enter()}
                   className={
-                    // A song list marks what is playing; Spotify's labelled
-                    // lists build up to their last entry.
+                    // Playable entries follow the player, while rankings mark first place.
                     (
                       entries.some((item) => item.uri ?? item.extra?.uri)
                         ? (entry.uri ?? entry.extra?.uri) === playingUri
-                        : !!entry.eyebrow && at === entries.length - 1
+                        : hasRank ? entry.rank === 1 : !!entry.eyebrow && at === entries.length - 1
                     )
                       ? "now"
                       : undefined
@@ -181,13 +184,13 @@ export function StoryContent({
                 >
                   {entries.length > 2 && !entry.eyebrow && (
                     <span className="wrapped-rank">
-                      <b>{at + 1}</b>
+                      <b>{entry.rank ?? at + 1}</b>
                       <Play aria-hidden />
                     </span>
                   )}
-                  {entry.image && (
+                  {image && (
                     <img
-                      src={entry.image}
+                      src={image}
                       alt=""
                       draggable={false}
                     />

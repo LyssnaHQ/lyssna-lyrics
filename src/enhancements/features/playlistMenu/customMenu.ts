@@ -1,3 +1,4 @@
+import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "../../playlist-artwork";
 import { Spicetify } from "../../compat";
 import { getSetting, type PlaylistFolderEntry } from "../../config";
 import { encoreMenu, encoreMenuRow, useVisibleEncoreMenuOrder } from "../../dom";
@@ -38,7 +39,6 @@ import {
 } from "./nativeMenu";
 
 export const customMenuStates = new Map<HTMLElement, CustomMenuState>();
-const playlistImageCache = new Map<string, Promise<string | null>>();
 
 function getSelectedFolderIdsKey(folders: PlaylistFolderEntry[]) {
   return folders.map((folder) => folder.id).join("|");
@@ -158,38 +158,6 @@ function buildMenuNodes(state: CustomMenuState) {
 
 function clearCustomContainer(state: CustomMenuState) {
   state.customContainer.replaceChildren();
-}
-
-function getPlaylistImageSource(uri: string | null) {
-  if (!uri) return null;
-
-  const playlistId = uri.match(/^spotify:playlist:([A-Za-z0-9]+)$/)?.[1];
-  if (!playlistId) return null;
-
-  const playlistRowImage = document.querySelector<HTMLImageElement>(
-    `[aria-labelledby*="spotify:playlist:${playlistId}"] img`
-  );
-  if (playlistRowImage?.src) return playlistRowImage.src;
-
-  const playlistLink = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]"))
-    .find((link) => link.getAttribute("href")?.includes(`/playlist/${playlistId}`));
-  return playlistLink?.querySelector<HTMLImageElement>("img")?.src ?? null;
-}
-
-function getPlaylistImageFromGraphQL(uri: string) {
-  const cached = playlistImageCache.get(uri);
-  if (cached) return cached;
-
-  const graphQl = Spicetify.GraphQL;
-  const definition = graphQl?.Definitions?.fetchExtractedColorAndImageForPlaylistEntity;
-  const pending = definition && typeof graphQl?.Request === "function"
-    ? graphQl
-        .Request(definition, { uri })
-        .then((response) => response?.data?.playlistV2?.images?.items?.[0]?.sources?.[0]?.url ?? null)
-        .catch(() => null)
-    : Promise.resolve(null);
-  playlistImageCache.set(uri, pending);
-  return pending;
 }
 
 function insertPlaylistImage(row: HTMLElement, source: string) {
