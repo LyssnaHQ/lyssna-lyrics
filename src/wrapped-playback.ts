@@ -7,6 +7,7 @@ import type { WrappedSong } from "./wrapped-data";
 import { wrappedTrackDuration } from "./wrapped-lyrics";
 
 const cueWaitMs = 1600;
+const lyricCueWaitMs = 450;
 const loopLeadMs = 200;
 const pendingCloses = new WeakMap<Host, Promise<void>>();
 
@@ -48,7 +49,7 @@ type Segment = {
 };
 
 export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => void,
-  adjustFallback: (song: WrappedSong, duration: number, position: number) => Promise<number>) {
+  prepareLyricCue: (song: WrappedSong, duration: number) => Promise<((position: number) => number) | undefined>) {
   const lifetime = new AbortController();
   const cuePoints = new Map<string, Promise<number | undefined>>();
   let pending = pendingCloses.get(host) ?? Promise.resolve();
@@ -78,11 +79,12 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
     const duration = host.track()?.id === id && host.duration() > 0
       ? Promise.resolve(host.duration())
       : wrappedTrackDuration(id);
+    const lyricCue = duration.then(length => prepareLyricCue(song, length)).catch(() => undefined);
     const aligned = await within(cue, cueWaitMs);
-    if (aligned !== undefined) return aligned;
-    const length = await duration;
-    const position = fallbackPosition(song.uri, length);
-    if (position !== undefined && !lifetime.signal.aborted) return adjustFallback(song, length, position);
+    const position = aligned ?? fallbackPosition(song.uri, await duration);
+    if (position === undefined || lifetime.signal.aborted) return position;
+    const adjust = await within(lyricCue, lyricCueWaitMs);
+    return adjust?.(position) ?? position;
   }
 
   async function restoreRepeat() {
@@ -232,7 +234,12 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
         if (current !== generation) return;
         if (!onTrack()) throw new Error("Spotify did not start the selected track.");
         const duration = host.duration();
-        const requested = start ?? fallbackPosition(uri, duration) ?? 0;
+        let requested = start ?? fallbackPosition(uri, duration) ?? 0;
+        if (start === undefined && song && duration > 0) {
+          const adjust = await within(prepareLyricCue(song, duration), lyricCueWaitMs);
+          if (current !== generation || !onTrack()) return;
+          requested = adjust?.(requested) ?? requested;
+        }
         const loopStart = duration > 0 ? Math.min(requested, Math.max(0, duration - 1000)) : requested;
         setWrappedCue(host, { trackId: id, positionMs: loopStart, requestedAt: performance.now() });
         if (!playedAt || Math.abs(host.position() - loopStart) > 1000) await host.seek(loopStart);

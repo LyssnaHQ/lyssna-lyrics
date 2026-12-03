@@ -2228,13 +2228,17 @@
 .wrapped-thanks h1 { max-width: 15ch; text-wrap: balance; }
 .wrapped-thanks .wrapped-intro-content > svg { color: var(--wrapped-accent); }
 .wrapped-thanks p { max-width: 48ch; text-wrap: balance; }
-.wrapped-thanks .lyssna-account-form {
+.wrapped-thanks :is(.lyssna-account-form, .wrapped-account-options) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 8px;
 }
+.wrapped-account-options button[data-action="discord"] { background: #5865f2; color: white; }
+.wrapped-account-options button[data-action="discord"]:hover:not(:disabled) { background: #606df8; }
+.wrapped-account-options button[data-action="login"] { background: #ffffff0d; color: #edf4ed; border: 1px solid #ffffff35; }
+.wrapped-account-options button[data-action="login"]:hover:not(:disabled) { background: #ffffff20; }
 .wrapped-thanks .lyssna-sign-in-instructions { flex-basis: 100%; max-width: none; font-size: 14px; }
 .wrapped-thanks .lyssna-sign-in-instructions strong { font-size: 24px; letter-spacing: .18em; }
 .wrapped-thanks .lyssna-account-form input {

@@ -21,7 +21,7 @@ import { WrappedRing, type WrappedAudioLevels } from "./wrapped-ring";
 import { WrappedCanvas } from "./wrapped-canvas";
 import { WrappedVideo } from "./wrapped-video";
 import { listeningPlacePanorama } from "./wrapped-place";
-import { preloadWrappedLyrics, wrappedLyricStart, type WrappedLyricCache } from "./wrapped-lyrics";
+import { preloadWrappedLyrics, prepareWrappedLyricCue, type WrappedLyricCache } from "./wrapped-lyrics";
 import lyricsStyles from "./lyssna/lyrics.css?inline";
 import styles from "./wrapped-view.css?inline";
 
@@ -226,8 +226,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   }, []);
 
   useEffect(() => {
-    const player = createWrappedPlayback(host, setPlayingStory, (song, duration, position) =>
-      wrappedLyricStart(host, song, duration, position, readSettings(), preloadedLyrics));
+    const player = createWrappedPlayback(host, setPlayingStory, (song, duration) =>
+      prepareWrappedLyricCue(host, song, duration, readSettings(), preloadedLyrics));
     playback.current = player;
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     const syncMotion = () => setSystemReduceMotion(media.matches);

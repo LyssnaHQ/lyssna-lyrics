@@ -1,10 +1,10 @@
 import type { Host, Track } from "./host";
 import { enabledSources, readLyricsSelection, songLyricSource } from "./lyric-sources";
 import { vocalGap } from "./lyssna/lyric-motion";
-import { within } from "./remote-lyrics";
 import type { Settings } from "./settings";
 import { spotifySongKey } from "./spotify-song";
 import { spotifyTrackMetadata } from "./spotify-track-metadata";
+import { displayLyrics } from "./word-sync";
 import { wrappedStorySong, type WrappedSong, type WrappedStory } from "./wrapped-data";
 
 type Selection = Awaited<ReturnType<typeof readLyricsSelection>>;
@@ -12,7 +12,6 @@ type Options = NonNullable<Parameters<typeof readLyricsSelection>[4]>;
 type CacheEntry = { selection?: Selection; expires: number; pending: Promise<Selection | undefined> };
 export type WrappedLyricCache = Map<string, CacheEntry>;
 const preloadLifetimeMs = 5 * 60_000;
-const lyricCueWaitMs = 450;
 
 function selectionKey(track: Track, duration: number, sources: ReturnType<typeof enabledSources>, options: Options) {
   return JSON.stringify([track.id, duration, sources, options.preferred, options.preferAppleWordSync, options.displayUncurated]);
@@ -59,23 +58,26 @@ function loadWrappedLyrics(host: Host, track: Track, duration: number, settings:
   return entry.pending;
 }
 
-export async function wrappedLyricStart(host: Host, song: WrappedSong, duration: number, position: number,
+export async function prepareWrappedLyricCue(host: Host, song: WrappedSong, duration: number,
   settings: Settings, cache: WrappedLyricCache) {
   const track = wrappedLyricTrack(song);
-  if (!track) return position;
-  const lyrics = (await within(loadWrappedLyrics(host, track, duration, settings, cache), lyricCueWaitMs))?.lyrics;
-  if (!lyrics?.synced || lyrics.instrumental || lyrics.estimated_lines) return position;
-  const lines = lyrics.lines.filter(line => Number.isFinite(line.start_ms) && line.start_ms >= 0 &&
-    line.start_ms <= duration - 1000 && /[\p{L}\p{N}]/u.test(line.text)).sort((a, b) => a.start_ms - b.start_ms);
-  const gap = vocalGap(lines, position);
-  if (gap) return gap.end;
+  if (!track) return;
+  const lyrics = (await loadWrappedLyrics(host, track, duration, settings, cache))?.lyrics;
+  if (!lyrics?.synced || lyrics.instrumental || lyrics.estimated_lines) return;
 
-  // Line-synced sources often hold a line until the next line, even across an interlude.
-  const previous = lines.findLast(line => line.start_ms <= position);
-  const next = lines.find(line => line.start_ms > position);
-  if (previous && next && (!previous.words.length || lyrics.estimated_words) &&
-    previous.end_ms === next.start_ms && position - previous.start_ms >= 8000) return next.start_ms;
-  return position;
+  // Estimate the sung end of line-synced lyrics that extend through an interlude.
+  const timed = displayLyrics(lyrics, true, duration) ?? lyrics;
+  const lastStart = duration > 0 ? duration - 1000 : Infinity;
+  const lines = timed.lines.filter(line => Number.isFinite(line.start_ms) && line.start_ms >= 0 &&
+    line.start_ms <= lastStart && /[\p{L}\p{N}]/u.test(line.text) &&
+    !/^\s*[[(]\s*(?:instrumental(?: break)?|interlude|music)\s*[)\]]\s*$/i.test(line.text))
+    .sort((a, b) => a.start_ms - b.start_ms);
+  return (position: number) => {
+    const gap = vocalGap(lines, position);
+    if (!gap) return position;
+    const following = lines.find(line => !line.background && line.start_ms > gap.end);
+    return following?.start_ms ?? gap.end;
+  };
 }
 
 export async function preloadWrappedLyrics(
@@ -88,7 +90,10 @@ export async function preloadWrappedLyrics(
     if (track && !tracks.has(track.id)) tracks.set(track.id, track);
   }
   for (const story of stories) add(wrappedStorySong(story));
-  for (const story of stories) for (const song of story.songs) add(song);
+  for (const story of stories) {
+    for (const song of story.scene?.tracks ?? []) add(song);
+    for (const song of story.songs) add(song);
+  }
 
   for (const track of tracks.values()) {
     if (signal.aborted) return;

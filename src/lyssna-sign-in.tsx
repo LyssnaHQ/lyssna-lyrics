@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight } from "lucide-react";
 import { FeedbackNotice } from "./feedback-notice";
-import { beginLyssnaHandoff, beginLyssnaSignIn, finishLyssnaHandoff, finishLyssnaSignIn, lyssnaSignupUrl,
-  type SignIn, type SignInHandoff } from "./lyssna-account";
+import { beginLyssnaHandoff, beginLyssnaSignIn, finishLyssnaHandoff, finishLyssnaSignIn, lyssnaSignInUrl,
+  type LyssnaSignInAction, type SignIn, type SignInHandoff } from "./lyssna-account";
 
 type Pending = { handoff: SignInHandoff; manual?: never } | { manual: SignIn; handoff?: never };
 type Phase = "starting" | "polling" | "connecting";
+const accountOptions = [
+  { action: "register", label: "Sign up on site" },
+  { action: "discord", label: "Sign up with Discord" },
+  { action: "login", label: "Log in" },
+] as const;
 
 export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
+  const [action, setAction] = useState<LyssnaSignInAction>("approve");
   const [pending, setPending] = useState<Pending>();
   const [phase, setPhase] = useState<Phase>();
   const [error, setError] = useState("");
@@ -17,8 +22,6 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
   const browserLink = useRef<HTMLAnchorElement>(null);
   useEffect(() => () => operation.current?.abort(), []);
   useEffect(() => { if (pending) browserLink.current?.focus({ preventScroll: true }); }, [pending]);
-
-  const browserUrl = (url: string) => signup ? lyssnaSignupUrl(url) : url;
 
   async function run(nextPhase: "starting" | "connecting", task: (signal: AbortSignal) => Promise<void>) {
     if (operation.current) return;
@@ -49,8 +52,9 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
     setError("");
   }
 
-  function start(useCode = false) {
+  function start(nextAction: LyssnaSignInAction = "approve", useCode = false) {
     void run("starting", async signal => {
+      setAction(nextAction);
       if (useCode) {
         const manual = await beginLyssnaSignIn();
         if (!signal.aborted) setPending({ manual });
@@ -67,7 +71,7 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
       setPending({ handoff });
       setPhase("polling");
       try {
-        window.open(browserUrl(handoff.url), "_blank", "noopener,noreferrer");
+        window.open(lyssnaSignInUrl(handoff.url, nextAction), "_blank", "noopener,noreferrer");
       } catch { /* Keep the approval link available if the browser does not open. */ }
       await finishLyssnaHandoff(handoff, signal);
       if (!signal.aborted) cancel();
@@ -80,10 +84,16 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
   const primary = signup ? "wrapped-signup" : "pill outline";
   const secondary = signup ? "wrapped-sign-in-cancel" : "pill outline";
   return <div className="lyssna-sign-in">
-    {!url ? <button type="button" className={primary} disabled={phase === "starting"} onClick={() => start()}>
-      {phase === "starting" ? "Preparing sign-in…" : signup ? "Sign up now" : "Sign in"}
-      {signup && phase !== "starting" && <ArrowRight size={18} aria-hidden="true" />}
-    </button> : <form className="lyssna-account-form" onSubmit={event => {
+    {!url && (signup ? <div className="wrapped-account-options">
+      {accountOptions.map(option => <button key={option.action} type="button" className={primary}
+        data-action={option.action} disabled={phase === "starting"} onClick={() => start(option.action)}>
+        {option.label}
+      </button>)}
+      {phase === "starting" && <p className="lyssna-sign-in-instructions" role="status">Preparing sign-in…</p>}
+    </div> : <button type="button" className={primary} disabled={phase === "starting"} onClick={() => start()}>
+      {phase === "starting" ? "Preparing sign-in…" : "Sign in"}
+    </button>)}
+    {url && <form className="lyssna-account-form" onSubmit={event => {
       event.preventDefault();
       if (manual && code.trim()) void run("connecting", async signal => {
         await finishLyssnaSignIn(manual, code, signal);
@@ -94,8 +104,8 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
         Check that this code matches on lyssna.org <strong>{handoff.checkCode}</strong>
       </p>}
       {manual && <p className="lyssna-sign-in-instructions">Approve on Lyssna, then paste the sign-in result here.</p>}
-      <a ref={browserLink} className={primary} href={browserUrl(url)} target="_blank" rel="noopener noreferrer">
-        {signup ? "Continue to lyssna.org" : "Open Lyssna sign-in"}
+      <a ref={browserLink} className={primary} href={lyssnaSignInUrl(url, action)} target="_blank" rel="noopener noreferrer">
+        {action === "discord" ? "Open Discord sign-in" : signup ? "Continue to lyssna.org" : "Open Lyssna sign-in"}
       </a>
       {manual && <>
         <input type="text" aria-label="Lyssna sign-in result" placeholder="Paste sign-in result" autoComplete="off" spellCheck={false}
@@ -110,7 +120,7 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
       </p>}
     </form>}
     {!pending && handoffUnavailable && <button type="button" className={secondary} disabled={phase === "starting"}
-      onClick={() => start(true)}>Use a code instead</button>}
+      onClick={() => start(action, true)}>Use a code instead</button>}
     {error && <FeedbackNotice tone="error">{error}</FeedbackNotice>}
   </div>;
 }

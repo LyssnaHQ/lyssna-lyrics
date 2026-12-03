@@ -1,6 +1,6 @@
 import { observeReviewLinkPolicy } from "./review-link-policy";
 
-const origin = "https://api.lyssna.org";
+export const lyssnaApiOrigin = "https://api.lyssna.org";
 const projectKey = "lk_pub_0eaYf5RZnJ-pj2NfP2k2QWVlOZDFTdPK";
 const installKey = "lyssna-lyrics.api.install";
 const retryKey = "lyssna-lyrics.api.install-retry";
@@ -47,8 +47,8 @@ function observePresence(response: Response) {
 async function send(path: string, { body, method, etag, installation, accessToken, revalidate, signal, keepalive }: RequestOptions & {
   installation?: string; keepalive?: boolean;
 }) {
-  const url = new URL(path, origin);
-  if (url.origin !== origin) throw new Error("Invalid Lyssna API address.");
+  const url = new URL(path, lyssnaApiOrigin);
+  if (url.origin !== lyssnaApiOrigin) throw new Error("Invalid Lyssna API address.");
   const headers = new Headers({ "Lyssna-Key": projectKey });
   if (installation) headers.set("Lyssna-Install", installation);
   if (etag) headers.set("If-None-Match", etag);
@@ -197,8 +197,8 @@ export const lyssnaRetryAt = () => retryAfter;
 
 /** Opens a server-sent event stream. It has no timeout: it stays open until the signal aborts or the API ends it. */
 export async function lyssnaStream(path: string, accessToken: string, signal: AbortSignal) {
-  const url = new URL(path, origin);
-  if (url.origin !== origin) throw new Error("Invalid Lyssna API address.");
+  const url = new URL(path, lyssnaApiOrigin);
+  if (url.origin !== lyssnaApiOrigin) throw new Error("Invalid Lyssna API address.");
   if (blocked) return;
   const installation = install ?? (saved(installKey) || undefined);
   const headers = new Headers({ "Lyssna-Key": projectKey, Accept: "text/event-stream", Authorization: `Bearer ${accessToken}` });
