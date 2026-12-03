@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-5248a0c
+
+- Listening Place plays Spotify’s scene video and ambient audio. Drag a song toward the center to hear it.
+- Wrapped artist packs use Spotify’s pack artwork, portraits, and stats on both sides of each card.
+- Review conversations use Lyssna’s live link policy for clickable addresses.
+
 ## v1.3.1-b0283d8
 
 - **Ask DJ** closes as soon as you submit. If the request starts DJ, Spotify’s intro plays while the plugin queues your request.
