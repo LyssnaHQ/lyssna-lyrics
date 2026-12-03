@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-136688e
+
+- The Wrapped logo rolls smoothly as the Search-bar button expands and contracts.
+
 ## v1.3.1-1d83abf
 
 - The Wrapped button beside Search uses Lyssna’s green.
