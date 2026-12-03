@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-9b094dd
+
+- The review conversation fills the available sidebar height while leaving room for the reply box and review controls.
+
 ## v1.3.1-f8cd07b
 
 - The review sidebar puts comments and review notes in one chronological thread with profile pictures and timestamps.
