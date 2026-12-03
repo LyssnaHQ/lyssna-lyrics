@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-aefd08e
+
+- Wrapped plays the opening song again and keeps the soundtrack going across stories without their own song.
+- Top Albums puts the rank and artist on each album card, with color accents for the rankings.
+
 ## v1.3.1-aab9e51
 
 - Listening Place songs respond to dragging after you revisit the scene. You can also drag from either song card.
