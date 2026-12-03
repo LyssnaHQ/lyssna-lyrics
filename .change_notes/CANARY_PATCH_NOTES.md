@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-a5484c6
+
+- The Now Playing lyrics card follows the preview cue when a Wrapped track starts or loops.
+
 ## v1.3.1-d5dc4cb
 
 - Now Playing jumps to the current lyric when Wrapped starts a track partway through.
