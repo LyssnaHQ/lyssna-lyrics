@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-26f5102
+
+- Wrapped artist videos sit slightly lower, with more space below the progress bar.
+
 ## v1.3.1-d97100d
 
 - Wrapped artist cards are about 40% larger when space allows. The foil and both faces flip together, and the flip button is on the card. Swiping to the next artist still plays their track.
