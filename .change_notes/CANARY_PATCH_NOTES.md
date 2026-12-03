@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-3321aa5
+
+- Spotify’s search dropdown appears above Wrapped while it’s open.
+
 ## v1.3.1-21d3b7b
 
 - The Wrapped logo makes one slower turn on hover or keyboard focus.
