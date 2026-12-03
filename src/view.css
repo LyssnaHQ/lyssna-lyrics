@@ -3295,6 +3295,10 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   margin: auto;
   border-inline-width: 5px;
 }
+:root:has(.lyssna-wrapped-host) #search-dropdown {
+  z-index: 31;
+}
+
 :root:has(.lyssna-lyrics-host, .lyssna-wrapped-host) :is(
   [data-testid="home-button"],
   .main-globalNav-searchContainer > button.main-globalNav-navLink:not(.custom-navlink),
