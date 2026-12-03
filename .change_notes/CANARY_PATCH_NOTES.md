@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-7ad7e45
+
+- Wrapped hides lone song rows from the story and keeps them in the soundtrack control.
+- The Wrapped visualizer reacts to the preview audio even when a track timestamp is unavailable.
+- When synced lyrics are available and a preview can’t be matched, Wrapped plays the full song from just before the first lyric.
+
 ## v1.3.1-b9a4a1e
 
 - Wrapped shows listening-age guesses as buttons and reveals the result after you choose, including on older recap responses.
