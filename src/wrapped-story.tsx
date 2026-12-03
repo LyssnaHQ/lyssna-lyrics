@@ -742,7 +742,8 @@ function SummaryCard({
   );
 }
 
-/** Spotify counts its big numbers up; so does this. */
+const minuteMilestones = [500, 2_000, 10_000, 50_000, 100_000];
+
 function CountUp({
   value,
   from = 0,
@@ -758,24 +759,37 @@ function CountUp({
   tiers?: WrappedLine[];
   palette?: string[];
 }) {
-  const [progress, setProgress] = useState(0);
-  const duration = tiers.length ? 4200 : 1400;
+  const [elapsed, setElapsed] = useState(0);
+  const showMilestones = tiers.length > 0;
+  const targets = useMemo(() => [
+    ...(showMilestones ? minuteMilestones.filter(minutes => minutes > from && minutes < value) : []),
+    value,
+  ], [from, showMilestones, value]);
+  const countMs = showMilestones ? 720 : 1400;
+  const holdMs = showMilestones ? 500 : 0;
+  const stepMs = countMs + holdMs;
+  const duration = stepMs * (targets.length - 1) + countMs;
   useEffect(() => {
     if (reduceMotion) return;
     let frame = 0;
     let start = 0;
     const tick = (now: number) => {
       start ||= now + delay;
-      const fraction = Math.min(Math.max((now - start) / duration, 0), 1);
-      setProgress(fraction);
-      if (fraction < 1) frame = requestAnimationFrame(tick);
+      const elapsed = Math.min(Math.max(now - start, 0), duration);
+      setElapsed(elapsed);
+      if (elapsed < duration) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [value, from, delay, reduceMotion, duration]);
-  const fraction = reduceMotion ? 1 : progress;
-  const shown = Math.round(from + (value - from) * (1 - (1 - fraction) ** 3));
-  const tierIndex = Math.floor(fraction * tiers.length) - 1;
+  const time = reduceMotion ? duration : elapsed;
+  const step = Math.min(Math.floor(time / stepMs), targets.length - 1);
+  const fraction = Math.min((time - step * stepMs) / countMs, 1);
+  const startValue = targets[step - 1] ?? from;
+  const ease = showMilestones ? fraction ** 2 * (3 - 2 * fraction) : 1 - (1 - fraction) ** 3;
+  const round = showMilestones ? Math.floor : Math.round;
+  const shown = round(startValue + (targets[step] - startValue) * ease);
+  const tierIndex = Math.min(tiers.length - 1, minuteMilestones.filter(minutes => minutes <= shown).length);
   const tier = tiers[tierIndex];
   const colour = tier?.colour ?? palette[tierIndex % palette.length] ?? "var(--wrapped-accent)";
   return <strong className="wrapped-count" style={tiers.length ? { "--tier-colour": colour } as CSSProperties : undefined}>

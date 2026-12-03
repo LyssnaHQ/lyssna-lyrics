@@ -1,5 +1,7 @@
 import type { WrappedCard } from "./wrapped-layout";
 import { wrappedImage } from "./wrapped-data";
+// White lockup from Spotify's developer brand assets.
+import spotifyLogo from "../assets/spotify-full-logo-white.svg?url&inline";
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
@@ -17,8 +19,7 @@ export type CardStyle = {
   shape: "square" | "collage" | "circle";
 };
 
-async function picture(url?: string) {
-  const source = wrappedImage(url);
+async function picture(source?: string) {
   if (!source) return null;
   try {
     const image = new Image();
@@ -166,9 +167,11 @@ export async function drawCard(card: WrappedCard, style: CardStyle, seed = 0, st
   context.fillStyle = style.background;
   context.fillRect(0, ART_BOTTOM, WIDTH, HEIGHT - ART_BOTTOM);
 
-  const images = (await Promise.all(style.art.map(picture))).filter(
-    (image): image is HTMLImageElement => !!image,
-  );
+  const [art, logo] = await Promise.all([
+    Promise.all(style.art.map(url => picture(wrappedImage(url)))),
+    picture(spotifyLogo),
+  ]);
+  const images = art.filter((image): image is HTMLImageElement => !!image);
   context.shadowColor = "#00000066";
   context.shadowBlur = 40;
   if (style.shape === "collage" && images.length >= 2) {
@@ -197,15 +200,7 @@ export async function drawCard(card: WrappedCard, style: CardStyle, seed = 0, st
   context.shadowColor = "transparent";
 
   context.textBaseline = "alphabetic";
-  type(36, 800);
-  const source = "Spotify Wrapped";
-  const sourceWidth = context.measureText(source).width;
-  context.fillStyle = style.background;
-  context.beginPath();
-  context.roundRect(SIDE, 32, sourceWidth + 44, 58, 29);
-  context.fill();
   context.fillStyle = style.accent;
-  context.fillText(source, SIDE + 22, 73);
 
   if (storyTitle) {
     type(66, 850);
@@ -269,9 +264,12 @@ export async function drawCard(card: WrappedCard, style: CardStyle, seed = 0, st
       context.fillText(line, SIDE, y + at * 44));
   }
 
-  type(28, 500);
-  context.fillStyle = "#ffffffaa";
-  context.textAlign = "center";
-  context.fillText("Powered by lyssna.org", WIDTH / 2, HEIGHT - 72);
+  if (logo) context.drawImage(logo, SIDE, HEIGHT - 143, 220, 60);
+  context.fillStyle = style.accent;
+  context.textAlign = "right";
+  type(36, 800);
+  context.fillText("SPOTIFY.COM/WRAPPED", WIDTH - SIDE, HEIGHT - 102);
+  type(23, 500);
+  context.fillText("Powered by lyssna.org", WIDTH - SIDE, HEIGHT - 66);
   return canvas.toDataURL("image/png");
 }

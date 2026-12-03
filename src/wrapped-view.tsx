@@ -491,8 +491,8 @@ function Soundtrack({ song, reduceMotion, onPlay, children }: {
   song: WrappedSong; reduceMotion: boolean; onPlay: (uri: string) => void; children?: ReactNode;
 }) {
   return <aside className="wrapped-now" aria-label="Wrapped soundtrack">
-    {children && song.image && <div className="wrapped-now-ambience">
-      <Ambience image={song.image} animate={!reduceMotion} reduceMotion={reduceMotion} warp={0.65} speed={0.55} shade={false} saturation={1.3} />
+    {children && song.image && <div className="wrapped-now-ambience lyssna-lyrics-view">
+      <Ambience image={song.image} animate={!reduceMotion} reduceMotion={reduceMotion} />
     </div>}
     {children}
     <button type="button" className="wrapped-now-song" aria-label={`Play full song: ${song.title}`} title="Play full song in Spotify"

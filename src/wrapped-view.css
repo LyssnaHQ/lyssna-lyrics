@@ -19,6 +19,7 @@
   background: var(--wrapped-bg);
   /* Spotify's main panel supplies the rounded outer clip. */
   font: 500 15px/1.4 var(--encore-body-font-stack, system-ui, sans-serif);
+  --wrapped-display-font: var(--encore-variable-font-stack, var(--encore-title-font-stack, system-ui, sans-serif));
   overflow: hidden;
   user-select: none;
   transition: background-color 500ms ease;
@@ -261,6 +262,11 @@
   letter-spacing: -0.05em;
   font-variant-numeric: tabular-nums;
 }
+.wrapped-line:is(.headline, .title),
+.wrapped-hero > strong {
+  font-family: var(--wrapped-display-font);
+  font-stretch: 120%;
+}
 .wrapped-hero span {
   margin-top: 8px;
   font-size: clamp(18px, 2cqw, 26px);
@@ -494,7 +500,7 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  opacity: .28;
+  opacity: .75;
 }
 .wrapped-now:has(.wrapped-captions) > .wrapped-now-ambience { display: block; }
 .wrapped-now-ambience > .ambience { background: transparent; }
@@ -698,6 +704,8 @@
   inset: 0 0 auto auto;
   margin: 0;
   font-size: clamp(14px, 1.9cqw, 26px);
+  font-family: var(--encore-body-font-stack, system-ui, sans-serif);
+  font-stretch: normal;
   letter-spacing: normal;
   line-height: 1.2;
 }
@@ -717,7 +725,7 @@
 .wrapped-count:has(.wrapped-count-cheer) {
   position: relative;
   padding-block-start: clamp(20px, 3.1cqh, 32px);
-  font-size: clamp(48px, 15cqw, 220px);
+  font-size: clamp(36px, 13cqw, 220px);
 }
 @keyframes wrapped-tier {
   from { opacity: 0; transform: translateY(5px) rotate(-10deg); }
