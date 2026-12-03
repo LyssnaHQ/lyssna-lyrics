@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-78ce535
+
+- Wrapped fetches a fresh recap each time you select Get Started. The update removes recaps saved by earlier Canary builds.
+
 ## v1.3.1-1b4a0de
 
 - Wrapped shows lyrics in Now Playing when its sidebar is open and lyrics are enabled. Closing the sidebar restores lyrics in the recap.
