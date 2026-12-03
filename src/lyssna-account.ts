@@ -81,6 +81,7 @@ export type LyssnaSignInAction = "approve" | "register" | "discord" | "login";
 export function lyssnaSignInUrl(approvalUrl: string, action: LyssnaSignInAction) {
   if (action === "approve") return approvalUrl;
   const approval = new URL(approvalUrl);
+  if (action === "discord" && approval.pathname === "/connect/approve") return approval.href;
   const account = new URL(action === "register" ? "/register" : "/login", website);
   account.searchParams.set("return", approval.pathname + approval.search);
   if (action !== "discord") return account.href;

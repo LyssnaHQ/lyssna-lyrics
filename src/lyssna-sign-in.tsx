@@ -6,9 +6,9 @@ import { beginLyssnaHandoff, beginLyssnaSignIn, finishLyssnaHandoff, finishLyssn
 type Pending = { handoff: SignInHandoff; manual?: never } | { manual: SignIn; handoff?: never };
 type Phase = "starting" | "polling" | "connecting";
 const accountOptions = [
-  { action: "register", label: "Sign up on site" },
-  { action: "discord", label: "Sign up with Discord" },
-  { action: "login", label: "Log in" },
+  { action: "register", label: "Create account" },
+  { action: "discord", label: "Continue with Discord" },
+  { action: "login", label: "Sign in" },
 ] as const;
 
 export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
@@ -105,7 +105,7 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
       </p>}
       {manual && <p className="lyssna-sign-in-instructions">Approve on Lyssna, then paste the sign-in result here.</p>}
       <a ref={browserLink} className={primary} href={lyssnaSignInUrl(url, action)} target="_blank" rel="noopener noreferrer">
-        {action === "discord" ? "Open Discord sign-in" : signup ? "Continue to lyssna.org" : "Open Lyssna sign-in"}
+        {manual && action === "discord" ? "Open Discord sign-in" : signup ? "Continue to lyssna.org" : "Open Lyssna sign-in"}
       </a>
       {manual && <>
         <input type="text" aria-label="Lyssna sign-in result" placeholder="Paste sign-in result" autoComplete="off" spellCheck={false}
