@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-a8a7078
+
+- Wrapped recap previews scale to fit so the outer cards stay fully visible.
+
 ## v1.3.1-60b873a
 
 - Spotify Canvas stays in the background throughout Wrapped, including the track from your twin’s library. The floating card keeps the cover art.
