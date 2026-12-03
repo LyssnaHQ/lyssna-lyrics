@@ -20,7 +20,6 @@
   font: 500 15px/1.4 var(--encore-body-font-stack, system-ui, sans-serif);
   overflow: hidden;
   user-select: none;
-  cursor: pointer;
   transition: background-color 500ms ease;
 }
 .wrapped-view::after {
@@ -423,7 +422,7 @@
 }
 .wrapped-now {
   position: absolute;
-  left: 22px;
+  inset-inline-end: 22px;
   bottom: 20px;
   z-index: 2;
   display: flex;
@@ -1229,7 +1228,7 @@
 .wrapped-captions {
   position: absolute;
   z-index: 2;
-  inset-inline-end: clamp(12px, 2.5vw, 28px);
+  inset-inline-start: clamp(12px, 2.5vw, 28px);
   inset-block-end: 18px;
   --lyric-size: clamp(17px, 2.1cqw, 30px);
   width: min(42rem, 48%);
@@ -1250,8 +1249,8 @@
   box-sizing: border-box;
   min-height: 1.5em;
   padding: .16em 0;
-  text-align: right;
-  transform-origin: right center;
+  text-align: left;
+  transform-origin: left center;
   overflow-wrap: anywhere;
 }
 .wrapped-captions .lyric-line:not(.active) { opacity: .33; }
@@ -1297,6 +1296,7 @@
 .wrapped-loading { display: grid; justify-items: center; gap: 12px; }
 .wrapped-view .spin { animation: lyssna-wrapped-spin .8s linear infinite; }
 .wrapped-view button:focus-visible, .wrapped-view [data-playable]:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.wrapped-view button:not(:disabled), .wrapped-view [data-playable] { cursor: pointer; }
 .wrapped-controls button:disabled { opacity: .45; }
 .wrapped-controls button[aria-pressed="true"] { background: white; color: #151515; }
 .wrapped-view.reduce-motion * { animation: none !important; transition: none !important; }

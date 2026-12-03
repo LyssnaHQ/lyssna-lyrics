@@ -109,6 +109,31 @@ function storyQuiz(value: unknown): WrappedQuiz | undefined {
     before: integer(quiz.before), after: integer(quiz.after) };
 }
 
+function legacyListeningAge(story: WrappedStory) {
+  if (story.quiz || !/^listening-age(?:-|$)/i.test(story.id)) return story;
+  const after = story.facts.find(fact => fact.name === "listeningAge")?.value ??
+    Number(/^Your listening age is (\d+)\b/i.exec(story.summary ?? "")?.[1]);
+  if (!Number.isSafeInteger(after) || after <= 0) return story;
+  const firstChoice = story.lines.findIndex(line => /^younger$/i.test(line.text));
+  if (firstChoice < 2 || !/^the same$/i.test(story.lines[firstChoice + 1]?.text ?? "") ||
+      !/^older$/i.test(story.lines[firstChoice + 2]?.text ?? "")) return story;
+
+  const choices = story.lines.slice(firstChoice, firstChoice + 3).map(line => ({ text: line.text }));
+  const reveal = story.lines.slice(firstChoice + 3);
+  const right = story.lines.slice(firstChoice - 2, firstChoice - 1);
+  const wrong = story.lines.slice(firstChoice - 1, firstChoice);
+  // The older API flattens the quiz and drops its starting age.
+  const verdict = reveal[0]?.text ?? "";
+  const stayedSame = /\b(?:stayed the same|unchanged|same age)\b/i.test(verdict);
+  const previous = story.facts.find(fact => /^(?:lastYearListeningAge|previousListeningAge|listeningAgeLastYear)$/.test(fact.name))?.value;
+  const before = previous !== undefined && Number.isSafeInteger(previous) && previous > 0 ? previous : stayedSame ? after : undefined;
+  const answer = before !== undefined ? Math.sign(after - before) + 1
+    : /\byounger\b/i.test(verdict) ? 0 : /\bolder\b/i.test(verdict) ? 2 : undefined;
+  const prompt = story.lines.slice(0, firstChoice - 2).filter(line =>
+    before !== undefined || !/your listening age last year was/i.test(line.text));
+  return { ...story, lines: prompt, quiz: { choices, answer, right, wrong, reveal, before, after } };
+}
+
 function story(value: unknown): WrappedStory | undefined {
   const source = record(value);
   const id = text(source.id, 150);
@@ -131,13 +156,13 @@ function story(value: unknown): WrappedStory | undefined {
   const save = record(source.save);
   const saveUri = text(save.uri);
   if (!storyLines.length && !songs.length && !pictures.length && !audio && !facts.length && number === undefined && !quiz) return;
-  return {
+  return legacyListeningAge({
     id, label: text(source.label), summary: text(source.summary) || undefined,
     background: color(source.background), accent: color(source.accent), texture: wrappedImage(source.texture, true),
     number, audio, lines: storyLines, facts, songs, pictures, quiz, tiers: lines(source.tiers),
     save: /^spotify:playlist:[A-Za-z0-9]{22}$/.test(saveUri) ? { uri: saveUri, label: text(save.label) || "Save to Your Library",
       done: text(save.done) || "Saved to Your Library" } : undefined,
-  };
+  });
 }
 
 export function parseWrapped(raw: string): Wrapped {

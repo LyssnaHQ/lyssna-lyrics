@@ -53,7 +53,7 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
   const waitingForAnswer = !!story?.quiz && answered === null;
   const interactiveResult = !!(layout?.years.length || layout?.cards.length || layout?.picks.length);
   const holds = !!story && (waitingForAnswer || interactiveResult || reduceMotion ||
-    (!story.quiz && wrappedStoryHolds(stories, index)));
+    wrappedStoryHolds(stories, index));
   const autoplayLabel = holds ? "This recap card advances manually" : paused ? "Resume stories" : "Pause stories";
 
   const native = usePlayback(host);
