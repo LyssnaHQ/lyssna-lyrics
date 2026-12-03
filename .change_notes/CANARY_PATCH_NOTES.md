@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-7cc109f
+
+- Album covers and artist cards now slide smoothly into place as you swipe. Longer album titles stay below the stack without moving it.
+- The Wrapped visualizer bars meet the outside of the ring.
+- Listening Place uses Spotify desktop search for tracks missing from the recap.
+
 ## v1.3.1-4a20c7a
 
 - The Top Artists pack tears open to reveal a swipeable stack of foil cards with round artist portraits.
