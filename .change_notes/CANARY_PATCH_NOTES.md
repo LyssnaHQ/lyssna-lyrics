@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-29de4ea
+
+- Now Playing aligns to the first audible lyric when a Wrapped preview starts mid-line.
+
 ## v1.3.1-a5484c6
 
 - The Now Playing lyrics card follows the preview cue when a Wrapped track starts or loops.
