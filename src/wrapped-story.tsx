@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { Check, Download, LoaderCircle, Play, Plus } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { ArrowUpRight, Check, Download, LoaderCircle, Play, Plus } from "lucide-react";
 import type { Host } from "./host";
 import type { WrappedLine, WrappedQuiz, WrappedSong, WrappedStory } from "./wrapped-data";
 import { wrappedHero as storyHero } from "./wrapped-data";
 import { lineKind, storyLayout, type WrappedCard, type WrappedPick, type WrappedYear } from "./wrapped-layout";
 import { drawCard, type CardStyle } from "./wrapped-card";
+import { WrappedDeck } from "./wrapped-deck";
 import { downloadStoredFile } from "./creator/recording-export";
 
 export const LEAD_MS = 900;
@@ -18,6 +19,7 @@ export function StoryContent({
   summary,
   genreBars,
   playlistCovers,
+  onOpenPlaylist,
   answered,
   onAnswer,
   onPlay,
@@ -30,7 +32,8 @@ export function StoryContent({
   reduceMotion: boolean;
   summary: SummaryContext;
   genreBars: RefObject<HTMLSpanElement | null>;
-  playlistCovers?: ReadonlyMap<string, string>;
+  playlistCovers?: ReadonlyMap<string, { uri: string; image?: string }>;
+  onOpenPlaylist(uri: string): void;
   answered: number | null;
   onAnswer: (choice: number) => void;
   onPlay: (uri: string) => void;
@@ -46,6 +49,7 @@ export function StoryContent({
     years,
     cards,
     picks,
+    deck,
     feature,
     dense,
     spotlight,
@@ -57,6 +61,7 @@ export function StoryContent({
     years.length > 0 ||
     !!feature;
   const hasRank = entries.some(entry => entry.rank !== undefined && !!entry.eyebrow);
+  const deckSongs = useMemo(() => [...story.songs, ...(story.audio ? [story.audio] : [])], [story]);
   let order = 0;
   const enter = () => ({ "--enter": order++ }) as CSSProperties;
   if (cards.length)
@@ -89,7 +94,7 @@ export function StoryContent({
       <div className="wrapped-words">
         {hero && (
           <div className="wrapped-hero" style={enter()}>
-            <CountUp value={hero.value} delay={LEAD_MS} reduceMotion={reduceMotion} tiers={story.tiers} />
+            <CountUp value={hero.value} delay={LEAD_MS} reduceMotion={reduceMotion} tiers={story.tiers} palette={summary.palette} />
             {hero.label && <span>{hero.label}</span>}
           </div>
         )}
@@ -135,11 +140,15 @@ export function StoryContent({
         <div className="wrapped-media">
           {feature && renderFeature(feature)}
           {years.length > 0 && <YearTimeline years={years} style={enter()} onPick={onPick} />}
-          {entries.length > 0 && (
+          {deck && <WrappedDeck kind={deck} entries={entries} songs={deckSongs} style={enter()} onPick={onPick} />}
+          {!deck && entries.length > 0 && (
             <ol className="wrapped-entries">
               {entries.map((entry, at) => {
                 const uri = entry.uri ?? entry.extra?.uri;
-                const image = entry.image ?? playlistCovers?.get(entry.title);
+                const playlist = playlistCovers?.get(entry.title);
+                const image = entry.image ?? playlist?.image;
+                const action = playlist ? () => onOpenPlaylist(playlist.uri) : uri ? () => onPlay(uri) : undefined;
+                const label = playlist ? `Open playlist ${entry.title}` : uri ? `Play ${entry.extra?.title ?? entry.title}` : undefined;
                 return (
                 <li
                   key={`${entry.title}:${at}`}
@@ -154,38 +163,23 @@ export function StoryContent({
                       ? "now"
                       : undefined
                   }
-                  onClick={
-                    (entry.uri ?? entry.extra?.uri)
-                      ? (event) => {
-                          event.stopPropagation();
-                          if (uri) onPlay(uri);
-                        }
-                      : undefined
-                  }
-                  onPointerDown={
-                    (entry.uri ?? entry.extra?.uri)
-                      ? (event) => event.stopPropagation()
-                      : undefined
-                  }
-                  data-playable={uri ? "" : undefined}
-                  tabIndex={uri ? 0 : undefined}
-                  aria-label={uri ? `Play ${entry.extra?.title ?? entry.title}` : undefined}
-                  onKeyDown={uri ? event => {
+                  onClick={action ? event => { event.stopPropagation(); action(); } : undefined}
+                  data-playable={action ? "" : undefined}
+                  tabIndex={action ? 0 : undefined}
+                  role={action ? "button" : undefined}
+                  aria-label={label}
+                  onKeyDown={action ? event => {
                     if (event.key !== "Enter" && event.key !== " ") return;
                     event.preventDefault();
                     event.stopPropagation();
-                    onPlay(uri);
+                    action();
                   } : undefined}
-                  title={
-                    (entry.uri ?? entry.extra?.uri)
-                      ? `Play ${entry.extra?.title ?? entry.title}`
-                      : undefined
-                  }
+                  title={label}
                 >
                   {entries.length > 2 && !entry.eyebrow && (
                     <span className="wrapped-rank">
                       <b>{entry.rank ?? at + 1}</b>
-                      <Play aria-hidden />
+                      {playlist ? <ArrowUpRight aria-hidden /> : <Play aria-hidden />}
                     </span>
                   )}
                   {image && (
@@ -544,6 +538,58 @@ export function summaryContext(stories: WrappedStory[]): SummaryContext {
   return { art, palette, age };
 }
 
+export function StoryDownload({ story, layout, playlistCovers, summary, answer }: {
+  story: WrappedStory;
+  layout: ReturnType<typeof storyLayout>;
+  playlistCovers?: ReadonlyMap<string, { uri: string; image?: string }>;
+  summary: SummaryContext;
+  answer: number | null;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (layout.cards.length || (story.quiz && answer === null)) return null;
+  const heading = layout.lines.find(line => ["title", "headline"].includes(lineKind(line.size)));
+  const hero = storyHero(story);
+  const isMinutes = /^minutes-listened(?:-|$)/i.test(story.id);
+  const entries = layout.entries.length ? layout.entries.map(entry => ({ title: entry.title,
+    image: entry.image ?? playlistCovers?.get(entry.title)?.image })) : layout.songs;
+  const quizAge = story.quiz?.after;
+  const sections: WrappedCard["sections"] = [];
+  let title = heading?.text ?? story.label;
+  if (entries.length >= 2) {
+    sections.push({ label: "Your ranking", values: entries.slice(0, 5).map(entry => ({ text: entry.title, big: false })) });
+  } else if (layout.picks.length) {
+    sections.push({ label: "Top genres", values: layout.picks.slice(0, 5).map(pick => ({ text: pick.label, big: false })) });
+  } else if (isMinutes && hero) {
+    title = "Minutes listened";
+    sections.push({ label: "Your total", values: [{ text: hero.value.toLocaleString(), big: true }] });
+  } else if (quizAge !== undefined) {
+    title = "Your listening age";
+    sections.push({ label: "Listening age", values: [{ text: String(quizAge), big: true }] });
+  } else if (layout.feature?.image && heading) {
+    const supporting = layout.lines.filter(line => line !== heading && line.text.length <= 160).slice(0, 2);
+    sections.push({ label: story.audio && layout.feature.uri === story.audio.uri ? "Track" : "Your Wrapped",
+      values: supporting.map(line => ({ text: line.text, big: false })) });
+  } else return null;
+  if (!title) return null;
+  const artwork = entries.flatMap(entry => entry.image ? [entry.image] : []).slice(0, 3);
+  if (!artwork.length && layout.feature?.image) artwork.push(layout.feature.image);
+  const card = { title, sections };
+  const style: CardStyle = { art: artwork, shape: artwork.length > 1 ? "collage" : "square", palette: summary.palette,
+    background: story.background ?? "#15131f", accent: story.accent ?? "#cded74" };
+  return <button type="button" className="wrapped-story-download" disabled={busy} onClick={async () => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      const png = await drawCard(card, style, 0, true);
+      downloadStoredFile(await fetch(png).then(response => response.blob()), title, "png");
+    } catch { setFailed(true); }
+    finally { setBusy(false); }
+  }}>
+    <Download size={16} aria-hidden="true" />{busy ? "Preparing card…" : failed ? "Retry download" : "Download story"}
+  </button>;
+}
+
 /** The summary as portrait cards to save and share. */
 function SummaryCards({
   cards,
@@ -558,7 +604,14 @@ function SummaryCards({
 }) {
   const others = summary.palette.filter((colour) => colour !== accent);
   return (
-    <div className="wrapped-cards">
+    <div className="wrapped-cards" data-playable="" tabIndex={0} aria-label="Downloadable recap cards"
+      onKeyDown={event => {
+        const direction = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+        if (!direction || event.currentTarget.scrollWidth <= event.currentTarget.clientWidth) return;
+        event.stopPropagation();
+        event.preventDefault();
+        event.currentTarget.scrollBy({ left: direction * event.currentTarget.clientWidth, behavior: "smooth" });
+      }}>
       {cards.map((card, at) => {
         const named = card.sections.flatMap((section) => {
           const url =
@@ -655,15 +708,17 @@ function CountUp({
   delay = 0,
   reduceMotion,
   tiers = [],
+  palette = [],
 }: {
   value: number;
   from?: number;
   delay?: number;
   reduceMotion: boolean;
   tiers?: WrappedLine[];
+  palette?: string[];
 }) {
   const [progress, setProgress] = useState(0);
-  const duration = tiers.length ? 2000 : 1400;
+  const duration = tiers.length ? 4200 : 1400;
   useEffect(() => {
     if (reduceMotion) return;
     let frame = 0;
@@ -681,9 +736,11 @@ function CountUp({
   const shown = Math.round(from + (value - from) * (1 - (1 - fraction) ** 3));
   const tierIndex = Math.floor(fraction * tiers.length) - 1;
   const tier = tiers[tierIndex];
-  return <strong className="wrapped-count">
+  const colour = tier?.colour ?? palette[tierIndex % palette.length] ?? "var(--wrapped-accent)";
+  return <strong className="wrapped-count" style={tiers.length ? { color: colour } : undefined}>
+    {!!tiers.length && <span className="wrapped-count-cheer">
+      {tier && <span key={tierIndex} className="wrapped-tier">{tier.text}</span>}
+    </span>}
     {shown.toLocaleString()}
-    {tier && <span key={tierIndex} className="wrapped-tier"
-      style={{ "--tier": tier.colour ?? "var(--wrapped-accent)" } as CSSProperties}>{tier.text}</span>}
   </strong>;
 }

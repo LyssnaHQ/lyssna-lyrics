@@ -11,7 +11,7 @@ import { storyDuration, wrappedImage, wrappedStoryHolds, wrappedStorySong, type 
 import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory } from "./wrapped-layout";
 import { loadSpotifyWrapped } from "./wrapped-spotify";
 import { createWrappedPlayback } from "./wrapped-playback";
-import { LEAD_MS, SaveButton, StoryContent, summaryContext } from "./wrapped-story";
+import { LEAD_MS, SaveButton, StoryContent, StoryDownload, summaryContext } from "./wrapped-story";
 import { WrappedRing } from "./wrapped-ring";
 import { WrappedCanvas } from "./wrapped-canvas";
 import { preloadWrappedLyrics, type WrappedLyricCache } from "./wrapped-lyrics";
@@ -43,7 +43,7 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
   const [backgroundCanvas, setBackgroundCanvas] = useState<HTMLDivElement | null>(null);
   const [featureCanvas, setFeatureCanvas] = useState<HTMLDivElement | null>(null);
   const [readyCanvases, setReadyCanvases] = useState<ReadonlySet<string>>(() => new Set());
-  const [playlistCovers, setPlaylistCovers] = useState<ReadonlyMap<string, string>>();
+  const [playlistCovers, setPlaylistCovers] = useState<ReadonlyMap<string, { uri: string; image?: string }>>();
   const hold = useRef<{ timer: number; held: boolean }>(undefined);
   const closeButton = useRef<HTMLButtonElement>(null);
   const playback = useRef<ReturnType<typeof createWrappedPlayback>>(undefined);
@@ -62,7 +62,7 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
   const soundtrack = selection ?? layout?.years[0]?.song ?? (current && wrappedStorySong(current)) ??
     (index < firstSoundtrack ? firstSong : undefined);
   const waitingForAnswer = !!story?.quiz && answered === null;
-  const interactiveResult = !!(layout?.years.length || layout?.cards.length || layout?.picks.length);
+  const interactiveResult = !!(layout?.years.length || layout?.cards.length || layout?.picks.length || layout?.deck);
   const holds = !!story && (waitingForAnswer || interactiveResult || reduceMotion ||
     wrappedStoryHolds(stories, index));
   const autoplayLabel = holds ? "This recap card advances manually" : paused ? "Resume stories" : "Pause stories";
@@ -145,14 +145,13 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
 
   useEffect(() => {
     let live = true;
-    const missing = new Set(stories.filter(wrappedPlaylistStory).flatMap(item =>
-      storyLayout(item).entries.filter(entry => !entry.image).map(entry => entry.title)));
-    void Promise.all([...missing].map(async title => {
+    const playlists = new Map(stories.filter(wrappedPlaylistStory).flatMap(item =>
+      storyLayout(item).entries.map(entry => [entry.title, entry.image] as const)));
+    void Promise.all([...playlists].map(async ([title, cover]) => {
       const uri = await lookupPlaylistUriByName(title);
       if (!uri || !live) return;
-      const url = wrappedImage(getPlaylistImageSource(uri)) ?? wrappedImage(await getPlaylistImageFromGraphQL(uri));
-      if (!url) return;
-      return [title, url] as const;
+      const image = cover ?? wrappedImage(getPlaylistImageSource(uri)) ?? wrappedImage(await getPlaylistImageFromGraphQL(uri));
+      return [title, { uri, image }] as const;
     })).then(covers => {
       if (live) setPlaylistCovers(new Map(covers.filter(cover => cover !== undefined)));
     }).catch(() => {});
@@ -176,13 +175,14 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
     return () => window.clearTimeout(timer);
   }, [music, stories, index, current, soundtrack]);
 
-  function step(delta: number) {
-    const next = index + delta;
-    if (!stories.length || next < -1 || next >= stories.length) return;
+  function jump(next: number) {
+    if (!stories.length || next < -1 || next >= stories.length || next === index) return;
     setAnswered(null);
     setSelection(undefined);
     setIndex(next);
   }
+
+  function step(delta: number) { jump(index + delta); }
 
   function keys(event: KeyboardEvent<HTMLElement>) {
     if (event.key === "Escape") close();
@@ -248,14 +248,26 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
       {story && <span key={`${story.id}:${index}`} className="wrapped-burst" />}
     </div>
     <header className="wrapped-top">
-      <div className="wrapped-progress" aria-hidden="true">
-        {!!stories.length && <span className="seen" />}
-        {stories.map((item, at) => <span className={at < index || (at === index && holds && !waitingForAnswer) ? "seen" : ""}
-          key={`${item.id}:${at}`}>
+      <nav className="wrapped-progress" aria-label="Wrapped stories" onKeyDown={event => {
+        const direction = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+        if (!direction) return;
+        const next = index + direction;
+        if (next < -1 || next >= stories.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.currentTarget.querySelectorAll("button")[next + 1]?.focus();
+        jump(next);
+      }}>
+        {!!stories.length && <button type="button" className="seen" aria-label="Intro" aria-current={intro ? "step" : undefined}
+          tabIndex={index === -1 ? 0 : -1} onClick={() => jump(-1)} />}
+        {stories.map((item, at) => <button type="button" className={at < index || (at === index && holds && !waitingForAnswer) ? "seen" : ""}
+          key={`${item.id}:${at}`} aria-current={at === index ? "step" : undefined}
+          aria-label={`${at + 1}. ${item.lines[0]?.text || item.label || "Story"}`} tabIndex={at === index ? 0 : -1}
+          onClick={() => jump(at)}>
           {at === index && !holds && <i style={{ animationDuration: `${storyDuration(item)}ms`,
             animationPlayState: paused || holding ? "paused" : "running" }} onAnimationEnd={() => step(1)} />}
-        </span>)}
-      </div>
+        </button>)}
+      </nav>
       <div className="wrapped-controls">
         {story && <button type="button" aria-label="Play music as stories change" title="Play music as stories change"
           aria-pressed={music} onClick={() => setMusic(value => !value)}><Music size={18} /></button>}
@@ -283,8 +295,9 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
       <StoryContent key={`${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
         reduceMotion={reduceMotion} answered={answered} onAnswer={setAnswered}
         playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined}
+        onOpenPlaylist={uri => { host.navigate(`/playlist/${uri.split(":").at(-1)}`); }}
         onPlay={uri => {
-          const song = story.songs.find(item => item.uri === uri);
+          const song = story.songs.find(item => item.uri === uri) ?? (story.audio?.uri === uri ? story.audio : undefined);
           if (song) {
             setSelection(song);
             setMusic(true);
@@ -302,6 +315,8 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
           </figure>;
         }} />
       {story.save && <SaveButton key={story.save.uri} save={story.save} host={host} />}
+      <StoryDownload key={`${story.id}:${index}`} story={story} layout={layout} answer={answered} summary={summary}
+        playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined} />
       {(music || playingUri) && shownSoundtrack && <Soundtrack song={shownSoundtrack}
         onPlay={uri => playback.current?.playTrack(uri)}>
         {playingStory && renderCaptions(playingStory, preloadedLyrics)}

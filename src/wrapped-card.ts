@@ -178,7 +178,7 @@ function figures(
 
 /** A portrait card to share, 1080 by 1920: artwork over a swirl of the
  * year's colours, then labelled values in two columns. */
-export async function drawCard(card: WrappedCard, style: CardStyle, seed = 0) {
+export async function drawCard(card: WrappedCard, style: CardStyle, seed = 0, storyTitle = false) {
   const canvas = document.createElement("canvas");
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
@@ -231,10 +231,14 @@ export async function drawCard(card: WrappedCard, style: CardStyle, seed = 0) {
 
   context.fillStyle = style.accent;
   context.textBaseline = "alphabetic";
+  if (storyTitle) {
+    type(66, 850);
+    context.fillText(fit(context, card.title, WIDTH - SIDE * 2), SIDE, 1005);
+  }
   const sections = card.sections.filter((section) => section.values.length);
   const lists = sections.filter((section) => section.values.length > 2);
   const singles = sections.filter((section) => section.values.length <= 2);
-  let y = lists.length ? 1030 : 1110;
+  let y = storyTitle ? 1120 : lists.length ? 1030 : 1110;
 
   for (let at = 0; at < lists.length; at += 2) {
     let bottom = y;

@@ -18,12 +18,13 @@ export type WrappedEntry = {
   /** The song, when the entry is one, so it can be played. */
   uri?: string;
   note?: string;
+  details?: WrappedPair[];
   /** A second picture that goes with this one, such as an artist's top song. */
   extra?: { image: string; title: string; uri?: string };
 };
 
 function labelledRank(label: string) {
-  const number = /^your\s+#(\d{1,2})\s/i.exec(label)?.[1];
+  const number = /^(?:your\s+)?#(\d{1,2})(?:\s|$)/i.exec(label)?.[1];
   if (number) return Number(number);
   if (/^your top (?:album|artist|song|playlist|podcast|audiobook)\s*$/i.test(label)) return 1;
 }
@@ -128,6 +129,45 @@ export type WrappedCard = {
   sections: { label: string; values: { text: string; big: boolean }[] }[];
 };
 export type WrappedPair = { label: string; value: string };
+
+const artistStat = /^(first stream|tracks played|days listened|listening power|top fan(?:\s*%)?|global fan(?:\s*(?:#|rank))?|top song)(?=\s|:|$)\s*(?::\s*)?(.*)$/i;
+
+function artistDeck(story: WrappedStory) {
+  if (!/artist/i.test(story.id) && !story.lines.some(line => /^your top artists?$/i.test(line.text))) return;
+  const named = new Map(story.pictures.flatMap(picture => picture.alt ? [[picture.alt, picture.url] as const] : []));
+  const songs = [story.audio, ...story.songs].filter(song => song !== undefined);
+  const starts = story.lines.flatMap((line, at) => {
+    const artist = songs.some(song => song.artists.split(/,\s*/).includes(line.text));
+    const ranked = labelledRank(story.lines[at - 1]?.text ?? "");
+    return !artistStat.test(line.text) && (artist || (ranked && named.has(line.text))) ? [at] : [];
+  });
+  if (!starts.length || starts.length > 5) return;
+  const entries = starts.map((start, index): WrappedEntry => {
+    const title = story.lines[start].text;
+    const eyebrow = story.lines[start - 1]?.text ?? "";
+    const rank = labelledRank(eyebrow);
+    const end = starts[index + 1] ?? story.lines.length;
+    const details: WrappedPair[] = [];
+    let topSong: WrappedSong | undefined;
+    for (let at = start + 1; at < end; at++) {
+      const match = artistStat.exec(story.lines[at].text);
+      if (!match) {
+        if (/^top\s+[\d.,]+%\s+fan$/i.test(story.lines[at].text)) details.push({ label: "Fan ranking", value: story.lines[at].text });
+        continue;
+      }
+      const next = story.lines[at + 1]?.text;
+      const value = match[2].trim() || (at + 1 < end && next && !artistStat.test(next) && !labelledRank(next) ? next : "");
+      if (!value) continue;
+      details.push({ label: match[1], value });
+      if (/^top song$/i.test(match[1])) topSong = songs.find(song => song.title === value);
+    }
+    const song = topSong ?? songs.find(song => song.artists.split(/,\s*/).includes(title));
+    return { title, rank, eyebrow: rank ? eyebrow : undefined, image: named.get(title), uri: song?.uri, details };
+  });
+  if (!entries.some(entry => entry.details?.length || (entries.length > 1 && entry.image))) return;
+  const heading = story.lines.find(line => /^your top artists?$/i.test(line.text));
+  return { entries: rankEntries(entries), lines: heading ? [heading] : [{ text: "Your top artists", size: 4 }] };
+}
 
 const YEAR = /^(19|20)\d\d$/;
 const HEADING_BOX = "#232323";
@@ -348,6 +388,8 @@ function storyFacts(lines: WrappedLine[]) {
 export function storyLayout(story: WrappedStory) {
   const cards = storyCards(story);
   if (cards) return { ...emptyLayout, cards };
+  const artists = artistDeck(story);
+  if (artists) return finish(story, { ...emptyLayout, ...artists, deck: "artist" });
   const years = storyYears(story);
   if (years)
     return finish(story, {
@@ -370,6 +412,9 @@ export function storyLayout(story: WrappedStory) {
       entries: ranked.items,
     });
   const layout = { ...emptyLayout, ...baseLayout(story) };
+  if (layout.entries.length >= 2 && layout.entries.every(entry => entry.rank && /album/i.test(entry.eyebrow ?? ""))) {
+    layout.deck = "album";
+  }
   const facts = layout.entries.length ? null : storyFacts(layout.lines);
   if (facts) {
     layout.lines = facts.rest;
@@ -388,6 +433,7 @@ const emptyLayout = {
   years: [] as WrappedYear[],
   cards: [] as WrappedCard[],
   picks: [] as WrappedPick[],
+  deck: undefined as "album" | "artist" | undefined,
   feature: null as WrappedFeature | null,
   dense: false,
   spotlight: false,
@@ -461,6 +507,8 @@ function baseLayout(story: WrappedStory) {
     };
   const songs = story.songs.slice(0, 12);
   const audio = story.audio;
+  const listeningPlace = story.lines.some(line => /^your listening place$/i.test(line.text));
+  if (listeningPlace && audio && !songs.some(song => song.uri === audio.uri)) songs.unshift(audio);
   // A story about one song or one picture shows it big, beside the words.
   const aboutSong =
     !!audio &&
@@ -497,7 +545,7 @@ function baseLayout(story: WrappedStory) {
   return {
     lines,
     pictures: pictures.slice(0, 6),
-    songs: songs.length === 1 ? [] : songs,
+    songs: songs.length === 1 && !listeningPlace ? [] : songs,
     entries: [] as WrappedEntry[],
     feature,
     dense: words > 55 || lines.length > 9,
