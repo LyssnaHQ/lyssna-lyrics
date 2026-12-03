@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-c6ae000
+
+- Wrapped uses Lyssna App’s translucent song card, with synced lyrics, instrumental countdowns, and the lyrics source above the track.
+- Wrapped can confirm more clip timestamps by comparing changes in the preview audio with Spotify’s track analysis.
+
 ## v1.3.1-8b45e05
 
 - Wrapped hides lone song rows from the story and keeps them in the soundtrack control.
