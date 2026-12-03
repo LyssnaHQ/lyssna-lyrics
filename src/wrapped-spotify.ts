@@ -1,6 +1,13 @@
-import { lyssnaRequest, spotifyWrappedPath } from "./lyssna-api";
+import { lyssnaRequest, retryAfterMs, spotifyWrappedPath } from "./lyssna-api";
 import { fetchSpotifyMedia, spotifyAccessToken } from "./spotify-media";
 import { parseWrapped, type Wrapped } from "./wrapped-data";
+
+let wrappedRetryAt = 0;
+
+function wrappedRateLimit() {
+  const minutes = Math.max(1, Math.ceil((wrappedRetryAt - Date.now()) / 60_000));
+  return new Error(`Too many Wrapped lookups. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`);
+}
 
 export async function spotifyWrappedAvailability(signal: AbortSignal): Promise<boolean | undefined> {
   const response = await fetchSpotifyMedia("/campaigns-service/v1/campaigns/wrapped/consumer/eligible",
@@ -12,6 +19,8 @@ export async function spotifyWrappedAvailability(signal: AbortSignal): Promise<b
 }
 
 export async function loadSpotifyWrapped(signal: AbortSignal): Promise<Wrapped> {
+  signal.throwIfAborted();
+  if (Date.now() < wrappedRetryAt) throw wrappedRateLimit();
   const token = await spotifyAccessToken().catch(() => undefined);
   signal.throwIfAborted();
   if (!token) throw new Error("Sign in to Spotify to load your Wrapped.");
@@ -44,10 +53,8 @@ export async function loadSpotifyWrapped(signal: AbortSignal): Promise<Wrapped> 
     throw new Error("Spotify couldn’t verify your session. Sign in again and try loading Wrapped.");
   }
   if (result.status === 429) {
-    const seconds = Number(result.retryAfter);
-    const minutes = Math.ceil(seconds / 60);
-    throw new Error(minutes > 0 ? `Try loading Wrapped again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`
-      : "Too many Wrapped lookups. Try again in a few minutes.");
+    wrappedRetryAt = Math.max(wrappedRetryAt, Date.now() + Math.max(1_000, retryAfterMs(result.retryAfter) ?? 60_000));
+    throw wrappedRateLimit();
   }
   throw new Error("Spotify didn’t return your recap. Try again in a moment.");
 }

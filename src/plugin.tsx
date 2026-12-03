@@ -141,14 +141,12 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       let appleUnavailable = false;
       const lookupDuration = captions ? await wrappedTrackDuration(currentTrack.id, duration) : duration;
       if (generation !== current) return;
-      if (current === 1 && preloadedLyrics) {
-        const prepared = preparedWrappedLyrics(preloadedLyrics, currentTrack, lookupDuration, enabled, {
+      const prepared = current === 1 && preloadedLyrics
+        ? await preparedWrappedLyrics(preloadedLyrics, currentTrack, lookupDuration, enabled, {
           preferred, preferAppleWordSync, displayUncurated,
-        });
-        if (prepared) setResult(previous => previous?.track === currentTrack && previous.sourceKey === sourceKey && previous.lyrics
-          ? previous : { track: currentTrack, sourceKey, ...prepared, waiting: false });
-      }
-      const { lyrics, syncVersions } = await readLyricsSelection(currentTrack, lookupDuration, enabled, host, {
+        }) : undefined;
+      if (generation !== current) return;
+      const { lyrics, syncVersions } = prepared ?? await readLyricsSelection(currentTrack, lookupDuration, enabled, host, {
         preferred, preferAppleWordSync, forCaptions: captions, displayUncurated,
         onAppleUnavailable: () => { appleUnavailable = true; },
         onGimmicks: seasonal ? (gimmicks) => {
@@ -165,7 +163,7 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
         previous.lyrics === lyrics && previous.syncVersions?.apple === syncVersions?.apple &&
         previous.syncVersions?.lyssna === syncVersions?.lyssna && !previous.waiting
         ? previous : { track: currentTrack, sourceKey, lyrics, syncVersions, waiting: false });
-      if (!view.document.hidden && navigator.onLine) {
+      if (!captions && !view.document.hidden && navigator.onLine) {
         if (appleUnavailable && appleRetries < 2) {
           appleRetries++;
           timer = view.setTimeout(read, 45_000);

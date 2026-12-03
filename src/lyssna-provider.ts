@@ -1,7 +1,7 @@
 import type { Host, Track } from "./host";
 import { lyricsChanged, parseLocalTtml } from "./local-lyrics";
 import { hasLyssnaSession, lyssnaAccountRequest } from "./lyssna-account";
-import { lyssnaRequest } from "./lyssna-api";
+import { lyssnaRequest, retryAfterMs } from "./lyssna-api";
 import type { Line, Lyrics, LyssnaContributor, LyssnaReviewer } from "./lyssna/types";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 import { localGimmickTime, parseSongGimmicks, type SongGimmicks } from "./lyssna-gimmicks";
@@ -47,11 +47,13 @@ const trackIsrc = new Map<string, string>();
 const songPaths = new Map<string, Set<string>>();
 const parsed = new WeakMap<LyricsView, Lyrics>();
 const appleCredits = new Map<string, Promise<boolean | undefined>>();
+const appleSearches = new Map<string, { expires: number; result: Promise<number | null | undefined> }>();
 const pendingAuthors = new Map<string, Promise<LyssnaContributor | undefined>>();
 const songwriters = new Map<string, { expires: number; value: Promise<string[]> }>();
 let disk: Promise<Cache | undefined> | undefined;
 let writes = Promise.resolve();
 let cacheGeneration = 0;
+let appleSearchRetryAt = 0;
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 
 export function readLyssnaAppleCredit(songId: string, revisionId: string) {
@@ -181,6 +183,7 @@ export function clearLyssnaCache() {
   cooling.clear();
   refreshes.clear();
   appleCredits.clear();
+  appleSearches.clear();
   pendingAuthors.clear();
   songwriters.clear();
   for (const approval of approvals.values()) approval.fallback = undefined;
@@ -363,7 +366,8 @@ function read(path: string) {
 }
 
 function timedLookupPath(trackId: string, route: string, duration: number) {
-  const length = duration >= 1_000 && duration <= 3_600_000 ? `&duration_ms=${Math.round(duration)}` : "";
+  // The player and catalogue can disagree by a millisecond for the same recording.
+  const length = duration >= 1_000 && duration <= 3_600_000 ? `&duration_ms=${Math.round(duration / 10) * 10}` : "";
   const path = route + length;
   const paths = songPaths.get(trackId) ?? new Set<string>();
   if (length && !paths.has(path) && refreshes.has(route)) {
@@ -389,19 +393,40 @@ async function searchAppleSong(track: Track, duration: number) {
   if (!title || !artist || !(duration > 0)) return null;
   const url = new URL("https://itunes.apple.com/search");
   url.search = new URLSearchParams({ term: `${track.title} ${artistName}`, media: "music", entity: "song", limit: "10" }).toString();
-  try {
-    const response = await fetch(url, { credentials: "omit", signal: AbortSignal.timeout(4_000) });
-    if (!response.ok) return;
-    const { results } = await response.json() as {
-      results?: { trackId: number; trackName: string; artistName: string; trackTimeMillis: number }[];
-    };
-    if (!Array.isArray(results)) return;
-    return results
-      .filter(song => Number.isSafeInteger(song.trackId) && song.trackId > 0 &&
-        normalized(song.trackName) === title && ` ${normalized(song.artistName)} `.includes(` ${artist} `) &&
-        Math.abs(song.trackTimeMillis - duration) <= 2_000)
-      .sort((a, b) => Math.abs(a.trackTimeMillis - duration) - Math.abs(b.trackTimeMillis - duration))[0]?.trackId ?? null;
-  } catch { /* A network failure may recover on the next lyrics refresh. */ }
+  const key = `${url.href}:${Math.round(duration / 10)}`;
+  const cached = appleSearches.get(key);
+  if (cached && cached.expires > Date.now()) return cached.result;
+  if (Date.now() < appleSearchRetryAt) return;
+  const entry = { expires: Infinity, result: load().then(result => {
+    entry.expires = Date.now() + (result === undefined ? 60_000 : 5 * 60_000);
+    return result;
+  }) };
+  appleSearches.set(key, entry);
+  if (appleSearches.size > cacheLimit) appleSearches.delete(appleSearches.keys().next().value!);
+  return entry.result;
+
+  async function load() {
+    try {
+      const response = await fetch(url, { credentials: "omit", signal: AbortSignal.timeout(4_000) });
+      if (response.status === 429 || response.status === 503) {
+        const wait = retryAfterMs(response.headers.get("Retry-After")) ?? 60_000;
+        appleSearchRetryAt = Math.max(appleSearchRetryAt, Date.now() + Math.max(1_000, wait));
+      }
+      if (!response.ok) return;
+      const { results } = await response.json() as {
+        results?: { trackId: number; trackName: string; artistName: string; trackTimeMillis: number }[];
+      };
+      if (!Array.isArray(results)) return;
+      return results
+        .filter(song => Number.isSafeInteger(song.trackId) && song.trackId > 0 &&
+          normalized(song.trackName) === title && ` ${normalized(song.artistName)} `.includes(` ${artist} `) &&
+          Math.abs(song.trackTimeMillis - duration) <= 2_000)
+        .sort((a, b) => Math.abs(a.trackTimeMillis - duration) - Math.abs(b.trackTimeMillis - duration))[0]?.trackId ?? null;
+    } catch {
+      // A rate-limit page without CORS headers reaches the plugin as a fetch failure.
+      appleSearchRetryAt = Math.max(appleSearchRetryAt, Date.now() + 60_000);
+    }
+  }
 }
 
 async function trackCode(track: Track, lookupIsrc: Host["lookupIsrc"]) {

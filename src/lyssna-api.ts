@@ -18,6 +18,13 @@ let retryAfter = 0;
 let delay = 30_000;
 let blocked = false;
 
+export function retryAfterMs(header: string | null | undefined, now = Date.now()) {
+  const value = header?.trim();
+  if (!value) return;
+  const wait = /^\d+$/.test(value) ? Number(value) * 1_000 : Date.parse(value) - now;
+  if (Number.isFinite(wait) && wait >= 0) return wait;
+}
+
 function saved(key: string) {
   try { return localStorage.getItem(key) ?? undefined; }
   catch { return undefined; }
@@ -72,9 +79,8 @@ async function send(path: string, { body, method, etag, installation, accessToke
       if (problem?.error === "open_limit" ||
           (problem?.error === "daily_cap" && problem.message?.includes("Apple Music lookups"))) return { response };
     }
-    const header = response.headers.get("Retry-After");
-    const wait = header && /^\d+$/.test(header) ? Number(header) * 1_000 : Date.parse(header ?? "") - Date.now();
-    retryAfter = Math.max(retryAfter, Date.now() + Math.max(Number.isFinite(wait) ? wait : 0, delay));
+    const wait = retryAfterMs(response.headers.get("Retry-After"));
+    retryAfter = Math.max(retryAfter, Date.now() + Math.max(wait ?? 0, delay));
     delay = Math.min(delay * 2, 15 * 60_000);
   } else if (response.ok || response.status === 304 || response.status === 404) {
     if (Date.now() >= retryAfter) delay = 30_000;

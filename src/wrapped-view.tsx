@@ -7,6 +7,7 @@ import { hasLyssnaSession, subscribeLyssnaAccount } from "./lyssna-account";
 import { LyssnaSignIn } from "./lyssna-sign-in";
 import { FeedbackNotice } from "./feedback-notice";
 import { Ambience } from "./lyssna/ambience";
+import { lyricsChanged } from "./local-lyrics";
 import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
 import { usePlayback } from "./playback";
 import { readSettings, settingsEvent } from "./settings";
@@ -238,11 +239,14 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     const syncMotion = () => setSystemReduceMotion(media.matches);
     const syncSettings = () => setSettings(readSettings());
+    const invalidateLyrics = () => preloadedLyrics.clear();
     media.addEventListener("change", syncMotion);
     window.addEventListener(settingsEvent, syncSettings);
+    window.addEventListener(lyricsChanged, invalidateLyrics);
     return () => {
       media.removeEventListener("change", syncMotion);
       window.removeEventListener(settingsEvent, syncSettings);
+      window.removeEventListener(lyricsChanged, invalidateLyrics);
       window.clearTimeout(hold.current?.timer);
       playback.current = undefined;
       player.dispose();
@@ -392,14 +396,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   }, [playlistRanking]);
 
   useEffect(() => {
-    if (!stories.length) return;
-    const controller = new AbortController();
-    void preloadWrappedLyrics(host, stories, settings, preloadedLyrics, controller.signal);
-    return () => controller.abort();
-  }, [host, stories, settings, preloadedLyrics]);
-
-  useEffect(() => {
-    if (suspended || !music || !current) return;
+    if (suspended || !music || !current || finale) return;
     const player = playback.current;
     const next = stories.slice(index + 1).map((item, offset) => {
       const song = wrappedStorySong(item);
@@ -408,11 +405,18 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
         return artistPackTrack(storyLayout(item, stories[index + offset + 2]));
       }
     })
-      .find(song => song?.preview && song.startMs === undefined && song.preview !== soundtrack?.preview);
+      .find(song => song && (song.uri !== soundtrack?.uri || song.preview !== soundtrack?.preview));
     if (!next) return;
-    const timer = window.setTimeout(() => void player?.prepare(next), 500);
-    return () => window.clearTimeout(timer);
-  }, [music, stories, index, current, soundtrack, suspended]);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      if (next.uri !== soundtrack?.uri) void preloadWrappedLyrics(host, next, settings, preloadedLyrics, controller.signal);
+      if (next.preview !== soundtrack?.preview) void player?.prepare(next);
+    }, 500);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [host, music, stories, index, current, finale, soundtrack, suspended, settings, preloadedLyrics]);
 
   function jump(next: number) {
     if (!stories.length || next < 0 || next >= stories.length || next === index) return;
