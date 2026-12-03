@@ -209,13 +209,13 @@ export function wrappedHero(story: WrappedStory) {
 
 export function storyDuration(story: WrappedStory) {
   const words = [...story.lines, ...(story.quiz?.reveal ?? [])].reduce((count, line) => count + line.text.split(/\s+/).length, 0);
-  return Math.min(16_000, Math.max(7000, 5500 + words * 160));
+  return Math.min(13_000, Math.max(5200, 3800 + words * 160));
 }
 
 export function wrappedStoryHolds(stories: WrappedStory[], index: number) {
   const story = stories[index];
   const next = stories[index + 1];
-  if (!next || story.summary || /^(?:summary|outro)(?:-|$)/i.test(story.id)) return true;
+  if (!next || /^(?:summary|outro)(?:-|$)/i.test(story.id)) return true;
   const section = (id?: string) => id?.replace(/-\d+$/, "");
   const group = section(story.id);
   const endsSection = group !== section(next.id) && !/^intro(?:-|$)/i.test(story.id);

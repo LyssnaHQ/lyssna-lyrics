@@ -7,7 +7,7 @@ import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
 import { usePlayback } from "./playback";
 import { readSettings, settingsEvent } from "./settings";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
-import { storyDuration, wrappedImage, wrappedStoryHolds, wrappedStorySong, type Wrapped, type WrappedSong } from "./wrapped-data";
+import { storyDuration, wrappedImage, wrappedStoryHolds, wrappedStorySong, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
 import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory } from "./wrapped-layout";
 import { loadSpotifyWrapped } from "./wrapped-spotify";
 import { createWrappedPlayback } from "./wrapped-playback";
@@ -23,14 +23,30 @@ const ignoreNavigation = "button, a, [data-playable], .wrapped-now";
 
 type RenderCaptions = (uri: string, preloadedLyrics: WrappedLyricCache) => ReactNode;
 
-function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, close }: {
-  host: Host; renderCaptions: RenderCaptions; initialLiveRecap?: Wrapped; onLiveRecap: (recap: Wrapped) => void; close: () => void;
+function rememberedListeningAge(account: string | undefined, stories: WrappedStory[], story?: WrappedStory) {
+  const quiz = story?.quiz;
+  if (!account || !story || !quiz || !/^listening-age(?:-|$)/i.test(story.id)) return;
+  const year = stories.flatMap(item => item.lines).find(line => /\bfirst song you played in 20\d\d\b/i.test(line.text))?.text;
+  const firstSong = stories.map(wrappedStorySong).find(song => song)?.uri;
+  const recap = JSON.stringify([story.id, year, firstSong, quiz.before, quiz.after, quiz.answer, quiz.choices.map(choice => choice.text)]);
+  const key = `lyssna-lyrics.wrapped-listening-age.${encodeURIComponent(account)}`;
+  let answer: number | undefined;
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+    if (saved?.recap === recap && Number.isInteger(saved.answer) && quiz.choices[saved.answer]) answer = saved.answer;
+  } catch { /* Treat unavailable storage as an unanswered quiz. */ }
+  return { key, recap, answer };
+}
+
+function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRecap, close }: {
+  host: Host; account?: string; renderCaptions: RenderCaptions; initialLiveRecap?: Wrapped;
+  onLiveRecap: (recap: Wrapped) => void; close: () => void;
 }) {
   const [recap, setRecap] = useState(initialLiveRecap);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [index, setIndex] = useState(-1);
-  const [answered, setAnswered] = useState<number | null>(null);
+  const [chosenAnswer, setChosenAnswer] = useState<number | null>(null);
   const [selection, setSelection] = useState<WrappedSong>();
   const [settings, setSettings] = useState(readSettings);
   const [systemReduceMotion, setSystemReduceMotion] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -60,9 +76,11 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
   const firstSong = firstSoundtrack < 0 ? undefined : wrappedStorySong(stories[firstSoundtrack]);
   const soundtrack = selection ?? layout?.years[0]?.song ?? (current && wrappedStorySong(current)) ??
     (index < firstSoundtrack ? firstSong : undefined);
+  const rememberedAge = useMemo(() => rememberedListeningAge(account, stories, current), [account, stories, current]);
+  const answered = chosenAnswer ?? rememberedAge?.answer ?? null;
   const waitingForAnswer = !!story?.quiz && answered === null;
-  const interactiveResult = !!(layout?.years.length || layout?.cards.length || layout?.picks.length || layout?.deck);
-  const holds = !!story && (waitingForAnswer || interactiveResult || reduceMotion ||
+  const interactiveResult = !!(story?.quiz || layout?.years.length || layout?.cards.length || layout?.picks.length || layout?.deck);
+  const holds = !!story && (interactiveResult || reduceMotion ||
     wrappedStoryHolds(stories, index));
   const autoplayLabel = holds ? "This recap card advances manually" : paused ? "Resume stories" : "Pause stories";
 
@@ -175,12 +193,21 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
 
   function jump(next: number) {
     if (!stories.length || next < -1 || next >= stories.length || next === index) return;
-    setAnswered(null);
+    setChosenAnswer(null);
     setSelection(undefined);
     setIndex(next);
   }
 
   function step(delta: number) { jump(index + delta); }
+
+  function answerQuiz(answer: number) {
+    if (answered !== null || !story?.quiz?.choices[answer]) return;
+    setChosenAnswer(answer);
+    if (!rememberedAge) return;
+    try {
+      localStorage.setItem(rememberedAge.key, JSON.stringify({ recap: rememberedAge.recap, answer }));
+    } catch { /* The result remains visible for this visit. */ }
+  }
 
   function keys(event: KeyboardEvent<HTMLElement>) {
     if (event.key === "Escape") close();
@@ -189,7 +216,7 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
     else if (event.key === "ArrowRight") step(1);
     else if (event.key === " " && story && !holds && !(event.target instanceof HTMLButtonElement)) setPaused(value => !value);
     else if (waitingForAnswer && /^[1-9]$/.test(event.key) && Number(event.key) <= (story?.quiz?.choices.length ?? 0)) {
-      setAnswered(Number(event.key) - 1);
+      answerQuiz(Number(event.key) - 1);
     } else return;
     event.preventDefault();
     event.stopPropagation();
@@ -226,9 +253,9 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
 
   const grain = story?.texture ?? stories.find(item => item.texture)?.texture;
   const storyStyle = {
-    "--wrapped-bg": intro ? "#14131f" : story?.background ?? "#171522",
-    "--wrapped-accent": intro ? "#ada3ff" : story?.accent ?? "#cded74",
-    "--wrapped-grain": grain ? `url(${JSON.stringify(grain)})` : "none",
+    "--wrapped-bg": intro ? "#101612" : story?.background ?? "#171522",
+    "--wrapped-accent": intro ? "#1ed760" : story?.accent ?? "#cded74",
+    "--wrapped-grain": !intro && grain ? `url(${JSON.stringify(grain)})` : "none",
     "--lead": reduceMotion ? "0ms" : `${LEAD_MS}ms`,
   } as CSSProperties;
 
@@ -240,7 +267,7 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
       <div className="wrapped-canvas" ref={setBackgroundCanvas} />
       {canvasStaging && canvasTracks.map(id => <WrappedCanvas key={id} host={host} trackId={id} staging={canvasStaging}
         target={story && id === canvasTrack ? backgroundCanvas : null} onReady={setCanvasReady} />)}
-      <span className="wrapped-blob one" /><span className="wrapped-blob two" />
+      {!intro && <><span className="wrapped-blob one" /><span className="wrapped-blob two" /></>}
       {story && <WrappedRing host={host} trackId={trackId} playing={!!playingUri && native.playing} genreBars={genreBars}
         color={story.accent ?? "#cded74"} reduceMotion={reduceMotion} />}
       {story && <span key={`${story.id}:${index}`} className="wrapped-burst" />}
@@ -278,9 +305,8 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
     </header>
     {intro ? <article className="wrapped-story wrapped-intro">
       <div className="wrapped-intro-content">
-        <div className="wrapped-intro-mark" aria-hidden="true"><MicVocal /></div>
         <h1>Spotify Wrapped</h1>
-        <p>Brought to you by <strong>Lyssna Lyrics</strong></p>
+        <p>Brought to you by <strong><MicVocal size={19} aria-hidden="true" /> Lyssna Lyrics</strong></p>
         <button type="button" disabled={!recap} onClick={() => {
           closeButton.current?.focus({ preventScroll: true });
           step(1);
@@ -291,7 +317,7 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
       </div>
     </article> : story && layout ? <>
       <StoryContent key={`story:${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
-        reduceMotion={reduceMotion} answered={answered} onAnswer={setAnswered}
+        reduceMotion={reduceMotion} answered={answered} onAnswer={answerQuiz}
         playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined}
         onOpenPlaylist={uri => { host.navigate(`/playlist/${uri.split(":").at(-1)}`); }}
         onPlay={uri => {
@@ -385,7 +411,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions) {
     const account = host.spotifyUsername();
     view = { element, root, account };
     trigger.setAttribute("aria-expanded", "true");
-    root.render(<WrappedView host={host} renderCaptions={renderCaptions}
+    root.render(<WrappedView host={host} account={account} renderCaptions={renderCaptions}
       initialLiveRecap={liveRecap?.account === account ? liveRecap?.wrapped : undefined}
       onLiveRecap={wrapped => { if (account && host.spotifyUsername() === account) liveRecap = { account, wrapped }; }} close={close} />);
   }

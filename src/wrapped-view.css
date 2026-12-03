@@ -980,6 +980,60 @@
 .wrapped-deck button:hover:not(:disabled) { border-color: var(--wrapped-accent); }
 .wrapped-deck button[aria-pressed="true"] { background: var(--wrapped-accent); color: #151020; }
 .wrapped-deck button:disabled { opacity: .35; }
+.wrapped-album-stack {
+  position: relative;
+  width: min(72%, 350px, 40cqh);
+  aspect-ratio: 1;
+  margin: 14px auto 10px;
+  cursor: grab;
+}
+.wrapped-album-stack[data-dragging] { cursor: grabbing; }
+.wrapped-album-sleeve {
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  background: #20221f;
+  color: var(--wrapped-accent);
+  box-shadow: 0 14px 38px #0008;
+  overflow: hidden;
+}
+.wrapped-album-sleeve.back { transform: translate(-12%, -2%) rotate(-11deg) scale(.94); filter: brightness(.72); }
+.wrapped-album-sleeve.middle { transform: translate(11%, -2%) rotate(9deg) scale(.97); filter: brightness(.85); }
+.wrapped-album-sleeve.front {
+  transform: translateX(var(--sleeve-drag, 0px));
+  transition: transform 240ms cubic-bezier(.2, .8, .2, 1);
+}
+.wrapped-album-stack[data-dragging] .front { transition: none; }
+.wrapped-album-art-enter {
+  width: 100%;
+  height: 100%;
+  animation: wrapped-album-in 280ms cubic-bezier(.2, .8, .2, 1) both;
+}
+.wrapped-album-sleeve img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.wrapped-album-sleeve svg { position: absolute; inset: 32%; width: 36%; height: 36%; }
+@keyframes wrapped-album-in {
+  from { opacity: .6; transform: translateX(calc(30px * var(--swipe-direction, 1))); }
+  to { opacity: 1; transform: none; }
+}
+.wrapped-album-caption { text-align: center; overflow-wrap: anywhere; }
+.wrapped-album-caption h2 { margin: 3px 0 5px; font-size: clamp(22px, 3cqw, 36px); line-height: 1.08; }
+.wrapped-album-caption p { margin: 0; color: #ffffffbc; }
+.wrapped-album-caption p + p { margin-top: 4px; }
+.wrapped-deck button.wrapped-album-dot {
+  min-width: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.wrapped-album-dot::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffffff65;
+}
+.wrapped-album-dot:hover::before { background: #fff; }
+.wrapped-album-dot[aria-pressed="true"]::before { background: var(--wrapped-accent); }
 .wrapped-story-download {
   position: absolute;
   z-index: 2;
@@ -1466,35 +1520,23 @@
 .wrapped-intro-content {
   display: grid;
   justify-items: center;
-  gap: clamp(12px, 2.3cqh, 26px);
+  gap: 18px;
   text-align: center;
-  color: #f8f6ff;
+  color: #fff;
 }
-.wrapped-intro-mark {
-  display: grid;
-  place-items: center;
-  width: clamp(68px, 12cqmin, 116px);
-  aspect-ratio: 1;
-  border: 1px solid #cbc1ff70;
-  border-radius: 32%;
-  color: #f1ebff;
-  background: linear-gradient(150deg, #7966cb80, #252138);
-  box-shadow: 0 0 60px #9677ef37, 0 12px 40px #0006;
-}
-.wrapped-intro-mark svg { width: 48%; height: 48%; stroke-width: 1.6; }
 .wrapped-intro h1 {
   margin: 0;
-  font-size: clamp(40px, 10cqmin, 126px);
-  line-height: .98;
-  letter-spacing: -.065em;
-  font-weight: 850;
+  font-size: clamp(38px, 8cqmin, 84px);
+  line-height: 1.02;
+  letter-spacing: -.05em;
+  font-weight: 800;
 }
 .wrapped-intro p {
   margin: 0;
-  color: #e4ddf6;
-  font-size: clamp(15px, 3cqmin, 26px);
+  color: #b8c4ba;
+  font-size: clamp(15px, 2.4cqmin, 20px);
 }
-.wrapped-intro p strong { color: #c9bdff; }
+.wrapped-intro p strong { display: inline-flex; align-items: center; gap: 6px; color: var(--wrapped-accent); white-space: nowrap; }
 .wrapped-intro button {
   display: inline-flex;
   align-items: center;
@@ -1505,12 +1547,12 @@
   padding: 0 22px;
   border: 0;
   border-radius: 999px;
-  background: #e1d7ff;
-  color: #211638;
+  background: var(--wrapped-accent);
+  color: #0c160e;
   font: inherit;
   font-weight: 750;
 }
-.wrapped-intro button:hover:not(:disabled) { background: #f5efff; }
+.wrapped-intro button:hover:not(:disabled) { background: #40e477; }
 .wrapped-intro button:disabled { opacity: .65; }
 .wrapped-view .spin { animation: lyssna-wrapped-spin .8s linear infinite; }
 .wrapped-view button:focus-visible, .wrapped-view [data-playable]:focus-visible { outline: 2px solid white; outline-offset: 3px; }

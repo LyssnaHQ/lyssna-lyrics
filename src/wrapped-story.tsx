@@ -8,7 +8,7 @@ import { drawCard, type CardStyle } from "./wrapped-card";
 import { WrappedDeck } from "./wrapped-deck";
 import { downloadStoredFile } from "./creator/recording-export";
 
-export const LEAD_MS = 900;
+export const LEAD_MS = 420;
 
 export function StoryContent({
   story,
