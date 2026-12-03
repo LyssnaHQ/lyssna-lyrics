@@ -140,7 +140,7 @@ export function StoryContent({
         <div className="wrapped-media">
           {feature && renderFeature(feature)}
           {years.length > 0 && <YearTimeline years={years} style={enter()} onPick={onPick} />}
-          {deck && <WrappedDeck kind={deck} entries={entries} songs={deckSongs} style={enter()} onPick={onPick} />}
+          {deck && <WrappedDeck kind={deck} entries={entries} songs={deckSongs} style={enter()} onPick={onPick} reduceMotion={reduceMotion} />}
           {!deck && entries.length > 0 && (
             <ol className="wrapped-entries">
               {entries.map((entry, at) => {

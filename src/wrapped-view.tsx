@@ -6,6 +6,7 @@ import { lookupPlaylistUriByName } from "./enhancements/playlistFolders";
 import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
 import { usePlayback } from "./playback";
 import { readSettings, settingsEvent } from "./settings";
+import { SongSheetScope } from "./song-sheet";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
 import { storyDuration, wrappedImage, wrappedStoryHolds, wrappedStorySong, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
 import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory } from "./wrapped-layout";
@@ -411,9 +412,9 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions) {
     const account = host.spotifyUsername();
     view = { element, root, account };
     trigger.setAttribute("aria-expanded", "true");
-    root.render(<WrappedView host={host} account={account} renderCaptions={renderCaptions}
+    root.render(<SongSheetScope container={element.ownerDocument.body}><WrappedView host={host} account={account} renderCaptions={renderCaptions}
       initialLiveRecap={liveRecap?.account === account ? liveRecap?.wrapped : undefined}
-      onLiveRecap={wrapped => { if (account && host.spotifyUsername() === account) liveRecap = { account, wrapped }; }} close={close} />);
+      onLiveRecap={wrapped => { if (account && host.spotifyUsername() === account) liveRecap = { account, wrapped }; }} close={close} /></SongSheetScope>);
   }
 
   trigger.setAttribute("aria-expanded", "false");

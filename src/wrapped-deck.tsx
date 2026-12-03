@@ -7,18 +7,20 @@ import type { WrappedEntry } from "./wrapped-layout";
 
 const nameKey = (name: string) => name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
-export function WrappedDeck({ kind, entries, songs, style, onPick }: {
+export function WrappedDeck({ kind, entries, songs, style, onPick, reduceMotion }: {
   kind: "artist" | "album";
   entries: WrappedEntry[];
   songs: WrappedSong[];
   style: CSSProperties;
+  reduceMotion: boolean;
   onPick(song: WrappedSong): void;
 }) {
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [albums, setAlbums] = useState<ReadonlyMap<string, WrappedSong>>();
-  const [direction, setDirection] = useState(1);
   const swipe = useRef<{ x: number; y: number; pointer: number }>(undefined);
+  const albumStack = useRef<HTMLDivElement>(null);
+  const dismissTimer = useRef(0);
   const entry = entries[index];
   const title = kind === "artist" ? "Top artists" : "Top albums";
 
@@ -41,6 +43,7 @@ export function WrappedDeck({ kind, entries, songs, style, onPick }: {
     });
     return () => { live = false; };
   }, [kind, entries, songs]);
+  useEffect(() => () => window.clearTimeout(dismissTimer.current), []);
 
   function trackFor(item: WrappedEntry) {
     if (kind === "artist") return songs.find(song => song.uri === item.uri);
@@ -48,20 +51,48 @@ export function WrappedDeck({ kind, entries, songs, style, onPick }: {
   }
 
   function choose(next: number) {
-    if (next < 0 || next >= entries.length || index === next) return;
+    const nextEntry = entries[next];
+    if (next === index || (!nextEntry && (kind !== "album" || next !== entries.length))) return;
     setFlipped(false);
-    setDirection(next > index ? 1 : -1);
     setIndex(next);
-    const song = trackFor(entries[next]);
+    const song = nextEntry && trackFor(nextEntry);
     if (song) onPick(song);
   }
 
   function keys(event: KeyboardEvent<HTMLElement>) {
+    if (kind === "album") {
+      if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ") || !albumStack.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) dismissAlbum(albumStack.current, 0, -70);
+      return;
+    }
     const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: entries.length - 1 }[event.key];
     if (next === undefined) return;
     event.preventDefault();
     event.stopPropagation();
     choose(next);
+  }
+
+  function moveSleeve(stage: HTMLDivElement, x: number, y: number) {
+    stage.style.setProperty("--sleeve-x", `${x}px`);
+    stage.style.setProperty("--sleeve-y", `${y}px`);
+    stage.style.setProperty("--sleeve-tilt", `${Math.max(-14, Math.min(14, x / 18))}deg`);
+  }
+
+  function dismissAlbum(stage: HTMLDivElement, x: number, y: number) {
+    if (dismissTimer.current || swipe.current) return;
+    if (reduceMotion) { choose(index + 1); return; }
+    const distance = Math.hypot(x, y);
+    const travel = 1 + stage.clientWidth / distance;
+    stage.dataset.dismissing = "";
+    moveSleeve(stage, x * travel, y * travel);
+    dismissTimer.current = window.setTimeout(() => {
+      dismissTimer.current = 0;
+      delete stage.dataset.dismissing;
+      moveSleeve(stage, 0, 0);
+      choose(index + 1);
+    }, 220);
   }
 
   function resetSwipe(event: PointerEvent<HTMLDivElement>) {
@@ -70,49 +101,49 @@ export function WrappedDeck({ kind, entries, songs, style, onPick }: {
     swipe.current = undefined;
     const stage = event.currentTarget;
     delete stage.dataset.dragging;
-    stage.style.removeProperty("--sleeve-drag");
+    if (kind === "album") moveSleeve(stage, 0, 0);
     return start;
   }
 
   const gesture = {
     onPointerDown(event: PointerEvent<HTMLDivElement>) {
-      if (event.button !== 0 || !event.isPrimary) return;
+      if (event.button !== 0 || !event.isPrimary || dismissTimer.current) return;
       swipe.current = { x: event.clientX, y: event.clientY, pointer: event.pointerId };
       event.currentTarget.setPointerCapture(event.pointerId);
     },
     onPointerMove(event: PointerEvent<HTMLDivElement>) {
       const start = swipe.current;
       if (kind !== "album" || start?.pointer !== event.pointerId) return;
-      const delta = event.clientX - start.x;
-      if (Math.abs(delta) <= Math.abs(event.clientY - start.y)) return;
       event.currentTarget.dataset.dragging = "";
-      const edge = delta > 0 ? index === 0 : index === entries.length - 1;
-      event.currentTarget.style.setProperty("--sleeve-drag", `${delta * (edge ? .22 : .7)}px`);
+      moveSleeve(event.currentTarget, event.clientX - start.x, event.clientY - start.y);
     },
     onPointerCancel: resetSwipe,
     onLostPointerCapture: resetSwipe,
     onPointerUp(event: PointerEvent<HTMLDivElement>) {
       const start = resetSwipe(event);
       if (!start) return;
-      const delta = event.clientX - start.x;
-      if (Math.abs(delta) >= 40 && Math.abs(delta) > Math.abs(event.clientY - start.y)) choose(index + (delta < 0 ? 1 : -1));
+      const x = event.clientX - start.x;
+      const y = event.clientY - start.y;
+      if (kind === "album") {
+        if (Math.hypot(x, y) >= 44) dismissAlbum(event.currentTarget, x, y);
+      } else if (Math.abs(x) >= 40 && Math.abs(x) > Math.abs(y)) choose(index + (x < 0 ? 1 : -1));
     },
   };
 
-  const track = trackFor(entry);
-  const canFlip = kind === "artist" && !!entry.details?.length;
+  const track = entry && trackFor(entry);
+  const canFlip = kind === "artist" && !!entry?.details?.length;
   const albumPreviews = kind === "album" ? entries.slice(index + 1, index + 3).reverse() : [];
-  return <section className={`wrapped-deck ${kind}`} aria-label={title} data-playable="" style={style} onKeyDown={keys}>
-    {kind === "album" ? <>
-      <div className="wrapped-deck-swipe wrapped-album-stack" aria-hidden="true" {...gesture}>
+  const albumLabel = entry ? `${entry.title}. Drag the cover away or press Enter to reveal the next album.` : title;
+  return <section className={`wrapped-deck ${kind}`} aria-label={kind === "album" ? albumLabel : title}
+    tabIndex={kind === "album" ? 0 : undefined} data-playable={entry ? "" : undefined} style={style} onKeyDown={keys}>
+    {!entry ? <p className="wrapped-album-empty" role="status">All albums viewed</p> : kind === "album" ? <>
+      <div className="wrapped-deck-swipe wrapped-album-stack" ref={albumStack} aria-hidden="true" {...gesture}>
         {albumPreviews.map((item, at) => <div key={`${item.title}:${at}`}
           className={`wrapped-album-sleeve ${albumPreviews.length - at > 1 ? "back" : "middle"}`}>
           <AlbumArtwork entry={item} />
         </div>)}
-        <div className="wrapped-album-sleeve front">
-          <div className="wrapped-album-art-enter" key={index} style={{ "--swipe-direction": direction } as CSSProperties}>
-            <AlbumArtwork entry={entry} />
-          </div>
+        <div className="wrapped-album-sleeve front" key={`front:${index}`}>
+          <AlbumArtwork entry={entry} />
         </div>
       </div>
       <div className="wrapped-album-caption" aria-live="polite">
@@ -143,12 +174,11 @@ export function WrappedDeck({ kind, entries, songs, style, onPick }: {
         <RotateCw size={15} aria-hidden="true" />{flipped ? "Show portrait" : "Flip for stats"}</button>}
       {track && <button type="button" onClick={() => onPick(track)}><Play size={15} aria-hidden="true" />Play {track.title}</button>}
     </div>
-    {entries.length > 1 && <nav className="wrapped-deck-nav" aria-label={title}>
+    {kind === "artist" && entries.length > 1 && <nav className="wrapped-deck-nav" aria-label={title}>
       <button type="button" disabled={index === 0} onClick={() => choose(index - 1)} aria-label={`Previous ${kind}`}><ChevronLeft /></button>
       {entries.map((item, at) => <button type="button" key={`${item.title}:${at}`} aria-pressed={at === index}
-        className={kind === "album" ? "wrapped-album-dot" : undefined}
         aria-label={`${item.rank ?? at + 1}. ${item.title}`} title={item.title} onClick={() => choose(at)}>
-        {kind === "artist" && (item.rank ?? at + 1)}</button>)}
+        {item.rank ?? at + 1}</button>)}
       <button type="button" disabled={index === entries.length - 1} onClick={() => choose(index + 1)} aria-label={`Next ${kind}`}><ChevronRight /></button>
     </nav>}
   </section>;
