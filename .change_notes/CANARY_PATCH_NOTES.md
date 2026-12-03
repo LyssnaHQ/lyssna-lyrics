@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-f6c0077
+
+- Choosing a year on the Wrapped timeline now plays that year’s song in Spotify.
+
 ## v1.3.1-5cdfb48
 
 - Top Songs slides play Spotify Canvas in the background and keep the original cover art on the floating card.
