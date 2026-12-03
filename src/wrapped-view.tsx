@@ -55,7 +55,8 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
   const firstSoundtrack = useMemo(() => stories.findIndex(item => !!wrappedStorySong(item)), [stories]);
   const intro = index < 0 && !error;
   const current = stories[index];
-  const story = useMemo(() => current && withPlace(current, places.get(current.id)), [current, places]);
+  const place = current && places.get(current.id);
+  const story = useMemo(() => current && withPlace(current, place), [current, place]);
   const layout = useMemo(() => story && storyLayout(story), [story]);
   const firstSong = firstSoundtrack < 0 ? undefined : wrappedStorySong(stories[firstSoundtrack]);
   const soundtrack = selection ?? (current && wrappedStorySong(current)) ?? (index < firstSoundtrack ? firstSong : undefined);
@@ -86,12 +87,13 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
   const cover = nativeCover || soundtrack?.image || "";
   const featureMatches = !!feature && !!canvasTrack && (spotifySongKey(feature.uri) === canvasTrack ||
     sameArtwork(feature.image, cover) || sameArtwork(feature.image, soundtrack?.image));
-  const animateCover = !!trackId && !!feature && settings.animated_covers && !reduceMotion;
+  const featureHasCanvas = featureMatches && !place;
+  const animateCover = !!trackId && featureHasCanvas && settings.animated_covers && !reduceMotion;
   const canvasReady = !!canvasTrack && readyCanvases.has(canvasTrack);
   const motion = useAlbumMotionArtwork(
     playingUri ? native.track?.albumUri : undefined,
     playingUri ? native.track?.albumUpc : undefined,
-    animateCover && featureMatches,
+    animateCover,
   );
   const setCanvasReady = useCallback((id: string, ready: boolean) => {
     setReadyCanvases(previous => {
@@ -238,7 +240,7 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
       <div className="wrapped-canvas-staging" ref={setCanvasStaging} />
       <div className="wrapped-canvas" ref={setBackgroundCanvas} />
       {canvasStaging && canvasTracks.map(id => <WrappedCanvas key={id} host={host} trackId={id} staging={canvasStaging}
-        target={story && id === canvasTrack ? (featureMatches ? featureCanvas : backgroundCanvas) : null} onReady={setCanvasReady} />)}
+        target={story && id === canvasTrack ? (featureHasCanvas ? featureCanvas : backgroundCanvas) : null} onReady={setCanvasReady} />)}
       <span className="wrapped-blob one" /><span className="wrapped-blob two" />
       {story && <WrappedRing host={host} trackId={trackId} playing={!!playingUri && native.playing} genreBars={genreBars}
         color={story.accent ?? "#cded74"} reduceMotion={reduceMotion} />}
@@ -293,8 +295,8 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
           if (!image && !featureMatches) return null;
           return <figure className="wrapped-feature">
             {image && <img src={image} alt="" draggable={false} />}
-            {featureMatches && motion && <MotionArtwork cover={motion} playing={!canvasReady} />}
-            <div className="wrapped-feature-canvas" ref={setFeatureCanvas} aria-hidden="true" />
+            {animateCover && motion && <MotionArtwork cover={motion} playing={!canvasReady} />}
+            {!place && <div className="wrapped-feature-canvas" ref={setFeatureCanvas} aria-hidden="true" />}
             {item.caption && <figcaption>{item.caption}</figcaption>}
           </figure>;
         }} />
