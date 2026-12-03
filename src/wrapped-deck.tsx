@@ -7,6 +7,7 @@ import type { WrappedEntry } from "./wrapped-layout";
 
 const nameKey = (name: string) => name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 const packOpenMs = 520;
+const swipeMs = 280;
 
 export function WrappedDeck({ kind, entries, songs, pack, style, onPick, onComplete, reduceMotion }: {
   kind: "artist" | "album";
@@ -100,17 +101,29 @@ export function WrappedDeck({ kind, entries, songs, pack, style, onPick, onCompl
 
   function dismissCard(stage: HTMLDivElement, x: number, y: number) {
     if (dismissTimer.current || swipe.current) return;
-    const distance = Math.hypot(x, y);
-    const travel = 1 + stage.clientWidth / distance;
-    delete stage.dataset.dragging;
-    stage.dataset.dismissing = "";
-    if (!reduceMotion) moveCard(stage, x * travel, y * travel);
+    if (!reduceMotion) {
+      const card = stage.getBoundingClientRect();
+      const panel = stage.closest(".wrapped-view")?.getBoundingClientRect() ?? card;
+      const radius = Math.hypot(card.width, card.height) / 2;
+      const centerX = card.left + card.width / 2;
+      const centerY = card.top + card.height / 2;
+      const across = x > 0 ? panel.right - centerX : centerX - panel.left;
+      const down = y > 0 ? panel.bottom - centerY : centerY - panel.top;
+      const travel = Math.max(1, Math.min(
+        x ? (across + radius) / Math.abs(x) : Infinity,
+        y ? (down + radius) / Math.abs(y) : Infinity,
+      ));
+      delete stage.dataset.dragging;
+      stage.dataset.dismissing = "";
+      moveCard(stage, x * travel, y * travel);
+    }
     dismissTimer.current = window.setTimeout(() => {
       dismissTimer.current = 0;
+      delete stage.dataset.dragging;
       delete stage.dataset.dismissing;
       moveCard(stage, 0, 0);
       choose(index + 1);
-    }, reduceMotion ? 0 : 220);
+    }, reduceMotion ? 0 : swipeMs);
   }
 
   function resetSwipe(event: PointerEvent<HTMLDivElement>) {
@@ -154,7 +167,7 @@ export function WrappedDeck({ kind, entries, songs, pack, style, onPick, onCompl
   if (!entry) return null;
   const track = trackFor(entry);
   const canFlip = kind === "artist" && !!entry.details?.length;
-  const previews = stacked ? entries.slice(index + 1, index + 3).reverse() : [];
+  const stackCards = stacked ? entries.slice(index, index + 4).map((item, depth) => ({ item, depth })).reverse() : [];
   const advance = index === entries.length - 1 ? "continue to the next story" : `reveal the next ${kind}`;
   const stackLabel = `${entry.title}, rank ${entry.rank ?? index + 1}. Drag away or press Enter to ${advance}.`;
   if (pack && !opened) return <button className="wrapped-pack" type="button" data-opening={opening} aria-disabled={opening}
@@ -180,20 +193,20 @@ export function WrappedDeck({ kind, entries, songs, pack, style, onPick, onCompl
   return <section ref={stackControl} className={`wrapped-deck ${kind}${pack ? " artist-pack" : ""}`} aria-label={stacked ? stackLabel : title}
     tabIndex={stacked ? 0 : undefined} data-playable="" style={style} onKeyDown={keys}>
     {stacked ? <>
-      <div className="wrapped-card-stack" ref={stack} aria-hidden={kind === "album" || undefined} {...gesture}>
-        {previews.map((item, at) => <div key={`${item.title}:${at}`} aria-hidden="true"
-          className={`wrapped-stack-card ${previews.length - at > 1 ? "back" : "middle"}`}>
-          {!pack && <AlbumArtwork entry={item} />}
+      <div className="wrapped-card-stack" ref={stack} style={{ "--stack-swipe-time": `${swipeMs}ms` } as CSSProperties}
+        aria-hidden={kind === "album" || undefined} {...gesture}>
+        {stackCards.map(({ item, depth }) => <div key={index + depth} aria-hidden={depth > 0 || undefined}
+          className="wrapped-stack-card" data-depth={depth}>
+          {pack ? <ArtistPackCard entry={item} flipped={depth === 0 && flipped} /> : <AlbumArtwork entry={item} />}
         </div>)}
-        <div className="wrapped-stack-card front" key={`front:${index}`}>
-          {pack ? <ArtistPackCard entry={entry} flipped={flipped} /> : <AlbumArtwork entry={entry} />}
-        </div>
       </div>
-      {!pack && <div className="wrapped-album-caption" aria-live="polite">
-        <span className="wrapped-deck-place">#{entry.rank ?? index + 1}</span>
-        <h2>{entry.title}</h2>
-        {entry.sub && <p>{entry.sub}</p>}
-        {entry.note && <p>{entry.note}</p>}
+      {!pack && <div className="wrapped-album-captions" aria-live="polite">
+        {entries.map((album, rank) => <div className="wrapped-album-caption" key={rank} aria-hidden={rank !== index || undefined}>
+          <span className="wrapped-deck-place">#{album.rank ?? rank + 1}</span>
+          <h2>{album.title}</h2>
+          {album.sub && <p>{album.sub}</p>}
+          {album.note && <p>{album.note}</p>}
+        </div>)}
       </div>}
     </> : <div className="wrapped-deck-swipe" aria-live="polite" {...gesture}>
       <div className="wrapped-deck-card" key={`${entry.title}:${flipped}`} data-flipped={flipped}>
@@ -217,7 +230,9 @@ export function WrappedDeck({ kind, entries, songs, pack, style, onPick, onCompl
     <div className="wrapped-deck-actions">
       {canFlip && <button type="button" onClick={() => setFlipped(value => !value)}>
         <RotateCw size={15} aria-hidden="true" />{flipped ? "Show portrait" : pack ? "Flip card" : "Flip for stats"}</button>}
-      {track && <button type="button" onClick={() => onPick(track)}><Play size={15} aria-hidden="true" />Play {track.title}</button>}
+      {track && <button type="button" onClick={() => onPick(track)}>
+        <Play size={15} aria-hidden="true" /><span>Play {track.title}</span>
+      </button>}
     </div>
     {!stacked && entries.length > 1 && <nav className="wrapped-deck-nav" aria-label={title}>
       <button type="button" disabled={index === 0} onClick={() => choose(index - 1)} aria-label={`Previous ${kind}`}><ChevronLeft /></button>

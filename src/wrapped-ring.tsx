@@ -47,7 +47,8 @@ export function WrappedRing({ host, trackId, playing, color, reduceMotion, genre
       ink.strokeStyle = color;
       ink.lineCap = "round";
       ink.globalAlpha = .6;
-      ink.lineWidth = Math.max(2, size * .012);
+      const strokeWidth = Math.max(2, size * .012);
+      ink.lineWidth = strokeWidth;
       ink.beginPath();
       ink.arc(centre, centre, radius, 0, 2 * Math.PI);
       ink.stroke();
@@ -62,6 +63,8 @@ export function WrappedRing({ host, trackId, playing, color, reduceMotion, genre
           bar?.style.setProperty("--level", Math.min(1, levels[band] * 1.4).toFixed(2));
         });
       }
+      // The rounded bar caps meet the outside of the ring without painting over it.
+      const barStart = radius + strokeWidth;
       for (let bar = 0; bar < bands * 2; bar++) {
         const index = bar < bands ? bar : bands * 2 - bar - 1;
         const level = levels[index];
@@ -70,8 +73,8 @@ export function WrappedRing({ host, trackId, playing, color, reduceMotion, genre
         const x = Math.cos(angle), y = Math.sin(angle);
         ink.globalAlpha = .35 + level * .55;
         ink.beginPath();
-        ink.moveTo(centre + x * radius, centre + y * radius);
-        ink.lineTo(centre + x * (radius + length), centre + y * (radius + length));
+        ink.moveTo(centre + x * barStart, centre + y * barStart);
+        ink.lineTo(centre + x * (barStart + length), centre + y * (barStart + length));
         ink.stroke();
       }
       if (!reduceMotion) frame = requestAnimationFrame(draw);
