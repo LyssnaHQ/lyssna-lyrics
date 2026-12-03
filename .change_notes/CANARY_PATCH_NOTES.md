@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-cae710e
+
+- The Wrapped artist greeting uses the full available height and hides the browser’s video controls.
+
 ## v1.3.1-3b0a087
 
 - Wrapped plays the artist greeting and pauses Spotify’s soundtrack while the greeting is open. The voice follows Spotify’s volume.
