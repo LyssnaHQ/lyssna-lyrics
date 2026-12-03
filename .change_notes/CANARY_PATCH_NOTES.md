@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-381f825
+
+- Clicking while Minutes Listened counts up reveals the final total. The next click advances to the next story.
+- Wrapped uses 50% opacity for the Kawarp effect behind lyrics.
+- Wrapped prepares story downloads on hover or focus and saves recap cards from their existing previews.
+
 ## v1.3.1-7efacf3
 
 - Wrapped ends with a Lyssna thank-you screen, a signup link for signed-out listeners, and a note about plans for Lyssna Lyrics Wrapped in 2027.
