@@ -1,5 +1,10 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-33e469f
+
+- Time Machine automatically plays the first year’s song when the year picker opens.
+- Top Albums uses the same dark title backing as other Wrapped stories.
+
 ## v1.3.1-6c0876c
 
 - Top Albums gives the number-one album a larger cover beside the ranking. Smaller windows show all ranks in a single compact list.
