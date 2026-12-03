@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-2d5d22f
+
+- Wrapped has a simpler green Lyssna Lyrics intro and shorter waits on stories that advance automatically.
+- Wrapped remembers your listening-age guess when you replay the same recap on this device.
+- Top Albums uses a stack of covers you can swipe or drag through. The selected album’s rank and listening stat sit below the artwork.
+
 ## v1.3.1-a8a7078
 
 - Wrapped recap previews scale to fit so the outer cards stay fully visible.
