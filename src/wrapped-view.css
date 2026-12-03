@@ -1852,10 +1852,10 @@
   font-size: clamp(11px, 1.1cqw, 15px);
   margin: 0;
   opacity: 0;
-  animation: wrapped-rise 560ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
-  animation-delay: calc(var(--enter, 0) * 160ms + var(--lead, 0ms));
+  animation: wrapped-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  animation-delay: calc(var(--enter, 0) * 65ms);
 }
-.wrapped-card img,
+.wrapped-card canvas,
 .wrapped-card-wait {
   flex: none;
   width: min(100%, 440px, calc((100cqh - 2 * var(--recap-block-padding) - 4.5em) * 9 / 16));

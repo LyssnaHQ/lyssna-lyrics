@@ -149,6 +149,16 @@ export type WrappedPair = { label: string; value: string };
 
 const artistStat = /^(first stream|tracks played|days listened|listening power|top fan(?:\s*%)?|global fan(?:\s*(?:#|rank))?|top song)(?=\s|:|$)\s*(?::\s*)?(.*)$/i;
 
+export function rankedArtistCards(story: WrappedStory) {
+  const ranked: WrappedArtistCard[] = [];
+  for (let rank = 1; rank <= 5; rank++) {
+    const card = story.pack?.cards.find(card => card.rank === rank);
+    if (!card) break;
+    ranked.push(card);
+  }
+  return ranked;
+}
+
 function artistCardPack(story: WrappedStory, reveal?: WrappedStory) {
   if (!reveal || (story.pack?.variant !== "intro" || reveal.pack?.variant !== "reveal") &&
     (story.id !== "artist-cards-1" || reveal.id !== "artist-cards-2")) return;
@@ -305,7 +315,7 @@ const titleCase = (text: string) =>
 
 /** The year's summary: a card per "Your ..." heading, each a set of labelled
  * values, the way Spotify lays out its shareable summary. */
-function storyCards(story: WrappedStory) {
+function storyCards(story: WrappedStory, rankedArtists: readonly string[]) {
   if (!story.id.startsWith("summary")) return null;
   const cards: WrappedCard[] = [];
   for (const line of story.lines) {
@@ -324,6 +334,11 @@ function storyCards(story: WrappedStory) {
       section.values.push({ text, big: line.size >= 1 && line.size <= 3 });
   }
   // "Top Artist: Top 0.05% fan" leaves the name to the "Top Artists" list.
+  const artists = cards.flatMap(card => card.sections).find(section => /^top artists$/i.test(section.label));
+  if (artists && rankedArtists.length &&
+    (rankedArtists.length === 5 || artists.values.every(value => rankedArtists.includes(value.text)))) {
+    artists.values = rankedArtists.map(text => ({ text, big: false }));
+  }
   const lists = cards.flatMap((card) =>
     card.sections.filter((section) => section.values.length > 2),
   );
@@ -438,11 +453,21 @@ function storyFacts(lines: WrappedLine[]) {
   return { facts, rest: lines.slice(0, heading + 1) };
 }
 
-export function storyLayout(story: WrappedStory, next?: WrappedStory) {
-  const cards = storyCards(story);
+export function storyLayout(story: WrappedStory, next?: WrappedStory, rankedArtists: readonly string[] = []) {
+  const cards = storyCards(story, rankedArtists);
   if (cards) return { ...emptyLayout, cards };
   const pack = artistCardPack(story, next);
   if (pack) return finish(story, { ...emptyLayout, ...pack, lines: story.lines, deck: "artist" });
+  const ranking = story.pack?.variant === "list" ? rankedArtistCards(story) : [];
+  if (ranking.length === 5) {
+    const heading = story.lines.find(line => /^your top artists$/i.test(line.text)) ?? { text: "Your top artists", size: 4 };
+    const entries = ranking.map(({ name, rank, image, topSong }): WrappedEntry => ({
+      title: name, rank, image,
+      extra: topSong?.image ? { title: topSong.title, image: topSong.image,
+        uri: story.songs.find(song => song.title === topSong.title)?.uri } : undefined,
+    }));
+    return finish(story, { ...emptyLayout, lines: [heading], entries });
+  }
   const artists = artistDeck(story);
   if (artists) return finish(story, { ...emptyLayout, ...artists, deck: "artist" });
   const years = storyYears(story);

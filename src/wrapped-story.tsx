@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { ArrowUpRight, Check, Download, LoaderCircle, Play, Plus } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { ArrowUpRight, Check, Download, Play, Plus } from "lucide-react";
 import type { Host } from "./host";
 import { Spicetify } from "./enhancements/compat";
 import type { WrappedLine, WrappedQuiz, WrappedSong, WrappedStory } from "./wrapped-data";
 import { isListeningPlaceStory, wrappedHero as storyHero } from "./wrapped-data";
-import { lineKind, storyLayout, type WrappedCard, type WrappedEntry, type WrappedPick, type WrappedYear } from "./wrapped-layout";
-import { drawCard, type CardStyle } from "./wrapped-card";
+import { lineKind, rankedArtistCards, storyLayout, type WrappedCard, type WrappedEntry, type WrappedPick, type WrappedYear } from "./wrapped-layout";
+import { createCardRenderer, type CardStyle } from "./wrapped-card";
 import { WrappedDeck } from "./wrapped-deck";
 import { WrappedPlaceScene, WrappedPlaceTracks } from "./wrapped-place";
 import { downloadStoredFile } from "./creator/recording-export";
@@ -559,13 +559,17 @@ function YearTimeline({
 type SummaryContext = {
   /** Every name in the Wrapped with its picture. */
   art: Map<string, string>;
+  artists: string[];
   palette: string[];
   age?: number;
 };
 
 export function summaryContext(stories: WrappedStory[]): SummaryContext {
   const art = new Map<string, string>();
+  let artists: string[] = [];
   for (const story of stories) {
+    const ranked = rankedArtistCards(story);
+    if (ranked.length > artists.length) artists = ranked.map(card => card.name);
     for (const picture of story.pictures)
       if (picture.alt && !art.has(picture.alt))
         art.set(picture.alt, picture.url);
@@ -578,7 +582,7 @@ export function summaryContext(stories: WrappedStory[]): SummaryContext {
     ),
   ];
   const age = stories.find((story) => story.quiz?.after != null)?.quiz?.after;
-  return { art, palette, age };
+  return { art, artists, palette, age };
 }
 
 export function StoryDownload({ story, layout, playlistCovers, summary, answer }: {
@@ -590,7 +594,7 @@ export function StoryDownload({ story, layout, playlistCovers, summary, answer }
 }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const prepared = useRef<{ key: string; png: Promise<Blob> }>(undefined);
+  const prepared = useRef<{ key: string; renderer: ReturnType<typeof createCardRenderer> }>(undefined);
   if (layout.cards.length || (story.quiz && answer === null)) return null;
   const heading = layout.lines.find(line => ["title", "headline"].includes(lineKind(line.size)));
   const hero = storyHero(story);
@@ -628,13 +632,8 @@ export function StoryDownload({ story, layout, playlistCovers, summary, answer }
 
   function prepareCard() {
     const key = JSON.stringify([card, style]);
-    if (prepared.current?.key === key) return prepared.current.png;
-    const png = drawCard(card, style, 0, true).catch(error => {
-      if (prepared.current?.png === png) prepared.current = undefined;
-      throw error;
-    });
-    prepared.current = { key, png };
-    return png;
+    if (prepared.current?.key !== key) prepared.current = { key, renderer: createCardRenderer(card, style, 0, true) };
+    return prepared.current.renderer.exportPng();
   }
 
   const warm = () => { void prepareCard().catch(() => {}); };
@@ -721,48 +720,35 @@ function SummaryCard({
   cardStyle: CardStyle;
   style: CSSProperties;
 }) {
-  const [preview, setPreview] = useState<{ key: string; blob: Blob; url: string }>();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState("");
   const [saved, setSaved] = useState("");
   const key = JSON.stringify([seed, card, cardStyle]);
-  const png = preview?.key === key ? preview : undefined;
-  useEffect(() => {
-    let live = true;
-    let url: string | undefined;
-    drawCard(card, cardStyle, seed).then(
-      blob => {
-        if (!live) return;
-        url = URL.createObjectURL(blob);
-        setPreview({ key, blob, url });
-      },
-      () => { if (live) setFailed(key); },
-    );
-    return () => {
-      live = false;
-      if (url) URL.revokeObjectURL(url);
-    };
-    // The card is redrawn only when what it shows changes.
-  }, [key]);
-  const save = () => {
-    if (!png) return;
+  const unavailable = failed === key;
+  const renderer = useMemo(() => createCardRenderer(card, cardStyle, seed), [key]);
+  useLayoutEffect(() => {
+    if (!canvas.current) return;
+    try { return renderer.preview(canvas.current); }
+    catch { setFailed(key); }
+  }, [renderer, key]);
+  const save = async () => {
+    setBusy(true);
+    setSaved("");
     try {
-      downloadStoredFile(png.blob, card.title, "png");
+      downloadStoredFile(await renderer.exportPng(), card.title, "png");
       setSaved("Download started");
-    } catch { setSaved("Couldn't download"); }
+    } catch { setSaved("Retry download"); }
+    finally { setBusy(false); }
   };
   return (
     <figure className="wrapped-card" style={style}>
-      {png ? (
-        <img src={png.url} alt={card.title} draggable={false} />
-      ) : (
-        <span className="wrapped-card-wait">
-          {failed === key ? "Couldn’t draw this card." : <LoaderCircle className="spin" size={28} aria-label="Drawing" />}
-        </span>
-      )}
+      {unavailable ? <span className="wrapped-card-wait">Couldn’t draw this card.</span>
+        : <canvas ref={canvas} role="img" aria-label={card.title} />}
       <figcaption>
-        <button disabled={!png} onClick={save}>
+        <button type="button" disabled={busy || unavailable} onClick={save}>
           <Download size={16} />
-          {saved || "Download card"}
+          {busy ? "Preparing card…" : saved || "Download card"}
         </button>
       </figcaption>
     </figure>

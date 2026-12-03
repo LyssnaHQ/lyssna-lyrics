@@ -128,12 +128,12 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const artistVideo = listeningPlace ? undefined : story?.video;
   const layout = useMemo(() => {
     if (!story) return;
-    const result = storyLayout(story, next);
+    const result = storyLayout(story, next, summary.artists);
     if (!placeSongs?.length || !result.entries.length) return result;
     return { ...result, entries: result.entries.map(entry => ({
       ...entry, uri: placeSongs.find(song => song.title === entry.title)?.uri ?? entry.uri,
     })) };
-  }, [story, next, placeSongs]);
+  }, [story, next, placeSongs, summary.artists]);
   const openingSong = index < firstSoundtrack ? wrappedStorySong(stories[firstSoundtrack]) : undefined;
   const soundtrack = placeScene ? selection : selection ?? placeSongs?.[0] ?? layout?.years[0]?.song ??
     wrappedStorySoundtrack(stories, index) ?? openingSong;
