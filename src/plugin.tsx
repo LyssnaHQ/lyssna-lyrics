@@ -330,7 +330,7 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
   // Spotify's progress can still report the previous position while a preview seek settles.
   const pendingCue = wrappedCue && performance.now() - wrappedCue.requestedAt < 750 &&
-    Math.abs(position - wrappedCue.positionMs) > 1000;
+    (position < wrappedCue.positionMs || position > wrappedCue.positionMs + 1000);
   const time = (pendingCue ? wrappedCue.positionMs : position) + offset;
   function seek(ms: number) {
     const target = Math.max(0, Math.min(duration || Infinity, Math.round(ms - offset)));

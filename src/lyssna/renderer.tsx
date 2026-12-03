@@ -189,8 +189,10 @@ export function LyricsDisplay({
     };
   };
   const waiting = useRef<HTMLDivElement>(null);
+  const placedCue = useRef<object>(undefined);
+  const placingCue = !!followCue && placedCue.current !== followCue;
   const gap = lyrics.synced && selected === undefined ? vocalGap(lyrics.lines, positionMs) : undefined;
-  const scrollGap = gap && lyrics.lines.some((line) => !line.background && line.start_ms === gap.end) ? gap : undefined;
+  const scrollGap = !placingCue && gap && lyrics.lines.some((line) => !line.background && line.start_ms === gap.end) ? gap : undefined;
   const gaps = useMemo(
     () => new Map(vocalGaps(lyrics.lines).map((item) => [item.after, item])),
     [lyrics],
@@ -216,7 +218,7 @@ export function LyricsDisplay({
   // Early scroll follows the line about to be sung independently of the animation.
   const scrollTime =
     lyricTime +
-    (playing && settings.lyrics_early_scroll
+    (!placingCue && playing && settings.lyrics_early_scroll
       ? (settings.lyrics_early_scroll_ms ?? 200)
       : 0);
   const active = activeLines(lyrics.lines, scrollTime);
@@ -225,7 +227,8 @@ export function LyricsDisplay({
     if (line.background || line.start_ms > scrollTime) return latest;
     return latest === undefined || line.start_ms >= lyrics.lines[latest].start_ms ? index : latest;
   }, undefined);
-  const primary = selected ?? latestLead ?? (captions ? active.at(-1) : undefined)
+  const cueLineIndex = placingCue ? active.findLast(index => !lyrics.lines[index].background) ?? active.at(-1) : undefined;
+  const primary = selected ?? cueLineIndex ?? latestLead ?? (captions ? active.at(-1) : undefined)
     ?? Math.max(0, lyrics.lines.findIndex((line) => !line.background));
   useEffect(() => {
     setFollowing(true);
@@ -295,7 +298,7 @@ export function LyricsDisplay({
       translations: settings.lyrics_translations,
     };
     const container = scroll.current,
-      line = scrollGap ? waiting.current : lines.current[primary];
+      line = (scrollGap && waiting.current) || lines.current[primary];
     if (!container || !line || !lyrics.synced) {
       spring.current.velocity = 0;
       scrollBounds.current = undefined;
@@ -306,6 +309,7 @@ export function LyricsDisplay({
     }
     const view = container.ownerDocument.defaultView ?? window;
     let frame = 0,
+      placementFrame = 0,
       last = performance.now();
     spring.current.position = container.scrollTop;
     const tick = () => {
@@ -348,8 +352,8 @@ export function LyricsDisplay({
         noteHeldRest(container, true);
       }
     };
-    const retarget = () => {
-      if (!container.clientHeight) return;
+    const retarget = (confirmCue = false) => {
+      if (!container.clientHeight || !line.offsetHeight) return;
       const stacked = container
         .closest(".lyrics-page")
         ?.classList.contains("narrow");
@@ -448,14 +452,23 @@ export function LyricsDisplay({
         );
         return;
       }
-      if (reworded || !placed.current || ((compact || captions) && jumped.current)) {
-        placed.current = true;
+      if (reworded || !placed.current || placingCue || ((compact || captions) && jumped.current)) {
         reworded = false;
         view.cancelAnimationFrame(frame);
         frame = 0;
         glide.current = undefined;
-        container.scrollTop = spring.current.position = spring.current.target;
+        container.scrollTop = spring.current.target;
+        spring.current.position = container.scrollTop;
         spring.current.velocity = 0;
+        placed.current = Math.abs(container.scrollTop - spring.current.target) <= 1;
+        if (placingCue && placed.current) {
+          // Spotify can lay out the sidebar again after the cue's React commit.
+          if (confirmCue) placedCue.current = followCue;
+          else if (!placementFrame) placementFrame = view.requestAnimationFrame(() => {
+            placementFrame = 0;
+            retarget(true);
+          });
+        }
         return;
       }
       // Smooth scrolling off: the browser's own smooth scroll, not the spring.
@@ -478,7 +491,7 @@ export function LyricsDisplay({
       }
     };
     retarget();
-    const observer = new ResizeObserver(retarget);
+    const observer = new ResizeObserver(() => retarget());
     observer.observe(container);
     observer.observe(line);
     container
@@ -490,6 +503,7 @@ export function LyricsDisplay({
     if (album) observer.observe(album);
     return () => {
       view.cancelAnimationFrame(frame);
+      view.cancelAnimationFrame(placementFrame);
       observer.disconnect();
     };
   }, [
@@ -507,6 +521,7 @@ export function LyricsDisplay({
     captions,
     instantSeek,
     followCue,
+    placingCue,
     scrollGap?.start,
   ]);
   useLayoutEffect(() => {
