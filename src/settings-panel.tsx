@@ -24,6 +24,7 @@ import { activeHiddenBuildKey, forgetHiddenBuild, readSavedHiddenBuilds, remembe
 import { OverlayScrollbar } from "./overlay-scrollbar";
 import { SupportLinks } from "./support-links";
 import { useAnchoredPopover } from "./anchored-popover";
+import { FeedbackNotice, type Feedback, type ReportFeedback } from "./feedback-notice";
 import type { Host, Track } from "./host";
 
 export type Channel = "stable" | "beta" | "canary";
@@ -103,15 +104,13 @@ function SettingsScrollArea({ scroll, label, contentKey, onScroll, children }: {
   </div>;
 }
 
-export function SettingsPanel({ host, settings, change, close, options, track, notice, setNotice, view = window, developerMode, initialSubmenu, onEnableAutoRecord, canvasFrame }: {
+export function SettingsPanel({ host, settings, change, close, options, track, view = window, developerMode, initialSubmenu, onEnableAutoRecord, canvasFrame }: {
   host: Host;
   settings: Settings;
   change: (patch: Partial<Settings>) => void;
   close: () => void;
   options: BuildOptions;
   track?: Track;
-  notice: string;
-  setNotice: (message: string) => void;
   view?: Window;
   developerMode?: boolean;
   initialSubmenu?: "storage";
@@ -133,6 +132,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
   const [channelError, setChannelError] = useState("");
   const [transferring, setTransferring] = useState(false);
   const [exportingLog, setExportingLog] = useState(false);
+  const [notice, setNotice] = useState<Feedback>();
   const [marker, setMarker] = useState<{ left: number; width: number }>();
   const modal = useRef<HTMLDialogElement>(null);
   const channelsTrigger = useRef<HTMLButtonElement>(null);
@@ -198,10 +198,12 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
     return () => observer.disconnect();
   }, [tab, tuning, submenu]);
 
+  const report: ReportFeedback = (message, tone = "info") => setNotice(message ? { message, tone } : undefined);
+
   function select(next: Tab) {
     setTab(next);
     setQuery("");
-    setNotice("");
+    setNotice(undefined);
     mainScroll.current = 0;
     scroll.current?.scrollTo({ top: 0 });
     if (settings.settings_remember_place) writePlace({ tab: next, scroll: 0 });
@@ -213,13 +215,13 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
     else mainScroll.current = top;
     submenuScroll.current = 0;
     openedFrom.current = next;
-    setNotice("");
+    setNotice(undefined);
     setSubmenu(next);
     if (settings.settings_remember_place) writePlace({ tab, scroll: mainScroll.current, submenu: next, submenuScroll: 0 });
   }
 
   function back() {
-    setNotice("");
+    setNotice(undefined);
     const parent = parentSubmenu.current;
     parentSubmenu.current = undefined;
     if (parent) submenuScroll.current = parent.scroll;
@@ -299,10 +301,14 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
       if (file) {
         const { patch, skipped } = await importSettings(file);
         change(patch);
-        setNotice(skipped ? `Settings imported. Skipped ${skipped} unsupported lyric files.` : "Settings and TTML imported.");
-      } else await exportSettings(settings);
+        if (skipped) report(`Settings imported. Skipped ${skipped} unsupported lyric files.`, "warning");
+        else report("Settings and TTML imported.", "success");
+      } else {
+        await exportSettings(settings);
+        report("Settings exported.", "success");
+      }
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Couldn’t transfer settings.");
+      report(error instanceof Error ? error.message : "Couldn’t transfer settings.", "error");
     } finally {
       setTransferring(false);
     }
@@ -323,9 +329,9 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
         reduceMotion: settings.reduce_motion,
         liquidGlass: settings.liquid_glass,
       });
-      setNotice("Diagnostic log exported.");
+      report("Diagnostic log exported.", "success");
     } catch {
-      setNotice("Couldn’t export the diagnostic log.");
+      report("Couldn’t export the diagnostic log.", "error");
     } finally {
       setExportingLog(false);
     }
@@ -448,11 +454,11 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
         <div className="settings-actions">
           <button type="button" className="pill outline" disabled={!trackId} onClick={() => {
             refreshLyrics(track, "song");
-            setNotice("Cleared the current song’s cache.");
+            report("Cleared the current song’s cache.", "success");
           }}>Clear Current Song</button>
           <button type="button" className="pill outline" onClick={() => {
             refreshLyrics(track, "all");
-            setNotice("Lyric cache and per-song source choices cleared.");
+            report("Lyric cache and per-song source choices cleared.", "success");
           }}>Clear Cache</button>
         </div>
       </SettingRow>,
@@ -600,8 +606,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
         }
       }}>
         {submenu === "sources" && <SourcesManager settings={settings} change={change} />}
-        {submenu === "library" && <LyricsLibrary notice={setNotice} />}
-        {submenu === "storage" && <StoredDataSettings host={host} notice={setNotice} />}
+        {submenu === "library" && <LyricsLibrary notice={report} />}
+        {submenu === "storage" && <StoredDataSettings host={host} notice={report} />}
         {submenu === "hidden" && (hiddenSettings.length ? <div className="lyrics-settings-group">{hiddenSettings}</div>
           : <p className="settings-submenu-empty">No hidden settings.</p>)}
         {submenu === "credits" && <div className="lyrics-settings-group">
@@ -617,12 +623,14 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
             {sections.filter(([key]) => searching || key === tab).map(([key, title, icon, rows, columns]) => (
               <SettingsSection key={`${key}-${title}`} category={key} title={title} icon={icon} columns={columns}>{rows}</SettingsSection>
             ))}
-            {(searching || tab === "Spotify Tweaks") && <EnhancementsSection notice={setNotice} />}
+            {(searching || tab === "Spotify Tweaks") && <EnhancementsSection notice={report} />}
             <p className="lyrics-settings-empty">No settings match.</p>
           </div>
         </SettingsQuery.Provider></HiddenSettings.Provider>}
-        {notice && <p className="settings-alert" role="status">{notice}</p>}
       </SettingsScrollArea>
+      {notice && <FeedbackNotice className="settings-feedback" tone={notice.tone} onDismiss={() => setNotice(undefined)}>
+        {notice.message}
+      </FeedbackNotice>}
       {!submenu && <footer className="lyrics-settings-footer">
         <SupportLinks />
         <button type="button" id="lyssna-open-builds" ref={channelsTrigger} className="settings-footer-action settings-build-trigger"
@@ -686,8 +694,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, n
                 onClick={() => void runBuildAction(clearHiddenBuild, setBuildError)}>Remove key</button>}
             </form>
           )}
-          {buildError && <p className="settings-alert" role="alert">{buildError}</p>}
-          {channelError && <p className="settings-alert" role="alert">{channelError}</p>}
+          {buildError && <FeedbackNotice tone="error">{buildError}</FeedbackNotice>}
+          {channelError && <FeedbackNotice tone="error">{channelError}</FeedbackNotice>}
         </SettingsScrollArea>
       </div>
     </section>}

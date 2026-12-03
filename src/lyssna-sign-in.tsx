@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
+import { FeedbackNotice } from "./feedback-notice";
 import { beginLyssnaHandoff, beginLyssnaSignIn, finishLyssnaHandoff, finishLyssnaSignIn, lyssnaSignupUrl,
   type SignIn, type SignInHandoff } from "./lyssna-account";
 
@@ -108,8 +109,8 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
         Approve on lyssna.org, then return to Spotify.
       </p>}
     </form>}
-    {error && <p className={signup ? "wrapped-sign-in-error" : "settings-alert"} role="alert">{error}</p>}
     {!pending && handoffUnavailable && <button type="button" className={secondary} disabled={phase === "starting"}
       onClick={() => start(true)}>Use a code instead</button>}
+    {error && <FeedbackNotice tone="error">{error}</FeedbackNotice>}
   </div>;
 }

@@ -11,6 +11,7 @@ import { downloadRecording, downloadStoredFile, recordingExportEnabled, recordin
 import { readRecordingMetadata } from "./recording-metadata";
 import { exportSpectrogram } from "./spectrogram-export";
 import { within } from "./current-lyrics";
+import { FeedbackNotice, type ReportFeedback } from "../feedback-notice";
 
 const rows = [
   { id: "audio", label: "Saved audio", help: "Recordings saved on this device for playback and export.", bytes: savedAudioBytes, clear: clearRecordedAudio, list: listRecordedTracks, remove: deleteRecording, stopsCapture: true },
@@ -94,7 +95,7 @@ function StoredDataItem({ host, cache, entry, busy, format, changeFormat, remove
   </li>;
 }
 
-export function StoredDataSettings({ host, notice }: { host: Host; notice(message: string): void }) {
+export function StoredDataSettings({ host, notice }: { host: Host; notice: ReportFeedback }) {
   const [busy, setBusy] = useState<string>();
   const [sizes, setSizes] = useState<Partial<Record<CacheId, number | null>>>({});
   const [revision, refresh] = useState(0);
@@ -135,9 +136,9 @@ export function StoredDataSettings({ host, notice }: { host: Host; notice(messag
       if (row.stopsCapture) await stopCreatorCaptures();
       if (entry) await row.remove(entry.key);
       else await row.clear();
-      notice(entry ? "Saved item deleted." : `${row.label} cleared.`);
+      notice(entry ? "Saved item deleted." : `${row.label} cleared.`, "success");
     } catch {
-      notice(entry ? "Couldn’t delete the saved item." : `Couldn’t clear ${row.label.toLowerCase()}.`);
+      notice(entry ? "Couldn’t delete the saved item." : `Couldn’t clear ${row.label.toLowerCase()}.`, "error");
     } finally {
       refresh((value) => value + 1);
       setBusy(undefined);
@@ -148,7 +149,7 @@ export function StoredDataSettings({ host, notice }: { host: Host; notice(messag
     setBusy("export");
     notice("");
     try { await job(); }
-    catch (error) { notice(error instanceof Error ? error.message : "Couldn’t export the saved item."); }
+    catch (error) { notice(error instanceof Error ? error.message : "Couldn’t export the saved item.", "error"); }
     finally { setBusy(undefined); }
   }
 
@@ -172,7 +173,8 @@ export function StoredDataSettings({ host, notice }: { host: Host; notice(messag
           remove={() => void updateStorage(selected, entry)} runExport={(job) => void runExport(job)} />)}</ul>
         {entries.length > limit && <button type="button" className="pill outline"
           onClick={() => setLimit((value) => value + pageSize)}>Show more ({entries.length - limit})</button>}
-      </> : <p role="status">{entries === undefined ? "Loading saved items…" : entries === null ? "Couldn’t list saved items." : "No saved items."}</p>}
+      </> : entries === null ? <FeedbackNotice tone="error">Couldn’t list saved items.</FeedbackNotice>
+        : <p role="status">{entries === undefined ? "Loading saved items…" : "No saved items."}</p>}
     </section>}
   </>;
 }

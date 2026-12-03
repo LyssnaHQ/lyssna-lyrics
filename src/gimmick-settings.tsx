@@ -1,4 +1,5 @@
 import { useContext, useEffect, useState } from "react";
+import { FeedbackNotice } from "./feedback-notice";
 import type { Host, Track } from "./host";
 import { confirmedLocalTrackIsrc } from "./local-track-isrc";
 import { lyricsChanged } from "./local-lyrics";
@@ -115,7 +116,7 @@ export function WinterGimmickSetting({ host, track, accountId }: { host: Host; t
         <option value="automatic">Automatic</option>
       </select>
     </SettingRow>
-    {message && <p className="settings-alert" role={message.error ? "alert" : "status"}>{message.text}</p>}
+    {message && <FeedbackNotice tone={message.error ? "error" : "success"}>{message.text}</FeedbackNotice>}
   </>;
 }
 

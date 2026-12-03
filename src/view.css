@@ -1,3 +1,5 @@
+@import "./feedback-notice.css";
+
 @media not (prefers-reduced-transparency: reduce) {
   html[data-lyssna-liquid-glass] {
     --lyssna-popup-fill-dark: #16161a96;
@@ -657,9 +659,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   z-index: 11;
   top: 60px;
   right: 16px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: #181818;
+  max-width: calc(100% - 32px);
 }
 
 .lyssna-lyrics-view .toolbar-bottom > .lyssna-popout-error {
@@ -2243,11 +2243,9 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   cursor: default;
 }
 
-.lyssna-lyrics-view .lyssna-font-error {
+.lyssna-lyrics-view .lyssna-font-control > .lyssna-feedback {
   margin: 4px 0 0;
-  color: light-dark(#a3212a, #ffadad);
   font-size: 12px;
-  overflow-wrap: anywhere;
 }
 
 .lyssna-lyrics-view .lyssna-font-options {
@@ -2636,7 +2634,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   flex-basis: 0;
 }
 
-.lyssna-lyrics-view .lyssna-act-as-form > .settings-alert {
+.lyssna-lyrics-view .lyssna-act-as-form > .lyssna-feedback {
   flex-basis: 100%;
 }
 

@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type CSSProperties } from "react";
 import { ChevronDown, Check } from "lucide-react";
 import { useAnchoredPopover } from "./anchored-popover";
+import { FeedbackNotice } from "./feedback-notice";
 import { getGlyphProbe, glyphProbeFamily } from "./fonts/glyph-probe-context";
 import { Toggle } from "./lyssna/setting-row";
 import { readSettings, spotifyMix, type Settings } from "./settings";
@@ -166,7 +167,7 @@ export function FontControl({ field, settings, change, view }: {
           <span>{family}</span>{family === (value || defaultLabel) && <Check size={14} aria-hidden="true" />}
         </li>)}
       </ul>
-      {error && <p className="lyssna-font-error" id={`${id}-error`} role="status">{error}</p>}
+      {error && <FeedbackNotice id={`${id}-error`} tone="error">{error}</FeedbackNotice>}
     </div>
     <Toggle label={`Use custom ${label.toLowerCase()}`} checked={enabled} onChange={(checked) => {
       ++attempt.current;

@@ -1,0 +1,44 @@
+.lyssna-feedback {
+  --feedback-accent: light-dark(#555d69, #b7c0cd);
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--feedback-accent) 27%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--feedback-accent) 8%, light-dark(#f7f7f7, #232323));
+  color: light-dark(#242424, #f1f1f1);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: start;
+}
+.lyssna-feedback[data-tone="success"] { --feedback-accent: light-dark(#176c3b, #7cdea2); }
+.lyssna-feedback[data-tone="warning"] { --feedback-accent: light-dark(#7e510e, #f5ca7c); }
+.lyssna-feedback[data-tone="error"] { --feedback-accent: light-dark(#a92d3d, #ff9ea9); }
+.lyssna-feedback > svg {
+  flex: none;
+  margin-block-start: 1px;
+  color: var(--feedback-accent);
+}
+.lyssna-feedback > span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.lyssna-feedback > button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin: -4px -4px -4px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: light-dark(#595959, #b9b9b9);
+  cursor: pointer;
+}
+.lyssna-feedback > button:hover { background: light-dark(#0001, #fff1); }
+.lyssna-feedback > button:focus-visible { outline: 2px solid currentColor; }

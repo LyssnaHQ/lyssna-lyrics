@@ -1,5 +1,6 @@
 import type { Host } from "./host";
 import { waitForPlayer } from "./playback";
+import { within } from "./remote-lyrics";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
 import { analyzeWrappedClip } from "./wrapped-alignment";
 import type { WrappedSong } from "./wrapped-data";
@@ -46,7 +47,8 @@ type Segment = {
   lastSeek: number;
 };
 
-export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => void) {
+export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => void,
+  adjustFallback: (song: WrappedSong, duration: number, position: number) => Promise<number>) {
   const lifetime = new AbortController();
   const cuePoints = new Map<string, Promise<number | undefined>>();
   let pending = pendingCloses.get(host) ?? Promise.resolve();
@@ -76,18 +78,11 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
     const duration = host.track()?.id === id && host.duration() > 0
       ? Promise.resolve(host.duration())
       : wrappedTrackDuration(id);
-    if (cue) {
-      let deadline = 0;
-      try {
-        const aligned = await Promise.race([cue, new Promise<undefined>(resolve => {
-          deadline = window.setTimeout(resolve, cueWaitMs);
-        })]);
-        if (aligned !== undefined) return aligned;
-      } finally {
-        window.clearTimeout(deadline);
-      }
-    }
-    return fallbackPosition(song.uri, await duration);
+    const aligned = await within(cue, cueWaitMs);
+    if (aligned !== undefined) return aligned;
+    const length = await duration;
+    const position = fallbackPosition(song.uri, length);
+    if (position !== undefined && !lifetime.signal.aborted) return adjustFallback(song, length, position);
   }
 
   async function restoreRepeat() {

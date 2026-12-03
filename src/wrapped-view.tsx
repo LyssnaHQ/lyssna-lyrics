@@ -5,6 +5,7 @@ import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "./enhanceme
 import { lookupPlaylistUriByName } from "./enhancements/playlistFolders";
 import { hasLyssnaSession, subscribeLyssnaAccount } from "./lyssna-account";
 import { LyssnaSignIn } from "./lyssna-sign-in";
+import { FeedbackNotice } from "./feedback-notice";
 import { Ambience } from "./lyssna/ambience";
 import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
 import { usePlayback } from "./playback";
@@ -20,7 +21,7 @@ import { WrappedRing, type WrappedAudioLevels } from "./wrapped-ring";
 import { WrappedCanvas } from "./wrapped-canvas";
 import { WrappedVideo } from "./wrapped-video";
 import { listeningPlacePanorama } from "./wrapped-place";
-import { preloadWrappedLyrics, type WrappedLyricCache } from "./wrapped-lyrics";
+import { preloadWrappedLyrics, wrappedLyricStart, type WrappedLyricCache } from "./wrapped-lyrics";
 import lyricsStyles from "./lyssna/lyrics.css?inline";
 import styles from "./wrapped-view.css?inline";
 
@@ -107,7 +108,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const artistLevels = useRef<WrappedAudioLevels>(undefined);
   const showingArtistVideo = useRef(false);
   const stories = useMemo(() => recap ? [...recap.stories, thanksStory] : [], [recap]);
-  const preloadedLyrics = useMemo<WrappedLyricCache>(() => new Map(), [recap]);
+  const preloadedLyrics = useMemo<WrappedLyricCache>(() => new Map(), [host]);
   const places = useMemo(() => countdownPlaces(stories), [stories]);
   const summary = useMemo(() => summaryContext(recap?.stories ?? []), [recap]);
   const firstSoundtrack = useMemo(() => stories.findIndex(item => !!wrappedStorySong(item)), [stories]);
@@ -193,7 +194,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   }, []);
 
   useEffect(() => {
-    const player = createWrappedPlayback(host, setPlayingStory);
+    const player = createWrappedPlayback(host, setPlayingStory, (song, duration, position) =>
+      wrappedLyricStart(host, song, duration, position, readSettings(), preloadedLyrics));
     playback.current = player;
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     const syncMotion = () => setSystemReduceMotion(media.matches);
@@ -207,7 +209,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       playback.current = undefined;
       player.dispose();
     };
-  }, [host]);
+  }, [host, preloadedLyrics]);
 
   useEffect(() => {
     if (!started) return;
@@ -443,7 +445,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
             error ? <><RotateCw size={16} aria-hidden="true" /> Try again</> :
             <>Get Started <ArrowRight size={18} aria-hidden="true" /></>}
         </button>
-        {error && <p id="lyssna-wrapped-error" className="wrapped-intro-error" role="alert">{error}</p>}
+        {error && <FeedbackNotice id="lyssna-wrapped-error" tone="error">{error}</FeedbackNotice>}
         <p id="lyssna-wrapped-privacy" className="wrapped-intro-privacy">
           When you select Get Started, Lyssna’s server temporarily uses your Spotify session token to fetch your Wrapped.
           The server discards your token and recap after the request.

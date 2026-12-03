@@ -143,6 +143,7 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
   const gesture = {
     onPointerDown(event: PointerEvent<HTMLDivElement>) {
       if (event.button !== 0 || !event.isPrimary || dismissTimer.current) return;
+      if (event.target instanceof Element && event.target.closest("button")) return;
       swipe.current = { x: event.clientX, y: event.clientY, pointer: event.pointerId };
       event.currentTarget.setPointerCapture(event.pointerId);
     },
@@ -208,7 +209,8 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
         aria-hidden={kind === "album" || undefined} {...gesture}>
         {stackCards.map(({ item, depth }) => <div key={index + depth} aria-hidden={depth > 0 || undefined}
           className="wrapped-stack-card" data-depth={depth}>
-          {pack ? <ArtistPackCard entry={item} flipped={depth === 0 && flipped} border={packArt?.border} /> : <AlbumArtwork entry={item} />}
+          {pack ? <ArtistPackCard entry={item} flipped={depth === 0 && flipped} border={packArt?.border}
+            onFlip={depth === 0 && canFlip ? () => setFlipped(value => !value) : undefined} /> : <AlbumArtwork entry={item} />}
         </div>)}
       </div>
       {!pack && <div className="wrapped-album-captions" aria-live="polite">
@@ -238,13 +240,13 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
         </>}
       </div>
     </div>}
-    <div className="wrapped-deck-actions">
+    {!pack && <div className="wrapped-deck-actions">
       {canFlip && <button type="button" onClick={() => setFlipped(value => !value)}>
-        <RotateCw size={15} aria-hidden="true" />{flipped ? "Show portrait" : pack ? "Flip card" : "Flip for stats"}</button>}
+        <RotateCw size={15} aria-hidden="true" />{flipped ? "Show portrait" : "Flip for stats"}</button>}
       {track && <button type="button" onClick={() => onPick(track)}>
         <Play size={15} aria-hidden="true" /><span>Play {track.title}</span>
       </button>}
-    </div>
+    </div>}
     {!stacked && entries.length > 1 && <nav className="wrapped-deck-nav" aria-label={title}>
       <button type="button" disabled={index === 0} onClick={() => choose(index - 1)} aria-label={`Previous ${kind}`}><ChevronLeft /></button>
       {entries.map((item, at) => <button type="button" key={`${item.title}:${at}`} aria-pressed={at === index}
@@ -255,39 +257,51 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
   </section>;
 }
 
-function ArtistPackCard({ entry, flipped, border }: { entry: WrappedEntry; flipped: boolean; border?: string }) {
+function ArtistPackCard({ entry, flipped, border, onFlip }: {
+  entry: WrappedEntry; flipped: boolean; border?: string; onFlip?: () => void;
+}) {
   const card = entry.artistCard;
-  const side = flipped ? "back_" : "front_";
-  const stats = card ? card.stats.filter(stat => stat.slot.startsWith(side)) : entry.details;
-  const colours = flipped && card?.backColours.length ? card.backColours : card?.colours;
   const top = card?.topSong;
-  return <div className="wrapped-artist-foil" key={String(flipped)} data-flipped={flipped} data-card={!!card || undefined}
+  const front = card?.stats.filter(stat => stat.slot.startsWith("front_"));
+  const back = card ? card.stats.filter(stat => stat.slot.startsWith("back_")) : entry.details;
+  const palette = (colours?: string[]) => colours && colours.length > 1 ? `linear-gradient(148deg, ${colours.join(", ")})` : colours?.[0];
+  const flipLabel = flipped ? "Show portrait" : "Show stats";
+  const heading = <header><MicVocal size={18} aria-label="Lyssna Lyrics" /><span>#{entry.rank}</span></header>;
+  return <div className="wrapped-artist-card"
     style={card && {
       "--card-colour": card.colour,
-      "--card-palette": colours && colours.length > 1 ? `linear-gradient(148deg, ${colours.join(", ")})` : colours?.[0],
+      "--card-palette": palette(card.colours),
+      "--card-back-palette": palette(card.backColours),
       "--card-foil": card.foil && `url(${JSON.stringify(card.foil)})`,
-    } as CSSProperties} aria-live="polite">
-    <header>
-      <MicVocal size={18} aria-label="Lyssna Lyrics" />
-      <span>#{entry.rank}</span>
-    </header>
-    {flipped ? <div className="wrapped-artist-details">
-      {!card && entry.extra && <img src={entry.extra.image} alt="" draggable={false} />}
-      <ArtistCardStats stats={stats} />
-      {top && <div className="wrapped-artist-top-song">
-        {top.image && <img src={top.image} alt="" draggable={false} />}
-        <div><small>{top.label}</small><strong>{top.title}</strong></div>
-      </div>}
-      {entry.note && <p>{entry.note}</p>}
-    </div> : <div className="wrapped-artist-card-front">
-      <div className="wrapped-artist-portrait">
-        {entry.image ? <img src={entry.image} alt="" draggable={false} /> : <UserRound aria-hidden="true" />}
-        {border && <img className="wrapped-artist-border" src={border} alt="" draggable={false} />}
-        {card?.sticker && <img className="wrapped-artist-sticker" src={card.sticker} alt="" draggable={false} />}
+    } as CSSProperties}>
+    <div className="wrapped-artist-turn" data-flipped={flipped} aria-live="polite">
+      <div className="wrapped-artist-face front" aria-hidden={flipped || undefined}>
+        {heading}
+        <div className="wrapped-artist-portrait">
+          {entry.image ? <img src={entry.image} alt="" draggable={false} /> : <UserRound aria-hidden="true" />}
+          {border && <img className="wrapped-artist-border" src={border} alt="" draggable={false} />}
+          {card?.sticker && <img className="wrapped-artist-sticker" src={card.sticker} alt="" draggable={false} />}
+        </div>
+        <h2>{entry.title}</h2>
+        <ArtistCardStats stats={front} />
       </div>
-      {card && <ArtistCardStats stats={stats} />}
-    </div>}
-    <h2>{entry.title}</h2>
+      <div className="wrapped-artist-face back" aria-hidden={!flipped || undefined}>
+        {heading}
+        <h2>{entry.title}</h2>
+        <div className="wrapped-artist-details">
+          <ArtistCardStats stats={back} />
+          {(top || entry.extra) && <div className="wrapped-artist-top-song">
+            {(top?.image ?? entry.extra?.image) && <img src={top?.image ?? entry.extra?.image} alt="" draggable={false} />}
+            <div><small>{top?.label ?? "Featured track"}</small><strong>{top?.title ?? entry.extra?.title}</strong></div>
+          </div>}
+          {entry.note && <p>{entry.note}</p>}
+        </div>
+      </div>
+    </div>
+    {onFlip && <button type="button" className="wrapped-artist-flip" onClick={onFlip}
+      aria-label={`${flipLabel} for ${entry.title}`} title={flipLabel}>
+      <RotateCw size={16} aria-hidden="true" />
+    </button>}
   </div>;
 }
 

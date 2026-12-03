@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { SettingRow } from "./setting-row";
 import { OverlayScrollbar } from "../overlay-scrollbar";
+import { FeedbackNotice, type Feedback } from "../feedback-notice";
 import {
   ANIMATOR_DEFAULTS,
   ANIMATOR_DETAILS,
@@ -148,7 +149,7 @@ export function AnimatorBehavior({
   const values = animatorValues(animator);
   const presets = cleanSavedPresets(animator.saved);
   const [name, setName] = useState("");
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<Feedback>();
   const [presetToLoad, setPresetToLoad] = useState(animator.selected ?? "");
   useEffect(
     () => setPresetToLoad(animator.selected ?? ""),
@@ -164,7 +165,7 @@ export function AnimatorBehavior({
   const importFrom = (code: string) => {
     const result = importCode(animator, code.trim());
     onChange(result.settings);
-    setMessage(`Imported ${result.name}.`);
+    setFeedback({ message: `Imported ${result.name}.`, tone: "success" });
   };
   return (
     <div className="animator-behavior">
@@ -258,8 +259,8 @@ export function AnimatorBehavior({
             );
             navigator.clipboard
               .writeText(code)
-              .then(() => setMessage("Preset copied to clipboard."))
-              .catch(() => setMessage("Could not copy preset."));
+              .then(() => setFeedback({ message: "Preset copied to clipboard.", tone: "success" }))
+              .catch(() => setFeedback({ message: "Couldn’t copy the preset.", tone: "error" }));
           }}
         >
           Share
@@ -273,7 +274,7 @@ export function AnimatorBehavior({
                 importFrom(name);
                 setName("");
               } catch (error) {
-                setMessage((error as Error).message);
+                setFeedback({ message: error instanceof Error ? error.message : "Couldn’t import the preset.", tone: "error" });
               }
               return;
             }
@@ -283,23 +284,15 @@ export function AnimatorBehavior({
                   throw new Error("Clipboard has no preset code.");
                 importFrom(code);
               })
-              .catch((error) =>
-                setMessage(
-                  error instanceof Error
-                    ? error.message
-                    : "Could not import preset.",
-                ),
-              );
+              .catch((error) => setFeedback({
+                message: error instanceof Error ? error.message : "Couldn’t import the preset.", tone: "error",
+              }));
           }}
         >
           Import
         </button>
       </div>
-      {message && (
-        <p className="setting-help animator-message" role="status">
-          {message}
-        </p>
-      )}
+      {feedback && <FeedbackNotice className="animator-message" tone={feedback.tone}>{feedback.message}</FeedbackNotice>}
       <h3 className="animator-heading">Animator Behavior</h3>
       <SettingRow
         label="Detail level"

@@ -4,6 +4,7 @@ import { getSettings, getCachedPlaylistFolders, setSetting, subscribeSettings, t
 import { refreshPlaylistFolderCache } from "./playlistFolders";
 import { matchesSetting, SettingRow, SettingsQuery, SettingsSection, Toggle } from "../lyssna/setting-row";
 import { externalEnhancementOwner } from "./index";
+import type { ReportFeedback } from "../feedback-notice";
 
 type ToggleDefinition = { key: EnhancementKey; label: string; description?: string };
 const groups: { title: string; icon: LucideIcon; columns?: boolean; hide?: boolean; settings: ToggleDefinition[] }[] = [
@@ -34,7 +35,7 @@ const groups: { title: string; icon: LucideIcon; columns?: boolean; hide?: boole
   ] },
 ];
 
-export default function EnhancementsSection({ notice }: { notice: (message: string) => void }) {
+export default function EnhancementsSection({ notice }: { notice: ReportFeedback }) {
   const settings = useSyncExternalStore(subscribeSettings, getSettings);
   const [folders, setFolders] = useState<PlaylistFolderEntry[]>(getCachedPlaylistFolders);
   const [scanning, setScanning] = useState(false);
@@ -57,7 +58,7 @@ export default function EnhancementsSection({ notice }: { notice: (message: stri
       const found = await refreshPlaylistFolderCache();
       setFolders(found);
       if (!found.length) notice("No playlist folders found.");
-    } catch { notice("Could not load playlist folders. Try again."); }
+    } catch { notice("Couldn’t load playlist folders. Try again.", "error"); }
     finally { setScanning(false); }
   };
   return <>

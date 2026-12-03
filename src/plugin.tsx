@@ -59,6 +59,7 @@ import { requestLyssnaLyrics, resumeLyssnaRequests } from "./lyssna-provider";
 import { InstrumentalAction } from "./instrumental-actions";
 import { submitLyssnaTtml, type SubmissionFeedback } from "./lyssna-submission";
 import { SubmissionNotice } from "./submission-notice";
+import { FeedbackNotice } from "./feedback-notice";
 import { useLocalTrackIsrc } from "./local-track-isrc";
 import { useFirstUploadNotice } from "./first-upload-notice";
 import { CreatorSurface, type CreatorPlayback } from "./creator/surface";
@@ -1221,7 +1222,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
         <SeasonalEffects key={`season:${track.id}`} gimmicks={foundLyrics.gimmicks} view={view} reduceMotion={settings.reduce_motion}
           host={host} trackId={track.id} playing={playing} capture={capture} lyrics={foundLyrics.lyrics} read={localPlayback?.read} />}
       {!toolbarOnCover && toolbar}
-      {!showSettings && notice && <div className="lyssna-popout-error" role="status">{notice}</div>}
+      {!showSettings && notice && <FeedbackNotice className="lyssna-popout-error" tone="success">{notice}</FeedbackNotice>}
       {!artworkDock && playback}
       {!narrating && track && instrumental && !instrumentalCanvas && instrumentalNote}
     </section>}
@@ -1261,7 +1262,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
         hold: (seconds) => { if (canvasVideo) setCanvasFrame({ video: canvasVideo, seconds }); },
         release: () => setCanvasFrame(undefined) }}
       onEnableAutoRecord={externalCinema ? undefined : () => void capture.start("auto")}
-      options={options} track={track ?? undefined} notice={notice} setNotice={setNotice} view={view} developerMode={host.developerMode} />}
+      options={options} track={track ?? undefined} view={view} developerMode={host.developerMode} />}
     {firstUploadNotice}
     {submission && <SubmissionNotice key={submission.id} feedback={submission.feedback} style={fonts}
       reduceMotion={preferences.reduce_motion}
@@ -1274,11 +1275,10 @@ function ProfileSettings({ host, options, close, capture, request }: {
 }) {
   const settings = useLiveSettings();
   const { track } = usePlayback(host);
-  const [notice, setNotice] = useState("");
   return <SettingsPanel host={host} settings={settings} change={(patch) => saveSettings({ ...readSettings(), ...patch })}
     onEnableAutoRecord={() => void capture.start("auto")}
     initialSubmenu={request.page === "storage" ? "storage" : undefined}
-    close={close} options={options} track={track ?? undefined} notice={notice} setNotice={setNotice} developerMode={host.developerMode} />;
+    close={close} options={options} track={track ?? undefined} developerMode={host.developerMode} />;
 }
 
 export default function start(options: BuildOptions) {

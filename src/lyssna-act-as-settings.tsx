@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { FeedbackNotice, type Feedback } from "./feedback-notice";
 import { clearActAs, readActAs, setActAs, subscribeActAs, type ActAs } from "./lyssna-act-as";
 import { lyssnaAccountRequest } from "./lyssna-account";
 import { SettingRow } from "./lyssna/setting-row";
@@ -20,7 +21,7 @@ export function ActAsSettings() {
   const [active, setActive] = useState<ActAs | undefined>(readActAs);
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<Match[]>([]);
-  const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState<Feedback>();
   const [busy, setBusy] = useState(false);
   const latest = useRef(0);
 
@@ -30,7 +31,7 @@ export function ActAsSettings() {
     const mine = ++latest.current;
     const text = query.trim();
     setMatches([]);
-    setError("");
+    setFeedback(undefined);
     if (!text) {
       setBusy(false);
       return;
@@ -41,9 +42,11 @@ export function ActAsSettings() {
         (found) => {
           if (mine !== latest.current) return;
           setMatches(found);
-          setError(found.length ? "" : "No account matches.");
+          if (!found.length) setFeedback({ message: "No account matches.", tone: "info" });
         },
-        (why) => { if (mine === latest.current) setError(why instanceof Error ? why.message : "Couldn’t search Lyssna."); },
+        (why) => {
+          if (mine === latest.current) setFeedback({ message: why instanceof Error ? why.message : "Couldn’t search Lyssna.", tone: "error" });
+        },
       ).finally(() => { if (mine === latest.current) setBusy(false); });
     }, 300);
     return () => window.clearTimeout(timer);
@@ -60,7 +63,7 @@ export function ActAsSettings() {
         {matches.map((match) => <button key={match.id} type="button" className="pill outline" disabled={busy}
           onClick={() => { setActAs(match); setQuery(""); setMatches([]); }}>{match.username}</button>)}
       </div>}
-      {error && <p className="settings-alert" role="alert">{error}</p>}
+      {feedback && <FeedbackNotice tone={feedback.tone}>{feedback.message}</FeedbackNotice>}
     </div>}
   </SettingRow>;
 }

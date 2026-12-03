@@ -5,6 +5,7 @@ import { lyricSources, orderedSources } from "./lyric-sources";
 import { Toggle } from "./lyssna/setting-row";
 import type { TransferLyrics } from "./lyssna/transfer-format";
 import { defaults, type Settings } from "./settings";
+import { FeedbackNotice, type ReportFeedback } from "./feedback-notice";
 
 export function SourcesManager({ settings, change }: {
   settings: Settings;
@@ -46,7 +47,7 @@ export function SourcesManager({ settings, change }: {
   </div>;
 }
 
-export function LyricsLibrary({ notice }: { notice: (message: string) => void }) {
+export function LyricsLibrary({ notice }: { notice: ReportFeedback }) {
   const [entries, setEntries] = useState<TransferLyrics[]>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -63,17 +64,18 @@ export function LyricsLibrary({ notice }: { notice: (message: string) => void })
     void update();
     return () => { active = false; window.removeEventListener(lyricsChanged, update); };
   }, []);
-  return entries?.length && !failed ? <ul className="settings-source-cards" aria-label="Imported lyrics">
+  if (failed) return <FeedbackNotice tone="error">Couldn’t read saved lyrics.</FeedbackNotice>;
+  return entries?.length ? <ul className="settings-source-cards" aria-label="Imported lyrics">
     {entries.map((entry) => <li className="settings-source-card" key={entry.uri}>
       <span className="settings-source-summary"><strong>{entry.name || entry.uri}</strong>{entry.artists && <span>{entry.artists}</span>}</span>
       <div className="settings-source-actions">
         <button type="button" className="pill outline" onClick={() => downloadTtml(entry)}>Download</button>
         <button type="button" className="pill outline" onClick={() => {
-          void removeLocalLyrics(entry.uri).then(() => notice("Removed saved lyrics."), () => notice("Could not remove saved lyrics."));
+          void removeLocalLyrics(entry.uri).then(() => notice("Removed saved lyrics.", "success"), () => notice("Couldn’t remove saved lyrics.", "error"));
         }}>Remove</button>
       </div>
     </li>)}
   </ul> : <p className="settings-submenu-empty" role="status">
-    {failed ? "Couldn’t read saved lyrics." : entries ? "No imported lyrics." : "Loading saved lyrics…"}
+    {entries ? "No imported lyrics." : "Loading saved lyrics…"}
   </p>;
 }

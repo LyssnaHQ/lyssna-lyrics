@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, LogOut } from "lucide-react";
+import { FeedbackNotice, type Feedback, type ReportFeedback } from "./feedback-notice";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, lyssnaSignOut, readLyssnaProfile, subscribeLyssnaAccount, type LyssnaProfile } from "./lyssna-account";
 import { ActAsSettings } from "./lyssna-act-as-settings";
 import { LyssnaSignIn } from "./lyssna-sign-in";
@@ -19,7 +20,7 @@ async function accountPages<T>(path: string) {
   }
 }
 
-function IsrcBackfill({ host, setStatus }: { host: Host; setStatus: (message: string) => void }) {
+function IsrcBackfill({ host, setStatus }: { host: Host; setStatus: ReportFeedback }) {
   const [confirming, setConfirming] = useState(false);
   const [working, setWorking] = useState(false);
   return <>
@@ -59,9 +60,10 @@ function IsrcBackfill({ host, setStatus }: { host: Host; setStatus: (message: st
           else if (linked?.status === 409) conflicts++;
           else failed++;
         }
-        setStatus(`Added ${added} links across ${songs.size} songs. ${conflicts} conflicts and ${failed} failures.`);
+        setStatus(`Added ${added} links across ${songs.size} songs. ${conflicts} conflicts and ${failed} failures.`,
+          conflicts || failed ? "warning" : "success");
       } catch (error) {
-        setStatus(`Added ${added} links. ${error instanceof Error ? error.message : "Backfill stopped."}`);
+        setStatus(`Added ${added} links. ${error instanceof Error ? error.message : "Backfill stopped."}`, "error");
       } finally { setWorking(false); }
     }}>{working ? "Adding links…" : confirming ? "Confirm backfill" : "Add ISRC links"}</button>
   </>;
@@ -94,7 +96,7 @@ export function useSettingsAccount(visible: boolean) {
 export function AccountSettings({ ready, host, track, signedIn, profile }: AccountDetails & { ready: boolean; host: Host; track?: Track }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [isrcStatus, setIsrcStatus] = useState("");
+  const [isrcStatus, setIsrcStatus] = useState<Feedback>();
 
   async function run(task: () => Promise<void>) {
     setBusy(true);
@@ -120,15 +122,16 @@ export function AccountSettings({ ready, host, track, signedIn, profile }: Accou
   return <><SettingRow label={account ? `Lyssna Account · ${account.username}` : "Lyssna account"} help={help}
     keywords={`lyssna account profile login sign in sign out reputation tier email${admin ? " add isrc links catalogue backfill" : ""}`}>
     {signedIn ? <div className="settings-actions lyssna-account-actions">
-      {admin && <IsrcBackfill key={account?.username} host={host} setStatus={setIsrcStatus} />}
+      {admin && <IsrcBackfill key={account?.username} host={host}
+        setStatus={(message, tone = "info") => setIsrcStatus(message ? { message, tone } : undefined)} />}
       {account && <a className="pill outline" href={`https://lyssna.org/u/${encodeURIComponent(account.username)}`}
         target="_blank" rel="noopener noreferrer">Profile <ExternalLink size={13} /></a>}
       <button type="button" className="pill outline" disabled={busy}
         onClick={() => void run(lyssnaSignOut)}><LogOut size={14} /> Sign out</button>
     </div> : ready && <LyssnaSignIn />}
-    {error && <p className="settings-alert" role="alert">{error}</p>}
   </SettingRow>
-  {admin && isrcStatus && <p className="settings-alert" role="status">{isrcStatus}</p>}
+  {error && <FeedbackNotice tone="error">{error}</FeedbackNotice>}
+  {admin && isrcStatus && <FeedbackNotice tone={isrcStatus.tone}>{isrcStatus.message}</FeedbackNotice>}
   {admin && <ActAsSettings />}
   {admin && account?.id && <WinterGimmickSetting key={`${account.id}:${track?.id ?? ""}`} host={host} track={track} accountId={account.id} />}</>;
 }
