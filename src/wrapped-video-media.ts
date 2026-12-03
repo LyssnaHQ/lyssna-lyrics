@@ -110,7 +110,8 @@ export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedV
     const audioBuffer = audioInVideo ? media.addSourceBuffer(mime(audioInVideo)) : undefined;
     await Promise.all([append(videoBuffer, videoParts), audioBuffer && append(audioBuffer, voiceParts!)]);
     media.endOfStream();
-    return { wave, voiceAvailable: !!(audioInVideo || wave) };
+    const voiceData = wave ?? (audioInVideo && voiceParts ? new Blob(voiceParts, { type: audioInVideo.mime_type }) : undefined);
+    return { wave, voiceData, voiceAvailable: !!voiceData };
   } catch (error) {
     signal.removeEventListener("abort", detach);
     detach();

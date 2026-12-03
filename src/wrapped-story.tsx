@@ -4,7 +4,7 @@ import type { Host } from "./host";
 import { Spicetify } from "./enhancements/compat";
 import type { WrappedLine, WrappedQuiz, WrappedSong, WrappedStory } from "./wrapped-data";
 import { isListeningPlaceStory, wrappedHero as storyHero } from "./wrapped-data";
-import { lineKind, storyLayout, type WrappedCard, type WrappedPick, type WrappedYear } from "./wrapped-layout";
+import { lineKind, storyLayout, type WrappedCard, type WrappedEntry, type WrappedPick, type WrappedYear } from "./wrapped-layout";
 import { drawCard, type CardStyle } from "./wrapped-card";
 import { WrappedDeck } from "./wrapped-deck";
 import { WrappedPlaceScene, WrappedPlaceTracks } from "./wrapped-place";
@@ -37,7 +37,7 @@ export function StoryContent({
   summary: SummaryContext;
   genreBars: RefObject<HTMLSpanElement | null>;
   playlistCovers?: ReadonlyMap<string, { uri: string; image?: string }>;
-  placeScene?: { panorama?: string; background?: ReactNode; onCenterTrack(uri?: string): void };
+  placeScene?: { panorama?: string; background?: ReactNode; onCenterTrack(entry?: WrappedEntry, manual?: boolean): void };
   onOpenPlaylist(uri: string): void;
   answered: number | null;
   onAnswer: (choice: number) => void;
@@ -461,6 +461,7 @@ function Picks({
 
 export function SaveButton({ save, host, suspended }: { save: NonNullable<WrappedStory["save"]>; host: Host; suspended: boolean }) {
   const library = host.spotifyLibrary;
+  const isTrack = save.uri.startsWith("spotify:track:");
   const [playlist, setPlaylist] = useState<{ name?: string; saved: boolean }>();
   const [saving, setSaving] = useState(false);
   const writing = useRef(false);
@@ -469,16 +470,16 @@ export function SaveButton({ save, host, suspended }: { save: NonNullable<Wrappe
     let current = true;
     setPlaylist(undefined);
     void (async () => {
-      const metadata = await Spicetify.Platform?.PlaylistAPI?.getMetadata?.(save.uri).catch(() => undefined);
+      const metadata = isTrack ? undefined : await Spicetify.Platform?.PlaylistAPI?.getMetadata?.(save.uri).catch(() => undefined);
       const saved = metadata?.isSaved ?? (await library.contains(save.uri).catch(() => []))[0] === true;
       if (current && !writing.current) setPlaylist({ name: metadata?.name?.trim() || save.name, saved });
     })();
     return () => { current = false; };
-  }, [library, save.uri, save.name, suspended]);
+  }, [library, save.uri, save.name, suspended, isTrack]);
   if (!library) return null;
   const saved = playlist?.saved;
   const name = playlist?.name;
-  const label = !playlist ? "Checking playlist…" : saved ? name ? `${name} is in Your Library` : save.done
+  const label = !playlist ? (isTrack ? "Checking Liked Songs…" : "Checking playlist…") : saved ? name ? `${name} is in Your Library` : save.done
     : name ? `Add ${name} to Your Library` : save.label;
   return <button type="button" className={"wrapped-save" + (saved ? " done" : "")} disabled={!playlist || saved || saving}
     aria-busy={!playlist || saving} title={label}
@@ -487,7 +488,7 @@ export function SaveButton({ save, host, suspended }: { save: NonNullable<Wrappe
       writing.current = true;
       setSaving(true);
       try { await library.add({ uris: [save.uri] }); setPlaylist({ name, saved: true }); }
-      catch { host.notifyError("Spotify couldn’t save this playlist."); }
+      catch { host.notifyError(isTrack ? "Spotify couldn’t save this song." : "Spotify couldn’t save this playlist."); }
       finally { writing.current = false; setSaving(false); }
     }}>
     {saved ? <Check aria-hidden /> : <Plus aria-hidden />}
@@ -587,16 +588,20 @@ export function StoryDownload({ story, layout, playlistCovers, summary, answer }
   const quizAge = story.quiz?.after;
   const sections: WrappedCard["sections"] = [];
   let title = heading?.text ?? story.label;
+  let caption: string | undefined;
   if (entries.length >= 2) {
-    sections.push({ label: "Your ranking", values: entries.slice(0, 5).map(entry => ({ text: entry.title, big: false })) });
+    sections.push({ label: isListeningPlaceStory(story) ? "Songs from your listening place" : "Your ranking",
+      values: entries.slice(0, 5).map(entry => ({ text: entry.title, big: false })) });
   } else if (layout.picks.length) {
     sections.push({ label: "Top genres", values: layout.picks.slice(0, 5).map(pick => ({ text: pick.label, big: false })) });
   } else if (isMinutes && hero) {
     title = "Minutes listened";
     sections.push({ label: "Your total", values: [{ text: hero.value.toLocaleString(), big: true }] });
+    caption = layout.lines.find(line => ["body", "detail"].includes(lineKind(line.size)))?.text;
   } else if (quizAge !== undefined) {
     title = "Your listening age";
     sections.push({ label: "Listening age", values: [{ text: String(quizAge), big: true }] });
+    caption = story.quiz?.reveal.at(-1)?.text;
   } else if (layout.feature?.image && heading) {
     const supporting = layout.lines.filter(line => line !== heading && line.text.length <= 160).slice(0, 2);
     sections.push({ label: story.audio && layout.feature.uri === story.audio.uri ? "Track" : "Your Wrapped",
@@ -605,7 +610,7 @@ export function StoryDownload({ story, layout, playlistCovers, summary, answer }
   if (!title) return null;
   const artwork = entries.flatMap(entry => entry.image ? [entry.image] : []).slice(0, 3);
   if (!artwork.length && layout.feature?.image) artwork.push(layout.feature.image);
-  const card = { title, sections };
+  const card = { title, sections, caption };
   const style: CardStyle = { art: artwork, shape: artwork.length > 1 ? "collage" : "square", palette: summary.palette,
     background: story.background ?? "#15131f", accent: story.accent ?? "#cded74" };
   return <button type="button" className="wrapped-story-download" disabled={busy} onClick={async () => {

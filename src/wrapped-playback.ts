@@ -111,7 +111,9 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
     pending = pending.then(async () => {
       try {
         if (pause && current === generation && playingTrack && host.track()?.id === playingTrack && host.playing()) {
+          const id = playingTrack;
           await host.toggle();
+          await waitForPlayer(host, () => host.track()?.id !== id || !host.playing(), 1200);
         }
       } finally {
         playingTrack = undefined;
@@ -154,7 +156,10 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
         interrupted = undefined;
         return;
       }
-      if (!host.playing()) await host.toggle();
+      if (!host.playing()) {
+        await host.toggle();
+        await waitForPlayer(host, () => current !== generation || host.track()?.id !== paused.id || host.playing(), 1200);
+      }
       if (current !== generation) return;
       interrupted = undefined;
       if (host.track()?.id !== paused.id || !paused.segment) return;
@@ -237,7 +242,10 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
         setWrappedCue(host, { trackId: id, positionMs: loopStart, requestedAt: performance.now() });
         if (!playedAt || Math.abs(host.position() - loopStart) > 1000) await host.seek(loopStart);
         if (current !== generation || !onTrack()) return;
-        if (!host.playing()) await host.toggle();
+        if (!host.playing()) {
+          await host.toggle();
+          await waitForPlayer(host, () => current !== generation || !onTrack() || host.playing(), 1200);
+        }
         if (current !== generation || !onTrack()) return;
         segment = { id, start: loopStart, position: host.position(), playbackId: host.playbackId(), lastSeek: -Infinity };
         onPlayback(spotifySongUri(id));

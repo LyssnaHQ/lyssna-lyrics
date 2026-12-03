@@ -1,10 +1,5 @@
 import type { WrappedCard } from "./wrapped-layout";
 import { wrappedImage } from "./wrapped-data";
-const MIC_PATHS = [
-  "m11 7.601-5.994 8.19a1 1 0 0 0 .1 1.298l.817.818a1 1 0 0 0 1.314.087L15.09 12",
-  "M16.5 21.174C15.5 20.5 14.372 20 13 20c-2.058 0-3.928 2.356-6 2-2.072-.356-2.775-3.369-1.5-4.5",
-];
-const MIC_SCALE = 0.56 / 23;
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
@@ -131,34 +126,6 @@ function swirl(
   context.restore();
 }
 
-/** The app mark, a disc in the card's colour with the mic cut out. */
-function mark(
-  context: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  size: number,
-  disc: string,
-  glyph: string,
-) {
-  context.save();
-  context.fillStyle = disc;
-  context.beginPath();
-  context.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
-  context.fill();
-  context.translate(x + size / 2, y + size / 2);
-  context.scale(size * MIC_SCALE, size * MIC_SCALE);
-  context.translate(-13.41, -11.52);
-  context.strokeStyle = glyph;
-  context.lineWidth = 2.8;
-  context.lineCap = "round";
-  context.lineJoin = "round";
-  for (const path of MIC_PATHS) context.stroke(new Path2D(path));
-  context.beginPath();
-  context.arc(16, 7, 5, 0, Math.PI * 2);
-  context.stroke();
-  context.restore();
-}
-
 /** Plain words with their numbers set bold, as "Top 0.05% fan". */
 function figures(
   context: CanvasRenderingContext2D,
@@ -229,8 +196,17 @@ export async function drawCard(card: WrappedCard, style: CardStyle, seed = 0, st
   }
   context.shadowColor = "transparent";
 
-  context.fillStyle = style.accent;
   context.textBaseline = "alphabetic";
+  type(36, 800);
+  const source = "Spotify Wrapped";
+  const sourceWidth = context.measureText(source).width;
+  context.fillStyle = style.background;
+  context.beginPath();
+  context.roundRect(SIDE, 32, sourceWidth + 44, 58, 29);
+  context.fill();
+  context.fillStyle = style.accent;
+  context.fillText(source, SIDE + 22, 73);
+
   if (storyTitle) {
     type(66, 850);
     context.fillText(fit(context, card.title, WIDTH - SIDE * 2), SIDE, 1005);
@@ -286,11 +262,16 @@ export async function drawCard(card: WrappedCard, style: CardStyle, seed = 0, st
     y = bottom + 96;
   }
 
-  mark(context, SIDE, HEIGHT - 168, 96, style.accent, style.background);
-  type(64, 900);
-  context.fillText("LYSSNA", SIDE + 120, HEIGHT - 96);
-  type(40, 800);
-  context.textAlign = "right";
-  context.fillText("LYSSNA.ORG", WIDTH - SIDE, HEIGHT - 100);
+  if (card.caption && y < HEIGHT - 210) {
+    context.fillStyle = "#ffffffd4";
+    type(34, 500);
+    wrap(context, card.caption, WIDTH - SIDE * 2, 2).forEach((line, at) =>
+      context.fillText(line, SIDE, y + at * 44));
+  }
+
+  type(28, 500);
+  context.fillStyle = "#ffffffaa";
+  context.textAlign = "center";
+  context.fillText("Powered by lyssna.org", WIDTH / 2, HEIGHT - 72);
   return canvas.toDataURL("image/png");
 }

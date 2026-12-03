@@ -3,17 +3,18 @@ import { ArrowRight, Disc3, LoaderCircle, MicVocal, Music, Pause, Play, RotateCw
 import { lyssnaLogo, type Host } from "./host";
 import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "./enhancements/playlist-artwork";
 import { lookupPlaylistUriByName } from "./enhancements/playlistFolders";
+import { Ambience } from "./lyssna/ambience";
 import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
 import { usePlayback } from "./playback";
 import { readSettings, settingsEvent } from "./settings";
 import { SongSheetScope } from "./song-sheet";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
-import { isListeningPlaceStory, storyDuration, wrappedImage, wrappedStoryHolds, wrappedStorySong, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
+import { isListeningPlaceStory, storyDuration, wrappedImage, wrappedStoryHolds, wrappedStorySong, wrappedStorySoundtrack, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
 import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory } from "./wrapped-layout";
 import { loadSpotifyWrapped, spotifyWrappedAvailability } from "./wrapped-spotify";
 import { createWrappedPlayback } from "./wrapped-playback";
 import { LEAD_MS, SaveButton, StoryContent, StoryDownload, summaryContext } from "./wrapped-story";
-import { WrappedRing } from "./wrapped-ring";
+import { WrappedRing, type WrappedAudioLevels } from "./wrapped-ring";
 import { WrappedCanvas } from "./wrapped-canvas";
 import { WrappedVideo } from "./wrapped-video";
 import { listeningPlacePanorama } from "./wrapped-place";
@@ -98,11 +99,12 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const storyProgress = useRef<HTMLElement>(null);
   const playback = useRef<ReturnType<typeof createWrappedPlayback>>(undefined);
   const genreBars = useRef<HTMLSpanElement>(null);
+  const artistLevels = useRef<WrappedAudioLevels>(undefined);
+  const showingArtistVideo = useRef(false);
   const stories = useMemo(() => recap?.stories ?? [], [recap]);
   const preloadedLyrics = useMemo<WrappedLyricCache>(() => new Map(), [recap]);
   const places = useMemo(() => countdownPlaces(stories), [stories]);
   const summary = useMemo(() => summaryContext(stories), [stories]);
-  const firstSoundtrack = useMemo(() => stories.findIndex(item => !!wrappedStorySong(item)), [stories]);
   const intro = !recap && !error;
   const current = stories[index];
   const next = stories[index + 1];
@@ -121,9 +123,10 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       ...entry, uri: placeSongs.find(song => song.title === entry.title)?.uri ?? entry.uri,
     })) };
   }, [story, next, placeSongs]);
-  const firstSong = firstSoundtrack < 0 ? undefined : wrappedStorySong(stories[firstSoundtrack]);
   const soundtrack = placeScene ? selection : selection ?? placeSongs?.[0] ?? layout?.years[0]?.song ??
-    (current && wrappedStorySong(current)) ?? (index < firstSoundtrack ? firstSong : undefined);
+    wrappedStorySoundtrack(stories, index);
+  const twinTrack = current?.id === "wrapped-twin-4" ? wrappedStorySong(current) : undefined;
+  const save = story?.save ?? (twinTrack ? { uri: twinTrack.uri, label: "Save to Liked Songs", done: "Saved to Liked Songs" } : undefined);
   const rememberedAge = useMemo(() => rememberedListeningAge(account, stories, current), [account, stories, current]);
   const answered = chosenAnswer ?? rememberedAge?.answer ?? null;
   const waitingForAnswer = !!story?.quiz && answered === null;
@@ -219,9 +222,13 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   }, [host, suspended, artistVideo]);
 
   useEffect(() => {
-    if (suspended || artistVideo) return;
-    if (!music || (placeScene && !soundtrack)) playback.current?.stop(true);
-    else if (current && soundtrack) playback.current?.follow(soundtrack);
+    if (suspended || !current) return;
+    const leavingArtistVideo = showingArtistVideo.current && !artistVideo;
+    showingArtistVideo.current = !!artistVideo;
+    if (artistVideo) return;
+    if (music && soundtrack) playback.current?.follow(soundtrack);
+    else if (music && leavingArtistVideo && !placeScene) playback.current?.resumeAfterVideo();
+    else playback.current?.stop(true);
   }, [host, music, soundtrack, current, artistVideo, suspended, placeScene]);
 
   const pauseVideoSoundtrack = useCallback(() => playback.current?.pauseForVideo(), []);
@@ -371,7 +378,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
         target={story && id === canvasTrack ? backgroundCanvas : null} onReady={setCanvasReady} />)}
       {intro ? <div className="wrapped-intro-grooves" /> : <><span className="wrapped-blob one" /><span className="wrapped-blob two" /></>}
       {story && !placeScene && !suspended && <WrappedRing host={host} trackId={trackId} playing={!!playingUri && native.playing} genreBars={genreBars}
-        color={story.accent ?? "#cded74"} reduceMotion={reduceMotion} />}
+        color={story.accent ?? "#cded74"} reduceMotion={reduceMotion} videoLevels={artistVideo ? artistLevels : undefined} />}
       {story && <span key={`${story.id}:${index}`} className="wrapped-burst" />}
     </div>
     {!intro && <header className="wrapped-top">
@@ -418,7 +425,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
         </p>
       </div>
     </article> : artistVideo ? <article className="wrapped-story artist-message-story" aria-label="Artist message">
-      <WrappedVideo key={artistVideo.id} clip={artistVideo} host={host} paused={suspended}
+      <WrappedVideo key={artistVideo.id} clip={artistVideo} host={host} paused={suspended} levels={!reduceMotion ? artistLevels : undefined}
         onEnd={restoreVideoSoundtrack} onBeforePlay={pauseVideoSoundtrack} />
     </article> : story && layout ? <>
       <StoryContent key={`story:${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
@@ -426,8 +433,12 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
         placeScene={placeScene ? { panorama: placePanorama, background: story.video &&
           <WrappedVideo clip={story.video} host={host} backdrop sceneAudio muted={!music || !!selection || !!playingUri}
             paused={reduceMotion || paused || holding || suspended} />,
-          onCenterTrack: uri => setSelection(uri ? placeSongs?.find(song => song.uri === uri) ?? story.songs.find(song => song.uri === uri)
-            ?? (story.audio?.uri === uri ? story.audio : undefined) : undefined) } : undefined}
+          onCenterTrack: (entry, manual) => {
+            const uri = entry?.uri;
+            setSelection(uri ? placeSongs?.find(song => song.uri === uri) ?? story.songs.find(song => song.uri === uri)
+              ?? (story.audio?.uri === uri ? story.audio : { uri, title: entry.title, artists: entry.sub ?? "", image: entry.image }) : undefined);
+            if (manual) setMusic(true);
+          } } : undefined}
         playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined}
         onOpenPlaylist={uri => { if (host.navigate(`/playlist/${uri.split(":").at(-1)}`)) suspend(); }}
         onPlay={uri => {
@@ -452,10 +463,11 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
             {item.caption && <figcaption>{item.caption}</figcaption>}
           </figure>;
         }} />
-      {story.save && <SaveButton key={story.save.uri} save={story.save} host={host} suspended={suspended} />}
+      {save && <SaveButton key={save.uri} save={save} host={host} suspended={suspended} />}
       <StoryDownload key={`download:${story.id}:${index}`} story={story} layout={layout} answer={answered} summary={summary}
         playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined} />
       {!suspended && (music || playingUri) && shownSoundtrack && <Soundtrack song={shownSoundtrack}
+        reduceMotion={reduceMotion}
         onPlay={uri => playback.current?.playTrack(uri)}>
         {playingStory && (!nowPlayingOpen || settings.lyrics_hide_npv) && renderCaptions(playingStory, preloadedLyrics)}
       </Soundtrack>}
@@ -473,8 +485,13 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   </section>;
 }
 
-function Soundtrack({ song, onPlay, children }: { song: WrappedSong; onPlay: (uri: string) => void; children?: ReactNode }) {
+function Soundtrack({ song, reduceMotion, onPlay, children }: {
+  song: WrappedSong; reduceMotion: boolean; onPlay: (uri: string) => void; children?: ReactNode;
+}) {
   return <aside className="wrapped-now" aria-label="Wrapped soundtrack">
+    {children && song.image && <div className="wrapped-now-ambience">
+      <Ambience image={song.image} animate={!reduceMotion} reduceMotion={reduceMotion} warp={0.65} speed={0.55} shade={false} saturation={1.3} />
+    </div>}
     {children}
     <button type="button" className="wrapped-now-song" aria-label={`Play full song: ${song.title}`} title="Play full song in Spotify"
       onClick={() => onPlay(song.uri)}>

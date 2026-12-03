@@ -22,6 +22,7 @@ export type WrappedStory = {
   number?: number;
   texture?: string;
   audio?: WrappedSong;
+  audioGroup?: string;
   lines: WrappedLine[];
   facts: { name: string; value: number }[];
   songs: WrappedSong[];
@@ -81,6 +82,16 @@ function song(value: unknown): WrappedSong | undefined {
 
 export function wrappedStorySong(story: WrappedStory) {
   return story.audio ?? story.songs.find(track => track.startMs !== undefined) ?? story.songs.find(track => track.preview) ?? story.songs[0];
+}
+
+export function wrappedStorySoundtrack(stories: WrappedStory[], index: number) {
+  const story = stories[index];
+  if (!story) return;
+  if (story.audio) return story.audio;
+  for (let previous = index - 1; story.audioGroup && stories[previous]?.audioGroup === story.audioGroup; previous--) {
+    if (stories[previous].audio) return stories[previous].audio;
+  }
+  return wrappedStorySong(story);
 }
 
 export function isListeningPlaceStory(story: WrappedStory) {
@@ -191,7 +202,8 @@ function story(value: unknown): WrappedStory | undefined {
   return listeningMinutesTiers(legacyListeningAge({
     id, label: text(source.label), summary: text(source.summary) || undefined,
     background: color(source.background), accent: color(source.accent), texture: wrappedImage(source.texture, true),
-    number, audio, lines: storyLines, facts, songs, pictures, video, quiz, tiers: lines(source.tiers),
+    number, audio, audioGroup: text(source.audio_group) || undefined, lines: storyLines, facts, songs, pictures, video, quiz,
+    tiers: lines(source.tiers),
     save: /^spotify:playlist:[A-Za-z0-9]{22}$/.test(saveUri) ? { uri: saveUri, label: text(save.label) || "Save to Your Library",
       done: text(save.done) || "Saved to Your Library", name: text(save.name) || undefined } : undefined,
   }));

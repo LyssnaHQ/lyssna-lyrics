@@ -5,10 +5,12 @@ import { preceding } from "./playback";
 
 const bands = 24;
 const genreBands = [2, 5, 8, 12, 17];
+export type WrappedAudioLevels = (bands: Float32Array) => boolean;
 
-export function WrappedRing({ host, trackId, playing, color, reduceMotion, genreBars }: {
+export function WrappedRing({ host, trackId, playing, color, reduceMotion, genreBars, videoLevels }: {
   host: Host; trackId?: string; playing: boolean; color: string; reduceMotion: boolean;
   genreBars: RefObject<HTMLSpanElement | null>;
+  videoLevels?: RefObject<WrappedAudioLevels | undefined>;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef(playing);
@@ -27,6 +29,7 @@ export function WrappedRing({ host, trackId, playing, color, reduceMotion, genre
     const context = element?.getContext("2d");
     if (!element || !context) return;
     const levels = new Float32Array(bands);
+    const voice = new Float32Array(bands);
     let turn = 0, last = 0, frame = 0;
     function draw(now: number) {
       if (last && now - last < 1000 / cappedFps(45) - 1) {
@@ -38,6 +41,7 @@ export function WrappedRing({ host, trackId, playing, color, reduceMotion, genre
       if (size !== element!.width || size !== element!.height) element!.width = element!.height = size;
       const segment = live.current && segments ? preceding(segments, host.position() / 1000) : undefined;
       const volume = segment ? Math.max(0, Math.min(1, (segment.loudness_max + 32) / 32)) : 0;
+      const videoPlaying = !reduceMotion && videoLevels?.current?.(voice);
       const centre = size / 2;
       const radius = size * .3;
       const ink = context!;
@@ -54,7 +58,7 @@ export function WrappedRing({ host, trackId, playing, color, reduceMotion, genre
       ink.stroke();
       for (let i = 0; i < bands; i++) {
         const pitch = segment?.pitches?.[Math.round(i * 11 / (bands - 1))] ?? 0;
-        const target = Number.isFinite(pitch) ? pitch * volume : 0;
+        const target = videoPlaying ? voice[bands - 1 - i] : Number.isFinite(pitch) ? pitch * volume : 0;
         levels[i] += (target - levels[i]) * (target > levels[i] ? .5 : .14);
       }
       if (genreBars.current) {
@@ -83,7 +87,7 @@ export function WrappedRing({ host, trackId, playing, color, reduceMotion, genre
     const observer = reduceMotion ? new ResizeObserver(() => { last = 0; draw(performance.now()); }) : undefined;
     observer?.observe(element);
     return () => { cancelAnimationFrame(frame); observer?.disconnect(); };
-  }, [host, segments, color, reduceMotion, genreBars]);
+  }, [host, segments, color, reduceMotion, genreBars, videoLevels]);
 
   return <canvas ref={canvas} className="wrapped-ring" aria-hidden="true" />;
 }

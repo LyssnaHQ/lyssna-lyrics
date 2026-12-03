@@ -17,7 +17,7 @@ export function listeningPlacePanorama(story: WrappedStory) {
 
 export function WrappedPlaceScene({ story, entries, playingUri, panorama, background, onCenterTrack }: {
   story: WrappedStory; entries: WrappedEntry[]; playingUri?: string; panorama?: string;
-  background?: ReactNode; onCenterTrack(uri?: string): void;
+  background?: ReactNode; onCenterTrack(entry?: WrappedEntry, manual?: boolean): void;
 }) {
   const scene = useRef<HTMLElement>(null);
   const look = useRef<Look>({ x: 0, y: 0 });
@@ -30,8 +30,8 @@ export function WrappedPlaceScene({ story, entries, playingUri, panorama, backgr
   const title = story.lines[heading + 1]?.text || story.label;
   const description = story.lines[heading + 2]?.text;
 
-  function updateHotspots() {
-    let nearest: string | undefined;
+  function updateHotspots(manual = false) {
+    let nearest: WrappedEntry | undefined;
     let closest = Infinity;
     entries.forEach((entry, index) => {
       const position = hotspotPositions[index];
@@ -41,24 +41,24 @@ export function WrappedPlaceScene({ story, entries, playingUri, panorama, backgr
       const inFocus = distance <= (centered.current === entry.uri ? 1.12 : .9);
       hotspots.current[index]?.style.setProperty("--spot-opacity", String(inFocus ? 1 : Math.max(.21, .86 - distance * .38)));
       if (entry.uri && inFocus && distance < closest) {
-        nearest = entry.uri;
+        nearest = entry;
         closest = distance;
       }
     });
-    if (nearest !== centered.current) {
-      centered.current = nearest;
-      onCenterTrack(nearest);
+    if (nearest?.uri !== centered.current || (manual && nearest)) {
+      centered.current = nearest?.uri;
+      onCenterTrack(nearest, manual);
     }
   }
 
-  useLayoutEffect(updateHotspots);
+  useLayoutEffect(() => updateHotspots());
 
-  function moveCamera(x: number, y: number) {
+  function moveCamera(x: number, y: number, manual = false) {
     if (!scene.current) return;
     look.current = { x: clampLook(x), y: clampLook(y) };
     scene.current.style.setProperty("--look-x", String(look.current.x));
     scene.current.style.setProperty("--look-y", String(look.current.y));
-    updateHotspots();
+    updateHotspots(manual);
   }
 
   function end(event: PointerEvent<HTMLElement>, completed = false) {
@@ -72,7 +72,6 @@ export function WrappedPlaceScene({ story, entries, playingUri, panorama, backgr
     onPointerDown={event => {
       if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;
       suppressClick.current = false;
-      if (event.target.closest("button")) return;
       event.stopPropagation();
       gesture.current = { id: event.pointerId, origin: { x: event.clientX, y: event.clientY }, camera: look.current, moving: false };
     }} onPointerMove={event => {
@@ -124,7 +123,7 @@ export function WrappedPlaceScene({ story, entries, playingUri, panorama, backgr
         onClick={() => {
           if (!entry.uri) return;
           const position = hotspotPositions[index];
-          moveCamera((.5 - position.x) / hotspotPan, (.5 - position.y) / hotspotPan);
+          moveCamera((.5 - position.x) / hotspotPan, (.5 - position.y) / hotspotPan, true);
           setExplored(true);
         }}>
         <span className="wrapped-place-art">

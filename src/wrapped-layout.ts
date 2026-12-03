@@ -126,6 +126,7 @@ export type WrappedYear = {
 export type WrappedCard = {
   title: string;
   image?: string;
+  caption?: string;
   sections: { label: string; values: { text: string; big: boolean }[] }[];
 };
 export type WrappedPair = { label: string; value: string };
