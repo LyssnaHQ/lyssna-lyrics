@@ -281,6 +281,8 @@ function TextLine({
         <small>{line.text.slice(song.title.length + 1)}</small>
       </p>
     );
+  const tokens = words ? line.text.split(" ") : [];
+  const wordStep = Math.min(90, 550 / Math.max(1, tokens.length - 1));
   return (
     <p
       className={`wrapped-line ${lineKind(line.size)} ${line.boxed ? "boxed" : ""} ${line.byline ? "byline" : ""}`}
@@ -290,8 +292,8 @@ function TextLine({
       }}
     >
       {words ? (
-        <span className="wrapped-words-in">
-          {line.text.split(" ").map((word, at) => (
+        <span className="wrapped-words-in" style={{ "--word-step": `${wordStep}ms` } as CSSProperties}>
+          {tokens.map((word, at) => (
             <span
               key={at}
               className="wrapped-word"
