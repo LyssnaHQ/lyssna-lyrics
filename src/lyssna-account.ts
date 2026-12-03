@@ -8,8 +8,9 @@ const scope = "profile submit vote notifications";
 const key = "lyssna-lyrics.api.account";
 export const accountChanged = "lyssna-lyrics:account";
 
-type Tokens = { access_token: string; access_expires_at: string; refresh_token: string; refresh_expires_at: string };
-export type SignIn = { url: string; verifier: string; state: string };
+type Tokens = { access_token: string; access_expires_at: string; refresh_token: string; refresh_expires_at: string; scope?: string };
+export type StaffAccount = { id: string; moderate: boolean };
+export type SignIn = { url: string; verifier: string; state: string; staff?: StaffAccount };
 export type SignInHandoff = {
   url: string;
   verifier: string;
@@ -166,15 +167,16 @@ async function acceptSignIn(response: Response, signal: AbortSignal) {
   });
 }
 
-export async function beginLyssnaSignIn(): Promise<SignIn> {
+export async function beginLyssnaSignIn(staff?: StaffAccount): Promise<SignIn> {
   prepareLyssnaInstall();
   const verifier = random();
   const state = random();
   const challenge = await challengeFor(verifier);
   const url = new URL("/authorize", website);
+  const requested = staff ? `${scope} review${staff.moderate ? " moderate" : ""}` : scope;
   url.search = new URLSearchParams({ client_id: clientId, redirect_uri: redirect, state,
-    code_challenge: challenge, code_challenge_method: "S256", scope }).toString();
-  return { url: url.href, verifier, state };
+    code_challenge: challenge, code_challenge_method: "S256", scope: requested }).toString();
+  return { url: url.href, verifier, state, staff };
 }
 
 export async function finishLyssnaSignIn(pending: SignIn, pasted: string, signal: AbortSignal) {
@@ -192,10 +194,43 @@ export async function finishLyssnaSignIn(pending: SignIn, pasted: string, signal
   } });
   if (!response || response.status === 429 || response.status >= 500) throw new Error("Lyssna sign-in is temporarily unavailable. Try again later.");
   if (!response.ok) throw new Error("Lyssna couldn’t use this code. Start sign-in again.");
-  await acceptSignIn(response, signal);
+  const staff = pending.staff;
+  if (!staff) {
+    await acceptSignIn(response, signal);
+    return;
+  }
+  const next: unknown = await response.json();
+  if (!tokens(next) || typeof next.scope !== "string" || missingStaffScopes(next.scope, staff.moderate)) {
+    throw new Error("Lyssna didn’t grant staff access.");
+  }
+  const identity = await lyssnaRequest("/v1/me", { accessToken: next.access_token, signal });
+  if (!identity?.ok) throw new Error("Couldn’t verify your Lyssna account. Start again.");
+  const profile = await identity.json();
+  if (profile?.user?.id !== staff.id) {
+    throw new Error("Approve staff access with the same Lyssna account shown in Settings.");
+  }
+  await serialize(async () => {
+    signal.throwIfAborted();
+    const previous = readTokens();
+    if (!previous || cachedLyssnaProfile()?.id !== staff.id || !lyssnaNeedsStaffAccess(staff.moderate)) {
+      throw new Error("Your Lyssna session changed. Start again.");
+    }
+    saveTokens(next, previous);
+  });
 }
 
 export const hasLyssnaSession = () => Boolean(readTokens());
+
+function missingStaffScopes(granted: string, moderate: boolean) {
+  if (granted === "") return false; // An unscoped first-party token retains the account's roles.
+  const scopes = granted.split(/\s+/);
+  return !scopes.includes("review") || (moderate && !scopes.includes("moderate"));
+}
+
+export function lyssnaNeedsStaffAccess(moderate: boolean) {
+  const granted = readTokens()?.scope;
+  return typeof granted === "string" && missingStaffScopes(granted, moderate);
+}
 
 export function subscribeLyssnaAccount(update: () => void) {
   const onStorage = (event: StorageEvent) => {

@@ -112,7 +112,7 @@ async function request(path: string, body?: object, accountId?: string) {
     throw new Error("Sign in to Lyssna in Settings to review lyrics.");
   }
   if (problem?.error === "insufficient_scope") {
-    throw new Error("This Lyssna sign-in lacks review access. Sign in again from Settings.");
+    throw new Error("Open Lyssna Settings and choose Connect staff access to use the review queue.");
   }
   if (problem?.error === "takeover_banned") throw new Error("An admin has barred your account from taking over reviews.");
   if (response?.status === 403) throw new Error("Your Lyssna account can’t review this submission.");

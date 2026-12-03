@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import type { Host } from "../host";
-import { cachedLyssnaProfile, readLyssnaProfile } from "../lyssna-account";
+import { cachedLyssnaProfile, lyssnaNeedsStaffAccess, readLyssnaProfile, subscribeLyssnaAccount } from "../lyssna-account";
 import { readActAs } from "../lyssna-act-as";
 import type { LyssnaNotifications } from "../lyssna-notifications";
 import { parseLocalTtml } from "../local-lyrics";
@@ -332,8 +332,15 @@ function ReviewList({
     void loadQueue();
     // who is reviewing what arrives through the lock stream; the list itself is read again when Spotify comes back
     const update = () => { if (!document.hidden) void loadQueue(true); };
+    let needsAccess = lyssnaNeedsStaffAccess(false);
+    const stopAccount = subscribeLyssnaAccount(() => {
+      const stillNeedsAccess = lyssnaNeedsStaffAccess(false);
+      if (needsAccess && !stillNeedsAccess && cachedLyssnaProfile()) void loadQueue();
+      needsAccess = stillNeedsAccess;
+    });
     document.addEventListener("visibilitychange", update);
     return () => {
+      stopAccount();
       document.removeEventListener("visibilitychange", update);
       queuePending.current = false;
       listRequest.current++;

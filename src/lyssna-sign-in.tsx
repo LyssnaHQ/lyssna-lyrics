@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FeedbackNotice } from "./feedback-notice";
 import { beginLyssnaHandoff, beginLyssnaSignIn, finishLyssnaHandoff, finishLyssnaSignIn, lyssnaSignInUrl,
-  type LyssnaSignInAction, type SignIn, type SignInHandoff } from "./lyssna-account";
+  type LyssnaSignInAction, type SignIn, type SignInHandoff, type StaffAccount } from "./lyssna-account";
 
 type Pending = { handoff: SignInHandoff; manual?: never } | { manual: SignIn; handoff?: never };
 type Phase = "starting" | "polling" | "connecting";
@@ -10,7 +10,7 @@ const accountOptions = [
   { action: "approve", label: "Sign in" },
 ] as const;
 
-export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
+export function LyssnaSignIn({ signup = false, staff }: { signup?: boolean; staff?: StaffAccount }) {
   const [action, setAction] = useState<LyssnaSignInAction>("approve");
   const [pending, setPending] = useState<Pending>();
   const [phase, setPhase] = useState<Phase>();
@@ -54,9 +54,14 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
   function start(nextAction: LyssnaSignInAction = "approve", useCode = false) {
     void run("starting", async signal => {
       setAction(nextAction);
-      if (useCode) {
-        const manual = await beginLyssnaSignIn();
-        if (!signal.aborted) setPending({ manual });
+      if (useCode || staff) {
+        const manual = await beginLyssnaSignIn(staff);
+        if (signal.aborted) return;
+        setPending({ manual });
+        if (staff) {
+          try { window.open(manual.url, "_blank", "noopener,noreferrer"); }
+          catch { /* The approval link is still available in Settings. */ }
+        }
         return;
       }
       setHandoffUnavailable(false);
@@ -90,7 +95,7 @@ export function LyssnaSignIn({ signup = false }: { signup?: boolean }) {
       </button>)}
       {phase === "starting" && <p className="lyssna-sign-in-instructions" role="status">Preparing sign-in…</p>}
     </div> : <button type="button" className={primary} disabled={phase === "starting"} onClick={() => start()}>
-      {phase === "starting" ? "Preparing sign-in…" : "Sign in"}
+      {phase === "starting" ? "Preparing sign-in…" : staff ? "Connect staff access" : "Sign in"}
     </button>)}
     {url && <form className="lyssna-account-form" onSubmit={event => {
       event.preventDefault();

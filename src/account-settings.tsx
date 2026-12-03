@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, LogOut } from "lucide-react";
 import { FeedbackNotice, type Feedback, type ReportFeedback } from "./feedback-notice";
-import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, lyssnaSignOut, readLyssnaProfile, subscribeLyssnaAccount, type LyssnaProfile } from "./lyssna-account";
+import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, lyssnaNeedsStaffAccess, lyssnaSignOut, readLyssnaProfile, subscribeLyssnaAccount, type LyssnaProfile } from "./lyssna-account";
+import { canReview } from "./creator/review-api";
 import { ActAsSettings } from "./lyssna-act-as-settings";
 import { LyssnaSignIn } from "./lyssna-sign-in";
 import { WinterGimmickSetting } from "./gimmick-settings";
@@ -110,6 +111,8 @@ export function AccountSettings({ ready, host, track, signedIn, profile }: Accou
   const account = signedIn ? profile : undefined;
   const role = account?.role;
   const admin = role === "admin";
+  const moderate = admin || role === "moderator";
+  const connectStaff = canReview(role) && lyssnaNeedsStaffAccess(moderate);
   const details = account && [
     role && role !== "user" && `${role[0].toUpperCase()}${role.slice(1)}`,
     account.tier,
@@ -122,10 +125,11 @@ export function AccountSettings({ ready, host, track, signedIn, profile }: Accou
   return <><SettingRow label={account ? `Lyssna Account · ${account.username}` : "Lyssna account"} help={help}
     keywords={`lyssna account profile login sign in sign out reputation tier email${admin ? " add isrc links catalogue backfill" : ""}`}>
     {signedIn ? <div className="settings-actions lyssna-account-actions">
-      {admin && <IsrcBackfill key={account?.username} host={host}
+      {admin && !connectStaff && <IsrcBackfill key={account?.username} host={host}
         setStatus={(message, tone = "info") => setIsrcStatus(message ? { message, tone } : undefined)} />}
       {account && <a className="pill outline" href={`https://lyssna.org/u/${encodeURIComponent(account.username)}`}
         target="_blank" rel="noopener noreferrer">Profile <ExternalLink size={13} /></a>}
+      {account?.id && connectStaff && <LyssnaSignIn staff={{ id: account.id, moderate }} />}
       <button type="button" className="pill outline" disabled={busy}
         onClick={() => void run(lyssnaSignOut)}><LogOut size={14} /> Sign out</button>
     </div> : ready && <LyssnaSignIn />}
