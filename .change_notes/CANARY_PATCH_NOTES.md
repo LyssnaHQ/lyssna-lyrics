@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-371322d
+
+- Wrapped offers Create account, Continue with Discord, and Sign in. The Discord option opens Lyssna’s approval page, where you can continue in the Discord desktop app or your browser.
+
 ## v1.3.1-5f41eb3
 
 - Wrapped preloads lyrics for one upcoming song and reuses them when captions open.
