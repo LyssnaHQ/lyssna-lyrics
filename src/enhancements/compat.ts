@@ -7,6 +7,8 @@ type PlaybarButton = { element: HTMLButtonElement; register(): void; deregister(
 type PlaybarButtonConstructor = new (label: string, icon: string, click?: () => void,
   disabled?: boolean, active?: boolean, registerOnCreate?: boolean) => PlaybarButton;
 type PlaylistMetadata = {
+  name?: string;
+  isSaved?: boolean;
   madeFor?: unknown;
   canAdd?: boolean;
   canEditItems?: boolean;

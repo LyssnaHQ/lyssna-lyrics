@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Mouse, Music2, Play } from "lucide-react";
 import type { WrappedStory } from "./wrapped-data";
 import type { WrappedEntry } from "./wrapped-layout";
@@ -6,6 +6,8 @@ import boatPanorama from "../assets/wrapped-boat.webp";
 
 type Look = { x: number; y: number };
 const clampLook = (value: number) => Math.max(-1, Math.min(1, value));
+const hotspotPan = .24;
+const hotspotPositions: Look[] = [{ x: .28, y: .54 }, { x: .72, y: .67 }];
 
 export function listeningPlacePanorama(story: WrappedStory) {
   const heading = story.lines.findIndex(line => /^your listening place$/i.test(line.text));
@@ -13,24 +15,50 @@ export function listeningPlacePanorama(story: WrappedStory) {
   return title && /\bboat\b/i.test(title) ? boatPanorama : undefined;
 }
 
-export function WrappedPlaceScene({ story, entries, playingUri, panorama, background, onPlay }: {
+export function WrappedPlaceScene({ story, entries, playingUri, panorama, background, onCenterTrack }: {
   story: WrappedStory; entries: WrappedEntry[]; playingUri?: string; panorama?: string;
-  background?: ReactNode; onPlay(uri: string): void;
+  background?: ReactNode; onCenterTrack(uri?: string): void;
 }) {
   const scene = useRef<HTMLElement>(null);
   const look = useRef<Look>({ x: 0, y: 0 });
   const gesture = useRef<{ id: number; origin: Look; camera: Look; moving: boolean }>(undefined);
   const suppressClick = useRef(false);
+  const hotspots = useRef<(HTMLButtonElement | null)[]>([]);
+  const centered = useRef<string | undefined>(undefined);
   const [explored, setExplored] = useState(false);
   const heading = story.lines.findIndex(line => /^your listening place$/i.test(line.text));
   const title = story.lines[heading + 1]?.text || story.label;
   const description = story.lines[heading + 2]?.text;
+
+  function updateHotspots() {
+    let nearest: string | undefined;
+    let closest = Infinity;
+    entries.forEach((entry, index) => {
+      const position = hotspotPositions[index];
+      const x = position.x + look.current.x * hotspotPan - .5;
+      const y = position.y + look.current.y * hotspotPan - .5;
+      const distance = Math.hypot(x / .14, y / .18);
+      const inFocus = distance <= (centered.current === entry.uri ? 1.12 : .9);
+      hotspots.current[index]?.style.setProperty("--spot-opacity", String(inFocus ? 1 : Math.max(.21, .86 - distance * .38)));
+      if (entry.uri && inFocus && distance < closest) {
+        nearest = entry.uri;
+        closest = distance;
+      }
+    });
+    if (nearest !== centered.current) {
+      centered.current = nearest;
+      onCenterTrack(nearest);
+    }
+  }
+
+  useLayoutEffect(updateHotspots);
 
   function moveCamera(x: number, y: number) {
     if (!scene.current) return;
     look.current = { x: clampLook(x), y: clampLook(y) };
     scene.current.style.setProperty("--look-x", String(look.current.x));
     scene.current.style.setProperty("--look-y", String(look.current.y));
+    updateHotspots();
   }
 
   function end(event: PointerEvent<HTMLElement>, completed = false) {
@@ -89,9 +117,16 @@ export function WrappedPlaceScene({ story, entries, playingUri, panorama, backgr
     </div>
     <div className="wrapped-place-hotspots">
       {entries.map((entry, index) => <button type="button" className="wrapped-place-hotspot" key={`${entry.title}:${index}`}
+        ref={node => { hotspots.current[index] = node; }}
+        style={{ left: `${hotspotPositions[index].x * 100}%`, top: `${hotspotPositions[index].y * 100}%` }}
         aria-label={entry.uri ? `Play ${entry.title}` : entry.title} aria-disabled={!entry.uri || undefined}
         aria-current={entry.uri && entry.uri === playingUri || undefined}
-        onClick={() => { if (entry.uri) onPlay(entry.uri); }}>
+        onClick={() => {
+          if (!entry.uri) return;
+          const position = hotspotPositions[index];
+          moveCamera((.5 - position.x) / hotspotPan, (.5 - position.y) / hotspotPan);
+          setExplored(true);
+        }}>
         <span className="wrapped-place-art">
           {entry.image ? <img src={entry.image} alt="" draggable={false} /> : <Music2 size={19} aria-hidden="true" />}
         </span>

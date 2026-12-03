@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { ArrowUpRight, Check, Download, LoaderCircle, Play, Plus } from "lucide-react";
 import type { Host } from "./host";
+import { Spicetify } from "./enhancements/compat";
 import type { WrappedLine, WrappedQuiz, WrappedSong, WrappedStory } from "./wrapped-data";
 import { isListeningPlaceStory, wrappedHero as storyHero } from "./wrapped-data";
 import { lineKind, storyLayout, type WrappedCard, type WrappedPick, type WrappedYear } from "./wrapped-layout";
@@ -36,7 +37,7 @@ export function StoryContent({
   summary: SummaryContext;
   genreBars: RefObject<HTMLSpanElement | null>;
   playlistCovers?: ReadonlyMap<string, { uri: string; image?: string }>;
-  placeScene?: { panorama?: string; background?: ReactNode };
+  placeScene?: { panorama?: string; background?: ReactNode; onCenterTrack(uri?: string): void };
   onOpenPlaylist(uri: string): void;
   answered: number | null;
   onAnswer: (choice: number) => void;
@@ -73,7 +74,7 @@ export function StoryContent({
   const deckSongs = useMemo(() => [...story.songs, ...(story.audio ? [story.audio] : [])], [story]);
   let order = 0;
   const enter = () => ({ "--enter": order++ }) as CSSProperties;
-  if (placeScene) return <WrappedPlaceScene story={story} entries={placeTracks} playingUri={playingUri} onPlay={onPlay} {...placeScene} />;
+  if (placeScene) return <WrappedPlaceScene story={story} entries={placeTracks} playingUri={playingUri} {...placeScene} />;
   if (cards.length)
     return (
       <article
@@ -458,25 +459,39 @@ function Picks({
   );
 }
 
-export function SaveButton({ save, host }: { save: NonNullable<WrappedStory["save"]>; host: Host }) {
+export function SaveButton({ save, host, suspended }: { save: NonNullable<WrappedStory["save"]>; host: Host; suspended: boolean }) {
   const library = host.spotifyLibrary;
-  const [saved, setSaved] = useState(false);
+  const [playlist, setPlaylist] = useState<{ name?: string; saved: boolean }>();
   const [saving, setSaving] = useState(false);
+  const writing = useRef(false);
   useEffect(() => {
+    if (!library || suspended || writing.current) return;
     let current = true;
-    void library?.contains(save.uri).then(([present]) => { if (current) setSaved(!!present); }).catch(() => {});
+    setPlaylist(undefined);
+    void (async () => {
+      const metadata = await Spicetify.Platform?.PlaylistAPI?.getMetadata?.(save.uri).catch(() => undefined);
+      const saved = metadata?.isSaved ?? (await library.contains(save.uri).catch(() => []))[0] === true;
+      if (current && !writing.current) setPlaylist({ name: metadata?.name?.trim() || save.name, saved });
+    })();
     return () => { current = false; };
-  }, [library, save.uri]);
+  }, [library, save.uri, save.name, suspended]);
   if (!library) return null;
-  return <button type="button" className={"wrapped-save" + (saved ? " done" : "")} disabled={saved || saving}
+  const saved = playlist?.saved;
+  const name = playlist?.name;
+  const label = !playlist ? "Checking playlist…" : saved ? name ? `${name} is in Your Library` : save.done
+    : name ? `Add ${name} to Your Library` : save.label;
+  return <button type="button" className={"wrapped-save" + (saved ? " done" : "")} disabled={!playlist || saved || saving}
+    aria-busy={!playlist || saving} title={label}
     onClick={async () => {
+      if (writing.current) return;
+      writing.current = true;
       setSaving(true);
-      try { await library.add({ uris: [save.uri] }); setSaved(true); }
+      try { await library.add({ uris: [save.uri] }); setPlaylist({ name, saved: true }); }
       catch { host.notifyError("Spotify couldn’t save this playlist."); }
-      finally { setSaving(false); }
+      finally { writing.current = false; setSaving(false); }
     }}>
     {saved ? <Check aria-hidden /> : <Plus aria-hidden />}
-    {saved ? save.done : save.label}
+    <span>{label}</span>
   </button>;
 }
 

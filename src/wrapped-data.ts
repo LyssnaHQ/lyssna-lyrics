@@ -29,7 +29,7 @@ export type WrappedStory = {
   video?: WrappedVideo;
   tiers?: WrappedLine[];
   quiz?: WrappedQuiz;
-  save?: { uri: string; label: string; done: string };
+  save?: { uri: string; label: string; done: string; name?: string };
 };
 export type Wrapped = { format: "lyssna-wrapped"; version: 1; stories: WrappedStory[] };
 
@@ -193,7 +193,7 @@ function story(value: unknown): WrappedStory | undefined {
     background: color(source.background), accent: color(source.accent), texture: wrappedImage(source.texture, true),
     number, audio, lines: storyLines, facts, songs, pictures, video, quiz, tiers: lines(source.tiers),
     save: /^spotify:playlist:[A-Za-z0-9]{22}$/.test(saveUri) ? { uri: saveUri, label: text(save.label) || "Save to Your Library",
-      done: text(save.done) || "Saved to Your Library" } : undefined,
+      done: text(save.done) || "Saved to Your Library", name: text(save.name) || undefined } : undefined,
   }));
 }
 

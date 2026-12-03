@@ -4,9 +4,9 @@ import type { Host } from "./host";
 import type { WrappedVideo as Clip } from "./wrapped-data";
 import { loadWrappedVideo } from "./wrapped-video-media";
 
-export function WrappedVideo({ clip, host, backdrop = false, paused = false, onEnd, onReplay }: {
-  clip: Clip; host: Host; backdrop?: boolean; paused?: boolean;
-  onEnd?: () => void; onReplay?: () => Promise<void> | undefined;
+export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false, muted = false, paused = false, onEnd, onBeforePlay }: {
+  clip: Clip; host: Host; backdrop?: boolean; sceneAudio?: boolean; muted?: boolean; paused?: boolean;
+  onEnd?: () => void; onBeforePlay?: () => Promise<void> | undefined;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const audio = useRef<HTMLAudioElement>(null);
@@ -16,6 +16,9 @@ export function WrappedVideo({ clip, host, backdrop = false, paused = false, onE
   const [needsPlay, setNeedsPlay] = useState(false);
   const [finished, setFinished] = useState(false);
   const replaying = useRef(false);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const withVoice = !backdrop || sceneAudio;
 
   useEffect(() => {
     const element = video.current;
@@ -23,8 +26,8 @@ export function WrappedVideo({ clip, host, backdrop = false, paused = false, onE
     if (!element) return;
     const controller = new AbortController();
     let waveUrl: string | undefined;
-    const stopVolume = backdrop ? undefined : host.watchVolume(volume => { element.volume = volume; });
-    void loadWrappedVideo(element, clip, !backdrop, controller.signal).then(result => {
+    const stopVolume = withVoice ? host.watchVolume(volume => { element.volume = volume; }) : undefined;
+    void loadWrappedVideo(element, clip, withVoice, controller.signal).then(result => {
       if (controller.signal.aborted) return;
       if (voice && result.wave) {
         waveUrl = URL.createObjectURL(result.wave);
@@ -43,16 +46,21 @@ export function WrappedVideo({ clip, host, backdrop = false, paused = false, onE
         URL.revokeObjectURL(waveUrl);
       }
     };
-  }, [clip, host, backdrop]);
+  }, [clip, host, backdrop, withVoice]);
 
   useEffect(() => {
     const element = video.current;
     if (!ready || !element) return;
-    if (paused) element.pause();
-    else void element.play().catch(() => {
-      if (!backdrop && video.current === element) setNeedsPlay(true);
+    if (paused) { element.pause(); return; }
+    if (element.ended) return;
+    let active = true;
+    void Promise.resolve(onBeforePlay?.()).then(() => {
+      if (active) return element.play();
+    }).catch(() => {
+      if (active && !backdrop) setNeedsPlay(true);
     });
-  }, [ready, paused, backdrop]);
+    return () => { active = false; };
+  }, [ready, paused, backdrop, onBeforePlay]);
 
   useEffect(() => { if (failed) onEnd?.(); }, [failed, onEnd]);
 
@@ -61,9 +69,9 @@ export function WrappedVideo({ clip, host, backdrop = false, paused = false, onE
     if (!element || replaying.current) return;
     replaying.current = true;
     try {
+      await onBeforePlay?.();
+      if (video.current !== element || pausedRef.current) return;
       if (finished) {
-        await onReplay?.();
-        if (video.current !== element) return;
         element.currentTime = element.seekable.length ? element.seekable.start(0) : 0;
         if (audio.current?.hasAttribute("src")) audio.current.currentTime = 0;
       }
@@ -91,8 +99,14 @@ export function WrappedVideo({ clip, host, backdrop = false, paused = false, onE
     }
   }
 
-  if (backdrop) return <video className="wrapped-place-video" ref={video} data-ready={ready && !failed || undefined}
-    muted loop playsInline onError={() => setFailed(true)} />;
+  if (backdrop) return <>
+    <video className="wrapped-place-video" ref={video} data-ready={ready && !failed || undefined}
+      muted={!sceneAudio || muted} loop playsInline onError={() => setFailed(true)}
+      onPlaying={() => syncVoice(true)} onTimeUpdate={() => syncVoice()} onVolumeChange={() => syncVoice()}
+      onSeeking={() => audio.current?.pause()} onSeeked={() => syncVoice(true)}
+      onWaiting={() => audio.current?.pause()} onPause={() => audio.current?.pause()} />
+    {sceneAudio && <audio ref={audio} preload="auto" />}
+  </>;
 
   return <div className="wrapped-artist-message" data-finished={finished || undefined}>
     <video ref={video} data-ready={ready && !failed || undefined} aria-label="Artist message"

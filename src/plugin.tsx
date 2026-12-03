@@ -1552,7 +1552,7 @@ function startPlugin(host: Host, options: BuildOptions) {
         playbarButtons?.setPopoutActive(!cinema);
         playbarButtons?.setCinemaActive(cinema);
         if (cinema) {
-          wrapped.dismiss();
+          wrapped.suspend();
           if (!previewingCreator) close?.();
         }
         syncNowPlaying();
@@ -1762,7 +1762,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (mode === "creator" && !creatorEnabled && !creatorOpen) return;
     if (mode === "review-edit" && sidebar?.kind !== (reviewEditor.request()?.submitterId ? "whats-new" : "review")) return;
     if (mode === "review-preview" && !reviewPreview) return;
-    wrapped.dismiss();
+    wrapped.suspend();
     pendingView = undefined;
     if (close) {
       if (mode === "review-edit") setCreator(true);
@@ -1857,7 +1857,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       if (unloading || restoringRoute || switchingLyricsView) return;
       const route = host.viewLocation();
       if (pendingView && source === "route" && (route === "/" || route === pendingView.route)) return;
-      wrapped.dismiss();
+      wrapped.suspend();
       pendingView = undefined;
       if (close) close();
       else rememberView(false);

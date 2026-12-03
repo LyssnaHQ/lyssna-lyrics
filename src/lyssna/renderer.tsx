@@ -380,6 +380,7 @@ export function LyricsDisplay({
         container.style.setProperty("--lead-top", leadTop);
       const height = container.clientHeight;
       const end = container.scrollHeight - height;
+      if (captions) setAtEnd(container.scrollTop >= end - 24);
       const lineTop = line.offsetTop;
       spring.current.target = Math.max(0, Math.min(end, lineTop + (centred ? line.offsetHeight / 2 : 0) - focus));
       // Credits in view stay whole: when a pause's dots open near the end,
@@ -660,7 +661,6 @@ export function LyricsDisplay({
             </Fragment>
           );
         })}
-        {captions && <div className="lyric-caption-spacer" />}
         {!captions && footerMode !== "full" && (
           <div className={footerMode === "no_writers" ? "lyric-end-credits lyric-writers-end" : "lyric-end-credits"}
             ref={hasScrollingWriters ? scrollingWriters : undefined}>

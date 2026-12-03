@@ -102,9 +102,9 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
     setWrappedCue(host);
   }
 
-  function stop(pause = false) {
+  function stop(pause = false, preserveVideoSoundtrack = false) {
     soundtrack = undefined;
-    interrupted = undefined;
+    if (!preserveVideoSoundtrack) interrupted = undefined;
     const current = ++generation;
     clearSegment();
     if (!lifetime.signal.aborted) onPlayback();
@@ -132,10 +132,14 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
       const id = host.track()?.id;
       if (!id || !host.playing()) return;
       const active = previousSegment?.id === id ? previousSegment : undefined;
-      await host.toggle();
-      const paused = await waitForPlayer(host, () => host.track()?.id !== id || !host.playing(), 1500);
-      if (current === generation && paused && host.track()?.id === id) {
-        interrupted = { id, segment: active, soundtrack: active ? previousSoundtrack : undefined };
+      const captured = { id, segment: active, soundtrack: active ? previousSoundtrack : undefined };
+      interrupted = captured;
+      let confirmed = false;
+      try {
+        await host.toggle();
+        confirmed = await waitForPlayer(host, () => host.track()?.id !== id || !host.playing(), 1500) && host.track()?.id === id;
+      } finally {
+        if (!confirmed && interrupted === captured) interrupted = undefined;
       }
     }).catch(() => {});
     return pending;

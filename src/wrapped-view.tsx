@@ -66,9 +66,10 @@ function rememberedListeningAge(account: string | undefined, stories: WrappedSto
   return { key, recap, answer };
 }
 
-function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
+function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended, suspend, close }: {
   host: Host; account?: string; renderCaptions: RenderCaptions;
-  nowPlayingOpen: boolean;
+  nowPlayingOpen: boolean; suspended: boolean;
+  suspend: () => void;
   close: () => void;
 }) {
   const [recap, setRecap] = useState<Wrapped>();
@@ -121,12 +122,12 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
     })) };
   }, [story, next, placeSongs]);
   const firstSong = firstSoundtrack < 0 ? undefined : wrappedStorySong(stories[firstSoundtrack]);
-  const soundtrack = selection ?? placeSongs?.[0] ?? layout?.years[0]?.song ?? (current && wrappedStorySong(current)) ??
-    (index < firstSoundtrack ? firstSong : undefined);
+  const soundtrack = placeScene ? selection : selection ?? placeSongs?.[0] ?? layout?.years[0]?.song ??
+    (current && wrappedStorySong(current)) ?? (index < firstSoundtrack ? firstSong : undefined);
   const rememberedAge = useMemo(() => rememberedListeningAge(account, stories, current), [account, stories, current]);
   const answered = chosenAnswer ?? rememberedAge?.answer ?? null;
   const waitingForAnswer = !!story?.quiz && answered === null;
-  const interactiveResult = !!(artistVideo || story?.quiz || layout?.years.length || layout?.cards.length || layout?.picks.length || layout?.deck);
+  const interactiveResult = !!(artistVideo || placeScene || story?.quiz || layout?.years.length || layout?.cards.length || layout?.picks.length || layout?.deck);
   const holds = !!story && (interactiveResult || reduceMotion ||
     wrappedStoryHolds(stories, index));
   const slideDuration = current && (place?.rank === 2 || place?.rank === 3 ? 16_000 : storyDuration(current));
@@ -151,7 +152,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
       if (id && id !== canvasTrack) return id;
     }
   }, [stories, index, canvasTrack, placeSongs, selection]);
-  const canvasTracks = settings.canvas_lyrics && !reduceMotion && music && !artistVideo && !placeScene
+  const canvasTracks = !suspended && settings.canvas_lyrics && !reduceMotion && music && !artistVideo && !placeScene
     ? [canvasTrack, nextCanvasTrack].filter((id): id is string => !!id) : [];
   const feature = layout?.feature;
   const nativeCover = trackId === canvasTrack ? native.track?.cover : undefined;
@@ -159,7 +160,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
   const featureMatches = !!feature && !!canvasTrack && (spotifySongKey(feature.uri) === canvasTrack ||
     sameArtwork(feature.image, cover) || sameArtwork(feature.image, soundtrack?.image));
   const canvasReady = !!canvasTrack && canvasTracks.includes(canvasTrack) && readyCanvases.has(canvasTrack);
-  const animateCover = !!trackId && featureMatches && !place && !canvasReady && settings.animated_covers && !reduceMotion;
+  const animateCover = !suspended && !!trackId && featureMatches && !place && !canvasReady && settings.animated_covers && !reduceMotion;
   const motion = useAlbumMotionArtwork(
     playingUri ? native.track?.albumUri : undefined,
     playingUri ? native.track?.albumUpc : undefined,
@@ -205,19 +206,25 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
   }, [started, attempt]);
 
   useEffect(() => {
+    if (suspended) return;
     (intro ? startButton : closeButton).current?.focus({ preventScroll: true });
-  }, [intro]);
+  }, [intro, suspended]);
 
   useEffect(() => {
-    if (artistVideo) void playback.current?.pauseForVideo();
-  }, [host, artistVideo]);
+    if (!suspended) return;
+    window.clearTimeout(hold.current?.timer);
+    hold.current = undefined;
+    setHolding(false);
+    playback.current?.stop(false, !!artistVideo);
+  }, [host, suspended, artistVideo]);
 
   useEffect(() => {
-    if (artistVideo) return;
-    if (!music) playback.current?.stop(true);
+    if (suspended || artistVideo) return;
+    if (!music || (placeScene && !soundtrack)) playback.current?.stop(true);
     else if (current && soundtrack) playback.current?.follow(soundtrack);
-  }, [host, music, soundtrack, current, artistVideo]);
+  }, [host, music, soundtrack, current, artistVideo, suspended, placeScene]);
 
+  const pauseVideoSoundtrack = useCallback(() => playback.current?.pauseForVideo(), []);
   const restoreVideoSoundtrack = useCallback(() => {
     playback.current?.resumeAfterVideo();
   }, []);
@@ -235,7 +242,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
   useEffect(() => {
     const first = placeSongs?.[0];
     const second = placeSongs?.[1];
-    if (!current || !first || !second || selection || !music || !native.playing ||
+    if (suspended || placeScene || !current || !first || !second || selection || !music || !native.playing ||
       playingUri !== first.uri || holding || (paused && !holds)) return;
     const timing = placeTiming.current?.story === current
       ? placeTiming.current : { story: current, remaining: storyDuration(current) / 2 };
@@ -246,7 +253,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
       window.clearTimeout(timer);
       timing.remaining = Math.max(0, timing.remaining - (performance.now() - started));
     };
-  }, [current, placeSongs, selection, music, native.playing, playingUri, holding, paused, holds]);
+  }, [current, placeSongs, selection, music, native.playing, playingUri, holding, paused, holds, suspended, placeScene]);
 
   useEffect(() => {
     let live = true;
@@ -271,14 +278,14 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
   }, [host, stories, settings, preloadedLyrics]);
 
   useEffect(() => {
-    if (!music || !current) return;
+    if (suspended || !music || !current) return;
     const player = playback.current;
     const next = stories.slice(index + 1).map(wrappedStorySong)
       .find(song => song?.preview && song.startMs === undefined && song.preview !== soundtrack?.preview);
     if (!next) return;
     const timer = window.setTimeout(() => void player?.prepare(next), 500);
     return () => window.clearTimeout(timer);
-  }, [music, stories, index, current, soundtrack]);
+  }, [music, stories, index, current, soundtrack, suspended]);
 
   function jump(next: number) {
     if (!stories.length || next < 0 || next >= stories.length || next === index) return;
@@ -363,7 +370,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
       {canvasStaging && canvasTracks.map(id => <WrappedCanvas key={id} host={host} trackId={id} staging={canvasStaging}
         target={story && id === canvasTrack ? backgroundCanvas : null} onReady={setCanvasReady} />)}
       {intro ? <div className="wrapped-intro-grooves" /> : <><span className="wrapped-blob one" /><span className="wrapped-blob two" /></>}
-      {story && !placeScene && <WrappedRing host={host} trackId={trackId} playing={!!playingUri && native.playing} genreBars={genreBars}
+      {story && !placeScene && !suspended && <WrappedRing host={host} trackId={trackId} playing={!!playingUri && native.playing} genreBars={genreBars}
         color={story.accent ?? "#cded74"} reduceMotion={reduceMotion} />}
       {story && <span key={`${story.id}:${index}`} className="wrapped-burst" />}
     </div>
@@ -383,7 +390,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
           aria-label={`${at + 1}. ${item.lines[0]?.text || item.label || "Story"}`} tabIndex={at === index ? 0 : -1}
           onClick={() => jump(at)}>
           {at === index && !holds && <i style={{ animationDuration: `${slideDuration}ms`,
-            animationPlayState: paused || holding ? "paused" : "running" }} onAnimationEnd={() => step(1)} />}
+            animationPlayState: paused || holding || suspended ? "paused" : "running" }} onAnimationEnd={() => { if (!suspended) step(1); }} />}
         </button>)}
       </nav>
       <div className="wrapped-controls">
@@ -411,15 +418,18 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
         </p>
       </div>
     </article> : artistVideo ? <article className="wrapped-story artist-message-story" aria-label="Artist message">
-      <WrappedVideo key={artistVideo.id} clip={artistVideo} host={host}
-        onEnd={restoreVideoSoundtrack} onReplay={() => playback.current?.pauseForVideo()} />
+      <WrappedVideo key={artistVideo.id} clip={artistVideo} host={host} paused={suspended}
+        onEnd={restoreVideoSoundtrack} onBeforePlay={pauseVideoSoundtrack} />
     </article> : story && layout ? <>
       <StoryContent key={`story:${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
         reduceMotion={reduceMotion} answered={answered} onAnswer={answerQuiz}
         placeScene={placeScene ? { panorama: placePanorama, background: story.video &&
-          <WrappedVideo clip={story.video} host={host} backdrop paused={reduceMotion || paused || holding} /> } : undefined}
+          <WrappedVideo clip={story.video} host={host} backdrop sceneAudio muted={!music || !!selection || !!playingUri}
+            paused={reduceMotion || paused || holding || suspended} />,
+          onCenterTrack: uri => setSelection(uri ? placeSongs?.find(song => song.uri === uri) ?? story.songs.find(song => song.uri === uri)
+            ?? (story.audio?.uri === uri ? story.audio : undefined) : undefined) } : undefined}
         playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined}
-        onOpenPlaylist={uri => { host.navigate(`/playlist/${uri.split(":").at(-1)}`); }}
+        onOpenPlaylist={uri => { if (host.navigate(`/playlist/${uri.split(":").at(-1)}`)) suspend(); }}
         onPlay={uri => {
           const song = placeSongs?.find(item => item.uri === uri) ??
             story.songs.find(item => item.uri === uri) ?? (story.audio?.uri === uri ? story.audio : undefined);
@@ -442,10 +452,10 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
             {item.caption && <figcaption>{item.caption}</figcaption>}
           </figure>;
         }} />
-      {story.save && <SaveButton key={story.save.uri} save={story.save} host={host} />}
+      {story.save && <SaveButton key={story.save.uri} save={story.save} host={host} suspended={suspended} />}
       <StoryDownload key={`download:${story.id}:${index}`} story={story} layout={layout} answer={answered} summary={summary}
         playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined} />
-      {(music || playingUri) && shownSoundtrack && <Soundtrack song={shownSoundtrack}
+      {!suspended && (music || playingUri) && shownSoundtrack && <Soundtrack song={shownSoundtrack}
         onPlay={uri => playback.current?.playTrack(uri)}>
         {playingStory && (!nowPlayingOpen || settings.lyrics_hide_npv) && renderCaptions(playingStory, preloadedLyrics)}
       </Soundtrack>}
@@ -494,11 +504,15 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
   trigger.innerHTML = `${lyssnaLogo}<span>Wrapped</span>`;
   trigger.setAttribute("aria-label", "Spotify Wrapped");
   slot.append(trigger);
+  const resumeButton = document.createElement("button");
+  resumeButton.type = "button";
+  resumeButton.className = "lyssna-wrapped-resume";
+  resumeButton.innerHTML = `${lyssnaLogo}<span>Resume Wrapped</span>`;
   const logo = trigger.querySelector("svg");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let logoSpin: Animation | undefined;
   let view: { element: HTMLElement; root: ReturnType<Host["mount"]>; account?: string;
-    nowPlayingOpen: boolean; render(nowPlayingOpen: boolean): void } | undefined;
+    nowPlayingOpen: boolean; suspended: boolean; render(): void } | undefined;
   let nowPlayingPanel: HTMLElement | null = null;
   const nowPlayingSize = new ResizeObserver(syncNowPlayingVisibility);
   let availability: { account?: string; checked?: boolean; eligible?: boolean; request?: AbortController; timer?: number } | undefined;
@@ -552,7 +566,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
     const nowPlayingOpen = isNowPlayingOpen();
     if (nowPlayingOpen === view.nowPlayingOpen) return;
     view.nowPlayingOpen = nowPlayingOpen;
-    view.render(nowPlayingOpen);
+    view.render();
   }
 
   function close(refocus = true) {
@@ -562,12 +576,49 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
     nowPlayingSize.disconnect();
     current.root.unmount();
     current.element.remove();
+    resumeButton.remove();
     trigger.setAttribute("aria-expanded", "false");
     if (refocus) trigger.focus();
   }
 
+  function suspend() {
+    if (!view || view.suspended) return;
+    view.suspended = true;
+    view.element.classList.add("lyssna-wrapped-suspended");
+    view.element.inert = true;
+    trigger.setAttribute("aria-expanded", "false");
+    document.body.append(resumeButton);
+    view.render();
+  }
+
+  function attachView(main: HTMLElement, element: HTMLElement) {
+    if (element.parentElement === main) return;
+    if (element.isConnected && typeof main.moveBefore === "function") main.moveBefore(element, null);
+    else main.append(element);
+  }
+
+  function resume() {
+    const current = view;
+    const main = host.mainView();
+    if (!current?.suspended || !main) return;
+    if (host.spotifyUsername() !== current.account) { close(false); return; }
+    onOpen();
+    attachView(main, current.element);
+    current.nowPlayingOpen = isNowPlayingOpen();
+    current.suspended = false;
+    current.element.classList.remove("lyssna-wrapped-suspended");
+    current.element.inert = false;
+    trigger.setAttribute("aria-expanded", "true");
+    resumeButton.remove();
+    current.render();
+  }
+
   function toggle() {
-    if (view) { close(); return; }
+    if (view) {
+      if (view.suspended) resume();
+      else suspend();
+      return;
+    }
     const main = host.mainView();
     if (!main) return;
     onOpen();
@@ -582,23 +633,29 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
     main.append(element);
     const root = host.mount(mount);
     const account = host.spotifyUsername();
-    const render = (nowPlayingOpen: boolean) => root.render(<SongSheetScope container={element.ownerDocument.body}>
-      <WrappedView host={host} account={account} renderCaptions={renderCaptions} nowPlayingOpen={nowPlayingOpen} close={close} />
-    </SongSheetScope>);
-    const nowPlayingOpen = isNowPlayingOpen();
-    view = { element, root, account, nowPlayingOpen, render };
+    const session = {
+      element, root, account, nowPlayingOpen: isNowPlayingOpen(), suspended: false,
+      render(): void {
+        root.render(<SongSheetScope container={element.ownerDocument.body}>
+          <WrappedView host={host} account={account} renderCaptions={renderCaptions} nowPlayingOpen={session.nowPlayingOpen}
+            suspended={session.suspended} suspend={suspend} close={close} />
+        </SongSheetScope>);
+      },
+    };
+    view = session;
     if (nowPlayingPanel) nowPlayingSize.observe(nowPlayingPanel);
     trigger.setAttribute("aria-expanded", "true");
-    render(nowPlayingOpen);
+    session.render();
   }
 
   trigger.setAttribute("aria-expanded", "false");
   trigger.addEventListener("click", toggle);
   trigger.addEventListener("pointerenter", spinLogo);
   trigger.addEventListener("focus", focusLogo);
+  resumeButton.addEventListener("click", resume);
 
   return {
-    dismiss() { close(false); },
+    suspend,
     setNowPlayingPanel(panel: HTMLElement | null) {
       if (panel !== nowPlayingPanel) {
         nowPlayingSize.disconnect();
@@ -617,7 +674,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
         checkAvailability();
       }
       syncTrigger();
-      if (view && main && view.element.parentElement !== main) main.append(view.element);
+      if (view && main && !view.suspended) attachView(main, view.element);
     },
     dispose() {
       clearAvailability();
@@ -625,6 +682,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
       trigger.removeEventListener("click", toggle);
       trigger.removeEventListener("pointerenter", spinLogo);
       trigger.removeEventListener("focus", focusLogo);
+      resumeButton.removeEventListener("click", resume);
       logoSpin?.cancel();
       slot.remove();
     },

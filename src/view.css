@@ -3295,11 +3295,16 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   margin: auto;
   border-inline-width: 5px;
 }
-:root:has(.lyssna-wrapped-host) #search-dropdown {
+.lyssna-wrapped-suspended {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+:root:has(.lyssna-wrapped-host:not(.lyssna-wrapped-suspended)) #search-dropdown {
   z-index: 31;
 }
 
-:root:has(.lyssna-lyrics-host, .lyssna-wrapped-host) :is(
+:root:has(.lyssna-lyrics-host, .lyssna-wrapped-host:not(.lyssna-wrapped-suspended)) :is(
   [data-testid="home-button"],
   .main-globalNav-searchContainer > button.main-globalNav-navLink:not(.custom-navlink),
   #global-nav-bar :is(a[href="/"], a[href="/home"])
@@ -3307,7 +3312,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   color: var(--text-subdued, #b3b3b3);
 }
 
-:root:has(.lyssna-lyrics-host, .lyssna-wrapped-host) :is(
+:root:has(.lyssna-lyrics-host, .lyssna-wrapped-host:not(.lyssna-wrapped-suspended)) :is(
   [data-testid="home-button"],
   .main-globalNav-searchContainer > button.main-globalNav-navLink:not(.custom-navlink),
   #global-nav-bar :is(a[href="/"], a[href="/home"])
@@ -3367,6 +3372,25 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 }
 .lyssna-wrapped-trigger:is(:hover, :focus-visible) span { opacity: 1; }
 .lyssna-wrapped-trigger[aria-expanded="true"] { background: #214730; }
+.lyssna-wrapped-resume {
+  position: fixed;
+  inset: auto 18px calc(var(--panel-gap, 8px) + 88px) auto;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid #398654;
+  border-radius: 999px;
+  padding: 10px 15px;
+  background: #14251b;
+  color: #e8f9ef;
+  box-shadow: 0 5px 20px #0007;
+  font: 700 14px/1 var(--encore-body-font-stack, system-ui, sans-serif);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.lyssna-wrapped-resume svg { width: 19px; height: 19px; color: #1ed760; }
+.lyssna-wrapped-resume:is(:hover, :focus-visible) { background: #214730; border-color: #1ed760; }
 @media (max-width: 1180px) {
   .lyssna-wrapped-slot { inline-size: var(--wrapped-label-size); }
 }
