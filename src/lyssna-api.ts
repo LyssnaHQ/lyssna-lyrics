@@ -1,3 +1,5 @@
+import { observeReviewLinkPolicy } from "./review-link-policy";
+
 const origin = "https://api.lyssna.org";
 const projectKey = "lk_pub_0eaYf5RZnJ-pj2NfP2k2QWVlOZDFTdPK";
 const installKey = "lyssna-lyrics.api.install";
@@ -61,6 +63,7 @@ async function send(path: string, { body, method, etag, installation, accessToke
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (installation && !signal?.aborted) observePresence(response);
+  if (!signal?.aborted) observeReviewLinkPolicy(response.headers.get("Lyssna-Link-Policy"));
   const source = url.searchParams.get("source");
   const limited = response.status === 429 || (response.status === 503 && response.headers.has("Retry-After"));
   if (!wrapped && url.pathname !== presencePath && limited && source !== "apple_music") {

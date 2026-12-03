@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { UserRound } from "lucide-react";
+import { currentReviewLinkPolicy, watchReviewLinkPolicy } from "../review-link-policy";
 import { reviewDecisionLabel, type ReviewComment, type ReviewSubmission, type ReviewTimelineEvent } from "./review-api";
 import { TimestampText } from "./review-timestamps";
 import { readFeedbackReviewer } from "./submission-feedback";
@@ -44,6 +45,7 @@ export function ReviewThread({ comments, notes, submission, failed, sentId, seek
   seek?: (ms: number) => void;
 }) {
   const messages = useMemo(() => threadMessages(comments, notes, submission), [comments, notes, submission]);
+  const linkPolicy = useSyncExternalStore(watchReviewLinkPolicy, currentReviewLinkPolicy);
   const provided = useMemo(() => {
     const profiles = new Map<string, string | null>();
     for (const { authorId, avatar } of messages) {
@@ -90,7 +92,7 @@ export function ReviewThread({ comments, notes, submission, failed, sentId, seek
               {Number.isFinite(millis) && <time className="review-meta" dateTime={at}>{messageTime.format(millis)}</time>}
               {decision && <span className="review-decision-label" data-decision={decision}>{reviewDecisionLabel(decision) ?? "Review note"}</span>}
             </div>
-            <p><TimestampText body={body} seek={seek} links /></p>
+            <p><TimestampText body={body} seek={seek} links policy={linkPolicy} /></p>
           </div>
         </li>;
       })}

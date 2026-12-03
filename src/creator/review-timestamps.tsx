@@ -1,15 +1,8 @@
 import type { ReactNode } from "react";
+import { reviewLink } from "../review-link-policy";
 
 const timestampPattern = /(?<![\d:])(?:\d{1,3}:)?\d{1,3}:[0-5]\d(?:[.,]\d{1,3})?(?![\d:])/g;
 const urlPattern = /\bhttps?:\/\/[^\s<>"`]+/gi;
-const linkableHosts = ["lyssna.org", "spotify.com", "genius.com", "music.apple.com", "youtube.com"] as const;
-
-function reviewLink(value: string) {
-  const url = URL.parse(value);
-  if (!url || url.protocol !== "https:" || url.username || url.password || url.port || value.includes("\\")) return;
-  if (linkableHosts.some(host => url.hostname === host ||
-    (host !== "music.apple.com" && url.hostname.endsWith(`.${host}`)))) return url.href;
-}
 
 function linkText(token: string) {
   let text = token.replace(/[.,!?;:'’”]+$/u, "");
@@ -21,7 +14,9 @@ function linkText(token: string) {
   return text;
 }
 
-export function TimestampText({ body, seek, links = false }: { body: string; seek?: (ms: number) => void; links?: boolean }) {
+export function TimestampText({ body, seek, links, policy }: {
+  body: string; seek?: (ms: number) => void; links?: boolean; policy?: Parameters<typeof reviewLink>[1];
+}) {
   if (!seek && !links) return body;
   const pattern = links ? new RegExp(`(${urlPattern.source})${seek ? `|${timestampPattern.source}` : ""}`, "gi") : timestampPattern;
   const parts: ReactNode[] = [];
@@ -32,7 +27,7 @@ export function TimestampText({ body, seek, links = false }: { body: string; see
     parts.push(body.slice(end, start));
     if (match[1]) {
       const text = linkText(token);
-      const href = reviewLink(text);
+      const href = reviewLink(text, policy);
       if (href) parts.push(<a key={start} href={href} target="_blank" rel="noopener noreferrer nofollow ugc" draggable={false}>
         {text}
       </a>, token.slice(text.length));
