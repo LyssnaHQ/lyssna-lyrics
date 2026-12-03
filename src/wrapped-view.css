@@ -995,6 +995,96 @@
 .wrapped-deck button:hover:not(:disabled) { border-color: var(--wrapped-accent); }
 .wrapped-deck button[aria-pressed="true"] { background: var(--wrapped-accent); color: #151020; }
 .wrapped-deck button:disabled { opacity: .35; }
+.wrapped-pack {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  align-items: center;
+  align-self: center;
+  width: min(76%, 260px, 40cqh);
+  aspect-ratio: 5 / 7;
+  padding: 13px 14px;
+  border: 1px solid #9bffb9a8;
+  border-block-width: 8px;
+  border-radius: 6px;
+  background:
+    repeating-linear-gradient(126deg, #cefdd518 0 1px, transparent 2px 9px),
+    linear-gradient(143deg, #0b3d2e 10%, #1ed760 50%, #0a5c3e 67%, #0b2721 88%);
+  box-shadow: 0 22px 48px #0008;
+  color: #f0fff3;
+  text-shadow: 0 2px 12px #083828bf;
+}
+.wrapped-pack::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  z-index: -1;
+  border: 1px solid #dcffed65;
+  background: radial-gradient(ellipse at 72% 62%, transparent 30%, #062d1e86 80%);
+  pointer-events: none;
+}
+.wrapped-pack:hover { box-shadow: 0 24px 55px #0009, 0 0 32px #1ed76040; }
+.wrapped-pack-brand {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 750;
+}
+.wrapped-pack-brand svg { width: 16px; height: 16px; }
+.wrapped-pack strong {
+  font-size: clamp(30px, min(5cqw, 7cqh), 58px);
+  line-height: .92;
+  letter-spacing: -.055em;
+}
+.wrapped-pack-label {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #0b251c;
+  font-size: 13px;
+  font-weight: 750;
+}
+.wrapped-deck.artist-pack { width: min(100%, 400px); }
+.wrapped-deck.artist-pack .wrapped-deck-card {
+  width: min(100%, 280px, 43cqh);
+  min-height: 0;
+  aspect-ratio: 5 / 7;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px;
+  margin-inline: auto;
+  border-radius: 12px;
+  animation: wrapped-unpack 360ms ease-out both;
+}
+.artist-pack .wrapped-deck-card[data-flipped="true"] { animation-name: wrapped-flip-card; }
+.artist-pack .wrapped-deck-card-heading { padding: 3px 5px; }
+.artist-pack .wrapped-deck-card h2 { font-size: clamp(16px, min(3cqw, 5cqh), 27px); }
+.wrapped-deck.artist-pack .wrapped-deck-art { aspect-ratio: auto; border-radius: 5px; }
+.artist-pack .wrapped-deck-back {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  overflow: auto;
+  padding: 6px;
+  font-size: 13px;
+}
+.wrapped-deck-back img {
+  width: min(44%, 18cqh);
+  aspect-ratio: 1;
+  border-radius: 5px;
+  object-fit: cover;
+}
+@keyframes wrapped-unpack {
+  from { opacity: 0; transform: translateY(12px) scale(.93) rotateX(-22deg); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes wrapped-flip-card {
+  from { transform: perspective(600px) rotateY(-86deg); }
+  to { transform: none; }
+}
 .wrapped-album-stack {
   position: relative;
   width: min(72%, 350px, 40cqh);

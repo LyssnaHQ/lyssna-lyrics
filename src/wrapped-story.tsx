@@ -50,6 +50,7 @@ export function StoryContent({
     cards,
     picks,
     deck,
+    packSongs,
     feature,
     dense,
     spotlight,
@@ -140,7 +141,8 @@ export function StoryContent({
         <div className="wrapped-media">
           {feature && renderFeature(feature)}
           {years.length > 0 && <YearTimeline years={years} style={enter()} onPick={onPick} />}
-          {deck && <WrappedDeck kind={deck} entries={entries} songs={deckSongs} style={enter()} onPick={onPick} reduceMotion={reduceMotion} />}
+          {deck && <WrappedDeck kind={deck} entries={entries} songs={packSongs ?? deckSongs} pack={!!packSongs}
+            style={enter()} onPick={onPick} reduceMotion={reduceMotion} />}
           {!deck && entries.length > 0 && (
             <ol className="wrapped-entries">
               {entries.map((entry, at) => {
@@ -168,6 +170,7 @@ export function StoryContent({
                   tabIndex={action ? 0 : undefined}
                   role={action ? "button" : undefined}
                   aria-label={label}
+                  aria-current={uri && uri === playingUri ? "true" : undefined}
                   onKeyDown={action ? event => {
                     if (event.key !== "Enter" && event.key !== " ") return;
                     event.preventDefault();

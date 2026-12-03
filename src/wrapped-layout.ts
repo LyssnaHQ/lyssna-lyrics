@@ -132,6 +132,33 @@ export type WrappedPair = { label: string; value: string };
 
 const artistStat = /^(first stream|tracks played|days listened|listening power|top fan(?:\s*%)?|global fan(?:\s*(?:#|rank))?|top song)(?=\s|:|$)\s*(?::\s*)?(.*)$/i;
 
+function artistCardPack(story: WrappedStory, reveal?: WrappedStory) {
+  if (story.id !== "artist-cards-1" || reveal?.id !== "artist-cards-2") return;
+  const songs = reveal.songs.map(song => ({
+    ...song,
+    image: song.image ?? reveal.pictures.find(picture => picture.alt === song.title)?.url,
+  }));
+  const heading = reveal.lines.findIndex(line => /^your top artist$/i.test(line.text));
+  const topArtistNote = heading >= 0 ? reveal.lines[heading + 1]?.text : undefined;
+  const entries: WrappedEntry[] = [];
+  for (const picture of reveal.pictures) {
+    const title = picture.alt;
+    if (!title || entries.some(entry => entry.title === title)) continue;
+    const song = songs.find(track => track.artists.split(/,\s*/).includes(title));
+    if (!song) continue;
+    const rank = entries.length + 1;
+    entries.push({
+      title, rank, image: picture.url, uri: song.uri,
+      note: rank === 1 ? topArtistNote : undefined,
+      details: [{ label: "Featured track", value: song.title }],
+      extra: song.image ? { image: song.image, title: song.title } : undefined,
+    });
+    if (entries.length === 5) break;
+  }
+  if (entries.length < 2) return;
+  return { entries: entries.reverse(), packSongs: songs };
+}
+
 function artistDeck(story: WrappedStory) {
   if (!/artist/i.test(story.id) && !story.lines.some(line => /^your top artists?$/i.test(line.text))) return;
   const named = new Map(story.pictures.flatMap(picture => picture.alt ? [[picture.alt, picture.url] as const] : []));
@@ -385,9 +412,11 @@ function storyFacts(lines: WrappedLine[]) {
   return { facts, rest: lines.slice(0, heading + 1) };
 }
 
-export function storyLayout(story: WrappedStory) {
+export function storyLayout(story: WrappedStory, next?: WrappedStory) {
   const cards = storyCards(story);
   if (cards) return { ...emptyLayout, cards };
+  const pack = artistCardPack(story, next);
+  if (pack) return finish(story, { ...emptyLayout, ...pack, lines: story.lines, deck: "artist" });
   const artists = artistDeck(story);
   if (artists) return finish(story, { ...emptyLayout, ...artists, deck: "artist" });
   const years = storyYears(story);
@@ -434,6 +463,7 @@ const emptyLayout = {
   cards: [] as WrappedCard[],
   picks: [] as WrappedPick[],
   deck: undefined as "album" | "artist" | undefined,
+  packSongs: undefined as WrappedSong[] | undefined,
   feature: null as WrappedFeature | null,
   dense: false,
   spotlight: false,

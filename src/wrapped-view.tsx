@@ -24,6 +24,29 @@ const ignoreNavigation = "button, a, [data-playable], .wrapped-now";
 
 type RenderCaptions = (uri: string, preloadedLyrics: WrappedLyricCache) => ReactNode;
 
+async function listeningPlaceTracks(host: Host, story: WrappedStory) {
+  const layout = storyLayout(story);
+  if (layout.songs.length >= 2) return layout.songs.slice(0, 2);
+  if (layout.entries.length < 2) return [];
+  const trackName = (value: string) => value.normalize("NFKC").trim().toLowerCase();
+  const known = story.audio ? [...story.songs, story.audio] : story.songs;
+  const tracks = await Promise.all(layout.entries.slice(0, 2).map(async entry => {
+    const titleLine = story.lines.findIndex(line => line.text === entry.title);
+    const credit = entry.sub ?? (titleLine >= 0 ? story.lines[titleLine + 1]?.text : undefined);
+    const primaryArtist = credit?.split(/,\s*/)[0];
+    if (!primaryArtist) return;
+    const artist = trackName(primaryArtist);
+    const title = trackName(entry.title);
+    const existing = known.find(song => trackName(song.title) === title && trackName(song.artists.split(/,\s*/)[0]) === artist);
+    if (existing) return existing;
+    const results = await host.searchTracks(`${entry.title} ${primaryArtist}`).catch(() => []);
+    const matches = results.filter(track => trackName(track.name) === title && track.artists.some(item => trackName(item.name) === artist));
+    const match = matches.find(track => track.album?.images?.some(image => sameArtwork(entry.image, image.url))) ?? matches[0];
+    if (match) return { uri: match.uri, title: entry.title, artists: credit ?? primaryArtist, image: entry.image };
+  }));
+  return tracks.filter(track => track !== undefined);
+}
+
 function rememberedListeningAge(account: string | undefined, stories: WrappedStory[], story?: WrappedStory) {
   const quiz = story?.quiz;
   if (!account || !story || !quiz || !/^listening-age(?:-|$)/i.test(story.id)) return;
@@ -60,6 +83,8 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
   const [backgroundCanvas, setBackgroundCanvas] = useState<HTMLDivElement | null>(null);
   const [readyCanvases, setReadyCanvases] = useState<ReadonlySet<string>>(() => new Set());
   const [playlistCovers, setPlaylistCovers] = useState<ReadonlyMap<string, { uri: string; image?: string }>>();
+  const [placeTracks, setPlaceTracks] = useState<ReadonlyMap<WrappedStory, WrappedSong[]>>();
+  const placeTiming = useRef<{ story: WrappedStory; remaining: number }>(undefined);
   const hold = useRef<{ timer: number; held: boolean }>(undefined);
   const closeButton = useRef<HTMLButtonElement>(null);
   const playback = useRef<ReturnType<typeof createWrappedPlayback>>(undefined);
@@ -71,11 +96,20 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
   const firstSoundtrack = useMemo(() => stories.findIndex(item => !!wrappedStorySong(item)), [stories]);
   const intro = index < 0 && !error;
   const current = stories[index];
+  const next = stories[index + 1];
   const place = current && places.get(current.id);
+  const placeSongs = current && placeTracks?.get(current);
   const story = useMemo(() => current && withPlace(current, place), [current, place]);
-  const layout = useMemo(() => story && storyLayout(story), [story]);
+  const layout = useMemo(() => {
+    if (!story) return;
+    const result = storyLayout(story, next);
+    if (!placeSongs?.length || !result.entries.length) return result;
+    return { ...result, entries: result.entries.map(entry => ({
+      ...entry, uri: placeSongs.find(song => song.title === entry.title)?.uri ?? entry.uri,
+    })) };
+  }, [story, next, placeSongs]);
   const firstSong = firstSoundtrack < 0 ? undefined : wrappedStorySong(stories[firstSoundtrack]);
-  const soundtrack = selection ?? layout?.years[0]?.song ?? (current && wrappedStorySong(current)) ??
+  const soundtrack = selection ?? placeSongs?.[0] ?? layout?.years[0]?.song ?? (current && wrappedStorySong(current)) ??
     (index < firstSoundtrack ? firstSong : undefined);
   const rememberedAge = useMemo(() => rememberedListeningAge(account, stories, current), [account, stories, current]);
   const answered = chosenAnswer ?? rememberedAge?.answer ?? null;
@@ -94,11 +128,13 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
     : soundtrack;
   const canvasTrack = trackId ?? spotifySongKey(music ? soundtrack?.uri : undefined);
   const nextCanvasTrack = useMemo(() => {
+    const secondPlaceId = spotifySongKey(placeSongs?.[1]?.uri);
+    if (!selection && secondPlaceId && secondPlaceId !== canvasTrack) return secondPlaceId;
     for (const next of stories.slice(Math.max(0, index + 1))) {
       const id = spotifySongKey(wrappedStorySong(next)?.uri);
       if (id && id !== canvasTrack) return id;
     }
-  }, [stories, index, canvasTrack]);
+  }, [stories, index, canvasTrack, placeSongs, selection]);
   const canvasTracks = settings.canvas_lyrics && !reduceMotion && music
     ? [canvasTrack, nextCanvasTrack].filter((id): id is string => !!id) : [];
   const feature = layout?.feature;
@@ -161,6 +197,32 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
   }, [host, music, soundtrack, current, intro, firstSong]);
 
   useEffect(() => {
+    const places = stories.filter(item => item.id.startsWith("wrapped-places-"));
+    if (!places.length) return;
+    let live = true;
+    void Promise.all(places.map(async item => [item, await listeningPlaceTracks(host, item)] as const)).then(tracks => {
+      if (live) setPlaceTracks(new Map(tracks));
+    });
+    return () => { live = false; };
+  }, [host, stories]);
+
+  useEffect(() => {
+    const first = placeSongs?.[0];
+    const second = placeSongs?.[1];
+    if (!current || !first || !second || selection || !music || !native.playing ||
+      playingUri !== first.uri || holding || (paused && !holds)) return;
+    const timing = placeTiming.current?.story === current
+      ? placeTiming.current : { story: current, remaining: storyDuration(current) / 2 };
+    placeTiming.current = timing;
+    const started = performance.now();
+    const timer = window.setTimeout(() => setSelection(second), timing.remaining);
+    return () => {
+      window.clearTimeout(timer);
+      timing.remaining = Math.max(0, timing.remaining - (performance.now() - started));
+    };
+  }, [current, placeSongs, selection, music, native.playing, playingUri, holding, paused, holds]);
+
+  useEffect(() => {
     let live = true;
     const playlists = new Map(stories.filter(wrappedPlaylistStory).flatMap(item =>
       storyLayout(item).entries.map(entry => [entry.title, entry.image] as const)));
@@ -194,6 +256,7 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
 
   function jump(next: number) {
     if (!stories.length || next < -1 || next >= stories.length || next === index) return;
+    placeTiming.current = undefined;
     setChosenAnswer(null);
     setSelection(undefined);
     setIndex(next);
@@ -322,7 +385,8 @@ function WrappedView({ host, account, renderCaptions, initialLiveRecap, onLiveRe
         playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined}
         onOpenPlaylist={uri => { host.navigate(`/playlist/${uri.split(":").at(-1)}`); }}
         onPlay={uri => {
-          const song = story.songs.find(item => item.uri === uri) ?? (story.audio?.uri === uri ? story.audio : undefined);
+          const song = placeSongs?.find(item => item.uri === uri) ??
+            story.songs.find(item => item.uri === uri) ?? (story.audio?.uri === uri ? story.audio : undefined);
           if (song) {
             setSelection(song);
             setMusic(true);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
-import { ChevronLeft, ChevronRight, Disc3, Play, RotateCw, UserRound } from "lucide-react";
+import { ChevronLeft, ChevronRight, Disc3, MicVocal, Play, RotateCw, UserRound } from "lucide-react";
 import { spotifySongKey } from "./spotify-song";
 import { spotifyTrackMetadata } from "./spotify-track-metadata";
 import type { WrappedSong } from "./wrapped-data";
@@ -7,17 +7,20 @@ import type { WrappedEntry } from "./wrapped-layout";
 
 const nameKey = (name: string) => name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
-export function WrappedDeck({ kind, entries, songs, style, onPick, reduceMotion }: {
+export function WrappedDeck({ kind, entries, songs, pack, style, onPick, reduceMotion }: {
   kind: "artist" | "album";
   entries: WrappedEntry[];
   songs: WrappedSong[];
+  pack: boolean;
   style: CSSProperties;
   reduceMotion: boolean;
   onPick(song: WrappedSong): void;
 }) {
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [opened, setOpened] = useState(false);
   const [albums, setAlbums] = useState<ReadonlyMap<string, WrappedSong>>();
+  const flipButton = useRef<HTMLButtonElement>(null);
   const swipe = useRef<{ x: number; y: number; pointer: number }>(undefined);
   const albumStack = useRef<HTMLDivElement>(null);
   const dismissTimer = useRef(0);
@@ -44,6 +47,13 @@ export function WrappedDeck({ kind, entries, songs, style, onPick, reduceMotion 
     return () => { live = false; };
   }, [kind, entries, songs]);
   useEffect(() => () => window.clearTimeout(dismissTimer.current), []);
+  useEffect(() => {
+    if (!pack) return;
+    for (const card of entries) if (card.image) new Image().src = card.image;
+  }, [pack, entries]);
+  useEffect(() => {
+    if (opened) flipButton.current?.focus({ preventScroll: true });
+  }, [opened]);
 
   function trackFor(item: WrappedEntry) {
     if (kind === "artist") return songs.find(song => song.uri === item.uri);
@@ -134,7 +144,17 @@ export function WrappedDeck({ kind, entries, songs, style, onPick, reduceMotion 
   const canFlip = kind === "artist" && !!entry?.details?.length;
   const albumPreviews = kind === "album" ? entries.slice(index + 1, index + 3).reverse() : [];
   const albumLabel = entry ? `${entry.title}. Drag the cover away or press Enter to reveal the next album.` : title;
-  return <section className={`wrapped-deck ${kind}`} aria-label={kind === "album" ? albumLabel : title}
+  if (pack && !opened) return <button className="wrapped-pack" type="button" style={style}
+    onClick={() => {
+      setOpened(true);
+      if (track) onPick(track);
+    }}>
+    <span className="wrapped-pack-brand"><MicVocal aria-hidden="true" /> Lyssna Lyrics</span>
+    <strong>Top {entries.length}<br />artists</strong>
+    <span className="wrapped-pack-label">Open pack</span>
+  </button>;
+
+  return <section className={`wrapped-deck ${kind}${pack ? " artist-pack" : ""}`} aria-label={kind === "album" ? albumLabel : title}
     tabIndex={kind === "album" ? 0 : undefined} data-playable={entry ? "" : undefined} style={style} onKeyDown={keys}>
     {!entry ? <p className="wrapped-album-empty" role="status">All albums viewed</p> : kind === "album" ? <>
       <div className="wrapped-deck-swipe wrapped-album-stack" ref={albumStack} aria-hidden="true" {...gesture}>
@@ -152,26 +172,30 @@ export function WrappedDeck({ kind, entries, songs, style, onPick, reduceMotion 
         {entry.sub && <p>{entry.sub}</p>}
         {entry.note && <p>{entry.note}</p>}
       </div>
-    </> : <div className="wrapped-deck-swipe" {...gesture}>
-      <div className="wrapped-deck-card" key={`${entry.title}:${flipped}`}>
+    </> : <div className="wrapped-deck-swipe" aria-live="polite" {...gesture}>
+      <div className="wrapped-deck-card" key={`${entry.title}:${flipped}`} data-flipped={flipped}>
         <div className="wrapped-deck-card-heading">
           <span className="wrapped-deck-place">#{entry.rank ?? index + 1}</span>
           <h2>{entry.title}</h2>
           {entry.sub && <p>{entry.sub}</p>}
         </div>
-        {flipped ? <dl className="wrapped-deck-stats">
-          {entry.details?.map(({ label, value }, at) => <div key={`${label}:${at}`}><dt>{label}</dt><dd>{value}</dd></div>)}
-        </dl> : <>
+        {flipped ? <div className="wrapped-deck-back">
+          {pack && entry.extra && <img src={entry.extra.image} alt="" draggable={false} />}
+          <dl className="wrapped-deck-stats">
+            {entry.details?.map(({ label, value }, at) => <div key={`${label}:${at}`}><dt>{label}</dt><dd>{value}</dd></div>)}
+          </dl>
+          {pack && entry.note && <p>{entry.note}</p>}
+        </div> : <>
           <div className="wrapped-deck-art">
             {entry.image ? <img src={entry.image} alt="" draggable={false} /> : <UserRound aria-hidden="true" />}
           </div>
-          {entry.note && <p className="wrapped-deck-note">{entry.note}</p>}
+          {!pack && entry.note && <p className="wrapped-deck-note">{entry.note}</p>}
         </>}
       </div>
     </div>}
     <div className="wrapped-deck-actions">
-      {canFlip && <button type="button" onClick={() => setFlipped(value => !value)}>
-        <RotateCw size={15} aria-hidden="true" />{flipped ? "Show portrait" : "Flip for stats"}</button>}
+      {canFlip && <button ref={flipButton} type="button" onClick={() => setFlipped(value => !value)}>
+        <RotateCw size={15} aria-hidden="true" />{flipped ? "Show portrait" : pack ? "Flip card" : "Flip for stats"}</button>}
       {track && <button type="button" onClick={() => onPick(track)}><Play size={15} aria-hidden="true" />Play {track.title}</button>}
     </div>
     {kind === "artist" && entries.length > 1 && <nav className="wrapped-deck-nav" aria-label={title}>
