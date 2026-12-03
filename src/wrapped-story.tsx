@@ -655,19 +655,20 @@ function CountUp({
   tiers?: WrappedLine[];
 }) {
   const [progress, setProgress] = useState(0);
+  const duration = tiers.length ? 2000 : 1400;
   useEffect(() => {
     if (reduceMotion) return;
     let frame = 0;
     let start = 0;
     const tick = (now: number) => {
       start ||= now + delay;
-      const fraction = Math.min(Math.max((now - start) / 1400, 0), 1);
+      const fraction = Math.min(Math.max((now - start) / duration, 0), 1);
       setProgress(fraction);
       if (fraction < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [value, from, delay, reduceMotion]);
+  }, [value, from, delay, reduceMotion, duration]);
   const fraction = reduceMotion ? 1 : progress;
   const shown = Math.round(from + (value - from) * (1 - (1 - fraction) ** 3));
   const tierIndex = Math.floor(fraction * tiers.length) - 1;

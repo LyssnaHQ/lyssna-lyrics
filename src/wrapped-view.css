@@ -635,15 +635,17 @@
   background: var(--tier);
   font-size: clamp(18px, 2cqw, 30px);
   font-weight: 900;
+  letter-spacing: normal;
+  line-height: 1.15;
   white-space: nowrap;
   box-shadow: 0 10px 30px #00000059;
-  animation: wrapped-tier 420ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  animation: wrapped-tier 260ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
 .wrapped-count { position: relative; }
 @keyframes wrapped-tier {
   from {
     opacity: 0;
-    transform: scale(0.4) rotate(-18deg);
+    transform: scale(0.78) rotate(-12deg);
   }
   to {
     opacity: 1;
