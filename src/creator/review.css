@@ -242,6 +242,10 @@
   margin: 0;
   font-size: 13px;
 }
+.review-preview-actions {
+  align-items: center;
+  column-gap: 10px;
+}
 .review-conversation {
   display: flex;
   flex: 1 0 0;
@@ -355,12 +359,12 @@
 .review-thread-byline time {
   color: var(--muted);
 }
-.review-thread-decision {
+.review-decision-label {
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
 }
-.review-thread-decision[data-decision="changes_requested"] {
+.review-decision-label[data-decision="changes_requested"] {
   color: #f5c451;
 }
 .review-thread-content p {

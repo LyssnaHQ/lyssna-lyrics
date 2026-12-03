@@ -705,6 +705,8 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
   const uri = track?.uri;
   const decision = reviewDecisionLabel(submission.status);
   const quality = GRADES.find(([value]) => value === submission.quality_grade)?.[1];
+  const decisionDetails = [quality, submission.decided_at && ago(submission.decided_at)].filter(Boolean).join(" · ");
+  const changesRequested = submission.status === "changes_requested";
   const [ttml, setTtml] = useState<string | null>();
   const [preview, setPreview] = useState<Lyrics>();
   const editorDraft = draft?.uri === uri && matchesReview(draft?.submission, submission) ? draft : undefined;
@@ -994,14 +996,16 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
       {instrumental && <p className="review-instrumental">
         This submission marks the song as instrumental. Listen to confirm before approving.
       </p>}
-      {preview && (
+      {(preview || changesRequested) && (
         <section className="review-section">
-          <div className="review-buttons">
-            <button aria-expanded={showPreview} onClick={() => setShowPreview(!showPreview)}>
+          <div className="review-buttons review-preview-actions">
+            {preview && <button aria-expanded={showPreview} onClick={() => setShowPreview(!showPreview)}>
               {showPreview ? "Hide submitted lyrics" : "Show submitted lyrics"}
-            </button>
+            </button>}
+            {changesRequested && <span className="review-decision-label" data-decision={submission.status}
+              title={decisionDetails || undefined}>{decision}</span>}
           </div>
-          {showPreview && <ol className="review-diff">
+          {preview && showPreview && <ol className="review-diff">
             {preview.lines.map((line, index) => (
               <li key={index} {...quoteDrag(line.text, preview.synced ? line.start_ms : undefined)}>{line.text}</li>
             ))}
@@ -1078,13 +1082,11 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
                 <button disabled={busy} onClick={() => void retryCorrection()}>Retry submitting your edit</button></>
             : <p role="status">Submitting your edit…</p>}
         </section>
-      ) : submission.status !== "pending" ? (
+      ) : changesRequested ? null : submission.status !== "pending" ? (
         decision ? (
           <section className="review-section">
             <h4>{decision}</h4>
-            {(quality || submission.decided_at) && <p className="review-meta">
-              {[quality, submission.decided_at && ago(submission.decided_at)].filter(Boolean).join(" · ")}
-            </p>}
+            {decisionDetails && <p className="review-meta">{decisionDetails}</p>}
           </section>
         ) : <p className="review-empty">This submission is no longer waiting for review.</p>
       ) : <section className="review-section review-decide" data-outcome={outcome}>

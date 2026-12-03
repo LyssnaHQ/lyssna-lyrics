@@ -87,8 +87,8 @@ export function ReviewThread({ comments, notes, submission, failed, sentId, seek
           <div className="review-thread-content">
             <div className="review-thread-byline">
               <strong>{username ? `@${username}` : decision ? "Reviewer" : "Deleted user"}</strong>
-              {decision && <span className="review-thread-decision" data-decision={decision}>{reviewDecisionLabel(decision) ?? "Review note"}</span>}
               {Number.isFinite(millis) && <time className="review-meta" dateTime={at}>{messageTime.format(millis)}</time>}
+              {decision && <span className="review-decision-label" data-decision={decision}>{reviewDecisionLabel(decision) ?? "Review note"}</span>}
             </div>
             <p><TimestampText body={body} seek={seek} links /></p>
           </div>
