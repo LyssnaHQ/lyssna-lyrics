@@ -292,7 +292,7 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
         </button>
       </div>
     </article> : story && layout ? <>
-      <StoryContent key={`${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
+      <StoryContent key={`story:${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
         reduceMotion={reduceMotion} answered={answered} onAnswer={setAnswered}
         playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined}
         onOpenPlaylist={uri => { host.navigate(`/playlist/${uri.split(":").at(-1)}`); }}
@@ -315,7 +315,7 @@ function WrappedView({ host, renderCaptions, initialLiveRecap, onLiveRecap, clos
           </figure>;
         }} />
       {story.save && <SaveButton key={story.save.uri} save={story.save} host={host} />}
-      <StoryDownload key={`${story.id}:${index}`} story={story} layout={layout} answer={answered} summary={summary}
+      <StoryDownload key={`download:${story.id}:${index}`} story={story} layout={layout} answer={answered} summary={summary}
         playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined} />
       {(music || playingUri) && shownSoundtrack && <Soundtrack song={shownSoundtrack}
         onPlay={uri => playback.current?.playTrack(uri)}>
