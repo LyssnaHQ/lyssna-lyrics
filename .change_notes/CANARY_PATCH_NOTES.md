@@ -1,5 +1,9 @@
 # Lyssna Lyrics patch notes
 
+## v1.3.1-03faf60
+
+- Wrapped closes when you open Lyrics, the TTML editor, fullscreen lyrics, or navigate to another Spotify view.
+
 ## v1.3.1-786a90b
 
 - Open a Wrapped artist card pack, swipe through your top artists, and flip each card to see its featured track and available listening stats.
