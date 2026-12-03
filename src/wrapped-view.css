@@ -39,6 +39,26 @@
   overflow: hidden;
   pointer-events: none;
 }
+.wrapped-backdrop-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.36;
+  filter: blur(6px) brightness(0.85);
+  transform: scale(1.23);
+  animation: wrapped-cover-drift 30s ease-in-out infinite alternate;
+  transition: opacity 720ms ease;
+}
+.wrapped-backdrop-cover[data-canvas-ready] {
+  opacity: 0;
+  animation-play-state: paused;
+}
+@keyframes wrapped-cover-drift {
+  from { transform: translate(-1%, 1%) rotate(-2deg) scale(1.23); }
+  to { transform: translate(1%, -1%) rotate(2deg) scale(1.23); }
+}
 .wrapped-blob {
   position: absolute;
   border-radius: 50%;

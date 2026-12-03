@@ -131,7 +131,10 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
   const playingUri = playingStory === nativeUri ? nativeUri : undefined;
   const trackId = spotifySongKey(playingUri);
   const shownSoundtrack = playingUri && native.track
-    ? { uri: playingUri, title: native.track.title, artists: native.track.artists, image: native.track.cover }
+    ? {
+      uri: playingUri, title: native.track.title, artists: native.track.artists,
+      image: native.track.cover || (playingUri === soundtrack?.uri ? soundtrack.image : undefined),
+    }
     : soundtrack;
   const canvasTrack = trackId ?? spotifySongKey(music ? soundtrack?.uri : undefined);
   const nextCanvasTrack = useMemo(() => {
@@ -149,7 +152,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
   const cover = nativeCover || soundtrack?.image || "";
   const featureMatches = !!feature && !!canvasTrack && (spotifySongKey(feature.uri) === canvasTrack ||
     sameArtwork(feature.image, cover) || sameArtwork(feature.image, soundtrack?.image));
-  const canvasReady = !!canvasTrack && readyCanvases.has(canvasTrack);
+  const canvasReady = !!canvasTrack && canvasTracks.includes(canvasTrack) && readyCanvases.has(canvasTrack);
   const animateCover = !!trackId && featureMatches && !place && !canvasReady && settings.animated_covers && !reduceMotion;
   const motion = useAlbumMotionArtwork(
     playingUri ? native.track?.albumUri : undefined,
@@ -338,6 +341,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, close }: {
       else clickStory(event, -1);
     }}>
     <div className="wrapped-backdrop" aria-hidden="true">
+      {story && shownSoundtrack?.image && <img className="wrapped-backdrop-cover" src={shownSoundtrack.image}
+        alt="" decoding="async" data-canvas-ready={canvasReady || undefined} />}
       <div className="wrapped-canvas-staging" ref={setCanvasStaging} />
       <div className="wrapped-canvas" ref={setBackgroundCanvas} />
       {canvasStaging && canvasTracks.map(id => <WrappedCanvas key={id} host={host} trackId={id} staging={canvasStaging}
