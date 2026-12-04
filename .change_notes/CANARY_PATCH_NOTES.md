@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.1-156f490
+
+### 🎁 Spotify Wrapped
+
+- Ambient audio follows Spotify's selected speakers when the desktop browser can match them. It stays quiet if that output is unavailable.
+- The Wrapped logo spins once when the label starts to expand. Quick hovers leave it still.
+
 ## v1.4.1-8cfaeb7
 
 ### 🔍 Reviewing

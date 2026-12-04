@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { Host } from "./host";
 import { useWrappedAudioLevels, type WrappedAudioMeter } from "./wrapped-audio-levels";
+import { watchWrappedAudioOutput } from "./wrapped-audio-output";
 
 export function WrappedClipAudio({ url, host, playing, beforePlay, meter }: {
   url: string;
@@ -14,13 +15,19 @@ export function WrappedClipAudio({ url, host, playing, beforePlay, meter }: {
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
+    let routed = false;
     const syncVolume = (level: number) => {
-      element.volume = Number.isFinite(level) && level >= 0 && level <= 1 ? .7 * level ** 2 : 0;
+      element.volume = routed && Number.isFinite(level) && level >= 0 && level <= 1 ? .7 * level ** 2 : 0;
     };
     syncVolume(host.volume());
+    const stopOutput = watchWrappedAudioOutput([element], audible => {
+      routed = audible;
+      syncVolume(host.volume());
+    });
     const unwatchVolume = host.watchVolume(syncVolume);
     const unwatchControls = host.watchControls(() => syncVolume(host.volume()));
     return () => {
+      stopOutput();
       unwatchControls();
       unwatchVolume();
     };

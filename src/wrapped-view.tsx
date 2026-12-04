@@ -688,6 +688,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
   dismissButton.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>';
   resumeControls.append(resumeButton, dismissButton);
   const logo = trigger.querySelector("svg");
+  const triggerLabel = trigger.querySelector("span");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let logoSpin: Animation | undefined;
   let view: { element: HTMLElement; root: ReturnType<Host["mount"]>; account?: string;
@@ -733,8 +734,9 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
     });
   }
 
-  function focusLogo() {
-    if (trigger.matches(":focus-visible:not(:hover)")) spinLogo();
+  function spinWithLabel(event: TransitionEvent) {
+    if (event.target === triggerLabel && event.propertyName === "opacity" &&
+      trigger.matches(":hover, :focus-visible")) spinLogo();
   }
 
   function isNowPlayingOpen() {
@@ -860,8 +862,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
 
   trigger.setAttribute("aria-expanded", "false");
   trigger.addEventListener("click", toggle);
-  trigger.addEventListener("pointerenter", spinLogo);
-  trigger.addEventListener("focus", focusLogo);
+  trigger.addEventListener("transitionstart", spinWithLabel);
   resumeButton.addEventListener("click", resume);
   const dismissResume = () => close();
   dismissButton.addEventListener("click", dismissResume);
@@ -893,8 +894,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
       clearAvailability();
       close(false);
       trigger.removeEventListener("click", toggle);
-      trigger.removeEventListener("pointerenter", spinLogo);
-      trigger.removeEventListener("focus", focusLogo);
+      trigger.removeEventListener("transitionstart", spinWithLabel);
       resumeButton.removeEventListener("click", resume);
       dismissButton.removeEventListener("click", dismissResume);
       logoSpin?.cancel();

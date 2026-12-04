@@ -4,6 +4,7 @@ import type { Host } from "./host";
 import type { WrappedVideo as Clip } from "./wrapped-data";
 import { loadWrappedVideo } from "./wrapped-video-media";
 import { useWrappedAudioLevels, type WrappedAudioMeter } from "./wrapped-audio-levels";
+import { watchWrappedAudioOutput } from "./wrapped-audio-output";
 
 // Scene ambience needs headroom against Spotify's normalized music. At a half-volume
 // slider, the quadratic taper and -3 dB trim give about 18% browser gain.
@@ -36,14 +37,19 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
     const controller = new AbortController();
     let waveUrl: string | undefined;
     let sliderVolume = 0;
+    let routed = !backdrop;
     const syncVolume = (requested: number) => {
       // An unavailable device volume must never leave newly loaded media at full volume.
       sliderVolume = Number.isFinite(requested) && requested >= 0 && requested <= 1 ? requested : 0;
-      const volume = backdrop ? sceneGain(sliderVolume) : sliderVolume;
+      const volume = !routed ? 0 : backdrop ? sceneGain(sliderVolume) : sliderVolume;
       if (element.volume !== volume) element.volume = volume;
       if (voice && voice.volume !== volume) voice.volume = volume;
     };
     if (withVoice) syncVolume(host.volume());
+    const stopOutput = backdrop && withVoice ? watchWrappedAudioOutput(voice ? [element, voice] : [element], audible => {
+      routed = audible;
+      syncVolume(host.volume());
+    }) : undefined;
     const stopVolume = withVoice ? host.watchVolume(syncVolume) : undefined;
     const stopControls = backdrop && withVoice ? host.watchControls(() => {
       const level = host.volume();
@@ -74,6 +80,7 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
     }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => {
       controller.abort();
+      stopOutput?.();
       stopVolume?.();
       stopControls?.();
       if (voice && waveUrl) {
