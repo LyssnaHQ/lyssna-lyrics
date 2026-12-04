@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.1-a2498b6
+
+### 🎁 Spotify Wrapped
+
+- Close a suspended recap with the **X** beside **Resume Wrapped**. Resume appears after you select **Get Started**, and its controls stay above the playback bar when Spotify Connect expands it.
+
 ## v1.4.1-1dbffa0
 
 ### 🛠️ Fixes
