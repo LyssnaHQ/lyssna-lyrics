@@ -23,7 +23,6 @@ import { usePlayback } from "../playback";
 import { readSidebarDetail, saveSidebarDetail } from "../sidebar-location";
 import { spotifySongUri } from "../spotify-song";
 import { TrackArtwork } from "../spotify-artwork";
-import { formatTime } from "./ttml-creator-model";
 import { loadDraft } from "./ttml-saves";
 import { dismissSubmittedDraft } from "./ttml-working";
 import type { Lyrics } from "./types";
@@ -31,7 +30,7 @@ import { matchesReview, type ReviewDraft, type ReviewEditor, type ReviewOpen, ty
 import { ignoredReviews, ignoreReasons } from "./review-ignore";
 import { holderName, useQueueLocks, useReviewLock, type ReviewLockView } from "./review-lock";
 import { readReviewActivity, readReviewHistory, saveReviewActivity, saveReviewHistory, type ReviewHistorySnapshot } from "./review-history-storage";
-import type { ReviewQuote } from "./review-quote-menu";
+import { formatReviewQuote, type ReviewQuote } from "./review-quotes";
 import { ReviewThread } from "./review-thread";
 import { useReviewTrack } from "./use-review-track";
 import {
@@ -74,8 +73,6 @@ const who = (submission: ReviewSubmission) =>
   submission.submitter_name ? `@${submission.submitter_name}` : "Deleted user";
 const reviewQuoteType = "application/x-lyssna-review-quote";
 const decisionNoteLimit = 2000;
-const formatQuote = ({ text, startMs }: ReviewQuote) =>
-  `${startMs === undefined ? "" : `${formatTime(startMs)} `}"${text.trim().replace(/\s+/gu, " ")}"`;
 
 type ReviewTab = ReviewLane | "history";
 const reviewTabs: [ReviewTab, string][] = [
@@ -998,7 +995,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
       if (!tooLong) field.setSelectionRange(next.length, next.length);
     });
   }, []);
-  const commentOnQuote = useCallback((quote: ReviewQuote) => appendQuote(formatQuote(quote), true), [appendQuote]);
+  const commentOnQuote = useCallback((quote: ReviewQuote) => appendQuote(formatReviewQuote(quote), true), [appendQuote]);
   useLayoutEffect(() => {
     if (active && uri && ttml && canQuote && !instrumental) {
       return editor.registerQuoteContext({ uri, id, revision: submission.head_revision_id, comment: commentOnQuote });
@@ -1010,7 +1007,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
       draggable: true,
       title: "Drag into the decision note to quote",
       onDragStart(event: DragEvent<HTMLLIElement>) {
-        event.dataTransfer.setData(reviewQuoteType, formatQuote({ text, startMs }));
+        event.dataTransfer.setData(reviewQuoteType, formatReviewQuote({ text, startsMs: [startMs] }));
         event.dataTransfer.effectAllowed = "copy";
       },
     };
