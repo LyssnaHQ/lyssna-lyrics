@@ -745,6 +745,7 @@ const LyricRow = memo(function LyricRow({
   return (
     <Element
       ref={action.ref}
+      dir="auto"
       className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}`}
       style={{ "--blur": `${blur}px` } as CSSProperties}
       onClick={readOnly ? undefined : action.click}
@@ -766,12 +767,12 @@ const LyricRow = memo(function LyricRow({
           Spicy Lyrics they stay hidden unless asked for. */}
       {line.reading && (
         // Sung like the line above it, with calmer motion.
-        <span className="lyric-romanization sung">
+        <span className="lyric-romanization sung" dir="auto">
           <LyricWords line={line.reading} appleStyle={appleStyle} />
         </span>
       )}
       {translation && line.translation && (
-        <span className="lyric-translation">{line.translation}</span>
+        <span className="lyric-translation" dir="auto">{line.translation}</span>
       )}
     </Element>
   );

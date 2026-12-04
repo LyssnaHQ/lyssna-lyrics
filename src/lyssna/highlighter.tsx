@@ -162,9 +162,14 @@ interface Layout {
  *  follow syllable transforms without measuring the text again. */
 function measure(root: HTMLElement, pieces: Piece[], floating: boolean): Layout {
   const spans = [...root.querySelectorAll<HTMLElement>(".highlighter-piece")];
-  const em = parseFloat(getComputedStyle(root).fontSize) || 16;
+  const style = getComputedStyle(root);
+  const em = parseFloat(style.fontSize) || 16;
+  const rtl = !floating && style.direction === "rtl";
+  const rowWidth = rtl ? root.clientWidth : 0;
   const stretches: Stretch[] = spans.map((span, index) => {
-    const left = span.offsetLeft, right = left + span.offsetWidth;
+    const width = span.offsetWidth;
+    const left = rtl ? rowWidth - span.offsetLeft - width : span.offsetLeft;
+    const right = left + width;
     return {
       index,
       left,
