@@ -1,21 +1,7 @@
 import { Spicetify } from "../compat";
 import type { Host, Root } from "../../host";
+import { getConnectDevicesApi, isLocalDevice, transferPlayback, type ConnectDevice } from "../../spotify-connect";
 import { DeviceIcon, type DeviceKind, type Platform } from "../device-icons";
-type ConnectDevice = {
-  id: string;
-  name?: string;
-  type?: string;
-  platform?: string;
-  isGroup?: boolean;
-  isLocal?: boolean;
-  isDisabled?: boolean;
-  connectStateId?: string;
-};
-
-type ConnectTransferApi = {
-  pullToLocalDevice?(loggingParams: { interactionId: string }, action: "move-playback"): Promise<void>;
-  transferPlayback?(deviceId: string, loggingParams: { interactionId: string }): Promise<void>;
-};
 
 import { SETTINGS_CHANGED_EVENT, getSettings } from "../config";
 
@@ -38,15 +24,6 @@ let transferPending = false;
 
 function isEnabled() {
   return getSettings().restoreOldDevicePicker;
-}
-
-function getConnectDevicesApi() {
-  return Spicetify.Platform?.ConnectDevicesAPI as
-    | {
-        getDevices?: () => Promise<ConnectDevice[]>;
-        getActiveDevice?: () => Promise<ConnectDevice | null>;
-      }
-    | undefined;
 }
 
 function isConnectSidebar(element: Element) {
@@ -99,10 +76,6 @@ const deviceKinds = new Map<string, DeviceKind>([
   ["audiodongle", "cast"], ["cast", "cast"], ["alexa", "alexa"], ["group", "group"], ["speaker", "speaker"],
 ]);
 const platforms = new Set<string>(["windows", "mac", "linux", "android", "playstation", "xbox"]);
-
-function isLocalDevice(device: ConnectDevice) {
-  return device.isLocal === true || device.id === "local_device";
-}
 
 function PickerIcon({ device, fallback }: { device?: ConnectDevice | null; fallback?: SVGElement | null }) {
   const type = device?.type?.toLowerCase().replace(/[\s_-]/g, "") ?? "";
@@ -321,25 +294,6 @@ function syncDevicePickerMode(host: Host) {
   closeDevicePicker();
   showConnectSidebar();
   restoreManagedButtons();
-}
-
-async function transferPlayback(device: ConnectDevice) {
-  const transfer = Spicetify.Platform?.ConnectTransferAPI as ConnectTransferApi | undefined;
-  const connect = Spicetify.Platform?.ConnectAPI as ConnectTransferApi | undefined;
-  const logging = { interactionId: "" };
-  const local = isLocalDevice(device);
-  if (local) {
-    const pullApi = transfer?.pullToLocalDevice ? transfer : connect;
-    // Spotify's local row pulls the current session into this client.
-    if (pullApi?.pullToLocalDevice) return pullApi.pullToLocalDevice(logging, "move-playback");
-  }
-
-  const transferApi = transfer?.transferPlayback ? transfer : connect;
-  if (!transferApi?.transferPlayback) {
-    throw new Error("transferPlayback unavailable");
-  }
-
-  return transferApi.transferPlayback((local && device.connectStateId) || device.id, logging);
 }
 
 function createPopupRoot() {
