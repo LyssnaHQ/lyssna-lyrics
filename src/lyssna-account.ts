@@ -27,6 +27,7 @@ export type LyssnaProfile = {
   role?: string;
   reputation?: number;
   tier?: string;
+  tierLevel?: number;
   emailVerified?: boolean;
 };
 
@@ -354,7 +355,7 @@ async function fetchLyssnaProfile(): Promise<LyssnaProfile | undefined> {
   if (!response.ok) throw await lyssnaResponseError(response, "load your account");
   const profile = await response.json() as {
     user?: { id?: string; username?: string; avatar_url?: string; role?: string; reputation?: number; email_verified?: boolean };
-    tier?: { name?: string };
+    tier?: { name?: string; level?: number };
   } | null;
   const user = profile?.user;
   if (typeof user?.username !== "string" || !user.username) return;
@@ -365,6 +366,7 @@ async function fetchLyssnaProfile(): Promise<LyssnaProfile | undefined> {
     role: typeof user.role === "string" && user.role ? user.role : undefined,
     reputation: typeof user.reputation === "number" && Number.isFinite(user.reputation) ? user.reputation : undefined,
     tier: typeof profile?.tier?.name === "string" && profile.tier.name ? profile.tier.name : undefined,
+    tierLevel: typeof profile?.tier?.level === "number" && Number.isInteger(profile.tier.level) ? profile.tier.level : undefined,
     emailVerified: typeof user.email_verified === "boolean" ? user.email_verified : undefined,
   };
 }
