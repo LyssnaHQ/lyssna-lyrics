@@ -202,6 +202,20 @@ function ReleaseDialog({ title, className, content, primary, secondary, secondar
   </dialog>;
 }
 
+let releaseToast: HTMLElement | undefined;
+const releaseToastListeners = new Set<(toast?: HTMLElement) => void>();
+
+export function watchReleaseToast(listener: (toast?: HTMLElement) => void) {
+  releaseToastListeners.add(listener);
+  listener(releaseToast);
+  return () => { releaseToastListeners.delete(listener); };
+}
+
+function reportReleaseToast(toast?: HTMLElement) {
+  releaseToast = toast;
+  releaseToastListeners.forEach(listener => listener(toast));
+}
+
 function ReleaseToast({ title, description, action, dismiss, warning }: {
   title: string; description: string; action: { label: string; run(origin?: DOMRect): void }; dismiss(): void; warning?: boolean;
 }) {
@@ -209,22 +223,27 @@ function ReleaseToast({ title, description, action, dismiss, warning }: {
   useLayoutEffect(() => {
     const element = toast.current;
     const bar = document.querySelector(".Root__now-playing-bar") ?? document.querySelector('[data-testid="now-playing-bar"]');
-    if (!element || !bar) return;
+    if (!element) return;
     const place = () => {
-      const bounds = bar.getBoundingClientRect();
-      if (bounds.height > 0) {
+      const bounds = bar?.getBoundingClientRect();
+      if (bounds && bounds.height > 0) {
         element.style.setProperty("--release-playbar-offset", `${Math.max(0, window.innerHeight - bounds.top)}px`);
       } else {
         element.style.removeProperty("--release-playbar-offset");
       }
+      reportReleaseToast(element);
     };
     place();
     const observer = new ResizeObserver(place);
-    observer.observe(bar);
+    if (bar) observer.observe(bar);
+    observer.observe(element, { box: "border-box" });
+    element.addEventListener("animationend", place);
     window.addEventListener("resize", place);
     return () => {
       observer.disconnect();
+      element.removeEventListener("animationend", place);
       window.removeEventListener("resize", place);
+      if (releaseToast === element) reportReleaseToast();
     };
   }, []);
   return <aside className="release-toast" ref={toast} aria-label="Lyssna Lyrics notice">

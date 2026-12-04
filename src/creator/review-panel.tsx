@@ -20,12 +20,21 @@ import type { LyssnaNotifications } from "../lyssna-notifications";
 import { parseLocalTtml } from "../local-lyrics";
 import { refreshPublishedLyrics } from "../lyric-sources";
 import { usePlayback } from "../playback";
+import { watchReleaseToast } from "../release-notices";
 import { readSidebarDetail, saveSidebarDetail } from "../sidebar-location";
 import { spotifySongUri } from "../spotify-song";
 import { TrackArtwork } from "../spotify-artwork";
 import { loadDraft } from "./ttml-saves";
 import { dismissSubmittedDraft } from "./ttml-working";
 import type { Lyrics } from "./types";
+import {
+  readReviewDecisionDraft,
+  readReviewDraftText,
+  reviewDraftKeys,
+  reviewNoteLimit,
+  saveReviewDraftText,
+  type ReviewDecisionDraft,
+} from "./review-draft-storage";
 import { matchesReview, type ReviewDraft, type ReviewEditor, type ReviewOpen, type ReviewPreview } from "./review-editor";
 import { ignoredReviews, ignoreReasons } from "./review-ignore";
 import { holderName, useQueueLocks, useReviewLock, type ReviewLockView } from "./review-lock";
@@ -53,7 +62,6 @@ import {
   timelineComments,
   type DiffRow,
   type EditKind,
-  type RejectReason,
   type ReviewAction,
   type ReviewComment,
   type ReviewLane,
@@ -72,7 +80,6 @@ const ago = (at: string | number) => {
 const who = (submission: ReviewSubmission) =>
   submission.submitter_name ? `@${submission.submitter_name}` : "Deleted user";
 const reviewQuoteType = "application/x-lyssna-review-quote";
-const decisionNoteLimit = 2000;
 
 type ReviewTab = ReviewLane | "history";
 const reviewTabs: [ReviewTab, string][] = [
@@ -662,6 +669,33 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
     if (active) panel.current?.focus({ preventScroll: true });
   }, [active]);
   useLayoutEffect(() => {
+    const scroller = panel.current;
+    const surface = scroller?.parentElement;
+    if (!active || !scroller || !surface) return;
+    let toast: HTMLElement | undefined;
+    const update = () => {
+      const bounds = surface.getBoundingClientRect();
+      const notice = toast?.getBoundingClientRect();
+      const overlaps = notice && notice.left < bounds.right && notice.right > bounds.left &&
+        notice.top < bounds.bottom && notice.bottom > bounds.top;
+      const clearance = overlaps ? Math.min(bounds.bottom - notice.top + 8, Math.max(0, bounds.height - 96)) : 0;
+      const value = clearance > 0 ? `${Math.ceil(clearance)}px` : "";
+      if (surface.style.getPropertyValue("--review-toast-clearance") === value) return;
+      const atEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 2;
+      if (value) surface.style.setProperty("--review-toast-clearance", value);
+      else surface.style.removeProperty("--review-toast-clearance");
+      if (atEnd) scroller.scrollTop = scroller.scrollHeight;
+    };
+    const stop = watchReleaseToast(element => { toast = element; update(); });
+    const resize = new ResizeObserver(update);
+    resize.observe(surface);
+    return () => {
+      stop();
+      resize.disconnect();
+      surface.style.removeProperty("--review-toast-clearance");
+    };
+  }, [active]);
+  useLayoutEffect(() => {
     if (active && panel.current) panel.current.scrollTop = !picked && tab === "history" ? historyScroll.current : 0;
   }, [active, picked, tab]);
   const back = (returnToFeedback = false) => {
@@ -690,7 +724,8 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
         </div>
       )}
       {picked && (
-        <ReviewDetail key={`${picked.id}:${picked.head_revision_id}:${picked.status}`} host={host} editor={editor} active={active} submission={picked}
+        <ReviewDetail key={`${picked.id}:${picked.head_revision_id}:${picked.status}`}
+          account={account} host={host} editor={editor} active={active} submission={picked}
           playingUri={playing ? trackUri : undefined}
           draft={draft}
           lock={lock}
@@ -742,8 +777,9 @@ function ReviewLockBar({ view }: { view: ReviewLockView }) {
   );
 }
 
-function ReviewDetail({ host, editor, active, submission, playingUri, draft, lock, onDeciding, opening, onPlay, onOpen,
+function ReviewDetail({ account, host, editor, active, submission, playingUri, draft, lock, onDeciding, opening, onPlay, onOpen,
   onSubmissionChanged, onActivity, onReviewed, onDecided, onRefresh, onBack, backLabel, onClose }: {
+  account?: string;
   host: Host;
   editor: ReviewEditor;
   active: boolean;
@@ -786,18 +822,30 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
   const [comments, setComments] = useState<ReviewComment[]>();
   const [reviewNotes, setReviewNotes] = useState<ReviewTimelineEvent[]>([]);
   const [sentId, setSentId] = useState<string>();
-  const [reply, setReply] = useState("");
+  const { replyKey, decisionKey } = reviewDraftKeys(account, submission);
+  const [reply, setReply] = useState(() => readReviewDraftText(replyKey).slice(0, reviewNoteLimit));
+  const currentReply = useRef(reply);
+  const updateReply = (text: string) => {
+    saveReviewDraftText(replyKey, text);
+    currentReply.current = text;
+    setReply(text);
+  };
   const [sending, setSending] = useState(false);
   const [commentError, setCommentError] = useState(false);
-  const [grade, setGrade] = useState<1 | 2 | 3>(3);
-  const [note, setNote] = useState("");
+  const [decisionDraft, setDecisionDraft] = useState(() => readReviewDecisionDraft(decisionKey));
+  const currentDecision = useRef(decisionDraft);
+  const { grade, note, outcome, reason } = decisionDraft;
+  const updateDecision = useCallback((patch: Partial<ReviewDecisionDraft>) => {
+    const next = { ...currentDecision.current, ...patch };
+    saveReviewDraftText(decisionKey, JSON.stringify(next));
+    currentDecision.current = next;
+    setDecisionDraft(next);
+  }, [decisionKey]);
   const noteField = useRef<HTMLTextAreaElement>(null);
   const [quoteTooLong, setQuoteTooLong] = useState(false);
-  const [reason, setReason] = useState<RejectReason>("low_effort");
   const [busy, setBusy] = useState(false);
   const [correction, setCorrection] = useState<{ original: ReviewSubmission; draft: ReviewDraft; ttml: string; username: string }>();
   const [decisionError, setDecisionError] = useState("");
-  const [outcome, setOutcome] = useState<ReviewAction>("approve");
   // another reviewer's lock keeps the decisions shut
   const reviewBlocked = !!lock && !lock.free;
   const canQuote = submission.status === "pending" && !correction && !busy && !reviewBlocked;
@@ -935,6 +983,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
         reason: action === "reject" ? reason : undefined,
         note: note.trim() || undefined,
       });
+      saveReviewDraftText(decisionKey, "", JSON.stringify(decisionDraft));
       onReviewed(id);
       onSubmissionChanged(decided);
       if (decided.status === "changes_requested") onActivity([[id, Date.parse(decided.decided_at ?? "") || Date.now()]]);
@@ -963,7 +1012,8 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
     }
   };
   const send = async () => {
-    const body = reply.trim();
+    const sent = currentReply.current;
+    const body = sent.trim();
     if (!body || sending || (comments === undefined && !commentError)) return;
     setSending(true);
     try {
@@ -971,7 +1021,11 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
       setComments((list) => [...(list ?? []), comment]);
       if (submission.status === "changes_requested") onActivity([[id, Date.parse(comment.created_at)]]);
       setSentId(comment.id);
-      setReply((current) => current.trim() === body ? "" : current);
+      saveReviewDraftText(replyKey, "", sent);
+      if (currentReply.current === sent) {
+        currentReply.current = "";
+        setReply("");
+      }
     } catch (error) {
       host.notifyError(String(error));
     } finally {
@@ -986,15 +1040,15 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
     const previous = field.value;
     const separator = previous && !previous.endsWith("\n") ? "\n" : "";
     const next = previous + separator + quote + (beginComment ? "\n" : "");
-    const tooLong = next.length > decisionNoteLimit;
+    const tooLong = next.length > reviewNoteLimit;
     setQuoteTooLong(tooLong);
-    if (!tooLong) setNote(next);
+    if (!tooLong) updateDecision({ note: next });
     window.requestAnimationFrame(() => {
       if (!field.isConnected) return;
       field.focus();
       if (!tooLong) field.setSelectionRange(next.length, next.length);
     });
-  }, []);
+  }, [updateDecision]);
   const commentOnQuote = useCallback((quote: ReviewQuote) => appendQuote(formatReviewQuote(quote), true), [appendQuote]);
   useLayoutEffect(() => {
     if (active && uri && ttml && canQuote && !instrumental) {
@@ -1127,7 +1181,7 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
           )}
         </section>
       )}
-      <section className="review-section review-conversation">
+      <section className="review-section">
         <h4>Conversation</h4>
         <ReviewThread comments={comments} notes={reviewNotes} submission={submission} failed={commentError}
           sentId={sentId} seek={seek} />
@@ -1136,8 +1190,8 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
             value={reply}
             placeholder="Comment to the submitter"
             aria-label="Comment"
-            maxLength={2000}
-            onChange={(event) => setReply(event.target.value)}
+            maxLength={reviewNoteLimit}
+            onChange={(event) => updateReply(event.target.value)}
             onKeyDown={(event) => event.key === "Enter" && void send()}
           />
           <button onClick={() => void send()} disabled={!reply.trim() || sending || (comments === undefined && !commentError)}>
@@ -1180,7 +1234,8 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
               role="radio"
               aria-checked={outcome === value}
               data-outcome={value}
-              onClick={() => setOutcome(value)}
+              disabled={busy}
+              onClick={() => updateDecision({ outcome: value })}
             >
               <Icon size={15} /> {label}
             </button>
@@ -1200,7 +1255,8 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
                   role="radio"
                   aria-checked={grade === value}
                   className={grade === value ? "active" : ""}
-                  onClick={() => setGrade(value)}
+                  disabled={busy}
+                  onClick={() => updateDecision({ grade: value })}
                 >
                   {label}
                 </button>
@@ -1222,7 +1278,8 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
                   role="radio"
                   aria-checked={reason === value}
                   className={reason === value ? "active" : ""}
-                  onClick={() => setReason(value)}
+                  disabled={busy}
+                  onClick={() => updateDecision({ reason: value })}
                 >
                   {label}
                 </button>
@@ -1239,8 +1296,9 @@ function ReviewDetail({ host, editor, active, submission, playingUri, draft, loc
               : "Note for the submitter (optional)"
           }
           aria-label="Decision note"
-          maxLength={decisionNoteLimit}
-          onChange={(event) => { setNote(event.target.value); setQuoteTooLong(false); }}
+          maxLength={reviewNoteLimit}
+          disabled={busy}
+          onChange={(event) => { updateDecision({ note: event.target.value }); setQuoteTooLong(false); }}
           onDragOver={(event) => {
             if (!event.dataTransfer.types.includes(reviewQuoteType)) return;
             event.preventDefault();
