@@ -1,5 +1,38 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.2
+
+### Lyssna Lyrics 1.4.2 is out 🎉
+
+Look for the update notice in Spotify, or [install Lyssna Lyrics](https://github.com/LyssnaHQ/lyssna-lyrics#install).
+
+### ✨ Highlights
+
+- **Wrapped fits smaller Spotify panes.** Lyrics get their own space below the story, even with the sidebar open.
+- **Review drafts survive a restart.** Pick up unsent replies, decision notes, and selected decisions where you left off.
+
+### 🎁 Spotify Wrapped
+
+- **Get Started** brings playback to this computer when you're listening on another Spotify Connect device.
+- Ambient audio follows Spotify's selected speakers when the desktop client can match them.
+- Close a suspended recap with the **X** beside **Resume Wrapped**. Resume appears after you select **Get Started** and stays above the playback bar.
+- The Wrapped logo spins once as its label opens.
+
+### 🎤 Lyrics and TTML Creator
+
+- Arabic and Persian lyrics wrap from the right. Timed highlights follow the reading direction, and embedded English words stay in order.
+- Open a line-synced submission and edit individual words while keeping line timing in exports and submissions.
+- **Mark as instrumental** is available to Trusted accounts and above.
+
+### 🔍 Reviewing
+
+- **Comment on line** and **Comment on word** include every matching timestamp when a lyric line repeats. Quotes use straight double quotes.
+- The decision box scrolls with the conversation and stays clear of update notices.
+
+### 🛠️ Fixes
+
+- The blue Spotify releases dot clears when you open **What's New > Spotify releases**.
+
 ## v1.4.1-e9c7753
 
 ### ✨ Highlights
