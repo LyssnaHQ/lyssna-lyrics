@@ -75,7 +75,7 @@ const who = (submission: ReviewSubmission) =>
 const reviewQuoteType = "application/x-lyssna-review-quote";
 const decisionNoteLimit = 2000;
 const formatQuote = ({ text, startMs }: ReviewQuote) =>
-  `${startMs === undefined ? "" : `${formatTime(startMs)} `}“${text.trim().replace(/\s+/gu, " ")}”`;
+  `${startMs === undefined ? "" : `${formatTime(startMs)} `}"${text.trim().replace(/\s+/gu, " ")}"`;
 
 type ReviewTab = ReviewLane | "history";
 const reviewTabs: [ReviewTab, string][] = [

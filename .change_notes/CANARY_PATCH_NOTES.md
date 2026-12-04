@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.1-46e7ea7
+
+### 🔍 Reviewing
+
+- Quotes inserted into review notes use straight double quotes.
+
 ## v1.4.1-1c11655
 
 ### 🎤 Lyrics
