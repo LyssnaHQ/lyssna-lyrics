@@ -1658,6 +1658,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     }
     panels[kind]?.root.render(<WhatsNewPanel host={host} active={sidebar?.kind === kind} onClose={() => closeSidebar()}
       openNative={() => { closeSidebar(false); whatsNewButton?.openNative(); }} notifications={notifications}
+      releaseBadge={whatsNewButton?.releaseBadge}
       onEdit={openSubmissionDraft} onReview={openNotifiedReview} onPlay={playFeedbackTrack} />);
   }
 

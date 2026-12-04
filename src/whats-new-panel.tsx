@@ -17,6 +17,7 @@ import {
   syncFeedbackChanged, type FeedbackReviewer, type SyncFeedbackItem, type SyncFeedbackList,
 } from "./creator/submission-feedback";
 import { newsDate, WhatsNewReleases } from "./whats-new-releases";
+import type { SpotifyReleaseBadge } from "./whats-new-topbar";
 
 const feedbackSections = [
   ["to_review", "To review"],
@@ -463,8 +464,9 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
 const whatsNewTabKey = "lyssna-lyrics.whats-new-tab";
 type WhatsNewTab = "releases" | "feedback";
 
-export function WhatsNewPanel({ host, active, onClose, openNative, notifications, onEdit, onReview, onPlay }: {
+export function WhatsNewPanel({ host, active, onClose, openNative, releaseBadge, notifications, onEdit, onReview, onPlay }: {
   host: Host; active: boolean; onClose(): void; openNative(): void; notifications: LyssnaNotifications;
+  releaseBadge?: SpotifyReleaseBadge;
   onReview(id: string, signal: AbortSignal): Promise<void>;
   onEdit(open: ReviewOpen): void; onPlay(uri: string, ms?: number): Promise<void>;
 }) {
@@ -493,7 +495,7 @@ export function WhatsNewPanel({ host, active, onClose, openNative, notifications
       <button type="button" className={tab === "feedback" ? "active" : ""} aria-pressed={tab === "feedback"}
         onClick={() => selectTab("feedback")}>Sync feedback{unread > 0 && ` (${unread > 99 ? "99+" : unread})`}</button>
     </div>
-    <WhatsNewReleases host={host} active={active && tab === "releases"} scroll={scroll} openNative={openNative} />
+    <WhatsNewReleases host={host} active={active && tab === "releases"} scroll={scroll} openNative={openNative} releaseBadge={releaseBadge} />
     <SyncFeedback key={actingAs?.id ?? "self"} host={host} active={active && tab === "feedback"} actingAs={actingAs}
       notifications={notifications} entries={entries} hasOlder={!!before} onEdit={onEdit} onReview={onReview} onPlay={onPlay} resetScroll={resetScroll} />
   </aside>;
