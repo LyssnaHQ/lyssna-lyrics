@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.1-8c08c65
+
+### ✨ Highlights
+
+- **TTML Creator** keeps line timestamps on the row when you open a line-synced submission. You can edit each word separately, and exports and submissions keep the line timing.
+
 ## v1.4.1
 
 ### Lyssna Lyrics 1.4.1 is out 🎉
