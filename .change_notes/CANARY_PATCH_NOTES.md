@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.1-8cfaeb7
+
+### 🔍 Reviewing
+
+- Unsent replies, decision notes, and decision choices survive a refresh or restart.
+- The decision box scrolls with the conversation and stays above overlapping update notices.
+
 ## v1.4.1-f3bb47f
 
 ### 🔍 Reviewing

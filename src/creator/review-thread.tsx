@@ -54,7 +54,7 @@ export function ReviewThread({ comments, notes, submission, failed, sentId, seek
     return profiles;
   }, [messages]);
   const [profiles, setProfiles] = useState(() => new Map<string, Awaited<ReturnType<typeof readFeedbackReviewer>>>());
-  const list = useRef<HTMLOListElement>(null);
+  const sentMessage = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
     const missing = new Set(messages.flatMap(({ authorId, avatar }) =>
@@ -70,17 +70,17 @@ export function ReviewThread({ comments, notes, submission, failed, sentId, seek
   }, [messages, profiles, provided]);
 
   useLayoutEffect(() => {
-    if (sentId && list.current) list.current.scrollTop = list.current.scrollHeight;
+    sentMessage.current?.scrollIntoView({ block: "nearest" });
   }, [sentId]);
 
   return <>
-    {messages.length > 0 && <ol className="review-thread" ref={list} tabIndex={0} aria-label="Review conversation">
+    {messages.length > 0 && <ol className="review-thread" aria-label="Review conversation">
       {messages.map(({ key, body, at, author, authorId, avatar, decision }) => {
         const profile = authorId ? profiles.get(authorId) : undefined;
         const image = profilePicture(avatar ?? (authorId ? provided.get(authorId) : undefined) ?? profile?.avatar);
         const username = author ?? profile?.username;
         const millis = at ? Date.parse(at) : NaN;
-        return <li key={key} className="review-thread-message">
+        return <li key={key} className="review-thread-message" ref={key === `comment:${sentId}` ? sentMessage : undefined}>
           <span className="review-thread-avatar" aria-hidden="true">
             <UserRound size={15} strokeWidth={1.8} />
             {image && <img key={image} src={image} alt="" draggable={false} loading="lazy" referrerPolicy="no-referrer"
