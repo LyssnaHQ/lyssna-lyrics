@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.1-e9c7753
+
+### ✨ Highlights
+
+- **Mark as instrumental** appears for Trusted accounts and above in the lyrics view and TTML Creator.
+
 ## v1.4.1-32db362
 
 ### ✨ Highlights
