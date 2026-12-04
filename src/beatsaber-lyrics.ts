@@ -32,7 +32,7 @@ async function lookup(host: Host, request: Recording) {
   const { lyrics } = await readLyricsSelection(track, duration, id ? sources : sources.filter(source =>
     source === "lyssna" || source === "apple" || source === "lrcred"), host, {
     preferred: id ? songLyricSource(track) : undefined,
-    forCaptions: true,
+    timedOnly: true,
     preferAppleWordSync: settings.lyrics_prefer_apple_word_sync,
     displayUncurated: settings.lyrics_display_uncurated,
   });
