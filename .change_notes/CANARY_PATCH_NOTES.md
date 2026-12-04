@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.1-1c11655
+
+### 🎤 Lyrics
+
+- Arabic and Persian lyrics wrap from the right. Timed highlights follow the reading direction, and embedded English words stay in order.
+
 ## v1.4.1-a2498b6
 
 ### 🎁 Spotify Wrapped
