@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.1-75535f1
+
+### 🎁 Spotify Wrapped
+
+- **Get Started** moves playback from another Spotify Connect device to this computer before the recap begins.
+
 ## v1.4.1-156f490
 
 ### 🎁 Spotify Wrapped
