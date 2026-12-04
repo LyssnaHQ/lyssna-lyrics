@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.1-f3bb47f
+
+### 🔍 Reviewing
+
+- **Comment on line** and **Comment on word** put every matching timestamp in one quote when a lyric line repeats.
+
 ## v1.4.1-46e7ea7
 
 ### 🔍 Reviewing

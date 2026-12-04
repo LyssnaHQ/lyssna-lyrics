@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { ReviewSubmission } from "./review-api";
-import type { ReviewQuote } from "./review-quote-menu";
+import type { ReviewQuote } from "./review-quotes";
 import type { CreatorLine } from "./ttml-creator-model";
 import type { Lyrics } from "./types";
 

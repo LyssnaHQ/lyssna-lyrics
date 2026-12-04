@@ -51,6 +51,7 @@ import { creatorSpotifyTrack, readCreatorTrackMetadata } from "./track-metadata"
 import { parseLocalTtml, replaceLocalTtmlWords } from "../local-lyrics";
 import type { SubmissionFeedback } from "../lyssna-submission";
 import { matchesReview, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
+import { matchingReviewLines, matchingWordQuote, type ReviewQuoteWord } from "./review-quotes";
 import { resendSync } from "./submission-feedback";
 import {
   dismissSubmittedDraft,
@@ -1345,21 +1346,29 @@ export function TtmlCreator({
     const line = lines[index];
     const text = line && textOf(line);
     if (!commentOnQuote || !text?.trim()) return [];
-    const startMs = lineSpan(line)?.start;
+    const matches = matchingReviewLines(lines, line, textOf);
     const actions: MenuAction[] = [{
-      label: "Comment on line…",
-      run: () => commentOnQuote({ text, startMs }),
+      label: "Comment on line...",
+      run: () => commentOnQuote({ text, startsMs: matches.map(match => lineSpan(match)?.start) }),
     }];
     if (unit !== undefined && line.units[unit]) {
-      const { start, end } = wordBounds(line.units, unit);
-      const parts = line.units.slice(start, end);
-      actions.push({
-        label: "Comment on word…",
-        run: () => commentOnQuote({
-          text: parts.map(part => part.text).join(""),
-          startMs: parts.find(part => part.start !== undefined)?.start ?? startMs,
-        }),
-      });
+      const wordsOf = (line: CreatorLine): ReviewQuoteWord[] => {
+        const words: ReviewQuoteWord[] = [];
+        const lineStart = lineSpan(line)?.start;
+        for (let at = 0; at < line.units.length;) {
+          const { end } = wordBounds(line.units, at);
+          const parts = line.units.slice(at, end);
+          words.push({
+            text: parts.map(part => part.text).join(""),
+            startMs: parts.find(part => part.start !== undefined)?.start ?? lineStart,
+          });
+          at = end;
+        }
+        return words;
+      };
+      const wordIndex = line.units.slice(1, unit + 1).filter(part => !part.joined).length;
+      const quote = matchingWordQuote(matches, wordsOf(line), wordIndex, wordsOf);
+      if (quote) actions.push({ label: "Comment on word...", run: () => commentOnQuote(quote) });
     }
     return [actions];
   };
