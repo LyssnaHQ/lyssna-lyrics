@@ -3425,23 +3425,38 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 .lyssna-wrapped-trigger[aria-expanded="true"] { background: #214730; }
 .lyssna-wrapped-resume {
   position: fixed;
-  inset: auto 18px calc(var(--panel-gap, 8px) + 88px) auto;
+  inset: auto 18px calc(var(--wrapped-playbar-offset, 88px) + var(--panel-gap, 8px)) auto;
   z-index: 60;
   display: inline-flex;
-  align-items: center;
-  gap: 9px;
   border: 1px solid #398654;
   border-radius: 999px;
-  padding: 10px 15px;
+  overflow: hidden;
   background: #14251b;
   color: #e8f9ef;
   box-shadow: 0 5px 20px #0007;
   font: 700 14px/1 var(--encore-body-font-stack, system-ui, sans-serif);
+}
+.lyssna-wrapped-resume > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
   cursor: pointer;
   -webkit-app-region: no-drag;
 }
-.lyssna-wrapped-resume svg { width: 19px; height: 19px; color: #1ed760; }
-.lyssna-wrapped-resume:is(:hover, :focus-visible) { background: #214730; border-color: #1ed760; }
+.lyssna-wrapped-resume-open { gap: 9px; padding: 10px 15px; }
+.lyssna-wrapped-resume-open svg { width: 19px; height: 19px; color: #1ed760; }
+.lyssna-wrapped-resume > .lyssna-wrapped-resume-close {
+  inline-size: 40px;
+  border-inline-start: 1px solid #398654;
+  padding: 0;
+}
+.lyssna-wrapped-resume-close svg { width: 16px; height: 16px; }
+.lyssna-wrapped-resume > button:is(:hover, :focus-visible) { background: #214730; }
+.lyssna-wrapped-resume > button:focus-visible { outline: 2px solid #6be894; outline-offset: -3px; }
 @media (max-width: 1180px) {
   .lyssna-wrapped-slot { inline-size: var(--wrapped-label-size); }
 }
