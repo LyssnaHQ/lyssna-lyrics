@@ -11,6 +11,7 @@
 .wrapped-mount { height: 100%; }
 
 .wrapped-view {
+  container-name: wrapped;
   container-type: size;
   position: absolute;
   inset: 0;
@@ -185,6 +186,10 @@
 }
 .wrapped-controls button:hover {
   background: #00000073;
+}
+.wrapped-stage,
+.wrapped-footer {
+  display: contents;
 }
 .wrapped-story {
   --story-width: 1500px;
@@ -1072,7 +1077,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .wrapped-view:has(.wrapped-entries) .wrapped-ring { width: min(25cqmin, 300px); }
 }
 .wrapped-deck {
   width: min(100%, 540px);
@@ -1885,11 +1889,12 @@
   font-size: clamp(28px, 3cqw, 44px);
 }
 .wrapped-story.cards {
-  --recap-block-padding: clamp(48px, 8cqh, 96px);
+  --recap-padding-top: clamp(48px, 8cqh, 96px);
+  --recap-padding-bottom: var(--recap-padding-top);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding-block: var(--recap-block-padding);
+  padding-block: var(--recap-padding-top) var(--recap-padding-bottom);
 }
 .wrapped-cards {
   display: flex;
@@ -1918,7 +1923,7 @@
 .wrapped-card canvas,
 .wrapped-card-wait {
   flex: none;
-  width: min(100%, 440px, calc((100cqh - 2 * var(--recap-block-padding) - 4.5em) * 9 / 16));
+  width: min(100%, 440px, calc((100cqh - var(--recap-padding-top) - var(--recap-padding-bottom) - 4.5em) * 9 / 16));
   height: auto;
   aspect-ratio: 9 / 16;
   border-radius: 16px;
@@ -1950,8 +1955,6 @@
 @container (max-width: 720px) {
   .wrapped-cards { justify-content: flex-start; overflow-x: auto; scroll-snap-type: x mandatory; }
   .wrapped-card { flex: 0 0 100%; max-width: none; scroll-snap-align: center; }
-  .wrapped-view:has(.wrapped-story-download) .wrapped-now { max-width: min(54%, 380px); }
-  .wrapped-view:has(.wrapped-story-download) .wrapped-save { bottom: 68px; }
 }
 .wrapped-picks {
   display: flex;
@@ -2084,6 +2087,7 @@
 }
 
 .wrapped-captions {
+  --caption-fade: 27%;
   container-type: inline-size;
   display: flex;
   flex-direction: column;
@@ -2103,9 +2107,9 @@
   box-sizing: border-box;
   overflow: hidden;
   padding-inline: .5em;
-  mask-image: linear-gradient(transparent, #000 27%, #000 73%, transparent);
+  mask-image: linear-gradient(transparent, #000 var(--caption-fade), #000 calc(100% - var(--caption-fade)), transparent);
 }
-.wrapped-captions .lyric-scroll[data-at-end="true"] { mask-image: linear-gradient(transparent, #000 27%); }
+.wrapped-captions .lyric-scroll[data-at-end="true"] { mask-image: linear-gradient(transparent, #000 var(--caption-fade)); }
 .wrapped-captions .lyric-line {
   box-sizing: border-box;
   min-height: 1.5em;
@@ -2174,10 +2178,89 @@
   background: #000;
   transition: height 60ms linear;
 }
-@container (max-width: 700px) {
-  .wrapped-now { max-width: 65%; }
-  .wrapped-view:has(.wrapped-save) .wrapped-now { bottom: 96px; }
-  .wrapped-save { max-width: 84%; }
+@container wrapped (max-height: 960px) or (max-width: 1220px) {
+  .wrapped-stage {
+    /* Descendant height units track the space left after the footer. */
+    container-type: size;
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+  .wrapped-stage .wrapped-story {
+    --story-padding: clamp(20px, 3.8cqw, 72px);
+    gap: clamp(16px, 3cqw, 42px);
+    padding-block: clamp(62px, 9cqh, 76px) clamp(10px, 2cqh, 20px);
+  }
+  .wrapped-stage .wrapped-story.cards {
+    --recap-padding-top: clamp(62px, 9cqh, 76px);
+    --recap-padding-bottom: 12px;
+    padding-block: var(--recap-padding-top) var(--recap-padding-bottom);
+  }
+  .wrapped-stage .wrapped-words { gap: clamp(7px, 1.6cqh, 14px); }
+  .wrapped-stage .with-media .wrapped-line.headline {
+    font-size: clamp(28px, min(4.8cqw, 7cqh), 66px);
+  }
+  .wrapped-stage .with-media .wrapped-line.title {
+    font-size: clamp(23px, min(3.8cqw, 5.9cqh), 48px);
+  }
+  .wrapped-stage .wrapped-line.song-line span {
+    font-size: clamp(26px, min(5.6cqw, 8.2cqh), 76px);
+    overflow-wrap: anywhere;
+  }
+  .wrapped-stage .wrapped-hero > strong {
+    font-size: clamp(56px, min(15cqw, 26cqh), 200px);
+  }
+  .wrapped-stage .artist-pack .wrapped-card-stack {
+    width: min(76%, 376px, 46cqh);
+  }
+  .wrapped-view .wrapped-ring {
+    width: min(23cqmin, 250px);
+    opacity: .32;
+  }
+  .wrapped-footer:not(:empty) {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: flex-end;
+    gap: 8px 12px;
+    padding: 0 clamp(12px, 2.5cqw, 22px) 12px;
+  }
+  .wrapped-footer > :is(.wrapped-now, .wrapped-save, .wrapped-story-download) {
+    position: static;
+  }
+  .wrapped-footer > .wrapped-now {
+    min-width: 0;
+    max-width: 100%;
+    margin-inline-end: auto;
+  }
+  .wrapped-footer > .wrapped-now:has(.wrapped-captions) {
+    flex: 1 1 240px;
+    width: auto;
+    max-width: min(460px, 100%);
+  }
+  .wrapped-footer > .wrapped-save {
+    max-width: min(360px, 100%);
+    translate: none;
+  }
+  .wrapped-footer > .wrapped-save:only-child { margin-inline: auto; }
+  .wrapped-footer .wrapped-captions {
+    --caption-fade: 15%;
+    height: auto;
+  }
+  .wrapped-footer .wrapped-captions > .lyrics-display {
+    flex: none;
+    height: clamp(58px, 10.5cqh, 96px);
+  }
+  .wrapped-footer .wrapped-captions .lyric-scroll {
+    --lyric-size: clamp(16px, 5cqw, 21px);
+  }
+}
+@container wrapped (max-height: 680px) or (max-width: 1020px) {
+  .wrapped-ring { display: none; }
 }
 .wrapped-intro-grooves {
   position: absolute;

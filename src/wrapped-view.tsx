@@ -32,7 +32,7 @@ import styles from "./wrapped-view.css?inline";
 
 const HOLD_MS = 220;
 const availabilityIntervalMs = 6 * 60 * 60 * 1000;
-const ignoreNavigation = "button, a, [data-playable], .wrapped-now, .lyssna-sign-in";
+const ignoreNavigation = "button, a, [data-playable], .wrapped-footer, .lyssna-sign-in";
 const thanksStory: WrappedStory = {
   id: "lyssna-thanks", label: "Thanks for being part of Lyssna", lines: [], facts: [], songs: [], pictures: [],
 };
@@ -584,51 +584,55 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       <WrappedVideo key={artistVideo.id ?? artistVideo.url} clip={artistVideo} host={host} paused={suspended} levels={meter}
         onEnd={restoreVideoSoundtrack} onBeforePlay={pauseSpotifySoundtrack} />
     </article> : story && layout ? <>
-      <StoryContent key={`story:${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
-        countFinished={minutesCount && countFinished} onCountFinished={minutesCount ? finishCount : undefined}
-        reduceMotion={reduceMotion} answered={answered} onAnswer={answerQuiz}
-        placeScene={placeScene ? { panorama: placePanorama, background: placeClip &&
-          <WrappedVideo clip={placeClip} host={host} backdrop sceneAudio muted={!music || !!selection || !!playingUri}
-            paused={reduceMotion || paused || holding || suspended} levels={meter} />,
-          onCenterTrack: (entry, manual) => {
-            const uri = entry?.uri;
-            setSelection(uri ? placeSongs?.find(song => song.uri === uri) ?? story.songs.find(song => song.uri === uri)
-              ?? (story.audio?.uri === uri ? story.audio : { uri, title: entry.title, artists: entry.sub ?? "", image: entry.image }) : undefined);
-            if (manual) setMusic(true);
-          } } : undefined}
-        playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined}
-        onOpenPlaylist={uri => { if (host.navigate(`/playlist/${uri.split(":").at(-1)}`)) suspend(); }}
-        onPlay={uri => {
-          const song = placeSongs?.find(item => item.uri === uri) ??
-            story.songs.find(item => item.uri === uri) ?? (story.audio?.uri === uri ? story.audio : undefined);
-          if (song) {
-            setSelection(song);
-            setMusic(true);
-          } else playback.current?.playTrack(uri);
-        }}
-        onPick={song => { setSelection(song); setMusic(true); }}
-        onAdvance={() => {
-          storyProgress.current?.querySelectorAll("button")[index + 1]?.focus({ preventScroll: true });
-          step(1);
-        }}
-        renderFeature={item => {
-          const image = item.image || (featureMatches ? cover : undefined);
-          if (!image && !featureMatches) return null;
-          return <figure className="wrapped-feature">
-            {image && <img src={image} alt="" draggable={false} />}
-            {animateCover && motion && <MotionArtwork cover={motion} playing />}
-            {item.caption && <figcaption>{item.caption}</figcaption>}
-          </figure>;
-        }} />
-      {placeScene && ring}
-      {save && <SaveButton key={save.uri} save={save} host={host} suspended={suspended} />}
-      <StoryDownload key={`download:${story.id}:${index}`} story={story} layout={layout} answer={answered} summary={summary}
-        playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined} />
-      {!suspended && (music || playingUri) && shownSoundtrack && <Soundtrack song={shownSoundtrack}
-        reduceMotion={reduceMotion}
-        onPlay={uri => playback.current?.playTrack(uri)}>
-        {playingStory && (!nowPlayingOpen || settings.lyrics_hide_npv) && renderCaptions(playingStory, preloadedLyrics)}
-      </Soundtrack>}
+      <div className="wrapped-stage">
+        <StoryContent key={`story:${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
+          countFinished={minutesCount && countFinished} onCountFinished={minutesCount ? finishCount : undefined}
+          reduceMotion={reduceMotion} answered={answered} onAnswer={answerQuiz}
+          placeScene={placeScene ? { panorama: placePanorama, background: placeClip &&
+            <WrappedVideo clip={placeClip} host={host} backdrop sceneAudio muted={!music || !!selection || !!playingUri}
+              paused={reduceMotion || paused || holding || suspended} levels={meter} />,
+            onCenterTrack: (entry, manual) => {
+              const uri = entry?.uri;
+              setSelection(uri ? placeSongs?.find(song => song.uri === uri) ?? story.songs.find(song => song.uri === uri)
+                ?? (story.audio?.uri === uri ? story.audio : { uri, title: entry.title, artists: entry.sub ?? "", image: entry.image }) : undefined);
+              if (manual) setMusic(true);
+            } } : undefined}
+          playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined}
+          onOpenPlaylist={uri => { if (host.navigate(`/playlist/${uri.split(":").at(-1)}`)) suspend(); }}
+          onPlay={uri => {
+            const song = placeSongs?.find(item => item.uri === uri) ??
+              story.songs.find(item => item.uri === uri) ?? (story.audio?.uri === uri ? story.audio : undefined);
+            if (song) {
+              setSelection(song);
+              setMusic(true);
+            } else playback.current?.playTrack(uri);
+          }}
+          onPick={song => { setSelection(song); setMusic(true); }}
+          onAdvance={() => {
+            storyProgress.current?.querySelectorAll("button")[index + 1]?.focus({ preventScroll: true });
+            step(1);
+          }}
+          renderFeature={item => {
+            const image = item.image || (featureMatches ? cover : undefined);
+            if (!image && !featureMatches) return null;
+            return <figure className="wrapped-feature">
+              {image && <img src={image} alt="" draggable={false} />}
+              {animateCover && motion && <MotionArtwork cover={motion} playing />}
+              {item.caption && <figcaption>{item.caption}</figcaption>}
+            </figure>;
+          }} />
+        {placeScene && ring}
+      </div>
+      <div className="wrapped-footer">
+        {!suspended && (music || playingUri) && shownSoundtrack && <Soundtrack song={shownSoundtrack}
+          reduceMotion={reduceMotion}
+          onPlay={uri => playback.current?.playTrack(uri)}>
+          {playingStory && (!nowPlayingOpen || settings.lyrics_hide_npv) && renderCaptions(playingStory, preloadedLyrics)}
+        </Soundtrack>}
+        {save && <SaveButton key={save.uri} save={save} host={host} suspended={suspended} />}
+        <StoryDownload key={`download:${story.id}:${index}`} story={story} layout={layout} answer={answered} summary={summary}
+          playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined} />
+      </div>
     </> : null}
   </section>;
 }
