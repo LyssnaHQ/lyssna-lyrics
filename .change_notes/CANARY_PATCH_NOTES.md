@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.1-1dbffa0
+
+### 🛠️ Fixes
+
+- The blue Spotify releases dot clears after you view **What’s New → Spotify releases**.
+
 ## v1.4.1-8c08c65
 
 ### ✨ Highlights
