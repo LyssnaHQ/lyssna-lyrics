@@ -595,7 +595,12 @@ export function getHost() {
     async markWhatsNewSeen(ids: string[]) {
       const { definitions, request } = graph();
       const definition = definitions?.SetItemsStateInWhatsNewFeed;
-      if (definition && request) await request(definition, { items: { items: ids.map(id => ({ id, state: "SEEN" })) } });
+      if (!definition || !request) throw new Error("Spotify’s release feed updates are unavailable.");
+      const result = await request(definition, { items: { items: ids.map(id => ({ id, state: "SEEN" })) } }) as
+        { data?: { setItemsStateInWhatsNewFeed?: unknown }; errors?: unknown[] } | undefined;
+      if (!result?.data?.setItemsStateInWhatsNewFeed || result.errors?.length) {
+        throw new Error("Spotify couldn’t mark releases as seen.");
+      }
     },
     spotifyLibrary: (kit?.Platform.LibraryAPI ?? spice?.Platform?.LibraryAPI) as SpotifyLibrary | undefined,
     spotifyMenus: spice?.ReactComponent ?? kit?.ReactComponent,

@@ -4,6 +4,7 @@ import type { Host, SpotifyMenuProps } from "./host";
 import { TrackArtwork } from "./spotify-artwork";
 import { SpotifyReleaseMenuBoundary, SpotifyReleaseMenuScope, useSpotifyReleaseMenu } from "./spotify-release-menu-scope";
 import { CatalogueLink } from "./track-metadata";
+import type { SpotifyReleaseBadge } from "./whats-new-topbar";
 
 type Filter = "all" | "ALBUM" | "EPISODE";
 type Image = { url: string; width?: number };
@@ -28,7 +29,7 @@ type FeedItem = {
 };
 type Release = {
   uri: string; path: string; title: string; byline?: string; artists: { uri?: string; name?: string }[]; cover?: string;
-  kind: string; date?: string; fresh: boolean; unseenId?: string; playable: boolean;
+  kind: string; date?: string; fresh: boolean; playable: boolean;
 };
 type Feed = {
   items?: FeedItem[];
@@ -52,7 +53,6 @@ function release(item: FeedItem): Release | undefined {
     kind: podcast ? "Episode" : content.albumType === "SINGLE" ? "Single" : content.albumType === "EP" ? "EP" : content.albumType === "COMPILATION" ? "Compilation" : "Album",
     date: content.date?.isoString ?? content.releaseDate?.isoString ?? item.timestamp?.isoString,
     fresh: Number.isFinite(seen) ? Date.now() - seen <= 3_600_000 : item.state?.state === "NEW",
-    unseenId: item.state?.state === "NEW" ? item.id : undefined,
     playable: content.playability?.playable !== false,
   };
 }
@@ -196,8 +196,8 @@ function ReleaseRow({ item, host, saved, onSave, onMenuClose }: {
 
 const filters: [Filter, string][] = [["all", "All"], ["ALBUM", "Music"], ["EPISODE", "Podcasts & Shows"]];
 
-export function WhatsNewReleases({ host, active, scroll, openNative }: {
-  host: Host; active: boolean; scroll: RefObject<HTMLElement | null>; openNative(): void;
+export function WhatsNewReleases({ host, active, scroll, openNative, releaseBadge }: {
+  host: Host; active: boolean; scroll: RefObject<HTMLElement | null>; openNative(): void; releaseBadge?: SpotifyReleaseBadge;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [items, setItems] = useState<Release[]>([]);
@@ -223,8 +223,6 @@ export function WhatsNewReleases({ host, active, scroll, openNative }: {
       if (!Array.isArray(feed?.items)) throw new Error("Spotify returned no feed.");
       const batch = feed.items.map(release).filter((item): item is Release => !!item);
       setItems(before => [...new Map([...(offset ? before : []), ...batch].map(item => [item.uri, item])).values()]);
-      const unseen = batch.flatMap(item => item.unseenId ? [item.unseenId] : []);
-      if (unseen.length) void host.markWhatsNewSeen(unseen).catch(() => {});
       last.current = { filter, fetchedAt: Date.now() };
       const next = feed.pagingInfo?.nextOffset;
       setNextOffset(typeof next === "number" && next > offset ? next : undefined);
@@ -236,6 +234,9 @@ export function WhatsNewReleases({ host, active, scroll, openNative }: {
           setSaved(current => ({ ...current, ...Object.fromEntries(batch.map((item, index) => [item.uri, !!states[index]])) }));
         }).catch(() => {});
       }
+      const unseen = feed.items.flatMap(item => item.id && item.state?.state === "NEW" ? [item.id] : []);
+      const seen = !unseen.length || await host.markWhatsNewSeen(unseen).then(() => true, () => false);
+      if (seen && !offset && id === request.current) releaseBadge?.clearReleases();
     } catch {
       if (id === request.current) setFailedOffset(offset);
     } finally {
@@ -244,14 +245,14 @@ export function WhatsNewReleases({ host, active, scroll, openNative }: {
         pending.current = false;
       }
     }
-  }, [host, filter]);
+  }, [host, filter, releaseBadge]);
 
   useEffect(() => {
     if (!active) return;
     const changed = last.current?.filter !== filter;
     if (changed) setItems([]);
-    if (changed || Date.now() - (last.current?.fetchedAt ?? 0) >= 5 * 60_000) void load(0);
-  }, [active, filter, load]);
+    if (changed || releaseBadge?.hasNewReleases() || Date.now() - (last.current?.fetchedAt ?? 0) >= 5 * 60_000) void load(0);
+  }, [active, filter, load, releaseBadge]);
   useEffect(() => {
     if (!active || busy || nextOffset === undefined || failedOffset !== undefined || !end.current || !scroll.current) return;
     const observer = new IntersectionObserver(([entry]) => {
