@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { ChevronUp, Disc3, FilePenLine, FoldVertical, ListMusic, MessagesSquare, MicVocal, Music2, PanelLeftOpen, Settings as GearIcon, UnfoldVertical, X } from "lucide-react";
 import { getHost, type CanvasInfo, type Host, type Root, type Track } from "./host";
+import { startBeatSaberLyrics } from "./beatsaber-lyrics";
 import { diagnosticLoggingEnabled, logDiagnostic, setDiagnosticLogging } from "./diagnostics";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
 import { useArtworkColor } from "./lyssna/artwork-color";
@@ -2045,9 +2046,11 @@ function startPlugin(host: Host, options: BuildOptions) {
   restoreCreatorPlaybackTransitions(host);
   syncHost();
   const stopPresence = startLyssnaPresence();
+  const stopBeatSaberLyrics = startBeatSaberLyrics(host);
   return {
     dispose() {
       disposed = true;
+      stopBeatSaberLyrics();
       stopPresence();
       stopCreatorRepeatRecovery();
       stopReleaseNotices();

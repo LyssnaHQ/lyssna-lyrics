@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:beatsaber": "node scripts/build-beatsaber.mjs",
     "build:romanization": "node scripts/build-romanization.mjs",
     "build:wrapped-audio": "node scripts/build-wrapped-audio.mjs",
     "sync:app": "node scripts/sync-app.mjs"
