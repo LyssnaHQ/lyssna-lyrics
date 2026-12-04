@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.1-9628b1c
+
+### ✨ Highlights
+
+- On 1080p and in smaller Spotify panes, Wrapped fits headlines and artwork above a dedicated footer for lyrics, save, and download controls.
+- The visualizer takes up less space and hides in tight layouts.
+
 ## v1.4.1-75535f1
 
 ### 🎁 Spotify Wrapped
