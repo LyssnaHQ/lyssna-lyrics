@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.1-32db362
+
+### ✨ Highlights
+
+- Wrapped reserves space below the story for lyrics and buttons at every pane size, including 1440p with the sidebar open.
+- The lyrics panel shows more lines in a typical 1080p Spotify window.
+
 ## v1.4.1-9628b1c
 
 ### ✨ Highlights
