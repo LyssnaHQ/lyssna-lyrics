@@ -29,6 +29,7 @@ export interface CreatorUnit {
 }
 export interface CreatorLine {
   units: CreatorUnit[];
+  lineTiming?: { start: number; end: number };
   background: boolean;
   opposite: boolean;
   translation?: string;
@@ -1358,7 +1359,7 @@ export const runsOn = (text: string) => /[\p{L}\p{N}’']-$/u.test(text);
 export function joinHyphenated(lines: CreatorLine[]): CreatorLine[] {
   let changed = false;
   const fixed = lines.map((line) => {
-    if (!line.units.some((unit, index) => openBefore(line.units, index)))
+    if (lineTimingOnly(line) || !line.units.some((unit, index) => openBefore(line.units, index)))
       return line;
     changed = true;
     return {
@@ -1408,6 +1409,7 @@ export function keepTimings(
           ...line,
           translation: match.translation,
           romanization: match.romanization,
+          ...(match.lineTiming && { lineTiming: match.lineTiming }),
           ...(match.sungBy && { sungBy: match.sungBy }),
           units: line.units.map((unit, index) => ({
             ...unit,
@@ -1459,9 +1461,14 @@ export function fromLyrics(lyrics: Lyrics): CreatorLine[] {
         style && voices.length > 1 ? voices[STYLE_INDEX[style]] : undefined;
       const authored =
         lyrics.synced &&
+        (lyrics.timing_kind !== "line" || lyrics.estimated_words) &&
         line.words.length > 0 &&
         line.words.every((word) => Number.isFinite(word.start_ms) && Number.isFinite(word.end_ms));
-      const units: CreatorUnit[] = authored ? [] : untimedUnits(line.text);
+      const lineTiming = !authored && lyrics.synced && !lyrics.estimated_lines && line.end_ms > line.start_ms
+        ? { start: line.start_ms, end: line.end_ms } : undefined;
+      const units: CreatorUnit[] = authored ? [] : lineTiming
+        ? line.text.trim().split(/\s+/u).filter(Boolean).map((text) => ({ text, joined: false }))
+        : untimedUnits(line.text);
       if (authored) {
         let gap = true;
         for (const word of line.words) {
@@ -1493,6 +1500,7 @@ export function fromLyrics(lyrics: Lyrics): CreatorLine[] {
             : units,
         background: line.background,
         opposite: line.opposite,
+        ...(lineTiming && { lineTiming }),
         ...(line.translation && { translation: line.translation }),
         ...(line.romanization &&
           !perWord && { romanization: line.romanization }),
@@ -1500,21 +1508,7 @@ export function fromLyrics(lyrics: Lyrics): CreatorLine[] {
         ...(line.section && line.section_singer && { singer: line.section_singer }),
         ...(voiceFor(line.sung_by) && { sungBy: voiceFor(line.sung_by) }),
       };
-      const [main, ...echoes] = splitBrackets(lead, lineIndex === firstLine).map(attachTrailingPunctuation);
-      if (
-        !authored &&
-        lyrics.synced &&
-        !lyrics.estimated_lines &&
-        main.units.length &&
-        line.end_ms > line.start_ms
-      ) {
-        const units = [...main.units];
-        units[0] = { ...units[0], start: line.start_ms };
-        const last = units.length - 1;
-        units[last] = { ...units[last], end: line.end_ms };
-        return [{ ...main, units }, ...echoes];
-      }
-      return [main, ...echoes];
+      return lineTiming ? [lead] : splitBrackets(lead, lineIndex === firstLine).map(attachTrailingPunctuation);
     })
     .filter((line) => line.units.length > 0);
 }
@@ -1565,6 +1559,7 @@ export function splitBrackets(
   const backgrounds = echoes.map(
     (units): CreatorLine => ({
       units: strip(units),
+      ...(lineTimingOnly(line) && { lineTiming: line.lineTiming }),
       background: true,
       opposite: line.opposite,
     }),
@@ -1712,15 +1707,25 @@ export function romanPieces(unit: CreatorUnit) {
 export const timed = (unit: CreatorUnit) =>
   unit.start !== undefined && unit.end !== undefined;
 
+export function lineTimingOnly(line: CreatorLine) {
+  if (line.lineTiming && line.units.length && !line.units.every(timed)) return line.lineTiming;
+}
+
 export function progress(lines: CreatorLine[]) {
   let done = 0,
-    total = 0;
-  for (const line of lines)
+    total = 0,
+    lineTimed = 0;
+  for (const line of lines) {
+    if (lineTimingOnly(line)) {
+      lineTimed++;
+      continue;
+    }
     for (const unit of line.units) {
       total++;
       if (timed(unit)) done++;
     }
-  return { done, total };
+  }
+  return { done: done + lineTimed, total: total + lineTimed, lineTimed };
 }
 
 export function nextCursor(lines: CreatorLine[], at: Cursor): Cursor | null {
@@ -1871,6 +1876,7 @@ export function clearTiming(lines: CreatorLine[], at: Cursor) {
 export function clearAll(lines: CreatorLine[]): CreatorLine[] {
   return lines.map((line) => ({
     ...line,
+    lineTiming: undefined,
     units: line.units.map(({ text, joined }) => ({ text, joined })),
   }));
 }
@@ -1901,16 +1907,18 @@ export function shiftLines(
   picked: ReadonlySet<number>,
   ms: number,
 ): CreatorLine[] {
-  const move = (time?: number) =>
-    time === undefined ? undefined : Math.max(0, time + ms);
+  const move = (time: number) => Math.max(0, time + ms);
   return lines.map((line, index) =>
     picked.has(index)
       ? {
           ...line,
+          ...(line.lineTiming && {
+            lineTiming: { start: move(line.lineTiming.start), end: move(line.lineTiming.end) },
+          }),
           units: line.units.map((unit) => ({
             ...unit,
-            start: move(unit.start),
-            end: move(unit.end),
+            start: unit.start === undefined ? undefined : move(unit.start),
+            end: unit.end === undefined ? undefined : move(unit.end),
           })),
         }
       : line,
@@ -1925,6 +1933,7 @@ export function clearLines(
     picked.has(index)
       ? {
           ...line,
+          lineTiming: undefined,
           units: line.units.map((unit) => ({
             ...unit,
             start: undefined,
@@ -2885,6 +2894,8 @@ export function cursorAt(lines: CreatorLine[], ms: number): Cursor {
 }
 
 export function lineSpan(line: CreatorLine, onlyTimed = false) {
+  const lineTiming = lineTimingOnly(line);
+  if (lineTiming) return lineTiming;
   const units = onlyTimed ? line.units.filter(timed) : line.units;
   const starts = units.flatMap((unit) =>
     unit.start === undefined ? [] : [unit.start],
@@ -2929,10 +2940,11 @@ export function singingAt(lines: CreatorLine[], spans: ReturnType<typeof lineSpa
 export function problems(lines: CreatorLine[]): string[] {
   const found: string[] = [];
   if (!lines.length) return ["Add some lyrics first."];
-  const { done, total } = progress(lines);
+  const { done, total, lineTimed } = progress(lines);
+  const words = total - lineTimed;
   if (done < total)
     found.push(
-      `${total - done} of ${total} ${total === 1 ? "word has" : "words have"} no timing yet.`,
+      `${total - done} of ${words} ${words === 1 ? "word has" : "words have"} no timing yet.`,
     );
   let backwards = 0;
   for (const line of lines)
@@ -2959,6 +2971,7 @@ export function lyricsDifferForPreview(before: CreatorLine[], after: CreatorLine
     if (original === line) return false;
     if (original.background !== line.background || original.translation !== line.translation ||
         original.romanization !== line.romanization || original.units.length !== line.units.length) return true;
+    if (original.lineTiming?.start !== line.lineTiming?.start || original.lineTiming?.end !== line.lineTiming?.end) return true;
     if (!!original.opposite !== !!line.opposite &&
         (original.sungBy ?? beforeSinger) === (line.sungBy ?? afterSinger)) return true;
     return original.units !== line.units && line.units.some((unit, at) => {
@@ -2982,11 +2995,12 @@ export function toLyrics(lines: CreatorLine[]): Lyrics {
       name ? (["first", "second", "third"] as const)[voices.indexOf(name)] : undefined;
     const voice = voiceOf(line.sungBy);
     if (!line.background && line.units.length) leadOpposite = line.opposite;
+    const lineTiming = lineTimingOnly(line);
     const words: Word[] = [];
     let gap = false;
     for (const unit of line.units) {
       gap ||= !unit.joined;
-      if (unit.start === undefined) continue;
+      if (lineTiming || unit.start === undefined) continue;
       const sung_by = voiceOf(unit.sungBy);
       words.push({
         start_ms: unit.start,
@@ -2997,14 +3011,14 @@ export function toLyrics(lines: CreatorLine[]): Lyrics {
       gap = false;
     }
     const span = lineSpan(line);
-    if (!span || !words.length) continue;
+    if (!span || (!words.length && !lineTiming)) continue;
     shown.push({
       start_ms: span.start,
       end_ms: span.end,
-      text: words.map((word) => word.text).join(""),
+      text: lineTiming ? textOf(line) : words.map((word) => word.text).join(""),
       translation: line.translation ?? "",
       // One reading per word lets the lyrics page sing them word by word.
-      romanization: hasWordRoman(line)
+      romanization: lineTiming ? lineReading(line) : hasWordRoman(line)
         ? line.units
             .filter((unit) => unit.start !== undefined)
             .map(
@@ -3014,7 +3028,7 @@ export function toLyrics(lines: CreatorLine[]): Lyrics {
             )
             .join("")
         : (line.romanization ?? ""),
-      ...(hasWordRoman(line) && {
+      ...(!lineTiming && hasWordRoman(line) && {
         romanization_words: line.units.filter(timed).flatMap((unit, index) =>
           romanPieces(unit).map((piece, part) => ({
             start_ms: piece.start,
@@ -3038,6 +3052,7 @@ export function toLyrics(lines: CreatorLine[]): Lyrics {
     source: "TTML Creator",
     instrumental: false,
     synced: true,
+    timing_kind: shown.some((line) => line.words.length) ? "word" : "line",
   };
 }
 
@@ -3062,6 +3077,13 @@ const escape = (text: string) =>
 /** Whether a word's reading stands apart from the reading before it. */
 const readingSpaced = (unit: CreatorUnit, index: number) =>
   index > 0 && (unit.roman ? (unit.romanSpaced ?? !unit.joined) : !unit.joined);
+
+function lineReading(line: CreatorLine) {
+  if (!hasWordRoman(line)) return line.romanization ?? "";
+  return line.units.map((unit, index) =>
+    (readingSpaced(unit, index) ? " " : "") + (romanParts(unit).join("") || unit.text),
+  ).join("");
+}
 
 function spans(
   line: CreatorLine,
@@ -3107,24 +3129,20 @@ function spans(
 }
 
 function extras(line: CreatorLine): string {
+  const romanization = lineTimingOnly(line) ? lineReading(line) : !hasWordRoman(line) ? line.romanization : undefined;
   return [
     line.translation &&
       `<span ttm:role="x-translation">${escape(line.translation)}</span>`,
-    line.romanization &&
-      !hasWordRoman(line) &&
-      `<span ttm:role="x-roman">${escape(line.romanization)}</span>`,
+    romanization && `<span ttm:role="x-roman">${escape(romanization)}</span>`,
   ]
     .filter(Boolean)
     .join("");
 }
 
-/**
- * Word-timed TTML in the Apple Music style AMLL and Spicy Lyrics read.
- * Background lines nest inside the lead line sung before them.
- */
 /** Lyssna's own TTML attributes, such as who sings a section. */
 export const LYSSNA_NS = "https://lyssna.org/ns/ttml";
 
+/** Apple-style TTML with line timing or authored word spans. */
 export function toTtml(
   lines: CreatorLine[],
   meta: SongMeta,
@@ -3137,11 +3155,16 @@ export function toTtml(
   };
   const paragraphs: Paragraph[] = [];
   let section: SongSection | undefined;
+  let wordTimed = false;
   for (const line of lines) {
     section = sectionFrom(line) ?? section;
-    if (!lineSpan(line, true)) continue;
+    const span = lineSpan(line, true);
+    if (!span) continue;
+    wordTimed ||= !lineTimingOnly(line);
     const last = paragraphs.at(-1);
-    if (line.background && last && !section) last.backgrounds.push(line);
+    const leadTiming = last?.lead && lineTimingOnly(last.lead);
+    const fitsLead = !leadTiming || (span.start >= leadTiming.start && span.end <= leadTiming.end);
+    if (line.background && last && !section && fitsLead) last.backgrounds.push(line);
     else if (line.background) paragraphs.push({ backgrounds: [line], section });
     else paragraphs.push({ lead: line, backgrounds: [], section });
     section = undefined;
@@ -3188,19 +3211,21 @@ export function toTtml(
       sungBy !== lineVoice
         ? sungBy
         : undefined;
-    if (paragraph.lead && hasWordRoman(paragraph.lead))
+    if (paragraph.lead && !lineTimingOnly(paragraph.lead) && hasWordRoman(paragraph.lead))
       readings.push(
         `<text for="L${index + 1}">${spans(paragraph.lead, true)}</text>`,
       );
     const lead = paragraph.lead
-      ? spans(paragraph.lead, false, (unit) => own(unit.sungBy)) +
-        extras(paragraph.lead)
+      ? (lineTimingOnly(paragraph.lead) ? escape(textOf(paragraph.lead))
+        : spans(paragraph.lead, false, (unit) => own(unit.sungBy))) + extras(paragraph.lead)
       : "";
     const backgrounds = paragraph.backgrounds
       .map((line) => {
         const span = lineSpan(line, true)!;
         const voice = own(line.sungBy);
-        return `<span ttm:role="x-bg" begin="${formatTime(span.start)}" end="${formatTime(span.end)}"${voice ? ` lyssna:voice="${escape(voice)}"` : ""}>${spans(line, false, (unit) => (unit.sungBy && unit.sungBy !== line.sungBy ? own(unit.sungBy) : undefined))}</span>`;
+        const text = lineTimingOnly(line) ? escape(textOf(line))
+          : spans(line, false, (unit) => unit.sungBy !== line.sungBy ? own(unit.sungBy) : undefined);
+        return `<span ttm:role="x-bg" begin="${formatTime(span.start)}" end="${formatTime(span.end)}"${voice ? ` lyssna:voice="${escape(voice)}"` : ""}>${text}</span>`;
       })
       .join("");
     const p = `<p begin="${formatTime(begin)}" end="${formatTime(finish)}" ttm:agent="${agent}"${lineVoice ? ` lyssna:voice="${escape(lineVoice)}"` : ""} itunes:key="L${index + 1}">${lead}${backgrounds}</p>`;
@@ -3265,7 +3290,8 @@ export function toTtml(
       : "",
   ].join("");
   const duration = Math.max(end, meta.durationMs ?? 0);
-  return `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:amll="http://www.example.com/ns/amll" xmlns:itunes="http://music.apple.com/lyric-ttml-internal"${lines.some((line) => line.part && line.singer) || readings.some((reading) => reading.includes("lyssna:pieces")) || body.includes("lyssna:voice") ? ` xmlns:lyssna="${LYSSNA_NS}"` : ""} itunes:timing="Word"><head><metadata>${metadata}</metadata></head><body dur="${formatTime(duration)}">${body}</body></tt>`;
+  const timing = wordTimed ? "Word" : paragraphs.length ? "Line" : "None";
+  return `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:amll="http://www.example.com/ns/amll" xmlns:itunes="http://music.apple.com/lyric-ttml-internal"${lines.some((line) => line.part && line.singer) || readings.some((reading) => reading.includes("lyssna:pieces")) || body.includes("lyssna:voice") ? ` xmlns:lyssna="${LYSSNA_NS}"` : ""} itunes:timing="${timing}"><head><metadata>${metadata}</metadata></head><body dur="${formatTime(duration)}">${body}</body></tt>`;
 }
 
 export function fileName(meta: SongMeta): string {

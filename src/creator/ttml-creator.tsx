@@ -96,6 +96,7 @@ import {
   linesFromGenius,
   lyricsDifferForPreview,
   lineSpan,
+  lineTimingOnly,
   singingAt,
   markEnd,
   markNext,
@@ -467,17 +468,24 @@ export function TtmlCreator({
   const rowTiming = useMemo(() => {
     const times = new Set<number>();
     const spans = lines.map(line => lineSpan(line));
-    const readings = lines.map(line => line.units.map(unit => {
-      if (unit.start !== undefined) times.add(unit.start);
-      if (unit.end !== undefined) times.add(unit.end);
-      const parts = unit.roman ? romanParts(unit) : [];
-      const timings = parts.length > 1 ? romanPieces(unit) : [];
-      for (const { start, end } of timings) {
-        times.add(start);
-        times.add(end);
+    const readings = lines.map(line => {
+      const lineTiming = lineTimingOnly(line);
+      if (lineTiming) {
+        times.add(lineTiming.start);
+        times.add(lineTiming.end);
       }
-      return { parts, timings };
-    }));
+      return line.units.map(unit => {
+        if (unit.start !== undefined) times.add(unit.start);
+        if (unit.end !== undefined) times.add(unit.end);
+        const parts = unit.roman ? romanParts(unit) : [];
+        const timings = parts.length > 1 ? romanPieces(unit) : [];
+        for (const { start, end } of timings) {
+          times.add(start);
+          times.add(end);
+        }
+        return { parts, timings };
+      });
+    });
     return { spans, readings, boundaries: [...times].sort((left, right) => left - right) };
   }, [lines]);
   const sectionSingers = useMemo(() => {
@@ -2399,7 +2407,7 @@ export function TtmlCreator({
   }, [touring]);
 
   const issues = useMemo(() => problems(lines), [lines]);
-  const { done, total } = useMemo(() => progress(lines), [lines]);
+  const { done, total, lineTimed } = useMemo(() => progress(lines), [lines]);
   const songMetadata = useMemo(() => track ? {
     ...meta(track), ...(!reviewing && catalogueMetadata?.uri === track.uri ? catalogueMetadata.fields : {}),
   } : undefined, [track, catalogueMetadata, reviewing]);
@@ -2471,7 +2479,16 @@ export function TtmlCreator({
       if (!live || reviewEditor.request() !== pendingReview) return;
       editedFor.current = uri;
       setAppleOriginal(undefined);
-      const next = resume ? joinHyphenated(resume.lines) : loaded;
+      const next = resume ? joinHyphenated(resume.lines.map((line, index) => {
+        const source = loaded[index];
+        const timing = source?.lineTiming;
+        const [unit] = line.units;
+        // A saved review may still have the original whole-line span as one word.
+        if (!timing || line.units.length !== 1 || source.units.length < 2 ||
+            unit.start !== timing.start || unit.end !== timing.end ||
+            unit.roman || unit.sungBy || unit.text !== textOf(source)) return line;
+        return { ...line, lineTiming: timing, units: source.units };
+      })) : loaded;
       history.current = { past: [], future: [] };
       replaceLines(next);
       setDraftReview({ id: binding.id, revision: binding.revision, submitterId });
@@ -2926,6 +2943,8 @@ export function TtmlCreator({
                   <button
                     key={format}
                     role="menuitem"
+                      disabled={lineTimed > 0 && format !== "ttml" && format !== "lrc"}
+                      title={lineTimed > 0 && format !== "ttml" && format !== "lrc" ? "This format needs word timestamps" : undefined}
                     onClick={() => download(format)}
                   >
                     {FORMAT_NAMES[format]}
@@ -3131,7 +3150,7 @@ export function TtmlCreator({
                 Romanization
               </button>
               <span className="ttml-progress">
-                {done}/{total} timed
+                {done}/{total} {lineTimed > 0 && lineTimed === total ? "lines timed" : "timed"}
               </span>
               <button
                 onClick={undo}
@@ -3867,7 +3886,7 @@ export function TtmlCreator({
                       <TimePill ms={span?.start} />
                       <TimePill
                         ms={
-                          line.units.some((unit) => unit.end !== undefined)
+                          lineTimingOnly(line) || line.units.some((unit) => unit.end !== undefined)
                             ? span?.end
                             : undefined
                         }

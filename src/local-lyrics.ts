@@ -133,7 +133,7 @@ function backgroundWrapper(text: string) {
 }
 
 function lyricLine(element: Element, start: number, end: number, background: boolean, opposite: boolean,
-  voiceOf: (agent?: string, name?: string | null) => Word["sung_by"], agent?: string, inheritedVoice?: string | null): Line {
+  useWordTiming: boolean, voiceOf: (agent?: string, name?: string | null) => Word["sung_by"], agent?: string, inheritedVoice?: string | null) {
   let text = "";
   let translation = "";
   let romanization = "";
@@ -160,6 +160,7 @@ function lyricLine(element: Element, start: number, end: number, background: boo
       if (begin !== undefined && node.localName === "span" && !node.querySelector("[begin]")) {
         const value = node.textContent ?? "";
         text += value;
+        if (!useWordTiming) return;
         const wordAgent = attribute(node, "agent");
         const wordVoice = node.getAttributeNS(lyssnaNamespace, "voice");
         const sung_by = wordVoice || (wordAgent && wordAgent !== agent) ? voiceOf(wordAgent, wordVoice) : undefined;
@@ -186,13 +187,17 @@ function lyricLine(element: Element, start: number, end: number, background: boo
   }
   const voice = voiceOf(agent, lineVoice);
   const startAt = words[0]?.start_ms ?? start;
-  return {
+  const word = words[0];
+  const wholeLineSpan = words.length === 1 && word.start_ms === start && word.end_ms === end &&
+    word.text.trim() === text && !word.sung_by && (reading?.length ?? 0) < 2;
+  const line: Line = {
     text, words: background ? words.filter((word) => word.text.trim()) : words,
     start_ms: startAt, end_ms: Math.max(startAt, end, words.at(-1)?.end_ms ?? 0),
     background, opposite, translation, romanization,
-    ...(reading?.length && { romanization_words: timedReadings(words, reading) }),
+    ...(useWordTiming && reading?.length && { romanization_words: timedReadings(words, reading) }),
     ...(voice && voice !== "first" && { sung_by: voice }),
   };
+  return { line, wholeLineSpan };
 }
 
 export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics {
@@ -207,6 +212,8 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
     throw new RangeError("This TTML is timed to a different recording.");
   }
   const paragraphs = Array.from(body.getElementsByTagNameNS("*", "p"));
+  const declaredTiming = attribute(xml.documentElement, "timing")?.trim().toLowerCase();
+  const useWordTiming = declaredTiming !== "line" && declaredTiming !== "none";
   const agents = Array.from(xml.getElementsByTagNameNS("*", "agent"));
   const lead = agents.find((agent) => attribute(agent, "type") === "person");
   const names = new Map(agents.map(agent => [
@@ -241,33 +248,43 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
         : voices.findIndex(voice => voice.toLowerCase() === (name ?? names.get(id))?.toLowerCase());
       return (["first", "second", "third"] as const)[index];
     };
-    const main = lyricLine(element, start, end, role(element) === "x-bg", opposite, voiceOf, agent);
+    const main = lyricLine(element, start, end, role(element) === "x-bg", opposite, useWordTiming, voiceOf, agent);
     const data = annotations.get(attribute(element, "key") ?? "");
-    main.translation ||= data?.translation ?? "";
-    main.romanization ||= data?.romanization ?? "";
-    if (!main.romanization_words?.length && data?.reading?.length) main.romanization_words = timedReadings(main.words, data.reading);
+    main.line.translation ||= data?.translation ?? "";
+    main.line.romanization ||= data?.romanization ?? "";
+    if (useWordTiming && !main.line.romanization_words?.length && data?.reading?.length) {
+      main.line.romanization_words = timedReadings(main.line.words, data.reading);
+      if (data.reading.length > 1) main.wholeLineSpan = false;
+    }
     const background = Array.from(element.getElementsByTagNameNS("*", "span"))
       .filter((vocal) => role(vocal) === "x-bg")
       .map((vocal) => lyricLine(vocal, timestamp(vocal.getAttribute("begin")) ?? start,
-        timestamp(vocal.getAttribute("end")) ?? end, true, opposite, voiceOf, attribute(vocal, "agent") ?? agent,
+        timestamp(vocal.getAttribute("end")) ?? end, true, opposite, useWordTiming, voiceOf, attribute(vocal, "agent") ?? agent,
         element.getAttributeNS(lyssnaNamespace, "voice")));
-    const result = [main, ...background].filter((line) => line.text);
+    const result = [main, ...background].filter(({ line }) => line.text);
     const part = section && attribute(section, "songPart");
     if (result.length && section !== previousSection) {
       previousSection = section;
       if (part) {
-        result[0].section = part;
-        if (singer) result[0].section_singer = singer;
+        result[0].line.section = part;
+        if (singer) result[0].line.section_singer = singer;
       }
     }
-    const timed = result.filter(line => line.words.length);
-    const order = timed.length ? Math.min(...timed.map(line => line.words[0].start_ms)) : start;
+    const timed = result.filter(({ line }) => line.words.length);
+    const order = timed.length ? Math.min(...timed.map(({ line }) => line.words[0].start_ms)) : start;
     return { order, lines: result };
   });
-  const lines = groups.sort((a, b) => a.order - b.order).flatMap(group => group.lines);
+  const vocals = groups.sort((a, b) => a.order - b.order).flatMap(group => group.lines);
+  // Older exports could declare Word timing while wrapping every line in its own span.
+  const wholeLinesOnly = vocals.every(({ line, wholeLineSpan }) => !line.words.length || wholeLineSpan) &&
+    vocals.some(({ line, wholeLineSpan }) => wholeLineSpan && /\s/u.test(line.text));
+  const lines = vocals.map(({ line }) => wholeLinesOnly ? { ...line, words: [], romanization_words: undefined } : line);
   if (!lines.length) throw new Error("No lyric lines found in this TTML file.");
+  const synced = declaredTiming !== "none" &&
+    paragraphs.some((line) => line.hasAttribute("begin") || line.querySelector("[begin]"));
+  const timing_kind = !synced ? "static" : lines.some((line) => line.words.length) ? "word" : "line";
   const songwriters = Array.from(xml.getElementsByTagNameNS("*", "songwriter")).map((writer) => writer.textContent?.trim() ?? "").filter(Boolean).slice(0, 100);
-  return { lines, songwriters, source: "Imported TTML", synced: paragraphs.some((line) => line.hasAttribute("begin") || line.querySelector("[begin]")), instrumental: false };
+  return { lines, songwriters, source: "Imported TTML", synced, timing_kind, instrumental: false };
 }
 
 export function listLocalLyrics(): Promise<TransferLyrics[]> {

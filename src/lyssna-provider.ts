@@ -555,7 +555,8 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
     };
   }
   const result: Lyrics = {
-    ...lyrics, source: sourceName, credit, timing_kind: value.timing_kind, appleOriginal, available: value.available,
+    ...lyrics, source: sourceName, credit, appleOriginal, available: value.available,
+    ...(apple && value.timing_kind && { timing_kind: value.timing_kind }),
     synced: value.timing_kind !== "static" && lyrics.synced,
     lines: offset ? lyrics.lines.map(timed) : lyrics.lines,
     lyssna: attribution,
