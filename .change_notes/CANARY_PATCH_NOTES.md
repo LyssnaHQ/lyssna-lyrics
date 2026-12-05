@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.2-d155b11
+
+### ✨ Highlights
+
+- **Listening Place** fills the pane even with lyrics visible.
+- On split stories, the left text column makes room for lyrics while the right side keeps its layout.
+
 ## v1.4.2-75441f9
 
 ### ✨ Highlights
