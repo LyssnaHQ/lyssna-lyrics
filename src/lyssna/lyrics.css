@@ -635,8 +635,8 @@
   :is(.lyric-syllable, .lyric-letter) {
   will-change: transform;
 }
-/* Avoid retaining one compositing layer per animated glyph over live video. */
-.application.macos
+/* Avoid retaining a compositing layer per animated glyph on macOS and in Wrapped captions. */
+:is(.application.macos, .wrapped-captions)
   :is(.lyric-line:is(.active, [data-settling]), .lyric-line.active + .lyric-line.background-vocal)
   :is(.lyric-syllable, .lyric-letter) {
   will-change: auto;

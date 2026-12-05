@@ -130,11 +130,13 @@ export class LyricAnimator {
    * settle, such as after a pause or a seek. */
   update(time: number) {
     this.time = time;
-    this.run();
+    if (!this.frame) this.run();
   }
   /** Drops all motion so text snaps to its resting state, as after a jump
    * in song time. */
   reset() {
+    if (this.frame) this.view.cancelAnimationFrame(this.frame);
+    this.frame = 0;
     for (const [index, syllables] of this.live) this.release(index, syllables);
     for (const index of this.layered) this.unlayer(index);
     for (const index of [...this.wiping.keys()]) this.wipe(index, undefined);
@@ -155,11 +157,10 @@ export class LyricAnimator {
   }
 
   dispose() {
-    this.view.cancelAnimationFrame(this.frame);
     this.reset();
   }
   private run = () => {
-    this.view.cancelAnimationFrame(this.frame);
+    this.frame = 0;
     const now = performance.now();
     // Under a frame rate cap, wait for the next allowed frame.
     if (!frameDue(this.last, now)) {

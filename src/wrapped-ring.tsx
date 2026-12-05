@@ -30,13 +30,15 @@ export function WrappedRing({ host, trackId, playing, color, reduceMotion, genre
     if (!element || !context) return;
     const levels = new Float32Array(bands);
     const media = new Float32Array(bands);
+    let width = element.clientWidth;
     let turn = 0, last = 0, frame = 0;
     function draw(now: number) {
+      frame = 0;
+      if (!width) return;
       if (last && now - last < 1000 / cappedFps(45) - 1) {
         frame = requestAnimationFrame(draw);
         return;
       }
-      const width = element!.clientWidth;
       const size = Math.round(width * Math.min(1.5, window.devicePixelRatio || 1));
       if (size !== element!.width || size !== element!.height) element!.width = element!.height = size;
       const segment = live.current && segments ? preceding(segments, host.position() / 1000) : undefined;
@@ -84,9 +86,15 @@ export function WrappedRing({ host, trackId, playing, color, reduceMotion, genre
       if (!reduceMotion) frame = requestAnimationFrame(draw);
     }
     draw(performance.now());
-    const observer = reduceMotion ? new ResizeObserver(() => { last = 0; draw(performance.now()); }) : undefined;
-    observer?.observe(element);
-    return () => { cancelAnimationFrame(frame); observer?.disconnect(); };
+    const observer = new ResizeObserver(([entry]) => {
+      width = entry.contentRect.width;
+      if (!frame && width > 0) {
+        last = 0;
+        draw(performance.now());
+      }
+    });
+    observer.observe(element);
+    return () => { cancelAnimationFrame(frame); observer.disconnect(); };
   }, [host, segments, color, reduceMotion, genreBars, meter]);
 
   return <canvas ref={canvas} className="wrapped-ring" data-place={place || undefined} aria-hidden="true" />;
