@@ -1,5 +1,30 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.3
+
+### Lyssna Lyrics 1.4.3 is out 🎉
+
+Look for the update notice in Spotify, or [install Lyssna Lyrics](https://github.com/LyssnaHQ/lyssna-lyrics#install).
+
+### ✨ Highlights
+
+- **Cinema mode** fills the Spotify window with lyrics and hides the window buttons and menu. Find it beside **Full screen** in the lyrics control pill.
+
+### ⚙️ Settings
+
+- **Remember fullscreen state** keeps your choice of **Cinema mode** or **Full screen** when Spotify reopens. If Spotify needs a click, choose **Resume full screen**.
+- **Press F for fullscreen** opens or exits fullscreen lyrics. Both settings are off by default in **Advanced > Preferences**.
+
+### 🎤 Lyrics
+
+- The highlight covers the full shape of slanted letters in line-synced lyrics.
+- The title and artist sit closer to the seek bar when fullscreen Canvas is idle.
+
+### 🎁 Spotify Wrapped
+
+- **Listening Place** fills the pane with the video or panorama, even with lyrics visible.
+- On split stories, the left text column makes room for lyrics while artwork and rankings on the right keep their layout.
+
 ## v1.4.2-d155b11
 
 ### ✨ Highlights
