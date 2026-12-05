@@ -122,7 +122,7 @@ function hasWordTiming(lyrics: Lyrics) {
     lyrics.lines.some((line) => line.words.some((word) => word.end_ms > word.start_ms));
 }
 
-type ReadOptions = { preferred?: LyricSource; onAppleUnavailable?: () => void; preferAppleWordSync?: boolean; forCaptions?: boolean; timedOnly?: boolean };
+type ReadOptions = { preferred?: LyricSource; onAppleUnavailable?: () => void; preferAppleWordSync?: boolean; forCaptions?: boolean; timedOnly?: boolean; bestTiming?: boolean };
 export type SyncVersions = { apple: Lyrics; lyssna: Lyrics };
 type LyricsSelection = { lyrics?: Lyrics; syncVersions?: SyncVersions };
 
@@ -131,7 +131,7 @@ export async function readLyrics(track: Track, duration: number, sources: LyricS
 }
 
 export async function readLyricsSelection(track: Track, duration: number, sources: LyricSource[], host: Host, {
-  preferred, onAppleUnavailable, preferAppleWordSync, forCaptions, timedOnly = forCaptions, displayUncurated, onComparingSources, onGimmicks,
+  preferred, onAppleUnavailable, preferAppleWordSync, forCaptions, timedOnly = forCaptions, bestTiming, displayUncurated, onComparingSources, onGimmicks,
 }: ReadOptions & { displayUncurated?: boolean; onComparingSources?: (lyrics: Lyrics) => void;
   onGimmicks?: (gimmicks: SongGimmicks) => void } = {}): Promise<LyricsSelection> {
   const available = (id: LyricSource) => !track.local || (id !== "spicy" && id !== "spotify");
@@ -175,7 +175,7 @@ export async function readLyricsSelection(track: Track, duration: number, source
       return (await readCommunity()) ?? undefined;
     } else if (id === "apple") {
       const lyrics = await readApple();
-      if (lyrics) return selected ? lyrics : preferWordTiming(lyrics);
+      if (lyrics) return selected || bestTiming ? lyrics : preferWordTiming(lyrics);
       if (selected && lyrics === undefined && spicyEnabled) {
         const fallback = await readSpicy();
         if (fallback?.source === spicyAppleSource) return fallback;
@@ -228,6 +228,20 @@ export async function readLyricsSelection(track: Track, duration: number, source
   }
 
   try {
+    if (bestTiming) {
+      const order = preferred && sources.includes(preferred)
+        ? [preferred, ...sources.filter(id => id !== preferred)]
+        : sources;
+      let fallback: Lyrics | undefined;
+      for (const id of order) {
+        const lyrics = await fromSource(id, id === preferred);
+        if (id === "lyssna" && lyrics?.instrumental) return { lyrics };
+        if (!lyrics?.lines.length || lyrics.instrumental) continue;
+        if (hasWordTiming(lyrics) && !lyrics.estimated_words) return select(lyrics, id, id === preferred);
+        if (!fallback || (lyrics.synced && !fallback.synced)) fallback = lyrics;
+      }
+      return { lyrics: fallback };
+    }
     if (forCaptions && sources.includes("lyssna")) {
       const community = await readCommunity();
       if (community && hasWordTiming(community)) return { lyrics: community };
