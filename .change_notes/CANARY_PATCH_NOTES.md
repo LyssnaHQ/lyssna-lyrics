@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.3-958b479
+
+### ✨ Highlights
+
+- **TTML Creator** keeps overlapping lyrics in their original order, so adding song sections no longer makes those lines look added or removed on upload.
+
 ## v1.4.3-f5a72b3
 
 ### ✨ Highlights
