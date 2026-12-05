@@ -1,7 +1,7 @@
 import type { Host } from "./host";
 import type { ReactNode } from "react";
-import { FilePenLine, RectangleHorizontal } from "lucide-react";
-import { CinemaIcon, FullScreenIcon, PopoutIcon } from "./lyssna/toolbar-icons";
+import { FilePenLine } from "lucide-react";
+import { CinemaIcon, CinemaModeIcon, FullScreenIcon, PopoutIcon } from "./lyssna/toolbar-icons";
 import { nativeFullscreenButton, playbarSelector } from "./playbar-controls";
 import { attachSpotifyTooltip } from "./spotify-tooltip";
 
@@ -27,7 +27,7 @@ export function playbarViewButtons(host: Host, onFullscreen: (event: MouseEvent)
   const fullscreen = viewButton(host, "Lyssna Lyrics fullscreen", <FullScreenIcon />, onFullscreen);
   const { button } = fullscreen;
   button.classList.add("lyssna-playbar-fullscreen");
-  const cinemaMode = viewButton(host, "Lyssna Lyrics Cinema", <RectangleHorizontal size={19} aria-hidden="true" />, onCinemaMode);
+  const cinemaMode = viewButton(host, "Lyssna Lyrics Cinema mode", <CinemaModeIcon />, onCinemaMode);
   const popout = onPopout && viewButton(host, "Pop out lyrics", <PopoutIcon />, onPopout);
   const cinema = viewButton(host, "Cinema Lyrics Window", <CinemaIcon />, onCinema);
   const creator = viewButton(host, "TTML Creator", <FilePenLine size={19} />, onCreator);
@@ -55,21 +55,19 @@ export function playbarViewButtons(host: Host, onFullscreen: (event: MouseEvent)
         else if (!native && button.parentElement !== controls) controls.append(button);
       }
       const anchor = legacy ?? button;
-      if (anchor.isConnected) {
-        if (cinemaMode.button.style.order !== anchor.style.order) cinemaMode.button.style.order = anchor.style.order;
-        if (anchor.nextElementSibling !== cinemaMode.button) anchor.after(cinemaMode.button);
-      } else cinemaMode.button.remove();
       // Keep the hidden native fullscreen button adjacent to its replacement.
       const previous = anchor.previousElementSibling;
       const before = previous instanceof HTMLElement && previous.matches(nativeFullscreenButton) ? previous : anchor;
-      placeBefore(creator.button, before, showCreator);
+      placeBefore(cinemaMode.button, before, true);
+      const cinemaModeAnchor = cinemaMode.button.isConnected ? cinemaMode.button : before;
+      placeBefore(creator.button, cinemaModeAnchor, showCreator);
       if (controls && showCreator && creatorActive) {
         if (spectrogram.parentElement !== controls) controls.prepend(spectrogram);
       } else spectrogram.remove();
       const pressed = String(creatorActive);
       if (creator.button.getAttribute("aria-pressed") !== pressed) creator.button.setAttribute("aria-pressed", pressed);
       const legacyPopout = document.getElementById("LyssnaLyrics_PopupLyricsButton");
-      const popoutAnchor = creator.button.isConnected ? creator.button : before;
+      const popoutAnchor = creator.button.isConnected ? creator.button : cinemaModeAnchor;
       placeBefore(popout?.button, popoutAnchor, showPopout && !legacyPopout);
       const cinemaAnchor = legacyPopout ?? (popout?.button.isConnected ? popout.button : popoutAnchor);
       placeBefore(cinema.button, cinemaAnchor, showCinema && !document.getElementById("LyssnaLyrics_ExternalCinemaButton"));

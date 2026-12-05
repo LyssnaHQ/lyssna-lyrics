@@ -667,6 +667,30 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   bottom: 60px;
 }
 
+.lyssna-lyrics-view .lyrics-resume-fullscreen {
+  position: absolute;
+  z-index: 11;
+  inset: 20px auto auto 50%;
+  translate: -50% 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid #ffffff38;
+  border-radius: 999px;
+  color: #fff;
+  background: #181818e8;
+  font: 600 13px var(--encore-body-font-stack, system-ui, sans-serif);
+  white-space: nowrap;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  cursor: pointer;
+}
+
+.lyssna-lyrics-view .lyrics-resume-fullscreen:is(:hover, :focus-visible) {
+  background: #303030;
+}
+
 .lyssna-lyrics-view .lyrics-media > .cover {
   display: block;
   width: 100%;
