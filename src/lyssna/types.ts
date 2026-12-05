@@ -22,6 +22,8 @@ export interface Line {
   sung_by?: "second" | "third";
   section?: string;
   section_singer?: string;
+  /** Position in the source TTML, before sorting by playback time. */
+  ttmlIndex?: number;
 }
 export interface LyssnaContributor {
   user_id?: string;

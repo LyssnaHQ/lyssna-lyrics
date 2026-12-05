@@ -8,7 +8,7 @@ import { TrackArtwork } from "../spotify-artwork";
 import { InstrumentalAction } from "../instrumental-actions";
 import { enabledSources, refreshPublishedLyrics, type LyricSource } from "../lyric-sources";
 import { useLocalTrackIsrc } from "../local-track-isrc";
-import { lyricsChanged, parseLocalTtml, saveLocalLyrics } from "../local-lyrics";
+import { lyricsChanged, parseLocalTtml, saveLocalLyrics, ttmlLinesInSourceOrder } from "../local-lyrics";
 import { displayLyrics, needsWordSync } from "../word-sync";
 import type { Lyrics } from "../lyssna/types";
 import { LyricsDisplay } from "../lyssna/renderer";
@@ -61,9 +61,10 @@ function creatorTrack(track: SpotifyTrack, duration: number): Track {
 async function seedTimings(host: Host, lyrics: Lyrics, duration: number, trackId?: string) {
   if (!lyrics.synced || !needsWordSync(lyrics, duration)) return lyrics;
   const analysis = trackId ? await within(Promise.resolve().then(() => host.analysis(trackId)), 1500) : undefined;
-  return displayLyrics(lyrics, true, duration, analysis ? {
+  const ordered = { ...lyrics, lines: ttmlLinesInSourceOrder(lyrics.lines) };
+  return displayLyrics(ordered, true, duration, analysis ? {
     track: analysis.track, segments: analysis.segments ?? [], beats: analysis.beats ?? [],
-  } : undefined) ?? lyrics;
+  } : undefined) ?? ordered;
 }
 
 export function CreatorSurface({ host, view: owner, settings, close, reviewEditor, previewing, onLocalPlayback, onSubmitted, manageStoredData, capture, confirmFirstUpload }: {

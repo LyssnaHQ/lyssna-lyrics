@@ -1,4 +1,5 @@
 import type { Line, Lyrics, Word } from "./types";
+import { ttmlLinesInSourceOrder } from "../local-lyrics";
 import { repeatedPieces, symbolPieces } from "./ttml-syllables";
 import {
   sectionLabel,
@@ -1453,8 +1454,9 @@ function attachTrailingPunctuation(line: CreatorLine): CreatorLine {
 
 export function fromLyrics(lyrics: Lyrics): CreatorLine[] {
   let voices: string[] = [];
-  const firstLine = lyrics.lines.findIndex((line) => line.text.trim());
-  return lyrics.lines
+  const sourceLines = ttmlLinesInSourceOrder(lyrics.lines);
+  const firstLine = sourceLines.findIndex((line) => line.text.trim());
+  return sourceLines
     .flatMap((line, lineIndex): CreatorLine[] => {
       if (line.section) voices = voicesOf(line.section_singer ?? "");
       const voiceFor = (style?: keyof typeof STYLE_INDEX) =>
@@ -2881,9 +2883,13 @@ export function setLineText(
 
 export function cursorAt(lines: CreatorLine[], ms: number): Cursor {
   let line = -1;
+  let latestStart = -Infinity;
   lines.forEach((each, index) => {
     const span = lineSpan(each);
-    if (span && span.start <= ms) line = index;
+    if (span && span.start <= ms && span.start >= latestStart) {
+      latestStart = span.start;
+      line = index;
+    }
   });
   if (line < 0) return { line: 0, unit: 0 };
   let unit = 0;
@@ -2919,7 +2925,7 @@ export function singingAt(lines: CreatorLine[], spans: ReturnType<typeof lineSpa
   for (const [lineIndex, line] of lines.entries()) {
     const span = spans[lineIndex];
     if (!span || position < span.start) continue;
-    playingLine = lineIndex;
+    if (span.start >= (spans[playingLine]?.start ?? -Infinity)) playingLine = lineIndex;
     if (position >= span.end) continue;
     singing.add(lineIndex);
     for (const [unitIndex, unit] of line.units.entries()) {
@@ -2930,7 +2936,9 @@ export function singingAt(lines: CreatorLine[], spans: ReturnType<typeof lineSpa
         position < unit.end
       ) {
         live.add(`${lineIndex}:${unitIndex}`);
-        latest = { line: lineIndex, unit: unitIndex, start: unit.start };
+        if (unit.start >= (latest?.start ?? -Infinity)) {
+          latest = { line: lineIndex, unit: unitIndex, start: unit.start };
+        }
       }
     }
   }

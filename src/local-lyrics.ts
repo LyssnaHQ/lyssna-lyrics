@@ -231,6 +231,7 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
     annotations.set(key, data);
   }
   let previousSection: Element | null = null;
+  let ttmlIndex = 0;
   const groups = paragraphs.map((element, index) => {
     const firstWord = element.querySelector("span[begin]");
     const start = timestamp(element.getAttribute("begin")) ?? timestamp(firstWord?.getAttribute("begin") ?? null) ?? 0;
@@ -262,6 +263,7 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
         timestamp(vocal.getAttribute("end")) ?? end, true, opposite, useWordTiming, voiceOf, attribute(vocal, "agent") ?? agent,
         element.getAttributeNS(lyssnaNamespace, "voice")));
     const result = [main, ...background].filter(({ line }) => line.text);
+    for (const { line } of result) line.ttmlIndex = ttmlIndex++;
     const part = section && attribute(section, "songPart");
     if (result.length && section !== previousSection) {
       previousSection = section;
@@ -285,6 +287,11 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
   const timing_kind = !synced ? "static" : lines.some((line) => line.words.length) ? "word" : "line";
   const songwriters = Array.from(xml.getElementsByTagNameNS("*", "songwriter")).map((writer) => writer.textContent?.trim() ?? "").filter(Boolean).slice(0, 100);
   return { lines, songwriters, source: "Imported TTML", synced, timing_kind, instrumental: false };
+}
+
+export function ttmlLinesInSourceOrder(lines: Line[]): Line[] {
+  if (lines.every((line, index) => line.ttmlIndex === undefined || line.ttmlIndex === index)) return lines;
+  return lines.toSorted((a, b) => (a.ttmlIndex ?? Infinity) - (b.ttmlIndex ?? Infinity));
 }
 
 export function listLocalLyrics(): Promise<TransferLyrics[]> {
