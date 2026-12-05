@@ -1119,10 +1119,18 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   useLayoutEffect(() => {
     if (externalCinema || !fullscreen) return;
     const page = parent.ownerDocument;
+    let buttonsVisible = true;
     const setVisible = (visible: boolean) => {
-      void host.setWindowButtonsVisible(visible)?.catch((error) => {
-        console.warn("[Lyssna Lyrics] Could not update Spotify window buttons", error);
-      });
+      buttonsVisible = visible;
+      if (visible) parent.removeAttribute("data-window-buttons-hidden");
+      void host.setWindowButtonsVisible(visible)
+        ?.then(() => {
+          if (!visible && !buttonsVisible) parent.setAttribute("data-window-buttons-hidden", "");
+        })
+        .catch((error) => {
+          if (!visible) parent.removeAttribute("data-window-buttons-hidden");
+          console.warn("[Lyssna Lyrics] Could not update Spotify window buttons", error);
+        });
     };
     const hide = () => { if (!page.hidden) setVisible(false); };
     const show = () => setVisible(true);

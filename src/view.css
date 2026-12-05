@@ -1722,7 +1722,9 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   flex-direction: column;
 }
 
-.lyssna-lyrics-view.immersive:not(:fullscreen, .lyssna-cinema-window) .lyrics-page:not(.toolbar-bottom) > .lyrics-toolbar {
+.lyssna-lyrics-view.immersive:not(:fullscreen, .lyssna-cinema-window):is(
+  :not([data-window-buttons-hidden]), :has(> .lyrics-page > .lyrics-resume-fullscreen)
+) > .lyrics-page:not(.toolbar-bottom) > .lyrics-toolbar {
   top: 64px;
 }
 
