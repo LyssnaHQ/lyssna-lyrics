@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.2-2c3d444
+
+### ✨ Highlights
+
+- Find the **Cinema mode** button beside **Full screen** in the lyrics control pill.
+
 ## v1.4.2-37bab61
 
 ### ✨ Highlights
