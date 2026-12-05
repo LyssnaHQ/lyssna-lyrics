@@ -19,6 +19,7 @@ import { isListeningPlaceStory, storyDuration, wrappedHero, wrappedImage, wrappe
 import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory, type WrappedEntry } from "./wrapped-layout";
 import { loadSpotifyWrapped, spotifyWrappedAvailability } from "./wrapped-spotify";
 import { createWrappedPlayback } from "./wrapped-playback";
+import { observeWrappedFooter } from "./wrapped-footer";
 import { LEAD_MS, SaveButton, StoryContent, StoryDownload, summaryContext } from "./wrapped-story";
 import { WrappedRing } from "./wrapped-ring";
 import type { WrappedAudioLevels } from "./wrapped-audio-levels";
@@ -31,6 +32,7 @@ import lyricsStyles from "./lyssna/lyrics.css?inline";
 import styles from "./wrapped-view.css?inline";
 
 const HOLD_MS = 220;
+const soundtrackExitMs = 220;
 const availabilityIntervalMs = 6 * 60 * 60 * 1000;
 const ignoreNavigation = "button, a, [data-playable], .wrapped-footer, .lyssna-sign-in";
 const thanksStory: WrappedStory = {
@@ -509,19 +511,11 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const ring = story && !finale && !suspended && <WrappedRing host={host} trackId={trackId}
     playing={!!playingUri && native.playing} genreBars={genreBars} color={story.accent ?? "#cded74"}
     reduceMotion={reduceMotion} meter={meter} place={placeScene} />;
+  const showStoryFooter = !!story && !!layout && !finale && !artistVideo;
+  const footerSong = showStoryFooter && !suspended && (music || playingUri) ? shownSoundtrack : undefined;
+  const showSoundtrack = !!footerSong;
 
-  useLayoutEffect(() => {
-    const view = footer?.parentElement;
-    if (!footer || !view) return;
-    const size = () => view.style.setProperty("--wrapped-footer-height", `${footer.offsetHeight}px`);
-    size();
-    const observer = new ResizeObserver(size);
-    observer.observe(footer, { box: "border-box" });
-    return () => {
-      observer.disconnect();
-      view.style.removeProperty("--wrapped-footer-height");
-    };
-  }, [footer]);
+  useLayoutEffect(() => footer && showSoundtrack ? observeWrappedFooter(footer) : undefined, [footer, index, showSoundtrack]);
 
   return <section className={`wrapped-view${reduceMotion ? " reduce-motion" : ""}`} aria-label="Your Spotify Wrapped" style={storyStyle} onKeyDown={keys}
     onPointerDown={press} onPointerUp={release} onPointerLeave={cancelPress} onPointerCancel={cancelPress}
@@ -597,7 +591,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     </article> : finale ? <WrappedThankYou /> : artistVideo ? <article className="wrapped-story artist-message-story" aria-label="Artist message">
       <WrappedVideo key={artistVideo.id ?? artistVideo.url} clip={artistVideo} host={host} paused={suspended} levels={meter}
         onEnd={restoreVideoSoundtrack} onBeforePlay={pauseSpotifySoundtrack} />
-    </article> : story && layout ? <>
+    </article> : story && layout ? (
       <div className="wrapped-stage">
         <StoryContent key={`story:${story.id}:${index}`} story={story} layout={layout} playingUri={playingUri} summary={summary} genreBars={genreBars}
           countFinished={minutesCount && countFinished} onCountFinished={minutesCount ? finishCount : undefined}
@@ -637,17 +631,15 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
           }} />
         {placeScene && ring}
       </div>
-      <div className="wrapped-footer" ref={setFooter}>
-        {!suspended && (music || playingUri) && shownSoundtrack && <Soundtrack song={shownSoundtrack}
-          reduceMotion={reduceMotion}
-          onPlay={uri => playback.current?.playTrack(uri)}>
-          {playingStory && (!nowPlayingOpen || settings.lyrics_hide_npv) && renderCaptions(playingStory, preloadedLyrics)}
-        </Soundtrack>}
-        {save && <SaveButton key={save.uri} save={save} host={host} suspended={suspended} />}
-        <StoryDownload key={`download:${story.id}:${index}`} story={story} layout={layout} answer={answered} summary={summary}
-          playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined} />
-      </div>
-    </> : null}
+    ) : null}
+    <div className="wrapped-footer" ref={setFooter}>
+      <Soundtrack song={footerSong} reduceMotion={reduceMotion} onPlay={uri => playback.current?.playTrack(uri)}>
+        {showSoundtrack && playingStory && (!nowPlayingOpen || settings.lyrics_hide_npv) && renderCaptions(playingStory, preloadedLyrics)}
+      </Soundtrack>
+      {showStoryFooter && save && <SaveButton key={save.uri} save={save} host={host} suspended={suspended} />}
+      {showStoryFooter && <StoryDownload key={`download:${story.id}:${index}`} story={story} layout={layout} answer={answered} summary={summary}
+        playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined} />}
+    </div>
   </section>;
 }
 
@@ -664,18 +656,56 @@ function WrappedThankYou() {
 }
 
 function Soundtrack({ song, reduceMotion, onPlay, children }: {
-  song: WrappedSong; reduceMotion: boolean; onPlay: (uri: string) => void; children?: ReactNode;
+  song?: WrappedSong; reduceMotion: boolean; onPlay: (uri: string) => void; children?: ReactNode;
 }) {
-  return <aside className="wrapped-now" aria-label="Wrapped soundtrack">
-    {children && song.image && <div className="wrapped-now-ambience lyssna-lyrics-view">
-      <Ambience image={song.image} animate={!reduceMotion} reduceMotion={reduceMotion} />
+  const panel = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const [retained, setRetained] = useState<{ song: WrappedSong; children: ReactNode }>();
+  const shown = song ? { song, children } : retained;
+  const present = !!shown;
+
+  useLayoutEffect(() => {
+    const box = panel.current;
+    const inner = content.current;
+    if (!box || !inner) return;
+    const resize = () => box.style.setProperty("--wrapped-now-height", `${inner.offsetHeight + 2}px`);
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(inner);
+    return () => observer.disconnect();
+  }, [present]);
+
+  useLayoutEffect(() => {
+    const box = panel.current;
+    if (!box) return;
+    if (song) {
+      box.style.removeProperty("--wrapped-now-exit-width");
+      box.style.removeProperty("--wrapped-now-exit-height");
+      setRetained({ song, children });
+      return;
+    }
+    if (reduceMotion) { setRetained(undefined); return; }
+    box.style.setProperty("--wrapped-now-exit-width", `${box.offsetWidth}px`);
+    box.style.setProperty("--wrapped-now-exit-height", `${box.offsetHeight}px`);
+    const timer = window.setTimeout(() => setRetained(undefined), soundtrackExitMs);
+    return () => window.clearTimeout(timer);
+  }, [song, children, reduceMotion]);
+
+  if (!shown) return null;
+  const track = shown.song;
+  return <aside ref={panel} className="wrapped-now" aria-label="Wrapped soundtrack" data-exiting={!song || undefined}
+    aria-hidden={!song || undefined} inert={!song || undefined}>
+    {shown.children && track.image && <div className="wrapped-now-ambience lyssna-lyrics-view">
+      <Ambience image={track.image} animate={!!song && !reduceMotion} reduceMotion={reduceMotion} />
     </div>}
-    {children}
-    <button type="button" className="wrapped-now-song" aria-label={`Play full song: ${song.title}`} title="Play full song in Spotify"
-      onClick={() => onPlay(song.uri)}>
-      {song.image && <img src={song.image} alt="" draggable={false} />}
-      <span><strong>{song.title}</strong><small>{song.artists}</small></span>
-    </button>
+    <div className="wrapped-now-content" ref={content}>
+      {shown.children}
+      <button type="button" className="wrapped-now-song" aria-label={`Play full song: ${track.title}`} title="Play full song in Spotify"
+        onClick={() => onPlay(track.uri)}>
+        {track.image && <img src={track.image} alt="" draggable={false} />}
+        <span><strong>{track.title}</strong><small>{track.artists}</small></span>
+      </button>
+    </div>
   </aside>;
 }
 
