@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.3-e6f768c
+
+### ✨ Highlights
+
+- Spotify Wrapped does less work per frame while showing synced lyrics and the audio visualizer.
+
 ## v1.4.3-958b479
 
 ### ✨ Highlights
