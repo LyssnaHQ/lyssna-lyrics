@@ -1,7 +1,8 @@
 const key = "lyssna-lyrics.v1.view-session";
 const previousKey = "lyssna-lyrics.v1.active-view";
 
-export type ViewSession = { route?: string; lyrics: boolean; fullscreen?: true };
+export type FullscreenMode = "display" | "cinema";
+export type ViewSession = { route?: string; lyrics: boolean; fullscreenMode?: FullscreenMode };
 
 export function readViewSession(): ViewSession | undefined {
   try {
@@ -10,8 +11,10 @@ export function readViewSession(): ViewSession | undefined {
       const route = typeof saved.route === "string" && /^\/(?!\/)[^\\\x00-\x1f]*$/.test(saved.route)
         ? saved.route
         : undefined;
-      const fullscreen = saved.lyrics && saved.fullscreen === true ? true : undefined;
-      return { route, lyrics: saved.lyrics, fullscreen };
+      const fullscreenMode = saved.lyrics && saved.fullscreen === true
+        ? saved.fullscreenMode === "cinema" ? "cinema" : "display"
+        : undefined;
+      return { route, lyrics: saved.lyrics, fullscreenMode };
     }
     if (sessionStorage.getItem(previousKey) === "open") return { lyrics: true };
   } catch (error) {
@@ -21,7 +24,8 @@ export function readViewSession(): ViewSession | undefined {
 
 export function saveViewSession(session: ViewSession) {
   try {
-    localStorage.setItem(key, JSON.stringify(session));
+    // Keep the flag readable by older builds, which restore either mode inside the window.
+    localStorage.setItem(key, JSON.stringify({ ...session, fullscreen: session.fullscreenMode ? true : undefined }));
     sessionStorage.removeItem(previousKey);
   } catch (error) {
     console.warn("[Lyssna Lyrics] Could not save the current view", error);
