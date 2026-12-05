@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.2-75441f9
+
+### ✨ Highlights
+
+- The **Cinema** control pill moves up once Spotify hides its window buttons.
+
 ## v1.4.2-37d7a4b
 
 ### ✨ Highlights
