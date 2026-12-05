@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.2-4b3a4a9
+
+### ✨ Highlights
+
+- **Remember fullscreen state** keeps fullscreen lyrics open while Spotify finishes starting up.
+
 ## v1.4.2-3dbcc97
 
 ### ✨ Highlights
