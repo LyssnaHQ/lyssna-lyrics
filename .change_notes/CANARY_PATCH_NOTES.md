@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.2-37bab61
+
+### ✨ Highlights
+
+- **Remember fullscreen state** keeps your choice when Spotify minimizes. Use **Resume full screen** if Spotify needs a click when you return.
+- **Cinema mode** has a new window icon on both toolbars.
+
 ## v1.4.2-1cbd797
 
 ### ✨ Highlights
