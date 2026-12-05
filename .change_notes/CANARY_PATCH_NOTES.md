@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.2-1cbd797
+
+### ✨ Highlights
+
+- **Remember fullscreen state** remembers **Cinema** and **Full screen**. If Spotify requires a click after reopening, clicking the lyrics resumes display fullscreen.
+
 ## v1.4.2-f39b57a
 
 ### ✨ Highlights
