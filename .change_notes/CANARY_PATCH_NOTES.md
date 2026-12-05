@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.2-f39b57a
+
+### ✨ Highlights
+
+- **Cinema** fills the Spotify window. Find it beside **Full screen** in the playbar and lyrics toolbar.
+- **Remember fullscreen state** keeps lyrics in Cinema if Spotify drops fullscreen when reopening its window.
+
 ## v1.4.2-4b3a4a9
 
 ### ✨ Highlights
