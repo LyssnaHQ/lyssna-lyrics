@@ -52,6 +52,7 @@ type SpotifyMenus = {
   TrackMenu?: ComponentType<SpotifyMenuProps & { uri: string; saveTrackUri: string; albumUri: string; artists: { uri: string }[] }>;
 };
 type ClipboardAPI = { copy?(value: string): Promise<void> | void };
+type NativeWindowAPI = { setWindowButtonsVisibility?(visible: boolean): Promise<void> };
 type SpotifyLayoutStorage = { getItem(key: string): unknown; setItem(key: string, value: number): void };
 type PlaybackToggle = { getValue(): Promise<boolean>; setValue(value: boolean): Promise<unknown> };
 type HeaderImages = { sources?: ImageSource[] };
@@ -367,6 +368,8 @@ export function getHost() {
   const layoutStorage = (kit?.Platform.LocalStorageAPI ?? spice?.Platform?.LocalStorageAPI) as SpotifyLayoutStorage | undefined;
   const customApps = new Set(["marketplace", "lyrics-plus", ...customAppRoutes(spice?.Config), ...customAppRoutes(kit?.Config)]);
   const spotifyWeb = kit?.Http ?? spice?.CosmosAsync;
+  const nativeWindow = (kit?.Platform.NativeAPI ?? spice?.Platform?.NativeAPI) as NativeWindowAPI | undefined;
+  let windowButtonUpdate = Promise.resolve();
   const otherMainView = (location?: HistoryLocation) => {
     const [route, app] = location?.pathname.toLowerCase().slice(1).split("/") ?? [];
     return lyricsRoute(location) || customApps.has(route === "app" ? app : route);
@@ -536,6 +539,11 @@ export function getHost() {
     notifyError(message: string) {
       if (spice?.showNotification) spice.showNotification(message, true);
       else console.warn(`[Lyssna Lyrics] ${message}`);
+    },
+    setWindowButtonsVisible(visible: boolean) {
+      if (!nativeWindow?.setWindowButtonsVisibility) return;
+      windowButtonUpdate = windowButtonUpdate.catch(() => {}).then(() => nativeWindow.setWindowButtonsVisibility?.(visible));
+      return windowButtonUpdate;
     },
     async copyText(text: string, view = window) {
       const clipboard = (kit?.Platform.ClipboardAPI ?? spice?.Platform?.ClipboardAPI) as ClipboardAPI | undefined;

@@ -1083,14 +1083,25 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   useEffect(() => {
     if (!resumeDisplay) return;
     const page = parent.ownerDocument;
+    let active = true;
+    let automaticFullscreen = false;
     const resume = () => {
-      if (resumeAfterReopen.current && !page.hidden && page.hasFocus() && view.navigator.userActivation?.isActive) {
+      const hasActivation = page.hasFocus() && view.navigator.userActivation?.isActive;
+      if (resumeAfterReopen.current && !page.hidden && (automaticFullscreen || hasActivation)) {
         requestDisplayFullscreen(parent);
       }
     };
+    const automaticFullscreenPermission = { name: "fullscreen" as PermissionName, allowWithoutGesture: true };
+    void view.navigator.permissions?.query(automaticFullscreenPermission)
+      .then((permission) => {
+        if (!active || permission.state !== "granted") return;
+        automaticFullscreen = true;
+        resume();
+      }).catch(() => {});
     page.addEventListener("visibilitychange", resume);
     view.addEventListener("focus", resume);
     return () => {
+      active = false;
       page.removeEventListener("visibilitychange", resume);
       view.removeEventListener("focus", resume);
     };
@@ -1105,6 +1116,31 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     parent.classList.toggle("immersive", immersive);
     parent.classList.toggle("lyssna-slide-away", leaving);
   }, [parent, immersive, leaving]);
+  useLayoutEffect(() => {
+    if (externalCinema || !fullscreen) return;
+    const page = parent.ownerDocument;
+    const setVisible = (visible: boolean) => {
+      void host.setWindowButtonsVisible(visible)?.catch((error) => {
+        console.warn("[Lyssna Lyrics] Could not update Spotify window buttons", error);
+      });
+    };
+    const hide = () => { if (!page.hidden) setVisible(false); };
+    const show = () => setVisible(true);
+    hide();
+    view.addEventListener("focus", hide);
+    view.addEventListener("pageshow", hide);
+    view.addEventListener("pagehide", show);
+    page.addEventListener("visibilitychange", hide);
+    page.addEventListener("fullscreenchange", hide);
+    return () => {
+      view.removeEventListener("focus", hide);
+      view.removeEventListener("pageshow", hide);
+      view.removeEventListener("pagehide", show);
+      page.removeEventListener("visibilitychange", hide);
+      page.removeEventListener("fullscreenchange", hide);
+      show();
+    };
+  }, [externalCinema, fullscreen, host, parent, view]);
   useLayoutEffect(() => {
     onFullscreenChange?.(fullscreenMode, preferences.fullscreen_remember_state);
   }, [fullscreenMode, onFullscreenChange, preferences.fullscreen_remember_state]);
