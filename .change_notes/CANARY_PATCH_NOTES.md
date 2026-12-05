@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.2-3dbcc97
+
+### ✨ Highlights
+
+- **Remember fullscreen state** restores the fullscreen lyrics layout inside Spotify after a restart or refresh.
+- **Press F for fullscreen** opens or toggles fullscreen lyrics. Both options are off by default in **Advanced > Preferences**.
+
 ## v1.4.2-47ccd12
 
 ### ✨ Highlights
