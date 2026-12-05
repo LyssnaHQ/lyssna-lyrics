@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.2-45e275e
+
+### ✨ Highlights
+
+- Line-synced lyrics keep the full shape of slanted letters while the line fills.
+
 ## v1.4.2
 
 ### Lyssna Lyrics 1.4.2 is out 🎉
