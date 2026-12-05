@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.2-47ccd12
+
+### ✨ Highlights
+
+- The title and artist sit closer to the seek bar when fullscreen Canvas is idle.
+
 ## v1.4.2-45e275e
 
 ### ✨ Highlights
