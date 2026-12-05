@@ -1,5 +1,17 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.3-f5a72b3
+
+### ✨ Highlights
+
+- On split Wrapped stories, the text slides up only when the lyrics card overlaps it.
+- On the recap page, the lyrics card narrows to clear the share cards and animates as it appears, resizes, or closes.
+
+### 🎁 Spotify Wrapped
+
+- Duet lines follow your lyric alignment settings in the Wrapped lyrics card.
+- The playlist save button and the Wrapped Twin's **Save to Liked Songs** button are centered again.
+
 ## v1.4.3-ea8e35b
 
 ### ✨ Highlights
