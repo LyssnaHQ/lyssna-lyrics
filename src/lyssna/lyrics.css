@@ -2016,18 +2016,6 @@
   :is(.lyrics-fullscreen-controls, .lyrics-toolbar) {
   pointer-events: auto;
 }
-/* Appearing, the song details rise at once, ahead of the fading-in
-   controls; hiding, the controls fade before the details settle back, so the
-   two never overlap mid-move. */
-:scope.immersive
-  .canvas-lyrics:not(.narrow):is(
-    [data-tools="awake"],
-    [data-seeking="true"],
-    :has(:focus-visible)
-  )
-  :is(.lyrics-title, .lyrics-artists) {
-  transition: translate 220ms cubic-bezier(0.2, 0.7, 0.25, 1);
-}
 :scope.immersive
   .lyrics-page:not([data-tools="awake"]):not([data-seeking="true"]):not(
     :has(:focus-visible)
@@ -2256,26 +2244,7 @@
   width: auto;
   height: calc(var(--transport) * 1.05);
 }
-:scope.immersive .canvas-lyrics:not(.narrow) :is(.lyrics-title, .lyrics-artists) {
-  left: var(--fullscreen-gutter);
-  width: calc(var(--canvas-width) - var(--fullscreen-gutter) * 2);
-  max-width: none;
-  translate: 0 calc(-1 * var(--lyrics-dock-lift));
-  transition: translate 350ms cubic-bezier(0.2, 0.7, 0.25, 1) 200ms;
-}
-:scope.immersive .canvas-lyrics:not(.narrow) .lyrics-title {
-  bottom: calc(30px + var(--canvas-transport) * 0.9);
-}
-:scope.immersive .canvas-lyrics:not(.narrow) .lyrics-title .song-title {
-  font-size: calc(var(--canvas-transport) * 0.75);
-}
-:scope.immersive .canvas-lyrics:not(.narrow) .lyrics-artists {
-  bottom: 30px;
-  font-size: calc(var(--canvas-transport) * 0.45);
-}
-:scope.immersive
-  .canvas-lyrics.artwork-right:not(.narrow)
-  :is(.lyrics-title, .lyrics-artists, .lyrics-fullscreen-controls) {
+:scope.immersive .canvas-lyrics.artwork-right:not(.narrow) .lyrics-fullscreen-controls {
   left: auto;
   right: var(--fullscreen-gutter);
 }
