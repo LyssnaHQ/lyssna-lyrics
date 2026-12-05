@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.3-ea8e35b
+
+### ✨ Highlights
+
+- **TTML Creator** starts drafts with the best sync from your enabled sources, preferring word timing over line timing. Spicy Lyrics is excluded.
+
 ## v1.4.3
 
 ### Lyssna Lyrics 1.4.3 is out 🎉
