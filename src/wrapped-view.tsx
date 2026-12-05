@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { ArrowRight, LoaderCircle, MicVocal, Music, Pause, Play, RotateCw, X } from "lucide-react";
 import { lyssnaLogo, type Host } from "./host";
 import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "./enhancements/playlist-artwork";
@@ -123,6 +123,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const [paused, setPaused] = useState(false);
   const [holding, setHolding] = useState(false);
   const [music, setMusic] = useState(true);
+  const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   const [playingStory, setPlayingStory] = useState<string>();
   const [canvasStaging, setCanvasStaging] = useState<HTMLDivElement | null>(null);
   const [backgroundCanvas, setBackgroundCanvas] = useState<HTMLDivElement | null>(null);
@@ -509,6 +510,19 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     playing={!!playingUri && native.playing} genreBars={genreBars} color={story.accent ?? "#cded74"}
     reduceMotion={reduceMotion} meter={meter} place={placeScene} />;
 
+  useLayoutEffect(() => {
+    const view = footer?.parentElement;
+    if (!footer || !view) return;
+    const size = () => view.style.setProperty("--wrapped-footer-height", `${footer.offsetHeight}px`);
+    size();
+    const observer = new ResizeObserver(size);
+    observer.observe(footer, { box: "border-box" });
+    return () => {
+      observer.disconnect();
+      view.style.removeProperty("--wrapped-footer-height");
+    };
+  }, [footer]);
+
   return <section className={`wrapped-view${reduceMotion ? " reduce-motion" : ""}`} aria-label="Your Spotify Wrapped" style={storyStyle} onKeyDown={keys}
     onPointerDown={press} onPointerUp={release} onPointerLeave={cancelPress} onPointerCancel={cancelPress}
     onClick={event => clickStory(event, 1)} onContextMenu={event => {
@@ -623,7 +637,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
           }} />
         {placeScene && ring}
       </div>
-      <div className="wrapped-footer">
+      <div className="wrapped-footer" ref={setFooter}>
         {!suspended && (music || playingUri) && shownSoundtrack && <Soundtrack song={shownSoundtrack}
           reduceMotion={reduceMotion}
           onPlay={uri => playback.current?.playTrack(uri)}>
