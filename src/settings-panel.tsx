@@ -516,7 +516,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ]],
     ["Advanced", "Preferences", Settings2, [
       flag("settings_remember_place", "Remember settings location", "Reopen Settings on the tab and at the place it was closed.", "tab location remember reopen"),
-      flag("fullscreen_remember_state", "Remember fullscreen state", "Restore fullscreen lyrics in the Spotify window after a refresh or restart.", "remember fullscreen full screen restore reopen"),
+      flag("fullscreen_remember_state", "Remember fullscreen state", "Restore fullscreen lyrics in Cinema when Spotify reopens or refreshes.", "remember fullscreen full screen restore reopen cinema"),
       flag("fullscreen_f_shortcut", "Press F for fullscreen", "Press F in Spotify to open or toggle fullscreen lyrics.", "fullscreen full screen keyboard shortcut"),
       flag("settings_allow_hiding", "Allow hiding settings", "Hide settings you never change. Restore them from Hidden settings."),
       (settings.settings_allow_hiding || searching) && flag("settings_hide_buttons", "Show hide buttons", "Put a hide button beside each setting's name.",

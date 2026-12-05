@@ -1,17 +1,17 @@
 import type { Host } from "./host";
 import type { ReactNode } from "react";
-import { FilePenLine } from "lucide-react";
+import { FilePenLine, RectangleHorizontal } from "lucide-react";
 import { CinemaIcon, FullScreenIcon, PopoutIcon } from "./lyssna/toolbar-icons";
 import { nativeFullscreenButton, playbarSelector } from "./playbar-controls";
 import { attachSpotifyTooltip } from "./spotify-tooltip";
 
-function viewButton(host: Host, label: string, icon: ReactNode, onClick: (event: MouseEvent) => void, hint = label) {
+function viewButton(host: Host, label: string, icon: ReactNode, onClick: (event: MouseEvent) => void) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "lyssna-playbar-view-button";
   button.setAttribute("aria-label", label);
   button.addEventListener("click", onClick);
-  const detachTooltip = attachSpotifyTooltip(button, hint);
+  const detachTooltip = attachSpotifyTooltip(button, label);
   const root = host.mount(button);
   root.render(icon);
   return { button, dispose() {
@@ -22,11 +22,12 @@ function viewButton(host: Host, label: string, icon: ReactNode, onClick: (event:
   } };
 }
 
-export function playbarViewButtons(host: Host, onFullscreen: (event: MouseEvent) => void, onPopout: (() => void) | undefined,
+export function playbarViewButtons(host: Host, onFullscreen: (event: MouseEvent) => void, onCinemaMode: () => void, onPopout: (() => void) | undefined,
   onCinema: () => void, onCreator: () => void) {
-  const fullscreen = viewButton(host, "Lyssna Lyrics fullscreen", <FullScreenIcon />, onFullscreen, "Lyssna Lyrics fullscreen (Shift for cinema)");
+  const fullscreen = viewButton(host, "Lyssna Lyrics fullscreen", <FullScreenIcon />, onFullscreen);
   const { button } = fullscreen;
   button.classList.add("lyssna-playbar-fullscreen");
+  const cinemaMode = viewButton(host, "Lyssna Lyrics Cinema", <RectangleHorizontal size={19} aria-hidden="true" />, onCinemaMode);
   const popout = onPopout && viewButton(host, "Pop out lyrics", <PopoutIcon />, onPopout);
   const cinema = viewButton(host, "Cinema Lyrics Window", <CinemaIcon />, onCinema);
   const creator = viewButton(host, "TTML Creator", <FilePenLine size={19} />, onCreator);
@@ -54,6 +55,10 @@ export function playbarViewButtons(host: Host, onFullscreen: (event: MouseEvent)
         else if (!native && button.parentElement !== controls) controls.append(button);
       }
       const anchor = legacy ?? button;
+      if (anchor.isConnected) {
+        if (cinemaMode.button.style.order !== anchor.style.order) cinemaMode.button.style.order = anchor.style.order;
+        if (anchor.nextElementSibling !== cinemaMode.button) anchor.after(cinemaMode.button);
+      } else cinemaMode.button.remove();
       // Keep the hidden native fullscreen button adjacent to its replacement.
       const previous = anchor.previousElementSibling;
       const before = previous instanceof HTMLElement && previous.matches(nativeFullscreenButton) ? previous : anchor;
@@ -78,6 +83,7 @@ export function playbarViewButtons(host: Host, onFullscreen: (event: MouseEvent)
       spectrogram.remove();
       creator.dispose();
       fullscreen.dispose();
+      cinemaMode.dispose();
     },
   };
 }

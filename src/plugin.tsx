@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
-import { ChevronUp, Disc3, FilePenLine, FoldVertical, ListMusic, MessagesSquare, MicVocal, Music2, PanelLeftOpen, Settings as GearIcon, UnfoldVertical, X } from "lucide-react";
+import { ChevronUp, Disc3, FilePenLine, FoldVertical, ListMusic, MessagesSquare, MicVocal, Music2, PanelLeftOpen, RectangleHorizontal, Settings as GearIcon, UnfoldVertical, X } from "lucide-react";
 import { getHost, type CanvasInfo, type Host, type Root, type Track } from "./host";
 import { startBeatSaberLyrics } from "./beatsaber-lyrics";
 import { diagnosticLoggingEnabled, logDiagnostic, setDiagnosticLogging } from "./diagnostics";
@@ -703,7 +703,7 @@ function isFullscreenShortcut(event: KeyboardEvent) {
 
 function LyricsView({ host, options, close, parent, view = window, fullscreenRequest = 0, settingsRequest,
   openCreator, closeCreator, reviewEditor, reviewPreview, onDismissReviewPreview, onSidebarCover, onRecordingPlayback,
-  onFullscreenChange, capture, detachedPreview }: {
+  onEnterImmersive, onFullscreenChange, capture, detachedPreview }: {
   host: Host; options: BuildOptions; close: () => void; parent: HTMLElement; view?: Window;
   capture: SpotifyCapture;
   fullscreenRequest?: number;
@@ -715,6 +715,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   onDismissReviewPreview?(): void;
   onSidebarCover?(cover?: string): void;
   onRecordingPlayback?(playback?: CreatorPlayback): void;
+  onEnterImmersive?(): void;
   onFullscreenChange?(fullscreen: boolean, remember: boolean): void;
   detachedPreview?: DetachedPreview;
 }) {
@@ -783,6 +784,8 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     else if (!keepCreator) setCreatorTrackId(undefined);
   }, [keepCreator, showCreator, trackId]);
   const [fullscreen, setFullscreen] = useState(fullscreenRequest > 0);
+  const [displayFullscreen, setDisplayFullscreen] = useState(() => parent.matches(":fullscreen"));
+  const cinemaFullscreen = fullscreen && !displayFullscreen;
   const immersive = fullscreen || externalCinema;
   const lyrics = draft ?? foundLyrics.lyrics;
   const waiting = !draft && foundLyrics.waiting;
@@ -982,33 +985,50 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     saveSettings({ ...readSettings(), ...patch });
   }
 
-  function toggleFullscreen(cinema = false) {
+  async function exitDisplayFullscreen() {
+    if (!parent.matches(":fullscreen")) return;
+    exitingDisplay.current = true;
+    try {
+      await view.document.exitFullscreen();
+    } catch (error) {
+      exitingDisplay.current = false;
+      throw error;
+    }
+  }
+
+  function leaveFullscreen() {
+    if (leaving) return;
+    const finish = async () => {
+      try {
+        await exitDisplayFullscreen();
+        setFullscreen(false);
+      } catch {
+        // Stay in fullscreen if Spotify rejects the exit.
+      } finally {
+        setLeaving(false);
+      }
+    };
+    if (settings.fullscreen_animate_close && !settings.reduce_motion) {
+      setLeaving(true);
+      timer.current = view.setTimeout(finish, 180);
+    } else void finish();
+  }
+
+  function toggleFullscreen(mode: FullscreenMode) {
     if (externalCinema) {
       if (parent.matches(":fullscreen")) void view.document.exitFullscreen().catch(() => {});
       else requestDisplayFullscreen(parent);
       return;
     }
-    if (!fullscreen) {
-      setFullscreen(true);
-      if (!cinema) requestDisplayFullscreen(parent);
+    if (leaving) return;
+    if (mode === "display" ? displayFullscreen : cinemaFullscreen) {
+      leaveFullscreen();
       return;
     }
-    if (leaving) return;
-    const finish = () => {
-      setLeaving(false);
-      setFullscreen(false);
-      if (parent.matches(":fullscreen")) {
-        exitingDisplay.current = true;
-        void parent.ownerDocument.exitFullscreen().catch(() => {
-          exitingDisplay.current = false;
-          setFullscreen(parent.matches(":fullscreen"));
-        });
-      }
-    };
-    if (settings.fullscreen_animate_close && !settings.reduce_motion) {
-      setLeaving(true);
-      timer.current = window.setTimeout(finish, 180);
-    } else finish();
+    onEnterImmersive?.();
+    setFullscreen(true);
+    if (mode === "display") requestDisplayFullscreen(parent);
+    else void exitDisplayFullscreen().catch(() => {});
   }
 
   useLayoutEffect(() => {
@@ -1020,8 +1040,16 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   useLayoutEffect(() => {
     const page = parent.ownerDocument;
     let wasFullscreen = parent.matches(":fullscreen");
+    let wasHidden = page.hidden && wasFullscreen;
+    const noteWindowHidden = () => {
+      if (page.hidden && wasFullscreen) wasHidden = true;
+    };
+    const noteInput = (event: Event) => {
+      if (event.isTrusted && !page.hidden && page.hasFocus()) wasHidden = false;
+    };
     const sync = () => {
       const active = parent.matches(":fullscreen");
+      setDisplayFullscreen(active);
       if (externalCinema) {
         setFullscreen(active);
         return;
@@ -1029,17 +1057,36 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       if (wasFullscreen && !active) {
         const exitedByView = exitingDisplay.current;
         exitingDisplay.current = false;
-        window.clearTimeout(timer.current);
-        setLeaving(false);
-        setFullscreen(false);
-        if (!exitedByView && readSettings().lyrics_escape_exits) close();
+        const preferences = readSettings();
+        // Spotify may report the native exit after showing its window again.
+        const keepCinema = preferences.fullscreen_remember_state && (wasHidden || page.hidden || !page.hasFocus());
+        if (!exitedByView && !keepCinema) {
+          view.clearTimeout(timer.current);
+          setLeaving(false);
+          setFullscreen(false);
+          if (preferences.lyrics_escape_exits) close();
+        }
+        wasHidden = false;
       }
       wasFullscreen = active;
     };
     page.addEventListener("fullscreenchange", sync);
-    return () => page.removeEventListener("fullscreenchange", sync);
-  }, [parent, close, externalCinema]);
-  useEffect(() => () => clearTimeout(timer.current), []);
+    if (!externalCinema) {
+      page.addEventListener("visibilitychange", noteWindowHidden);
+      page.addEventListener("pointerdown", noteInput, true);
+      page.addEventListener("keydown", noteInput, true);
+    }
+    sync();
+    return () => {
+      page.removeEventListener("fullscreenchange", sync);
+      if (!externalCinema) {
+        page.removeEventListener("visibilitychange", noteWindowHidden);
+        page.removeEventListener("pointerdown", noteInput, true);
+        page.removeEventListener("keydown", noteInput, true);
+      }
+    };
+  }, [parent, close, externalCinema, view]);
+  useEffect(() => () => view.clearTimeout(timer.current), [view]);
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < 650));
     observer.observe(parent);
@@ -1073,8 +1120,14 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       if (shownQuickPicker && event.key === "Escape") closeQuickPicker();
       else if (showTtml) closeTtml();
       else if (showSettings) closeSettings();
-      else if (shortcut || event.key === "F11") toggleFullscreen(event.shiftKey);
-      else if (fullscreen && !settings.lyrics_escape_exits) toggleFullscreen();
+      else if (shortcut || event.key === "F11") {
+        if (!externalCinema && fullscreen && !event.shiftKey) leaveFullscreen();
+        else toggleFullscreen(event.shiftKey ? "cinema" : "display");
+      }
+      else if (fullscreen && !settings.lyrics_escape_exits) {
+        if (externalCinema) toggleFullscreen("display");
+        else leaveFullscreen();
+      }
       else close();
     };
     view.document.addEventListener("keydown", keyboard);
@@ -1150,9 +1203,12 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
         onClick={() => searchAgain(settings.lyrics_cache_action)}><RetryIcon /></button>}
       <button type="button" className="icon-button" data-icon="settings" title="Lyssna settings" aria-label="Lyssna settings"
         onClick={() => { setNotice(""); setSettingsPage("settings"); }}><GearIcon size={18} /></button>
-      <button type="button" className="icon-button" data-icon="fullscreen" title={fullscreen ? "Exit full screen" : externalCinema ? "Full screen" : "Full screen (Shift for cinema)"}
-        aria-label={fullscreen ? "Exit full screen" : "Full screen"}
-        data-fullscreen-active={fullscreen || undefined} onClick={(event) => toggleFullscreen(event.shiftKey)}><FullScreenIcon active={fullscreen} /></button>
+      {!externalCinema && <button type="button" className={`icon-button${cinemaFullscreen ? " active" : ""}`}
+        data-icon="cinema" title={cinemaFullscreen ? "Exit Cinema" : "Cinema"} aria-label="Cinema" aria-pressed={cinemaFullscreen}
+        onClick={() => toggleFullscreen("cinema")}><RectangleHorizontal size={18} aria-hidden="true" /></button>}
+      <button type="button" className="icon-button" data-icon="fullscreen" title={displayFullscreen ? "Exit full screen" : "Full screen"}
+        aria-label={displayFullscreen ? "Exit full screen" : "Full screen"}
+        data-fullscreen-active={displayFullscreen || undefined} onClick={(event) => toggleFullscreen(event.shiftKey ? "cinema" : "display")}><FullScreenIcon active={displayFullscreen} /></button>
     </div>
   </div>;
   const renderCover = (controls?: ReactNode) => <div className="lyrics-media lyrics-motion-stage">
@@ -1225,7 +1281,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
           </button>
           <span role="status">{showingOriginal ? "Showing original lyrics" : reviewLyrics ? "Showing the review preview" : "Showing your TTML draft"}</span>
           {(reviewLyrics ? keepCreator && !!currentReviewDraft : preferences.ttml_creator) && openCreator && <button type="button" onClick={() => {
-            if (fullscreen && !externalCinema) toggleFullscreen();
+            if (fullscreen && !externalCinema) leaveFullscreen();
             openCreator();
           }}>Back to Creator</button>}
           <button type="button" aria-pressed={showingOriginal} onClick={() => setShowingOriginal(value => !value)}>Original lyrics</button>
@@ -1779,10 +1835,6 @@ function startPlugin(host: Host, options: BuildOptions) {
   }
 
   async function open(mode?: FullscreenMode | "creator" | "review-edit" | "review-preview") {
-    if (mode === "cinema" && creatorOpen) {
-      openCinemaWindow();
-      return;
-    }
     if (mode === "creator" && !creatorEnabled && !creatorOpen) return;
     if (mode === "review-edit" && sidebar?.kind !== (reviewEditor.request()?.submitterId ? "whats-new" : "review")) return;
     if (mode === "review-preview" && !reviewPreview) return;
@@ -1849,6 +1901,11 @@ function startPlugin(host: Host, options: BuildOptions) {
     let fullscreenRequest = 0;
     let settingsRequest: SettingsRequest | undefined;
     const closeView = () => dismiss();
+    const placeImmersive = () => {
+      // Keep Spotify's route changes from detaching the native fullscreen element.
+      parent.classList.add("immersive");
+      if (shadowHost.parentElement !== document.body) document.body.append(shadowHost);
+    };
     const rememberFullscreen = (active: boolean, remember: boolean) => {
       if (unloading || close !== dismiss) return;
       if (!active) {
@@ -1870,12 +1927,13 @@ function startPlugin(host: Host, options: BuildOptions) {
       closeCreator={creatorOpen ? closeCreator : undefined} reviewEditor={reviewEditor}
       reviewPreview={reviewPreview} onDismissReviewPreview={dismissReviewPreview}
       onSidebarCover={setSidebarCover} onRecordingPlayback={setRecordingPlayback}
-      onFullscreenChange={rememberFullscreen} /></SongSheetScope>);
+      onEnterImmersive={placeImmersive} onFullscreenChange={rememberFullscreen} /></SongSheetScope>);
     showMainSettings = (request) => {
       settingsRequest = request;
       renderMainView?.();
     };
     enterFullscreen = (next) => {
+      placeImmersive();
       fullscreenRequest++;
       renderMainView?.();
       if (next === "display") requestDisplayFullscreen(parent);
@@ -1909,7 +1967,11 @@ function startPlugin(host: Host, options: BuildOptions) {
     throw error;
   }
   const viewButtons = playbarButtons = playbarViewButtons(host,
-    (event) => void open(event.shiftKey ? "cinema" : "display"),
+    (event) => {
+      if (event.shiftKey && creatorOpen) openCinemaWindow();
+      else void open(event.shiftKey ? "cinema" : "display");
+    },
+    () => void open("cinema"),
     pictureInPicture ? () => void openDetached("popout").catch((error) => {
       console.warn("[Lyssna Lyrics] Could not open pop-out", error);
       host.notifyError("Spotify couldn’t open the lyrics pop-out.");
@@ -2053,7 +2115,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (!mainContainer || !view || view.classList.contains("immersive")) return;
     const main = host.mainView();
     if (main && mainContainer.parentElement !== main) main.append(mainContainer);
-    if (main) view.classList.remove("lyssna-full-window");
+    view.classList.toggle("lyssna-full-window", mainContainer.parentElement === document.body);
   }
   function syncHost() {
     if (unloading) return;
