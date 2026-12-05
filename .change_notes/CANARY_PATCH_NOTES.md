@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.2-37d7a4b
+
+### ✨ Highlights
+
+- **Cinema mode** hides Spotify's window buttons and menu. They return when you leave Cinema.
+
 ## v1.4.2-2c3d444
 
 ### ✨ Highlights
