@@ -85,6 +85,8 @@ export const defaults = {
   lyrics_prefer_apple_word_sync: false,
   sync_other_plugin_preferences: false,
   settings_remember_place: true,
+  fullscreen_remember_state: false,
+  fullscreen_f_shortcut: false,
   settings_allow_hiding: false,
   settings_hide_buttons: true,
   hidden_settings: [] as string[],
