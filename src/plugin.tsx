@@ -1992,7 +1992,6 @@ function startPlugin(host: Host, options: BuildOptions) {
       if (event.shiftKey && creatorOpen) openCinemaWindow();
       else void open(event.shiftKey ? "cinema" : "display");
     },
-    () => void open("cinema"),
     pictureInPicture ? () => void openDetached("popout").catch((error) => {
       console.warn("[Lyssna Lyrics] Could not open pop-out", error);
       host.notifyError("Spotify couldn’t open the lyrics pop-out.");
