@@ -517,6 +517,7 @@
   opacity: 1;
 }
 .lyric-plain {
+  display: inline-block;
   -webkit-text-fill-color: rgb(255 255 255 / var(--unsung-alpha));
 }
 .lyric-line:is(.active, .past) .lyric-plain {
@@ -765,17 +766,16 @@
 .lyric-letter {
   filter: drop-shadow(var(--glow));
 }
-/* Italics and display fonts can paint beyond their advance width. Keep that
-   ink inside the gradient without widening syllables or changing line wraps.
-   Gradient stops stay relative to the original text width, excluding bleed. */
-.lyric-paint {
+/* Italics and display fonts can paint past their advance. Pad the paint box
+   while keeping the same text layout and sweep distance. */
+.lyric-paint,
+.lyric-line.active .lyric-plain {
   --glyph-bleed: 0.35em;
-  /* Paint bleed must not intercept clicks on adjacent lyric rows. */
-  pointer-events: none;
-  padding: 1em var(--glyph-bleed);
-  margin: -1em calc(-1 * var(--glyph-bleed));
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
+  --glyph-block-bleed: 1em;
+  --sweep-bleed: var(--glyph-bleed);
+  --sweep-size: calc(100% - 2 * var(--sweep-bleed));
+  padding: var(--glyph-block-bleed) var(--glyph-bleed);
+  margin: calc(-1 * var(--glyph-block-bleed)) calc(-1 * var(--glyph-bleed));
   /* Many fonts draw past each glyph's advance into the bleed: slanted
      tops to the right, tails to the left. At each end of the sweep the
      edge runs out through the bleed, so sung text is painted to its tips
@@ -783,26 +783,34 @@
   --sweep: var(--gradient-ratio, var(--line-gradient, -0.2));
   --sweep-overrun: calc(
     (max(0, var(--sweep) - 0.95) - max(0, -0.15 - var(--sweep))) * 20 *
-      (var(--glyph-bleed) + (100% - 2 * var(--glyph-bleed)) * 0.2)
+      (var(--sweep-bleed) + var(--sweep-size) * 0.2)
   );
   background-image: linear-gradient(
     var(--lyric-sweep-direction, 90deg),
     rgb(var(--lyric-rgb, 255 255 255) / var(--sung-alpha))
-      calc(
-        var(--glyph-bleed) + (100% - 2 * var(--glyph-bleed)) * var(--sweep) +
-          var(--sweep-overrun)
-      ),
+      calc(var(--sweep-bleed) + var(--sweep-size) * var(--sweep) + var(--sweep-overrun)),
     rgb(var(--lyric-rgb, 255 255 255) / var(--unsung-alpha))
-      calc(
-        var(--glyph-bleed) + (100% - 2 * var(--glyph-bleed)) *
-          (var(--sweep) + var(--sweep-soft, 0.2)) + var(--sweep-overrun)
-      )
+      calc(var(--sweep-bleed) + var(--sweep-size) * (var(--sweep) + var(--sweep-soft, 0.2)) + var(--sweep-overrun))
   );
   background-clip: text;
   -webkit-background-clip: text;
 }
+.lyric-paint {
+  /* Paint bleed must not intercept clicks on adjacent lyric rows. */
+  pointer-events: none;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
 .lyric-paint:dir(rtl) {
   --lyric-sweep-direction: 270deg;
+}
+/* A line-synced line being sung fills top to bottom. */
+.lyric-line.active .lyric-plain {
+  --lyric-sweep-direction: 180deg;
+  --sweep-bleed: var(--glyph-block-bleed);
+  --sweep: var(--line-wipe, 1);
+  --sweep-soft: 0.2;
+  -webkit-text-fill-color: transparent;
 }
 .lyric-line.active:hover .lyric-syllable:not(.emphasis),
 .lyric-line.active:hover .lyric-letter {
@@ -1959,21 +1967,6 @@
   opacity: 1;
 }
 
-/* A line-synced line being sung fills top to bottom. */
-.lyric-plain {
-  display: inline-block;
-}
-.lyric-line.active .lyric-plain {
-  --wipe: var(--line-wipe, 100%);
-  -webkit-text-fill-color: transparent;
-  background-image: linear-gradient(
-    180deg,
-    rgb(255 255 255 / var(--sung-alpha)) var(--wipe),
-    rgb(255 255 255 / var(--unsung-alpha)) calc(var(--wipe) + 20%)
-  );
-  background-clip: text;
-  -webkit-background-clip: text;
-}
 .lyrics-media {
   position: relative;
   width: var(--lyrics-art, 100%);

@@ -148,7 +148,7 @@ export class LyricAnimator {
       this.wiping.delete(index);
       return;
     }
-    const value = `${(120 * progress - 20).toFixed(2)}%`;
+    const value = (1.2 * progress - 0.2).toFixed(4);
     if (this.wiping.get(index) === value) return;
     element?.style.setProperty("--line-wipe", value);
     this.wiping.set(index, value);
