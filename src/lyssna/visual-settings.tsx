@@ -1,9 +1,9 @@
-import type { CSSProperties } from "react";
 import { AnimatorPresetControl } from "./animator-settings";
 import { ANIMATOR_PARAMETERS } from "./animator-tuning";
 import { WORD_FILTER_OPTIONS } from "./word-filter";
 import { DEFAULT_MARKER, MARKER_COLOURS } from "./highlighter";
 import { SettingRow, Toggle } from "./setting-row";
+import { SettingsRange } from "./settings-range";
 import { defaults, gravityDensityRange, type Settings } from "../settings";
 type KeysOf<T> = { [K in keyof Settings]: Settings[K] extends T ? K : never }[keyof Settings];
 type Flag = KeysOf<boolean>;
@@ -37,40 +37,20 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
     help: string,
     keywords: string,
     [min, max, step]: [number, number, number],
-    fallback: number,
     unit = "",
     off = false,
   ) => {
     if (off && !searching) return null;
-    const value = settings[key] ?? fallback;
+    const value = settings[key] ?? defaults[key];
     return (
       <SettingRow key={key} label={label} help={help} keywords={keywords}>
-        <span className="settings-range">
-          <input
-            type="range"
-            aria-label={label}
-            min={min}
-            max={max}
-            step={step}
-            value={value}
-            style={
-              {
-                "--fill": `${Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100))}%`,
-              } as CSSProperties
-            }
-            onChange={(event) =>
-              onSettings({ [key]: Number(event.target.value) })
-            }
-          />
-          <output>
-            {value}
-            {unit}
-          </output>
-        </span>
+        <SettingsRange label={label} value={value} min={min} max={max} step={step} unit={unit}
+          canReset={value !== defaults[key]} onChange={(next) => onSettings({ [key]: next })}
+          onReset={() => onSettings({ [key]: defaults[key] })} />
       </SettingRow>
     );
   };
-  const lyricSize = settings.lyric_size || 36;
+  const lyricSize = settings.lyric_size || defaults.lyric_size;
 return { flag, range, Look: [
         <SettingRow
           key="size"
@@ -78,24 +58,9 @@ return { flag, range, Look: [
           help="Make room for every word."
           keywords="lyrics size font scale"
         >
-          <span className="settings-range">
-            <input
-              type="range"
-              aria-label="Lyric text size"
-              min="18"
-              max="60"
-              value={lyricSize}
-              style={
-                {
-                  "--fill": `${((lyricSize - 18) / 42) * 100}%`,
-                } as CSSProperties
-              }
-              onChange={(event) =>
-                onSettings({ lyric_size: Number(event.target.value) })
-              }
-            />
-            <output>{Math.round(lyricSize)}</output>
-          </span>
+          <SettingsRange label="Lyric text size" value={lyricSize} min={18} max={60}
+            canReset={lyricSize !== defaults.lyric_size} onChange={(lyric_size) => onSettings({ lyric_size })}
+            onReset={() => onSettings({ lyric_size: defaults.lyric_size })} />
         </SettingRow>,
         <SettingRow
           key="background"
@@ -128,7 +93,6 @@ return { flag, range, Look: [
           "Blur the Cover art and Artist header backgrounds.",
           "background blur cover artist header image",
           [0, 48, 1],
-          0,
           " px",
           !["cover", "artist"].includes(settings.lyrics_background ?? ""),
         ),
@@ -241,8 +205,7 @@ return { flag, range, Look: [
           "Visualiser opacity",
           "How strongly the visualiser bars show behind the lyrics.",
           "visualiser visualizer opacity transparency bars",
-          [5, 100, 5],
-          40,
+          [5, 100, 1],
           "%",
           !settings.lyrics_visualiser,
         ),
@@ -263,8 +226,7 @@ return { flag, range, Look: [
           "Early scroll time",
           "How far ahead Early scroll moves to the next line.",
           "scroll ahead lead milliseconds",
-          [0, 800, 10],
-          200,
+          [0, 800, 1],
           " ms",
           !settings.lyrics_early_scroll,
         ),
@@ -335,7 +297,6 @@ return { flag, range, Look: [
           "Adjust how many words float around the current line.",
           "space gravity float words density fewer more",
           gravityDensityRange,
-          defaults.gravity_word_density,
           "%",
           !settings.space_gravity,
         ),
@@ -368,8 +329,7 @@ return { flag, range, Look: [
                 "Connecting line thickness",
                 "How broad the lines are, as a share of the Highlighter's band.",
                 "highlighter space gravity line link thickness width",
-                [10, 100, 5],
-                100,
+                [10, 100, 1],
                 "%",
                 settings.gravity_links === false,
               ),

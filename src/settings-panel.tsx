@@ -1,8 +1,8 @@
-import { cloneElement, isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactElement, type ReactNode, type RefObject, type UIEventHandler } from "react";
+import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactElement, type ReactNode, type RefObject, type UIEventHandler } from "react";
 import {
   Activity, AlignLeft, AppWindow, Archive, AudioLines, BadgeInfo, ChevronLeft, ChevronUp, FileText, Film,
   FlaskConical, Gauge, Hammer, HardDrive, Highlighter, Image, Languages, LayoutTemplate, ListFilter, ListMusic,
-  Maximize, Orbit, Palette, PanelRight, PanelsTopLeft, PenLine, Pin, RefreshCw, Search, Settings2,
+  Maximize, Orbit, Palette, PanelRight, PanelsTopLeft, PenLine, Pin, RefreshCw, RotateCcw, Search, Settings2,
   SlidersHorizontal, Sparkles, Timer, Type, UserRound, WandSparkles, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import EnhancementsSection from "./enhancements/section";
@@ -11,11 +11,13 @@ import { diagnosticLoggingEnabled, exportDiagnosticLog, subscribeDiagnosticLoggi
 import { AnimatorPanel } from "./lyssna/animator-settings";
 import { appFontStyles, FontControl } from "./font-settings";
 import { HiddenSettings, SettingRow, SettingsQuery, SettingsSection, Toggle } from "./lyssna/setting-row";
+import { SettingsRange } from "./lyssna/settings-range";
 import { visualRows } from "./lyssna/visual-settings";
 import { lyricSources, refreshLyrics } from "./lyric-sources";
 import { defaults, maxBackgroundBrightness, type Settings } from "./settings";
 import { LyricsLibrary, SourcesManager } from "./settings-library";
 import { exportSettings, importSettings } from "./settings-transfer";
+import { queueSettingsReset, type SettingsReset } from "./settings-reset";
 import { pictureInPicture } from "./popout";
 import { quickEffects } from "./quick-effects";
 import { AccountSettings, useSettingsAccount } from "./account-settings";
@@ -135,10 +137,16 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const [showChannels, setShowChannels] = useState(false);
   const [channelError, setChannelError] = useState("");
   const [transferring, setTransferring] = useState(false);
+  const [resetQueued, setResetQueued] = useState(false);
+  const [resetError, setResetError] = useState(false);
   const [exportingLog, setExportingLog] = useState(false);
   const [notice, setNotice] = useState<Feedback>();
   const [marker, setMarker] = useState<{ left: number; width: number }>();
   const modal = useRef<HTMLDialogElement>(null);
+  const resetDialog = useRef<HTMLDialogElement>(null);
+  const cancelReset = useRef<HTMLButtonElement>(null);
+  const resetTitle = useId();
+  const resetDescription = useId();
   const channelsTrigger = useRef<HTMLButtonElement>(null);
   const channelsPopover = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
@@ -324,6 +332,23 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     }
   }
 
+  function openReset() {
+    setResetError(false);
+    resetDialog.current?.showModal();
+    cancelReset.current?.focus();
+  }
+
+  function reset(kind: SettingsReset) {
+    setResetQueued(true);
+    setResetError(false);
+    try {
+      queueSettingsReset(kind);
+    } catch {
+      setResetQueued(false);
+      setResetError(true);
+    }
+  }
+
   async function exportLog() {
     setExportingLog(true);
     let tweaks: ReturnType<typeof readSpotifyTweaks> | undefined;
@@ -349,6 +374,13 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
 
   const emptyTrack = trackId ? undefined : "Play a song first.";
   const offset = trackId ? settings.lyric_song_offsets[trackId] ?? 0 : 0;
+  function changeSongOffset(value: number) {
+    if (!trackId) return;
+    const lyric_song_offsets = { ...settings.lyric_song_offsets };
+    if (value === 0) delete lyric_song_offsets[trackId];
+    else lyric_song_offsets[trackId] = value;
+    change({ lyric_song_offsets });
+  }
   const visualRowsByKey = new Map([...visuals.Look, ...visuals.Display, ...visuals.Effects, ...visuals.Layout]
     .map((row) => [visualRowKey(row), row]));
   const rowsFor = (...keys: string[]) => keys.map((key) => visualRowsByKey.get(key));
@@ -367,14 +399,14 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ["Appearance", "Background", Palette, [
       ...rowsFor("background"),
       range("lyrics_background_brightness", "Dynamic background brightness", "Adjust the brightness of animated and still artwork backgrounds.",
-        "background brightness ambience dynamic animated artwork dim", [0, maxBackgroundBrightness, 1], defaults.lyrics_background_brightness, "%",
+        "background brightness ambience dynamic animated artwork dim", [0, maxBackgroundBrightness, 1], "%",
         !["animated", "static"].includes(settings.lyrics_background)),
       ...rowsFor("lyrics_background_blur"),
     ]],
     ["Appearance", "Artwork", Image, rowsFor("animated_covers", "cover_animation"), true],
     ["Appearance", "Spotify Canvas", Film, [
       ...rowsFor("canvas_lyrics"),
-      <CanvasFrameSlider key="canvas-frame" control={canvasFrame} />,
+      <CanvasFrameSlider key={`canvas-frame:${trackId ?? "none"}`} control={canvasFrame} />,
     ]],
     ["Appearance", "Interface", PanelsTopLeft, [
       flag("liquid_glass", "Liquid Glass", "Use translucent glass for the lyrics toolbar and dialogs.", "theme glass blur translucent"),
@@ -383,7 +415,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ["Appearance", "Animation performance", Gauge, [
       flag("animation_fps_cap_enabled", "Limit animation frame rate", "Cap how often lyrics, scrolling and the moving background redraw, to save power.", "fps frame rate"),
       range("animation_fps_cap", "Animation frame rate", "The most frames per second animations draw while the limit is on.",
-        "fps frame rate", [15, 240, 5], 60, " fps", !settings.animation_fps_cap_enabled),
+        "fps frame rate", [15, 240, 1], " fps", !settings.animation_fps_cap_enabled),
     ]],
     ["Lyrics", "Language", Languages, rowsFor("romanized", "lyrics_translations", "romanization_below", "romaji_as_written"), true],
     ["Lyrics", "Credits", BadgeInfo, [
@@ -397,14 +429,13 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ]],
     ["Lyrics", "Timing and scrolling", Timer, [
       <SettingRow key="global-offset" label="Lyric timing offset" help="Positive values show lyrics earlier." keywords="delay timing offset">
-        <TimingOffsetSlider label="Lyric timing offset" value={settings.lyric_offset_ms}
-          onChange={(lyric_offset_ms) => change({ lyric_offset_ms })} />
+        <SettingsRange label="Lyric timing offset" value={settings.lyric_offset_ms} min={-10_000} max={10_000} unit=" ms" signed
+          canReset={settings.lyric_offset_ms !== defaults.lyric_offset_ms} onChange={(lyric_offset_ms) => change({ lyric_offset_ms })}
+          onReset={() => change({ lyric_offset_ms: defaults.lyric_offset_ms })} />
       </SettingRow>,
       <SettingRow key="song-offset" label="This song's offset" help="Added to the global lyric timing offset." unavailable={emptyTrack}>
-        <TimingOffsetSlider label="This song's offset" value={offset} disabled={!trackId}
-          onChange={(value) => {
-            if (trackId) change({ lyric_song_offsets: { ...settings.lyric_song_offsets, [trackId]: value } });
-          }} />
+        <SettingsRange key={trackId} label="This song's offset" value={offset} min={-10_000} max={10_000} unit=" ms" signed
+          disabled={!trackId} canReset={offset !== 0} onChange={changeSongOffset} onReset={() => changeSongOffset(0)} />
       </SettingRow>,
       ...rowsFor("experimental_word_sync", "lyrics_early_scroll", "lyrics_early_scroll_ms", "lyrics_smooth_scroll", "lyrics_follow_button"),
     ]],
@@ -534,6 +565,12 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         keywords="current build version canary stable beta access key private test release hidden build channel">
         <button type="button" className="pill outline" aria-haspopup="dialog" aria-expanded={showChannels} aria-controls="lyssna-build-channels"
           onClick={openChannels}>Manage</button>
+      </SettingRow>,
+    ]],
+    ["Advanced", "Reset", RotateCcw, [
+      <SettingRow key="reset" label="Reset Lyssna Lyrics" help="Restore default settings or delete local Lyssna data."
+        keywords="factory reset restore defaults clear delete">
+        <button type="button" className="pill outline" aria-haspopup="dialog" disabled={transferring} onClick={openReset}>Reset</button>
       </SettingRow>,
     ]],
   ];
@@ -734,21 +771,29 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       if (channelsPopover.current?.matches(":popover-open")) setShowChannels(false);
       else if (submenu) back();
       else close();
-    }}>{content}</dialog>;
-}
-
-function TimingOffsetSlider({ label, value, disabled, onChange }: {
-  label: string; value: number; disabled?: boolean; onChange(value: number): void;
-}) {
-  const limit = 10_000;
-  const text = `${value > 0 ? "+" : ""}${value} ms`;
-  const fill = (Math.max(-limit, Math.min(limit, value)) + limit) / (limit * 2) * 100;
-  return <span className="settings-range">
-    <input type="range" aria-label={label} aria-valuetext={text} min={-limit} max={limit} step={1}
-      value={value} disabled={disabled} style={{ "--fill": `${fill}%` } as CSSProperties}
-      onChange={(event) => onChange(event.currentTarget.valueAsNumber)} />
-    <output>{text}</output>
-  </span>;
+    }}>{content}
+    <dialog ref={resetDialog} style={fonts} className={`dialog load-ttml settings-reset-dialog${settings.liquid_glass ? " liquid-glass" : ""}`}
+      aria-labelledby={resetTitle} aria-describedby={resetDescription}
+      onCancel={(event) => {
+        event.stopPropagation();
+        if (resetQueued) event.preventDefault();
+      }} onKeyDown={(event) => event.stopPropagation()}>
+      <header className="load-ttml-head"><h2 id={resetTitle}>Reset Lyssna Lyrics?</h2></header>
+      <div className="load-ttml-body">
+        <div className="settings-reset-copy" id={resetDescription}>
+          <p>Spotify will reload. This cannot be undone.</p>
+          <p><strong>Reset all settings</strong> restores defaults for preferences, Spotify Tweaks, and song offsets.</p>
+          <p><strong>Reset all Lyssna data</strong> also deletes local lyrics, drafts, saved presets, recordings, and caches, and signs you out of Lyssna on this device.</p>
+        </div>
+        {resetError && <FeedbackNotice tone="error">Could not start the reset. Try again.</FeedbackNotice>}
+        <div className="load-ttml-actions settings-reset-actions">
+          <button ref={cancelReset} type="button" disabled={resetQueued} onClick={() => resetDialog.current?.close()}>Cancel</button>
+          <button type="button" disabled={resetQueued} onClick={() => reset("settings")}>Reset all settings</button>
+          <button type="button" disabled={resetQueued} onClick={() => reset("data")}>Reset all Lyssna data</button>
+        </div>
+      </div>
+    </dialog>
+  </dialog>;
 }
 
 type CanvasFrameControl = {
@@ -774,17 +819,10 @@ function CanvasFrameSlider({ control }: { control?: CanvasFrameControl }) {
   const current = timeline && timeline.video === video ? timeline : undefined;
   const max = current?.max ?? 0;
   const value = Math.min(max, Math.round((heldFrame ?? current?.seconds ?? 0) * 100));
-  const time = `${(value / 100).toFixed(2)} s`;
-  return <SettingRow label="Canvas frame" help="Drag to freeze the frame. Resume returns to normal Canvas playback."
+  return <SettingRow label="Canvas frame" help="Pick a frame to freeze. Reset resumes Canvas playback."
     unavailable={max ? undefined : "Open lyrics with an active Spotify Canvas."}>
-    <div className="settings-actions">
-      <span className="settings-range">
-        <input type="range" aria-label="Canvas frame" aria-valuetext={time} min={0} max={max || 1} value={value}
-          disabled={!max} style={{ "--fill": `${max ? (value / max) * 100 : 0}%` } as CSSProperties}
-          onChange={(event) => control?.hold(event.currentTarget.valueAsNumber / 100)} />
-        <output>{time}</output>
-      </span>
-      <button type="button" className="pill outline" disabled={heldFrame === undefined} onClick={control?.release}>Resume</button>
-    </div>
+    <SettingsRange label="Canvas frame" value={value / 100} min={0} max={(max || 1) / 100} step={0.01} unit=" s"
+      disabled={!max} canReset={heldFrame !== undefined} onChange={(seconds) => control?.hold(seconds)}
+      onReset={() => control?.release()} />
   </SettingRow>;
 }

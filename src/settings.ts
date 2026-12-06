@@ -3,7 +3,7 @@ import type { WordFilter } from "./lyssna/word-filter";
 
 export const spotifyMix = "Spotify Mix";
 export const maxBackgroundBrightness = 150;
-export const gravityDensityRange: [number, number, number] = [50, 150, 5];
+export const gravityDensityRange: [number, number, number] = [50, 150, 1];
 export const defaults = {
   liquid_glass: false,
   custom_fonts_enabled: true,

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { SettingRow } from "./setting-row";
+import { SliderReset } from "./settings-range";
 import { OverlayScrollbar } from "../overlay-scrollbar";
 import { FeedbackNotice, type Feedback } from "../feedback-notice";
 import {
@@ -89,6 +90,8 @@ function ValueSlider({
   };
   return (
     <span className="animator-slider">
+      <SliderReset label={parameter.label} disabled={value === parameter.defaultValue}
+        onClick={() => onChange(parameter.defaultValue)} />
       <input
         type="range"
         aria-label={parameter.label}
@@ -120,14 +123,6 @@ function ValueSlider({
       {parameter.unit && (
         <span className="animator-unit">{parameter.unit}</span>
       )}
-      <button
-        className="pill outline"
-        title={`Reset to ${parameter.defaultValue}`}
-        disabled={value === parameter.defaultValue}
-        onClick={() => onChange(parameter.defaultValue)}
-      >
-        Reset
-      </button>
     </span>
   );
 }

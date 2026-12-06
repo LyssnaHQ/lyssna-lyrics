@@ -17,13 +17,14 @@ function storedPolicy() {
   catch { return undefined; }
 }
 
-let policy = storedPolicy();
+let policy: LinkPolicy | null | undefined;
 let version: string | undefined;
 let pending: Promise<void> | undefined;
 let retryAt = 0;
 
 export function currentReviewLinkPolicy() {
-  return !version || version === policy?.version ? policy : undefined;
+  if (policy === undefined) policy = storedPolicy() ?? null;
+  return !version || version === policy?.version ? policy ?? undefined : undefined;
 }
 
 function refresh() {

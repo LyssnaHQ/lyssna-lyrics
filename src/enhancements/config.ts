@@ -79,6 +79,11 @@ export function initializeEnhancementPreferences() {
   storage.set(storageKey, JSON.stringify(enhancementPreferences(existing)));
 }
 
+export function resetEnhancementPreferences() {
+  // An empty record uses the built-in defaults and skips importing Legacy preferences.
+  storage.set(storageKey, "{}");
+}
+
 let lastSaved: string | null | undefined;
 let snapshot = defaults;
 export function getSettings(): EnhancementSettings {

@@ -155,6 +155,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  max-width: 100%;
 }
 :is(.settings-range, .animator-slider) input[type="range"] {
   appearance: none;
@@ -183,18 +184,44 @@
   background: light-dark(#000, #fff);
   box-shadow: 0 2px 4px #0006;
 }
-.settings-range output {
-  min-width: 24px;
-  white-space: nowrap;
-  font-size: 14px;
+.settings-range-reset {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: light-dark(#4c4c4c, #b3b3b3);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.settings-range-reset:hover:not(:disabled) {
+  color: inherit;
+  text-decoration: underline;
+}
+.settings-range-reset:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.settings-range-value {
+  display: inline-flex;
+  justify-content: flex-end;
+  flex: 0 0 76px;
+  white-space: pre;
+  font-size: 13px;
   color: light-dark(#4c4c4c, #b3b3b3);
   font-variant-numeric: tabular-nums;
 }
-.settings-range.off {
-  opacity: 0.45;
+.settings-range-value input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: right;
 }
-.settings-range.off input {
-  pointer-events: none;
+.settings-range input[type="range"] {
+  min-width: 60px;
 }
 .settings-number {
   display: flex;
@@ -662,17 +689,8 @@
 .lyrics-settings .font-control {
   width: 220px;
 }
-.lyrics-settings .settings-range input {
+.lyrics-settings .settings-range input[type="range"] {
   width: 180px;
-}
-/* Room for the widest value, such as "-2000 ms", so sliders line up. */
-.lyrics-settings .settings-range {
-  flex-shrink: 0;
-}
-.lyrics-settings .settings-range output {
-  min-width: 60px;
-  text-align: right;
-  font-size: 13px;
 }
 .lyrics-settings .settings-number {
   font-size: 13px;

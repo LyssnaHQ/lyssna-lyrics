@@ -22,6 +22,7 @@ import { displayLyrics, needsWordSync } from "./word-sync";
 import type { AudioAnalysisData } from "./experimental-word-sync";
 import { readSettings, saveSettings, settingsEvent, type Settings } from "./settings";
 import { channelLabels, SettingsPanel, type BuildOptions } from "./settings-panel";
+import { applySettingsReset, takeSettingsReset } from "./settings-reset";
 import { appFontStyles, copySpotifyFonts, selectedFont } from "./font-settings";
 import { downloadTtml, keepTemporaryLyricsFor, listLocalLyrics, lyricsChanged, removeLocalLyrics } from "./local-lyrics";
 import { LoadTtml } from "./lyssna/load-ttml";
@@ -1421,6 +1422,28 @@ function ProfileSettings({ host, options, close, capture, request }: {
 
 export default function start(options: BuildOptions) {
   const host = getHost();
+  const reset = takeSettingsReset();
+  if (!reset) return startWithConsent(host, options);
+
+  // Run after reload so creator drafts and captures finish closing before their storage is cleared.
+  let plugin: ReturnType<typeof startWithConsent> | undefined;
+  let disposed = false;
+  let openRequested = false;
+  void applySettingsReset(reset).catch((error) => {
+    console.warn("[Lyssna Lyrics] Reset failed:", error);
+    if (!disposed) host.notifyError("Could not complete the Lyssna reset. Try again in Settings > Advanced.");
+  }).then(() => {
+    if (disposed) return;
+    plugin = startWithConsent(host, options);
+    if (openRequested) plugin.open();
+  });
+  return {
+    open() { if (plugin) plugin.open(); else openRequested = true; },
+    dispose() { disposed = true; plugin?.dispose(); },
+  };
+}
+
+function startWithConsent(host: Host, options: BuildOptions) {
   if (acceptedTerms()) return startPlugin(host, options);
   let plugin: ReturnType<typeof startPlugin> | undefined;
   const consent = startTermsConsent(host, readSettings().liquid_glass, () => {
