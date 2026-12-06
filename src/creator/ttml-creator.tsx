@@ -418,7 +418,8 @@ export function TtmlCreator({
   localIsrc?: string;
   draftPreview?: boolean;
 }) {
-  const { root, view: window, waveform, playClip, recording, playingFullRecording, replayAvailable, replayCaptured, openAudio, read: readTime } = useCreatorEnvironment();
+  const { root, view: window, waveform, playClip, recording, playingFullRecording, replayAvailable, replayCaptured, openAudio,
+    read: readTime, seekRevision } = useCreatorEnvironment();
   const document = window.document;
   const focused = () => (root.getRootNode() as Document | ShadowRoot).activeElement;
   const playing = state.playback.item;
@@ -683,7 +684,7 @@ export function TtmlCreator({
     return () => { active = false; };
   }, [track, draftPreview, reviewing, lines, text, fetchGenius, reviewEditor, replaceLines, root]);
 
-  const lastPosition = useRef<{ track: Track | undefined; position: number }>(undefined);
+  const lastPosition = useRef<{ track: Track | undefined; position: number; seek: number }>(undefined);
   useEffect(() => {
     if (draftPreview) lastPosition.current = undefined;
   }, [draftPreview]);
@@ -691,14 +692,16 @@ export function TtmlCreator({
     const duration = track?.duration_ms ?? 0;
     const position = raw + heard;
     const previous = lastPosition.current;
+    const seek = seekRevision();
     const wrapped =
       here &&
       isPlaying &&
       duration > 5000 &&
       previous?.track === track &&
+      previous.seek === seek &&
       previous.position > duration - 2500 &&
       position < 2000;
-    lastPosition.current = { track, position };
+    lastPosition.current = { track, position, seek };
     if (!wrapped) return;
     onPlayer({ command: "pause" });
     onPlayer({ command: "seek", positionMs: 0 });

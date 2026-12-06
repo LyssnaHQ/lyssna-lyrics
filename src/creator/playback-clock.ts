@@ -8,9 +8,12 @@ export function createCreatorPlaybackClock() {
   let last: { source: string | undefined; position: number; raw: number; time: number; rate: number } | undefined;
   let settleUntil = 0;
   let seek: { source: string | undefined; position: number; time: number } | undefined;
+  let seekRevision = 0;
 
   return {
+    seekRevision: () => seekRevision,
     seek(source: string | undefined, position: number, time: number) {
+      seekRevision++;
       seek = { source, position, time };
     },
     read(source: string | undefined, raw: number, now: number, rate: number, at = now) {

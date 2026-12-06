@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import creatorCss from "./ttml-creator.css?inline";
 import meterCss from "./recording-meter.css?inline";
 
@@ -11,9 +11,21 @@ export type CreatorPlaybarSlots = {
 
 const playbarSelector = '[data-testid="now-playing-bar"], .Root__now-playing-bar';
 const playSelector = '[data-testid="control-button-playpause"]';
+const previousSelector = '[data-testid="control-button-skip-back"]';
+const nextSelector = '[data-testid="control-button-skip-forward"]';
+type SongEdge = "start" | "end";
 
-export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolean, reduceMotion: boolean) {
+export function creatorSongEdge(view: Window & typeof globalThis, target: EventTarget | undefined): SongEdge | undefined {
+  if (!(target instanceof view.Element)) return;
+  const button = target.closest(`button:is(${previousSelector}, ${nextSelector})`);
+  if (button?.closest(playbarSelector)) return button.matches(previousSelector) ? "start" : "end";
+}
+
+export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolean, reduceMotion: boolean,
+  seekEdge: (edge: SongEdge) => boolean) {
   const [slots, setSlots] = useState<CreatorPlaybarSlots>();
+  const seek = useRef(seekEdge);
+  useLayoutEffect(() => { seek.current = seekEdge; }, [seekEdge]);
   useLayoutEffect(() => {
     if (!open) { setSlots(undefined); return; }
     const { document } = view;
@@ -85,13 +97,22 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
       }
     }
 
+    function onSkip(event: MouseEvent) {
+      const edge = creatorSongEdge(view, event.composedPath()[0]);
+      if (!edge || !seek.current(edge)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+
     sync();
     const observer = new view.MutationObserver(sync);
     observer.observe(document.body, { childList: true, subtree: true });
     document.addEventListener("fullscreenchange", sync);
+    document.addEventListener("click", onSkip, true);
     return () => {
       observer.disconnect();
       document.removeEventListener("fullscreenchange", sync);
+      document.removeEventListener("click", onSkip, true);
       observeTransport();
       dock.remove();
       speed.remove();

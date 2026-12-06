@@ -26,6 +26,7 @@ export type CreatorEnvironmentValue = {
   portal: HTMLElement;
   view: Window & typeof globalThis;
   read: (at?: number) => number;
+  seekRevision: () => number;
   watchPosition(listener: () => void): () => void;
   capture: SpotifyCapture;
   recording?: RecordingStatus;
