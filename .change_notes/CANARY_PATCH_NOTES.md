@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-dd84715
+
+### ✨ Highlights
+
+- **TTML Creator** hands playback back to Spotify at 1x in the draft preview. **Back to Creator** restores your editor audio and speed at the preview's current timestamp when the audio covers that part of the song.
+- Creator centers on the current lyric when you open it. A play icon marks the playback line, and a green underline marks the word at the playhead.
+
 ## v1.4.4-efa5068
 
 ### ✨ Highlights
