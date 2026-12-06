@@ -452,11 +452,12 @@ export function startReleaseNotices(host: Host, options: BuildOptions) {
       title: `Version ${to} is out`,
       content: [
         <p>You’re on <strong>{version}</strong>. Updating reloads Spotify, which takes a few seconds.</p>,
-        ...(url && mode !== "range" ? [<PatchNotes key={to} url={url} from={version} to={to} mode={mode} />] : []),
+        ...(url ? [<PatchNotes key={to} url={url} from={version} to={to} mode={mode} />] : []),
         ...(url && mode !== "release" ? [<p className="release-small">See what changed in the <a href={url} target="_blank" rel="noopener noreferrer">patch notes</a>.</p>] : []),
       ],
       primary: { label: "Update and reload", run: apply },
       secondary: "Not now",
+      focusHeading: true,
       dismiss: warn,
       origin: view.origin,
     }, view);
