@@ -263,9 +263,8 @@ type DraftHistory = {
   draft?: { text: string; metadata?: MetaEntry[]; appleOriginal?: Lyrics["appleOriginal"] };
 };
 
-type Drag =
-  | { kind: "line"; line: number; selected: ReadonlySet<number> }
-  | { kind: "word" | "space"; at: Cursor; group?: Cursor[] };
+type LineDrag = { kind: "line"; line: number; selected: ReadonlySet<number>; hasHeading: boolean };
+type Drag = LineDrag | { kind: "word" | "space"; at: Cursor; group?: Cursor[] };
 
 const firstHalf = (event: ReactDragEvent, vertical: boolean) => {
   const box = event.currentTarget.getBoundingClientRect();
@@ -1310,7 +1309,8 @@ export function TtmlCreator({
     setDrag(next);
   };
   const dragLines = (event: ReactDragEvent, line: number) => {
-    startDrag(event, { kind: "line", line, selected: picked.has(line) ? picked : new Set([line]) });
+    const selected = picked.has(line) ? picked : new Set([line]);
+    startDrag(event, { kind: "line", line, selected, hasHeading: [...selected].some(index => !!lines[index]?.part) });
   };
   // The picked words, or the selected word when none are picked.
   const pickedWords = () => (group.length ? group : [cursor]);
@@ -1341,14 +1341,16 @@ export function TtmlCreator({
     finishDrop(event);
     restructure(next);
   };
-  const landLines = (event: ReactDragEvent, moving: Extract<Drag, { kind: "line" }>, before: number) => {
+  const canJoinSection = (moving: LineDrag, index: number) =>
+    !!lines[index]?.part && !moving.hasHeading && !moving.selected.has(index);
+  const landLines = (event: ReactDragEvent, moving: LineDrag, before: number, joinSection = false) => {
     finishDrop(event);
-    const result = moveLines(lines, moving.selected, before);
+    const result = moveLines(lines, moving.selected, before, joinSection);
     if (!result) return;
     setLines(result.lines);
     setPicked(new Set(Array.from({ length: result.count }, (_, index) => result.start + index)));
-    pickedFrom.current = result.lines.indexOf(lines[moving.line]);
-    setCursor((at) => clampCursor(result.lines, { ...at, line: result.lines.indexOf(lines[at.line]) }));
+    pickedFrom.current = result.order.indexOf(moving.line);
+    setCursor((at) => clampCursor(result.lines, { ...at, line: result.order.indexOf(at.line) }));
   };
   const dropClass = (key: string) =>
     drop.startsWith(`${key}:`) ? ` drop-${drop.slice(key.length + 1)}` : "";
@@ -3409,8 +3411,15 @@ export function TtmlCreator({
           >
             {lines.map((line, lineIndex) => {
               const sectionHeader = line.part && <div className={`ttml-part-row${dropClass(`section:${lineIndex}`)}`}
-                onDragOver={(event) => drag?.kind === "line" && over(event, `section:${lineIndex}:before`)}
-                onDrop={(event) => drag?.kind === "line" && landLines(event, drag, lineIndex)}>
+                onDragOver={(event) => {
+                  if (drag?.kind !== "line") return;
+                  const join = canJoinSection(drag, lineIndex) && !firstHalf(event, true);
+                  over(event, `section:${lineIndex}:${join ? "after" : "before"}`);
+                }}
+                onDrop={(event) => {
+                  if (drag?.kind !== "line") return;
+                  landLines(event, drag, lineIndex, canJoinSection(drag, lineIndex) && !firstHalf(event, true));
+                }}>
                 <button type="button" className="ttml-part" data-section-start={lineIndex}
                   title={`Edit section. ${MODIFIER}-click to select its lines.`}
                   onClick={(event) => {
@@ -3520,19 +3529,16 @@ export function TtmlCreator({
                   onDragOver={(event) => {
                     if (drag?.kind === "line") {
                       const before = firstHalf(event, true);
-                      over(event, `${before && line.part ? "section" : "line"}:${lineIndex}:${before ? "before" : "after"}`);
-                    }
-                    else if (drag?.kind === "word")
+                      const aboveHeading = before && line.part && !canJoinSection(drag, lineIndex);
+                      over(event, `${aboveHeading ? "section" : "line"}:${lineIndex}:${before ? "before" : "after"}`);
+                    } else if (drag?.kind === "word")
                       over(event, `line:${lineIndex}:end`);
                   }}
                   onDrop={(event) => {
-                    if (drag?.kind === "line")
-                      landLines(
-                        event,
-                        drag,
-                        firstHalf(event, true) ? lineIndex : lineIndex + 1,
-                      );
-                    else if (drag?.kind === "word")
+                    if (drag?.kind === "line") {
+                      const before = firstHalf(event, true);
+                      landLines(event, drag, before ? lineIndex : lineIndex + 1, before && canJoinSection(drag, lineIndex));
+                    } else if (drag?.kind === "word")
                       land(
                         event,
                         moveDragged(drag, {

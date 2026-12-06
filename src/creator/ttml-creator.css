@@ -712,7 +712,8 @@
 .ttml-part-row.drop-before {
   box-shadow: 0 -2px 0 #fff;
 }
-.ttml-card.drop-after {
+.ttml-card.drop-after,
+.ttml-part-row.drop-after {
   box-shadow: 0 2px 0 #fff;
 }
 .ttml-card.drop-end .ttml-chips::after {

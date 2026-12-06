@@ -2563,20 +2563,40 @@ export const insertBlankLine = (lines: CreatorLine[], after: number) => [
 export const removeLine = (lines: CreatorLine[], index: number) =>
   lines.filter((_, position) => position !== index);
 
-/** `before` counts positions in the list before the move. */
-export function moveLines(lines: CreatorLine[], selected: ReadonlySet<number>, before: number) {
-  const moving: CreatorLine[] = [];
-  const remaining: CreatorLine[] = [];
+/** `before` counts positions in the list before the move. A section starts on its first lyric line. */
+export function moveLines(lines: CreatorLine[], selected: ReadonlySet<number>, before: number, joinSection = false) {
+  const moving: number[] = [];
+  const remaining: number[] = [];
   let start = 0;
-  lines.forEach((line, index) => {
-    if (selected.has(index)) moving.push(line);
+  lines.forEach((_, index) => {
+    if (selected.has(index)) moving.push(index);
     else {
       if (index < before) start++;
-      remaining.push(line);
+      remaining.push(index);
     }
   });
-  const next = [...remaining.slice(0, start), ...moving, ...remaining.slice(start)];
-  if (next.some((line, index) => line !== lines[index])) return { lines: next, start, count: moving.length };
+  if (!moving.length) return;
+  const order = [...remaining.slice(0, start), ...moving, ...remaining.slice(start)];
+  if (!joinSection && order.every((original, index) => original === index)) return;
+  const next = order.map(index => lines[index]);
+  if (joinSection) {
+    const first = lines[before];
+    if (!first?.part || selected.has(before) || moving.some(index => lines[index].part)) return;
+    const { part, singer, ...lyrics } = first;
+    const secondSinger = voicesOf(singer ?? "")[1];
+    const firstSection = secondSinger ? lines.findIndex(line => line.part) : -1;
+    next[start + moving.length] = lyrics;
+    moving.forEach((index, offset) => {
+      const line = lines[index];
+      // An unsectioned v2 line has a duet side but no named singer yet.
+      const sungBy = secondSinger && index < firstSection && line.opposite && !line.sungBy
+        ? secondSinger : line.sungBy;
+      if (offset === 0 || sungBy !== line.sungBy) {
+        next[start + offset] = { ...line, ...(offset === 0 && { part, singer }), sungBy };
+      }
+    });
+  }
+  return { lines: next, order, start, count: moving.length };
 }
 
 export function wordBounds(units: CreatorUnit[], index: number) {
