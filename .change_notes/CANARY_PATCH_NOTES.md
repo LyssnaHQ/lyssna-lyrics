@@ -1,5 +1,16 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-20cb422
+
+### ✨ Highlights
+
+- In **Settings > Advanced > Reset**, restore your settings to their defaults or clear all Lyssna data stored on this device.
+
+### ⚙️ Settings
+
+- Click **Reset** beside a settings slider to restore its default. For **Canvas frame**, Reset resumes playback.
+- Click the number beside a slider and type a value. Global and per-song lyric offsets accept values down to 1 ms.
+
 ## v1.4.4
 
 ### Lyssna Lyrics 1.4.4 is out 🎉
