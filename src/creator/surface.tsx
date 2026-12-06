@@ -67,8 +67,9 @@ async function seedTimings(host: Host, lyrics: Lyrics, duration: number, trackId
   } : undefined) ?? ordered;
 }
 
-export function CreatorSurface({ host, view: owner, settings, close, reviewEditor, previewing, onLocalPlayback, onSubmitted, manageStoredData, capture, confirmFirstUpload }: {
+export function CreatorSurface({ host, view: owner, settings, close, reviewEditor, previewing, repeatOne, onLocalPlayback, onSubmitted, manageStoredData, capture, confirmFirstUpload }: {
   host: Host; view: Window; settings: Settings; close: () => void; previewing: boolean;
+  repeatOne: boolean;
   capture: SpotifyCapture;
   reviewEditor: ReviewEditor;
   onLocalPlayback(playback: CreatorPlayback | undefined): void; manageStoredData(trigger: HTMLElement | null): void;
@@ -219,7 +220,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     return () => { live = false; };
   }, [captured, current?.uri, deletingRecording, duration, fullRecording, notify, saved?.frames, saved?.sampleRate]);
 
-  useCreatorRepeat(host, notify, !previewing);
+  useCreatorRepeat(host, notify, repeatOne);
   useCreatorPlaybackTransitions(host, !previewing);
   useLayoutEffect(() => {
     if (previewing) clip.current = undefined;

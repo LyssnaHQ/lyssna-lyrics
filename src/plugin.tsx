@@ -1305,7 +1305,8 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       onError={banner ? () => setArtistHeader((current) => current?.url === banner && current.uri === artistUri ? undefined : current) : undefined} alt="" />}
     {reviewEditor && (showCreator || keepCreator) && <div className="lyssna-creator-container" ref={creatorPage} style={pageStyle} data-draft-preview={keepCreator || undefined}>
       <CreatorSurface host={host} view={view} settings={preferences} close={closeCreator ?? close}
-        reviewEditor={reviewEditor} previewing={keepCreator} capture={capture} confirmFirstUpload={confirmFirstUpload}
+        reviewEditor={reviewEditor} previewing={keepCreator} repeatOne={showCreator || (keepCreator && !showingOriginal)}
+        capture={capture} confirmFirstUpload={confirmFirstUpload}
         onSubmitted={showSubmission}
         onLocalPlayback={setCreatorPlayback} manageStoredData={(trigger) => {
         settingsTrigger.current = trigger ?? undefined;
