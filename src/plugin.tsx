@@ -1496,8 +1496,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   let recorderPlayback: CreatorPlayback | undefined;
   let renderMainView: (() => void) | undefined;
   function syncRecorder() {
-    if (disposed || (!creatorEnabled && !creatorOpen)) {
-      if (capture.state().status !== "idle") void capture.stop();
+    if (disposed || (!creatorEnabled && !creatorOpen && capture.state().status === "idle")) {
       recorder?.root.unmount();
       recorder?.container.remove();
       recorder = undefined;
@@ -1512,6 +1511,9 @@ function startPlugin(host: Host, options: BuildOptions) {
     recorder.root.render(<PlaybarRecorder host={host} capture={capture} autoRecord={autoRecord} editorOpen={creatorOpen}
       playback={recorderPlayback} manageStoredData={openStoredData} />);
   }
+  const stopRecorderSubscription = capture.subscribe(() => {
+    if (!disposed && !creatorEnabled && !creatorOpen && capture.state().status === "idle") syncRecorder();
+  });
   function setRecordingPlayback(playback?: CreatorPlayback) {
     creatorWindowPlayback = playback;
     const recordedPlayback = playback?.returnToSpotify ? playback : undefined;
@@ -1529,6 +1531,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   }
   function setCreator(open: boolean, previewDraft = true) {
     if (creatorOpen === open) return;
+    capture.setRecordingMode(open, autoRecord);
     if (!open) {
       reviewEditor.cancel();
       const track = host.track();
@@ -1550,9 +1553,8 @@ function startPlugin(host: Host, options: BuildOptions) {
     setDiagnosticLogging(typeof settings.diagnostic_logging === "boolean" ? settings.diagnostic_logging : diagnosticsByDefault);
     document.documentElement.toggleAttribute(popupGlassAttribute, !!settings.liquid_glass);
     detached?.view.document.documentElement.toggleAttribute(popupGlassAttribute, !!settings.liquid_glass);
-    const nextAutoRecord = settings.ttml_creator && settings.auto_record;
-    if (autoRecord && !nextAutoRecord) capture.stopAuto();
-    autoRecord = nextAutoRecord;
+    autoRecord = settings.ttml_creator && settings.auto_record;
+    capture.setRecordingMode(creatorOpen, autoRecord);
     showPlaybarPopout = settings.cinema_lyrics;
     showPlaybarCinema = settings.cinema_window;
     const stopCreator = creatorEnabled && !settings.ttml_creator && !sidebar;
@@ -1571,6 +1573,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   window.addEventListener(settingsEvent, applyRuntimeSettings);
   function disposeRuntimeSettings() {
     window.removeEventListener(settingsEvent, applyRuntimeSettings);
+    stopRecorderSubscription();
     document.documentElement.removeAttribute(popupGlassAttribute);
     recorder?.root.unmount();
     recorder?.container.remove();

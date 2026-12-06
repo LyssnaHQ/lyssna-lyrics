@@ -7,7 +7,6 @@ type BufferedTile = { tile: LiveTile; revision: number };
 export function useLiveSpectrum(uri: string, canCapture: boolean) {
   const { capture, view } = useCreatorEnvironment();
   const state = useSyncExternalStore(capture.subscribe, capture.state);
-  const active = state.scope === uri || state.scope === "auto";
   const [hasSaved, setHasSaved] = useState(false);
   const [, redraw] = useState(0);
   const tiles = useRef(new Map<number, BufferedTile>());
@@ -73,8 +72,8 @@ export function useLiveSpectrum(uri: string, canCapture: boolean) {
   }, [uri, mergeTiles]);
 
   return {
-    status: active ? state.status : "idle",
-    message: active ? state.message : "",
+    status: state.status,
+    message: state.message,
     sharePrompt: capture.sharePrompt, hasSaved, tiles: tiles.current, load,
     start: () => { if (canCapture) return capture.start(uri); },
     stop: capture.stop,

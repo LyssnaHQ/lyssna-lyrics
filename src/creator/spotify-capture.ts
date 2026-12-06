@@ -64,6 +64,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   let session: { stop(message?: string): Promise<void> } | undefined;
   let stoppingSession: Promise<void> | undefined;
   let transportRevision = 0;
+  let recordingAllowed = false;
+  let recordingRevision = 0;
   let usingLocalAudio = false;
   let syncProcessing: (() => void) | undefined;
   let flushSpectrum: (() => Promise<void>) | undefined;
@@ -271,43 +273,49 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       const halfWindowMs = 500 * SPECTRUM_WINDOW_SIZE / audioContext.sampleRate;
       let previousClock: { uri: string; ms: number; now: number; transportRevision: number } | undefined;
       let lastUri: string | undefined;
+      let recordedRevision = recordingRevision;
+      let recordingFrom = 0;
       let captureFrom = 0;
       let replayFrom = 0;
       let columnOffset: number | undefined;
       let replayOrigin: number | undefined;
       const leadingAudio: ReplayPacket[] = [];
       let replayHeard = false;
-      let noSignalSince = 0;
       let suspendedSince = 0;
       let heard = false;
       const levels = new Uint16Array(LIVE_ROWS);
       setStatus("live");
       setMessage("");
       function musicTrack() {
-        if (!volume || usingLocalAudio || !host.playing() || host.djNarrating()) return;
+        if (!recordingAllowed || !volume || usingLocalAudio || !host.playing() || host.djNarrating()) return;
         const track = host.track();
-        if (!track) return;
-        const uri = spotifySongUri(track.id);
-        if (scope === "auto" || scope === uri) return uri;
+        if (track) return spotifySongUri(track.id);
       }
       const captureClock = () => {
         if (session !== active) return;
         if (!isSpotify()) { stop("Spotify audio sharing ended when the source changed."); return; }
+        const uri = musicTrack();
+        if (!uri) {
+          previousClock = undefined;
+          suspendedSince = 0;
+          return;
+        }
         const now = view.performance.now();
         const audioMs = audioContext.currentTime * 1000;
         if (audioContext.state !== "running") {
           previousClock = undefined;
-          suspendedSince ||= now;
+          if (!suspendedSince) {
+            suspendedSince = now;
+            void audioContext.resume().catch(() => {});
+          }
           if (now - suspendedSince > 3000) stop("Spotify couldn’t start the audio analyser.");
           return;
         }
         suspendedSince = 0;
-        const uri = musicTrack();
         const ms = host.position();
         const duration = host.duration();
-        if (!uri || !Number.isFinite(ms) || duration <= 0) {
+        if (!Number.isFinite(ms) || duration <= 0) {
           previousClock = undefined;
-          noSignalSince = 0;
           return;
         }
         if (!durations.has(uri)) {
@@ -318,15 +326,18 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         }
         const playback = { uri, ms, transportRevision };
         const switched = !!lastUri && lastUri !== uri;
+        const recordingResumed = recordedRevision !== recordingRevision;
         lastUri = uri;
-        const discontinuity = !previousClock || switched || playback.transportRevision !== previousClock.transportRevision ||
+        recordedRevision = recordingRevision;
+        const discontinuity = !previousClock || switched || recordingResumed || playback.transportRevision !== previousClock.transportRevision ||
           playback.ms < previousClock.ms - 40 || Math.abs(playback.ms - previousClock.ms - (now - previousClock.now)) > 100;
         if (discontinuity) {
           captureFrom = audioMs + 160;
+          if (recordingResumed) recordingFrom = captureFrom;
           // Allow the first worklet batch at the beginning of a track. Other
           // discontinuities need time for the captured audio to catch up.
-          replayFrom = playback.ms < 200
-            ? audioMs - (switched ? Math.max(0, Math.min(125, playback.ms - 25)) : 125) : captureFrom;
+          const preroll = switched ? Math.max(0, Math.min(125, playback.ms - 25)) : 125;
+          replayFrom = playback.ms < 200 ? Math.max(recordingFrom, audioMs - preroll) : captureFrom;
           columnOffset = undefined;
           replayOrigin = undefined;
           leadingAudio.length = 0;
@@ -335,20 +346,13 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         previousClock = { ...playback, now };
         return { uri, duration, ms, now, audioMs, discontinuity };
       };
-      const acceptSignal = (signal: boolean, now: number) => {
-        if (signal) noSignalSince = 0;
-        else if (!heard) {
-          noSignalSince ||= now;
-          if (scope !== "auto" && now - noSignalSince > 5000) stop("Spotify audio sharing stopped after five seconds of silence.");
-          return false;
+      const encodeFrame = (amplitudes: Float32Array, start = 0) => {
+        if (!heard) {
+          let peak = 0;
+          for (let row = 0; row < LIVE_ROWS; row++) peak = Math.max(peak, amplitudes[start + row]);
+          if (peak <= signalFloor) return false;
+          heard = true;
         }
-        heard = true;
-        return true;
-      };
-      const encodeFrame = (amplitudes: Float32Array, now: number, start = 0) => {
-        let peak = 0;
-        for (let row = 0; row < LIVE_ROWS; row++) peak = Math.max(peak, amplitudes[start + row]);
-        if (!acceptSignal(peak > signalFloor, now)) return false;
         for (let row = 0; row < LIVE_ROWS; row++) {
           levels[row] = spectrumLevel(amplitudes[start + row]);
         }
@@ -392,12 +396,11 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           const clock = captureClock();
           if (!clock || clock.audioMs < captureFrom || audio.muted) {
             previousSample = -1;
-            if (clock && audio.muted) acceptSignal(false, clock.now);
             return;
           }
           analyser.getFloatTimeDomainData(samples);
           analyse(samples, samples, samples.length / 2, amplitudes);
-          if (!encodeFrame(amplitudes, clock.now)) return;
+          if (!encodeFrame(amplitudes)) return;
           const sample = Math.floor((clock.ms - halfWindowMs) / LIVE_SAMPLE_MS);
           const elapsed = clock.now - previousSampleAt;
           const distance = sample - previousSample;
@@ -426,8 +429,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         output.gain.value = 0;
         node.port.onmessage = ({ data }: MessageEvent<FrameBatch | ReplayBatch>) => {
           const clock = captureClock();
-          if (!clock) return;
-          if (audio.muted) { acceptSignal(false, clock.now); return; }
+          if (!clock || audio.muted) return;
           if ("samples" in data) {
             if (sealed.has(clock.uri)) return;
             const sampleRate = audioContext.sampleRate;
@@ -459,7 +461,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           for (let i = 0; i < data.amplitudes.length / LIVE_ROWS; i++) {
             if (session !== active) break;
             const sequence = data.first + i;
-            if ((sequence + 0.5) * LIVE_SAMPLE_MS < captureFrom || !encodeFrame(data.amplitudes, clock.now, i * LIVE_ROWS)) continue;
+            if ((sequence + 0.5) * LIVE_SAMPLE_MS < captureFrom || !encodeFrame(data.amplitudes, i * LIVE_ROWS)) continue;
             writeFrame(clock.uri, clock.duration, sequence + offset, levels);
           }
         };
@@ -515,7 +517,18 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       return true;
     },
     stop: () => session?.stop() ?? stoppingSession,
-    stopAuto: () => { if (state.scope === "auto") void session?.stop(); },
+    setRecordingMode(editorOpen: boolean, autoRecord: boolean) {
+      const allowed = editorOpen || autoRecord;
+      if (recordingAllowed === allowed) return;
+      recordingAllowed = allowed;
+      recordingRevision++;
+      spectrumAt = 0;
+      syncProcessing?.();
+      if (!allowed) {
+        void flushSpectrum?.();
+        void flushReplay();
+      }
+    },
     transportChanged: () => { transportRevision++; },
     setLocalAudio(active: boolean) {
       usingLocalAudio = active;

@@ -122,8 +122,9 @@ export function PlaybarRecorder({ capture, host, autoRecord, editorOpen, playbac
   const selecting = state.status === "selecting";
   const stop = () => { setSkipped(true); void capture.stop(); };
   const showPrompt = autoRecord && !skipped && (state.status === "idle" || (selecting && state.scope === "auto"));
+  const message = state.status === "live" && !autoRecord ? "Sharing Spotify audio. Recording resumes in TTML Creator." : state.message;
   return <>
-    <PlaybarRecordingMeter host={host} capture={capture} message={state.message}
+    <PlaybarRecordingMeter host={host} capture={capture} message={message}
       start={state.status === "idle" ? (uri) => void capture.start(autoRecord ? "auto" : uri) : undefined}
       stop={state.status !== "idle" ? stop : undefined} playback={playback} manageStoredData={manageStoredData} />
     {showPrompt && <aside className="lyssna-auto-record" aria-label="Lyssna Auto Record">
