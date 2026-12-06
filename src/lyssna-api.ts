@@ -1,4 +1,5 @@
 import { observeReviewLinkPolicy } from "./review-link-policy";
+import { diagnosticLoggingEnabled, logDiagnostic } from "./diagnostics";
 
 const lyssnaApiOrigin = "https://api.lyssna.org";
 const projectKey = "lk_pub_0eaYf5RZnJ-pj2NfP2k2QWVlOZDFTdPK";
@@ -16,6 +17,7 @@ let registering: Promise<string | undefined> | undefined;
 let registerAfter = 0;
 let retryAfter = 0;
 let retryStatus = 0;
+let retryEndpoint: string | undefined;
 let delay = 30_000;
 let blocked: Error | undefined;
 let installError: Error | undefined;
@@ -86,6 +88,12 @@ function observePresence(response: Response) {
   presenceListeners.forEach(listener => listener(Math.max(300, Math.min(86_400, seconds))));
 }
 
+function limitEndpoint(pathname: string) {
+  if (pathname === "/v1/me/submissions") return pathname;
+  const group = /^\/v1\/(auth|external|gimmicks|lyrics|me|motion-artwork|oauth|queue|revisions|songs|submissions|tracks|users)(?:\/|$)/.exec(pathname)?.[1];
+  return group ? `/v1/${group}` : "other";
+}
+
 async function send(path: string, { body, method, etag, installation, accessToken, revalidate, signal, keepalive }: RequestOptions & {
   installation?: string; keepalive?: boolean;
 }) {
@@ -98,8 +106,9 @@ async function send(path: string, { body, method, etag, installation, accessToke
   if (body) headers.set("Content-Type", body instanceof Blob ? body.type : "application/json");
   const wrapped = url.pathname === spotifyWrappedPath;
   const timeout = AbortSignal.timeout(wrapped ? 20_000 : 8_000);
+  const requestMethod = method ?? (body ? "POST" : "GET");
   const response = await fetch(url, {
-    headers, method: method ?? (body ? "POST" : "GET"), body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,
+    headers, method: requestMethod, body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,
     cache: wrapped ? "no-store" : revalidate ? "no-cache" : undefined,
     credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", keepalive,
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
@@ -109,17 +118,32 @@ async function send(path: string, { body, method, etag, installation, accessToke
   const source = url.searchParams.get("source");
   const limited = response.status === 429 || (response.status === 503 && response.headers.has("Retry-After"));
   if (!wrapped && url.pathname !== presencePath && limited && source !== "apple_music") {
+    const endpoint = limitEndpoint(url.pathname);
     if (response.status === 429 && (source === "lyssna,apple_music" || (url.pathname === "/v1/submissions" && body))) {
       const problem = await response.clone().json().catch(() => null) as { error?: string; message?: string } | null;
       if (problem?.error === "open_limit" ||
-          (problem?.error === "daily_cap" && problem.message?.includes("Apple Music lookups"))) return { response };
+          (problem?.error === "daily_cap" && problem.message?.includes("Apple Music lookups"))) {
+        logDiagnostic("api", "limit-response", {
+          endpoint, method: requestMethod, status: response.status,
+          retryAfterMs: retryAfterMs(response.headers.get("Retry-After")), code: problem.error,
+          sharedCooldownExtended: false,
+        });
+        return { response };
+      }
     }
-    const wait = retryAfterMs(response.headers.get("Retry-After"));
-    const nextRetry = Date.now() + Math.max(wait ?? 0, delay);
-    if (nextRetry > retryAfter) {
+    const now = Date.now();
+    const wait = retryAfterMs(response.headers.get("Retry-After"), now);
+    const nextRetry = now + Math.max(wait ?? 0, delay);
+    const extended = nextRetry > retryAfter;
+    if (extended) {
       retryAfter = nextRetry;
       retryStatus = response.status;
+      retryEndpoint = endpoint;
     }
+    logDiagnostic("api", "limit-response", {
+      endpoint, method: requestMethod, status: response.status, retryAfterMs: wait,
+      sharedCooldownExtended: extended, sharedCooldownMs: retryAfter - now,
+    });
     delay = Math.min(delay * 2, 15 * 60_000);
   } else if (response.ok || response.status === 304 || response.status === 404) {
     if (Date.now() >= retryAfter) delay = 30_000;
@@ -275,6 +299,12 @@ export function leaveLyssnaPresence() {
 }
 
 export const lyssnaRetryAt = () => retryAfter;
+
+export function lyssnaCooldownDiagnostic() {
+  if (!diagnosticLoggingEnabled()) return;
+  const remainingMs = retryAfter - Date.now();
+  if (remainingMs > 0) return { cooldownEndpoint: retryEndpoint, cooldownStatus: retryStatus, remainingMs };
+}
 
 /** Opens a server-sent event stream. It has no timeout: it stays open until the signal aborts or the API ends it. */
 export async function lyssnaStream(path: string, accessToken: string, signal: AbortSignal) {

@@ -1,7 +1,7 @@
 import { downloadStoredFile } from "./creator/recording-export";
 import { diagnosticEnvironment } from "./diagnostic-environment";
 
-type Area = "creator" | "review" | "dj";
+type Area = "creator" | "review" | "dj" | "api";
 export type DiagnosticFields = Record<string, string | number | boolean | null | undefined>;
 type Entry = {
   sequence: number;
@@ -12,8 +12,8 @@ type Entry = {
 };
 
 const limit = 300;
-const entries: Record<Area, Entry[]> = { creator: [], review: [], dj: [] };
-const dropped = { creator: 0, review: 0, dj: 0 };
+const entries: Record<Area, Entry[]> = { creator: [], review: [], dj: [], api: [] };
+const dropped: Record<Area, number> = { creator: 0, review: 0, dj: 0, api: 0 };
 let sequence = 0;
 let logging = false;
 const subscribers = new Set<() => void>();

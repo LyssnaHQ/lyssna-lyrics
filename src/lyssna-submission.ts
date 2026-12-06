@@ -2,7 +2,8 @@ import type { Host, Track } from "./host";
 import { resendTrackSync } from "./creator/submission-feedback";
 import { readActAs, withActAs } from "./lyssna-act-as";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile } from "./lyssna-account";
-import { lyssnaRetryAt } from "./lyssna-api";
+import { lyssnaCooldownDiagnostic, lyssnaRetryAt, retryAfterMs } from "./lyssna-api";
+import { diagnosticLoggingEnabled, logDiagnostic } from "./diagnostics";
 import { readLyssnaLyrics } from "./lyssna-provider";
 import type { AppleOriginal } from "./lyssna/types";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
@@ -28,6 +29,18 @@ const submissionErrors: Record<string, string> = {
   isrc_not_linked: "This Apple Music sync’s ISRC isn’t linked to the song on Lyssna. Your draft is still saved.",
 };
 
+function uploadLimited(stage: "history" | "submission", response?: Response) {
+  const serverLimited = response?.status === 429;
+  if (!serverLimited && Date.now() >= lyssnaRetryAt()) return false;
+  if (diagnosticLoggingEnabled()) {
+    logDiagnostic("api", "upload-limited", {
+      stage, source: serverLimited ? "server-response" : "shared-cooldown", status: response?.status ?? null,
+      retryAfterMs: retryAfterMs(response?.headers.get("Retry-After") ?? null), ...lyssnaCooldownDiagnostic(),
+    });
+  }
+  return true;
+}
+
 export async function submitLyssnaTtml(file: File, track: Track, host: Host, confirmFirstUpload: () => Promise<boolean>, appleOriginal?: AppleOriginal) {
   if (!hasLyssnaSession()) throw new Error(submissionErrors.unauthorized);
   const actingAs = readActAs();
@@ -43,7 +56,7 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
   const history = await lyssnaAccountRequest("/v1/me/submissions?limit=1").catch(() => undefined);
   if (!hasLyssnaSession()) throw new Error(submissionErrors.unauthorized);
   if (history?.status === 403) throw new Error(submissionErrors.insufficient_scope);
-  if (history?.status === 429 || Date.now() < lyssnaRetryAt()) throw new Error("Lyssna is rate limiting uploads. Try again later.");
+  if (uploadLimited("history", history)) throw new Error("Lyssna is rate limiting uploads. Try again later.");
   const submissions: unknown = history?.ok ? await history.json().catch(() => null) : null;
   if (!Array.isArray(submissions)) throw new Error("Couldn’t check your Lyssna upload history. Try again later.");
   if (submissions.length === 0 && !await confirmFirstUpload()) return;
@@ -94,7 +107,7 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
     }
     const known = problem?.error && Object.hasOwn(submissionErrors, problem.error) && submissionErrors[problem.error];
     if (known) throw new Error(known);
-    if (response?.status === 429 || Date.now() < lyssnaRetryAt()) throw new Error("Lyssna is rate limiting uploads. Try again later.");
+    if (uploadLimited("submission", response)) throw new Error("Lyssna is rate limiting uploads. Try again later.");
     if (!hasLyssnaSession()) throw new Error(submissionErrors.unauthorized);
     if (response && response.status >= 500) throw new Error("Couldn’t confirm the upload. Check your submissions on Lyssna before trying again.");
     if (typeof problem?.message === "string" && problem.message.trim() && problem.message.length <= 200) {
