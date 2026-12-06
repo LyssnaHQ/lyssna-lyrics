@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-dd142a6
+
+### ✨ Highlights
+
+- **TTML Creator** keeps **Repeat One** active while you preview your draft after leaving the editor. Spotify returns to your previous repeat mode when you close the preview or switch to **Original lyrics**.
+
 ## v1.4.4-40123c0
 
 ### ✨ Highlights
