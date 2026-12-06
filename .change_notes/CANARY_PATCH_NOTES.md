@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-3e2dd20
+
+### ✨ Highlights
+
+- **TTML Creator** does less work during rapid timing taps. It reuses timing data for untouched lines and updates focus and scrolling after the tap.
+- The **spectrogram** skips offscreen word blocks and updates its hover tooltip at most once per frame. The spectrogram and waveform playheads still move every frame during playback.
+
 ## v1.4.4-0e3c237
 
 ### ✨ Highlights
