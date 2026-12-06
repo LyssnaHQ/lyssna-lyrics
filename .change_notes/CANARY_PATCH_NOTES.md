@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-7dbfa62
+
+### ✨ Highlights
+
+- In **TTML Creator** with **Repeat One** on, **Previous** jumps to the start of the song and **Next** pauses at the end.
+
 ## v1.4.4-dd84715
 
 ### ✨ Highlights
