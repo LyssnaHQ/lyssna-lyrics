@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-0e3c237
+
+### ✨ Highlights
+
+- In **TTML Creator**, drag a line by its number and drop it on a section heading to move it above that section. Dragging a selected line moves all selected lines in order.
+
 ## v1.4.4-20cb422
 
 ### ✨ Highlights
