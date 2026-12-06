@@ -109,6 +109,7 @@ export function useCreatorRepeat(host: Host, notify: (message: string, error?: b
 
       const uri = spotifySongUri(track.id);
       const previousContext = host.creatorPlaybackContext(uri);
+      const previousPosition = host.position();
       const wasPlaying = host.playing();
       const wasBlocked = host.repeatTrackBlocked();
       await host.playTrack(uri);
@@ -120,6 +121,10 @@ export function useCreatorRepeat(host: Host, notify: (message: string, error?: b
       await waitForPlayer(host, () => restarted() || changedTrack(), 2_000);
       if (!sameTrack() || !ownsSession()) return;
       if (!restarted()) throw new Error("Spotify couldn’t restart this track for Repeat One.");
+
+      const duration = host.duration();
+      const end = duration > 0 ? Math.max(0, duration - 1) : Infinity;
+      host.seek(Math.round(Math.max(0, Math.min(previousPosition, end))));
 
       const restartedPlayback = host.playbackId();
       const restartedContext = host.playbackContextUri();

@@ -424,14 +424,6 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 .lyssna-editor-audio-picker:disabled { opacity: .4; cursor: default; }
 .lyssna-editor-play-slot:empty,
 .lyssna-editor-play-slot:not(:empty) + [data-testid="control-button-playpause"] { display: none; }
-[data-lyssna-preview-playing] svg path { d: path("M2.7 1a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7zm8 0a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7z"); }
-[data-testid="playback-progressbar"] .progress-bar[style*="--lyssna-preview-progress:"] {
-  --progress-bar-transform: var(--lyssna-preview-progress) !important;
-  --progress-bar-duration: 0ms !important;
-}
-[data-lyssna-preview-time] { position: relative; }
-[data-lyssna-preview-time] > * { visibility: hidden; }
-[data-lyssna-preview-time]::after { position: absolute; inset: 0; content: attr(data-lyssna-preview-time); }
 .lyssna-editor-play-slot .ttml-bar-play {
   display: grid;
   place-items: center;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type { Host } from "./host";
 import { frameDue } from "./lyssna/frame-cap";
 import { isLocalArtwork } from "./lyssna/local-artwork";
@@ -102,6 +102,7 @@ export function usePlayback(host: Host, watchNarration = false) {
 
 export function usePosition(host: Host, playing: boolean, view: Window = window, read = host.position) {
   const [position, setPosition] = useState(read);
+  useLayoutEffect(() => { setPosition(read()); }, [read]);
   useEffect(() => {
     const update = () => setPosition(read());
     // Spicetify's progress event only ticks during playback. A paused seek

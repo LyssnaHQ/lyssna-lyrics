@@ -52,8 +52,8 @@ export interface BarSpan {
   current: boolean;
 }
 
-export function TtmlBar({ playing, offset, duration, peaks, spans, onSeek, recording, track }: {
-  playing: boolean; offset: number; duration: number; peaks: Uint8Array | null; spans: BarSpan[]; onSeek(ms: number): void;
+export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, track }: {
+  playing: boolean; duration: number; peaks: Uint8Array | null; spans: BarSpan[]; onSeek(ms: number): void;
   recording?: RecordingStatus;
   track: Track;
 }) {
@@ -147,7 +147,7 @@ export function TtmlBar({ playing, offset, duration, peaks, spans, onSeek, recor
   }, [width, height, envelope, spans, duration, window]);
 
   function paintPosition(raw: number) {
-    const shown = Math.min(duration, Math.max(0, drag.current?.position ?? raw + offset));
+    const shown = Math.min(duration, Math.max(0, drag.current?.position ?? raw));
     const fraction = shown / Math.max(1, duration);
     const previous = painted.current;
     if (previous?.fraction !== fraction && playedFill.current) playedFill.current.style.transform = `scaleX(${fraction})`;
@@ -165,7 +165,7 @@ export function TtmlBar({ playing, offset, duration, peaks, spans, onSeek, recor
     painted.current = { fraction, width, readout };
   }
   useCreatorTick(playing, true, paintPosition, 0);
-  useLayoutEffect(() => { paintPosition(read()); }, [duration, offset, playing, read, width]);
+  useLayoutEffect(() => { paintPosition(read()); }, [duration, playing, read, width]);
 
   function showHover(x?: number, position?: number) {
     if (!hover.current || !hoverLabel.current) return;
@@ -212,7 +212,7 @@ export function TtmlBar({ playing, offset, duration, peaks, spans, onSeek, recor
         onPointerUp={(event) => {
           if (drag.current?.pointer !== event.pointerId) return;
           drag.current = undefined;
-          onSeek(timeAt(event.clientX).position - offset);
+          onSeek(timeAt(event.clientX).position);
           paintPosition(read());
         }}
         onLostPointerCapture={(event) => {

@@ -360,8 +360,8 @@ const TimePill = memo(function TimePill({ ms, end }: { ms?: number; end?: boolea
   );
 });
 
-function CreatorTime({ playing, offset }: { playing: boolean; offset: number }) {
-  const position = useCreatorClock(playing, offset, { frameInterval: 50 });
+function CreatorTime({ playing }: { playing: boolean }) {
+  const position = useCreatorClock(playing, 0, { frameInterval: 50 });
   return <span className="ttml-time">{formatTime(position)}</span>;
 }
 
@@ -477,6 +477,7 @@ export function TtmlCreator({
   const geniusTextDraft = useRef<{ uri: string; text: string; lines: CreatorLine[] }>(undefined);
   const [cursor, setCursor] = useState<Cursor>({ line: 0, unit: 0 });
   const manualTimingCursor = useRef<Cursor | undefined>(undefined);
+  const previewReturn = useRef<"position" | "centering" | undefined>("position");
   const history = useRef<{ past: DraftHistory[]; future: DraftHistory[] }>({
     past: [],
     future: [],
@@ -569,6 +570,7 @@ export function TtmlCreator({
     if (!track) return;
     const draft = loadDraft(track.uri);
     const loaded = joinHyphenated(draft?.lines ?? []);
+    previewReturn.current = "position";
     setDraftReview(draft?.review);
     setReviewEdit(undefined);
     geniusTextDraft.current = undefined;
@@ -2260,7 +2262,7 @@ export function TtmlCreator({
   const glide = useRef(0);
   const reduceMotion = !!state.settings.reduce_motion;
   const centre = useCallback(
-    (index: number, instant = false) => {
+    (index: number, instant = false, showWord = false) => {
       const container = list.current;
       const line = container?.querySelector<HTMLElement>(
         `[data-line="${index}"]`,
@@ -2268,7 +2270,8 @@ export function TtmlCreator({
       if (!container || !line) return;
       cancelAnimationFrame(glide.current);
       const box = container.getBoundingClientRect();
-      const row = line.getBoundingClientRect();
+      const target = (showWord && line.querySelector<HTMLElement>(".ttml-unit[aria-current='true']")) || line;
+      const row = target.getBoundingClientRect();
       const from = container.scrollTop;
       const to = Math.max(
         0,
@@ -2295,30 +2298,35 @@ export function TtmlCreator({
   useEffect(() => () => cancelAnimationFrame(glide.current), []);
   // A line picked with the mouse is already in view; scrolling it to the
   // middle would move the word away from the pointer.
-  const clickedLine = useRef(false);
-  const previewReturn = useRef<"preview" | "centering" | undefined>(undefined);
+  const clickedLine = useRef<number | undefined>(undefined);
+  const shownWord = useRef<(Cursor & { start: number }) | null>(null);
   useLayoutEffect(() => {
     if (draftPreview || previewing) {
-      previewReturn.current = "preview";
+      previewReturn.current = "position";
+      shownWord.current = null;
       return;
     }
     if (!previewReturn.current || !editable || !here || !list.current) return;
-    if (previewReturn.current === "preview") {
+    if (previewReturn.current === "position") {
       previewReturn.current = "centering";
-      clickedLine.current = false;
+      manualTimingCursor.current = undefined;
       revealTimingWord.current = false;
-      setCursor(cursorAt(lines, read()));
+      const position = read();
+      const at = cursorAt(lines, position, rowTiming.spans);
+      const part = syncRoman ? rowTiming.readings[at.line]?.[at.unit]?.timings.findIndex(
+        timing => position >= timing.start && position < timing.end) : undefined;
+      setCursor(part !== undefined && part > 0 ? { ...at, part } : at);
       return;
     }
     // The selected line is now rendered, including in windowed drafts.
     previewReturn.current = undefined;
-    centre(cursor.line, true);
-  }, [draftPreview, previewing, editable, here, lines, read, cursor, centre]);
+    clickedLine.current = cursor.line;
+    centre(cursor.line, true, true);
+  }, [draftPreview, previewing, editable, here, lines, read, cursor, centre, rowTiming, syncRoman]);
   useEffect(() => {
-    if (clickedLine.current) {
-      clickedLine.current = false;
-      return;
-    }
+    const alreadyVisible = clickedLine.current === cursor.line;
+    clickedLine.current = undefined;
+    if (alreadyVisible) return;
     if (touringRef.current || revealTimingWord.current) return;
     centre(cursor.line);
   }, [cursor.line, centre]);
@@ -2345,7 +2353,6 @@ export function TtmlCreator({
     return () => window.cancelAnimationFrame(frame);
   }, [lines, cursor, window]);
 
-  const shownWord = useRef<(Cursor & { start: number }) | null>(null);
   // Overlapping lines sing together, including backing vocals.
   const liveWords = useMemo(() => singingAt(lines, rowTiming.spans, position), [lines, rowTiming, position]);
   const { playingLine } = liveWords;
@@ -2391,9 +2398,9 @@ export function TtmlCreator({
       lines.flatMap((_line, index) => {
         if (index !== cursor.line && !picked.has(index)) return [];
         const span = rowTiming.spans[index];
-        return span ? [{ ...span, current: true }] : [];
+        return span ? [{ start: span.start - heard, end: span.end - heard, current: true }] : [];
       }),
-    [lines, rowTiming, cursor.line, picked],
+    [lines, rowTiming, cursor.line, picked, heard],
   );
   const typingInCreator = () => {
     const box = focused();
@@ -2876,11 +2883,11 @@ export function TtmlCreator({
     </div>
   );
 
-  const speedControl = (showAudioPicker: boolean) => <CreatorSpeed speed={shownSpeed} min={MIN_SPEED} max={MAX_SPEED}
-    disabled={!here || (!state.speedEnabled && !replayAvailable)} showAudioPicker={showAudioPicker}
+  const speedControl = <CreatorSpeed speed={shownSpeed} min={MIN_SPEED} max={MAX_SPEED}
+    disabled={!here || (!state.speedEnabled && !replayAvailable)}
     openAudio={here ? openAudio : undefined} onChange={(value) => slideSpeed(clampSpeed(value))} />;
 
-  if (draftPreview) return playbar?.speed && here ? createPortal(speedControl(false), playbar.speed) : null;
+  if (draftPreview) return null;
 
   if (pendingReview && (!matchesReview(activeReview, pendingReview.submission) || activeReview?.submitterId !== pendingReview.submitterId)) return (
     <section className="ttml-creator empty" aria-label="TTML Creator">
@@ -3155,7 +3162,7 @@ export function TtmlCreator({
                   <Play size={16} fill="currentColor" />
                 )}
               </button>
-              <CreatorTime playing={isPlaying} offset={heard} />
+              <CreatorTime playing={isPlaying} />
               <label
                 className="ttml-offset"
                 title="Shift every tap by this much. Negative taps earlier."
@@ -3507,7 +3514,7 @@ export function TtmlCreator({
                     if (target.closest("button, input, textarea")) return;
                     event.currentTarget.focus({ preventScroll: true });
                     if (cursor.line !== lineIndex) {
-                      clickedLine.current = true;
+                      clickedLine.current = lineIndex;
                       setCursor(
                         clampCursor(lines, { line: lineIndex, unit: 0 }),
                       );
@@ -3548,8 +3555,11 @@ export function TtmlCreator({
                       );
                   }}
                 >
-                  <span className="ttml-card-number" title="Drag to move lines. Select a line and press Delete to remove it."
-                    draggable onDragStart={(event) => dragLines(event, lineIndex)}>{lineIndex + 1}</span>
+                  <span className="ttml-card-number" title={`${playingLine === lineIndex ? "Playback line. " : ""}Drag to move lines.`}
+                    draggable onDragStart={(event) => dragLines(event, lineIndex)}>
+                    {playingLine === lineIndex && <Play size={10} fill="currentColor" aria-label="Playback line" />}
+                    {lineIndex + 1}
+                  </span>
                   {writing ? (
                     <div className="ttml-card-body">
                       <div className="ttml-chips">
@@ -3894,7 +3904,7 @@ export function TtmlCreator({
                             onClick={(event) => {
                               event.currentTarget.focus({ preventScroll: true });
                               if (lineIndex !== cursor.line)
-                                clickedLine.current = true;
+                                clickedLine.current = lineIndex;
                               if (pickModifiedWord(event, at)) return;
                               setGroup([]);
                               setSpaces([]);
@@ -4115,10 +4125,10 @@ export function TtmlCreator({
         />
       )}
       {barSlot && createPortal(
-        <TtmlBar playing={isPlaying} offset={heard} duration={track.duration_ms}
+        <TtmlBar playing={isPlaying} duration={track.duration_ms}
           peaks={peaks?.uri === track.uri ? peaks.values : null} spans={barSpans} onSeek={seek}
           track={playing?.uri === track.uri ? playing : track} recording={here ? recording : undefined} />, barSlot)}
-      {barSlot && createPortal(speedControl(true), playbar?.speed ?? barSlot)}
+      {barSlot && createPortal(speedControl, playbar?.speed ?? barSlot)}
       {playbar?.play && here && state.speedEnabled && createPortal(
         <CreatorPlay playing={isPlaying} onToggle={onToggle} />, playbar.play)}
       {barSlot && createPortal(

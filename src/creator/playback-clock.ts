@@ -48,7 +48,8 @@ export function createCreatorPlaybackClock() {
           position = Math.max(position, Math.min(limit, predicted + adjustment));
         }
       } else {
-        seek = undefined;
+        // The old surface can read while React is switching to the new source.
+        if (seek && now - seek.time >= seekTimeoutMs) seek = undefined;
         settleUntil = 0;
       }
       last = { source, position, raw, time: now, rate };

@@ -2909,20 +2909,17 @@ export function setLineText(
   );
 }
 
-export function cursorAt(lines: CreatorLine[], ms: number): Cursor {
-  let line = -1;
-  let latestStart = -Infinity;
-  lines.forEach((each, index) => {
-    const span = lineSpan(each);
-    if (span && span.start <= ms && span.start >= latestStart) {
-      latestStart = span.start;
-      line = index;
-    }
-  });
+export function cursorAt(lines: CreatorLine[], ms: number, spans = lines.map(line => lineSpan(line))): Cursor {
+  const { latest, playingLine: line } = singingAt(lines, spans, ms);
+  if (latest) return { line: latest.line, unit: latest.unit };
   if (line < 0) return { line: 0, unit: 0 };
   let unit = 0;
+  let latestStart = -Infinity;
   lines[line].units.forEach((each, index) => {
-    if (each.start !== undefined && each.start <= ms) unit = index;
+    if (each.start !== undefined && each.start <= ms && each.start >= latestStart) {
+      latestStart = each.start;
+      unit = index;
+    }
   });
   return { line, unit };
 }
@@ -2950,12 +2947,14 @@ export function singingAt(lines: CreatorLine[], spans: ReturnType<typeof lineSpa
   const singing = new Set<number>();
   let latest: (Cursor & { start: number }) | null = null;
   let playingLine = -1;
+  let activeLine = -1;
   for (const [lineIndex, line] of lines.entries()) {
     const span = spans[lineIndex];
     if (!span || position < span.start) continue;
     if (span.start >= (spans[playingLine]?.start ?? -Infinity)) playingLine = lineIndex;
     if (position >= span.end) continue;
     singing.add(lineIndex);
+    if (span.start >= (spans[activeLine]?.start ?? -Infinity)) activeLine = lineIndex;
     for (const [unitIndex, unit] of line.units.entries()) {
       if (
         unit.start !== undefined &&
@@ -2970,7 +2969,7 @@ export function singingAt(lines: CreatorLine[], spans: ReturnType<typeof lineSpa
       }
     }
   }
-  return { live, singing, latest, playingLine };
+  return { live, singing, latest, playingLine: latest?.line ?? (activeLine >= 0 ? activeLine : playingLine) };
 }
 
 export function problems(lines: CreatorLine[]): string[] {

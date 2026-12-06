@@ -81,6 +81,11 @@ export function useCreatorClock(playing: boolean, offset: number, { enabled = tr
   const { read } = useCreatorEnvironment();
   const [position, setPosition] = useState(() => read() + offset);
   const last = useRef<{ boundaries: number[]; offset: number; index: number }>(undefined);
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    last.current = undefined;
+    setPosition(read() + offset);
+  }, [enabled, offset, read]);
   useCreatorTick(playing, enabled, (raw) => {
     const next = raw + offset;
     if (boundaries) {
