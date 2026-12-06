@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-4a91fa1
+
+### ✨ Highlights
+
+- Update toasts widen to fit the title when there's room.
+- **Details** shows Stable patch notes in Spotify before you choose **Update and reload**.
+
 ## v1.4.4-7dbfa62
 
 ### ✨ Highlights
