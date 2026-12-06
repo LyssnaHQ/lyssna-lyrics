@@ -1,5 +1,26 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4
+
+### Lyssna Lyrics 1.4.4 is out 🎉
+
+Look for the update notice in Spotify, or [install Lyssna Lyrics](https://github.com/LyssnaHQ/lyssna-lyrics#install).
+
+### ✨ Highlights
+
+- **TTML Creator** picks the best available timing when you start a draft. It tries word sync first, then line sync, then plain lyrics from your enabled sources. It skips Spicy Lyrics API results.
+- **Wrapped playback** does less work per frame while synced lyrics and the visualizer are on screen.
+
+### ✍️ TTML Creator
+
+- Overlapping vocals keep their original TTML order. Adding Genius section headings no longer makes those lines show up as removed and re-added on Lyssna.
+
+### 🎁 Spotify Wrapped
+
+- On split stories, text moves up when the lyrics panel would cover it.
+- On the recap screen, the lyrics panel narrows or moves below the share cards to keep them visible. The panel animates as it opens, resizes, and closes.
+- Duet lyrics follow your alignment settings. The playlist save button and Wrapped Twin's **Save to Liked Songs** button are centered.
+
 ## v1.4.3-e6f768c
 
 ### ✨ Highlights
