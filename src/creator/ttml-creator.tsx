@@ -305,6 +305,42 @@ const contentOf = (
   metadata: MetaEntry[] | undefined,
 ) => JSON.stringify({ lines, text, metadata });
 
+const serializedLines = new WeakMap<CreatorLine, string>();
+function serializedLine(line: CreatorLine) {
+  let text = serializedLines.get(line);
+  if (text === undefined) {
+    text = JSON.stringify(line);
+    serializedLines.set(line, text);
+  }
+  return text;
+}
+
+function sameDraftLines(left: CreatorLine[], right: CreatorLine[]) {
+  return left === right || (left.length === right.length &&
+    left.every((line, index) => line === right[index] || serializedLine(line) === serializedLine(right[index])));
+}
+
+function readRowTiming(line: CreatorLine) {
+  const times = new Set<number>();
+  const lineTiming = lineTimingOnly(line);
+  if (lineTiming) {
+    times.add(lineTiming.start);
+    times.add(lineTiming.end);
+  }
+  const readings = line.units.map(unit => {
+    if (unit.start !== undefined) times.add(unit.start);
+    if (unit.end !== undefined) times.add(unit.end);
+    const parts = unit.roman ? romanParts(unit) : [];
+    const timings = parts.length > 1 ? romanPieces(unit) : [];
+    for (const { start, end } of timings) {
+      times.add(start);
+      times.add(end);
+    }
+    return { parts, timings };
+  });
+  return { span: lineSpan(line), readings, times };
+}
+
 const meta = (track: Track): SongMeta => ({
   name: track.name,
   artists: track.artists.map((artist) => artist.name),
@@ -316,20 +352,8 @@ const meta = (track: Track): SongMeta => ({
 });
 
 const TimePill = memo(function TimePill({ ms, end }: { ms?: number; end?: boolean }) {
-  const pill = useRef<HTMLSpanElement>(null);
-  const shown = useRef(ms);
-  useEffect(() => {
-    if (shown.current === ms) return;
-    shown.current = ms;
-    if (ms === undefined || pill.current?.closest(".reduce-motion")) return;
-    pill.current?.animate([{ background: "#1ed76073", color: "#fff" }, {}], {
-      duration: 500,
-      easing: "ease-out",
-    });
-  }, [ms]);
   return (
     <span
-      ref={pill}
       className={`ttml-pill${end ? " end" : ""}${ms === undefined ? " empty" : ""}`}
     >
       {ms === undefined ? "--:--.---" : formatTime(ms)}
@@ -338,7 +362,7 @@ const TimePill = memo(function TimePill({ ms, end }: { ms?: number; end?: boolea
 });
 
 function CreatorTime({ playing, offset }: { playing: boolean; offset: number }) {
-  const position = useCreatorClock(playing, offset);
+  const position = useCreatorClock(playing, offset, { frameInterval: 50 });
   return <span className="ttml-time">{formatTime(position)}</span>;
 }
 
@@ -464,29 +488,23 @@ export function TtmlCreator({
   const isPlaying = state.playback.is_playing;
   const here = !!track && playing?.uri === track.uri;
   const heard = state.settings.lyric_offset_ms;
+  const timingByLine = useRef(new WeakMap<CreatorLine, ReturnType<typeof readRowTiming>>());
   // Only timing boundaries change editor rows. The playhead, elapsed time,
   // and inline preview use the full clock.
   const rowTiming = useMemo(() => {
     const times = new Set<number>();
-    const spans = lines.map(line => lineSpan(line));
-    const readings = lines.map(line => {
-      const lineTiming = lineTimingOnly(line);
-      if (lineTiming) {
-        times.add(lineTiming.start);
-        times.add(lineTiming.end);
+    const spans: ReturnType<typeof lineSpan>[] = [];
+    const readings: ReturnType<typeof readRowTiming>["readings"][] = [];
+    for (const line of lines) {
+      let row = timingByLine.current.get(line);
+      if (!row) {
+        row = readRowTiming(line);
+        timingByLine.current.set(line, row);
       }
-      return line.units.map(unit => {
-        if (unit.start !== undefined) times.add(unit.start);
-        if (unit.end !== undefined) times.add(unit.end);
-        const parts = unit.roman ? romanParts(unit) : [];
-        const timings = parts.length > 1 ? romanPieces(unit) : [];
-        for (const { start, end } of timings) {
-          times.add(start);
-          times.add(end);
-        }
-        return { parts, timings };
-      });
-    });
+      spans.push(row.span);
+      readings.push(row.readings);
+      for (const time of row.times) times.add(time);
+    }
     return { spans, readings, boundaries: [...times].sort((left, right) => left - right) };
   }, [lines]);
   const sectionSingers = useMemo(() => {
@@ -496,7 +514,6 @@ export function TtmlCreator({
       return voices;
     });
   }, [lines]);
-  const position = useCreatorClock(isPlaying, heard, !draftPreview, rowTiming.boundaries);
   const read = useCallback((at?: number) => readTime(at) + heard, [readTime, heard]);
   const rate = state.playback_rate;
 
@@ -845,8 +862,8 @@ export function TtmlCreator({
   spacesRef.current = spaces;
   useEffect(() => {
     shiftClickSelection.current = undefined;
-    setGroup([]);
-    setSpaces([]);
+    setGroup(previous => previous.length ? [] : previous);
+    setSpaces(previous => previous.length ? [] : previous);
   }, [lines]);
   // Picks are single syllables, so one syllable of a word can be picked
   // without the rest.
@@ -1590,14 +1607,11 @@ export function TtmlCreator({
     setCursor({ line: 0, unit: 0 });
   };
   const [resettingSource, setResettingSource] = useState(false);
-  const [checkedSource, setCheckedSource] = useState<{ uri: string; basedOn?: Lyrics; content: string; name: string }>();
+  const [checkedSource, setCheckedSource] = useState<{ uri: string; basedOn?: Lyrics; lines: CreatorLine[]; name: string }>();
   const availableSource = state.lyrics_uri === track?.uri && state.lyrics?.lines.length &&
     state.lyrics.source !== "Imported TTML" && state.lyrics.source !== "Imported LRC" ? state.lyrics : undefined;
   const sourceLines = useMemo(() => state.lyrics_uri === track?.uri && state.lyrics?.lines.length
     ? joinHyphenated(fromLyrics(state.lyrics)) : undefined, [state.lyrics_uri, state.lyrics, track?.uri]);
-  const availableSourceContent = useMemo(() => availableSource && sourceLines && contentOf(sourceLines, "", undefined),
-    [availableSource, sourceLines]);
-  const draftLinesContent = useMemo(() => contentOf(lines, "", undefined), [lines]);
   useLayoutEffect(() => {
     const initial = initialDraft.current;
     if (!track || initial?.uri !== track.uri || lines !== linesRef.current) return;
@@ -1610,9 +1624,10 @@ export function TtmlCreator({
     });
   }, [lines, track, sourceLines, state.lyrics_pending]);
   const checked = checkedSource?.uri === track?.uri && checkedSource?.basedOn === state.lyrics ? checkedSource : undefined;
-  const sourceContent = checked?.content ?? availableSourceContent;
+  const comparedSourceLines = checked?.lines ?? (availableSource ? sourceLines : undefined);
   const sourceName = checked?.name ?? availableSource?.source;
-  const currentSource = sourceName && sourceContent === draftLinesContent ? `Current source: ${sourceName}` : undefined;
+  const matchesSource = useMemo(() => comparedSourceLines && sameDraftLines(comparedSourceLines, lines), [comparedSourceLines, lines]);
+  const currentSource = sourceName && matchesSource ? `Current source: ${sourceName}` : undefined;
   const resetLabel = resettingSource ? "Finding source…" : currentSource ?? "Reset to source";
   const [clearArmed, setClearArmed] = useState(false);
   useEffect(() => {
@@ -1675,9 +1690,8 @@ export function TtmlCreator({
         notify("The source has no editable lyric lines.", true);
         return;
       }
-      const content = contentOf(seeded, "", undefined);
-      setCheckedSource({ uri: draft.uri, basedOn: state.lyrics, content, name: lyrics.source });
-      if (draftLinesContent === content && (!textMode || draft.text === toText(seeded))) {
+      setCheckedSource({ uri: draft.uri, basedOn: state.lyrics, lines: seeded, name: lyrics.source });
+      if (sameDraftLines(draft.lines, seeded) && (!textMode || draft.text === toText(seeded))) {
         setAppleOriginal(lyrics.appleOriginal);
         notify(`Current source: ${lyrics.source}`);
         return;
@@ -1796,6 +1810,7 @@ export function TtmlCreator({
   const scrolledAt = useRef(0);
   const revealTimingWord = useRef(false);
   const editable = !draftPreview && !textMode && lines.length > 0 && !previewing;
+  const position = useCreatorClock(isPlaying, heard, { enabled: editable, boundaries: rowTiming.boundaries });
   const diagnosticLogging = useSyncExternalStore(subscribeDiagnosticLogging, diagnosticLoggingEnabled);
   useEffect(() => {
     if (!diagnosticLogging) return;
@@ -2310,19 +2325,23 @@ export function TtmlCreator({
     revealTimingWord.current = false;
     cancelAnimationFrame(glide.current);
     if (touringRef.current) return;
-    const container = list.current;
-    const word = container?.querySelector<HTMLElement>(".ttml-unit[aria-current='true']");
-    if (!container || !word) return;
-    const active = focused();
-    if (active !== word && active?.matches(".ttml-unit") && container.contains(active)) {
-      word.focus({ preventScroll: true });
-    }
-    const viewport = container.getBoundingClientRect();
-    const selection = word.getBoundingClientRect();
-    if (selection.top < viewport.top || selection.bottom > viewport.bottom) {
-      container.scrollTop += (selection.top + selection.bottom - viewport.top - viewport.bottom) / 2;
-    }
-  }, [lines, cursor]);
+    // Keep focus and layout work out of the timing key's event handler.
+    const frame = window.requestAnimationFrame(() => {
+      const container = list.current;
+      const word = container?.querySelector<HTMLElement>(`.ttml-line[data-line="${cursor.line}"] .ttml-unit[aria-current='true']`);
+      if (!container || !word) return;
+      const viewport = container.getBoundingClientRect();
+      const selection = word.getBoundingClientRect();
+      const active = focused();
+      if (active !== word && active?.matches(".ttml-unit") && container.contains(active)) {
+        word.focus({ preventScroll: true });
+      }
+      if (selection.top < viewport.top || selection.bottom > viewport.bottom) {
+        container.scrollTop += (selection.top + selection.bottom - viewport.top - viewport.bottom) / 2;
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [lines, cursor, window]);
 
   const shownWord = useRef<(Cursor & { start: number }) | null>(null);
   // Overlapping lines sing together, including backing vocals.

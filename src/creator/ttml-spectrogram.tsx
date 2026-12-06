@@ -319,9 +319,11 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const rulerDrag = useRef<RulerDrag>(undefined);
   const rulerTip = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
+  const painted = useRef<{ x: number; readout: number }>(undefined);
   const hoverLine = useRef<HTMLDivElement>(null);
   const hoverTip = useRef<HTMLDivElement>(null);
   const hoverPoint = useRef<{ x: number; y: number }>(undefined);
+  const hoverFrame = useRef(0);
   const target = useRef({ zoom, scroll });
   const live = useRef({ zoom, scroll, width, duration });
   live.current = { zoom, scroll, width, duration };
@@ -387,9 +389,14 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   // following the playhead again.
   const browsed = useRef(-Infinity);
   const paintPosition = (shown: number) => {
-    if (playhead.current) playhead.current.style.transform = `translate3d(${shown / 1000 * zoom}px, 0, 0)`;
-    const value = String(Math.round(shown));
-    if (ruler.current?.getAttribute("aria-valuenow") !== value) ruler.current?.setAttribute("aria-valuenow", value);
+    const x = shown / 1000 * zoom;
+    const previous = painted.current;
+    if (previous?.x !== x && playhead.current) playhead.current.style.transform = `translate3d(${x}px, 0, 0)`;
+    const position = Math.round(Math.max(0, Math.min(duration, shown)));
+    const readout = !playing || rulerDrag.current || !previous || Math.abs(position - previous.readout) >= 100
+      ? position : previous.readout;
+    if (previous?.readout !== readout) ruler.current?.setAttribute("aria-valuenow", String(readout));
+    painted.current = { x, readout };
   };
   useCreatorTick(playing, true, raw => {
     const shown = rulerDrag.current?.position ?? raw + offset;
@@ -406,7 +413,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     placed.current = true;
     if (outside && ((follow && playing && resting) || jumped || opening))
       updateViewport(target.current.zoom, x - width * 0.1);
-  }, true);
+  }, 0);
 
   const tileMs = localAudio ? AUDIO_TILE_MS : LIVE_TILE_MS;
   const tilePx = (tileMs / 1000) * zoom;
@@ -542,7 +549,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
 
   useLayoutEffect(() => {
     paintPosition(rulerDrag.current?.position ?? read() + offset);
-  }, [zoom, offset, read]);
+  }, [zoom, offset, duration, playing, read]);
 
   useLayoutEffect(() => {
     const cancel = () => {
@@ -669,23 +676,21 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const toMs = ((scroll + width) / zoom) * 1000;
   const selectedKeys = useMemo(() => new Set(selectedWords.map(({ line, unit }) => `${line}:${unit}`)), [selectedWords]);
   const lanes = useMemo(() => vocalLanes(shownLines), [shownLines]);
-  const bands = shownLines.flatMap((line, lineIndex) => {
+  const spans = useMemo(() => shownLines.map(line => lineSpan(line)), [shownLines]);
+  const visibleLines = shownLines.flatMap((line, lineIndex) => {
     const chosen = lineIndex === cursor.line || picked.has(lineIndex);
-    const span = everyLine || chosen ? lineSpan(line) : null;
+    const span = everyLine || chosen ? spans[lineIndex] : null;
     return span && span.end >= fromMs && span.start <= toMs
-      ? [{ key: lineIndex, ...span, chosen, background: line.background }]
+      ? [{ line, lineIndex, span, chosen }]
       : [];
   });
-  const segments = shownLines.flatMap((line, lineIndex) => {
-    const chosen = lineIndex === cursor.line || picked.has(lineIndex);
-    if (!everyLine && !chosen) return [];
+  const segments = visibleLines.flatMap(({ line, lineIndex, span, chosen }) => {
     const timed = line.units.some(
       (unit) => unit.start !== undefined && unit.end !== undefined,
     );
-    const span = timed ? null : lineSpan(line);
     // Line-synced lyrics only time the line, so it shows as one block.
-    if (span)
-      return span.end > span.start && span.end >= fromMs && span.start <= toMs
+    if (!timed)
+      return span.end > span.start
         ? [
             {
               key: `${lineIndex}:line`,
@@ -752,27 +757,41 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     const line = hoverLine.current;
     const tip = hoverTip.current;
     if (!line || !tip) return;
-    line.hidden = tip.hidden = !point;
-    if (!point) return;
-    const time = ((scroll + point.x) / zoom) * 1000;
-    const band = Math.max(0, Math.min(1, 1 - (point.y - RULER) / Math.max(1, plotAreaHeight - RULER)));
+    if (!point || !area.current) {
+      if (!line.hidden) line.hidden = tip.hidden = true;
+      return;
+    }
+    const box = area.current.getBoundingClientRect();
+    const x = point.x - box.left;
+    const y = point.y - box.top;
+    const time = ((scroll + x) / zoom) * 1000;
+    const band = Math.max(0, Math.min(1, 1 - (y - RULER) / Math.max(1, plotAreaHeight - RULER)));
     let text = formatTime(Math.round(time));
-    if (point.y > RULER) {
+    if (y > RULER) {
       if (pitch) text += ` (${NOTES[Math.min(pitchBands - 1, Math.floor(band * pitchBands))]})`;
       else {
         const hz = spectrumFrequency(band);
         text += ` (${(hz / 1000).toFixed(2)} kHz / ${noteName(hz)})`;
       }
     }
-    line.style.left = `${scroll + point.x}px`;
-    tip.style.left = `${point.x}px`;
+    if (line.hidden) line.hidden = tip.hidden = false;
+    line.style.transform = `translate3d(${scroll + x}px, 0, 0)`;
+    tip.style.translate = `${x}px`;
     if (tip.textContent !== text) tip.textContent = text;
   }
   function clearHover() {
     hoverPoint.current = undefined;
+    window.cancelAnimationFrame(hoverFrame.current);
+    hoverFrame.current = 0;
     paintHover();
   }
-  useLayoutEffect(paintHover, [scroll, zoom, pitch, plotAreaHeight]);
+  useLayoutEffect(() => {
+    paintHover();
+    return () => {
+      window.cancelAnimationFrame(hoverFrame.current);
+      hoverFrame.current = 0;
+    };
+  }, [scroll, zoom, pitch, pitchBands, plotAreaHeight, window]);
   const gainPosition = pitch ? gain : Math.log2(gain / AUDIO_GAIN_CENTER);
   const gainLabel = `${Number(gain.toPrecision(3))}×`;
 
@@ -821,9 +840,12 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
         className="ttml-spectrum-main"
         onPointerMove={(event) => {
           if (rulerDrag.current || drag) return;
-          const box = event.currentTarget.getBoundingClientRect();
-          hoverPoint.current = { x: event.clientX - box.left, y: event.clientY - box.top };
-          paintHover();
+          hoverPoint.current = { x: event.clientX, y: event.clientY };
+          if (hoverFrame.current) return;
+          hoverFrame.current = window.requestAnimationFrame(() => {
+            hoverFrame.current = 0;
+            paintHover();
+          });
         }}
         onPointerLeave={clearHover}
         onContextMenu={(event) => event.preventDefault()}
@@ -835,7 +857,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
           aria-label="Spectrogram position"
           aria-valuemin={0}
           aria-valuemax={duration}
-          aria-valuenow={Math.round(rulerDrag.current?.position ?? read() + offset)}
+          aria-valuenow={0}
           onPointerDown={startRulerDrag}
           onPointerMove={moveRulerDrag}
           onPointerUp={finishRulerDrag}
@@ -863,13 +885,13 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                 revision={tile.revision}
               />
             ))}
-            {bands.map((band) => (
+            {visibleLines.map(({ line, lineIndex, span, chosen }) => (
               <div
-                key={band.key}
-                className={`ttml-spectrum-line${band.chosen ? " chosen" : ""}${band.background ? " background" : ""}`}
+                key={lineIndex}
+                className={`ttml-spectrum-line${chosen ? " chosen" : ""}${line.background ? " background" : ""}`}
                 style={{
-                  left: ms(band.start),
-                  width: Math.max(1, ms(band.end) - ms(band.start)),
+                  left: ms(span.start),
+                  width: Math.max(1, ms(span.end) - ms(span.start)),
                 }}
               />
             ))}

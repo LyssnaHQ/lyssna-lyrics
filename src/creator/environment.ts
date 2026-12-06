@@ -48,7 +48,7 @@ export const useCreatorEnvironment = () => useContext(CreatorEnvironment);
 export const IS_MAC = /Mac/i.test(navigator.platform);
 export const MODIFIER = IS_MAC ? "Cmd" : "Ctrl";
 
-export function useCreatorTick(playing: boolean, enabled: boolean, onPosition: (position: number) => void, everyFrame = false) {
+export function useCreatorTick(playing: boolean, enabled: boolean, onPosition: (position: number) => void, frameInterval = 15) {
   const { view, read, watchPosition } = useCreatorEnvironment();
   const callback = useRef(onPosition);
   useLayoutEffect(() => { callback.current = onPosition; });
@@ -64,7 +64,7 @@ export function useCreatorTick(playing: boolean, enabled: boolean, onPosition: (
     let frame = 0;
     let last = view.performance.now();
     const tick = (time: number) => {
-      if ((everyFrame || time - last >= 15) && frameDue(last, time)) {
+      if (time - last >= frameInterval && frameDue(last, time)) {
         last = time;
         update();
       }
@@ -72,10 +72,12 @@ export function useCreatorTick(playing: boolean, enabled: boolean, onPosition: (
     };
     frame = view.requestAnimationFrame(tick);
     return () => { view.cancelAnimationFrame(frame); unwatch(); };
-  }, [playing, enabled, view, read, watchPosition, everyFrame]);
+  }, [playing, enabled, view, read, watchPosition, frameInterval]);
 }
 
-export function useCreatorClock(playing: boolean, offset: number, enabled = true, boundaries?: number[]) {
+export function useCreatorClock(playing: boolean, offset: number, { enabled = true, boundaries, frameInterval }: {
+  enabled?: boolean; boundaries?: number[]; frameInterval?: number;
+} = {}) {
   const { read } = useCreatorEnvironment();
   const [position, setPosition] = useState(() => read() + offset);
   const last = useRef<{ boundaries: number[]; offset: number; index: number }>(undefined);
@@ -94,6 +96,6 @@ export function useCreatorClock(playing: boolean, offset: number, enabled = true
       last.current = { boundaries, offset, index: from };
     }
     setPosition(next);
-  });
+  }, frameInterval);
   return position;
 }

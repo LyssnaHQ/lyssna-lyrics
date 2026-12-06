@@ -2910,18 +2910,18 @@ export function cursorAt(lines: CreatorLine[], ms: number): Cursor {
 export function lineSpan(line: CreatorLine, onlyTimed = false) {
   const lineTiming = lineTimingOnly(line);
   if (lineTiming) return lineTiming;
-  const units = onlyTimed ? line.units.filter(timed) : line.units;
-  const starts = units.flatMap((unit) =>
-    unit.start === undefined ? [] : [unit.start],
-  );
-  const ends = units.flatMap((unit) =>
-    unit.end === undefined ? [] : [unit.end],
-  );
-  if (!starts.length) return null;
-  return {
-    start: Math.min(...starts),
-    end: Math.max(...(ends.length ? ends : starts)),
-  };
+  let start: number | undefined;
+  let end: number | undefined;
+  let lastStart = -Infinity;
+  for (const unit of line.units) {
+    if (onlyTimed && !timed(unit)) continue;
+    if (unit.start !== undefined) {
+      start = Math.min(start ?? Infinity, unit.start);
+      lastStart = Math.max(lastStart, unit.start);
+    }
+    if (unit.end !== undefined) end = Math.max(end ?? -Infinity, unit.end);
+  }
+  return start === undefined ? null : { start, end: end ?? lastStart };
 }
 
 /** Lines and words sung at `position`; overlapping lines sing together. */

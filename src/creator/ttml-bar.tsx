@@ -63,6 +63,7 @@ export function TtmlBar({ playing, offset, duration, peaks, spans, onSeek, recor
   const playedFill = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
   const time = useRef<HTMLSpanElement>(null);
+  const painted = useRef<{ fraction: number; width: number; readout: number }>(undefined);
   const hover = useRef<HTMLDivElement>(null);
   const hoverLabel = useRef<HTMLSpanElement>(null);
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
@@ -148,15 +149,23 @@ export function TtmlBar({ playing, offset, duration, peaks, spans, onSeek, recor
   function paintPosition(raw: number) {
     const shown = Math.min(duration, Math.max(0, drag.current?.position ?? raw + offset));
     const fraction = shown / Math.max(1, duration);
-    if (playedFill.current) playedFill.current.style.transform = `scaleX(${fraction})`;
-    if (playhead.current) playhead.current.style.transform = `translate3d(${fraction * width}px, 0, 0)`;
-    const value = String(Math.round(shown));
-    if (wave.current?.getAttribute("aria-valuenow") !== value) wave.current?.setAttribute("aria-valuenow", value);
-    const formatted = formatTime(shown);
-    if (time.current && time.current.textContent !== formatted) time.current.textContent = formatted;
+    const previous = painted.current;
+    if (previous?.fraction !== fraction && playedFill.current) playedFill.current.style.transform = `scaleX(${fraction})`;
+    if ((previous?.fraction !== fraction || previous.width !== width) && playhead.current) {
+      playhead.current.style.transform = `translate3d(${fraction * width}px, 0, 0)`;
+    }
+    // Keep the marker smooth while the text and accessible value update less often.
+    const position = Math.round(shown);
+    const readout = !playing || drag.current || !previous || Math.abs(position - previous.readout) >= 50
+      ? position : previous.readout;
+    if (previous?.readout !== readout) {
+      wave.current?.setAttribute("aria-valuenow", String(readout));
+      if (time.current) time.current.textContent = formatTime(readout);
+    }
+    painted.current = { fraction, width, readout };
   }
-  useCreatorTick(playing, true, paintPosition, true);
-  useLayoutEffect(() => { paintPosition(read()); }, [duration, offset, read, width]);
+  useCreatorTick(playing, true, paintPosition, 0);
+  useLayoutEffect(() => { paintPosition(read()); }, [duration, offset, playing, read, width]);
 
   function showHover(x?: number, position?: number) {
     if (!hover.current || !hoverLabel.current) return;
@@ -174,7 +183,7 @@ export function TtmlBar({ playing, offset, duration, peaks, spans, onSeek, recor
   };
   return (
     <div className="ttml-bar">
-      <span className="ttml-bar-time" ref={time}>{formatTime(read() + offset)}</span>
+      <span className="ttml-bar-time" ref={time} />
       <div
         ref={wave}
         className={`ttml-bar-wave${peaks ? "" : " loading"}`}
@@ -182,7 +191,7 @@ export function TtmlBar({ playing, offset, duration, peaks, spans, onSeek, recor
         aria-label="Song position"
         aria-valuemin={0}
         aria-valuemax={duration}
-        aria-valuenow={Math.round(read() + offset)}
+        aria-valuenow={0}
         tabIndex={0}
         onPointerDown={(event) => {
           if (event.button !== 0 || drag.current) return;
