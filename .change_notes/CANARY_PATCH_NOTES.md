@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-414c09c
+
+### ✨ Highlights
+
+- **TTML Creator** keeps Spotify audio sharing active when you switch songs or close and reopen the editor. With **Auto Record** off, new audio and spectrogram data are saved only while the editor is open.
+
 ## v1.4.4-4a91fa1
 
 ### ✨ Highlights
