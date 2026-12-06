@@ -2564,11 +2564,19 @@ export const removeLine = (lines: CreatorLine[], index: number) =>
   lines.filter((_, position) => position !== index);
 
 /** `before` counts positions in the list before the move. */
-export function moveLine(lines: CreatorLine[], from: number, before: number) {
-  if (!lines[from] || before === from || before === from + 1) return lines;
-  const rest = lines.filter((_, index) => index !== from);
-  const at = before > from ? before - 1 : before;
-  return [...rest.slice(0, at), lines[from], ...rest.slice(at)];
+export function moveLines(lines: CreatorLine[], selected: ReadonlySet<number>, before: number) {
+  const moving: CreatorLine[] = [];
+  const remaining: CreatorLine[] = [];
+  let start = 0;
+  lines.forEach((line, index) => {
+    if (selected.has(index)) moving.push(line);
+    else {
+      if (index < before) start++;
+      remaining.push(line);
+    }
+  });
+  const next = [...remaining.slice(0, start), ...moving, ...remaining.slice(start)];
+  if (next.some((line, index) => line !== lines[index])) return { lines: next, start, count: moving.length };
 }
 
 export function wordBounds(units: CreatorUnit[], index: number) {

@@ -311,6 +311,7 @@
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+  cursor: grab;
 }
 .ttml-card-body {
   display: grid;
@@ -703,7 +704,8 @@
 .ttml-creator .dragging {
   opacity: 0.4;
 }
-.ttml-card.drop-before {
+.ttml-card.drop-before,
+.ttml-part-row.drop-before {
   box-shadow: 0 -2px 0 #fff;
 }
 .ttml-card.drop-after {
@@ -2235,9 +2237,11 @@
   color: var(--muted);
   background: transparent;
 }
+.ttml-part-row {
+  display: flex;
+  padding: 10px 0 0 4px;
+}
 .ttml-creator button.ttml-part {
-  align-self: flex-start;
-  margin: 10px 0 0 4px;
   padding: 0;
   min-height: 0;
   border: none;

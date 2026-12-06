@@ -104,7 +104,7 @@ import {
   markStart,
   mergeNext,
   mergeSegments,
-  moveLine,
+  moveLines,
   moveWord,
   moveWords,
   deletePicked,
@@ -264,7 +264,7 @@ type DraftHistory = {
 };
 
 type Drag =
-  | { kind: "line"; line: number }
+  | { kind: "line"; line: number; selected: ReadonlySet<number> }
   | { kind: "word" | "space"; at: Cursor; group?: Cursor[] };
 
 const firstHalf = (event: ReactDragEvent, vertical: boolean) => {
@@ -1292,6 +1292,9 @@ export function TtmlCreator({
     }
     setDrag(next);
   };
+  const dragLines = (event: ReactDragEvent, line: number) => {
+    startDrag(event, { kind: "line", line, selected: picked.has(line) ? picked : new Set([line]) });
+  };
   // The picked words, or the selected word when none are picked.
   const pickedWords = () => (group.length ? group : [cursor]);
   const dragWords = (event: ReactDragEvent, at: Cursor) => {
@@ -1312,11 +1315,23 @@ export function TtmlCreator({
     event.dataTransfer.dropEffect = "move";
     setDrop(key);
   };
-  const land = (event: ReactDragEvent, next: CreatorLine[]) => {
+  const finishDrop = (event: ReactDragEvent) => {
     event.preventDefault();
     event.stopPropagation();
     endDrag();
+  };
+  const land = (event: ReactDragEvent, next: CreatorLine[]) => {
+    finishDrop(event);
     restructure(next);
+  };
+  const landLines = (event: ReactDragEvent, moving: Extract<Drag, { kind: "line" }>, before: number) => {
+    finishDrop(event);
+    const result = moveLines(lines, moving.selected, before);
+    if (!result) return;
+    setLines(result.lines);
+    setPicked(new Set(Array.from({ length: result.count }, (_, index) => result.start + index)));
+    pickedFrom.current = result.lines.indexOf(lines[moving.line]);
+    setCursor((at) => clampCursor(result.lines, { ...at, line: result.lines.indexOf(lines[at.line]) }));
   };
   const dropClass = (key: string) =>
     drop.startsWith(`${key}:`) ? ` drop-${drop.slice(key.length + 1)}` : "";
@@ -3374,17 +3389,21 @@ export function TtmlCreator({
             }}
           >
             {lines.map((line, lineIndex) => {
-              const sectionHeader = line.part && <button type="button" className="ttml-part" data-section-start={lineIndex}
-                title={`Edit section. ${MODIFIER}-click to select its lines.`}
-                onClick={(event) => {
-                  if (event.ctrlKey || event.metaKey || event.shiftKey) selectSection(lineIndex);
-                  else editSection(lineIndex);
-                }} onContextMenu={(event) => {
-                  event.preventDefault();
-                  setMenu({ x: event.clientX, y: event.clientY, at: { line: lineIndex, unit: 0 }, kind: "section" });
-                }}>
-                {line.singer ? `${line.part} - ${line.singer}` : line.part}
-              </button>;
+              const sectionHeader = line.part && <div className={`ttml-part-row${dropClass(`section:${lineIndex}`)}`}
+                onDragOver={(event) => drag?.kind === "line" && over(event, `section:${lineIndex}:before`)}
+                onDrop={(event) => drag?.kind === "line" && landLines(event, drag, lineIndex)}>
+                <button type="button" className="ttml-part" data-section-start={lineIndex}
+                  title={`Edit section. ${MODIFIER}-click to select its lines.`}
+                  onClick={(event) => {
+                    if (event.ctrlKey || event.metaKey || event.shiftKey) selectSection(lineIndex);
+                    else editSection(lineIndex);
+                  }} onContextMenu={(event) => {
+                    event.preventDefault();
+                    setMenu({ x: event.clientX, y: event.clientY, at: { line: lineIndex, unit: 0 }, kind: "section" });
+                  }}>
+                  {line.singer ? `${line.part} - ${line.singer}` : line.part}
+                </button>
+              </div>;
               const dragLine = drag?.kind === "line" ? drag.line : drag?.at.line;
               if (windowRows && !nearRows.has(lineIndex) && cursor.line !== lineIndex &&
                 focusLine !== lineIndex && sectionEdit?.line !== lineIndex && inline?.line !== lineIndex &&
@@ -3454,7 +3473,7 @@ export function TtmlCreator({
                   tabIndex={-1}
                   {...pickProps(lineIndex)}
                   onContextMenu={(event) => openLineMenu(event, lineIndex)}
-                  className={`ttml-card ttml-line${VOICE_CLASS[voice] ?? ""}${line.background ? " background" : ""}${line.opposite ? " opposite" : ""}${cursor.line === lineIndex ? " current" : ""}${line.units.length ? "" : " empty"}${playingLine === lineIndex || liveWords.singing.has(lineIndex) ? " playing" : ""}${picked.has(lineIndex) ? " picked" : ""}${drag?.kind === "line" && drag.line === lineIndex ? " dragging" : ""}${dropClass(`line:${lineIndex}`)}`}
+                  className={`ttml-card ttml-line${VOICE_CLASS[voice] ?? ""}${line.background ? " background" : ""}${line.opposite ? " opposite" : ""}${cursor.line === lineIndex ? " current" : ""}${line.units.length ? "" : " empty"}${playingLine === lineIndex || liveWords.singing.has(lineIndex) ? " playing" : ""}${picked.has(lineIndex) ? " picked" : ""}${drag?.kind === "line" && drag.selected.has(lineIndex) ? " dragging" : ""}${dropClass(`line:${lineIndex}`)}`}
                   onClick={(event) => {
                     const target = event.target as Element;
                     if (target.closest("button, input, textarea")) return;
@@ -3477,26 +3496,22 @@ export function TtmlCreator({
                   }}
                   onDragStart={(event) =>
                     event.target === event.currentTarget &&
-                    startDrag(event, { kind: "line", line: lineIndex })
+                    dragLines(event, lineIndex)
                   }
                   onDragOver={(event) => {
-                    if (drag?.kind === "line")
-                      over(
-                        event,
-                        `line:${lineIndex}:${firstHalf(event, true) ? "before" : "after"}`,
-                      );
+                    if (drag?.kind === "line") {
+                      const before = firstHalf(event, true);
+                      over(event, `${before && line.part ? "section" : "line"}:${lineIndex}:${before ? "before" : "after"}`);
+                    }
                     else if (drag?.kind === "word")
                       over(event, `line:${lineIndex}:end`);
                   }}
                   onDrop={(event) => {
                     if (drag?.kind === "line")
-                      land(
+                      landLines(
                         event,
-                        moveLine(
-                          lines,
-                          drag.line,
-                          firstHalf(event, true) ? lineIndex : lineIndex + 1,
-                        ),
+                        drag,
+                        firstHalf(event, true) ? lineIndex : lineIndex + 1,
                       );
                     else if (drag?.kind === "word")
                       land(
@@ -3508,7 +3523,8 @@ export function TtmlCreator({
                       );
                   }}
                 >
-                  <span className="ttml-card-number" title="Select line, then press Delete">{lineIndex + 1}</span>
+                  <span className="ttml-card-number" title="Drag to move lines. Select a line and press Delete to remove it."
+                    draggable onDragStart={(event) => dragLines(event, lineIndex)}>{lineIndex + 1}</span>
                   {writing ? (
                     <div className="ttml-card-body">
                       <div className="ttml-chips">
