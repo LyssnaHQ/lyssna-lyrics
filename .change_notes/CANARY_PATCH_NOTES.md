@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-40123c0
+
+### ✨ Highlights
+
+- In **TTML Creator**, drag selected lines by a line number onto the top half of a section's first lyric line to add them to the start of that section. The heading moves above the selection, and word timings stay intact.
+
 ## v1.4.4-3e2dd20
 
 ### ✨ Highlights
