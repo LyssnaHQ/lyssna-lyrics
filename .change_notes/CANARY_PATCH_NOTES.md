@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-efa5068
+
+### ✨ Highlights
+
+- With **Diagnostic logging** enabled, **Export log** shows what started an API cooldown and whether it affected the upload history check or the submission itself.
+
 ## v1.4.4-dd142a6
 
 ### ✨ Highlights
