@@ -258,6 +258,9 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const canShare = canCapture && !localAudio && duration > 0;
   const liveSpectrum = useLiveSpectrum(uri, canShare);
   const captureLabel = liveSpectrum.status === "live" ? "Stop sharing" : "Share Spotify audio";
+  const captureMessage = liveSpectrum.message || (liveSpectrum.status === "selecting" ? liveSpectrum.sharePrompt
+    : liveSpectrum.status === "live" ? "Sharing Spotify audio" : "");
+  const hasCaptureMessage = !!captureMessage;
   const [introSeen, setIntroSeen] = useStored("lyssna.ttml-recording-intro", false, isBoolean);
   const [guideRequested, setGuideRequested] = useState(false);
   const showIntro = !touring && canShare && !introSeen && liveSpectrum.status === "idle" && !guideRequested;
@@ -281,7 +284,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
         const player = transport.getBoundingClientRect();
         const inset = Math.max(0, player.right - bounds.left + 12);
         const buttonCount = showShare ? 6 : 5;
-        const docked = player.width > 0 && bounds.width - inset >= buttonCount * 36 + 8;
+        const minimumWidth = buttonCount * 36 + 8 + (hasCaptureMessage ? 104 : 0);
+        const docked = player.width > 0 && bounds.width - inset >= minimumWidth;
         bar.toggleAttribute("data-beside-transport", docked);
         if (docked) bar.style.setProperty("--transport-inset", `${inset}px`);
         else bar.style.removeProperty("--transport-inset");
@@ -299,7 +303,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       bar.removeAttribute("data-beside-transport");
       bar.style.removeProperty("--transport-inset");
     };
-  }, [captureLabel, showShare, transport, window]);
+  }, [captureLabel, hasCaptureMessage, showShare, transport, window]);
   useAnchoredPopover(window, showGuide, guideAnchor, intro, { alignEnd: true });
   useLayoutEffect(() => {
     if (guideRequested) closeGuideButton.current?.focus({ preventScroll: true });
@@ -1023,9 +1027,9 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
         </div>
       </section>
       <div className="ttml-spectrum-footer" ref={footer}>
-        {(liveSpectrum.message || liveSpectrum.status !== "idle") && (
-          <div className="ttml-spectrum-capture-status" role="status">
-            {liveSpectrum.message || (liveSpectrum.status === "selecting" ? liveSpectrum.sharePrompt : "Sharing Spotify audio")}
+        {captureMessage && (
+          <div className="ttml-spectrum-capture-status" data-status={liveSpectrum.status} role="status">
+            {captureMessage}
           </div>
         )}
         <div ref={tools} className="ttml-spectrum-tools" role="group" aria-label="Spectrogram controls">
