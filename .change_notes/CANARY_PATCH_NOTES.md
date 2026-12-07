@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-dfaacdb
+
+### ✨ Highlights
+
+- **TTML Creator Controls** uses rounded-square shortcut buttons that match the download buttons in **Manage Stored Data**.
+
 ## v1.4.4-042bc25
 
 ### ✨ Highlights
