@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-87441be
+
+### ✨ Highlights
+
+- Use **Settings > Tools > Saved audio gain** to match saved recordings to Spotify playback. The boost applies above 50% volume and leaves audio exports untouched.
+- The spectrogram toolbar sits below the plot and uses the space beside Spotify's playback controls when it fits. Resizing the plot only changes the plot height.
+
 ## v1.4.4-8670d86
 
 ### ✨ Highlights
