@@ -152,13 +152,12 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     if (host.playing() === wanted) return;
     spotifyCommand.current = { sent: wanted, wanted, timeout: view.setTimeout(clearSpotifyCommand, 1500) };
     setSpotifyIntent(wanted);
-    if (!wanted) capture.transportChanged();
     try { host.toggle(); }
     catch (error) {
       clearSpotifyCommand();
       notify(String(error), true);
     }
-  }, [capture, clearSpotifyCommand, host, notify, view]);
+  }, [clearSpotifyCommand, host, notify, view]);
   const returnToSpotify = useCallback((unmounting = false) => {
     if (returningToSpotify.current) return;
     returningToSpotify.current = true;

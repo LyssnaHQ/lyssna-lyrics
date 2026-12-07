@@ -418,13 +418,24 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           const samples = encodeCapture(batch.samples.subarray((start - batch.firstFrame) * 2, (last - batch.firstFrame) * 2));
           const packet: ReplayPacket = { uri: window.uri, duration: window.duration, startFrame: start + window.origin,
             sampleRate, samples, pass: window.pass, bitrate: window.bitrate };
-          window.heard ||= samples.some((sample) => Math.abs(sample) >= 512);
           if (!window.heard) {
-            window.leading.push(packet);
-            if (window.leading.length > 50) window.leading.shift();
-            continue;
+            const audible = samples.findIndex((sample) => Math.abs(sample) >= 512);
+            if (audible < 0) {
+              window.leading.push(packet);
+              if (window.leading.length > 50) window.leading.shift();
+              continue;
+            }
+            window.heard = true;
+            if (window.resumeAt !== undefined && diagnosticLoggingEnabled()) {
+              const firstFrame = window.leading[0]?.startFrame ?? packet.startFrame;
+              logDiagnostic("creator", "capture-resume-first-audio", {
+                pausedMs: window.resumeAt,
+                firstCapturedMs: firstFrame * 1000 / sampleRate,
+                firstAudibleMs: (packet.startFrame + Math.floor(audible / 2)) * 1000 / sampleRate,
+              });
+            }
+            window.leading.splice(0).forEach(appendReplay);
           }
-          if (window.leading.length) window.leading.splice(0).forEach(appendReplay);
           if (!queuedAudio) logDiagnostic("creator", "capture-first-audio-queued", { volume, sampleRate });
           queuedAudio = true;
           appendReplay(packet);
@@ -461,6 +472,14 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             closeReplay(true, cutoff);
           } else if (!pause || pause.uri !== uri || playing || pause.transportRevision !== transportRevision || Math.abs(pause.ms - ms) > 65 ||
             recordedRevision !== recordingRevision) {
+            if (paused && replay && diagnosticLoggingEnabled()) {
+              logDiagnostic("creator", "capture-pause-buffer-skipped", {
+                pausedMs: ms, previousMs: previousClock?.ms,
+                sameTrack: uri === previousClock?.uri,
+                transportChanged: transportRevision !== previousClock?.transportRevision,
+                recordingModeChanged: recordedRevision !== recordingRevision,
+              });
+            }
             pause = undefined;
             closeReplay(false);
           }
@@ -490,6 +509,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         if (discontinuity || (worklet && !replay)) {
           const resumeAt = !recordingResumed && pause?.uri === uri && pause.transportRevision === transportRevision &&
             ms >= pause.ms - 65 && ms <= pause.ms + 250 ? pause.ms : undefined;
+          if (pause && resumeAt === undefined && diagnosticLoggingEnabled()) {
+            logDiagnostic("creator", "capture-resume-buffer-skipped", {
+              pausedMs: pause.ms, positionMs: ms, sameTrack: pause.uri === uri,
+              transportChanged: pause.transportRevision !== transportRevision, recordingModeChanged: recordingResumed,
+            });
+          }
           pause = undefined;
           captureFrom = resumeAt === undefined ? audioMs + seekSettlingMs : audioMs;
           if (recordingResumed) recordingFrom = captureFrom;
