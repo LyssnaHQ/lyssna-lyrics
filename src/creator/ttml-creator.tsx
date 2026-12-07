@@ -4242,7 +4242,6 @@ export function TtmlCreator({
           onLoadAudio={here ? openAudio : undefined}
           transport={playbar?.transport}
           canCapture={here && !playingFullRecording}
-          touring={touring}
         />
       )}
       {barSlot && createPortal(

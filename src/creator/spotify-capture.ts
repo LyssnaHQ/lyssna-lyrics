@@ -140,8 +140,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   function confirmVolumeChanges(accept: () => void, promptView: Window = view) {
     if (volumeWarningAccepted) { accept(); return; }
     if (cancelVolumeWarning) return;
-    const windowsMixer = desktop && /^win/i.test(view.navigator.platform);
-    cancelVolumeWarning = confirmRecordingVolume(promptView, windowsMixer, (confirmed) => {
+    cancelVolumeWarning = confirmRecordingVolume(promptView, desktop, (confirmed) => {
       cancelVolumeWarning = undefined;
       if (!confirmed) return;
       volumeWarningAccepted = true;

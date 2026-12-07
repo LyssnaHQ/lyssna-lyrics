@@ -1,19 +1,21 @@
+import shareAudioDiagram from "../../assets/share-spotify-audio.webp?inline";
 import { noticeSurface } from "../notice-surface";
 
 export const recordingVolume = 0.5;
 
-export function confirmRecordingVolume(view: Window, windowsMixer: boolean, finish: (confirmed: boolean) => void) {
+export function confirmRecordingVolume(view: Window, desktop: boolean, finish: (confirmed: boolean) => void) {
   const document = view.document;
+  const windowsMixer = desktop && /^win/i.test(view.navigator.platform);
   const { mount, container } = noticeSurface(document);
   mount.toggleAttribute("data-liquid-glass", document.documentElement.hasAttribute("data-lyssna-liquid-glass"));
   const dialog = document.createElement("dialog");
   dialog.className = "release-dialog";
   dialog.setAttribute("aria-labelledby", "lyssna-recording-volume-title");
-  dialog.setAttribute("aria-describedby", "lyssna-recording-volume-description");
+  dialog.setAttribute("aria-describedby", "lyssna-recording-volume-description lyssna-recording-share-steps");
   dialog.innerHTML = `
     <header style="--release-step: 0">
       <p class="release-brand">Lyssna Lyrics</p>
-      <h2 id="lyssna-recording-volume-title">Volume while recording</h2>
+      <h2 id="lyssna-recording-volume-title">Share Spotify audio</h2>
     </header>
     <div id="lyssna-recording-volume-description">
       <div class="release-content" style="--release-step: 1">
@@ -21,7 +23,19 @@ export function confirmRecordingVolume(view: Window, windowsMixer: boolean, fini
       </div>
       ${windowsMixer ? '<div class="release-content release-recording-mixer"><p>For consistent capture, set Spotify to <strong>100%</strong> in Windows Volume Mixer.</p></div>' : ""}
     </div>
-    <footer class="release-actions" style="--release-step: 2">
+    <section class="release-content release-recording-guide" style="--release-step: 2" aria-labelledby="lyssna-recording-share-title">
+      <h3 id="lyssna-recording-share-title">How to share</h3>
+      <ol id="lyssna-recording-share-steps">
+        ${desktop ? `
+          <li>In the picker, open <strong>Window</strong> and select the Spotify window.</li>
+          <li>Turn on <strong>Also share app audio</strong>, then click <strong>Share with Audio</strong>.</li>` : `
+          <li>Select the current Spotify tab in the picker.</li>
+          <li>Turn on tab audio, then click <strong>Share</strong>.</li>`}
+      </ol>
+      ${desktop ? `<img src="${shareAudioDiagram}" alt="Spotify window picker with the window, app audio toggle, and Share with Audio button highlighted." />` : ""}
+      <p class="release-small">Play from the beginning to record the whole song. Use <strong>Stop sharing</strong> when you're done.</p>
+    </section>
+    <footer class="release-actions" style="--release-step: 3">
       <div class="release-actions-main">
         <button type="button" class="release-quiet" data-cancel autofocus>Cancel</button>
         <button type="button" class="release-primary" data-continue>Continue</button>

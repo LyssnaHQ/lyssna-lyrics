@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRightToLine, AudioLines, CircleHelp, Eye, EyeOff, Headphones, Plus, Settings2, Square, Trash2 } from "lucide-react";
-import shareAudioDiagram from "../../assets/share-spotify-audio.webp?inline";
+import { ArrowRightToLine, AudioLines, Eye, EyeOff, Headphones, Plus, Settings2, Square, Trash2 } from "lucide-react";
 import { useCreatorEnvironment, useCreatorTick, type CreatorScrub } from "./environment";
 import { useEnhancedPerformance } from "../enhancements/config";
 import { pitchBands, spectrumFrequency, spectrumFrequencyPosition } from "./audio";
@@ -229,7 +228,6 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   onLoadAudio,
   transport,
   canCapture,
-  touring,
 }: {
   id: string;
   uri: string;
@@ -249,10 +247,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   onLoadAudio?: () => void;
   transport?: HTMLElement;
   canCapture: boolean;
-  touring: boolean;
 }) {
   const { view: window, read, spectrogram, spectrumKey: audioKey, spectrumAudioUri, beginScrub } = useCreatorEnvironment();
-  const desktopSharing = window.location.hostname === "xpui.app.spotify.com";
   const enhancePerformance = useEnhancedPerformance();
   const localAudio = spectrumAudioUri === uri;
   const canShare = canCapture && !localAudio && duration > 0;
@@ -261,18 +257,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const captureMessage = liveSpectrum.message || (liveSpectrum.status === "selecting" ? liveSpectrum.sharePrompt
     : liveSpectrum.status === "live" ? "Sharing Spotify audio" : "");
   const hasCaptureMessage = !!captureMessage;
-  const [introSeen, setIntroSeen] = useStored("lyssna.ttml-recording-intro", false, isBoolean);
-  const [guideRequested, setGuideRequested] = useState(false);
-  const showIntro = !touring && canShare && !introSeen && liveSpectrum.status === "idle" && !guideRequested;
-  const showGuide = showIntro || guideRequested;
-  const shareButton = useRef<HTMLButtonElement>(null);
-  const helpButton = useRef<HTMLButtonElement>(null);
   const tools = useRef<HTMLDivElement>(null);
   const footer = useRef<HTMLDivElement>(null);
-  const closeGuideButton = useRef<HTMLButtonElement>(null);
-  const intro = useRef<HTMLDivElement>(null);
-  const introId = useId();
-  const guideAnchor = guideRequested ? helpButton : shareButton;
   const showShare = canShare || liveSpectrum.status === "live";
   useLayoutEffect(() => {
     const row = tools.current;
@@ -283,7 +269,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
         const bounds = bar.getBoundingClientRect();
         const player = transport.getBoundingClientRect();
         const inset = Math.max(0, player.right - bounds.left + 12);
-        const buttonCount = showShare ? 6 : 5;
+        const buttonCount = showShare ? 5 : 4;
         const minimumWidth = buttonCount * 36 + 8 + (hasCaptureMessage ? 104 : 0);
         const docked = player.width > 0 && bounds.width - inset >= minimumWidth;
         bar.toggleAttribute("data-beside-transport", docked);
@@ -304,28 +290,6 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       bar.style.removeProperty("--transport-inset");
     };
   }, [captureLabel, hasCaptureMessage, showShare, transport, window]);
-  useAnchoredPopover(window, showGuide, guideAnchor, intro, { alignEnd: true });
-  useLayoutEffect(() => {
-    if (guideRequested) closeGuideButton.current?.focus({ preventScroll: true });
-  }, [guideRequested]);
-
-  const dismissGuide = useCallback((restoreFocus: boolean) => {
-    setIntroSeen(true);
-    setGuideRequested(false);
-    if (restoreFocus) guideAnchor.current?.focus({ preventScroll: true });
-  }, [guideAnchor, setIntroSeen]);
-
-  useEffect(() => {
-    if (!showGuide) return;
-    const dismiss = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      dismissGuide(guideRequested || !!intro.current?.contains(event.composedPath()[0] as Node));
-    };
-    window.addEventListener("keydown", dismiss, true);
-    return () => window.removeEventListener("keydown", dismiss, true);
-  }, [showGuide, guideRequested, dismissGuide, window]);
   const liveCapture = !localAudio && (liveSpectrum.hasSaved || liveSpectrum.status === "live");
   const pitch = !localAudio && !liveCapture;
   const spectrumKey = liveCapture ? "live" : pitch ? "spotify-pitch" : audioKey;
@@ -1037,41 +1001,16 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
             aria-label="Load audio" title="Load audio" onClick={onLoadAudio}>
             <Headphones size={15} aria-hidden="true" /> <span>Load audio</span>
           </button>
-          {showShare && <button className={`ttml-spectrum-tool lyssna-editor-audio-picker${liveSpectrum.status === "live" ? " on" : ""}${showIntro ? " guide-target" : ""}`}
-            ref={shareButton} type="button" disabled={liveSpectrum.status === "selecting"}
+          {showShare && <button className={`ttml-spectrum-tool lyssna-editor-audio-picker${liveSpectrum.status === "live" ? " on" : ""}`}
+            type="button" disabled={liveSpectrum.status === "selecting"}
             aria-label={liveSpectrum.status === "live" ? "Stop sharing Spotify audio" : "Share Spotify audio"}
-            aria-describedby={showIntro ? introId : undefined}
             title={liveSpectrum.status === "live" ? "Stop sharing Spotify audio" : "Share Spotify audio and save a recording on this device"}
             onClick={() => {
-              if (showGuide) dismissGuide(false);
               if (liveSpectrum.status === "live") liveSpectrum.stop();
               else void liveSpectrum.start();
             }}>
             {liveSpectrum.status === "live" ? <Square size={15} aria-hidden="true" /> : <AudioLines size={15} aria-hidden="true" />} <span>{captureLabel}</span>
           </button>}
-          {showGuide && <div id={introId} className="ttml-spectrum-intro" ref={intro} popover="manual" role="dialog" aria-label="Share Spotify audio">
-            <strong>Share Spotify audio</strong>
-            <ol>
-              <li>Click the <b>Share Spotify audio</b> button.</li>
-              {desktopSharing ? <>
-                <li>In the picker, open <b>Window</b> and select the Spotify window.</li>
-                <li>Enable <b>Also share app audio</b>, then click <b>Share with Audio</b>.</li>
-              </> : <>
-                <li>Select the current Spotify tab in the picker.</li>
-                <li>Enable tab audio, then click <b>Share</b>.</li>
-              </>}
-            </ol>
-            {desktopSharing && <img src={shareAudioDiagram}
-              alt="Spotify window picker with the Spotify window, app audio toggle, and Share with Audio button highlighted." />}
-            <p>Play from the beginning to record the whole song. Click the share button again to stop.</p>
-            <button ref={closeGuideButton} type="button" onClick={() => dismissGuide(true)}>Got it</button>
-          </div>}
-          <button ref={helpButton} type="button" className={`ttml-spectrum-tool lyssna-editor-audio-picker${guideRequested ? " on" : ""}`}
-            aria-label="Audio sharing guide" title="Audio sharing guide" aria-expanded={guideRequested}
-            aria-controls={guideRequested ? introId : undefined} onClick={() => {
-              if (guideRequested) dismissGuide(false);
-              else setGuideRequested(true);
-            }}><CircleHelp size={15} aria-hidden="true" /> <span>Sharing guide</span></button>
           <button
             type="button"
             className={`ttml-spectrum-tool lyssna-editor-audio-picker${everyLine ? " on" : ""}`}

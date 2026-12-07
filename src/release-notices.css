@@ -100,6 +100,20 @@
 
 .release-content > .release-small { font-size: .82rem; }
 .release-recording-mixer { margin-top: 10px; }
+.release-recording-guide { display: grid; gap: 8px; }
+.release-recording-guide h3 { margin: 0; font-size: 1rem; }
+.release-recording-guide ol {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  font-size: .9rem;
+  line-height: 1.5;
+}
+.release-recording-guide img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
 .release-content p strong { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 600; }
 .release-content a, .release-text-button {
   color: var(--ink);
