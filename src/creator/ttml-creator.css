@@ -1193,6 +1193,44 @@
 .ttml-creator .ttml-pick-bar button.danger:hover {
   background: #e9142940;
 }
+.lyrics-settings .ttml-controls-grid {
+  padding-block-start: 8px;
+}
+.lyrics-settings .ttml-controls-grid .lyrics-settings-section {
+  margin: 0 0 14px;
+}
+.lyrics-settings .ttml-controls-grid .setting-row {
+  min-height: 36px;
+  gap: 8px 12px;
+  padding: 4px 12px;
+}
+.lyrics-settings :is(.ttml-keycap, .ttml-reset-keys) {
+  flex: none;
+  white-space: nowrap;
+}
+.lyrics-settings .ttml-keycap {
+  min-width: 32px;
+  height: 26px;
+  padding-inline: 8px;
+  justify-content: center;
+}
+@container (min-width: 640px) {
+  .lyrics-settings .ttml-controls-grid {
+    columns: 2;
+    column-gap: 16px;
+  }
+  .ttml-controls-grid .lyrics-settings-section {
+    break-inside: avoid;
+  }
+  .ttml-controls-grid .lyrics-settings-section:has(.settings-toggle-grid) {
+    column-span: all;
+  }
+}
+@container (width < 440px) {
+  .lyrics-settings .ttml-reset-keys > span {
+    display: none;
+  }
+}
 .ttml-settings-combo {
   display: inline-flex;
   flex-wrap: wrap;

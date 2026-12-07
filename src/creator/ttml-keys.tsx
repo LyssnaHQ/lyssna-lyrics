@@ -228,7 +228,7 @@ export function CreatorSettingsDialog({
   const keyRows = (title: keyof typeof GROUPS) => GROUPS[title].map((action) => (
     <SettingRow key={action} label={LABELS[action]} keywords={keyLabel(keys[action])}>
       <button type="button" className={`pill outline ttml-keycap${listening === action ? " listening" : ""}${keys[action] !== DEFAULT_KEYS[action] ? " custom" : ""}`}
-        aria-label={`${LABELS[action]} key`} title="Click, then press a new key"
+        aria-label={`${LABELS[action]} key`} title="Click, then press a new key. Keys already in use swap actions."
         onClick={() => setListening(listening === action ? null : action)} onBlur={() => setListening(null)}>
         {listening === action ? "Press a key" : keyLabel(keys[action])}
       </button>
@@ -251,18 +251,16 @@ export function CreatorSettingsDialog({
         <button type="button" className="pill outline" onClick={onTour}>Start walkthrough</button>
       </SettingRow>,
     ]],
-    ["Controls", "Timing", Timer, [
-      ...keyRows("Timing"),
-      <SettingRow key="reset" label="Reset keys" help="Click a key to change it. If the new key is already in use, the two actions swap keys.">
-        <button type="button" className="pill outline" disabled={!changed} onClick={() => onChange({ ...DEFAULT_KEYS })}>
-          <RotateCcw size={14} />Reset keys
-        </button>
-      </SettingRow>,
-    ]],
+    ["Controls", "Timing", Timer, keyRows("Timing")],
+    ["Controls", "Always", Keyboard, comboRows(FIXED_KEYS)],
     ["Controls", "Moving", Move, keyRows("Moving")],
     ["Controls", "Speed", Gauge, keyRows("Speed")],
-    ["Controls", "Always", Keyboard, comboRows(FIXED_KEYS)],
-    ["Controls", "Editing", Keyboard, comboRows(EDIT_TIPS)],
+    ["Controls", "Editing", Keyboard, comboRows(EDIT_TIPS), true],
   ];
-  return renderSettings(sections, onClose);
+  return renderSettings(sections, onClose,
+    <button type="button" className="pill outline ttml-reset-keys" disabled={!changed} onClick={() => onChange({ ...DEFAULT_KEYS })}
+      title="Reset keys" aria-label="Reset keys">
+      <RotateCcw size={14} aria-hidden="true" /><span>Reset keys</span>
+    </button>,
+  );
 }

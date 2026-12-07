@@ -54,7 +54,7 @@ type CreatorTab = (typeof creatorTabs)[number][0];
 type Tab = (typeof mainTabs)[number][0] | CreatorTab | "Account";
 type Section<T extends Tab = Tab> = [tab: T, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean];
 export type CreatorSettingsSection = Section<CreatorTab>;
-export type RenderCreatorSettings = (sections: CreatorSettingsSection[], close: () => void) => ReactNode;
+export type RenderCreatorSettings = (sections: CreatorSettingsSection[], close: () => void, controlsAction: ReactNode) => ReactNode;
 const placeKey = "lyssna-lyrics.settings-place";
 const submenus = {
   sources: "Manage Sources",
@@ -114,7 +114,7 @@ function SettingsScrollArea({ scroll, label, contentKey, onScroll, children }: {
   </div>;
 }
 
-export function SettingsPanel({ host, settings, change, close, options, track, view = window, developerMode, initialSubmenu, onEnableAutoRecord, removeRecording, canvasFrame, creatorSections }: {
+export function SettingsPanel({ host, settings, change, close, options, track, view = window, developerMode, initialSubmenu, onEnableAutoRecord, removeRecording, canvasFrame, creatorSections, controlsAction }: {
   host: Host;
   settings: Settings;
   change: (patch: Partial<Settings>) => void;
@@ -128,6 +128,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   removeRecording(uri: string): Promise<void>;
   canvasFrame?: CanvasFrameControl;
   creatorSections?: CreatorSettingsSection[];
+  controlsAction?: ReactNode;
 }) {
   const tabs = creatorSections ? creatorTabs : mainTabs;
   const rememberPlace = !creatorSections && settings.settings_remember_place;
@@ -644,6 +645,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         </button>}
         <h2 id={titleId}>{submenu ? submenus[submenu] : <><Settings2 size={20} />{creatorSections ? "TTML Creator settings" : "Lyssna Lyrics settings"}</>}</h2>
         {!submenu && <div className="lyrics-settings-head-actions">
+          {tab === "Controls" && controlsAction}
           <button id={tabId("Account")} type="button" className="lyrics-settings-account"
             aria-label={profile ? `Account settings for ${profile.username}` : account.signedIn ? "Account settings" : "Sign in to Lyssna"}
             aria-pressed={tab === "Account" && !searching} aria-controls={contentId}
@@ -697,7 +699,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           <SettingRow label="Lucide" help="Interface icons by the Lucide contributors. ISC and MIT." />
         </div>}
         {!submenu && <HiddenSettings.Provider value={hiding}><SettingsQuery.Provider value={query}>
-          <div id={contentId} className="lyrics-settings-content" role={searching ? "region" : "tabpanel"}
+          <div id={contentId} className={`lyrics-settings-content${tab === "Controls" && !searching ? " ttml-controls-grid" : ""}`}
+            role={searching ? "region" : "tabpanel"}
             aria-label={searching ? "Search results" : undefined} aria-labelledby={searching ? undefined : tabId(tab)}>
             {searching && <SettingsSection category="Settings" title="Account" icon={UserRound}>
               <SettingRow label="Lyssna account" keywords="profile sign in login sign out reviewer moderator admin staff access">

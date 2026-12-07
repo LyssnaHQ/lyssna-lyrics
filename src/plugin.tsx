@@ -1320,7 +1320,8 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       onError={banner ? () => setArtistHeader((current) => current?.url === banner && current.uri === artistUri ? undefined : current) : undefined} alt="" />}
     {reviewEditor && (showCreator || keepCreator) && <div className="lyssna-creator-container" ref={creatorPage} style={pageStyle} data-draft-preview={keepCreator || undefined}>
       <CreatorSurface host={host} view={view} settings={preferences} close={closeCreator ?? close}
-        renderSettings={(creatorSections, close) => <SettingsPanel {...settingsPanelProps} creatorSections={creatorSections} close={close} />}
+        renderSettings={(creatorSections, close, controlsAction) => <SettingsPanel {...settingsPanelProps}
+          creatorSections={creatorSections} controlsAction={controlsAction} close={close} />}
         reviewEditor={reviewEditor} previewing={keepCreator} repeatOne={showCreator || (keepCreator && !showingOriginal)}
         capture={capture} confirmFirstUpload={confirmFirstUpload}
         onSubmitted={showSubmission}
