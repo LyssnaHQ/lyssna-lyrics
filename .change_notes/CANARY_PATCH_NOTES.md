@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-b94bb13
+
+### 🛠️ Fixes
+
+- After clicking away from **Saved audio**, click the recording percentage once to reopen it.
+
 ## v1.4.4-59198a2
 
 ### ✨ Highlights
