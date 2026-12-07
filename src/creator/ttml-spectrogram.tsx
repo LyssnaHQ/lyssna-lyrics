@@ -251,7 +251,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const { view: window, read, spectrogram, spectrumKey: audioKey, spectrumAudioUri, beginScrub } = useCreatorEnvironment();
   const enhancePerformance = useEnhancedPerformance();
   const localAudio = spectrumAudioUri === uri;
-  const canShare = canCapture && !localAudio && duration > 0;
+  const canShare = canCapture && duration > 0;
   const liveSpectrum = useLiveSpectrum(uri, canShare);
   const captureLabel = liveSpectrum.status === "live" ? "Stop sharing" : "Share Spotify audio";
   const captureMessage = liveSpectrum.message || (liveSpectrum.status === "selecting" ? liveSpectrum.sharePrompt

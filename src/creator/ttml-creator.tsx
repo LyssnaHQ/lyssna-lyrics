@@ -184,7 +184,7 @@ const FORMAT_NAMES: Record<ExportFormat | "ttml", string> = {
 import {
   type KeyAction,
   type KeyMap,
-  KeysDialog,
+  CreatorSettingsDialog,
   actionFor,
   loadKeys,
   saveKeys,
@@ -238,12 +238,13 @@ const SYNC_ROMAN_KEY = "lyssna.ttml-sync-roman";
 const GLIDE_MS = 550;
 const OFFSET_KEY = "lyssna.ttml-offset";
 const CLASSIC_KEY = "lyssna.ttml-classic-tabs";
+const PREDICT_AFTER_PAUSE_KEY = "lyssna.ttml-predict-after-pause";
 const WORD_ROMAN_KEY = "lyssna.ttml-word-roman";
 type Tab = "write" | "sync" | "preview";
 const HISTORY_LIMIT = 200;
 const WINDOWED_DRAFT_LINES = 24;
 const shortcutFields = "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
-const shortcutOverlays = ".lyrics-settings-backdrop, .ttml-recording-popover, .ttml-spectrum-menu, .review-panel, .review-resize-handle";
+const shortcutOverlays = ".lyrics-settings-backdrop, .ttml-settings, .ttml-recording-popover, .ttml-spectrum-menu, .review-panel, .review-resize-handle";
 const cursorLabel = ({ line, unit, part }: Cursor) => `${line + 1}:${unit + 1}${part === undefined ? "" : `:${part + 1}`}`;
 
 function selectedLineIndexes(lines: CreatorLine[], picked: ReadonlySet<number>, active: number) {
@@ -424,7 +425,7 @@ export function TtmlCreator({
   localIsrc?: string;
   draftPreview?: boolean;
 }) {
-  const { root, view: window, waveform, playClip, recording, playingFullRecording, replayAvailable, replayCaptured, openAudio,
+  const { root, view: window, waveform, playClip, recording, replayAvailable, replayCaptured, openAudio,
     read: readTime, seekRevision } = useCreatorEnvironment();
   const document = window.document;
   const focused = () => (root.getRootNode() as Document | ShadowRoot).activeElement;
@@ -1783,7 +1784,9 @@ export function TtmlCreator({
   const [keys, setKeys] = useState<KeyMap>(loadKeys);
   const keysRef = useRef(keys);
   keysRef.current = keys;
-  const [editingKeys, setEditingKeys] = useState(false);
+  const [editingSettings, setEditingSettings] = useState(false);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const [predictAfterPause, setPredictAfterPause] = useState(() => readStorage(PREDICT_AFTER_PAUSE_KEY) !== "0");
   const [touring, setTouring] = useState(false);
   // The list holds still during the walkthrough so its highlights stay put.
   const touringRef = useRef(touring);
@@ -2257,7 +2260,7 @@ export function TtmlCreator({
         else if (action === "start") {
           const time = tap(event.timeStamp);
           const at = manualTimingCursor.current === cursor ? cursor : timingCursor(lines, cursor, time);
-          setLines(markStart(lines, at, time));
+          setLines(markStart(lines, at, time, predictAfterPause));
           if (at !== cursor) {
             revealTimingWord.current = true;
             stateRef.current.cursor = at;
@@ -2324,6 +2327,7 @@ export function TtmlCreator({
     setLines,
     insertCopiedLines,
     changeSpeed,
+    predictAfterPause,
     rate,
     root,
     window,
@@ -3073,9 +3077,9 @@ export function TtmlCreator({
             <History size={15} />
             <span className="ttml-label">Saves</span>
           </button>
-          <button onClick={() => setEditingKeys(true)} title="Controls" aria-label="Controls">
+          <button ref={settingsButton} onClick={() => setEditingSettings(true)} title="Settings" aria-label="Settings">
             <Settings size={15} />
-            <span className="ttml-label">Controls</span>
+            <span className="ttml-label">Settings</span>
           </button>
           <button onClick={() => setEditingMeta(true)} title="Metadata" aria-label="Metadata">
             <Tags size={15} />
@@ -4193,10 +4197,10 @@ export function TtmlCreator({
       )}
       {savesDialog}
       {touring && editable && <TtmlTour keys={keys} barSlot={barSlot} onClose={endTour} />}
-      {editingKeys && (
-        <KeysDialog
+      {editingSettings && (
+        <CreatorSettingsDialog
           onTour={() => {
-            setEditingKeys(false);
+            setEditingSettings(false);
             setTextMode(false);
             setTab("write");
             setTouring(true);
@@ -4207,9 +4211,17 @@ export function TtmlCreator({
             setTab("write");
             writeStorage(CLASSIC_KEY, on ? "1" : null);
           }}
+          predictAfterPause={predictAfterPause}
+          onPredictAfterPause={(on) => {
+            setPredictAfterPause(on);
+            writeStorage(PREDICT_AFTER_PAUSE_KEY, on ? null : "0");
+          }}
           keys={keys}
           onChange={changeKeys}
-          onClose={() => setEditingKeys(false)}
+          onClose={() => {
+            setEditingSettings(false);
+            settingsButton.current?.focus({ preventScroll: true });
+          }}
         />
       )}
       {editingMeta && (
@@ -4240,7 +4252,7 @@ export function TtmlCreator({
           onPlayUnit={playUnit}
           onLoadAudio={here ? openAudio : undefined}
           transport={playbar?.transport}
-          canCapture={here && !playingFullRecording}
+          canCapture={here}
         />
       )}
       {barSlot && createPortal(

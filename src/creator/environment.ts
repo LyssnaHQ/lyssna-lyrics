@@ -29,7 +29,6 @@ export type CreatorEnvironmentValue = {
   watchPosition(listener: () => void): () => void;
   capture: SpotifyCapture;
   recording?: RecordingStatus;
-  playingFullRecording: boolean;
   replayAvailable: boolean;
   replayCaptured: (rate: number) => void;
   spectrumKey: string;

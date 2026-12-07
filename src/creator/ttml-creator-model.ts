@@ -1791,13 +1791,50 @@ function startPiece(unit: CreatorUnit, part: number, time: number) {
   return { romanStarts: starts };
 }
 
-export function markStart(lines: CreatorLine[], at: Cursor, time: number) {
+function predictiveStart(lines: CreatorLine[], at: Cursor, time: number) {
+  const line = lines[at.line];
+  const unit = line.units[at.unit];
+  const firstVoice = (entry?: CreatorLine) => entry?.singer ? voicesOf(entry.singer)[0] : undefined;
+  const section = sectionStart(lines, at.line);
+  const voice = unit.sungBy ?? line.sungBy ?? firstVoice(lines[section]) ?? line.opposite;
+  let start = Math.max(0, time - 50);
+  let latestStart = -Infinity;
+  let open = false;
+  const checkTiming = (begin?: number, end?: number) => {
+    if (begin === undefined || begin > time) return;
+    if (begin >= latestStart) {
+      open = end === undefined || (begin === latestStart && open);
+      latestStart = begin;
+    }
+    if (end !== undefined) start = Math.max(start, Math.min(time, end));
+  };
+  let sectionVoice: string | undefined;
+  for (const [lineIndex, each] of lines.entries()) {
+    if (each.part) sectionVoice = firstVoice(each);
+    if (each.background !== line.background) continue;
+    const lineVoice = each.sungBy ?? sectionVoice ?? each.opposite;
+    const lineOnly = lineIndex !== at.line ? lineTimingOnly(each) : undefined;
+    if (lineOnly) {
+      if (lineVoice === voice) checkTiming(lineOnly.start, lineOnly.end);
+      continue;
+    }
+    for (const [index, other] of each.units.entries()) {
+      if ((lineIndex === at.line && index === at.unit) || (other.sungBy ?? lineVoice) !== voice) continue;
+      checkTiming(other.start, other.end);
+    }
+    if (start >= time) break;
+  }
+  return open ? Math.max(0, time) : start;
+}
+
+export function markStart(lines: CreatorLine[], at: Cursor, time: number, predictAfterPause = false) {
   const unit = lines[at.line]?.units[at.unit];
   if (!unit) return lines;
   if (at.part) return patch(lines, at, startPiece(unit, at.part, time));
+  const start = predictAfterPause ? predictiveStart(lines, at, time) : time;
   return patch(lines, at, {
-    start: time,
-    end: unit.end !== undefined && unit.end > time ? unit.end : undefined,
+    start,
+    end: unit.end !== undefined && unit.end > Math.max(start, time) ? unit.end : undefined,
   });
 }
 

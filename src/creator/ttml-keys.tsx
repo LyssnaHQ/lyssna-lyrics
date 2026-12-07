@@ -1,6 +1,6 @@
 import { useCreatorEnvironment } from "./environment";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
-import { GraduationCap, Keyboard, RotateCcw, X } from "lucide-react";
+import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { GraduationCap, RotateCcw, Settings, X } from "lucide-react";
 import { IS_MAC, MODIFIER } from "./environment";
 import { Toggle } from "../lyssna/setting-row";
 
@@ -191,10 +191,15 @@ const comboRows = (rows: [string, ReactNode][]) =>
     </div>
   ));
 
-export function KeysDialog({
+const tabs = ["Settings", "Controls"] as const;
+const predictiveWordLabel = "Predictive word after pause";
+
+export function CreatorSettingsDialog({
   onTour,
   classic,
   onClassic,
+  predictAfterPause,
+  onPredictAfterPause,
   keys,
   onChange,
   onClose,
@@ -202,12 +207,23 @@ export function KeysDialog({
   onTour: () => void;
   classic: boolean;
   onClassic: (on: boolean) => void;
+  predictAfterPause: boolean;
+  onPredictAfterPause: (on: boolean) => void;
   keys: KeyMap;
   onChange: (keys: KeyMap) => void;
   onClose: () => void;
 }) {
   const { view: window } = useCreatorEnvironment();
+  const [tab, setTab] = useState<(typeof tabs)[number]>("Settings");
   const [listening, setListening] = useState<KeyAction | null>(null);
+  const tabButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  const tabId = useId();
+  const panelId = `${tabId}-panel`;
+  const controls = tab === "Controls";
+  const selectTab = (value: (typeof tabs)[number]) => {
+    setListening(null);
+    setTab(value);
+  };
   useEffect(() => {
     if (!listening) return;
     const onKey = (event: KeyboardEvent) => {
@@ -231,28 +247,43 @@ export function KeysDialog({
       <div
         className="ttml-dialog ttml-metadata ttml-settings"
         role="dialog"
-        aria-label="Controls"
+        aria-label="TTML Creator settings"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.key === "Escape" && !listening && onClose()}
       >
         <header>
           <span className="ttml-meta-icon">
-            <Keyboard size={18} />
+            <Settings size={18} />
           </span>
-          <div>
-            <h3>Controls</h3>
-            <p>Keyboard and mouse shortcuts</p>
-          </div>
+          <h3>Settings</h3>
           <button
             className="ttml-meta-close"
             onClick={onClose}
-            aria-label="Close controls"
+            aria-label="Close settings"
           >
             <X size={16} />
           </button>
         </header>
-        <div className="ttml-meta-body ttml-settings-body">
-          {[["Timing", "Always"], ["Moving", "Speed"], ["Editing"]].map(
+        <div className="ttml-settings-tabs" role="tablist" aria-label="TTML Creator settings">
+          {tabs.map((value, index) => (
+            <button key={value} type="button" role="tab" id={`${tabId}-${value}`} aria-controls={panelId}
+              aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} className={tab === value ? "active" : ""}
+              ref={(element) => { tabButtons.current[index] = element; }} autoFocus={value === "Settings"}
+              onClick={() => selectTab(value)} onKeyDown={(event) => {
+                const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+                  : event.key === "ArrowLeft" || event.key === "ArrowRight" ? 1 - index : undefined;
+                if (next === undefined) return;
+                event.preventDefault();
+                selectTab(tabs[next]);
+                tabButtons.current[next]?.focus();
+              }}>
+              {value}
+            </button>
+          ))}
+        </div>
+        <div id={panelId} role="tabpanel" aria-labelledby={`${tabId}-${tab}`}
+          className={`ttml-meta-body ${controls ? "ttml-settings-body" : "ttml-settings-preferences"}`}>
+          {controls ? [["Timing", "Always"], ["Moving", "Speed"], ["Editing"]].map(
             (column) => (
               <div key={column[0]} className="ttml-settings-col">
                 {column.map((title) =>
@@ -294,8 +325,21 @@ export function KeysDialog({
                 )}
               </div>
             ),
-          )}
-          <div className="ttml-settings-layout">
+          ) : <>
+            <Rows
+              title="Timing"
+              rows={
+                <label className="ttml-settings-row">
+                  <span>
+                    {predictiveWordLabel}
+                    <span className="ttml-settings-help">
+                      Start word begins up to 50 ms before your tap when there is a gap in the lead or background vocals you are timing.
+                    </span>
+                  </span>
+                  <Toggle label={predictiveWordLabel} checked={predictAfterPause} onChange={onPredictAfterPause} />
+                </label>
+              }
+            />
             <Rows
               title="Layout"
               rows={
@@ -309,25 +353,25 @@ export function KeysDialog({
                 </label>
               }
             />
-          </div>
+          </>}
         </div>
         <footer className="ttml-meta-actions">
-          <span className="ttml-settings-note">
+          {controls && <span className="ttml-settings-note">
             Click a key to change it. A key in use swaps over.
-          </span>
+          </span>}
           <span className="ttml-meta-spacer" />
           <button className="ttml-meta-quiet" onClick={onTour}>
             <GraduationCap size={14} />
             Walkthrough
           </button>
-          <button
+          {controls && <button
             className="ttml-meta-quiet"
             disabled={!changed}
             onClick={() => onChange({ ...DEFAULT_KEYS })}
           >
             <RotateCcw size={14} />
             Reset keys
-          </button>
+          </button>}
         </footer>
       </div>
     </div>

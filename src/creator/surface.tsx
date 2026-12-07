@@ -803,7 +803,6 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
             ? () => capture.skipToMissing(current.uri) : undefined,
           returnToSpotify: audioForSong?.replay ? releaseAudio : undefined,
         } : undefined,
-        playingFullRecording: !!audioForSong?.replay?.full,
         replayAvailable: !deletingRecording && !!saved && saved.frames >= saved.sampleRate / 2, replayCaptured,
         spectrumKey: audio?.buffer ? audio.url : "spotify", spectrumAudioUri: audio?.buffer ? audio.uri : undefined,
         openAudio, playClip, beginScrub, manageStoredData }}>

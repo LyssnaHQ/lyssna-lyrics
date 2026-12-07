@@ -202,12 +202,12 @@ function steps(keys: KeyMap): Step[] {
       ),
     },
     {
-      title: "Every control",
-      target: 'button[title="Controls"]',
+      title: "Settings and controls",
+      target: '.ttml-actions > button[title="Settings"]',
       body: (
         <>
-          All shortcuts are listed here and every timing key can be changed. You
-          can start this walkthrough again from there.
+          Open Settings to change timing behavior or restart this walkthrough.
+          The Controls tab lists keyboard shortcuts and lets you change timing keys.
         </>
       ),
     },
