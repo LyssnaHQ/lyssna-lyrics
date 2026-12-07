@@ -1,7 +1,7 @@
 class LiveSpectrumProcessor extends AudioWorkletProcessor {
   constructor({ processorOptions }) {
     super();
-    const { rows, interval } = processorOptions;
+    const { rows, interval, pauseBufferMs } = processorOptions;
     this.hop = sampleRate * interval / 1000;
     this.rows = rows;
     this.analyse = createSpectrumAnalyser(sampleRate, rows);
@@ -10,7 +10,7 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     this.amplitudes = new Float32Array(rows);
     this.replay = new Float32Array(Math.round(sampleRate / 10) * 2);
     this.replayOffset = 0;
-    this.preroll = new Float32Array(this.replay.length);
+    this.preroll = new Float32Array(Math.round(sampleRate * pauseBufferMs / 1000) * 2);
     this.prerollOffset = 0;
     this.prerollLength = 0;
     this.port.onmessage = ({ data }) => this.control(data);
@@ -27,14 +27,13 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     this.id = id;
     this.armed = armed;
     this.nextSequence = undefined;
-    if (resume && this.prerollLength && this.prerollEnd === currentFrame) {
+    if (resume && this.prerollLength && Math.abs(this.prerollEnd - currentFrame) <= this.blockFrames) {
       const first = (this.prerollOffset - this.prerollLength + this.preroll.length) % this.preroll.length;
       const tail = this.preroll.subarray(first, first + this.prerollLength);
-      this.replay.set(tail);
-      this.replay.set(this.preroll.subarray(0, this.prerollLength - tail.length), tail.length);
-      this.replayStart = currentFrame - this.prerollLength / 2;
-      this.replayOffset = this.prerollLength;
-      this.sendReplay();
+      const samples = new Float32Array(this.prerollLength);
+      samples.set(tail);
+      samples.set(this.preroll.subarray(0, this.prerollLength - tail.length), tail.length);
+      this.port.postMessage({ id, firstFrame: this.prerollEnd - samples.length / 2, samples }, [samples.buffer]);
     }
     this.prerollLength = 0;
   }
@@ -69,6 +68,7 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     if (this.id === undefined && !this.armed) return true;
     const [left, right = left] = input;
     if (!left?.length) return true;
+    this.blockFrames = left.length;
     if (this.id !== undefined && (this.nextSequence === undefined || currentFrame !== this.nextBlock)) {
       this.sendReplay();
       this.nextSequence = Math.ceil((currentFrame + this.ring.length) / this.hop - 0.5);
