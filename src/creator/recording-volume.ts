@@ -1,4 +1,5 @@
 import shareAudioDiagram from "../../assets/share-spotify-audio.webp?inline";
+import { lyssnaLogo } from "../host";
 import { noticeSurface } from "../notice-surface";
 
 export const recordingVolume = 0.5;
@@ -14,7 +15,7 @@ export function confirmRecordingVolume(view: Window, desktop: boolean, finish: (
   dialog.setAttribute("aria-describedby", "lyssna-recording-volume-description lyssna-recording-share-steps");
   dialog.innerHTML = `
     <header style="--release-step: 0">
-      <p class="release-brand">Lyssna Lyrics</p>
+      <p class="release-brand release-recording-brand">${lyssnaLogo}Lyssna Lyrics</p>
       <h2 id="lyssna-recording-volume-title">Share Spotify audio</h2>
     </header>
     <div id="lyssna-recording-volume-description">
@@ -27,7 +28,7 @@ export function confirmRecordingVolume(view: Window, desktop: boolean, finish: (
       <h3 id="lyssna-recording-share-title">How to share</h3>
       <ol id="lyssna-recording-share-steps">
         ${desktop ? `
-          <li>In the picker, open <strong>Window</strong> and select the Spotify window.</li>
+          <li>Open <strong>Window</strong> and select <strong>Spotify</strong>.</li>
           <li>Turn on <strong>Also share app audio</strong>, then click <strong>Share with Audio</strong>.</li>` : `
           <li>Select the current Spotify tab in the picker.</li>
           <li>Turn on tab audio, then click <strong>Share</strong>.</li>`}
