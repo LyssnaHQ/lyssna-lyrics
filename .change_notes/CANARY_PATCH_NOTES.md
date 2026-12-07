@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-954b7c4
+
+### ✨ Highlights
+
+- In **Settings > Sources**, **Apple Music word sync** now offers **Off**, **Prefer Community**, and **Prefer Apple**. Choose **Prefer Community** to keep the Lyssna sync and see an Apple Music switch in the lyrics footer when both syncs are available.
+
 ## v1.4.4-4986cb1
 
 ### ✨ Highlights
