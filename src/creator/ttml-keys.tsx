@@ -1,8 +1,9 @@
 import { useCreatorEnvironment } from "./environment";
-import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { GraduationCap, RotateCcw, Settings, X } from "lucide-react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Gauge, GraduationCap, Keyboard, LayoutTemplate, Move, RotateCcw, Timer } from "lucide-react";
 import { IS_MAC, MODIFIER } from "./environment";
-import { Toggle } from "../lyssna/setting-row";
+import { SettingRow, Toggle } from "../lyssna/setting-row";
+import type { CreatorSettingsSection, RenderCreatorSettings } from "../settings-panel";
 
 export const KEY_ACTIONS = [
   ["start", "Start word"],
@@ -170,31 +171,21 @@ const EDIT_TIPS: [string, ReactNode][] = [
   ["Move words or lines", <em>Drag</em>],
 ];
 
-function Rows({ title, rows }: { title: string; rows: ReactNode }) {
-  return (
-    <section className="ttml-settings-group">
-      <h4>{title}</h4>
-      <div className="ttml-settings-rows">{rows}</div>
-    </section>
-  );
-}
-
 const comboRows = (rows: [string, ReactNode][]) =>
   rows.map(([label, combo]) => (
-    <div key={label} className="ttml-settings-row">
-      <span>{label}</span>
+    <SettingRow key={label} label={label}>
       <span className="ttml-settings-combo">
         {Array.isArray(combo)
           ? combo.map((part, index) => <Fragment key={index}>{part}</Fragment>)
           : combo}
       </span>
-    </div>
+    </SettingRow>
   ));
 
-const tabs = ["Settings", "Controls"] as const;
 const predictiveWordLabel = "Predictive word after pause";
 
 export function CreatorSettingsDialog({
+  renderSettings,
   onTour,
   classic,
   onClassic,
@@ -204,6 +195,7 @@ export function CreatorSettingsDialog({
   onChange,
   onClose,
 }: {
+  renderSettings: RenderCreatorSettings;
   onTour: () => void;
   classic: boolean;
   onClassic: (on: boolean) => void;
@@ -214,16 +206,7 @@ export function CreatorSettingsDialog({
   onClose: () => void;
 }) {
   const { view: window } = useCreatorEnvironment();
-  const [tab, setTab] = useState<(typeof tabs)[number]>("Settings");
   const [listening, setListening] = useState<KeyAction | null>(null);
-  const tabButtons = useRef<(HTMLButtonElement | null)[]>([]);
-  const tabId = useId();
-  const panelId = `${tabId}-panel`;
-  const controls = tab === "Controls";
-  const selectTab = (value: (typeof tabs)[number]) => {
-    setListening(null);
-    setTab(value);
-  };
   useEffect(() => {
     if (!listening) return;
     const onKey = (event: KeyboardEvent) => {
@@ -242,138 +225,44 @@ export function CreatorSettingsDialog({
   const changed = KEY_ACTIONS.some(
     ([action]) => keys[action] !== DEFAULT_KEYS[action],
   );
-  return (
-    <div className="ttml-dialog-backdrop" onClick={onClose}>
-      <div
-        className="ttml-dialog ttml-metadata ttml-settings"
-        role="dialog"
-        aria-label="TTML Creator settings"
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => event.key === "Escape" && !listening && onClose()}
-      >
-        <header>
-          <span className="ttml-meta-icon">
-            <Settings size={18} />
-          </span>
-          <h3>Settings</h3>
-          <button
-            className="ttml-meta-close"
-            onClick={onClose}
-            aria-label="Close settings"
-          >
-            <X size={16} />
-          </button>
-        </header>
-        <div className="ttml-settings-tabs" role="tablist" aria-label="TTML Creator settings">
-          {tabs.map((value, index) => (
-            <button key={value} type="button" role="tab" id={`${tabId}-${value}`} aria-controls={panelId}
-              aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} className={tab === value ? "active" : ""}
-              ref={(element) => { tabButtons.current[index] = element; }} autoFocus={value === "Settings"}
-              onClick={() => selectTab(value)} onKeyDown={(event) => {
-                const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
-                  : event.key === "ArrowLeft" || event.key === "ArrowRight" ? 1 - index : undefined;
-                if (next === undefined) return;
-                event.preventDefault();
-                selectTab(tabs[next]);
-                tabButtons.current[next]?.focus();
-              }}>
-              {value}
-            </button>
-          ))}
-        </div>
-        <div id={panelId} role="tabpanel" aria-labelledby={`${tabId}-${tab}`}
-          className={`ttml-meta-body ${controls ? "ttml-settings-body" : "ttml-settings-preferences"}`}>
-          {controls ? [["Timing", "Always"], ["Moving", "Speed"], ["Editing"]].map(
-            (column) => (
-              <div key={column[0]} className="ttml-settings-col">
-                {column.map((title) =>
-                  title === "Editing" ? (
-                    <Rows
-                      key={title}
-                      title={title}
-                      rows={comboRows(EDIT_TIPS)}
-                    />
-                  ) : title === "Always" ? (
-                    <Rows
-                      key={title}
-                      title={title}
-                      rows={comboRows(FIXED_KEYS)}
-                    />
-                  ) : (
-                    <Rows
-                      key={title}
-                      title={title}
-                      rows={GROUPS[title].map((action) => (
-                        <div key={action} className="ttml-settings-row">
-                          <span>{LABELS[action]}</span>
-                          <button
-                            className={`ttml-keycap${listening === action ? " listening" : ""}${keys[action] !== DEFAULT_KEYS[action] ? " custom" : ""}`}
-                            aria-label={`${LABELS[action]} key`}
-                            title="Click, then press a new key"
-                            onClick={() =>
-                              setListening(listening === action ? null : action)
-                            }
-                          >
-                            {listening === action
-                              ? "Press a key"
-                              : keyLabel(keys[action])}
-                          </button>
-                        </div>
-                      ))}
-                    />
-                  ),
-                )}
-              </div>
-            ),
-          ) : <>
-            <Rows
-              title="Timing"
-              rows={
-                <label className="ttml-settings-row">
-                  <span>
-                    {predictiveWordLabel}
-                    <span className="ttml-settings-help">
-                      Start word begins up to 50 ms before your tap when there is a gap in the lead or background vocals you are timing.
-                    </span>
-                  </span>
-                  <Toggle label={predictiveWordLabel} checked={predictAfterPause} onChange={onPredictAfterPause} />
-                </label>
-              }
-            />
-            <Rows
-              title="Layout"
-              rows={
-                <label className="ttml-settings-row">
-                  <span>Separate Lyrics, Sync and Preview tabs</span>
-                  <Toggle
-                    label="Separate Lyrics, Sync and Preview tabs"
-                    checked={classic}
-                    onChange={onClassic}
-                  />
-                </label>
-              }
-            />
-          </>}
-        </div>
-        <footer className="ttml-meta-actions">
-          {controls && <span className="ttml-settings-note">
-            Click a key to change it. A key in use swaps over.
-          </span>}
-          <span className="ttml-meta-spacer" />
-          <button className="ttml-meta-quiet" onClick={onTour}>
-            <GraduationCap size={14} />
-            Walkthrough
-          </button>
-          {controls && <button
-            className="ttml-meta-quiet"
-            disabled={!changed}
-            onClick={() => onChange({ ...DEFAULT_KEYS })}
-          >
-            <RotateCcw size={14} />
-            Reset keys
-          </button>}
-        </footer>
-      </div>
-    </div>
-  );
+  const keyRows = (title: keyof typeof GROUPS) => GROUPS[title].map((action) => (
+    <SettingRow key={action} label={LABELS[action]} keywords={keyLabel(keys[action])}>
+      <button type="button" className={`pill outline ttml-keycap${listening === action ? " listening" : ""}${keys[action] !== DEFAULT_KEYS[action] ? " custom" : ""}`}
+        aria-label={`${LABELS[action]} key`} title="Click, then press a new key"
+        onClick={() => setListening(listening === action ? null : action)} onBlur={() => setListening(null)}>
+        {listening === action ? "Press a key" : keyLabel(keys[action])}
+      </button>
+    </SettingRow>
+  ));
+  const sections: CreatorSettingsSection[] = [
+    ["Settings", "Timing", Timer, [
+      <SettingRow key="predictive" label={predictiveWordLabel}
+        help="Start word begins up to 50 ms before your tap when there is a gap in the lead or background vocals you are timing.">
+        <Toggle label={predictiveWordLabel} checked={predictAfterPause} onChange={onPredictAfterPause} />
+      </SettingRow>,
+    ]],
+    ["Settings", "Layout", LayoutTemplate, [
+      <SettingRow key="classic" label="Separate Lyrics, Sync and Preview tabs">
+        <Toggle label="Separate Lyrics, Sync and Preview tabs" checked={classic} onChange={onClassic} />
+      </SettingRow>,
+    ]],
+    ["Settings", "Help", GraduationCap, [
+      <SettingRow key="walkthrough" label="Walkthrough" help="Learn how to time words and use the editor.">
+        <button type="button" className="pill outline" onClick={onTour}>Start walkthrough</button>
+      </SettingRow>,
+    ]],
+    ["Controls", "Timing", Timer, [
+      ...keyRows("Timing"),
+      <SettingRow key="reset" label="Reset keys" help="Click a key to change it. If the new key is already in use, the two actions swap keys.">
+        <button type="button" className="pill outline" disabled={!changed} onClick={() => onChange({ ...DEFAULT_KEYS })}>
+          <RotateCcw size={14} />Reset keys
+        </button>
+      </SettingRow>,
+    ]],
+    ["Controls", "Moving", Move, keyRows("Moving")],
+    ["Controls", "Speed", Gauge, keyRows("Speed")],
+    ["Controls", "Always", Keyboard, comboRows(FIXED_KEYS)],
+    ["Controls", "Editing", Keyboard, comboRows(EDIT_TIPS)],
+  ];
+  return renderSettings(sections, onClose);
 }

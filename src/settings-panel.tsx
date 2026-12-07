@@ -1,7 +1,7 @@
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactElement, type ReactNode, type RefObject, type UIEventHandler } from "react";
 import {
   Activity, AlignLeft, AppWindow, Archive, AudioLines, BadgeInfo, ChevronLeft, ChevronUp, FileText, Film,
-  FlaskConical, Gauge, Hammer, HardDrive, Highlighter, Image, Languages, LayoutTemplate, ListFilter, ListMusic,
+  FlaskConical, Gauge, Hammer, HardDrive, Highlighter, Image, Keyboard, Languages, LayoutTemplate, ListFilter, ListMusic,
   Maximize, Orbit, Palette, PanelRight, PanelsTopLeft, PenLine, Pin, RefreshCw, RotateCcw, Search, Settings2,
   SlidersHorizontal, Sparkles, Timer, Type, UserRound, WandSparkles, Wrench, X, type LucideIcon,
 } from "lucide-react";
@@ -45,13 +45,16 @@ export type BuildOptions = {
   showLoading?: () => () => void;
 };
 
-const tabs = [
+const mainTabs = [
   ["Appearance", Palette], ["Lyrics", AlignLeft], ["Effects", FlaskConical], ["Views", AppWindow],
   ["Spotify Tweaks", WandSparkles], ["Sources", FileText], ["Tools", Wrench], ["Advanced", SlidersHorizontal],
 ] as const;
-type Tab = (typeof tabs)[number][0] | "Account";
-const tabId = (label: Tab) => `lyssna-settings-tab-${label.toLowerCase().replaceAll(" ", "-")}`;
-type Section = [tab: Tab, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean];
+const creatorTabs = [["Settings", Settings2], ["Controls", Keyboard]] as const;
+type CreatorTab = (typeof creatorTabs)[number][0];
+type Tab = (typeof mainTabs)[number][0] | CreatorTab | "Account";
+type Section<T extends Tab = Tab> = [tab: T, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean];
+export type CreatorSettingsSection = Section<CreatorTab>;
+export type RenderCreatorSettings = (sections: CreatorSettingsSection[], close: () => void) => ReactNode;
 const placeKey = "lyssna-lyrics.settings-place";
 const submenus = {
   sources: "Manage Sources",
@@ -76,7 +79,7 @@ function readPlace(remember: boolean): Place {
       }
       const oldTab = Object.hasOwn(oldTabs, place.tab) ? oldTabs[place.tab] : undefined;
       const tab = place.submenu === "storage" ? "Tools" : place.submenu === "hidden" || place.submenu === "credits" ? "Advanced"
-        : oldTab ?? tabs.find(([label]) => label === place.tab)?.[0];
+        : oldTab ?? mainTabs.find(([label]) => label === place.tab)?.[0];
       if (tab) return {
         tab, scroll: !oldTab && Number.isFinite(place.scroll) ? place.scroll : 0,
         submenu: place.tab === "Credits" || place.tab === "About" ? "credits"
@@ -85,7 +88,7 @@ function readPlace(remember: boolean): Place {
       };
     }
   } catch { /* Open the first tab if settings storage is unavailable. */ }
-  return { tab: tabs[0][0], scroll: 0 };
+  return { tab: mainTabs[0][0], scroll: 0 };
 }
 
 function writePlace(place: Place) {
@@ -111,7 +114,7 @@ function SettingsScrollArea({ scroll, label, contentKey, onScroll, children }: {
   </div>;
 }
 
-export function SettingsPanel({ host, settings, change, close, options, track, view = window, developerMode, initialSubmenu, onEnableAutoRecord, removeRecording, canvasFrame }: {
+export function SettingsPanel({ host, settings, change, close, options, track, view = window, developerMode, initialSubmenu, onEnableAutoRecord, removeRecording, canvasFrame, creatorSections }: {
   host: Host;
   settings: Settings;
   change: (patch: Partial<Settings>) => void;
@@ -124,10 +127,18 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   onEnableAutoRecord: (enable: () => void) => void;
   removeRecording(uri: string): Promise<void>;
   canvasFrame?: CanvasFrameControl;
+  creatorSections?: CreatorSettingsSection[];
 }) {
+  const tabs = creatorSections ? creatorTabs : mainTabs;
+  const rememberPlace = !creatorSections && settings.settings_remember_place;
+  const id = useId();
+  const tabId = (label: Tab) => `${id}-${label.toLowerCase().replaceAll(" ", "-")}`;
+  const titleId = `${id}-title`;
+  const contentId = `${id}-content`;
+  const channelsId = `${id}-builds`;
   const trackId = track?.id;
-  const [initial] = useState<Place>(() => initialSubmenu
-    ? { tab: "Tools", scroll: 0, submenu: initialSubmenu } : readPlace(settings.settings_remember_place));
+  const [initial] = useState<Place>(() => creatorSections ? { tab: "Settings", scroll: 0 }
+    : initialSubmenu ? { tab: "Tools", scroll: 0, submenu: initialSubmenu } : readPlace(rememberPlace));
   const [tab, setTab] = useState(initial.tab);
   const [submenu, setSubmenu] = useState(initial.submenu);
   const [query, setQuery] = useState("");
@@ -226,7 +237,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     setNotice(undefined);
     mainScroll.current = 0;
     scroll.current?.scrollTo({ top: 0 });
-    if (settings.settings_remember_place) writePlace({ tab: next, scroll: 0 });
+    if (rememberPlace) writePlace({ tab: next, scroll: 0 });
   }
 
   function openSubmenu(next: Submenu) {
@@ -237,7 +248,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     openedFrom.current = next;
     setNotice(undefined);
     setSubmenu(next);
-    if (settings.settings_remember_place) writePlace({ tab, scroll: mainScroll.current, submenu: next, submenuScroll: 0 });
+    if (rememberPlace) writePlace({ tab, scroll: mainScroll.current, submenu: next, submenuScroll: 0 });
   }
 
   function back() {
@@ -246,7 +257,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     parentSubmenu.current = undefined;
     if (parent) submenuScroll.current = parent.scroll;
     setSubmenu(parent?.key);
-    if (settings.settings_remember_place) writePlace({ tab, scroll: mainScroll.current, submenu: parent?.key, submenuScroll: parent?.scroll });
+    if (rememberPlace) writePlace({ tab, scroll: mainScroll.current, submenu: parent?.key, submenuScroll: parent?.scroll });
   }
 
   useEffect(() => {
@@ -259,7 +270,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     }
     view.addEventListener("keydown", onEscape, true);
     return () => view.removeEventListener("keydown", onEscape, true);
-  }, [submenu, tab, settings.settings_remember_place, view]);
+  }, [submenu, tab, rememberPlace, view]);
 
   function submenuButton(menu: Submenu, title: string) {
     return <button type="button" className="pill outline" id={`lyssna-open-${menu}`} onClick={() => openSubmenu(menu)}>{title}</button>;
@@ -386,7 +397,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const visualRowsByKey = new Map([...visuals.Look, ...visuals.Display, ...visuals.Effects, ...visuals.Layout]
     .map((row) => [visualRowKey(row), row]));
   const rowsFor = (...keys: string[]) => keys.map((key) => visualRowsByKey.get(key));
-  const sections: Section[] = [
+  const sections: Section[] = creatorSections ?? [
     ["Appearance", "Fonts", Type, [
       <SettingRow key="lyric-font" label="Lyrics font" help="Choose a font or type an installed family name."
         keywords="font typeface spotify mix installed">
@@ -575,7 +586,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       </SettingRow>,
       searching && <SettingRow key="channel" label="Build Channels" help={`${activeBuild}${version ? ` · v${version}` : ""}`}
         keywords="current build version canary stable beta access key private test release hidden build channel">
-        <button type="button" className="pill outline" aria-haspopup="dialog" aria-expanded={showChannels} aria-controls="lyssna-build-channels"
+        <button type="button" className="pill outline" aria-haspopup="dialog" aria-expanded={showChannels} aria-controls={channelsId}
           onClick={openChannels}>Manage</button>
       </SettingRow>,
     ]],
@@ -631,11 +642,11 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         {submenu && <button type="button" ref={backButton} className="pill outline settings-submenu-back" onClick={back}>
           <ChevronLeft size={16} />Back
         </button>}
-        <h2 id="lyssna-settings-title">{submenu ? submenus[submenu] : <><Settings2 size={20} />Lyssna Lyrics settings</>}</h2>
+        <h2 id={titleId}>{submenu ? submenus[submenu] : <><Settings2 size={20} />{creatorSections ? "TTML Creator settings" : "Lyssna Lyrics settings"}</>}</h2>
         {!submenu && <div className="lyrics-settings-head-actions">
           <button id={tabId("Account")} type="button" className="lyrics-settings-account"
             aria-label={profile ? `Account settings for ${profile.username}` : account.signedIn ? "Account settings" : "Sign in to Lyssna"}
-            aria-pressed={tab === "Account" && !searching} aria-controls="lyssna-settings-content"
+            aria-pressed={tab === "Account" && !searching} aria-controls={contentId}
             onClick={() => select("Account", !account.signedIn && options.lyssnaSignIn === true)}>
             {avatar && avatar !== failedAvatar ? <img src={avatar} alt="" onError={() => setFailedAvatar(avatar)} />
               : <UserRound size={16} aria-hidden="true" />}
@@ -651,7 +662,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           ? { opacity: 1, transform: `translateX(${marker.left}px)`, width: marker.width } : { opacity: 0 }} />
         {tabs.map(([label, Icon], index) => <button type="button" key={label} ref={(element) => { tabButtons.current[index] = element; }}
           role="tab" aria-selected={tab === label && !searching} className={tab === label && !searching ? "active" : ""}
-          id={tabId(label)} aria-controls="lyssna-settings-content"
+          id={tabId(label)} aria-controls={contentId}
           tabIndex={(!searching && tab === label) || ((searching || tab === "Account") && index === 0) ? 0 : -1}
           onClick={() => select(label)} onKeyDown={(event) => {
             let next: number;
@@ -669,7 +680,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         const top = event.currentTarget.scrollTop;
         if (submenu) submenuScroll.current = top;
         else if (!searching) mainScroll.current = top;
-        if (settings.settings_remember_place && (submenu || !searching)) {
+        if (rememberPlace && (submenu || !searching)) {
           writePlace({ tab, scroll: mainScroll.current, submenu, submenuScroll: submenu ? top : undefined });
         }
       }}>
@@ -686,7 +697,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           <SettingRow label="Lucide" help="Interface icons by the Lucide contributors. ISC and MIT." />
         </div>}
         {!submenu && <HiddenSettings.Provider value={hiding}><SettingsQuery.Provider value={query}>
-          <div id="lyssna-settings-content" role={searching ? "region" : "tabpanel"}
+          <div id={contentId} className="lyrics-settings-content" role={searching ? "region" : "tabpanel"}
             aria-label={searching ? "Search results" : undefined} aria-labelledby={searching ? undefined : tabId(tab)}>
             {searching && <SettingsSection category="Settings" title="Account" icon={UserRound}>
               <SettingRow label="Lyssna account" keywords="profile sign in login sign out reviewer moderator admin staff access">
@@ -700,7 +711,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
             {sections.filter(([key]) => searching || key === tab).map(([key, title, icon, rows, columns]) => (
               <SettingsSection key={`${key}-${title}`} category={key} title={title} icon={icon} columns={columns}>{rows}</SettingsSection>
             ))}
-            {(searching || tab === "Spotify Tweaks") && <EnhancementsSection notice={report} />}
+            {!creatorSections && (searching || tab === "Spotify Tweaks") && <EnhancementsSection notice={report} />}
             <p className="lyrics-settings-empty">No settings match.</p>
           </div>
         </SettingsQuery.Provider></HiddenSettings.Provider>}
@@ -711,13 +722,13 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       {!submenu && <footer className="lyrics-settings-footer">
         <SupportLinks />
         <button type="button" id="lyssna-open-builds" ref={channelsTrigger} className="settings-footer-action settings-build-trigger"
-          aria-haspopup="dialog" aria-expanded={showChannels} aria-controls="lyssna-build-channels"
+          aria-haspopup="dialog" aria-expanded={showChannels} aria-controls={channelsId}
           aria-label={`Build Channels, ${activeBuild}${version ? ` v${version}` : ""}`}
           title={`Build Channels · ${activeBuild}${version ? ` · v${version}` : ""}`} onClick={openChannels}>
           <span>{activeBuild}{version ? ` · v${version}` : ""}</span><ChevronUp size={13} aria-hidden="true" />
         </button>
       </footer>}
-      <div ref={channelsPopover} id="lyssna-build-channels" className="lyrics-settings lyssna-build-channels"
+      <div ref={channelsPopover} id={channelsId} className="lyrics-settings lyssna-build-channels"
         popover="auto" role="dialog" aria-label="Build Channels"
         onToggle={event => {
           if (event.currentTarget.matches(":popover-open")) {
@@ -777,7 +788,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       </div>
     </section>}
   </div>;
-  return tuning ? content : <dialog ref={modal} className="lyssna-settings-dialog" aria-labelledby="lyssna-settings-title"
+  return tuning ? content : <dialog ref={modal} className="lyssna-settings-dialog" aria-labelledby={titleId}
     onCancel={(event) => {
       event.preventDefault();
       if (channelsPopover.current?.matches(":popover-open")) setShowChannels(false);

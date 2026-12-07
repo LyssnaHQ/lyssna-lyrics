@@ -163,6 +163,7 @@ import { CreatorPlay, CreatorSpectrogramToggle, CreatorSpeed, TtmlBar } from "./
 import type { CreatorPlaybarSlots } from "./playbar";
 import { TtmlSpectrogram } from "./ttml-spectrogram";
 import { createPortal } from "../host-dom";
+import type { RenderCreatorSettings } from "../settings-panel";
 import {
   type ExportFormat,
   type WordFormat,
@@ -244,7 +245,7 @@ type Tab = "write" | "sync" | "preview";
 const HISTORY_LIMIT = 200;
 const WINDOWED_DRAFT_LINES = 24;
 const shortcutFields = "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
-const shortcutOverlays = ".lyrics-settings-backdrop, .ttml-settings, .ttml-recording-popover, .ttml-spectrum-menu, .review-panel, .review-resize-handle";
+const shortcutOverlays = ".lyrics-settings-backdrop, .ttml-recording-popover, .ttml-spectrum-menu, .review-panel, .review-resize-handle";
 const cursorLabel = ({ line, unit, part }: Cursor) => `${line + 1}:${unit + 1}${part === undefined ? "" : `:${part + 1}`}`;
 
 function selectedLineIndexes(lines: CreatorLine[], picked: ReadonlySet<number>, active: number) {
@@ -393,6 +394,7 @@ export function TtmlCreator({
   onParse,
   notify,
   renderPreview,
+  renderSettings,
   barSlot,
   playbar,
   onClose,
@@ -417,6 +419,7 @@ export function TtmlCreator({
   ) => Promise<Lyrics>;
   notify: (message: string, error?: boolean) => void;
   renderPreview?: (lyrics: Lyrics, position: number, track: Track) => ReactNode;
+  renderSettings: RenderCreatorSettings;
   barSlot?: HTMLElement | null;
   playbar?: CreatorPlaybarSlots;
   onClose?: () => void;
@@ -425,7 +428,7 @@ export function TtmlCreator({
   localIsrc?: string;
   draftPreview?: boolean;
 }) {
-  const { root, view: window, waveform, playClip, recording, replayAvailable, replayCaptured, openAudio,
+  const { root, portal, view: window, waveform, playClip, recording, replayAvailable, replayCaptured, openAudio,
     read: readTime, seekRevision } = useCreatorEnvironment();
   const document = window.document;
   const focused = () => (root.getRootNode() as Document | ShadowRoot).activeElement;
@@ -1785,7 +1788,6 @@ export function TtmlCreator({
   const keysRef = useRef(keys);
   keysRef.current = keys;
   const [editingSettings, setEditingSettings] = useState(false);
-  const settingsButton = useRef<HTMLButtonElement>(null);
   const [predictAfterPause, setPredictAfterPause] = useState(() => readStorage(PREDICT_AFTER_PAUSE_KEY) !== "0");
   const [touring, setTouring] = useState(false);
   // The list holds still during the walkthrough so its highlights stay put.
@@ -3077,7 +3079,7 @@ export function TtmlCreator({
             <History size={15} />
             <span className="ttml-label">Saves</span>
           </button>
-          <button ref={settingsButton} onClick={() => setEditingSettings(true)} title="Settings" aria-label="Settings">
+          <button onClick={() => setEditingSettings(true)} title="Settings" aria-label="Settings">
             <Settings size={15} />
             <span className="ttml-label">Settings</span>
           </button>
@@ -4197,8 +4199,9 @@ export function TtmlCreator({
       )}
       {savesDialog}
       {touring && editable && <TtmlTour keys={keys} barSlot={barSlot} onClose={endTour} />}
-      {editingSettings && (
+      {editingSettings && createPortal(
         <CreatorSettingsDialog
+          renderSettings={renderSettings}
           onTour={() => {
             setEditingSettings(false);
             setTextMode(false);
@@ -4218,11 +4221,8 @@ export function TtmlCreator({
           }}
           keys={keys}
           onChange={changeKeys}
-          onClose={() => {
-            setEditingSettings(false);
-            settingsButton.current?.focus({ preventScroll: true });
-          }}
-        />
+          onClose={() => setEditingSettings(false)}
+        />, portal
       )}
       {editingMeta && (
         <MetadataDialog

@@ -1300,6 +1300,14 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     const elements = page.querySelectorAll<HTMLElement>(`${artwork}, ${lyricsColumn}, :scope > .lyrics-fullscreen-controls`);
     swapStart.current = new Map(Array.from(elements, (element) => [element, element.getBoundingClientRect()]));
   }
+  const settingsPanelProps = {
+    host, settings: preferences, change, options, view, track: track ?? undefined, developerMode: host.developerMode,
+    removeRecording: capture.recordings.remove,
+    onEnableAutoRecord: (enable: () => void) => capture.confirmVolumeChanges(() => {
+      enable();
+      if (!externalCinema) capture.start("auto");
+    }, view),
+  };
   return <>
     {!showCreator && hasAmbience && (instrumentalCanvas && !narrating
       ? <InstrumentalCanvasBackdrop video={canvasVideo} cover={artwork} brightness={settings.lyrics_background_brightness}
@@ -1312,6 +1320,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       onError={banner ? () => setArtistHeader((current) => current?.url === banner && current.uri === artistUri ? undefined : current) : undefined} alt="" />}
     {reviewEditor && (showCreator || keepCreator) && <div className="lyssna-creator-container" ref={creatorPage} style={pageStyle} data-draft-preview={keepCreator || undefined}>
       <CreatorSurface host={host} view={view} settings={preferences} close={closeCreator ?? close}
+        renderSettings={(creatorSections, close) => <SettingsPanel {...settingsPanelProps} creatorSections={creatorSections} close={close} />}
         reviewEditor={reviewEditor} previewing={keepCreator} repeatOne={showCreator || (keepCreator && !showingOriginal)}
         capture={capture} confirmFirstUpload={confirmFirstUpload}
         onSubmitted={showSubmission}
@@ -1403,17 +1412,11 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       listSaved={listLocalLyrics} deleteSaved={removeLocalLyrics} onPlay={host.playTrack} onDownload={downloadTtml}
       onBulk={(files, signal) => loadBulkLyrics(files, host, signal)} searchSongs={host.searchTracks}
       attachSong={attachBulkLyrics} onClose={closeTtml} />}
-    {settingsPage && <SettingsPanel key={settingsPage} host={host} settings={preferences} change={change} close={closeSettings}
+    {settingsPage && <SettingsPanel key={settingsPage} {...settingsPanelProps} close={closeSettings}
       initialSubmenu={settingsPage === "storage" ? "storage" : undefined}
-      removeRecording={capture.recordings.remove}
       canvasFrame={{ video: canvasVideo, heldFrame,
         hold: (seconds) => { if (canvasVideo) setCanvasFrame({ video: canvasVideo, seconds }); },
-        release: () => setCanvasFrame(undefined) }}
-      onEnableAutoRecord={(enable) => capture.confirmVolumeChanges(() => {
-        enable();
-        if (!externalCinema) capture.start("auto");
-      }, view)}
-      options={options} track={track ?? undefined} view={view} developerMode={host.developerMode} />}
+        release: () => setCanvasFrame(undefined) }} />}
     {firstUploadNotice}
     {submission && <SubmissionNotice key={submission.id} feedback={submission.feedback} style={fonts}
       reduceMotion={preferences.reduce_motion}

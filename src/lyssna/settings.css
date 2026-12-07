@@ -665,7 +665,7 @@
   color: light-dark(#585858, #a7a7a7);
 }
 .lyrics-settings
-  #lyssna-settings-content:not(:has(.setting-row))
+  .lyrics-settings-content:not(:has(.setting-row))
   .lyrics-settings-empty {
   display: block;
 }

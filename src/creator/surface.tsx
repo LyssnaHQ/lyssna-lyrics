@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import type { Host, Track as SpotifyTrack } from "../host";
 import { spotifySongUri } from "../spotify-song";
 import type { Settings } from "../settings";
+import type { RenderCreatorSettings } from "../settings-panel";
 import { usePlayback, waitForPlayer } from "../playback";
 import { TrackArtwork } from "../spotify-artwork";
 import { InstrumentalAction } from "../instrumental-actions";
@@ -69,10 +70,11 @@ async function seedTimings(host: Host, lyrics: Lyrics, duration: number, trackId
   } : undefined) ?? ordered;
 }
 
-export function CreatorSurface({ host, view: owner, settings, close, reviewEditor, previewing, repeatOne, onLocalPlayback, onSubmitted, manageStoredData, capture, confirmFirstUpload }: {
+export function CreatorSurface({ host, view: owner, settings, close, reviewEditor, previewing, repeatOne, onLocalPlayback, onSubmitted, manageStoredData, capture, confirmFirstUpload, renderSettings }: {
   host: Host; view: Window; settings: Settings; close: () => void; previewing: boolean;
   repeatOne: boolean;
   capture: SpotifyCapture;
+  renderSettings: RenderCreatorSettings;
   reviewEditor: ReviewEditor;
   onLocalPlayback(playback: CreatorPlayback | undefined): void; manageStoredData(trigger: HTMLElement | null): void;
   onSubmitted(feedback: SubmissionFeedback, closeEditor?: boolean): void;
@@ -808,7 +810,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
         openAudio, playClip, beginScrub, manageStoredData }}>
         <TtmlCreator host={host} state={state} onPlayer={player} onToggle={toggle} draftPreview={previewing || spotifyPreview}
           onSpeed={setSpeed} notify={notify} barSlot={previewing ? undefined : playbar?.wave ?? bar} playbar={playbar}
-          onClose={close}
+          onClose={close} renderSettings={renderSettings}
           onSubmitted={onSubmitted}
           reviewEditor={reviewEditor}
           localIsrc={localIsrc}
