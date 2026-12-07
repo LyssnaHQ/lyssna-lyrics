@@ -162,6 +162,7 @@ import { MetadataDialog } from "./ttml-metadata";
 import { CreatorPlay, CreatorSpectrogramToggle, CreatorSpeed, TtmlBar } from "./ttml-bar";
 import type { CreatorPlaybarSlots } from "./playbar";
 import { TtmlSpectrogram } from "./ttml-spectrogram";
+import { useRecordedWaveform } from "./recorded-waveform";
 import { createPortal } from "../host-dom";
 import type { RenderCreatorSettings } from "../settings-panel";
 import {
@@ -244,6 +245,7 @@ const WORD_ROMAN_KEY = "lyssna.ttml-word-roman";
 type Tab = "write" | "sync" | "preview";
 const HISTORY_LIMIT = 200;
 const WINDOWED_DRAFT_LINES = 24;
+const WAVEFORM_BUCKETS = 2400;
 const shortcutFields = "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
 const shortcutOverlays = ".lyrics-settings-backdrop, .ttml-recording-popover, .ttml-spectrum-menu, .review-panel, .review-resize-handle";
 const cursorLabel = ({ line, unit, part }: Cursor) => `${line + 1}:${unit + 1}${part === undefined ? "" : `:${part + 1}`}`;
@@ -428,7 +430,7 @@ export function TtmlCreator({
   localIsrc?: string;
   draftPreview?: boolean;
 }) {
-  const { root, portal, view: window, waveform, playClip, recording, replayAvailable, replayCaptured, openAudio,
+  const { root, portal, view: window, waveform, spectrumAudioUri, playClip, recording, replayAvailable, replayCaptured, openAudio,
     read: readTime, seekRevision } = useCreatorEnvironment();
   const document = window.document;
   const focused = () => (root.getRootNode() as Document | ShadowRoot).activeElement;
@@ -2498,6 +2500,11 @@ export function TtmlCreator({
     values: Uint8Array;
   } | null>(null);
   const trackUri = track?.uri;
+  const recordedPeaks = useRecordedWaveform(barSlot && trackUri !== spectrumAudioUri ? trackUri : undefined, track?.duration_ms, WAVEFORM_BUCKETS);
+  const waveformPeaks = useMemo(() => {
+    const fallback = peaks && peaks.uri === trackUri ? peaks.values : undefined;
+    return recordedPeaks?.map((peak, index) => peak || fallback?.[index] || 0) ?? fallback ?? null;
+  }, [peaks, recordedPeaks, trackUri]);
   const [spectrogram, setSpectrogram] = useState(
     () => readStorage(SPECTROGRAM_KEY) === "1",
   );
@@ -2509,7 +2516,7 @@ export function TtmlCreator({
   useEffect(() => {
     if (!barSlot || !trackUri) return;
     let current = true;
-    waveform(trackUri, 2400)
+    waveform(trackUri, WAVEFORM_BUCKETS)
       .then((values) => { if (current) setPeaks({ uri: trackUri, values }); })
       .catch(() => {});
     return () => {
@@ -4257,7 +4264,7 @@ export function TtmlCreator({
       )}
       {barSlot && createPortal(
         <TtmlBar playing={isPlaying} duration={track.duration_ms}
-          peaks={peaks?.uri === track.uri ? peaks.values : null} spans={barSpans} onSeek={seek}
+          peaks={waveformPeaks} spans={barSpans} onSeek={seek}
           track={playing?.uri === track.uri ? playing : track} recording={here ? recording : undefined}
           speedControl={speedControl} />, barSlot)}
       {playbar?.play && here && state.speedEnabled && createPortal(

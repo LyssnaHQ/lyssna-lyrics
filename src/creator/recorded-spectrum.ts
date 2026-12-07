@@ -1,16 +1,16 @@
 import SpectrumWorker from "./recorded-spectrum-worker?worker&inline";
-import type { SpectrumRequest, SpectrumResponse } from "./recorded-spectrum-worker";
-import { LIVE_COLUMNS, LIVE_ROWS, mergeLiveTile, readLiveTiles, type LiveTile } from "./spectrum-storage";
+import type { RecordedAudioRequest, RecordedAudioResponse } from "./recorded-spectrum-worker";
+import { LIVE_COLUMNS, LIVE_ROWS, mergeLiveTile, readLiveTiles } from "./spectrum-storage";
 
-const jobs = new Map<number, (tile?: LiveTile, error?: unknown) => void>();
+const jobs = new Map<number, (response?: RecordedAudioResponse, error?: unknown) => void>();
 let worker: Worker | undefined;
 let idle: number | undefined;
 let sequence = 0;
 
 function startWorker() {
   const next = new SpectrumWorker();
-  next.onmessage = ({ data }: MessageEvent<SpectrumResponse>) => {
-    jobs.get(data.id)?.(data.tile, data.error ? new Error("Could not draw recorded audio.") : undefined);
+  next.onmessage = ({ data }: MessageEvent<RecordedAudioResponse>) => {
+    jobs.get(data.id)?.(data, data.error ? new Error("Could not draw recorded audio.") : undefined);
   };
   next.onerror = () => {
     worker = undefined;
@@ -20,13 +20,13 @@ function startWorker() {
   return next;
 }
 
-export async function readRecordedSpectrumTile(uri: string, index: number, signal?: AbortSignal, columns = LIVE_COLUMNS, rows = LIVE_ROWS) {
+async function analyzeRecordedAudio(request: RecordedAudioRequest, signal?: AbortSignal) {
   signal?.throwIfAborted();
   const active = worker ??= startWorker();
   window.clearTimeout(idle);
   const id = ++sequence;
-  return new Promise<LiveTile | undefined>((resolve, reject) => {
-    const finish = (tile?: LiveTile, error?: unknown) => {
+  return new Promise<RecordedAudioResponse | undefined>((resolve, reject) => {
+    const finish = (response?: RecordedAudioResponse, error?: unknown) => {
       signal?.removeEventListener("abort", abort);
       jobs.delete(id);
       if (!jobs.size && worker === active) {
@@ -36,14 +36,22 @@ export async function readRecordedSpectrumTile(uri: string, index: number, signa
         }, 20_000);
       }
       if (error !== undefined) reject(error);
-      else resolve(tile);
+      else resolve(response);
     };
     const abort = () => finish(undefined, signal?.reason);
     signal?.addEventListener("abort", abort, { once: true });
     jobs.set(id, finish);
-    try { active.postMessage({ id, uri, index, columns, rows } satisfies SpectrumRequest); }
+    try { active.postMessage({ ...request, id }); }
     catch (error) { finish(undefined, error); }
   });
+}
+
+export async function readRecordedSpectrumTile(uri: string, index: number, signal?: AbortSignal, columns = LIVE_COLUMNS, rows = LIVE_ROWS) {
+  return (await analyzeRecordedAudio({ kind: "spectrum", uri, index, columns, rows }, signal))?.tile;
+}
+
+export async function readRecordedWaveform(uri: string, first: number, last: number, signal: AbortSignal) {
+  return (await analyzeRecordedAudio({ kind: "waveform", uri, first, last }, signal))?.waveform;
 }
 
 export async function readCreatorSpectrumTile(uri: string, index: number, signal: AbortSignal) {
