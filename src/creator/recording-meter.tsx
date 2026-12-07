@@ -1,7 +1,9 @@
-import { useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AudioLines, ChevronDown, ChevronRight, Download, HardDrive, RotateCcw, SkipForward, Square, Trash2 } from "lucide-react";
 import { useAnchoredPopover } from "../anchored-popover";
+import { Toggle } from "../lyssna/setting-row";
 import { findPlaybarCover } from "../now-playing";
+import { readSettings, saveSettings, settingsEvent } from "../settings";
 import type { RecordingStatus } from "./environment";
 import { recordingExportEnabled, recordingFormats, type RecordingFormat } from "./recording-export";
 
@@ -68,6 +70,13 @@ export function RecordingDetails({ view, track, percent, sharing, deleting, retu
   const [exporting, setExporting] = useState(false);
   const [seeking, setSeeking] = useState(false);
   const [error, setError] = useState("");
+  const [skipComplete, setSkipComplete] = useState(() => readSettings().auto_record_skip_complete);
+  useEffect(() => {
+    const update = () => setSkipComplete(readSettings().auto_record_skip_complete);
+    window.addEventListener(settingsEvent, update);
+    update();
+    return () => window.removeEventListener(settingsEvent, update);
+  }, []);
   const complete = percent === 100;
   async function exportRecording() {
     setExporting(true);
@@ -96,6 +105,11 @@ export function RecordingDetails({ view, track, percent, sharing, deleting, retu
           } catch (why) { setError(why instanceof Error ? why.message : "Couldn’t find missing audio."); }
           finally { setSeeking(false); }
         }}><SkipForward size={15} aria-hidden="true" />{seeking ? "Finding missing audio…" : "Skip to missing"}</button>}
+        <label className="ttml-recording-toggle" title="Skip fully saved tracks while Auto Record is sharing outside the editor.">
+          <span>Skip if 100%</span>
+          <Toggle label="Skip if 100%" checked={skipComplete}
+            onChange={(auto_record_skip_complete) => saveSettings({ ...readSettings(), auto_record_skip_complete })} />
+        </label>
         {returnToSpotify && <button type="button" className="ttml-recording-return" onClick={() => {
           returnToSpotify(); trigger?.focus(); close();
         }}><RotateCcw size={15} aria-hidden="true" />Return to Spotify playback</button>}

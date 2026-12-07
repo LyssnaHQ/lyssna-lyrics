@@ -56,7 +56,7 @@ function captureError(error: unknown) {
 }
 
 type CaptureState = { status: CaptureStatus; message: string; scope?: string; volumeLocked?: boolean };
-type RecordingTrack = { uri: string; duration: number; complete?: boolean };
+type RecordingTrack = { uri: string; duration: number; complete?: boolean; completeOnArrival?: boolean };
 
 export function createSpotifyCapture(host: Host, view: Window & typeof globalThis = window) {
   const desktop = view.location.hostname === "xpui.app.spotify.com";
@@ -67,6 +67,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   let stoppingSession: Promise<void> | undefined;
   let transportRevision = 0;
   let recordingAllowed = false;
+  let skipCompleteRecordings = false;
+  let skipContext: string | undefined;
+  const skippedRecordings = new Set<string>();
   let recordingRevision = 0;
   let usingLocalAudio = false;
   let syncProcessing: (() => void) | undefined;
@@ -94,18 +97,41 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     publish({ ...state, volumeLocked: !!unlockVolume });
   }
 
+  function skipSavedTrack(track: RecordingTrack) {
+    if (!skipCompleteRecordings || !track.completeOnArrival || !host.playing() ||
+      host.djNarrating() || host.repeat() === "track") return;
+    const context = host.playbackContextUri();
+    if (context !== skipContext) {
+      skipContext = context;
+      skippedRecordings.clear();
+    }
+    // Let playback continue if shuffle or repeat returns to a song in the same run of saved tracks.
+    if (skippedRecordings.has(track.uri)) return;
+    skippedRecordings.add(track.uri);
+    transportRevision++;
+    void Promise.resolve().then(() => {
+      if (skipCompleteRecordings && recordingTrack === track) return host.next();
+    }).catch(() => logDiagnostic("creator", "skip-saved-track-failed"));
+  }
+
   function syncRecordingTrack() {
     const track = syncProcessing && recordingAllowed && !usingLocalAudio ? host.track() : undefined;
     const uri = track && spotifySongUri(track.id);
     const duration = uri ? host.duration() : 0;
     if (uri && duration > 0) {
-      if (recordingTrack?.uri === uri && recordingTrack.duration === duration) return;
+      if (recordingTrack?.uri === uri && recordingTrack.duration === duration) {
+        skipSavedTrack(recordingTrack);
+        return;
+      }
       const target: RecordingTrack = { uri, duration };
       recordingTrack = target;
       void isRecordingComplete(uri, duration).then((complete) => {
         if (recordingTrack !== target || target.complete) return;
         target.complete = complete;
+        target.completeOnArrival = complete;
+        if (!complete) skippedRecordings.clear();
         syncVolumeLock();
+        if (complete && skipCompleteRecordings) syncRecordingTrack();
       }).catch(() => {});
     } else recordingTrack = undefined;
     syncVolumeLock();
@@ -179,6 +205,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       unlockVolume = undefined;
       syncProcessing = undefined;
       recordingTrack = undefined;
+      skippedRecordings.clear();
       if (worklet) {
         worklet.port.close();
         worklet.disconnect();
@@ -550,9 +577,18 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       cancelVolumeWarning?.();
       return session?.stop() ?? stoppingSession;
     },
-    setRecordingMode(editorOpen: boolean, autoRecord: boolean) {
+    setRecordingMode(editorOpen: boolean, autoRecord: boolean, skipComplete: boolean) {
       const allowed = editorOpen || autoRecord;
-      if (recordingAllowed === allowed) return;
+      const skip = autoRecord && skipComplete && !editorOpen;
+      const skipChanged = skipCompleteRecordings !== skip;
+      if (skipChanged) {
+        skipCompleteRecordings = skip;
+        skippedRecordings.clear();
+      }
+      if (recordingAllowed === allowed) {
+        if (skipChanged && skip) syncProcessing?.();
+        return;
+      }
       recordingAllowed = allowed;
       recordingRevision++;
       spectrumAt = 0;

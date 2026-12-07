@@ -31,6 +31,7 @@ export const defaults = {
   lyrics_translations: false,
   ttml_creator: false,
   auto_record: false,
+  auto_record_skip_complete: false,
   saved_audio_gain_db: 0,
   saved_audio_trim_db: 0,
   diagnostic_logging: undefined as boolean | undefined,

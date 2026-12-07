@@ -1,0 +1,39 @@
+.toggle {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 40px;
+  height: 24px;
+  border-radius: 999px;
+  background: light-dark(#c4c4c4, #727272);
+  cursor: pointer;
+  transition: background 0.18s;
+}
+.toggle:after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px #0005;
+  transition: transform 0.18s cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+.toggle:hover {
+  background: light-dark(#adadad, #8a8a8a);
+}
+.toggle:checked {
+  background: #1ed760;
+}
+.toggle:checked:hover {
+  background: #3be477;
+}
+.toggle:checked:after {
+  transform: translateX(16px);
+}
+.reduce-motion .toggle,
+.reduce-motion .toggle:after {
+  transition: none;
+}
