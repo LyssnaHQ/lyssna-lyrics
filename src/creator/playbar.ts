@@ -51,10 +51,6 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
       const midpoint = barBounds.left + barBounds.width / 2 - centerBounds.left - center.clientLeft;
       center.style.setProperty("--lyssna-editor-divider", `${divider}px`);
       center.style.setProperty("--lyssna-editor-center", `${midpoint}px`);
-      // Inset the longer side so the dock shares the transport's midpoint.
-      const balance = midpoint * 2 - center.clientWidth;
-      dock.style.marginLeft = `${Math.max(0, balance)}px`;
-      dock.style.marginRight = `${Math.max(0, -balance)}px`;
     }
     const transportObserver = new view.ResizeObserver(alignTransport);
 

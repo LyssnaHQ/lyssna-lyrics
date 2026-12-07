@@ -59,38 +59,16 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
   speedControl: ReactNode;
 }) {
   const { view: window, read, manageStoredData } = useCreatorEnvironment();
-  const bar = useRef<HTMLDivElement>(null);
   const wave = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const playedFill = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
   const time = useRef<HTMLSpanElement>(null);
-  const durationLabel = useRef<HTMLSpanElement>(null);
-  const controls = useRef<HTMLDivElement>(null);
   const painted = useRef<{ fraction: number; width: number; readout: number }>(undefined);
   const hover = useRef<HTMLDivElement>(null);
   const hoverLabel = useRef<HTMLSpanElement>(null);
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const drag = useRef<{ pointer: number; position: number }>(undefined);
-  useLayoutEffect(() => {
-    const row = bar.current;
-    const elapsed = time.current;
-    const end = durationLabel.current;
-    const tools = controls.current;
-    if (!row || !elapsed || !end || !tools) return;
-
-    const balance = () => {
-      const gap = Number.parseFloat(window.getComputedStyle(row).columnGap) || 0;
-      const side = Math.max(elapsed.offsetWidth, end.offsetWidth + gap + tools.offsetWidth);
-      row.style.setProperty("--ttml-bar-side", `${side}px`);
-      const minimumWaveWidth = 72;
-      row.toggleAttribute("data-stack-controls", row.clientWidth < 2 * (side + gap) + minimumWaveWidth);
-    };
-    const observer = new window.ResizeObserver(balance);
-    for (const element of [row, elapsed, end, tools]) observer.observe(element);
-    balance();
-    return () => observer.disconnect();
-  }, [window]);
   useEffect(() => {
     const element = wave.current;
     if (!element) return;
@@ -205,64 +183,64 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
     return { x, position: (x / Math.max(width, 1)) * duration };
   };
   return (
-    <div className="ttml-bar" ref={bar}>
-      <span className="ttml-bar-time" ref={time} />
-      <div
-        ref={wave}
-        className={`ttml-bar-wave${peaks ? "" : " loading"}`}
-        role="slider"
-        aria-label="Song position"
-        aria-valuemin={0}
-        aria-valuemax={duration}
-        aria-valuenow={0}
-        tabIndex={0}
-        onPointerDown={(event) => {
-          if (event.button !== 0 || drag.current) return;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          drag.current = { pointer: event.pointerId, position: timeAt(event.clientX).position };
-          showHover();
-          paintPosition(read());
-        }}
-        onPointerMove={(event) => {
-          const { x, position } = timeAt(event.clientX);
-          if (!drag.current) showHover(x, position);
-          else if (drag.current.pointer === event.pointerId) {
-            drag.current.position = position;
+    <div className="ttml-bar">
+      <div className="ttml-bar-timeline">
+        <span className="ttml-bar-time" ref={time} />
+        <div
+          ref={wave}
+          className={`ttml-bar-wave${peaks ? "" : " loading"}`}
+          role="slider"
+          aria-label="Song position"
+          aria-valuemin={0}
+          aria-valuemax={duration}
+          aria-valuenow={0}
+          tabIndex={0}
+          onPointerDown={(event) => {
+            if (event.button !== 0 || drag.current) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            drag.current = { pointer: event.pointerId, position: timeAt(event.clientX).position };
+            showHover();
             paintPosition(read());
-          }
-        }}
-        onPointerLeave={() => showHover()}
-        onPointerUp={(event) => {
-          if (drag.current?.pointer !== event.pointerId) return;
-          drag.current = undefined;
-          onSeek(timeAt(event.clientX).position);
-          paintPosition(read());
-        }}
-        onLostPointerCapture={(event) => {
-          if (drag.current?.pointer !== event.pointerId) return;
-          drag.current = undefined;
-          paintPosition(read());
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-          event.preventDefault();
-          event.stopPropagation();
-          onSeek(read() + (event.key === "ArrowLeft" ? -3000 : 3000));
-        }}
-      >
-        <canvas ref={canvas} aria-hidden="true" />
-        <div ref={playedFill} className="ttml-bar-played" aria-hidden="true" />
-        <div ref={playhead} className="ttml-bar-playhead" aria-hidden="true" />
-        <div ref={hover} className="ttml-bar-hover" aria-hidden="true" hidden><span ref={hoverLabel} /></div>
-      </div>
-      <div className="ttml-bar-end">
-        <span className="ttml-bar-time" ref={durationLabel}>{formatTime(duration)}</span>
-        <div className="ttml-bar-controls" ref={controls}>
-          {recording && <RecordingDetails view={window} track={{ uri: track.uri, name: track.name,
-            artists: track.artists.map(({ name }) => name).join(", "), cover: track.album.images.find(({ url }) => url)?.url }}
-            manageStoredData={manageStoredData} {...recording} />}
-          {speedControl}
+          }}
+          onPointerMove={(event) => {
+            const { x, position } = timeAt(event.clientX);
+            if (!drag.current) showHover(x, position);
+            else if (drag.current.pointer === event.pointerId) {
+              drag.current.position = position;
+              paintPosition(read());
+            }
+          }}
+          onPointerLeave={() => showHover()}
+          onPointerUp={(event) => {
+            if (drag.current?.pointer !== event.pointerId) return;
+            drag.current = undefined;
+            onSeek(timeAt(event.clientX).position);
+            paintPosition(read());
+          }}
+          onLostPointerCapture={(event) => {
+            if (drag.current?.pointer !== event.pointerId) return;
+            drag.current = undefined;
+            paintPosition(read());
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            event.preventDefault();
+            event.stopPropagation();
+            onSeek(read() + (event.key === "ArrowLeft" ? -3000 : 3000));
+          }}
+        >
+          <canvas ref={canvas} aria-hidden="true" />
+          <div ref={playedFill} className="ttml-bar-played" aria-hidden="true" />
+          <div ref={playhead} className="ttml-bar-playhead" aria-hidden="true" />
+          <div ref={hover} className="ttml-bar-hover" aria-hidden="true" hidden><span ref={hoverLabel} /></div>
         </div>
+        <span className="ttml-bar-time">{formatTime(duration)}</span>
+      </div>
+      <div className="ttml-bar-controls">
+        {recording && <RecordingDetails view={window} track={{ uri: track.uri, name: track.name,
+          artists: track.artists.map(({ name }) => name).join(", "), cover: track.album.images.find(({ url }) => url)?.url }}
+          manageStoredData={manageStoredData} {...recording} />}
+        {speedControl}
       </div>
     </div>
   );
