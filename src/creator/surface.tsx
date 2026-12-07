@@ -496,14 +496,13 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   }, [audioForSong, current, duration, host, player, requestSpotifyPlayback, seekSpotify]);
   const playbar = useCreatorPlaybar(view, !!current && !previewing, settings.reduce_motion, seekSongEdge);
 
-  const toggleForSpace = useCallback((typing: boolean) => {
+  const toggle = useCallback(() => {
     const element = audioForSong && audioElement.current;
     const active = element ? !element.paused : spotifyCommand.current?.wanted ?? host.playing();
-    if (active || !typing) player({ command: active ? "pause" : "play" });
+    player({ command: active ? "pause" : "play" });
   }, [audioForSong, host, player]);
-  const toggle = useCallback(() => toggleForSpace(false), [toggleForSpace]);
-  const spacePlayback = useRef(toggleForSpace);
-  useLayoutEffect(() => { spacePlayback.current = toggleForSpace; }, [toggleForSpace]);
+  const spacePlayback = useRef(toggle);
+  useLayoutEffect(() => { spacePlayback.current = toggle; }, [toggle]);
 
   useLayoutEffect(() => {
     if (previewing) return;
@@ -516,15 +515,15 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
       const typing = target instanceof view.HTMLElement && (target.isContentEditable || !!target.closest(
         "textarea, input:is(:not([type]), [type='text'], [type='search'], [type='number'], [type='password'], [type='email'], [type='url'], [type='tel'])",
       ));
-      // Spotify can consume keydown before Creator sees it. A lone keyup
-      // can still pause while typing or control local audio.
-      const toggleNow = keydown ? !event.repeat : !spaceDown && (typing || !!audioForSong);
+      // Spotify can consume keydown before Creator sees it. A lone keyup can still control local audio.
+      const toggleNow = keydown ? !event.repeat : !spaceDown && !!audioForSong;
       spaceDown = keydown;
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
 
       event.stopImmediatePropagation();
-      if (!typing) event.preventDefault();
-      if (toggleNow) spacePlayback.current(typing);
+      if (typing) return;
+      event.preventDefault();
+      if (toggleNow) spacePlayback.current();
     }
 
     const resetSpace = () => { spaceDown = false; };
