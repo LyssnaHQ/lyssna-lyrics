@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-308b81d
+
+### ✨ Highlights
+
+- **Build Channels** lines up its action buttons with the left edge of the footer button when there is enough room.
+- The Stable playbar tooltip reads **Lyssna Lyrics**.
+
 ## v1.4.4-38f564e
 
 ### ✨ Highlights
