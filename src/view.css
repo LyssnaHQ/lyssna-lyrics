@@ -76,6 +76,10 @@ html.lyssna-optimize-volume .main-nowPlayingBar-volumeBar .playback-progressbar-
   --lyric-font: "Lyssna Inter", "Segoe UI", sans-serif;
   --lyric-size: 58px;
   --lead-top: 31vh;
+  --lyssna-button-radius: 7px;
+  --lyssna-button-fill: light-dark(#0000000f, #ffffff0f);
+  --lyssna-button-hover: light-dark(#00000024, #ffffff24);
+  --lyssna-button-outline: inset 0 0 0 1px light-dark(#0000001f, #ffffff1f);
 }
 
 .lyssna-lyrics-host {
@@ -2280,7 +2284,6 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 }
 
 .lyssna-lyrics-view .lyrics-settings .pill {
-  border-radius: 24px;
   justify-content: center;
   font-weight: 700;
   transition: background 0.15s, transform 0.15s;
@@ -2290,8 +2293,25 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   transform: scale(1.025);
 }
 
+.lyssna-lyrics-view :is(.lyrics-settings, .settings-reset-dialog) :is(button, .pill, .lyrics-settings-search, .lyssna-support-link) {
+  border-radius: var(--lyssna-button-radius);
+}
+
+.lyssna-lyrics-view .lyrics-settings :is(.icon-button, .lyssna-support-link) {
+  background: var(--lyssna-button-fill);
+  box-shadow: var(--lyssna-button-outline);
+}
+
+.lyssna-lyrics-view .lyrics-settings :is(.icon-button, .lyssna-support-link):is(:hover, :focus-visible):not(:disabled) {
+  background: var(--lyssna-button-hover);
+}
+
 .lyssna-lyrics-view .plugin-settings .lyrics-settings-tabs > :is(button, .lyrics-settings-marker) {
-  border-radius: 10px;
+  border-radius: var(--lyssna-button-radius);
+}
+
+.lyssna-lyrics-view .plugin-settings .lyrics-settings-tabs > button:hover:not(.active) {
+  background: var(--lyssna-button-fill);
 }
 
 .lyssna-lyrics-view .lyrics-settings .file-input {
@@ -2830,12 +2850,6 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 .lyssna-lyrics-view .settings-source-actions > .icon-button {
   width: 30px;
   height: 30px;
-  border-radius: 8px;
-  background: light-dark(#0000000d, #ffffff0d);
-}
-
-.lyssna-lyrics-view .settings-source-actions > .icon-button:hover:not(:disabled) {
-  background: light-dark(#0002, #fff2);
 }
 
 .lyssna-lyrics-view .settings-source-footer {
