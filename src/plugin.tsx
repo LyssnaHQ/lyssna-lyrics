@@ -85,6 +85,7 @@ import { startCreatorRepeatRecovery } from "./creator/repeat";
 import { restoreCreatorPlaybackTransitions } from "./creator/playback-transitions";
 import { createSpotifyCapture, type SpotifyCapture } from "./creator/spotify-capture";
 import { recordingVolume } from "./creator/recording-volume";
+import { clearLegacySpectrogramsOnUpgrade } from "./creator/spectrum-storage";
 import { PlaybarRecorder } from "./creator/auto-record";
 import { fromLyrics, joinHyphenated, toLyrics } from "./creator/ttml-creator-model";
 import { dismissDraft, publishDraftPreview, useDraftPreview } from "./creator/ttml-working";
@@ -1582,6 +1583,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     setFrameCap(settings.animation_fps_cap_enabled ? settings.animation_fps_cap : 0);
   }
   applyRuntimeSettings();
+  void clearLegacySpectrogramsOnUpgrade().catch(() => logDiagnostic("creator", "legacy-spectrogram-cleanup-failed"));
   window.addEventListener(settingsEvent, applyRuntimeSettings);
   function disposeRuntimeSettings() {
     window.removeEventListener(settingsEvent, applyRuntimeSettings);

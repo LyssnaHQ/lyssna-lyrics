@@ -6,7 +6,7 @@ import { clearMotionArtworkCache, removeMotionArtworkCache } from "../motion-art
 import { cachedMotionArtworkBytes, listStoredMotionArtwork, motionArtworkBudget, readStoredMotionArtwork } from "../motion-artwork-storage";
 import { stopCreatorCaptures } from "./capture-sessions";
 import { clearRecordedAudio, deleteRecording, listRecordedTracks, readStoredRecording, savedAudioBytes } from "./captured-replay";
-import { clearLiveSpectrograms, listSpectrogramTracks, savedSpectrogramBytes } from "./spectrum-storage";
+import { clearLiveSpectrograms, listSpectrogramTracks, liveSpectrumCleared, savedSpectrogramBytes } from "./spectrum-storage";
 import { downloadRecording, downloadStoredFile, recordingExportEnabled, recordingFormats, type RecordingFormat } from "./recording-export";
 import { readRecordingMetadata } from "./recording-metadata";
 import { exportSpectrogram } from "./spectrogram-export";
@@ -109,6 +109,11 @@ export function StoredDataSettings({ host, notice }: { host: Host; notice: Repor
   const [entries, setEntries] = useState<Entry[] | null>();
   const [limit, setLimit] = useState(pageSize);
   const [format, setFormat] = useState<RecordingFormat>("flac");
+  useEffect(() => {
+    const cleared = () => refresh((value) => value + 1);
+    window.addEventListener(liveSpectrumCleared, cleared);
+    return () => window.removeEventListener(liveSpectrumCleared, cleared);
+  }, []);
   useEffect(() => {
     let active = true;
     for (const row of rows) {

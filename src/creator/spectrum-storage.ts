@@ -73,6 +73,7 @@ export async function readLiveTiles(uri: string, first: number, last: number): P
 }
 
 export const liveSpectrumCleared = "lyssna-lyrics:spectrograms-cleared";
+const legacyCleanupKey = "lyssna-lyrics.v1.legacy-spectrograms-cleared";
 
 export async function savedSpectrogramBytes() {
   const totals = await Promise.all(formats.map(async ({ name, bytes }) => {
@@ -109,6 +110,16 @@ export async function clearLiveSpectrograms(uri?: string) {
     });
   }));
   window.dispatchEvent(new CustomEvent(liveSpectrumCleared, { detail: uri }));
+}
+
+export async function clearLegacySpectrogramsOnUpgrade() {
+  const clear = async () => {
+    if (localStorage.getItem(legacyCleanupKey)) return;
+    await clearLiveSpectrograms();
+    localStorage.setItem(legacyCleanupKey, "1");
+  };
+  if (navigator.locks) await navigator.locks.request(legacyCleanupKey, clear);
+  else await clear();
 }
 
 function fillsColumn(existing: number, incoming: number) {
