@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-e8c6a04
+
+### ✨ Highlights
+
+- **Build Channels** aligns **Switch**, **Current**, and **Apply and reload** with the footer button's right edge. Use the trash icon to the left of **Switch** to remove a saved build.
+- **Auto Record**, **Saved audio**, and other popups use the same rounded-square buttons as **Settings**.
+
 ## v1.4.4-308b81d
 
 ### ✨ Highlights
