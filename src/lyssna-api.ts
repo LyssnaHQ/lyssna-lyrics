@@ -337,6 +337,4 @@ export function sendLyssnaExternalPlay(source: "apple_music", id: string) {
 export function sendLyssnaPlay(songId: string, accessToken?: string) {
   if (!install && !saved(installKey)) return;
   void lyssnaRequest(`/v1/songs/${songId}/play`, { body: { client_id: listener() }, accessToken }).catch(() => {});
-  // Counted once per install per song a day, for the views on lyssna.org/stats.
-  void lyssnaRequest(`/v1/songs/${songId}/views`, { body: { client: "plugin" } }).catch(() => {});
 }
