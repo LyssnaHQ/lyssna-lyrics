@@ -78,6 +78,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   let unlockVolume: (() => void) | undefined;
   let cancelVolumeWarning: (() => void) | undefined;
   let volumeWarningAccepted = false;
+  let volumeWarningShown = false;
   const spectrum = new Uint8Array(VISUALISER_BARS);
   let spectrumTrack = "";
   let spectrumAt = 0;
@@ -139,9 +140,11 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   }
 
   function confirmVolumeChanges(accept: () => void, promptView: Window = view) {
-    if (volumeWarningAccepted || readSettings().show_recording_prompt === false) { accept(); return; }
+    const settings = readSettings();
+    if (volumeWarningAccepted || settings.show_recording_prompt === false) { accept(); return; }
     if (cancelVolumeWarning) return;
-    cancelVolumeWarning = confirmRecordingVolume(promptView, desktop, (confirmed, remember) => {
+    const shownBefore = volumeWarningShown || settings.recording_prompt_seen === true;
+    cancelVolumeWarning = confirmRecordingVolume(promptView, desktop, shownBefore, (confirmed, remember) => {
       cancelVolumeWarning = undefined;
       if (!confirmed) return;
       volumeWarningAccepted = true;
@@ -151,6 +154,11 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       }
       accept();
     });
+    if (!shownBefore) {
+      volumeWarningShown = true;
+      try { saveSettings({ ...readSettings(), recording_prompt_seen: true }); }
+      catch { logDiagnostic("creator", "recording-prompt-seen-save-failed"); }
+    }
   }
 
   const recordings = createCapturedReplay(

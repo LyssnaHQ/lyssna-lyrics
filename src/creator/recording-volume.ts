@@ -4,7 +4,8 @@ import { noticeSurface } from "../notice-surface";
 
 export const recordingVolume = 0.5;
 
-export function confirmRecordingVolume(view: Window, desktop: boolean, finish: (confirmed: boolean, remember: boolean) => void) {
+export function confirmRecordingVolume(view: Window, desktop: boolean, canRemember: boolean,
+  finish: (confirmed: boolean, remember: boolean) => void) {
   const document = view.document;
   const windowsMixer = desktop && /^win/i.test(view.navigator.platform);
   const { mount, container } = noticeSurface(document);
@@ -37,10 +38,10 @@ export function confirmRecordingVolume(view: Window, desktop: boolean, finish: (
       <p class="release-small">Play from the beginning to record the whole song. Use <strong>Stop sharing</strong> when you're done.</p>
     </section>
     <footer class="release-actions" style="--release-step: 3">
-      <label class="release-recording-preference">
+      ${canRemember ? `<label class="release-recording-preference">
         <input type="checkbox" data-remember />
         Don't show this again
-      </label>
+      </label>` : ""}
       <div class="release-actions-main">
         <button type="button" class="release-quiet" data-cancel autofocus>Cancel</button>
         <button type="button" class="release-primary" data-continue>Continue</button>
