@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-6becce0
+
+### ✨ Highlights
+
+- The **TTML Creator** waveform has more room. Recording progress and playback speed sit to its right, and the waveform can shrink in narrower windows.
+
 ## v1.4.4-87b04a0
 
 ### ✨ Highlights
