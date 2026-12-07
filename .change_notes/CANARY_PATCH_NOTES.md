@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-b7dd5fb
+
+### ✨ Highlights
+
+- Hover over a cover in **Manage Stored Data** to play its song in Spotify.
+- **Animated cover art** shows the saved animation alongside available song and album details.
+
 ## v1.4.4-e459b29
 
 ### 🛠️ Fixes
