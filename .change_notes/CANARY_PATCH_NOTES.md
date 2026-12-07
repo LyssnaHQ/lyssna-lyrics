@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-5252668
+
+### ✨ Highlights
+
+- Pausing from **TTML Creator** keeps the recording buffer so playback can resume without leaving a gap from the seek delay.
+
 ## v1.4.4-2ac5fc9
 
 ### ✨ Highlights
