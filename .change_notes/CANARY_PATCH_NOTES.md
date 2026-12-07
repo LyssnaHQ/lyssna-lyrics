@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-ccf8500
+
+### ✨ Highlights
+
+- **Saved audio** keeps tracks with gaps eligible for recording, including older tracks marked complete before all their audio was saved.
+- Replaying a missing section blends matching audio at the join and can replace silent dropouts when the new recording matches the saved waveform.
+
 ## v1.4.4-4467c46
 
 ### ✨ Highlights
