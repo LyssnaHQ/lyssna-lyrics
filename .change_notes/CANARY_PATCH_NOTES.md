@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-4392a3a
+
+### ✨ Highlights
+
+- **TTML Creator** keeps recording when Spotify rounds the locked 50% volume or reports it late.
+- With **Diagnostic logging** enabled, **Export log** shows whether sharing delivered audio and whether saving failed.
+
 ## v1.4.4-8f5ef95
 
 ### ✨ Highlights
