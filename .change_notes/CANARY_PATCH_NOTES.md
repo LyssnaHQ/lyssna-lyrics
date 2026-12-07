@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-4dfad49
+
+### 🛠️ Fixes
+
+- The **TTML Creator** spectrogram draws again as Spotify audio is recorded.
+
 ## v1.4.4-cd9660e
 
 ### 🛠️ Fixes
