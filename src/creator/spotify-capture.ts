@@ -75,6 +75,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   let usingLocalAudio = false;
   let syncProcessing: (() => void) | undefined;
   let recordingTrack: RecordingTrack | undefined;
+  let deletedTrack: string | undefined;
   let unlockVolume: (() => void) | undefined;
   let cancelVolumeWarning: (() => void) | undefined;
   let volumeWarningAccepted = false;
@@ -117,9 +118,11 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   }
 
   function syncRecordingTrack() {
-    const track = syncProcessing && recordingAllowed && !usingLocalAudio ? host.track() : undefined;
+    const canRecord = recordingAllowed && !usingLocalAudio;
+    const track = syncProcessing && (canRecord || deletedTrack) ? host.track() : undefined;
     const uri = track && spotifySongUri(track.id);
-    const duration = uri ? host.duration() : 0;
+    if (uri && uri !== deletedTrack) deletedTrack = undefined;
+    const duration = canRecord && uri && uri !== deletedTrack ? host.duration() : 0;
     if (uri && duration > 0) {
       if (recordingTrack?.uri === uri && recordingTrack.duration === duration) {
         skipSavedTrack(recordingTrack);
@@ -199,6 +202,13 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     let untrack: (() => void) | undefined;
     const recordingCleared = (event: Event) => {
       const uri = (event as CustomEvent<string | undefined>).detail;
+      const track = host.track();
+      if (uri && track && spotifySongUri(track.id) === uri) {
+        // Keep sharing without immediately recreating the recording for this playthrough.
+        deletedTrack = uri;
+        recordingRevision++;
+        skippedRecordings.delete(uri);
+      }
       if (uri && uri !== recordingTrack?.uri) return;
       recordingTrack = undefined;
       syncRecordingTrack();
@@ -217,6 +227,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       unlockVolume = undefined;
       syncProcessing = undefined;
       recordingTrack = undefined;
+      deletedTrack = undefined;
       skippedRecordings.clear();
       if (worklet) {
         worklet.port.close();
@@ -473,7 +484,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           const clock = captureClock();
           if (!clock || audio.muted) return;
           if ("samples" in data) {
-            if (recordingTrack?.uri === clock.uri && recordingTrack.complete) return;
+            if (clock.uri === deletedTrack || (recordingTrack?.uri === clock.uri && recordingTrack.complete)) return;
             const sampleRate = audioContext.sampleRate;
             const firstFrame = Math.max(data.firstFrame, Math.ceil(replayFrom * sampleRate / 1000));
             const firstSample = (firstFrame - data.firstFrame) * 2;

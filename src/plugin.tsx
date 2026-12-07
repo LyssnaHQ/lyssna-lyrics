@@ -1405,6 +1405,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       attachSong={attachBulkLyrics} onClose={closeTtml} />}
     {settingsPage && <SettingsPanel key={settingsPage} host={host} settings={preferences} change={change} close={closeSettings}
       initialSubmenu={settingsPage === "storage" ? "storage" : undefined}
+      removeRecording={capture.recordings.remove}
       canvasFrame={{ video: canvasVideo, heldFrame,
         hold: (seconds) => { if (canvasVideo) setCanvasFrame({ video: canvasVideo, seconds }); },
         release: () => setCanvasFrame(undefined) }}
@@ -1426,6 +1427,7 @@ function ProfileSettings({ host, options, close, capture, request }: {
   const settings = useLiveSettings();
   const { track } = usePlayback(host);
   return <SettingsPanel host={host} settings={settings} change={(patch) => saveSettings({ ...readSettings(), ...patch })}
+    removeRecording={capture.recordings.remove}
     onEnableAutoRecord={(enable) => capture.confirmVolumeChanges(() => {
       enable();
       capture.start("auto");

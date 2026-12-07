@@ -72,7 +72,7 @@ export function RecordingProgress({ id, percent }: { id: string; percent: number
   </div>;
 }
 
-export function RecordingDetails({ view, track, percent, sharing, deleting, returnToSpotify, remove, exportAudio,
+export function RecordingDetails({ view, track, percent, deleting, returnToSpotify, remove, exportAudio,
   manageStoredData, message, start, stop, skipToMissing }: RecordingStatus & {
   view: Window; track?: { name: string; artists: string; cover?: string; uri: string };
   manageStoredData(trigger: HTMLElement | null): void;
@@ -139,10 +139,9 @@ export function RecordingDetails({ view, track, percent, sharing, deleting, retu
         {error && <p className="ttml-recording-error" role="alert">{error}</p>}
       </div>
       <div className="ttml-recording-manage">
-        {percent > 0 && <button type="button" className="ttml-recording-delete" disabled={sharing || deleting || exporting || seeking} onClick={() => void remove()}>
+        {percent > 0 && <button type="button" className="ttml-recording-delete" disabled={deleting || exporting || seeking} onClick={() => void remove()}>
           <Trash2 size={15} aria-hidden="true" />{deleting ? "Deleting…" : "Delete recording"}
         </button>}
-        {sharing && percent > 0 && <p>Stop sharing Spotify audio to delete this recording.</p>}
         <button type="button" onClick={() => { close(); manageStoredData(trigger); }}>
           <HardDrive size={15} aria-hidden="true" />Manage Stored Data<ChevronRight size={15} aria-hidden="true" />
         </button>

@@ -5,7 +5,6 @@ import type { SpotifyCapture } from "./spotify-capture";
 
 export type RecordingStatus = {
   percent: number;
-  sharing: boolean;
   deleting: boolean;
   message?: string;
   start?(): void;

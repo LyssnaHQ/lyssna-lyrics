@@ -684,7 +684,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   }
 
   async function removeRecording() {
-    if (!current || recordingAudio || deletingRecording) return;
+    if (!current || deletingRecording) return;
     const uri = current.uri;
     audioLoad.current++;
     setDeletingRecording(true);
@@ -796,7 +796,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
       {root && portal && <CreatorEnvironment.Provider value={{ root, portal, view, read, seekRevision: playbackClock.seekRevision,
         watchPosition, capture, waveform, spectrogram,
         recording: current && showRecordingMeter ? {
-          percent: recordedPercent ?? 0, sharing: recordingAudio, deleting: deletingRecording, remove: removeRecording, exportAudio,
+          percent: recordedPercent ?? 0, deleting: deletingRecording, remove: removeRecording, exportAudio,
           message: captureState.message || undefined,
           start: !recordingAudio && !audioForSong && recordedPercent !== 100 ? () => void capture.start(current.uri) : undefined,
           stop: recordingAudio ? () => void capture.stop() : undefined,

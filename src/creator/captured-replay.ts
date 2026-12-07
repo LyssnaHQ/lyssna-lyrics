@@ -333,12 +333,14 @@ export async function recordedTileBounds(uri: string) {
   if (indices.length) return { first: Math.min(...indices), last: Math.max(...indices) };
 }
 
-export async function deleteRecording(uri: string) {
-  const db = await openRecording();
-  const transaction = db.transaction(["tiles", "tracks"], "readwrite");
-  const done = complete(transaction);
-  deleteRecordingEntries(transaction, uri);
-  await done;
+async function deleteRecording(uri: string) {
+  await withRecordingWrite(uri, async () => {
+    const db = await openRecording();
+    const transaction = db.transaction(["tiles", "tracks"], "readwrite");
+    const done = complete(transaction);
+    deleteRecordingEntries(transaction, uri);
+    await done;
+  });
   window.dispatchEvent(new CustomEvent(savedAudioCleared, { detail: uri }));
 }
 
@@ -440,6 +442,8 @@ export async function clearV1RecordedAudio() {
 
 export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void, onError: () => void) {
   const pending: ReplayPacket[] = [];
+  const removing = new Map<string, Promise<void>>();
+  let savingBatch: Map<string, ReplayPacket[]> | undefined;
   let saving: Promise<void> | undefined;
   let compacting = false;
 
@@ -455,9 +459,14 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
           if (packets) packets.push(packet);
           else byTrack.set(packet.uri, [packet]);
         }
+        savingBatch = byTrack;
         for (const [uri, packets] of byTrack) {
           try {
-            const { summary, candidates } = await withRecordingWrite(uri, () => savePackets(uri, packets));
+            const saved = await withRecordingWrite(uri, async () => {
+              if (!removing.has(uri)) return savePackets(uri, packets);
+            });
+            if (!saved || removing.has(uri)) continue;
+            const { summary, candidates } = saved;
             if (summary) onSaved(summary);
             if (!compacting && candidates.length) {
               // PCM is already durable. Keep it if the optional encoder is busy.
@@ -467,12 +476,13 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
           } catch { onError(); }
         }
       }
-    })().catch(onError).finally(() => { saving = undefined; });
+    })().catch(onError).finally(() => { savingBatch = undefined; saving = undefined; });
     return saving;
   }
 
   return {
     append(packet: ReplayPacket) {
+      if (removing.has(packet.uri)) return;
       pending.push(packet);
       if (pending.length >= 10) void flush();
     },
@@ -482,9 +492,17 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
       return readRecording(uri, positionMs, duration, completeOnly);
     },
     nextMissing: nextMissingRecordingPosition,
-    async remove(uri: string) {
-      await flush();
-      await deleteRecording(uri);
+    remove(uri: string) {
+      const existing = removing.get(uri);
+      if (existing) return existing;
+      // A deletion wins over queued packets for this track. Other songs can keep saving.
+      for (let index = pending.length - 1; index >= 0; index--) {
+        if (pending[index].uri === uri) pending.splice(index, 1);
+      }
+      savingBatch?.delete(uri);
+      const deletion = deleteRecording(uri).finally(() => { removing.delete(uri); });
+      removing.set(uri, deletion);
+      return deletion;
     },
   };
 }

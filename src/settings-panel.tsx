@@ -111,7 +111,7 @@ function SettingsScrollArea({ scroll, label, contentKey, onScroll, children }: {
   </div>;
 }
 
-export function SettingsPanel({ host, settings, change, close, options, track, view = window, developerMode, initialSubmenu, onEnableAutoRecord, canvasFrame }: {
+export function SettingsPanel({ host, settings, change, close, options, track, view = window, developerMode, initialSubmenu, onEnableAutoRecord, removeRecording, canvasFrame }: {
   host: Host;
   settings: Settings;
   change: (patch: Partial<Settings>) => void;
@@ -122,6 +122,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   developerMode?: boolean;
   initialSubmenu?: "storage";
   onEnableAutoRecord: (enable: () => void) => void;
+  removeRecording(uri: string): Promise<void>;
   canvasFrame?: CanvasFrameControl;
 }) {
   const trackId = track?.id;
@@ -682,7 +683,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       }}>
         {submenu === "sources" && <SourcesManager settings={settings} change={change} />}
         {submenu === "library" && <LyricsLibrary notice={report} />}
-        {submenu === "storage" && <StoredDataSettings host={host} notice={report} />}
+        {submenu === "storage" && <StoredDataSettings host={host} notice={report} removeRecording={removeRecording} />}
         {submenu === "hidden" && (hiddenSettings.length ? <div className="lyrics-settings-group">{hiddenSettings}</div>
           : <p className="settings-submenu-empty">No hidden settings.</p>)}
         {submenu === "credits" && <div className="lyrics-settings-group">

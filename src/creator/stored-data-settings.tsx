@@ -6,7 +6,7 @@ import { localSongTags, spotifySongKey } from "../spotify-song";
 import { clearMotionArtworkCache, removeMotionArtworkCache } from "../motion-artwork";
 import { cachedMotionArtworkBytes, listStoredMotionArtwork, motionArtworkBudget, readStoredMotionArtwork } from "../motion-artwork-storage";
 import { stopCreatorCaptures } from "./capture-sessions";
-import { clearRecordedAudio, clearV1RecordedAudio, deleteRecording, listRecordedTracks, readStoredRecording, savedAudioBytes, type RecordingVersion } from "./captured-replay";
+import { clearRecordedAudio, clearV1RecordedAudio, listRecordedTracks, readStoredRecording, savedAudioBytes, type RecordingVersion } from "./captured-replay";
 import { downloadRecording, downloadStoredFile, recordingExportEnabled, recordingFormats, type RecordingFormat } from "./recording-export";
 import { readRecordingMetadata } from "./recording-metadata";
 import { exportSpectrogram } from "./spectrogram-export";
@@ -22,8 +22,8 @@ function formatBytes(bytes: number | null | undefined) {
 }
 
 const rows = [
-  { id: "audio", label: "Saved audio", help: "Recordings saved on this device for playback and export.", bytes: savedAudioBytes, clear: clearRecordedAudio, list: listRecordedTracks, remove: deleteRecording, stopsCapture: true },
-  { id: "cover", label: "Animated cover art", help: `Up to ${formatBytes(motionArtworkBudget)} of animated covers saved on this device for reuse across restarts.`, bytes: cachedMotionArtworkBytes, clear: clearMotionArtworkCache, list: listStoredMotionArtwork, remove: removeMotionArtworkCache, stopsCapture: false },
+  { id: "audio", label: "Saved audio", help: "Recordings saved on this device for playback and export.", bytes: savedAudioBytes, clear: clearRecordedAudio, list: listRecordedTracks },
+  { id: "cover", label: "Animated cover art", help: `Up to ${formatBytes(motionArtworkBudget)} of animated covers saved on this device for reuse across restarts.`, bytes: cachedMotionArtworkBytes, clear: clearMotionArtworkCache, list: listStoredMotionArtwork },
 ] as const;
 
 type Cache = (typeof rows)[number];
@@ -118,7 +118,9 @@ function StoredDataItem({ host, cache, entry, busy, format, changeFormat, remove
   </li>;
 }
 
-export function StoredDataSettings({ host, notice }: { host: Host; notice: ReportFeedback }) {
+export function StoredDataSettings({ host, notice, removeRecording }: {
+  host: Host; notice: ReportFeedback; removeRecording(uri: string): Promise<void>;
+}) {
   const [busy, setBusy] = useState<string>();
   const [sizes, setSizes] = useState<Partial<Record<CacheId, number | null>>>({});
   const [revision, refresh] = useState(0);
@@ -159,10 +161,13 @@ export function StoredDataSettings({ host, notice }: { host: Host; notice: Repor
     setBusy(row.id);
     notice("");
     try {
-      if (row.stopsCapture) await stopCreatorCaptures();
-      if (entry) await row.remove(entry.key);
-      else if (v1Only) await clearV1RecordedAudio();
-      else await row.clear();
+      if (entry) {
+        await (row.id === "audio" ? removeRecording(entry.key) : removeMotionArtworkCache(entry.key));
+      } else {
+        if (row.id === "audio") await stopCreatorCaptures();
+        if (v1Only) await clearV1RecordedAudio();
+        else await row.clear();
+      }
       notice(entry ? "Saved item deleted." : v1Only ? "v1 recordings cleared." : `${row.label} cleared.`, "success");
     } catch {
       notice(entry ? "Couldn’t delete the saved item." : v1Only ? "Couldn’t clear v1 recordings." : `Couldn’t clear ${row.label.toLowerCase()}.`, "error");
