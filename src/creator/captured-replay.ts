@@ -1,5 +1,6 @@
 import { canEncodeOpus, decodeRecordingOpus, encodeRecordingOpus, opusSampleRate, type OpusRecording } from "./recording-opus";
 import { matchRecordingSamples, recordingSearchMs, type RecordingMatch } from "./recording-alignment";
+import { repairRecordingClicks } from "./recording-declick";
 
 const legacySampleRate = 48_000;
 const channels = 2;
@@ -746,7 +747,7 @@ async function readRecording(uri: string, positionMs: number, duration: number, 
   if (!selected) return;
 
   const { start, end } = selected;
-  const parts: BlobPart[] = [wavHeader(end - start, sampleRate, bytesPerSample)];
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
   const framesPerTile = sampleRate;
   for (let index = Math.floor(start / framesPerTile); index * framesPerTile < end; index++) {
     const first = Math.max(0, start - index * framesPerTile);
@@ -755,16 +756,17 @@ async function readRecording(uri: string, positionMs: number, duration: number, 
     const samples = tile?.samples;
     if (samples instanceof Uint8Array) {
       const pcm = tile?.opus ? await decodeRecordingOpus({ ...tile.opus, bytes: samples.slice() }, framesPerTile) : samples;
-      parts.push(pcm.slice(first * bytesPerFrame, last * bytesPerFrame));
+      chunks.push(pcm.slice(first * bytesPerFrame, last * bytesPerFrame));
     } else if (samples) {
       const old = samples.slice(first * channels, last * channels);
-      parts.push(bytesPerSample === pcm24Bytes ? packPcm24(old) : old);
+      chunks.push(bytesPerSample === pcm24Bytes ? packPcm24(old) : new Uint8Array(old.buffer));
     } else {
-      parts.push(new Uint8Array((last - first) * bytesPerFrame));
+      chunks.push(new Uint8Array((last - first) * bytesPerFrame));
     }
   }
+  repairRecordingClicks(chunks, sampleRate, bytesPerSample);
   return {
-    blob: new Blob(parts, { type: "audio/wav" }),
+    blob: new Blob([wavHeader(end - start, sampleRate, bytesPerSample), ...chunks], { type: "audio/wav" }),
     startMs: start * 1000 / sampleRate,
     endMs: end * 1000 / sampleRate,
     full,
