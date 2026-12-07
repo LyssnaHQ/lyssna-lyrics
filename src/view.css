@@ -2368,8 +2368,16 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 .lyssna-lyrics-view .stored-data-items {
   margin-top: 18px;
 }
-.lyssna-lyrics-view .stored-data-items h3 {
+.lyssna-lyrics-view .stored-data-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin: 0 0 10px;
+}
+.lyssna-lyrics-view .stored-data-heading h3 {
+  margin: 0;
   font-size: 14px;
 }
 .lyssna-lyrics-view .stored-data-items ul {
@@ -2400,6 +2408,17 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 }
 .lyssna-lyrics-view .stored-data-item small {
   color: var(--muted, #a9a9a9);
+}
+.lyssna-lyrics-view .stored-data-version {
+  display: inline-block;
+  margin-inline-start: 8px;
+  padding: 1px 5px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  color: var(--muted, #a9a9a9);
+  font-size: 11px;
+  font-weight: 500;
+  vertical-align: middle;
 }
 
 .lyssna-lyrics-view :is(.lyssna-account-form, .lyssna-build-key-form) {

@@ -10,7 +10,7 @@ export function confirmRecordingVolume(view: Window, windowsMixer: boolean, fini
     <header class="load-ttml-head"><h2 id="lyssna-recording-volume-title">Volume while recording</h2></header>
     <div class="load-ttml-body">
       <div id="lyssna-recording-volume-description" class="settings-reset-copy">
-        <p>Recording sets Spotify's volume to 50% and locks its volume controls. This can make playback louder. Your previous volume returns when recording stops.</p>
+        <p>Recording sets Spotify's volume to 50% and locks its volume controls. This can make playback louder. Your previous volume returns when the track is fully recorded or recording stops.</p>
         ${windowsMixer ? "<p>For consistent capture, set Spotify to 100% in Windows Volume Mixer. Lyssna cannot change that slider for you.</p>" : ""}
       </div>
       <div class="load-ttml-actions first-upload-actions">

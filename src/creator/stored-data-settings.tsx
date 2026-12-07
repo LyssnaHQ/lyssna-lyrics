@@ -1,12 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { SettingRow } from "../lyssna/setting-row";
 import type { Host, TtmlTrack } from "../host";
 import { localSongTags, spotifySongKey } from "../spotify-song";
 import { clearMotionArtworkCache, removeMotionArtworkCache } from "../motion-artwork";
 import { cachedMotionArtworkBytes, listStoredMotionArtwork, motionArtworkBudget, readStoredMotionArtwork } from "../motion-artwork-storage";
 import { stopCreatorCaptures } from "./capture-sessions";
-import { clearRecordedAudio, deleteRecording, listRecordedTracks, readStoredRecording, savedAudioBytes } from "./captured-replay";
-import { clearLiveSpectrograms, listSpectrogramTracks, liveSpectrumCleared, savedSpectrogramBytes } from "./spectrum-storage";
+import { clearRecordedAudio, clearV1RecordedAudio, deleteRecording, listRecordedTracks, readStoredRecording, savedAudioBytes, type RecordingVersion } from "./captured-replay";
 import { downloadRecording, downloadStoredFile, recordingExportEnabled, recordingFormats, type RecordingFormat } from "./recording-export";
 import { readRecordingMetadata } from "./recording-metadata";
 import { exportSpectrogram } from "./spectrogram-export";
@@ -15,13 +14,12 @@ import { FeedbackNotice, type ReportFeedback } from "../feedback-notice";
 
 const rows = [
   { id: "audio", label: "Saved audio", help: "Recordings saved on this device for playback and export.", bytes: savedAudioBytes, clear: clearRecordedAudio, list: listRecordedTracks, remove: deleteRecording, stopsCapture: true },
-  { id: "spectrum", label: "Saved spectrograms", help: "Spectrograms saved by earlier versions. New spectrograms are drawn from saved audio.", bytes: savedSpectrogramBytes, clear: clearLiveSpectrograms, list: listSpectrogramTracks, remove: clearLiveSpectrograms, stopsCapture: false },
   { id: "cover", label: "Animated cover art", help: `Up to ${motionArtworkBudget / 1_000_000_000} GB of animated covers saved on this device for reuse across restarts.`, bytes: cachedMotionArtworkBytes, clear: clearMotionArtworkCache, list: listStoredMotionArtwork, remove: removeMotionArtworkCache, stopsCapture: false },
 ] as const;
 
 type Cache = (typeof rows)[number];
 type CacheId = Cache["id"];
-type Entry = { key: string; bytes?: number };
+type Entry = { key: string; bytes?: number; version?: RecordingVersion };
 const pageSize = 10;
 const units = ["B", "KiB", "MiB", "GiB"];
 function formatBytes(bytes: number | null | undefined) {
@@ -56,7 +54,7 @@ function StoredDataItem({ host, cache, entry, busy, format, changeFormat, remove
   const artists = details?.artists || local?.artist;
   const filename = [title, artists].filter(Boolean).join(" - ");
   async function exportSpectrum() {
-    const image = await exportSpectrogram(entry.key, cache.id === "audio" ? "audio" : "legacy");
+    const image = await exportSpectrogram(entry.key);
     downloadStoredFile(image, `${filename} - Spectrogram`, "png");
   }
   async function exportItem() {
@@ -65,8 +63,6 @@ function StoredDataItem({ host, cache, entry, busy, format, changeFormat, remove
       const art = await readStoredMotionArtwork(entry.key);
       if (!art) throw new Error("This cover is no longer saved.");
       downloadStoredFile(art, filename, extension === "webm" ? "webm" : "mp4");
-    } else if (cache.id === "spectrum") {
-      await exportSpectrum();
     } else {
       const track = details?.track ?? (trackId && !local ? await within(host.lookupTrack(trackId), 4000) : undefined);
       const audio = await readStoredRecording(entry.key, track?.duration_ms ?? local?.duration);
@@ -82,7 +78,7 @@ function StoredDataItem({ host, cache, entry, busy, format, changeFormat, remove
     }
   }
   return <li className="stored-data-item">
-    <div><strong>{title}</strong>
+    <div><strong>{title}{entry.version && <span className="stored-data-version">v{entry.version}</span>}</strong>
       <small>{[artists, cache.id === "cover" ? extension?.toUpperCase() : undefined,
         entry.bytes !== undefined ? formatBytes(entry.bytes) : undefined].filter(Boolean).join(" · ")}</small>
     </div>
@@ -109,11 +105,9 @@ export function StoredDataSettings({ host, notice }: { host: Host; notice: Repor
   const [entries, setEntries] = useState<Entry[] | null>();
   const [limit, setLimit] = useState(pageSize);
   const [format, setFormat] = useState<RecordingFormat>("flac");
-  useEffect(() => {
-    const cleared = () => refresh((value) => value + 1);
-    window.addEventListener(liveSpectrumCleared, cleared);
-    return () => window.removeEventListener(liveSpectrumCleared, cleared);
-  }, []);
+  const confirmV1 = useRef<HTMLDialogElement>(null);
+  const confirmTitle = useId();
+  const confirmDescription = useId();
   useEffect(() => {
     let active = true;
     for (const row of rows) {
@@ -140,16 +134,17 @@ export function StoredDataSettings({ host, notice }: { host: Host; notice: Repor
     setSelected(selected === row ? undefined : row);
   }
 
-  async function updateStorage(row: Cache, entry?: Entry) {
+  async function updateStorage(row: Cache, entry?: Entry, v1Only = false) {
     setBusy(row.id);
     notice("");
     try {
       if (row.stopsCapture) await stopCreatorCaptures();
       if (entry) await row.remove(entry.key);
+      else if (v1Only) await clearV1RecordedAudio();
       else await row.clear();
-      notice(entry ? "Saved item deleted." : `${row.label} cleared.`, "success");
+      notice(entry ? "Saved item deleted." : v1Only ? "v1 recordings cleared." : `${row.label} cleared.`, "success");
     } catch {
-      notice(entry ? "Couldn’t delete the saved item." : `Couldn’t clear ${row.label.toLowerCase()}.`, "error");
+      notice(entry ? "Couldn’t delete the saved item." : v1Only ? "Couldn’t clear v1 recordings." : `Couldn’t clear ${row.label.toLowerCase()}.`, "error");
     } finally {
       refresh((value) => value + 1);
       setBusy(undefined);
@@ -177,7 +172,11 @@ export function StoredDataSettings({ host, notice }: { host: Host; notice: Repor
     </SettingRow>)}
     </div>
     {selected && <section className="stored-data-items" aria-label={selected.label}>
-      <h3>{selected.label}</h3>
+      <div className="stored-data-heading">
+        <h3>{selected.label}</h3>
+        {selected.id === "audio" && entries?.some((entry) => entry.version === 1) &&
+          <button type="button" className="pill outline" disabled={!!busy} onClick={() => confirmV1.current?.showModal()}>Clear v1 recordings</button>}
+      </div>
       {entries?.length ? <>
         <ul>{entries.slice(0, limit).map((entry) => <StoredDataItem key={entry.key} host={host}
           cache={selected} entry={entry} busy={!!busy} format={format} changeFormat={setFormat}
@@ -187,5 +186,20 @@ export function StoredDataSettings({ host, notice }: { host: Host; notice: Repor
       </> : entries === null ? <FeedbackNotice tone="error">Couldn’t list saved items.</FeedbackNotice>
         : <p role="status">{entries === undefined ? "Loading saved items…" : "No saved items."}</p>}
     </section>}
+    <dialog ref={confirmV1} className="dialog load-ttml settings-reset-dialog"
+      aria-labelledby={confirmTitle} aria-describedby={confirmDescription}
+      onCancel={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+      <header className="load-ttml-head"><h2 id={confirmTitle}>Clear v1 recordings?</h2></header>
+      <div className="load-ttml-body">
+        <p id={confirmDescription}>This permanently deletes all v1 audio recordings on this device.</p>
+        <div className="load-ttml-actions settings-reset-actions">
+          <button type="button" autoFocus onClick={() => confirmV1.current?.close()}>Cancel</button>
+          <button type="button" onClick={() => {
+            confirmV1.current?.close();
+            if (selected?.id === "audio") void updateStorage(selected, undefined, true);
+          }}>Clear v1 recordings</button>
+        </div>
+      </div>
+    </dialog>
   </>;
 }

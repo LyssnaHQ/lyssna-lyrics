@@ -518,7 +518,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       </SettingRow>,
     ]],
     ["Tools", "Storage", HardDrive, [
-      <SettingRow key="manage-storage" label="Manage Stored Data" help="Manage recordings, spectrograms, and cached animated cover art."
+      <SettingRow key="manage-storage" label="Manage Stored Data" help="Manage recordings and cached animated cover art."
         keywords="clear cache storage disk audio cover art delete export spectral waveform">
         {submenuButton("storage", "Manage")}
       </SettingRow>,
