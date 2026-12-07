@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-cd9660e
+
+### 🛠️ Fixes
+
+- Spotify audio capture uses several playback clock readings after a pause or seek. When a new pass overlaps saved audio, Lyssna matches the waveforms before placing it. If the match is uncertain, Lyssna protects the overlapping audio already saved.
+
 ## v1.4.4-8f2b3c3
 
 ### ✨ Highlights
