@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-4bd3aff
+
+### ✨ Highlights
+
+- This update removes spectrograms saved by older builds. **Manage Stored Data** still shows **Saved spectrograms** so you can check the size after cleanup. Creator draws spectrograms from your saved audio.
+
 ## v1.4.4-4392a3a
 
 ### ✨ Highlights
