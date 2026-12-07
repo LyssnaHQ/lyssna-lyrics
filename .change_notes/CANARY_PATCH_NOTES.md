@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-c9b174c
+
+### ✨ Highlights
+
+- Apple Music lookups use your Lyssna sign-in, so admins receive the API's daily cap exemption. The current song checks again when you sign in or switch accounts.
+- Restored the original **Sync is Available!** notice and **Switch?** button in the lyrics footer.
+
 ## v1.4.4-954b7c4
 
 ### ✨ Highlights
