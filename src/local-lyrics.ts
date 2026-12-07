@@ -207,10 +207,6 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
   if (xml.documentElement.localName !== "tt" || !body || xml.querySelector("parsererror")) {
     throw new Error("Choose a valid TTML lyrics file.");
   }
-  const bodyDuration = recordingDuration ? timestamp(body.getAttribute("dur")) : undefined;
-  if (recordingDuration && bodyDuration !== undefined && Math.abs(bodyDuration - recordingDuration) > 10_000) {
-    throw new RangeError("This TTML is timed to a different recording.");
-  }
   const paragraphs = Array.from(body.getElementsByTagNameNS("*", "p"));
   const declaredTiming = attribute(xml.documentElement, "timing")?.trim().toLowerCase();
   const useWordTiming = declaredTiming !== "line" && declaredTiming !== "none";
@@ -282,6 +278,14 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
     vocals.some(({ line, wholeLineSpan }) => wholeLineSpan && /\s/u.test(line.text));
   const lines = vocals.map(({ line }) => wholeLinesOnly ? { ...line, words: [], romanization_words: undefined } : line);
   if (!lines.length) throw new Error("No lyric lines found in this TTML file.");
+  const bodyDuration = recordingDuration ? timestamp(body.getAttribute("dur")) : undefined;
+  if (recordingDuration && bodyDuration !== undefined) {
+    // Some Apple Music files declare a body duration that ends before the lyrics do.
+    const lyricsEnd = lines.reduce((latest, line) => Math.max(latest, line.end_ms), bodyDuration);
+    if (Math.abs(lyricsEnd - recordingDuration) > 10_000) {
+      throw new RangeError("This TTML is timed to a different recording.");
+    }
+  }
   const synced = declaredTiming !== "none" &&
     paragraphs.some((line) => line.hasAttribute("begin") || line.querySelector("[begin]"));
   const timing_kind = !synced ? "static" : lines.some((line) => line.words.length) ? "word" : "line";
