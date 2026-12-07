@@ -25,7 +25,7 @@ import { creatorSongEdge, useCreatorPlaybar } from "./playbar";
 import { useCreatorRepeat } from "./repeat";
 import { useCreatorPlaybackTransitions } from "./playback-transitions";
 import { createCreatorPlaybackClock } from "./playback-clock";
-import { createImportedAudioVolume } from "./imported-audio-volume";
+import { createEditorAudioVolume, importedAudioBoostDb } from "./editor-audio-volume";
 import { creatorPitchSpectrum, creatorSpectrum, creatorWaveform } from "./audio";
 import { TtmlCreator } from "./ttml-creator";
 import type { ReviewEditor } from "./review-editor";
@@ -104,7 +104,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   const [rate, setRate] = useState(1);
   const [volume, setVolume] = useState(host.volume);
   const audioElement = useRef<HTMLAudioElement>(null);
-  const importedVolume = useRef<ReturnType<typeof createImportedAudioVolume>>(undefined);
+  const editorVolume = useRef<ReturnType<typeof createEditorAudioVolume>>(undefined);
   const initializedAudio = useRef<EditorAudio>(undefined);
   const positionListeners = useMemo(() => new Set<() => void>(), []);
   const watchPosition = useCallback((listener: () => void) => {
@@ -298,18 +298,16 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
 
   useLayoutEffect(() => {
     const element = audioElement.current;
-    if (!loadedAudio?.buffer || !element) return;
-    const control = createImportedAudioVolume(element, view);
-    importedVolume.current = control;
-    if (!control) return;
-    control.setVolume(element.volume);
-    element.volume = 1;
-    return () => { importedVolume.current = undefined; control.dispose(); };
+    if (!loadedAudio || !element) return;
+    const control = createEditorAudioVolume(element, view);
+    editorVolume.current = control;
+    return () => { editorVolume.current = undefined; control.dispose(); };
   }, [loadedAudio, view]);
+  const boostDb = loadedAudio?.buffer ? importedAudioBoostDb : loadedAudio?.replay ? settings.saved_audio_gain_db : 0;
   const applyLocalVolume = useCallback((element: HTMLAudioElement, level: number) => {
-    if (importedVolume.current) importedVolume.current.setVolume(level);
+    if (editorVolume.current) editorVolume.current.setVolume(level, boostDb);
     else element.volume = level;
-  }, []);
+  }, [boostDb]);
   useLayoutEffect(() => {
     const element = audioElement.current;
     if (!audioForSong || !element) return host.watchControls(() => setVolume(host.volume()));
@@ -382,7 +380,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
           element.currentTime = (position - start) / 1000;
           requestSpotifyPlayback(false);
           if (resume) {
-            importedVolume.current?.resume();
+            editorVolume.current?.resume();
             void element.play().catch((error) => {
               if (audioElement.current === element && error.name !== "AbortError") notify("Couldn't resume editor audio.", true);
             });
@@ -406,7 +404,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
           element && element.pause();
           void host.playTrack(request.uri).catch((why) => notify(String(why), true));
         } else if (element) {
-          importedVolume.current?.resume();
+          editorVolume.current?.resume();
           if (element.ended || element.currentTime >= element.duration) {
             playbackClock.seek(audioForSong.url, audioForSong.replay?.startMs ?? 0, view.performance.now());
             element.currentTime = 0;

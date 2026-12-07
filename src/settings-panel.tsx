@@ -14,7 +14,7 @@ import { HiddenSettings, SettingRow, SettingsQuery, SettingsSection, Toggle } fr
 import { SettingsRange } from "./lyssna/settings-range";
 import { visualRows } from "./lyssna/visual-settings";
 import { lyricSources, refreshLyrics } from "./lyric-sources";
-import { defaults, maxBackgroundBrightness, type Settings } from "./settings";
+import { defaults, maxBackgroundBrightness, maxSavedAudioGainDb, type Settings } from "./settings";
 import { LyricsLibrary, SourcesManager } from "./settings-library";
 import { exportSettings, importSettings } from "./settings-transfer";
 import { queueSettingsReset, type SettingsReset } from "./settings-reset";
@@ -515,6 +515,15 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           if (auto_record) onEnableAutoRecord(() => change({ auto_record: true }));
           else change({ auto_record: false });
         }} />
+      </SettingRow>,
+      (settings.ttml_creator || searching) && <SettingRow key="saved_audio_gain_db" label="Saved audio gain"
+        help="Raise saved Spotify recordings above 50% volume to match Spotify playback."
+        keywords="recording playback volume loudness boost gain decibels"
+        unavailable={settings.ttml_creator ? undefined : "Turn on TTML Creator first."}>
+        <SettingsRange label="Saved audio gain" value={settings.saved_audio_gain_db} min={0} max={maxSavedAudioGainDb}
+          step={0.5} unit=" dB" signed disabled={!settings.ttml_creator} canReset={settings.saved_audio_gain_db !== 0}
+          onChange={(saved_audio_gain_db) => change({ saved_audio_gain_db })}
+          onReset={() => change({ saved_audio_gain_db: 0 })} />
       </SettingRow>,
     ]],
     ["Tools", "Storage", HardDrive, [

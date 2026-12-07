@@ -4,6 +4,7 @@ import type { WordFilter } from "./lyssna/word-filter";
 export const spotifyMix = "Spotify Mix";
 export const maxBackgroundBrightness = 150;
 export const gravityDensityRange: [number, number, number] = [50, 150, 1];
+export const maxSavedAudioGainDb = 24;
 export const defaults = {
   liquid_glass: false,
   custom_fonts_enabled: true,
@@ -30,6 +31,7 @@ export const defaults = {
   lyrics_translations: false,
   ttml_creator: false,
   auto_record: false,
+  saved_audio_gain_db: 0,
   diagnostic_logging: undefined as boolean | undefined,
   ttml_reviewer: "off" as "off" | "temporary" | "always",
   experimental_word_sync: false,
@@ -137,6 +139,9 @@ export function readSettings(): Settings {
     const [min, max, step] = gravityDensityRange;
     settings.gravity_word_density = Number.isFinite(density)
       ? Math.max(min, Math.min(max, Math.round(density / step) * step)) : defaults.gravity_word_density;
+    const savedAudioGain = settings.saved_audio_gain_db;
+    settings.saved_audio_gain_db = Number.isFinite(savedAudioGain)
+      ? Math.max(0, Math.min(maxSavedAudioGainDb, savedAudioGain)) : defaults.saved_audio_gain_db;
     const animator = settings.lyrics_animator;
     settings.lyrics_animator = animator ? {
       ...animator,
