@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-38f564e
+
+### ✨ Highlights
+
+- **Settings** buttons, tabs, the Account button, and the search field use the rounded corners and subtle outlines from **Manage Stored Data**.
+
 ## v1.4.4-dfaacdb
 
 ### ✨ Highlights
