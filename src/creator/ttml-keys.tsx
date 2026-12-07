@@ -143,9 +143,9 @@ const FIXED_KEYS: [string, ReactNode][] = [
 
 // Typing only goes into the edit bar's fields, so letter keys stay free for
 // timing everywhere else.
-const EDIT_TIPS: [string, ReactNode][] = [
+const editTips = (replayOnDoubleClick: boolean): [string, ReactNode][] => [
   ["Select a word", <em>Click</em>],
-  ["Replay from a word", <em>Double-click</em>],
+  [replayOnDoubleClick ? "Replay from a word while playing" : "Edit a word while playing", <em>Double-click</em>],
   ["Split, replace, join or move a word", <em>Right-click</em>],
   ["Play only that word", <em>Right-click spectrogram</em>],
   [
@@ -183,6 +183,7 @@ const comboRows = (rows: [string, ReactNode][]) =>
   ));
 
 const predictiveWordLabel = "Predictive word after pause";
+const replayOnDoubleClickLabel = "Double-click to play section";
 
 export function CreatorSettingsDialog({
   renderSettings,
@@ -191,6 +192,8 @@ export function CreatorSettingsDialog({
   onClassic,
   predictAfterPause,
   onPredictAfterPause,
+  replayOnDoubleClick,
+  onReplayOnDoubleClick,
   keys,
   onChange,
   onClose,
@@ -201,6 +204,8 @@ export function CreatorSettingsDialog({
   onClassic: (on: boolean) => void;
   predictAfterPause: boolean;
   onPredictAfterPause: (on: boolean) => void;
+  replayOnDoubleClick: boolean;
+  onReplayOnDoubleClick: (on: boolean) => void;
   keys: KeyMap;
   onChange: (keys: KeyMap) => void;
   onClose: () => void;
@@ -240,6 +245,10 @@ export function CreatorSettingsDialog({
         help="Start word begins up to 50 ms before your tap when there is a gap in the lead or background vocals you are timing.">
         <Toggle label={predictiveWordLabel} checked={predictAfterPause} onChange={onPredictAfterPause} />
       </SettingRow>,
+      <SettingRow key="replay-on-double-click" label={replayOnDoubleClickLabel}
+        help="While audio is playing, double-click a timed word to replay from one second before it. Turn this off to edit the word while audio keeps playing.">
+        <Toggle label={replayOnDoubleClickLabel} checked={replayOnDoubleClick} onChange={onReplayOnDoubleClick} />
+      </SettingRow>,
     ]],
     ["Settings", "Layout", LayoutTemplate, [
       <SettingRow key="classic" label="Separate Lyrics, Sync and Preview tabs">
@@ -255,7 +264,7 @@ export function CreatorSettingsDialog({
     ["Controls", "Always", Keyboard, comboRows(FIXED_KEYS)],
     ["Controls", "Moving", Move, keyRows("Moving")],
     ["Controls", "Speed", Gauge, keyRows("Speed")],
-    ["Controls", "Editing", Keyboard, comboRows(EDIT_TIPS), true],
+    ["Controls", "Editing", Keyboard, comboRows(editTips(replayOnDoubleClick)), true],
   ];
   return renderSettings(sections, onClose,
     <button type="button" className="pill outline ttml-reset-keys" disabled={!changed} onClick={() => onChange({ ...DEFAULT_KEYS })}

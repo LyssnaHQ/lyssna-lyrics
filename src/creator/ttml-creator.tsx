@@ -241,6 +241,7 @@ const GLIDE_MS = 550;
 const OFFSET_KEY = "lyssna.ttml-offset";
 const CLASSIC_KEY = "lyssna.ttml-classic-tabs";
 const PREDICT_AFTER_PAUSE_KEY = "lyssna.ttml-predict-after-pause";
+const REPLAY_ON_DOUBLE_CLICK_KEY = "lyssna.ttml-replay-on-double-click";
 const WORD_ROMAN_KEY = "lyssna.ttml-word-roman";
 type Tab = "write" | "sync" | "preview";
 const HISTORY_LIMIT = 200;
@@ -1105,14 +1106,14 @@ export function TtmlCreator({
   // Ctrl-click adds or removes a line and Shift-click adds a range.
   const pickProps = (index: number) => ({
     onMouseDown: (event: ReactMouseEvent) => {
-      if (event.shiftKey || event.ctrlKey || event.metaKey)
+      if ((event.shiftKey || event.ctrlKey || event.metaKey) && !(event.target as Element).closest(shortcutFields))
         event.preventDefault();
     },
     onClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => {
       if (
         (event.shiftKey || event.ctrlKey || event.metaKey) &&
         !(event.target as Element).closest(
-          ".ttml-unit, .ttml-chip, .ttml-space",
+          `.ttml-unit, .ttml-chip, .ttml-space, ${shortcutFields}`,
         )
       ) {
         event.preventDefault();
@@ -1791,6 +1792,7 @@ export function TtmlCreator({
   keysRef.current = keys;
   const [editingSettings, setEditingSettings] = useState(false);
   const [predictAfterPause, setPredictAfterPause] = useState(() => readStorage(PREDICT_AFTER_PAUSE_KEY) !== "0");
+  const [replayOnDoubleClick, setReplayOnDoubleClick] = useState(() => readStorage(REPLAY_ON_DOUBLE_CLICK_KEY) !== "0");
   const [touring, setTouring] = useState(false);
   // The list holds still during the walkthrough so its highlights stay put.
   const touringRef = useRef(touring);
@@ -3753,18 +3755,10 @@ export function TtmlCreator({
                                     aria-label={`Edit ${unit.text}`}
                                     autoFocus
                                     defaultValue={unit.text}
-                                    size={Math.max(2, unit.text.length + 1)}
                                     spellCheck={false}
                                     onFocus={(event) =>
                                       event.currentTarget.select()
                                     }
-                                    onInput={(event) => {
-                                      const box = event.currentTarget;
-                                      box.size = Math.max(
-                                        2,
-                                        box.value.length + 1,
-                                      );
-                                    }}
                                     onBlur={(event) => {
                                       const value =
                                         event.currentTarget.value.trim();
@@ -3971,16 +3965,11 @@ export function TtmlCreator({
                                 className="ttml-inline-word"
                                 aria-label={editingReading ? `Edit the reading of ${unit.text}` : `Edit ${unit.text}`}
                                 defaultValue={inputText}
-                                size={Math.max(2, inputText.length + 1)}
                                 spellCheck={false}
                                 autoFocus
                                 onFocus={(event) =>
                                   event.currentTarget.select()
                                 }
-                                onInput={(event) => {
-                                  const box = event.currentTarget;
-                                  box.size = Math.max(2, box.value.length + 1);
-                                }}
                                 onBlur={(event) => {
                                   const value =
                                     event.currentTarget.value.trim();
@@ -4010,7 +3999,7 @@ export function TtmlCreator({
                             className={`ttml-unit${unit.joined ? " joined" : ""}${timed(unit) ? " timed" : unit.start !== undefined ? " started" : ""}${selected ? " selected" : ""}${live ? " live" : ""}${inGroup(at) ? " chosen" : ""}${drag?.kind === "word" && ((drag.at.line === lineIndex && drag.at.unit === unitIndex) || (drag.group && inGroup(at))) ? " dragging" : ""}${dropClass(`unit:${lineIndex}:${unitIndex}`)}`}
                             aria-label={unit.text}
                             aria-current={selected || undefined}
-                            title={`Double-click to edit, or to replay while playing, right-click for word options, ${IS_MAC ? "Cmd+E" : "F2"} to edit, drag to move`}
+                            title={`Double-click to edit${replayOnDoubleClick ? ", or to replay while playing" : ""}, right-click for word options, ${IS_MAC ? "Cmd+E" : "F2"} to edit, drag to move`}
                             draggable
                             onDragStart={(event) => dragWords(event, at)}
                             onDragOver={(event) =>
@@ -4044,7 +4033,7 @@ export function TtmlCreator({
                             }}
                             onDoubleClick={(event) => {
                               if (mergeSelectedWords(event, at)) return;
-                              if (!isPlaying) {
+                              if (!isPlaying || !replayOnDoubleClick) {
                                 setCursor(at);
                                 setInline(at);
                                 return;
@@ -4225,6 +4214,11 @@ export function TtmlCreator({
           onPredictAfterPause={(on) => {
             setPredictAfterPause(on);
             writeStorage(PREDICT_AFTER_PAUSE_KEY, on ? null : "0");
+          }}
+          replayOnDoubleClick={replayOnDoubleClick}
+          onReplayOnDoubleClick={(on) => {
+            setReplayOnDoubleClick(on);
+            writeStorage(REPLAY_ON_DOUBLE_CLICK_KEY, on ? null : "0");
           }}
           keys={keys}
           onChange={changeKeys}

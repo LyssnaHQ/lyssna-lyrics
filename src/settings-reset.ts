@@ -16,6 +16,7 @@ const preferenceKeys = new Set([
   "lyssna.ttml-keys",
   "lyssna.ttml-offset",
   "lyssna.ttml-recording-export",
+  "lyssna.ttml-replay-on-double-click",
   "lyssna.ttml-replace-options",
   "lyssna.ttml-show-preview",
   "lyssna.ttml-spectrogram",
