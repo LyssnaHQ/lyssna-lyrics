@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-d1cd0fc
+
+### 🛠️ Fixes
+
+- **Don't show this again** appears in **Share Spotify audio** from the second time the prompt opens, so everyone sees the sharing instructions first.
+
 ## v1.4.4-bef0d45
 
 ### ✨ Highlights
