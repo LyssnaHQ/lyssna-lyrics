@@ -2059,7 +2059,8 @@ function startPlugin(host: Host, options: BuildOptions) {
 
   let stopViewSwitch: () => void;
   try {
-    button = host.button(`Lyssna Lyrics (${options.hiddenVersion ? "Hidden build" : channelLabels[options.channel]})`, () => void open());
+    const channel = options.hiddenVersion ? "Hidden build" : options.channel === "stable" ? undefined : channelLabels[options.channel];
+    button = host.button(channel ? `Lyssna Lyrics (${channel})` : "Lyssna Lyrics", () => void open());
     stopViewSwitch = host.watchViewSwitch((source) => {
       if (unloading || restoringRoute || switchingLyricsView) return;
       const route = host.viewLocation();
