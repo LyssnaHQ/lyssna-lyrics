@@ -16,7 +16,7 @@ export function createCreatorPlaybackClock() {
       seekRevision++;
       seek = { source, position, time };
     },
-    read(source: string | undefined, raw: number, now: number, rate: number, at = now) {
+    read(source: string | undefined, raw: number, now: number, rate: number, paused: boolean, at = now) {
       const previous = last?.source === source ? last : undefined;
       if (!Number.isFinite(raw)) raw = previous?.raw ?? 0;
       let position = raw;
@@ -29,7 +29,7 @@ export function createCreatorPlaybackClock() {
           seek = undefined;
         } else if (elapsed < seekTimeoutMs) position = expected;
         else seek = undefined;
-      } else if (previous) {
+      } else if (previous && !paused) {
         position = previous.position;
         const elapsed = Math.max(0, now - previous.time);
         const rawDelta = raw - previous.raw;

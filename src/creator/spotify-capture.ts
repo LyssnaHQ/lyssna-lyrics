@@ -31,7 +31,7 @@ type VisualiserFrame = { sequence: number; amplitudes: Float32Array };
 type ReplayBatch = { id: number; firstFrame: number; samples: Float32Array };
 type ReplayWindow = {
   id: number; uri: string; duration: number; bitrate?: number; pass: RecordingPass;
-  from: number; until?: number; resumeAt?: number; origin?: number; offsets: number[]; sampledAt: number;
+  from: number; until?: number; paused?: boolean; resumeAt?: number; origin?: number; offsets: number[]; sampledAt: number;
   pending: ReplayBatch[]; leading: ReplayPacket[]; heard: boolean;
 };
 const signalFloor = 10 ** (-120 / 20);
@@ -484,9 +484,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             const origin = replay && (replay.origin ?? estimateOrigin(replay));
             const shift = toFrame(replay?.pass.placement?.offsetMs ?? 0);
             const cutoff = origin === undefined ? toFrame(audioMs) : Math.min(toFrame(audioMs + replayPrerollMs), toFrame(ms) - origin - shift);
-            if (replay) logDiagnostic("creator", "capture-paused", {
-              positionMs: ms, previousMs: beforePause.ms, tailMs: (cutoff - toFrame(audioMs)) * 1000 / sampleRate,
-            });
+            if (replay) {
+              replay.paused = true;
+              logDiagnostic("creator", "capture-paused", {
+                positionMs: ms, previousMs: beforePause.ms, tailMs: (cutoff - toFrame(audioMs)) * 1000 / sampleRate,
+              });
+            }
             closeReplay(true, cutoff);
           } else if (!pause || pause.uri !== uri || playing || pause.transportRevision !== transportRevision || Math.abs(pause.ms - ms) > 65 ||
             recordedRevision !== recordingRevision) {
@@ -612,7 +615,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           if ("closed" in data) {
             const window = replayWindows.get(data.closed);
             replayWindows.delete(data.closed);
-            if (window && window.uri !== deletedTrack) writeReplay(window, true);
+            if (window && window.uri !== deletedTrack) {
+              writeReplay(window, true);
+              if (window.paused) void flushReplay();
+            }
             return;
           }
           if (audio.muted) return;

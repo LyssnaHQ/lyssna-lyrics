@@ -353,10 +353,11 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     const now = view.performance.now();
     const replay = audioForSong?.replay;
     const raw = element ? (replay?.startMs ?? 0) + element.currentTime * 1000 : audioForSong?.positionMs ?? host.position();
+    const paused = element ? element.paused : !audioForSong && host.paused();
     const rate = element
       ? !element.paused && !element.ended && !element.seeking && element.readyState >= 2 ? element.playbackRate : 0
-      : host.playing() && spotifyCommand.current?.wanted !== false ? 1 : 0;
-    const position = playbackClock.read(audioForSong?.url ?? current?.uri, raw, now, rate, at);
+      : !paused && host.playing() && spotifyCommand.current?.wanted !== false ? 1 : 0;
+    const position = playbackClock.read(audioForSong?.url ?? current?.uri, raw, now, rate, paused, at);
     return Math.max(replay?.startMs ?? 0, Math.min(position, replay?.endMs ?? (duration || Infinity)));
   }, [audioForSong, current?.uri, duration, host, playbackClock, view]);
 
