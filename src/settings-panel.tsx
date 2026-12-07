@@ -3,7 +3,7 @@ import {
   Activity, AlignLeft, AppWindow, Archive, AudioLines, BadgeInfo, ChevronLeft, ChevronUp, FileText, Film,
   FlaskConical, Gauge, Hammer, HardDrive, Highlighter, Image, Keyboard, Languages, LayoutTemplate, ListFilter, ListMusic,
   Maximize, Orbit, Palette, PanelRight, PanelsTopLeft, PenLine, Pin, RefreshCw, RotateCcw, Search, Settings2,
-  SlidersHorizontal, Sparkles, Timer, Type, UserRound, WandSparkles, Wrench, X, type LucideIcon,
+  SlidersHorizontal, Sparkles, Timer, Trash2, Type, UserRound, WandSparkles, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import EnhancementsSection from "./enhancements/section";
 import { getSettings as readSpotifyTweaks } from "./enhancements/config";
@@ -202,7 +202,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     dialog.showModal();
     return () => dialog.close();
   }, [tuning]);
-  useAnchoredPopover(view, showChannels, channelsTrigger, channelsPopover, { alignTo: ".build-channel-actions" });
+  useAnchoredPopover(view, showChannels, channelsTrigger, channelsPopover, { alignRightTo: ".build-channel-actions" });
 
   useLayoutEffect(() => {
     if (scroll.current) scroll.current.scrollTop = submenu ? submenuScroll.current : mainScroll.current;
@@ -746,7 +746,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
               return <SettingRow key={channel} label={channelLabels[channel]}
                 help={buildVersion ? <span title={`v${buildVersion}`}>v{buildVersion}</span> : "No build published."}>
                 <div className="build-channel-actions">
-                  <button type="button" className="pill outline" disabled={switching || current || !buildVersion}
+                  <button type="button" className="pill outline build-channel-switch" disabled={switching || current || !buildVersion}
                     onClick={() => void runBuildAction(() => options.selectChannel(channel), setChannelError)}>
                     {current ? "Current" : clearHiddenBuild ? "Switch and reload" : "Switch"}
                   </button>
@@ -761,13 +761,15 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
               return <SettingRow key={build.key} label={<span title={name}>{name}</span>}
                 help={`${selected && !current ? "Unavailable · " : ""}Key ending in ${ending}`}>
                 <div className="build-channel-actions">
-                  <button type="button" className="pill outline" disabled={switching || current}
+                  <button type="button" className="pill outline build-channel-remove" disabled={switching} title="Remove saved build"
+                    aria-label={`Remove hidden build ending in ${ending}`} onClick={() => removeHiddenBuild(build.key)}>
+                    <Trash2 size={15} aria-hidden="true" />
+                  </button>
+                  <button type="button" className="pill outline build-channel-switch" disabled={switching || current}
                     aria-label={current ? "Current hidden build" : `Switch to hidden build ending in ${ending}`}
                     onClick={() => void runBuildAction(() => selectHiddenBuild(build.key), setBuildError)}>
                     {current ? "Current" : selected ? "Retry" : "Switch"}
                   </button>
-                  <button type="button" className="pill outline" disabled={switching}
-                    aria-label={`Remove hidden build ending in ${ending}`} onClick={() => removeHiddenBuild(build.key)}>Remove</button>
                 </div>
               </SettingRow>;
             })}
@@ -782,9 +784,13 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
                   setBuildKey(event.target.value);
                   setBuildError("");
                 }} />
-              <button type="submit" className="pill outline" disabled={switching || !buildKey.trim()}>Apply and reload</button>
-              {clearHiddenBuild && !savedBuilds.some(build => build.key === activeHiddenKey) && <button type="button" className="pill outline" disabled={switching}
-                onClick={() => void runBuildAction(clearHiddenBuild, setBuildError)}>Remove key</button>}
+              <div className="build-key-actions">
+                {clearHiddenBuild && !savedBuilds.some(build => build.key === activeHiddenKey) &&
+                  <button type="button" className="pill outline build-channel-remove" disabled={switching}
+                    title="Remove active build key" aria-label="Remove active build key"
+                    onClick={() => void runBuildAction(clearHiddenBuild, setBuildError)}><Trash2 size={15} aria-hidden="true" /></button>}
+                <button type="submit" className="pill outline" disabled={switching || !buildKey.trim()}>Apply and reload</button>
+              </div>
             </form>
           )}
           {buildError && <FeedbackNotice tone="error">{buildError}</FeedbackNotice>}

@@ -127,7 +127,7 @@
   height: 32px;
   justify-content: center;
   padding: 0;
-  border-radius: 50%;
+  border-radius: var(--lyssna-button-radius, 7px);
   background: transparent;
   color: var(--muted);
 }

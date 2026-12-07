@@ -23,7 +23,7 @@
 .whats-new-controls .review-choice button {
   min-height: 28px;
   padding: 4px 9px;
-  border-radius: 20px;
+  border-radius: var(--lyssna-button-radius, 7px);
   font-size: 12px;
 }
 .whats-new-panel .review-icon {
@@ -32,7 +32,7 @@
   min-height: 30px;
   padding: 0;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: var(--lyssna-button-radius, 7px);
   color: var(--muted);
   background: transparent;
 }

@@ -1,12 +1,12 @@
 import { useLayoutEffect, type RefObject } from "react";
 
 export function useAnchoredPopover(view: Window, open: boolean, trigger: RefObject<HTMLElement | null>,
-  panel: RefObject<HTMLElement | null>, { matchWidth = false, alignTo }: { matchWidth?: boolean; alignTo?: string } = {}) {
+  panel: RefObject<HTMLElement | null>, { matchWidth = false, alignRightTo }: { matchWidth?: boolean; alignRightTo?: string } = {}) {
   useLayoutEffect(() => {
     const element = panel.current;
     const button = trigger.current;
     if (!open || !element || !button || !element.showPopover) return;
-    if (!element.matches(":popover-open")) element.showPopover(alignTo ? { source: button } : undefined);
+    if (!element.matches(":popover-open")) element.showPopover(alignRightTo ? { source: button } : undefined);
     const place = () => {
       const gap = 8;
       const box = button.getBoundingClientRect();
@@ -14,9 +14,10 @@ export function useAnchoredPopover(view: Window, open: boolean, trigger: RefObje
       const below = view.innerHeight - box.bottom - gap;
       if (matchWidth) element.style.width = `${box.width}px`;
       const opensAbove = matchWidth ? below < Math.min(element.scrollHeight, 224) && above > below : above >= below;
-      const aligned = alignTo ? element.querySelector(alignTo) : null;
-      const offset = aligned ? aligned.getBoundingClientRect().left - element.getBoundingClientRect().left : 0;
-      const left = Math.max(gap, Math.min(box.left - offset, view.innerWidth - element.offsetWidth - gap));
+      const aligned = alignRightTo ? element.querySelector(alignRightTo) : null;
+      const rightOffset = aligned ? aligned.getBoundingClientRect().right - element.getBoundingClientRect().left : element.offsetWidth;
+      const anchorLeft = alignRightTo ? box.right - rightOffset : box.left;
+      const left = Math.max(gap, Math.min(anchorLeft, view.innerWidth - element.offsetWidth - gap));
       element.style.left = `${left}px`;
       element.style.top = opensAbove ? "auto" : `${box.bottom + gap}px`;
       element.style.bottom = opensAbove ? `${view.innerHeight - above}px` : "auto";
@@ -39,5 +40,5 @@ export function useAnchoredPopover(view: Window, open: boolean, trigger: RefObje
       view.removeEventListener("scroll", place, true);
       if (element.matches(":popover-open")) element.hidePopover();
     };
-  }, [open, panel, trigger, view, matchWidth, alignTo]);
+  }, [open, panel, trigger, view, matchWidth, alignRightTo]);
 }

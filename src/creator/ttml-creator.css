@@ -914,7 +914,7 @@
   width: 34px;
   padding: 0;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: var(--lyssna-button-radius, 7px);
   background: transparent;
 }
 .ttml-meta-body {
@@ -1027,7 +1027,7 @@
   min-height: 30px;
   padding: 0;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: var(--lyssna-button-radius, 7px);
   color: var(--muted);
   background: transparent;
   opacity: 0;
@@ -1125,7 +1125,7 @@
   min-height: 30px;
   padding: 4px 12px 4px 9px;
   border: 1px solid #ffffff17;
-  border-radius: 999px;
+  border-radius: var(--lyssna-button-radius, 7px);
   background: #ffffff0a;
   font-size: 12.5px;
 }
@@ -2178,7 +2178,7 @@
   min-height: 30px;
   padding: 5px 14px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--lyssna-button-radius, 7px);
   color: #f3f3f3;
   background: #ffffff14;
   font: inherit;
