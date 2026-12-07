@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-bef0d45
+
+### ✨ Highlights
+
+- Check **Don't show this again** and click **Continue** in the **Share Spotify audio** prompt to skip Lyssna's instructions on future shares.
+
 ## v1.4.4-36489ea
 
 ### ✨ Highlights
