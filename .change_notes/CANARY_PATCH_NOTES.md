@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-3f1312e
+
+### ✨ Highlights
+
+- The **Type word here** field in TTML Creator grows as you type, up to the width of the lyric row.
+- Typing spaces in TTML Creator text fields leaves playback running. **Space** still toggles playback outside text fields.
+
 ## v1.4.4-6becce0
 
 ### ✨ Highlights
