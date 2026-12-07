@@ -1873,22 +1873,33 @@ export function TtmlCreator({
   useEffect(() => {
     if (!editable) return;
     let copiedOnPress = false;
-    const resetCopyKey = () => { copiedOnPress = false; };
+    let pasteShortcut: "pressed" | "pasted" | "fallback" | undefined;
+    const resetClipboardKeys = () => {
+      copiedOnPress = false;
+      pasteShortcut = undefined;
+    };
+    const isClipboardShortcut = (event: KeyboardEvent) =>
+      (IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) &&
+      !event.shiftKey && !event.altKey && !event.isComposing;
     const canUseLineClipboard = (event: Event) => {
       const target = event.composedPath()[0];
       return target instanceof window.Element && root.contains(target) &&
         !target.closest(`${shortcutFields}, ${shortcutOverlays}`) &&
         !root.querySelector(".ttml-menu, .ttml-dialog");
     };
+    const pasteDestination = () => {
+      const lastPicked = pickedFrom.current;
+      const index = pickedRef.current.has(lastPicked) ? lastPicked : stateRef.current.cursor.line;
+      return linesRef.current[index] ? index : undefined;
+    };
     const onCopyKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "c") return;
       const released = event.type === "keyup";
       if (released && copiedOnPress) {
-        resetCopyKey();
+        copiedOnPress = false;
         return;
       }
-      const shortcut = IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-      if (!shortcut || event.shiftKey || event.altKey || event.isComposing || event.repeat) return;
+      if (!isClipboardShortcut(event) || event.repeat) return;
       if (!canUseLineClipboard(event)) return;
       const tree = root.getRootNode() as Node & { getSelection?(): Selection | null };
       const selection = tree.getSelection?.() ?? window.getSelection();
@@ -1903,38 +1914,72 @@ export function TtmlCreator({
       copiedOnPress = !released;
       event.preventDefault();
       event.stopImmediatePropagation();
+      copiedLines.current = { text, lines: selected };
       void host.copyText(text, window).then(
-        () => {
-          copiedLines.current = { text, lines: selected };
-          notify("Lyrics copied.");
-        },
-        () => notify("Couldn’t copy lyrics.", true),
+        () => notify("Lyrics copied."),
+        () => notify("Lyrics copied within Creator."),
       );
+    };
+    const onPasteKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "v") return;
+      if (event.type === "keydown") {
+        if (event.repeat || !isClipboardShortcut(event) || !canUseLineClipboard(event)) return;
+        pasteShortcut = "pressed";
+        // Leave the browser's native paste available while blocking Spotify's shortcut handlers.
+        event.stopImmediatePropagation();
+        return;
+      }
+      const press = pasteShortcut;
+      pasteShortcut = undefined;
+      if (press === "pasted") {
+        event.stopImmediatePropagation();
+        return;
+      }
+      if (press !== "pressed" && !isClipboardShortcut(event)) return;
+      if (!canUseLineClipboard(event)) return;
+      const after = pasteDestination();
+      const copied = copiedLines.current;
+      if (after === undefined || !copied) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      pasteShortcut = "fallback";
+      insertCopiedLines(after, copied.lines);
     };
     const onPaste = (event: ClipboardEvent) => {
       if (!canUseLineClipboard(event)) return;
+      if (pasteShortcut === "fallback") {
+        pasteShortcut = undefined;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
       const text = event.clipboardData?.getData("text/plain").replace(/\r\n?/g, "\n");
       if (!text) return;
       const copied = copiedLines.current;
       const copies = copied?.text === text ? copied.lines : parseText(text);
-      if (!copies.length) return;
-      const lines = linesRef.current;
-      const indexes = selectedLineIndexes(lines, pickedRef.current, stateRef.current.cursor.line);
-      const after = indexes.at(-1);
-      if (after === undefined) return;
+      const after = pasteDestination();
+      if (after === undefined || !copies.length) return;
       event.preventDefault();
       event.stopImmediatePropagation();
+      pasteShortcut = "pasted";
       insertCopiedLines(after, copies);
     };
+    const resetPasteAfterClick = () => { if (pasteShortcut === "fallback" || pasteShortcut === "pasted") pasteShortcut = undefined; };
     window.addEventListener("keydown", onCopyKey, true);
     window.addEventListener("keyup", onCopyKey, true);
+    window.addEventListener("keydown", onPasteKey, true);
+    window.addEventListener("keyup", onPasteKey, true);
     window.addEventListener("paste", onPaste, true);
-    window.addEventListener("blur", resetCopyKey);
+    window.addEventListener("pointerdown", resetPasteAfterClick, true);
+    window.addEventListener("blur", resetClipboardKeys);
     return () => {
       window.removeEventListener("keydown", onCopyKey, true);
       window.removeEventListener("keyup", onCopyKey, true);
+      window.removeEventListener("keydown", onPasteKey, true);
+      window.removeEventListener("keyup", onPasteKey, true);
       window.removeEventListener("paste", onPaste, true);
-      window.removeEventListener("blur", resetCopyKey);
+      window.removeEventListener("pointerdown", resetPasteAfterClick, true);
+      window.removeEventListener("blur", resetClipboardKeys);
     };
   }, [editable, host, insertCopiedLines, notify, root, window]);
   useEffect(() => {
