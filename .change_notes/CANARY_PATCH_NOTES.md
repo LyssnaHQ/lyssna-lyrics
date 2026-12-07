@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-387bf26
+
+### ✨ Highlights
+
+- The **Share Spotify audio** picker stays clear of the colored window verification strip. The strip appears briefly after you confirm sharing.
+
 ## v1.4.4-40896a2
 
 ### ✨ Highlights
