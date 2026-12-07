@@ -286,8 +286,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     publish({ status: "selecting", message: sharePrompt, scope });
     try {
       const handle = view.crypto.randomUUID();
-      if (desktop) marker = spotifyWindowMarker(view);
-      else {
+      if (!desktop) {
         devices.setCaptureHandleConfig?.({ handle, exposeOrigin: true, permittedOrigins: [origin] });
         configured = true;
       }
@@ -328,8 +327,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           throw new Error("Choose the Spotify window with application audio. This client may only offer tab or system audio.");
         }
         setMessage("Verifying the Spotify window…");
-        windowVerified = await marker!.matches(video, verification.signal);
-        marker?.remove();
+        // The picker does not need the marker. Only draw it while checking the chosen window.
+        marker = spotifyWindowMarker(view);
+        try { windowVerified = await marker.matches(video, verification.signal); }
+        finally { marker.remove(); }
         if (session !== active) return;
         if (!windowVerified) throw new Error("Couldn’t verify the Spotify window. Keep it visible and choose it in the picker.");
       }
