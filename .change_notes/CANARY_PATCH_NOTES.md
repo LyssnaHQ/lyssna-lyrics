@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-87b04a0
+
+### ✨ Highlights
+
+- Audio sharing status appears in its own bubble to the left of the spectrogram controls. Longer messages wrap inside the bubble.
+
 ## v1.4.4-edff1f0
 
 ### ✨ Highlights
