@@ -9,7 +9,7 @@ const recordingGapToleranceMs = 60;
 
 export type RecordingPass = {
   queuedAt?: number;
-  placement?: { offsetMs: number; matched: boolean };
+  placement?: { offsetMs: number };
 };
 
 export type ReplayPacket = {
@@ -125,18 +125,18 @@ function packPcm24(samples: Int32Array | Int16Array) {
   return packed;
 }
 
-type TileWrite = { offset: number; samples: Int32Array; bitrate?: number; overwrite: boolean };
+type TileWrite = { offset: number; samples: Int32Array; bitrate?: number };
 
 function writeTiles(packets: ReplayPacket[], framesPerTile: number) {
   const changes = new Map<number, TileWrite[]>();
-  for (const { startFrame, samples, bitrate, duration, pass } of packets) {
+  for (const { startFrame, samples, bitrate, duration } of packets) {
     const end = Math.min(startFrame + samples.length / channels, Math.ceil(duration * framesPerTile / 1000));
     for (let frame = Math.max(startFrame, 0); frame < end;) {
       const index = Math.floor(frame / framesPerTile);
       const offset = frame - index * framesPerTile;
       const next = Math.min(end, (index + 1) * framesPerTile);
       const part = samples.subarray((frame - startFrame) * channels, (next - startFrame) * channels);
-      const write = { offset, samples: part, bitrate, overwrite: pass.placement?.matched === true };
+      const write = { offset, samples: part, bitrate };
       const existing = changes.get(index);
       if (existing) existing.push(write);
       else changes.set(index, [write]);
@@ -231,7 +231,7 @@ async function alignReplayPasses(uri: string, packets: ReplayPacket[], onAligned
   }
   for (const [pass, samples] of newPasses) {
     const match = await matchReplayPass(uri, samples).catch(() => undefined);
-    pass.placement = { offsetMs: match?.offsetMs ?? 0, matched: !!match };
+    pass.placement = { offsetMs: match?.offsetMs ?? 0 };
     if (match) onAligned(match);
   }
 }
@@ -309,9 +309,10 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
         const before = coverage(tile.ranges);
         let bitrate = before ? tile.bitrate : writes[0].bitrate;
         let changed = false;
-        for (const { offset, samples, bitrate: source, overwrite } of writes) {
+        for (const { offset, samples, bitrate: source } of writes) {
           const end = offset + samples.length / channels;
-          const fill = overwrite ? [{ start: offset, end }] : unrecordedRanges(tile.ranges, offset, end);
+          // Even when the waveforms align, the start of a resumed pass can be distorted.
+          const fill = unrecordedRanges(tile.ranges, offset, end);
           if (!fill.length) continue;
           for (const range of fill) {
             const part = samples.subarray((range.start - offset) * channels, (range.end - offset) * channels);

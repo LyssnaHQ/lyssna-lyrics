@@ -1,7 +1,7 @@
 type FrameRange = { start: number; end: number };
 export type RecordingMatch = { offset: number; correlation: number };
 
-export const recordingSearchMs = 120;
+export const recordingSearchMs = 200;
 
 export function matchRecordingSamples(incoming: Float32Array, reference: Float32Array,
   nominalStart: number, ranges: FrameRange[], sampleRate: number): RecordingMatch | undefined {
@@ -68,5 +68,5 @@ export function matchRecordingSamples(incoming: Float32Array, reference: Float32
     const correlation = fineScore(start);
     if (correlation > best.correlation) best = { start, correlation };
   }
-  if (best.correlation >= 0.87) return { offset: best.start - nominalStart, correlation: best.correlation };
+  if (best.correlation >= 0.87) return { offset: best.start - nominalStart, correlation: Math.min(1, best.correlation) };
 }
