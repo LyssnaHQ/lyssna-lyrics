@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-3445717
+
+### ✨ Highlights
+
+- Inline word fields in **TTML Creator** are larger, making it easier to click where you want the caret. The fields grow as you type.
+- Turn off **Double-click to play section** in **TTML Creator settings > Timing** to edit words without seeking during playback. The setting starts on.
+
 ## v1.4.4-c9b174c
 
 ### ✨ Highlights
