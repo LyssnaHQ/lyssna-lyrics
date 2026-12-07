@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-59198a2
+
+### ✨ Highlights
+
+- Turn on **Skip if 100%** in **Saved audio** to skip tracks already fully saved on this device. With **Auto Record** sharing Spotify audio outside the editor, unfinished tracks play and record as usual.
+
 ## v1.4.4-a2fc15b
 
 ### ✨ Highlights
