@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-6ccc4b5
+
+### ✨ Highlights
+
+- In **TTML Creator**, type a space at the end of a word while editing it to separate it from the next joined word without changing either timestamp.
+
 ## v1.4.4-ff4673a
 
 ### ✨ Highlights
