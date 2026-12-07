@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-a4302a0
+
+### 🛠️ Fixes
+
+- **TTML Creator** auto-scroll stays on the latest lead line when vocals overlap, so playback keeps its place as earlier lines finish.
+
 ## v1.4.4-4dfad49
 
 ### 🛠️ Fixes
