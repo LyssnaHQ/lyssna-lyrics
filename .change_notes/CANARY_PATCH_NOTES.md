@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-58497fa
+
+### ✨ Highlights
+
+- **Saved audio** keeps a longer buffer around pauses so late Spotify position updates leave fewer gaps when playback resumes.
+
 ## v1.4.4-5252668
 
 ### ✨ Highlights
