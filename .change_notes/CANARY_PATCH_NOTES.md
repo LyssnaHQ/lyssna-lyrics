@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-3ac87ce
+
+### ✨ Highlights
+
+- **TTML Creator** and **Auto Record** warn before recording can change your volume. While recording, Spotify's volume locks at 50% and the slider dims. Your previous volume returns when recording stops or pauses outside Creator with **Auto Record** off.
+- On Windows, the warning shows how to set Spotify's separate **Volume Mixer** slider to 100%.
+
 ## v1.4.4-414c09c
 
 ### ✨ Highlights
