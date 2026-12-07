@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-206fc96
+
+### ✨ Highlights
+
+- Spotify's volume unlocks at 100% recording coverage, and volume stays adjustable when you play a fully recorded track.
+- **Manage Stored Data > Saved audio** tags existing recordings **v1** and new recordings **v2**. Choose **Clear v1 recordings** to delete the old recordings together.
+- The legacy **Saved spectrograms** row has been removed. You can still export spectrograms from **Saved audio**.
+
 ## v1.4.4-4bd3aff
 
 ### ✨ Highlights
