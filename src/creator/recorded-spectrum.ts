@@ -1,7 +1,8 @@
 import SpectrumWorker from "./recorded-spectrum-worker?worker&inline";
 import type { RecordedAudioRequest, RecordedAudioResponse } from "./recorded-spectrum-worker";
 import type { TapFit } from "./beat-tempo";
-import { maximumTempoSeconds } from "./beat-analysis";
+import { emptyTempoAnalysis, maximumTempoSeconds } from "./beat-analysis";
+import { logDiagnostic } from "../diagnostics";
 import { LIVE_COLUMNS, LIVE_ROWS, mergeLiveTile, readLiveTiles } from "./spectrum-storage";
 
 function createWorkerLane() {
@@ -80,6 +81,7 @@ export async function readCreatorSpectrumTile(uri: string, index: number, signal
 }
 
 export async function findCreatorTempos(uri: string, duration: number, buffer: AudioBuffer | undefined, hint: TapFit | undefined, signal: AbortSignal) {
+  const started = performance.now();
   let audio: { mono: Float32Array; sampleRate: number } | undefined;
   if (buffer) {
     const stride = Math.max(1, Math.floor(buffer.sampleRate / 12_000));
@@ -98,5 +100,11 @@ export async function findCreatorTempos(uri: string, duration: number, buffer: A
     }
     audio = { mono, sampleRate };
   }
-  return (await analyzeTempo({ kind: "tempo", uri, duration, audio, hint }, signal))?.tempos ?? [];
+  const analysis = (await analyzeTempo({ kind: "tempo", uri, duration, audio, hint }, signal))?.tempo ?? emptyTempoAnalysis;
+  logDiagnostic("creator", "tempo-analysis", {
+    source: buffer ? "imported" : "recorded", audioMs: analysis.audioMs, onsetCount: analysis.onsetCount,
+    unreadableTiles: analysis.unreadableTiles, candidateCount: analysis.candidates.length, topBpm: analysis.candidates[0]?.bpm,
+    tapHint: hint?.bpm, elapsedMs: Math.round(performance.now() - started),
+  });
+  return analysis;
 }

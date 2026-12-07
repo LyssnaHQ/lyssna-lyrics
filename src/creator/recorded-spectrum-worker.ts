@@ -2,8 +2,8 @@ import { readRecordedTiles, recordedTileBounds } from "./captured-replay";
 import { decodeRecordingOpus } from "./recording-opus";
 import { createSpectrumAnalyser, createVoiceSpectrumAnalyser, spectrumLevel, SPECTRUM_WINDOW_SIZE,
   VOICE_SPECTRUM_CONTEXT_SECONDS } from "./spectrum-analysis.js";
-import { createBeatAnalyser, maximumTempoSeconds } from "./beat-analysis";
-import type { TapFit, TempoCandidate } from "./beat-tempo";
+import { createBeatAnalyser, emptyTempoAnalysis, maximumTempoSeconds, type TempoAnalysis } from "./beat-analysis";
+import type { TapFit } from "./beat-tempo";
 import { AMPLITUDE_COLUMN, LIVE_TILE_MS, MEASURED_COLUMN, type LiveTile } from "./spectrum-storage";
 
 type SpectrumRequest = { kind: "spectrum"; uri: string; index: number; columns: number; rows: number; voice?: boolean };
@@ -12,7 +12,7 @@ type TempoRequest = { kind: "tempo"; uri: string; duration: number; hint?: TapFi
   audio?: { mono: Float32Array; sampleRate: number } };
 export type RecordedAudioRequest = SpectrumRequest | WaveformRequest | TempoRequest;
 export type WaveformTile = { index: number; peaks: Uint8Array };
-export type RecordedAudioResponse = { id: number; tile?: LiveTile; waveform?: WaveformTile[]; tempos?: TempoCandidate[]; error?: true };
+export type RecordedAudioResponse = { id: number; tile?: LiveTile; waveform?: WaveformTile[]; tempo?: TempoAnalysis; error?: true };
 type RecordedTile = Awaited<ReturnType<typeof readRecordedTiles>>["tiles"][number];
 
 function tilePcm(tile: RecordedTile, sampleRate: number) {
@@ -104,7 +104,7 @@ async function generateWaveform({ uri, first, last }: WaveformRequest) {
   return waveform;
 }
 
-async function findTempos({ uri, duration, hint, audio }: TempoRequest, signal: AbortSignal) {
+async function findTempos({ uri, duration, hint, audio }: TempoRequest, signal: AbortSignal): Promise<TempoAnalysis> {
   if (audio) {
     const analyser = createBeatAnalyser(audio.sampleRate);
     const chunk = Math.round(audio.sampleRate * 10);
@@ -117,8 +117,9 @@ async function findTempos({ uri, duration, hint, audio }: TempoRequest, signal: 
     return analyser.find(hint);
   }
   let analyser: ReturnType<typeof createBeatAnalyser> | undefined;
+  let unreadableTiles = 0;
   const bounds = await recordedTileBounds(uri);
-  if (!bounds) return [];
+  if (!bounds) return emptyTempoAnalysis;
   const end = Math.min(bounds.last + 1, duration > 0 ? Math.ceil(duration / 1000) : Infinity, bounds.first + maximumTempoSeconds);
   for (let second = bounds.first; second < end; second += 12) {
     signal.throwIfAborted();
@@ -129,15 +130,18 @@ async function findTempos({ uri, duration, hint, audio }: TempoRequest, signal: 
     for (const tile of tiles.sort((a, b) => a.index - b.index)) {
       signal.throwIfAborted();
       const pcm = await tilePcm(tile, sampleRate);
-      if (!pcm) continue;
-      for (const { start, end } of tile.ranges) {
+      if (!pcm) { unreadableTiles++; continue; }
+      const frames = Math.min(sampleRate, Math.floor(pcm.length / (pcm instanceof Int16Array ? 2 : 6)));
+      for (const range of tile.ranges) {
+        const start = Math.max(0, range.start);
+        const end = Math.min(frames, range.end);
         for (let frame = start; frame < end; frame++) mono[frame] = (sampleAt(pcm, frame, 0) + sampleAt(pcm, frame, 1)) / 2;
         analyser.add(mono.subarray(start, end), tile.index * sampleRate + start);
       }
     }
   }
   signal.throwIfAborted();
-  return analyser?.find(hint) ?? [];
+  return { ...(analyser?.find(hint) ?? emptyTempoAnalysis), unreadableTiles };
 }
 
 const tempoJobs = new Map<number, AbortController>();
@@ -149,8 +153,8 @@ self.onmessage = async ({ data }: MessageEvent<(RecordedAudioRequest | { kind: "
       const controller = new AbortController();
       tempoJobs.set(id, controller);
       try {
-        const tempos = await findTempos(data, controller.signal);
-        if (!controller.signal.aborted) self.postMessage({ id, tempos } satisfies RecordedAudioResponse);
+        const tempo = await findTempos(data, controller.signal);
+        if (!controller.signal.aborted) self.postMessage({ id, tempo } satisfies RecordedAudioResponse);
       } finally { tempoJobs.delete(id); }
       return;
     }

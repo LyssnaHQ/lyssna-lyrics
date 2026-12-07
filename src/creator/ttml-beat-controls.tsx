@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AudioLines, Timer, X } from "lucide-react";
 import { useAnchoredPopover } from "../anchored-popover";
 import { addTap, fitTaps, gridStep, MAX_BPM, MIN_BPM, type Beat, type BeatTap, type TapFit, type TempoCandidate } from "./beat-tempo";
+import { minimumTempoMs } from "./beat-analysis";
 import { useCreatorEnvironment } from "./environment";
 import { formatTime } from "./ttml-creator-model";
 import { maximumBeatOffset } from "./ttml-timing-view";
@@ -73,11 +74,15 @@ export function BeatControls({ uri, duration, beat, onBeat, onPreview, playing, 
     setCandidates([]);
     preview();
     try {
-      const found = await findTempos(uri, duration, hint, controller.signal);
+      const { candidates: found, audioMs, unreadableTiles } = await findTempos(uri, duration, hint, controller.signal);
       if (controller.signal.aborted) return;
       setCandidates(found);
       if (hint && found.length) preview(found[0]);
-      if (!found.length) setMessage(hint ? "The audio doesn't confirm that tempo. You can still use your taps." : "Couldn't find a steady beat in the available audio.");
+      if (!found.length) {
+        if (unreadableTiles && !audioMs) setMessage("Couldn't decode the saved audio.");
+        else if (audioMs < minimumTempoMs) setMessage("Find BPM needs at least 5 seconds of saved or imported audio.");
+        else setMessage(hint ? "The audio doesn't confirm that tempo. You can still use your taps." : "Couldn't find a steady beat in the available audio.");
+      }
     } catch {
       if (!controller.signal.aborted) setMessage("Couldn't analyze the audio.");
     } finally {
