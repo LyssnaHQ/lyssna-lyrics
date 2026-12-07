@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Download, ImageDown, Music2, Trash2 } from "lucide-react";
 import { SettingRow } from "../lyssna/setting-row";
 import type { Host, TtmlTrack } from "../host";
 import { localSongTags, spotifySongKey } from "../spotify-song";
@@ -12,28 +13,30 @@ import { exportSpectrogram } from "./spectrogram-export";
 import { within } from "./current-lyrics";
 import { FeedbackNotice, type ReportFeedback } from "../feedback-notice";
 
+function formatBytes(bytes: number | null | undefined) {
+  if (bytes === undefined) return "Calculating…";
+  if (bytes === null) return "Size unavailable";
+  const megabytes = bytes / 1_000_000;
+  if (megabytes > 0 && megabytes < 0.1) return `<${(0.1).toLocaleString()} MB`;
+  return `${megabytes.toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`;
+}
+
 const rows = [
   { id: "audio", label: "Saved audio", help: "Recordings saved on this device for playback and export.", bytes: savedAudioBytes, clear: clearRecordedAudio, list: listRecordedTracks, remove: deleteRecording, stopsCapture: true },
-  { id: "cover", label: "Animated cover art", help: `Up to ${motionArtworkBudget / 1_000_000_000} GB of animated covers saved on this device for reuse across restarts.`, bytes: cachedMotionArtworkBytes, clear: clearMotionArtworkCache, list: listStoredMotionArtwork, remove: removeMotionArtworkCache, stopsCapture: false },
+  { id: "cover", label: "Animated cover art", help: `Up to ${formatBytes(motionArtworkBudget)} of animated covers saved on this device for reuse across restarts.`, bytes: cachedMotionArtworkBytes, clear: clearMotionArtworkCache, list: listStoredMotionArtwork, remove: removeMotionArtworkCache, stopsCapture: false },
 ] as const;
 
 type Cache = (typeof rows)[number];
 type CacheId = Cache["id"];
 type Entry = { key: string; bytes?: number; version?: RecordingVersion };
 const pageSize = 10;
-const units = ["B", "KiB", "MiB", "GiB"];
-function formatBytes(bytes: number | null | undefined) {
-  if (bytes === undefined) return "Calculating…";
-  if (bytes === null) return "Size unavailable";
-  const unit = Math.min(Math.floor(Math.log2(Math.max(bytes, 1)) / 10), units.length - 1);
-  return `${(bytes / 1024 ** unit).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${units[unit]}`;
-}
 
 function StoredDataItem({ host, cache, entry, busy, format, changeFormat, remove, runExport }: {
   host: Host; cache: Cache; entry: Entry; busy: boolean; format: RecordingFormat;
   changeFormat(format: RecordingFormat): void; remove(): void; runExport(job: () => Promise<void>): void;
 }) {
-  const [details, setDetails] = useState<{ title: string; artists?: string; track?: TtmlTrack }>();
+  const [details, setDetails] = useState<{ title: string; artists?: string; cover?: string; track?: TtmlTrack }>();
+  const [failedCover, setFailedCover] = useState<string>();
   const [albumId, extension] = entry.key.split(":");
   const trackId = spotifySongKey(entry.key);
   const local = localSongTags(entry.key);
@@ -41,17 +44,23 @@ function StoredDataItem({ host, cache, entry, busy, format, changeFormat, remove
     let active = true;
     if (cache.id === "cover") {
       void within(host.lookupAlbum(`spotify:album:${albumId}`), 4000).then((album) => {
-        if (active && album?.name) setDetails({ title: album.name, artists: album.artists?.map(({ name }) => name).join(", ") });
+        if (active && album) setDetails({ title: album.name ?? "", artists: album.artists?.map(({ name }) => name).join(", "),
+          cover: album.images?.findLast(({ url }) => url)?.url });
       });
     } else if (trackId && !localSongTags(trackId)) {
       void within(host.lookupTrack(trackId), 4000).then((track) => {
-        if (active && track) setDetails({ title: track.name, artists: track.artists.map(({ name }) => name).join(", "), track });
+        if (active && track) setDetails({ title: track.name, artists: track.artists.map(({ name }) => name).join(", "),
+          cover: track.album?.images?.findLast(({ url }) => url)?.url, track });
       });
     }
     return () => { active = false; };
   }, [host, cache.id, trackId, albumId]);
   const title = details?.title || local?.title || (cache.id === "cover" ? `Album ${albumId}` : `Track ${trackId ?? entry.key}`);
   const artists = details?.artists || local?.artist;
+  const currentTrack = cache.id === "audio" && !details?.cover ? host.track() : undefined;
+  const cover = details?.cover || (currentTrack?.id === trackId ? currentTrack?.cover : undefined);
+  const fileDetails = [cache.id === "cover" ? extension?.toUpperCase() : undefined,
+    entry.bytes !== undefined ? formatBytes(entry.bytes) : undefined].filter(Boolean).join(" · ");
   const filename = [title, artists].filter(Boolean).join(" - ");
   async function exportSpectrum() {
     const image = await exportSpectrogram(entry.key);
@@ -78,21 +87,33 @@ function StoredDataItem({ host, cache, entry, busy, format, changeFormat, remove
     }
   }
   return <li className="stored-data-item">
-    <div><strong>{title}{entry.version && <span className="stored-data-version">v{entry.version}</span>}</strong>
-      <small>{[artists, cache.id === "cover" ? extension?.toUpperCase() : undefined,
-        entry.bytes !== undefined ? formatBytes(entry.bytes) : undefined].filter(Boolean).join(" · ")}</small>
+    <span className="load-ttml-art stored-data-art" aria-hidden="true">
+      {cover && failedCover !== cover ? <img src={cover} alt="" loading="lazy" decoding="async" onError={() => setFailedCover(cover)} />
+        : <Music2 size={18} />}
+    </span>
+    <div className="stored-data-track">
+      <div className="stored-data-title">
+        <strong title={title}>{title}</strong>
+        {entry.version && <span className="stored-data-version">v{entry.version}</span>}
+      </div>
+      {(artists || fileDetails) && <small className="stored-data-meta">
+        {artists && <span className="stored-data-artists" title={artists}>{artists}</span>}
+        {fileDetails && <span className="stored-data-file-details">{fileDetails}</span>}
+      </small>}
     </div>
-    <div className="settings-actions">
+    <div className="load-ttml-row-actions stored-data-actions">
       {recordingExportEnabled() && <>
-        {cache.id === "audio" && <select aria-label={`Export format for ${title}`} value={format} disabled={busy}
+        {cache.id === "audio" && <select className="settings-select" aria-label={`Export format for ${title}`} value={format} disabled={busy}
           onChange={(event) => changeFormat(event.target.value as RecordingFormat)}>
           {Object.entries(recordingFormats).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>}
-        <button type="button" className="pill outline" disabled={busy} aria-label={`Export ${title}`} onClick={() => runExport(exportItem)}>Export</button>
-        {cache.id === "audio" && <button type="button" className="pill outline" disabled={busy}
-          onClick={() => runExport(exportSpectrum)}>Export spectrogram</button>}
+        <button type="button" disabled={busy} title={cache.id === "audio" ? "Export audio" : "Export cover"}
+          aria-label={`Export ${title}`} onClick={() => runExport(exportItem)}><Download size={15} aria-hidden="true" /></button>
+        {cache.id === "audio" && <button type="button" disabled={busy} title="Export spectrogram"
+          aria-label={`Export spectrogram for ${title}`} onClick={() => runExport(exportSpectrum)}><ImageDown size={15} aria-hidden="true" /></button>}
       </>}
-      <button type="button" className="pill outline" disabled={busy} aria-label={`Delete ${title}`} onClick={remove}>Delete</button>
+      <button type="button" className="stored-data-delete" disabled={busy} title="Delete" aria-label={`Delete ${title}`}
+        onClick={remove}><Trash2 size={15} aria-hidden="true" /></button>
     </div>
   </li>;
 }
