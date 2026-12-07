@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-edff1f0
+
+### ✨ Highlights
+
+- The **TTML Creator** waveform and playback buttons stay centered as recording and speed controls appear. In narrow windows, the extra controls move to a second row.
+
 ## v1.4.4-0ec49ff
 
 ### ✨ Highlights
