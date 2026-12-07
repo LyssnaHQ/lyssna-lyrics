@@ -2888,7 +2888,8 @@ export function TtmlCreator({
 
   const speedControl = <CreatorSpeed speed={shownSpeed} min={MIN_SPEED} max={MAX_SPEED}
     disabled={!here || (!state.speedEnabled && !replayAvailable)}
-    openAudio={here ? openAudio : undefined} onChange={(value) => slideSpeed(clampSpeed(value))} />;
+    openAudio={here ? openAudio : undefined} showAudioPicker={!spectrogram}
+    onChange={(value) => slideSpeed(clampSpeed(value))} />;
 
   if (draftPreview) return null;
 
@@ -4123,6 +4124,7 @@ export function TtmlCreator({
           onPickWord={pickModifiedWord}
           onMergeWords={mergeSelectedWords}
           onPlayUnit={playUnit}
+          onLoadAudio={here ? openAudio : undefined}
           canCapture={here && !playingFullRecording}
           touring={touring}
         />

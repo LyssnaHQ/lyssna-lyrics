@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRightToLine, AudioLines, CircleHelp, Eye, EyeOff, Plus, Settings2, Square, Trash2 } from "lucide-react";
+import { ArrowRightToLine, AudioLines, CircleHelp, Eye, EyeOff, Headphones, Plus, Settings2, Square, Trash2 } from "lucide-react";
 import shareAudioDiagram from "../../assets/share-spotify-audio.webp?inline";
 import { useCreatorEnvironment, useCreatorTick, type CreatorScrub } from "./environment";
 import { useEnhancedPerformance } from "../enhancements/config";
@@ -226,6 +226,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   onPickWord,
   onMergeWords,
   onPlayUnit,
+  onLoadAudio,
   canCapture,
   touring,
 }: {
@@ -244,6 +245,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   onPickWord: (event: React.MouseEvent, at: Cursor) => boolean;
   onMergeWords: (event: React.MouseEvent, at: Cursor) => boolean;
   onPlayUnit: (at: Cursor) => void;
+  onLoadAudio?: () => void;
   canCapture: boolean;
   touring: boolean;
 }) {
@@ -253,16 +255,31 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const localAudio = spectrumAudioUri === uri;
   const canShare = canCapture && !localAudio && duration > 0;
   const liveSpectrum = useLiveSpectrum(uri, canShare);
+  const captureLabel = liveSpectrum.status === "live" ? "Stop sharing" : "Share Spotify audio";
   const [introSeen, setIntroSeen] = useStored("lyssna.ttml-recording-intro", false, isBoolean);
   const [guideRequested, setGuideRequested] = useState(false);
   const showIntro = !touring && canShare && !introSeen && liveSpectrum.status === "idle" && !guideRequested;
   const showGuide = showIntro || guideRequested;
   const shareButton = useRef<HTMLButtonElement>(null);
   const helpButton = useRef<HTMLButtonElement>(null);
+  const tools = useRef<HTMLDivElement>(null);
   const closeGuideButton = useRef<HTMLButtonElement>(null);
   const intro = useRef<HTMLDivElement>(null);
   const introId = useId();
   const guideAnchor = guideRequested ? helpButton : shareButton;
+  const showShare = canShare || liveSpectrum.status === "live";
+  useLayoutEffect(() => {
+    const row = tools.current;
+    if (!row) return;
+    const fit = () => {
+      row.removeAttribute("data-icons-only");
+      row.toggleAttribute("data-icons-only", row.scrollWidth > row.clientWidth);
+    };
+    const observer = new window.ResizeObserver(fit);
+    observer.observe(row);
+    fit();
+    return () => observer.disconnect();
+  }, [captureLabel, showShare, window]);
   useAnchoredPopover(window, showGuide, guideAnchor, intro, { alignEnd: true });
   useLayoutEffect(() => {
     if (guideRequested) closeGuideButton.current?.focus({ preventScroll: true });
@@ -330,7 +347,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const [preview, setPreview] = useState<CreatorLine[] | null>(null);
   const [, setLoaded] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
-  const spectrum = useRef<HTMLElement>(null);
+  const spectrum = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const ruler = useRef<HTMLCanvasElement>(null);
   const rulerBacking = useRef<OffscreenCanvas>(undefined);
@@ -816,300 +833,306 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   return (
     <section
       id={id}
-      ref={spectrum}
       className={`ttml-spectrum${pitch ? " spotify-pitch" : ""}`}
       aria-label={liveCapture ? "Captured Spotify spectrogram" : pitch ? "Spotify pitch analysis" : "Spectrogram"}
-      style={{ height }}
     >
-      <div
-        className="ttml-spectrum-resize"
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label="Resize the spectrogram"
-        onPointerDown={resize}
-      />
-      <div className="ttml-spectrum-side">
-        <div className="ttml-spectrum-scale" style={{ top: RULER }}>
-          {pitch ? NOTES.map((note, index) => (
-            <span key={note} style={{ bottom: `${(index + 0.5) / pitchBands * 100}%` }}>{note}</span>
-          )) : FREQUENCY_LABELS.map((hz) => (
-            <span key={hz} style={{ bottom: `${spectrumFrequencyPosition(hz) * 100}%` }}>{hz < 1000 ? hz : `${hz / 1000}k`}</span>
-          ))}
-        </div>
-        <label className="ttml-spectrum-gain" title={`Gain ${gainLabel}`}>
-          <input
-            type="range"
-            aria-label="Spectrogram gain"
-            aria-valuetext={gainLabel}
-            min={pitch ? 0.5 : -AUDIO_GAIN_EXPONENT}
-            max={pitch ? 8 : AUDIO_GAIN_EXPONENT}
-            step={pitch ? 0.5 : 0.1}
-            value={gainPosition}
-            onChange={(event) => {
-              const position = event.currentTarget.valueAsNumber;
-              setGain(pitch ? position : AUDIO_GAIN_CENTER * 2 ** position);
-            }}
-          />
-          <output>{gainLabel}</output>
-        </label>
-      </div>
-      <div
-        ref={area}
-        className="ttml-spectrum-main"
-        onPointerMove={(event) => {
-          if (rulerDrag.current || drag) return;
-          hoverPoint.current = { x: event.clientX, y: event.clientY };
-          if (hoverFrame.current) return;
-          hoverFrame.current = window.requestAnimationFrame(() => {
-            hoverFrame.current = 0;
-            paintHover();
-          });
-        }}
-        onPointerLeave={clearHover}
-        onContextMenu={(event) => event.preventDefault()}
-      >
-        <canvas
-          ref={ruler}
-          className="ttml-spectrum-ruler"
-          role="slider"
-          aria-label="Spectrogram position"
-          aria-valuemin={0}
-          aria-valuemax={duration}
-          aria-valuenow={0}
-          onPointerDown={startRulerDrag}
-          onPointerMove={moveRulerDrag}
-          onPointerUp={finishRulerDrag}
-          onPointerCancel={finishRulerDrag}
-          onLostPointerCapture={finishRulerDrag}
+      <div className="ttml-spectrum-chart" ref={spectrum} style={{ height }}>
+        <div
+          className="ttml-spectrum-resize"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize the spectrogram"
+          onPointerDown={resize}
         />
-        <div className="ttml-spectrum-plot" onPointerDown={scrub}>
-          <div
-            className="ttml-spectrum-content"
-            style={{
-              width: Math.ceil(span(zoom)),
-              transform: `translate3d(${-scroll}px, 0, 0)`,
-            }}
-          >
-            {visible.map((tile) => (
-              <Tile
-                key={`${spectrumKey}:${tile.index}`}
-                data={tile.data}
-                columns={tile.columns}
-                rows={tile.rows}
-                left={Math.round(tile.index * tilePx)}
-                width={Math.round((tile.index + 1) * tilePx) - Math.round(tile.index * tilePx)}
-                table={table}
-                gain={gain}
-                revision={tile.revision}
-              />
+        <div className="ttml-spectrum-side">
+          <div className="ttml-spectrum-scale" style={{ top: RULER }}>
+            {pitch ? NOTES.map((note, index) => (
+              <span key={note} style={{ bottom: `${(index + 0.5) / pitchBands * 100}%` }}>{note}</span>
+            )) : FREQUENCY_LABELS.map((hz) => (
+              <span key={hz} style={{ bottom: `${spectrumFrequencyPosition(hz) * 100}%` }}>{hz < 1000 ? hz : `${hz / 1000}k`}</span>
             ))}
-            {visibleLines.map(({ line, lineIndex, span, chosen }) => (
-              <div
-                key={lineIndex}
-                className={`ttml-spectrum-line${chosen ? " chosen" : ""}${line.background ? " background" : ""}`}
-                style={{
-                  left: ms(span.start),
-                  width: Math.max(1, ms(span.end) - ms(span.start)),
-                }}
-              />
-            ))}
-            {segments.map((segment) => (
-              <div
-                key={segment.key}
-                className={`ttml-spectrum-word ${segment.kind}${segment.whole ? " whole" : ""}${segment.chosen ? " chosen" : ""}${selectedKeys.has(segment.key) ? " selected" : ""}${segment.current ? " current" : ""}`}
-                style={
-                  {
-                    left: ms(segment.start),
-                    width: Math.max(1, ms(segment.end) - ms(segment.start)),
-                    "--lane": segment.lane,
-                  } as React.CSSProperties
-                }
-                title={`${segment.text} ${formatTime(segment.start)} – ${formatTime(segment.end)}`}
-                onPointerDown={(event) => {
-                  event.stopPropagation();
-                  if (segment.whole || (!event.shiftKey && !event.ctrlKey && !event.metaKey)) onCursor(segment.at);
-                  if (!segment.whole) grab(event, segment.at, "word");
-                }}
-                onClick={(event) => {
-                  if (!segment.whole && !dragMoved.current) onPickWord(event, segment.at);
-                }}
-                onDoubleClick={(event) => {
-                  if (!segment.whole && !dragMoved.current) onMergeWords(event, segment.at);
-                }}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  onPlayUnit(segment.at);
-                }}
-              >
-                <div className="ttml-spectrum-head">
-                  {segment.roman && <small>{segment.roman}</small>}
-                  <span>{segment.text}</span>
-                </div>
-                {!segment.whole && (
-                  <>
-                    <i
-                      className="ttml-spectrum-edge start"
-                      aria-label={`Move the start of ${segment.text}`}
-                      onPointerDown={(event) =>
-                        grab(event, segment.at, "start")
-                      }
-                    />
-                    <i
-                      className="ttml-spectrum-edge end"
-                      aria-label={`Move the end of ${segment.text}`}
-                      onPointerDown={(event) => grab(event, segment.at, "end")}
-                    />
-                  </>
-                )}
-              </div>
-            ))}
-            <div
-              ref={playhead}
-              className="ttml-spectrum-playhead"
+          </div>
+          <label className="ttml-spectrum-gain" title={`Gain ${gainLabel}`}>
+            <input
+              type="range"
+              aria-label="Spectrogram gain"
+              aria-valuetext={gainLabel}
+              min={pitch ? 0.5 : -AUDIO_GAIN_EXPONENT}
+              max={pitch ? 8 : AUDIO_GAIN_EXPONENT}
+              step={pitch ? 0.5 : 0.1}
+              value={gainPosition}
+              onChange={(event) => {
+                const position = event.currentTarget.valueAsNumber;
+                setGain(pitch ? position : AUDIO_GAIN_CENTER * 2 ** position);
+              }}
             />
-            <div ref={hoverLine} className="ttml-spectrum-hover" hidden />
-          </div>
-          {!visible.length && (
-            <p className="ttml-spectrum-empty">
-              {liveCapture ? liveSpectrum.loading ? "Drawing the spectrogram..." : liveSpectrum.status === "live"
-                ? "Play Spotify to fill this part of the spectrogram." : "No saved audio analysis in this part of the song."
-                : failed === failureKey
-                ? pitch ? "Spotify pitch analysis is unavailable for this track. Open a local audio file for the spectrogram." : "Couldn’t draw the spectrogram."
-                : pitch ? "Loading Spotify pitch analysis…" : "Drawing the spectrogram…"}
-            </p>
-          )}
+            <output>{gainLabel}</output>
+          </label>
         </div>
-        {(liveSpectrum.message || liveSpectrum.status !== "idle") && (
-          <div className="ttml-spectrum-capture-status" role="status">
-            {liveSpectrum.message || (liveSpectrum.status === "selecting" ? "Select this Spotify tab and share its audio." : "Sharing Spotify audio")}
-          </div>
-        )}
-        <div ref={rulerTip} className="ttml-spectrum-tip" aria-hidden="true" hidden />
-        <div ref={hoverTip} className="ttml-spectrum-tip" aria-hidden="true" hidden />
-      </div>
-      <div className="ttml-spectrum-tools">
-        {canShare && <button className={`ttml-spectrum-tool${liveSpectrum.status === "live" ? " on" : ""}${showIntro ? " guide-target" : ""}`}
-          ref={shareButton} type="button" disabled={liveSpectrum.status === "selecting"}
-          aria-label={liveSpectrum.status === "live" ? "Stop sharing Spotify audio" : "Share Spotify audio"}
-          aria-describedby={showIntro ? introId : undefined}
-          title={liveSpectrum.status === "live" ? "Stop sharing Spotify audio" : "Share Spotify audio and save a recording on this device"}
-          onClick={() => {
-            if (showGuide) dismissGuide(false);
-            if (liveSpectrum.status === "live") liveSpectrum.stop();
-            else void liveSpectrum.start();
-          }}>
-          {liveSpectrum.status === "live" ? <Square size={13} /> : <AudioLines size={15} />}
-        </button>}
-        {showGuide && <div id={introId} className="ttml-spectrum-intro" ref={intro} popover="manual" role="dialog" aria-label="Share Spotify audio">
-          <strong>Share Spotify audio</strong>
-          <ol>
-            <li>Click the <b>Share Spotify audio</b> button.</li>
-            {desktopSharing ? <>
-              <li>In the picker, open <b>Window</b> and select the Spotify window.</li>
-              <li>Enable <b>Also share app audio</b>, then click <b>Share with Audio</b>.</li>
-            </> : <>
-              <li>Select the current Spotify tab in the picker.</li>
-              <li>Enable tab audio, then click <b>Share</b>.</li>
-            </>}
-          </ol>
-          {desktopSharing && <details>
-            <summary>View sharing screenshot</summary>
-            <img src={shareAudioDiagram} alt="Spotify window picker with the Spotify window, app audio toggle, and Share with Audio button highlighted." />
-          </details>}
-          <p>Play from the beginning to record the whole song. Click the share button again to stop.</p>
-          <button ref={closeGuideButton} type="button" onClick={() => dismissGuide(true)}>Got it</button>
-        </div>}
-        <button ref={helpButton} type="button" className={`ttml-spectrum-tool${guideRequested ? " on" : ""}`}
-          aria-label="Audio sharing guide" title="Audio sharing guide" aria-expanded={guideRequested}
-          aria-controls={guideRequested ? introId : undefined} onClick={() => {
-            if (guideRequested) dismissGuide(false);
-            else setGuideRequested(true);
-          }}><CircleHelp size={15} /></button>
-        <button
-          className={`ttml-spectrum-tool${everyLine ? " on" : ""}`}
-          aria-pressed={everyLine}
-          aria-label="Show every line"
-          title={everyLine ? "Showing every line" : "Showing the chosen lines"}
-          onClick={() => setEveryLine(!everyLine)}
+        <div
+          ref={area}
+          className="ttml-spectrum-main"
+          onPointerMove={(event) => {
+            if (rulerDrag.current || drag) return;
+            hoverPoint.current = { x: event.clientX, y: event.clientY };
+            if (hoverFrame.current) return;
+            hoverFrame.current = window.requestAnimationFrame(() => {
+              hoverFrame.current = 0;
+              paintHover();
+            });
+          }}
+          onPointerLeave={clearHover}
+          onContextMenu={(event) => event.preventDefault()}
         >
-          {everyLine ? <Eye size={15} /> : <EyeOff size={15} />}
-        </button>
-        <button
-          className={`ttml-spectrum-tool${follow ? " on" : ""}`}
-          aria-pressed={follow}
-          aria-label="Follow playback"
-          title="Keep the playhead in view while playing"
-          onClick={() => setFollow(!follow)}
-        >
-          <ArrowRightToLine size={15} />
-        </button>
-        <div className="ttml-spectrum-settings">
-          <button
-            ref={settingsButton}
-            type="button"
-            className={`ttml-spectrum-tool${settings ? " on" : ""}`}
-            aria-expanded={settings}
-            aria-controls={settings ? colorsId : undefined}
-            aria-label="Spectrogram colors"
-            title="Spectrogram colors"
-            onClick={() => setSettings(!settings)}
-          >
-            <Settings2 size={15} />
-          </button>
-          {settings && (
+          <canvas
+            ref={ruler}
+            className="ttml-spectrum-ruler"
+            role="slider"
+            aria-label="Spectrogram position"
+            aria-valuemin={0}
+            aria-valuemax={duration}
+            aria-valuenow={0}
+            onPointerDown={startRulerDrag}
+            onPointerMove={moveRulerDrag}
+            onPointerUp={finishRulerDrag}
+            onPointerCancel={finishRulerDrag}
+            onLostPointerCapture={finishRulerDrag}
+          />
+          <div className="ttml-spectrum-plot" onPointerDown={scrub}>
             <div
-              id={colorsId}
-              ref={colorsPanel}
-              className="ttml-spectrum-menu"
-              role="dialog"
-              aria-label="Spectrogram colors"
-              popover="auto"
-              onToggle={(event) => {
-                if (event.newState === "closed") setSettings(false);
+              className="ttml-spectrum-content"
+              style={{
+                width: Math.ceil(span(zoom)),
+                transform: `translate3d(${-scroll}px, 0, 0)`,
               }}
             >
-              <label className="ttml-palette-picker">
-                <strong>Color palette</strong>
-                <select value={palette} onChange={(event) => setPalette(event.currentTarget.value as Palette)}>
-                  {PALETTES.map(each => <option key={each.id} value={each.id}>{each.name}</option>)}
-                </select>
-              </label>
-              <div className="ttml-palette-gradient" style={{ background: paletteRamp }} aria-hidden="true" />
-              {palette === "custom" ? <>
-                <p>Position 0.0 is quietest and 1.0 is loudest.</p>
-                <div className="ttml-palette-stops">
-                  {customStops.map((stop, index) => <div key={index} className="ttml-palette-stop">
-                    <input type="color" aria-label={`Color stop ${index + 1}`} value={stop.color}
-                      onChange={(event) => updateColorStop(index, { color: event.currentTarget.value })} />
-                    <input type="range" min="0" max="1" step="0.005" aria-label={`Position of color stop ${index + 1}`}
-                      value={stop.position} onChange={(event) => updateColorStop(index, { position: event.currentTarget.valueAsNumber })} />
-                    <input key={stop.position} type="number" min="0" max="1" step="0.001"
-                      aria-label={`Exact position of color stop ${index + 1}`} defaultValue={stop.position}
-                      onBlur={(event) => {
-                        const value = event.currentTarget.valueAsNumber;
-                        const position = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : stop.position;
-                        event.currentTarget.value = String(position);
-                        updateColorStop(index, { position });
-                      }}
-                      onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
-                    <button className="ttml-remove-color-stop" type="button" disabled={customStops.length <= 2}
-                      aria-label={`Remove color stop ${index + 1}`}
-                      onClick={() => setCustomStops(customStops.filter((_, at) => at !== index))}>
-                      <Trash2 size={14} /> Remove
-                    </button>
-                  </div>)}
+              {visible.map((tile) => (
+                <Tile
+                  key={`${spectrumKey}:${tile.index}`}
+                  data={tile.data}
+                  columns={tile.columns}
+                  rows={tile.rows}
+                  left={Math.round(tile.index * tilePx)}
+                  width={Math.round((tile.index + 1) * tilePx) - Math.round(tile.index * tilePx)}
+                  table={table}
+                  gain={gain}
+                  revision={tile.revision}
+                />
+              ))}
+              {visibleLines.map(({ line, lineIndex, span, chosen }) => (
+                <div
+                  key={lineIndex}
+                  className={`ttml-spectrum-line${chosen ? " chosen" : ""}${line.background ? " background" : ""}`}
+                  style={{
+                    left: ms(span.start),
+                    width: Math.max(1, ms(span.end) - ms(span.start)),
+                  }}
+                />
+              ))}
+              {segments.map((segment) => (
+                <div
+                  key={segment.key}
+                  className={`ttml-spectrum-word ${segment.kind}${segment.whole ? " whole" : ""}${segment.chosen ? " chosen" : ""}${selectedKeys.has(segment.key) ? " selected" : ""}${segment.current ? " current" : ""}`}
+                  style={
+                    {
+                      left: ms(segment.start),
+                      width: Math.max(1, ms(segment.end) - ms(segment.start)),
+                      "--lane": segment.lane,
+                    } as React.CSSProperties
+                  }
+                  title={`${segment.text} ${formatTime(segment.start)} – ${formatTime(segment.end)}`}
+                  onPointerDown={(event) => {
+                    event.stopPropagation();
+                    if (segment.whole || (!event.shiftKey && !event.ctrlKey && !event.metaKey)) onCursor(segment.at);
+                    if (!segment.whole) grab(event, segment.at, "word");
+                  }}
+                  onClick={(event) => {
+                    if (!segment.whole && !dragMoved.current) onPickWord(event, segment.at);
+                  }}
+                  onDoubleClick={(event) => {
+                    if (!segment.whole && !dragMoved.current) onMergeWords(event, segment.at);
+                  }}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onPlayUnit(segment.at);
+                  }}
+                >
+                  <div className="ttml-spectrum-head">
+                    {segment.roman && <small>{segment.roman}</small>}
+                    <span>{segment.text}</span>
+                  </div>
+                  {!segment.whole && (
+                    <>
+                      <i
+                        className="ttml-spectrum-edge start"
+                        aria-label={`Move the start of ${segment.text}`}
+                        onPointerDown={(event) =>
+                          grab(event, segment.at, "start")
+                        }
+                      />
+                      <i
+                        className="ttml-spectrum-edge end"
+                        aria-label={`Move the end of ${segment.text}`}
+                        onPointerDown={(event) => grab(event, segment.at, "end")}
+                      />
+                    </>
+                  )}
                 </div>
-                <div className="ttml-palette-actions">
-                  <button type="button" disabled={customStops.length >= MAX_STOPS} onClick={addColorStop}><Plus size={15} /> Add color stop</button>
-                  <button type="button" onClick={() => setCustomStops(DEFAULT_STOPS)}>Reset</button>
-                </div>
-              </> : <button type="button" onClick={() => {
-                setCustomStops(paletteStops(palette, customStops));
-                setPalette("custom");
-              }}>Customize this palette</button>}
+              ))}
+              <div
+                ref={playhead}
+                className="ttml-spectrum-playhead"
+              />
+              <div ref={hoverLine} className="ttml-spectrum-hover" hidden />
             </div>
-          )}
+            {!visible.length && (
+              <p className="ttml-spectrum-empty">
+                {liveCapture ? liveSpectrum.loading ? "Drawing the spectrogram..." : liveSpectrum.status === "live"
+                  ? "Play Spotify to fill this part of the spectrogram." : "No saved audio analysis in this part of the song."
+                  : failed === failureKey
+                  ? pitch ? "Spotify pitch analysis is unavailable for this track. Open a local audio file for the spectrogram." : "Couldn’t draw the spectrogram."
+                  : pitch ? "Loading Spotify pitch analysis…" : "Drawing the spectrogram…"}
+              </p>
+            )}
+          </div>
+          <div ref={rulerTip} className="ttml-spectrum-tip" aria-hidden="true" hidden />
+          <div ref={hoverTip} className="ttml-spectrum-tip" aria-hidden="true" hidden />
+        </div>
+      </div>
+      <div className="ttml-spectrum-footer">
+        {(liveSpectrum.message || liveSpectrum.status !== "idle") && (
+          <div className="ttml-spectrum-capture-status" role="status">
+            {liveSpectrum.message || (liveSpectrum.status === "selecting" ? liveSpectrum.sharePrompt : "Sharing Spotify audio")}
+          </div>
+        )}
+        <div ref={tools} className="ttml-spectrum-tools" role="group" aria-label="Spectrogram controls">
+          <button type="button" className="ttml-spectrum-tool lyssna-editor-audio-picker" disabled={!onLoadAudio}
+            aria-label="Load audio" title="Load audio" onClick={onLoadAudio}>
+            <Headphones size={15} aria-hidden="true" /> <span>Load audio</span>
+          </button>
+          {showShare && <button className={`ttml-spectrum-tool lyssna-editor-audio-picker${liveSpectrum.status === "live" ? " on" : ""}${showIntro ? " guide-target" : ""}`}
+            ref={shareButton} type="button" disabled={liveSpectrum.status === "selecting"}
+            aria-label={liveSpectrum.status === "live" ? "Stop sharing Spotify audio" : "Share Spotify audio"}
+            aria-describedby={showIntro ? introId : undefined}
+            title={liveSpectrum.status === "live" ? "Stop sharing Spotify audio" : "Share Spotify audio and save a recording on this device"}
+            onClick={() => {
+              if (showGuide) dismissGuide(false);
+              if (liveSpectrum.status === "live") liveSpectrum.stop();
+              else void liveSpectrum.start();
+            }}>
+            {liveSpectrum.status === "live" ? <Square size={15} aria-hidden="true" /> : <AudioLines size={15} aria-hidden="true" />} <span>{captureLabel}</span>
+          </button>}
+          {showGuide && <div id={introId} className="ttml-spectrum-intro" ref={intro} popover="manual" role="dialog" aria-label="Share Spotify audio">
+            <strong>Share Spotify audio</strong>
+            <ol>
+              <li>Click the <b>Share Spotify audio</b> button.</li>
+              {desktopSharing ? <>
+                <li>In the picker, open <b>Window</b> and select the Spotify window.</li>
+                <li>Enable <b>Also share app audio</b>, then click <b>Share with Audio</b>.</li>
+              </> : <>
+                <li>Select the current Spotify tab in the picker.</li>
+                <li>Enable tab audio, then click <b>Share</b>.</li>
+              </>}
+            </ol>
+            {desktopSharing && <img src={shareAudioDiagram}
+              alt="Spotify window picker with the Spotify window, app audio toggle, and Share with Audio button highlighted." />}
+            <p>Play from the beginning to record the whole song. Click the share button again to stop.</p>
+            <button ref={closeGuideButton} type="button" onClick={() => dismissGuide(true)}>Got it</button>
+          </div>}
+          <button ref={helpButton} type="button" className={`ttml-spectrum-tool lyssna-editor-audio-picker${guideRequested ? " on" : ""}`}
+            aria-label="Audio sharing guide" title="Audio sharing guide" aria-expanded={guideRequested}
+            aria-controls={guideRequested ? introId : undefined} onClick={() => {
+              if (guideRequested) dismissGuide(false);
+              else setGuideRequested(true);
+            }}><CircleHelp size={15} aria-hidden="true" /> <span>Sharing guide</span></button>
+          <button
+            type="button"
+            className={`ttml-spectrum-tool lyssna-editor-audio-picker${everyLine ? " on" : ""}`}
+            aria-pressed={everyLine}
+            aria-label="Show every line"
+            title={everyLine ? "Showing every line" : "Showing the chosen lines"}
+            onClick={() => setEveryLine(!everyLine)}
+          >
+            {everyLine ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />} <span>Show every line</span>
+          </button>
+          <button
+            type="button"
+            className={`ttml-spectrum-tool lyssna-editor-audio-picker${follow ? " on" : ""}`}
+            aria-pressed={follow}
+            aria-label="Follow playback"
+            title="Keep the playhead in view while playing"
+            onClick={() => setFollow(!follow)}
+          >
+            <ArrowRightToLine size={15} aria-hidden="true" /> <span>Follow playback</span>
+          </button>
+          <div className="ttml-spectrum-settings">
+            <button
+              ref={settingsButton}
+              type="button"
+              className={`ttml-spectrum-tool lyssna-editor-audio-picker${settings ? " on" : ""}`}
+              aria-expanded={settings}
+              aria-controls={settings ? colorsId : undefined}
+              aria-label="Spectrogram colors"
+              title="Spectrogram colors"
+              onClick={() => setSettings(!settings)}
+            >
+              <Settings2 size={15} aria-hidden="true" /> <span>Colors</span>
+            </button>
+            {settings && (
+              <div
+                id={colorsId}
+                ref={colorsPanel}
+                className="ttml-spectrum-menu"
+                role="dialog"
+                aria-label="Spectrogram colors"
+                popover="auto"
+                onToggle={(event) => {
+                  if (event.newState === "closed") setSettings(false);
+                }}
+              >
+                <label className="ttml-palette-picker">
+                  <strong>Color palette</strong>
+                  <select value={palette} onChange={(event) => setPalette(event.currentTarget.value as Palette)}>
+                    {PALETTES.map(each => <option key={each.id} value={each.id}>{each.name}</option>)}
+                  </select>
+                </label>
+                <div className="ttml-palette-gradient" style={{ background: paletteRamp }} aria-hidden="true" />
+                {palette === "custom" ? <>
+                  <p>Position 0.0 is quietest and 1.0 is loudest.</p>
+                  <div className="ttml-palette-stops">
+                    {customStops.map((stop, index) => <div key={index} className="ttml-palette-stop">
+                      <input type="color" aria-label={`Color stop ${index + 1}`} value={stop.color}
+                        onChange={(event) => updateColorStop(index, { color: event.currentTarget.value })} />
+                      <input type="range" min="0" max="1" step="0.005" aria-label={`Position of color stop ${index + 1}`}
+                        value={stop.position} onChange={(event) => updateColorStop(index, { position: event.currentTarget.valueAsNumber })} />
+                      <input key={stop.position} type="number" min="0" max="1" step="0.001"
+                        aria-label={`Exact position of color stop ${index + 1}`} defaultValue={stop.position}
+                        onBlur={(event) => {
+                          const value = event.currentTarget.valueAsNumber;
+                          const position = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : stop.position;
+                          event.currentTarget.value = String(position);
+                          updateColorStop(index, { position });
+                        }}
+                        onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+                      <button className="ttml-remove-color-stop" type="button" disabled={customStops.length <= 2}
+                        aria-label={`Remove color stop ${index + 1}`}
+                        onClick={() => setCustomStops(customStops.filter((_, at) => at !== index))}>
+                        <Trash2 size={14} /> Remove
+                      </button>
+                    </div>)}
+                  </div>
+                  <div className="ttml-palette-actions">
+                    <button type="button" disabled={customStops.length >= MAX_STOPS} onClick={addColorStop}><Plus size={15} /> Add color stop</button>
+                    <button type="button" onClick={() => setCustomStops(DEFAULT_STOPS)}>Reset</button>
+                  </div>
+                </> : <button type="button" onClick={() => {
+                  setCustomStops(paletteStops(palette, customStops));
+                  setPalette("custom");
+                }}>Customize this palette</button>}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </section>
