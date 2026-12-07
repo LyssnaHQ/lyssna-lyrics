@@ -1,5 +1,14 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-8670d86
+
+### ✨ Highlights
+
+- **TTML Creator** hands playback back to Spotify at the current timestamp when you exit with unchanged lyrics, even if you were listening to local audio.
+- Imported audio plays a little louder above 50% volume, with up to 2 dB of playback boost.
+- **Load audio** and the spectrogram controls sit below the sharing status. Buttons show labels when they fit and switch to icons in narrow views.
+- The **Audio sharing guide** shows the picker image as soon as it opens.
+
 ## v1.4.4-c059beb
 
 ### ✨ Highlights
