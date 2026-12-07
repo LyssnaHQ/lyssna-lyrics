@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-fb765e2
+
+### ✨ Highlights
+
+- **Undo** and **Redo** in TTML Creator work after clicking the playbar, sliders, or an unchanged lyric field. While typing in a field, the shortcuts undo and redo your typing there.
+
 ## v1.4.4-00eaeb3
 
 ### ✨ Highlights
