@@ -789,14 +789,16 @@ export function getHost() {
         }
       });
       observer.observe(html, { childList: true, subtree: true });
+      // Spotify can round-trip the same slider position through a quantized volume.
+      const atTarget = (current: number) => Math.abs(current - level) <= 0.0001;
       const enforceVolume = () => {
         volumeWrite = volumeWrite.then(async () => {
-          if (lockedVolume === level && this.volume() !== level) await writeVolume(level);
+          if (lockedVolume === level && !atTarget(this.volume())) await writeVolume(level);
         }).catch(() => {});
       };
       enforceVolume();
       const unwatch = this.watchVolume((current) => {
-        if (current !== level) enforceVolume();
+        if (!atTarget(current)) enforceVolume();
       });
       return () => {
         unwatch();
