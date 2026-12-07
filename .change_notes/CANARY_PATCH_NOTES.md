@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-58b2a3f
+
+### ✨ Highlights
+
+- Apple Music lyrics can load when their last lyric ends after the duration declared in the file and still fits the playing track.
+
 ## v1.4.4-6ccc4b5
 
 ### ✨ Highlights
