@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-b746717
+
+### ✨ Highlights
+
+- The **Share Spotify audio** dialog shows the Lyssna microphone and uses Lyssna green for the guide's callouts. The first step now simply says to select Spotify.
+
 ## v1.4.4-d9c373c
 
 ### ✨ Highlights
