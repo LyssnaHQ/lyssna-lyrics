@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-ea4092c
+
+### ✨ Highlights
+
+- **Saved audio** smooths clicks at recording joins during playback and export while keeping lyric timing intact. This also works for existing recordings.
+
 ## v1.4.4-b7dd5fb
 
 ### ✨ Highlights
