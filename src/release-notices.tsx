@@ -3,8 +3,6 @@ import { ArrowUpRight, MicVocal, TriangleAlert, X } from "lucide-react";
 import type { Host, Root } from "./host";
 import type { BuildOptions } from "./settings-panel";
 import { applySpotifyTweaksPreset, setSetting } from "./enhancements/config";
-import { clearLiveSpectrograms, savedSpectrogramBytes } from "./creator/spectrum-storage";
-import { stopCreatorCaptures } from "./creator/capture-sessions";
 import { legacyPreferencesMigrated } from "./settings";
 import { SupportLinks } from "./support-links";
 import noticeCss from "./release-notices.css?inline";
@@ -16,8 +14,6 @@ const canaryNotesUrl = "https://ipixelgalaxy.com/lyssna-plugin/rewrite/v1.0/patc
 const lastBuildKey = "lyssna-lyrics.v1.last-public-build";
 const lastCanaryBuildKey = "lyssna-lyrics.v1.last-canary-build";
 const tweaksSetupKey = "lyssna-lyrics.v1.spotify-tweaks-setup";
-const spectrogramFormatKey = "lyssna-lyrics.v1.spectrogram-format";
-const spectrogramFormat = "detail";
 const termsDecisionKey = "lyssna-lyrics.v1.terms-decision";
 const termsRevision = "1";
 const integrationEvent = "lyssna-lyrics:integration-state";
@@ -503,39 +499,8 @@ export function startReleaseNotices(host: Host, options: BuildOptions) {
         if (!previous) showFirstLoad();
         else if (/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(previous)) showUpdatedDialog(previous, version, previousCanary ?? previous);
       };
-      const spectrogramNotice = async () => {
-        if (localStorage.getItem(spectrogramFormatKey) === spectrogramFormat) {
-          finish();
-          return;
-        }
-        const bytes = await savedSpectrogramBytes().catch(() => undefined);
-        if (controller.signal.aborted) return;
-        const markSeen = () => localStorage.setItem(spectrogramFormatKey, spectrogramFormat);
-        if (bytes) {
-          show({
-            title: "Improved spectrograms",
-            content: [
-              <p>New captures show more detail and stay aligned across replays. Clear older spectrograms to regenerate them as you play.</p>,
-              <p className="release-small">This only clears saved spectrograms. Audio recordings and lyrics stay saved.</p>,
-            ],
-            hideLinks: true,
-            primary: { label: "Clear spectrograms", run: () => {
-              markSeen();
-              void stopCreatorCaptures().then(() => clearLiveSpectrograms())
-                .catch(() => host.notifyError("Couldn’t clear saved spectrograms. Try again in Manage Stored Data."))
-                .finally(finish);
-            } },
-            secondary: "Keep spectrograms",
-            dismiss: () => { markSeen(); finish(); },
-          });
-          return;
-        }
-        if (bytes === 0) markSeen();
-        finish();
-      };
-      const next = () => void spectrogramNotice().catch(() => { startupPending = false; });
       if (localStorage.getItem(tweaksSetupKey)) {
-        next();
+        finish();
         return;
       }
       if (!existing) applySpotifyTweaksPreset(false);
@@ -545,7 +510,7 @@ export function startReleaseNotices(host: Host, options: BuildOptions) {
           else applySpotifyTweaksPreset(keep);
           localStorage.setItem(tweaksSetupKey, keep ? "yes" : "no");
         } catch { host.notifyError("Couldn’t save Spotify Tweaks preferences."); }
-        next();
+        finish();
       };
       showSpotifyTweaks(existing, choose);
     };

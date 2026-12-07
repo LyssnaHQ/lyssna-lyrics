@@ -24,10 +24,10 @@ type Tile = {
 type CompactionCandidate = { tile: Tile; bitrate: number };
 type TrackRecording = { uri: string; frames: number; sampleRate?: number; bytes?: number; savedAt?: number; sealed?: boolean };
 export type RecordingCoverage = { uri: string; frames: number; sampleRate: number; sealed?: boolean };
+export type RecordingUpdate = RecordingCoverage & { seconds: number[] };
 
-// Audio and spectrograms live in separate databases. Serialize their writes
-// for the same song across Spotify windows before checking completion.
-export function withRecordingWrite<T>(uri: string, write: () => Promise<T>): Promise<T> {
+// Serialize writes for the same song across Spotify windows.
+function withRecordingWrite<T>(uri: string, write: () => Promise<T>): Promise<T> {
   return navigator.locks ? navigator.locks.request(`lyssna-recording:${uri}`, write) : write();
 }
 
@@ -72,7 +72,7 @@ function complete(transaction: IDBTransaction) {
   });
 }
 
-const tileRange = (uri: string) => IDBKeyRange.bound([uri, 0], [uri, Number.MAX_SAFE_INTEGER]);
+const tileRange = (uri: string, first = 0, last = Number.MAX_SAFE_INTEGER) => IDBKeyRange.bound([uri, first], [uri, last]);
 // Older builds only read bare Spotify URIs, so they never treat compressed bytes as PCM.
 const opusUri = (uri: string) => `opus:${uri}`;
 const coverage = (ranges: Range[]) => ranges.reduce((sum, { start, end }) => sum + end - start, 0);
@@ -181,7 +181,7 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
   const candidates: CompactionCandidate[] = [];
   const writeId = crypto.randomUUID();
   const encodedUri = opusUri(uri);
-  let summary: RecordingCoverage | undefined;
+  let summary: RecordingUpdate | undefined;
   try {
     const [previous, compact] = await Promise.all([
       result<TrackRecording | undefined>(tracks.get(uri)), result<TrackRecording | undefined>(tracks.get(encodedUri)),
@@ -192,6 +192,7 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
       const sampleRate = previous?.frames ? previous.sampleRate ?? legacySampleRate : compact?.sampleRate ??
         (canEncodeOpus() && packets[0].bitrate ? opusSampleRate : packets[0].sampleRate);
       const changes = writeTiles(packets.map((packet) => resampleReplay(packet, sampleRate)), sampleRate);
+      const seconds: number[] = [];
       const next: TrackRecording = {
         uri, sampleRate, frames: previous?.frames ?? 0, bytes: previous ? previous.bytes : 0, savedAt: Date.now(),
       };
@@ -216,12 +217,13 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
         next.frames += frames - before;
         if (next.bytes !== undefined) next.bytes += tileBytes(tile) - previousBytes;
         tiles.put(tile);
+        seconds.push(index);
         if (bitrate && sampleRate === opusSampleRate && frames === sampleRate) candidates.push({ tile, bitrate });
       }));
       if (changes.size) {
         tracks.put(next);
         const sealed = await sealRecording(tracks, tiles, next, compact, uri, duration);
-        summary = { uri, sampleRate, frames: next.frames + compactFrames, sealed };
+        if (seconds.length) summary = { uri, sampleRate, frames: next.frames + compactFrames, sealed, seconds };
       }
     }
   } catch (error) {
@@ -288,6 +290,36 @@ export async function recordedCoverage(uri: string): Promise<RecordingCoverage |
   const [raw, compact]: (TrackRecording | undefined)[] = await Promise.all([result(store.get(uri)), result(store.get(opusUri(uri)))]);
   if (raw || compact) return { uri, frames: (raw?.frames ?? 0) + (compact?.frames ?? 0),
     sampleRate: compact?.sampleRate ?? raw?.sampleRate ?? legacySampleRate, sealed: raw?.sealed || compact?.sealed };
+}
+
+export async function readRecordedTiles(uri: string, first: number, last: number) {
+  const db = await openRecording();
+  const transaction = db.transaction(["tracks", "tiles"]);
+  const tracks = transaction.objectStore("tracks");
+  const tiles = transaction.objectStore("tiles");
+  const compactUri = opusUri(uri);
+  const [raw, compact, rawTiles, compactTiles] = await Promise.all([
+    result<TrackRecording | undefined>(tracks.get(uri)),
+    result<TrackRecording | undefined>(tracks.get(compactUri)),
+    result<Tile[]>(tiles.getAll(tileRange(uri, first, last))),
+    result<Tile[]>(tiles.getAll(tileRange(compactUri, first, last))),
+  ]);
+  const sampleRate = raw?.frames ? raw.sampleRate ?? legacySampleRate : compact?.sampleRate ?? legacySampleRate;
+  const byIndex = new Map(rawTiles.map((tile) => [tile.index, tile]));
+  if (sampleRate === opusSampleRate) for (const tile of compactTiles) byIndex.set(tile.index, tile);
+  return { sampleRate, tiles: [...byIndex.values()] };
+}
+
+export async function recordedTileBounds(uri: string) {
+  const db = await openRecording();
+  const tiles = db.transaction("tiles").objectStore("tiles");
+  const ranges = [tileRange(uri), tileRange(opusUri(uri))];
+  const edges = await Promise.all(ranges.flatMap((range) => [
+    result(tiles.openKeyCursor(range)),
+    result(tiles.openKeyCursor(range, "prev")),
+  ]));
+  const indices = edges.flatMap((edge) => edge ? [(edge.key as [string, number])[1]] : []);
+  if (indices.length) return { first: Math.min(...indices), last: Math.max(...indices) };
 }
 
 export async function deleteRecording(uri: string) {
@@ -367,8 +399,7 @@ export async function clearRecordedAudio() {
   window.dispatchEvent(new Event(savedAudioCleared));
 }
 
-export function createCapturedReplay(onSaved: (summary: RecordingCoverage) => void, onError: () => void,
-  saveSpectrum: () => Promise<void> | undefined) {
+export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void, onError: () => void) {
   const pending: ReplayPacket[] = [];
   let saving: Promise<void> | undefined;
   let compacting = false;
@@ -379,7 +410,6 @@ export function createCapturedReplay(onSaved: (summary: RecordingCoverage) => vo
     saving = (async () => {
       while (pending.length) {
         const batch = pending.splice(0, 10);
-        await saveSpectrum();
         const byTrack = new Map<string, ReplayPacket[]>();
         for (const packet of batch) {
           const packets = byTrack.get(packet.uri);

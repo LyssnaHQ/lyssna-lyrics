@@ -1,5 +1,3 @@
-import { withRecordingWrite } from "./captured-replay";
-
 export const LIVE_TILE_MS = 5_000;
 export const LIVE_SAMPLE_MS = 5;
 export const LIVE_COLUMNS = LIVE_TILE_MS / LIVE_SAMPLE_MS;
@@ -75,7 +73,6 @@ export async function readLiveTiles(uri: string, first: number, last: number): P
 }
 
 export const liveSpectrumCleared = "lyssna-lyrics:spectrograms-cleared";
-export const liveSpectrumSaved = "lyssna-lyrics:spectrograms-saved";
 
 export async function savedSpectrogramBytes() {
   const totals = await Promise.all(formats.map(async ({ name, bytes }) => {
@@ -153,28 +150,4 @@ export function mergeLiveTile(target: LiveTile, update: LiveTile) {
     }
   }
   return target;
-}
-
-export function saveLiveTiles(uri: string, tiles: LiveTile[]) {
-  return withRecordingWrite(uri, async () => {
-    const db = await openSpectrum(currentDatabase);
-    const changed: LiveTile[] = [];
-    await new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction("tiles", "readwrite");
-      transaction.oncomplete = () => resolve();
-      transaction.onabort = () => reject(transaction.error);
-      const store = transaction.objectStore("tiles");
-      for (const tile of tiles) {
-        const lookup = store.get([uri, tile.index]);
-        lookup.onsuccess = () => {
-          const previous = lookup.result as LiveTile | undefined;
-          if (previous && !tile.filled.some((incoming, column) => fillsColumn(previous.filled[column], incoming))) return;
-          const saved = previous ? mergeLiveTile(previous, tile) : tile;
-          store.put(saved);
-          changed.push(saved);
-        };
-      }
-    });
-    if (changed.length) window.dispatchEvent(new CustomEvent(liveSpectrumSaved, { detail: changed }));
-  });
 }

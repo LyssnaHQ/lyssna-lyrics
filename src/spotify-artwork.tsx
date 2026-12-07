@@ -4,7 +4,9 @@ import type { CanvasInfo, Host } from "./host";
 import { LyricsVisualiser } from "./lyssna/lyrics-visualiser";
 import { spectrumBars, VISUALISER_BARS, type VisualiserFrame } from "./lyssna/visualiser-frame";
 import { playCanvasMedia } from "./canvas-media";
-import type { SpotifyCapture } from "./creator/spotify-capture";
+import { recordedAudioSaved, type SpotifyCapture } from "./creator/spotify-capture";
+import { savedAudioCleared, type RecordingUpdate } from "./creator/captured-replay";
+import { readRecordedSpectrumTile } from "./creator/recorded-spectrum";
 import { AMPLITUDE_COLUMN, LIVE_TILE_MS, liveSpectrumCleared, readLiveTiles, type LiveTile } from "./creator/spectrum-storage";
 import { spotifySongUri } from "./spotify-song";
 import { cappedFps } from "./lyssna/frame-cap";
@@ -243,10 +245,21 @@ export function SpotifyVisualiser({ host, trackId, playing, opacity, capture, mo
       const uri = (event as CustomEvent<string | undefined>).detail;
       if (!uri || uri === spotifySongUri(trackId)) saved.current = undefined;
     };
+    const savedAudio = (event: Event) => {
+      const update = (event as CustomEvent<RecordingUpdate>).detail;
+      if (update.uri !== spotifySongUri(trackId) || !saved.current) return;
+      if (!update.seconds || update.seconds.some((second) => Math.floor(second * 1000 / LIVE_TILE_MS) === saved.current?.index)) {
+        saved.current = undefined;
+      }
+    };
     window.addEventListener(liveSpectrumCleared, clear);
+    window.addEventListener(savedAudioCleared, clear);
+    window.addEventListener(recordedAudioSaved, savedAudio);
     return () => {
       saved.current = undefined;
       window.removeEventListener(liveSpectrumCleared, clear);
+      window.removeEventListener(savedAudioCleared, clear);
+      window.removeEventListener(recordedAudioSaved, savedAudio);
     };
   }, [trackId]);
 
@@ -266,7 +279,9 @@ export function SpotifyVisualiser({ host, trackId, playing, opacity, capture, mo
         if (saved.current?.index !== index) {
           const request = { index, tile: undefined as LiveTile | undefined };
           saved.current = request;
-          void readLiveTiles(spotifySongUri(trackId), index, index).then(([tile]) => { request.tile = tile; }).catch(() => {});
+          const uri = spotifySongUri(trackId);
+          void readRecordedSpectrumTile(uri, index, undefined, 100, 128).catch(() => undefined)
+            .then(async (tile) => { request.tile = tile ?? (await readLiveTiles(uri, index, index))[0]; }).catch(() => {});
         }
         const tile = saved.current.tile;
         if (tile) {

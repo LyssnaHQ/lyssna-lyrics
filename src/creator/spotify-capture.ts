@@ -8,10 +8,7 @@ import { createCapturedReplay, isRecordingComplete, recordedCoverage, savedAudio
 import { trackCapture } from "./capture-sessions";
 import { confirmRecordingVolume, recordingVolume } from "./recording-volume";
 import processorSource from "./live-spectrum-processor.js?raw";
-import {
-  LIVE_COLUMNS, LIVE_ROWS, LIVE_SAMPLE_MS,
-  AMPLITUDE_COLUMN, MEASURED_COLUMN, INTERPOLATED_COLUMN, saveLiveTiles, type LiveTile,
-} from "./spectrum-storage";
+import { LIVE_ROWS } from "./spectrum-storage";
 
 type CaptureHandle = { handle: string; origin?: string };
 type CaptureDevices = MediaDevices & {
@@ -27,9 +24,10 @@ type DisplayOptions = DisplayMediaStreamOptions & {
   surfaceSwitching: "exclude";
 };
 type CaptureStatus = "idle" | "selecting" | "live";
-type FrameBatch = { first: number; amplitudes: Float32Array };
+type VisualiserFrame = { sequence: number; amplitudes: Float32Array };
 type ReplayBatch = { firstFrame: number; samples: Float32Array };
 const signalFloor = 10 ** (-120 / 20);
+const visualiserInterval = 20;
 const pcm24Scale = 0x800000;
 const minimumCaptureVolume = 0.01;
 const limiterRange = 2;
@@ -69,7 +67,6 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   let recordingRevision = 0;
   let usingLocalAudio = false;
   let syncProcessing: (() => void) | undefined;
-  let flushSpectrum: (() => Promise<void>) | undefined;
   let unlockVolume: (() => void) | undefined;
   let cancelVolumeWarning: (() => void) | undefined;
   let volumeWarningAccepted = false;
@@ -108,7 +105,6 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   const recordings = createCapturedReplay(
     (summary) => view.dispatchEvent(new CustomEvent(recordedAudioSaved, { detail: summary })),
     () => setMessage("Couldn’t save all recorded audio. Check Spotify’s local storage space."),
-    () => flushSpectrum?.(),
   );
   const { append: appendReplay, flush: flushReplay } = recordings;
 
@@ -121,7 +117,6 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       return;
     }
 
-    const dirty = new Map<string, Map<number, LiveTile>>();
     const durations = new Map<string, number>();
     const sealed = new Set<string>();
     const verification = new AbortController();
@@ -134,22 +129,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     let stopWatching: (() => void) | undefined;
     let stopVolume: (() => void) | undefined;
     let configured = false;
-    let spectrumWrites = Promise.resolve();
     let stopping: Promise<void> | undefined;
     let untrack: (() => void) | undefined;
-    const flush = () => {
-      if (!dirty.size) return spectrumWrites;
-      const changed = [...dirty.entries()];
-      dirty.clear();
-      spectrumWrites = spectrumWrites.then(async () => {
-        for (const [uri, tiles] of changed) {
-          await saveLiveTiles(uri, [...tiles.values()]);
-        }
-      }).catch(() => {
-        if (session === active) setMessage("Couldn’t save the spectrogram to Spotify’s local storage.");
-      });
-      return spectrumWrites;
-    };
     const clearSeals = (event: Event) => {
       const uri = (event as CustomEvent<string | undefined>).detail;
       if (uri) sealed.delete(uri);
@@ -180,10 +161,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         catch { /* The document may already be unloading. */ }
       }
       if (context) void context.close().catch(() => {});
-      const spectrumSaved = flush();
-      const audioSaved = flushReplay();
-      if (flushSpectrum === flush) flushSpectrum = undefined;
-      stopping = stoppingSession = Promise.allSettled([spectrumSaved, audioSaved]).then(() => {
+      stopping = stoppingSession = flushReplay().finally(() => {
         untrack?.();
         stoppingSession = undefined;
       });
@@ -192,7 +170,6 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     };
     const active = { stop };
     session = active;
-    flushSpectrum = flush;
     view.addEventListener(savedAudioCleared, clearSeals);
     untrack = trackCapture(stop);
     publish({ status: "selecting", message: sharePrompt, scope });
@@ -297,14 +274,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         gain.gain.setTargetAtTime(captureLevel(volume), audioContext.currentTime, 0.008);
         syncProcessing?.();
       });
-      const halfWindowMs = 500 * SPECTRUM_WINDOW_SIZE / audioContext.sampleRate;
       let previousClock: { uri: string; ms: number; now: number; transportRevision: number } | undefined;
       let lastUri: string | undefined;
       let recordedRevision = recordingRevision;
       let recordingFrom = 0;
       let captureFrom = 0;
       let replayFrom = 0;
-      let columnOffset: number | undefined;
       let replayOrigin: number | undefined;
       const leadingAudio: ReplayPacket[] = [];
       let replayHeard = false;
@@ -367,96 +342,60 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           // discontinuities need time for the captured audio to catch up.
           const preroll = switched ? Math.max(0, Math.min(125, playback.ms - 25)) : 125;
           replayFrom = playback.ms < 200 ? Math.max(recordingFrom, audioMs - preroll) : captureFrom;
-          columnOffset = undefined;
           replayOrigin = undefined;
           leadingAudio.length = 0;
           replayHeard = false;
         }
         previousClock = { ...playback, now };
-        return { uri, duration, ms, now, audioMs, discontinuity };
+        return { uri, duration, ms, audioMs };
       };
-      const encodeFrame = (amplitudes: Float32Array, start = 0) => {
+      const encodeFrame = (amplitudes: Float32Array) => {
         if (!heard) {
           let peak = 0;
-          for (let row = 0; row < LIVE_ROWS; row++) peak = Math.max(peak, amplitudes[start + row]);
+          for (let row = 0; row < LIVE_ROWS; row++) peak = Math.max(peak, amplitudes[row]);
           if (peak <= signalFloor) return false;
           heard = true;
         }
         for (let row = 0; row < LIVE_ROWS; row++) {
-          levels[row] = spectrumLevel(amplitudes[start + row]);
+          levels[row] = spectrumLevel(amplitudes[row]);
         }
         return true;
       };
-      const writeFrame = (uri: string, duration: number, frame: number, levels: Uint16Array, before?: Uint16Array, weight = 1) => {
-        if (frame < 0 || frame * LIVE_SAMPLE_MS >= duration) return;
-        if (!before) {
-          spectrumBars(spectrum, levels, 1, 0, true);
-          spectrumTrack = uri;
-          spectrumAt = view.performance.now();
-        }
-        const index = Math.floor(frame / LIVE_COLUMNS);
-        const column = frame % LIVE_COLUMNS;
-        let tiles = dirty.get(uri);
-        if (!tiles) dirty.set(uri, tiles = new Map());
-        let tile = tiles.get(index);
-        if (!tile) {
-          tile = { uri, index, levels: new Uint16Array(LIVE_ROWS * LIVE_COLUMNS), filled: new Uint8Array(LIVE_COLUMNS) };
-          tiles.set(index, tile);
-        }
-        if (tile.filled[column] & MEASURED_COLUMN) return;
-        for (let row = 0; row < LIVE_ROWS; row++) {
-          const level = levels[row];
-          tile.levels[row * LIVE_COLUMNS + column] = before ? Math.round(before[row] + (level - before[row]) * weight) : level;
-        }
-        tile.filled[column] = AMPLITUDE_COLUMN | (before ? INTERPOLATED_COLUMN : MEASURED_COLUMN);
+      const updateVisualiser = (uri: string) => {
+        spectrumBars(spectrum, levels, 1, 0, true);
+        spectrumTrack = uri;
+        spectrumAt = view.performance.now();
       };
       const sampleOnTimer = () => {
-        setMessage("Saving spectrograms only. This client couldn’t start audio recording.");
+        setMessage("This client couldn't start audio recording. Live visualizer only.");
         const analyser = audioContext.createAnalyser();
         analyser.fftSize = SPECTRUM_WINDOW_SIZE;
         limiter.connect(analyser);
         const samples = new Float32Array(SPECTRUM_WINDOW_SIZE);
         const amplitudes = new Float32Array(LIVE_ROWS);
         const analyse = createSpectrumAnalyser(audioContext.sampleRate, LIVE_ROWS);
-        const previousLevels = new Uint16Array(LIVE_ROWS);
-        let previousSample = -1;
-        let previousSampleAt = 0;
         timer = view.setInterval(() => {
           const clock = captureClock();
-          if (!clock || clock.audioMs < captureFrom || audio.muted) {
-            previousSample = -1;
-            return;
-          }
+          if (!clock || clock.audioMs < captureFrom || audio.muted) return;
           analyser.getFloatTimeDomainData(samples);
           analyse(samples, samples, samples.length / 2, amplitudes);
-          if (!encodeFrame(amplitudes)) return;
-          const sample = Math.floor((clock.ms - halfWindowMs) / LIVE_SAMPLE_MS);
-          const elapsed = clock.now - previousSampleAt;
-          const distance = sample - previousSample;
-          if (!clock.discontinuity && previousSample >= 0 && distance > 1 && distance * LIVE_SAMPLE_MS <= 80 && elapsed <= 100 &&
-            Math.abs(distance * LIVE_SAMPLE_MS - elapsed) < 35) {
-            for (let missing = 1; missing < distance; missing++) writeFrame(clock.uri, clock.duration, previousSample + missing, levels, previousLevels, missing / distance);
-          }
-          writeFrame(clock.uri, clock.duration, sample, levels);
-          previousLevels.set(levels);
-          previousSample = sample;
-          previousSampleAt = clock.now;
-        }, LIVE_SAMPLE_MS);
+          if (encodeFrame(amplitudes)) updateVisualiser(clock.uri);
+        }, visualiserInterval);
       };
-      saveTimer = view.setInterval(() => { flush(); void flushReplay(); }, 1000);
+      saveTimer = view.setInterval(() => void flushReplay(), 1000);
       try {
         const url = view.URL.createObjectURL(new view.Blob([analyserSource, "\n", processorSource], { type: "text/javascript" }));
         try { await audioContext.audioWorklet.addModule(url); }
         finally { view.URL.revokeObjectURL(url); }
         if (session !== active) return;
         const node = new view.AudioWorkletNode(audioContext, "lyssna-live-spectrum", {
-          processorOptions: { rows: LIVE_ROWS, interval: LIVE_SAMPLE_MS },
+          processorOptions: { rows: LIVE_ROWS, interval: visualiserInterval },
           outputChannelCount: [1],
         });
         worklet = node;
         const output = audioContext.createGain();
         output.gain.value = 0;
-        node.port.onmessage = ({ data }: MessageEvent<FrameBatch | ReplayBatch>) => {
+        node.port.onmessage = ({ data }: MessageEvent<VisualiserFrame | ReplayBatch>) => {
           const clock = captureClock();
           if (!clock || audio.muted) return;
           if ("samples" in data) {
@@ -485,13 +424,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             }
             return;
           }
-          // Map the worklet's continuous audio clock to the Spotify playhead once per uninterrupted stretch.
-          const offset = columnOffset ??= Math.round((clock.ms - clock.audioMs - halfWindowMs) / LIVE_SAMPLE_MS);
-          for (let i = 0; i < data.amplitudes.length / LIVE_ROWS; i++) {
-            if (session !== active) break;
-            const sequence = data.first + i;
-            if ((sequence + 0.5) * LIVE_SAMPLE_MS < captureFrom || !encodeFrame(data.amplitudes, i * LIVE_ROWS)) continue;
-            writeFrame(clock.uri, clock.duration, sequence + offset, levels);
+          if ((data.sequence + 0.5) * visualiserInterval >= captureFrom && encodeFrame(data.amplitudes)) {
+            updateVisualiser(clock.uri);
           }
         };
         node.onprocessorerror = () => {
@@ -560,10 +494,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       spectrumAt = 0;
       syncVolumeLock();
       syncProcessing?.();
-      if (!allowed) {
-        void flushSpectrum?.();
-        void flushReplay();
-      }
+      if (!allowed) void flushReplay();
     },
     transportChanged: () => { transportRevision++; },
     setLocalAudio(active: boolean) {

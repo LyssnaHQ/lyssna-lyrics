@@ -954,7 +954,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
           </div>
           {!visible.length && (
             <p className="ttml-spectrum-empty">
-              {liveCapture ? liveSpectrum.status === "live" ? "Play Spotify to fill this part of the spectrogram." : "No saved audio analysis in this part of the song."
+              {liveCapture ? liveSpectrum.loading ? "Drawing the spectrogram..." : liveSpectrum.status === "live"
+                ? "Play Spotify to fill this part of the spectrogram." : "No saved audio analysis in this part of the song."
                 : failed === failureKey
                 ? pitch ? "Spotify pitch analysis is unavailable for this track. Open a local audio file for the spectrogram." : "Couldn’t draw the spectrogram."
                 : pitch ? "Loading Spotify pitch analysis…" : "Drawing the spectrogram…"}

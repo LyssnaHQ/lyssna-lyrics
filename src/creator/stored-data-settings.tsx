@@ -15,7 +15,7 @@ import { FeedbackNotice, type ReportFeedback } from "../feedback-notice";
 
 const rows = [
   { id: "audio", label: "Saved audio", help: "Recordings saved on this device for playback and export.", bytes: savedAudioBytes, clear: clearRecordedAudio, list: listRecordedTracks, remove: deleteRecording, stopsCapture: true },
-  { id: "spectrum", label: "Saved spectrograms", help: "Spectrograms captured from Spotify audio.", bytes: savedSpectrogramBytes, clear: clearLiveSpectrograms, list: listSpectrogramTracks, remove: clearLiveSpectrograms, stopsCapture: true },
+  { id: "spectrum", label: "Saved spectrograms", help: "Spectrograms saved by earlier versions. New spectrograms are drawn from saved audio.", bytes: savedSpectrogramBytes, clear: clearLiveSpectrograms, list: listSpectrogramTracks, remove: clearLiveSpectrograms, stopsCapture: false },
   { id: "cover", label: "Animated cover art", help: `Up to ${motionArtworkBudget / 1_000_000_000} GB of animated covers saved on this device for reuse across restarts.`, bytes: cachedMotionArtworkBytes, clear: clearMotionArtworkCache, list: listStoredMotionArtwork, remove: removeMotionArtworkCache, stopsCapture: false },
 ] as const;
 
@@ -55,6 +55,10 @@ function StoredDataItem({ host, cache, entry, busy, format, changeFormat, remove
   const title = details?.title || local?.title || (cache.id === "cover" ? `Album ${albumId}` : `Track ${trackId ?? entry.key}`);
   const artists = details?.artists || local?.artist;
   const filename = [title, artists].filter(Boolean).join(" - ");
+  async function exportSpectrum() {
+    const image = await exportSpectrogram(entry.key, cache.id === "audio" ? "audio" : "legacy");
+    downloadStoredFile(image, `${filename} - Spectrogram`, "png");
+  }
   async function exportItem() {
     if (!recordingExportEnabled()) return;
     if (cache.id === "cover") {
@@ -62,7 +66,7 @@ function StoredDataItem({ host, cache, entry, busy, format, changeFormat, remove
       if (!art) throw new Error("This cover is no longer saved.");
       downloadStoredFile(art, filename, extension === "webm" ? "webm" : "mp4");
     } else if (cache.id === "spectrum") {
-      downloadStoredFile(await exportSpectrogram(entry.key), `${filename} - Spectrogram`, "png");
+      await exportSpectrum();
     } else {
       const track = details?.track ?? (trackId && !local ? await within(host.lookupTrack(trackId), 4000) : undefined);
       const audio = await readStoredRecording(entry.key, track?.duration_ms ?? local?.duration);
@@ -89,6 +93,8 @@ function StoredDataItem({ host, cache, entry, busy, format, changeFormat, remove
           {Object.entries(recordingFormats).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>}
         <button type="button" className="pill outline" disabled={busy} aria-label={`Export ${title}`} onClick={() => runExport(exportItem)}>Export</button>
+        {cache.id === "audio" && <button type="button" className="pill outline" disabled={busy}
+          onClick={() => runExport(exportSpectrum)}>Export spectrogram</button>}
       </>}
       <button type="button" className="pill outline" disabled={busy} aria-label={`Delete ${title}`} onClick={remove}>Delete</button>
     </div>

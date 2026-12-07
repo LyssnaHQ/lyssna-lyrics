@@ -1,5 +1,3 @@
-const batchSize = 4;
-
 class LiveSpectrumProcessor extends AudioWorkletProcessor {
   constructor({ processorOptions }) {
     super();
@@ -9,8 +7,7 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     this.analyse = createSpectrumAnalyser(sampleRate, rows);
     this.ring = new Float32Array(SPECTRUM_WINDOW_SIZE);
     this.position = 0;
-    this.amplitudes = new Float32Array(rows * batchSize);
-    this.count = 0;
+    this.amplitudes = new Float32Array(rows);
     this.replay = new Float32Array(Math.round(sampleRate / 10) * 2);
     this.replayOffset = 0;
     this.enabled = false;
@@ -34,13 +31,10 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
   }
 
   sample(sequence) {
-    const offset = this.count * this.rows;
     const center = this.position + this.ring.length / 2;
-    this.analyse(this.ring, this.ring, center, this.amplitudes, offset, this.ring.length - 1);
-    if (++this.count < batchSize) return;
-    this.port.postMessage({ first: sequence - batchSize + 1, amplitudes: this.amplitudes }, [this.amplitudes.buffer]);
-    this.amplitudes = new Float32Array(this.rows * batchSize);
-    this.count = 0;
+    this.analyse(this.ring, this.ring, center, this.amplitudes, 0, this.ring.length - 1);
+    this.port.postMessage({ sequence, amplitudes: this.amplitudes }, [this.amplitudes.buffer]);
+    this.amplitudes = new Float32Array(this.rows);
   }
 
   process([input = []]) {
@@ -50,7 +44,6 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     if (this.nextSequence === undefined || currentFrame !== this.nextBlock) {
       this.sendReplay();
       this.nextSequence = Math.ceil((currentFrame + this.ring.length) / this.hop - 0.5);
-      this.count = 0;
     }
     this.nextBlock = currentFrame + left.length;
     let nextFrame = Math.round((this.nextSequence + 0.5) * this.hop);
