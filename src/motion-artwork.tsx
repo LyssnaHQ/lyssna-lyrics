@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Host } from "./host";
+import type { Host, Track } from "./host";
+import { spotifySongUri } from "./spotify-song";
 import { cappedFps } from "./lyssna/frame-cap";
 import { lyssnaInstallReady, lyssnaRequest, lyssnaRetryAt } from "./lyssna-api";
 import { fetchSpotifyMedia } from "./spotify-media";
-import { clearStoredMotionArtwork, deleteStoredMotionArtwork, readStoredMotionArtwork, saveMotionArtwork } from "./motion-artwork-storage";
+import { clearStoredMotionArtwork, deleteStoredMotionArtwork, readStoredMotionArtwork, saveMotionArtwork, type MotionArtworkTrack } from "./motion-artwork-storage";
 import workerSource from "./motion-artwork-worker.js?raw";
 
 const digits = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -114,7 +115,7 @@ function convertCover(input: ArrayBuffer, signal: AbortSignal, update: (progress
   });
 }
 
-function startCoverLoad(key: string, source: string, format: "mp4" | "webm") {
+function startCoverLoad(key: string, source: string, format: "mp4" | "webm", track?: MotionArtworkTrack) {
   const abort = new AbortController();
   const timeout = window.setTimeout(() => abort.abort(), 60_000);
   function update(progress: number) {
@@ -129,7 +130,7 @@ function startCoverLoad(key: string, source: string, format: "mp4" | "webm") {
     }).catch(() => undefined).then((blob) => {
       if (loads.get(key) !== load || !blob) return;
       rememberCover(key, blob);
-      void saveMotionArtwork(key, blob).catch(() => {});
+      void saveMotionArtwork(key, blob, track).catch(() => {});
       return blob;
     }).finally(() => {
       window.clearTimeout(timeout);
@@ -233,9 +234,12 @@ export function startMotionArtworkPrefetch(host: Host, enabled: () => boolean) {
   };
 }
 
-export function useAlbumMotionArtwork(albumUri: string | undefined, suppliedUpc: string | undefined, enabled: boolean, view: Window = window) {
+export function useAlbumMotionArtwork(track: Track | null | undefined, enabled: boolean, view: Window = window) {
   const format = useMemo(() => motionArtworkFormat(view), [view]);
-  const album = albumId(albumUri);
+  const album = albumId(track?.albumUri);
+  const suppliedUpc = track?.albumUpc;
+  const currentTrack = useRef(track);
+  currentTrack.current = track;
   const key = enabled && album && format ? `${album}:${format}` : undefined;
   const [art, setArt] = useState<{ key: string; cover: MotionCover }>();
   useEffect(() => {
@@ -247,6 +251,10 @@ export function useAlbumMotionArtwork(albumUri: string | undefined, suppliedUpc:
     let timer: number | undefined;
     let objectUrl: string | undefined;
     let unsubscribe: (() => void) | undefined;
+    const song = currentTrack.current;
+    const metadata = song && !song.local && albumId(song.albumUri) === album ? {
+      uri: spotifySongUri(song.id), title: song.title, artists: song.artists, album: song.album, cover: song.cover,
+    } : undefined;
 
     function show(blob: Blob) {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -255,7 +263,7 @@ export function useAlbumMotionArtwork(albumUri: string | undefined, suppliedUpc:
     }
 
     async function download(url: string, current: () => boolean) {
-      const load = loads.get(cacheKey) ?? startCoverLoad(cacheKey, url, format!);
+      const load = loads.get(cacheKey) ?? startCoverLoad(cacheKey, url, format!, metadata);
       load.users++;
       const progress = (value?: number) => {
         if (current()) setArt({ key: cacheKey, cover: { state: "loading", progress: value } });
@@ -285,7 +293,7 @@ export function useAlbumMotionArtwork(albumUri: string | undefined, suppliedUpc:
       try {
         await clearing?.catch(() => {});
         if (!current()) return;
-        const cached = recentCovers.get(cacheKey) ?? await readStoredMotionArtwork(cacheKey).catch(() => undefined);
+        const cached = recentCovers.get(cacheKey) ?? await readStoredMotionArtwork(cacheKey, { track: metadata }).catch(() => undefined);
         if (!current()) return;
         if (cached) { show(cached); return; }
         const upc = normalizeUpc(suppliedUpc) ?? await albumUpc(album!);

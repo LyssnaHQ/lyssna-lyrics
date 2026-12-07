@@ -225,11 +225,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     sameArtwork(feature.image, cover) || sameArtwork(feature.image, soundtrack?.image));
   const canvasReady = !!canvasTrack && canvasTracks.includes(canvasTrack) && readyCanvases.has(canvasTrack);
   const animateCover = !suspended && !!trackId && featureMatches && !place && !canvasReady && settings.animated_covers && !reduceMotion;
-  const motion = useAlbumMotionArtwork(
-    playingUri ? native.track?.albumUri : undefined,
-    playingUri ? native.track?.albumUpc : undefined,
-    animateCover,
-  );
+  const motion = useAlbumMotionArtwork(playingUri ? native.track : undefined, animateCover);
   const setCanvasReady = useCallback((id: string, ready: boolean) => {
     setReadyCanvases(previous => {
       if (previous.has(id) === ready) return previous;

@@ -683,7 +683,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       }}>
         {submenu === "sources" && <SourcesManager settings={settings} change={change} />}
         {submenu === "library" && <LyricsLibrary notice={report} />}
-        {submenu === "storage" && <StoredDataSettings host={host} notice={report} removeRecording={removeRecording} />}
+        {submenu === "storage" && <StoredDataSettings host={host} notice={report} reduceMotion={settings.reduce_motion} removeRecording={removeRecording} />}
         {submenu === "hidden" && (hiddenSettings.length ? <div className="lyrics-settings-group">{hiddenSettings}</div>
           : <p className="settings-submenu-empty">No hidden settings.</p>)}
         {submenu === "credits" && <div className="lyrics-settings-group">

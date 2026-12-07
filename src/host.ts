@@ -62,12 +62,16 @@ type CatalogueResult = {
   data?: { trackUnion?: { canvas?: CanvasInfo | null; creditsTrait?: {
     contributors?: { items?: TrackCredit[] };
   } }; albumUnion?: {
+    name?: string;
+    artists?: { items?: { profile?: { name?: string } }[] };
+    coverArt?: HeaderImages;
     date?: { isoString?: string; year?: number };
     tracksV2?: { totalCount?: number; items?: { track?: {
       uri?: string;
       name?: string;
       duration?: { totalMilliseconds?: number };
       artists?: { items?: { profile?: { name?: string } }[] };
+      playability?: { playable?: boolean };
     } }[] };
   }; artistUnion?: {
     headerImage?: { data?: HeaderImages };
@@ -221,6 +225,7 @@ type CatalogueAlbum = {
   release_date?: string;
   album_type?: string;
   total_tracks?: number;
+  tracks?: { items?: (TtmlTrack & { is_playable?: boolean })[] };
   genres?: string[];
   label?: string;
   copyrights?: { type: string; text: string }[];
@@ -397,6 +402,11 @@ export function getHost() {
     if (track) return track;
     const native = await spotifyTrackMetadata(id);
     return isTtmlTrack(native) ? native : undefined;
+  }
+  async function lookupAlbum(uri?: string) {
+    const id = /^spotify:album:([A-Za-z0-9]{22})$/.exec(uri ?? "")?.[1];
+    if (!spotifyWeb || !id) return;
+    return await spotifyWeb.get(`https://api.spotify.com/v1/albums/${id}`) as CatalogueAlbum | undefined;
   }
   const playerAPI = () => (kit?.Platform.PlayerAPI as PlayerAPI | undefined) ?? spice?.Player.origin;
   const queuePlayer = (kit?.Platform.PlayerAPI ?? spice?.Platform?.PlayerAPI) as PlayerAPI | undefined;
@@ -693,10 +703,27 @@ export function getHost() {
       return normalizeIsrc(known) ?? (await spotifyTrackMetadata(id))?.external_ids?.isrc
         ?? normalizeIsrc((await lookupWebTrack(id))?.external_ids?.isrc);
     },
-    async lookupAlbum(uri?: string) {
-      const id = /^spotify:album:([A-Za-z0-9]{22})$/.exec(uri ?? "")?.[1];
-      if (!spotifyWeb || !id) return;
-      return await spotifyWeb.get(`https://api.spotify.com/v1/albums/${id}`) as CatalogueAlbum | undefined;
+    lookupAlbum,
+    async lookupAlbumPreview(uri: string) {
+      const { definitions, request } = graph();
+      if (definitions?.getAlbum && request) {
+        const result = await request(definitions.getAlbum, { uri, locale: "", offset: 0, limit: 10 }).catch(() => undefined);
+        const album = result?.data?.albumUnion;
+        if (album?.name) {
+          const track = album.tracksV2?.items?.find(({ track }) =>
+            track?.name && spotifySongKey(track.uri) && track.playability?.playable !== false)?.track;
+          const artists = (track?.artists ?? album.artists)?.items?.flatMap(({ profile }) => profile?.name ? [{ name: profile.name }] : []);
+          const cover = album.coverArt?.sources?.findLast(({ url }) => url)?.url;
+          return { title: album.name, artists, cover: cover && artwork(cover),
+            track: track?.uri && track.name ? { uri: track.uri, name: track.name } : undefined };
+        }
+      }
+      const album = await lookupAlbum(uri);
+      if (album?.name) {
+        const track = album.tracks?.items?.find(({ uri, name, is_playable }) => name && spotifySongKey(uri) && is_playable !== false);
+        return { title: album.name, artists: track?.artists ?? album.artists,
+          cover: album.images?.findLast(({ url }) => url)?.url, track };
+      }
     },
     spotifyLyrics(id: string) {
       if (!spotifyWeb || !/^[A-Za-z0-9]{22}$/.test(id)) return;

@@ -498,7 +498,7 @@ function NowPlayingBackdrop({ host, panel }: { host: Host; panel: HTMLElement })
 function SpotifyMotionCover({ host }: { host: Host }) {
   const { track, playing } = usePlayback(host, true);
   const settings = useReviewerSettings(useLiveSettings(), track?.id);
-  const cover = useAlbumMotionArtwork(track?.albumUri, track?.albumUpc, settings.animated_covers && !settings.reduce_motion);
+  const cover = useAlbumMotionArtwork(track, settings.animated_covers && !settings.reduce_motion);
   return <MotionArtwork cover={cover} playing={playing} />;
 }
 
@@ -917,7 +917,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const background = settings.lyrics_background;
   const artistUri = track?.artistUri;
   const albumUri = track?.albumUri;
-  const motion = useAlbumMotionArtwork(albumUri, track?.albumUpc,
+  const motion = useAlbumMotionArtwork(track,
     !showCreator && settings.animated_covers && !settings.reduce_motion && !hideArtwork && !displayedCanvas, view);
   const year = track?.year ?? (albumYear?.uri === albumUri ? albumYear?.year : undefined);
   useEffect(() => {
