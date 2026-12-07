@@ -4,6 +4,14 @@ export const spectrumFrequency = (position) => lowFrequency * frequencyRatio ** 
 export const spectrumFrequencyPosition = (hz) => Math.log(hz / lowFrequency) / Math.log(frequencyRatio);
 
 export const SPECTRUM_WINDOW_SIZE = 4096;
+export const VOICE_SPECTRUM_CONTEXT_SECONDS = 0.5;
+
+const melBase = 700;
+const voiceLow = 80;
+const voiceHigh = 8_000;
+const voiceRatio = (voiceHigh + melBase) / (voiceLow + melBase);
+export const voiceSpectrumFrequency = (position) => (voiceLow + melBase) * voiceRatio ** position - melBase;
+export const voiceSpectrumFrequencyPosition = (hz) => Math.log((hz + melBase) / (voiceLow + melBase)) / Math.log(voiceRatio);
 
 function spectrumWindow(size) {
   const taper = Float32Array.from({ length: size }, (_, i) => 0.5 * (1 - Math.cos(2 * Math.PI * i / (size - 1))));
@@ -22,20 +30,42 @@ function spectrumWindow(size) {
 
 const bassWindow = spectrumWindow(SPECTRUM_WINDOW_SIZE);
 const transientWindow = spectrumWindow(1024);
+let voiceWindow;
 
-function spectrumBand(window, sampleRate, rows, firstRow, endRow) {
+function spectrumBand(window, sampleRate, rows, firstRow, endRow, frequency = spectrumFrequency, sideLevel = 0) {
   const { size, taper, reversed, cosine, sine } = window;
   const real = new Float32Array(size);
   const imaginary = new Float32Array(size);
   const edges = Float32Array.from({ length: endRow - firstRow + 1 }, (_, edge) =>
-    Math.min(size / 2 - 1, spectrumFrequency(1 - (firstRow + edge) / rows) * size / sampleRate));
-  const powerAt = (bin) => real[bin] ** 2 + imaginary[bin] ** 2;
+    Math.min(size / 2 - 1, frequency(1 - (firstRow + edge) / rows) * size / sampleRate));
+  const monoPower = (bin) => real[bin] ** 2 + imaginary[bin] ** 2;
+  function voicePower(bin) {
+    // Recover the mid and side spectra from one complex transform.
+    const mirror = (size - bin) & (size - 1);
+    const midPower = ((real[bin] + real[mirror]) ** 2 + (imaginary[bin] - imaginary[mirror]) ** 2) / 4;
+    const sidePower = ((imaginary[bin] + imaginary[mirror]) ** 2 + (real[mirror] - real[bin]) ** 2) / 4;
+    const centred = Math.max(0, (midPower - sidePower) / (midPower + sidePower) || 0);
+    return midPower * (sideLevel + (1 - sideLevel) * centred ** 3);
+  }
   return (left, right, center, output, offset, mask) => {
     const start = center - size / 2;
-    imaginary.fill(0);
-    for (let i = 0; i < size; i++) {
-      const at = (start + i) & mask;
-      real[reversed[i]] = ((left[at] ?? 0) + (right[at] ?? 0)) * taper[i] / 2;
+    const stereo = sideLevel !== 0 && left !== right;
+    const powerAt = stereo ? voicePower : monoPower;
+    if (stereo) {
+      for (let i = 0; i < size; i++) {
+        const at = (start + i) & mask;
+        const l = left[at] ?? 0;
+        const r = right[at] ?? 0;
+        const gain = taper[i] / 2;
+        real[reversed[i]] = (l + r) * gain;
+        imaginary[reversed[i]] = (l - r) * gain;
+      }
+    } else {
+      imaginary.fill(0);
+      for (let i = 0; i < size; i++) {
+        const at = (start + i) & mask;
+        real[reversed[i]] = ((left[at] ?? 0) + (right[at] ?? 0)) * taper[i] / 2;
+      }
     }
     for (let width = 2; width <= size; width *= 2) {
       const half = width / 2;
@@ -79,6 +109,87 @@ export function createSpectrumAnalyser(sampleRate, rows) {
   return (left, right, center, output, offset = 0, mask = -1) => {
     bass(left, right, center, output, offset, mask);
     transients(left, right, center, output, offset, mask);
+  };
+}
+
+export function createVoiceSpectrumAnalyser(sampleRate, rows) {
+  voiceWindow ??= spectrumWindow(2048);
+  const longStart = Math.floor((1 - voiceSpectrumFrequencyPosition(1800)) * rows);
+  const shortEnd = Math.ceil((1 - voiceSpectrumFrequencyPosition(900)) * rows);
+  const long = spectrumBand(voiceWindow, sampleRate, rows, longStart, rows, voiceSpectrumFrequency, 0.12);
+  const short = spectrumBand(transientWindow, sampleRate, rows, 0, shortEnd, voiceSpectrumFrequency, 0.12);
+  const frequencies = Float32Array.from({ length: rows }, (_, row) => voiceSpectrumFrequency(1 - (row + 0.5) / rows));
+  const blend = Float32Array.from(frequencies, hz => Math.min(1, Math.max(0, (hz - 900) / 900)));
+  const tilt = Float32Array.from(frequencies, hz => hz <= sampleRate / 2 ? Math.sqrt(Math.max(1, hz / 500)) : 0);
+  const shortAmplitudes = new Float32Array(shortEnd);
+
+  function measure(left, right, center, output) {
+    long(left, right, center, output, 0, -1);
+    short(left, right, center, shortAmplitudes, 0, -1);
+    for (let row = 0; row < longStart; row++) output[row] = shortAmplitudes[row] * Math.sqrt(0.6);
+    for (let row = longStart; row < shortEnd; row++) {
+      output[row] = Math.sqrt((1 - blend[row]) * output[row] ** 2 + blend[row] * 0.6 * shortAmplitudes[row] ** 2);
+    }
+  }
+
+  // Estimate each band's steady background from the lower part of a short history.
+  // Sparse samples keep the cost independent of the zoom level.
+  const historySize = 12;
+  const step = Math.max(1, Math.round(sampleRate * VOICE_SPECTRUM_CONTEXT_SECONDS / historySize));
+  const history = new Float32Array(rows * historySize);
+  const background = new Float32Array(rows);
+  const sample = new Float32Array(rows);
+  let slot = 0;
+  let next = -Infinity;
+  let previous = -Infinity;
+
+  function remember(amplitudes) {
+    for (let row = 0; row < rows; row++) history[slot * rows + row] = amplitudes[row] ** 2;
+    slot = (slot + 1) % historySize;
+  }
+
+  return (left, right, center, output) => {
+    const oldest = center - step * historySize;
+    if (next < oldest || center < previous) {
+      history.fill(0);
+      next = oldest;
+      slot = 0;
+    }
+    let changed = false;
+    for (; next <= center - step; next += step) {
+      measure(left, right, next, sample);
+      remember(sample);
+      changed = true;
+    }
+    measure(left, right, center, output);
+    if (next <= center) {
+      remember(output);
+      next += step;
+      changed = true;
+    }
+    previous = center;
+
+    for (let row = 0; row < rows; row++) {
+      if (changed) {
+        let lowest = Infinity;
+        let second = Infinity;
+        let third = Infinity;
+        for (let at = row; at < history.length; at += rows) {
+          const energy = history[at];
+          if (energy <= lowest) {
+            third = second;
+            second = lowest;
+            lowest = energy;
+          } else if (energy <= second) {
+            third = second;
+            second = energy;
+          } else if (energy < third) third = energy;
+        }
+        background[row] = third * 0.8;
+      }
+      const energy = output[row] ** 2;
+      output[row] = Math.sqrt(Math.max(energy * 0.12, energy - background[row])) * tilt[row];
+    }
   };
 }
 

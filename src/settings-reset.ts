@@ -20,11 +20,16 @@ const preferenceKeys = new Set([
   "lyssna.ttml-replace-options",
   "lyssna.ttml-show-preview",
   "lyssna.ttml-spectrogram",
+  "lyssna.ttml-spectrum-centered",
   "lyssna.ttml-spectrum-color-stops",
+  "lyssna.ttml-spectrum-division",
   "lyssna.ttml-spectrum-palette",
+  "lyssna.ttml-spectrum-snap",
+  "lyssna.ttml-spectrum-voice",
   "lyssna.ttml-split-options",
   "lyssna.ttml-splits",
   "lyssna.ttml-sync-roman",
+  "lyssna.ttml-timing-view",
   "lyssna.ttml-word-roman",
 ]);
 

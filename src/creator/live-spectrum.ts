@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCreatorEnvironment } from "./environment";
 import { recordedCoverage, savedAudioCleared, type RecordingUpdate } from "./captured-replay";
 import { readCreatorSpectrumTile } from "./recorded-spectrum";
@@ -7,10 +7,13 @@ import { hasLiveSpectrum, LIVE_TILE_MS, liveSpectrumCleared, type LiveTile } fro
 
 type BufferedTile = { tile: LiveTile; revision: number };
 
-export function useLiveSpectrum(uri: string, canCapture: boolean) {
+export function useLiveSpectrum(uri: string, canCapture: boolean, preferVoice = false) {
   const { capture, view } = useCreatorEnvironment();
   const state = useSyncExternalStore(capture.subscribe, capture.state);
   const [hasSaved, setHasSaved] = useState(false);
+  const [recordedUri, setRecordedUri] = useState<string>();
+  const hasRecorded = recordedUri === uri;
+  const voice = preferVoice && (hasRecorded || state.status === "live");
   const [loading, setLoading] = useState(false);
   const [, redraw] = useState(0);
   const tiles = useRef(new Map<number, BufferedTile>());
@@ -18,8 +21,11 @@ export function useLiveSpectrum(uri: string, canCapture: boolean) {
   const visible = useRef({ first: 0, last: -1 });
   const refresh = useRef<() => void>(undefined);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const controller = new AbortController();
+    tiles.current.clear();
+    loaded.current.clear();
+    redraw(value => value + 1);
     let generation = 0;
     let working = false;
     let version = 0;
@@ -30,7 +36,9 @@ export function useLiveSpectrum(uri: string, canCapture: boolean) {
         hasLiveSpectrum(uri).catch(() => false),
         recordedCoverage(uri).catch(() => undefined),
       ]).then(([legacy, audio]) => {
-        if (!controller.signal.aborted && attempt === generation) setHasSaved(legacy || !!audio?.frames || audioSaved);
+        if (controller.signal.aborted || attempt !== generation) return;
+        setRecordedUri(audio?.frames || audioSaved ? uri : undefined);
+        setHasSaved(legacy || !!audio?.frames || audioSaved);
       });
     };
     const nextTile = () => {
@@ -55,8 +63,8 @@ export function useLiveSpectrum(uri: string, canCapture: boolean) {
         while (!controller.signal.aborted && (index = nextTile()) !== undefined) {
           loaded.current.add(index);
           const attempt = generation;
-          const tile = await readCreatorSpectrumTile(uri, index, controller.signal);
-          if (attempt !== generation) continue;
+          const tile = await readCreatorSpectrumTile(uri, index, controller.signal, voice);
+          if (controller.signal.aborted || attempt !== generation) continue;
           if (tile) {
             tiles.current.set(index, { tile, revision: ++version });
             redraw((value) => value + 1);
@@ -83,6 +91,7 @@ export function useLiveSpectrum(uri: string, canCapture: boolean) {
       const update = (event as CustomEvent<RecordingUpdate>).detail;
       if (update.uri !== uri) return;
       audioSaved = true;
+      setRecordedUri(uri);
       setHasSaved(true);
       if (update.seconds) {
         for (const second of update.seconds) {
@@ -98,6 +107,7 @@ export function useLiveSpectrum(uri: string, canCapture: boolean) {
     view.addEventListener(savedAudioCleared, cleared);
     view.addEventListener(recordedAudioSaved, saved);
     checkSaved();
+    refresh.current();
     return () => {
       controller.abort();
       refresh.current = undefined;
@@ -105,7 +115,7 @@ export function useLiveSpectrum(uri: string, canCapture: boolean) {
       view.removeEventListener(savedAudioCleared, cleared);
       view.removeEventListener(recordedAudioSaved, saved);
     };
-  }, [uri, view]);
+  }, [uri, view, voice]);
 
   const load = useCallback((first: number, last: number) => {
     visible.current = { first, last };
@@ -116,7 +126,7 @@ export function useLiveSpectrum(uri: string, canCapture: boolean) {
   return {
     status: state.status,
     message: state.message,
-    sharePrompt: capture.sharePrompt, hasSaved, loading, tiles: tiles.current, load,
+    sharePrompt: capture.sharePrompt, hasSaved, hasRecorded, voice, loading, tiles: tiles.current, load,
     start: () => { if (canCapture) return capture.start(uri); },
     stop: capture.stop,
   };

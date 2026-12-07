@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { frameDue } from "../lyssna/frame-cap";
 import type { RecordingFormat } from "./recording-export";
 import type { SpotifyCapture } from "./spotify-capture";
+import type { TapFit, TempoCandidate } from "./beat-tempo";
 
 export type RecordingStatus = {
   percent: number;
@@ -36,7 +37,11 @@ export type CreatorEnvironmentValue = {
   openAudio: () => void;
   manageStoredData(trigger: HTMLElement | null): void;
   waveform: (uri: string, buckets: number) => Promise<Uint8Array>;
-  spectrogram: (uri: string, from: number, to: number, columns: number, rows: number, signal: AbortSignal) => Promise<Uint16Array>;
+  spectrogram: (uri: string, from: number, to: number, columns: number, rows: number, signal: AbortSignal, voice?: boolean) => Promise<Uint16Array>;
+  findTempos: (uri: string, duration: number, hint: TapFit | undefined, signal: AbortSignal) => Promise<TempoCandidate[]>;
+  playbackRate: number;
+  transportPlaying: boolean;
+  playbackVolume: number;
   playClip: (uri: string, start: number, end: number) => void;
   beginScrub: (uri: string) => CreatorScrub | undefined;
 };

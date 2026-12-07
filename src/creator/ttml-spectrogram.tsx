@@ -1,8 +1,12 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRightToLine, AudioLines, Eye, EyeOff, Headphones, Plus, Settings2, Square, Trash2 } from "lucide-react";
+import { ArrowRightToLine, AudioLines, Crosshair, Eye, EyeOff, Headphones, MicVocal, Plus, Settings2, Square, Trash2 } from "lucide-react";
 import { useCreatorEnvironment, useCreatorTick, type CreatorScrub } from "./environment";
 import { useEnhancedPerformance } from "../enhancements/config";
-import { pitchBands, spectrumFrequency, spectrumFrequencyPosition } from "./audio";
+import { pitchBands, spectrumFrequency, spectrumFrequencyPosition, voiceSpectrumFrequency, voiceSpectrumFrequencyPosition } from "./audio";
+import { gridStep, snapTime, type Beat } from "./beat-tempo";
+import { useBeatMetronome } from "./beat-metronome";
+import { BeatControls } from "./ttml-beat-controls";
+import { maximumBeatOffset, readTimingView, saveTimingView } from "./ttml-timing-view";
 import { useLiveSpectrum } from "./live-spectrum";
 import { useAnchoredPopover } from "../anchored-popover";
 import { LIVE_TILE_MS } from "./spectrum-storage";
@@ -25,6 +29,7 @@ const SPOTIFY_DETAIL = 512;
 const AUDIO_GAIN_CENTER = 0.5;
 const AUDIO_GAIN_EXPONENT = 4;
 const FREQUENCY_LABELS = [50, 100, 250, 500, 1000, 2500, 5000, 10000, 20000];
+const VOICE_FREQUENCY_LABELS = [80, 250, 500, 1000, 2000, 4000, 8000];
 const RULER = 30;
 const SNAP_PX = 7;
 const MIN_ZOOM = 50;
@@ -252,7 +257,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const enhancePerformance = useEnhancedPerformance();
   const localAudio = spectrumAudioUri === uri;
   const canShare = canCapture && duration > 0;
-  const liveSpectrum = useLiveSpectrum(uri, canShare);
+  const [preferVoice, setVoice] = useStored("lyssna.ttml-spectrum-voice", false, isBoolean);
+  const liveSpectrum = useLiveSpectrum(uri, canShare, !localAudio && preferVoice);
   const captureLabel = liveSpectrum.status === "live" ? "Stop sharing" : "Share Spotify audio";
   const captureMessage = liveSpectrum.message || (liveSpectrum.status === "selecting" ? liveSpectrum.sharePrompt
     : liveSpectrum.status === "live" ? "Sharing Spotify audio" : "");
@@ -269,7 +275,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
         const bounds = bar.getBoundingClientRect();
         const player = transport.getBoundingClientRect();
         const inset = Math.max(0, player.right - bounds.left + 12);
-        const buttonCount = showShare ? 5 : 4;
+        const buttonCount = showShare ? 8 : 7;
         const minimumWidth = buttonCount * 36 + 8 + (hasCaptureMessage ? 104 : 0);
         const docked = player.width > 0 && bounds.width - inset >= minimumWidth;
         bar.toggleAttribute("data-beside-transport", docked);
@@ -292,7 +298,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   }, [captureLabel, hasCaptureMessage, showShare, transport, window]);
   const liveCapture = !localAudio && (liveSpectrum.hasSaved || liveSpectrum.status === "live");
   const pitch = !localAudio && !liveCapture;
-  const spectrumKey = liveCapture ? "live" : pitch ? "spotify-pitch" : audioKey;
+  const voice = localAudio ? preferVoice : liveSpectrum.voice;
+  const spectrumKey = `${liveCapture ? "live" : pitch ? "spotify-pitch" : audioKey}${voice ? ":voice" : ""}`;
   const rows = pitch ? pitchBands : ROWS;
   const asked = useRef(new Map<string, AbortController>());
   useEffect(() => {
@@ -320,10 +327,26 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     true,
     isBoolean,
   );
-  const [zoom, setZoom] = useState(() =>
-    stored("lyssna.ttml-spectrum-zoom", 200, isNumber),
-  );
-  const [scroll, setScroll] = useState(0);
+  const [pinned, setPinned] = useStored("lyssna.ttml-spectrum-centered", false, isBoolean);
+  const centered = pinned && canCapture;
+  const [snap, setSnap] = useStored("lyssna.ttml-spectrum-snap", false, isBoolean);
+  const [divide, setDivide] = useStored("lyssna.ttml-spectrum-division", 2, value => [1, 2, 3, 4].includes(value as number));
+  const [savedView] = useState(() => readTimingView(uri));
+  const [beat, setBeat] = useState(savedView.beat);
+  const [beatPreview, setBeatPreview] = useState<Beat>();
+  const [ticking, setTicking] = useState(false);
+  const drawnBeat = beatPreview ?? beat;
+  useBeatMetronome(ticking && canCapture, drawnBeat);
+  const applyBeat = (next?: Beat) => {
+    const value = next && { bpm: Math.round(next.bpm * 1000) / 1000,
+      offsetMs: Math.max(-maximumBeatOffset, Math.min(maximumBeatOffset, Math.round(next.offsetMs))) };
+    setBeat(value);
+    saveTimingView(uri, { beat: value });
+  };
+  const [zoom, setZoom] = useState(() => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM,
+    savedView.spectrum?.zoom ?? stored("lyssna.ttml-spectrum-zoom", 200, isNumber),
+  )));
+  const [scroll, setScroll] = useState(() => (savedView.spectrum?.leftMs ?? 0) * zoom / 1000);
   const [{ width, height: plotAreaHeight }, setPlotSize] = useState({ width: 0, height: 0 });
   const [settings, setSettings] = useState(false);
   const settingsButton = useRef<HTMLButtonElement>(null);
@@ -337,6 +360,10 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const [failed, setFailed] = useState<string | null>(null);
   const spectrum = useRef<HTMLElement>(null);
   const area = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const beatLayer = useRef<HTMLCanvasElement>(null);
+  const drawRuler = useRef<(left: number) => void>(undefined);
+  const drawBeats = useRef<(left: number) => void>(undefined);
   const ruler = useRef<HTMLCanvasElement>(null);
   const rulerBacking = useRef<OffscreenCanvas>(undefined);
   const rulerDrag = useRef<RulerDrag>(undefined);
@@ -348,18 +375,32 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const hoverPoint = useRef<{ x: number; y: number }>(undefined);
   const hoverFrame = useRef(0);
   const target = useRef({ zoom, scroll });
-  const live = useRef({ zoom, scroll, width, duration });
-  live.current = { zoom, scroll, width, duration };
+  const live = useRef({ zoom, scroll, width, duration, centered, offset, onSeek });
+  live.current = { zoom, scroll, width, duration, centered, offset, onSeek };
+  const panTimer = useRef<number>(undefined);
+  const saveTimer = useRef<number>(undefined);
 
   const span = (atZoom: number) => (live.current.duration / 1000) * atZoom;
-  const clampScroll = (value: number, atZoom: number) =>
-    Math.max(0, Math.min(value, span(atZoom) - live.current.width));
-  const updateViewport = (nextZoom: number, nextScroll: number) => {
-    if (nextZoom !== target.current.zoom) store("lyssna.ttml-spectrum-zoom", nextZoom);
-    const left = Math.round(clampScroll(nextScroll, nextZoom));
+  const clampScroll = (value: number, atZoom: number) => {
+    const { centered, width } = live.current;
+    const lead = centered ? width / 2 : 0;
+    return Math.max(-lead, Math.min(value, span(atZoom) - (centered ? lead : width)));
+  };
+  const updateViewport = (nextZoom: number, nextScroll: number, continuous = false) => {
+    if (nextZoom !== target.current.zoom) {
+      store("lyssna.ttml-spectrum-zoom", nextZoom);
+      setZoom(nextZoom);
+    }
+    const left = clampScroll(nextScroll, nextZoom);
     target.current = { zoom: nextZoom, scroll: left };
-    setZoom(nextZoom);
-    setScroll(left);
+    if (content.current) content.current.style.transform = `translate3d(${-left}px, 0, 0)`;
+    drawRuler.current?.(left);
+    drawBeats.current?.(left);
+    if (!continuous || Math.abs(left - live.current.scroll) >= 28) setScroll(left);
+  };
+  const rememberViewport = () => {
+    const { zoom, scroll } = target.current;
+    saveTimingView(uri, { spectrum: { zoom, leftMs: scroll * 1000 / zoom } });
   };
 
   useEffect(() => {
@@ -381,7 +422,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
         event.stopPropagation();
         if (!event.deltaY) return;
         const box = element.getBoundingClientRect();
-        const x = Math.max(0, Math.min(box.width, event.clientX - box.left));
+        const x = live.current.centered ? box.width / 2 : Math.max(0, Math.min(box.width, event.clientX - box.left));
         const at = (goal.scroll + x) / goal.zoom;
         const zoomTo = Math.min(
           MAX_ZOOM,
@@ -391,28 +432,43 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       } else {
         const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientWidth : 1;
         updateViewport(goal.zoom, goal.scroll + (event.deltaY + event.deltaX) * unit);
+        if (live.current.centered) {
+          window.clearTimeout(panTimer.current);
+          panTimer.current = window.setTimeout(() => {
+            panTimer.current = undefined;
+            const { zoom, scroll } = target.current;
+            const { width, offset, onSeek, centered } = live.current;
+            if (centered) onSeek((scroll + width / 2) * 1000 / zoom - offset);
+          }, 110);
+        }
       }
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = window.setTimeout(rememberViewport, 350);
     };
     panel.addEventListener("wheel", wheel, { capture: true, passive: false });
     return () => {
       observer.disconnect();
       panel.removeEventListener("wheel", wheel, true);
+      window.clearTimeout(panTimer.current);
+      window.clearTimeout(saveTimer.current);
+      rememberViewport();
     };
   }, []);
 
   const placed = useRef(false);
-  useEffect(() => {
-    target.current = { zoom: target.current.zoom, scroll: 0 };
-    setScroll(0);
-    placed.current = false;
-  }, [uri]);
+  useLayoutEffect(() => {
+    if (!width) return;
+    const { zoom, scroll } = target.current;
+    const left = centered ? (read() + offset) * zoom / 1000 - width / 2 : scroll;
+    updateViewport(zoom, left);
+  }, [centered, width, duration]);
 
   const last = useRef(read() + offset);
   // Scrolling away while the song plays holds the view for a while before
   // following the playhead again.
-  const browsed = useRef(-Infinity);
+  const browsed = useRef(savedView.spectrum ? performance.now() : -Infinity);
   const paintPosition = (shown: number) => {
-    const x = shown / 1000 * zoom;
+    const x = centered && !drag && !rulerDrag.current ? target.current.scroll + width / 2 : shown / 1000 * zoom;
     const previous = painted.current;
     if (previous?.x !== x && playhead.current) playhead.current.style.transform = `translate3d(${x}px, 0, 0)`;
     const position = Math.round(Math.max(0, Math.min(duration, shown)));
@@ -423,10 +479,16 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   };
   useCreatorTick(playing, true, raw => {
     const shown = rulerDrag.current?.position ?? raw + offset;
+    if (centered && width && !drag && !rulerDrag.current && panTimer.current === undefined) {
+      const nextZoom = target.current.zoom;
+      const left = clampScroll(shown * nextZoom / 1000 - width / 2, nextZoom);
+      if (Math.abs(left - target.current.scroll) >= 0.25) updateViewport(nextZoom, left, true);
+    }
     paintPosition(shown);
+    if (centered && hoverPoint.current) paintHover();
     const jumped = Math.abs(shown - last.current) > 1000;
     last.current = shown;
-    if (!width || drag || rulerDrag.current) return;
+    if (!width || drag || rulerDrag.current || centered) return;
     const x = (shown / 1000) * target.current.zoom;
     const view = target.current.scroll;
     const outside = x < view || x > view + width - 24;
@@ -434,7 +496,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     // Reopening the creator while paused starts the view at the playhead.
     const opening = !placed.current;
     placed.current = true;
-    if (outside && ((follow && playing && resting) || jumped || opening))
+    if (outside && ((follow && playing && resting && (!opening || !savedView.spectrum)) || (!opening && jumped) || (opening && !savedView.spectrum)))
       updateViewport(target.current.zoom, x - width * 0.1);
   }, 0);
 
@@ -442,7 +504,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const tilePx = (tileMs / 1000) * zoom;
   // FFT window length sets the actual time resolution. Cap the sampling
   // density so extreme zoom does not recalculate near-identical columns.
-  const detail = pitch ? SPOTIFY_DETAIL : DETAIL.find(columns => columns >= tilePx * window.devicePixelRatio) ?? DETAIL.at(-1)!;
+  const detail = pitch ? SPOTIFY_DETAIL : voice ? Math.min(512, DETAIL.find(columns => columns >= tilePx * window.devicePixelRatio) ?? 512)
+    : DETAIL.find(columns => columns >= tilePx * window.devicePixelRatio) ?? DETAIL.at(-1)!;
   const failureKey = `${spectrumKey}|${uri}`;
   const tileCount = Math.ceil(duration / tileMs);
   const firstTile = Math.max(0, Math.floor(scroll / tilePx) - 1);
@@ -491,7 +554,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       if (tiles.has(key) || asked.current.has(key)) continue;
       const request = new AbortController();
       asked.current.set(key, request);
-      spectrogram(uri, index * tileMs, (index + 1) * tileMs, detail, rows, request.signal)
+      spectrogram(uri, index * tileMs, (index + 1) * tileMs, detail, rows, request.signal, voice)
         .then((data) => {
           if (!request.signal.aborted && data.length === detail * rows) {
             keep(key, data);
@@ -501,7 +564,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
         .catch(() => { if (!request.signal.aborted) setFailed(failureKey); })
         .finally(() => { if (asked.current.get(key) === request) asked.current.delete(key); });
     }
-  }, [uri, firstTile, lastTile, detail, rows, width, failed, failureKey, spectrogram, liveCapture, tileMs]);
+  }, [uri, firstTile, lastTile, detail, rows, width, failed, failureKey, spectrogram, liveCapture, tileMs, voice]);
 
   const table = useMemo(() => paletteTable(palette, customStops), [palette, customStops]);
   const paletteRamp = useMemo(() => paletteGradient(paletteStops(palette, customStops)), [palette, customStops]);
@@ -550,29 +613,60 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     context.clearRect(0, 0, width, RULER);
     const step = rulerStep(zoom);
     const minor = step / 5;
-    const from = Math.floor(((scroll / zoom) * 1000) / minor) * minor;
-    const to = ((scroll + width) / zoom) * 1000;
     context.font = "10px system-ui, sans-serif";
     context.textBaseline = "top";
-    for (let ms = from; ms <= Math.min(to, duration); ms += minor) {
-      const x = Math.round((ms / 1000) * zoom - scroll) + 0.5;
-      const major = Math.abs(ms / step - Math.round(ms / step)) < 1e-6;
-      context.fillStyle = major ? "#ffffff8c" : "#ffffff40";
-      context.fillRect(x, major ? RULER - 12 : RULER - 5, 1, major ? 12 : 5);
-      if (major) {
-        context.fillStyle = "#ffffffb3";
-        context.fillText(formatTime(Math.round(ms)), x + 3, 8);
+    drawRuler.current = left => {
+      context.clearRect(0, 0, width, RULER);
+      const from = Math.max(0, Math.floor(((left / zoom) * 1000) / minor) * minor);
+      const to = Math.min(duration, ((left + width) / zoom) * 1000);
+      for (let ms = from; ms <= to; ms += minor) {
+        const x = Math.round((ms / 1000) * zoom - left) + 0.5;
+        const major = Math.abs(ms / step - Math.round(ms / step)) < 1e-6;
+        context.fillStyle = major ? "#ffffff8c" : "#ffffff40";
+        context.fillRect(x, major ? RULER - 12 : RULER - 5, 1, major ? 12 : 5);
+        if (major) {
+          context.fillStyle = "#ffffffb3";
+          context.fillText(formatTime(Math.round(ms)), x + 3, 8);
+        }
       }
-    }
-    if (backing && context !== output) {
-      output.clearRect(0, 0, deviceWidth, deviceHeight);
-      output.drawImage(backing, 0, 0);
-    }
-  }, [zoom, scroll, width, duration, window, enhancePerformance]);
+      if (backing && context !== output) {
+        output.clearRect(0, 0, deviceWidth, deviceHeight);
+        output.drawImage(backing, 0, 0);
+      }
+    };
+    drawRuler.current(target.current.scroll);
+    return () => { drawRuler.current = undefined; };
+  }, [zoom, width, duration, window, enhancePerformance]);
+
+  useLayoutEffect(() => {
+    const canvas = beatLayer.current;
+    const context = canvas?.getContext("2d");
+    const height = Math.max(0, plotAreaHeight - RULER);
+    if (!canvas || !context || !width || !height || !drawnBeat) return;
+    const scale = window.devicePixelRatio;
+    canvas.width = Math.ceil(width * scale);
+    canvas.height = Math.ceil(height * scale);
+    context.setTransform(scale, 0, 0, scale, 0, 0);
+    const step = gridStep(drawnBeat, divide);
+    const anchor = drawnBeat.offsetMs + offset;
+    const stride = step * zoom / 1000 >= 10 ? 1 : step * divide * zoom / 1000 >= 10 ? divide : divide * 4;
+    drawBeats.current = left => {
+      context.clearRect(0, 0, width, height);
+      const first = Math.max(0, left * 1000 / zoom);
+      const end = Math.min(duration, (left + width) * 1000 / zoom);
+      for (let index = Math.ceil((first - anchor) / (step * stride)) * stride; anchor + index * step <= end; index += stride) {
+        const x = Math.round((anchor + index * step) * zoom / 1000 - left);
+        context.fillStyle = index % (divide * 4) === 0 ? "#ffe4a780" : index % divide === 0 ? "#ffe4a74a" : "#ffe4a725";
+        context.fillRect(x, 0, 1, height);
+      }
+    };
+    drawBeats.current(target.current.scroll);
+    return () => { drawBeats.current = undefined; };
+  }, [divide, drawnBeat, duration, offset, plotAreaHeight, width, window, zoom]);
 
   useLayoutEffect(() => {
     paintPosition(rulerDrag.current?.position ?? read() + offset);
-  }, [zoom, offset, duration, playing, read]);
+  }, [centered, zoom, offset, duration, playing, read, width]);
 
   useLayoutEffect(() => {
     const cancel = () => {
@@ -591,7 +685,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const timeAt = (clientX: number) => {
     const box = area.current!.getBoundingClientRect();
     const x = Math.max(0, Math.min(box.width, clientX - box.left));
-    return Math.max(0, Math.min(duration, ((scroll + x) / zoom) * 1000));
+    const position = target.current;
+    return Math.max(0, Math.min(duration, ((position.scroll + x) / position.zoom) * 1000));
   };
   const scrub = (event: React.PointerEvent) => {
     if (event.button !== 0) return;
@@ -623,7 +718,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     paintPosition(position);
     if (rulerTip.current) {
       rulerTip.current.hidden = false;
-      rulerTip.current.style.left = `${position / 1000 * zoom - scroll}px`;
+      rulerTip.current.style.left = `${position / 1000 * zoom - target.current.scroll}px`;
       rulerTip.current.textContent = formatTime(Math.round(position));
     }
     active.audio?.preview(Math.max(0, position - offset));
@@ -651,24 +746,23 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   };
   // Playback moves the playhead every frame; reading it through refs keeps
   // the drag listeners, and the edit in progress, alive while it plays.
-  const dragging = useRef({ lines, zoom, read, offset, onLines });
-  dragging.current = { lines, zoom, read, offset, onLines };
+  const dragging = useRef({ lines, zoom, read, offset, onLines, beat, snap, divide });
+  dragging.current = { lines, zoom, read, offset, onLines, beat, snap, divide };
   useEffect(() => {
     if (!drag) return;
     let latest: CreatorLine[] | null = null;
     const move = (event: PointerEvent) => {
       if (event.pointerId !== drag.pointerId) return;
-      const { lines, zoom, read, offset } = dragging.current;
+      const { lines, zoom, read, offset, beat, snap, divide } = dragging.current;
       const position = read() + offset;
       const shift = event.clientX - drag.x;
       if (!dragMoved.current && Math.abs(shift) < 3) return;
       dragMoved.current = true;
       let time = drag.from + (shift / zoom) * 1000;
-      if (
-        !event.shiftKey &&
-        Math.abs(((time - position) / 1000) * zoom) < SNAP_PX
-      )
-        time = position;
+      if (!event.shiftKey) {
+        if (snap && beat) time = snapTime(beat, divide, time - offset) + offset;
+        else if (Math.abs(((time - position) / 1000) * zoom) < SNAP_PX) time = position;
+      }
       // Alt drags the word or edge free of the syllable touching it.
       latest =
         drag.edge === "word"
@@ -695,8 +789,9 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
 
   const shownLines = preview ?? lines;
   const ms = (time: number) => (time / 1000) * zoom;
-  const fromMs = (scroll / zoom) * 1000;
-  const toMs = ((scroll + width) / zoom) * 1000;
+  const viewportBuffer = centered ? 56 : 0;
+  const fromMs = ((scroll - viewportBuffer) / zoom) * 1000;
+  const toMs = ((scroll + width + viewportBuffer) / zoom) * 1000;
   const selectedKeys = useMemo(() => new Set(selectedWords.map(({ line, unit }) => `${line}:${unit}`)), [selectedWords]);
   const lanes = useMemo(() => vocalLanes(shownLines), [shownLines]);
   const spans = useMemo(() => shownLines.map(line => lineSpan(line)), [shownLines]);
@@ -787,18 +882,19 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     const box = area.current.getBoundingClientRect();
     const x = point.x - box.left;
     const y = point.y - box.top;
-    const time = ((scroll + x) / zoom) * 1000;
+    const left = target.current.scroll;
+    const time = ((left + x) / zoom) * 1000;
     const band = Math.max(0, Math.min(1, 1 - (y - RULER) / Math.max(1, plotAreaHeight - RULER)));
     let text = formatTime(Math.round(time));
     if (y > RULER) {
       if (pitch) text += ` (${NOTES[Math.min(pitchBands - 1, Math.floor(band * pitchBands))]})`;
       else {
-        const hz = spectrumFrequency(band);
+        const hz = voice ? voiceSpectrumFrequency(band) : spectrumFrequency(band);
         text += ` (${(hz / 1000).toFixed(2)} kHz / ${noteName(hz)})`;
       }
     }
     if (line.hidden) line.hidden = tip.hidden = false;
-    line.style.transform = `translate3d(${scroll + x}px, 0, 0)`;
+    line.style.transform = `translate3d(${left + x}px, 0, 0)`;
     tip.style.translate = `${x}px`;
     if (tip.textContent !== text) tip.textContent = text;
   }
@@ -814,7 +910,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       window.cancelAnimationFrame(hoverFrame.current);
       hoverFrame.current = 0;
     };
-  }, [scroll, zoom, pitch, pitchBands, plotAreaHeight, window]);
+  }, [scroll, zoom, pitch, voice, plotAreaHeight, window]);
   const gainPosition = pitch ? gain : Math.log2(gain / AUDIO_GAIN_CENTER);
   const gainLabel = `${Number(gain.toPrecision(3))}×`;
 
@@ -838,8 +934,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
           <div className="ttml-spectrum-scale" style={{ top: RULER }}>
             {pitch ? NOTES.map((note, index) => (
               <span key={note} style={{ bottom: `${(index + 0.5) / pitchBands * 100}%` }}>{note}</span>
-            )) : FREQUENCY_LABELS.map((hz) => (
-              <span key={hz} style={{ bottom: `${spectrumFrequencyPosition(hz) * 100}%` }}>{hz < 1000 ? hz : `${hz / 1000}k`}</span>
+            )) : (voice ? VOICE_FREQUENCY_LABELS : FREQUENCY_LABELS).map((hz) => (
+              <span key={hz} style={{ bottom: `${(voice ? voiceSpectrumFrequencyPosition(hz) : spectrumFrequencyPosition(hz)) * 100}%` }}>{hz < 1000 ? hz : `${hz / 1000}k`}</span>
             ))}
           </div>
           <label className="ttml-spectrum-gain" title={`Gain ${gainLabel}`}>
@@ -890,10 +986,11 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
           />
           <div className="ttml-spectrum-plot" onPointerDown={scrub}>
             <div
+              ref={content}
               className="ttml-spectrum-content"
               style={{
                 width: Math.ceil(span(zoom)),
-                transform: `translate3d(${-scroll}px, 0, 0)`,
+                transform: `translate3d(${-target.current.scroll}px, 0, 0)`,
               }}
             >
               {visible.map((tile) => (
@@ -976,6 +1073,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
               />
               <div ref={hoverLine} className="ttml-spectrum-hover" hidden />
             </div>
+            {drawnBeat && <canvas ref={beatLayer} className="ttml-spectrum-beats" aria-hidden="true" />}
             {!visible.length && (
               <p className="ttml-spectrum-empty">
                 {liveCapture ? liveSpectrum.loading ? "Drawing the spectrogram..." : liveSpectrum.status === "live"
@@ -1031,6 +1129,18 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
           >
             <ArrowRightToLine size={15} aria-hidden="true" /> <span>Follow playback</span>
           </button>
+          <button type="button" className={`ttml-spectrum-tool lyssna-editor-audio-picker${centered ? " on" : ""}`}
+            disabled={!canCapture} aria-pressed={centered} aria-label="Center playhead"
+            title="Keep the playhead in the center. Scroll to seek." onClick={() => setPinned(!pinned)}>
+            <Crosshair size={15} aria-hidden="true" /> <span>Center playhead</span>
+          </button>
+          <button type="button" className={`ttml-spectrum-tool lyssna-editor-audio-picker${voice ? " on" : ""}`}
+            disabled={!localAudio && !liveSpectrum.hasRecorded && liveSpectrum.status !== "live"} aria-pressed={voice} aria-label="Voice view"
+            title={localAudio || liveSpectrum.hasRecorded || liveSpectrum.status === "live" ? "Bring out vocal frequencies" : "Load or record audio to use Voice view"}
+            onClick={() => setVoice(!preferVoice)}><MicVocal size={15} aria-hidden="true" /> <span>Voice view</span></button>
+          <BeatControls uri={uri} duration={duration} beat={beat} onBeat={applyBeat} onPreview={setBeatPreview}
+            playing={playing} here={canCapture} hasAudio={localAudio || liveSpectrum.hasRecorded} sharing={liveSpectrum.status !== "idle"}
+            snap={snap} onSnap={setSnap} divide={divide} onDivide={setDivide} ticking={ticking} onTick={setTicking} />
           <div className="ttml-spectrum-settings">
             <button
               ref={settingsButton}

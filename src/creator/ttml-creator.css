@@ -1607,6 +1607,13 @@
   height: 100%;
   image-rendering: pixelated;
 }
+.ttml-spectrum-beats {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 .ttml-spectrum-playhead,
 .ttml-spectrum-hover {
   left: 0;
@@ -1907,6 +1914,54 @@
   margin: 0;
   color: #ffffffad;
 }
+.ttml-beat-header,
+.ttml-beat-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ttml-beat-header {
+  justify-content: space-between;
+}
+.ttml-creator .ttml-beat-header button {
+  padding: 5px 8px;
+}
+.ttml-beat-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.ttml-beat-fields label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted, #ccc);
+}
+.ttml-beat-fields :is(input, select) {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid #ffffff24;
+  border-radius: 7px;
+  background: #ffffff12;
+  color: #fff;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.ttml-beat-fields option { background: #222; }
+.ttml-beat-candidates {
+  display: grid;
+  gap: 4px;
+}
+.ttml-creator .ttml-beat-candidates button {
+  justify-content: space-between;
+  text-align: start;
+}
+.ttml-creator .ttml-beat-menu button.on {
+  background: #ffffff29;
+  box-shadow: inset 0 0 0 1px #ffffff3d;
+}
+.ttml-beat-menu small { color: var(--muted, #ccc); }
 .ttml-palette-stops {
   display: grid;
   gap: 6px;

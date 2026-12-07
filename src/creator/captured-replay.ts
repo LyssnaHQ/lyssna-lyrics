@@ -540,6 +540,42 @@ export async function readRecordedTiles(uri: string, first: number, last: number
   return { sampleRate, tiles: [...byIndex.values()] };
 }
 
+export async function readRecordedClip(context: AudioContext, uri: string, fromMs: number, toMs: number, current: () => boolean) {
+  const { sampleRate, tiles } = await readRecordedTiles(uri, Math.floor(fromMs / 1000), Math.floor(toMs / 1000));
+  if (!tiles.length || !current()) return;
+  const first = Math.round(fromMs * sampleRate / 1000);
+  const end = Math.round(toMs * sampleRate / 1000);
+  if (end <= first) return;
+
+  const parts = [];
+  for (let index = Math.floor(first / sampleRate); index * sampleRate < end; index++) {
+    const tile = tiles.find(candidate => candidate.index === index);
+    const start = Math.max(0, first - index * sampleRate);
+    const stop = Math.min(sampleRate, end - index * sampleRate);
+    if (!tile || unrecordedRanges(tile.ranges, start, stop).length) return;
+    parts.push({ tile, start, stop });
+  }
+
+  const buffer = context.createBuffer(channels, end - first, sampleRate);
+  const left = buffer.getChannelData(0);
+  const right = buffer.getChannelData(1);
+  let at = 0;
+  for (const { tile, start, stop } of parts) {
+    const samples = tile.opus ? await decodeRecordingOpus({ ...tile.opus, bytes: (tile.samples as Uint8Array).slice() }, sampleRate) : tile.samples;
+    if (!current()) return;
+    for (let frame = start; frame < stop; frame++, at++) {
+      if (samples instanceof Int16Array) {
+        left[at] = samples[frame * channels] / 32_768;
+        right[at] = samples[frame * channels + 1] / 32_768;
+      } else {
+        left[at] = pcm24(samples, frame * channels * pcm24Bytes) / 8_388_608;
+        right[at] = pcm24(samples, (frame * channels + 1) * pcm24Bytes) / 8_388_608;
+      }
+    }
+  }
+  return buffer;
+}
+
 export async function recordedTileBounds(uri: string) {
   const db = await openRecording();
   const tiles = db.transaction("tiles").objectStore("tiles");

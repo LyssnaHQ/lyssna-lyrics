@@ -1,8 +1,8 @@
 import type { Host } from "../host";
 import { spotifySongKey } from "../spotify-song";
-import { createSpectrumAnalyser, spectrumLevel } from "./spectrum-analysis.js";
+import { createSpectrumAnalyser, createVoiceSpectrumAnalyser, spectrumLevel } from "./spectrum-analysis.js";
 
-export { spectrumFrequency, spectrumFrequencyPosition } from "./spectrum-analysis.js";
+export { spectrumFrequency, spectrumFrequencyPosition, voiceSpectrumFrequency, voiceSpectrumFrequencyPosition } from "./spectrum-analysis.js";
 
 const analysisLevel = (db = -60) => Math.min(1, Math.max(0, (db + 55) / 55));
 export const pitchBands = 12;
@@ -65,11 +65,13 @@ export async function creatorPitchSpectrum(host: Host, uri: string, fromMs: numb
   return data;
 }
 
-export async function creatorSpectrum(buffer: AudioBuffer, fromMs: number, toMs: number, columns: number, rows: number, signal: AbortSignal) {
+export async function creatorSpectrum(buffer: AudioBuffer, fromMs: number, toMs: number, columns: number, rows: number, signal: AbortSignal, voice = false) {
   const left = buffer.getChannelData(0);
   const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : left;
   const output = new Uint16Array(columns * rows);
-  const analyse = createSpectrumAnalyser(buffer.sampleRate, rows);
+  if (voice) await new Promise(resolve => setTimeout(resolve, 0));
+  signal.throwIfAborted();
+  const analyse = voice ? createVoiceSpectrumAnalyser(buffer.sampleRate, rows) : createSpectrumAnalyser(buffer.sampleRate, rows);
   const amplitudes = new Float32Array(rows);
   for (let column = 0; column < columns; column++) {
     signal.throwIfAborted();
@@ -77,7 +79,7 @@ export async function creatorSpectrum(buffer: AudioBuffer, fromMs: number, toMs:
     const sample = Math.round(time * buffer.sampleRate / 1000);
     analyse(left, right, sample, amplitudes);
     for (let row = 0; row < rows; row++) output[row * columns + column] = spectrumLevel(amplitudes[row]);
-    if (column % 12 === 11) await new Promise(resolve => setTimeout(resolve, 0));
+    if ((column + 1) % (voice ? 4 : 12) === 0) await new Promise(resolve => setTimeout(resolve, 0));
   }
   return output;
 }
