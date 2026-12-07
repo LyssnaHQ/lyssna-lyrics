@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-126238a
+
+### ✨ Highlights
+
+- After deleting **Saved audio**, seek to the start of the same song to record it again while sharing stays active.
+- Playback in Lyssna Lyrics counts as a **play** in Lyssna stats. **Views** count lyrics read on lyssna.org.
+
 ## v1.4.4-ccf8500
 
 ### ✨ Highlights
