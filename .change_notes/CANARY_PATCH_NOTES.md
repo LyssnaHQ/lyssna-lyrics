@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-4467c46
+
+### ✨ Highlights
+
+- The **TTML Creator** spectrogram playhead snaps to Spotify's confirmed pause position, and the last buffered audio is saved immediately.
+- Removed **Saved audio trim**. Saved audio on Spotify Desktop uses the calibrated volume curve.
+
 ## v1.4.4-58497fa
 
 ### ✨ Highlights
