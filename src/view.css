@@ -328,7 +328,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   position: absolute;
   z-index: 1;
   top: var(--lyssna-editor-divider, 0px);
-  left: 50%;
+  left: var(--lyssna-editor-center, 50%);
   transform: translate(-50%, -50%);
   display: flex;
   align-items: center;

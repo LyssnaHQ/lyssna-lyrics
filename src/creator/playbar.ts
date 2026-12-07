@@ -41,23 +41,37 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
     const play = document.createElement("div");
     play.className = "lyssna-editor-play-slot";
     let previous: CreatorPlaybarSlots | undefined;
-    let transportPosition: { bar: HTMLElement; center: HTMLElement } | undefined;
+    let transportPosition: { bar: HTMLElement; center: HTMLElement; before: Element | null; after: Element | null } | undefined;
     function alignTransport() {
       if (!transportPosition) return;
       const { bar, center } = transportPosition;
-      const offset = bar.getBoundingClientRect().top - center.getBoundingClientRect().top - center.clientTop;
-      center.style.setProperty("--lyssna-editor-divider", `${offset}px`);
+      const barBounds = bar.getBoundingClientRect();
+      const centerBounds = center.getBoundingClientRect();
+      const divider = barBounds.top - centerBounds.top - center.clientTop;
+      const midpoint = barBounds.left + barBounds.width / 2 - centerBounds.left - center.clientLeft;
+      center.style.setProperty("--lyssna-editor-divider", `${divider}px`);
+      center.style.setProperty("--lyssna-editor-center", `${midpoint}px`);
+      // Inset the longer side so the dock shares the transport's midpoint.
+      const balance = midpoint * 2 - center.clientWidth;
+      dock.style.marginLeft = `${Math.max(0, balance)}px`;
+      dock.style.marginRight = `${Math.max(0, -balance)}px`;
     }
     const transportObserver = new view.ResizeObserver(alignTransport);
 
     function observeTransport(bar?: HTMLElement, center?: HTMLElement) {
-      if (transportPosition?.bar === bar && transportPosition?.center === center) return;
+      const before = center?.previousElementSibling ?? null;
+      const after = center?.nextElementSibling ?? null;
+      if (transportPosition?.bar === bar && transportPosition?.center === center &&
+        transportPosition?.before === before && transportPosition?.after === after) return;
       transportObserver.disconnect();
       transportPosition?.center.style.removeProperty("--lyssna-editor-divider");
-      transportPosition = bar && center ? { bar, center } : undefined;
+      transportPosition?.center.style.removeProperty("--lyssna-editor-center");
+      transportPosition = bar && center ? { bar, center, before, after } : undefined;
       if (!transportPosition) return;
       transportObserver.observe(transportPosition.bar);
       transportObserver.observe(transportPosition.center);
+      if (before) transportObserver.observe(before);
+      if (after) transportObserver.observe(after);
       alignTransport();
     }
 

@@ -59,16 +59,38 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
   speedControl: ReactNode;
 }) {
   const { view: window, read, manageStoredData } = useCreatorEnvironment();
+  const bar = useRef<HTMLDivElement>(null);
   const wave = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const playedFill = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
   const time = useRef<HTMLSpanElement>(null);
+  const durationLabel = useRef<HTMLSpanElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
   const painted = useRef<{ fraction: number; width: number; readout: number }>(undefined);
   const hover = useRef<HTMLDivElement>(null);
   const hoverLabel = useRef<HTMLSpanElement>(null);
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const drag = useRef<{ pointer: number; position: number }>(undefined);
+  useLayoutEffect(() => {
+    const row = bar.current;
+    const elapsed = time.current;
+    const end = durationLabel.current;
+    const tools = controls.current;
+    if (!row || !elapsed || !end || !tools) return;
+
+    const balance = () => {
+      const gap = Number.parseFloat(window.getComputedStyle(row).columnGap) || 0;
+      const side = Math.max(elapsed.offsetWidth, end.offsetWidth + gap + tools.offsetWidth);
+      row.style.setProperty("--ttml-bar-side", `${side}px`);
+      const minimumWaveWidth = 72;
+      row.toggleAttribute("data-stack-controls", row.clientWidth < 2 * (side + gap) + minimumWaveWidth);
+    };
+    const observer = new window.ResizeObserver(balance);
+    for (const element of [row, elapsed, end, tools]) observer.observe(element);
+    balance();
+    return () => observer.disconnect();
+  }, [window]);
   useEffect(() => {
     const element = wave.current;
     if (!element) return;
@@ -183,7 +205,7 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
     return { x, position: (x / Math.max(width, 1)) * duration };
   };
   return (
-    <div className="ttml-bar">
+    <div className="ttml-bar" ref={bar}>
       <span className="ttml-bar-time" ref={time} />
       <div
         ref={wave}
@@ -233,11 +255,15 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
         <div ref={playhead} className="ttml-bar-playhead" aria-hidden="true" />
         <div ref={hover} className="ttml-bar-hover" aria-hidden="true" hidden><span ref={hoverLabel} /></div>
       </div>
-      <span className="ttml-bar-time">{formatTime(duration)}</span>
-      {recording && <RecordingDetails view={window} track={{ uri: track.uri, name: track.name,
-        artists: track.artists.map(({ name }) => name).join(", "), cover: track.album.images.find(({ url }) => url)?.url }}
-        manageStoredData={manageStoredData} {...recording} />}
-      {speedControl}
+      <div className="ttml-bar-end">
+        <span className="ttml-bar-time" ref={durationLabel}>{formatTime(duration)}</span>
+        <div className="ttml-bar-controls" ref={controls}>
+          {recording && <RecordingDetails view={window} track={{ uri: track.uri, name: track.name,
+            artists: track.artists.map(({ name }) => name).join(", "), cover: track.album.images.find(({ url }) => url)?.url }}
+            manageStoredData={manageStoredData} {...recording} />}
+          {speedControl}
+        </div>
+      </div>
     </div>
   );
 }
