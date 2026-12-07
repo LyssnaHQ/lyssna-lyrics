@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-a2fc15b
+
+### ✨ Highlights
+
+- After copying lines in **TTML Creator**, click a destination line and press **Ctrl+V** (**Cmd+V** on Mac) to paste directly below it. Creator can paste its copied lines when Spotify doesn't deliver the clipboard event.
+
 ## v1.4.4-fb765e2
 
 ### ✨ Highlights
