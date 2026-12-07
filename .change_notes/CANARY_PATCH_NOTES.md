@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-480fa8e
+
+### ✨ Highlights
+
+- In **TTML Creator > Settings > Experimental**, use the **Timing assistance** dropdown to choose one timing aid. It starts **Off**.
+- **Spectrogram assistant** nudges dragged words and edges toward nearby audio changes. Use **Softness** to control how far they move and **Accuracy** to require a clearer signal.
+- **Snap to nearest beatline** uses the grid set in **Tempo** for timing keys and word drags. Hold **Shift** to bypass snapping.
+
 ## v1.4.4-154f49c
 
 ### ✨ Highlights
