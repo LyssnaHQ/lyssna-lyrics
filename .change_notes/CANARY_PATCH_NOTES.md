@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-2ac5fc9
+
+### ✨ Highlights
+
+- **Saved audio** keeps buffered audio around a pause and resumes capture without the seek delay when playback continues from the same spot.
+- The Spotify seekbar stops animating when playback pauses.
+
 ## v1.4.4-ea4092c
 
 ### ✨ Highlights
