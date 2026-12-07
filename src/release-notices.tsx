@@ -5,9 +5,7 @@ import type { BuildOptions } from "./settings-panel";
 import { applySpotifyTweaksPreset, setSetting } from "./enhancements/config";
 import { legacyPreferencesMigrated } from "./settings";
 import { SupportLinks } from "./support-links";
-import noticeCss from "./release-notices.css?inline";
-import scrollbars from "./scrollbars.css?inline";
-import windowDragCss from "./window-drag.css?inline";
+import { noticeSurface } from "./notice-surface";
 
 const guide = "https://lyssna.org/guides";
 const canaryNotesUrl = "https://ipixelgalaxy.com/lyssna-plugin/rewrite/v1.0/patch-notes.md";
@@ -248,17 +246,6 @@ function ReleaseToast({ title, description, action, dismiss, warning }: {
     <button type="button" className="release-primary" onClick={() => action.run(toast.current?.getBoundingClientRect())}>{action.label}</button>
     <button type="button" className="release-toast-dismiss" aria-label="Dismiss notice" onClick={dismiss}><X size={14} /></button>
   </aside>;
-}
-
-function noticeSurface() {
-  const mount = document.createElement("div");
-  mount.className = "lyssna-rewrite-release-notices";
-  const shadow = mount.attachShadow({ mode: "open" });
-  const style = document.createElement("style");
-  style.textContent = `${noticeCss}\n${scrollbars}\n${windowDragCss}`;
-  const container = document.createElement("div");
-  shadow.append(style, container);
-  return { mount, container };
 }
 
 function savedTermsDecision() {

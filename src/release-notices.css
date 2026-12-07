@@ -99,6 +99,7 @@
 }
 
 .release-content > .release-small { font-size: .82rem; }
+.release-recording-mixer { margin-top: 10px; }
 .release-content p strong { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 600; }
 .release-content a, .release-text-button {
   color: var(--ink);
