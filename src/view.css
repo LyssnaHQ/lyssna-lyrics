@@ -2007,6 +2007,8 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 }
 
 .lyssna-lyrics-view .lyssna-build-channels {
+  --build-actions-width: min(180px, 48vw);
+  --build-row-padding: 12px;
   position: fixed;
   inset: auto;
   box-sizing: border-box;
@@ -2042,7 +2044,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 .lyssna-lyrics-view .plugin-settings .lyssna-build-channels .setting-row {
   flex-wrap: nowrap;
   min-height: 52px;
-  padding: 8px 12px;
+  padding: 8px var(--build-row-padding);
   gap: 8px 12px;
 }
 
@@ -2058,12 +2060,28 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   white-space: nowrap;
 }
 
-.lyssna-lyrics-view .lyssna-build-channels .settings-actions {
-  flex-wrap: nowrap;
+.lyssna-lyrics-view .build-channel-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: var(--build-actions-width);
+  gap: 8px;
 }
 
-.lyssna-lyrics-view .lyssna-build-channels .lyssna-build-key-form input {
-  flex-basis: 10rem;
+.lyssna-lyrics-view .build-channel-actions > button {
+  height: auto;
+  min-height: 32px;
+  padding-inline: 6px;
+  white-space: normal;
+}
+
+.lyssna-lyrics-view .lyssna-build-channels .lyssna-build-key-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--build-actions-width);
+  padding-inline: calc(var(--build-row-padding) + 1px);
+}
+
+.lyssna-lyrics-view .lyssna-build-key-form > button {
+  grid-column: 2;
 }
 
 .lyssna-lyrics-view .lyrics-settings-backdrop.liquid-glass {

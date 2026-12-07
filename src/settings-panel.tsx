@@ -202,7 +202,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     dialog.showModal();
     return () => dialog.close();
   }, [tuning]);
-  useAnchoredPopover(view, showChannels, channelsTrigger, channelsPopover, { alignEnd: true });
+  useAnchoredPopover(view, showChannels, channelsTrigger, channelsPopover, { alignTo: ".build-channel-actions" });
 
   useLayoutEffect(() => {
     if (scroll.current) scroll.current.scrollTop = submenu ? submenuScroll.current : mainScroll.current;
@@ -745,10 +745,12 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
               const buildVersion = options.channels[channel];
               return <SettingRow key={channel} label={channelLabels[channel]}
                 help={buildVersion ? <span title={`v${buildVersion}`}>v{buildVersion}</span> : "No build published."}>
-                <button type="button" className="pill outline" disabled={switching || current || !buildVersion}
-                  onClick={() => void runBuildAction(() => options.selectChannel(channel), setChannelError)}>
-                  {current ? "Current" : clearHiddenBuild ? "Switch and reload" : "Switch"}
-                </button>
+                <div className="build-channel-actions">
+                  <button type="button" className="pill outline" disabled={switching || current || !buildVersion}
+                    onClick={() => void runBuildAction(() => options.selectChannel(channel), setChannelError)}>
+                    {current ? "Current" : clearHiddenBuild ? "Switch and reload" : "Switch"}
+                  </button>
+                </div>
               </SettingRow>;
             })}
             {selectHiddenBuild && savedBuilds.map(build => {
@@ -758,7 +760,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
               const name = build.version ? `v${build.version}` : "Hidden build";
               return <SettingRow key={build.key} label={<span title={name}>{name}</span>}
                 help={`${selected && !current ? "Unavailable · " : ""}Key ending in ${ending}`}>
-                <div className="settings-actions">
+                <div className="build-channel-actions">
                   <button type="button" className="pill outline" disabled={switching || current}
                     aria-label={current ? "Current hidden build" : `Switch to hidden build ending in ${ending}`}
                     onClick={() => void runBuildAction(() => selectHiddenBuild(build.key), setBuildError)}>
