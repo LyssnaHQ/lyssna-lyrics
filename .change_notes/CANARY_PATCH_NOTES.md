@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-00eaeb3
+
+### ✨ Highlights
+
+- Select multiple lines in **TTML Creator** and use **Ctrl+C** and **Ctrl+V** to copy and paste them, or **Ctrl+D** to duplicate them below the selection. Both keep the lines in song order. Use **Cmd** on Mac.
+
 ## v1.4.4-3f1312e
 
 ### ✨ Highlights
