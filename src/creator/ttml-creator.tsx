@@ -1828,6 +1828,7 @@ export function TtmlCreator({
     return true;
   }, [group, inGroup, lines, notify, selectTimingWord, setLines]);
   const wordField = useRef<HTMLInputElement>(null);
+  const historyTextEdit = useRef<HTMLInputElement>(undefined);
   const scrolledAt = useRef(0);
   const revealTimingWord = useRef(false);
   const editable = !draftPreview && !textMode && lines.length > 0 && !previewing;
@@ -1938,35 +1939,63 @@ export function TtmlCreator({
   }, [editable, host, insertCopiedLines, notify, root, window]);
   useEffect(() => {
     if (!track || draftPreview || textMode || previewing) return;
-    const pressed = new Set<string>();
+    const pressed = new Map<string, boolean>();
+    const stopHistoryKey = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    const isTextInput = (target: EventTarget | null | undefined): target is HTMLInputElement =>
+      target instanceof window.HTMLInputElement && /^(text|search|number|password|email|url|tel)$/.test(target.type);
+    const rememberTextEdit = (event: Event) => {
+      if (isTextInput(event.target)) historyTextEdit.current = event.target;
+    };
+    const clearTextEdit = (event: FocusEvent) => {
+      if (historyTextEdit.current === event.target) historyTextEdit.current = undefined;
+    };
+    const canUndoInDraft = (target: EventTarget | undefined) => {
+      if (!(target instanceof window.Element) || target.closest(shortcutOverlays) ||
+        root.querySelector(".ttml-menu, .ttml-dialog")) return false;
+      if (target instanceof window.HTMLTextAreaElement ||
+        (target instanceof window.HTMLElement && target.isContentEditable)) return false;
+      if (isTextInput(target)) {
+        // Native undo and redo own the field once typing begins, even if an undo returns it to its initial value.
+        return root.contains(target) && historyTextEdit.current !== target && target.value === target.defaultValue;
+      }
+      return true;
+    };
     const onHistoryKey = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
       if (key !== "z" && key !== "y") return;
       const release = event.type === "keyup";
       // Spotify sometimes consumes keydown. Handle a lone keyup once.
-      if (release && pressed.delete(key)) return;
+      if (release && pressed.has(key)) {
+        if (pressed.get(key)) stopHistoryKey(event);
+        pressed.delete(key);
+        return;
+      }
       if (event.isComposing || event.altKey || !(IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
-      if (!release) pressed.add(key);
 
       const target = event.composedPath()[0];
-      if (!(target instanceof window.Element)) return;
-      const emptyAdder = target instanceof window.HTMLInputElement &&
-        target.classList.contains("ttml-chip-add") && !target.value;
-      if (!emptyAdder && target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
-      if (target.closest(".lyrics-settings-backdrop, .ttml-recording-popover, .ttml-spectrum-menu, .review-panel, .review-resize-handle") ||
-        root.querySelector(".ttml-menu, .ttml-dialog")) return;
+      const handled = canUndoInDraft(target);
+      if (!release) pressed.set(key, handled || pressed.get(key) === true);
+      if (!handled) return;
 
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (emptyAdder) target.blur();
-      if (key === "y" || event.shiftKey) redo();
+      stopHistoryKey(event);
+      const redoKey = key === "y" || event.shiftKey;
+      if (!history.current[redoKey ? "future" : "past"].length) return;
+      if (isTextInput(target)) target.blur();
+      if (redoKey) redo();
       else undo();
     };
     const clearPressed = () => pressed.clear();
+    root.addEventListener("input", rememberTextEdit, true);
+    root.addEventListener("focusout", clearTextEdit);
     window.addEventListener("keydown", onHistoryKey, true);
     window.addEventListener("keyup", onHistoryKey, true);
     window.addEventListener("blur", clearPressed);
     return () => {
+      root.removeEventListener("input", rememberTextEdit, true);
+      root.removeEventListener("focusout", clearTextEdit);
       window.removeEventListener("keydown", onHistoryKey, true);
       window.removeEventListener("keyup", onHistoryKey, true);
       window.removeEventListener("blur", clearPressed);
@@ -3540,6 +3569,7 @@ export function TtmlCreator({
                       event.currentTarget.value,
                     );
                     event.currentTarget.value = "";
+                    historyTextEdit.current = undefined;
                     if (next !== lines) setLines(next);
                   }}
                 />
