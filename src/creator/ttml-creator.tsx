@@ -3800,8 +3800,7 @@ export function TtmlCreator({
                                       event.currentTarget.select()
                                     }
                                     onBlur={(event) => {
-                                      const value =
-                                        event.currentTarget.value.trim();
+                                      const value = event.currentTarget.value;
                                       setInline(null);
                                       if (value !== unit.text)
                                         commitWord(at, value);
@@ -4011,8 +4010,8 @@ export function TtmlCreator({
                                   event.currentTarget.select()
                                 }
                                 onBlur={(event) => {
-                                  const value =
-                                    event.currentTarget.value.trim();
+                                  const raw = event.currentTarget.value;
+                                  const value = editingReading ? raw.trim() : raw;
                                   setInline(null);
                                   if (value === inputText) return;
                                   if (editingReading) setLines(setUnitRoman(lines, at, value));

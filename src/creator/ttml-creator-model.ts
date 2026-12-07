@@ -11,6 +11,8 @@ import {
 export interface CreatorUnit {
   text: string;
   joined: boolean;
+  /** A manually inserted space takes precedence over automatic hyphen joining. */
+  explicitSpace?: boolean;
   /** The reading, split with "|" into the pieces it's sung in: 命 as "i|no|chi". */
   roman?: string;
   /** The reading came from Auto romanize, so running it again may replace it. */
@@ -1373,7 +1375,7 @@ export function joinHyphenated(lines: CreatorLine[]): CreatorLine[] {
   return changed ? fixed : lines;
 }
 const openBefore = (units: CreatorUnit[], index: number) =>
-  index > 0 && !units[index].joined && runsOn(units[index - 1].text);
+  index > 0 && !units[index].joined && !units[index].explicitSpace && runsOn(units[index - 1].text);
 
 export function toText(lines: CreatorLine[]): string {
   return lines
@@ -1996,28 +1998,36 @@ export function editUnit(
   const line = lines[at.line];
   const unit = line?.units[at.unit];
   if (!unit) return lines;
-  const parts = parseText(text.replace(/[()]/g, ""))[0]?.units ?? [];
-  if (parts.length === 1 && parts[0].text === unit.text) return lines;
+  const parts = unit.text && text.trimEnd() === unit.text
+    ? [unit] : parseText(text.replace(/[()]/g, ""))[0]?.units ?? [];
+  const sameText = parts.length === 1 && parts[0].text === unit.text;
+  const spaceAfter = parts.length > 0 && /\s$/u.test(text);
+  const following = line.units.at(at.unit + 1);
+  const separateNext = spaceAfter && following && (following.joined ||
+    (!following.explicitSpace && runsOn(parts.at(-1)?.text ?? "")));
+  const trailingSpace = spaceAfter && !following && !line.spaceAfter;
+  if (sameText && !separateNext && !trailingSpace) return lines;
   const punctuationOnly = parts.length === 1 &&
     parts[0].text.replace(/\p{P}/gu, "") === unit.text.replace(/\p{P}/gu, "");
-  const replaced = punctuationOnly
-    ? [{ ...unit, text: parts[0].text }]
-    : parts.map((part, index) => ({
+  const replaced = sameText ? [unit] : punctuationOnly ? [{ ...unit, text: parts[0].text }]
+    : parts.map((part, index): CreatorUnit => ({
       text: part.text,
       joined: index === 0 ? unit.joined : part.joined,
+      ...(index === 0 && unit.explicitSpace && { explicitSpace: true }),
       ...(parts.length === 1 && { start: unit.start, end: unit.end }),
     }));
   const after = line.units.slice(at.unit + 1);
   // Deleting a word's first syllable makes the next syllable start the word.
   const removedWordStart = !replaced.length && !unit.joined;
   const replacedHyphenWithComma = unit.text.endsWith("-") && replaced.at(-1)?.text.endsWith(",");
-  if (after[0]?.joined && (removedWordStart || replacedHyphenWithComma))
+  if (separateNext) after[0] = { ...after[0], joined: false, explicitSpace: true };
+  else if (after[0]?.joined && (removedWordStart || replacedHyphenWithComma))
     after[0] = { ...after[0], joined: false };
   const units = [...line.units.slice(0, at.unit), ...replaced, ...after];
-  if (units.length) units[0] = { ...units[0], joined: false };
+  if (units[0]?.joined) units[0] = { ...units[0], joined: false };
   return units.length
     ? lines.map((each, index) =>
-        index === at.line ? { ...each, units } : each,
+        index === at.line ? { ...each, units, ...(trailingSpace && { spaceAfter: true }) } : each,
       )
     : lines.filter((_, index) => index !== at.line);
 }
@@ -2171,6 +2181,7 @@ export function appendWords(
       ...added[0],
       joined:
         !!last && !line.spaceAfter && (/^\|/.test(clean) || runsOn(last.text)),
+      ...(last && line.spaceAfter && runsOn(last.text) && { explicitSpace: true }),
     };
   const { spaceAfter: _, ...rest } = line;
   const next: CreatorLine = { ...rest, units: [...line.units, ...added] };
