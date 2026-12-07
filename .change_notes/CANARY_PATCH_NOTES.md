@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-ff4673a
+
+### ✨ Highlights
+
+- **Find BPM** in **TTML Creator > Tempo** compares shorter sections to find beats in recordings with gaps or timing drift. It also explains when there is too little saved audio to analyze.
+
 ## v1.4.4-480fa8e
 
 ### ✨ Highlights
