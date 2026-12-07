@@ -111,8 +111,8 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
   return slot ? createPortal(meter, slot) : <div className="lyssna-auto-record-slot floating">{meter}</div>;
 }
 
-export function PlaybarRecorder({ capture, host, autoRecord, editorOpen, playback, manageStoredData }: {
-  capture: SpotifyCapture; host: Host; autoRecord: boolean; editorOpen: boolean;
+export function PlaybarRecorder({ capture, host, editorOpen, playback, manageStoredData }: {
+  capture: SpotifyCapture; host: Host; editorOpen: boolean;
   playback?: CreatorPlayback; manageStoredData(trigger: HTMLElement | null): void;
 }) {
   const state = useSyncExternalStore(capture.subscribe, capture.state);
@@ -121,11 +121,10 @@ export function PlaybarRecorder({ capture, host, autoRecord, editorOpen, playbac
 
   const selecting = state.status === "selecting";
   const stop = () => { setSkipped(true); void capture.stop(); };
-  const showPrompt = autoRecord && !skipped && (state.status === "idle" || (selecting && state.scope === "auto"));
-  const message = state.status === "live" && !autoRecord ? "Sharing Spotify audio. Recording resumes in TTML Creator." : state.message;
+  const showPrompt = !skipped && (state.status === "idle" || (selecting && state.scope === "auto"));
   return <>
-    <PlaybarRecordingMeter host={host} capture={capture} message={message}
-      start={state.status === "idle" ? (uri) => void capture.start(autoRecord ? "auto" : uri) : undefined}
+    <PlaybarRecordingMeter host={host} capture={capture} message={state.message}
+      start={state.status === "idle" ? () => void capture.start("auto") : undefined}
       stop={state.status !== "idle" ? stop : undefined} playback={playback} manageStoredData={manageStoredData} />
     {showPrompt && <aside className="lyssna-auto-record" aria-label="Lyssna Auto Record">
       <AudioLines size={18} aria-hidden="true" />

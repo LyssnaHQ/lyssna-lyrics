@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Gauge, Headphones, Pause, Play } from "lucide-react";
 import { useSpotifyTooltip } from "../spotify-tooltip";
 import { useCreatorEnvironment, useCreatorTick, type RecordingStatus } from "./environment";
@@ -52,10 +52,11 @@ export interface BarSpan {
   current: boolean;
 }
 
-export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, track }: {
+export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, track, speedControl }: {
   playing: boolean; duration: number; peaks: Uint8Array | null; spans: BarSpan[]; onSeek(ms: number): void;
   recording?: RecordingStatus;
   track: Track;
+  speedControl: ReactNode;
 }) {
   const { view: window, read, manageStoredData } = useCreatorEnvironment();
   const wave = useRef<HTMLDivElement>(null);
@@ -236,6 +237,7 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
       {recording && <RecordingDetails view={window} track={{ uri: track.uri, name: track.name,
         artists: track.artists.map(({ name }) => name).join(", "), cover: track.album.images.find(({ url }) => url)?.url }}
         manageStoredData={manageStoredData} {...recording} />}
+      {speedControl}
     </div>
   );
 }

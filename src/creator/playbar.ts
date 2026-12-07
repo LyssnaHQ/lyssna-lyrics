@@ -4,7 +4,6 @@ import meterCss from "./recording-meter.css?inline";
 
 export type CreatorPlaybarSlots = {
   wave?: HTMLElement;
-  speed?: HTMLElement;
   play?: HTMLElement;
   spectrogram?: HTMLElement;
   transport?: HTMLElement;
@@ -39,8 +38,6 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
     wave.className = "lyssna-editor-wave-slot";
     shadow.append(style, wave);
 
-    const speed = document.createElement("div");
-    speed.className = "lyssna-editor-speed-slot";
     const play = document.createElement("div");
     play.className = "lyssna-editor-play-slot";
     let previous: CreatorPlaybarSlots | undefined;
@@ -72,29 +69,22 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
       if (!bar || !center || (fullscreen && !fullscreen.contains(bar))) {
         observeTransport();
         dock.remove();
-        speed.remove();
         play.remove();
         if (previous) setSlots(previous = undefined);
         return;
       }
       if (dock.parentElement !== center) center.append(dock);
       observeTransport(bar, center);
-      const widget = bar.querySelector<HTMLElement>(
-        '[data-testid="now-playing-widget-v2"], [data-testid="now-playing-widget"], .main-nowPlayingWidget-nowPlaying',
-      );
-      if (widget && speed.parentElement !== widget) widget.append(speed);
-      if (!widget) speed.remove();
       const nativePlay = controls?.querySelector(playSelector);
       if (nativePlay && nativePlay.previousElementSibling !== play) nativePlay.before(play);
       if (!nativePlay) play.remove();
       const next = {
         wave,
-        speed: widget ? speed : undefined,
         play: nativePlay ? play : undefined,
         spectrogram: bar.querySelector<HTMLElement>(".lyssna-editor-spectrogram-slot") ?? undefined,
         transport: controls ?? undefined,
       };
-      if (!previous || previous.speed !== next.speed || previous.play !== next.play ||
+      if (!previous || previous.play !== next.play ||
         previous.spectrogram !== next.spectrogram || previous.transport !== next.transport) {
         setSlots(previous = next);
       }
@@ -118,7 +108,6 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
       document.removeEventListener("click", onSkip, true);
       observeTransport();
       dock.remove();
-      speed.remove();
       play.remove();
     };
   }, [view, open]);

@@ -227,6 +227,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     return unwatch;
   }, [host, localTrackId, previewing, requestSpotifyPlayback]);
   const captured = capture.recordings;
+  const showRecordingMeter = settings.ttml_creator && settings.auto_record;
   const saved = recorded?.uri === current?.uri ? recorded : undefined;
   const fullRecording = completeAudio?.uri === current?.uri && completeAudio?.duration === duration ? completeAudio.recording : undefined;
   const recordedPercent = recordingPercent(saved, duration, !!fullRecording);
@@ -770,8 +771,10 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
       event.currentTarget.value = "";
       if (file) void pickAudio(file);
     }} />
-    {audioForSong?.name && <div className="lyssna-creator-tools">
-      <button type="button" onClick={releaseAudio} title="Return to Spotify playback">{audioForSong.name} <X size={13} /></button>
+    {(audioForSong?.name || (!showRecordingMeter && audioForSong?.replay)) && <div className="lyssna-creator-tools">
+      <button type="button" onClick={releaseAudio} title="Return to Spotify playback">
+        {audioForSong.name ?? "Return to Spotify playback"} {audioForSong.name && <X size={13} aria-hidden="true" />}
+      </button>
     </div>}
     {loadedAudio && <audio key={loadedAudio.url} ref={audioElement} src={loadedAudio.url} data-track-uri={loadedAudio.uri}
       data-editor-audio-active={audioForSong ? "" : undefined}
@@ -793,7 +796,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     <div className="lyssna-creator-body">
       {root && portal && <CreatorEnvironment.Provider value={{ root, portal, view, read, seekRevision: playbackClock.seekRevision,
         watchPosition, capture, waveform, spectrogram,
-        recording: current ? {
+        recording: current && showRecordingMeter ? {
           percent: recordedPercent ?? 0, sharing: recordingAudio, deleting: deletingRecording, remove: removeRecording, exportAudio,
           message: captureState.message || undefined,
           start: !recordingAudio && !audioForSong && recordedPercent !== 100 ? () => void capture.start(current.uri) : undefined,

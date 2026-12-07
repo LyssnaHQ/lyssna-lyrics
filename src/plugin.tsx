@@ -1509,7 +1509,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   let recorderPlayback: CreatorPlayback | undefined;
   let renderMainView: (() => void) | undefined;
   function syncRecorder() {
-    if (disposed || (!creatorEnabled && !creatorOpen && capture.state().status === "idle")) {
+    if (disposed || !autoRecord) {
       recorder?.root.unmount();
       recorder?.container.remove();
       recorder = undefined;
@@ -1521,12 +1521,9 @@ function startPlugin(host: Host, options: BuildOptions) {
       document.body.append(container);
       recorder = { root: host.mount(container), container };
     }
-    recorder.root.render(<PlaybarRecorder host={host} capture={capture} autoRecord={autoRecord} editorOpen={creatorOpen}
+    recorder.root.render(<PlaybarRecorder host={host} capture={capture} editorOpen={creatorOpen}
       playback={recorderPlayback} manageStoredData={openStoredData} />);
   }
-  const stopRecorderSubscription = capture.subscribe(() => {
-    if (!disposed && !creatorEnabled && !creatorOpen && capture.state().status === "idle") syncRecorder();
-  });
   function setRecordingPlayback(playback?: CreatorPlayback) {
     creatorWindowPlayback = playback;
     const recordedPlayback = playback?.returnToSpotify ? playback : undefined;
@@ -1587,7 +1584,6 @@ function startPlugin(host: Host, options: BuildOptions) {
   window.addEventListener(settingsEvent, applyRuntimeSettings);
   function disposeRuntimeSettings() {
     window.removeEventListener(settingsEvent, applyRuntimeSettings);
-    stopRecorderSubscription();
     document.documentElement.removeAttribute(popupGlassAttribute);
     recorder?.root.unmount();
     recorder?.container.remove();
