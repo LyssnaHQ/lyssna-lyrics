@@ -46,10 +46,14 @@ html.lyssna-optimize-volume .main-nowPlayingBar-volumeBar .playback-progressbar-
   transition: none;
 }
 
-html[data-lyssna-volume-locked] :is([data-testid="volume-bar"], .main-nowPlayingBar-volumeBar)[inert],
+[data-lyssna-volume-locked],
 .lyrics-volume-pill[data-recording-locked] {
   opacity: .55;
   filter: grayscale(1);
+}
+
+.lyrics-volume-pill[data-recording-locked] > * {
+  pointer-events: none;
 }
 
 .lyssna-lyrics-view {

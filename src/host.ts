@@ -733,26 +733,58 @@ export function getHost() {
       if (lockedVolume !== undefined || typeof (kit?.Player.setVolume ?? spice?.Player.setVolume) !== "function") return;
       volumeBeforeLock ??= this.volume();
       lockedVolume = level;
-      const disabledBars = new Set<HTMLElement>();
+      const disabledBars = new Map<HTMLElement, { children: Set<HTMLElement>; restore(): void }>();
+      const disable = (bar: HTMLElement) => {
+        if (bar.inert) return;
+        let entry = disabledBars.get(bar);
+        if (!entry) {
+          const label = `Volume is locked at ${Math.round(level * 100)}% while recording.`;
+          const title = bar.getAttribute("title");
+          const disabled = bar.getAttribute("aria-disabled");
+          bar.setAttribute("data-lyssna-volume-locked", "");
+          bar.setAttribute("aria-disabled", "true");
+          const removeTooltip = attachSpotifyTooltip(bar, label);
+          const listeners = new AbortController();
+          const block = (event: Event) => { event.preventDefault(); event.stopImmediatePropagation(); };
+          const options = { capture: true, signal: listeners.signal };
+          for (const event of ["pointerdown", "click", "wheel"]) bar.addEventListener(event, block, options);
+          const children = new Set<HTMLElement>();
+          entry = { children, restore() {
+            listeners.abort();
+            removeTooltip();
+            bar.removeAttribute("data-lyssna-volume-locked");
+            if (title !== null) bar.setAttribute("title", title);
+            if (disabled === null) bar.removeAttribute("aria-disabled");
+            else bar.setAttribute("aria-disabled", disabled);
+            for (const child of children) child.inert = false;
+          } };
+          disabledBars.set(bar, entry);
+        }
+        for (const child of entry.children) {
+          if (child.parentElement === bar) continue;
+          child.inert = false;
+          entry.children.delete(child);
+        }
+        for (const child of bar.children) {
+          if (!(child instanceof HTMLElement) || child.inert) continue;
+          child.inert = true;
+          entry.children.add(child);
+        }
+      };
       const disableBars = (root: HTMLElement) => {
-        const disable = (bar: HTMLElement) => {
-          if (bar.inert) return;
-          bar.inert = true;
-          disabledBars.add(bar);
-        };
         if (root.matches(spotifyVolumeBar)) disable(root);
         if (root.childElementCount) root.querySelectorAll<HTMLElement>(spotifyVolumeBar).forEach(disable);
       };
       const html = document.documentElement;
-      html.setAttribute("data-lyssna-volume-locked", "");
       disableBars(html);
       const observer = new MutationObserver((changes) => {
-        for (const bar of disabledBars) {
+        for (const [bar, { restore }] of disabledBars) {
           if (bar.isConnected) continue;
-          bar.inert = false;
+          restore();
           disabledBars.delete(bar);
         }
-        for (const { addedNodes } of changes) {
+        for (const { target, addedNodes } of changes) {
+          if (target instanceof HTMLElement && disabledBars.has(target)) disable(target);
           for (const node of addedNodes) if (node instanceof HTMLElement) disableBars(node);
         }
       });
@@ -769,8 +801,7 @@ export function getHost() {
       return () => {
         unwatch();
         observer.disconnect();
-        html.removeAttribute("data-lyssna-volume-locked");
-        for (const bar of disabledBars) bar.inert = false;
+        for (const { restore } of disabledBars.values()) restore();
         lockedVolume = undefined;
         volumeWrite = volumeWrite.then(async () => {
           if (lockedVolume !== undefined) return;
