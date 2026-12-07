@@ -21,6 +21,7 @@ type Tile = {
   uri: string; index: number; samples: Int16Array | Uint8Array; ranges: Range[];
   bitrate?: number; writeId?: string; opus?: Omit<OpusRecording, "bytes">;
 };
+type TileTiming = Pick<Tile, "index" | "ranges">;
 type CompactionCandidate = { tile: Tile; bitrate: number };
 type TrackRecording = { uri: string; frames: number; sampleRate?: number; bytes?: number; savedAt?: number; sealed?: boolean; version?: 2 };
 export type RecordingVersion = 1 | 2;
@@ -145,7 +146,7 @@ function resampleReplay(packet: ReplayPacket, sampleRate: number): ReplayPacket 
   return { ...packet, sampleRate, startFrame, samples };
 }
 
-function recordingTimeline(tiles: Tile[], sampleRate: number, total: number, duration: number) {
+function recordingTimeline(tiles: TileTiming[], sampleRate: number, total: number, duration: number) {
   const edgeTolerance = Math.round(sampleRate * recordingEdgeToleranceMs / 1000);
   const gapTolerance = Math.round(sampleRate * recordingGapToleranceMs / 1000);
   const timeline = mergeRanges(tiles.flatMap(({ index, ranges }) => ranges.map(({ start, end }) => ({
@@ -480,10 +481,7 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
       await flush();
       return readRecording(uri, positionMs, duration, completeOnly);
     },
-    async nextMissing(uri: string, duration: number, positionMs: number) {
-      await flush();
-      return nextMissingRecordingPosition(uri, duration, positionMs);
-    },
+    nextMissing: nextMissingRecordingPosition,
     async remove(uri: string) {
       await flush();
       await deleteRecording(uri);
@@ -532,8 +530,55 @@ async function readRecordingLayout(uri: string, duration: number) {
   return { byIndex, sampleRate, bytesPerSample, bytesPerFrame, total, timeline, ranges, full };
 }
 
-async function nextMissingRecordingPosition(uri: string, duration: number, positionMs: number) {
-  const layout = await readRecordingLayout(uri, duration);
+function readTileTimings(store: IDBObjectStore, uri: string) {
+  return new Promise<TileTiming[]>((resolve, reject) => {
+    const timings: TileTiming[] = [];
+    const request = store.openCursor(tileRange(uri));
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) { resolve(timings); return; }
+      const { index, ranges } = cursor.value as Tile;
+      timings.push({ index, ranges });
+      cursor.continue();
+    };
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function readRecordingTiming(uri: string, duration: number, signal?: AbortSignal) {
+  const db = await openRecording();
+  signal?.throwIfAborted();
+  const transaction = db.transaction(["tiles", "tracks"]);
+  const abort = () => {
+    try { transaction.abort(); } catch { /* The transaction already finished. */ }
+  };
+  signal?.addEventListener("abort", abort, { once: true });
+  try {
+    const tileStore = transaction.objectStore("tiles");
+    const tracks = transaction.objectStore("tracks");
+    const compactUri = opusUri(uri);
+    const [raw, compact] = await Promise.all([
+      result<TrackRecording | undefined>(tracks.get(uri)), result<TrackRecording | undefined>(tracks.get(compactUri)),
+    ]);
+    if (raw?.sealed || compact?.sealed) return { full: true } as const;
+    const sampleRate = raw?.frames ? raw.sampleRate ?? legacySampleRate : compact?.sampleRate ?? raw?.sampleRate ?? legacySampleRate;
+    // Scan one tile at a time and retain only timing ranges, never the audio buffers.
+    const [rawTiles, encodedTiles] = await Promise.all([
+      readTileTimings(tileStore, uri),
+      sampleRate === opusSampleRate ? readTileTimings(tileStore, compactUri) : [],
+    ]);
+    const byIndex = new Map(rawTiles.map((tile) => [tile.index, tile]));
+    for (const tile of encodedTiles) byIndex.set(tile.index, tile);
+    if (!byIndex.size) return;
+    const total = Math.ceil(duration * sampleRate / 1000);
+    return { ...recordingTimeline([...byIndex.values()], sampleRate, total, duration), total, sampleRate };
+  } finally {
+    signal?.removeEventListener("abort", abort);
+  }
+}
+
+async function nextMissingRecordingPosition(uri: string, duration: number, positionMs: number, signal: AbortSignal) {
+  const layout = await readRecordingTiming(uri, duration, signal);
   if (!layout || layout.full) return;
   const { timeline, total, sampleRate } = layout;
   const gaps: Range[] = [];
@@ -559,7 +604,7 @@ export async function isRecordingComplete(uri: string, duration: number) {
   const coverage = await recordedCoverage(uri);
   if (coverage?.sealed) return true;
   if (!coverage || !couldBeComplete(coverage.frames, duration, coverage.sampleRate)) return false;
-  return (await readRecordingLayout(uri, duration))?.full ?? false;
+  return (await readRecordingTiming(uri, duration))?.full ?? false;
 }
 
 async function readRecording(uri: string, positionMs: number, duration: number, completeOnly: boolean, includeGaps = false): Promise<SavedRecording | undefined> {

@@ -575,15 +575,34 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     async skipToMissing(uri: string) {
       const track = host.track();
       const duration = host.duration();
-      const canSeek = () => !usingLocalAudio && !host.djNarrating() && !!track &&
+      const canSeek = () => duration > 0 && !usingLocalAudio && !host.djNarrating() && !!track &&
         spotifySongUri(track.id) === uri && host.track()?.id === track.id && host.duration() === duration;
       if (!canSeek()) throw new Error("Open this track in Spotify playback to skip to missing audio.");
-      const position = await recordings.nextMissing(uri, duration, host.position());
-      if (!canSeek()) throw new Error("Playback changed while looking for missing audio.");
-      if (position === undefined) return false;
-      transportRevision++;
-      await host.seek(position);
-      return true;
+      const controller = new AbortController();
+      let phase: "lookup" | "seek" = "lookup";
+      let timer = 0;
+      const deadline = new Promise<never>((_, reject) => {
+        timer = view.setTimeout(() => {
+          const error = new Error(phase === "lookup" ? "Finding missing audio timed out. Try again." : "Spotify didn't finish seeking. Try again.");
+          controller.abort(error);
+          reject(error);
+        }, 8000);
+      });
+      const skip = async () => {
+        const position = await recordings.nextMissing(uri, duration, host.position(), controller.signal);
+        controller.signal.throwIfAborted();
+        if (!canSeek()) throw new Error("Playback changed while looking for missing audio.");
+        if (position === undefined) return false;
+        phase = "seek";
+        transportRevision++;
+        await host.seek(position);
+        return true;
+      };
+      try { return await Promise.race([skip(), deadline]); }
+      catch (error) {
+        logDiagnostic("creator", "skip-missing-audio-failed", { phase, timedOut: controller.signal.aborted });
+        throw error;
+      } finally { view.clearTimeout(timer); }
     },
     stop() {
       cancelVolumeWarning?.();
