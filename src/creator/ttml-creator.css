@@ -1209,10 +1209,17 @@
   white-space: nowrap;
 }
 .lyrics-settings .ttml-keycap {
-  min-width: 32px;
-  height: 26px;
+  width: auto;
+  min-width: 34px;
   padding-inline: 8px;
-  justify-content: center;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lyrics-settings .ttml-keycap:focus-visible {
+  outline: 2px solid light-dark(#000, #fff);
+  outline-offset: 2px;
 }
 @container (min-width: 640px) {
   .lyrics-settings .ttml-controls-grid {

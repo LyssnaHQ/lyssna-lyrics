@@ -227,7 +227,7 @@ export function CreatorSettingsDialog({
   );
   const keyRows = (title: keyof typeof GROUPS) => GROUPS[title].map((action) => (
     <SettingRow key={action} label={LABELS[action]} keywords={keyLabel(keys[action])}>
-      <button type="button" className={`pill outline ttml-keycap${listening === action ? " listening" : ""}${keys[action] !== DEFAULT_KEYS[action] ? " custom" : ""}`}
+      <button type="button" className={`ttml-keycap${listening === action ? " listening" : ""}${keys[action] !== DEFAULT_KEYS[action] ? " custom" : ""}`}
         aria-label={`${LABELS[action]} key`} title="Click, then press a new key. Keys already in use swap actions."
         onClick={() => setListening(listening === action ? null : action)} onBlur={() => setListening(null)}>
         {listening === action ? "Press a key" : keyLabel(keys[action])}

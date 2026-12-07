@@ -525,10 +525,10 @@
   gap: 8px;
   flex-shrink: 0;
 }
-.load-ttml-row-actions button {
+.load-ttml-row-actions button,
+.lyrics-settings .ttml-keycap {
   display: grid;
   place-items: center;
-  width: 34px;
   height: 34px;
   border-radius: 7px;
   color: light-dark(#000, #fff);
@@ -538,10 +538,15 @@
     background 0.15s,
     transform 0.12s;
 }
-.load-ttml-row-actions button:hover:not(:disabled) {
+.load-ttml-row-actions button {
+  width: 34px;
+}
+.load-ttml-row-actions button:hover:not(:disabled),
+.lyrics-settings .ttml-keycap:hover:not(:disabled) {
   background: light-dark(#00000024, #ffffff24);
 }
-.load-ttml-row-actions button:active:not(:disabled) {
+.load-ttml-row-actions button:active:not(:disabled),
+.lyrics-settings .ttml-keycap:active:not(:disabled) {
   transform: scale(0.94);
 }
 .load-ttml-row-actions button:disabled {
