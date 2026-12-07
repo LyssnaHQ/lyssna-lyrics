@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-0ec49ff
+
+### ✨ Highlights
+
+- **TTML Creator** puts playback speed to the right of the saved audio percentage. The recording meter only appears with **Auto Record** enabled. Manual sharing is still available from the spectrogram.
+
 ## v1.4.4-2a1e450
 
 ### ✨ Highlights
