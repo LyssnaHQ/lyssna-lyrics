@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-4986cb1
+
+### ✨ Highlights
+
+- Restored round buttons in the lyrics toolbar.
+
 ## v1.4.4-e8c6a04
 
 ### ✨ Highlights
