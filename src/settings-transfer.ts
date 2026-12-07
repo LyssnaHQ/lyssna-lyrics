@@ -2,7 +2,7 @@ import { listLocalLyrics, saveLocalLyrics } from "./local-lyrics";
 import { orderedSources } from "./lyric-sources";
 import { cleanAnimatorValues, cleanSavedPresets } from "./lyssna/animator-tuning";
 import { downloadTransfer, isRecord, parseTransfer, pluginPreferences, standalonePreferences, TRANSFER_LIMIT, type SettingsTransfer } from "./lyssna/transfer-format";
-import { defaults, type Settings } from "./settings";
+import { defaults, normalizeAppleSyncPreference, type Settings } from "./settings";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
 
 export async function exportSettings(settings: Settings) {
@@ -10,7 +10,10 @@ export async function exportSettings(settings: Settings) {
   const { sync_other_plugin_preferences: _sync, ...preferences } = settings;
   const file: SettingsTransfer = {
     format: "lyssna-settings", version: 1, source: "standalone", exportedAt: new Date().toISOString(),
-    standalone: { settings: { ...preferences, lyric_song_offsets: offsets } }, lyrics: await listLocalLyrics(),
+    standalone: { settings: {
+      ...preferences, lyric_song_offsets: offsets,
+      lyrics_prefer_apple_word_sync: preferences.lyrics_apple_sync_preference === "apple",
+    } }, lyrics: await listLocalLyrics(),
   };
   const plugin = pluginPreferences(file);
   const { enhancements: _enhancements, ...pluginSettings } = plugin;
@@ -31,7 +34,8 @@ const choices = {
 export function validatePreferences(input: Record<string, unknown>) {
   const patch: Record<string, unknown> = {};
   for (const [key, fallback] of Object.entries(defaults)) {
-    const value = input[key];
+    const value = key === "lyrics_apple_sync_preference"
+      ? normalizeAppleSyncPreference(input[key], input.lyrics_prefer_apple_word_sync) : input[key];
     if (value === undefined || key === "sync_other_plugin_preferences") continue;
     if (Object.hasOwn(choices, key)) {
       if (choices[key as keyof typeof choices].includes(String(value))) patch[key] = value;

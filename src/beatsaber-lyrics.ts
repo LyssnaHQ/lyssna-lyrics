@@ -33,7 +33,7 @@ async function lookup(host: Host, request: Recording) {
     source === "lyssna" || source === "apple" || source === "lrcred"), host, {
     preferred: id ? songLyricSource(track) : undefined,
     timedOnly: true,
-    preferAppleWordSync: settings.lyrics_prefer_apple_word_sync,
+    appleSyncPreference: settings.lyrics_apple_sync_preference === "apple" ? "apple" : "off",
     displayUncurated: settings.lyrics_display_uncurated,
   });
   if (!lyrics?.synced || lyrics.instrumental) return;

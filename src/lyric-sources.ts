@@ -2,7 +2,7 @@ import type { Host, Track } from "./host";
 import { clearTemporaryLyrics, readLocalLyrics, lyricsChanged } from "./local-lyrics";
 import type { Lyrics } from "./lyssna/types";
 import { parseSpotifyLyrics, readLrcLib, readLrcRed, readNetease, within } from "./remote-lyrics";
-import type { Settings } from "./settings";
+import type { AppleSyncPreference, Settings } from "./settings";
 import { readSpicyLyrics, spicyAppleSource, spicyCommunitySource } from "./spicy";
 import { clearLyssnaCache, lyssnaAppleSource, readLyssnaLyrics, readLyssnaSongwriters, revalidateLyssnaSong } from "./lyssna-provider";
 import { localTrackIsrc } from "./local-track-isrc";
@@ -122,7 +122,7 @@ function hasWordTiming(lyrics: Lyrics) {
     lyrics.lines.some((line) => line.words.some((word) => word.end_ms > word.start_ms));
 }
 
-type ReadOptions = { preferred?: LyricSource; onAppleUnavailable?: () => void; preferAppleWordSync?: boolean; forCaptions?: boolean; timedOnly?: boolean; bestTiming?: boolean };
+type ReadOptions = { preferred?: LyricSource; onAppleUnavailable?: () => void; appleSyncPreference?: AppleSyncPreference; forCaptions?: boolean; timedOnly?: boolean; bestTiming?: boolean };
 export type SyncVersions = { apple: Lyrics; lyssna: Lyrics };
 type LyricsSelection = { lyrics?: Lyrics; syncVersions?: SyncVersions };
 
@@ -131,7 +131,7 @@ export async function readLyrics(track: Track, duration: number, sources: LyricS
 }
 
 export async function readLyricsSelection(track: Track, duration: number, sources: LyricSource[], host: Host, {
-  preferred, onAppleUnavailable, preferAppleWordSync, forCaptions, timedOnly = forCaptions, bestTiming, displayUncurated, onComparingSources, onGimmicks,
+  preferred, onAppleUnavailable, appleSyncPreference, forCaptions, timedOnly = forCaptions, bestTiming, displayUncurated, onComparingSources, onGimmicks,
 }: ReadOptions & { displayUncurated?: boolean; onComparingSources?: (lyrics: Lyrics) => void;
   onGimmicks?: (gimmicks: SongGimmicks) => void } = {}): Promise<LyricsSelection> {
   const available = (id: LyricSource) => !track.local || (id !== "spicy" && id !== "spotify");
@@ -139,7 +139,9 @@ export async function readLyricsSelection(track: Track, duration: number, source
   let isrcLookup: Promise<string | undefined> | undefined;
   const lookupIsrc = track.local ? () => isrcLookup ??= localTrackIsrc(track, duration, host) : host.lookupIsrc;
   const appleEnabled = sources.includes("apple");
-  const compareSources = preferAppleWordSync && appleEnabled && sources.includes("lyssna");
+  const preferApple = appleSyncPreference === "apple";
+  const compareSources = appleEnabled && sources.includes("lyssna") &&
+    (preferApple || (appleSyncPreference === "community" && !forCaptions && !bestTiming));
   const spicyEnabled = sources.includes("spicy");
   let hasCommunityGimmicks = false;
   let appleGimmicks: SongGimmicks | undefined;
@@ -215,14 +217,15 @@ export async function readLyricsSelection(track: Track, duration: number, source
     if (id === "apple" && (lyrics.source !== lyssnaAppleSource || !hasWordTiming(lyrics))) return { lyrics };
     const availability = lyrics.available?.apple_music;
     // A known Apple result without word timing can't be offered in the footer.
-    if (id === "lyssna" && ((availability != null && availability !== "word") || !lyrics.lyssna?.revisionId)) return { lyrics };
+    if (id === "lyssna" && ((availability != null && availability !== "word") || !lyrics.lyssna?.revisionId ||
+      (!preferApple && !lyrics.synced))) return { lyrics };
     onComparingSources?.(lyrics);
     const lyssna = id === "lyssna" ? lyrics : await readCommunity();
     if (!lyssna?.lyssna?.revisionId || lyssna.instrumental) return { lyrics };
     const apple = id === "apple" ? lyrics : await readApple();
     if (!apple || apple.source !== lyssnaAppleSource || !hasWordTiming(apple) || apple.instrumental) return { lyrics };
     return {
-      lyrics: selected ? lyrics : apple,
+      lyrics: preferApple && !selected ? apple : lyrics,
       syncVersions: lyssna.synced ? { apple, lyssna } : undefined,
     };
   }

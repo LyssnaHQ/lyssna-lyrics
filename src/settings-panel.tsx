@@ -486,9 +486,16 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       </SettingRow>,
       flag("lyrics_display_uncurated", "Display uncurated lyrics",
         "Show Lyssna syncs that are still awaiting review when available.", "lyssna community pending approval review"),
-      flag("lyrics_prefer_apple_word_sync", "Prefer Apple Word Sync",
-        "Use Apple Music when it has word timing. Switch between Apple Music and Lyssna in the lyrics footer when both have a sync.",
-        "apple music lyssna source priority switch"),
+      <SettingRow key="lyrics_prefer_apple_word_sync" label="Apple Music word sync"
+        help="Off hides the alternate sync notice. Prefer Community keeps the Lyssna sync and shows when an Apple Music word sync is available. Prefer Apple uses the Apple sync when both are available."
+        keywords="prefer apple word sync music lyssna community availability source priority switch">
+        <select className="settings-select" aria-label="Apple Music word sync" value={settings.lyrics_apple_sync_preference}
+          onChange={event => change({ lyrics_apple_sync_preference: event.target.value as Settings["lyrics_apple_sync_preference"] })}>
+          <option value="off">Off</option>
+          <option value="community">Prefer Community</option>
+          <option value="apple">Prefer Apple</option>
+        </select>
+      </SettingRow>,
       <SettingRow key="ttml-library" label="Browse TTML Database" help="Open your saved lyrics." keywords="local lyrics download remove">
         {submenuButton("library", "Browse")}
       </SettingRow>,

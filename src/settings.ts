@@ -5,6 +5,13 @@ export const spotifyMix = "Spotify Mix";
 export const maxBackgroundBrightness = 150;
 export const gravityDensityRange: [number, number, number] = [50, 150, 1];
 export const maxSavedAudioGainDb = 24;
+export type AppleSyncPreference = "off" | "community" | "apple";
+
+export function normalizeAppleSyncPreference(value: unknown, legacy: unknown): AppleSyncPreference | undefined {
+  if (value === "off" || value === "community" || value === "apple") return value;
+  if (typeof legacy === "boolean") return legacy ? "apple" : "off";
+}
+
 export const defaults = {
   liquid_glass: false,
   custom_fonts_enabled: true,
@@ -87,7 +94,7 @@ export const defaults = {
   lyrics_source_order: ["local", "lyssna", "apple", "spicy", "spotify", "lrcred", "lrclib", "netease"] as string[],
   lyrics_sources_disabled: ["lrclib", "netease"] as string[],
   lyrics_display_uncurated: false,
-  lyrics_prefer_apple_word_sync: false,
+  lyrics_apple_sync_preference: "off" as AppleSyncPreference,
   sync_other_plugin_preferences: false,
   settings_remember_place: true,
   fullscreen_remember_state: false,
@@ -109,6 +116,7 @@ type StoredSettings = Partial<Settings> & {
   lrcred_default_applied?: boolean;
   lyrics_credit_lyssna?: boolean;
   lyrics_prefer_apple?: boolean;
+  lyrics_prefer_apple_word_sync?: boolean;
 };
 
 function readRecord() {
@@ -126,8 +134,11 @@ export function readSettings(): Settings {
     const { legacy_preferences_migrated: _migrated, desktop_animator_default_applied: _animator,
       animated_covers_default_applied: _covers, lrcred_default_applied,
       lyrics_credit_lyssna: _legacyCredit, lyrics_prefer_apple: _legacyApplePriority,
+      lyrics_prefer_apple_word_sync: legacyAppleSync,
       theme: _legacyTheme, saved_audio_trim_db: _legacyAudioTrim, ...saved } = readRecord();
     const settings = { ...defaults, ...saved };
+    settings.lyrics_apple_sync_preference = normalizeAppleSyncPreference(saved.lyrics_apple_sync_preference, legacyAppleSync)
+      ?? defaults.lyrics_apple_sync_preference;
     const disabled = saved.lyrics_sources_disabled;
     if (!lrcred_default_applied && disabled?.length === 3 && ["lrcred", "lrclib", "netease"].every(id => disabled.includes(id))) {
       settings.lyrics_sources_disabled = defaults.lyrics_sources_disabled;
@@ -182,6 +193,8 @@ export function saveSettings(settings: Settings, migrated = legacyPreferencesMig
   localStorage.setItem(key, JSON.stringify({
     ...settings, legacy_preferences_migrated: migrated, desktop_animator_default_applied: true,
     animated_covers_default_applied: true, lrcred_default_applied: true,
+    // Older builds still read this toggle.
+    lyrics_prefer_apple_word_sync: settings.lyrics_apple_sync_preference === "apple",
   }));
   window.dispatchEvent(new Event(settingsEvent));
 }

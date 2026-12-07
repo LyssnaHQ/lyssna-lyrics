@@ -125,9 +125,9 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
   const [result, setResult] = useState<{ track: Track; sourceKey: string; lyrics?: Lyrics; syncVersions?: SyncVersions; waiting: boolean }>();
   const [season, setSeason] = useState<{ trackId: string; gimmicks: SongGimmicks }>();
   const sourceOrder = enabledSources(settings).join(",");
-  const preferAppleWordSync = settings.lyrics_prefer_apple_word_sync;
+  const appleSyncPreference = settings.lyrics_apple_sync_preference;
   const displayUncurated = settings.lyrics_display_uncurated;
-  const sourceKey = `${sourceOrder}/${preferAppleWordSync}/${displayUncurated}`;
+  const sourceKey = `${sourceOrder}/${appleSyncPreference}/${displayUncurated}`;
   useEffect(() => {
     if (!track) {
       setResult(undefined);
@@ -148,11 +148,11 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       if (generation !== current) return;
       const prepared = current === 1 && preloadedLyrics
         ? await preparedWrappedLyrics(preloadedLyrics, currentTrack, lookupDuration, enabled, {
-          preferred, preferAppleWordSync, displayUncurated,
+          preferred, appleSyncPreference, displayUncurated,
         }) : undefined;
       if (generation !== current) return;
       const { lyrics, syncVersions } = prepared ?? await readLyricsSelection(currentTrack, lookupDuration, enabled, host, {
-        preferred, preferAppleWordSync, forCaptions: captions, displayUncurated,
+        preferred, appleSyncPreference, forCaptions: captions, displayUncurated,
         onAppleUnavailable: () => { appleUnavailable = true; },
         onGimmicks: seasonal ? (gimmicks) => {
           if (generation === current) setSeason({ trackId: currentTrack.id, gimmicks });
@@ -216,7 +216,7 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       window.removeEventListener(lyssnaInstallReady, reconnect);
       view.document.removeEventListener("visibilitychange", resume);
     };
-  }, [track, duration, view, host, sourceOrder, sourceKey, preferAppleWordSync, displayUncurated, seasonal, captions, preloadedLyrics]);
+  }, [track, duration, view, host, sourceOrder, sourceKey, appleSyncPreference, displayUncurated, seasonal, captions, preloadedLyrics]);
   const current = result && result.track === track && result.sourceKey === sourceKey ? result : undefined;
   const sourceSwitch: keyof SyncVersions | undefined = current?.syncVersions &&
     (current.lyrics === current.syncVersions.apple ? "lyssna" : "apple");
@@ -372,11 +372,11 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
   </div>;
   const nextSync = sourceSwitch === "apple" ? "Apple Music" : "Community";
   const syncPrompt = sourceSwitch && <div className="lyrics-sync-prompt">
-    {nextSync} Sync is Available!{" "}
+    {nextSync} sync available.{" "}
     <button className="lyrics-sync-switch" type="button" aria-label={`Switch to ${nextSync} sync`} onClick={() => {
       try { setSongLyricSource(track, sourceSwitch, { revalidate: false }); }
       catch { host.notifyError("Couldn’t save this song’s lyrics source."); }
-    }}>Switch?</button>
+    }}>Switch</button>
   </div>;
 
   if (rendered) {
