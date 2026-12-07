@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AudioLines, ChevronDown, ChevronRight, Download, HardDrive, RotateCcw, SkipForward, Square, Trash2 } from "lucide-react";
 import { useAnchoredPopover } from "../anchored-popover";
 import { Toggle } from "../lyssna/setting-row";
@@ -15,17 +15,28 @@ export function RecordingMeter({ view, percent, label, children }: {
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
+  useLayoutEffect(() => {
+    const button = trigger.current;
+    const element = panel.current;
+    if (!button || !element) return;
+    button.popoverTargetElement = element;
+    const syncOpen = () => setOpen(element.matches(":popover-open"));
+    element.addEventListener("toggle", syncOpen);
+    return () => {
+      element.removeEventListener("toggle", syncOpen);
+      button.popoverTargetElement = null;
+    };
+  }, []);
   useAnchoredPopover(view, open, trigger, panel);
 
   return <div className="ttml-recording">
     <button type="button" className="ttml-recording-trigger" ref={trigger}
       aria-label={`${label}, ${percent}% recorded`} aria-expanded={open} aria-controls={id}
-      title={label} onClick={() => setOpen(!open)}>
+      title={label}>
       <span className="ttml-recording-ring" aria-hidden="true" style={{ "--recorded": `${percent}%` } as CSSProperties} />
       <span>{percent}%</span>
     </button>
-    <div className="ttml-recording-popover" ref={panel} id={id} popover="auto" role="dialog" aria-labelledby={`${id}-title`}
-      onToggle={(event) => { if (event.newState === "closed") setOpen(false); }}>
+    <div className="ttml-recording-popover" ref={panel} id={id} popover="auto" role="dialog" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`}>{label}</h2>
       {open && children({ id, close: () => setOpen(false), trigger: trigger.current })}
     </div>

@@ -6,7 +6,7 @@ export function useAnchoredPopover(view: Window, open: boolean, trigger: RefObje
     const element = panel.current;
     const button = trigger.current;
     if (!open || !element || !button || !element.showPopover) return;
-    element.showPopover(alignEnd ? { source: button } : undefined);
+    if (!element.matches(":popover-open")) element.showPopover(alignEnd ? { source: button } : undefined);
     const place = () => {
       const gap = 8;
       const box = button.getBoundingClientRect();
