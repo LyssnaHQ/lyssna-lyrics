@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-40896a2
+
+### ✨ Highlights
+
+- **TTML Creator** has separate **Settings** and **Controls** tabs. **Predictive word after pause** is on by default and starts lead or background words up to 50 ms before your tap when there is room in the gap.
+- **Share Spotify audio** stays available in the spectrogram while using saved or imported audio for the current track.
+
 ## v1.4.4-126238a
 
 ### ✨ Highlights
