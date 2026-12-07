@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-8f2b3c3
+
+### ✨ Highlights
+
+- Delete an individual recording from **Saved audio** or **Manage Stored Data** while sharing Spotify audio. If you delete the song that's playing, Auto Record resumes on the next song.
+
 ## v1.4.4-423006d
 
 ### 🛠️ Fixes
