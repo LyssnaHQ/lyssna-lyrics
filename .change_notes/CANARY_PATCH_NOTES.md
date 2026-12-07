@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-2a1e450
+
+### ✨ Highlights
+
+- On Windows, **TTML Creator** uses Spotify's measured volume curve for recording and replay. Saved audio recorded at Lyssna's 50% lock now follows Spotify's volume across the slider.
+- **Saved audio trim** starts at 0 dB. Adjust it for older recordings made at a different volume.
+
 ## v1.4.4-87441be
 
 ### ✨ Highlights
