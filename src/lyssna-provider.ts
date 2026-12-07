@@ -1,6 +1,6 @@
 import type { Host, Track } from "./host";
 import { lyricsChanged, parseLocalTtml } from "./local-lyrics";
-import { hasLyssnaSession, lyssnaAccountRequest } from "./lyssna-account";
+import { hasLyssnaSession, lyssnaAccess, lyssnaAccountRequest, lyssnaSessionIdentity } from "./lyssna-account";
 import { lyssnaRequest, retryAfterMs } from "./lyssna-api";
 import type { Line, Lyrics, LyssnaContributor, LyssnaReviewer } from "./lyssna/types";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
@@ -237,6 +237,11 @@ function coolDown(path: string) {
 export function resumeLyssnaRequests() { cooling.clear(); }
 
 let appleAllowanceResetsAt = 0;
+let appleSession: symbol | undefined;
+
+function isAppleLookup(path: string) {
+  return new URL(path, "https://api.lyssna.org").searchParams.get("source") === "apple_music";
+}
 
 function validAnswer(value: LyricsView) {
   // a recording a reviewer marked instrumental counts as synced and has no song
@@ -258,7 +263,7 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
     !cached.reviewersChecked && !Array.isArray(cached.value.reviewers);
   if (!revalidate && !refreshReviewers && cached && Date.now() < cached.freshUntil) return cached;
   const stale = cached && { value: cached.value ?? undefined, gimmicks: cached.gimmicks };
-  const appleOnly = new URL(path, "https://api.lyssna.org").searchParams.get("source") === "apple_music";
+  const appleOnly = isAppleLookup(path);
   if (appleOnly && Date.now() < appleAllowanceResetsAt) return stale;
   if (Date.now() < (cooling.get(path) ?? 0)) return stale;
   try {
@@ -267,9 +272,18 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
     const fresh = revalidate || refreshMetadata;
     const requestPath = fresh ? `${path}&fresh=${Date.now()}` : path;
     const validator = refreshMetadata ? undefined : cached?.etag;
-    const response = await lyssnaRequest(requestPath, {
-      etag: validator, revalidate: fresh && !validator, waitForInstall: true,
-    });
+    const options = { etag: validator, revalidate: fresh && !validator, waitForInstall: true };
+    const accessToken = appleOnly ? await lyssnaAccess() : undefined;
+    if (!current()) return;
+    let response = await lyssnaRequest(requestPath, { ...options, accessToken });
+    if (!current()) return;
+    if (accessToken && response?.status === 401) {
+      const problem = await response.clone().json().catch(() => undefined) as { error?: string } | undefined;
+      if (problem?.error === "unauthorized" && current()) {
+        const renewed = await lyssnaAccess(accessToken);
+        if (renewed && current()) response = await lyssnaRequest(requestPath, { ...options, accessToken: renewed });
+      }
+    }
     if (!current()) return;
     const etag = response?.headers.get("ETag") ?? (response?.status === 304 ? cached?.etag : undefined);
     const same = response?.status === 304 || (response?.ok && etag && validator === etag);
@@ -353,12 +367,20 @@ async function lookupRefreshed(path: string, current: () => boolean, refresh: bo
 }
 
 function read(path: string) {
+  const appleOnly = isAppleLookup(path);
+  const account = appleOnly ? lyssnaSessionIdentity() : undefined;
+  if (appleOnly && account !== appleSession) {
+    appleSession = account;
+    appleAllowanceResetsAt = 0;
+    for (const key of pending.keys()) if (isAppleLookup(key)) pending.delete(key);
+    for (const key of cooling.keys()) if (isAppleLookup(key)) cooling.delete(key);
+  }
   const existing = pending.get(path);
   if (existing) return existing;
   const generation = cacheGeneration;
   const refresh = refreshes.delete(path);
-  const request: Promise<LookupResult | undefined> = lookupRefreshed(path,
-    () => cacheGeneration === generation && pending.get(path) === request, refresh).finally(() => {
+  const request: Promise<LookupResult | undefined> = lookupRefreshed(path, () =>
+    cacheGeneration === generation && pending.get(path) === request && (!appleOnly || lyssnaSessionIdentity() === account), refresh).finally(() => {
     if (pending.get(path) === request) pending.delete(path);
   });
   pending.set(path, request);

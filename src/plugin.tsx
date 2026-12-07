@@ -78,7 +78,7 @@ import { startWrapped } from "./wrapped-view";
 import { currentWrappedCue, subscribeWrappedCue, type WrappedCue } from "./wrapped-playback";
 import { preparedWrappedLyrics, wrappedTrackDuration, type WrappedLyricCache } from "./wrapped-lyrics";
 import { startLyssnaNotifications } from "./lyssna-notifications";
-import { cachedLyssnaProfile } from "./lyssna-account";
+import { cachedLyssnaProfile, lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs } from "./lyssna-act-as";
 import { isReviewerNotification } from "./creator/submission-feedback";
 import { startCreatorRepeatRecovery } from "./creator/repeat";
@@ -203,6 +203,15 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       resumeLyssnaRequests();
       resume();
     };
+    let account = lyssnaSessionIdentity();
+    const stopWatchingAccount = subscribeLyssnaAccount(() => {
+      const next = lyssnaSessionIdentity();
+      if (account === next) return;
+      account = next;
+      if (!enabled.includes("apple") && preference !== "apple") return;
+      appleRetries = 0;
+      void read();
+    });
     window.addEventListener(lyricsChanged, restart);
     window.addEventListener("online", reconnect);
     window.addEventListener(lyssnaInstallReady, reconnect);
@@ -211,6 +220,7 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
     return () => {
       generation++;
       view.clearTimeout(timer);
+      stopWatchingAccount();
       window.removeEventListener(lyricsChanged, restart);
       window.removeEventListener("online", reconnect);
       window.removeEventListener(lyssnaInstallReady, reconnect);
@@ -372,11 +382,11 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
   </div>;
   const nextSync = sourceSwitch === "apple" ? "Apple Music" : "Community";
   const syncPrompt = sourceSwitch && <div className="lyrics-sync-prompt">
-    {nextSync} sync available.{" "}
+    {nextSync} Sync is Available!{" "}
     <button className="lyrics-sync-switch" type="button" aria-label={`Switch to ${nextSync} sync`} onClick={() => {
       try { setSongLyricSource(track, sourceSwitch, { revalidate: false }); }
       catch { host.notifyError("Couldn’t save this song’s lyrics source."); }
-    }}>Switch</button>
+    }}>Switch?</button>
   </div>;
 
   if (rendered) {

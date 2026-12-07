@@ -32,7 +32,7 @@ export type LyssnaProfile = {
 };
 
 let session: Tokens | undefined;
-type ProfileSession = { token: string; profile?: LyssnaProfile; pending?: Promise<LyssnaProfile | undefined> };
+type ProfileSession = { token: string; identity: symbol; profile?: LyssnaProfile; pending?: Promise<LyssnaProfile | undefined> };
 let profileSession: ProfileSession | undefined;
 let memoryOnly = false;
 let queued: Promise<unknown> = Promise.resolve();
@@ -333,9 +333,11 @@ export async function lyssnaAccountStream(path: string, signal: AbortSignal) {
 function currentProfileSession() {
   const token = readTokens()?.refresh_token;
   if (!token) profileSession = undefined;
-  else if (profileSession?.token !== token) profileSession = { token };
+  else if (profileSession?.token !== token) profileSession = { token, identity: Symbol() };
   return profileSession;
 }
+
+export function lyssnaSessionIdentity() { return currentProfileSession()?.identity; }
 
 export function cachedLyssnaProfile() { return currentProfileSession()?.profile; }
 
