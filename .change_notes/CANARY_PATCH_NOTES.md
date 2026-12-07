@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-042bc25
+
+### ✨ Highlights
+
+- **TTML Creator Controls** uses compact shortcut rows and shows groups side by side when there is room. **Reset keys** is now beside Account.
+
 ## v1.4.4-14a8d55
 
 ### ✨ Highlights
