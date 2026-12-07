@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-c059beb
+
+### ✨ Highlights
+
+- Reopen the **Audio sharing guide** from the **?** next to the spectrogram controls. On Spotify Desktop, **View sharing screenshot** shows which picker controls to use.
+- The **Volume while recording** warning matches Lyssna's other dialogs and follows the **Liquid Glass** setting.
+
 ## v1.4.4-206fc96
 
 ### ✨ Highlights
