@@ -2009,7 +2009,7 @@ export function TtmlCreator({
       }
       if (target.closest(shortcutOverlays)) { report?.("overlay"); return; }
       if (root.querySelector(".ttml-menu, .ttml-dialog")) { report?.("editor-dialog"); return; }
-      if (target?.closest(".ttml-bar button, .ttml-spectrum button") && event.key === "Enter") return;
+      if (target?.closest(".ttml-bar button, .ttml-spectrum button, .ttml-spectrum-footer button") && event.key === "Enter") return;
       if (
         (IS_MAC ? event.metaKey : event.ctrlKey) &&
         !event.altKey &&
@@ -4125,6 +4125,7 @@ export function TtmlCreator({
           onMergeWords={mergeSelectedWords}
           onPlayUnit={playUnit}
           onLoadAudio={here ? openAudio : undefined}
+          transport={playbar?.transport}
           canCapture={here && !playingFullRecording}
           touring={touring}
         />

@@ -7,6 +7,7 @@ export type CreatorPlaybarSlots = {
   speed?: HTMLElement;
   play?: HTMLElement;
   spectrogram?: HTMLElement;
+  transport?: HTMLElement;
 };
 
 const playbarSelector = '[data-testid="now-playing-bar"], .Root__now-playing-bar';
@@ -91,8 +92,10 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
         speed: widget ? speed : undefined,
         play: nativePlay ? play : undefined,
         spectrogram: bar.querySelector<HTMLElement>(".lyssna-editor-spectrogram-slot") ?? undefined,
+        transport: controls ?? undefined,
       };
-      if (!previous || previous.speed !== next.speed || previous.play !== next.play || previous.spectrogram !== next.spectrogram) {
+      if (!previous || previous.speed !== next.speed || previous.play !== next.play ||
+        previous.spectrogram !== next.spectrogram || previous.transport !== next.transport) {
         setSlots(previous = next);
       }
     }

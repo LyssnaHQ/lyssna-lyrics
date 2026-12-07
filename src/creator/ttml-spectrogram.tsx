@@ -227,6 +227,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   onMergeWords,
   onPlayUnit,
   onLoadAudio,
+  transport,
   canCapture,
   touring,
 }: {
@@ -246,6 +247,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   onMergeWords: (event: React.MouseEvent, at: Cursor) => boolean;
   onPlayUnit: (at: Cursor) => void;
   onLoadAudio?: () => void;
+  transport?: HTMLElement;
   canCapture: boolean;
   touring: boolean;
 }) {
@@ -263,6 +265,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const shareButton = useRef<HTMLButtonElement>(null);
   const helpButton = useRef<HTMLButtonElement>(null);
   const tools = useRef<HTMLDivElement>(null);
+  const footer = useRef<HTMLDivElement>(null);
   const closeGuideButton = useRef<HTMLButtonElement>(null);
   const intro = useRef<HTMLDivElement>(null);
   const introId = useId();
@@ -270,16 +273,33 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const showShare = canShare || liveSpectrum.status === "live";
   useLayoutEffect(() => {
     const row = tools.current;
-    if (!row) return;
+    const bar = footer.current;
+    if (!row || !bar) return;
     const fit = () => {
+      if (transport) {
+        const bounds = bar.getBoundingClientRect();
+        const player = transport.getBoundingClientRect();
+        const inset = Math.max(0, player.right - bounds.left + 12);
+        const buttonCount = showShare ? 6 : 5;
+        const docked = player.width > 0 && bounds.width - inset >= buttonCount * 36 + 8;
+        bar.toggleAttribute("data-beside-transport", docked);
+        if (docked) bar.style.setProperty("--transport-inset", `${inset}px`);
+        else bar.style.removeProperty("--transport-inset");
+      }
       row.removeAttribute("data-icons-only");
       row.toggleAttribute("data-icons-only", row.scrollWidth > row.clientWidth);
     };
     const observer = new window.ResizeObserver(fit);
+    observer.observe(bar);
+    if (transport) observer.observe(transport);
     observer.observe(row);
     fit();
-    return () => observer.disconnect();
-  }, [captureLabel, showShare, window]);
+    return () => {
+      observer.disconnect();
+      bar.removeAttribute("data-beside-transport");
+      bar.style.removeProperty("--transport-inset");
+    };
+  }, [captureLabel, showShare, transport, window]);
   useAnchoredPopover(window, showGuide, guideAnchor, intro, { alignEnd: true });
   useLayoutEffect(() => {
     if (guideRequested) closeGuideButton.current?.focus({ preventScroll: true });
@@ -347,7 +367,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const [preview, setPreview] = useState<CreatorLine[] | null>(null);
   const [, setLoaded] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
-  const spectrum = useRef<HTMLDivElement>(null);
+  const spectrum = useRef<HTMLElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const ruler = useRef<HTMLCanvasElement>(null);
   const rulerBacking = useRef<OffscreenCanvas>(undefined);
@@ -831,12 +851,14 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const gainLabel = `${Number(gain.toPrecision(3))}×`;
 
   return (
-    <section
-      id={id}
-      className={`ttml-spectrum${pitch ? " spotify-pitch" : ""}`}
-      aria-label={liveCapture ? "Captured Spotify spectrogram" : pitch ? "Spotify pitch analysis" : "Spectrogram"}
-    >
-      <div className="ttml-spectrum-chart" ref={spectrum} style={{ height }}>
+    <>
+      <section
+        id={id}
+        ref={spectrum}
+        className={`ttml-spectrum${pitch ? " spotify-pitch" : ""}`}
+        aria-label={liveCapture ? "Captured Spotify spectrogram" : pitch ? "Spotify pitch analysis" : "Spectrogram"}
+        style={{ height }}
+      >
         <div
           className="ttml-spectrum-resize"
           role="separator"
@@ -999,8 +1021,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
           <div ref={rulerTip} className="ttml-spectrum-tip" aria-hidden="true" hidden />
           <div ref={hoverTip} className="ttml-spectrum-tip" aria-hidden="true" hidden />
         </div>
-      </div>
-      <div className="ttml-spectrum-footer">
+      </section>
+      <div className="ttml-spectrum-footer" ref={footer}>
         {(liveSpectrum.message || liveSpectrum.status !== "idle") && (
           <div className="ttml-spectrum-capture-status" role="status">
             {liveSpectrum.message || (liveSpectrum.status === "selecting" ? liveSpectrum.sharePrompt : "Sharing Spotify audio")}
@@ -1135,6 +1157,6 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
           </div>
         </div>
       </div>
-    </section>
+    </>
   );
 });
