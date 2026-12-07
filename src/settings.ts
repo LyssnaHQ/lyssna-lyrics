@@ -35,7 +35,6 @@ export const defaults = {
   show_recording_prompt: true,
   recording_prompt_seen: false,
   saved_audio_gain_db: 0,
-  saved_audio_trim_db: 0,
   diagnostic_logging: undefined as boolean | undefined,
   ttml_reviewer: "off" as "off" | "temporary" | "always",
   experimental_word_sync: false,
@@ -103,6 +102,7 @@ const key = "lyssna-lyrics.settings.v1";
 export const settingsEvent = "lyssna-lyrics:settings";
 type StoredSettings = Partial<Settings> & {
   theme?: unknown;
+  saved_audio_trim_db?: unknown;
   legacy_preferences_migrated?: boolean;
   desktop_animator_default_applied?: boolean;
   animated_covers_default_applied?: boolean;
@@ -125,7 +125,8 @@ export function readSettings(): Settings {
   try {
     const { legacy_preferences_migrated: _migrated, desktop_animator_default_applied: _animator,
       animated_covers_default_applied: _covers, lrcred_default_applied,
-      lyrics_credit_lyssna: _legacyCredit, lyrics_prefer_apple: _legacyApplePriority, theme: _legacyTheme, ...saved } = readRecord();
+      lyrics_credit_lyssna: _legacyCredit, lyrics_prefer_apple: _legacyApplePriority,
+      theme: _legacyTheme, saved_audio_trim_db: _legacyAudioTrim, ...saved } = readRecord();
     const settings = { ...defaults, ...saved };
     const disabled = saved.lyrics_sources_disabled;
     if (!lrcred_default_applied && disabled?.length === 3 && ["lrcred", "lrclib", "netease"].every(id => disabled.includes(id))) {
@@ -146,9 +147,6 @@ export function readSettings(): Settings {
     const savedAudioGain = settings.saved_audio_gain_db;
     settings.saved_audio_gain_db = Number.isFinite(savedAudioGain)
       ? Math.max(0, Math.min(maxSavedAudioGainDb, savedAudioGain)) : defaults.saved_audio_gain_db;
-    const savedAudioTrim = settings.saved_audio_trim_db;
-    settings.saved_audio_trim_db = Number.isFinite(savedAudioTrim)
-      ? Math.max(-maxSavedAudioGainDb, Math.min(maxSavedAudioGainDb, savedAudioTrim)) : defaults.saved_audio_trim_db;
     const animator = settings.lyrics_animator;
     settings.lyrics_animator = animator ? {
       ...animator,

@@ -518,16 +518,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           else change({ auto_record: false });
         }} />
       </SettingRow>,
-      (settings.ttml_creator || searching) && (usesMeasuredSpotifyVolume(view)
-        ? <SettingRow key="saved_audio_trim_db" label="Saved audio trim"
-          help="Saved playback follows Spotify's volume. Adjust old recordings that still sound too loud or quiet."
-          keywords="recording playback volume loudness boost gain decibels"
-          unavailable={settings.ttml_creator ? undefined : "Turn on TTML Creator first."}>
-          <SettingsRange label="Saved audio trim" value={settings.saved_audio_trim_db} min={-maxSavedAudioGainDb} max={maxSavedAudioGainDb}
-            step={0.5} unit=" dB" signed disabled={!settings.ttml_creator} canReset={settings.saved_audio_trim_db !== 0}
-            onChange={(saved_audio_trim_db) => change({ saved_audio_trim_db })}
-            onReset={() => change({ saved_audio_trim_db: 0 })} />
-        </SettingRow> : <SettingRow key="saved_audio_gain_db" label="Saved audio gain"
+      (settings.ttml_creator || searching) && !usesMeasuredSpotifyVolume(view) &&
+        <SettingRow key="saved_audio_gain_db" label="Saved audio gain"
           help="Raise saved Spotify recordings above 50% volume to match Spotify playback."
           keywords="recording playback volume loudness boost gain decibels"
           unavailable={settings.ttml_creator ? undefined : "Turn on TTML Creator first."}>
@@ -535,7 +527,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
             step={0.5} unit=" dB" signed disabled={!settings.ttml_creator} canReset={settings.saved_audio_gain_db !== 0}
             onChange={(saved_audio_gain_db) => change({ saved_audio_gain_db })}
             onReset={() => change({ saved_audio_gain_db: 0 })} />
-        </SettingRow>),
+        </SettingRow>,
     ]],
     ["Tools", "Storage", HardDrive, [
       <SettingRow key="manage-storage" label="Manage Stored Data" help="Manage recordings and cached animated cover art."
