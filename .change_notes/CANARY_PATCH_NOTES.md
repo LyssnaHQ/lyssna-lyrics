@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-423006d
+
+### 🛠️ Fixes
+
+- **Skip to missing** can look for gaps while audio is still being recorded. If the lookup or seek stalls, the button becomes available again so you can retry.
+
 ## v1.4.4-d1cd0fc
 
 ### 🛠️ Fixes
