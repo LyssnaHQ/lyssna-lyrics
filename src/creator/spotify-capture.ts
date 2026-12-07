@@ -6,7 +6,7 @@ import { spectrumBars, VISUALISER_BARS } from "../lyssna/visualiser-frame";
 import { createSpectrumAnalyser, spectrumLevel, SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis.js";
 import analyserSource from "./spectrum-analysis.js?raw";
 import { spotifyWindowMarker } from "./spotify-window";
-import { createCapturedReplay, isRecordingComplete, recordedCoverage, savedAudioCleared, type ReplayPacket } from "./captured-replay";
+import { createCapturedReplay, isRecordingComplete, recordedCoverage, savedAudioCleared, type RecordingPass, type ReplayPacket } from "./captured-replay";
 import { trackCapture } from "./capture-sessions";
 import { confirmRecordingVolume, recordingVolume } from "./recording-volume";
 import processorSource from "./live-spectrum-processor.js?raw";
@@ -367,6 +367,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       let captureFrom = 0;
       let replayFrom = 0;
       let replayOrigin: number | undefined;
+      let replayPass: RecordingPass = {};
+      let lastOriginSample = -Infinity;
+      const originSamples: number[] = [];
+      const waitingReplay: ReplayBatch[] = [];
       const leadingAudio: ReplayPacket[] = [];
       let replayHeard = false;
       let receivedPcm = false;
@@ -427,8 +431,16 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           const preroll = switched ? Math.max(0, Math.min(125, playback.ms - 25)) : 125;
           replayFrom = playback.ms < 200 ? Math.max(recordingFrom, audioMs - preroll) : captureFrom;
           replayOrigin = undefined;
+          replayPass = {};
+          lastOriginSample = -Infinity;
+          originSamples.length = 0;
+          waitingReplay.length = 0;
           leadingAudio.length = 0;
           replayHeard = false;
+        }
+        if (replayOrigin === undefined && originSamples.length < 5 && audioMs >= replayFrom && audioMs - lastOriginSample >= 15) {
+          originSamples.push(ms - audioMs);
+          lastOriginSample = audioMs;
         }
         previousClock = { ...playback, now };
         return { uri, duration, ms, audioMs };
@@ -466,7 +478,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           if (encodeFrame(amplitudes)) updateVisualiser(clock.uri);
         }, visualiserInterval);
       };
-      saveTimer = view.setInterval(() => void flushReplay(), 1000);
+      saveTimer = view.setInterval(recordings.flushLive, 1000);
       try {
         const url = view.URL.createObjectURL(new view.Blob([analyserSource, "\n", processorSource], { type: "text/javascript" }));
         try { await audioContext.audioWorklet.addModule(url); }
@@ -486,20 +498,29 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           if ("samples" in data) {
             if (clock.uri === deletedTrack || (recordingTrack?.uri === clock.uri && recordingTrack.complete)) return;
             const sampleRate = audioContext.sampleRate;
-            const firstFrame = Math.max(data.firstFrame, Math.ceil(replayFrom * sampleRate / 1000));
-            const firstSample = (firstFrame - data.firstFrame) * 2;
-            if (firstSample < data.samples.length) {
-              replayOrigin ??= Math.round((clock.ms - clock.audioMs) * sampleRate / 1000);
+            const firstAllowed = Math.ceil(replayFrom * sampleRate / 1000);
+            if (data.firstFrame + data.samples.length / 2 <= firstAllowed) return;
+            if (replayOrigin === undefined) {
+              waitingReplay.push(data);
+              if (originSamples.length < 5 && waitingReplay.length < 3) return;
+              // The median smooths clock jitter without changing the anchor halfway through a pass.
+              originSamples.sort((a, b) => a - b);
+              const origin = originSamples[Math.floor(originSamples.length / 2)] ?? clock.ms - clock.audioMs;
+              replayOrigin = Math.round(origin * sampleRate / 1000);
+            } else waitingReplay.push(data);
+            for (const batch of waitingReplay) {
+              const firstFrame = Math.max(batch.firstFrame, firstAllowed);
+              const firstSample = (firstFrame - batch.firstFrame) * 2;
               const startFrame = firstFrame + replayOrigin;
               const remaining = Math.round(clock.duration * sampleRate / 1000) - startFrame;
-              if (remaining <= 0) return;
-              const samples = encodeCapture(data.samples.subarray(firstSample, firstSample + remaining * 2));
-              const packet = { uri: clock.uri, duration: clock.duration, startFrame, sampleRate, samples, bitrate: host.captureBitrate() };
+              if (remaining <= 0 || firstSample >= batch.samples.length) continue;
+              const samples = encodeCapture(batch.samples.subarray(firstSample, firstSample + remaining * 2));
+              const packet = { uri: clock.uri, duration: clock.duration, startFrame, sampleRate, samples, pass: replayPass, bitrate: host.captureBitrate() };
               replayHeard ||= samples.some((sample) => Math.abs(sample) >= 512);
               if (!replayHeard) {
                 leadingAudio.push(packet);
                 if (leadingAudio.length > 50) leadingAudio.shift();
-                return;
+                continue;
               }
               if (leadingAudio.length) {
                 leadingAudio.forEach(appendReplay);
@@ -511,6 +532,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
               queuedAudio = true;
               appendReplay(packet);
             }
+            waitingReplay.length = 0;
             return;
           }
           if ((data.sequence + 0.5) * visualiserInterval >= captureFrom && encodeFrame(data.amplitudes)) {

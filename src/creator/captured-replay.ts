@@ -1,4 +1,6 @@
 import { canEncodeOpus, decodeRecordingOpus, encodeRecordingOpus, opusSampleRate, type OpusRecording } from "./recording-opus";
+import { logDiagnostic } from "../diagnostics";
+import { matchRecordingSamples, recordingSearchMs, type RecordingMatch } from "./recording-alignment";
 
 const legacySampleRate = 48_000;
 const channels = 2;
@@ -6,12 +8,18 @@ const pcm24Bytes = 3;
 const recordingEdgeToleranceMs = 250;
 const recordingGapToleranceMs = 60;
 
+export type RecordingPass = {
+  queuedAt?: number;
+  placement?: { offsetMs: number; matched: boolean };
+};
+
 export type ReplayPacket = {
   uri: string;
   duration: number;
   startFrame: number;
   sampleRate: number;
   samples: Int32Array;
+  pass: RecordingPass;
   bitrate?: number;
 };
 export type SavedRecording = { blob: Blob; startMs: number; endMs: number; full: boolean };
@@ -92,6 +100,19 @@ function mergeRanges(ranges: Range[], tolerance = 0) {
   return merged;
 }
 
+function unrecordedRanges(ranges: Range[], start: number, end: number) {
+  const missing: Range[] = [];
+  let next = start;
+  for (const range of ranges) {
+    if (range.start >= end) break;
+    if (range.start > next) missing.push({ start: next, end: range.start });
+    next = Math.max(next, range.end);
+    if (next >= end) break;
+  }
+  if (next < end) missing.push({ start: next, end });
+  return missing;
+}
+
 function packPcm24(samples: Int32Array | Int16Array) {
   const packed = new Uint8Array(samples.length * pcm24Bytes);
   // Preserve older 16-bit samples exactly by putting their bits in the upper two bytes.
@@ -105,18 +126,18 @@ function packPcm24(samples: Int32Array | Int16Array) {
   return packed;
 }
 
-type TileWrite = { offset: number; samples: Int32Array; bitrate?: number };
+type TileWrite = { offset: number; samples: Int32Array; bitrate?: number; overwrite: boolean };
 
 function writeTiles(packets: ReplayPacket[], framesPerTile: number) {
   const changes = new Map<number, TileWrite[]>();
-  for (const { startFrame, samples, bitrate } of packets) {
-    const end = startFrame + samples.length / channels;
+  for (const { startFrame, samples, bitrate, duration, pass } of packets) {
+    const end = Math.min(startFrame + samples.length / channels, Math.ceil(duration * framesPerTile / 1000));
     for (let frame = Math.max(startFrame, 0); frame < end;) {
       const index = Math.floor(frame / framesPerTile);
       const offset = frame - index * framesPerTile;
       const next = Math.min(end, (index + 1) * framesPerTile);
       const part = samples.subarray((frame - startFrame) * channels, (next - startFrame) * channels);
-      const write = { offset, samples: part, bitrate };
+      const write = { offset, samples: part, bitrate, overwrite: pass.placement?.matched === true };
       const existing = changes.get(index);
       if (existing) existing.push(write);
       else changes.set(index, [write]);
@@ -144,6 +165,74 @@ function resampleReplay(packet: ReplayPacket, sampleRate: number): ReplayPacket 
     }
   }
   return { ...packet, sampleRate, startFrame, samples };
+}
+
+function replayMono(samples: Int32Array, frames: number) {
+  const mono = new Float32Array(frames);
+  for (let frame = 0; frame < frames; frame++) {
+    mono[frame] = (samples[frame * channels] + samples[frame * channels + 1]) / (2 * 0x800000);
+  }
+  return mono;
+}
+
+function pcm24(bytes: Uint8Array, offset: number) {
+  return (bytes[offset] << 8 | bytes[offset + 1] << 16 | bytes[offset + 2] << 24) >> 8;
+}
+
+async function matchReplayPass(uri: string, packets: ReplayPacket[]) {
+  const firstPacket = packets[0];
+  const lastPacket = packets[packets.length - 1];
+  const first = Math.max(0, Math.floor(firstPacket.startFrame / firstPacket.sampleRate - recordingSearchMs / 1000));
+  const last = Math.floor((lastPacket.startFrame + lastPacket.samples.length / channels) / lastPacket.sampleRate + recordingSearchMs / 1000);
+  if (last < first) return;
+  const { sampleRate, tiles } = await readRecordedTiles(uri, first, last);
+  if (!tiles.length) return;
+
+  const reference = new Float32Array((last - first + 1) * sampleRate);
+  const ranges: Range[] = [];
+  for (const { index, samples, opus, ranges: saved } of tiles) {
+    const offset = (index - first) * sampleRate;
+    const pcm = opus && samples instanceof Uint8Array
+      ? await decodeRecordingOpus({ ...opus, bytes: samples.slice() }, sampleRate) : samples;
+    for (const { start, end } of saved) {
+      ranges.push({ start: offset + start, end: offset + end });
+      for (let frame = start; frame < end; frame++) {
+        const at = frame * channels;
+        reference[offset + frame] = pcm instanceof Int16Array
+          ? (pcm[at] + pcm[at + 1]) / (2 * 0x8000)
+          : (pcm24(pcm, at * pcm24Bytes) + pcm24(pcm, (at + 1) * pcm24Bytes)) / (2 * 0x800000);
+      }
+    }
+  }
+  const covered = mergeRanges(ranges);
+  const probeIndexes = new Set([0, Math.floor((packets.length - 1) / 2), packets.length - 1]);
+  const matches: RecordingMatch[] = [];
+  for (const index of probeIndexes) {
+    const packet = resampleReplay(packets[index], sampleRate);
+    const frames = Math.min(packet.samples.length / channels, Math.round(sampleRate * 0.085));
+    const match = matchRecordingSamples(replayMono(packet.samples, frames), reference,
+      packet.startFrame - first * sampleRate, covered, sampleRate);
+    if (match) matches.push(match);
+  }
+  const best = matches.sort((left, right) => right.correlation - left.correlation)[0];
+  if (best && matches.every(({ offset }) => Math.abs(offset - best.offset) <= sampleRate * 0.0005)) {
+    return { offsetMs: best.offset * 1000 / sampleRate, correlation: best.correlation };
+  }
+}
+
+async function alignReplayPasses(uri: string, packets: ReplayPacket[]) {
+  const newPasses = new Map<RecordingPass, ReplayPacket[]>();
+  for (const packet of packets) {
+    if (packet.pass.placement) continue;
+    const pass = newPasses.get(packet.pass);
+    if (pass) pass.push(packet);
+    else newPasses.set(packet.pass, [packet]);
+  }
+  for (const [pass, samples] of newPasses) {
+    const match = await matchReplayPass(uri, samples).catch(() => undefined);
+    pass.placement = { offsetMs: match?.offsetMs ?? 0, matched: !!match };
+    if (match) logDiagnostic("creator", "recording-overlap-aligned", match);
+  }
 }
 
 function recordingTimeline(tiles: TileTiming[], sampleRate: number, total: number, duration: number) {
@@ -199,7 +288,11 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
       const compactFrames = compact?.frames ?? 0;
       const sampleRate = previous?.frames ? previous.sampleRate ?? legacySampleRate : compact?.sampleRate ??
         (canEncodeOpus() && packets[0].bitrate ? opusSampleRate : packets[0].sampleRate);
-      const changes = writeTiles(packets.map((packet) => resampleReplay(packet, sampleRate)), sampleRate);
+      const changes = writeTiles(packets.map((packet) => {
+        const resampled = resampleReplay(packet, sampleRate);
+        const offset = Math.round((packet.pass.placement?.offsetMs ?? 0) * sampleRate / 1000);
+        return { ...resampled, startFrame: resampled.startFrame + offset };
+      }), sampleRate);
       const seconds: number[] = [];
       const next: TrackRecording = {
         uri, sampleRate, frames: previous?.frames ?? 0, bytes: previous ? previous.bytes : 0, savedAt: Date.now(),
@@ -214,13 +307,21 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
         const packed = tile.samples instanceof Int16Array ? packPcm24(tile.samples) : tile.samples;
         const before = coverage(tile.ranges);
         let bitrate = before ? tile.bitrate : writes[0].bitrate;
-        for (const { offset, samples, bitrate: source } of writes) {
-          packed.set(packPcm24(samples), offset * channels * pcm24Bytes);
-          tile.ranges.push({ start: offset, end: offset + samples.length / channels });
+        let changed = false;
+        for (const { offset, samples, bitrate: source, overwrite } of writes) {
+          const end = offset + samples.length / channels;
+          const fill = overwrite ? [{ start: offset, end }] : unrecordedRanges(tile.ranges, offset, end);
+          if (!fill.length) continue;
+          for (const range of fill) {
+            const part = samples.subarray((range.start - offset) * channels, (range.end - offset) * channels);
+            packed.set(packPcm24(part), range.start * channels * pcm24Bytes);
+          }
+          tile.ranges = mergeRanges([...tile.ranges, ...fill]);
           bitrate = bitrate && source ? Math.max(bitrate, source) : undefined;
+          changed = true;
         }
+        if (!changed) return;
         tile.samples = packed;
-        tile.ranges = mergeRanges(tile.ranges);
         tile.bitrate = bitrate;
         tile.writeId = writeId;
         const frames = coverage(tile.ranges);
@@ -230,10 +331,10 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
         seconds.push(index);
         if (bitrate && sampleRate === opusSampleRate && frames === sampleRate) candidates.push({ tile, bitrate });
       }));
-      if (changes.size) {
+      if (seconds.length) {
         tracks.put(next);
         const sealed = await sealRecording(tracks, tiles, next, compact, uri, duration);
-        if (seconds.length) summary = { uri, sampleRate, frames: next.frames + compactFrames, sealed, seconds };
+        summary = { uri, sampleRate, frames: next.frames + compactFrames, sealed, seconds };
       }
     }
   } catch (error) {
@@ -463,6 +564,8 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
         for (const [uri, packets] of byTrack) {
           try {
             const saved = await withRecordingWrite(uri, async () => {
+              if (removing.has(uri)) return;
+              await alignReplayPasses(uri, packets);
               if (!removing.has(uri)) return savePackets(uri, packets);
             });
             if (!saved || removing.has(uri)) continue;
@@ -483,10 +586,18 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
   return {
     append(packet: ReplayPacket) {
       if (removing.has(packet.uri)) return;
+      packet.pass.queuedAt ??= performance.now();
       pending.push(packet);
       if (pending.length >= 10) void flush();
     },
     flush,
+    flushLive() {
+      const first = pending[0];
+      // Let a newly resumed pass collect a few batches for matching before committing its position.
+      if (first && !first.pass.placement && pending[2]?.pass !== first.pass &&
+        performance.now() - (first.pass.queuedAt ?? 0) < 300) return;
+      void flush();
+    },
     async read(uri: string, positionMs: number, duration: number, completeOnly = false) {
       await flush();
       return readRecording(uri, positionMs, duration, completeOnly);
@@ -599,13 +710,7 @@ async function nextMissingRecordingPosition(uri: string, duration: number, posit
   const layout = await readRecordingTiming(uri, duration, signal);
   if (!layout || layout.full) return;
   const { timeline, total, sampleRate } = layout;
-  const gaps: Range[] = [];
-  let end = 0;
-  for (const range of timeline) {
-    if (range.start > end) gaps.push({ start: end, end: range.start });
-    end = range.end;
-  }
-  if (end < total) gaps.push({ start: end, end: total });
+  const gaps = unrecordedRanges(timeline, 0, total);
   const significant = gaps.filter((gap) => {
     const edge = gap.start === 0 || gap.end === total;
     const tolerance = edge ? recordingEdgeToleranceMs : recordingGapToleranceMs;
