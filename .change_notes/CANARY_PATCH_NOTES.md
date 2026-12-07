@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-8f5ef95
+
+### ✨ Highlights
+
+- **TTML Creator** draws spectrograms from saved audio as you scroll. New recordings take up less space, and older spectrograms still fill gaps in the audio.
+- In **Manage Stored Data > Saved audio**, choose **Export spectrogram** to save a PNG.
+- Hover over Spotify's dimmed volume slider to see why it's locked while recording.
+
 ## v1.4.4-3ac87ce
 
 ### ✨ Highlights
