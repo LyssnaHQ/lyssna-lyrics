@@ -6,7 +6,9 @@ import { pitchBands, spectrumFrequency, spectrumFrequencyPosition, voiceSpectrum
 import { gridStep, snapTime, type Beat } from "./beat-tempo";
 import { useBeatMetronome } from "./beat-metronome";
 import { BeatControls } from "./ttml-beat-controls";
-import { maximumBeatOffset, readTimingView, saveTimingView } from "./ttml-timing-view";
+import { readTimingView, saveTimingView } from "./ttml-timing-view";
+import { assistSpectrumTiming, type TimingSpectrumTile } from "./spectrum-timing";
+import type { TimingAssistance } from "./timing-assistance";
 import { useLiveSpectrum } from "./live-spectrum";
 import { useAnchoredPopover } from "../anchored-popover";
 import { LIVE_TILE_MS } from "./spectrum-storage";
@@ -219,6 +221,11 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   uri,
   duration,
   offset,
+  beat,
+  onBeat,
+  divide,
+  onDivide,
+  timingAssistance,
   playing,
   lines,
   cursor,
@@ -238,6 +245,11 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   uri: string;
   duration: number;
   offset: number;
+  beat?: Beat;
+  onBeat: (next?: Beat) => void;
+  divide: number;
+  onDivide: (next: number) => void;
+  timingAssistance: TimingAssistance;
   playing: boolean;
   lines: CreatorLine[];
   cursor: Cursor;
@@ -329,20 +341,13 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   );
   const [pinned, setPinned] = useStored("lyssna.ttml-spectrum-centered", false, isBoolean);
   const centered = pinned && canCapture;
-  const [snap, setSnap] = useStored("lyssna.ttml-spectrum-snap", false, isBoolean);
-  const [divide, setDivide] = useStored("lyssna.ttml-spectrum-division", 2, value => [1, 2, 3, 4].includes(value as number));
+  const [manualSnap, setManualSnap] = useStored("lyssna.ttml-spectrum-snap", false, isBoolean);
+  const snap = timingAssistance.mode === "beat" || (timingAssistance.mode === "off" && manualSnap);
   const [savedView] = useState(() => readTimingView(uri));
-  const [beat, setBeat] = useState(savedView.beat);
   const [beatPreview, setBeatPreview] = useState<Beat>();
   const [ticking, setTicking] = useState(false);
   const drawnBeat = beatPreview ?? beat;
   useBeatMetronome(ticking && canCapture, drawnBeat);
-  const applyBeat = (next?: Beat) => {
-    const value = next && { bpm: Math.round(next.bpm * 1000) / 1000,
-      offsetMs: Math.max(-maximumBeatOffset, Math.min(maximumBeatOffset, Math.round(next.offsetMs))) };
-    setBeat(value);
-    saveTimingView(uri, { beat: value });
-  };
   const [zoom, setZoom] = useState(() => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM,
     savedView.spectrum?.zoom ?? stored("lyssna.ttml-spectrum-zoom", 200, isNumber),
   )));
@@ -513,13 +518,13 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     tileCount - 1,
     Math.ceil((scroll + width) / tilePx) + 1,
   );
-  const visible: { index: number; data: Uint16Array; columns: number; rows: number; revision?: number }[] = [];
+  const visible: TimingSpectrumTile[] = [];
   for (let index = firstTile; width && index <= lastTile; index++) {
     if (liveCapture) {
       const captured = liveSpectrum.tiles.get(index);
       if (captured) {
         const { levels, filled } = captured.tile;
-        visible.push({ index, data: levels, columns: filled.length, rows: levels.length / filled.length, revision: captured.revision });
+        visible.push({ index, data: levels, columns: filled.length, rows: levels.length / filled.length, filled, revision: captured.revision });
       }
       continue;
     }
@@ -746,22 +751,27 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   };
   // Playback moves the playhead every frame; reading it through refs keeps
   // the drag listeners, and the edit in progress, alive while it plays.
-  const dragging = useRef({ lines, zoom, read, offset, onLines, beat, snap, divide });
-  dragging.current = { lines, zoom, read, offset, onLines, beat, snap, divide };
+  const dragState = { lines, zoom, read, offset, onLines, beat, snap, divide, duration, timingAssistance, visible, tileMs, voice, pitch };
+  const dragging = useRef(dragState);
+  dragging.current = dragState;
   useEffect(() => {
     if (!drag) return;
     let latest: CreatorLine[] | null = null;
     const move = (event: PointerEvent) => {
       if (event.pointerId !== drag.pointerId) return;
-      const { lines, zoom, read, offset, beat, snap, divide } = dragging.current;
+      const { lines, zoom, read, offset, beat, snap, divide, duration, timingAssistance, visible, tileMs, voice, pitch } = dragging.current;
       const position = read() + offset;
       const shift = event.clientX - drag.x;
       if (!dragMoved.current && Math.abs(shift) < 3) return;
       dragMoved.current = true;
       let time = drag.from + (shift / zoom) * 1000;
       if (!event.shiftKey) {
-        if (snap && beat) time = snapTime(beat, divide, time - offset) + offset;
-        else if (Math.abs(((time - position) / 1000) * zoom) < SNAP_PX) time = position;
+        if (snap && beat) time = snapTime(beat, divide, time, offset, duration) ?? time;
+        else if (timingAssistance.mode === "spectrum") {
+          const boundary = pitch ? undefined
+            : assistSpectrumTiming(visible, tileMs, time - offset, drag.edge === "end", voice, timingAssistance);
+          if (boundary !== undefined) time = boundary + offset;
+        } else if (Math.abs(((time - position) / 1000) * zoom) < SNAP_PX) time = position;
       }
       // Alt drags the word or edge free of the syllable touching it.
       latest =
@@ -1138,9 +1148,10 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
             disabled={!localAudio && !liveSpectrum.hasRecorded && liveSpectrum.status !== "live"} aria-pressed={voice} aria-label="Voice view"
             title={localAudio || liveSpectrum.hasRecorded || liveSpectrum.status === "live" ? "Bring out vocal frequencies" : "Load or record audio to use Voice view"}
             onClick={() => setVoice(!preferVoice)}><MicVocal size={15} aria-hidden="true" /> <span>Voice view</span></button>
-          <BeatControls uri={uri} duration={duration} beat={beat} onBeat={applyBeat} onPreview={setBeatPreview}
+          <BeatControls uri={uri} duration={duration} beat={beat} onBeat={onBeat} onPreview={setBeatPreview}
             playing={playing} here={canCapture} hasAudio={localAudio || liveSpectrum.hasRecorded} sharing={liveSpectrum.status !== "idle"}
-            snap={snap} onSnap={setSnap} divide={divide} onDivide={setDivide} ticking={ticking} onTick={setTicking} />
+            snap={snap} onSnap={timingAssistance.mode === "off" ? setManualSnap : undefined}
+            divide={divide} onDivide={onDivide} ticking={ticking} onTick={setTicking} />
           <div className="ttml-spectrum-settings">
             <button
               ref={settingsButton}

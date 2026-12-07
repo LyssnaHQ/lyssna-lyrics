@@ -1,4 +1,5 @@
 import { resetEnhancementPreferences } from "./enhancements/config";
+import { timingAssistanceKey } from "./creator/timing-assistance";
 import { defaults, readSettings, saveSettings } from "./settings";
 
 export type SettingsReset = "settings" | "data";
@@ -29,6 +30,7 @@ const preferenceKeys = new Set([
   "lyssna.ttml-split-options",
   "lyssna.ttml-splits",
   "lyssna.ttml-sync-roman",
+  timingAssistanceKey,
   "lyssna.ttml-timing-view",
   "lyssna.ttml-word-roman",
 ]);

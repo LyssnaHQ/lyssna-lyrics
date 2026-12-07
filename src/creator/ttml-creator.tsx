@@ -162,6 +162,9 @@ import { MetadataDialog } from "./ttml-metadata";
 import { CreatorPlay, CreatorSpectrogramToggle, CreatorSpeed, TtmlBar } from "./ttml-bar";
 import type { CreatorPlaybarSlots } from "./playbar";
 import { TtmlSpectrogram } from "./ttml-spectrogram";
+import { snapTime, type Beat } from "./beat-tempo";
+import { maximumBeatOffset, readTimingView, saveTimingView } from "./ttml-timing-view";
+import { readTimingAssistance, timingAssistanceKey, type TimingAssistance } from "./timing-assistance";
 import { useRecordedWaveform } from "./recorded-waveform";
 import { createPortal } from "../host-dom";
 import type { RenderCreatorSettings } from "../settings-panel";
@@ -438,6 +441,25 @@ export function TtmlCreator({
   const playing = state.playback.item;
   const pendingReview = useSyncExternalStore(reviewEditor.subscribe, reviewEditor.request);
   const [track, setTrack] = useState<Track | undefined>(playing);
+  const trackUri = track?.uri;
+  const savedBeat = useMemo(() => trackUri ? readTimingView(trackUri).beat : undefined, [trackUri]);
+  const [beatEdit, setBeatEdit] = useState<{ uri: string; beat?: Beat }>();
+  const beat = beatEdit && beatEdit.uri === trackUri ? beatEdit.beat : savedBeat;
+  const changeBeat = useCallback((next?: Beat) => {
+    if (!trackUri) return;
+    const beat = next && { bpm: Math.round(next.bpm * 1000) / 1000,
+      offsetMs: Math.max(-maximumBeatOffset, Math.min(maximumBeatOffset, Math.round(next.offsetMs))) };
+    setBeatEdit({ uri: trackUri, beat });
+    saveTimingView(trackUri, { beat });
+  }, [trackUri]);
+  const [beatDivision, setBeatDivision] = useState(() => {
+    const stored = Number(readStorage("lyssna.ttml-spectrum-division"));
+    return [1, 2, 3, 4].includes(stored) ? stored : 2;
+  });
+  const changeBeatDivision = useCallback((next: number) => {
+    setBeatDivision(next);
+    writeStorage("lyssna.ttml-spectrum-division", String(next));
+  }, []);
   const [reviewEdit, setReviewEdit] = useState<ReviewRevision & {
     uri: string; baseline: string; ttml: string; lines: CreatorLine[]; entries: MetaEntry[];
   }>();
@@ -1793,6 +1815,13 @@ export function TtmlCreator({
   const [editingSettings, setEditingSettings] = useState(false);
   const [predictAfterPause, setPredictAfterPause] = useState(() => readStorage(PREDICT_AFTER_PAUSE_KEY) !== "0");
   const [replayOnDoubleClick, setReplayOnDoubleClick] = useState(() => readStorage(REPLAY_ON_DOUBLE_CLICK_KEY) !== "0");
+  const [timingAssistance, setTimingAssistance] = useState(() => readTimingAssistance(readStorage(timingAssistanceKey)));
+  const changeTimingAssistance = useCallback((next: TimingAssistance) => {
+    setTimingAssistance(next);
+    writeStorage(timingAssistanceKey, JSON.stringify(next));
+  }, []);
+  const snapTimingKeys = timingAssistance.mode === "beat";
+  const trackDuration = track?.duration_ms ?? 0;
   const [touring, setTouring] = useState(false);
   // The list holds still during the walkthrough so its highlights stay put.
   const touringRef = useRef(touring);
@@ -2263,38 +2292,45 @@ export function TtmlCreator({
           const start = lines[to.line]?.units[to.unit]?.start;
           if (start !== undefined) seek(start);
         } else if (event.repeat && timingKey) handled = true;
-        else if (action === "start") {
-          const time = tap(event.timeStamp);
-          const at = manualTimingCursor.current === cursor ? cursor : timingCursor(lines, cursor, time);
-          setLines(markStart(lines, at, time, predictAfterPause));
-          if (at !== cursor) {
-            revealTimingWord.current = true;
-            stateRef.current.cursor = at;
-            setCursor(at);
-          }
-        }
-        else if (action === "next" || action === "end") {
-          const mark = action === "next" ? markNext : markEnd;
-          const time = tap(event.timeStamp);
+        else if (action === "start" || action === "next" || action === "end") {
+          const rawTime = tap(event.timeStamp);
+          const snapped = snapTimingKeys && beat && !event.shiftKey
+            ? snapTime(beat, beatDivision, rawTime, heard, trackDuration) : undefined;
           const manual = manualTimingCursor.current === cursor;
-          const at = manual ? cursor : timingCursor(lines, cursor, time);
-          const result = mark(lines, at, time);
-          if (report) {
-            lastTimingDiagnostic.current = window.performance.now();
-            timingDetails = {
-              cursor: cursorLabel(cursor), edited: cursorLabel(at), next: cursorLabel(result.cursor),
-              manual, tapMs: time, changed: result.lines !== lines,
-              unitsOnLine: lines[at.line]?.units.length, pickedSegments: words.length, pickedLines: pickedLines.size,
-            };
+          const at = manual ? cursor : timingCursor(lines, cursor, rawTime);
+          if (action === "start") {
+            setLines(markStart(lines, at, snapped ?? rawTime, predictAfterPause && snapped === undefined));
+            if (at !== cursor) {
+              revealTimingWord.current = true;
+              stateRef.current.cursor = at;
+              setCursor(at);
+            }
+          } else {
+            const unit = lines[at.line]?.units[at.unit];
+            const start = (at.part ? unit?.romanStarts?.[at.part - 1] : undefined) ?? unit?.start;
+            // Keep the raw tap when the nearest grid line would collapse a short word.
+            const collapsesWord = snapped !== undefined && start !== undefined && rawTime > start && snapped <= start;
+            const time = collapsesWord ? rawTime : snapped ?? rawTime;
+            const mark = action === "next" ? markNext : markEnd;
+            const result = mark(lines, at, time);
+            if (report) {
+              lastTimingDiagnostic.current = window.performance.now();
+              timingDetails = {
+                cursor: cursorLabel(cursor), edited: cursorLabel(at), next: cursorLabel(result.cursor),
+                manual, tapMs: rawTime, changed: result.lines !== lines,
+                unitsOnLine: lines[at.line]?.units.length, pickedSegments: words.length, pickedLines: pickedLines.size,
+                ...(time !== rawTime && { appliedMs: time }),
+              };
+            }
+            if (result.lines !== lines) {
+              scrolledAt.current = Date.now();
+              revealTimingWord.current = true;
+            }
+            setLines(result.lines);
+            if (manual) manualTimingCursor.current = result.cursor;
+            stateRef.current.cursor = result.cursor;
+            setCursor(result.cursor);
           }
-          if (result.lines !== lines) {
-            scrolledAt.current = Date.now();
-            revealTimingWord.current = true;
-          }
-          setLines(result.lines);
-          if (manual) manualTimingCursor.current = result.cursor;
-          stateRef.current.cursor = result.cursor;
-          setCursor(result.cursor);
         } else if (action === "replay") {
           const line = lines[cursor.line];
           const before = lines[cursor.line - 1];
@@ -2334,6 +2370,11 @@ export function TtmlCreator({
     insertCopiedLines,
     changeSpeed,
     predictAfterPause,
+    snapTimingKeys,
+    beat,
+    beatDivision,
+    heard,
+    trackDuration,
     rate,
     root,
     window,
@@ -2501,7 +2542,6 @@ export function TtmlCreator({
     uri: string;
     values: Uint8Array;
   } | null>(null);
-  const trackUri = track?.uri;
   const recordedPeaks = useRecordedWaveform(barSlot && trackUri !== spectrumAudioUri ? trackUri : undefined, track?.duration_ms, WAVEFORM_BUCKETS);
   const waveformPeaks = useMemo(() => {
     const fallback = peaks && peaks.uri === trackUri ? peaks.values : undefined;
@@ -4220,6 +4260,8 @@ export function TtmlCreator({
             setReplayOnDoubleClick(on);
             writeStorage(REPLAY_ON_DOUBLE_CLICK_KEY, on ? null : "0");
           }}
+          timingAssistance={timingAssistance}
+          onTimingAssistance={changeTimingAssistance}
           keys={keys}
           onChange={changeKeys}
           onClose={() => setEditingSettings(false)}
@@ -4240,6 +4282,11 @@ export function TtmlCreator({
           uri={track.uri}
           duration={track.duration_ms}
           offset={heard}
+          beat={beat}
+          onBeat={changeBeat}
+          divide={beatDivision}
+          onDivide={changeBeatDivision}
+          timingAssistance={timingAssistance}
           playing={isPlaying}
           lines={lines}
           cursor={cursor}

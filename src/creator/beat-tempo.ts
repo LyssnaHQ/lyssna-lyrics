@@ -8,9 +8,14 @@ export type TapFit = { bpm: number; anchorMs: number | null; errorBpm: number };
 
 export const gridStep = (beat: Beat, divide: number) => 60_000 / beat.bpm / divide;
 
-export function snapTime(beat: Beat, divide: number, ms: number) {
+export function snapTime(beat: Beat, divide: number, ms: number, offset: number, duration: number) {
   const step = gridStep(beat, divide);
-  return Math.max(0, Math.round(beat.offsetMs + Math.round((ms - beat.offsetMs) / step) * step));
+  const anchor = beat.offsetMs + offset;
+  const first = Math.ceil(-anchor / step);
+  const last = Math.floor((duration - anchor) / step);
+  if (first > last) return;
+  const index = Math.max(first, Math.min(last, Math.round((ms - anchor) / step)));
+  return Math.round(anchor + index * step);
 }
 
 const tapTime = (tap: BeatTap) => tap.playing ? tap.at : tap.wall;

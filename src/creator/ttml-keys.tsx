@@ -1,9 +1,11 @@
 import { useCreatorEnvironment } from "./environment";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
-import { Gauge, GraduationCap, Keyboard, LayoutTemplate, Move, RotateCcw, Timer } from "lucide-react";
+import { FlaskConical, Gauge, GraduationCap, Keyboard, LayoutTemplate, Move, RotateCcw, Timer } from "lucide-react";
 import { IS_MAC, MODIFIER } from "./environment";
 import { SettingRow, Toggle } from "../lyssna/setting-row";
+import { SettingsRange } from "../lyssna/settings-range";
 import type { CreatorSettingsSection, RenderCreatorSettings } from "../settings-panel";
+import { defaultTimingAssistance, timingAssistanceModes, type TimingAssistance } from "./timing-assistance";
 
 export const KEY_ACTIONS = [
   ["start", "Start word"],
@@ -194,6 +196,8 @@ export function CreatorSettingsDialog({
   onPredictAfterPause,
   replayOnDoubleClick,
   onReplayOnDoubleClick,
+  timingAssistance,
+  onTimingAssistance,
   keys,
   onChange,
   onClose,
@@ -206,6 +210,8 @@ export function CreatorSettingsDialog({
   onPredictAfterPause: (on: boolean) => void;
   replayOnDoubleClick: boolean;
   onReplayOnDoubleClick: (on: boolean) => void;
+  timingAssistance: TimingAssistance;
+  onTimingAssistance: (next: TimingAssistance) => void;
   keys: KeyMap;
   onChange: (keys: KeyMap) => void;
   onClose: () => void;
@@ -239,6 +245,10 @@ export function CreatorSettingsDialog({
       </button>
     </SettingRow>
   ));
+  const spectrumSliders = [
+    ["softness", "Softness", "Higher values make smaller adjustments toward the detected boundary."],
+    ["accuracy", "Accuracy", "Higher values require a clearer change in the audio before snapping."],
+  ] as const;
   const sections: CreatorSettingsSection[] = [
     ["Settings", "Timing", Timer, [
       <SettingRow key="predictive" label={predictiveWordLabel}
@@ -249,6 +259,27 @@ export function CreatorSettingsDialog({
         help="While audio is playing, double-click a timed word to replay from one second before it. Turn this off to edit the word while audio keeps playing.">
         <Toggle label={replayOnDoubleClickLabel} checked={replayOnDoubleClick} onChange={onReplayOnDoubleClick} />
       </SettingRow>,
+    ]],
+    ["Settings", "Experimental", FlaskConical, [
+      <SettingRow key="timing-assistance" label="Timing assistance" keywords="spectrogram assistant beatline snap to grid"
+        help={timingAssistance.mode === "spectrum"
+          ? "Drag a word or its edges to follow nearby changes in imported or recorded audio."
+          : timingAssistance.mode === "beat"
+            ? "Timing keys and word drags snap to the beat grid set in Tempo."
+            : "Choose an experimental aid for word timing."}>
+        <select className="settings-select" aria-label="Timing assistance" value={timingAssistance.mode}
+          onChange={event => onTimingAssistance({ ...timingAssistance, mode: event.target.value as TimingAssistance["mode"] })}>
+          {Object.entries(timingAssistanceModes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </SettingRow>,
+      ...(timingAssistance.mode === "spectrum" ? spectrumSliders.map(([field, label, help]) => (
+        <SettingRow key={field} label={label} help={help}>
+          <SettingsRange label={label} min={0} max={100} unit="%" value={timingAssistance[field]}
+            canReset={timingAssistance[field] !== defaultTimingAssistance[field]}
+            onChange={value => onTimingAssistance({ ...timingAssistance, [field]: value })}
+            onReset={() => onTimingAssistance({ ...timingAssistance, [field]: defaultTimingAssistance[field] })} />
+        </SettingRow>
+      )) : []),
     ]],
     ["Settings", "Layout", LayoutTemplate, [
       <SettingRow key="classic" label="Separate Lyrics, Sync and Preview tabs">
