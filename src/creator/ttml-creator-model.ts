@@ -2944,11 +2944,13 @@ export function singingAt(lines: CreatorLine[], spans: ReturnType<typeof lineSpa
   const singing = new Set<number>();
   let latest: (Cursor & { start: number }) | null = null;
   let playingLine = -1;
+  let latestLead = -1;
   let activeLine = -1;
   for (const [lineIndex, line] of lines.entries()) {
     const span = spans[lineIndex];
     if (!span || position < span.start) continue;
     if (span.start >= (spans[playingLine]?.start ?? -Infinity)) playingLine = lineIndex;
+    if (!line.background && span.start >= (spans[latestLead]?.start ?? -Infinity)) latestLead = lineIndex;
     if (position >= span.end) continue;
     singing.add(lineIndex);
     if (span.start >= (spans[activeLine]?.start ?? -Infinity)) activeLine = lineIndex;
@@ -2966,7 +2968,12 @@ export function singingAt(lines: CreatorLine[], spans: ReturnType<typeof lineSpa
       }
     }
   }
-  return { live, singing, latest, playingLine: latest?.line ?? (activeLine >= 0 ? activeLine : playingLine) };
+  return {
+    live, singing, latest,
+    playingLine: latest?.line ?? (activeLine >= 0 ? activeLine : playingLine),
+    // Follow the newest lead through gaps and overlaps, even when an older word is still singing.
+    followLine: latestLead >= 0 ? latestLead : playingLine,
+  };
 }
 
 export function problems(lines: CreatorLine[]): string[] {

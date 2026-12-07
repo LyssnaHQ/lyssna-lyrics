@@ -2472,7 +2472,7 @@ export function TtmlCreator({
 
   // Overlapping lines sing together, including backing vocals.
   const liveWords = useMemo(() => singingAt(lines, rowTiming.spans, position), [lines, rowTiming, position]);
-  const { playingLine } = liveWords;
+  const { playingLine, followLine } = liveWords;
   const liveWord = useMemo(() => {
     const shown = shownWord.current;
     const found = liveWords.latest;
@@ -2545,10 +2545,10 @@ export function TtmlCreator({
   workingRef.current = working;
   // A double-click replays from just before a word, which can start in the
   // line above; the view stays put until playback reaches the word's line.
-  const holdLine = useRef<number | null>(null);
+  const holdLine = useRef<{ line: number; revision: number; uri: string }>(undefined);
   useEffect(() => {
     if (
-      playingLine < 0 ||
+      followLine < 0 ||
       touringRef.current ||
       !isPlaying ||
       workingRef.current ||
@@ -2556,12 +2556,11 @@ export function TtmlCreator({
       Date.now() - scrolledAt.current < 3000
     )
       return;
-    if (holdLine.current !== null) {
-      if (playingLine < holdLine.current) return;
-      holdLine.current = null;
-    }
-    centre(playingLine);
-  }, [playingLine, isPlaying, centre]);
+    const hold = holdLine.current;
+    if (hold && hold.uri === trackUri && hold.revision === seekRevision() && followLine < hold.line) return;
+    holdLine.current = undefined;
+    centre(followLine);
+  }, [followLine, isPlaying, centre, seekRevision, trackUri]);
   const toured = useRef(false);
   useEffect(() => {
     if (touring) {
@@ -2570,7 +2569,7 @@ export function TtmlCreator({
     }
     if (!toured.current) return;
     toured.current = false;
-    centre(isPlaying && playingLine >= 0 ? playingLine : cursor.line);
+    centre(isPlaying && followLine >= 0 ? followLine : cursor.line);
     // Only the walkthrough closing moves the list here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [touring]);
@@ -4038,8 +4037,8 @@ export function TtmlCreator({
                                 return;
                               }
                               if (unit.start === undefined) return;
-                              holdLine.current = lineIndex;
                               seek(unit.start - 1000);
+                              holdLine.current = { line: lineIndex, revision: seekRevision(), uri: track.uri };
                             }}
                             onContextMenu={(event) => openMenu(event, at)}
                           >
