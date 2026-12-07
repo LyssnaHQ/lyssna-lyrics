@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-36489ea
+
+### ✨ Highlights
+
+- **Manage Stored Data** shows cover art beside saved items, with format dropdowns styled like Settings and compact export and delete buttons. Item sizes and totals use MB.
+
 ## v1.4.4-b746717
 
 ### ✨ Highlights
