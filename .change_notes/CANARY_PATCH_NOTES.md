@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-d9c373c
+
+### ✨ Highlights
+
+- **Share Spotify audio** now shows the volume warning and sharing instructions in one dialog. On desktop, the illustrated guide is visible before you open the picker.
+
 ## v1.4.4-b94bb13
 
 ### 🛠️ Fixes
