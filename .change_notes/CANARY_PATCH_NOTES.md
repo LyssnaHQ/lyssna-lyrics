@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-14a8d55
+
+### ✨ Highlights
+
+- **TTML Creator settings** use the main Lyssna settings dialog, including search and the footer, with **Settings** and **Controls** tabs for the editor.
+- The **TTML Creator** playbar draws its waveform from saved audio and updates as new audio is recorded.
+
 ## v1.4.4-387bf26
 
 ### ✨ Highlights
