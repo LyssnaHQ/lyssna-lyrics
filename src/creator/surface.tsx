@@ -362,7 +362,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
 
   const seekSpotify = useCallback((position: number) => {
     playbackClock.seek(current?.uri, position, view.performance.now());
-    capture.transportChanged();
+    capture.transportChanged(position);
     host.seek(position);
     updatePosition();
   }, [capture, current?.uri, host, playbackClock, updatePosition, view]);

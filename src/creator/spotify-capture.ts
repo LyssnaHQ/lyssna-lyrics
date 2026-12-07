@@ -42,6 +42,7 @@ const limiterRange = 2;
 const limiterKnee = 0.97;
 const seekSettlingMs = 160;
 const replayPrerollMs = 125;
+const songStartMs = 200;
 // Spotify's confirmed pause position can trail its extrapolated clock.
 const pauseBufferMs = 400;
 const minimumVideo = { width: { max: 16 }, height: { max: 16 }, frameRate: { max: 1 } };
@@ -67,6 +68,7 @@ function captureError(error: unknown) {
 
 type CaptureState = { status: CaptureStatus; message: string; scope?: string; volumeLocked?: boolean };
 type RecordingTrack = { uri: string; duration: number; complete?: boolean; completeOnArrival?: boolean };
+type DeletedTrack = { uri: string; position: number; paused: boolean; restartRequestedUntil?: number };
 
 export function createSpotifyCapture(host: Host, view: Window & typeof globalThis = window) {
   const desktop = view.location.hostname === "xpui.app.spotify.com";
@@ -83,8 +85,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   let recordingRevision = 0;
   let usingLocalAudio = false;
   let syncProcessing: (() => void) | undefined;
+  let resetTrackCapture: ((uri: string) => void) | undefined;
   let recordingTrack: RecordingTrack | undefined;
-  let deletedTrack: string | undefined;
+  let deletedTrack: DeletedTrack | undefined;
   let unlockVolume: (() => void) | undefined;
   let cancelVolumeWarning: (() => void) | undefined;
   let volumeWarningAccepted = false;
@@ -130,8 +133,21 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     const canRecord = recordingAllowed && !usingLocalAudio;
     const track = syncProcessing && (canRecord || deletedTrack) ? host.track() : undefined;
     const uri = track && spotifySongUri(track.id);
-    if (uri && uri !== deletedTrack) deletedTrack = undefined;
-    const duration = canRecord && uri && uri !== deletedTrack ? host.duration() : 0;
+    if (uri && uri !== deletedTrack?.uri) deletedTrack = undefined;
+    if (deletedTrack && uri === deletedTrack.uri && !usingLocalAudio) {
+      const position = host.position();
+      const paused = host.paused();
+      const requested = (deletedTrack.restartRequestedUntil ?? 0) > view.performance.now();
+      const rewound = position + 65 < deletedTrack.position && paused === deletedTrack.paused;
+      if (position >= 0 && position < songStartMs && (requested || rewound)) {
+        resetTrackCapture?.(deletedTrack.uri);
+        deletedTrack = undefined;
+      } else if (Number.isFinite(position)) {
+        deletedTrack.position = position;
+        deletedTrack.paused = paused;
+      }
+    }
+    const duration = canRecord && uri && uri !== deletedTrack?.uri ? host.duration() : 0;
     if (uri && duration > 0) {
       if (recordingTrack?.uri === uri && recordingTrack.duration === duration) {
         skipSavedTrack(recordingTrack);
@@ -217,7 +233,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       const track = host.track();
       if (uri && track && spotifySongUri(track.id) === uri) {
         // Keep sharing without immediately recreating the recording for this playthrough.
-        deletedTrack = uri;
+        deletedTrack = { uri, position: host.position(), paused: host.paused() };
+        resetTrackCapture?.(uri);
         recordingRevision++;
         skippedRecordings.delete(uri);
       }
@@ -238,6 +255,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       unlockVolume?.();
       unlockVolume = undefined;
       syncProcessing = undefined;
+      resetTrackCapture = undefined;
       flushReceivedAudio?.();
       recordingTrack = undefined;
       deletedTrack = undefined;
@@ -463,7 +481,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       }
       flushReceivedAudio = () => {
         for (const window of replayWindows.values()) {
-          if (window.uri !== deletedTrack && !(recordingTrack?.uri === window.uri && recordingTrack.complete)) writeReplay(window, true);
+          if (window.uri !== deletedTrack?.uri && !(recordingTrack?.uri === window.uri && recordingTrack.complete)) writeReplay(window, true);
         }
       };
 
@@ -473,6 +491,14 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         replay = undefined;
         armed = keepPreroll;
       }
+      resetTrackCapture = (uri) => {
+        for (const [id, window] of replayWindows) if (window.uri === uri) replayWindows.delete(id);
+        closeReplay(false);
+        previousClock = undefined;
+        pause = undefined;
+        recordingFrom = 0;
+        recordedRevision = recordingRevision;
+      };
 
       const captureClock = () => {
         if (session !== active) return;
@@ -556,7 +582,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             }
             const preroll = resumeAt !== undefined ? pauseBufferMs
               : switched ? Math.max(0, Math.min(replayPrerollMs, playback.ms - 25)) : replayPrerollMs;
-            const from = resumeAt !== undefined || (ms < 200 && !recordingResumed)
+            const from = resumeAt !== undefined || (ms < songStartMs && !recordingResumed)
               ? Math.max(recordingFrom, audioMs - preroll) : captureFrom;
             replay = { id: ++nextReplayId, uri, duration, bitrate: host.captureBitrate(), from: toFrame(from), resumeAt,
               pass: {}, offsets: [], sampledAt: -Infinity, pending: [], leading: [], heard: false };
@@ -625,7 +651,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           if ("closed" in data) {
             const window = replayWindows.get(data.closed);
             replayWindows.delete(data.closed);
-            if (window && window.uri !== deletedTrack) {
+            if (window && window.uri !== deletedTrack?.uri) {
               writeReplay(window, true);
               if (window.paused) void flushReplay();
             }
@@ -634,7 +660,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           if (audio.muted) return;
           if ("samples" in data) {
             const window = replayWindows.get(data.id);
-            if (!window || window.uri === deletedTrack || (recordingTrack?.uri === window.uri && recordingTrack.complete)) return;
+            if (!window || window.uri === deletedTrack?.uri || (recordingTrack?.uri === window.uri && recordingTrack.complete)) return;
             window.pending.push(data);
             writeReplay(window);
             return;
@@ -760,7 +786,13 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       syncProcessing?.();
       if (!allowed) void flushReplay();
     },
-    transportChanged: () => { transportRevision++; },
+    transportChanged(position?: number) {
+      transportRevision++;
+      if (deletedTrack) {
+        deletedTrack.restartRequestedUntil = position !== undefined && position >= 0 && position < songStartMs
+          ? view.performance.now() + 1500 : undefined;
+      }
+    },
     setLocalAudio(active: boolean) {
       usingLocalAudio = active;
       spectrumAt = 0;
