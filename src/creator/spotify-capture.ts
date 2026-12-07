@@ -6,6 +6,7 @@ import analyserSource from "./spectrum-analysis.js?raw";
 import { spotifyWindowMarker } from "./spotify-window";
 import { createCapturedReplay, isRecordingComplete, recordedCoverage, savedAudioCleared, type ReplayPacket } from "./captured-replay";
 import { trackCapture } from "./capture-sessions";
+import { confirmRecordingVolume, recordingVolume } from "./recording-volume";
 import processorSource from "./live-spectrum-processor.js?raw";
 import {
   LIVE_COLUMNS, LIVE_ROWS, LIVE_SAMPLE_MS,
@@ -54,7 +55,7 @@ function captureError(error: unknown) {
   return error.message || error.name;
 }
 
-type CaptureState = { status: CaptureStatus; message: string; scope?: string };
+type CaptureState = { status: CaptureStatus; message: string; scope?: string; volumeLocked?: boolean };
 
 export function createSpotifyCapture(host: Host, view: Window & typeof globalThis = window) {
   const desktop = view.location.hostname === "xpui.app.spotify.com";
@@ -69,6 +70,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   let usingLocalAudio = false;
   let syncProcessing: (() => void) | undefined;
   let flushSpectrum: (() => Promise<void>) | undefined;
+  let unlockVolume: (() => void) | undefined;
+  let cancelVolumeWarning: (() => void) | undefined;
+  let volumeWarningAccepted = false;
   const spectrum = new Uint8Array(VISUALISER_BARS);
   let spectrumTrack = "";
   let spectrumAt = 0;
@@ -80,6 +84,26 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
   function setStatus(status: CaptureStatus) { publish({ ...state, status }); }
   function setMessage(message: string) { if (message !== state.message) publish({ ...state, message }); }
+
+  function syncVolumeLock() {
+    const shouldLock = state.status === "live" && recordingAllowed && !usingLocalAudio;
+    if (shouldLock === !!unlockVolume) return;
+    unlockVolume?.();
+    unlockVolume = shouldLock ? host.lockVolume(recordingVolume) : undefined;
+    publish({ ...state, volumeLocked: !!unlockVolume });
+  }
+
+  function confirmVolumeChanges(accept: () => void, promptView: Window = view) {
+    if (volumeWarningAccepted) { accept(); return; }
+    if (cancelVolumeWarning) return;
+    const windowsMixer = desktop && /^win/i.test(view.navigator.platform);
+    cancelVolumeWarning = confirmRecordingVolume(promptView, windowsMixer, (confirmed) => {
+      cancelVolumeWarning = undefined;
+      if (!confirmed) return;
+      volumeWarningAccepted = true;
+      accept();
+    });
+  }
 
   const recordings = createCapturedReplay(
     (summary) => view.dispatchEvent(new CustomEvent(recordedAudioSaved, { detail: summary })),
@@ -141,6 +165,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       view.removeEventListener(savedAudioCleared, clearSeals);
       stopWatching?.();
       stopVolume?.();
+      unlockVolume?.();
+      unlockVolume = undefined;
       syncProcessing = undefined;
       if (worklet) {
         worklet.port.close();
@@ -266,6 +292,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       stopVolume = host.watchVolume(next => {
         if (next === volume || !Number.isFinite(next)) return;
         if (!next || !volume) transportRevision++;
+        if (unlockVolume) recordingRevision++;
         volume = next;
         gain.gain.setTargetAtTime(captureLevel(volume), audioContext.currentTime, 0.008);
         syncProcessing?.();
@@ -285,9 +312,11 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       let heard = false;
       const levels = new Uint16Array(LIVE_ROWS);
       setStatus("live");
+      syncVolumeLock();
       setMessage("");
       function musicTrack() {
-        if (!recordingAllowed || !volume || usingLocalAudio || !host.playing() || host.djNarrating()) return;
+        if (!recordingAllowed || !volume || usingLocalAudio || (unlockVolume && volume !== recordingVolume) ||
+          !host.playing() || host.djNarrating()) return;
         const track = host.track();
         if (track) return spotifySongUri(track.id);
       }
@@ -502,7 +531,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
 
   return {
-    start,
+    start(scope: string) {
+      if (!session && !stoppingSession) confirmVolumeChanges(() => void start(scope));
+    },
+    confirmVolumeChanges,
     async skipToMissing(uri: string) {
       const track = host.track();
       const duration = host.duration();
@@ -516,13 +548,17 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       await host.seek(position);
       return true;
     },
-    stop: () => session?.stop() ?? stoppingSession,
+    stop() {
+      cancelVolumeWarning?.();
+      return session?.stop() ?? stoppingSession;
+    },
     setRecordingMode(editorOpen: boolean, autoRecord: boolean) {
       const allowed = editorOpen || autoRecord;
       if (recordingAllowed === allowed) return;
       recordingAllowed = allowed;
       recordingRevision++;
       spectrumAt = 0;
+      syncVolumeLock();
       syncProcessing?.();
       if (!allowed) {
         void flushSpectrum?.();
@@ -534,6 +570,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       usingLocalAudio = active;
       spectrumAt = 0;
       transportRevision++;
+      syncVolumeLock();
       syncProcessing?.();
     },
     state: () => state,

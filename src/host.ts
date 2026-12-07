@@ -17,6 +17,7 @@ type HistoryLocation = { pathname: string; search?: string; hash?: string };
 const viewPath = (location?: HistoryLocation) => location?.pathname
   ? `${location.pathname}${location.search ?? ""}${location.hash ?? ""}`
   : undefined;
+const spotifyVolumeBar = '[data-testid="volume-bar"], .main-nowPlayingBar-volumeBar';
 type HostConfig = {
   version?: unknown;
   extensions?: unknown;
@@ -369,6 +370,10 @@ export function getHost() {
   const customApps = new Set(["marketplace", "lyrics-plus", ...customAppRoutes(spice?.Config), ...customAppRoutes(kit?.Config)]);
   const spotifyWeb = kit?.Http ?? spice?.CosmosAsync;
   const nativeWindow = (kit?.Platform.NativeAPI ?? spice?.Platform?.NativeAPI) as NativeWindowAPI | undefined;
+  const writeVolume = (level: number) => kit ? kit.Player.setVolume(level) : spice?.Player.setVolume?.(level);
+  let lockedVolume: number | undefined;
+  let volumeBeforeLock: number | undefined;
+  let volumeWrite = Promise.resolve();
   let windowButtonUpdate = Promise.resolve();
   const otherMainView = (location?: HistoryLocation) => {
     const [route, app] = location?.pathname.toLowerCase().slice(1).split("/") ?? [];
@@ -720,7 +725,64 @@ export function getHost() {
         case 4: return 320_000;
       }
     },
-    setVolume: (level: number) => kit ? kit.Player.setVolume(level) : spice?.Player.setVolume?.(level),
+    setVolume(level: number) {
+      if (lockedVolume === undefined) writeVolume(level);
+    },
+    lockedVolume: () => lockedVolume,
+    lockVolume(level: number): Removal | undefined {
+      if (lockedVolume !== undefined || typeof (kit?.Player.setVolume ?? spice?.Player.setVolume) !== "function") return;
+      volumeBeforeLock ??= this.volume();
+      lockedVolume = level;
+      const disabledBars = new Set<HTMLElement>();
+      const disableBars = (root: HTMLElement) => {
+        const disable = (bar: HTMLElement) => {
+          if (bar.inert) return;
+          bar.inert = true;
+          disabledBars.add(bar);
+        };
+        if (root.matches(spotifyVolumeBar)) disable(root);
+        if (root.childElementCount) root.querySelectorAll<HTMLElement>(spotifyVolumeBar).forEach(disable);
+      };
+      const html = document.documentElement;
+      html.setAttribute("data-lyssna-volume-locked", "");
+      disableBars(html);
+      const observer = new MutationObserver((changes) => {
+        for (const bar of disabledBars) {
+          if (bar.isConnected) continue;
+          bar.inert = false;
+          disabledBars.delete(bar);
+        }
+        for (const { addedNodes } of changes) {
+          for (const node of addedNodes) if (node instanceof HTMLElement) disableBars(node);
+        }
+      });
+      observer.observe(html, { childList: true, subtree: true });
+      const enforceVolume = () => {
+        volumeWrite = volumeWrite.then(async () => {
+          if (lockedVolume === level && this.volume() !== level) await writeVolume(level);
+        }).catch(() => {});
+      };
+      enforceVolume();
+      const unwatch = this.watchVolume((current) => {
+        if (current !== level) enforceVolume();
+      });
+      return () => {
+        unwatch();
+        observer.disconnect();
+        html.removeAttribute("data-lyssna-volume-locked");
+        for (const bar of disabledBars) bar.inert = false;
+        lockedVolume = undefined;
+        volumeWrite = volumeWrite.then(async () => {
+          if (lockedVolume !== undefined) return;
+          const previous = volumeBeforeLock;
+          try {
+            if (previous !== undefined && previous >= 0 && previous <= 1 && previous !== this.volume()) await writeVolume(previous);
+          } finally {
+            if (lockedVolume === undefined) volumeBeforeLock = undefined;
+          }
+        }).catch(() => {});
+      };
+    },
     repeat: () => kit ? kit.Player.repeat : repeatModes[spice?.Player.getRepeat?.() ?? 0] ?? "off",
     repeatTrackBlocked() {
       const restrictions = playerState()?.restrictions;

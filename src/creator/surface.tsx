@@ -393,10 +393,12 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
         } else seekSpotify(position);
         break;
       }
-      case "volume":
-        if (element) element.volume = request.volume / 100;
-        host.setVolume(request.volume / 100);
-        setVolume(request.volume / 100);
+      case "volume": {
+        const volume = host.lockedVolume() ?? request.volume / 100;
+        if (element) element.volume = volume;
+        host.setVolume(volume);
+        setVolume(volume);
+      }
     }
   }, [audioForSong, clearSpotifyCommand, current?.uri, host, notify, playbackClock, read, requestSpotifyPlayback, seekSpotify, updatePosition, view]);
 

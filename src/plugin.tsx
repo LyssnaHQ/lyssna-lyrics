@@ -84,6 +84,7 @@ import { isReviewerNotification } from "./creator/submission-feedback";
 import { startCreatorRepeatRecovery } from "./creator/repeat";
 import { restoreCreatorPlaybackTransitions } from "./creator/playback-transitions";
 import { createSpotifyCapture, type SpotifyCapture } from "./creator/spotify-capture";
+import { recordingVolume } from "./creator/recording-volume";
 import { PlaybarRecorder } from "./creator/auto-record";
 import { fromLyrics, joinHyphenated, toLyrics } from "./creator/ttml-creator-model";
 import { dismissDraft, publishDraftPreview, useDraftPreview } from "./creator/ttml-working";
@@ -548,8 +549,8 @@ const rangeFocus = {
   onBlur: clearPointerFocus,
 };
 
-function FullscreenControls({ host, playing, settings, view, trackId, narrating, localPlayback, renderCover, details, coverOnly }: {
-  host: Host; playing: boolean; settings: Settings; view: Window; trackId?: string; narrating: boolean; localPlayback?: CreatorPlayback;
+function FullscreenControls({ host, capture, playing, settings, view, trackId, narrating, localPlayback, renderCover, details, coverOnly }: {
+  host: Host; capture: SpotifyCapture; playing: boolean; settings: Settings; view: Window; trackId?: string; narrating: boolean; localPlayback?: CreatorPlayback;
   renderCover?: (controls: ReactNode) => ReactElement; details?: ReactNode; coverOnly: boolean;
 }) {
   const position = usePosition(host, playing, view, localPlayback?.read);
@@ -577,6 +578,8 @@ function FullscreenControls({ host, playing, settings, view, trackId, narrating,
     return () => { delete page.dataset.seeking; };
   }, [seeking !== undefined]);
   const [volume, setVolume] = useState(host.volume);
+  const volumeLocked = useSyncExternalStore(capture.subscribe, () => !!capture.state().volumeLocked);
+  const displayedVolume = volumeLocked ? recordingVolume : volume;
   const audible = useRef(volume || 0.5);
   const volumeWrite = useRef<{ timer?: number; level?: number; lastWrite: number }>({ lastWrite: -Infinity });
   function flushVolume() {
@@ -586,20 +589,22 @@ function FullscreenControls({ host, playing, settings, view, trackId, narrating,
     if (pending.level === undefined) return;
     const level = pending.level;
     pending.level = undefined;
+    if (host.lockedVolume() !== undefined) return;
     pending.lastWrite = view.performance.now();
     host.setVolume(level);
   }
   useEffect(() => {
-    const unwatch = host.watchControls(() => {
+    if (volumeLocked) volumeWrite.current.lastWrite = -Infinity;
+    const unwatch = host.watchVolume((level) => {
       const pending = volumeWrite.current;
       if (pending.level !== undefined || view.performance.now() - pending.lastWrite < 150) return;
-      const level = host.volume();
-      if (level > 0) audible.current = level;
+      if (!volumeLocked && level > 0) audible.current = level;
       setVolume(level);
     });
     return () => { unwatch(); flushVolume(); };
-  }, [host, view]);
+  }, [host, view, volumeLocked]);
   function changeVolume(level: number) {
+    if (host.lockedVolume() !== undefined) return;
     if (level > 0) audible.current = level;
     setVolume(level);
     const pending = volumeWrite.current;
@@ -610,14 +615,15 @@ function FullscreenControls({ host, playing, settings, view, trackId, narrating,
   }
   const volumeSlider = settings.fullscreen_volume !== "off" && (
     <div className={`lyrics-fullscreen-volume ${renderCover ? settings.fullscreen_volume : "below"}`}>
-      <div className="lyrics-volume-pill" data-level={volume <= 0 ? "muted" : volume < 0.5 ? "low" : "high"}
-        style={{ "--range": `${volume * 100}%` } as CSSProperties}>
+      <div className="lyrics-volume-pill" data-level={displayedVolume <= 0 ? "muted" : displayedVolume < 0.5 ? "low" : "high"}
+        data-recording-locked={volumeLocked || undefined} title={volumeLocked ? "Volume is locked at 50% while recording" : undefined}
+        style={{ "--range": `${displayedVolume * 100}%` } as CSSProperties}>
         <span className="lyrics-volume-fill" aria-hidden="true" />
         <input aria-label="Volume" type="range" min={0} max={1} step={0.01} {...rangeFocus}
-          value={volume} onChange={(event) => changeVolume(event.target.valueAsNumber)}
+          value={displayedVolume} disabled={volumeLocked} onChange={(event) => changeVolume(event.target.valueAsNumber)}
           onPointerUp={(event) => event.currentTarget.blur()} onPointerCancel={flushVolume} onKeyUp={flushVolume}
           onBlur={(event) => { clearPointerFocus(event); flushVolume(); }} />
-        <button className="lyrics-volume-icon" type="button" aria-label={volume ? "Mute" : "Unmute"}
+        <button className="lyrics-volume-icon" type="button" aria-label={displayedVolume ? "Mute" : "Unmute"} disabled={volumeLocked}
           onClick={() => { changeVolume(volume ? 0 : audible.current); flushVolume(); }}><FullscreenVolumeIcon /></button>
       </div>
     </div>
@@ -1282,7 +1288,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     {controls}
     {toolbarOnCover && toolbar}
   </div>;
-  const playback = immersive && (track || narrating) && <FullscreenControls host={host} playing={playing} settings={settings}
+  const playback = immersive && (track || narrating) && <FullscreenControls host={host} capture={capture} playing={playing} settings={settings}
     view={view} trackId={trackId} narrating={narrating} localPlayback={localPlayback} coverOnly={coverOnly}
     renderCover={artworkDock ? renderCover : undefined} details={artworkDock ? details : undefined} />;
   function prepareArtworkSwap() {
@@ -1401,7 +1407,10 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       canvasFrame={{ video: canvasVideo, heldFrame,
         hold: (seconds) => { if (canvasVideo) setCanvasFrame({ video: canvasVideo, seconds }); },
         release: () => setCanvasFrame(undefined) }}
-      onEnableAutoRecord={externalCinema ? undefined : () => void capture.start("auto")}
+      onEnableAutoRecord={(enable) => capture.confirmVolumeChanges(() => {
+        enable();
+        if (!externalCinema) capture.start("auto");
+      }, view)}
       options={options} track={track ?? undefined} view={view} developerMode={host.developerMode} />}
     {firstUploadNotice}
     {submission && <SubmissionNotice key={submission.id} feedback={submission.feedback} style={fonts}
@@ -1416,7 +1425,10 @@ function ProfileSettings({ host, options, close, capture, request }: {
   const settings = useLiveSettings();
   const { track } = usePlayback(host);
   return <SettingsPanel host={host} settings={settings} change={(patch) => saveSettings({ ...readSettings(), ...patch })}
-    onEnableAutoRecord={() => void capture.start("auto")}
+    onEnableAutoRecord={(enable) => capture.confirmVolumeChanges(() => {
+      enable();
+      capture.start("auto");
+    })}
     initialSubmenu={request.page === "storage" ? "storage" : undefined}
     close={close} options={options} track={track ?? undefined} developerMode={host.developerMode} />;
 }

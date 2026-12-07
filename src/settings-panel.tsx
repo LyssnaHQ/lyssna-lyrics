@@ -120,7 +120,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   view?: Window;
   developerMode?: boolean;
   initialSubmenu?: "storage";
-  onEnableAutoRecord?: () => void;
+  onEnableAutoRecord: (enable: () => void) => void;
   canvasFrame?: CanvasFrameControl;
 }) {
   const trackId = track?.id;
@@ -512,8 +512,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         keywords="automatic recording capture audio spectrogram startup"
         unavailable={settings.ttml_creator ? undefined : "Turn on TTML Creator first."}>
         <Toggle label="Auto Record" checked={settings.auto_record} onChange={(auto_record) => {
-          change({ auto_record });
-          if (auto_record) onEnableAutoRecord?.();
+          if (auto_record) onEnableAutoRecord(() => change({ auto_record: true }));
+          else change({ auto_record: false });
         }} />
       </SettingRow>,
     ]],

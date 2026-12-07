@@ -46,6 +46,12 @@ html.lyssna-optimize-volume .main-nowPlayingBar-volumeBar .playback-progressbar-
   transition: none;
 }
 
+html[data-lyssna-volume-locked] :is([data-testid="volume-bar"], .main-nowPlayingBar-volumeBar)[inert],
+.lyrics-volume-pill[data-recording-locked] {
+  opacity: .55;
+  filter: grayscale(1);
+}
+
 .lyssna-lyrics-view {
   position: absolute;
   inset: 0;

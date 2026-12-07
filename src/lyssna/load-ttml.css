@@ -595,7 +595,7 @@
   .load-ttml-body { padding-inline: 14px; }
 }
 
-.dialog.load-ttml.lyssna-first-upload {
+.dialog.load-ttml:is(.lyssna-first-upload, .lyssna-recording-volume) {
   inset: 0;
   width: min(500px, calc(100% - 32px));
   max-height: min(85vh, calc(100% - 32px));
@@ -603,7 +603,7 @@
   color: inherit;
 }
 
-.lyssna-first-upload::backdrop {
+:is(.lyssna-first-upload, .lyssna-recording-volume)::backdrop {
   background: #050505c4;
   backdrop-filter: blur(12px);
 }
@@ -620,7 +620,7 @@
   line-height: 1.5;
 }
 
-.lyssna-first-upload .first-upload-actions {
+:is(.lyssna-first-upload, .lyssna-recording-volume) .first-upload-actions {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
