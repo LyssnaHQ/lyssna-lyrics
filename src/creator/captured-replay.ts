@@ -1,5 +1,4 @@
 import { canEncodeOpus, decodeRecordingOpus, encodeRecordingOpus, opusSampleRate, type OpusRecording } from "./recording-opus";
-import { logDiagnostic } from "../diagnostics";
 import { matchRecordingSamples, recordingSearchMs, type RecordingMatch } from "./recording-alignment";
 
 const legacySampleRate = 48_000;
@@ -220,7 +219,9 @@ async function matchReplayPass(uri: string, packets: ReplayPacket[]) {
   }
 }
 
-async function alignReplayPasses(uri: string, packets: ReplayPacket[]) {
+type ReportAlignment = (match: { offsetMs: number; correlation: number }) => void;
+
+async function alignReplayPasses(uri: string, packets: ReplayPacket[], onAligned: ReportAlignment) {
   const newPasses = new Map<RecordingPass, ReplayPacket[]>();
   for (const packet of packets) {
     if (packet.pass.placement) continue;
@@ -231,7 +232,7 @@ async function alignReplayPasses(uri: string, packets: ReplayPacket[]) {
   for (const [pass, samples] of newPasses) {
     const match = await matchReplayPass(uri, samples).catch(() => undefined);
     pass.placement = { offsetMs: match?.offsetMs ?? 0, matched: !!match };
-    if (match) logDiagnostic("creator", "recording-overlap-aligned", match);
+    if (match) onAligned(match);
   }
 }
 
@@ -541,7 +542,7 @@ export async function clearV1RecordedAudio() {
   for (const uri of old) window.dispatchEvent(new CustomEvent(savedAudioCleared, { detail: uri }));
 }
 
-export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void, onError: () => void) {
+export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void, onError: () => void, onAligned: ReportAlignment) {
   const pending: ReplayPacket[] = [];
   const removing = new Map<string, Promise<void>>();
   let savingBatch: Map<string, ReplayPacket[]> | undefined;
@@ -565,7 +566,7 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
           try {
             const saved = await withRecordingWrite(uri, async () => {
               if (removing.has(uri)) return;
-              await alignReplayPasses(uri, packets);
+              await alignReplayPasses(uri, packets, onAligned);
               if (!removing.has(uri)) return savePackets(uri, packets);
             });
             if (!saved || removing.has(uri)) continue;

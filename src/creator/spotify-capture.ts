@@ -176,6 +176,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       logDiagnostic("creator", "capture-write-failed");
       setMessage("Couldn’t save all recorded audio. Check Spotify’s local storage space.");
     },
+    (match) => logDiagnostic("creator", "recording-overlap-aligned", match),
   );
   const { append: appendReplay, flush: flushReplay } = recordings;
 
