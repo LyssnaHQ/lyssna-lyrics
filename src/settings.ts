@@ -32,6 +32,7 @@ export const defaults = {
   ttml_creator: false,
   auto_record: false,
   saved_audio_gain_db: 0,
+  saved_audio_trim_db: 0,
   diagnostic_logging: undefined as boolean | undefined,
   ttml_reviewer: "off" as "off" | "temporary" | "always",
   experimental_word_sync: false,
@@ -142,6 +143,9 @@ export function readSettings(): Settings {
     const savedAudioGain = settings.saved_audio_gain_db;
     settings.saved_audio_gain_db = Number.isFinite(savedAudioGain)
       ? Math.max(0, Math.min(maxSavedAudioGainDb, savedAudioGain)) : defaults.saved_audio_gain_db;
+    const savedAudioTrim = settings.saved_audio_trim_db;
+    settings.saved_audio_trim_db = Number.isFinite(savedAudioTrim)
+      ? Math.max(-maxSavedAudioGainDb, Math.min(maxSavedAudioGainDb, savedAudioTrim)) : defaults.saved_audio_trim_db;
     const animator = settings.lyrics_animator;
     settings.lyrics_animator = animator ? {
       ...animator,

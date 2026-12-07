@@ -26,6 +26,7 @@ import { useCreatorRepeat } from "./repeat";
 import { useCreatorPlaybackTransitions } from "./playback-transitions";
 import { createCreatorPlaybackClock } from "./playback-clock";
 import { createEditorAudioVolume, importedAudioBoostDb } from "./editor-audio-volume";
+import { spotifyRecordingGain, spotifyVolumeGain, usesMeasuredSpotifyVolume } from "./spotify-volume-curve";
 import { creatorPitchSpectrum, creatorSpectrum, creatorWaveform } from "./audio";
 import { TtmlCreator } from "./ttml-creator";
 import type { ReviewEditor } from "./review-editor";
@@ -304,10 +305,14 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     return () => { editorVolume.current = undefined; control.dispose(); };
   }, [loadedAudio, view]);
   const boostDb = loadedAudio?.buffer ? importedAudioBoostDb : loadedAudio?.replay ? settings.saved_audio_gain_db : 0;
+  const matchSpotifyLevel = !!loadedAudio?.replay && usesMeasuredSpotifyVolume(view);
+  const recordingScale = 10 ** (settings.saved_audio_trim_db / 20) / spotifyRecordingGain;
   const applyLocalVolume = useCallback((element: HTMLAudioElement, level: number) => {
-    if (editorVolume.current) editorVolume.current.setVolume(level, boostDb);
-    else element.volume = level;
-  }, [boostDb]);
+    const amplitude = matchSpotifyLevel ? spotifyVolumeGain(level) * recordingScale
+      : level * 10 ** (boostDb * Math.max(0, 2 * level - 1) / 20);
+    if (editorVolume.current) editorVolume.current.setLevel(amplitude);
+    else element.volume = Math.min(amplitude, 1);
+  }, [boostDb, matchSpotifyLevel, recordingScale]);
   useLayoutEffect(() => {
     const element = audioElement.current;
     if (!audioForSong || !element) return host.watchControls(() => setVolume(host.volume()));

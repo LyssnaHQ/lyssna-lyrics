@@ -10,6 +10,7 @@ import { trackCapture } from "./capture-sessions";
 import { confirmRecordingVolume, recordingVolume } from "./recording-volume";
 import processorSource from "./live-spectrum-processor.js?raw";
 import { LIVE_ROWS } from "./spectrum-storage";
+import { spotifyRecordingGain, spotifyVolumeGain, usesMeasuredSpotifyVolume } from "./spotify-volume-curve";
 
 type CaptureHandle = { handle: string; origin?: string };
 type CaptureDevices = MediaDevices & {
@@ -290,8 +291,14 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       const limiter = audioContext.createWaveShaper();
       limiter.curve = captureLimiter;
       source.connect(gain).connect(limiter);
-      const captureLevel = (volume: number) =>
-        volume === 0 ? 0 : 1 / (limiterRange * Math.max(minimumCaptureVolume, Math.min(1, volume)));
+      const measuredVolume = usesMeasuredSpotifyVolume(view);
+      const captureLevel = (volume: number) => {
+        if (volume === 0) return 0;
+        const level = Math.max(minimumCaptureVolume, Math.min(1, volume));
+        return measuredVolume
+          ? spotifyRecordingGain / (limiterRange * spotifyVolumeGain(level))
+          : 1 / (limiterRange * level);
+      };
       const initialVolume = host.volume();
       let volume = Number.isFinite(initialVolume) ? initialVolume : 1;
       gain.gain.value = captureLevel(volume);
