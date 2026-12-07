@@ -1,5 +1,14 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-154f49c
+
+### ✨ Highlights
+
+- In **TTML Creator**, open **Tempo** below the spectrogram to set BPM, tap a beat, find BPM candidates from your audio, or turn on the metronome. Preview candidates before applying them and use **Snap to grid** for timing edits. Hold Shift while dragging to move freely.
+- **Center playhead** keeps the playhead in the middle and lets you scroll to seek. Each song remembers its spectrogram zoom and position.
+- **Voice view** brings out vocal frequencies in imported or recorded audio.
+- Right-click a timed word or line in the spectrogram to audition the exact clip when its audio is available on the device. Short fades smooth out the clip boundaries.
+
 ## v1.4.4-3445717
 
 ### ✨ Highlights
