@@ -2396,17 +2396,14 @@ function picksToNewLine(
 
 // Picked words are found by identity, so the copy needs its own words or
 // an edit to either line would land on both.
+export const insertLineCopies = (lines: CreatorLine[], after: number, copies: readonly CreatorLine[]) => [
+  ...lines.slice(0, after + 1),
+  ...copies.map((line) => ({ ...line, units: line.units.map((unit) => ({ ...unit })) })),
+  ...lines.slice(after + 1),
+];
+
 export const duplicateLine = (lines: CreatorLine[], index: number) =>
-  lines[index]
-    ? [
-        ...lines.slice(0, index + 1),
-        {
-          ...lines[index],
-          units: lines[index].units.map((unit) => ({ ...unit })),
-        },
-        ...lines.slice(index + 1),
-      ]
-    : lines;
+  lines[index] ? insertLineCopies(lines, index, [lines[index]]) : lines;
 
 function mergeUnits(first: CreatorUnit, second: CreatorUnit): CreatorUnit {
   const firstParts = romanParts(first);

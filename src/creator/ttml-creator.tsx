@@ -91,6 +91,7 @@ import {
   fromLyrics,
   geniusBackgrounds,
   insertBlankLine,
+  insertLineCopies,
   joinHyphenated,
   cursorAt,
   keepTimings,
@@ -244,6 +245,11 @@ const WINDOWED_DRAFT_LINES = 24;
 const shortcutFields = "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
 const shortcutOverlays = ".lyrics-settings-backdrop, .ttml-recording-popover, .ttml-spectrum-menu, .review-panel, .review-resize-handle";
 const cursorLabel = ({ line, unit, part }: Cursor) => `${line + 1}:${unit + 1}${part === undefined ? "" : `:${part + 1}`}`;
+
+function selectedLineIndexes(lines: CreatorLine[], picked: ReadonlySet<number>, active: number) {
+  const indexes = [...picked].filter((index) => lines[index]).sort((a, b) => a - b);
+  return indexes.length ? indexes : lines[active] ? [active] : [];
+}
 
 function timingFocus(target: EventTarget | null, root: HTMLElement, view: Window & typeof globalThis) {
   if (!(target instanceof view.Element)) return "none";
@@ -1056,6 +1062,14 @@ export function TtmlCreator({
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const pickedRef = useRef(picked);
   pickedRef.current = picked;
+  const copiedLines = useRef<{ text: string; lines: CreatorLine[] }>(undefined);
+  const insertCopiedLines = useCallback((after: number, copies: CreatorLine[], unit = 0) => {
+    const next = insertLineCopies(linesRef.current, after, copies);
+    setLines(next);
+    setCursor(clampCursor(next, { line: after + 1, unit }));
+    setGroup([]);
+    setSpaces([]);
+  }, [setLines]);
   const pickedFrom = useRef(0);
   useEffect(() => setPicked(new Set()), [lines.length, track]);
   const pick = (index: number, range: boolean) => {
@@ -1859,6 +1873,12 @@ export function TtmlCreator({
     if (!editable) return;
     let copiedOnPress = false;
     const resetCopyKey = () => { copiedOnPress = false; };
+    const canUseLineClipboard = (event: Event) => {
+      const target = event.composedPath()[0];
+      return target instanceof window.Element && root.contains(target) &&
+        !target.closest(`${shortcutFields}, ${shortcutOverlays}`) &&
+        !root.querySelector(".ttml-menu, .ttml-dialog");
+    };
     const onCopyKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "c") return;
       const released = event.type === "keyup";
@@ -1868,37 +1888,54 @@ export function TtmlCreator({
       }
       const shortcut = IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
       if (!shortcut || event.shiftKey || event.altKey || event.isComposing || event.repeat) return;
-      const target = event.composedPath()[0];
-      if (!(target instanceof window.Element) || !root.contains(target) ||
-        target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])") ||
-        root.querySelector(".ttml-menu, .ttml-dialog")) return;
+      if (!canUseLineClipboard(event)) return;
       const tree = root.getRootNode() as Node & { getSelection?(): Selection | null };
       const selection = tree.getSelection?.() ?? window.getSelection();
       if (selection?.toString()) return;
 
-      const { lines, cursor } = stateRef.current;
-      const picked = pickedRef.current;
-      const selected = picked.size ? lines.filter((_, index) => picked.has(index)) : lines.slice(cursor.line, cursor.line + 1);
+      const { cursor } = stateRef.current;
+      const lines = linesRef.current;
+      const selected = selectedLineIndexes(lines, pickedRef.current, cursor.line).map(index => lines[index]);
       const text = selected.map(textOf).join("\n");
-      if (!text.trim()) return;
+      if (!text) return;
       // Spotify's desktop client may consume the press and deliver only the release.
       copiedOnPress = !released;
       event.preventDefault();
       event.stopImmediatePropagation();
       void host.copyText(text, window).then(
-        () => notify("Lyrics copied."),
+        () => {
+          copiedLines.current = { text, lines: selected };
+          notify("Lyrics copied.");
+        },
         () => notify("Couldn’t copy lyrics.", true),
       );
     };
+    const onPaste = (event: ClipboardEvent) => {
+      if (!canUseLineClipboard(event)) return;
+      const text = event.clipboardData?.getData("text/plain").replace(/\r\n?/g, "\n");
+      if (!text) return;
+      const copied = copiedLines.current;
+      const copies = copied?.text === text ? copied.lines : parseText(text);
+      if (!copies.length) return;
+      const lines = linesRef.current;
+      const indexes = selectedLineIndexes(lines, pickedRef.current, stateRef.current.cursor.line);
+      const after = indexes.at(-1);
+      if (after === undefined) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      insertCopiedLines(after, copies);
+    };
     window.addEventListener("keydown", onCopyKey, true);
     window.addEventListener("keyup", onCopyKey, true);
+    window.addEventListener("paste", onPaste, true);
     window.addEventListener("blur", resetCopyKey);
     return () => {
       window.removeEventListener("keydown", onCopyKey, true);
       window.removeEventListener("keyup", onCopyKey, true);
+      window.removeEventListener("paste", onPaste, true);
       window.removeEventListener("blur", resetCopyKey);
     };
-  }, [editable, host, notify, root, window]);
+  }, [editable, host, insertCopiedLines, notify, root, window]);
   useEffect(() => {
     if (!track || draftPreview || textMode || previewing) return;
     const pressed = new Set<string>();
@@ -2076,9 +2113,11 @@ export function TtmlCreator({
           setPicked(new Set());
           setGroup(all);
         }
-      } else if (ctrl && key === "d" && lines[cursor.line]) {
-        setLines(duplicateLine(lines, cursor.line));
-        setCursor({ line: cursor.line + 1, unit: cursor.unit });
+      } else if (ctrl && key === "d") {
+        const indexes = selectedLineIndexes(lines, pickedLines, cursor.line);
+        const after = indexes.at(-1);
+        if (after === undefined) handled = false;
+        else insertCopiedLines(after, indexes.map(index => lines[index]), indexes[0] === cursor.line ? cursor.unit : 0);
       } else if (ctrl) handled = false;
       else if (writingRef.current && erase) {
         const next =
@@ -2209,6 +2248,7 @@ export function TtmlCreator({
     read,
     seek,
     setLines,
+    insertCopiedLines,
     changeSpeed,
     rate,
     root,
