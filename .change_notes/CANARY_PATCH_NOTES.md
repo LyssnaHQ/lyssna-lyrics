@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-e459b29
+
+### 🛠️ Fixes
+
+- Filling gaps in **Saved audio** preserves audio already recorded. Waveform matching also handles larger timing shifts after a pause or seek.
+
 ## v1.4.4-a4302a0
 
 ### 🛠️ Fixes
