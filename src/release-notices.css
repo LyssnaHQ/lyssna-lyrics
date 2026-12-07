@@ -120,6 +120,21 @@
   height: auto;
   border-radius: 8px;
 }
+.release-recording-preference {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-size: .875rem;
+  cursor: pointer;
+}
+.release-recording-preference input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #1ed760;
+  cursor: inherit;
+}
 .release-content p strong { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 600; }
 .release-content a, .release-text-button {
   color: var(--ink);

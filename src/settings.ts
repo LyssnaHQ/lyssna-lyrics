@@ -32,6 +32,7 @@ export const defaults = {
   ttml_creator: false,
   auto_record: false,
   auto_record_skip_complete: false,
+  show_recording_prompt: true,
   saved_audio_gain_db: 0,
   saved_audio_trim_db: 0,
   diagnostic_logging: undefined as boolean | undefined,

@@ -1,5 +1,6 @@
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
+import { readSettings, saveSettings } from "../settings";
 import { spotifySongUri } from "../spotify-song";
 import { spectrumBars, VISUALISER_BARS } from "../lyssna/visualiser-frame";
 import { createSpectrumAnalyser, spectrumLevel, SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis.js";
@@ -138,12 +139,16 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   }
 
   function confirmVolumeChanges(accept: () => void, promptView: Window = view) {
-    if (volumeWarningAccepted) { accept(); return; }
+    if (volumeWarningAccepted || readSettings().show_recording_prompt === false) { accept(); return; }
     if (cancelVolumeWarning) return;
-    cancelVolumeWarning = confirmRecordingVolume(promptView, desktop, (confirmed) => {
+    cancelVolumeWarning = confirmRecordingVolume(promptView, desktop, (confirmed, remember) => {
       cancelVolumeWarning = undefined;
       if (!confirmed) return;
       volumeWarningAccepted = true;
+      if (remember) {
+        try { saveSettings({ ...readSettings(), show_recording_prompt: false }); }
+        catch { logDiagnostic("creator", "recording-prompt-preference-save-failed"); }
+      }
       accept();
     });
   }
