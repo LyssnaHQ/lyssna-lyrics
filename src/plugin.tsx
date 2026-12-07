@@ -1478,6 +1478,9 @@ function startPlugin(host: Host, options: BuildOptions) {
   const stylesheet = document.createElement("style");
   stylesheet.textContent = `${fontCss}\n${desktopCss}\n${settingsCss}\n${ttmlCss}\n${meterCss}\n${viewCss}\n${scrollbars}\n${windowDragCss}`;
   document.head.append(stylesheet);
+  const syncPausedSeekbar = () => document.documentElement.classList.toggle("lyssna-playback-paused", host.paused());
+  const stopPausedSeekbar = host.watchControls(syncPausedSeekbar);
+  syncPausedSeekbar();
   const wrapped = startWrapped(host, (uri, preloadedLyrics) =>
     <WrappedCaptions host={host} uri={uri} preloadedLyrics={preloadedLyrics} />, () => close?.());
   let button: ReturnType<Host["button"]> | undefined;
@@ -2303,6 +2306,8 @@ function startPlugin(host: Host, options: BuildOptions) {
       sidebarArtwork.dispose();
       disposeRuntimeSettings();
       stopPreferenceSync();
+      stopPausedSeekbar();
+      document.documentElement.classList.remove("lyssna-playback-paused");
       stopEnhancementStartup();
       stopTemporaryTrack();
       stopLyssnaListens();

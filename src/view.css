@@ -1,5 +1,9 @@
 @import "./feedback-notice.css";
 
+html.lyssna-playback-paused :is([data-testid="playback-progressbar"], [data-testid="playback-progressbar"] [data-testid="progress-bar"]) {
+  --progress-bar-duration: 0ms !important;
+}
+
 @media not (prefers-reduced-transparency: reduce) {
   html[data-lyssna-liquid-glass] {
     --lyssna-popup-fill-dark: #16161a96;

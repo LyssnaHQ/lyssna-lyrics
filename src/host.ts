@@ -103,6 +103,9 @@ type PlayerState = {
   playbackId?: string;
   sessionId?: string;
   isPaused?: boolean;
+  positionAsOfTimestamp?: number;
+  is_paused?: boolean;
+  position_as_of_timestamp?: number;
   playbackQuality?: { bitrateLevel?: number };
   context?: { uri?: string; url?: string; metadata?: Record<string, string> };
   restrictions?: { disallowSeekingReasons?: string[]; canToggleRepeatTrack?: boolean; disallowTogglingRepeatTrackReasons?: string[] };
@@ -411,6 +414,7 @@ export function getHost() {
   const playerAPI = () => (kit?.Platform.PlayerAPI as PlayerAPI | undefined) ?? spice?.Player.origin;
   const queuePlayer = (kit?.Platform.PlayerAPI ?? spice?.Platform?.PlayerAPI) as PlayerAPI | undefined;
   const playerState = (player = playerAPI()) => player?._state ?? kit?.Player.state ?? spice?.Player.data;
+  const playing = () => kit ? kit.Player.isPlaying : spice?.Player.isPlaying() ?? false;
   function djPromptSession(state = playerState()) {
     if (isDJContext(state?.context)) return state?.sessionId || state?.context?.uri;
   }
@@ -729,7 +733,14 @@ export function getHost() {
       if (!spotifyWeb || !/^[A-Za-z0-9]{22}$/.test(id)) return;
       return spotifyWeb.get(`https://spclient.wg.spotify.com/color-lyrics/v2/track/${id}?format=json&vocalRemoval=false&market=from_token`);
     },
-    position: () => kit ? kit.Player.position : spice?.Player.getProgress() ?? 0,
+    position() {
+      const state = playerState();
+      if (state?.isPaused ?? state?.is_paused) {
+        const paused = state.positionAsOfTimestamp ?? state.position_as_of_timestamp;
+        if (typeof paused === "number" && Number.isFinite(paused) && paused >= 0) return paused;
+      }
+      return kit ? kit.Player.position : spice?.Player.getProgress() ?? 0;
+    },
     playbackTransition(name: "audioCrossfade" | "autoMix"): PlaybackToggle | undefined {
       const settings = (kit?.Platform.SettingsAPI ?? spice?.Platform?.SettingsAPI) as {
         playback?: Partial<Record<"audioCrossfade" | "autoMix", PlaybackToggle>>;
@@ -738,7 +749,11 @@ export function getHost() {
       if (typeof control?.getValue === "function" && typeof control.setValue === "function") return control;
     },
     duration: () => kit ? kit.Player.duration : spice?.Player.getDuration?.() ?? 0,
-    playing: () => kit ? kit.Player.isPlaying : spice?.Player.isPlaying() ?? false,
+    playing,
+    paused() {
+      const state = playerState();
+      return state?.isPaused ?? state?.is_paused ?? !playing();
+    },
     toggle: () => kit ? kit.Player.toggle() : spice?.Player.togglePlay(),
     previous: () => kit ? kit.Player.previous() : spice?.Player.back?.(),
     next: () => kit ? kit.Player.next() : spice?.Player.next?.(),

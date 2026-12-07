@@ -10,22 +10,50 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     this.amplitudes = new Float32Array(rows);
     this.replay = new Float32Array(Math.round(sampleRate / 10) * 2);
     this.replayOffset = 0;
-    this.enabled = false;
-    this.port.onmessage = ({ data }) => {
-      this.enabled = data;
-      if (!this.enabled) {
-        this.nextSequence = undefined;
-        this.replayOffset = 0;
-        this.ring.fill(0);
-      }
-    };
+    this.preroll = new Float32Array(this.replay.length);
+    this.prerollOffset = 0;
+    this.prerollLength = 0;
+    this.port.onmessage = ({ data }) => this.control(data);
+  }
+
+  control({ id, until, armed, resume }) {
+    if (until !== undefined && this.id !== undefined) {
+      this.until = until;
+      this.armed = armed;
+      if (currentFrame >= until) this.closeReplay();
+      return;
+    }
+    this.closeReplay();
+    this.id = id;
+    this.armed = armed;
+    this.nextSequence = undefined;
+    if (resume && this.prerollLength && this.prerollEnd === currentFrame) {
+      const first = (this.prerollOffset - this.prerollLength + this.preroll.length) % this.preroll.length;
+      const tail = this.preroll.subarray(first, first + this.prerollLength);
+      this.replay.set(tail);
+      this.replay.set(this.preroll.subarray(0, this.prerollLength - tail.length), tail.length);
+      this.replayStart = currentFrame - this.prerollLength / 2;
+      this.replayOffset = this.prerollLength;
+      this.sendReplay();
+    }
+    this.prerollLength = 0;
+  }
+
+  closeReplay() {
+    if (this.id === undefined) return;
+    this.sendReplay();
+    this.port.postMessage({ closed: this.id });
+    this.id = undefined;
+    this.until = undefined;
+    this.nextSequence = undefined;
+    this.ring.fill(0);
   }
 
   sendReplay() {
     if (!this.replayOffset) return;
     const capacity = this.replay.length;
     const samples = this.replay.subarray(0, this.replayOffset);
-    this.port.postMessage({ firstFrame: this.replayStart, samples }, [samples.buffer]);
+    this.port.postMessage({ id: this.id, firstFrame: this.replayStart, samples }, [samples.buffer]);
     this.replay = new Float32Array(capacity);
     this.replayOffset = 0;
   }
@@ -38,20 +66,32 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
   }
 
   process([input = []]) {
-    if (!this.enabled) return true;
+    if (this.id === undefined && !this.armed) return true;
     const [left, right = left] = input;
     if (!left?.length) return true;
-    if (this.nextSequence === undefined || currentFrame !== this.nextBlock) {
+    if (this.id !== undefined && (this.nextSequence === undefined || currentFrame !== this.nextBlock)) {
       this.sendReplay();
       this.nextSequence = Math.ceil((currentFrame + this.ring.length) / this.hop - 0.5);
     }
     this.nextBlock = currentFrame + left.length;
     let nextFrame = Math.round((this.nextSequence + 0.5) * this.hop);
     for (let i = 0; i < left.length; i++) {
-      if (this.replayOffset === 0) this.replayStart = currentFrame + i;
+      const frame = currentFrame + i;
+      if (this.armed) {
+        if (this.prerollEnd !== frame) this.prerollLength = 0;
+        this.preroll[this.prerollOffset] = left[i];
+        this.preroll[this.prerollOffset + 1] = right[i];
+        this.prerollOffset = (this.prerollOffset + 2) % this.preroll.length;
+        this.prerollLength = Math.min(this.preroll.length, this.prerollLength + 2);
+        this.prerollEnd = frame + 1;
+      }
+      if (this.until !== undefined && frame >= this.until) this.closeReplay();
+      if (this.id === undefined) continue;
+      if (this.replayOffset === 0) this.replayStart = frame;
       this.replay[this.replayOffset++] = left[i];
       this.replay[this.replayOffset++] = right[i];
       if (this.replayOffset === this.replay.length) this.sendReplay();
+      if (this.until !== undefined) continue;
       this.ring[this.position] = (left[i] + right[i]) / 2;
       this.position = (this.position + 1) & (this.ring.length - 1);
       if (currentFrame + i + 1 < nextFrame) continue;
