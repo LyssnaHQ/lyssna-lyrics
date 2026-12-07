@@ -143,6 +143,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         if (recordingTrack !== target || target.complete) return;
         target.complete = complete;
         target.completeOnArrival = complete;
+        logDiagnostic("creator", "capture-track-coverage", { complete });
         if (!complete) skippedRecordings.clear();
         syncVolumeLock();
         if (complete && skipCompleteRecordings) syncRecordingTrack();
@@ -436,12 +437,21 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
               continue;
             }
             window.heard = true;
+            const firstFrame = window.leading[0]?.startFrame ?? packet.startFrame;
+            const audibleFrame = packet.startFrame + Math.floor(audible / 2);
+            // A long silent resume can be a delay in the shared stream. Leave
+            // it available for a continuous pass to record instead of claiming coverage.
+            if (window.resumeAt !== undefined && audibleFrame - firstFrame >= toFrame(80)) {
+              window.leading.length = 0;
+              packet.samples = packet.samples.subarray((audibleFrame - packet.startFrame) * 2);
+              packet.startFrame = audibleFrame;
+            }
             if (window.resumeAt !== undefined && diagnosticLoggingEnabled()) {
-              const firstFrame = window.leading[0]?.startFrame ?? packet.startFrame;
               logDiagnostic("creator", "capture-resume-first-audio", {
                 pausedMs: window.resumeAt,
                 firstCapturedMs: firstFrame * 1000 / sampleRate,
-                firstAudibleMs: (packet.startFrame + Math.floor(audible / 2)) * 1000 / sampleRate,
+                firstAudibleMs: audibleFrame * 1000 / sampleRate,
+                firstSavedMs: (window.leading[0]?.startFrame ?? packet.startFrame) * 1000 / sampleRate,
               });
             }
             window.leading.splice(0).forEach(appendReplay);

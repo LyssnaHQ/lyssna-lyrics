@@ -7,10 +7,12 @@ const channels = 2;
 const pcm24Bytes = 3;
 const recordingEdgeToleranceMs = 250;
 const recordingGapToleranceMs = 60;
+const recordingSealVersion = 2;
+const stitchMs = 8;
 
 export type RecordingPass = {
   queuedAt?: number;
-  placement?: { offsetMs: number };
+  placement?: { offsetMs: number; correlation?: number };
 };
 
 export type ReplayPacket = {
@@ -31,7 +33,8 @@ type Tile = {
 };
 type TileTiming = Pick<Tile, "index" | "ranges">;
 type CompactionCandidate = { tile: Tile; bitrate: number };
-type TrackRecording = { uri: string; frames: number; sampleRate?: number; bytes?: number; savedAt?: number; sealed?: boolean; version?: 2 };
+type TrackRecording = { uri: string; frames: number; sampleRate?: number; bytes?: number; savedAt?: number;
+  sealed?: boolean; sealVersion?: number; version?: 2 };
 export type RecordingVersion = 1 | 2;
 export type RecordingCoverage = { uri: string; frames: number; sampleRate: number; sealed?: boolean };
 export type RecordingUpdate = RecordingCoverage & { seconds: number[] };
@@ -89,6 +92,7 @@ const recordingUri = (uri: string) => uri.replace(/^opus:/, "");
 const coverage = (ranges: Range[]) => ranges.reduce((sum, { start, end }) => sum + end - start, 0);
 const tileBytes = (tile: Tile) => tile.samples.byteLength +
   (tile.opus ? tile.opus.packetSizes.byteLength + tile.opus.description.byteLength : 0);
+const hasVerifiedSeal = (track: TrackRecording | undefined) => track?.sealed === true && track.sealVersion === recordingSealVersion;
 
 function mergeRanges(ranges: Range[], tolerance = 0) {
   const merged: Range[] = [];
@@ -126,18 +130,18 @@ function packPcm24(samples: Int32Array | Int16Array) {
   return packed;
 }
 
-type TileWrite = { offset: number; samples: Int32Array; bitrate?: number };
+type TileWrite = { offset: number; samples: Int32Array; pass: RecordingPass; bitrate?: number };
 
 function writeTiles(packets: ReplayPacket[], framesPerTile: number) {
   const changes = new Map<number, TileWrite[]>();
-  for (const { startFrame, samples, bitrate, duration } of packets) {
+  for (const { startFrame, samples, bitrate, duration, pass } of packets) {
     const end = Math.min(startFrame + samples.length / channels, Math.ceil(duration * framesPerTile / 1000));
     for (let frame = Math.max(startFrame, 0); frame < end;) {
       const index = Math.floor(frame / framesPerTile);
       const offset = frame - index * framesPerTile;
       const next = Math.min(end, (index + 1) * framesPerTile);
       const part = samples.subarray((frame - startFrame) * channels, (next - startFrame) * channels);
-      const write = { offset, samples: part, bitrate };
+      const write = { offset, samples: part, pass, bitrate };
       const existing = changes.get(index);
       if (existing) existing.push(write);
       else changes.set(index, [write]);
@@ -177,6 +181,124 @@ function replayMono(samples: Int32Array, frames: number) {
 
 function pcm24(bytes: Uint8Array, offset: number) {
   return (bytes[offset] << 8 | bytes[offset + 1] << 16 | bytes[offset + 2] << 24) >> 8;
+}
+
+function joinTileWrites(writes: TileWrite[]) {
+  const joined: TileWrite[] = [];
+  for (let first = 0; first < writes.length;) {
+    const write = writes[first];
+    let length = write.samples.length;
+    let last = first + 1;
+    while (last < writes.length && writes[last].pass === write.pass && writes[last].bitrate === write.bitrate &&
+      writes[last].offset === write.offset + length / channels) {
+      length += writes[last].samples.length;
+      last++;
+    }
+    if (last === first + 1) joined.push(write);
+    else {
+      const samples = new Int32Array(length);
+      let offset = 0;
+      for (let index = first; index < last; index++) {
+        samples.set(writes[index].samples, offset);
+        offset += writes[index].samples.length;
+      }
+      joined.push({ ...write, samples });
+    }
+    first = last;
+  }
+  return joined;
+}
+
+function overlapMatches(packed: Uint8Array, write: TileWrite, { start, end }: Range) {
+  const first = start * channels;
+  const last = end * channels;
+  const offset = write.offset * channels;
+  let error = 0;
+  let energy = 0;
+  for (let index = first; index < last; index++) {
+    const saved = pcm24(packed, index * pcm24Bytes);
+    const incoming = write.samples[index - offset];
+    error += (saved - incoming) ** 2;
+    energy += saved ** 2 + incoming ** 2;
+  }
+  // Decline overlaps with a different waveform or too little signal to compare.
+  return energy > (last - first) * 4096 ** 2 && error <= 0.1 * energy;
+}
+
+function blendOverlap(packed: Uint8Array, write: TileWrite, { start, end }: Range, towardIncoming: boolean) {
+  if (!overlapMatches(packed, write, { start, end })) return;
+  const offset = write.offset * channels;
+  for (let frame = start; frame < end; frame++) {
+    const progress = (frame - start + 1) / (end - start + 1);
+    const weight = (1 - Math.cos(Math.PI * (towardIncoming ? progress : 1 - progress))) / 2;
+    for (let channel = 0; channel < channels; channel++) {
+      const index = frame * channels + channel;
+      const at = index * pcm24Bytes;
+      const saved = pcm24(packed, at);
+      const value = Math.round(saved + (write.samples[index - offset] - saved) * weight);
+      packed[at] = value;
+      packed[at + 1] = value >> 8;
+      packed[at + 2] = value >> 16;
+    }
+  }
+}
+
+function repairableSilence(packed: Uint8Array, write: TileWrite, ranges: Range[], sampleRate: number) {
+  if ((write.pass.placement?.correlation ?? 0) < 0.93) return [];
+  const minimumFrames = Math.round(sampleRate * 0.025);
+  const shoulder = Math.round(sampleRate * stitchMs / 1000);
+  const end = write.offset + write.samples.length / channels;
+  const repairs: Range[] = [];
+  for (const range of ranges) {
+    const first = Math.max(range.start, write.offset);
+    const last = Math.min(range.end, end);
+    if (last - first < minimumFrames) continue;
+    let quietFrom = first;
+    let audible = 0;
+    for (let frame = first; frame <= last; frame++) {
+      const at = frame * channels * pcm24Bytes;
+      if (frame < last && Math.abs(pcm24(packed, at)) < 512 && Math.abs(pcm24(packed, at + pcm24Bytes)) < 512) {
+        const sample = (frame - write.offset) * channels;
+        if (Math.abs(write.samples[sample]) > 4096 || Math.abs(write.samples[sample + 1]) > 4096) audible++;
+        continue;
+      }
+      const length = frame - quietFrom;
+      if (length >= minimumFrames && audible >= length * 0.3 && (
+        (quietFrom - shoulder >= first && overlapMatches(packed, write, { start: quietFrom - shoulder, end: quietFrom })) ||
+        (frame + shoulder <= last && overlapMatches(packed, write, { start: frame, end: frame + shoulder }))
+      )) repairs.push({ start: quietFrom, end: frame });
+      quietFrom = frame + 1;
+      audible = 0;
+    }
+  }
+  return repairs;
+}
+
+function writeRecordingTile(packed: Uint8Array, tile: Tile, write: TileWrite, sampleRate: number) {
+  const { offset, samples } = write;
+  const end = offset + samples.length / channels;
+  const gaps = unrecordedRanges(tile.ranges, offset, end);
+  const fills = mergeRanges([...gaps, ...repairableSilence(packed, write, tile.ranges, sampleRate)]);
+  if (!fills.length) return false;
+
+  const fadeFrames = Math.round(sampleRate * stitchMs / 1000);
+  const minimumOverlap = Math.ceil(fadeFrames / 2);
+  for (const [index, fill] of fills.entries()) {
+    const before = tile.ranges.find(({ start, end }) => start < fill.start && end >= fill.start);
+    const after = tile.ranges.find(({ start, end }) => start <= fill.end && end > fill.end);
+    if (before) {
+      const start = Math.max(offset, before.start, fill.start - fadeFrames, fills[index - 1]?.end ?? 0);
+      if (fill.start - start >= minimumOverlap) blendOverlap(packed, write, { start, end: fill.start }, true);
+    }
+    if (after) {
+      const last = Math.min(end, after.end, fill.end + fadeFrames, fills[index + 1]?.start ?? end);
+      if (last - fill.end >= minimumOverlap) blendOverlap(packed, write, { start: fill.end, end: last }, false);
+    }
+    const part = samples.subarray((fill.start - offset) * channels, (fill.end - offset) * channels);
+    packed.set(packPcm24(part), fill.start * channels * pcm24Bytes);
+  }
+  tile.ranges = mergeRanges([...tile.ranges, ...gaps]);
+  return true;
 }
 
 async function matchReplayPass(uri: string, packets: ReplayPacket[]) {
@@ -232,7 +354,7 @@ async function alignReplayPasses(uri: string, packets: ReplayPacket[], onAligned
   }
   for (const [pass, samples] of newPasses) {
     const match = await matchReplayPass(uri, samples).catch(() => undefined);
-    pass.placement = { offsetMs: match?.offsetMs ?? 0 };
+    pass.placement = match ?? { offsetMs: 0 };
     if (match) onAligned(match);
   }
 }
@@ -244,24 +366,24 @@ function recordingTimeline(tiles: TileTiming[], sampleRate: number, total: numbe
     start: index * sampleRate + start, end: Math.min(total, index * sampleRate + end),
   })).filter(({ start, end }) => end > start)));
   const ranges = mergeRanges(timeline, gapTolerance);
-  const full = ranges.length === 1 && ranges[0].start <= edgeTolerance && ranges[0].end >= total - edgeTolerance &&
+  const full = timeline.length === 1 && timeline[0].start <= edgeTolerance && timeline[0].end >= total - edgeTolerance &&
     couldBeComplete(coverage(timeline), duration, sampleRate);
   return { timeline, ranges, full };
 }
 
 async function sealRecording(tracks: IDBObjectStore, tiles: IDBObjectStore, raw: TrackRecording | undefined,
   compact: TrackRecording | undefined, uri: string, duration: number) {
-  if (raw?.sealed || compact?.sealed) return true;
+  if (hasVerifiedSeal(raw) || hasVerifiedSeal(compact)) return true;
   const record = raw ?? compact;
   const sampleRate = raw?.sampleRate ?? compact?.sampleRate ?? legacySampleRate;
   if (!record || !couldBeComplete((raw?.frames ?? 0) + (compact?.frames ?? 0), duration, sampleRate)) return false;
   const [rawTiles, encodedTiles] = await Promise.all([
-    result<Tile[]>(tiles.getAll(tileRange(uri))), result<Tile[]>(tiles.getAll(tileRange(opusUri(uri)))),
+    readTileTimings(tiles, uri), sampleRate === opusSampleRate ? readTileTimings(tiles, opusUri(uri)) : [],
   ]);
   const byIndex = new Map(rawTiles.map((tile) => [tile.index, tile]));
   if (sampleRate === opusSampleRate) for (const tile of encodedTiles) byIndex.set(tile.index, tile);
   const { full } = recordingTimeline([...byIndex.values()], sampleRate, Math.ceil(duration * sampleRate / 1000), duration);
-  if (full) tracks.put({ ...record, sealed: true });
+  if (full) tracks.put({ ...record, sealed: true, sealVersion: recordingSealVersion });
   return full;
 }
 
@@ -280,7 +402,7 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
     const [previous, compact] = await Promise.all([
       result<TrackRecording | undefined>(tracks.get(uri)), result<TrackRecording | undefined>(tracks.get(encodedUri)),
     ]);
-    const sealed = await sealRecording(tracks, tiles, previous, compact, uri, duration);
+    const sealed = hasVerifiedSeal(previous) || hasVerifiedSeal(compact);
     if (sealed) {
       summary = {
         uri, sampleRate: previous?.sampleRate ?? compact?.sampleRate ?? legacySampleRate,
@@ -310,16 +432,9 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
         const before = coverage(tile.ranges);
         let bitrate = before ? tile.bitrate : writes[0].bitrate;
         let changed = false;
-        for (const { offset, samples, bitrate: source } of writes) {
-          const end = offset + samples.length / channels;
-          // Even when the waveforms align, the start of a resumed pass can be distorted.
-          const fill = unrecordedRanges(tile.ranges, offset, end);
-          if (!fill.length) continue;
-          for (const range of fill) {
-            const part = samples.subarray((range.start - offset) * channels, (range.end - offset) * channels);
-            packed.set(packPcm24(part), range.start * channels * pcm24Bytes);
-          }
-          tile.ranges = mergeRanges([...tile.ranges, ...fill]);
+        for (const write of before ? joinTileWrites(writes) : writes) {
+          if (!writeRecordingTile(packed, tile, write, sampleRate)) continue;
+          const source = write.bitrate;
           bitrate = bitrate && source ? Math.max(bitrate, source) : undefined;
           changed = true;
         }
@@ -373,12 +488,12 @@ async function compactTile(db: IDBDatabase, tile: Tile, { bytes, ...opus }: Opus
     const raw = tracks.get(tile.uri);
     raw.onsuccess = () => {
       const previous: TrackRecording | undefined = raw.result;
-      if (!previous || previous.sealed) return;
+      if (!previous || hasVerifiedSeal(previous)) return;
       const uri = opusUri(tile.uri);
       const encoded = tracks.get(uri);
       encoded.onsuccess = () => {
         const compact: TrackRecording | undefined = encoded.result;
-        if (compact?.sealed) return;
+        if (hasVerifiedSeal(compact)) return;
         const packed = { ...tile, uri, samples: bytes, opus } satisfies Tile;
         tracks.put({
           ...previous,
@@ -404,7 +519,7 @@ export async function recordedCoverage(uri: string): Promise<RecordingCoverage |
   const store = db.transaction("tracks").objectStore("tracks");
   const [raw, compact]: (TrackRecording | undefined)[] = await Promise.all([result(store.get(uri)), result(store.get(opusUri(uri)))]);
   if (raw || compact) return { uri, frames: (raw?.frames ?? 0) + (compact?.frames ?? 0),
-    sampleRate: compact?.sampleRate ?? raw?.sampleRate ?? legacySampleRate, sealed: raw?.sealed || compact?.sealed };
+    sampleRate: compact?.sampleRate ?? raw?.sampleRate ?? legacySampleRate, sealed: hasVerifiedSeal(raw) || hasVerifiedSeal(compact) };
 }
 
 export async function readRecordedTiles(uri: string, first: number, last: number) {
@@ -692,7 +807,7 @@ async function readRecordingTiming(uri: string, duration: number, signal?: Abort
     const [raw, compact] = await Promise.all([
       result<TrackRecording | undefined>(tracks.get(uri)), result<TrackRecording | undefined>(tracks.get(compactUri)),
     ]);
-    if (raw?.sealed || compact?.sealed) return { full: true } as const;
+    if (hasVerifiedSeal(raw) || hasVerifiedSeal(compact)) return { full: true } as const;
     const sampleRate = raw?.frames ? raw.sampleRate ?? legacySampleRate : compact?.sampleRate ?? raw?.sampleRate ?? legacySampleRate;
     // Scan one tile at a time and retain only timing ranges, never the audio buffers.
     const [rawTiles, encodedTiles] = await Promise.all([
@@ -714,11 +829,8 @@ async function nextMissingRecordingPosition(uri: string, duration: number, posit
   if (!layout || layout.full) return;
   const { timeline, total, sampleRate } = layout;
   const gaps = unrecordedRanges(timeline, 0, total);
-  const significant = gaps.filter((gap) => {
-    const edge = gap.start === 0 || gap.end === total;
-    const tolerance = edge ? recordingEdgeToleranceMs : recordingGapToleranceMs;
-    return gap.end - gap.start > Math.round(sampleRate * tolerance / 1000);
-  });
+  const edgeTolerance = Math.round(sampleRate * recordingEdgeToleranceMs / 1000);
+  const significant = gaps.filter(({ start, end }) => (start > 0 && end < total) || end - start > edgeTolerance);
   const candidates = significant.length ? significant : gaps;
   const position = positionMs * sampleRate / 1000;
   const next = candidates.find((gap) => gap.end > position) ?? candidates[0];
