@@ -53,6 +53,8 @@ export interface Lyrics {
   lyssna?: { songId: string; revisionId?: string; pending?: boolean; contributors: LyssnaContributor[]; reviewers: LyssnaReviewer[] };
   /** Where lyrics from outside Lyssna come from, to count their plays. */
   external?: { source: "apple_music"; id: string };
+  /** A Lyssna link's timing offset, already added to the lines. */
+  offset_ms?: number;
   songwriters?: string[];
   attribution?: { uploader?: Contributor; maker?: Contributor };
   lines: Line[];

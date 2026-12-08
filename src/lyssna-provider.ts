@@ -597,24 +597,33 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
     sha256: Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join(""),
   } : undefined;
   const offset = value.offset_ms;
-  function timed(line: Line): Line {
-    return {
-      ...line, start_ms: line.start_ms + offset, end_ms: line.end_ms + offset,
-      words: line.words.map((word) => ({ ...word, start_ms: word.start_ms + offset, end_ms: word.end_ms + offset })),
-      romanization_words: line.romanization_words?.map((word) => ({ ...word, start_ms: word.start_ms + offset, end_ms: word.end_ms + offset })),
-      reading: line.reading && timed(line.reading),
-    };
-  }
   const result: Lyrics = {
     ...lyrics, source: sourceName, credit, appleOriginal, available: value.available,
     ...(apple && value.timing_kind && { timing_kind: value.timing_kind }),
     synced: value.timing_kind !== "static" && lyrics.synced,
-    lines: offset ? lyrics.lines.map(timed) : lyrics.lines,
+    lines: offset ? lyrics.lines.map((line) => shiftLine(line, offset)) : lyrics.lines,
+    offset_ms: offset || undefined,
     lyssna: attribution,
     external: apple && value.apple_id ? { source: "apple_music", id: value.apple_id } : undefined,
   };
   parsed.set(value, result);
   return result;
+}
+
+function shiftLine(line: Line, by: number): Line {
+  const word = <T extends { start_ms: number; end_ms: number }>(entry: T) =>
+    ({ ...entry, start_ms: entry.start_ms + by, end_ms: entry.end_ms + by });
+  return {
+    ...word(line), words: line.words.map(word),
+    romanization_words: line.romanization_words?.map(word),
+    reading: line.reading && shiftLine(line.reading, by),
+  };
+}
+
+/** The lyrics as their file times them, without a link's offset. */
+export function withoutLinkOffset(lyrics: Lyrics): Lyrics {
+  const offset = lyrics.offset_ms;
+  return offset ? { ...lyrics, lines: lyrics.lines.map((line) => shiftLine(line, -offset)), offset_ms: undefined } : lyrics;
 }
 
 export async function markLyssnaInstrumental(track: Track, host: Host) {

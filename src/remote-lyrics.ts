@@ -39,11 +39,15 @@ export async function readNetease(track: Track, duration: number, signal: AbortS
   lookup.search = new URLSearchParams({ limit: "10", type: "1", keywords: `${track.title} ${track.artist}` }).toString();
   const response = await request(lookup, signal);
   if (!response) return;
-  type Song = { id?: number; name?: string; duration?: number; album?: { name?: string } };
+  type Song = { id?: number; name?: string; duration?: number; album?: { name?: string }; artists?: { name?: string }[] };
   const data = await response.json() as { result?: { songs?: Song[] } };
   const candidates = data.result?.songs?.filter((song) => titleKey(song.name) === titleKey(track.title)) ?? [];
-  const match = candidates.find((song) => track.album && titleKey(song.album?.name) === titleKey(track.album))
-    ?? candidates.find((song) => Math.abs((song.duration ?? 0) - duration) < 3000) ?? candidates[0];
+  // A shared title is not enough: the length must fit, and the artist or the album must agree.
+  const timed = candidates.filter((song) => !duration || Math.abs((song.duration ?? 0) - duration) < 3000);
+  const artist = titleKey(track.artist);
+  const sameArtist = (song: Song) => !!song.artists?.some(({ name }) => titleKey(name) === artist);
+  const sameAlbum = (song: Song) => !!track.album && titleKey(song.album?.name) === titleKey(track.album);
+  const match = timed.find((song) => sameArtist(song) && sameAlbum(song)) ?? timed.find(sameArtist) ?? timed.find(sameAlbum);
   if (!match || !Number.isSafeInteger(match.id)) return;
   const url = new URL("lyric", neteaseBase);
   url.searchParams.set("id", String(match.id));

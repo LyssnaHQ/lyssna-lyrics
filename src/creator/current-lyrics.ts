@@ -1,7 +1,7 @@
 import type { Host, Track } from "../host";
 import { readLyrics, songLyricSource, type LyricSource } from "../lyric-sources";
 import { within } from "../remote-lyrics";
-import { readLyssnaLyrics } from "../lyssna-provider";
+import { readLyssnaLyrics, withoutLinkOffset } from "../lyssna-provider";
 import type { AppleSyncPreference } from "../settings";
 import { canSeed } from "./ttml-creator-model";
 
@@ -20,5 +20,6 @@ export async function currentCreatorLyrics(host: Host, track: Track, duration: n
     bestTiming: true,
   }).catch(() => undefined);
   if (lyrics?.instrumental && lyrics.source === "Lyssna") return lyrics;
-  if (lyrics?.lines.length && canSeed(lyrics)) return lyrics;
+  // A draft keeps the file's own times: the API adds the link's offset again to whatever is submitted.
+  if (lyrics?.lines.length && canSeed(lyrics)) return withoutLinkOffset(lyrics);
 }
