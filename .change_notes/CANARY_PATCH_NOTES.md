@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-3ad05ce
+
+### 🎤 Lyrics
+
+- **Sections and singers** now uses blue for the first singer and coral for the second.
+
 ## v1.4.4-644ab59
 
 ### 🎤 Lyrics
