@@ -1786,6 +1786,7 @@ export function TtmlCreator({
       onPlayer({ command: "seek", positionMs: Math.max(0, Math.round(ms)) }),
     [onPlayer],
   );
+  const playFrom = useCallback((positionMs: number) => onPlayer({ command: "playFrom", positionMs }), [onPlayer]);
   const playUnit = useCallback(
     (at: Cursor) => {
       const unit = lines[at.line]?.units[at.unit];
@@ -4345,6 +4346,7 @@ export function TtmlCreator({
           onCursor={setCursor}
           onPickWord={pickModifiedWord}
           onMergeWords={mergeSelectedWords}
+          onPlayFrom={playFrom}
           onPlayUnit={playUnit}
           transport={playbar?.transport}
           canCapture={here}

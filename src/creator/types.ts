@@ -15,6 +15,7 @@ export type Track = {
 
 export type PlayerRequest =
   | { command: "play"; uri?: string }
+  | { command: "playFrom"; positionMs: number }
   | { command: "pause" }
   | { command: "seek"; positionMs: number }
   | { command: "volume"; volume: number };

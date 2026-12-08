@@ -237,6 +237,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   onCursor,
   onPickWord,
   onMergeWords,
+  onPlayFrom,
   onPlayUnit,
   transport,
   canCapture,
@@ -260,6 +261,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   onCursor: (at: Cursor) => void;
   onPickWord: (event: React.MouseEvent, at: Cursor) => boolean;
   onMergeWords: (event: React.MouseEvent, at: Cursor) => boolean;
+  onPlayFrom: (ms: number) => void;
   onPlayUnit: (at: Cursor) => void;
   transport?: HTMLElement;
   canCapture: boolean;
@@ -964,7 +966,12 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
             });
           }}
           onPointerLeave={clearHover}
-          onContextMenu={(event) => event.preventDefault()}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            if (canCapture && (event.button === 2 || (IS_MAC && event.ctrlKey))) {
+              onPlayFrom(timeAt(event.clientX) - offset);
+            }
+          }}
         >
           <canvas
             ref={ruler}
