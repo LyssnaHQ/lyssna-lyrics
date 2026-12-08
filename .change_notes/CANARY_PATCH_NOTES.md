@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-b6abc36
+
+### ✍️ TTML Creator
+
+- The centered waveform uses the empty space between Spotify's side controls, with recording progress and playback speed on the right.
+
 ## v1.4.4-cf5dadd
 
 ### ✍️ TTML Creator
