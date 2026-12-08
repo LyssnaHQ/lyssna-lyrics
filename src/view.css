@@ -128,7 +128,8 @@ html.lyssna-optimize-volume .main-nowPlayingBar-volumeBar .playback-progressbar-
   padding: 12px;
   border: 1px solid #ffffff24;
   border-radius: 14px;
-  background: #222;
+  background: var(--lyssna-popup-fill-dark, #222);
+  backdrop-filter: var(--lyssna-popup-blur, none);
   color: #fff;
   color-scheme: dark;
   box-shadow: 0 6px 24px #000a;
