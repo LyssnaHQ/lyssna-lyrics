@@ -1339,7 +1339,6 @@
   gap: var(--ttml-bar-gap, 12px);
 }
 .ttml-bar-controls {
-  flex-wrap: wrap;
   width: max-content;
   max-width: 100cqw;
   grid-column: 3;
@@ -1349,6 +1348,7 @@
   gap: var(--ttml-bar-gap, 12px);
 }
 .ttml-bar[data-controls-below] > .ttml-bar-controls {
+  flex-wrap: wrap;
   grid-column: 1 / -1;
   grid-row: 2;
   justify-self: end;
@@ -1365,7 +1365,7 @@
 .lyssna-editor-speed svg { flex-shrink: 0; }
 .lyssna-editor-speed input {
   --speed-fill: #e5e5e5;
-  width: clamp(38px, 5vw, 88px);
+  width: clamp(32px, 6cqw, 88px);
   min-width: 24px;
   height: 4px;
   margin: 0;
@@ -1405,8 +1405,9 @@
 }
 .lyssna-editor-audio-picker:hover:enabled { background: #ffffff21; }
 .lyssna-editor-audio-picker:disabled { opacity: .4; cursor: default; }
-@media (max-width: 750px) {
-  .lyssna-editor-speed output { display: none; }
+@container (width < 540px) {
+  .ttml-bar-controls .lyssna-editor-speed > svg { display: none; }
+  .ttml-bar-controls .lyssna-editor-speed output { min-width: 0; }
 }
 .ttml-bar-time {
   flex-shrink: 0;

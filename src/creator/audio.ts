@@ -1,6 +1,7 @@
 import type { Host } from "../host";
 import { spotifySongKey } from "../spotify-song";
 import { createSpectrumAnalyser, createVoiceSpectrumAnalyser, spectrumLevel } from "./spectrum-analysis.js";
+import { displayWaveformPeaks, encodeWaveformPeak } from "./waveform-peaks";
 
 export { spectrumFrequency, spectrumFrequencyPosition, voiceSpectrumFrequency, voiceSpectrumFrequencyPosition } from "./spectrum-analysis.js";
 
@@ -8,8 +9,8 @@ const analysisLevel = (db = -60) => Math.min(1, Math.max(0, (db + 55) / 55));
 export const pitchBands = 12;
 
 export async function creatorWaveform(host: Host, uri: string, buckets: number, buffer?: AudioBuffer) {
-  const peaks = new Uint8Array(buckets);
   if (buffer) {
+    const peaks = new Uint16Array(buckets);
     const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
     const frames = buffer.length / buckets;
     for (let index = 0; index < buckets; index++) {
@@ -19,11 +20,12 @@ export async function creatorWaveform(host: Host, uri: string, buckets: number, 
       for (const channel of channels) {
         for (let at = first; at < last; at++) peak = Math.max(peak, Math.abs(channel[at]));
       }
-      peaks[index] = Math.min(255, Math.round(255 * peak));
+      peaks[index] = encodeWaveformPeak(peak);
       if (index % 128 === 127) await new Promise((resolve) => setTimeout(resolve, 0));
     }
-    return peaks;
+    return displayWaveformPeaks(peaks);
   }
+  const peaks = new Uint8Array(buckets);
   const key = spotifySongKey(uri);
   const analysis = key ? await host.analysis(key) : undefined;
   const duration = analysis?.track?.duration ?? 0;

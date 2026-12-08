@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { recordedTileBounds, savedAudioCleared, type RecordingUpdate } from "./captured-replay";
 import { readRecordedWaveform } from "./recorded-spectrum";
 import { recordedAudioSaved } from "./spotify-capture";
+import { displayWaveformPeaks } from "./waveform-peaks";
 
 export function useRecordedWaveform(uri: string | undefined, duration: number | undefined, buckets: number) {
   const [waveform, setWaveform] = useState<{ uri: string; duration: number; buckets: number; peaks: Uint8Array }>();
@@ -9,7 +10,7 @@ export function useRecordedWaveform(uri: string | undefined, duration: number | 
     setWaveform(undefined);
     if (!uri || !duration || duration <= 0) return;
     const controller = new AbortController();
-    const tiles = new Map<number, Uint8Array>();
+    const tiles = new Map<number, Uint16Array>();
     const pending = new Set<number>();
     const lastSecond = Math.ceil(duration / 1000) - 1;
     let generation = 0;
@@ -18,7 +19,7 @@ export function useRecordedWaveform(uri: string | undefined, duration: number | 
     const publish = () => {
       if (controller.signal.aborted) return;
       if (!tiles.size) { setWaveform(undefined); return; }
-      const peaks = new Uint8Array(buckets);
+      const peaks = new Uint16Array(buckets);
       const bucketsPerSecond = buckets * 1000 / duration;
       for (const [second, values] of tiles) {
         for (const [bin, peak] of values.entries()) {
@@ -28,7 +29,7 @@ export function useRecordedWaveform(uri: string | undefined, duration: number | 
           for (let index = first; index < last; index++) peaks[index] = Math.max(peaks[index], peak);
         }
       }
-      setWaveform({ uri, duration, buckets, peaks });
+      setWaveform({ uri, duration, buckets, peaks: displayWaveformPeaks(peaks) });
     };
 
     const refresh = async () => {

@@ -5,13 +5,14 @@ import { createSpectrumAnalyser, createVoiceSpectrumAnalyser, spectrumLevel, SPE
 import { createBeatAnalyser, emptyTempoAnalysis, maximumTempoSeconds, type TempoAnalysis } from "./beat-analysis";
 import type { TapFit } from "./beat-tempo";
 import { AMPLITUDE_COLUMN, LIVE_TILE_MS, MEASURED_COLUMN, type LiveTile } from "./spectrum-storage";
+import { encodeWaveformPeak } from "./waveform-peaks";
 
 type SpectrumRequest = { kind: "spectrum"; uri: string; index: number; columns: number; rows: number; voice?: boolean };
 type WaveformRequest = { kind: "waveform"; uri: string; first: number; last: number };
 type TempoRequest = { kind: "tempo"; uri: string; duration: number; hint?: TapFit;
   audio?: { mono: Float32Array; sampleRate: number } };
 export type RecordedAudioRequest = SpectrumRequest | WaveformRequest | TempoRequest;
-export type WaveformTile = { index: number; peaks: Uint8Array };
+export type WaveformTile = { index: number; peaks: Uint16Array };
 export type RecordedAudioResponse = { id: number; tile?: LiveTile; waveform?: WaveformTile[]; tempo?: TempoAnalysis; error?: true };
 type RecordedTile = Awaited<ReturnType<typeof readRecordedTiles>>["tiles"][number];
 
@@ -79,10 +80,8 @@ async function generateWaveform({ uri, first, last }: WaveformRequest) {
   for (const tile of tiles) {
     const samples = await tilePcm(tile, sampleRate);
     if (!samples) continue;
-    const peaks = new Uint8Array(64);
-    const pcm24 = samples instanceof Uint8Array
-      ? new DataView(samples.buffer, samples.byteOffset, samples.byteLength) : undefined;
-    const frames = Math.min(sampleRate, Math.floor(samples.length / (pcm24 ? 6 : 2)));
+    const peaks = new Uint16Array(64);
+    const frames = Math.min(sampleRate, Math.floor(samples.length / (samples instanceof Int16Array ? 2 : 6)));
     const binFrames = sampleRate / peaks.length;
     for (const range of tile.ranges) {
       const limit = Math.min(range.end, frames);
@@ -91,12 +90,11 @@ async function generateWaveform({ uri, first, last }: WaveformRequest) {
         const end = Math.min(limit, Math.ceil((bin + 1) * binFrames));
         let peak = 0;
         for (; frame < end; frame++) {
-          const left = pcm24 ? pcm24.getInt16(frame * 6 + 1, true) : samples[frame * 2];
-          const right = pcm24 ? pcm24.getInt16(frame * 6 + 4, true) : samples[frame * 2 + 1];
+          const left = sampleAt(samples, frame, 0);
+          const right = sampleAt(samples, frame, 1);
           peak = Math.max(peak, Math.abs(left), Math.abs(right));
         }
-        // Zero denotes audio that has not been recorded, including inside partial tiles.
-        peaks[bin] = Math.max(peaks[bin], 1 + Math.round(254 * peak / 32_768));
+        peaks[bin] = Math.max(peaks[bin], encodeWaveformPeak(peak));
       }
     }
     waveform.push({ index: tile.index, peaks });
