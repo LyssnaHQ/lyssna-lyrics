@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-8f8779a
+
+### ✨ Highlights
+
+- Long artist, song, and album names shrink to fit their column on Wrapped share cards.
+- Lyrics from Apple Music are credited as **Apple Music**.
+- Removed Spicy Lyrics from the source list and automatic fallback.
+
 ## v1.4.4-85c4a7f
 
 ### ✨ Highlights
