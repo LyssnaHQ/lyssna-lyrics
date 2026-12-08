@@ -260,7 +260,7 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
         element.getAttributeNS(lyssnaNamespace, "voice")));
     const result = [main, ...background].filter(({ line }) => line.text);
     for (const { line } of result) line.ttmlIndex = ttmlIndex++;
-    const part = section && attribute(section, "songPart");
+    const part = section && (attribute(section, "songPart") ?? attribute(section, "song-part"));
     if (result.length && section !== previousSection) {
       previousSection = section;
       if (part) {

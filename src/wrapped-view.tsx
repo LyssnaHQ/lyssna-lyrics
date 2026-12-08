@@ -186,6 +186,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     wrappedStorySoundtrack(stories, index) ?? artistPackTrack(layout) ?? openingSong;
   const twinTrack = current?.id === "wrapped-twin-4" ? wrappedStorySong(current) : undefined;
   const save = story?.save ?? (twinTrack ? { uri: twinTrack.uri, label: "Save to Liked Songs", done: "Saved to Liked Songs" } : undefined);
+  const inlinePlaylist = !!save?.uri.startsWith("spotify:playlist:") && !!layout && !layout.cards.length && !placeScene;
   const rememberedAge = useMemo(() => rememberedListeningAge(account, stories, current), [account, stories, current]);
   const answered = chosenAnswer ?? rememberedAge?.answer ?? null;
   const waitingForAnswer = !!story?.quiz && answered === null;
@@ -224,7 +225,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const featureMatches = !!feature && !!canvasTrack && (spotifySongKey(feature.uri) === canvasTrack ||
     sameArtwork(feature.image, cover) || sameArtwork(feature.image, soundtrack?.image));
   const canvasReady = !!canvasTrack && canvasTracks.includes(canvasTrack) && readyCanvases.has(canvasTrack);
-  const animateCover = !suspended && !!trackId && featureMatches && !place && !canvasReady && settings.animated_covers && !reduceMotion;
+  const animateCover = !suspended && !!trackId && featureMatches && !place && !canvasReady && settings.apple_animated_artwork !== "off" && !reduceMotion;
   const motion = useAlbumMotionArtwork(playingUri ? native.track : undefined, animateCover);
   const setCanvasReady = useCallback((id: string, ready: boolean) => {
     setReadyCanvases(previous => {
@@ -602,6 +603,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
               if (manual) setMusic(true);
             } } : undefined}
           playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined}
+          playlistSave={inlinePlaylist && save && <SaveButton key={save.uri} save={save} host={host} suspended={suspended} showCover />}
           onOpenPlaylist={uri => { if (host.navigate(`/playlist/${uri.split(":").at(-1)}`)) suspend(); }}
           onPlay={uri => {
             const song = placeSongs?.find(item => item.uri === uri) ??
@@ -632,7 +634,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       <Soundtrack song={footerSong} reduceMotion={reduceMotion} onPlay={uri => playback.current?.playTrack(uri)}>
         {showSoundtrack && playingStory && (!nowPlayingOpen || settings.lyrics_hide_npv) && renderCaptions(playingStory, preloadedLyrics)}
       </Soundtrack>
-      {showStoryFooter && save && <SaveButton key={save.uri} save={save} host={host} suspended={suspended} />}
+      {showStoryFooter && save && !inlinePlaylist && <SaveButton key={save.uri} save={save} host={host} suspended={suspended} />}
       {showStoryFooter && <StoryDownload key={`download:${story.id}:${index}`} story={story} layout={layout} answer={answered} summary={summary}
         playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined} />}
     </div>

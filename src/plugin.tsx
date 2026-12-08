@@ -50,7 +50,7 @@ import { closeSpotifyRightSidebar } from "./enhancements/features/disablePeek";
 import { closeDevicePicker } from "./enhancements/features/devicePicker";
 import { getSetting, subscribeSettings } from "./enhancements/config";
 import { startVolumeDragController } from "./enhancements/features/volumeDrag";
-import { startPreferenceSync } from "./preference-sync";
+import { importPluginPreferences } from "./plugin-preferences-import";
 import { uploadAsTopbar } from "./upload-as-topbar";
 import { playbarViewButtons } from "./playbar-fullscreen";
 import { findPlaybarControls } from "./playbar-controls";
@@ -540,7 +540,7 @@ function NowPlayingBackdrop({ host, panel }: { host: Host; panel: HTMLElement })
   }, [enabled, panel]);
 
   return enabled && <Ambience image={track?.cover} animate={playing} reduceMotion={settings.reduce_motion}
-    brightness={settings.lyrics_background_brightness} followCanvas={canvas} followMotion={settings.animated_covers && !settings.reduce_motion} />;
+    brightness={settings.lyrics_background_brightness} followCanvas={canvas} followMotion={settings.apple_animated_artwork !== "off" && !settings.reduce_motion} />;
 }
 
 function SpotifyMotionCovers({ host, playbar, sidebar }: { host: Host; playbar?: HTMLElement; sidebar?: HTMLElement }) {
@@ -970,9 +970,11 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const [unavailableCanvas, setUnavailableCanvas] = useState<CanvasInfo>();
   const [unavailableMotion, setUnavailableMotion] = useState<ReadyMotionCover>();
   const spotifyCanvas = canvasInfo === unavailableCanvas ? undefined : canvasInfo;
+  const appleCanvas = settings.apple_animated_artwork === "canvas" && canvasEnabled;
+  const appleCover = settings.apple_animated_artwork === "cover" && !hideArtwork;
   const motion = useAlbumMotionArtwork(track,
-    !showCreator && !narrating && canvasEnabled && settings.animated_covers && !settings.reduce_motion && !spotifyCanvas, view);
-  const displayedCanvas = spotifyCanvas ?? (motion.state === "ready" && motion !== unavailableMotion ? motion : undefined);
+    !showCreator && !narrating && (appleCanvas || appleCover) && !settings.reduce_motion && !spotifyCanvas, view);
+  const displayedCanvas = spotifyCanvas ?? (appleCanvas && motion.state === "ready" && motion !== unavailableMotion ? motion : undefined);
   const canvasUnavailable = useCallback((info: CanvasInfo | ReadyMotionCover) => {
     if ("state" in info) setUnavailableMotion(info);
     else setUnavailableCanvas(info);
@@ -1354,7 +1356,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     <TrackArtwork className={`cover${settings.cover_animation && !settings.reduce_motion ? " crossfade" : ""}`}
       key={trackCover || trackId} src={cover} placeholder={placeholder}
       onUnavailable={() => { if (trackId && trackCover) setFailedCover({ trackId, url: trackCover }); }} />
-    {motion.state === "loading" && <MotionArtwork cover={motion} playing={playing} />}
+    {(appleCover || motion.state === "loading") && <MotionArtwork cover={motion} playing={playing} />}
     {controls}
     {toolbarOnCover && toolbar}
   </div>;
@@ -1382,7 +1384,8 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       ? <InstrumentalCanvasBackdrop video={canvasVideo} cover={artwork} brightness={settings.lyrics_background_brightness}
         animate={background === "animated"} />
       : <Ambience image={artwork} animate={playing && background === "animated"} reduceMotion={settings.reduce_motion}
-        brightness={settings.lyrics_background_brightness} followCanvas={canvas ? "window" : false} />)}
+        brightness={settings.lyrics_background_brightness} followCanvas={canvas ? "window" : false}
+        followMotion={background === "animated" && appleCover && motion.state === "ready"} />)}
     {!showCreator && backgroundImage && <img className="lyrics-background" src={backgroundImage}
       style={{ "--artwork-blur": `${settings.lyrics_background_blur}px` } as CSSProperties}
       onError={banner ? () => setArtistHeader((current) => current?.url === banner && current.uri === artistUri ? undefined : current) : undefined} alt="" />}
@@ -1546,7 +1549,7 @@ function startWithConsent(host: Host, options: BuildOptions) {
 function startPlugin(host: Host, options: BuildOptions) {
   const capture = createSpotifyCapture(host);
   const notifications = startLyssnaNotifications();
-  const stopPreferenceSync = startPreferenceSync();
+  importPluginPreferences();
   const stylesheet = document.createElement("style");
   stylesheet.textContent = `${fontCss}\n${desktopCss}\n${settingsCss}\n${ttmlCss}\n${meterCss}\n${viewCss}\n${scrollbars}\n${windowDragCss}`;
   document.head.append(stylesheet);
@@ -1648,7 +1651,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     showPlaybarCinema = settings.cinema_window;
     const stopCreator = creatorEnabled && !settings.ttml_creator && !sidebar;
     creatorEnabled = settings.ttml_creator;
-    const motion = settings.animated_covers && !settings.reduce_motion;
+    const motion = settings.apple_animated_artwork !== "off" && !settings.reduce_motion;
     if (motion !== showSpotifyMotion) {
       showSpotifyMotion = motion;
       syncSpotifyMotion?.();
@@ -2144,7 +2147,6 @@ function startPlugin(host: Host, options: BuildOptions) {
   } catch (error) {
     button?.remove();
     disposeRuntimeSettings();
-    stopPreferenceSync();
     stylesheet.remove();
     throw error;
   }
@@ -2376,7 +2378,6 @@ function startPlugin(host: Host, options: BuildOptions) {
       artistCard.dispose();
       sidebarArtwork.dispose();
       disposeRuntimeSettings();
-      stopPreferenceSync();
       stopPausedSeekbar();
       document.documentElement.classList.remove("lyssna-playback-paused");
       stopEnhancementStartup();

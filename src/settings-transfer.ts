@@ -1,18 +1,18 @@
 import { listLocalLyrics, saveLocalLyrics } from "./local-lyrics";
-import { orderedSources } from "./lyric-sources";
+import { orderedSources, sourceIds } from "./lyric-sources";
 import { cleanAnimatorValues, cleanSavedPresets } from "./lyssna/animator-tuning";
 import { downloadTransfer, isRecord, parseTransfer, pluginPreferences, standalonePreferences, TRANSFER_LIMIT, type SettingsTransfer } from "./lyssna/transfer-format";
-import { defaults, normalizeAppleSyncPreference, type Settings } from "./settings";
+import { defaults, normalizeAppleAnimatedArtwork, normalizeAppleSyncPreference, type Settings } from "./settings";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
 
 export async function exportSettings(settings: Settings) {
   const offsets = Object.fromEntries(Object.entries(settings.lyric_song_offsets).map(([id, offset]) => [spotifySongUri(id), offset]));
-  const { sync_other_plugin_preferences: _sync, ...preferences } = settings;
   const file: SettingsTransfer = {
     format: "lyssna-settings", version: 1, source: "standalone", exportedAt: new Date().toISOString(),
     standalone: { settings: {
-      ...preferences, lyric_song_offsets: offsets,
-      lyrics_prefer_apple_word_sync: preferences.lyrics_apple_sync_preference === "apple",
+      ...settings, lyric_song_offsets: offsets,
+      animated_covers: settings.apple_animated_artwork !== "off",
+      lyrics_prefer_apple_word_sync: settings.lyrics_apple_sync_preference === "apple",
     } }, lyrics: await listLocalLyrics(),
   };
   const plugin = pluginPreferences(file);
@@ -29,14 +29,16 @@ const choices = {
   fullscreen_volume: ["off", "left", "right", "below"],
   lyrics_word_filter: ["off", "gibberish", "lower", "upper"],
   lyrics_cache_action: ["song", "reload", "all"],
+  apple_animated_artwork: ["off", "canvas", "cover"],
 };
 
 export function validatePreferences(input: Record<string, unknown>) {
   const patch: Record<string, unknown> = {};
   for (const [key, fallback] of Object.entries(defaults)) {
     const value = key === "lyrics_apple_sync_preference"
-      ? normalizeAppleSyncPreference(input[key], input.lyrics_prefer_apple_word_sync) : input[key];
-    if (value === undefined || key === "sync_other_plugin_preferences") continue;
+      ? normalizeAppleSyncPreference(input[key], input.lyrics_prefer_apple_word_sync)
+      : key === "apple_animated_artwork" ? normalizeAppleAnimatedArtwork(input[key], input.animated_covers) : input[key];
+    if (value === undefined) continue;
     if (Object.hasOwn(choices, key)) {
       if (choices[key as keyof typeof choices].includes(String(value))) patch[key] = value;
     } else if (Array.isArray(fallback)) {
@@ -55,6 +57,9 @@ export function validatePreferences(input: Record<string, unknown>) {
     patch.lyrics_font_enabled = patch.custom_fonts_enabled;
   }
   if (Array.isArray(patch.lyrics_source_order)) patch.lyrics_source_order = orderedSources(patch.lyrics_source_order);
+  if (Array.isArray(patch.lyrics_sources_disabled)) {
+    patch.lyrics_sources_disabled = patch.lyrics_sources_disabled.filter(id => sourceIds.includes(id));
+  }
   if (isRecord(patch.lyric_song_offsets)) {
     patch.lyric_song_offsets = Object.fromEntries(Object.entries(patch.lyric_song_offsets).flatMap(([uri, offset]) => {
       const id = spotifySongKey(uri) ?? /^[A-Za-z0-9]{22}$/.exec(uri)?.[0];

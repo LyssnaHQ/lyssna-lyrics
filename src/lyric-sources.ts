@@ -1,7 +1,7 @@
 import type { Host, Track } from "./host";
 import { clearTemporaryLyrics, readLocalLyrics, lyricsChanged } from "./local-lyrics";
 import type { Lyrics } from "./lyssna/types";
-import { parseSpotifyLyrics, readLrcLib, readLrcRed, readNetease, within } from "./remote-lyrics";
+import { parseSpotifyLyrics, readLrcLib, readLrcRed, within } from "./remote-lyrics";
 import type { AppleSyncPreference, Settings } from "./settings";
 import { clearLyssnaCache, lyssnaAppleSource, readLyssnaLyrics, readLyssnaSongwriters, readLyssnaWithAppleFallback, revalidateLyssnaSong } from "./lyssna-provider";
 import { localTrackIsrc } from "./local-track-isrc";
@@ -14,7 +14,6 @@ export const lyricSources = {
   spotify: { name: "Spotify", help: "Spotify’s lyrics through your signed-in Spotify session." },
   lrcred: { name: "lrc.red", help: "Word-timed lyrics. Receives the song's ISRC." },
   lrclib: { name: "LRCLIB", help: "Open lyrics database. Receives the song title, artist, album and length." },
-  netease: { name: "Netease", help: "Community lyrics through a third-party proxy. Receives the song title and artist." },
 };
 
 export type LyricSource = keyof typeof lyricSources;
@@ -60,7 +59,7 @@ export async function readMissingSongwriters(track: Track, duration: number, lyr
   return host.lookupSongwriters(track.id);
 }
 
-const remoteReaders = { lrcred: readLrcRed, lrclib: readLrcLib, netease: readNetease };
+const remoteReaders = { lrcred: readLrcRed, lrclib: readLrcLib };
 type Cached = { expires: number; value: Promise<Lyrics | undefined> };
 const cache = new Map<string, Map<string, Cached>>();
 

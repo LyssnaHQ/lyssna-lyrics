@@ -11,6 +11,7 @@ import { engineLines, glideScroll, GLIDE_MS, lineBlur, stepScroll, tuneMotion, v
 import type { Line, Lyrics, Word } from "./types";
 import { defaults, type Settings } from "../settings";
 import { LyricCredits } from "../credits";
+import { resolveSongVoices, type HeadingVoice } from "./voice-colors";
 
 export function activeLines(
   lines: { start_ms: number; end_ms: number; words?: Word[] }[],
@@ -82,6 +83,9 @@ export function LyricsDisplay({
   followCue?: object;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
+  const showSections = settings.lyrics_sections && !captions;
+  const songVoices = useMemo(() => showSections && lyrics.lines.some(line => line.section)
+    ? resolveSongVoices(lyrics.lines) : undefined, [lyrics.lines, showSections]);
   const scrollingWriters = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
   const [atEnd, setAtEnd] = useState(false);
@@ -285,17 +289,20 @@ export function LyricsDisplay({
     lyrics,
     timing,
     translations: settings.lyrics_translations,
+    showSections,
   });
   useLayoutEffect(() => {
     const before = wording.current;
     let reworded =
       before.timing === timing &&
       (before.lyrics !== lyrics ||
-        before.translations !== settings.lyrics_translations);
+        before.translations !== settings.lyrics_translations ||
+        before.showSections !== showSections);
     wording.current = {
       lyrics,
       timing,
       translations: settings.lyrics_translations,
+      showSections,
     };
     const container = scroll.current,
       line = (scrollGap && waiting.current) || lines.current[primary];
@@ -515,6 +522,7 @@ export function LyricsDisplay({
     settings.lyric_size,
     settings.romanized,
     settings.lyrics_translations,
+    showSections,
     settings.lyrics_minimal,
     settings.lyrics_smooth_scroll,
     footerMode,
@@ -626,16 +634,23 @@ export function LyricsDisplay({
         {lyrics.lines.map((line, index) => {
           const playing = active.includes(index);
           const distance = Math.abs(index - primary);
+          const past = !playing && scrollTime >= vocalEnd(line);
+          const blur = compact || playing ? 0 : lineBlur(distance);
+          const voice = songVoices?.[index];
           return (
             <Fragment key={`${line.start_ms}-${index}`}>
+              {showSections && line.section && <SectionHeading line={line} blur={blur} voices={voice?.headingVoices} />}
               <LyricRow
                 line={line}
                 reviewIndex={reviewQuotes ? index : undefined}
                 action={lineActions[index]}
                 playing={playing}
                 readOnly={captions}
-                past={!playing && scrollTime >= vocalEnd(line)}
-                blur={compact || playing ? 0 : lineBlur(distance)}
+                past={past}
+                blur={blur}
+                voiceRgb={voice?.lineRgb}
+                voiceRgbs={voice?.voiceRgbs}
+                voiceTail={past && distance <= 3}
                 synced={lyrics.synced}
                 highlighter={highlighter}
                 appleStyle={appleStyle}
@@ -703,6 +718,18 @@ export function LyricsDisplay({
   );
 }
 
+const SectionHeading = memo(function SectionHeading({ line, blur, voices }: {
+  line: Line; blur: number; voices?: readonly HeadingVoice[];
+}) {
+  return <div className={`lyric-section${line.opposite ? " opposite" : ""}`}
+    dir="auto" style={{ "--blur": `${blur}px` } as CSSProperties}>
+    {line.section}
+    {voices?.length ? <> · {voices.map(({ before, name, rgb }, index) => <Fragment key={index}>
+      {before}<span className="lyric-section-voice" style={{ "--voice-rgb": rgb } as CSSProperties}>{name}</span>
+    </Fragment>)}</> : null}
+  </div>;
+});
+
 /** Static lyric markup. LyricAnimator moves the syllables and letters. */
 /** How far either side of a pause its countdown follows song time. */
 const COUNTDOWN_REACH_MS = 3000;
@@ -717,6 +744,9 @@ const LyricRow = memo(function LyricRow({
   readOnly,
   past,
   blur,
+  voiceRgb,
+  voiceRgbs,
+  voiceTail,
   synced,
   highlighter,
   appleStyle,
@@ -734,6 +764,9 @@ const LyricRow = memo(function LyricRow({
   readOnly?: boolean;
   past: boolean;
   blur: number;
+  voiceRgb?: string;
+  voiceRgbs?: readonly string[];
+  voiceTail: boolean;
   synced: boolean;
   highlighter: boolean;
   appleStyle: boolean;
@@ -746,8 +779,8 @@ const LyricRow = memo(function LyricRow({
     <Element
       ref={action.ref}
       dir="auto"
-      className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}`}
-      style={{ "--blur": `${blur}px` } as CSSProperties}
+      className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}${voiceRgb ? " has-voice" : ""}${voiceRgb && voiceTail ? " voice-tail" : ""}`}
+      style={{ "--blur": `${blur}px`, "--voice-rgb": voiceRgb } as CSSProperties}
       onClick={readOnly ? undefined : action.click}
       disabled={readOnly ? undefined : !synced && reviewIndex === undefined}
       aria-disabled={readOnly ? undefined : !synced || undefined}
@@ -760,7 +793,7 @@ const LyricRow = memo(function LyricRow({
         {highlighter ? (
           <HighlighterWords line={line} time={time} followingStart={followingStart} />
         ) : (
-          <LyricWords line={line} appleStyle={appleStyle} reviewQuotes={reviewIndex !== undefined} />
+          <LyricWords line={line} appleStyle={appleStyle} voiceRgbs={voiceRgbs} reviewQuotes={reviewIndex !== undefined} />
         )}
       </span>
       {/* Lyrics can carry translations, such as Chinese under English; like
@@ -778,10 +811,11 @@ const LyricRow = memo(function LyricRow({
   );
 });
 
-const LyricWords = memo(function LyricWords({ line, appleStyle, reviewQuotes }: {
+const LyricWords = memo(function LyricWords({ line, appleStyle, reviewQuotes, voiceRgbs }: {
   line: Line;
   appleStyle: boolean;
   reviewQuotes?: boolean;
+  voiceRgbs?: readonly string[];
 }) {
   const groups = useMemo(() => wordGroups(line.words), [line]);
   if (!line.words.length)
@@ -821,6 +855,7 @@ const LyricWords = memo(function LyricWords({ line, appleStyle, reviewQuotes }: 
               offset={at}
               total={group.length}
               appleTiming={appleTiming}
+              voiceRgbs={voiceRgbs}
             />
           );
         });

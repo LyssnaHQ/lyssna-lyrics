@@ -1,5 +1,6 @@
-import { memo } from "react";
+import { memo, type CSSProperties } from "react";
 import { isEmphasis, type AnimatedWord } from "./lyric-motion";
+import { wordVoiceRgb } from "./voice-colors";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -9,12 +10,14 @@ export const LyricWord = memo(function LyricWord({
   offset = 0,
   total = words.length,
   appleTiming,
+  voiceRgbs,
 }: {
   words: AnimatedWord[];
   /** Where these syllables sit in a word split over several boxes. */
   offset?: number;
   total?: number;
   appleTiming?: { start: number; end: number; ripple: boolean };
+  voiceRgbs?: readonly string[];
 }) {
   const whitespace = words[0]?.text.match(/^\s+/u)?.[0] ?? "";
   const trailing = /\s$/u.test(words.at(-1)?.text ?? "");
@@ -28,6 +31,7 @@ export const LyricWord = memo(function LyricWord({
           const content =
             part === 0 ? word.text.slice(whitespace.length) : word.text;
           const text = part === words.length - 1 ? content.trimEnd() : content;
+          const voiceRgb = wordVoiceRgb(word, voiceRgbs);
           const letters = appleTiming?.ripple
             ? Array.from(graphemes.segment(text), ({ segment }) => segment)
             : !appleTiming && isEmphasis(word, text) ? Array.from(text) : [];
@@ -47,6 +51,7 @@ export const LyricWord = memo(function LyricWord({
               className={`lyric-syllable ${letters.length ? "emphasis" : ""} ${joined}`}
               data-start={word.start_ms}
               data-end={word.end_ms}
+              style={voiceRgb ? { "--voice-rgb": voiceRgb } as CSSProperties : undefined}
               data-letter-offset={word.letterOffset}
               data-letter-count={word.letterCount}
             >

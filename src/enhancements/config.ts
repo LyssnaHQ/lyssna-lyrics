@@ -69,14 +69,15 @@ export function enhancementPreferences(saved: Record<string, unknown>) {
   return patch;
 }
 
-export function readSpotifyPlusPreferences(read: (key: string) => Record<string, unknown> | undefined) {
+function readSpotifyPlusPreferences(read: (key: string) => Record<string, unknown> | undefined) {
   return enhancementPreferences(Object.fromEntries(Object.keys(defaults).map((key) => [key, read(`spotify-plus-settings.${key}`)?.value])));
 }
 
-export function initializeEnhancementPreferences() {
+export function initializeEnhancementPreferences(read: (key: string) => Record<string, unknown> | undefined) {
   if (storage.get(storageKey) != null) return;
   const existing = parse(storage.get("LL:enhancements")) ?? {};
-  storage.set(storageKey, JSON.stringify(enhancementPreferences(existing)));
+  const spotifyPlus = hasStandaloneSpotifyPlus() ? readSpotifyPlusPreferences(read) : {};
+  storage.set(storageKey, JSON.stringify({ ...enhancementPreferences(existing), ...spotifyPlus }));
 }
 
 export function resetEnhancementPreferences() {

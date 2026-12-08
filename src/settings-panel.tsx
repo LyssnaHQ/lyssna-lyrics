@@ -453,7 +453,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       </SettingRow>,
       ...rowsFor("experimental_word_sync", "lyrics_early_scroll", "lyrics_early_scroll_ms", "lyrics_smooth_scroll", "lyrics_follow_button"),
     ]],
-    ["Lyrics", "Line layout", LayoutTemplate, rowsFor("lyrics_right_align", "lyrics_flip_duet", "lyrics_wide_duet", "lyrics_line_hover"), true],
+    ["Lyrics", "Line layout", LayoutTemplate, rowsFor("lyrics_right_align", "lyrics_flip_duet", "lyrics_wide_duet", "lyrics_line_hover", "lyrics_sections"), true],
     ["Lyrics", "Loading and missing lyrics", ListFilter, rowsFor("lyrics_skeleton", "lyrics_no_lyrics_notice"), true],
     ["Effects", "Animation and text effects", Sparkles, rowsFor("animator", "word-filter")],
     ["Effects", "Lyric modes", AlignLeft, rowsFor("lyrics_simple", "lyrics_minimal", "lyrics_keep_overlaps"), true],
@@ -583,7 +583,6 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       flag("settings_allow_hiding", "Allow hiding settings", "Hide settings you never change. Restore them from Hidden settings."),
       (settings.settings_allow_hiding || searching) && flag("settings_hide_buttons", "Show hide buttons", "Put a hide button beside each setting's name.",
         "hide hidden settings buttons eye", settings.settings_allow_hiding ? undefined : "Turn on Allow hiding settings first."),
-      flag("sync_other_plugin_preferences", "Sync preferences with other plugins", "Apply changes to compatible preferences from Legacy, Spicy Lyrics or Spotify+."),
     ], true],
     ["Advanced", "Settings and build information", Hammer, [
       settings.settings_allow_hiding && <SettingRow key="manage-hidden" label="Manage Hidden Settings" help="Restore settings hidden from the main window.">

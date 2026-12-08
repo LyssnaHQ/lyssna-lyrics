@@ -291,6 +291,12 @@ return { flag, range, Look: [
           "hover highlight",
         ),
         flag(
+          "lyrics_sections",
+          "Sections and singers",
+          "Show section headings like Verse and Chorus and give named singers their own glow color.",
+          "song sections singers artists chorus verse glow colors",
+        ),
+        flag(
           "lyrics_skeleton",
           "Lyrics loading skeleton",
           "Show placeholder lines while lyrics load, instead of a message.",
@@ -391,8 +397,17 @@ return { flag, range, Look: [
           "Play Spotify Canvas or use Apple Music animated artwork in the Canvas layout.",
           "video background",
         ),
-        flag("animated_covers", "Animated covers", "Use Apple Music animated artwork in the Lyrics Canvas layout, the playbar and Now Playing.",
-          "motion artwork animated album cover video apple music"),
+        <SettingRow key="animated_covers" label="Apple Music animated artwork"
+          help="Choose whether Apple Music artwork animates in the Canvas layout or in the cover slot beside the lyrics."
+          keywords="motion artwork animated album cover video apple music canvas">
+          <select className="settings-select" aria-label="Apple Music animated artwork"
+            value={settings.apple_animated_artwork}
+            onChange={(event) => onSettings({ apple_animated_artwork: event.target.value as Settings["apple_animated_artwork"] })}>
+            <option value="off">Off</option>
+            <option value="canvas">Canvas</option>
+            <option value="cover">Cover</option>
+          </select>
+        </SettingRow>,
         flag(
           "npv_ambience",
           "Dynamic background in Now playing",

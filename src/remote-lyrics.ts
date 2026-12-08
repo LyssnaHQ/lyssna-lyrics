@@ -30,37 +30,6 @@ export async function readLrcLib(track: Track, duration: number, signal: AbortSi
   return fromLrc("LRCLIB", result.syncedLyrics ?? "", result.plainLyrics ?? "", duration);
 }
 
-const neteaseBase = "https://music.xianqiao.wang/neteaseapiv2/";
-const titleKey = (value = "") => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-
-export async function readNetease(track: Track, duration: number, signal: AbortSignal) {
-  if (!track.title || !track.artist) return;
-  const lookup = new URL("search", neteaseBase);
-  lookup.search = new URLSearchParams({ limit: "10", type: "1", keywords: `${track.title} ${track.artist}` }).toString();
-  const response = await request(lookup, signal);
-  if (!response) return;
-  type Song = { id?: number; name?: string; duration?: number; album?: { name?: string }; artists?: { name?: string }[] };
-  const data = await response.json() as { result?: { songs?: Song[] } };
-  const candidates = data.result?.songs?.filter((song) => titleKey(song.name) === titleKey(track.title)) ?? [];
-  // A shared title is not enough: the length must fit, and the artist or the album must agree.
-  const timed = candidates.filter((song) => !duration || Math.abs((song.duration ?? 0) - duration) < 3000);
-  const artist = titleKey(track.artist);
-  const sameArtist = (song: Song) => !!song.artists?.some(({ name }) => titleKey(name) === artist);
-  const sameAlbum = (song: Song) => !!track.album && titleKey(song.album?.name) === titleKey(track.album);
-  const match = timed.find((song) => sameArtist(song) && sameAlbum(song)) ?? timed.find(sameArtist) ?? timed.find(sameAlbum);
-  if (!match || !Number.isSafeInteger(match.id)) return;
-  const url = new URL("lyric", neteaseBase);
-  url.searchParams.set("id", String(match.id));
-  const reply = await request(url, signal);
-  if (!reply) return;
-  const result = await reply.json() as { lrc?: { lyric?: string }; tlyric?: { lyric?: string } };
-  const lyrics = fromLrc("Netease", result.lrc?.lyric ?? "", "", duration);
-  if (!lyrics || !result.tlyric?.lyric) return lyrics;
-  const translation = fromLrc("Netease", result.tlyric.lyric, "", duration);
-  const aligned = new Map(translation?.lines.map((line) => [line.start_ms, line.text]));
-  for (const line of lyrics.lines) line.translation = aligned.get(line.start_ms) ?? "";
-  return lyrics;
-}
 export async function within<T>(request: Promise<T> | undefined, ms: number): Promise<T | undefined> {
   if (!request) return;
   let timer = 0;

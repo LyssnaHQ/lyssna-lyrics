@@ -6,10 +6,16 @@ export const maxBackgroundBrightness = 150;
 export const gravityDensityRange: [number, number, number] = [50, 150, 1];
 export const maxSavedAudioGainDb = 24;
 export type AppleSyncPreference = "off" | "community" | "apple";
+export type AppleAnimatedArtwork = "off" | "canvas" | "cover";
 
 export function normalizeAppleSyncPreference(value: unknown, legacy: unknown): AppleSyncPreference | undefined {
   if (value === "off" || value === "community" || value === "apple") return value;
   if (typeof legacy === "boolean") return legacy ? "apple" : "off";
+}
+
+export function normalizeAppleAnimatedArtwork(value: unknown, legacy: unknown): AppleAnimatedArtwork | undefined {
+  if (value === "off" || value === "canvas" || value === "cover") return value;
+  if (typeof legacy === "boolean") return legacy ? "canvas" : "off";
 }
 
 export const defaults = {
@@ -25,7 +31,7 @@ export const defaults = {
   reduce_motion: false,
   cover_animation: true,
   canvas_lyrics: true,
-  animated_covers: true,
+  apple_animated_artwork: "canvas" as AppleAnimatedArtwork,
   lyrics_snowfall: true,
   lyrics_visualiser: false,
   lyrics_visualiser_opacity: 40,
@@ -62,6 +68,7 @@ export const defaults = {
   lyrics_right_align: false,
   lyrics_flip_duet: false,
   lyrics_wide_duet: true,
+  lyrics_sections: false,
   lyrics_credits_follow: false,
   lyrics_line_hover: false,
   lyrics_skeleton: true,
@@ -91,12 +98,11 @@ export const defaults = {
   npv_ambience: true,
   lyrics_cache_button: true,
   lyrics_cache_action: "song" as "song" | "reload" | "all",
-  lyrics_source_order: ["local", "lyssna", "apple", "spotify", "lrcred", "lrclib", "netease"] as string[],
-  lyrics_sources_disabled: ["lrclib", "netease"] as string[],
+  lyrics_source_order: ["local", "lyssna", "apple", "spotify", "lrcred", "lrclib"] as string[],
+  lyrics_sources_disabled: ["lrclib"] as string[],
   lrcred_allow_ai_syncs: false,
   lyrics_display_uncurated: false,
   lyrics_apple_sync_preference: "off" as AppleSyncPreference,
-  sync_other_plugin_preferences: false,
   settings_remember_place: true,
   fullscreen_remember_state: false,
   fullscreen_f_shortcut: false,
@@ -114,10 +120,12 @@ type StoredSettings = Partial<Settings> & {
   legacy_preferences_migrated?: boolean;
   desktop_animator_default_applied?: boolean;
   animated_covers_default_applied?: boolean;
+  animated_covers?: boolean;
   lrcred_default_applied?: boolean;
   lyrics_credit_lyssna?: boolean;
   lyrics_prefer_apple?: boolean;
   lyrics_prefer_apple_word_sync?: boolean;
+  sync_other_plugin_preferences?: boolean;
 };
 
 function readRecord() {
@@ -130,20 +138,32 @@ export function legacyPreferencesMigrated() {
   catch { return false; }
 }
 
+export function hasSavedSettings() {
+  return localStorage.getItem(key) !== null;
+}
+
 export function readSettings(): Settings {
   try {
     const { legacy_preferences_migrated: _migrated, desktop_animator_default_applied: _animator,
-      animated_covers_default_applied: _covers, lrcred_default_applied,
+      animated_covers_default_applied, animated_covers: legacyAnimatedCovers, lrcred_default_applied,
       lyrics_credit_lyssna: _legacyCredit, lyrics_prefer_apple: _legacyApplePriority,
       lyrics_prefer_apple_word_sync: legacyAppleSync,
+      sync_other_plugin_preferences: _legacySync,
       theme: _legacyTheme, saved_audio_trim_db: _legacyAudioTrim, ...saved } = readRecord();
     const settings = { ...defaults, ...saved };
     settings.lyrics_apple_sync_preference = normalizeAppleSyncPreference(saved.lyrics_apple_sync_preference, legacyAppleSync)
       ?? defaults.lyrics_apple_sync_preference;
-    const disabled = saved.lyrics_sources_disabled;
-    if (!lrcred_default_applied && disabled?.length === 3 && ["lrcred", "lrclib", "netease"].every(id => disabled.includes(id))) {
+    // Older builds saved Off by default until they tracked a deliberate choice.
+    settings.apple_animated_artwork = normalizeAppleAnimatedArtwork(saved.apple_animated_artwork,
+      animated_covers_default_applied ? legacyAnimatedCovers : undefined) ?? defaults.apple_animated_artwork;
+    const disabled = Array.isArray(saved.lyrics_sources_disabled) ? saved.lyrics_sources_disabled : defaults.lyrics_sources_disabled;
+    if (!lrcred_default_applied && disabled.length === 3 && ["lrcred", "lrclib", "netease"].every(id => disabled.includes(id))) {
       settings.lyrics_sources_disabled = defaults.lyrics_sources_disabled;
+    } else {
+      settings.lyrics_sources_disabled = disabled.filter(id => id !== "netease");
     }
+    settings.lyrics_source_order = Array.isArray(saved.lyrics_source_order)
+      ? saved.lyrics_source_order.filter(id => id !== "netease") : defaults.lyrics_source_order;
     settings.lyrics_font_enabled = saved.lyrics_font_enabled ?? settings.custom_fonts_enabled;
     const yearPosition = saved.lyrics_year_position;
     if (yearPosition !== "off" && yearPosition !== "left" && yearPosition !== "right") {
@@ -181,20 +201,12 @@ export function restoreDesktopAnimatorDefault() {
   saveSettings({ ...settings, lyrics_animator: { ...settings.lyrics_animator, preset: "Lyssna" } }, true);
 }
 
-export function applyAnimatedCoversDefault() {
-  const saved = readRecord();
-  if (saved.animated_covers_default_applied || saved.animated_covers !== false) return;
-  // Older builds saved Off with every settings change, without tracking the toggle separately.
-  localStorage.setItem(key, JSON.stringify({
-    ...saved, animated_covers: defaults.animated_covers, animated_covers_default_applied: true,
-  }));
-}
-
 export function saveSettings(settings: Settings, migrated = legacyPreferencesMigrated()) {
   localStorage.setItem(key, JSON.stringify({
     ...settings, legacy_preferences_migrated: migrated, desktop_animator_default_applied: true,
     animated_covers_default_applied: true, lrcred_default_applied: true,
-    // Older builds still read this toggle.
+    // Older builds still read these toggles.
+    animated_covers: settings.apple_animated_artwork !== "off",
     lyrics_prefer_apple_word_sync: settings.lyrics_apple_sync_preference === "apple",
   }));
   window.dispatchEvent(new Event(settingsEvent));

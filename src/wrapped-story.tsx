@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { ArrowUpRight, Check, Download, Music2, Play, Plus } from "lucide-react";
 import type { Host } from "./host";
 import { Spicetify } from "./enhancements/compat";
+import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "./enhancements/playlist-artwork";
 import type { WrappedLine, WrappedQuiz, WrappedSong, WrappedStory } from "./wrapped-data";
-import { isListeningPlaceStory, wrappedHero as storyHero } from "./wrapped-data";
+import { isListeningPlaceStory, wrappedHero as storyHero, wrappedImage } from "./wrapped-data";
 import { lineKind, rankedArtistCards, storyLayout, timeMachineHeading, wrappedPlaylistStory, type WrappedCard, type WrappedEntry, type WrappedPick, type WrappedYear } from "./wrapped-layout";
 import { createCardRenderer, type CardStyle } from "./wrapped-card";
 import { WrappedDeck } from "./wrapped-deck";
@@ -23,6 +24,7 @@ export function StoryContent({
   summary,
   genreBars,
   playlistCovers,
+  playlistSave,
   placeScene,
   onOpenPlaylist,
   answered,
@@ -41,6 +43,7 @@ export function StoryContent({
   summary: SummaryContext;
   genreBars: RefObject<HTMLSpanElement | null>;
   playlistCovers?: ReadonlyMap<string, { uri: string; image?: string }>;
+  playlistSave?: ReactNode;
   placeScene?: { panorama?: string; background?: ReactNode; onCenterTrack(entry?: WrappedEntry, manual?: boolean): void };
   onOpenPlaylist(uri: string): void;
   answered: number | null;
@@ -130,6 +133,7 @@ export function StoryContent({
             song={story.audio}
           />
         ))}
+        {playlistSave && <div className="wrapped-playlist" style={enter()}>{playlistSave}</div>}
         {picks.length > 0 && (
           <Picks
             picks={picks}
@@ -474,10 +478,13 @@ function Picks({
   );
 }
 
-export function SaveButton({ save, host, suspended }: { save: NonNullable<WrappedStory["save"]>; host: Host; suspended: boolean }) {
+export function SaveButton({ save, host, suspended, showCover = false }: {
+  save: NonNullable<WrappedStory["save"]>; host: Host; suspended: boolean; showCover?: boolean;
+}) {
   const library = host.spotifyLibrary;
   const isTrack = save.uri.startsWith("spotify:track:");
   const [playlist, setPlaylist] = useState<{ name?: string; saved: boolean }>();
+  const [cover, setCover] = useState<string>();
   const [saving, setSaving] = useState(false);
   const writing = useRef(false);
   useEffect(() => {
@@ -491,12 +498,20 @@ export function SaveButton({ save, host, suspended }: { save: NonNullable<Wrappe
     })();
     return () => { current = false; };
   }, [library, save.uri, save.name, suspended, isTrack]);
-  if (!library) return null;
+  useEffect(() => {
+    if (!showCover) return;
+    let live = true;
+    void (async () => {
+      const image = wrappedImage(getPlaylistImageSource(save.uri)) ?? wrappedImage(await getPlaylistImageFromGraphQL(save.uri));
+      if (live) setCover(image);
+    })().catch(() => {});
+    return () => { live = false; };
+  }, [showCover, save.uri]);
   const saved = playlist?.saved;
-  const name = playlist?.name;
+  const name = playlist?.name ?? save.name;
   const label = !playlist ? (isTrack ? "Checking Liked Songs…" : "Checking playlist…") : saved ? name ? `${name} is in Your Library` : save.done
     : name ? `Add ${name} to Your Library` : save.label;
-  return <button type="button" className={"wrapped-save" + (saved ? " done" : "")} disabled={!playlist || saved || saving}
+  const button = library && <button type="button" className={"wrapped-save" + (saved ? " done" : "")} disabled={!playlist || saved || saving}
     aria-busy={!playlist || saving} title={label}
     onClick={async () => {
       if (writing.current) return;
@@ -507,8 +522,16 @@ export function SaveButton({ save, host, suspended }: { save: NonNullable<Wrappe
       finally { writing.current = false; setSaving(false); }
     }}>
     {saved ? <Check aria-hidden /> : <Plus aria-hidden />}
-    <span>{label}</span>
+    <span>{showCover && playlist ? saved ? save.done : save.label : label}</span>
   </button>;
+  if (!showCover) return button;
+  return <>
+    <div className="wrapped-playlist-cover" aria-hidden="true">
+      {cover ? <img src={cover} alt="" draggable={false} onError={() => setCover(undefined)} /> : <Music2 size={38} />}
+    </div>
+    <strong>{name ?? "Your Top Songs"}</strong>
+    {button}
+  </>;
 }
 
 /** One year at a time, picked by the listener. */
