@@ -2031,7 +2031,8 @@ export function TtmlCreator({
   }, [editable, host, insertCopiedLines, notify, root, window]);
   useLayoutEffect(() => {
     const insertEmDash = (event: KeyboardEvent) => {
-      if (event.key !== "-" || !event.ctrlKey || event.altKey || event.metaKey ||
+      const minus = event.key === "-" || (IS_MAC && event.key === "\u2013");
+      if (!minus || !event.altKey || event.ctrlKey || event.metaKey ||
         event.shiftKey || event.isComposing) return;
       const field = event.composedPath()[0];
       if (!(field instanceof window.HTMLInputElement || field instanceof window.HTMLTextAreaElement) ||
