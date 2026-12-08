@@ -964,13 +964,13 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   --lead-top: 8px;
 }
 
-.lyssna-npv-hide-lyrics :is([data-testid="lyrics-npv-section"], #LyssnaLyricsNPVCard, #SpicyLyricsNPVCard, #liquid-lyrics-sidebar-card) {
+.lyssna-npv-hide-lyrics :is(.lyssna-npv, [data-testid="lyrics-npv-section"], #LyssnaLyricsNPVCard, #SpicyLyricsNPVCard, #liquid-lyrics-sidebar-card),
+.lyssna-npv-replace-lyrics [data-testid="lyrics-npv-section"] {
   display: none !important;
 }
 
 .lyssna-npv:not(:has(.lyssna-now-playing-card)),
-.lyssna-npv:not(:has([data-has-lyrics])):has(+ [data-testid="lyrics-npv-section"]),
-.lyssna-npv:has([data-has-lyrics]) + [data-testid="lyrics-npv-section"] {
+.lyssna-npv:not(:has([data-has-lyrics])):has(+ [data-testid="lyrics-npv-section"]) {
   display: none;
 }
 
@@ -978,7 +978,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   position: relative;
 }
 
-.lyssna-npv-expanded-panel > :not(.lyssna-npv-expanded, .lyssna-npv-backdrop) {
+.lyssna-npv-expanded-panel:not(.lyssna-npv-hide-lyrics) > :not(.lyssna-npv-expanded, .lyssna-npv-backdrop) {
   visibility: hidden;
   pointer-events: none;
 }

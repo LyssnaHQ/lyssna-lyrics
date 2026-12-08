@@ -470,21 +470,30 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
 type NowPlayingMode = "preview" | "expanded" | "collapsed";
 const nowPlayingModeKey = "lyssna-lyrics.v1.now-playing-mode";
 
-function NowPlayingCard({ host, open, expand }: { host: Host; open: () => void; expand: (expanded: boolean) => void }) {
+function NowPlayingCard({ host, panel, visible, open, expand }: {
+  host: Host; panel: HTMLElement; visible: boolean; open: () => void; expand: (expanded: boolean) => void;
+}) {
   const { track, playing } = usePlayback(host);
   const settings = useReviewerSettings(useLiveSettings(), track?.id);
-  if (!track || settings.lyrics_hide_npv) return null;
-  return <NowPlayingLyrics key={track.id} track={track} playing={playing} settings={settings} host={host} open={open} expand={expand} />;
+  const duration = host.duration();
+  const data = useTrackLyrics(settings.lyrics_hide_npv ? null : track, duration, window, settings, host);
+  const hasLyrics = !!data.lyrics?.lines.length && !data.lyrics.instrumental;
+  const replaceNative = !settings.lyrics_hide_npv && (hasLyrics || data.waiting);
+  useLayoutEffect(() => {
+    panel.classList.toggle("lyssna-npv-replace-lyrics", replaceNative);
+  }, [panel, replaceNative]);
+
+  if (!visible || !track || settings.lyrics_hide_npv || data.lyrics?.instrumental || (!hasLyrics && settings.lyrics_hide_npv_empty)) return null;
+  return <NowPlayingLyrics key={track.id} track={track} playing={playing} settings={settings} host={host} open={open} expand={expand}
+    duration={duration} lyrics={data.lyrics} waiting={data.waiting} hasLyrics={hasLyrics} />;
 }
 
-function NowPlayingLyrics({ track, playing, settings, host, open, expand }: {
+function NowPlayingLyrics({ track, playing, settings, host, open, expand, duration, lyrics, waiting, hasLyrics }: {
   track: Track; playing: boolean; settings: Settings; host: Host; open: () => void; expand: (expanded: boolean) => void;
+  duration: number; lyrics?: Lyrics; waiting: boolean; hasLyrics: boolean;
 }) {
   const fonts = appFontStyles(settings);
-  const duration = host.duration();
   const wrappedCue = useSyncExternalStore(subscribeWrappedCue, () => currentWrappedCue(host, track.id));
-  const data = useTrackLyrics(track, duration, window, settings, host);
-  const hasLyrics = !!data.lyrics?.lines.length && !data.lyrics.instrumental;
   const [mode, setMode] = useState<NowPlayingMode>(() => {
     const saved = localStorage.getItem(nowPlayingModeKey);
     return saved === "expanded" || saved === "collapsed" ? saved : "preview";
@@ -503,7 +512,6 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand }: {
     setMode(next);
   }
 
-  if (data.lyrics?.instrumental || (!hasLyrics && settings.lyrics_hide_npv_empty)) return null;
   const expandLabel = expanded ? "Exit expanded lyrics" : "Expand lyrics";
   const collapseLabel = collapsed ? "Show lyrics" : "Collapse lyrics";
   return <aside className={`lyssna-now-playing-card lyric-preview${expanded ? " expanded" : ""}${collapsed ? " collapsed" : ""}${settings.reduce_motion ? " reduce-motion" : ""}`}
@@ -522,7 +530,7 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand }: {
       </div>
     </header>
     {!collapsed && <div className="lyssna-now-playing-lines" data-scroll-size-contained=""><TrackLyrics track={track} host={host}
-      playing={playing} settings={settings} compact duration={duration} lyrics={data.lyrics} waiting={data.waiting}
+      playing={playing} settings={settings} compact duration={duration} lyrics={lyrics} waiting={waiting}
       wrappedCue={wrappedCue} /></div>}
   </aside>;
 }
@@ -1675,9 +1683,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   let enterFullscreen: ((mode: FullscreenMode) => void) | undefined;
   let showMainSettings: ((request: SettingsRequest) => void) | undefined;
   let closeProfileSettings: (() => void) | undefined;
-  let removeCard: (() => void) | undefined;
-  let card: HTMLElement | undefined;
-  let cardPanel: HTMLElement | undefined;
+  let card: { panel: HTMLElement; container: HTMLElement; sync(visible: boolean): void; dispose(): void } | undefined;
   let mutedPreviewPanel: HTMLElement | undefined;
   let backdrop: { panel: HTMLElement; container: HTMLElement; dispose(): void } | undefined;
   let sidebarCover: string | undefined;
@@ -2246,22 +2252,23 @@ function startPlugin(host: Host, options: BuildOptions) {
       showSpotifyMotion && !sidebarCover ? findNowPlayingCover(panel) : null);
   };
 
-  function attachCard(panel: HTMLElement | null) {
+  function attachCard(panel: HTMLElement | null, visible: boolean) {
     if (panel?.querySelector("#LyssnaLyricsNPVCard, #SpicyLyricsNPVCard")) panel = null;
-    if (panel !== cardPanel) {
-      removeCard?.();
-      removeCard = undefined;
+    if (card && panel !== card.panel) {
+      card.dispose();
       card = undefined;
-      cardPanel = panel ?? undefined;
     }
     if (!panel) return;
     if (!card) {
       const container = document.createElement("div");
       container.className = "lyssna-lyrics-view lyssna-npv";
-      card = container;
+      // Keep Spotify's card hidden until Lyssna's first lookup has settled.
+      panel.classList.toggle("lyssna-npv-replace-lyrics", !!host.track() && !readSettings().lyrics_hide_npv);
       placeNowPlayingPreview(panel, container);
       const root = host.mount(container);
       let mounted = true;
+      let previewVisible: boolean | undefined;
+      const openLyrics = () => { if (!close) void open(); };
       const expand = (expanded: boolean) => {
         if (!mounted || container.classList.contains("lyssna-npv-expanded") === expanded) return;
         container.classList.toggle("lyssna-npv-expanded", expanded);
@@ -2269,16 +2276,23 @@ function startPlugin(host: Host, options: BuildOptions) {
         if (expanded) panel.append(container);
         else placeNowPlayingPreview(panel, container);
       };
-      root.render(<SongSheetScope><NowPlayingCard host={host} open={() => { if (!close) void open(); }} expand={expand} /></SongSheetScope>);
-      removeCard = () => {
-        mounted = false;
-        panel.classList.remove("lyssna-npv-expanded-panel");
-        root.unmount();
-        container.remove();
+      card = { panel, container,
+        sync(nextVisible) {
+          if (previewVisible === nextVisible) return;
+          previewVisible = nextVisible;
+          root.render(<SongSheetScope><NowPlayingCard host={host} panel={panel} visible={nextVisible} open={openLyrics} expand={expand} /></SongSheetScope>);
+        },
+        dispose() {
+          mounted = false;
+          panel.classList.remove("lyssna-npv-expanded-panel", "lyssna-npv-replace-lyrics");
+          root.unmount();
+          container.remove();
+        },
       };
-    } else if (card.classList.contains("lyssna-npv-expanded")) {
-      if (card.parentElement !== panel) panel.append(card);
-    } else placeNowPlayingPreview(panel, card);
+    } else if (card.container.classList.contains("lyssna-npv-expanded")) {
+      if (card.container.parentElement !== panel) panel.append(card.container);
+    } else placeNowPlayingPreview(panel, card.container);
+    card.sync(visible);
   }
   function syncNowPlaying(panel = findNowPlaying()) {
     if (disposed) return;
@@ -2290,7 +2304,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       mute?.classList.add("lyssna-npv-hide-lyrics");
       mutedPreviewPanel = mute;
     }
-    attachCard(lyricsOpen ? null : panel);
+    attachCard(panel, !lyricsOpen);
   }
   function dockMainView() {
     const view = mainContainer?.shadowRoot?.querySelector(".lyssna-lyrics-view");
@@ -2356,7 +2370,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       stopVolumeDrag();
       stopLocalPlaylistPlayback();
       stopViewSwitch();
-      removeCard?.();
+      card?.dispose();
       backdrop?.dispose();
       mutedPreviewPanel?.classList.remove("lyssna-npv-hide-lyrics");
       detached?.dismiss();
