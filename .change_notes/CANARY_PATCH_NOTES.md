@@ -1,6 +1,6 @@
 # Lyssna Lyrics patch notes
 
-## v1.4.4-dbf5eb5
+## v1.4.4-e80d74f
 
 ### ✨ Highlights
 
@@ -13,6 +13,11 @@
 ### ⚙️ Settings
 
 - Scrollable settings fade at the top and bottom wherever more content is just out of view.
+
+### ✍️ TTML Creator
+
+- Find **Load audio**, **Share Spotify audio**, and sharing status at the left below the spectrogram. They stay available when the spectrogram is closed.
+- Recording progress and playback speed move below the centered waveform when they need more room.
 
 ## v1.4.4-3ad05ce
 
