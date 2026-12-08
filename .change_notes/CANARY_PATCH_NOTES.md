@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-8517522
+
+### ✨ Highlights
+
+- Drag words and timing edges freely in the **TTML Creator** spectrogram. Hold **Shift** during the drag to snap using the active timing mode.
+
 ## v1.4.4-18bde6f
 
 ### ✨ Highlights
