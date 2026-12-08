@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-b3e5083
+
+### ✍️ TTML Creator
+
+- Inline word edit boxes match the timestamp width. Long text scrolls inside the box while the word cell keeps its size.
+
 ## v1.4.4-cd958f8
 
 ### ✍️ TTML Creator
