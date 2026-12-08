@@ -4032,7 +4032,6 @@ export function TtmlCreator({
                             }}>{part}</span>;
                           })}
                         </span> : undefined;
-                        const shownWord = syncRoman ? reading ?? parts[0] ?? unit.text : unit.text;
                         const live =
                           (liveWord?.line === lineIndex &&
                             liveWord.unit === unitIndex) ||
@@ -4048,43 +4047,37 @@ export function TtmlCreator({
                               key={unitIndex}
                               className={`ttml-unit selected editing${unit.joined ? " joined" : ""}${timed(unit) ? " timed" : ""}`}
                             >
-                              <span className="ttml-inline-sizer" aria-hidden="true">
-                                <span className="ttml-word">{shownWord}</span>
-                                {hasSplitReadings && reading}
-                              </span>
-                              <span className="ttml-inline-fit">
-                                <TimePill ms={unit.start} />
-                                <input
-                                  className="ttml-inline-word"
-                                  aria-label={editingReading ? `Edit the reading of ${unit.text}` : `Edit ${unit.text}`}
-                                  defaultValue={inputText}
-                                  spellCheck={false}
-                                  autoFocus
-                                  onFocus={(event) =>
-                                    event.currentTarget.select()
+                              <TimePill ms={unit.start} />
+                              <input
+                                className="ttml-inline-word"
+                                aria-label={editingReading ? `Edit the reading of ${unit.text}` : `Edit ${unit.text}`}
+                                defaultValue={inputText}
+                                spellCheck={false}
+                                autoFocus
+                                onFocus={(event) =>
+                                  event.currentTarget.select()
+                                }
+                                onBlur={(event) => {
+                                  const raw = event.currentTarget.value;
+                                  const value = editingReading ? raw.trim() : raw;
+                                  setInline(null);
+                                  if (value === inputText) return;
+                                  if (editingReading) setLines(setUnitRoman(lines, at, value));
+                                  else commitWord(at, value);
+                                }}
+                                onKeyDown={(event) => {
+                                  event.stopPropagation();
+                                  if (event.key === "Escape") {
+                                    event.preventDefault();
+                                    event.currentTarget.value = inputText;
+                                    event.currentTarget.blur();
+                                  } else if (event.key === "Enter") {
+                                    event.preventDefault();
+                                    event.currentTarget.blur();
                                   }
-                                  onBlur={(event) => {
-                                    const raw = event.currentTarget.value;
-                                    const value = editingReading ? raw.trim() : raw;
-                                    setInline(null);
-                                    if (value === inputText) return;
-                                    if (editingReading) setLines(setUnitRoman(lines, at, value));
-                                    else commitWord(at, value);
-                                  }}
-                                  onKeyDown={(event) => {
-                                    event.stopPropagation();
-                                    if (event.key === "Escape") {
-                                      event.preventDefault();
-                                      event.currentTarget.value = inputText;
-                                      event.currentTarget.blur();
-                                    } else if (event.key === "Enter") {
-                                      event.preventDefault();
-                                      event.currentTarget.blur();
-                                    }
-                                  }}
-                                />
-                                <TimePill ms={unit.end} end />
-                              </span>
+                                }}
+                              />
+                              <TimePill ms={unit.end} end />
                             </div>
                           );
                         return (
@@ -4145,7 +4138,7 @@ export function TtmlCreator({
                                 syncRoman && unit.roman ? unit.text : undefined
                               }
                             >
-                              {shownWord}
+                              {syncRoman ? reading ?? parts[0] ?? unit.text : unit.text}
                             </span>
                             {hasSplitReadings && (reading ?? <span className="ttml-reading-pieces" aria-hidden="true" />)}
                             <TimePill ms={unit.end} end />
