@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-2d0aacd
+
+### ✍️ TTML Creator
+
+- **Auto Detect BPM** starts on and shows a spectrogram beat grid using the best match from saved or imported audio, or Spotify's tempo when available. It leaves saved grids in place. Snapping and the metronome have their own controls.
+
 ## v1.5.0-6099dd3
 
 ### ✍️ TTML Creator
