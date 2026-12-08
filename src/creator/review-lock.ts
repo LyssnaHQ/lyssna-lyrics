@@ -51,13 +51,18 @@ async function readEvents(body: ReadableStream<Uint8Array>, on: (event: string, 
 function watch(path: string, on: (event: string, data: unknown) => void) {
   const abort = new AbortController();
   void (async () => {
+    let retry = 3_000;
     while (!abort.signal.aborted) {
-      let wait = 3_000;
+      let wait = retry;
+      retry = Math.min(retry * 2, 60_000);
       try {
         const response = await lyssnaAccountStream(path, abort.signal);
         // signed out, not a reviewer, or no such submission: asking again soon won't help
         if (!response || [401, 403, 404].includes(response.status)) wait = 60_000;
-        else if (response.ok && response.body) await readEvents(response.body, on, abort.signal);
+        else if (response.ok && response.body) {
+          wait = retry = 3_000;
+          await readEvents(response.body, on, abort.signal);
+        } else wait = Math.max(wait, Number(response.headers.get("Retry-After")) * 1_000 || 0);
       } catch { /* dropped: reconnect below */ }
       await pause(wait, abort.signal);
     }
@@ -129,6 +134,8 @@ export function useReviewLock(submission: ReviewSubmission | undefined, enabled:
   const [error, setError] = useState<string>();
   const holdBack = useRef(false);
   const held = useRef(false);
+  // The submission on screen, so an answer about one the reviewer has left is not applied to the next.
+  const open = useRef<string | undefined>(undefined);
   const mineRef = useRef(mine);
   mineRef.current = mine;
   const closed = useRef(onClosed);
@@ -141,6 +148,11 @@ export function useReviewLock(submission: ReviewSubmission | undefined, enabled:
     setError(undefined);
     try {
       const state: ReviewLockState = await takeReviewLock(lockId, takeover);
+      if (open.current !== lockId) {
+        // a lock that arrives after the reviewer left is given back
+        if (state.ours) void releaseReviewLock(lockId).catch(() => {});
+        return;
+      }
       setLock(state.lock);
       setCanTakeOver(state.can_take_over);
       if (state.ours && state.lock) {
@@ -149,9 +161,9 @@ export function useReviewLock(submission: ReviewSubmission | undefined, enabled:
         setLost(undefined);
       }
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      if (open.current === lockId) setError(failure instanceof Error ? failure.message : String(failure));
     } finally {
-      setBusy(false);
+      if (open.current === lockId) setBusy(false);
     }
   };
 
@@ -159,6 +171,8 @@ export function useReviewLock(submission: ReviewSubmission | undefined, enabled:
     if (!enabled || !id) return;
     let live = true;
     holdBack.current = !autoTake;
+    open.current = id;
+    setBusy(false);
     setLock(null);
     setLost(undefined);
     setError(undefined);
@@ -193,6 +207,7 @@ export function useReviewLock(submission: ReviewSubmission | undefined, enabled:
     });
     return () => {
       live = false;
+      open.current = undefined;
       stop();
       if (held.current) void releaseReviewLock(id).catch(() => {});
       held.current = false;
@@ -216,11 +231,16 @@ export function useReviewLock(submission: ReviewSubmission | undefined, enabled:
       setError(undefined);
       releaseReviewLock(id)
         .then(() => {
+          if (open.current !== id) return;
           holdBack.current = true;
           setLock(null);
         })
-        .catch(failure => setError(failure instanceof Error ? failure.message : String(failure)))
-        .finally(() => setBusy(false));
+        .catch(failure => {
+          if (open.current === id) setError(failure instanceof Error ? failure.message : String(failure));
+        })
+        .finally(() => {
+          if (open.current === id) setBusy(false);
+        });
     },
   };
 }

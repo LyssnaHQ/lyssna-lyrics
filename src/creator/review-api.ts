@@ -105,8 +105,8 @@ interface ReviewSong {
   current_revision_id?: string;
 }
 
-async function request(path: string, body?: object, accountId?: string) {
-  const response = await lyssnaAccountRequest(path, body, undefined, accountId, true);
+async function request(path: string, body?: object, accountId?: string, method?: "DELETE") {
+  const response = await lyssnaAccountRequest(path, body, method, accountId, true);
   if (response?.ok) return response;
   const problem = await response?.json().catch(() => undefined) as { error?: string; message?: string } | undefined;
   if (!hasLyssnaSession() || response?.status === 401) {
@@ -160,7 +160,7 @@ export const reviewSubmission = (id: string, accountId?: string) =>
 export const takeReviewLock = (id: string, takeover = false) =>
   post<ReviewLockState>(`/v1/submissions/${segment(id)}/review-lock`, { takeover });
 export async function releaseReviewLock(id: string) {
-  await lyssnaAccountRequest(`/v1/submissions/${segment(id)}/review-lock`, undefined, "DELETE");
+  await request(`/v1/submissions/${segment(id)}/review-lock`, undefined, undefined, "DELETE");
 }
 export const reviewComments = (id: string) =>
   get<ReviewComment[]>(`/v1/submissions/${segment(id)}/comments`);
