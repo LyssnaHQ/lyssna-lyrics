@@ -378,7 +378,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   display: none;
 }
 
-.lyssna-editor-dock { display: flex; min-width: 0; padding: 8px 6px 0; }
+.lyssna-editor-dock { display: flex; min-width: 0; padding: 4px 6px; }
 
 :has(> * > .lyssna-editor-dock) > .main-nowPlayingBar-left {
   flex: 0 1 clamp(225px, 24vw, 380px);

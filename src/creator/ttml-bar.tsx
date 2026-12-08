@@ -148,10 +148,12 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
       const minimumReach = Math.min(timelineEnd / 2, timestampSpace / 2 + 36);
       const midpoint = native ? native.left + native.width / 2 - bounds.left : bounds.width / 2;
       const center = Math.max(minimumReach, Math.min(timelineEnd - minimumReach, midpoint));
-      const halfWidth = Math.min(center, timelineEnd - center);
+      const fullWidth = 2 * Math.min(center, timelineEnd - center);
+      const waveformWidth = Math.max(0, fullWidth - timestampSpace);
+      const timelineWidth = fullWidth - waveformWidth * 0.2;
       element.toggleAttribute("data-controls-below", below);
-      element.style.setProperty("--ttml-timeline-start", `${center - halfWidth}px`);
-      element.style.setProperty("--ttml-timeline-width", `${2 * halfWidth}px`);
+      element.style.setProperty("--ttml-timeline-start", `${center - timelineWidth / 2}px`);
+      element.style.setProperty("--ttml-timeline-width", `${timelineWidth}px`);
     };
     const observer = new window.ResizeObserver(align);
     for (const target of [element, right, playbar, hostColumn, hostColumn?.previousElementSibling, hostColumn?.nextElementSibling]) {
