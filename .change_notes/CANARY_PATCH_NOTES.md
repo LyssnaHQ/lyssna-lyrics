@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-8fdbf6d
+
+### ✍️ TTML Creator
+
+- If Lyssna needs songwriter credits for a submission, the error points to **Metadata > Add field > Songwriter**.
+
 ## v1.5.0-436bb2b
 
 ### ✍️ TTML Creator
