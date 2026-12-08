@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-5cc7a42
+
+### ✨ Highlights
+
+- **Undo** and **Redo** work from focused TTML Creator controls and the playbar. Undo handles pending text edits first, then returns to draft history once the field is back to its saved value.
+- Press **Ctrl+A** or **Cmd+A** once to select every line in the editor. Focused text fields still support selecting their own text.
+
 ## v1.4.4-58b2a3f
 
 ### ✨ Highlights
