@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-f4082e4
+
+### ✍️ TTML Creator
+
+- The em dash shortcut is now **Alt + -** while typing in the Creator.
+
 ## v1.4.4-cbdb45f
 
 ### ✍️ TTML Creator
