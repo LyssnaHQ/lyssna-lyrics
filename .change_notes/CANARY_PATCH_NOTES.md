@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-cf5dadd
+
+### ✍️ TTML Creator
+
+- Recording progress and playback speed sit to the right of the centered waveform when the row can fit them.
+- The waveform scales to the audio's peaks, making quiet recordings and imported audio easier to read.
+
 ## v1.4.4-e80d74f
 
 ### ✨ Highlights
