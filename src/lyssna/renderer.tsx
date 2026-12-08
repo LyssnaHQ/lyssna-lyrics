@@ -650,7 +650,6 @@ export function LyricsDisplay({
                 blur={blur}
                 voiceRgb={voice?.lineRgb}
                 voiceRgbs={voice?.voiceRgbs}
-                voiceTail={past && distance <= 3}
                 synced={lyrics.synced}
                 highlighter={highlighter}
                 appleStyle={appleStyle}
@@ -746,7 +745,6 @@ const LyricRow = memo(function LyricRow({
   blur,
   voiceRgb,
   voiceRgbs,
-  voiceTail,
   synced,
   highlighter,
   appleStyle,
@@ -766,7 +764,6 @@ const LyricRow = memo(function LyricRow({
   blur: number;
   voiceRgb?: string;
   voiceRgbs?: readonly string[];
-  voiceTail: boolean;
   synced: boolean;
   highlighter: boolean;
   appleStyle: boolean;
@@ -779,7 +776,7 @@ const LyricRow = memo(function LyricRow({
     <Element
       ref={action.ref}
       dir="auto"
-      className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}${voiceRgb ? " has-voice" : ""}${voiceRgb && voiceTail ? " voice-tail" : ""}`}
+      className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}${voiceRgb ? " has-voice" : ""}`}
       style={{ "--blur": `${blur}px`, "--voice-rgb": voiceRgb } as CSSProperties}
       onClick={readOnly ? undefined : action.click}
       disabled={readOnly ? undefined : !synced && reviewIndex === undefined}
