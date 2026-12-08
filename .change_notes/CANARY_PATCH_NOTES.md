@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-90f6fd1
+
+### ✨ Highlights
+
+- **Source priority** in **Sources** fits more providers on screen with shorter cards.
+
 ## v1.4.4-c1fe634
 
 ### ✍️ TTML Creator
