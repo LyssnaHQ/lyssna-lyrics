@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-d3e9d64
+
+### 🎤 Lyrics
+
+- Singer colors and glow last through the final sung word, even with early scrolling enabled.
+
 ## v1.4.4-b3e5083
 
 ### ✍️ TTML Creator
