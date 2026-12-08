@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-85c4a7f
+
+### ✨ Highlights
+
+- Apple Music animated artwork uses the Canvas layout in **Lyrics** when Spotify Canvas is unavailable and **Canvas in lyrics** and **Animated covers** are enabled. Use **Canvas frame** to freeze it.
+
 ## v1.4.4-8517522
 
 ### ✨ Highlights
