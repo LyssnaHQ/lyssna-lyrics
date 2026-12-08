@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-20f0f77
+
+### 🔍 Reviewing
+
+- **Approve with edits** accepts the Creator draft preview for the song under review.
+- **Approve** greys out when edits are ready, leaving **Approve with edits** as the active approval button.
+
 ## v1.5.0-f98ab5b
 
 ### 🔍 Reviewing
