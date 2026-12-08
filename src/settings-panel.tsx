@@ -5,7 +5,7 @@ import {
   Maximize, Orbit, Palette, PanelRight, PanelsTopLeft, PenLine, Pin, RefreshCw, RotateCcw, Search, Settings2,
   SlidersHorizontal, Sparkles, Timer, Trash2, Type, UserRound, WandSparkles, Wrench, X, type LucideIcon,
 } from "lucide-react";
-import EnhancementsSection from "./enhancements/section";
+import EnhancementsSection, { PerformanceSettings } from "./enhancements/section";
 import { getSettings as readSpotifyTweaks } from "./enhancements/config";
 import { diagnosticLoggingEnabled, exportDiagnosticLog, subscribeDiagnosticLogging } from "./diagnostics";
 import { AnimatorPanel } from "./lyssna/animator-settings";
@@ -59,6 +59,7 @@ const placeKey = "lyssna-lyrics.settings-place";
 const submenus = {
   library: "TTML Database",
   storage: "Manage Stored Data",
+  performance: "Spotify Performance",
   hidden: "Hidden Settings",
   credits: "Credits and licences",
 };
@@ -78,6 +79,7 @@ function readPlace(remember: boolean): Place {
       }
       const oldTab = Object.hasOwn(oldTabs, place.tab) ? oldTabs[place.tab] : undefined;
       const tab = place.submenu === "sources" ? "Sources" : place.submenu === "storage" ? "Tools"
+        : place.submenu === "performance" ? "Spotify Tweaks"
         : place.submenu === "hidden" || place.submenu === "credits" ? "Advanced"
         : oldTab ?? mainTabs.find(([label]) => label === place.tab)?.[0];
       if (tab) return {
@@ -694,6 +696,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       }}>
         {submenu === "library" && <LyricsLibrary notice={report} />}
         {submenu === "storage" && <StoredDataSettings host={host} notice={report} reduceMotion={settings.reduce_motion} removeRecording={removeRecording} />}
+        {submenu === "performance" && <PerformanceSettings />}
         {submenu === "hidden" && (hiddenSettings.length ? <div className="lyrics-settings-group">{hiddenSettings}</div>
           : <p className="settings-submenu-empty">No hidden settings.</p>)}
         {submenu === "credits" && <div className="lyrics-settings-group">
@@ -719,7 +722,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
             {sections.filter(([key]) => searching || key === tab).map(([key, title, icon, rows, columns]) => (
               <SettingsSection key={`${key}-${title}`} category={key} title={title} icon={icon} columns={columns}>{rows}</SettingsSection>
             ))}
-            {!creatorSections && (searching || tab === "Spotify Tweaks") && <EnhancementsSection notice={report} />}
+            {!creatorSections && (searching || tab === "Spotify Tweaks") && <EnhancementsSection notice={report}
+              managePerformance={submenuButton("performance", "Manage")} />}
             <p className="lyrics-settings-empty">No settings match.</p>
           </div>
         </SettingsQuery.Provider></HiddenSettings.Provider>}

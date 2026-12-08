@@ -1,5 +1,5 @@
 import { spicetify, type Host } from "../../host";
-import { getSetting, subscribeSettings } from "../config";
+import { lyssnaPerformanceEnabled, subscribeSettings } from "../config";
 
 const nativeVolumeBar = '.main-nowPlayingBar-volumeBar[data-testid="volume-bar"]';
 const interactiveSlider = '.playback-progressbar-isInteractive [data-testid="progress-bar"]';
@@ -136,7 +136,7 @@ export function startVolumeDragController(host: Host) {
     html.classList.remove("lyssna-optimize-volume");
   }
   function sync() {
-    if (!getSetting("enhanceSpotifyPerformance")) return stop();
+    if (!lyssnaPerformanceEnabled()) return stop();
     html.classList.add("lyssna-optimize-volume");
     window.addEventListener("pointerdown", startDrag, true);
   }

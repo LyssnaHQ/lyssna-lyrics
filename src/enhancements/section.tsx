@@ -1,16 +1,22 @@
-import { useContext, useId, useState, useSyncExternalStore } from "react";
+import { useContext, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Gauge, ListMusic, Menu, PanelsTopLeft, Share2, type LucideIcon } from "lucide-react";
-import { getSettings, getCachedPlaylistFolders, setSetting, subscribeSettings, type EnhancementKey, type PlaylistFolderEntry } from "./config";
+import { getSettings, getCachedPlaylistFolders, hasStandalonePerformanceAdviser, setSetting, subscribeSettings,
+  type EnhancementKey, type PerformanceKey, type PlaylistFolderEntry } from "./config";
 import { refreshPlaylistFolderCache } from "./playlistFolders";
 import { matchesSetting, SettingRow, SettingsQuery, SettingsSection, Toggle } from "../lyssna/setting-row";
 import { externalEnhancementOwner } from "./index";
 import type { ReportFeedback } from "../feedback-notice";
 
 type ToggleDefinition = { key: EnhancementKey; label: string; description?: string };
+const performanceSettings: { key: PerformanceKey; label: string; description: string }[] = [
+  { key: "performanceHeaderBlur", label: "Remove sticky header blur", description: "Use a solid background behind Spotify's sticky headers." },
+  { key: "performanceHomePlayButton", label: "Hide Home play buttons while scrolling", description: "Show card play buttons again when scrolling stops." },
+  { key: "performanceCssPatches", label: "Runtime CSS patches", description: "Reduce style recalculations from track-peek and unused selectors." },
+  { key: "performancePauseCoverArt", label: "Pause rotating cover art", description: "Pause decorative cover animations added by themes and snippets." },
+  { key: "performancePauseOffscreen", label: "Pause offscreen animations", description: "Resume repeating animations when they come back into view." },
+  { key: "lyssnaPerformanceFixes", label: "Lyssna performance fixes", description: "Keep volume drags responsive, group Spotify interface updates, and reduce Creator redraws during previews." },
+];
 const groups: { title: string; icon: LucideIcon; columns?: boolean; hide?: boolean; settings: ToggleDefinition[] }[] = [
-  { title: "Performance", icon: Gauge, settings: [
-    { key: "enhanceSpotifyPerformance", label: "Enhance Spotify Performance", description: "Keep volume drags responsive, group Spotify interface updates, and reduce Creator redraws during lyrics previews." },
-  ] },
   { title: "Hide from profile menu", icon: Menu, columns: true, hide: true, settings: [
     { key: "hideYourUpdatesSection", label: "Your Updates" },
     { key: "hideHomeConfigMenuItem", label: "Home Config" },
@@ -35,7 +41,20 @@ const groups: { title: string; icon: LucideIcon; columns?: boolean; hide?: boole
   ] },
 ];
 
-export default function EnhancementsSection({ notice }: { notice: ReportFeedback }) {
+export function PerformanceSettings() {
+  const settings = useSyncExternalStore(subscribeSettings, getSettings);
+  const adviserInstalled = hasStandalonePerformanceAdviser();
+  return <div className="lyrics-settings-group">
+    {performanceSettings.map(({ key, label, description }) =>
+      <SettingRow key={key} label={label} help={description}
+        unavailable={key !== "lyssnaPerformanceFixes" && adviserInstalled ? "Managed by the installed Performance Adviser extension." : undefined}>
+        <Toggle label={label} checked={settings[key]} onChange={value => setSetting(key, value)} />
+      </SettingRow>,
+    )}
+  </div>;
+}
+
+export default function EnhancementsSection({ notice, managePerformance }: { notice: ReportFeedback; managePerformance: ReactNode }) {
   const settings = useSyncExternalStore(subscribeSettings, getSettings);
   const [folders, setFolders] = useState<PlaylistFolderEntry[]>(getCachedPlaylistFolders);
   const [scanning, setScanning] = useState(false);
@@ -63,6 +82,16 @@ export default function EnhancementsSection({ notice }: { notice: ReportFeedback
   };
   return <>
     {owner && <SettingRow label={`${owner} controls Spotify tweaks`} help="Changes here apply when this plugin controls Spotify’s interface." />}
+    <SettingsSection category="Spotify Tweaks" title="Performance" icon={Gauge}>
+      <SettingRow label="Enhance Spotify Performance" help="Apply the performance tweaks selected in Manage."
+        keywords={performanceSettings.flatMap(({ label, description }) => [label, description]).join(" ")}>
+        <div className="settings-actions">
+          {managePerformance}
+          <Toggle label="Enhance Spotify Performance" checked={settings.enhanceSpotifyPerformance}
+            onChange={value => change("enhanceSpotifyPerformance", value)} />
+        </div>
+      </SettingRow>
+    </SettingsSection>
     {groups.map(group => <SettingsSection key={group.title} category="Spotify Tweaks" title={group.title} icon={group.icon} columns={group.columns}>
       {group.settings.map(setting => {
         const label = group.hide ? `Hide ${setting.label}` : setting.label;

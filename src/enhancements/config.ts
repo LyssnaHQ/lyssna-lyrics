@@ -5,8 +5,19 @@ export const SETTINGS_CHANGED_EVENT = "lyssna-rewrite:enhancements-changed";
 const storageKey = "lyssna-lyrics.rewrite-enhancements.v1";
 const folderKey = "lyssna-lyrics.rewrite-playlist-folders.v1";
 
+export const performanceDefaults = {
+  performanceHeaderBlur: true,
+  performanceHomePlayButton: true,
+  performanceCssPatches: true,
+  performancePauseCoverArt: false,
+  performancePauseOffscreen: false,
+  lyssnaPerformanceFixes: true,
+};
+export type PerformanceKey = keyof typeof performanceDefaults;
+
 const defaults = {
   enhanceSpotifyPerformance: true,
+  ...performanceDefaults,
   hideYourUpdatesSection: true,
   hideHomeConfigMenuItem: true,
   hideAccountMenuItem: true,
@@ -43,6 +54,12 @@ export function configuredExtensions() {
 
 export function hasStandaloneSpotifyPlus() {
   return configuredExtensions().some((name) => /(?:^|[/\\])spotify-plus\.(?:js|mjs)$/i.test(name.trim()));
+}
+
+export function hasStandalonePerformanceAdviser() {
+  return !!(window as Window & { __perfAdviser?: unknown }).__perfAdviser ||
+    !!document.getElementById("perf-adviser-fixes") ||
+    configuredExtensions().some((name) => /(?:^|[/\\])perf-adviser\.(?:js|mjs)(?:[?#]|$)/i.test(name.trim()));
 }
 
 const legacyFile = /(?:^|[/\\])lyssna-lyrics-legacy\.(?:js|mjs)(?:[?#]|$)/i;
@@ -114,7 +131,7 @@ export function saveEnhancementPreferences(patch: Partial<EnhancementSettings>) 
 }
 
 export function applySpotifyTweaksPreset(useDefaults: boolean) {
-  const toggles = Object.entries(defaults).filter(([, value]) => typeof value === "boolean");
+  const toggles = Object.entries(defaults).filter(([key, value]) => typeof value === "boolean" && !Object.hasOwn(performanceDefaults, key));
   saveEnhancementPreferences({
     ...Object.fromEntries(toggles.map(([key, value]) => [key, useDefaults && value])),
     enhanceSpotifyPerformance: true,
@@ -126,10 +143,13 @@ export function subscribeSettings(update: () => void) {
   return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, update);
 }
 
-const enhanceSpotifyPerformance = () => getSetting("enhanceSpotifyPerformance");
+export function lyssnaPerformanceEnabled() {
+  const settings = getSettings();
+  return settings.enhanceSpotifyPerformance && settings.lyssnaPerformanceFixes;
+}
 
 export function useEnhancedPerformance() {
-  return useSyncExternalStore(subscribeSettings, enhanceSpotifyPerformance);
+  return useSyncExternalStore(subscribeSettings, lyssnaPerformanceEnabled);
 }
 
 export function getCachedPlaylistFolders(): PlaylistFolderEntry[] {

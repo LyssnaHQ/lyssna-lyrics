@@ -48,8 +48,9 @@ import { startEnhancements } from "./enhancements";
 import { startLocalPlaylistPlayback } from "./enhancements/features/localPlaylistPlayback";
 import { closeSpotifyRightSidebar } from "./enhancements/features/disablePeek";
 import { closeDevicePicker } from "./enhancements/features/devicePicker";
-import { getSetting, subscribeSettings } from "./enhancements/config";
+import { getSetting, lyssnaPerformanceEnabled, subscribeSettings } from "./enhancements/config";
 import { startVolumeDragController } from "./enhancements/features/volumeDrag";
+import { startPerformanceAdviser } from "./enhancements/features/performanceAdviser";
 import { importPluginPreferences } from "./plugin-preferences-import";
 import { uploadAsTopbar } from "./upload-as-topbar";
 import { playbarViewButtons } from "./playbar-fullscreen";
@@ -2208,6 +2209,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   const stopReleaseNotices = startReleaseNotices(host, options, notifications);
   const stopEnhancementStartup = startEnhancements(host);
   const stopLocalPlaylistPlayback = startLocalPlaylistPlayback(host);
+  const stopPerformanceAdviser = startPerformanceAdviser(host);
   const stopVolumeDrag = startVolumeDragController(host);
   keepTemporaryLyricsFor(host.track()?.id);
   const stopTemporaryTrack = host.watch(() => keepTemporaryLyricsFor(host.track()?.id));
@@ -2332,10 +2334,10 @@ function startPlugin(host: Host, options: BuildOptions) {
     sidebarArtwork.sync(panel, sidebarCover);
     syncSpotifyMotion?.(panel);
   }
-  let groupHostUpdates = getSetting("enhanceSpotifyPerformance");
+  let groupHostUpdates = lyssnaPerformanceEnabled();
   let hostSyncFrame = 0;
   const stopHostUpdateSettings = subscribeSettings(() => {
-    groupHostUpdates = getSetting("enhanceSpotifyPerformance");
+    groupHostUpdates = lyssnaPerformanceEnabled();
     if (!groupHostUpdates && hostSyncFrame) {
       window.cancelAnimationFrame(hostSyncFrame);
       hostSyncFrame = 0;
@@ -2368,6 +2370,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       wrapped.dispose();
       window.cancelAnimationFrame(hostSyncFrame);
       stopHostUpdateSettings();
+      stopPerformanceAdviser();
       stopVolumeDrag();
       stopLocalPlaylistPlayback();
       stopViewSwitch();

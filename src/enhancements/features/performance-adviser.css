@@ -1,0 +1,22 @@
+/* Adapted from 10k-Reaper's Performance Adviser. See THIRD_PARTY_NOTICES.md. */
+html.lyssna-perf-opaque-headers {
+  --header-filters: none !important;
+}
+html.lyssna-perf-opaque-headers :is(
+  .main-topBar-background,
+  .search-searchCategory-SearchCategory,
+  .main-home-filterChipsSection,
+  .main-trackList-trackListHeader,
+  .main-trackList-trackListHeaderStuck
+):not(#a):not(#b) {
+  background-color: var(--clr-surface-1, var(--background-base, #121212)) !important;
+  backdrop-filter: none !important;
+}
+[data-testid="home-page"].lyssna-perf-home-scrolling .main-card-PlayButtonContainer {
+  display: none !important;
+}
+html.lyssna-perf-pause-covers .cover-art,
+html.lyssna-perf-pause-covers .main-nowPlayingView-coverArtContainer::before,
+html.lyssna-perf-pause-covers .main-nowPlayingView-coverArtContainer::after {
+  animation-play-state: paused !important;
+}
