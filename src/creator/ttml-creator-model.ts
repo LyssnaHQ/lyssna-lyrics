@@ -2,6 +2,7 @@ import type { Line, Lyrics, Word } from "./types";
 import { ttmlLinesInSourceOrder } from "../local-lyrics";
 import { repeatedPieces, symbolPieces } from "./ttml-syllables";
 import {
+  bareSongPart,
   sectionLabel,
   songSection,
   voicesOf,
@@ -1308,12 +1309,19 @@ function enclosed(text: string) {
   return true;
 }
 
-export function parseText(text: string): CreatorLine[] {
+export function parseText(text: string, { bareSections = false } = {}): CreatorLine[] {
   const lines: CreatorLine[] = [];
+  const rows = text.split(/\r?\n/);
+  const lastContent = bareSections ? rows.findLastIndex((line) => !!line.trim()) : -1;
   let section: SongSection | undefined;
-  for (const raw of text.split(/\r?\n/)) {
+  for (const [index, raw] of rows.entries()) {
     if (isSectionLine(raw)) {
       section = sectionOf(raw);
+      continue;
+    }
+    const part = index < lastContent ? bareSongPart(raw) : undefined;
+    if (part) {
+      section = { part };
       continue;
     }
     let body = raw.trim();

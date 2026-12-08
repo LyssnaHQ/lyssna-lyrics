@@ -568,6 +568,14 @@ export const sectionLabel = (section: SongSection) =>
 
 export const SONG_PARTS = Object.keys(PARTS);
 
+const plainPartName = (text: string) => text.toLowerCase().replace(/[-–—\s]+/g, " ");
+const bareParts = new Map(SONG_PARTS.map((part) => [plainPartName(part), part]));
+
+export function bareSongPart(line: string): string | undefined {
+  const name = line.trim().replace(/\s*:$/, "").replace(/\s+\d+$/, "");
+  return bareParts.get(plainPartName(name));
+}
+
 /** "Kanye West, Kanye West & JAY-Z" as each artist once, in order. */
 export const artistNames = (singer: string) => [
   ...new Set(

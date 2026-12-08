@@ -1016,7 +1016,9 @@ export function TtmlCreator({
   const applyText = () => {
     const geniusDraft = geniusTextDraft.current;
     const imported = geniusDraft?.uri === track?.uri ? geniusDraft : undefined;
-    const parsed = imported?.text === text ? imported.lines : keepTimings(imported?.lines ?? lines, parseText(text));
+    const previous = imported?.lines ?? lines;
+    const parsed = imported?.text === text ? imported.lines
+      : keepTimings(previous, parseText(text, { bareSections: text !== toText(previous) }));
     geniusTextDraft.current = undefined;
     const unknown = [...new Set(unknownSections(text))];
     if (unknown.length) notify(`Unrecognized section names left out: ${unknown.slice(0, 3).join(", ")}`, true);
@@ -2004,7 +2006,7 @@ export function TtmlCreator({
       const text = event.clipboardData?.getData("text/plain").replace(/\r\n?/g, "\n");
       if (!text) return;
       const copied = copiedLines.current;
-      const copies = copied?.text === text ? copied.lines : parseText(text);
+      const copies = copied?.text === text ? copied.lines : parseText(text, { bareSections: true });
       const after = pasteDestination();
       if (after === undefined || !copies.length) return;
       event.preventDefault();
