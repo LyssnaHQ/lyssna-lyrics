@@ -6,6 +6,8 @@ import { applySpotifyTweaksPreset, setSetting } from "./enhancements/config";
 import { legacyPreferencesMigrated } from "./settings";
 import { SupportLinks } from "./support-links";
 import { noticeSurface } from "./notice-surface";
+import type { LyssnaNotifications } from "./lyssna-notifications";
+import { dismissSpicyPullNotice, spicyRequestUrl, watchSpicyPullNotice } from "./spicy-pull-notice";
 
 const guide = "https://lyssna.org/guides";
 const canaryNotesUrl = "https://ipixelgalaxy.com/lyssna-plugin/rewrite/v1.0/patch-notes.md";
@@ -329,7 +331,7 @@ export function startTermsConsent(host: Host, glass: boolean, accept: () => void
   return { open, dispose };
 }
 
-export function startReleaseNotices(host: Host, options: BuildOptions) {
+export function startReleaseNotices(host: Host, options: BuildOptions, notifications: LyssnaNotifications) {
   const installed = options.hiddenVersion ?? options.channels[options.channel];
   if (!installed) return () => {};
   const version = installed;
@@ -350,6 +352,8 @@ export function startReleaseNotices(host: Host, options: BuildOptions) {
   let noticeId = 0;
   let notice: "other" | UpdateNotice | undefined;
   let startupPending = !options.hiddenVersion;
+  let pullRecipient: string | undefined;
+  let visiblePull: string | undefined;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let checkTimer: ReturnType<typeof setTimeout> | undefined;
   let loadingTimer: ReturnType<typeof setTimeout> | undefined;
@@ -362,14 +366,45 @@ export function startReleaseNotices(host: Host, options: BuildOptions) {
       document.body.append(mount);
       root = host.mount(container);
     }
+    visiblePull = undefined;
     notice = node === null ? undefined : update ?? "other";
     root.render(node);
   }
-  const close = () => render(null);
+  const close = () => {
+    render(null);
+    queueMicrotask(showSpicyPull);
+  };
   const show = (dialog: DialogOptions, update?: UpdateNotice) => {
     const replace = update && notice !== "other" && notice?.kind === update.kind;
     render(<ReleaseDialog key={replace ? noticeId : ++noticeId} {...dialog} close={close} />, update);
   };
+  function showSpicyPull() {
+    const accountId = pullRecipient;
+    if (!accountId || startupPending || notice || controller.signal.aborted) return;
+    const dismiss = () => {
+      dismissSpicyPullNotice(accountId);
+      if (pullRecipient === accountId) pullRecipient = undefined;
+    };
+    const profile = `https://lyssna.org/u/${encodeURIComponent(accountId)}`;
+    show({
+      title: "Request copies of your Spicy Lyrics syncs",
+      content: [
+        <p>Some TTML syncs on your Lyssna profile were pulled at the request of Spicy Lyrics. Use the request form to prepare an email asking for copies of the TTML files you contributed there.</p>,
+        <p>You can also use <strong>Download my data</strong> on <a href={profile} target="_blank" rel="noopener noreferrer">your Lyssna profile</a> to export your Lyssna data and TTML files.</p>,
+      ],
+      primary: { label: "Open request form", run: () => {
+        if (pullRecipient !== accountId) return;
+        dismiss();
+        openExternal(spicyRequestUrl);
+      } },
+      secondary: "Dismiss",
+      secondaryAction: dismiss,
+      dismiss,
+      hideLinks: true,
+      focusHeading: true,
+    });
+    visiblePull = accountId;
+  }
   const showFirstLoad = () => show({
     title: "Welcome to Lyssna Lyrics",
     content: [
@@ -524,8 +559,15 @@ export function startReleaseNotices(host: Host, options: BuildOptions) {
     }
   }
 
+  const stopSpicyPull = watchSpicyPullNotice(notifications, (accountId) => {
+    pullRecipient = accountId;
+    if (visiblePull && visiblePull !== accountId) close();
+    showSpicyPull();
+  });
+
   return () => {
     controller.abort();
+    stopSpicyPull();
     clearTimeout(checkTimer);
     clearTimeout(toastTimer);
     clearTimeout(loadingTimer);

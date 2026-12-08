@@ -2174,7 +2174,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   });
   try { if (localStorage.getItem(sidebarStorage["whats-new"]) === "1") openSidebar("whats-new", "restore"); }
   catch { /* Storage may be unavailable. */ }
-  const stopReleaseNotices = startReleaseNotices(host, options);
+  const stopReleaseNotices = startReleaseNotices(host, options, notifications);
   const stopEnhancementStartup = startEnhancements(host);
   const stopLocalPlaylistPlayback = startLocalPlaylistPlayback(host);
   const stopVolumeDrag = startVolumeDragController(host);
