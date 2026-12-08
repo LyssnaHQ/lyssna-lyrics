@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-ee9e95d
+
+### ⚙️ Settings
+
+- The artwork picker is labeled **Animated Artwork** and takes up less space.
+
 ## v1.4.4-f90dff6
 
 ### ✍️ TTML Creator
