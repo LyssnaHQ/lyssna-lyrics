@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-cbdb45f
+
+### ✍️ TTML Creator
+
+- Inline word edit boxes grow horizontally as you type and stay one line tall.
+
 ## v1.4.4-acba57c
 
 ### ✍️ TTML Creator
