@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-436bb2b
+
+### ✍️ TTML Creator
+
+- Right-click the spectrogram to play from that position at **1x**. Right-click a word to preview just that word at **1x**.
+
 ## v1.5.0-8dbad95
 
 ### ⚙️ Settings
