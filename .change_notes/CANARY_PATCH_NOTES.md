@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-1a3d1cf
+
+### ✨ Highlights
+
+- The **Allow AI Syncs** toggle now sits beside the other lrc.red controls under **Sources**.
+
 ## v1.4.4-df07ee5
 
 ### ✨ Highlights
