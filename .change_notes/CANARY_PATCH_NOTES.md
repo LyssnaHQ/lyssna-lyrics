@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-0f39ec7
+
+### ✨ Highlights
+
+- With **Diagnostic logging** enabled, **Export log** includes lyric text size changes, the saved values, and the font sizes measured in the lyrics view.
+
 ## v1.4.4-5cc7a42
 
 ### ✨ Highlights
