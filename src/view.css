@@ -2842,6 +2842,10 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   background: linear-gradient(135deg, light-dark(#0000000d, #ffffff0d), light-dark(#00000004, #ffffff04));
 }
 
+.lyssna-lyrics-view .settings-source-manager :is(.settings-source-card, .settings-source-footer) {
+  box-sizing: border-box;
+}
+
 .lyssna-lyrics-view .settings-source-rank {
   display: grid;
   place-items: center;
