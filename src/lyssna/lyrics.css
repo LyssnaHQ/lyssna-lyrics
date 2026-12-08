@@ -784,13 +784,13 @@
 .lyric-letter {
   filter: drop-shadow(var(--glow));
 }
-.lyrics-display:not(.simple-lyrics, [data-rainbow-lyrics]) .lyric-line.active.has-voice
+.lyrics-display:not(.simple-lyrics, [data-rainbow-lyrics]) .lyric-line[data-voice-active]
   .lyric-main :is(.lyric-syllable:not(.emphasis), .lyric-letter) {
   --voice-glow: clamp(0, calc((var(--gradient-ratio, var(--line-gradient)) + 0.15) / 0.55), 1);
   filter: drop-shadow(var(--glow, 0 0 0 transparent))
     drop-shadow(0 0 11px rgb(var(--voice-rgb) / calc(var(--voice-glow) * 0.52)));
 }
-.lyric-line.active.has-voice .lyric-main .lyric-paint {
+.lyric-line[data-voice-active] .lyric-main .lyric-paint {
   --sung-color: color-mix(in srgb, rgb(var(--voice-rgb) / var(--sung-alpha)) 25%,
     rgb(var(--lyric-rgb, 255 255 255) / var(--sung-alpha)));
 }
@@ -842,7 +842,10 @@
 }
 .lyric-line.active:hover .lyric-syllable:not(.emphasis),
 .lyric-line.active:hover .lyric-letter {
-  text-shadow: 0 0 12px var(--rainbow-ink, rgb(var(--voice-rgb, 255 255 255) / 0.8));
+  text-shadow: 0 0 12px var(--rainbow-ink, var(--voice-hover-glow, rgb(255 255 255 / 0.8)));
+}
+.lyric-line[data-voice-active]:hover :is(.lyric-syllable:not(.emphasis), .lyric-letter) {
+  --voice-hover-glow: rgb(var(--voice-rgb) / 0.8);
 }
 .lyrics-display[data-apple-style] .lyric-line:not(.background-vocal) {
   --sung-alpha: 1;

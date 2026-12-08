@@ -633,11 +633,15 @@ export function LyricsDisplay({
         <div className="lyric-spacer" />
         {gaps.has(-1) && waitingDots(gaps.get(-1)!)}
         {lyrics.lines.map((line, index) => {
-          const playing = active.includes(index);
-          const distance = Math.abs(index - primary);
-          const past = !playing && scrollTime >= vocalEnd(line);
-          const blur = compact || playing ? 0 : lineBlur(distance);
+          const end = vocalEnd(line);
+          const sung = lyricTime >= line.start_ms && lyricTime < end;
           const voice = songVoices?.[index];
+          // Early scroll can move ahead while the current singer is still finishing.
+          const voiceActive = !!voice?.lineRgb && sung;
+          const playing = active.includes(index) || voiceActive;
+          const distance = Math.abs(index - primary);
+          const past = !playing && scrollTime >= end;
+          const blur = compact || playing ? 0 : lineBlur(distance);
           return (
             <Fragment key={`${line.start_ms}-${index}`}>
               {showSections && line.section && <SectionHeading line={line} blur={blur} voices={voice?.headingVoices} />}
@@ -650,6 +654,7 @@ export function LyricsDisplay({
                 past={past}
                 blur={blur}
                 rainbowIndex={settings.lyrics_rainbow ? index : undefined}
+                voiceActive={voiceActive}
                 voiceRgb={voice?.lineRgb}
                 voiceRgbs={voice?.voiceRgbs}
                 synced={lyrics.synced}
@@ -663,9 +668,7 @@ export function LyricsDisplay({
                 time={
                   !highlighter
                     ? 0
-                    : playing ||
-                        (lyricTime >= line.start_ms &&
-                          lyricTime < vocalEnd(line))
+                    : playing || sung
                       ? lyricTime
                       : lyricTime >= line.start_ms
                         ? Infinity
@@ -746,6 +749,7 @@ const LyricRow = memo(function LyricRow({
   past,
   blur,
   rainbowIndex,
+  voiceActive,
   voiceRgb,
   voiceRgbs,
   synced,
@@ -766,6 +770,7 @@ const LyricRow = memo(function LyricRow({
   past: boolean;
   blur: number;
   rainbowIndex?: number;
+  voiceActive: boolean;
   voiceRgb?: string;
   voiceRgbs?: readonly string[];
   synced: boolean;
@@ -780,7 +785,8 @@ const LyricRow = memo(function LyricRow({
     <Element
       ref={action.ref}
       dir="auto"
-      className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}${voiceRgb ? " has-voice" : ""}`}
+      className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}`}
+      data-voice-active={voiceActive || undefined}
       style={{
         "--blur": `${blur}px`,
         "--voice-rgb": voiceRgb,
