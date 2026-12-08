@@ -36,7 +36,7 @@ type SpotifyHistory = {
   listen(callback: (location?: HistoryLocation, action?: string) => void): Removal;
 };
 export type AudioSegment = { start: number; duration: number; pitches: number[]; loudness_max: number; loudness_max_time?: number; loudness_start?: number; loudness_end?: number };
-type AudioAnalysis = { segments?: AudioSegment[]; beats?: { start: number; duration: number }[]; track?: { duration?: number } };
+type AudioAnalysis = { segments?: AudioSegment[]; beats?: { start: number; duration: number }[]; track?: { duration?: number; tempo?: number } };
 type ImageSource = { url?: string; width?: number; maxWidth?: number };
 type SpotifyHttp = { get(url: string): Promise<unknown> };
 type SpotifyLibrary = {

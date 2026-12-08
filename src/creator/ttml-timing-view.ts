@@ -3,6 +3,7 @@ import { MAX_BPM, MIN_BPM, type Beat } from "./beat-tempo";
 type SpectrumView = { zoom: number; leftMs: number };
 type TimingView = { beat?: Beat; spectrum?: SpectrumView };
 const key = "lyssna.ttml-timing-view";
+export const autoDetectBpmKey = "lyssna.ttml-auto-detect-bpm";
 export const maximumBeatOffset = 3_600_000;
 
 function readEntries(): [string, TimingView][] {

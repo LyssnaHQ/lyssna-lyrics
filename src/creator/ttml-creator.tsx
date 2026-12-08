@@ -163,8 +163,9 @@ import { MetadataDialog } from "./ttml-metadata";
 import { CreatorAudioFooter, CreatorPlay, CreatorSpectrogramToggle, CreatorSpeed, TtmlBar } from "./ttml-bar";
 import { creatorPlaybarSelector, type CreatorPlaybarSlots } from "./playbar";
 import { TtmlSpectrogram } from "./ttml-spectrogram";
-import { snapTime, type Beat } from "./beat-tempo";
-import { maximumBeatOffset, readTimingView, saveTimingView } from "./ttml-timing-view";
+import { MAX_BPM, MIN_BPM, snapTime, type Beat } from "./beat-tempo";
+import { minimumTempoMs } from "./beat-analysis";
+import { autoDetectBpmKey, maximumBeatOffset, readTimingView, saveTimingView } from "./ttml-timing-view";
 import { readTimingAssistance, timingAssistanceKey, type TimingAssistance } from "./timing-assistance";
 import { useRecordedWaveform } from "./recorded-waveform";
 import { createPortal } from "../host-dom";
@@ -436,17 +437,23 @@ export function TtmlCreator({
   localIsrc?: string;
   draftPreview?: boolean;
 }) {
-  const { root, portal, view: window, waveform, spectrumAudioUri, playClip, recording, replayAvailable, replayCaptured, openAudio,
-    read: readTime, seekRevision } = useCreatorEnvironment();
+  const { root, portal, view: window, waveform, spectrumAudioUri, spectrumKey, recordedAudioMs, findTempos, playClip, recording,
+    replayAvailable, replayCaptured, openAudio, read: readTime, seekRevision } = useCreatorEnvironment();
   const document = window.document;
   const focused = () => (root.getRootNode() as Document | ShadowRoot).activeElement;
   const playing = state.playback.item;
   const pendingReview = useSyncExternalStore(reviewEditor.subscribe, reviewEditor.request);
   const [track, setTrack] = useState<Track | undefined>(playing);
   const trackUri = track?.uri;
+  const trackId = track?.id;
+  const trackDuration = track?.duration_ms ?? 0;
+  const [autoDetectBpm, setAutoDetectBpm] = useState(() => readStorage(autoDetectBpmKey) !== "0");
   const savedBeat = useMemo(() => trackUri ? readTimingView(trackUri).beat : undefined, [trackUri]);
   const [beatEdit, setBeatEdit] = useState<{ uri: string; beat?: Beat }>();
-  const beat = beatEdit && beatEdit.uri === trackUri ? beatEdit.beat : savedBeat;
+  const [detectedBeat, setDetectedBeat] = useState<{ uri: string; beat: Beat; audioSource?: string }>();
+  const beatEdited = !!beatEdit && beatEdit.uri === trackUri;
+  const autoBeat = autoDetectBpm && detectedBeat?.uri === trackUri ? detectedBeat?.beat : undefined;
+  const beat = beatEdited ? beatEdit?.beat : savedBeat ?? autoBeat;
   const changeBeat = useCallback((next?: Beat) => {
     if (!trackUri) return;
     const beat = next && { bpm: Math.round(next.bpm * 1000) / 1000,
@@ -525,6 +532,38 @@ export function TtmlCreator({
   );
   const isPlaying = state.playback.is_playing;
   const here = !!track && playing?.uri === track.uri;
+  const importedTempo = !!trackUri && spectrumAudioUri === trackUri;
+  // Retry an unsuccessful search as a recording grows, without reanalyzing every saved second.
+  const recordedTempoStep = !importedTempo && recordedAudioMs >= minimumTempoMs
+    ? 1 + Math.floor(Math.log2(recordedAudioMs / minimumTempoMs)) : 0;
+  const tempoAudioSource = importedTempo ? spectrumKey : recordedTempoStep ? "recorded" : undefined;
+  const audioBeatApplied = !!tempoAudioSource && detectedBeat?.uri === trackUri && detectedBeat?.audioSource === tempoAudioSource;
+  useEffect(() => {
+    if (!autoDetectBpm || !here || draftPreview || !trackUri || !trackId || savedBeat || beatEdited || audioBeatApplied) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const detect = async () => {
+      if (tempoAudioSource) {
+        const result = await findTempos(trackUri, trackDuration, undefined, signal).catch(() => undefined);
+        if (signal.aborted) return;
+        const best = result?.candidates[0];
+        if (best) {
+          setDetectedBeat({ uri: trackUri, beat: { bpm: best.bpm, offsetMs: best.offsetMs }, audioSource: tempoAudioSource });
+          return;
+        }
+      }
+      const analysis = await host.analysis(trackId);
+      const bpm = analysis?.track?.tempo;
+      if (signal.aborted || bpm === undefined || !Number.isFinite(bpm) || bpm < MIN_BPM || bpm > MAX_BPM) return;
+      const firstBeat = analysis?.beats?.find(({ start }) => Number.isFinite(start) && start >= 0)?.start ?? 0;
+      setDetectedBeat(previous => previous?.uri === trackUri ? previous : {
+        uri: trackUri, beat: { bpm: Math.round(bpm * 100) / 100, offsetMs: Math.round(firstBeat * 1000) },
+      });
+    };
+    void detect().catch(() => {});
+    return () => controller.abort();
+  }, [audioBeatApplied, autoDetectBpm, beatEdited, draftPreview, findTempos, here, host, recordedTempoStep, savedBeat,
+    tempoAudioSource, trackDuration, trackId, trackUri]);
   const heard = state.settings.lyric_offset_ms;
   const timingByLine = useRef(new WeakMap<CreatorLine, ReturnType<typeof readRowTiming>>());
   // Only timing boundaries change editor rows. The playhead, elapsed time,
@@ -1833,7 +1872,6 @@ export function TtmlCreator({
     writeStorage(timingAssistanceKey, JSON.stringify(next));
   }, []);
   const snapTimingKeys = timingAssistance.mode === "beat";
-  const trackDuration = track?.duration_ms ?? 0;
   const [touring, setTouring] = useState(false);
   // The list holds still during the walkthrough so its highlights stay put.
   const touringRef = useRef(touring);
@@ -4300,6 +4338,11 @@ export function TtmlCreator({
             setClassic(on);
             setTab("write");
             writeStorage(CLASSIC_KEY, on ? "1" : null);
+          }}
+          autoDetectBpm={autoDetectBpm}
+          onAutoDetectBpm={(on) => {
+            setAutoDetectBpm(on);
+            writeStorage(autoDetectBpmKey, on ? null : "0");
           }}
           predictAfterPause={predictAfterPause}
           onPredictAfterPause={(on) => {

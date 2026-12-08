@@ -948,6 +948,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
         } : undefined,
         replayAvailable: !deletingRecording && !!saved && saved.frames >= saved.sampleRate / 2, replayCaptured,
         spectrumKey: audio?.buffer ? audio.url : "spotify", spectrumAudioUri: audio?.buffer ? audio.uri : undefined,
+        recordedAudioMs: saved && !deletingRecording ? saved.frames * 1000 / saved.sampleRate : 0,
         openAudio, playClip, beginScrub, manageStoredData }}>
         <TtmlCreator host={host} state={state} onPlayer={player} onToggle={toggle} draftPreview={previewing || spotifyPreview}
           onSpeed={setSpeed} notify={notify} barSlot={previewing ? undefined : playbar?.wave ?? bar} playbar={playbar}

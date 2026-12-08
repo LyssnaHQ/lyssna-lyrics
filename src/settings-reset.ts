@@ -1,5 +1,6 @@
 import { resetEnhancementPreferences } from "./enhancements/config";
 import { timingAssistanceKey } from "./creator/timing-assistance";
+import { autoDetectBpmKey } from "./creator/ttml-timing-view";
 import { defaults, readSettings, saveSettings } from "./settings";
 
 export type SettingsReset = "settings" | "data";
@@ -13,6 +14,7 @@ const preferenceKeys = new Set([
   "lyssna-lyrics.review-tab",
   "lyssna-lyrics.whats-new-tab",
   "lyssna.ttml-author",
+  autoDetectBpmKey,
   "lyssna.ttml-classic-tabs",
   "lyssna.ttml-keys",
   "lyssna.ttml-offset",

@@ -35,6 +35,7 @@ export type CreatorEnvironmentValue = {
   replayCaptured: (rate: number) => void;
   spectrumKey: string;
   spectrumAudioUri?: string;
+  recordedAudioMs: number;
   openAudio: () => void;
   manageStoredData(trigger: HTMLElement | null): void;
   waveform: (uri: string, buckets: number) => Promise<Uint8Array>;

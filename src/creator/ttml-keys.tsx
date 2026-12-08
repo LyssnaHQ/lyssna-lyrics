@@ -184,12 +184,15 @@ const comboRows = (rows: [string, ReactNode][]) =>
 
 const predictiveWordLabel = "Predictive word after pause";
 const replayOnDoubleClickLabel = "Double-click to play section";
+const autoDetectBpmLabel = "Auto Detect BPM";
 
 export function CreatorSettingsDialog({
   renderSettings,
   onTour,
   classic,
   onClassic,
+  autoDetectBpm,
+  onAutoDetectBpm,
   predictAfterPause,
   onPredictAfterPause,
   replayOnDoubleClick,
@@ -204,6 +207,8 @@ export function CreatorSettingsDialog({
   onTour: () => void;
   classic: boolean;
   onClassic: (on: boolean) => void;
+  autoDetectBpm: boolean;
+  onAutoDetectBpm: (on: boolean) => void;
   predictAfterPause: boolean;
   onPredictAfterPause: (on: boolean) => void;
   replayOnDoubleClick: boolean;
@@ -249,6 +254,10 @@ export function CreatorSettingsDialog({
   ] as const;
   const sections: CreatorSettingsSection[] = [
     ["Settings", "Timing", Timer, [
+      <SettingRow key="auto-detect-bpm" label={autoDetectBpmLabel}
+        help="Show a beat grid when Creator finds a tempo for the song.">
+        <Toggle label={autoDetectBpmLabel} checked={autoDetectBpm} onChange={onAutoDetectBpm} />
+      </SettingRow>,
       <SettingRow key="predictive" label={predictiveWordLabel}
         help="Start word begins up to 50 ms before your tap when there is a gap in the lead or background vocals you are timing.">
         <Toggle label={predictiveWordLabel} checked={predictAfterPause} onChange={onPredictAfterPause} />
