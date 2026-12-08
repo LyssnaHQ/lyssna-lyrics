@@ -1,4 +1,6 @@
 // Timing engine from Lyssna Lyrics Legacy, revision c3e02aa. Authored by iPixelGalaxy.
+import type { Line, Word } from "./lyssna/types";
+
 export type TimeInterval = { start: number; duration: number };
 export type AudioAnalysisData = {
   track?: { duration?: number };
@@ -22,6 +24,7 @@ type LineLyricsEntry = {
   TransliteratedText?: string;
   GibberishText?: string;
   OppositeAligned?: boolean;
+  original?: Line;
 };
 
 type StaticLyricsEntry = {
@@ -30,6 +33,7 @@ type StaticLyricsEntry = {
   TransliteratedText?: string;
   GibberishText?: string;
   OppositeAligned?: boolean;
+  original?: Line;
 };
 
 type GeneratedWord = {
@@ -39,6 +43,7 @@ type GeneratedWord = {
   IsPartOfWord: boolean;
   TransliteratedText?: string;
   GibberishText?: string;
+  sung_by?: Word["sung_by"];
 };
 
 type GeneratedBackground = {
@@ -46,6 +51,7 @@ type GeneratedBackground = {
   EndTime: number;
   Syllables: GeneratedWord[];
   TranslatedText?: string;
+  original?: Line;
 };
 
 type GeneratedLine = {
@@ -58,7 +64,7 @@ type GeneratedLine = {
 
 type SyllableLyricsEntry = {
   Type?: string;
-  Lead?: { StartTime: number; EndTime: number; Syllables: GeneratedWord[] };
+  Lead?: GeneratedBackground;
   Background?: GeneratedBackground[];
   [key: string]: unknown;
 };
@@ -171,6 +177,7 @@ function multilineBackgroundSegments(lines: LineLyricsEntry[]) {
     while (last + 1 < starts.length && starts[last + 1] < range.end) last++;
     if (last === first || lines.slice(first, last + 1).some(line =>
       (line.Type !== undefined && line.Type !== "Vocal") || !!line.OppositeAligned !== !!lines[first].OppositeAligned)) continue;
+    if (lines.slice(first + 1, last + 1).some(line => line.original?.section)) continue;
 
     const phrase: GeneratedBackground = { StartTime: 0, EndTime: 0, Syllables: [] };
     for (let index = first; index <= last; index++) {
@@ -514,6 +521,7 @@ function createFallbackLead(
       EndTime: lineEnd,
       Syllables: leadWords,
       TranslatedText: line.TranslatedText,
+      original: line.original,
     },
   };
 }
@@ -1170,6 +1178,7 @@ function buildStaticSyntheticLineLyrics(
       TransliteratedText: entry.line.TransliteratedText,
       GibberishText: entry.line.GibberishText,
       OppositeAligned: entry.line.OppositeAligned,
+      original: entry.line.original,
       StartTime: lineStart,
       EndTime: lineEnd,
     });
@@ -1337,6 +1346,7 @@ export function ConvertLineLyricsToExperimentalWordSync(
           EndTime: lineEnd,
           Syllables: leadWords,
           TranslatedText: line.TranslatedText,
+          original: line.original,
         },
         ...(background.length > 0 ? { Background: background } : {}),
       });
@@ -1360,6 +1370,7 @@ export function ConvertLineLyricsToExperimentalWordSync(
       continue;
     }
 
+    if (background.length) background[0].original = line.original;
     const previousLine = convertedContent[convertedContent.length - 1];
     if (
       previousLine &&
@@ -1471,6 +1482,7 @@ function splitAppleSyllables(syllables: GeneratedWord[]): {
     );
     // A span can end mid-word, such as "know to" followed by "gether".
     generatedWords[generatedWords.length - 1].IsPartOfWord = syllable.IsPartOfWord;
+    for (const word of generatedWords) word.sung_by = syllable.sung_by;
     assignWordText(generatedWords, "TransliteratedText", syllable.TransliteratedText);
     assignWordText(generatedWords, "GibberishText", syllable.GibberishText);
     splitSyllables ??= syllables.slice(0, index);
@@ -1560,6 +1572,7 @@ export function ExtractBracketBackgroundVocals(lyrics: any, preserveStandalone =
           StartTime: line.StartTime,
           EndTime: line.EndTime,
           Syllables: [{ ...line, IsPartOfWord: false }],
+          original: line.original,
         },
       })),
     };
@@ -1599,6 +1612,7 @@ export function ExtractBracketBackgroundVocals(lyrics: any, preserveStandalone =
     if (leadSyllables.length === 0) {
       // A fully bracketed line is often a backing phrase placed in a long gap
       // before the next lead. Attach it there without changing its timestamps.
+      backgroundGroups[0].original = originalLead.original;
       pendingBackground.push(...(line.Background ?? []), ...backgroundGroups);
       continue;
     }

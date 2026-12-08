@@ -1,7 +1,7 @@
 import { ConvertLineLyricsToExperimentalWordSync, ConvertStaticLyricsToExperimentalWordSync, ExtractBracketBackgroundVocals, RepairAppleMusicWordSync, type AudioAnalysisData } from "./experimental-word-sync";
 import type { Line, Lyrics, Word } from "./lyssna/types";
 
-type Syllable = { Text: string; StartTime: number; EndTime: number; IsPartOfWord: boolean; TransliteratedText?: string; estimated?: boolean };
+type Syllable = { Text: string; StartTime: number; EndTime: number; IsPartOfWord: boolean; TransliteratedText?: string; estimated?: boolean; sung_by?: Word["sung_by"] };
 type Vocal = { StartTime: number; EndTime: number; Syllables: Syllable[]; TranslatedText?: string; original?: Line };
 type Group = { Type: "Vocal"; OppositeAligned: boolean; Lead: Vocal; Background?: Vocal[]; BackgroundOnly?: boolean };
 type TimingResult = { Type: string; Content?: Group[]; experimentalWordSync?: boolean; lineTimingOnly?: boolean };
@@ -14,7 +14,7 @@ export function needsWordSync(lyrics: Lyrics, duration: number) {
 function lineTimedInput(lyrics: Lyrics) {
   return lyrics.lines.map((line) => ({ Type: "Vocal", Text: line.text, StartTime: line.start_ms / 1_000,
     EndTime: line.end_ms / 1_000, TranslatedText: line.translation || undefined,
-    TransliteratedText: line.romanization || undefined, OppositeAligned: line.opposite }));
+    TransliteratedText: line.romanization || undefined, OppositeAligned: line.opposite, original: line }));
 }
 
 function wordTimedInput(lyrics: Lyrics) {
@@ -24,7 +24,7 @@ function wordTimedInput(lyrics: Lyrics) {
       Syllables: line.words.map((word, index) => ({ Text: word.text.trim(), StartTime: word.start_ms / 1_000,
         EndTime: word.end_ms / 1_000, IsPartOfWord: index + 1 < line.words.length &&
           !/\s$/.test(word.text) && !/^\s/.test(line.words[index + 1].text),
-        TransliteratedText: word.romanization?.trim(), estimated: word.estimated })) };
+        TransliteratedText: word.romanization?.trim(), estimated: word.estimated, sung_by: word.sung_by })) };
     const last = groups.at(-1);
     if (line.background && last?.OppositeAligned === line.opposite) (last.Background ??= []).push(vocal);
     else groups.push({ Type: "Vocal", Lead: vocal, OppositeAligned: line.opposite });
@@ -32,24 +32,23 @@ function wordTimedInput(lyrics: Lyrics) {
   return groups;
 }
 
-function normalizedOutput(result: TimingResult, lyrics: Lyrics) {
+function normalizedOutput(result: TimingResult) {
   const estimated = !!result.experimentalWordSync;
-  const originalsByTime = new Map(lyrics.lines.filter((line) => !line.background).map((line) => [`${line.start_ms}:${line.opposite}`, line]));
-  const originalsByText = new Map(lyrics.lines.map((line) => [line.text, line]));
   function lineFrom(vocal: Vocal, opposite: boolean, background: boolean): Line {
     const units = vocal.Syllables;
     const words: Word[] = units.map((word, index) => {
       const space = index > 0 && !units[index - 1].IsPartOfWord ? " " : "";
       return { text: space + word.Text, start_ms: Math.round(word.StartTime * 1_000), end_ms: Math.round(word.EndTime * 1_000),
-        romanization: word.TransliteratedText ? space + word.TransliteratedText : undefined, estimated: estimated || word.estimated };
+        romanization: word.TransliteratedText ? space + word.TransliteratedText : undefined, estimated: estimated || word.estimated,
+        sung_by: word.sung_by };
     });
     const start = Math.round(vocal.StartTime * 1_000);
     const text = words.map((word) => word.text).join("");
-    const sameText = originalsByText.get(text);
-    const original = vocal.original ?? (background ? undefined : (sameText?.background || !lyrics.synced) ? sameText : originalsByTime.get(`${start}:${opposite}`));
+    const original = vocal.original;
     const hasWordReading = words.some((word) => word.romanization);
     return { text: text || original?.text || "", words: result.lineTimingOnly ? [] : words, background: background || !!original?.background, opposite,
       start_ms: start, end_ms: Math.round(vocal.EndTime * 1_000),
+      section: original?.section, section_singer: original?.section_singer, sung_by: original?.sung_by, ttmlIndex: original?.ttmlIndex,
       translation: vocal.TranslatedText ?? (estimated ? "" : original?.translation ?? ""),
       romanization: hasWordReading ? words.map((word) => word.romanization ?? word.text).join("") : text === original?.text ? original.romanization : "" };
   }
@@ -73,7 +72,7 @@ export function displayLyrics(lyrics: Lyrics | undefined, wordSync: boolean, dur
       : apple && wordTimed ? RepairAppleMusicWordSync(input)
         : brackets && wordTimed ? ExtractBracketBackgroundVocals(input, true) : input;
     if (result !== input && result.Type === "Syllable") {
-      const lines = normalizedOutput(result, lyrics);
+      const lines = normalizedOutput(result);
       if (lines.length) lyrics = { ...lyrics, lines, synced: true, estimated_words: !!result.experimentalWordSync,
         estimated_lines: !lyrics.synced, split_words: apple && !estimate && lines.reduce((sum, line) => sum + line.words.length, 0) >
           lyrics.lines.reduce((sum, line) => sum + line.words.length, 0) };
