@@ -24,6 +24,7 @@ const submissionErrors: Record<string, string> = {
   links_conflict: "The track IDs in this file belong to different songs on Lyssna.",
   open_limit: "You’ve reached your limit for open submissions on Lyssna.",
   invalid_ttml: "Lyssna couldn’t read this TTML. Check the file and try again.",
+  missing_songwriters: "Songwriter credits are missing. Add the credited writers in TTML Creator under Metadata > Add field > Songwriter.",
   apple_original_changed: "Lyssna no longer has the Apple Music version this draft started from. Your draft is still saved.",
   invalid_apple_original: "Lyssna couldn’t verify the original Apple Music sync. Your draft is still saved.",
   isrc_not_linked: "This Apple Music sync’s ISRC isn’t linked to the song on Lyssna. Your draft is still saved.",
