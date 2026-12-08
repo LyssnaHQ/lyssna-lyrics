@@ -110,7 +110,7 @@ function SettingsScrollArea({ scroll, label, contentKey, onScroll, children }: {
   return <div className="settings-scroll-frame">
     <div className="lyrics-settings-scroll overlay-scroll-content" ref={scroll} onScroll={onScroll}>{children}</div>
     <OverlayScrollbar scroll={scroll} label={label} contentKey={contentKey}
-      alignTo=".lyrics-settings-group, .settings-source-card" observeContent />
+      alignTo=".lyrics-settings-group, .settings-source-card" observeContent fadeEdges />
   </div>;
 }
 
@@ -455,7 +455,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ]],
     ["Lyrics", "Line layout", LayoutTemplate, rowsFor("lyrics_right_align", "lyrics_flip_duet", "lyrics_wide_duet", "lyrics_line_hover", "lyrics_sections"), true],
     ["Lyrics", "Loading and missing lyrics", ListFilter, rowsFor("lyrics_skeleton", "lyrics_no_lyrics_notice"), true],
-    ["Effects", "Animation and text effects", Sparkles, rowsFor("animator", "word-filter")],
+    ["Effects", "Animation and text effects", Sparkles, rowsFor("animator", "word-filter", "lyrics_rainbow")],
     ["Effects", "Lyric modes", AlignLeft, rowsFor("lyrics_simple", "lyrics_minimal", "lyrics_keep_overlaps"), true],
     ["Effects", "Space Gravity", Orbit, [
       ...rowsFor("space_gravity", "gravity_word_density"),

@@ -310,6 +310,12 @@ return { flag, range, Look: [
         ),
 ], Effects: [
         flag(
+          "lyrics_rainbow",
+          "Rainbow lyrics",
+          "Flow rainbow colors across all lyric lines, even while playback is paused.",
+          "rainbow colors colour gradient text",
+        ),
+        flag(
           "space_gravity",
           "Space Gravity",
           "Words float in zero gravity, drift as they're sung and react when you move the window.",

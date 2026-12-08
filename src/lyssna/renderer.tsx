@@ -568,6 +568,7 @@ export function LyricsDisplay({
       data-following={following}
       data-animator={preset}
       data-apple-style={appleStyle || undefined}
+      data-rainbow-lyrics={settings.lyrics_rainbow ? (settings.reduce_motion ? "static" : "animated") : undefined}
       style={
         {
           ...(compact
@@ -648,6 +649,7 @@ export function LyricsDisplay({
                 readOnly={captions}
                 past={past}
                 blur={blur}
+                rainbowIndex={settings.lyrics_rainbow ? index : undefined}
                 voiceRgb={voice?.lineRgb}
                 voiceRgbs={voice?.voiceRgbs}
                 synced={lyrics.synced}
@@ -743,6 +745,7 @@ const LyricRow = memo(function LyricRow({
   readOnly,
   past,
   blur,
+  rainbowIndex,
   voiceRgb,
   voiceRgbs,
   synced,
@@ -762,6 +765,7 @@ const LyricRow = memo(function LyricRow({
   readOnly?: boolean;
   past: boolean;
   blur: number;
+  rainbowIndex?: number;
   voiceRgb?: string;
   voiceRgbs?: readonly string[];
   synced: boolean;
@@ -777,7 +781,11 @@ const LyricRow = memo(function LyricRow({
       ref={action.ref}
       dir="auto"
       className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}${voiceRgb ? " has-voice" : ""}`}
-      style={{ "--blur": `${blur}px`, "--voice-rgb": voiceRgb } as CSSProperties}
+      style={{
+        "--blur": `${blur}px",
+        "--voice-rgb": voiceRgb,
+        "--rainbow-line-index": rainbowIndex,
+      } as CSSProperties}
       onClick={readOnly ? undefined : action.click}
       disabled={readOnly ? undefined : !synced && reviewIndex === undefined}
       aria-disabled={readOnly ? undefined : !synced || undefined}

@@ -577,6 +577,7 @@ export function SpaceGravityLyrics({
   lyrics,
   time,
   reduceMotion,
+  rainbow,
   tuning,
   onSeek,
   credits,
@@ -589,6 +590,7 @@ export function SpaceGravityLyrics({
   lyrics: Lyrics;
   time: number;
   reduceMotion: boolean;
+  rainbow: boolean;
   wordDensity: number;
   showTranslations?: boolean;
   /** The Highlighter's ink colour: each word gets its pen instead of the
@@ -956,6 +958,7 @@ export function SpaceGravityLyrics({
   return (
     <div
       data-animator={presetOf(tuning)}
+      data-rainbow-lyrics={rainbow ? (reduceMotion ? "static" : "animated") : undefined}
       className={`gravity-lyrics space-gravity ${highlighter ? "highlighter" : ""} ${highlighter && linkWidth > 0 ? "linked" : ""}`}
       style={
         highlighter
@@ -992,6 +995,7 @@ export function SpaceGravityLyrics({
               style={
                 {
                   "--blur": `${reduceMotion ? 0 : lineBlur(distance)}px`,
+                  "--rainbow-line-index": rainbow ? index : undefined,
                 } as CSSProperties
               }
             >

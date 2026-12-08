@@ -3,8 +3,9 @@ import { createPortal } from "./host-dom";
 
 const REVEAL_DISTANCE = 280;
 const MIN_THUMB_HEIGHT = 24;
+const EDGE_FADE_HEIGHT = 12;
 
-export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, browse, edgeSelector, contentKey, alignTo, observeContent = false }: {
+export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, browse, edgeSelector, contentKey, alignTo, observeContent = false, fadeEdges = false }: {
   scroll: RefObject<HTMLDivElement | null>;
   label: string;
   browse?(): void;
@@ -12,6 +13,7 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
   contentKey?: unknown;
   alignTo?: string;
   observeContent?: boolean;
+  fadeEdges?: boolean;
 }) {
   const [edge, setEdge] = useState<HTMLElement | null>(null);
   const thumb = useRef<HTMLInputElement>(null);
@@ -68,10 +70,16 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
     let thumbHeight = 0;
     let drag: { pointerId: number; top: number; travel: number; grabOffset: number } | undefined;
     const position = () => {
-      if (extent > 0 && !drag) rail.valueAsNumber = Math.max(0, Math.min(100, node.scrollTop / extent * 100));
+      const top = node.scrollTop;
+      if (extent > 0 && !drag) rail.valueAsNumber = Math.max(0, Math.min(100, top / extent * 100));
+      if (fadeEdges && extent > 1) {
+        node.style.setProperty("--scroll-fade-start", `${Math.max(0, Math.min(EDGE_FADE_HEIGHT, top))}px`);
+        node.style.setProperty("--scroll-fade-end", `${Math.max(0, Math.min(EDGE_FADE_HEIGHT, extent - top))}px`);
+      }
     };
     const measure = () => {
       extent = node.scrollHeight - node.clientHeight;
+      if (fadeEdges) node.toggleAttribute("data-scroll-fade", extent > 1);
       if (extent <= 1) {
         rail.hidden = true;
         return;
@@ -182,8 +190,9 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
       rail.removeEventListener("lostpointercapture", endDrag);
       endDrag();
       node.ownerDocument.fonts.removeEventListener("loadingdone", measure);
+      if (fadeEdges) node.removeAttribute("data-scroll-fade");
     };
-  }, [edge, scroll, contentKey, alignTo, observeContent, browse]);
+  }, [edge, scroll, contentKey, alignTo, observeContent, fadeEdges, browse]);
 
   const rail = <input ref={thumb} type="range" className="overlay-scrollbar" aria-label={label}
     min={0} max={100} step="any" defaultValue={0} onInput={(event) => {
