@@ -388,10 +388,10 @@ return { flag, range, Look: [
         flag(
           "canvas_lyrics",
           "Canvas in lyrics",
-          "Play the track's Canvas when Spotify makes it available.",
+          "Play Spotify Canvas or use Apple Music animated artwork in the Canvas layout.",
           "video background",
         ),
-        flag("animated_covers", "Animated covers", "Play Apple Music motion covers in Lyrics, the playbar and Now Playing when available.",
+        flag("animated_covers", "Animated covers", "Use Apple Music animated artwork in the Lyrics Canvas layout, the playbar and Now Playing.",
           "motion artwork animated album cover video apple music"),
         flag(
           "npv_ambience",

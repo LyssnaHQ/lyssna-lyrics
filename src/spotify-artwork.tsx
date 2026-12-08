@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Music2 } from "lucide-react";
 import type { CanvasInfo, Host } from "./host";
+import type { ReadyMotionCover } from "./motion-artwork";
 import { LyricsVisualiser } from "./lyssna/lyrics-visualiser";
 import { spectrumBars, VISUALISER_BARS, type VisualiserFrame } from "./lyssna/visualiser-frame";
 import { playCanvasMedia } from "./canvas-media";
@@ -81,14 +82,15 @@ function canvasUrl(value?: string) {
   } catch { /* Keep the cover when Spotify has no usable Canvas URL. */ }
 }
 
-export function CanvasArtwork({ info, cover, playing, onUnavailable, onVideo, heldFrame, preparing }: {
-  info: CanvasInfo; cover: string; playing: boolean; onUnavailable(info: CanvasInfo): void;
+export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, cover, playing, onUnavailable, onVideo, heldFrame, preparing }: {
+  info: T; cover: string; playing: boolean; onUnavailable(info: T): void;
   onVideo(video: HTMLVideoElement | null): void; heldFrame?: number; preparing?: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const frameSelected = useRef(false);
+  const apple = "state" in info;
   function syncFrame(video: HTMLVideoElement) {
-    if (preparing) { video.pause(); return; }
+    if (preparing || (apple && video.ownerDocument.hidden)) { video.pause(); return; }
     if (heldFrame === undefined && playing) {
       void video.play().catch(() => {});
       return;
@@ -116,17 +118,22 @@ export function CanvasArtwork({ info, cover, playing, onUnavailable, onVideo, he
     if (!video) return;
     frameSelected.current = false;
     const controller = new AbortController();
-    const direct = canvasUrl(info.url);
+    const direct = "state" in info ? info.url : canvasUrl(info.url);
+    const fileId = "state" in info ? undefined : info.fileId;
     let usingDirect = false;
     function useDirect() {
       if (controller.signal.aborted) return;
-      if (usingDirect || !direct) { onUnavailable(info); return; }
+      if (usingDirect || !direct) {
+        onUnavailable(info);
+        if ("state" in info) info.retry?.();
+        return;
+      }
       usingDirect = true;
       frameSelected.current = false;
       video!.src = direct;
     }
     video.addEventListener("error", useDirect);
-    if (info.fileId) void playCanvasMedia(video, info.fileId, controller.signal).catch(() => { if (!usingDirect) useDirect(); });
+    if (fileId) void playCanvasMedia(video, fileId, controller.signal).catch(() => { if (!usingDirect) useDirect(); });
     else useDirect();
     return () => {
       video.removeEventListener("error", useDirect);
@@ -136,13 +143,21 @@ export function CanvasArtwork({ info, cover, playing, onUnavailable, onVideo, he
     };
   }, [info, onUnavailable]);
   useEffect(() => {
-    if (ref.current) syncFrame(ref.current);
-  }, [playing, heldFrame, preparing]);
+    const video = ref.current;
+    if (!video) return;
+    const sync = () => syncFrame(video);
+    sync();
+    if (apple) {
+      video.ownerDocument.addEventListener("visibilitychange", sync);
+      return () => video.ownerDocument.removeEventListener("visibilitychange", sync);
+    }
+  }, [playing, heldFrame, preparing, apple]);
   return <div className="lyrics-canvas-cover"><video ref={attach} data-canvas-video=""
+    data-motion-cover={apple ? "" : undefined} crossOrigin={apple ? "anonymous" : undefined}
     poster={cover || undefined} preload="auto" muted autoPlay={playing && heldFrame === undefined} loop playsInline
     onDurationChange={(event) => syncFrame(event.currentTarget)} onLoadedData={(event) => syncFrame(event.currentTarget)}
     onCanPlay={(event) => syncFrame(event.currentTarget)} onPlaying={() => { frameSelected.current = true; }}
-    aria-label="Spotify Canvas" /></div>;
+    aria-label={apple ? "Apple Music animated artwork" : "Spotify Canvas"} /></div>;
 }
 
 export function InstrumentalCanvasBackdrop({ video, cover, brightness, animate }: {

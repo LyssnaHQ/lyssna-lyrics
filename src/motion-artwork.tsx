@@ -18,7 +18,8 @@ let clearing: Promise<void> | undefined;
 type MotionCover =
   | { state: "idle" }
   | { state: "loading"; progress?: number }
-  | { state: "ready"; url: string; retry?: () => void };
+  | ReadyMotionCover;
+export type ReadyMotionCover = { state: "ready"; url: string; retry?: () => void };
 type CoverLoad = {
   result: Promise<Blob | undefined>; cancel(): void; users: number;
   progress?: number; listeners: Set<(progress?: number) => void>;

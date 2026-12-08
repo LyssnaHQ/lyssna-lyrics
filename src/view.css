@@ -801,8 +801,8 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   object-fit: cover;
 }
 
-.lyssna-lyrics-view .canvas-lyrics:not(.narrow) .lyrics-canvas-cover > video {
-  /* Crop thin borders in the video itself while the frame fills the panel. */
+.lyssna-lyrics-view .canvas-lyrics:not(.narrow) .lyrics-canvas-cover > video:not([data-motion-cover]) {
+  /* Crop thin borders in Spotify Canvas videos. */
   transform: scale(1.18);
 }
 

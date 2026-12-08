@@ -418,7 +418,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       ...rowsFor("lyrics_background_blur"),
     ]],
     ["Appearance", "Artwork", Image, rowsFor("animated_covers", "cover_animation"), true],
-    ["Appearance", "Spotify Canvas", Film, [
+    ["Appearance", "Canvas", Film, [
       ...rowsFor("canvas_lyrics"),
       <CanvasFrameSlider key={`canvas-frame:${trackId ?? "none"}`} control={canvasFrame} />,
     ]],
@@ -861,7 +861,7 @@ function CanvasFrameSlider({ control }: { control?: CanvasFrameControl }) {
   const max = current?.max ?? 0;
   const value = Math.min(max, Math.round((heldFrame ?? current?.seconds ?? 0) * 100));
   return <SettingRow label="Canvas frame" help="Pick a frame to freeze. Reset resumes Canvas playback."
-    unavailable={max ? undefined : "Open lyrics with an active Spotify Canvas."}>
+    unavailable={max ? undefined : "Open lyrics with an active Canvas."}>
     <SettingsRange label="Canvas frame" value={value / 100} min={0} max={(max || 1) / 100} step={0.01} unit=" s"
       disabled={!max} canReset={heldFrame !== undefined} onChange={(seconds) => control?.hold(seconds)}
       onReset={() => control?.release()} />

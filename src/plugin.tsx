@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { ChevronUp, Disc3, FilePenLine, FoldVertical, ListMusic, MessagesSquare, MicVocal, Music2, PanelLeftOpen, Settings as GearIcon, UnfoldVertical, X } from "lucide-react";
 import { getHost, type CanvasInfo, type Host, type Root, type Track } from "./host";
 import { startBeatSaberLyrics } from "./beatsaber-lyrics";
@@ -90,7 +90,7 @@ import { PlaybarRecorder } from "./creator/auto-record";
 import { fromLyrics, joinHyphenated, toLyrics } from "./creator/ttml-creator-model";
 import { dismissDraft, publishDraftPreview, useDraftPreview } from "./creator/ttml-working";
 import { trackLyssnaListens, useLyssnaPlay } from "./lyssna-plays";
-import { MotionArtwork, startMotionArtworkPrefetch, useAlbumMotionArtwork } from "./motion-artwork";
+import { MotionArtwork, startMotionArtworkPrefetch, useAlbumMotionArtwork, type ReadyMotionCover } from "./motion-artwork";
 import { acceptedTerms, startReleaseNotices, startTermsConsent } from "./release-notices";
 import { discordInvite } from "./support-links";
 import fontCss from "./fonts/fonts.css?inline";
@@ -951,7 +951,15 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const canvasEnabled = settings.canvas_lyrics && !hideArtwork && (!coverOnly || instrumentalCanvasAllowed);
   const canvasInfo = useCanvas(host, track?.id, canvasEnabled);
   const [unavailableCanvas, setUnavailableCanvas] = useState<CanvasInfo>();
-  const displayedCanvas = canvasInfo === unavailableCanvas ? undefined : canvasInfo;
+  const [unavailableMotion, setUnavailableMotion] = useState<ReadyMotionCover>();
+  const spotifyCanvas = canvasInfo === unavailableCanvas ? undefined : canvasInfo;
+  const motion = useAlbumMotionArtwork(track,
+    !showCreator && !narrating && canvasEnabled && settings.animated_covers && !settings.reduce_motion && !spotifyCanvas, view);
+  const displayedCanvas = spotifyCanvas ?? (motion.state === "ready" && motion !== unavailableMotion ? motion : undefined);
+  const canvasUnavailable = useCallback((info: CanvasInfo | ReadyMotionCover) => {
+    if ("state" in info) setUnavailableMotion(info);
+    else setUnavailableCanvas(info);
+  }, []);
   const canvas = instrumental ? undefined : displayedCanvas;
   const instrumentalCanvas = instrumental ? displayedCanvas : undefined;
   const [canvasVideo, setCanvasVideo] = useState<HTMLVideoElement | null>(null);
@@ -963,8 +971,6 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const background = settings.lyrics_background;
   const artistUri = track?.artistUri;
   const albumUri = track?.albumUri;
-  const motion = useAlbumMotionArtwork(track,
-    !showCreator && settings.animated_covers && !settings.reduce_motion && !hideArtwork && !displayedCanvas, view);
   const year = track?.year ?? (albumYear?.uri === albumUri ? albumYear?.year : undefined);
   useEffect(() => {
     if (settings.lyrics_year_position === "off" || track?.year || !albumUri || !/^spotify:album:[A-Za-z0-9]{22}$/.test(albumUri)) return;
@@ -1331,7 +1337,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     <TrackArtwork className={`cover${settings.cover_animation && !settings.reduce_motion ? " crossfade" : ""}`}
       key={trackCover || trackId} src={cover} placeholder={placeholder}
       onUnavailable={() => { if (trackId && trackCover) setFailedCover({ trackId, url: trackCover }); }} />
-    <MotionArtwork cover={motion} playing={playing} />
+    {motion.state === "loading" && <MotionArtwork cover={motion} playing={playing} />}
     {controls}
     {toolbarOnCover && toolbar}
   </div>;
@@ -1359,8 +1365,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       ? <InstrumentalCanvasBackdrop video={canvasVideo} cover={artwork} brightness={settings.lyrics_background_brightness}
         animate={background === "animated"} />
       : <Ambience image={artwork} animate={playing && background === "animated"} reduceMotion={settings.reduce_motion}
-        brightness={settings.lyrics_background_brightness} followCanvas={canvas ? "window" : false}
-        followMotion={background === "animated" && motion.state === "ready"} />)}
+        brightness={settings.lyrics_background_brightness} followCanvas={canvas ? "window" : false} />)}
     {!showCreator && backgroundImage && <img className="lyrics-background" src={backgroundImage}
       style={{ "--artwork-blur": `${settings.lyrics_background_blur}px` } as CSSProperties}
       onError={banner ? () => setArtistHeader((current) => current?.url === banner && current.uri === artistUri ? undefined : current) : undefined} alt="" />}
@@ -1385,9 +1390,9 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       {!narrating && (track ? <>
         <div className="lyrics-album">
           {artworkDock ? playback : <>
-            {displayedCanvas ? <CanvasArtwork key={`${track.id}:${displayedCanvas.fileId ?? displayedCanvas.url}`}
+            {displayedCanvas ? <CanvasArtwork key={`${track.id}:${spotifyCanvas?.fileId ?? displayedCanvas.url}`}
               info={displayedCanvas} cover={artwork ?? ""} playing={playing && !settings.reduce_motion}
-              onUnavailable={setUnavailableCanvas} onVideo={setCanvasVideo} heldFrame={heldFrame} /> : renderCover()}
+              onUnavailable={canvasUnavailable} onVideo={setCanvasVideo} heldFrame={heldFrame} /> : renderCover()}
             {instrumentalCanvas ? <div className="lyrics-instrumental-details">{details}{instrumentalNote}</div> : details}
           </>}
         </div>

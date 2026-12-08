@@ -232,11 +232,12 @@ export const Ambience = memo(function Ambience({
       if (!video) return stopFollowing();
       if (video === following.current) return;
       following.current = video;
+      const motion = video.hasAttribute("data-motion-cover");
       try {
         engine.loadVideo(video, {
-          // Canvases are 9:16; keep that shape in the colour map.
-          sampleWidth: video === motionVideo ? 96 : 72,
-          sampleHeight: video === motionVideo ? 96 : 128,
+          // Keep the source's shape in the colour map.
+          sampleWidth: motion ? 96 : 72,
+          sampleHeight: motion ? 96 : 128,
           // The render loop already skips frames while the window is hidden.
           frameRate: 30,
           // Fast cuts ease in instead of flashing across the panel.
@@ -252,7 +253,7 @@ export const Ambience = memo(function Ambience({
         return;
       }
       if (following.current !== video) return;
-      if (surface.current) surface.current.dataset.source = video === motionVideo ? "motion" : "canvas";
+      if (surface.current) surface.current.dataset.source = motion ? "motion" : "canvas";
       resume.current?.();
     };
     look();
