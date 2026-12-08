@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-acba57c
+
+### ✍️ TTML Creator
+
+- Press **Ctrl + -** while typing in the Creator to insert an em dash.
+
 ## v1.4.4-83f5ac4
 
 ### ✍️ TTML Creator
