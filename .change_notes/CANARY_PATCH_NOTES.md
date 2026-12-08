@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-adce317
+
+### 🔍 Reviewing
+
+- **Approve with edits** keeps the submitted timing when applying matching lyric, section, and vocal edits from a song draft. To retime lyrics, open the submission in Creator.
+
 ## v1.5.0-20f0f77
 
 ### 🔍 Reviewing
