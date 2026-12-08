@@ -1462,7 +1462,7 @@ function attachTrailingPunctuation(line: CreatorLine): CreatorLine {
   return units.length === line.units.length ? line : { ...line, units };
 }
 
-export function fromLyrics(lyrics: Lyrics): CreatorLine[] {
+export function fromLyrics(lyrics: Lyrics, { preserveSpans = false } = {}): CreatorLine[] {
   let voices: string[] = [];
   const sourceLines = ttmlLinesInSourceOrder(lyrics.lines);
   const firstLine = sourceLines.findIndex((line) => line.text.trim());
@@ -1520,7 +1520,7 @@ export function fromLyrics(lyrics: Lyrics): CreatorLine[] {
         ...(line.section && line.section_singer && { singer: line.section_singer }),
         ...(voiceFor(line.sung_by) && { sungBy: voiceFor(line.sung_by) }),
       };
-      return lineTiming ? [lead] : splitBrackets(lead, lineIndex === firstLine).map(attachTrailingPunctuation);
+      return lineTiming || preserveSpans ? [lead] : splitBrackets(lead, lineIndex === firstLine).map(attachTrailingPunctuation);
     })
     .filter((line) => line.units.length > 0);
 }

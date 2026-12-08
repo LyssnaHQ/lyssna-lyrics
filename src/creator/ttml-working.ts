@@ -40,7 +40,7 @@ let shown = showsPreview();
 export function showLive(uri: string, draft: LiveDraft) {
   const previous = live.get(uri);
   if (previous?.lines === draft.lines && previous.edited === draft.edited && previous.previewOnClose === draft.previewOnClose &&
-      previous.songDraft?.song === draft.songDraft?.song && previous.songDraft?.metadata === draft.songDraft?.metadata) return;
+      previous.songDraft?.song === draft.songDraft?.song) return;
   live.set(uri, draft);
   window.dispatchEvent(new CustomEvent(liveDraftChanged, { detail: uri }));
 }

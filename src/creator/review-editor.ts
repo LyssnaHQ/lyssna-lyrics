@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
-import { replaceLocalTtmlWords } from "../local-lyrics";
+import { preserveLocalTtmlBounds, replaceLocalTtmlWords } from "../local-lyrics";
 import type { ReviewSubmission } from "./review-api";
 import type { ReviewQuote } from "./review-quotes";
-import { defaultMetadata, timedTextEdits, type CreatorLine, type MetaEntry, type SongMeta } from "./ttml-creator-model";
+import { defaultMetadata, timedTextEdits, type CreatorLine, type CreatorUnit, type MetaEntry, type SongMeta } from "./ttml-creator-model";
 import type { Lyrics, Track } from "./types";
 
 export type ReviewOpen = {
@@ -31,7 +31,59 @@ export type ReviewDraft = {
   save(): string;
 };
 
-export type SongDraftPreview = { song: Track; lines: CreatorLine[]; metadata?: MetaEntry[] };
+export type SongDraftPreview = { song: Track; lines: CreatorLine[] };
+
+const compactText = (text: string) => text.replace(/\s+/gu, "");
+const wordKey = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") || text;
+
+function reviewUnits(submitted: CreatorUnit[], draft: CreatorUnit[]) {
+  const originalText = submitted.map(unit => compactText(unit.text)).join("");
+  const draftText = draft.map(unit => compactText(unit.text)).join("");
+  if (originalText === draftText) {
+    // A draft may merge or split syllables. Keep the submission's spans and map voices by text position.
+    let draftIndex = 0;
+    let draftEnd = compactText(draft[0].text).length;
+    let end = 0;
+    const units: CreatorUnit[] = [];
+    for (const unit of submitted) {
+      const voice = draft[draftIndex].sungBy;
+      end += compactText(unit.text).length;
+      while (end > draftEnd) {
+        const next = draft[++draftIndex];
+        if (next.sungBy !== voice) return;
+        draftEnd += compactText(next.text).length;
+      }
+      units.push({ ...unit, sungBy: voice });
+      if (end === draftEnd && draftIndex + 1 < draft.length)
+        draftEnd += compactText(draft[++draftIndex].text).length;
+    }
+    return units;
+  }
+  if (submitted.length !== draft.length) return;
+  const anchors = submitted.filter((unit, index) => wordKey(unit.text) === wordKey(draft[index].text));
+  if (anchors.length <= submitted.length / 2) return;
+  return submitted.map((unit, index) => ({ ...unit, text: draft[index].text, sungBy: draft[index].sungBy }));
+}
+
+/** A standalone draft carries no timing edits tied to this submission. */
+export function applySongDraftToReview(submitted: CreatorLine[], draft: CreatorLine[]): CreatorLine[] | undefined {
+  const lines: CreatorLine[] = [];
+  const useDraftSections = draft.some(line => line.part);
+  let row = 0;
+  for (const line of draft) {
+    if (!line.units.length) {
+      lines.push(line);
+      continue;
+    }
+    const original = submitted[row++];
+    if (!original) return;
+    const units = reviewUnits(original.units, line.units);
+    if (!units) return;
+    lines.push({ ...original, units, ...(useDraftSections && { part: line.part, singer: line.singer }), sungBy: line.sungBy,
+      background: line.background, opposite: line.opposite });
+  }
+  if (row === submitted.length) return lines;
+}
 
 export function reviewMetadata(song: SongMeta, lyrics: Lyrics) {
   const metadata = defaultMetadata(song);
@@ -45,9 +97,10 @@ export function reviewTtmlWithEdits(original: { ttml: string; lines: CreatorLine
   lines: CreatorLine[], entries: MetaEntry[], rewritten: string) {
   if (JSON.stringify(entries) === JSON.stringify(original.entries)) {
     const edits = timedTextEdits(original.lines, lines);
-    if (edits?.length) return replaceLocalTtmlWords(original.ttml, edits) ?? rewritten;
+    const textEdit = edits?.length ? replaceLocalTtmlWords(original.ttml, edits) : undefined;
+    if (textEdit) return textEdit;
   }
-  return rewritten;
+  return rewritten ? preserveLocalTtmlBounds(original.ttml, rewritten) : rewritten;
 }
 
 type ReviewQuoteContext = {

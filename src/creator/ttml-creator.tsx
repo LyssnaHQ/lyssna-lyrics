@@ -50,7 +50,7 @@ import { readCreatorSongwriters } from "./current-lyrics";
 import { creatorSpotifyTrack, creatorTrackMeta, readCreatorTrackMetadata } from "./track-metadata";
 import { parseLocalTtml } from "../local-lyrics";
 import type { SubmissionFeedback } from "../lyssna-submission";
-import { matchesReview, reviewMetadata, reviewTtmlWithEdits, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
+import { applySongDraftToReview, matchesReview, reviewMetadata, reviewTtmlWithEdits, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
 import { matchingReviewLines, matchingWordQuote, type ReviewQuoteWord } from "./review-quotes";
 import { resendSync } from "./submission-feedback";
 import {
@@ -1740,11 +1740,11 @@ export function TtmlCreator({
     showLive(track.uri, {
       lines,
       edited,
-      songDraft: draftReview || reviewing ? undefined : { song: track, lines, metadata },
+      songDraft: draftReview || reviewing ? undefined : { song: track, lines },
       previewOnClose: (edited || (initial.stored && !state.lyrics_pending)) &&
         (!sourceLines || lyricsDifferForPreview(sourceLines, lines)),
     });
-  }, [lines, track, sourceLines, state.lyrics_pending, draftReview, reviewing, metadata]);
+  }, [lines, track, sourceLines, state.lyrics_pending, draftReview, reviewing]);
   const checked = checkedSource?.uri === track?.uri && checkedSource?.basedOn === state.lyrics ? checkedSource : undefined;
   const comparedSourceLines = checked?.lines ?? (availableSource ? sourceLines : undefined);
   const sourceName = checked?.name ?? availableSource?.source;
@@ -2788,7 +2788,7 @@ export function TtmlCreator({
     let live = true;
     void (async () => {
       const lyrics = parseLocalTtml(submittedTtml);
-      const loaded = joinHyphenated(fromLyrics(lyrics));
+      const loaded = joinHyphenated(fromLyrics(lyrics, { preserveSpans: true }));
       if (!loaded.length) throw new Error("No lyric lines found.");
       if (!submission.head_revision_id) throw new Error("The submission has no lyric revision.");
       const song = creatorTrackMeta(track);
@@ -2802,8 +2802,10 @@ export function TtmlCreator({
       const previous = loadDraft(uri);
       const usingSongDraft = pendingReview.useSongDraft && !submitterId && !!previous?.lines.length && !previous.review;
       const resumeReview = pendingReview.resumeDraft && previous?.review?.submitterId === submitterId && matchesReview(previous?.review, submission);
-      const resume = previous?.lines.length && (usingSongDraft || resumeReview) ? previous : undefined;
-      if (previous && (!resume || usingSongDraft)) {
+      const fromSongDraft = usingSongDraft ? applySongDraftToReview(loaded, previous.lines) : undefined;
+      if (usingSongDraft && !fromSongDraft) throw new Error("The draft's lyrics couldn't be matched to the submitted timing.");
+      const resume = previous?.lines.length && resumeReview ? previous : undefined;
+      if (previous && !resume) {
         await addVersion({
           uri, savedAt: Date.now(), lines: previous.lines, text: previous.text, metadata: previous.metadata, appleOriginal: previous.appleOriginal,
         });
@@ -2811,7 +2813,7 @@ export function TtmlCreator({
       if (!live || reviewEditor.request() !== pendingReview) return;
       editedFor.current = uri;
       setAppleOriginal(undefined);
-      const next = resume ? joinHyphenated(resume.lines.map((line, index) => {
+      const next = fromSongDraft ?? (resume ? joinHyphenated(resume.lines.map((line, index) => {
         const source = loaded[index];
         const timing = source?.lineTiming;
         const [unit] = line.units;
@@ -2820,7 +2822,7 @@ export function TtmlCreator({
             unit.start !== timing.start || unit.end !== timing.end ||
             unit.roman || unit.sungBy || unit.text !== textOf(source)) return line;
         return { ...line, lineTiming: timing, units: source.units };
-      })) : loaded;
+      })) : loaded);
       history.current = { past: [], future: [] };
       replaceLines(next);
       setDraftReview({ id: binding.id, revision: binding.revision, submitterId });
