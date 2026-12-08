@@ -83,7 +83,7 @@ import { startLyssnaNotifications } from "./lyssna-notifications";
 import { cachedLyssnaProfile, lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs } from "./lyssna-act-as";
 import { isReviewerNotification } from "./creator/submission-feedback";
-import { startCreatorRepeatRecovery } from "./creator/repeat";
+import { startCreatorRepeatRecovery, useCreatorRepeat } from "./creator/repeat";
 import { restoreCreatorPlaybackTransitions } from "./creator/playback-transitions";
 import { createSpotifyCapture, type SpotifyCapture } from "./creator/spotify-capture";
 import { recordingVolume } from "./creator/recording-volume";
@@ -476,7 +476,7 @@ function NowPlayingCard({ host, panel, visible, open, expand }: {
   host: Host; panel: HTMLElement; visible: boolean; open: () => void; expand: (expanded: boolean) => void;
 }) {
   const { track, playing } = usePlayback(host);
-  const settings = useReviewerSettings(useLiveSettings(), track?.id);
+  const { settings } = useReviewerSettings(useLiveSettings(), track?.id);
   const duration = host.duration();
   const data = useTrackLyrics(settings.lyrics_hide_npv ? null : track, duration, window, settings, host);
   const hasLyrics = !!data.lyrics?.lines.length && !data.lyrics.instrumental;
@@ -539,7 +539,7 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand, durati
 
 function NowPlayingBackdrop({ host, panel }: { host: Host; panel: HTMLElement }) {
   const { track, playing } = usePlayback(host);
-  const settings = useReviewerSettings(useLiveSettings(), track?.id);
+  const { settings } = useReviewerSettings(useLiveSettings(), track?.id);
   const enabled = !!track?.cover && settings.npv_ambience;
   const canvas = useMemo(() => () => nowPlayingCanvas(panel), [panel]);
 
@@ -603,7 +603,7 @@ function PopoutView({ host, view, close, preview }: { host: Host; view: Window; 
   const localPlayback = preview?.playback?.trackId === track?.id ? preview?.playback : undefined;
   const playing = localPlayback?.playing ?? spotifyPlaying;
   const preferences = useLiveSettings();
-  const settings = useReviewerSettings(preferences, track?.id, draft ? preferences.ttml_reviewer !== "off" : undefined);
+  const { settings } = useReviewerSettings(preferences, track?.id, draft ? preferences.ttml_reviewer !== "off" : undefined);
   const duration = host.duration();
   const data = useTrackLyrics(track, duration, view, settings, host);
   return <LyricsPopout host={host} view={view} close={close} track={track} playing={playing} settings={settings}
@@ -850,8 +850,11 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     review?.submission ?? (editorDraft?.uri === draftUri ? editorDraft?.submission : undefined));
   const [reviewerOverride, setReviewerOverride] = useState<boolean>();
   const draftReviewer = preview ? reviewerOverride ?? (preferences.ttml_reviewer !== "off") : undefined;
-  const settings = useReviewerSettings(preferences, trackId, draftReviewer);
+  const { settings, active: reviewerMode } = useReviewerSettings(preferences, trackId, draftReviewer);
   const keepCreator = (!!preview || pendingDraft) && (preferences.ttml_creator || !!reviewLyrics) && !!trackId && creatorTrackId === trackId;
+  const reviewing = !showCreator && !showingOriginal && !!trackId && (reviewerMode || !!review);
+  const creatorRepeat = !!reviewEditor && (showCreator || (keepCreator && !showingOriginal));
+  useCreatorRepeat(host, host.notifyError, reviewing || creatorRepeat, reviewing ? trackId : undefined);
   const attachedPlayback = (showCreator || keepCreator) && creatorPlayback?.trackId === trackId ? creatorPlayback : undefined;
   const detachedPlayback = detachedPreview?.playback?.trackId === trackId ? detachedPreview?.playback : undefined;
   const localPlayback = attachedPlayback ?? detachedPlayback;
@@ -1403,7 +1406,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       <CreatorSurface host={host} view={view} settings={preferences} close={closeCreator ?? close}
         renderSettings={(creatorSections, close, controlsAction) => <SettingsPanel {...settingsPanelProps}
           creatorSections={creatorSections} controlsAction={controlsAction} close={close} />}
-        reviewEditor={reviewEditor} previewing={keepCreator} repeatOne={showCreator || (keepCreator && !showingOriginal)}
+        reviewEditor={reviewEditor} previewing={keepCreator}
         capture={capture} confirmFirstUpload={confirmFirstUpload}
         onSubmitted={showSubmission}
         onLocalPlayback={setCreatorPlayback} manageStoredData={(trigger) => {
@@ -1443,10 +1446,10 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
             <X size={15} aria-hidden="true" />
           </button>
           <span role="status">{showingOriginal ? "Showing original lyrics" : reviewLyrics ? "Showing the review preview" : "Showing your TTML draft"}</span>
-          {(reviewLyrics ? keepCreator && !!currentReviewDraft : preferences.ttml_creator) && openCreator && <button type="button" onClick={() => {
+          {(review || preferences.ttml_creator) && openCreator && <button type="button" onClick={() => {
             if (fullscreen && !externalCinema) leaveFullscreen();
             openCreator();
-          }}>Back to Creator</button>}
+          }}>{review && !currentReviewDraft ? "Open in Creator" : "Back to Creator"}</button>}
           <button type="button" aria-pressed={showingOriginal} onClick={() => setShowingOriginal(value => !value)}>Original lyrics</button>
           <button type="button" aria-pressed={draftReviewer} onClick={() => setReviewerOverride(!draftReviewer)}>Reviewer mode</button>
         </div>}
@@ -1988,6 +1991,12 @@ function startPlugin(host: Host, options: BuildOptions) {
     });
   }
 
+  function openPreviewInCreator() {
+    if (sidebar?.kind !== "review" || !reviewPreview || spotifySongUri(host.track()?.id ?? "") !== reviewPreview.uri) return false;
+    openSubmissionDraft({ ...reviewPreview.edit, resumeDraft: true });
+    return true;
+  }
+
   async function playFeedbackTrack(uri: string, ms?: number) {
     feedbackSeek?.abort();
     const current = () => spotifySongUri(host.track()?.id ?? "") === uri;
@@ -2027,6 +2036,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   }
 
   async function open(mode?: FullscreenMode | "creator" | "review-edit" | "review-preview") {
+    if (mode === "creator" && !creatorOpen && openPreviewInCreator()) return;
     if (mode === "creator" && !creatorEnabled && !creatorOpen) return;
     if (mode === "review-edit" && sidebar?.kind !== (reviewEditor.request()?.submitterId ? "whats-new" : "review")) return;
     if (mode === "review-preview" && !reviewPreview) return;
@@ -2115,7 +2125,9 @@ function startPlugin(host: Host, options: BuildOptions) {
       });
     };
     renderMainView = () => root.render(<SongSheetScope><LyricsView host={host} options={options} close={closeView} parent={parent} capture={capture}
-      fullscreenRequest={fullscreenRequest} settingsRequest={settingsRequest} openCreator={() => setCreator(true)}
+      fullscreenRequest={fullscreenRequest} settingsRequest={settingsRequest} openCreator={() => {
+        if (!openPreviewInCreator()) setCreator(true);
+      }}
       closeCreator={creatorOpen ? closeCreator : undefined} reviewEditor={reviewEditor}
       reviewPreview={reviewPreview} onDismissReviewPreview={dismissReviewPreview}
       onSidebarCover={setSidebarCover} onRecordingPlayback={setRecordingPlayback}

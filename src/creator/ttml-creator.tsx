@@ -2813,9 +2813,10 @@ export function TtmlCreator({
       };
       flushDraft();
       const previous = loadDraft(uri);
-      const resume = pendingReview.resumeDraft && previous?.lines.length && previous.review?.submitterId === submitterId && matchesReview(previous.review, submission)
-        ? previous : undefined;
-      if (previous && !resume) {
+      const usingSongDraft = pendingReview.useSongDraft && !submitterId && !!previous?.lines.length && !previous.review;
+      const resumeReview = pendingReview.resumeDraft && previous?.review?.submitterId === submitterId && matchesReview(previous?.review, submission);
+      const resume = previous?.lines.length && (usingSongDraft || resumeReview) ? previous : undefined;
+      if (previous && (!resume || usingSongDraft)) {
         await addVersion({
           uri, savedAt: Date.now(), lines: previous.lines, text: previous.text, metadata: previous.metadata, appleOriginal: previous.appleOriginal,
         });
@@ -2844,7 +2845,7 @@ export function TtmlCreator({
       setTab("write");
       setReviewEdit(binding);
       reviewEditor.cancel(pendingReview);
-      notify(resume ? "Resumed your draft." : previous
+      notify(usingSongDraft ? "Saved draft opened for review." : resume ? "Resumed your draft." : previous
         ? "Submission opened. Your earlier draft is in Saves." : submitterId ? "Submission opened for edits." : "Submission opened for review.");
     })().catch((error) => {
       if (!live || reviewEditor.request() !== pendingReview) return;

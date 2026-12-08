@@ -22,9 +22,9 @@ function subscribe(update: () => void) {
   return () => window.removeEventListener(lyricsChanged, update);
 }
 
-export function useReviewerSettings(settings: Settings, trackId?: string, draftReviewer?: boolean): Settings {
+export function useReviewerSettings(settings: Settings, trackId?: string, draftReviewer?: boolean) {
   const temporary = useSyncExternalStore(subscribe, () => hasTemporaryTtml(trackId));
   const active = draftReviewer ?? (settings.ttml_reviewer === "always" ||
     (settings.ttml_reviewer === "temporary" && temporary && !settings.lyrics_sources_disabled.includes("local")));
-  return active ? { ...settings, ...profile } : settings;
+  return { settings: active ? { ...settings, ...profile } : settings, active };
 }

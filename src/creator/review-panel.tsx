@@ -811,11 +811,11 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
   const editorDraft = draft?.uri === uri && matchesReview(draft?.submission, submission) ? draft : undefined;
   const hasEdits = !!editorDraft?.ready && editorDraft.submission.changed;
   const editorOpen = !!editorDraft?.open;
-  const hasSavedDraft = useMemo(() => {
-    if (!uri || editorDraft || !ttml) return false;
-    const saved = loadDraft(uri);
-    return !!saved?.lines.length && matchesReview(saved.review, submission);
+  const savedDraft = useMemo(() => {
+    if (uri && !editorDraft && ttml) return loadDraft(uri);
   }, [uri, editorDraft, ttml, submission]);
+  const hasSavedDraft = !!savedDraft?.lines.length && matchesReview(savedDraft.review, submission);
+  const hasSongDraft = !!savedDraft?.lines.length && !savedDraft.review;
   const [showPreview, setShowPreview] = useState(false);
   const [diff, setDiff] = useState<DiffRow[] | null>();
   const [kinds, setKinds] = useState<{ kind: EditKind; lines: number }[]>([]);
@@ -919,8 +919,8 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
   const playSubmission = (positionMs?: number) => {
     if (!uri) return;
     const revision = submission.head_revision_id;
-    const submissionPreview = preview && revision && (positionMs === undefined || !editorOpen)
-      ? { uri, submission: { id, revision }, lyrics: preview }
+    const submissionPreview = preview && revision && ttml && (positionMs === undefined || !editorOpen)
+      ? { uri, submission: { id, revision }, lyrics: preview, edit: { submission, uri, ttml } }
       : undefined;
     onPlay(uri, submissionPreview, positionMs);
   };
@@ -1108,11 +1108,12 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
           <SquarePen size={14} />{" "}
           {opening ? "Opening…" : editorOpen ? "Opened in editor" : "Open in editor"}
         </button>}
-        {hasSavedDraft && !instrumental && !correction && <button
+        {(hasSavedDraft || hasSongDraft) && !instrumental && !correction && <button
           disabled={!uri || !ttml || opening || busy}
-          onClick={() => uri && ttml && onOpen({ submission, uri, ttml, resumeDraft: true })}
+          title={hasSongDraft ? "Use the saved Creator draft as your edits to this submission" : undefined}
+          onClick={() => uri && ttml && onOpen({ submission, uri, ttml, resumeDraft: hasSavedDraft, useSongDraft: hasSongDraft })}
         >
-          <SquarePen size={14} /> Resume saved draft
+          <SquarePen size={14} /> {hasSavedDraft ? "Resume saved draft" : "Use saved song draft"}
         </button>}
         <a href={`https://lyssna.org/submission?id=${encodeURIComponent(id)}`} target="_blank" rel="noopener noreferrer">
           <ExternalLink size={14} /> Open on site
@@ -1324,7 +1325,9 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
                 title={
                   hasEdits
                     ? "Approve the original, then submit your Creator draft as an edit credited to you"
-                    : hasSavedDraft ? "Resume your review draft first" : "Make corrections to the submitted lyrics in TTML Creator first"
+                    : hasSavedDraft ? "Resume your review draft first"
+                      : hasSongDraft ? "Use the saved song draft to attach it to this review"
+                        : "Make corrections to the submitted lyrics in TTML Creator first"
                 }
                 onClick={() => void decide("approve", true)}
               >

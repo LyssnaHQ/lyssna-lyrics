@@ -10,11 +10,12 @@ export type ReviewOpen = {
   ttml: string;
   positionMs?: number;
   resumeDraft?: boolean;
+  useSongDraft?: boolean;
   submitterId?: string;
 };
 
 export type ReviewRevision = { id: string; revision: string; submitterId?: string };
-export type ReviewPreview = { uri: string; submission: ReviewRevision; lyrics: Lyrics };
+export type ReviewPreview = { uri: string; submission: ReviewRevision; lyrics: Lyrics; edit: ReviewOpen };
 
 export function matchesReview(revision: ReviewRevision | undefined, submission: ReviewSubmission) {
   return !!revision && revision.id === submission.id && revision.revision === submission.head_revision_id;

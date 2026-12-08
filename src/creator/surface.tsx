@@ -23,7 +23,6 @@ import { recordedAudioSaved, type SpotifyCapture } from "./spotify-capture";
 import { recordingExportEnabled, type RecordingFormat } from "./recording-export";
 import { exportSavedAudio } from "./recording-metadata";
 import { creatorSongEdge, useCreatorPlaybar } from "./playbar";
-import { useCreatorRepeat } from "./repeat";
 import { useCreatorPlaybackTransitions } from "./playback-transitions";
 import { createCreatorPlaybackClock } from "./playback-clock";
 import { createEditorAudioVolume, importedAudioBoostDb } from "./editor-audio-volume";
@@ -73,9 +72,8 @@ async function seedTimings(host: Host, lyrics: Lyrics, duration: number, trackId
   } : undefined) ?? ordered;
 }
 
-export function CreatorSurface({ host, view: owner, settings, close, reviewEditor, previewing, repeatOne, onLocalPlayback, onSubmitted, manageStoredData, capture, confirmFirstUpload, renderSettings }: {
+export function CreatorSurface({ host, view: owner, settings, close, reviewEditor, previewing, onLocalPlayback, onSubmitted, manageStoredData, capture, confirmFirstUpload, renderSettings }: {
   host: Host; view: Window; settings: Settings; close: () => void; previewing: boolean;
-  repeatOne: boolean;
   capture: SpotifyCapture;
   renderSettings: RenderCreatorSettings;
   reviewEditor: ReviewEditor;
@@ -292,7 +290,6 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     return () => { live = false; };
   }, [captured, current?.uri, deletingRecording, duration, fullRecording, notify, saved?.frames, saved?.sampleRate]);
 
-  useCreatorRepeat(host, notify, repeatOne);
   useCreatorPlaybackTransitions(host, !previewing);
 
   const sourceKey = enabledSources(settings).join(",");

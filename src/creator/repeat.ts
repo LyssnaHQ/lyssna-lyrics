@@ -5,6 +5,8 @@ import { spotifySongUri } from "../spotify-song";
 
 const sessions = new WeakMap<Host, symbol>();
 const pendingRestores = new WeakMap<Host, Promise<void>>();
+type RepeatSession = { users: number; enable(): void; stop(): void };
+const activeRepeat = new WeakMap<Host, RepeatSession>();
 const repeatRecoveryKey = "lyssna-lyrics.v1.creator-repeat";
 type RepeatChange = { previous: "off" | "context"; token: string };
 
@@ -72,9 +74,19 @@ export function startCreatorRepeatRecovery(host: Host) {
   };
 }
 
-export function useCreatorRepeat(host: Host, notify: (message: string, error?: boolean) => void, enabled: boolean) {
+export function useCreatorRepeat(host: Host, notify: (message: string, error?: boolean) => void, enabled: boolean, reviewTrack?: string) {
   useEffect(() => {
     if (!enabled) return;
+    const release = (active: RepeatSession) => () => {
+      if (--active.users > 0) return;
+      activeRepeat.delete(host);
+      active.stop();
+    };
+    const existing = activeRepeat.get(host);
+    if (existing) {
+      existing.users++;
+      return release(existing);
+    }
     const session = Symbol();
     const previousRestore = pendingRestores.get(host);
     const ownsSession = () => sessions.get(host) === session;
@@ -140,16 +152,19 @@ export function useCreatorRepeat(host: Host, notify: (message: string, error?: b
       if (open && ownsSession() && sameTrack() && host.repeat() !== "track") notify("Spotify couldn’t enable Repeat One for this track.", true);
     }
 
-    function start() {
+    function enable() {
       const track = host.track();
-      if (!open || prepared || !track || host.djNarrating()) return;
-      stopWaiting?.();
-      const previousRepeat = host.repeat();
-      prepared = Promise.resolve().then(() => {
-        if (open && ownsSession() && host.track()?.id === track.id) return prepare(track, previousRepeat);
+      if (!open || !ownsSession() || !track || host.djNarrating()) return;
+      prepared = Promise.resolve(prepared).then(() => {
+        if (open && ownsSession() && host.track()?.id === track.id) return prepare(track, host.repeat());
       }).catch(() => {
         if (open && ownsSession() && host.track()?.id === track.id) notify("Spotify couldn’t restart this track for Repeat One.", true);
       });
+    }
+    function start() {
+      if (prepared) return;
+      enable();
+      if (prepared) stopWaiting?.();
     }
     function begin() {
       if (!open) return;
@@ -161,7 +176,7 @@ export function useCreatorRepeat(host: Host, notify: (message: string, error?: b
     // A fast return to Creator must read the original repeat mode after it is restored.
     if (previousRestore) void previousRestore.then(begin);
     else begin();
-    return () => {
+    const stop = () => {
       open = false;
       stopWaiting?.();
       const restored = Promise.resolve(previousRestore).then(() => prepared).then(async () => {
@@ -174,5 +189,11 @@ export function useCreatorRepeat(host: Host, notify: (message: string, error?: b
       });
       pendingRestores.set(host, restored);
     };
+    const active = { users: 1, enable, stop };
+    activeRepeat.set(host, active);
+    return release(active);
   }, [host, notify, enabled]);
+  useEffect(() => {
+    if (enabled && reviewTrack) activeRepeat.get(host)?.enable();
+  }, [enabled, host, reviewTrack]);
 }
