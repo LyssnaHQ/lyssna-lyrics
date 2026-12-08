@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRightToLine, Crosshair, Eye, EyeOff, MicVocal, Plus, Settings2, Trash2 } from "lucide-react";
-import { useCreatorEnvironment, useCreatorTick, type CreatorScrub } from "./environment";
+import { ArrowRightToLine, Crosshair, Eye, EyeOff, MicVocal, Plus, Settings2, Trash2, ZoomIn, ZoomOut } from "lucide-react";
+import { IS_MAC, useCreatorEnvironment, useCreatorTick, type CreatorScrub } from "./environment";
 import { useEnhancedPerformance } from "../enhancements/config";
 import { pitchBands, spectrumFrequency, spectrumFrequencyPosition, voiceSpectrumFrequency, voiceSpectrumFrequencyPosition } from "./audio";
 import { gridStep, snapTime, type Beat } from "./beat-tempo";
@@ -368,6 +368,22 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     const { zoom, scroll } = target.current;
     saveTimingView(uri, { spectrum: { zoom, leftMs: scroll * 1000 / zoom } });
   };
+  const queueViewportSave = () => {
+    window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(rememberViewport, 350);
+  };
+  const zoomViewport = (scale: number, clientX?: number) => {
+    const box = area.current?.getBoundingClientRect();
+    if (!box) return;
+    const goal = target.current;
+    const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, goal.zoom * scale));
+    if (next === goal.zoom) return;
+    const x = live.current.centered || clientX === undefined
+      ? box.width / 2 : Math.max(0, Math.min(box.width, clientX - box.left));
+    browsed.current = performance.now();
+    updateViewport(next, (goal.scroll + x) * next / goal.zoom - x);
+    queueViewportSave();
+  };
 
   useEffect(() => {
     const element = area.current;
@@ -379,37 +395,34 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     });
     observer.observe(element);
     const wheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.composedPath().includes(element)) return;
+      const zooming = event.ctrlKey || (IS_MAC && event.metaKey);
+      if (!zooming && !event.composedPath().includes(element)) return;
       event.preventDefault();
+      if (zooming) {
+        // Keep the gesture local so it doesn't reach Spotify's window zoom handler.
+        event.stopPropagation();
+        const delta = event.deltaY;
+        if (!delta) return;
+        const scale = IS_MAC && event.deltaMode === 0
+          ? Math.min(1.15, Math.max(0.85, Math.exp(-delta / 100)))
+          : delta < 0 ? 1.15 : 0.85;
+        zoomViewport(scale, event.clientX);
+        return;
+      }
       browsed.current = performance.now();
       const goal = target.current;
-      if (event.ctrlKey) {
-        // Spotify also handles Ctrl+Wheel on window and ignores defaultPrevented.
-        event.stopPropagation();
-        if (!event.deltaY) return;
-        const box = element.getBoundingClientRect();
-        const x = live.current.centered ? box.width / 2 : Math.max(0, Math.min(box.width, event.clientX - box.left));
-        const at = (goal.scroll + x) / goal.zoom;
-        const zoomTo = Math.min(
-          MAX_ZOOM,
-          Math.max(MIN_ZOOM, goal.zoom * (event.deltaY < 0 ? 1.15 : 0.85)),
-        );
-        updateViewport(zoomTo, at * zoomTo - x);
-      } else {
-        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientWidth : 1;
-        updateViewport(goal.zoom, goal.scroll + (event.deltaY + event.deltaX) * unit);
-        if (live.current.centered) {
-          window.clearTimeout(panTimer.current);
-          panTimer.current = window.setTimeout(() => {
-            panTimer.current = undefined;
-            const { zoom, scroll } = target.current;
-            const { width, offset, onSeek, centered } = live.current;
-            if (centered) onSeek((scroll + width / 2) * 1000 / zoom - offset);
-          }, 110);
-        }
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientWidth : 1;
+      updateViewport(goal.zoom, goal.scroll + (event.deltaY + event.deltaX) * unit);
+      if (live.current.centered) {
+        window.clearTimeout(panTimer.current);
+        panTimer.current = window.setTimeout(() => {
+          panTimer.current = undefined;
+          const { zoom, scroll } = target.current;
+          const { width, offset, onSeek, centered } = live.current;
+          if (centered) onSeek((scroll + width / 2) * 1000 / zoom - offset);
+        }, 110);
       }
-      window.clearTimeout(saveTimer.current);
-      saveTimer.current = window.setTimeout(rememberViewport, 350);
+      queueViewportSave();
     };
     panel.addEventListener("wheel", wheel, { capture: true, passive: false });
     return () => {
@@ -1072,6 +1085,16 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
         </div>
       </section>
       <CreatorAudioFooter uri={canCapture && duration > 0 ? uri : undefined} canLoadAudio={canCapture} transport={transport}>
+          <button type="button" className="ttml-spectrum-tool lyssna-editor-audio-picker"
+            disabled={zoom <= MIN_ZOOM} aria-label="Zoom out of the spectrogram" title="Zoom out"
+            onClick={() => zoomViewport(1 / 1.25)}>
+            <ZoomOut size={15} aria-hidden="true" /> <span>Zoom out</span>
+          </button>
+          <button type="button" className="ttml-spectrum-tool lyssna-editor-audio-picker"
+            disabled={zoom >= MAX_ZOOM} aria-label="Zoom in on the spectrogram" title="Zoom in"
+            onClick={() => zoomViewport(1.25)}>
+            <ZoomIn size={15} aria-hidden="true" /> <span>Zoom in</span>
+          </button>
           <button
             type="button"
             className={`ttml-spectrum-tool lyssna-editor-audio-picker${everyLine ? " on" : ""}`}
