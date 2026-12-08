@@ -24,7 +24,14 @@ export function SourcesManager({ settings, change }: {
       return <li key={id}>
         <div className="settings-source-card" data-disabled={!enabled || undefined}>
           <span className="settings-source-rank" aria-hidden="true">{index + 1}</span>
-          <span className="settings-source-summary"><strong>{name}</strong><span>{help}</span></span>
+          <div className="settings-source-summary">
+            <strong>{name}</strong><span>{help}</span>
+            {id === "lrcred" && <label className="settings-source-option">
+              <span>Allow AI Syncs</span>
+              <Toggle label="Allow AI Syncs" checked={settings.lrcred_allow_ai_syncs}
+                onChange={(lrcred_allow_ai_syncs) => change({ lrcred_allow_ai_syncs })} />
+            </label>}
+          </div>
           <div className="settings-source-actions">
             <button type="button" className="icon-button" aria-label={`Move ${name} up`} title="Move up"
               disabled={index <= 2} onClick={() => move(-1)}><ArrowUp size={16} /></button>
@@ -42,6 +49,7 @@ export function SourcesManager({ settings, change }: {
       <button type="button" className="pill outline" onClick={() => change({
         lyrics_sources_disabled: defaults.lyrics_sources_disabled,
         lyrics_source_order: defaults.lyrics_source_order,
+        lrcred_allow_ai_syncs: defaults.lrcred_allow_ai_syncs,
       })}>Reset</button>
     </footer>
   </div>;

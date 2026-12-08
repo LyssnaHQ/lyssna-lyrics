@@ -93,6 +93,7 @@ export const defaults = {
   lyrics_cache_action: "song" as "song" | "reload" | "all",
   lyrics_source_order: ["local", "lyssna", "apple", "spotify", "lrcred", "lrclib", "netease"] as string[],
   lyrics_sources_disabled: ["lrclib", "netease"] as string[],
+  lrcred_allow_ai_syncs: false,
   lyrics_display_uncurated: false,
   lyrics_apple_sync_preference: "off" as AppleSyncPreference,
   sync_other_plugin_preferences: false,

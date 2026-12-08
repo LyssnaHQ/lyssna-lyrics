@@ -290,7 +290,9 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
     paragraphs.some((line) => line.hasAttribute("begin") || line.querySelector("[begin]"));
   const timing_kind = !synced ? "static" : lines.some((line) => line.words.length) ? "word" : "line";
   const songwriters = Array.from(xml.getElementsByTagNameNS("*", "songwriter")).map((writer) => writer.textContent?.trim() ?? "").filter(Boolean).slice(0, 100);
-  return { lines, songwriters, source: "Imported TTML", synced, timing_kind, instrumental: false };
+  const modelTimed = xml.documentElement.getAttributeNS("http://lrc.red/lyric-ttml-internal", "byModel") === "true";
+  return { lines, songwriters, source: "Imported TTML", synced, timing_kind, instrumental: false,
+    ...(modelTimed && { timing_by_model: true }) };
 }
 
 export function ttmlLinesInSourceOrder(lines: Line[]): Line[] {

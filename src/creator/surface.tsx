@@ -297,6 +297,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
 
   const sourceKey = enabledSources(settings).join(",");
   const appleSyncPreference = settings.lyrics_apple_sync_preference;
+  const allowLrcRedAi = settings.lrcred_allow_ai_syncs;
   useEffect(() => {
     if (!track) return;
     let generation = 0;
@@ -304,7 +305,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
       if (!track || (event instanceof CustomEvent && Array.isArray(event.detail) && !event.detail.includes(track.id))) return;
       const request = ++generation;
       const sources = sourceKey ? sourceKey.split(",") as LyricSource[] : [];
-      const lyrics = await currentCreatorLyrics(host, track, duration, sources, appleSyncPreference).catch(() => undefined);
+      const lyrics = await currentCreatorLyrics(host, track, duration, sources, appleSyncPreference, allowLrcRedAi).catch(() => undefined);
       if (request !== generation) return;
       const skeleton = lyrics && await seedTimings(host, lyrics, duration, track.id).catch(() => lyrics);
       if (request !== generation) return;
@@ -320,7 +321,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
       window.removeEventListener(lyricsChanged, reload);
       window.removeEventListener(lyssnaInstallReady, reload);
     };
-  }, [track, duration, sourceKey, appleSyncPreference, host]);
+  }, [track, duration, sourceKey, appleSyncPreference, allowLrcRedAi, host]);
 
   useLayoutEffect(() => {
     const element = audioElement.current;
@@ -936,7 +937,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
           onResetToSource={async (song) => {
             if (track?.id !== song.id || host.track()?.id !== song.id) return;
             const sources = enabledSources(settings).filter(source => source !== "local");
-            const lyrics = await currentCreatorLyrics(host, track, duration, sources, appleSyncPreference);
+            const lyrics = await currentCreatorLyrics(host, track, duration, sources, appleSyncPreference, allowLrcRedAi);
             if (!lyrics) return;
             const seeded = await seedTimings(host, lyrics, duration, song.id).catch(() => lyrics);
             if (host.track()?.id === song.id) return seeded;

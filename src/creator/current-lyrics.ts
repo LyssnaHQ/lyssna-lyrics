@@ -13,10 +13,12 @@ export async function readCreatorSongwriters(host: Host, track: Track, duration:
   return within(host.lookupSongwriters(track.id, "lyricist"), 4500);
 }
 
-export async function currentCreatorLyrics(host: Host, track: Track, duration: number, sources: LyricSource[], appleSyncPreference: AppleSyncPreference) {
+export async function currentCreatorLyrics(host: Host, track: Track, duration: number, sources: LyricSource[],
+  appleSyncPreference: AppleSyncPreference, allowLrcRedAi: boolean) {
   const lyrics = await readLyrics(track, duration, sources, host, {
     preferred: songLyricSource(track),
     appleSyncPreference,
+    allowLrcRedAi,
     bestTiming: true,
   }).catch(() => undefined);
   if (lyrics?.instrumental && lyrics.source === "Lyssna") return lyrics;

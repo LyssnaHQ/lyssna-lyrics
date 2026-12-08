@@ -35,6 +35,7 @@ async function lookup(host: Host, request: Recording) {
     timedOnly: true,
     appleSyncPreference: settings.lyrics_apple_sync_preference === "apple" ? "apple" : "off",
     displayUncurated: settings.lyrics_display_uncurated,
+    allowLrcRedAi: settings.lrcred_allow_ai_syncs,
   });
   if (!lyrics?.synced || lyrics.instrumental) return;
 

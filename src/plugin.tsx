@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { ChevronUp, Disc3, FilePenLine, FoldVertical, ListMusic, MessagesSquare, MicVocal, Music2, PanelLeftOpen, Settings as GearIcon, UnfoldVertical, X } from "lucide-react";
 import { getHost, type CanvasInfo, type Host, type Root, type Track } from "./host";
+import { createPortal } from "./host-dom";
 import { startBeatSaberLyrics } from "./beatsaber-lyrics";
 import { diagnosticLoggingEnabled, logDiagnostic, setDiagnosticLogging } from "./diagnostics";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
@@ -127,7 +128,8 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
   const sourceOrder = enabledSources(settings).join(",");
   const appleSyncPreference = settings.lyrics_apple_sync_preference;
   const displayUncurated = settings.lyrics_display_uncurated;
-  const sourceKey = `${sourceOrder}/${appleSyncPreference}/${displayUncurated}`;
+  const allowLrcRedAi = settings.lrcred_allow_ai_syncs;
+  const sourceKey = `${sourceOrder}/${appleSyncPreference}/${displayUncurated}/${allowLrcRedAi}`;
   useEffect(() => {
     if (!track) {
       setResult(undefined);
@@ -148,11 +150,11 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       if (generation !== current) return;
       const prepared = current === 1 && preloadedLyrics
         ? await preparedWrappedLyrics(preloadedLyrics, currentTrack, lookupDuration, enabled, {
-          preferred, appleSyncPreference, displayUncurated,
+          preferred, appleSyncPreference, displayUncurated, allowLrcRedAi,
         }) : undefined;
       if (generation !== current) return;
       const { lyrics, syncVersions } = prepared ?? await readLyricsSelection(currentTrack, lookupDuration, enabled, host, {
-        preferred, appleSyncPreference, forCaptions: captions, displayUncurated,
+        preferred, appleSyncPreference, forCaptions: captions, displayUncurated, allowLrcRedAi,
         onAppleUnavailable: () => { appleUnavailable = true; },
         onGimmicks: seasonal ? (gimmicks) => {
           if (generation === current) setSeason({ trackId: currentTrack.id, gimmicks });
@@ -226,7 +228,7 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       window.removeEventListener(lyssnaInstallReady, reconnect);
       view.document.removeEventListener("visibilitychange", resume);
     };
-  }, [track, duration, view, host, sourceOrder, sourceKey, appleSyncPreference, displayUncurated, seasonal, captions, preloadedLyrics]);
+  }, [track, duration, view, host, sourceOrder, sourceKey, appleSyncPreference, displayUncurated, allowLrcRedAi, seasonal, captions, preloadedLyrics]);
   const current = result && result.track === track && result.sourceKey === sourceKey ? result : undefined;
   const sourceSwitch: keyof SyncVersions | undefined = current?.syncVersions &&
     (current.lyrics === current.syncVersions.apple ? "lyssna" : "apple");
@@ -482,7 +484,7 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand }: {
   const duration = host.duration();
   const wrappedCue = useSyncExternalStore(subscribeWrappedCue, () => currentWrappedCue(host, track.id));
   const data = useTrackLyrics(track, duration, window, settings, host);
-  const hasLyrics = !!data.lyrics?.lines.length;
+  const hasLyrics = !!data.lyrics?.lines.length && !data.lyrics.instrumental;
   const [mode, setMode] = useState<NowPlayingMode>(() => {
     const saved = localStorage.getItem(nowPlayingModeKey);
     return saved === "expanded" || saved === "collapsed" ? saved : "preview";
@@ -501,7 +503,7 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand }: {
     setMode(next);
   }
 
-  if (!hasLyrics && settings.lyrics_hide_npv_empty) return null;
+  if (data.lyrics?.instrumental || (!hasLyrics && settings.lyrics_hide_npv_empty)) return null;
   const expandLabel = expanded ? "Exit expanded lyrics" : "Expand lyrics";
   const collapseLabel = collapsed ? "Show lyrics" : "Collapse lyrics";
   return <aside className={`lyssna-now-playing-card lyric-preview${expanded ? " expanded" : ""}${collapsed ? " collapsed" : ""}${settings.reduce_motion ? " reduce-motion" : ""}`}
@@ -541,30 +543,45 @@ function NowPlayingBackdrop({ host, panel }: { host: Host; panel: HTMLElement })
     brightness={settings.lyrics_background_brightness} followCanvas={canvas} followMotion={settings.animated_covers && !settings.reduce_motion} />;
 }
 
-function SpotifyMotionCover({ host }: { host: Host }) {
+function SpotifyMotionCovers({ host, playbar, sidebar }: { host: Host; playbar?: HTMLElement; sidebar?: HTMLElement }) {
   const { track, playing } = usePlayback(host, true);
-  const settings = useReviewerSettings(useLiveSettings(), track?.id);
-  const cover = useAlbumMotionArtwork(track, settings.animated_covers && !settings.reduce_motion);
-  return <MotionArtwork cover={cover} playing={playing} />;
+  const cover = useAlbumMotionArtwork(track, true);
+  return <>
+    {playbar && createPortal(<MotionArtwork cover={cover} playing={playing} />, playbar)}
+    {sidebar && createPortal(<MotionArtwork cover={cover} playing={playing} />, sidebar)}
+  </>;
 }
 
-function spotifyMotionCover(host: Host) {
-  let artwork: { cover: HTMLElement; container: HTMLElement; dispose(): void } | undefined;
+function spotifyMotionCovers(host: Host) {
+  const root = host.mount(document.createElement("div"));
+  function slot() {
+    const container = document.createElement("div");
+    container.className = "lyssna-spotify-motion-cover";
+    container.setAttribute("aria-hidden", "true");
+    return container;
+  }
+  const playbar = slot();
+  const sidebar = slot();
+  let enabled = false;
+
   return {
-    sync(cover: HTMLElement | null) {
-      if (artwork && artwork.cover === cover && artwork.container.parentElement === cover) return;
-      artwork?.dispose();
-      artwork = undefined;
-      if (!cover) return;
-      const container = document.createElement("div");
-      container.className = "lyssna-spotify-motion-cover";
-      container.setAttribute("aria-hidden", "true");
-      cover.append(container);
-      const root = host.mount(container);
-      root.render(<SpotifyMotionCover host={host} />);
-      artwork = { cover, container, dispose() { root.unmount(); container.remove(); } };
+    sync(show: boolean, playbarCover: HTMLElement | null, sidebarCover: HTMLElement | null) {
+      if (enabled === show && playbar.parentElement === playbarCover && sidebar.parentElement === sidebarCover) return;
+      enabled = show;
+      if (playbarCover) {
+        if (playbar.parentElement !== playbarCover) playbarCover.append(playbar);
+      } else playbar.remove();
+      if (sidebarCover) {
+        if (sidebar.parentElement !== sidebarCover) sidebarCover.append(sidebar);
+      } else sidebar.remove();
+      root.render(show ? <SpotifyMotionCovers host={host}
+        playbar={playbarCover ? playbar : undefined} sidebar={sidebarCover ? sidebar : undefined} /> : null);
     },
-    dispose() { artwork?.dispose(); artwork = undefined; },
+    dispose() {
+      root.unmount();
+      playbar.remove();
+      sidebar.remove();
+    },
   };
 }
 
@@ -2218,14 +2235,13 @@ function startPlugin(host: Host, options: BuildOptions) {
     backdrop = { panel, container, dispose() { root.unmount(); container.remove(); } };
   }
 
-  const playbarArtwork = spotifyMotionCover(host);
-  const nowPlayingMotion = spotifyMotionCover(host);
+  const spotifyMotion = spotifyMotionCovers(host);
   const motionPrefetch = startMotionArtworkPrefetch(host, () => showSpotifyMotion);
   window.addEventListener(settingsEvent, motionPrefetch.sync);
   const artistCard = nowPlayingArtistCard(host);
   syncSpotifyMotion = (panel = findNowPlaying()) => {
-    playbarArtwork.sync(showSpotifyMotion ? findPlaybarCover() : null);
-    nowPlayingMotion.sync(showSpotifyMotion && !sidebarCover ? findNowPlayingCover(panel) : null);
+    spotifyMotion.sync(showSpotifyMotion, showSpotifyMotion ? findPlaybarCover() : null,
+      showSpotifyMotion && !sidebarCover ? findNowPlayingCover(panel) : null);
   };
 
   function attachCard(panel: HTMLElement | null) {
@@ -2354,8 +2370,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       disposeSidebarPanel("review");
       disposeSidebarPanel("whats-new");
       viewButtons.dispose();
-      playbarArtwork.dispose();
-      nowPlayingMotion.dispose();
+      spotifyMotion.dispose();
       motionPrefetch.dispose();
       window.removeEventListener(settingsEvent, motionPrefetch.sync);
       artistCard.dispose();

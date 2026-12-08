@@ -2714,7 +2714,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 .lyssna-lyrics-view .ttml-draft-banner > button {
   padding: 6px 12px;
   border: 0;
-  border-radius: var(--lyssna-button-radius);
+  border-radius: 999px;
   background: light-dark(#0000000f, #ffffff17);
   color: inherit;
   font: inherit;
@@ -2867,6 +2867,15 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 
 .lyssna-lyrics-view .settings-source-card[data-disabled] :is(.settings-source-summary, .settings-source-rank) {
   opacity: 0.55;
+}
+
+.lyssna-lyrics-view .settings-source-option {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
 }
 
 .lyssna-lyrics-view .settings-source-actions {

@@ -118,7 +118,8 @@ function hasWordTiming(lyrics: Lyrics) {
     lyrics.lines.some((line) => line.words.some((word) => word.end_ms > word.start_ms));
 }
 
-type ReadOptions = { preferred?: LyricSource; onAppleUnavailable?: () => void; appleSyncPreference?: AppleSyncPreference; forCaptions?: boolean; timedOnly?: boolean; bestTiming?: boolean };
+type ReadOptions = { preferred?: LyricSource; onAppleUnavailable?: () => void; appleSyncPreference?: AppleSyncPreference;
+  forCaptions?: boolean; timedOnly?: boolean; bestTiming?: boolean; allowLrcRedAi?: boolean };
 export type SyncVersions = { apple: Lyrics; lyssna: Lyrics };
 type LyricsSelection = { lyrics?: Lyrics; syncVersions?: SyncVersions };
 
@@ -127,7 +128,8 @@ export async function readLyrics(track: Track, duration: number, sources: LyricS
 }
 
 export async function readLyricsSelection(track: Track, duration: number, sources: LyricSource[], host: Host, {
-  preferred, onAppleUnavailable, appleSyncPreference, forCaptions, timedOnly = forCaptions, bestTiming, displayUncurated, onComparingSources, onGimmicks,
+  preferred, onAppleUnavailable, appleSyncPreference, forCaptions, timedOnly = forCaptions, bestTiming, allowLrcRedAi = false,
+  displayUncurated, onComparingSources, onGimmicks,
 }: ReadOptions & { displayUncurated?: boolean; onComparingSources?: (lyrics: Lyrics) => void;
   onGimmicks?: (gimmicks: SongGimmicks) => void } = {}): Promise<LyricsSelection> {
   const available = (id: LyricSource) => !track.local || id !== "spotify";
@@ -180,7 +182,8 @@ export async function readLyricsSelection(track: Track, duration: number, source
         ? { ...track, isrc: await lookupIsrc(track.id, track.isrc).catch(() => undefined) } : track;
       if (id === "lrcred" && !sourceTrack.isrc) return;
       const key = id === "lrcred" ? `lrcred:${sourceTrack.isrc}` : id;
-      return readCached(track.id, key, () => remoteReaders[id](sourceTrack, duration, AbortSignal.timeout(7_000)), 30_000);
+      const lyrics = await readCached(track.id, key, () => remoteReaders[id](sourceTrack, duration, AbortSignal.timeout(7_000)), 30_000);
+      return id === "lrcred" && lyrics?.timing_by_model && !allowLrcRedAi ? undefined : lyrics;
     }
   }
 

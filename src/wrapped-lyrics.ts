@@ -15,7 +15,8 @@ export type WrappedLyricCache = Map<string, CacheEntry>;
 const preloadLifetimeMs = 5 * 60_000;
 
 function selectionKey(track: Track, duration: number, sources: ReturnType<typeof enabledSources>, options: Options) {
-  return JSON.stringify([track.id, Math.round(duration / 10), sources, options.preferred, options.appleSyncPreference, options.displayUncurated]);
+  return JSON.stringify([track.id, Math.round(duration / 10), sources, options.preferred, options.appleSyncPreference,
+    options.displayUncurated, options.allowLrcRedAi]);
 }
 
 export function preparedWrappedLyrics(
@@ -42,6 +43,7 @@ function loadWrappedLyrics(host: Host, track: Track, duration: number, settings:
   const options = {
     preferred, appleSyncPreference: settings.lyrics_apple_sync_preference, forCaptions: true,
     displayUncurated: settings.lyrics_display_uncurated,
+    allowLrcRedAi: settings.lrcred_allow_ai_syncs,
   };
   const key = selectionKey(track, duration, sources, options);
   const cached = cache.get(key);

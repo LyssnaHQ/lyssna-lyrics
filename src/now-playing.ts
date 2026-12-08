@@ -75,6 +75,35 @@ export function nowPlayingArtistCard(host: Host) {
     active = undefined;
   }
 
+  function preparePhoto(artistUri: string, trackId?: string) {
+    const photo = host.artistGalleryPhoto(artistUri, trackId);
+    if (!photo) return;
+    const image = new Image();
+    image.className = "lyssna-npv-artist-photo";
+    image.alt = "";
+    image.decoding = "async";
+    const ready = photo.then(async (url) => {
+      if (!url) return false;
+      image.src = url;
+      await image.decode();
+      return true;
+    }).catch(() => false);
+    return { artistUri, image, ready };
+  }
+
+  let prepared: ReturnType<typeof preparePhoto>;
+  function prefetch() {
+    const track = host.track();
+    const artistUri = track?.artistUri;
+    if (artistUri === prepared?.artistUri) return;
+    const photo = prepared = artistUri ? preparePhoto(artistUri, track?.local ? undefined : track?.id) : undefined;
+    if (photo) void photo.ready.then((loaded) => {
+      if (!loaded && prepared === photo) prepared = undefined;
+    });
+  }
+  const unwatch = host.watch(prefetch);
+  prefetch();
+
   return {
     sync(panel: HTMLElement | null) {
       const section = panel?.querySelector(":is(.main-nowPlayingView-aboutArtist, .main-nowPlayingView-aboutArtistV2)");
@@ -93,19 +122,16 @@ export function nowPlayingArtistCard(host: Host) {
       if (!name || !artistUri || !layout || !details || !portrait?.querySelector("button") || !stats || !bio) return;
 
       const track = host.track();
-      const photo = host.artistGalleryPhoto(artistUri, track?.artistUri === artistUri ? track.id : undefined);
+      const photo = prepared?.artistUri === artistUri ? prepared :
+        preparePhoto(artistUri, track?.artistUri === artistUri && !track.local ? track.id : undefined);
       if (!photo) return;
 
-      const image = layout.ownerDocument.createElement("img");
-      image.className = "lyssna-npv-artist-photo";
-      image.alt = "";
-      image.decoding = "async";
+      const { image, ready } = photo;
       const parts = [
         [layout, "layout"], [portrait, "portrait"], [details, "details"],
         [name, "name"], [stats, "stats"], [bio, "bio"],
       ] as const;
       const entry = active = { layout, name, artistUri, parts: parts.map(([element]) => element), clear() {
-        image.removeEventListener("load", show);
         image.remove();
         for (const [element, part] of parts) element.classList.remove(`lyssna-npv-artist-${part}`);
       } };
@@ -114,13 +140,14 @@ export function nowPlayingArtistCard(host: Host) {
         for (const [element, part] of parts) element.classList.add(`lyssna-npv-artist-${part}`);
         portrait?.append(image);
       }
-      void photo.then((url) => {
-        if (!url || active !== entry) return;
-        image.addEventListener("load", show, { once: true });
-        image.src = url;
-      });
+      if (image.complete && image.naturalWidth) show();
+      else void ready.then((loaded) => { if (loaded) show(); });
     },
-    dispose: clear,
+    dispose() {
+      unwatch();
+      clear();
+      prepared = undefined;
+    },
   };
 }
 
