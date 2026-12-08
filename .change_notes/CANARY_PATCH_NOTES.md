@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-f98ab5b
+
+### 🔍 Reviewing
+
+- **Reviewer mode** and submission previews switch playback to **Repeat One** while you review.
+- Open Creator from a submission preview to edit that revision. Changes appear in the preview and enable **Approve with edits**. Choose **Use saved song draft** to attach edits you already made in Creator.
+
 ## v1.5.0-ccfc65d
 
 ### ✍️ TTML Creator
