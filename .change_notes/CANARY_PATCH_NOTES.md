@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-18bde6f
+
+### ✨ Highlights
+
+- When **Lyssna Lyrics** and **Apple Music** are consecutive enabled sources, the plugin can find the Apple Music fallback in the same request. Other providers keep their place in your source order.
+
 ## v1.4.4-5831861
 
 ### ✨ Highlights
