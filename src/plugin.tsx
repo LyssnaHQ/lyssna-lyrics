@@ -331,6 +331,40 @@ function MissingLyrics({ track, host, openCreator, searchAgain, openTtml }: {
   </div>;
 }
 
+function useLyricSizeDiagnostics(view: Window, size: number, surface: "page" | "cinema" | "popout" | "now-playing") {
+  const root = useRef<HTMLDivElement>(null);
+  const previousSize = useRef(size);
+  useEffect(() => {
+    const previous = previousSize.current;
+    previousSize.current = size;
+    if (Object.is(previous, size) || !diagnosticLoggingEnabled()) return;
+    const frame = view.requestAnimationFrame(() => {
+      if (!diagnosticLoggingEnabled()) return;
+      const content = root.current;
+      const layout = content?.querySelector(".lyric-scroll, .gravity-stage");
+      const sample = content?.querySelector(".gravity-word[data-spawned]:not(.background), .lyric-line:not(.background-vocal) .lyric-main") ??
+        content?.querySelector(".gravity-line:not(.background-vocal)");
+      const style = sample ? view.getComputedStyle(sample) : undefined;
+      logDiagnostic("lyrics", "lyric-size-rendered", {
+        previousSize: Number.isFinite(previous) ? previous : undefined,
+        settingSize: Number.isFinite(size) ? size : undefined,
+        surface,
+        compact: surface === "now-playing" || !!content?.closest(".lyrics-page.narrow"),
+        gravity: !!layout?.matches(".gravity-stage"),
+        sampleFound: !!style,
+        fontSizePx: style ? Number.parseFloat(style.fontSize) : undefined,
+        cssLyricSizePx: style ? Number.parseFloat(style.getPropertyValue("--lyric-size")) : undefined,
+        lyricsWidth: layout?.clientWidth, lyricsHeight: layout?.clientHeight,
+        viewportWidth: view.innerWidth, viewportHeight: view.innerHeight,
+        pixelRatio: view.devicePixelRatio, viewportScale: view.visualViewport?.scale,
+        fullscreen: !!view.document.fullscreenElement,
+      });
+    });
+    return () => view.cancelAnimationFrame(frame);
+  }, [view, size, surface]);
+  return root;
+}
+
 function TrackLyrics({ track, host, playing, settings, compact = false, view = window, fullView = !compact, duration, lyrics, waiting, localPlayback, visualiser, onReviewQuote, sourceSwitch, wrappedCue }: {
   track: Track; host: Host; playing: boolean; settings: Settings; compact?: boolean; view?: Window; fullView?: boolean;
   duration: number; lyrics?: Lyrics; waiting: boolean; localPlayback?: CreatorPlayback;
@@ -339,6 +373,8 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
   sourceSwitch?: keyof SyncVersions;
   wrappedCue?: WrappedCue;
 }) {
+  const sizeSurface = compact ? "now-playing" : !fullView ? "popout" : view === window ? "page" : "cinema";
+  const lyricSizeSample = useLyricSizeDiagnostics(view, settings.lyric_size, sizeSurface);
   const playMarker = useLyssnaPlay(host, track.id, lyrics?.lyssna?.songId, lyrics?.external, playing, view);
   const position = usePosition(host, playing, view, localPlayback?.read);
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
@@ -397,7 +433,7 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
       event.stopPropagation();
       setQuoteTarget(target);
     });
-    return <div className={fontClass} style={{ display: "contents" }} onContextMenu={openQuoteMenu}>
+    return <div ref={lyricSizeSample} className={fontClass} style={{ display: "contents" }} onContextMenu={openQuoteMenu}>
       <span ref={playMarker} hidden />
       {gravity && rendered.synced && rendered.lines.some((line) => line.words.length)
         ? <SpaceGravityLyrics lyrics={rendered} time={time} reduceMotion={settings.reduce_motion}

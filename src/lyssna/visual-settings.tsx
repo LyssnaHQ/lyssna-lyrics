@@ -4,7 +4,8 @@ import { WORD_FILTER_OPTIONS } from "./word-filter";
 import { DEFAULT_MARKER, MARKER_COLOURS } from "./highlighter";
 import { SettingRow, Toggle } from "./setting-row";
 import { SettingsRange } from "./settings-range";
-import { defaults, gravityDensityRange, type Settings } from "../settings";
+import { defaults, gravityDensityRange, readSettings, type Settings } from "../settings";
+import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
 type KeysOf<T> = { [K in keyof Settings]: Settings[K] extends T ? K : never }[keyof Settings];
 type Flag = KeysOf<boolean>;
 type Amount = KeysOf<number>;
@@ -51,6 +52,23 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
     );
   };
   const lyricSize = settings.lyric_size || defaults.lyric_size;
+  const changeLyricSize = (lyric_size: number, source: "slider" | "typed" | "reset") => {
+    const logging = diagnosticLoggingEnabled();
+    let saved = false;
+    try {
+      onSettings({ lyric_size });
+      saved = true;
+    } finally {
+      if (logging) {
+        const stored = readSettings().lyric_size;
+        logDiagnostic("lyrics", "lyric-size-input", {
+          source, saved, requestedSize: lyric_size,
+          previousSize: Number.isFinite(lyricSize) ? lyricSize : undefined,
+          storedSize: Number.isFinite(stored) ? stored : undefined,
+        });
+      }
+    }
+  };
 return { flag, range, Look: [
         <SettingRow
           key="size"
@@ -59,8 +77,8 @@ return { flag, range, Look: [
           keywords="lyrics size font scale"
         >
           <SettingsRange label="Lyric text size" value={lyricSize} min={18} max={60}
-            canReset={lyricSize !== defaults.lyric_size} onChange={(lyric_size) => onSettings({ lyric_size })}
-            onReset={() => onSettings({ lyric_size: defaults.lyric_size })} />
+            canReset={lyricSize !== defaults.lyric_size} onChange={changeLyricSize}
+            onReset={() => changeLyricSize(defaults.lyric_size, "reset")} />
         </SettingRow>,
         <SettingRow
           key="background"
