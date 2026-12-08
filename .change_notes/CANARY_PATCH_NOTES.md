@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-f90dff6
+
+### ✍️ TTML Creator
+
+- The waveform is 20% narrower and its row lines up with Spotify's playbar buttons on the right.
+
 ## v1.4.4-b6abc36
 
 ### ✍️ TTML Creator
