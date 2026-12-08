@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-8681f69
+
+### 🛠️ Fixes
+
+- Closing Lyrics view restores Lyssna's Now Playing preview without flashing Spotify's lyrics first.
+- The **Lyssna Auto Record** prompt follows the **Liquid Glass** setting.
+
 ## v1.4.4-90f6fd1
 
 ### ✨ Highlights
