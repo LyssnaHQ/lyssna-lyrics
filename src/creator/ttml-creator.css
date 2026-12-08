@@ -274,10 +274,11 @@
   gap: 6px;
 }
 .ttml-lines {
+  --ttml-line-gap: 6px;
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--ttml-line-gap);
   contain: strict;
   min-height: 0;
   overflow-y: auto;
@@ -2294,8 +2295,15 @@
   background: transparent;
 }
 .ttml-part-row {
+  position: relative;
   display: flex;
   padding: 10px 0 0 4px;
+}
+.ttml-lines[data-dragging-lines] > .ttml-part-row::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--ttml-line-gap)) 0 auto;
+  height: var(--ttml-line-gap);
 }
 .ttml-creator button.ttml-part {
   padding: 0;
@@ -2307,6 +2315,7 @@
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  cursor: grab;
 }
 .ttml-creator button.ttml-part:hover {
   color: #fff;

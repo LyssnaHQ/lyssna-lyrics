@@ -2606,8 +2606,9 @@ export const insertBlankLine = (lines: CreatorLine[], after: number) => [
 export const removeLine = (lines: CreatorLine[], index: number) =>
   lines.filter((_, position) => position !== index);
 
-/** `before` counts positions in the list before the move. A section starts on its first lyric line. */
-export function moveLines(lines: CreatorLine[], selected: ReadonlySet<number>, before: number, joinSection = false) {
+/** `before` refers to the original list. Only headings in `sections` travel with the selection. */
+export function moveLines(lines: CreatorLine[], selected: ReadonlySet<number>, before: number,
+  joinSection: boolean, sections: ReadonlySet<number>) {
   const moving: number[] = [];
   const remaining: number[] = [];
   let start = 0;
@@ -2619,26 +2620,43 @@ export function moveLines(lines: CreatorLine[], selected: ReadonlySet<number>, b
     }
   });
   if (!moving.length) return;
-  const order = [...remaining.slice(0, start), ...moving, ...remaining.slice(start)];
-  if (!joinSection && order.every((original, index) => original === index)) return;
-  const next = order.map(index => lines[index]);
-  if (joinSection) {
-    const first = lines[before];
-    if (!first?.part || selected.has(before) || moving.some(index => lines[index].part)) return;
-    const { part, singer, ...lyrics } = first;
-    const secondSinger = voicesOf(singer ?? "")[1];
-    const firstSection = secondSinger ? lines.findIndex(line => line.part) : -1;
-    next[start + moving.length] = lyrics;
-    moving.forEach((index, offset) => {
-      const line = lines[index];
-      // An unsectioned v2 line has a duet side but no named singer yet.
-      const sungBy = secondSinger && index < firstSection && line.opposite && !line.sungBy
-        ? secondSinger : line.sungBy;
-      if (offset === 0 || sungBy !== line.sungBy) {
-        next[start + offset] = { ...line, ...(offset === 0 && { part, singer }), sungBy };
-      }
-    });
+
+  const target = joinSection ? lines[before] : undefined;
+  if (joinSection && (!target?.part || sections.size)) return;
+  const destination = joinSection ? before : sectionStart(lines, before - 1);
+  const headings = new Map<number, Pick<CreatorLine, "part" | "singer">>();
+  for (const index of moving) {
+    const { part, singer } = lines[index];
+    if (!part || sections.has(index)) continue;
+    headings.set(index, {});
+    // A partial move leaves the heading on the next line in its original section.
+    if (joinSection && index === before) continue;
+    const end = sectionEnd(lines, index);
+    let next = index + 1;
+    while (next < end && selected.has(next)) next++;
+    if (destination === index && before <= next && !sections.has(moving[0])) {
+      headings.set(moving[0], { part, singer });
+    } else if (next < end) headings.set(next, { part, singer });
   }
+  if (target?.part) {
+    headings.set(before, {});
+    headings.set(moving[0], { part: target.part, singer: target.singer });
+  }
+
+  const order = [...remaining.slice(0, start), ...moving, ...remaining.slice(start)];
+  const secondSinger = target?.singer ? voicesOf(target.singer)[1] : undefined;
+  const firstSection = secondSinger ? lines.findIndex(line => line.part) : -1;
+  const next = order.map(index => {
+    const line = lines[index];
+    const heading = headings.get(index) ?? line;
+    const { part, singer } = heading;
+    // An unsectioned v2 line has a duet side but no named singer yet.
+    const sungBy = secondSinger && index < firstSection && selected.has(index) && line.opposite && !line.sungBy
+      ? secondSinger : line.sungBy;
+    return part === line.part && singer === line.singer && sungBy === line.sungBy
+      ? line : { ...line, part, singer, sungBy };
+  });
+  if (next.every((line, index) => line === lines[index])) return;
   return { lines: next, order, start, count: moving.length };
 }
 
@@ -3601,6 +3619,13 @@ export function applyRomanized(
 export function sectionStart(lines: CreatorLine[], index: number) {
   for (let at = index; at >= 0; at--) if (lines[at]?.part) return at;
   return -1;
+}
+
+/** The boundary after a section starting at this line. */
+export function sectionEnd(lines: CreatorLine[], index: number) {
+  let end = index + 1;
+  while (end < lines.length && !lines[end].part) end++;
+  return end;
 }
 
 /**

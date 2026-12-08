@@ -148,6 +148,7 @@ import {
   removeLines,
   canSeed,
   lineVoice,
+  sectionEnd,
   sectionStart,
   sectionVoices,
   setLineVoice,
@@ -278,7 +279,7 @@ type DraftHistory = {
   draft?: { text: string; metadata?: MetaEntry[]; appleOriginal?: Lyrics["appleOriginal"] };
 };
 
-type LineDrag = { kind: "line"; line: number; selected: ReadonlySet<number>; hasHeading: boolean };
+type LineDrag = { kind: "line"; line: number; selected: ReadonlySet<number>; sections: ReadonlySet<number> };
 type Drag = LineDrag | { kind: "word" | "space"; at: Cursor; group?: Cursor[] };
 
 const firstHalf = (event: ReactDragEvent, vertical: boolean) => {
@@ -1120,15 +1121,13 @@ export function TtmlCreator({
       return next;
     });
   };
+  const sectionLines = (index: number) =>
+    new Set(Array.from({ length: sectionEnd(lines, index) - index }, (_, offset) => index + offset));
   const selectSection = (index: number) => {
-    const section = new Set([index]);
-    for (let line = index + 1; line < lines.length && !lines[line].part; line++) {
-      section.add(line);
-    }
     setGroup([]);
     setSpaces([]);
     pickedFrom.current = index;
-    setPicked(section);
+    setPicked(sectionLines(index));
     root.querySelector<HTMLButtonElement>(`[data-section-start="${index}"]`)?.focus({ preventScroll: true });
   };
   // Ctrl-click adds or removes a line and Shift-click adds a range.
@@ -1362,8 +1361,14 @@ export function TtmlCreator({
   };
   const dragLines = (event: ReactDragEvent, line: number) => {
     const selected = picked.has(line) ? picked : new Set([line]);
-    startDrag(event, { kind: "line", line, selected, hasHeading: [...selected].some(index => !!lines[index]?.part) });
+    const sections = new Set<number>();
+    if (selected.size > 1) for (const index of selected) {
+      if (lines[index]?.part && [...sectionLines(index)].every(member => selected.has(member))) sections.add(index);
+    }
+    startDrag(event, { kind: "line", line, selected, sections });
   };
+  const dragSection = (event: ReactDragEvent, line: number) =>
+    startDrag(event, { kind: "line", line, selected: sectionLines(line), sections: new Set([line]) });
   // The picked words, or the selected word when none are picked.
   const pickedWords = () => (group.length ? group : [cursor]);
   const dragWords = (event: ReactDragEvent, at: Cursor) => {
@@ -1394,10 +1399,10 @@ export function TtmlCreator({
     restructure(next);
   };
   const canJoinSection = (moving: LineDrag, index: number) =>
-    !!lines[index]?.part && !moving.hasHeading && !moving.selected.has(index);
+    !!lines[index]?.part && moving.sections.size === 0;
   const landLines = (event: ReactDragEvent, moving: LineDrag, before: number, joinSection = false) => {
     finishDrop(event);
-    const result = moveLines(lines, moving.selected, before, joinSection);
+    const result = moveLines(lines, moving.selected, before, joinSection, moving.sections);
     if (!result) return;
     setLines(result.lines);
     setPicked(new Set(Array.from({ length: result.count }, (_, index) => result.start + index)));
@@ -3583,6 +3588,7 @@ export function TtmlCreator({
           {pickBar}
           <div
             className="ttml-lines"
+            data-dragging-lines={drag?.kind === "line" || undefined}
             ref={attachLineList}
             onClick={(event) => {
               if (
@@ -3617,7 +3623,8 @@ export function TtmlCreator({
                   landLines(event, drag, lineIndex, canJoinSection(drag, lineIndex) && !firstHalf(event, true));
                 }}>
                 <button type="button" className="ttml-part" data-section-start={lineIndex}
-                  title={`Edit section. ${MODIFIER}-click to select its lines.`}
+                  draggable onDragStart={(event) => dragSection(event, lineIndex)}
+                  title={`Edit section. Drag to move the entire section. ${MODIFIER}-click to select its lines.`}
                   onClick={(event) => {
                     if (event.ctrlKey || event.metaKey || event.shiftKey) selectSection(lineIndex);
                     else editSection(lineIndex);
