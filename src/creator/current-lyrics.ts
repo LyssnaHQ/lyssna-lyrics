@@ -14,8 +14,7 @@ export async function readCreatorSongwriters(host: Host, track: Track, duration:
 }
 
 export async function currentCreatorLyrics(host: Host, track: Track, duration: number, sources: LyricSource[], appleSyncPreference: AppleSyncPreference) {
-  const allowed = sources.filter((source) => source !== "spicy");
-  const lyrics = await readLyrics(track, duration, allowed, host, {
+  const lyrics = await readLyrics(track, duration, sources, host, {
     preferred: songLyricSource(track),
     appleSyncPreference,
     bestTiming: true,

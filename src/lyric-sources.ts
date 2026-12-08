@@ -3,7 +3,6 @@ import { clearTemporaryLyrics, readLocalLyrics, lyricsChanged } from "./local-ly
 import type { Lyrics } from "./lyssna/types";
 import { parseSpotifyLyrics, readLrcLib, readLrcRed, readNetease, within } from "./remote-lyrics";
 import type { AppleSyncPreference, Settings } from "./settings";
-import { readSpicyLyrics, spicyAppleSource, spicyCommunitySource } from "./spicy";
 import { clearLyssnaCache, lyssnaAppleSource, readLyssnaLyrics, readLyssnaSongwriters, readLyssnaWithAppleFallback, revalidateLyssnaSong } from "./lyssna-provider";
 import { localTrackIsrc } from "./local-track-isrc";
 import type { SongGimmicks } from "./lyssna-gimmicks";
@@ -12,7 +11,6 @@ export const lyricSources = {
   local: { name: "Imported TTML", help: "Lyrics you loaded for the playing song." },
   lyssna: { name: "Lyssna Lyrics", help: "Community lyrics from Lyssna. Receives the Spotify track ID and may check its ISRC." },
   apple: { name: "Apple Music", help: "Finds lyrics through Lyssna by ISRC, or searches Apple by title and artist." },
-  spicy: { name: "Spicy Lyrics", help: "Word-synced community lyrics and Apple Music when Lyssna’s Apple Music source is unavailable. Sends the track ID to Spicy Lyrics." },
   spotify: { name: "Spotify", help: "Spotify’s lyrics through your signed-in Spotify session." },
   lrcred: { name: "lrc.red", help: "Word-timed lyrics. Receives the song's ISRC." },
   lrclib: { name: "LRCLIB", help: "Open lyrics database. Receives the song title, artist, album and length." },
@@ -43,8 +41,6 @@ export function setSongLyricSource(track: Track, source?: LyricSource, { revalid
 
 export function orderedSources(order: string[]) {
   const saved = order.filter((id): id is LyricSource => Object.hasOwn(lyricSources, id));
-  const spicy = saved.indexOf("spicy");
-  if (spicy >= 0 && !saved.includes("spotify")) saved.splice(spicy + 1, 0, "spotify");
   return [...new Set<LyricSource>(["local", "lyssna", ...saved, ...sourceIds])];
 }
 
@@ -134,7 +130,7 @@ export async function readLyricsSelection(track: Track, duration: number, source
   preferred, onAppleUnavailable, appleSyncPreference, forCaptions, timedOnly = forCaptions, bestTiming, displayUncurated, onComparingSources, onGimmicks,
 }: ReadOptions & { displayUncurated?: boolean; onComparingSources?: (lyrics: Lyrics) => void;
   onGimmicks?: (gimmicks: SongGimmicks) => void } = {}): Promise<LyricsSelection> {
-  const available = (id: LyricSource) => !track.local || (id !== "spicy" && id !== "spotify");
+  const available = (id: LyricSource) => !track.local || id !== "spotify";
   sources = sources.filter(available);
   let isrcLookup: Promise<string | undefined> | undefined;
   const lookupIsrc: Host["lookupIsrc"] = (id, known) => isrcLookup ??= track.local
@@ -143,7 +139,6 @@ export async function readLyricsSelection(track: Track, duration: number, source
   const preferApple = appleSyncPreference === "apple";
   const compareSources = appleEnabled && sources.includes("lyssna") &&
     (preferApple || (appleSyncPreference === "community" && !forCaptions && !bestTiming));
-  const spicyEnabled = sources.includes("spicy");
   let hasCommunityGimmicks = false;
   let appleGimmicks: SongGimmicks | undefined;
   const reportCommunity = onGimmicks && ((gimmicks: SongGimmicks) => {
@@ -163,12 +158,8 @@ export async function readLyricsSelection(track: Track, duration: number, source
     if (lyrics === undefined) onAppleUnavailable?.();
     return lyrics;
   });
-  const readSpicy = () => readCached(track.id, "spicy", () => readSpicyLyrics(track.id), 60_000, 5 * 60_000);
-
   async function preferWordTiming(apple: Lyrics) {
     if (apple.instrumental || hasWordTiming(apple)) return apple;
-    const spicy = spicyEnabled ? await readSpicy() : undefined;
-    if (spicy?.source === spicyCommunitySource && hasWordTiming(spicy)) return spicy;
     const lrcRed = sources.includes("lrcred") ? await fromSource("lrcred") : undefined;
     return lrcRed && hasWordTiming(lrcRed) ? lrcRed : apple;
   }
@@ -181,31 +172,9 @@ export async function readLyricsSelection(track: Track, duration: number, source
     } else if (id === "apple") {
       const lyrics = await readApple();
       if (lyrics) return selected || bestTiming ? lyrics : preferWordTiming(lyrics);
-      if (selected && lyrics === undefined && spicyEnabled) {
-        const fallback = await readSpicy();
-        if (fallback?.source === spicyAppleSource) return fallback;
-      }
-    } else if (id === "spicy") {
-      const lyrics = await readSpicy();
-      if (selected) return lyrics?.source === spicyCommunitySource ? lyrics : undefined;
-      if (!lyrics) return;
-      if (lyrics.source === spicyCommunitySource) {
-        if (!hasWordTiming(lyrics)) return;
-        const apple = appleEnabled ? await readApple() : undefined;
-        return apple && hasWordTiming(apple) ? apple : lyrics;
-      }
-      if (lyrics.source === "Spotify") return;
-      if (lyrics.source !== spicyAppleSource) return lyrics;
-      if (!appleEnabled) return;
-      const apple = await readApple();
-      if (apple) return preferWordTiming(apple);
-      if (apple === undefined) return preferWordTiming(lyrics);
     } else if (id === "spotify") {
-      const lyrics = await readCached(track.id, "spotify", async () =>
+      return readCached(track.id, "spotify", async () =>
         parseSpotifyLyrics(await within(host.spotifyLyrics(track.id), 7000), duration), 30_000);
-      if (lyrics) return lyrics;
-      const fallback = spicyEnabled ? await readSpicy() : undefined;
-      if (fallback?.source === "Spotify") return fallback;
     } else {
       const sourceTrack = id === "lrcred" && !track.isrc
         ? { ...track, isrc: await lookupIsrc(track.id, track.isrc).catch(() => undefined) } : track;
@@ -261,8 +230,7 @@ export async function readLyricsSelection(track: Track, duration: number, source
       }
     }
     for (const [index, id] of sources.entries()) {
-      // Spicy can still provide an Apple Music fallback in the usual order.
-      if (id === preferred && id !== "spicy") continue;
+      if (id === preferred) continue;
       // Only combine consecutive sources. A provider between them still gets its turn.
       if (id === "lyssna" && sources[index + 1] === "apple" && preferred !== "apple" && !lyssnaLookup && !appleLookup) {
         const pair = await readLyssnaWithAppleFallback(track, lookupIsrc, duration, {

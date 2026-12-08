@@ -195,7 +195,7 @@ export function clearLyssnaCache() {
 }
 
 type Source = "lyssna" | "apple_music";
-export const lyssnaAppleSource = "Apple Music (via Lyssna)";
+export const lyssnaAppleSource = "Apple Music";
 const communityWithAppleFallback = "lyssna,apple_music";
 function communityPath(trackId: string, isrc?: string, uncurated = false, appleFallback = false) {
   const source = appleFallback ? communityWithAppleFallback : "lyssna";
@@ -571,7 +571,7 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
   const apple = value.source === "apple_music";
   const sourceName = apple ? lyssnaAppleSource : "Lyssna";
   const creditText = typeof value.credit?.text === "string" ? value.credit.text.trim() : undefined;
-  const credit = apple && creditText ? creditText.replace("Apple Music via Lyssna", sourceName) : creditText;
+  const credit = apple ? creditText?.replace(/Apple Music(?:\s+\(via Lyssna\)|\s+via Lyssna)/i, sourceName) : creditText;
   const attribution = value.song && {
     songId: value.song.id,
     revisionId: value.revision_id,

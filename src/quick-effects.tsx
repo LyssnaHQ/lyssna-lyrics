@@ -73,7 +73,7 @@ export function SongSourcePicker({ id, track, trigger, close, onApplied, onError
   onApplied?: () => void; onError: () => void; view: Window;
 }) {
   const panel = useRef<HTMLDivElement>(null);
-  const sources = sourceIds.filter(source => !track.local || (source !== "spotify" && source !== "spicy"));
+  const sources = sourceIds.filter(source => !track.local || source !== "spotify");
   const preferred = songLyricSource(track);
   const selected = preferred && sources.includes(preferred) ? preferred : undefined;
   useAnchoredPopover(view, true, trigger, panel);
