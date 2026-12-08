@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-83f5ac4
+
+### ✍️ TTML Creator
+
+- Drop a section's first line just above its heading to make it the last line of the previous section. The heading moves to the next line in its section.
+- Drag a section heading to move its lines together.
+
 ## v1.4.4-d3e9d64
 
 ### 🎤 Lyrics
