@@ -1,5 +1,19 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-dbf5eb5
+
+### ✨ Highlights
+
+- Turn on **Rainbow lyrics** in **Effects** to see colors flow across the lyrics, even while playback is paused.
+
+### 🎤 Lyrics
+
+- **Sections and singers** is on by default. **Experimental word sync** keeps section headings and singer assignments when it estimates timing.
+
+### ⚙️ Settings
+
+- Scrollable settings fade at the top and bottom wherever more content is just out of view.
+
 ## v1.4.4-3ad05ce
 
 ### 🎤 Lyrics
