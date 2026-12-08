@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-c1fe634
+
+### ✍️ TTML Creator
+
+- The waveform and timestamps center beneath the playback buttons. The side controls switch to a more compact layout when space is tight.
+- **Load audio**, **Share Spotify audio**, and the sharing status sit to the left of the waveform. Recording progress and playback speed sit to the right.
+
 ## v1.4.4-e9e5fe6
 
 ### ✨ Highlights
