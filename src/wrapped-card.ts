@@ -252,10 +252,15 @@ function paintCard(canvas: HTMLCanvasElement, card: WrappedCard, style: CardStyl
       context.fillText(fit(context, section.label, width), x, line);
       line += 14;
       const [main, ...rest] = section.values;
-      type(68, 900);
+      const titleSize = 68;
+      type(titleSize, 900);
+      const widestWord = main.text.split(/\s+/).reduce(
+        (widest, word) => Math.max(widest, context.measureText(word).width), 0,
+      );
+      if (widestWord > width) type(Math.max(36, Math.floor(titleSize * width / widestWord)), 900);
       for (const text of wrap(context, main.text, width, 2)) {
         line += 76;
-        context.fillText(text, x, line);
+        context.fillText(fit(context, text, width), x, line);
       }
       for (const value of rest) {
         line += 58;
