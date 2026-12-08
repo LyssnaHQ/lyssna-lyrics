@@ -380,15 +380,20 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 
 .lyssna-editor-dock { display: flex; min-width: 0; padding: 8px 6px 0; }
 
-:has(> :has(> .lyssna-editor-dock)) > .main-nowPlayingBar-left {
+:has(> * > .lyssna-editor-dock) > .main-nowPlayingBar-left {
   flex: 0 1 clamp(225px, 24vw, 380px);
   width: auto;
   min-width: 0;
 }
 
-:has(> :has(> .lyssna-editor-dock)) > .main-nowPlayingBar-right {
+:has(> * > .lyssna-editor-dock) > .main-nowPlayingBar-right {
   flex: 0 0 auto;
   width: auto;
+}
+
+/* Give the volume slider an intrinsic width in the compact right column. */
+:has(> * > .lyssna-editor-dock) > .main-nowPlayingBar-right :is([data-testid="volume-bar"], .main-nowPlayingBar-volumeBar) {
+  inline-size: clamp(32px, calc(15vw - 85px), 125px);
 }
 
 .lyssna-editor-play-slot:empty,
@@ -408,7 +413,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 .lyssna-editor-play-slot .ttml-bar-play:hover { scale: 1.06; }
 
 @media (max-width: 750px) {
-  :has(> :has(> .lyssna-editor-dock)) > .main-nowPlayingBar-left {
+  :has(> * > .lyssna-editor-dock) > .main-nowPlayingBar-left {
     flex-basis: 150px;
   }
 }
