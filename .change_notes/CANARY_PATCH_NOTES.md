@@ -1,5 +1,21 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-70ee09d
+
+### ✨ Highlights
+
+- Turn on **Sections and singers** under **Lyrics** to show section headings and singer colors when the sync includes them.
+- Choose **Off**, **Canvas**, or **Cover** for **Apple Music animated artwork** under **Appearance**. Canvas is the default.
+
+### 🎁 Spotify Wrapped
+
+- The **Your Top Songs** story shows the playlist cover and name with the library button underneath.
+
+### ⚙️ Settings
+
+- Settings search highlights on hover.
+- Removed Netease from lyrics sources and removed live preference syncing. One-time imports from compatible plugins are still available.
+
 ## v1.4.4-1a3d1cf
 
 ### ✨ Highlights
