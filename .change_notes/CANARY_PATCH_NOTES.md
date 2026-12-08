@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-fe1100a
+
+### ✍️ TTML Creator
+
+- Background vocals stay next to their lead lines when Creator estimates word timing. Reopening an affected draft restores misplaced vocals that still match the source and keeps their timings.
+
 ## v1.5.0-2d0aacd
 
 ### ✍️ TTML Creator
