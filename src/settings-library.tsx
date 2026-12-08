@@ -24,15 +24,13 @@ export function SourcesManager({ settings, change }: {
       return <li key={id}>
         <div className="settings-source-card" data-disabled={!enabled || undefined}>
           <span className="settings-source-rank" aria-hidden="true">{index + 1}</span>
-          <div className="settings-source-summary">
-            <strong>{name}</strong><span>{help}</span>
+          <span className="settings-source-summary"><strong>{name}</strong><span>{help}</span></span>
+          <div className="settings-source-actions">
             {id === "lrcred" && <label className="settings-source-option">
               <span>Allow AI Syncs</span>
               <Toggle label="Allow AI Syncs" checked={settings.lrcred_allow_ai_syncs}
                 onChange={(lrcred_allow_ai_syncs) => change({ lrcred_allow_ai_syncs })} />
             </label>}
-          </div>
-          <div className="settings-source-actions">
             <button type="button" className="icon-button" aria-label={`Move ${name} up`} title="Move up"
               disabled={index <= 2} onClick={() => move(-1)}><ArrowUp size={16} /></button>
             <button type="button" className="icon-button" aria-label={`Move ${name} down`} title="Move down"

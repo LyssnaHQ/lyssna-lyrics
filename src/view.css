@@ -2865,17 +2865,17 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   color: light-dark(#000a, #fffa);
 }
 
-.lyssna-lyrics-view .settings-source-card[data-disabled] :is(.settings-source-summary, .settings-source-rank) {
+.lyssna-lyrics-view .settings-source-card[data-disabled] :is(.settings-source-summary, .settings-source-rank, .settings-source-option) {
   opacity: 0.55;
 }
 
 .lyssna-lyrics-view .settings-source-option {
   display: flex;
-  width: fit-content;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
+  margin-inline-end: 7px;
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .lyssna-lyrics-view .settings-source-actions {
