@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-90a5a93
+
+### 🔍 Reviewing
+
+- Import TTML into an open review to keep its syllable splits and timings. Reopening the review resumes the imported draft.
+
 ## v1.5.0-adce317
 
 ### 🔍 Reviewing
