@@ -121,6 +121,7 @@ import {
   setUnitRoman,
   hasWordRoman,
   parseText,
+  restoreGeneratedBackgroundOrder,
   previousCursor,
   problems,
   progress,
@@ -519,6 +520,7 @@ export function TtmlCreator({
     setLinesRaw(next);
   }, []);
   const [text, setText] = useState("");
+  const [textMode, setTextMode] = useState(false);
   const geniusTextDraft = useRef<{ uri: string; text: string; lines: CreatorLine[] }>(undefined);
   const [cursor, setCursor] = useState<Cursor>({ line: 0, unit: 0 });
   const manualTimingCursor = useRef<Cursor | undefined>(undefined);
@@ -686,6 +688,18 @@ export function TtmlCreator({
 
   const editedFor = useRef<string | undefined>(undefined);
   useEffect(() => {
+    const draft = initialDraft.current;
+    const lyrics = state.lyrics;
+    if (!track || !here || draftPreview || reviewing || textMode || !lyrics || state.lyrics_uri !== track.uri ||
+        !draft?.stored || draft.uri !== track.uri || draft.lines !== lines || linesRef.current !== lines) return;
+    const restored = restoreGeneratedBackgroundOrder(lines, lyrics);
+    if (restored === lines) return;
+    draft.lines = restored;
+    replaceLines(restored);
+    setText(previous => previous === toText(lines) ? toText(restored) : previous);
+    setCursor(at => clampCursor(restored, { ...at, line: restored.indexOf(lines[at.line]) }));
+  }, [draftPreview, here, lines, replaceLines, reviewing, state.lyrics, state.lyrics_uri, textMode, track]);
+  useEffect(() => {
     const lyrics = state.lyrics;
     if (
       !track ||
@@ -810,7 +824,6 @@ export function TtmlCreator({
   const undo = useCallback(() => restoreHistory("past", "future"), [restoreHistory]);
   const redo = useCallback(() => restoreHistory("future", "past"), [restoreHistory]);
 
-  const [textMode, setTextMode] = useState(false);
   const [geniusOpen, setGeniusOpen] = useState(false);
   const [fetchingGenius, setFetchingGenius] = useState(false);
   const [geniusReview, setGeniusReview] = useState<{

@@ -1523,6 +1523,46 @@ export function fromLyrics(lyrics: Lyrics): CreatorLine[] {
     .filter((line) => line.units.length > 0);
 }
 
+/** Restore the generated vocals an older Creator placed after every lead line. */
+export function restoreGeneratedBackgroundOrder(lines: CreatorLine[], lyrics: Lyrics): CreatorLine[] {
+  const lastLead = lines.findLastIndex((line) => !line.background);
+  if (!lyrics.estimated_words || lastLead < 0 || lastLead === lines.length - 1) return lines;
+
+  const rows = lines.map((line, index) => ({ line, index, span: lineSpan(line, true), text: plain(textOf(line)) }));
+  const body = rows.slice(0, lastLead + 1);
+  const tail = rows.slice(lastLead + 1);
+  const moved = new Set<number>();
+  const after = new Map<number, CreatorLine[]>();
+  let parent: Line | undefined;
+  for (const vocal of ttmlLinesInSourceOrder(lyrics.lines)) {
+    if (vocal.ttmlIndex !== undefined) {
+      parent = vocal;
+      continue;
+    }
+    if (!parent || !vocal.background) continue;
+    const text = plain(vocal.text);
+    const matches = tail.filter(({ line, text: written, span }) =>
+      !line.part && written === text && span?.start === vocal.start_ms && span.end === vocal.end_ms);
+    const [match] = matches;
+    if (matches.length !== 1 || moved.has(match.index)) continue;
+
+    const { start_ms: start, end_ms: end, background } = parent;
+    const leadText = plain(parent.text);
+    const anchors = body.filter(({ line, text: written, span }) =>
+      line.background === background && written === leadText && !!span && span.start < end && span.end > start);
+    if (anchors.length !== 1 || anchors[0].index === lastLead) continue;
+    let target = anchors[0].index;
+    while (target < lastLead) {
+      const next = body[target + 1];
+      if (!next.line.background || next.line.part || (next.span?.start ?? -Infinity) > vocal.start_ms) break;
+      target++;
+    }
+    after.set(target, [...(after.get(target) ?? []), match.line]);
+    moved.add(match.index);
+  }
+  return moved.size ? lines.flatMap((line, index) => moved.has(index) ? [] : [line, ...(after.get(index) ?? [])]) : lines;
+}
+
 /**
  * Words in brackets are backing vocals: each bracketed run moves to a
  * background line of its own after the line, keeping its timings and

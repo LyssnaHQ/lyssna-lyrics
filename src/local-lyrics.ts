@@ -297,7 +297,12 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
 
 export function ttmlLinesInSourceOrder(lines: Line[]): Line[] {
   if (lines.every((line, index) => line.ttmlIndex === undefined || line.ttmlIndex === index)) return lines;
-  return lines.toSorted((a, b) => (a.ttmlIndex ?? Infinity) - (b.ttmlIndex ?? Infinity));
+  let position = -1;
+  // Generated backing vocals follow their source line and have no index of their own.
+  return lines.map((line) => {
+    position = line.ttmlIndex ?? position;
+    return { line, position };
+  }).sort((a, b) => a.position - b.position).map(({ line }) => line);
 }
 
 export function listLocalLyrics(): Promise<TransferLyrics[]> {
