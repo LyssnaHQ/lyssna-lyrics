@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-9968296
+
+### 🎤 Lyrics
+
+- The default Lyssna lyrics lookup sends the track ID and ISRC. The plugin uses the returned lyrics according to your enabled sources and their priority.
+
 ## v1.5.0
 
 ### Lyssna Lyrics 1.5.0 is out 🎉
