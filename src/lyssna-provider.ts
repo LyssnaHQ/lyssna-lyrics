@@ -46,7 +46,7 @@ const refreshes = new Set<string>();
 const approvals = new Map<string, RecentApproval>();
 const trackIsrc = new Map<string, string>();
 const songPaths = new Map<string, Set<string>>();
-const parsed = new WeakMap<LyricsView, Lyrics>();
+const parsed = new WeakMap<LyricsView, { isrc?: string; duration?: number; lyrics: Lyrics }>();
 const appleCredits = new Map<string, Promise<boolean | undefined>>();
 const appleSearches = new Map<string, { expires: number; result: Promise<number | null | undefined> }>();
 const pendingAuthors = new Map<string, Promise<LyssnaContributor | undefined>>();
@@ -196,13 +196,16 @@ export function clearLyssnaCache() {
 
 type Source = "lyssna" | "apple_music";
 export const lyssnaAppleSource = "Apple Music";
-const communityWithAppleFallback = "lyssna,apple_music";
-function communityPath(trackId: string, isrc?: string, uncurated = false, appleFallback = false) {
-  const source = appleFallback ? communityWithAppleFallback : "lyssna";
-  const path = trackId.startsWith("spotify:local:") && isrc
-    ? `/v1/lyrics/isrc/${isrc}?source=${source}`
-    : `/v1/lyrics/spotify/${trackId}?${isrc ? `isrc=${isrc}&` : ""}source=${source}`;
-  return uncurated ? `${path}&channel=uncurated` : path;
+function trackLyricsPath(trackId: string, isrc?: string, uncurated = false) {
+  const local = trackId.startsWith("spotify:local:");
+  const path = local ? `/v1/lyrics/isrc/${isrc}` : `/v1/lyrics/spotify/${trackId}`;
+  const query = new URLSearchParams();
+  if (!local && isrc) query.set("isrc", isrc);
+  if (uncurated) {
+    query.set("source", "lyssna");
+    query.set("channel", "uncurated");
+  }
+  return query.size ? `${path}?${query}` : path;
 }
 
 export function revalidateLyssnaSong(trackId: string, isrc?: string, approved?: ApprovedUpload) {
@@ -212,9 +215,8 @@ export function revalidateLyssnaSong(trackId: string, isrc?: string, approved?: 
   // The address a lookup used depends on whether the ISRC was known then, so both are refreshed.
   const paths = new Set(songPaths.get(trackId));
   for (const uncurated of [false, true]) {
-    paths.add(communityPath(trackId, normalizedIsrc, uncurated));
-    if (normalizedIsrc) paths.add(communityPath(trackId, normalizedIsrc, uncurated, true));
-    if (!local && normalizedIsrc) paths.add(communityPath(trackId, undefined, uncurated));
+    paths.add(trackLyricsPath(trackId, normalizedIsrc, uncurated));
+    if (!local && normalizedIsrc) paths.add(trackLyricsPath(trackId, undefined, uncurated));
   }
   for (const path of paths) {
     pending.delete(path);
@@ -226,7 +228,7 @@ export function revalidateLyssnaSong(trackId: string, isrc?: string, approved?: 
   if (approved && uuid.test(approved.songId) && uuid.test(approved.revision)) {
     for (const path of paths) {
       const { searchParams } = new URL(path, "https://api.lyssna.org");
-      if (searchParams.get("source")?.split(",").includes("lyssna") && searchParams.get("channel") !== "uncurated")
+      if (!searchParams.has("source") && !searchParams.has("channel"))
         approvals.set(path, { ...approved, expires: Date.now() + 300_000 });
     }
     while (approvals.size > cacheLimit) approvals.delete(approvals.keys().next().value!);
@@ -241,10 +243,10 @@ function coolDown(path: string) {
 export function resumeLyssnaRequests() { cooling.clear(); }
 
 let appleAllowanceResetsAt = 0;
-let appleSession: symbol | undefined;
+let lookupSession: symbol | undefined;
 
-function isAppleLookup(path: string) {
-  return new URL(path, "https://api.lyssna.org").searchParams.get("source")?.split(",").includes("apple_music") === true;
+function isAppleOnlyLookup(path: string) {
+  return new URL(path, "https://api.lyssna.org").searchParams.get("source") === "apple_music";
 }
 
 function validAnswer(value: LyricsView) {
@@ -266,37 +268,35 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
   const refreshReviewers = !!cached?.value?.song && cached.value.source !== "apple_music" &&
     !cached.reviewersChecked && !Array.isArray(cached.value.reviewers);
   if (!revalidate && !refreshReviewers && cached && Date.now() < cached.freshUntil) return cached;
-  const stale = cached && { value: cached.value ?? undefined, gimmicks: cached.gimmicks };
-  const includesApple = isAppleLookup(path);
-  if (includesApple && Date.now() < appleAllowanceResetsAt) return stale;
+  const stale = cached && { value: cached.value ?? undefined, available: cached.available, gimmicks: cached.gimmicks };
+  if (isAppleOnlyLookup(path) && Date.now() < appleAllowanceResetsAt) return stale;
   if (Date.now() < (cooling.get(path) ?? 0)) return stale;
   try {
     // Approval can change the status while the revision and its ETag stay the same.
     const refreshMetadata = refreshReviewers || isUncurated(cached?.value);
     const fresh = revalidate || refreshMetadata;
-    const requestPath = fresh ? `${path}&fresh=${Date.now()}` : path;
     const validator = refreshMetadata ? undefined : cached?.etag;
-    const options = { etag: validator, revalidate: fresh && !validator, waitForInstall: true };
-    const accessToken = includesApple ? await lyssnaAccess() : undefined;
+    const options = { etag: validator, revalidate: fresh, waitForInstall: true };
+    const accessToken = await lyssnaAccess();
     if (!current()) return;
-    let response = await lyssnaRequest(requestPath, { ...options, accessToken });
+    let response = await lyssnaRequest(path, { ...options, accessToken });
     if (!current()) return;
     if (accessToken && response?.status === 401) {
       const problem = await response.clone().json().catch(() => undefined) as { error?: string } | undefined;
       if (problem?.error === "unauthorized" && current()) {
         const renewed = await lyssnaAccess(accessToken);
-        if (renewed && current()) response = await lyssnaRequest(requestPath, { ...options, accessToken: renewed });
+        if (renewed && current()) response = await lyssnaRequest(path, { ...options, accessToken: renewed });
       }
     }
     if (!current()) return;
     const etag = response?.headers.get("ETag") ?? (response?.status === 304 ? cached?.etag : undefined);
     const same = response?.status === 304 || (response?.ok && etag && validator === etag);
     const body = response && !same
-      ? await response.json().catch(() => undefined) as (LyricsView & { gimmicks?: unknown; error?: string }) | undefined : undefined;
+      ? await response.json().catch(() => undefined) as (LyricsView & { gimmicks?: unknown; error?: string; message?: string }) | undefined : undefined;
     if (!current()) return;
     const gimmicks = parseSongGimmicks(body?.gimmicks) ?? cached?.gimmicks;
     if (!response || response.status === 429 || response.status >= 500) {
-      if (includesApple && response?.status === 429) {
+      if (response?.status === 429 && (isAppleOnlyLookup(path) || body?.message?.includes("Apple Music lookups"))) {
         const retry = response.headers.get("Retry-After");
         if (body?.error === "daily_cap" && retry && /^\d+$/.test(retry))
           appleAllowanceResetsAt = Date.now() + Math.min(86_401, Number(retry)) * 1_000;
@@ -372,44 +372,32 @@ async function lookupRefreshed(path: string, current: () => boolean, refresh: bo
 }
 
 function read(path: string) {
-  const includesApple = isAppleLookup(path);
-  const account = includesApple ? lyssnaSessionIdentity() : undefined;
-  if (includesApple && account !== appleSession) {
-    appleSession = account;
+  const account = lyssnaSessionIdentity();
+  if (account !== lookupSession) {
+    lookupSession = account;
     appleAllowanceResetsAt = 0;
-    for (const key of pending.keys()) if (isAppleLookup(key)) pending.delete(key);
-    for (const key of cooling.keys()) if (isAppleLookup(key)) cooling.delete(key);
+    pending.clear();
+    cooling.clear();
   }
   const existing = pending.get(path);
   if (existing) return existing;
   const generation = cacheGeneration;
   const refresh = refreshes.delete(path);
   const request: Promise<LookupResult | undefined> = lookupRefreshed(path, () =>
-    cacheGeneration === generation && pending.get(path) === request && (!includesApple || lyssnaSessionIdentity() === account), refresh).finally(() => {
+    cacheGeneration === generation && pending.get(path) === request && lyssnaSessionIdentity() === account, refresh).finally(() => {
     if (pending.get(path) === request) pending.delete(path);
   });
   pending.set(path, request);
   return request;
 }
 
-function timedLookupPath(trackId: string, route: string, duration: number) {
-  // The player and catalogue can disagree by a millisecond for the same recording.
-  const length = duration >= 1_000 && duration <= 3_600_000 ? `&duration_ms=${Math.round(duration / 10) * 10}` : "";
-  const path = route + length;
+function readTrackPath(trackId: string, path: string) {
   const paths = songPaths.get(trackId) ?? new Set<string>();
-  if (length && !paths.has(path) && refreshes.has(route)) {
-    refreshes.add(path);
-    const approval = approvals.get(route);
-    if (approval) {
-      approvals.set(path, approval);
-      if (approvals.size > cacheLimit) approvals.delete(approvals.keys().next().value!);
-    }
-  }
   paths.add(path);
   if (paths.size > 10) paths.delete(paths.values().next().value!);
   songPaths.set(trackId, paths);
   if (songPaths.size > cacheLimit) songPaths.delete(songPaths.keys().next().value!);
-  return path;
+  return read(path);
 }
 
 async function searchAppleSong(track: Track, duration: number) {
@@ -509,7 +497,7 @@ async function readAppleLyrics(track: Track, isrc: string | undefined, duration:
     }
   }
   async function byId(platform: "isrc" | "apple_music", id: string) {
-    const answer = await read(timedLookupPath(track.id, `/v1/lyrics/${platform}/${id}?source=apple_music`, length));
+    const answer = await readTrackPath(track.id, `/v1/lyrics/${platform}/${id}?source=apple_music`);
     if (answer?.gimmicks) onGimmicks?.(answer.gimmicks);
     const value = answer?.value;
     if (value?.source === "apple_music") return parseLyrics(value, platform === "isrc" ? id : undefined, length);
@@ -538,36 +526,38 @@ export async function readLyssnaLyrics(track: Track, lookupIsrc: Host["lookupIsr
     return null;
   }
   if (source === "apple_music") return readAppleLyrics(track, isrc, duration, onGimmicks, missedAppleIsrc);
-  const answer = await read(timedLookupPath(track.id, communityPath(track.id, isrc, uncurated), duration));
+  const answer = await readTrackPath(track.id, trackLyricsPath(track.id, isrc, uncurated));
   if (answer?.gimmicks) onGimmicks?.(answer.gimmicks);
   const value = answer?.value;
   if (!value) return value;
   if (value.source !== "apple_music") return parseLyrics(value);
 }
 
-export async function readLyssnaWithAppleFallback(track: Track, lookupIsrc: Host["lookupIsrc"], duration: number,
-  { onGimmicks, uncurated }: { onGimmicks?: ReportGimmicks; uncurated?: boolean }):
+export async function readLyssnaTrack(track: Track, lookupIsrc: Host["lookupIsrc"], duration: number,
+  onGimmicks?: ReportGimmicks):
   Promise<{ community?: Lyrics | null; apple?: Lyrics; missedAppleIsrc?: string }> {
   if (!track.local && !/^[A-Za-z0-9]{22}$/.test(track.id)) return {};
   const isrc = await trackCode(track, lookupIsrc);
-  if (!isrc) return {};
-  const answer = await read(timedLookupPath(track.id, communityPath(track.id, isrc, uncurated, true), duration));
+  if (track.local && !isrc) {
+    if (onGimmicks) void readNewYearCalendar().then(calendar => { if (calendar) onGimmicks(calendar); });
+    return { community: null };
+  }
+  const answer = await readTrackPath(track.id, trackLyricsPath(track.id, isrc));
   if (answer?.gimmicks) onGimmicks?.(answer.gimmicks);
   const value = answer?.value;
   if (value === undefined) return {};
-  if (value === null) return {
-    community: answer?.available?.lyssna === "none" ? null : undefined,
+  if (!value || value.source !== "apple_music") return {
+    community: value ? await parseLyrics(value) : null,
     missedAppleIsrc: answer?.available?.apple_music === "none" ? isrc : undefined,
   };
-  if (value.source !== "apple_music") return { community: await parseLyrics(value) };
   const apple = await parseLyrics(value, isrc, duration);
-  return { community: answer?.available?.lyssna === "none" ? null : undefined,
+  return { community: null,
     apple: apple ?? undefined, missedAppleIsrc: apple ? undefined : isrc };
 }
 
 async function parseLyrics(value: LyricsView, isrc?: string, duration?: number): Promise<Lyrics | null> {
   const previous = parsed.get(value);
-  if (previous) return previous;
+  if (previous && previous.isrc === isrc && previous.duration === duration) return previous.lyrics;
   const apple = value.source === "apple_music";
   const sourceName = apple ? lyssnaAppleSource : "Lyssna";
   const creditText = typeof value.credit?.text === "string" ? value.credit.text.trim() : undefined;
@@ -582,7 +572,7 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
   if ((value.instrumental || value.song?.instrumental) && !value.ttml?.trim()) {
     const result: Lyrics = { source: "Lyssna", credit, lyssna: attribution, available: value.available,
       lines: [], synced: false, instrumental: true };
-    parsed.set(value, result);
+    parsed.set(value, { isrc, duration, lyrics: result });
     return result;
   }
   let lyrics: Lyrics;
@@ -606,7 +596,7 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
     lyssna: attribution,
     external: apple && value.apple_id ? { source: "apple_music", id: value.apple_id } : undefined,
   };
-  parsed.set(value, result);
+  parsed.set(value, { isrc, duration, lyrics: result });
   return result;
 }
 

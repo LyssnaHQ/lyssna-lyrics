@@ -3,7 +3,7 @@ import { clearTemporaryLyrics, readLocalLyrics, lyricsChanged } from "./local-ly
 import type { Lyrics } from "./lyssna/types";
 import { parseSpotifyLyrics, readLrcLib, readLrcRed, within } from "./remote-lyrics";
 import type { AppleSyncPreference, Settings } from "./settings";
-import { clearLyssnaCache, lyssnaAppleSource, readLyssnaLyrics, readLyssnaSongwriters, readLyssnaWithAppleFallback, revalidateLyssnaSong } from "./lyssna-provider";
+import { clearLyssnaCache, lyssnaAppleSource, readLyssnaLyrics, readLyssnaSongwriters, readLyssnaTrack, revalidateLyssnaSong } from "./lyssna-provider";
 import { localTrackIsrc } from "./local-track-isrc";
 import type { SongGimmicks } from "./lyssna-gimmicks";
 
@@ -146,19 +146,32 @@ export async function readLyricsSelection(track: Track, duration: number, source
     hasCommunityGimmicks = true;
     onGimmicks(gimmicks);
   });
+  let trackLookup: ReturnType<typeof readLyssnaTrack> | undefined;
+  const readTrack = (): ReturnType<typeof readLyssnaTrack> =>
+    trackLookup ??= readLyssnaTrack(track, lookupIsrc, duration, reportCommunity).catch(() => ({}));
   let lyssnaLookup: Promise<Lyrics | null | undefined> | undefined;
-  const readCommunity = () => lyssnaLookup ??= readLyssnaLyrics(track, lookupIsrc, "lyssna", duration, {
-    onGimmicks: reportCommunity, uncurated: displayUncurated,
-  }).catch(() => undefined);
+  const readCommunity = () => lyssnaLookup ??= (async () => {
+    const { community } = await readTrack();
+    if (!displayUncurated) return community?.lyssna?.pending ? null : community;
+    if (community?.lyssna?.pending) return community;
+    // The default route only serves approved community revisions today.
+    const open = await readLyssnaLyrics(track, lookupIsrc, "lyssna", duration, {
+      onGimmicks: reportCommunity, uncurated: true,
+    }).catch(() => undefined);
+    return open ?? community;
+  })();
   let appleLookup: Promise<Lyrics | null | undefined> | undefined;
-  let missedAppleIsrc: string | undefined;
-  const readApple = () => appleLookup ??= readLyssnaLyrics(track, lookupIsrc, "apple_music", duration, {
-    missedAppleIsrc,
-    onGimmicks: onGimmicks && (gimmicks => { appleGimmicks = gimmicks; }),
-  }).catch(() => undefined).then(lyrics => {
+  const readApple = () => appleLookup ??= (async () => {
+    const { apple, missedAppleIsrc } = await readTrack();
+    if (apple) return apple;
+    // Availability describes the other sync. Fetch its file only when needed.
+    const lyrics = await readLyssnaLyrics(track, lookupIsrc, "apple_music", duration, {
+      missedAppleIsrc,
+      onGimmicks: onGimmicks && (gimmicks => { appleGimmicks = gimmicks; }),
+    }).catch(() => undefined);
     if (lyrics === undefined) onAppleUnavailable?.();
     return lyrics;
-  });
+  })();
   async function preferWordTiming(apple: Lyrics) {
     if (apple.instrumental || hasWordTiming(apple)) return apple;
     const lrcRed = sources.includes("lrcred") ? await fromSource("lrcred") : undefined;
@@ -231,17 +244,8 @@ export async function readLyricsSelection(track: Track, duration: number, source
         staticFallback = lyrics;
       }
     }
-    for (const [index, id] of sources.entries()) {
+    for (const id of sources) {
       if (id === preferred) continue;
-      // Only combine consecutive sources. A provider between them still gets its turn.
-      if (id === "lyssna" && sources[index + 1] === "apple" && preferred !== "apple" && !lyssnaLookup && !appleLookup) {
-        const pair = await readLyssnaWithAppleFallback(track, lookupIsrc, duration, {
-          onGimmicks: reportCommunity, uncurated: displayUncurated,
-        }).catch(() => undefined);
-        if (pair?.community !== undefined) lyssnaLookup = Promise.resolve(pair.community);
-        if (pair?.apple) appleLookup = Promise.resolve(pair.apple);
-        missedAppleIsrc = pair?.missedAppleIsrc;
-      }
       const lyrics = await fromSource(id);
       if (lyrics) {
         if (!timedOnly || lyrics.synced || lyrics.instrumental) return await select(lyrics, id);
@@ -250,7 +254,7 @@ export async function readLyricsSelection(track: Track, duration: number, source
     }
     return { lyrics: staticFallback };
   } finally {
-    if (onGimmicks && !hasCommunityGimmicks) void readCommunity().then(() => {
+    if (onGimmicks && !hasCommunityGimmicks) void readTrack().then(() => {
       // Apple-only answers can miss a saved override on the linked Lyssna song.
       if (!hasCommunityGimmicks && appleGimmicks) onGimmicks(appleGimmicks);
     });

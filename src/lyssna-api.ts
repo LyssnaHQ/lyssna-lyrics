@@ -134,7 +134,7 @@ async function send(path: string, { body, method, etag, installation, accessToke
   const key = route(url.pathname, requestMethod);
   if (!wrapped && url.pathname !== presencePath && limited && source !== "apple_music") {
     const endpoint = limitEndpoint(url.pathname);
-    if (response.status === 429 && (source === "lyssna,apple_music" || (url.pathname === "/v1/submissions" && body))) {
+    if (response.status === 429 && (url.pathname.startsWith("/v1/lyrics/") || (url.pathname === "/v1/submissions" && body))) {
       const problem = await response.clone().json().catch(() => null) as { error?: string; message?: string } | null;
       if (problem?.error === "open_limit" ||
           (problem?.error === "daily_cap" && problem.message?.includes("Apple Music lookups"))) {
