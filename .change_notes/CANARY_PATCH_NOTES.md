@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-6099dd3
+
+### ✍️ TTML Creator
+
+- Paste lyrics with standalone headings like `pre-chorus`, `chorus`, and `verse`. Creator turns them into sections without needing brackets or specific capitalization.
+
 ## v1.5.0-8fdbf6d
 
 ### ✍️ TTML Creator
