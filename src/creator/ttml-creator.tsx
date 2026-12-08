@@ -106,6 +106,7 @@ import {
   mergeNext,
   mergeSegments,
   moveLines,
+  moveSectionHeading,
   moveWord,
   moveWords,
   deletePicked,
@@ -282,7 +283,7 @@ type DraftHistory = {
 };
 
 type LineDrag = { kind: "line"; line: number; selected: ReadonlySet<number>; sections: ReadonlySet<number> };
-type Drag = LineDrag | { kind: "word" | "space"; at: Cursor; group?: Cursor[] };
+type Drag = LineDrag | { kind: "heading"; line: number } | { kind: "word" | "space"; at: Cursor; group?: Cursor[] };
 
 const firstHalf = (event: ReactDragEvent, vertical: boolean) => {
   const box = event.currentTarget.getBoundingClientRect();
@@ -1148,8 +1149,8 @@ export function TtmlCreator({
   const pickedRef = useRef(picked);
   pickedRef.current = picked;
   const copiedLines = useRef<{ text: string; lines: CreatorLine[] }>(undefined);
-  const insertCopiedLines = useCallback((after: number, copies: CreatorLine[], unit = 0) => {
-    const next = insertLineCopies(linesRef.current, after, copies);
+  const insertCopiedLines = useCallback((after: number, copies: CreatorLine[], unit = 0, keepSections = true) => {
+    const next = insertLineCopies(linesRef.current, after, copies, keepSections);
     setLines(next);
     setCursor(clampCursor(next, { line: after + 1, unit }));
     setGroup([]);
@@ -1422,7 +1423,9 @@ export function TtmlCreator({
     startDrag(event, { kind: "line", line, selected, sections });
   };
   const dragSection = (event: ReactDragEvent, line: number) =>
-    startDrag(event, { kind: "line", line, selected: sectionLines(line), sections: new Set([line]) });
+    startDrag(event, event.shiftKey
+      ? { kind: "line", line, selected: sectionLines(line), sections: new Set([line]) }
+      : { kind: "heading", line });
   // The picked words, or the selected word when none are picked.
   const pickedWords = () => (group.length ? group : [cursor]);
   const dragWords = (event: ReactDragEvent, at: Cursor) => {
@@ -1462,6 +1465,22 @@ export function TtmlCreator({
     setPicked(new Set(Array.from({ length: result.count }, (_, index) => result.start + index)));
     pickedFrom.current = result.order.indexOf(moving.line);
     setCursor((at) => clampCursor(result.lines, { ...at, line: result.order.indexOf(at.line) }));
+  };
+  const landHeading = (event: ReactDragEvent, from: number, before: number) => {
+    finishDrop(event);
+    const result = moveSectionHeading(lines, from, before);
+    if (!result) return;
+    setLines(result.lines);
+    const movedIndex = (index: number) => result.positions[index] >= 0 ? result.positions[index] : result.headingIndex;
+    setCursor(at => clampCursor(result.lines, { ...at, line: movedIndex(at.line) }));
+    setPicked(previous => new Set([...previous].map(movedIndex)));
+    pickedFrom.current = movedIndex(pickedFrom.current);
+    setGroup([]);
+    setSpaces([]);
+  };
+  const overHeadingRow = (event: ReactDragEvent, index: number) => {
+    const before = firstHalf(event, true);
+    over(event, `${before && lines[index].part ? "section" : "line"}:${index}:${before ? "before" : "after"}`);
   };
   const dropClass = (key: string) =>
     drop.startsWith(`${key}:`) ? ` drop-${drop.slice(key.length + 1)}` : "";
@@ -2331,7 +2350,7 @@ export function TtmlCreator({
         const indexes = selectedLineIndexes(lines, pickedLines, cursor.line);
         const after = indexes.at(-1);
         if (after === undefined) handled = false;
-        else insertCopiedLines(after, indexes.map(index => lines[index]), indexes[0] === cursor.line ? cursor.unit : 0);
+        else insertCopiedLines(after, indexes.map(index => lines[index]), indexes[0] === cursor.line ? cursor.unit : 0, false);
       } else if (ctrl) handled = false;
       else if (writingRef.current && erase) {
         const next =
@@ -3667,7 +3686,7 @@ export function TtmlCreator({
           {pickBar}
           <div
             className="ttml-lines"
-            data-dragging-lines={drag?.kind === "line" || undefined}
+            data-dragging-lines={drag?.kind === "line" || drag?.kind === "heading" || undefined}
             ref={attachLineList}
             onClick={(event) => {
               if (
@@ -3693,17 +3712,21 @@ export function TtmlCreator({
             {lines.map((line, lineIndex) => {
               const sectionHeader = line.part && <div className={`ttml-part-row${dropClass(`section:${lineIndex}`)}`}
                 onDragOver={(event) => {
+                  if (drag?.kind === "heading") {
+                    over(event, `section:${lineIndex}:before`);
+                    return;
+                  }
                   if (drag?.kind !== "line") return;
                   const join = canJoinSection(drag, lineIndex) && !firstHalf(event, true);
                   over(event, `section:${lineIndex}:${join ? "after" : "before"}`);
                 }}
                 onDrop={(event) => {
-                  if (drag?.kind !== "line") return;
-                  landLines(event, drag, lineIndex, canJoinSection(drag, lineIndex) && !firstHalf(event, true));
+                  if (drag?.kind === "heading") landHeading(event, drag.line, lineIndex);
+                  else if (drag?.kind === "line") landLines(event, drag, lineIndex, canJoinSection(drag, lineIndex) && !firstHalf(event, true));
                 }}>
                 <button type="button" className="ttml-part" data-section-start={lineIndex}
                   draggable onDragStart={(event) => dragSection(event, lineIndex)}
-                  title={`Edit section. Drag to move the entire section. ${MODIFIER}-click to select its lines.`}
+                  title={`Drag to move the header. Shift-drag to move the whole section. Click to edit. ${MODIFIER}-click to select its lines.`}
                   onClick={(event) => {
                     if (event.ctrlKey || event.metaKey || event.shiftKey) selectSection(lineIndex);
                     else editSection(lineIndex);
@@ -3714,14 +3737,18 @@ export function TtmlCreator({
                   {line.singer ? `${line.part} - ${line.singer}` : line.part}
                 </button>
               </div>;
-              const dragLine = drag?.kind === "line" ? drag.line : drag?.at.line;
+              const dragLine = drag && ("line" in drag ? drag.line : drag.at.line);
               if (windowRows && !nearRows.has(lineIndex) && cursor.line !== lineIndex &&
                 focusLine !== lineIndex && sectionEdit?.line !== lineIndex && inline?.line !== lineIndex &&
                 menu?.at.line !== lineIndex && dragLine !== lineIndex) {
                 return (
                   <Fragment key={lineIndex}>
                     {sectionHeader}
-                    <div data-line={lineIndex} className="ttml-line-slot"
+                    <div data-line={lineIndex} className={`ttml-line-slot${dropClass(`line:${lineIndex}`)}`}
+                      onDragOver={event => { if (drag?.kind === "heading") overHeadingRow(event, lineIndex); }}
+                      onDrop={event => {
+                        if (drag?.kind === "heading") landHeading(event, drag.line, lineIndex + Number(!firstHalf(event, true)));
+                      }}
                       style={{ height: rowHeights.current.get(lineIndex) ?? ESTIMATED_ROW_HEIGHT }} />
                   </Fragment>
                 );
@@ -3810,7 +3837,8 @@ export function TtmlCreator({
                     dragLines(event, lineIndex)
                   }
                   onDragOver={(event) => {
-                    if (drag?.kind === "line") {
+                    if (drag?.kind === "heading") overHeadingRow(event, lineIndex);
+                    else if (drag?.kind === "line") {
                       const before = firstHalf(event, true);
                       const aboveHeading = before && line.part && !canJoinSection(drag, lineIndex);
                       over(event, `${aboveHeading ? "section" : "line"}:${lineIndex}:${before ? "before" : "after"}`);
@@ -3818,7 +3846,9 @@ export function TtmlCreator({
                       over(event, `line:${lineIndex}:end`);
                   }}
                   onDrop={(event) => {
-                    if (drag?.kind === "line") {
+                    if (drag?.kind === "heading") {
+                      landHeading(event, drag.line, lineIndex + Number(!firstHalf(event, true)));
+                    } else if (drag?.kind === "line") {
                       const before = firstHalf(event, true);
                       landLines(event, drag, before ? lineIndex : lineIndex + 1, before && canJoinSection(drag, lineIndex));
                     } else if (drag?.kind === "word")

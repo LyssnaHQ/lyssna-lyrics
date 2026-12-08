@@ -734,10 +734,12 @@
   opacity: 0.4;
 }
 .ttml-card.drop-before,
+.ttml-line-slot.drop-before,
 .ttml-part-row.drop-before {
   box-shadow: 0 -2px 0 #fff;
 }
 .ttml-card.drop-after,
+.ttml-line-slot.drop-after,
 .ttml-part-row.drop-after {
   box-shadow: 0 2px 0 #fff;
 }

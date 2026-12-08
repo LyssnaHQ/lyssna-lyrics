@@ -225,6 +225,9 @@ const sectionFrom = (line: CreatorLine): SongSection | undefined =>
   line.part
     ? { part: line.part, ...(line.singer && { singer: line.singer }) }
     : undefined;
+const emptySection = (section: SongSection): CreatorLine =>
+  ({ units: [], background: false, opposite: false, ...section });
+const withoutSection = ({ part: _part, singer: _singer, ...line }: CreatorLine): CreatorLine => line;
 const isSectionLine = (text: string) => /^\[[^\]]*\]$/.test(text.trim());
 
 const plain = (text: string) =>
@@ -1315,13 +1318,11 @@ export function parseText(text: string, { bareSections = false } = {}): CreatorL
   const lastContent = bareSections ? rows.findLastIndex((line) => !!line.trim()) : -1;
   let section: SongSection | undefined;
   for (const [index, raw] of rows.entries()) {
-    if (isSectionLine(raw)) {
-      section = sectionOf(raw);
-      continue;
-    }
+    const bracketed = isSectionLine(raw);
     const part = index < lastContent ? bareSongPart(raw) : undefined;
-    if (part) {
-      section = { part };
+    if (bracketed || part) {
+      if (section) lines.push(emptySection(section));
+      section = part ? { part } : sectionOf(raw);
       continue;
     }
     let body = raw.trim();
@@ -1356,6 +1357,7 @@ export function parseText(text: string, { bareSections = false } = {}): CreatorL
       section = undefined;
     }
   }
+  if (section) lines.push(emptySection(section));
   return lines;
 }
 
@@ -2031,10 +2033,27 @@ export function clearLines(
   );
 }
 
-export const removeLines = (
+export function removeLines(
   lines: CreatorLine[],
   picked: ReadonlySet<number>,
-) => lines.filter((_, index) => !picked.has(index));
+): CreatorLine[] {
+  const remaining: CreatorLine[] = [];
+  let heading: SongSection | undefined;
+  for (const [index, line] of lines.entries()) {
+    if (line.part && heading) {
+      remaining.push(emptySection(heading));
+      heading = undefined;
+    }
+    if (picked.has(index)) {
+      heading = sectionFrom(line) ?? heading;
+      continue;
+    }
+    remaining.push(heading ? { ...withoutSection(line), ...heading } : line);
+    heading = undefined;
+  }
+  if (heading) remaining.push(emptySection(heading));
+  return remaining;
+}
 
 export function editUnit(
   lines: CreatorLine[],
@@ -2075,7 +2094,7 @@ export function editUnit(
     ? lines.map((each, index) =>
         index === at.line ? { ...each, units, ...(trailingSpace && { spaceAfter: true }) } : each,
       )
-    : lines.filter((_, index) => index !== at.line);
+    : removeLine(lines, at.line);
 }
 
 /** Text-only review edits can keep the original TTML structure and timecodes. */
@@ -2490,14 +2509,14 @@ function picksToNewLine(
 
 // Picked words are found by identity, so the copy needs its own words or
 // an edit to either line would land on both.
-export const insertLineCopies = (lines: CreatorLine[], after: number, copies: readonly CreatorLine[]) => [
+export const insertLineCopies = (lines: CreatorLine[], after: number, copies: readonly CreatorLine[], keepSections = true) => [
   ...lines.slice(0, after + 1),
-  ...copies.map((line) => ({ ...line, units: line.units.map((unit) => ({ ...unit })) })),
+  ...copies.map((line) => ({ ...(keepSections ? line : withoutSection(line)), units: line.units.map((unit) => ({ ...unit })) })),
   ...lines.slice(after + 1),
 ];
 
 export const duplicateLine = (lines: CreatorLine[], index: number) =>
-  lines[index] ? insertLineCopies(lines, index, [lines[index]]) : lines;
+  lines[index] ? insertLineCopies(lines, index, [lines[index]], false) : lines;
 
 function mergeUnits(first: CreatorUnit, second: CreatorUnit): CreatorUnit {
   const firstParts = romanParts(first);
@@ -2631,18 +2650,19 @@ export function deletePicked(
   const joins = new Set(
     gaps.flatMap((gap) => lines[gap.line]?.units[gap.unit] ?? []),
   );
-  return lines
-    .map((line, index): CreatorLine => {
-      const { spaceAfter, ...rest } = line;
-      const units = without(line.units, gone, joins);
-      const next: CreatorLine = { ...rest, units };
-      const trailing = gaps.some(
-        (gap) => gap.line === index && gap.unit === line.units.length,
-      );
-      if (spaceAfter && !trailing) next.spaceAfter = true;
-      return next;
-    })
-    .filter((line, index) => line.units.length || !lines[index].units.length);
+  const removed = new Set<number>();
+  const edited = lines.map((line, index): CreatorLine => {
+    const { spaceAfter, ...rest } = line;
+    const units = without(line.units, gone, joins);
+    if (!units.length && line.units.length) removed.add(index);
+    const next: CreatorLine = { ...rest, units };
+    const trailing = gaps.some(
+      (gap) => gap.line === index && gap.unit === line.units.length,
+    );
+    if (spaceAfter && !trailing) next.spaceAfter = true;
+    return next;
+  });
+  return removed.size ? removeLines(edited, removed) : edited;
 }
 
 export const insertBlankLine = (lines: CreatorLine[], after: number) => [
@@ -2652,7 +2672,32 @@ export const insertBlankLine = (lines: CreatorLine[], after: number) => [
 ];
 
 export const removeLine = (lines: CreatorLine[], index: number) =>
-  lines.filter((_, position) => position !== index);
+  removeLines(lines, new Set([index]));
+
+/** Move the heading to the boundary before a lyric line without moving any lyrics. */
+export function moveSectionHeading(lines: CreatorLine[], from: number, before: number) {
+  const source = lines[from];
+  const section = source && sectionFrom(source);
+  if (!section || from === before || before < 0 || before > lines.length) return;
+  const target = lines[before];
+  const insert = !target || !!target.part;
+  const remove = !source.units.length;
+  const positions: number[] = [];
+  const moved: CreatorLine[] = [];
+  for (const [index, line] of lines.entries()) {
+    if (insert && index === before) moved.push(emptySection(section));
+    if (remove && index === from) {
+      positions.push(-1);
+      continue;
+    }
+    positions.push(moved.length);
+    moved.push(index === from ? withoutSection(line) : index === before && !insert
+      ? { ...withoutSection(line), ...section } : line);
+  }
+  if (before === lines.length) moved.push(emptySection(section));
+  const headingIndex = before - (remove && from < before ? 1 : 0);
+  return { lines: moved, positions, headingIndex };
+}
 
 /** `before` refers to the original list. Only headings in `sections` travel with the selection. */
 export function moveLines(lines: CreatorLine[], selected: ReadonlySet<number>, before: number,
@@ -2805,7 +2850,7 @@ export function moveWord(
           ? { ...line, units: kept }
           : line,
     )
-    .filter((line) => line.units.length);
+    .filter((line) => line.units.length || line.part);
 }
 
 function gather(lines: CreatorLine[], from: Cursor[]) {
@@ -2879,7 +2924,7 @@ export function moveWords(
         ? line
         : { ...line, units };
     })
-    .filter((line) => line.units.length);
+    .filter((line) => line.units.length || line.part);
 }
 
 /** Moves the gap before `from.unit` to before `to.unit`, a syllable joint. */
