@@ -1121,17 +1121,17 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
         </button>
         {!instrumental && !correction && <button
           disabled={!uri || !ttml || editorOpen || opening || busy}
-          onClick={() => uri && ttml && onOpen({ submission, uri, ttml })}
+          onClick={() => uri && ttml && onOpen({ submission, uri, ttml, resumeDraft: true })}
         >
           <SquarePen size={14} />{" "}
-          {opening ? "Opening…" : editorOpen ? "Opened in editor" : "Open in editor"}
+          {opening ? "Opening…" : editorOpen ? "Opened in editor" : hasSavedDraft ? "Resume saved draft" : "Open in editor"}
         </button>}
-        {(hasSavedDraft || (hasSongDraft && !songDraftEdit)) && !instrumental && !correction && <button
+        {hasSongDraft && !songDraftEdit && !instrumental && !correction && <button
           disabled={!uri || !ttml || opening || busy}
-          title={hasSongDraft ? "Apply matching lyric, section and vocal edits using the submitted timing" : undefined}
-          onClick={() => uri && ttml && onOpen({ submission, uri, ttml, resumeDraft: hasSavedDraft, useSongDraft: hasSongDraft })}
+          title="Apply matching lyric, section and vocal edits using the submitted timing"
+          onClick={() => uri && ttml && onOpen({ submission, uri, ttml, useSongDraft: true })}
         >
-          <SquarePen size={14} /> {hasSavedDraft ? "Resume saved draft" : "Use saved song draft"}
+          <SquarePen size={14} /> Use saved song draft
         </button>}
         <a href={`https://lyssna.org/submission?id=${encodeURIComponent(id)}`} target="_blank" rel="noopener noreferrer">
           <ExternalLink size={14} /> Open on site

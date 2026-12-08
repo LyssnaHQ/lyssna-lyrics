@@ -2903,18 +2903,30 @@ export function TtmlCreator({
   const importFile = async (file: File) => {
     if (file.size > 2_000_000) return notify("Lyric file exceeds 2 MB", true);
     const format = formatOf(file.name);
-    const source = await file.text();
+    const previous = current.current;
     try {
+      const source = await file.text();
       const parsed = (WORD_FORMATS as readonly string[]).includes(format)
         ? parseWordFormat(format as WordFormat, source)
         : fromLyrics(await onParse(file.name, source, track));
+      if (!root.isConnected) return;
+      if (current.current !== previous) return notify("The draft changed while the file was loading. Import it again.", true);
       if (!parsed.length)
         return notify(`No lyrics found in ${file.name}.`, true);
-      setReviewEdit(undefined);
-      setDraftReview(undefined);
+      const next = joinHyphenated(parsed);
+      history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), {
+        lines: previous.lines, draft: { text: previous.text, metadata: previous.metadata, appleOriginal: previous.appleOriginal },
+      }];
+      history.current.future = [];
+      if (!activeReview) {
+        setReviewEdit(undefined);
+        setDraftReview(undefined);
+      }
+      editedFor.current = track?.uri;
       setAppleOriginal(undefined);
-      setLines(parsed);
-      setText(toText(parsed));
+      replaceLines(next);
+      setText(toText(next));
+      setTextMode(false);
       setCursor({ line: 0, unit: 0 });
       notify(
         `Imported ${parsed.length} line${parsed.length === 1 ? "" : "s"} from ${file.name}. Ctrl+Z undoes it.`,

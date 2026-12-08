@@ -1462,7 +1462,9 @@ function attachTrailingPunctuation(line: CreatorLine): CreatorLine {
   return units.length === line.units.length ? line : { ...line, units };
 }
 
-export function fromLyrics(lyrics: Lyrics, { preserveSpans = false } = {}): CreatorLine[] {
+export function fromLyrics(lyrics: Lyrics, {
+  preserveSpans = lyrics.source === "Imported TTML" && !lyrics.estimated_words,
+} = {}): CreatorLine[] {
   let voices: string[] = [];
   const sourceLines = ttmlLinesInSourceOrder(lyrics.lines);
   const firstLine = sourceLines.findIndex((line) => line.text.trim());
