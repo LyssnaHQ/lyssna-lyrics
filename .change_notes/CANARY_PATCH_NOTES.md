@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-e9e5fe6
+
+### ✨ Highlights
+
+- Reorder and enable lyric sources directly in **Source priority** at the bottom of the **Sources** tab.
+
 ## v1.4.4-70ee09d
 
 ### ✨ Highlights
