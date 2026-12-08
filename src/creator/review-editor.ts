@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from "react";
+import { replaceLocalTtmlWords } from "../local-lyrics";
 import type { ReviewSubmission } from "./review-api";
 import type { ReviewQuote } from "./review-quotes";
-import type { CreatorLine } from "./ttml-creator-model";
-import type { Lyrics } from "./types";
+import { defaultMetadata, timedTextEdits, type CreatorLine, type MetaEntry, type SongMeta } from "./ttml-creator-model";
+import type { Lyrics, Track } from "./types";
 
 export type ReviewOpen = {
   submission: ReviewSubmission;
@@ -30,6 +31,25 @@ export type ReviewDraft = {
   save(): string;
 };
 
+export type SongDraftPreview = { song: Track; lines: CreatorLine[]; metadata?: MetaEntry[] };
+
+export function reviewMetadata(song: SongMeta, lyrics: Lyrics) {
+  const metadata = defaultMetadata(song);
+  if (lyrics.songwriters?.length && !metadata.some(entry => entry.key === "songwriters")) {
+    metadata.push({ key: "songwriters", values: lyrics.songwriters });
+  }
+  return metadata;
+}
+
+export function reviewTtmlWithEdits(original: { ttml: string; lines: CreatorLine[]; entries: MetaEntry[] },
+  lines: CreatorLine[], entries: MetaEntry[], rewritten: string) {
+  if (JSON.stringify(entries) === JSON.stringify(original.entries)) {
+    const edits = timedTextEdits(original.lines, lines);
+    if (edits?.length) return replaceLocalTtmlWords(original.ttml, edits) ?? rewritten;
+  }
+  return rewritten;
+}
+
 type ReviewQuoteContext = {
   uri: string;
   id: string;
@@ -41,6 +61,7 @@ type ReviewQuoteContext = {
 export function createReviewEditor() {
   let request: ReviewOpen | undefined;
   let draft: ReviewDraft | undefined;
+  let songDraftPreview: SongDraftPreview | undefined;
   let quoteContext: ReviewQuoteContext | undefined;
   const listeners = new Set<() => void>();
   const update = () => listeners.forEach(listener => listener());
@@ -51,6 +72,16 @@ export function createReviewEditor() {
     },
     request: () => request,
     draft: () => draft,
+    songDraftPreview: () => songDraftPreview,
+    showSongDraftPreview(preview: SongDraftPreview) {
+      songDraftPreview = preview;
+      update();
+      return () => {
+        if (songDraftPreview !== preview) return;
+        songDraftPreview = undefined;
+        update();
+      };
+    },
     quoteContext: () => quoteContext,
     registerQuoteContext(context: ReviewQuoteContext) {
       quoteContext = context;

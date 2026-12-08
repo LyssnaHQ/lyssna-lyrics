@@ -4,6 +4,18 @@ import { normalizeIsrc } from "../spotify-track-metadata";
 import type { MetaEntry, SongMeta } from "./ttml-creator-model";
 import type { Track } from "./types";
 
+export function creatorTrackMeta(track: Track): SongMeta {
+  return {
+    name: track.name,
+    artists: track.artists.map(artist => artist.name),
+    album: track.album?.name,
+    spotifyId: track.is_local ? undefined : track.id,
+    durationMs: track.duration_ms,
+    songwriters: track.songwriters,
+    spotifyFields: track.spotify?.isrc ? [{ key: "isrc", values: [track.spotify.isrc] }] : undefined,
+  };
+}
+
 export function creatorSpotifyTrack(track: Track): SpotifyTrack {
   return track.spotify ?? {
     id: track.id, title: track.name, artists: track.artists.map(({ name }) => name).join(", "),

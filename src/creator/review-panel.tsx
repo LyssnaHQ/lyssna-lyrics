@@ -24,6 +24,8 @@ import { watchReleaseToast } from "../release-notices";
 import { readSidebarDetail, saveSidebarDetail } from "../sidebar-location";
 import { spotifySongUri } from "../spotify-song";
 import { TrackArtwork } from "../spotify-artwork";
+import { creatorTrackMeta } from "./track-metadata";
+import { fromLyrics, joinHyphenated, progress, toTtml, withTrackMetadata } from "./ttml-creator-model";
 import { loadDraft } from "./ttml-saves";
 import { dismissSubmittedDraft } from "./ttml-working";
 import type { Lyrics } from "./types";
@@ -35,7 +37,7 @@ import {
   saveReviewDraftText,
   type ReviewDecisionDraft,
 } from "./review-draft-storage";
-import { matchesReview, type ReviewDraft, type ReviewEditor, type ReviewOpen, type ReviewPreview } from "./review-editor";
+import { matchesReview, reviewMetadata, reviewTtmlWithEdits, type ReviewDraft, type ReviewEditor, type ReviewOpen, type ReviewPreview } from "./review-editor";
 import { ignoredReviews, ignoreReasons } from "./review-ignore";
 import { holderName, useQueueLocks, useReviewLock, type ReviewLockView } from "./review-lock";
 import { readReviewActivity, readReviewHistory, saveReviewActivity, saveReviewHistory, type ReviewHistorySnapshot } from "./review-history-storage";
@@ -809,11 +811,23 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
   const [ttml, setTtml] = useState<string | null>();
   const [preview, setPreview] = useState<Lyrics>();
   const editorDraft = draft?.uri === uri && matchesReview(draft?.submission, submission) ? draft : undefined;
-  const hasEdits = !!editorDraft?.ready && editorDraft.submission.changed;
   const editorOpen = !!editorDraft?.open;
-  const savedDraft = useMemo(() => {
-    if (uri && !editorDraft && ttml) return loadDraft(uri);
-  }, [uri, editorDraft, ttml, submission]);
+  const displayedSongDraft = useSyncExternalStore(editor.subscribe, editor.songDraftPreview);
+  const { savedDraft, songDraftEdit } = useMemo(() => {
+    if (!uri || !ttml || editorDraft) return {};
+    const savedDraft = loadDraft(uri);
+    if (!preview || displayedSongDraft?.song.uri !== uri || !progress(displayedSongDraft.lines).done)
+      return { savedDraft };
+    const song = creatorTrackMeta(displayedSongDraft.song);
+    const lines = joinHyphenated(fromLyrics(preview));
+    const entries = withTrackMetadata(reviewMetadata(song, preview), song);
+    const draftEntries = withTrackMetadata(displayedSongDraft.metadata ?? entries, song);
+    const draftTtml = toTtml(displayedSongDraft.lines, song, draftEntries);
+    if (draftTtml === toTtml(lines, song, draftEntries)) return { savedDraft };
+    const songDraftEdit = reviewTtmlWithEdits({ ttml, lines, entries }, displayedSongDraft.lines, draftEntries, draftTtml);
+    return { savedDraft, songDraftEdit };
+  }, [uri, ttml, preview, displayedSongDraft, editorDraft]);
+  const hasEdits = (!!editorDraft?.ready && editorDraft.submission.changed) || !!songDraftEdit;
   const hasSavedDraft = !!savedDraft?.lines.length && matchesReview(savedDraft.review, submission);
   const hasSongDraft = !!savedDraft?.lines.length && !savedDraft.review;
   const [showPreview, setShowPreview] = useState(false);
@@ -844,7 +858,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
   const noteField = useRef<HTMLTextAreaElement>(null);
   const [quoteTooLong, setQuoteTooLong] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [correction, setCorrection] = useState<{ original: ReviewSubmission; draft: ReviewDraft; ttml: string; username: string }>();
+  const [correction, setCorrection] = useState<{ original: ReviewSubmission; draft: Pick<ReviewDraft, "uri" | "lines">; ttml: string; username: string }>();
   const [decisionError, setDecisionError] = useState("");
   // another reviewer's lock keeps the decisions shut
   const reviewBlocked = !!lock && !lock.free;
@@ -957,7 +971,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
   };
   const decide = async (action: ReviewAction, withEdits = false) => {
     if (busy || reviewBlocked || submission.status !== "pending" || !canDecide) return;
-    if (withEdits && !hasEdits) return;
+    if (action === "approve" && withEdits !== hasEdits) return;
     setBusy(true);
     onDeciding(true);
     setDecisionError("");
@@ -965,7 +979,11 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
       const candidate = withEdits ? editor.draft() : undefined;
       const reviewDraft = candidate?.uri === uri && candidate?.ready && candidate.submission.changed &&
         matchesReview(candidate.submission, submission) ? candidate : undefined;
-      const edit = reviewDraft?.save();
+      const currentSongDraft = withEdits && songDraftEdit && uri && displayedSongDraft &&
+        displayedSongDraft === editor.songDraftPreview() && uri === spotifySongUri(host.track()?.id ?? "")
+        ? { uri, lines: displayedSongDraft.lines } : undefined;
+      const edit = reviewDraft?.save() ?? (currentSongDraft ? songDraftEdit : undefined);
+      const approvedDraft = reviewDraft ?? currentSongDraft;
       if (withEdits && !edit) throw new Error("Open this submission in TTML Creator to approve your corrections.");
       const account = edit ? cachedLyssnaProfile() ?? await readLyssnaProfile() : undefined;
       if (edit && !account) throw new Error("Sign in to Lyssna to submit your edit.");
@@ -988,8 +1006,8 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
       onSubmissionChanged(decided);
       if (decided.status === "changes_requested") onActivity([[id, Date.parse(decided.decided_at ?? "") || Date.now()]]);
       if (action === "approve") refreshPublished(decided);
-      if (edit && account && reviewDraft) {
-        const saved = { original: decided, draft: reviewDraft, ttml: edit, username: account.username };
+      if (edit && account && approvedDraft) {
+        const saved = { original: decided, draft: approvedDraft, ttml: edit, username: account.username };
         setCorrection(saved);
         onRefresh();
         await publishCorrection(saved);
@@ -1108,7 +1126,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
           <SquarePen size={14} />{" "}
           {opening ? "Opening…" : editorOpen ? "Opened in editor" : "Open in editor"}
         </button>}
-        {(hasSavedDraft || hasSongDraft) && !instrumental && !correction && <button
+        {(hasSavedDraft || (hasSongDraft && !songDraftEdit)) && !instrumental && !correction && <button
           disabled={!uri || !ttml || opening || busy}
           title={hasSongDraft ? "Use the saved Creator draft as your edits to this submission" : undefined}
           onClick={() => uri && ttml && onOpen({ submission, uri, ttml, resumeDraft: hasSavedDraft, useSongDraft: hasSongDraft })}
@@ -1315,12 +1333,14 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
             <>
               <button
                 className="review-confirm"
-                disabled={busy || reviewBlocked || !canDecide}
+                disabled={busy || reviewBlocked || !canDecide || hasEdits}
+                title={hasEdits ? "Use Approve with edits to include your corrections" : undefined}
                 onClick={() => void decide("approve")}
               >
                 <CircleCheck size={14} /> {instrumental ? "Approve as instrumental" : "Approve"}
               </button>
               {!instrumental && <button
+                className="review-confirm"
                 disabled={busy || reviewBlocked || !ttml || !hasEdits}
                 title={
                   hasEdits

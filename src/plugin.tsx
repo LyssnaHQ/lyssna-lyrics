@@ -599,7 +599,7 @@ type DetachedPreview = { playback?: CreatorPlayback };
 
 function PopoutView({ host, view, close, preview }: { host: Host; view: Window; close: () => void; preview?: DetachedPreview }) {
   const { track, playing: spotifyPlaying, narrating } = usePlayback(host, true);
-  const draft = useDraftPreview(preview && track ? spotifySongUri(track.id) : undefined, true);
+  const draft = useDraftPreview(preview && track ? spotifySongUri(track.id) : undefined, true)?.lyrics;
   const localPlayback = preview?.playback?.trackId === track?.id ? preview?.playback : undefined;
   const playing = localPlayback?.playing ?? spotifyPlaying;
   const preferences = useLiveSettings();
@@ -818,7 +818,8 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const [dismissedDetachedUri, setDismissedDetachedUri] = useState<string>();
   const [showingOriginal, setShowingOriginal] = useState(false);
   const draftUri = trackId && !showCreator ? spotifySongUri(trackId) : undefined;
-  const savedDraft = useDraftPreview(detachedPreview && dismissedDetachedUri === draftUri ? undefined : draftUri, !!detachedPreview);
+  const workingDraft = useDraftPreview(detachedPreview && dismissedDetachedUri === draftUri ? undefined : draftUri, !!detachedPreview);
+  const savedDraft = workingDraft?.lyrics;
   const duration = host.duration();
   const foundLyrics = useTrackLyrics(track, duration, view, preferences, host, {
     seasonal: preferences.lyrics_snowfall && !showCreator,
@@ -846,6 +847,10 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const reviewLyrics = editedReview?.lines.length ? editedReview : review?.lyrics;
   const preview = reviewLyrics ?? savedPreview;
   const draft = showingOriginal ? undefined : preview;
+  const displayedSongDraft = !detachedPreview && savedPreview && !reviewLyrics ? workingDraft?.songDraft : undefined;
+  useLayoutEffect(() => {
+    if (displayedSongDraft) return reviewEditor?.showSongDraftPreview(displayedSongDraft);
+  }, [displayedSongDraft, reviewEditor]);
   const onReviewQuote = useReviewComments(reviewEditor, draft ? draftUri : undefined,
     review?.submission ?? (editorDraft?.uri === draftUri ? editorDraft?.submission : undefined));
   const [reviewerOverride, setReviewerOverride] = useState<boolean>();

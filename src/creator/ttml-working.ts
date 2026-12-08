@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
+import type { SongDraftPreview } from "./review-editor";
 import { type CreatorLine, toLyrics } from "./ttml-creator-model";
-import type { Lyrics } from "./types";
 
-const working = new Map<string, CreatorLine[]>();
-type LiveDraft = { lines: CreatorLine[]; edited: boolean; previewOnClose: boolean };
+const working = new Map<string, LiveDraft>();
+type LiveDraft = { lines: CreatorLine[]; edited: boolean; previewOnClose: boolean; songDraft?: SongDraftPreview };
 const live = new Map<string, LiveDraft>();
 const dismissed = new Map<string, { scope: "main" | "all"; lines?: CreatorLine[] }>();
 export const liveDraftChanged = "lyssna-lyrics:live-draft-changed";
@@ -39,7 +39,8 @@ let shown = showsPreview();
 // Detached previews follow the open editor, including its initial lyrics.
 export function showLive(uri: string, draft: LiveDraft) {
   const previous = live.get(uri);
-  if (previous?.lines === draft.lines && previous.edited === draft.edited && previous.previewOnClose === draft.previewOnClose) return;
+  if (previous?.lines === draft.lines && previous.edited === draft.edited && previous.previewOnClose === draft.previewOnClose &&
+      previous.songDraft?.song === draft.songDraft?.song && previous.songDraft?.metadata === draft.songDraft?.metadata) return;
   live.set(uri, draft);
   window.dispatchEvent(new CustomEvent(liveDraftChanged, { detail: uri }));
 }
@@ -51,7 +52,7 @@ export function publishDraftPreview(uri: string, requested = false) {
   const dismissedEverywhere = dismissal?.scope === "all" && dismissal.lines === draft.lines;
   if (!requested && (dismissedEverywhere || !draft.previewOnClose)) return;
   dismissed.delete(uri);
-  if (draft.lines.length) working.set(uri, draft.lines);
+  if (draft.lines.length) working.set(uri, draft);
   else working.delete(uri);
   window.dispatchEvent(new CustomEvent(liveDraftChanged, { detail: uri }));
 }
@@ -62,16 +63,16 @@ export function dismissSubmittedDraft(uri: string, lines: CreatorLine[]) {
   return true;
 }
 
-function draftPreview(uri: string | undefined, detached: boolean): Lyrics | null {
+function draftPreview(uri: string | undefined, detached: boolean) {
   if (!uri) return null;
   const dismissal = dismissed.get(uri);
   const draft = live.get(uri);
   if (!detached && (!shown || dismissal)) return null;
   if (detached && dismissal?.scope === "all" && (!draft?.edited || draft.lines === dismissal.lines)) return null;
-  const lines = detached ? draft?.lines ?? working.get(uri) : working.get(uri);
-  if (!lines?.length) return null;
-  const lyrics = toLyrics(lines);
-  return lyrics.lines.length ? lyrics : null;
+  const preview = (detached ? draft : undefined) ?? working.get(uri);
+  if (!preview?.lines.length) return null;
+  const lyrics = toLyrics(preview.lines);
+  return lyrics.lines.length ? { lyrics, songDraft: preview.songDraft } : null;
 }
 
 export function useDraftPreview(uri: string | undefined, detached = false) {

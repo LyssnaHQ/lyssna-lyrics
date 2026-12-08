@@ -47,10 +47,10 @@ import { diagnosticLoggingEnabled, logDiagnostic, subscribeDiagnosticLogging, ty
 import type { CreatorState } from "./types";
 import type { Lyrics, PlayerRequest, Track } from "./types";
 import { readCreatorSongwriters } from "./current-lyrics";
-import { creatorSpotifyTrack, readCreatorTrackMetadata } from "./track-metadata";
-import { parseLocalTtml, replaceLocalTtmlWords } from "../local-lyrics";
+import { creatorSpotifyTrack, creatorTrackMeta, readCreatorTrackMetadata } from "./track-metadata";
+import { parseLocalTtml } from "../local-lyrics";
 import type { SubmissionFeedback } from "../lyssna-submission";
-import { matchesReview, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
+import { matchesReview, reviewMetadata, reviewTtmlWithEdits, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
 import { matchingReviewLines, matchingWordQuote, type ReviewQuoteWord } from "./review-quotes";
 import { resendSync } from "./submission-feedback";
 import {
@@ -136,7 +136,6 @@ import {
   replaceMatching,
   splitUnit,
   timed,
-  timedTextEdits,
   textOf,
   toText,
   toTtml,
@@ -358,16 +357,6 @@ function readRowTiming(line: CreatorLine) {
   });
   return { span: lineSpan(line), readings, times };
 }
-
-const meta = (track: Track): SongMeta => ({
-  name: track.name,
-  artists: track.artists.map((artist) => artist.name),
-  album: track.album?.name,
-  spotifyId: track.is_local ? undefined : track.id,
-  durationMs: track.duration_ms,
-  songwriters: track.songwriters,
-  spotifyFields: track.spotify?.isrc ? [{ key: "isrc", values: [track.spotify.isrc] }] : undefined,
-});
 
 const TimePill = memo(function TimePill({ ms, end }: { ms?: number; end?: boolean }) {
   return (
@@ -1751,10 +1740,11 @@ export function TtmlCreator({
     showLive(track.uri, {
       lines,
       edited,
+      songDraft: draftReview || reviewing ? undefined : { song: track, lines, metadata },
       previewOnClose: (edited || (initial.stored && !state.lyrics_pending)) &&
         (!sourceLines || lyricsDifferForPreview(sourceLines, lines)),
     });
-  }, [lines, track, sourceLines, state.lyrics_pending]);
+  }, [lines, track, sourceLines, state.lyrics_pending, draftReview, reviewing, metadata]);
   const checked = checkedSource?.uri === track?.uri && checkedSource?.basedOn === state.lyrics ? checkedSource : undefined;
   const comparedSourceLines = checked?.lines ?? (availableSource ? sourceLines : undefined);
   const sourceName = checked?.name ?? availableSource?.source;
@@ -2753,7 +2743,7 @@ export function TtmlCreator({
   const issues = useMemo(() => problems(lines), [lines]);
   const { done, total, lineTimed } = useMemo(() => progress(lines), [lines]);
   const songMetadata = useMemo(() => track ? {
-    ...meta(track), ...(!reviewing && catalogueMetadata?.uri === track.uri ? catalogueMetadata.fields : {}),
+    ...creatorTrackMeta(track), ...(!reviewing && catalogueMetadata?.uri === track.uri ? catalogueMetadata.fields : {}),
   } : undefined, [track, catalogueMetadata, reviewing]);
   const entries = useMemo(
     () =>
@@ -2801,12 +2791,9 @@ export function TtmlCreator({
       const loaded = joinHyphenated(fromLyrics(lyrics));
       if (!loaded.length) throw new Error("No lyric lines found.");
       if (!submission.head_revision_id) throw new Error("The submission has no lyric revision.");
-      const song = meta(track);
-      const reviewMetadata = defaultMetadata(song);
-      if (lyrics.songwriters?.length && !reviewMetadata.some((entry) => entry.key === "songwriters")) {
-        reviewMetadata.push({ key: "songwriters", values: lyrics.songwriters });
-      }
-      const reviewEntries = withTrackMetadata(reviewMetadata, song);
+      const song = creatorTrackMeta(track);
+      const metadata = reviewMetadata(song, lyrics);
+      const reviewEntries = withTrackMetadata(metadata, song);
       const binding = {
         id: submission.id, uri, revision: submission.head_revision_id, submitterId,
         baseline: toTtml(loaded, song, reviewEntries), ttml: submittedTtml, lines: loaded, entries: reviewEntries,
@@ -2838,7 +2825,7 @@ export function TtmlCreator({
       replaceLines(next);
       setDraftReview({ id: binding.id, revision: binding.revision, submitterId });
       setText(resume?.text ?? toText(next));
-      setMetadata(resume?.metadata ?? reviewMetadata);
+      setMetadata(resume?.metadata ?? metadata);
       if (positionMs !== undefined) seek(positionMs);
       setCursor(cursorAt(next, read()));
       setTextMode(false);
@@ -2858,16 +2845,9 @@ export function TtmlCreator({
     () => activeReview && done && songMetadata ? toTtml(lines, songMetadata, entries) : "",
     [activeReview, done, songMetadata, lines, entries],
   );
-  const saveReviewTtml = useCallback(() => {
-    if (activeReview && JSON.stringify(entries) === JSON.stringify(activeReview.entries)) {
-      const edits = timedTextEdits(activeReview.lines, lines);
-      if (edits?.length) {
-        const updated = replaceLocalTtmlWords(activeReview.ttml, edits);
-        if (updated) return updated;
-      }
-    }
-    return reviewTtml;
-  }, [activeReview, entries, lines, reviewTtml]);
+  const saveReviewTtml = useCallback(() => activeReview
+    ? reviewTtmlWithEdits(activeReview, lines, entries, reviewTtml) : reviewTtml,
+  [activeReview, entries, lines, reviewTtml]);
   useLayoutEffect(() => {
     const initial = initialDraft.current;
     if (!track || initial?.uri !== track.uri || lines !== linesRef.current) return;
@@ -2914,7 +2894,7 @@ export function TtmlCreator({
         type: format === "ttml" ? "application/ttml+xml" : "text/plain",
       }),
     );
-    link.download = fileName(meta(track)).replace(/\.ttml$/, `.${format}`);
+    link.download = fileName(creatorTrackMeta(track)).replace(/\.ttml$/, `.${format}`);
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
   };
@@ -2992,7 +2972,7 @@ export function TtmlCreator({
   const apply = () => {
     if (!track || !here) return;
     flushDraft();
-    void onApply(track, fileName(meta(track)), ttml());
+    void onApply(track, fileName(creatorTrackMeta(track)), ttml());
   };
   const [submitting, setSubmitting] = useState(false);
   const submittable = !!track?.id && (!track.is_local || !!(here ? localIsrc : track.spotify?.isrc));
