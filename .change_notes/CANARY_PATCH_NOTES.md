@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-644ab59
+
+### 🎤 Lyrics
+
+- With **Sections and singers** enabled, lyric lines lose their singer color when they stop being active.
+
 ## v1.4.4-8681f69
 
 ### 🛠️ Fixes
