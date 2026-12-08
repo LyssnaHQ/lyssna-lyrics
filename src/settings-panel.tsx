@@ -1,7 +1,7 @@
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactElement, type ReactNode, type RefObject, type UIEventHandler } from "react";
 import {
   Activity, AlignLeft, AppWindow, Archive, AudioLines, BadgeInfo, ChevronLeft, ChevronUp, FileText, Film,
-  FlaskConical, Gauge, Hammer, HardDrive, Highlighter, Image, Keyboard, Languages, LayoutTemplate, ListFilter, ListMusic,
+  FlaskConical, Gauge, Hammer, HardDrive, Highlighter, Image, Keyboard, Languages, LayoutTemplate, ListFilter, ListMusic, ListOrdered,
   Maximize, Orbit, Palette, PanelRight, PanelsTopLeft, PenLine, Pin, RefreshCw, RotateCcw, Search, Settings2,
   SlidersHorizontal, Sparkles, Timer, Trash2, Type, UserRound, WandSparkles, Wrench, X, type LucideIcon,
 } from "lucide-react";
@@ -10,7 +10,7 @@ import { getSettings as readSpotifyTweaks } from "./enhancements/config";
 import { diagnosticLoggingEnabled, exportDiagnosticLog, subscribeDiagnosticLogging } from "./diagnostics";
 import { AnimatorPanel } from "./lyssna/animator-settings";
 import { appFontStyles, FontControl } from "./font-settings";
-import { HiddenSettings, SettingRow, SettingsQuery, SettingsSection, Toggle } from "./lyssna/setting-row";
+import { HiddenSettings, matchesSetting, SettingRow, SettingsQuery, SettingsSection, Toggle } from "./lyssna/setting-row";
 import { SettingsRange } from "./lyssna/settings-range";
 import { visualRows } from "./lyssna/visual-settings";
 import { lyricSources, refreshLyrics } from "./lyric-sources";
@@ -57,7 +57,6 @@ export type CreatorSettingsSection = Section<CreatorTab>;
 export type RenderCreatorSettings = (sections: CreatorSettingsSection[], close: () => void, controlsAction: ReactNode) => ReactNode;
 const placeKey = "lyssna-lyrics.settings-place";
 const submenus = {
-  sources: "Manage Sources",
   library: "TTML Database",
   storage: "Manage Stored Data",
   hidden: "Hidden Settings",
@@ -78,7 +77,8 @@ function readPlace(remember: boolean): Place {
         return { tab: "Account", scroll: Number.isFinite(scroll) ? scroll : 0 };
       }
       const oldTab = Object.hasOwn(oldTabs, place.tab) ? oldTabs[place.tab] : undefined;
-      const tab = place.submenu === "storage" ? "Tools" : place.submenu === "hidden" || place.submenu === "credits" ? "Advanced"
+      const tab = place.submenu === "sources" ? "Sources" : place.submenu === "storage" ? "Tools"
+        : place.submenu === "hidden" || place.submenu === "credits" ? "Advanced"
         : oldTab ?? mainTabs.find(([label]) => label === place.tab)?.[0];
       if (tab) return {
         tab, scroll: !oldTab && Number.isFinite(place.scroll) ? place.scroll : 0,
@@ -188,7 +188,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const activeBuild = options.hiddenVersion ? "Hidden build" : channelLabels[options.channel];
   const { selectHiddenBuild, clearHiddenBuild } = options;
   const activeHiddenKey = activeHiddenBuildKey();
-  const hidden = new Set(settings.hidden_settings);
+  const hidden = new Set(settings.hidden_settings.filter(id => id !== "source-order"));
   const hiding = {
     allow: settings.settings_allow_hiding,
     buttons: settings.settings_hide_buttons,
@@ -480,10 +480,6 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ]],
     ["Views", "Now Playing sidebar", PanelRight, rowsFor("lyrics_hide_npv", "lyrics_hide_npv_empty", "npv_ambience"), true],
     ["Sources", "Providers and imports", ListMusic, [
-      <SettingRow key="source-order" label="Manage Sources" help="Set lyric source priority and availability."
-        keywords={`sources order ${sourceSearch}`}>
-        {submenuButton("sources", "Manage")}
-      </SettingRow>,
       flag("lyrics_display_uncurated", "Display uncurated lyrics",
         "Show Lyssna syncs that are still awaiting review when available.", "lyssna community pending approval review"),
       <SettingRow key="lyrics_prefer_apple_word_sync" label="Apple Music word sync"
@@ -524,6 +520,10 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           }}>Clear Cache</button>
         </div>
       </SettingRow>,
+    ]],
+    ["Sources", "Source priority", ListOrdered, [
+      matchesSetting(query, "Manage sources order priority availability Allow AI Syncs", sourceSearch) &&
+        <SourcesManager key="sources" settings={settings} change={change} />,
     ]],
     ["Tools", "Creator and recording", PenLine, [
       flag("ttml_creator", "TTML Creator", "Add an editor button beside fullscreen in the playbar to write and time lyrics for the playing song.",
@@ -631,7 +631,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       return cloneElement(withPin, { hideId: id });
     });
   }
-  const hiddenSettings = settings.hidden_settings.map((id) => {
+  const hiddenSettings = [...hidden].map((id) => {
     const row = hiddenRows.get(id) ?? <SettingRow key={id} label={id.replaceAll("_", " ")} />;
     const label = typeof row.props.label === "string" ? row.props.label : id;
     return cloneElement(row, { labelAction: <button type="button" className="pill outline setting-restore"
@@ -692,7 +692,6 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           writePlace({ tab, scroll: mainScroll.current, submenu, submenuScroll: submenu ? top : undefined });
         }
       }}>
-        {submenu === "sources" && <SourcesManager settings={settings} change={change} />}
         {submenu === "library" && <LyricsLibrary notice={report} />}
         {submenu === "storage" && <StoredDataSettings host={host} notice={report} reduceMotion={settings.reduce_motion} removeRecording={removeRecording} />}
         {submenu === "hidden" && (hiddenSettings.length ? <div className="lyrics-settings-group">{hiddenSettings}</div>

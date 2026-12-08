@@ -504,7 +504,7 @@
 .lyrics-settings-section {
   margin-top: 16px;
 }
-.lyrics-settings-section:not(:has(.setting-row)) {
+.lyrics-settings-section:not(:has(.setting-row, .settings-source-manager)) {
   display: none;
 }
 .lyrics-settings-section h3 {
@@ -527,6 +527,11 @@
   background: linear-gradient(135deg, light-dark(#0000000d, #ffffff0d), light-dark(#00000004, #ffffff04));
   border: 1px solid light-dark(#00000017, #ffffff17);
   box-shadow: 0 1px 0 #ffffff0a inset;
+}
+.lyrics-settings-group:has(> .settings-source-manager) {
+  border: 0;
+  background: none;
+  box-shadow: none;
 }
 .lyrics-settings .setting-row {
   min-height: 58px;
@@ -667,7 +672,7 @@
   color: light-dark(#585858, #a7a7a7);
 }
 .lyrics-settings
-  .lyrics-settings-content:not(:has(.setting-row))
+  .lyrics-settings-content:not(:has(.setting-row, .settings-source-manager))
   .lyrics-settings-empty {
   display: block;
 }
