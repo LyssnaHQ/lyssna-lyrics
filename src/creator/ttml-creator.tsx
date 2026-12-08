@@ -160,7 +160,7 @@ import {
 import { romanizeLyrics } from "../lyssna/romanization";
 import { MetadataDialog } from "./ttml-metadata";
 import { CreatorPlay, CreatorSpectrogramToggle, CreatorSpeed, TtmlBar } from "./ttml-bar";
-import type { CreatorPlaybarSlots } from "./playbar";
+import { creatorPlaybarSelector, type CreatorPlaybarSlots } from "./playbar";
 import { TtmlSpectrogram } from "./ttml-spectrogram";
 import { snapTime, type Beat } from "./beat-tempo";
 import { maximumBeatOffset, readTimingView, saveTimingView } from "./ttml-timing-view";
@@ -251,7 +251,8 @@ const HISTORY_LIMIT = 200;
 const WINDOWED_DRAFT_LINES = 24;
 const WAVEFORM_BUCKETS = 2400;
 const shortcutFields = "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
-const shortcutOverlays = ".lyrics-settings-backdrop, .ttml-recording-popover, .ttml-spectrum-menu, .review-panel, .review-resize-handle";
+const editShortcutOverlays = ".lyrics-settings-backdrop, .ttml-recording-popover, .review-panel, .review-resize-handle";
+const shortcutOverlays = `${editShortcutOverlays}, .ttml-spectrum-menu`;
 const cursorLabel = ({ line, unit, part }: Cursor) => `${line + 1}:${unit + 1}${part === undefined ? "" : `:${part + 1}`}`;
 
 function selectedLineIndexes(lines: CreatorLine[], picked: ReadonlySet<number>, active: number) {
@@ -1100,6 +1101,11 @@ export function TtmlCreator({
     setSpaces([]);
   }, [setLines]);
   const pickedFrom = useRef(0);
+  const selectAllLines = useCallback(() => {
+    setGroup([]);
+    setSpaces([]);
+    setPicked(new Set(linesRef.current.map((_, index) => index)));
+  }, []);
   useEffect(() => setPicked(new Set()), [lines.length, track]);
   const pick = (index: number, range: boolean) => {
     setGroup([]);
@@ -1209,9 +1215,7 @@ export function TtmlCreator({
         Delete
       </button>
       <span className="ttml-pick-end">
-        <button
-          onClick={() => setPicked(new Set(lines.map((_, index) => index)))}
-        >
+        <button onClick={selectAllLines}>
           Select all
         </button>
         <button onClick={() => setPicked(new Set())}>Deselect</button>
@@ -1866,7 +1870,7 @@ export function TtmlCreator({
     return true;
   }, [group, inGroup, lines, notify, selectTimingWord, setLines]);
   const wordField = useRef<HTMLInputElement>(null);
-  const historyTextEdit = useRef<HTMLInputElement>(undefined);
+  const textRedoField = useRef<HTMLInputElement>(undefined);
   const scrolledAt = useRef(0);
   const revealTimingWord = useRef(false);
   const editable = !draftPreview && !textMode && lines.length > 0 && !previewing;
@@ -2020,70 +2024,103 @@ export function TtmlCreator({
       window.removeEventListener("blur", resetClipboardKeys);
     };
   }, [editable, host, insertCopiedLines, notify, root, window]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!track || draftPreview || textMode || previewing) return;
-    const pressed = new Map<string, boolean>();
-    const stopHistoryKey = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    };
-    const isTextInput = (target: EventTarget | null | undefined): target is HTMLInputElement =>
+    const pressed = new Map<string, "draft" | "text" | "outside">();
+    let lastTextHistory: { target: EventTarget; type: string; timestamp: number } | undefined;
+    const isTextInput = (target: EventTarget | null): target is HTMLInputElement =>
       target instanceof window.HTMLInputElement && /^(text|search|number|password|email|url|tel)$/.test(target.type);
-    const rememberTextEdit = (event: Event) => {
-      if (isTextInput(event.target)) historyTextEdit.current = event.target;
+    const rememberTextUndo = (event: Event) => {
+      if (!isTextInput(event.target)) return;
+      const type = event instanceof window.InputEvent ? event.inputType : "";
+      textRedoField.current = type === "historyUndo" ? event.target : undefined;
+      lastTextHistory = type === "historyUndo" || type === "historyRedo"
+        ? { target: event.target, type, timestamp: event.timeStamp } : undefined;
     };
-    const clearTextEdit = (event: FocusEvent) => {
-      if (historyTextEdit.current === event.target) historyTextEdit.current = undefined;
+    const clearTextUndo = (event: FocusEvent) => {
+      if (textRedoField.current === event.target) textRedoField.current = undefined;
     };
-    const canUndoInDraft = (target: EventTarget | undefined) => {
-      if (!(target instanceof window.Element) || target.closest(shortcutOverlays) ||
-        root.querySelector(".ttml-menu, .ttml-dialog")) return false;
-      if (target instanceof window.HTMLTextAreaElement ||
-        (target instanceof window.HTMLElement && target.isContentEditable)) return false;
-      if (isTextInput(target)) {
-        // Native undo and redo own the field once typing begins, even if an undo returns it to its initial value.
-        return root.contains(target) && historyTextEdit.current !== target && target.value === target.defaultValue;
-      }
-      return true;
-    };
-    const onHistoryKey = (event: KeyboardEvent) => {
+    const onEditShortcut = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
-      if (key !== "z" && key !== "y") return;
+      const keyId = event.code && event.code !== "Unidentified" ? event.code : key;
       const release = event.type === "keyup";
-      // Spotify sometimes consumes keydown. Handle a lone keyup once.
-      if (release && pressed.has(key)) {
-        if (pressed.get(key)) stopHistoryKey(event);
-        pressed.delete(key);
+      const press = pressed.get(keyId);
+      // Focus and modifiers can change between keydown and keyup.
+      if (release && press !== undefined) {
+        pressed.delete(keyId);
+        lastTextHistory = undefined;
+        if (press === "draft") event.preventDefault();
+        if (press !== "outside") event.stopImmediatePropagation();
         return;
       }
+      if (key !== "z" && key !== "y" && (key !== "a" || event.shiftKey)) return;
       if (event.isComposing || event.altKey || !(IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
 
-      const target = event.composedPath()[0];
-      const handled = canUndoInDraft(target);
-      if (!release) pressed.set(key, handled || pressed.get(key) === true);
-      if (!handled) return;
+      const path = event.composedPath();
+      const target = path[0] ?? null;
+      const action = key === "a" ? "select-all" : key === "y" || event.shiftKey ? "redo" : "undo";
+      const field = isTextInput(target) ? target : undefined;
+      const emptyAdder = field?.classList.contains("ttml-chip-add") && !field.value;
+      // Native text undo may already have changed the field when only keyup reaches us.
+      const textHistoryRan = release && lastTextHistory?.target === target &&
+        lastTextHistory.type === (action === "undo" ? "historyUndo" : "historyRedo") &&
+        action !== "select-all" && event.timeStamp - lastTextHistory.timestamp < 1_000;
+      lastTextHistory = undefined;
+      const inEditor = target instanceof window.Element &&
+        (path.includes(root) || target === document.body || target === document.documentElement ||
+          path.some(node => node instanceof window.Element && node.matches(creatorPlaybarSelector))) &&
+        !target.closest(editShortcutOverlays) &&
+        !root.querySelector(".ttml-dialog, .lyrics-settings-backdrop");
+      const native = target instanceof window.HTMLTextAreaElement ||
+        (target instanceof window.HTMLElement && target.isContentEditable) ||
+        (field && (action === "select-all" ? !emptyAdder
+          : field.value !== field.defaultValue || (action === "redo" && textRedoField.current === field)));
+      const destination = !inEditor ? "outside" : native || textHistoryRan || (event.repeat && press === "text") ? "text" : "draft";
+      if (!release) pressed.set(keyId, destination);
+      if (diagnosticLoggingEnabled() && !event.repeat) {
+        logDiagnostic("creator", "edit-shortcut", {
+          action, phase: release ? "up" : "down", destination, focus: timingFocus(target, root, window),
+          undoSteps: history.current.past.length, redoSteps: history.current.future.length,
+        });
+      }
+      if (destination === "outside") return;
+      event.stopImmediatePropagation();
+      if (destination === "text") return;
+      event.preventDefault();
 
-      stopHistoryKey(event);
-      const redoKey = key === "y" || event.shiftKey;
-      if (!history.current[redoKey ? "future" : "past"].length) return;
-      if (isTextInput(target)) target.blur();
-      if (redoKey) redo();
+      // Spotify can dispatch only keyup for a shortcut. The paired keyup above never executes it again.
+      if (action === "select-all") {
+        if (event.repeat || !linesRef.current.length) return;
+        const tree = root.getRootNode() as Node & { getSelection?(): Selection | null };
+        (tree.getSelection?.() ?? window.getSelection())?.removeAllRanges();
+        setMenu(null);
+        selectAllLines();
+        root.querySelector<HTMLElement>(`.ttml-line[data-line="${stateRef.current.cursor.line}"]`)?.focus({ preventScroll: true });
+        return;
+      }
+      if (!history.current[action === "redo" ? "future" : "past"].length) return;
+      field?.blur();
+      setMenu(null);
+      if (action === "redo") redo();
       else undo();
     };
-    const clearPressed = () => pressed.clear();
-    root.addEventListener("input", rememberTextEdit, true);
-    root.addEventListener("focusout", clearTextEdit);
-    window.addEventListener("keydown", onHistoryKey, true);
-    window.addEventListener("keyup", onHistoryKey, true);
+    const clearPressed = () => {
+      pressed.clear();
+      lastTextHistory = undefined;
+    };
+    root.addEventListener("input", rememberTextUndo, true);
+    root.addEventListener("focusout", clearTextUndo);
+    window.addEventListener("keydown", onEditShortcut, true);
+    window.addEventListener("keyup", onEditShortcut, true);
     window.addEventListener("blur", clearPressed);
     return () => {
-      root.removeEventListener("input", rememberTextEdit, true);
-      root.removeEventListener("focusout", clearTextEdit);
-      window.removeEventListener("keydown", onHistoryKey, true);
-      window.removeEventListener("keyup", onHistoryKey, true);
+      root.removeEventListener("input", rememberTextUndo, true);
+      root.removeEventListener("focusout", clearTextUndo);
+      window.removeEventListener("keydown", onEditShortcut, true);
+      window.removeEventListener("keyup", onEditShortcut, true);
       window.removeEventListener("blur", clearPressed);
     };
-  }, [track, draftPreview, textMode, previewing, root, window, undo, redo]);
+  }, [track, draftPreview, textMode, previewing, root, window, document, undo, redo, selectAllLines]);
   useEffect(() => {
     if (!editable || readStorage(TOUR_KEY)) return;
     // Seen once is enough, even if the walkthrough is never finished.
@@ -2206,25 +2243,6 @@ export function TtmlCreator({
       } else if (ctrl && key === "e") {
         if (writingRef.current) setInline(cursor);
         else wordField.current?.focus();
-      } else if (ctrl && key === "a") {
-        // First the current line's words, then every line.
-        const all =
-          lines[cursor.line]?.units.map((_, unit) => ({
-            line: cursor.line,
-            unit,
-          })) ?? [];
-        const whole =
-          all.length > 0 &&
-          words.length === all.length &&
-          words.every((each) => each.line === cursor.line);
-        setSpaces([]);
-        if (whole || !all.length) {
-          setGroup([]);
-          setPicked(new Set(lines.map((_, index) => index)));
-        } else {
-          setPicked(new Set());
-          setGroup(all);
-        }
       } else if (ctrl && key === "d") {
         const indexes = selectedLineIndexes(lines, pickedLines, cursor.line);
         const after = indexes.at(-1);
@@ -3668,7 +3686,7 @@ export function TtmlCreator({
                       event.currentTarget.value,
                     );
                     event.currentTarget.value = "";
-                    historyTextEdit.current = undefined;
+                    textRedoField.current = undefined;
                     if (next !== lines) setLines(next);
                   }}
                 />

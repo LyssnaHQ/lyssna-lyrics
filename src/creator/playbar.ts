@@ -9,7 +9,7 @@ export type CreatorPlaybarSlots = {
   transport?: HTMLElement;
 };
 
-const playbarSelector = '[data-testid="now-playing-bar"], .Root__now-playing-bar';
+export const creatorPlaybarSelector = '[data-testid="now-playing-bar"], .Root__now-playing-bar';
 const playSelector = '[data-testid="control-button-playpause"]';
 const previousSelector = '[data-testid="control-button-skip-back"]';
 const nextSelector = '[data-testid="control-button-skip-forward"]';
@@ -18,7 +18,7 @@ type SongEdge = "start" | "end";
 export function creatorSongEdge(view: Window & typeof globalThis, target: EventTarget | undefined): SongEdge | undefined {
   if (!(target instanceof view.Element)) return;
   const button = target.closest(`button:is(${previousSelector}, ${nextSelector})`);
-  if (button?.closest(playbarSelector)) return button.matches(previousSelector) ? "start" : "end";
+  if (button?.closest(creatorPlaybarSelector)) return button.matches(previousSelector) ? "start" : "end";
 }
 
 export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolean, reduceMotion: boolean,
@@ -72,7 +72,7 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
     }
 
     function sync() {
-      const bar = document.querySelector<HTMLElement>(playbarSelector);
+      const bar = document.querySelector<HTMLElement>(creatorPlaybarSelector);
       const controls = bar?.querySelector<HTMLElement>('[data-testid="player-controls"], .player-controls');
       const center = controls?.closest<HTMLElement>(".main-nowPlayingBar-center, [data-npb-secondary]") ?? controls?.parentElement;
       const fullscreen = document.fullscreenElement;
