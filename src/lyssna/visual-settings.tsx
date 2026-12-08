@@ -403,10 +403,9 @@ return { flag, range, Look: [
           "Play Spotify Canvas or use Apple Music animated artwork in the Canvas layout.",
           "video background",
         ),
-        <SettingRow key="animated_covers" label="Apple Music animated artwork"
-          help="Choose whether Apple Music artwork animates in the Canvas layout or in the cover slot beside the lyrics."
+        <SettingRow key="animated_covers" label="Animated Artwork"
           keywords="motion artwork animated album cover video apple music canvas">
-          <select className="settings-select" aria-label="Apple Music animated artwork"
+          <select className="settings-select" aria-label="Animated Artwork"
             value={settings.apple_animated_artwork}
             onChange={(event) => onSettings({ apple_animated_artwork: event.target.value as Settings["apple_animated_artwork"] })}>
             <option value="off">Off</option>
