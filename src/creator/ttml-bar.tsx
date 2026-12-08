@@ -22,26 +22,69 @@ export function CreatorSpeed({ speed, min, max, disabled, onChange }: {
   </label>;
 }
 
-function CreatorAudioControls({ uri, onLoadAudio }: { uri?: string; onLoadAudio?: () => void }) {
-  const { capture } = useCreatorEnvironment();
+export function CreatorAudioFooter({ uri, canLoadAudio, transport, children }: {
+  uri?: string; canLoadAudio: boolean; transport?: HTMLElement; children?: ReactNode;
+}) {
+  const { capture, openAudio, view } = useCreatorEnvironment();
   const { status, message } = useSyncExternalStore(capture.subscribe, capture.state);
   const sharing = status === "live";
   const selecting = status === "selecting";
   const label = sharing ? "Stop sharing Spotify audio" : "Share Spotify audio";
   const notice = message || (sharing ? "Sharing Spotify audio" : selecting ? capture.sharePrompt : "");
   const ShareIcon = sharing ? Square : AudioLines;
-  return <>
-    <button type="button" className="lyssna-editor-audio-picker" disabled={!onLoadAudio} onClick={onLoadAudio}
-      aria-label="Load audio" title="Open local audio for speed and spectrogram">
-      <Headphones size={15} aria-hidden="true" /> <span>Load audio</span>
-    </button>
-    {(uri || sharing || selecting) && <button type="button" className="lyssna-editor-audio-picker"
-      aria-label={label} title={label} aria-pressed={sharing} disabled={selecting}
-      onClick={() => { if (sharing) void capture.stop(); else if (uri) capture.start(uri); }}>
-      <ShareIcon size={15} aria-hidden="true" /> <span>{sharing ? "Stop sharing" : label}</span>
-    </button>}
-    {notice && <div className="ttml-bar-capture-status" data-status={status} role="status" title={notice}><span>{notice}</span></div>}
-  </>;
+  const showShare = !!(uri || sharing || selecting);
+  const hasTools = !!children;
+  const footer = useRef<HTMLDivElement>(null);
+  const audio = useRef<HTMLDivElement>(null);
+  const tools = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const row = footer.current;
+    const audioTools = audio.current;
+    const spectrumTools = tools.current;
+    if (!row || !audioTools) return;
+
+    const fit = () => {
+      const bounds = row.getBoundingClientRect();
+      const player = transport?.getBoundingClientRect();
+      const left = player ? player.left - bounds.left - 12 : 0;
+      const right = player ? bounds.right - player.right - 12 : 0;
+      const audioMinimum = (showShare ? 72 : 36) + (notice ? 92 : 0);
+      const spectrumMinimum = (spectrumTools?.querySelectorAll(".ttml-spectrum-tool").length ?? 0) * 36;
+      const beside = !!player?.width && left >= audioMinimum && (!spectrumTools || right >= spectrumMinimum);
+      row.toggleAttribute("data-beside-transport", beside);
+      if (beside) {
+        row.style.setProperty("--transport-left-space", `${left}px`);
+        row.style.setProperty("--transport-right-space", `${Math.max(0, right)}px`);
+      }
+      row.removeAttribute("data-icons-only");
+      const audioOverflow = audioTools.scrollWidth > audioTools.clientWidth;
+      const toolsOverflow = !!spectrumTools && spectrumTools.scrollWidth > spectrumTools.clientWidth;
+      row.toggleAttribute("data-icons-only", audioOverflow || toolsOverflow);
+    };
+    const observer = new view.ResizeObserver(fit);
+    observer.observe(row);
+    observer.observe(audioTools);
+    if (spectrumTools) observer.observe(spectrumTools);
+    if (transport) observer.observe(transport);
+    fit();
+    return () => observer.disconnect();
+  }, [transport, view, showShare, notice, hasTools]);
+
+  return <div className="ttml-spectrum-footer" ref={footer}>
+    <div ref={audio} className="ttml-audio-tools" role="group" aria-label="Audio controls">
+      <button type="button" className="lyssna-editor-audio-picker" disabled={!canLoadAudio} onClick={openAudio}
+        aria-label="Load audio" title="Open local audio for speed and spectrogram">
+        <Headphones size={15} aria-hidden="true" /> <span>Load audio</span>
+      </button>
+      {showShare && <button type="button" className="lyssna-editor-audio-picker"
+        aria-label={label} title={label} aria-pressed={sharing} disabled={selecting}
+        onClick={() => { if (sharing) void capture.stop(); else if (uri) capture.start(uri); }}>
+        <ShareIcon size={15} aria-hidden="true" /> <span>{sharing ? "Stop sharing" : label}</span>
+      </button>}
+      {notice && <div className="ttml-bar-capture-status" data-status={status} role="status" title={notice}><span>{notice}</span></div>}
+    </div>
+    {hasTools && <div ref={tools} className="ttml-spectrum-tools" role="group" aria-label="Spectrogram controls">{children}</div>}
+  </div>;
 }
 
 export function CreatorPlay({ playing, onToggle }: { playing: boolean; onToggle(): void }) {
@@ -67,17 +110,15 @@ export interface BarSpan {
   current: boolean;
 }
 
-export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, track, speedControl, here, transport }: {
+export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, track, speedControl, transport }: {
   playing: boolean; duration: number; peaks: Uint8Array | null; spans: BarSpan[]; onSeek(ms: number): void;
   recording?: RecordingStatus;
   track: Track;
   speedControl: ReactNode;
-  here: boolean;
   transport?: HTMLElement;
 }) {
-  const { view: window, read, manageStoredData, openAudio } = useCreatorEnvironment();
+  const { view: window, read, manageStoredData } = useCreatorEnvironment();
   const bar = useRef<HTMLDivElement>(null);
-  const leading = useRef<HTMLDivElement>(null);
   const trailing = useRef<HTMLDivElement>(null);
   const wave = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -91,9 +132,8 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
   const drag = useRef<{ pointer: number; position: number }>(undefined);
   useLayoutEffect(() => {
     const element = bar.current;
-    const left = leading.current;
     const right = trailing.current;
-    if (!element || !left || !right) return;
+    if (!element || !right) return;
     const playbar = transport?.closest(creatorPlaybarSelector);
     const hostColumn = transport?.parentElement;
     const align = () => {
@@ -101,29 +141,17 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
       const native = playbar?.getBoundingClientRect();
       const style = window.getComputedStyle(element);
       const gap = Number.parseFloat(style.getPropertyValue("--ttml-bar-gap")) || 12;
-      const minimum = Math.min(bounds.width, Number.parseFloat(style.getPropertyValue("--ttml-bar-min-width")) || 220);
-      const minimumReach = Math.min(bounds.width / 2, (time.current?.offsetWidth ?? 0) + gap + 12);
+      const minimumReach = Math.min(bounds.width / 2, (time.current?.offsetWidth ?? 0) + gap + 60);
       const midpoint = native ? native.left + native.width / 2 - bounds.left : bounds.width / 2;
-      // Use the transport's midpoint. Keep the timestamps and a usable waveform
-      // visible if Spotify's side controls leave too little room around it.
       const center = Math.max(minimumReach, Math.min(bounds.width - minimumReach, midpoint));
-      const room = () => {
-        const before = left.getBoundingClientRect().width;
-        const after = right.getBoundingClientRect().width;
-        return 2 * Math.min(center - before - (before ? gap : 0), bounds.width - center - after - (after ? gap : 0));
-      };
-      element.removeAttribute("data-icons-only");
-      if (room() < minimum) element.setAttribute("data-icons-only", "");
-      const available = room();
-      const below = available < minimum;
-      const timeline = below ? 2 * Math.min(center, bounds.width - center) : available;
-      element.toggleAttribute("data-controls-below", below);
-      element.toggleAttribute("data-controls-wrap", below && left.offsetWidth + gap + right.offsetWidth > bounds.width);
-      element.style.setProperty("--ttml-timeline-start", `${center - timeline / 2}px`);
-      element.style.setProperty("--ttml-timeline-width", `${timeline}px`);
+      const halfWidth = Math.min(center, bounds.width - center);
+      const spare = bounds.width - center - halfWidth;
+      element.toggleAttribute("data-controls-below", right.offsetWidth + gap > spare);
+      element.style.setProperty("--ttml-timeline-start", `${center - halfWidth}px`);
+      element.style.setProperty("--ttml-timeline-width", `${2 * halfWidth}px`);
     };
     const observer = new window.ResizeObserver(align);
-    for (const target of [element, left, right, playbar, hostColumn, hostColumn?.previousElementSibling, hostColumn?.nextElementSibling]) {
+    for (const target of [element, right, playbar, hostColumn, hostColumn?.previousElementSibling, hostColumn?.nextElementSibling]) {
       if (target) observer.observe(target);
     }
     align();
@@ -244,9 +272,6 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
   };
   return (
     <div className="ttml-bar" ref={bar}>
-      <div className="ttml-bar-leading" ref={leading}>
-        <CreatorAudioControls uri={here && duration > 0 ? track.uri : undefined} onLoadAudio={here ? openAudio : undefined} />
-      </div>
       <div className="ttml-bar-timeline">
         <span className="ttml-bar-time" ref={time} />
         <div

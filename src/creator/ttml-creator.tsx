@@ -159,7 +159,7 @@ import {
 } from "./ttml-creator-model";
 import { romanizeLyrics } from "../lyssna/romanization";
 import { MetadataDialog } from "./ttml-metadata";
-import { CreatorPlay, CreatorSpectrogramToggle, CreatorSpeed, TtmlBar } from "./ttml-bar";
+import { CreatorAudioFooter, CreatorPlay, CreatorSpectrogramToggle, CreatorSpeed, TtmlBar } from "./ttml-bar";
 import { creatorPlaybarSelector, type CreatorPlaybarSlots } from "./playbar";
 import { TtmlSpectrogram } from "./ttml-spectrogram";
 import { snapTime, type Beat } from "./beat-tempo";
@@ -4291,7 +4291,7 @@ export function TtmlCreator({
           onClose={() => setEditingMeta(false)}
         />
       )}
-      {barSlot && spectrogram && (
+      {barSlot && (spectrogram ? (
         <TtmlSpectrogram
           key={track.uri}
           id={spectrogramId}
@@ -4317,12 +4317,12 @@ export function TtmlCreator({
           transport={playbar?.transport}
           canCapture={here}
         />
-      )}
+      ) : <CreatorAudioFooter uri={here && track.duration_ms > 0 ? track.uri : undefined} canLoadAudio={here} transport={playbar?.transport} />)}
       {barSlot && createPortal(
         <TtmlBar playing={isPlaying} duration={track.duration_ms}
           peaks={waveformPeaks} spans={barSpans} onSeek={seek}
           track={playing?.uri === track.uri ? playing : track} recording={here ? recording : undefined}
-          speedControl={speedControl} here={here} transport={playbar?.transport} />, barSlot)}
+          speedControl={speedControl} transport={playbar?.transport} />, barSlot)}
       {playbar?.play && here && state.speedEnabled && createPortal(
         <CreatorPlay playing={isPlaying} onToggle={onToggle} />, playbar.play)}
       {barSlot && createPortal(

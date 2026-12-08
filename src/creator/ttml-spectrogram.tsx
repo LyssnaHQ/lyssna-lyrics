@@ -6,6 +6,7 @@ import { pitchBands, spectrumFrequency, spectrumFrequencyPosition, voiceSpectrum
 import { gridStep, snapTime, type Beat } from "./beat-tempo";
 import { useBeatMetronome } from "./beat-metronome";
 import { BeatControls } from "./ttml-beat-controls";
+import { CreatorAudioFooter } from "./ttml-bar";
 import { readTimingView, saveTimingView } from "./ttml-timing-view";
 import { assistSpectrumTiming, type TimingSpectrumTile } from "./spectrum-timing";
 import type { TimingAssistance } from "./timing-assistance";
@@ -268,37 +269,6 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const localAudio = spectrumAudioUri === uri;
   const [preferVoice, setVoice] = useStored("lyssna.ttml-spectrum-voice", false, isBoolean);
   const liveSpectrum = useLiveSpectrum(uri, !localAudio && preferVoice);
-  const tools = useRef<HTMLDivElement>(null);
-  const footer = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const row = tools.current;
-    const bar = footer.current;
-    if (!row || !bar) return;
-    const fit = () => {
-      if (transport) {
-        const bounds = bar.getBoundingClientRect();
-        const player = transport.getBoundingClientRect();
-        const inset = Math.max(0, player.right - bounds.left + 12);
-        const minimumWidth = row.querySelectorAll(".ttml-spectrum-tool").length * 36 + 8;
-        const docked = player.width > 0 && bounds.width - inset >= minimumWidth;
-        bar.toggleAttribute("data-beside-transport", docked);
-        if (docked) bar.style.setProperty("--transport-inset", `${inset}px`);
-        else bar.style.removeProperty("--transport-inset");
-      }
-      row.removeAttribute("data-icons-only");
-      row.toggleAttribute("data-icons-only", row.scrollWidth > row.clientWidth);
-    };
-    const observer = new window.ResizeObserver(fit);
-    observer.observe(bar);
-    if (transport) observer.observe(transport);
-    observer.observe(row);
-    fit();
-    return () => {
-      observer.disconnect();
-      bar.removeAttribute("data-beside-transport");
-      bar.style.removeProperty("--transport-inset");
-    };
-  }, [transport, window]);
   const liveCapture = !localAudio && (liveSpectrum.hasSaved || liveSpectrum.status === "live");
   const pitch = !localAudio && !liveCapture;
   const voice = localAudio ? preferVoice : liveSpectrum.voice;
@@ -1101,8 +1071,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
           <div ref={hoverTip} className="ttml-spectrum-tip" aria-hidden="true" hidden />
         </div>
       </section>
-      <div className="ttml-spectrum-footer" ref={footer}>
-        <div ref={tools} className="ttml-spectrum-tools" role="group" aria-label="Spectrogram controls">
+      <CreatorAudioFooter uri={canCapture && duration > 0 ? uri : undefined} canLoadAudio={canCapture} transport={transport}>
           <button
             type="button"
             className={`ttml-spectrum-tool lyssna-editor-audio-picker${everyLine ? " on" : ""}`}
@@ -1203,8 +1172,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
               </div>
             )}
           </div>
-        </div>
-      </div>
+      </CreatorAudioFooter>
     </>
   );
 });
