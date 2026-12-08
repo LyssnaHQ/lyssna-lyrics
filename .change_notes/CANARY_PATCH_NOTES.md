@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-8dbad95
+
+### ⚙️ Settings
+
+- Open **Spotify Tweaks > Enhance Spotify Performance > Manage** to choose individual performance tweaks. Sticky header blur removal, the Home scroll fix, and runtime CSS patches start on. Pausing rotating cover art or offscreen animations is optional.
+- **Lyssna performance fixes** has its own switch for volume dragging, Spotify interface updates, and Creator previews.
+
 ## v1.5.0-bfd6c5f
 
 ### ✍️ TTML Creator
