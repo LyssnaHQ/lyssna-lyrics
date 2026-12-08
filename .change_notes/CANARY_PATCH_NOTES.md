@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-bfd6c5f
+
+### ✍️ TTML Creator
+
+- On macOS, hold **Cmd** while scrolling to zoom the spectrogram. You can also use **Zoom in** and **Zoom out** below the graph.
+
 ## v1.5.0-9968296
 
 ### 🎤 Lyrics
