@@ -161,6 +161,7 @@ const editTips = (replayOnDoubleClick: boolean): [string, ReactNode][] => [
     IS_MAC ? [...caps("Cmd"), plus, ...caps("Backspace")] : caps("Del"),
   ],
   ["Split a word into syllables", [<em key="t">type</em>, ...caps("|")]],
+  ["Insert an em dash while typing", [...caps("Ctrl"), plus, ...caps("-")]],
   ["Pick several words", modClick("words")],
   ["Pick several lines", modClick("a line")],
   ["Select all lines", [...caps(MODIFIER), plus, ...caps("A")]],

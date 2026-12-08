@@ -2030,6 +2030,30 @@ export function TtmlCreator({
     };
   }, [editable, host, insertCopiedLines, notify, root, window]);
   useLayoutEffect(() => {
+    const insertEmDash = (event: KeyboardEvent) => {
+      if (event.key !== "-" || !event.ctrlKey || event.altKey || event.metaKey ||
+        event.shiftKey || event.isComposing) return;
+      const field = event.composedPath()[0];
+      if (!(field instanceof window.HTMLInputElement || field instanceof window.HTMLTextAreaElement) ||
+        field.disabled || field.readOnly || !root.contains(field) ||
+        !field.closest(".ttml-creator") || !field.matches(":focus")) return;
+      const { selectionStart, selectionEnd } = field;
+      if (selectionStart === null || selectionEnd === null) return;
+
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const dash = "\u2014";
+      // Native text insertion preserves the field's undo history.
+      if (document.execCommand?.("insertText", false, dash)) return;
+      field.setRangeText(dash, selectionStart, selectionEnd, "end");
+      field.dispatchEvent(new window.InputEvent("input", {
+        bubbles: true, composed: true, inputType: "insertText", data: dash,
+      }));
+    };
+    window.addEventListener("keydown", insertEmDash, true);
+    return () => window.removeEventListener("keydown", insertEmDash, true);
+  }, [document, root, window]);
+  useLayoutEffect(() => {
     if (!track || draftPreview || textMode || previewing) return;
     const pressed = new Map<string, "draft" | "text" | "outside">();
     let lastTextHistory: { target: EventTarget; type: string; timestamp: number } | undefined;
