@@ -487,17 +487,32 @@
   color: #c9f7da;
 }
 .ttml-creator .ttml-unit.editing {
-  display: inline-flex;
-  align-items: center;
+  display: inline-grid;
+  justify-items: center;
+}
+.ttml-inline-fit {
+  display: grid;
+  grid-area: 1 / 1;
+  grid-template-columns: max-content;
+  justify-items: center;
+  gap: inherit;
+}
+/* Keep the original word's footprint while the timestamps size the input. */
+.ttml-inline-sizer {
+  display: grid;
+  grid-area: 1 / 1;
+  height: 0;
+  visibility: hidden;
 }
 .ttml-inline-word {
   box-sizing: border-box;
-  field-sizing: content;
-  min-width: 88px;
-  padding: 0 9px;
+  width: 0;
+  min-width: 100%;
+  padding: 0 2px;
   border: 0;
   border-radius: 4px;
   outline: 1px solid #ffffff80;
+  outline-offset: -1px;
   background: #ffffff14;
   color: #fff;
   font: inherit;
@@ -508,7 +523,6 @@
 }
 .ttml-inline-word:focus-visible {
   outline: 1px solid #ffffff80;
-  outline-offset: 0;
 }
 .ttml-word {
   color: #ffffff8c;
