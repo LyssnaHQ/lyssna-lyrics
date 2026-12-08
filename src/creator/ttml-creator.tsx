@@ -3074,7 +3074,6 @@ export function TtmlCreator({
 
   const speedControl = <CreatorSpeed speed={shownSpeed} min={MIN_SPEED} max={MAX_SPEED}
     disabled={!here || (!state.speedEnabled && !replayAvailable)}
-    openAudio={here ? openAudio : undefined} showAudioPicker={!spectrogram}
     onChange={(value) => slideSpeed(clampSpeed(value))} />;
 
   if (draftPreview) return null;
@@ -4315,7 +4314,6 @@ export function TtmlCreator({
           onPickWord={pickModifiedWord}
           onMergeWords={mergeSelectedWords}
           onPlayUnit={playUnit}
-          onLoadAudio={here ? openAudio : undefined}
           transport={playbar?.transport}
           canCapture={here}
         />
@@ -4324,7 +4322,7 @@ export function TtmlCreator({
         <TtmlBar playing={isPlaying} duration={track.duration_ms}
           peaks={waveformPeaks} spans={barSpans} onSeek={seek}
           track={playing?.uri === track.uri ? playing : track} recording={here ? recording : undefined}
-          speedControl={speedControl} />, barSlot)}
+          speedControl={speedControl} here={here} transport={playbar?.transport} />, barSlot)}
       {playbar?.play && here && state.speedEnabled && createPortal(
         <CreatorPlay playing={isPlaying} onToggle={onToggle} />, playbar.play)}
       {barSlot && createPortal(

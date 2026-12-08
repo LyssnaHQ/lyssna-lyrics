@@ -1,32 +1,47 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronUp, Gauge, Headphones, Pause, Play } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { AudioLines, ChevronDown, ChevronUp, Gauge, Headphones, Pause, Play, Square } from "lucide-react";
 import { useSpotifyTooltip } from "../spotify-tooltip";
 import { useCreatorEnvironment, useCreatorTick, type RecordingStatus } from "./environment";
+import { creatorPlaybarSelector } from "./playbar";
 import { RecordingDetails } from "./recording-meter";
 import { formatTime } from "./ttml-creator-model";
 import type { Track } from "./types";
 
-export function CreatorSpeed({ speed, min, max, disabled, onChange, openAudio, showAudioPicker = true }: {
-  speed: number; min: number; max: number; disabled: boolean; onChange(value: number): void; openAudio?: () => void;
-  showAudioPicker?: boolean;
+export function CreatorSpeed({ speed, min, max, disabled, onChange }: {
+  speed: number; min: number; max: number; disabled: boolean; onChange(value: number): void;
 }) {
-  const audioPicker = useSpotifyTooltip("Open local audio for speed and spectrogram", showAudioPicker);
-  return <div className="lyssna-editor-audio-controls">
-    <label className="lyssna-editor-speed" title={disabled ? "Share Spotify audio or open a local file to change speed" : "Playback speed"}>
-      <Gauge size={15} aria-hidden="true" />
-      <input type="range" aria-label="Playback speed" min={min} max={max} step={0.05}
-        value={speed} disabled={disabled}
-        style={{ ["--range" as string]: `${((speed - min) / (max - min)) * 100}%` }}
-        onChange={(event) => onChange(event.currentTarget.valueAsNumber)}
-        onDoubleClick={() => onChange(1)}
-        onPointerUp={(event) => event.currentTarget.blur()} />
-      <output>{speed.toFixed(2)}×</output>
-    </label>
-    {showAudioPicker && <button ref={audioPicker} type="button" className="lyssna-editor-audio-picker"
-      disabled={!openAudio} onClick={openAudio}>
-      <Headphones size={15} aria-hidden="true" /> Load audio
+  return <label className="lyssna-editor-speed" title={disabled ? "Share Spotify audio or open a local file to change speed" : "Playback speed"}>
+    <Gauge size={15} aria-hidden="true" />
+    <input type="range" aria-label="Playback speed" min={min} max={max} step={0.05}
+      value={speed} disabled={disabled}
+      style={{ ["--range" as string]: `${((speed - min) / (max - min)) * 100}%` }}
+      onChange={(event) => onChange(event.currentTarget.valueAsNumber)}
+      onDoubleClick={() => onChange(1)}
+      onPointerUp={(event) => event.currentTarget.blur()} />
+    <output>{speed.toFixed(2)}×</output>
+  </label>;
+}
+
+function CreatorAudioControls({ uri, onLoadAudio }: { uri?: string; onLoadAudio?: () => void }) {
+  const { capture } = useCreatorEnvironment();
+  const { status, message } = useSyncExternalStore(capture.subscribe, capture.state);
+  const sharing = status === "live";
+  const selecting = status === "selecting";
+  const label = sharing ? "Stop sharing Spotify audio" : "Share Spotify audio";
+  const notice = message || (sharing ? "Sharing Spotify audio" : selecting ? capture.sharePrompt : "");
+  const ShareIcon = sharing ? Square : AudioLines;
+  return <>
+    <button type="button" className="lyssna-editor-audio-picker" disabled={!onLoadAudio} onClick={onLoadAudio}
+      aria-label="Load audio" title="Open local audio for speed and spectrogram">
+      <Headphones size={15} aria-hidden="true" /> <span>Load audio</span>
+    </button>
+    {(uri || sharing || selecting) && <button type="button" className="lyssna-editor-audio-picker"
+      aria-label={label} title={label} aria-pressed={sharing} disabled={selecting}
+      onClick={() => { if (sharing) void capture.stop(); else if (uri) capture.start(uri); }}>
+      <ShareIcon size={15} aria-hidden="true" /> <span>{sharing ? "Stop sharing" : label}</span>
     </button>}
-  </div>;
+    {notice && <div className="ttml-bar-capture-status" data-status={status} role="status" title={notice}><span>{notice}</span></div>}
+  </>;
 }
 
 export function CreatorPlay({ playing, onToggle }: { playing: boolean; onToggle(): void }) {
@@ -52,13 +67,18 @@ export interface BarSpan {
   current: boolean;
 }
 
-export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, track, speedControl }: {
+export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, track, speedControl, here, transport }: {
   playing: boolean; duration: number; peaks: Uint8Array | null; spans: BarSpan[]; onSeek(ms: number): void;
   recording?: RecordingStatus;
   track: Track;
   speedControl: ReactNode;
+  here: boolean;
+  transport?: HTMLElement;
 }) {
-  const { view: window, read, manageStoredData } = useCreatorEnvironment();
+  const { view: window, read, manageStoredData, openAudio } = useCreatorEnvironment();
+  const bar = useRef<HTMLDivElement>(null);
+  const leading = useRef<HTMLDivElement>(null);
+  const trailing = useRef<HTMLDivElement>(null);
   const wave = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const playedFill = useRef<HTMLDivElement>(null);
@@ -69,6 +89,46 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
   const hoverLabel = useRef<HTMLSpanElement>(null);
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const drag = useRef<{ pointer: number; position: number }>(undefined);
+  useLayoutEffect(() => {
+    const element = bar.current;
+    const left = leading.current;
+    const right = trailing.current;
+    if (!element || !left || !right) return;
+    const playbar = transport?.closest(creatorPlaybarSelector);
+    const hostColumn = transport?.parentElement;
+    const align = () => {
+      const bounds = element.getBoundingClientRect();
+      const native = playbar?.getBoundingClientRect();
+      const style = window.getComputedStyle(element);
+      const gap = Number.parseFloat(style.getPropertyValue("--ttml-bar-gap")) || 12;
+      const minimum = Math.min(bounds.width, Number.parseFloat(style.getPropertyValue("--ttml-bar-min-width")) || 220);
+      const minimumReach = Math.min(bounds.width / 2, (time.current?.offsetWidth ?? 0) + gap + 12);
+      const midpoint = native ? native.left + native.width / 2 - bounds.left : bounds.width / 2;
+      // Use the transport's midpoint. Keep the timestamps and a usable waveform
+      // visible if Spotify's side controls leave too little room around it.
+      const center = Math.max(minimumReach, Math.min(bounds.width - minimumReach, midpoint));
+      const room = () => {
+        const before = left.getBoundingClientRect().width;
+        const after = right.getBoundingClientRect().width;
+        return 2 * Math.min(center - before - (before ? gap : 0), bounds.width - center - after - (after ? gap : 0));
+      };
+      element.removeAttribute("data-icons-only");
+      if (room() < minimum) element.setAttribute("data-icons-only", "");
+      const available = room();
+      const below = available < minimum;
+      const timeline = below ? 2 * Math.min(center, bounds.width - center) : available;
+      element.toggleAttribute("data-controls-below", below);
+      element.toggleAttribute("data-controls-wrap", below && left.offsetWidth + gap + right.offsetWidth > bounds.width);
+      element.style.setProperty("--ttml-timeline-start", `${center - timeline / 2}px`);
+      element.style.setProperty("--ttml-timeline-width", `${timeline}px`);
+    };
+    const observer = new window.ResizeObserver(align);
+    for (const target of [element, left, right, playbar, hostColumn, hostColumn?.previousElementSibling, hostColumn?.nextElementSibling]) {
+      if (target) observer.observe(target);
+    }
+    align();
+    return () => observer.disconnect();
+  }, [transport, window]);
   useEffect(() => {
     const element = wave.current;
     if (!element) return;
@@ -183,7 +243,10 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
     return { x, position: (x / Math.max(width, 1)) * duration };
   };
   return (
-    <div className="ttml-bar">
+    <div className="ttml-bar" ref={bar}>
+      <div className="ttml-bar-leading" ref={leading}>
+        <CreatorAudioControls uri={here && duration > 0 ? track.uri : undefined} onLoadAudio={here ? openAudio : undefined} />
+      </div>
       <div className="ttml-bar-timeline">
         <span className="ttml-bar-time" ref={time} />
         <div
@@ -236,7 +299,7 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
         </div>
         <span className="ttml-bar-time">{formatTime(duration)}</span>
       </div>
-      <div className="ttml-bar-controls">
+      <div className="ttml-bar-controls" ref={trailing}>
         {recording && <RecordingDetails view={window} track={{ uri: track.uri, name: track.name,
           artists: track.artists.map(({ name }) => name).join(", "), cover: track.album.images.find(({ url }) => url)?.url }}
           manageStoredData={manageStoredData} {...recording} />}

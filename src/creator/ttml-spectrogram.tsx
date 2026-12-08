@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRightToLine, AudioLines, Crosshair, Eye, EyeOff, Headphones, MicVocal, Plus, Settings2, Square, Trash2 } from "lucide-react";
+import { ArrowRightToLine, Crosshair, Eye, EyeOff, MicVocal, Plus, Settings2, Trash2 } from "lucide-react";
 import { useCreatorEnvironment, useCreatorTick, type CreatorScrub } from "./environment";
 import { useEnhancedPerformance } from "../enhancements/config";
 import { pitchBands, spectrumFrequency, spectrumFrequencyPosition, voiceSpectrumFrequency, voiceSpectrumFrequencyPosition } from "./audio";
@@ -237,7 +237,6 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   onPickWord,
   onMergeWords,
   onPlayUnit,
-  onLoadAudio,
   transport,
   canCapture,
 }: {
@@ -261,23 +260,16 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   onPickWord: (event: React.MouseEvent, at: Cursor) => boolean;
   onMergeWords: (event: React.MouseEvent, at: Cursor) => boolean;
   onPlayUnit: (at: Cursor) => void;
-  onLoadAudio?: () => void;
   transport?: HTMLElement;
   canCapture: boolean;
 }) {
   const { view: window, read, spectrogram, spectrumKey: audioKey, spectrumAudioUri, beginScrub } = useCreatorEnvironment();
   const enhancePerformance = useEnhancedPerformance();
   const localAudio = spectrumAudioUri === uri;
-  const canShare = canCapture && duration > 0;
   const [preferVoice, setVoice] = useStored("lyssna.ttml-spectrum-voice", false, isBoolean);
-  const liveSpectrum = useLiveSpectrum(uri, canShare, !localAudio && preferVoice);
-  const captureLabel = liveSpectrum.status === "live" ? "Stop sharing" : "Share Spotify audio";
-  const captureMessage = liveSpectrum.message || (liveSpectrum.status === "selecting" ? liveSpectrum.sharePrompt
-    : liveSpectrum.status === "live" ? "Sharing Spotify audio" : "");
-  const hasCaptureMessage = !!captureMessage;
+  const liveSpectrum = useLiveSpectrum(uri, !localAudio && preferVoice);
   const tools = useRef<HTMLDivElement>(null);
   const footer = useRef<HTMLDivElement>(null);
-  const showShare = canShare || liveSpectrum.status === "live";
   useLayoutEffect(() => {
     const row = tools.current;
     const bar = footer.current;
@@ -287,8 +279,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
         const bounds = bar.getBoundingClientRect();
         const player = transport.getBoundingClientRect();
         const inset = Math.max(0, player.right - bounds.left + 12);
-        const buttonCount = showShare ? 8 : 7;
-        const minimumWidth = buttonCount * 36 + 8 + (hasCaptureMessage ? 104 : 0);
+        const minimumWidth = row.querySelectorAll(".ttml-spectrum-tool").length * 36 + 8;
         const docked = player.width > 0 && bounds.width - inset >= minimumWidth;
         bar.toggleAttribute("data-beside-transport", docked);
         if (docked) bar.style.setProperty("--transport-inset", `${inset}px`);
@@ -307,7 +298,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       bar.removeAttribute("data-beside-transport");
       bar.style.removeProperty("--transport-inset");
     };
-  }, [captureLabel, hasCaptureMessage, showShare, transport, window]);
+  }, [transport, window]);
   const liveCapture = !localAudio && (liveSpectrum.hasSaved || liveSpectrum.status === "live");
   const pitch = !localAudio && !liveCapture;
   const voice = localAudio ? preferVoice : liveSpectrum.voice;
@@ -1111,26 +1102,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
         </div>
       </section>
       <div className="ttml-spectrum-footer" ref={footer}>
-        {captureMessage && (
-          <div className="ttml-spectrum-capture-status" data-status={liveSpectrum.status} role="status">
-            {captureMessage}
-          </div>
-        )}
         <div ref={tools} className="ttml-spectrum-tools" role="group" aria-label="Spectrogram controls">
-          <button type="button" className="ttml-spectrum-tool lyssna-editor-audio-picker" disabled={!onLoadAudio}
-            aria-label="Load audio" title="Load audio" onClick={onLoadAudio}>
-            <Headphones size={15} aria-hidden="true" /> <span>Load audio</span>
-          </button>
-          {showShare && <button className={`ttml-spectrum-tool lyssna-editor-audio-picker${liveSpectrum.status === "live" ? " on" : ""}`}
-            type="button" disabled={liveSpectrum.status === "selecting"}
-            aria-label={liveSpectrum.status === "live" ? "Stop sharing Spotify audio" : "Share Spotify audio"}
-            title={liveSpectrum.status === "live" ? "Stop sharing Spotify audio" : "Share Spotify audio and save a recording on this device"}
-            onClick={() => {
-              if (liveSpectrum.status === "live") liveSpectrum.stop();
-              else void liveSpectrum.start();
-            }}>
-            {liveSpectrum.status === "live" ? <Square size={15} aria-hidden="true" /> : <AudioLines size={15} aria-hidden="true" />} <span>{captureLabel}</span>
-          </button>}
           <button
             type="button"
             className={`ttml-spectrum-tool lyssna-editor-audio-picker${everyLine ? " on" : ""}`}

@@ -7,13 +7,13 @@ import { hasLiveSpectrum, LIVE_TILE_MS, liveSpectrumCleared, type LiveTile } fro
 
 type BufferedTile = { tile: LiveTile; revision: number };
 
-export function useLiveSpectrum(uri: string, canCapture: boolean, preferVoice = false) {
+export function useLiveSpectrum(uri: string, preferVoice = false) {
   const { capture, view } = useCreatorEnvironment();
-  const state = useSyncExternalStore(capture.subscribe, capture.state);
+  const status = useSyncExternalStore(capture.subscribe, () => capture.state().status);
   const [hasSaved, setHasSaved] = useState(false);
   const [recordedUri, setRecordedUri] = useState<string>();
   const hasRecorded = recordedUri === uri;
-  const voice = preferVoice && (hasRecorded || state.status === "live");
+  const voice = preferVoice && (hasRecorded || status === "live");
   const [loading, setLoading] = useState(false);
   const [, redraw] = useState(0);
   const tiles = useRef(new Map<number, BufferedTile>());
@@ -124,10 +124,6 @@ export function useLiveSpectrum(uri: string, canCapture: boolean, preferVoice = 
   }, []);
 
   return {
-    status: state.status,
-    message: state.message,
-    sharePrompt: capture.sharePrompt, hasSaved, hasRecorded, voice, loading, tiles: tiles.current, load,
-    start: () => { if (canCapture) return capture.start(uri); },
-    stop: capture.stop,
+    status, hasSaved, hasRecorded, voice, loading, tiles: tiles.current, load,
   };
 }
