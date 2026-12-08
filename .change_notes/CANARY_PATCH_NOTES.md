@@ -1,5 +1,15 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-97ec762
+
+### 🛠️ Fixes
+
+- A busy or rate limited Lyssna request now pauses only that kind of request, so lyrics keep loading.
+- Your Lyssna sign-in ends on a failed renewal only when Lyssna refuses it.
+- Review locks report a failed release, reconnect less often during outages, and no longer stay held on a submission you have left.
+- Netease lyrics need a matching length and either the same artist or album.
+- TTML Creator drafts made from Lyssna lyrics no longer include a track link's timing offset.
+
 ## v1.4.4-8f8779a
 
 ### ✨ Highlights
