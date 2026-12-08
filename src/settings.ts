@@ -7,6 +7,12 @@ export const gravityDensityRange: [number, number, number] = [50, 150, 1];
 export const maxSavedAudioGainDb = 24;
 export type AppleSyncPreference = "off" | "community" | "apple";
 export type AppleAnimatedArtwork = "off" | "canvas" | "cover";
+export type SectionDisplay = "off" | "colors" | "on";
+
+export function normalizeSectionDisplay(value: unknown): SectionDisplay | undefined {
+  if (value === "off" || value === "colors" || value === "on") return value;
+  if (typeof value === "boolean") return value ? "on" : "off";
+}
 
 export function normalizeAppleSyncPreference(value: unknown, legacy: unknown): AppleSyncPreference | undefined {
   if (value === "off" || value === "community" || value === "apple") return value;
@@ -68,7 +74,7 @@ export const defaults = {
   lyrics_right_align: false,
   lyrics_flip_duet: false,
   lyrics_wide_duet: true,
-  lyrics_sections: true,
+  lyrics_section_display: "on" as SectionDisplay,
   lyrics_credits_follow: false,
   lyrics_line_hover: false,
   lyrics_skeleton: true,
@@ -116,6 +122,7 @@ export type Settings = typeof defaults;
 const key = "lyssna-lyrics.settings.v1";
 export const settingsEvent = "lyssna-lyrics:settings";
 type StoredSettings = Partial<Settings> & {
+  lyrics_sections?: boolean;
   theme?: unknown;
   saved_audio_trim_db?: unknown;
   legacy_preferences_migrated?: boolean;
@@ -148,10 +155,12 @@ export function readSettings(): Settings {
     const { legacy_preferences_migrated: _migrated, desktop_animator_default_applied: _animator,
       animated_covers_default_applied, animated_covers: legacyAnimatedCovers, lrcred_default_applied,
       lyrics_credit_lyssna: _legacyCredit, lyrics_prefer_apple: _legacyApplePriority,
-      lyrics_prefer_apple_word_sync: legacyAppleSync,
+      lyrics_prefer_apple_word_sync: legacyAppleSync, lyrics_sections: legacySections,
       sync_other_plugin_preferences: _legacySync,
       theme: _legacyTheme, saved_audio_trim_db: _legacyAudioTrim, ...saved } = readRecord();
     const settings = { ...defaults, ...saved };
+    settings.lyrics_section_display = normalizeSectionDisplay(saved.lyrics_section_display) ??
+      normalizeSectionDisplay(legacySections) ?? defaults.lyrics_section_display;
     settings.lyrics_apple_sync_preference = normalizeAppleSyncPreference(saved.lyrics_apple_sync_preference, legacyAppleSync)
       ?? defaults.lyrics_apple_sync_preference;
     // Older builds saved Off by default until they tracked a deliberate choice.
@@ -207,6 +216,7 @@ export function saveSettings(settings: Settings, migrated = legacyPreferencesMig
     ...settings, legacy_preferences_migrated: migrated, desktop_animator_default_applied: true,
     animated_covers_default_applied: true, lrcred_default_applied: true,
     // Older builds still read these toggles.
+    lyrics_sections: settings.lyrics_section_display !== "off",
     animated_covers: settings.apple_animated_artwork !== "off",
     lyrics_prefer_apple_word_sync: settings.lyrics_apple_sync_preference === "apple",
   }));

@@ -290,12 +290,17 @@ return { flag, range, Look: [
           "Highlight a line when you point at it.",
           "hover highlight",
         ),
-        flag(
-          "lyrics_sections",
-          "Sections and singers",
-          "Show section headings like Verse and Chorus and give named singers their own glow color.",
-          "song sections singers artists chorus verse glow colors",
-        ),
+        <SettingRow key="lyrics_sections" label="Sections and singers"
+          help="Show section headings and singer names, or keep just the singers' glow colors."
+          keywords="song sections singers artists chorus verse glow colors"
+        >
+          <select className="settings-select" aria-label="Sections and singers" value={settings.lyrics_section_display}
+            onChange={(event) => onSettings({ lyrics_section_display: event.currentTarget.value as Settings["lyrics_section_display"] })}>
+            <option value="off">Off</option>
+            <option value="colors">Only colors</option>
+            <option value="on">On</option>
+          </select>
+        </SettingRow>,
         flag(
           "lyrics_skeleton",
           "Lyrics loading skeleton",

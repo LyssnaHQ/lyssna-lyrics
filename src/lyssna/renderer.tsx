@@ -83,9 +83,10 @@ export function LyricsDisplay({
   followCue?: object;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
-  const showSections = settings.lyrics_sections && !captions;
-  const songVoices = useMemo(() => showSections && lyrics.lines.some(line => line.section)
-    ? resolveSongVoices(lyrics.lines) : undefined, [lyrics.lines, showSections]);
+  const showSections = settings.lyrics_section_display === "on" && !captions;
+  const showSingerColors = settings.lyrics_section_display !== "off" && !captions;
+  const songVoices = useMemo(() => showSingerColors && lyrics.lines.some(line => line.section)
+    ? resolveSongVoices(lyrics.lines) : undefined, [lyrics.lines, showSingerColors]);
   const scrollingWriters = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
   const [atEnd, setAtEnd] = useState(false);
@@ -197,11 +198,22 @@ export function LyricsDisplay({
   const placingCue = !!followCue && placedCue.current !== followCue;
   const gap = lyrics.synced && selected === undefined ? vocalGap(lyrics.lines, positionMs) : undefined;
   const scrollGap = !placingCue && gap && lyrics.lines.some((line) => !line.background && line.start_ms === gap.end) ? gap : undefined;
-  const gaps = useMemo(
-    () => new Map(vocalGaps(lyrics.lines).map((item) => [item.after, item])),
-    [lyrics],
-  );
-  const waitingDots = (item: VocalGap) => {
+  const { gapsAfterLine, gapsBelowHeading } = useMemo(() => {
+    const sectionStarts = new Map<number, number>();
+    if (showSections) lyrics.lines.forEach((line, index) => {
+      if (line.section && !sectionStarts.has(line.start_ms)) sectionStarts.set(line.start_ms, index);
+    });
+    const gapsAfterLine = new Map<number, VocalGap>();
+    const gapsBelowHeading = new Map<number, VocalGap>();
+    for (const item of vocalGaps(lyrics.lines)) {
+      const heading = sectionStarts.get(item.end);
+      if (heading === undefined) gapsAfterLine.set(item.after, item);
+      else gapsBelowHeading.set(heading, item);
+    }
+    return { gapsAfterLine, gapsBelowHeading };
+  }, [lyrics.lines, showSections]);
+  const waitingDots = (item?: VocalGap) => {
+    if (!item) return null;
     const visible = gap?.start === item.start;
     return (
       <LyricCountdown
@@ -631,7 +643,7 @@ export function LyricsDisplay({
         }}
       >
         <div className="lyric-spacer" />
-        {gaps.has(-1) && waitingDots(gaps.get(-1)!)}
+        {waitingDots(gapsAfterLine.get(-1))}
         {lyrics.lines.map((line, index) => {
           const end = vocalEnd(line);
           const sung = lyricTime >= line.start_ms && lyricTime < end;
@@ -645,6 +657,7 @@ export function LyricsDisplay({
           return (
             <Fragment key={`${line.start_ms}-${index}`}>
               {showSections && line.section && <SectionHeading line={line} blur={blur} voices={voice?.headingVoices} />}
+              {waitingDots(gapsBelowHeading.get(index))}
               <LyricRow
                 line={line}
                 reviewIndex={reviewQuotes ? index : undefined}
@@ -676,7 +689,7 @@ export function LyricsDisplay({
                 }
                 translation={settings.lyrics_translations}
               />
-              {gaps.has(index) && waitingDots(gaps.get(index)!)}
+              {waitingDots(gapsAfterLine.get(index))}
             </Fragment>
           );
         })}

@@ -2,7 +2,7 @@ import { listLocalLyrics, saveLocalLyrics } from "./local-lyrics";
 import { orderedSources, sourceIds } from "./lyric-sources";
 import { cleanAnimatorValues, cleanSavedPresets } from "./lyssna/animator-tuning";
 import { downloadTransfer, isRecord, parseTransfer, pluginPreferences, standalonePreferences, TRANSFER_LIMIT, type SettingsTransfer } from "./lyssna/transfer-format";
-import { defaults, normalizeAppleAnimatedArtwork, normalizeAppleSyncPreference, type Settings } from "./settings";
+import { defaults, normalizeAppleAnimatedArtwork, normalizeAppleSyncPreference, normalizeSectionDisplay, type Settings } from "./settings";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
 
 export async function exportSettings(settings: Settings) {
@@ -11,6 +11,7 @@ export async function exportSettings(settings: Settings) {
     format: "lyssna-settings", version: 1, source: "standalone", exportedAt: new Date().toISOString(),
     standalone: { settings: {
       ...settings, lyric_song_offsets: offsets,
+      lyrics_sections: settings.lyrics_section_display !== "off",
       animated_covers: settings.apple_animated_artwork !== "off",
       lyrics_prefer_apple_word_sync: settings.lyrics_apple_sync_preference === "apple",
     } }, lyrics: await listLocalLyrics(),
@@ -37,7 +38,9 @@ export function validatePreferences(input: Record<string, unknown>) {
   for (const [key, fallback] of Object.entries(defaults)) {
     const value = key === "lyrics_apple_sync_preference"
       ? normalizeAppleSyncPreference(input[key], input.lyrics_prefer_apple_word_sync)
-      : key === "apple_animated_artwork" ? normalizeAppleAnimatedArtwork(input[key], input.animated_covers) : input[key];
+      : key === "apple_animated_artwork" ? normalizeAppleAnimatedArtwork(input[key], input.animated_covers)
+      : key === "lyrics_section_display" ? normalizeSectionDisplay(input[key]) ?? normalizeSectionDisplay(input.lyrics_sections)
+      : input[key];
     if (value === undefined) continue;
     if (Object.hasOwn(choices, key)) {
       if (choices[key as keyof typeof choices].includes(String(value))) patch[key] = value;
