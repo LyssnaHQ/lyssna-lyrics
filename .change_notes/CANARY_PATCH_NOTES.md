@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.4.4-5831861
+
+### ✨ Highlights
+
+- Signed-in authors affected by a lyrics pull can see a notice with links to request copies of their syncs and export their Lyssna data.
+
 ## v1.4.4-0f39ec7
 
 ### ✨ Highlights
