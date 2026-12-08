@@ -260,9 +260,9 @@ export function CreatorSettingsDialog({
     ["Settings", "Experimental", FlaskConical, [
       <SettingRow key="timing-assistance" label="Timing assistance" keywords="spectrogram assistant beatline snap to grid"
         help={timingAssistance.mode === "spectrum"
-          ? "Drag a word or its edges to follow nearby changes in imported or recorded audio."
+          ? "Hold Shift while dragging a word or edge to snap toward nearby changes in imported or recorded audio."
           : timingAssistance.mode === "beat"
-            ? "Timing keys and word drags snap to the beat grid set in Tempo."
+            ? "Timing keys snap to the grid set in Tempo. Hold Shift while dragging to snap to the grid."
             : "Choose an experimental aid for word timing."}>
         <select className="settings-select" aria-label="Timing assistance" value={timingAssistance.mode}
           onChange={event => onTimingAssistance({ ...timingAssistance, mode: event.target.value as TimingAssistance["mode"] })}>

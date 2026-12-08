@@ -756,44 +756,56 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   dragging.current = dragState;
   useEffect(() => {
     if (!drag) return;
-    let latest: CreatorLine[] | null = null;
-    const move = (event: PointerEvent) => {
-      if (event.pointerId !== drag.pointerId) return;
+    let lastX = drag.x;
+    const edit = (x: number, snapping: boolean, detach: boolean) => {
       const { lines, zoom, read, offset, beat, snap, divide, duration, timingAssistance, visible, tileMs, voice, pitch } = dragging.current;
-      const position = read() + offset;
-      const shift = event.clientX - drag.x;
-      if (!dragMoved.current && Math.abs(shift) < 3) return;
-      dragMoved.current = true;
-      let time = drag.from + (shift / zoom) * 1000;
-      if (!event.shiftKey) {
+      let time = drag.from + ((x - drag.x) / zoom) * 1000;
+      if (snapping) {
         if (snap && beat) time = snapTime(beat, divide, time, offset, duration) ?? time;
         else if (timingAssistance.mode === "spectrum") {
           const boundary = pitch ? undefined
             : assistSpectrumTiming(visible, tileMs, time - offset, drag.edge === "end", voice, timingAssistance);
           if (boundary !== undefined) time = boundary + offset;
-        } else if (Math.abs(((time - position) / 1000) * zoom) < SNAP_PX) time = position;
+        } else {
+          const position = read() + offset;
+          if (Math.abs(((time - position) / 1000) * zoom) < SNAP_PX) time = position;
+        }
       }
       // Alt drags the word or edge free of the syllable touching it.
-      latest =
-        drag.edge === "word"
-          ? panUnit(lines, drag.at, time, event.altKey)
-          : moveEdge(lines, drag.at, drag.edge, time, event.altKey);
-      setPreview(latest);
+      return drag.edge === "word" ? panUnit(lines, drag.at, time, detach) : moveEdge(lines, drag.at, drag.edge, time, detach);
+    };
+    const move = (event: PointerEvent) => {
+      if (event.pointerId !== drag.pointerId) return;
+      if (!dragMoved.current && Math.abs(event.clientX - drag.x) < 3) return;
+      dragMoved.current = true;
+      lastX = event.clientX;
+      setPreview(edit(lastX, event.shiftKey, event.altKey));
+    };
+    const changeSnap = (event: KeyboardEvent) => {
+      if (event.key === "Shift" && dragMoved.current && !event.repeat)
+        setPreview(edit(lastX, event.shiftKey, event.altKey));
     };
     const finish = (event: PointerEvent) => {
       if (event.pointerId !== drag.pointerId) return;
-      const { lines, onLines } = dragging.current;
-      if (event.type === "pointerup" && latest && latest !== lines) onLines(latest);
+      if (event.type === "pointerup" && dragMoved.current) {
+        const { lines, onLines } = dragging.current;
+        const next = edit(event.clientX, event.shiftKey, event.altKey);
+        if (next !== lines) onLines(next);
+      }
       setDrag(null);
       setPreview(null);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", finish);
     window.addEventListener("pointercancel", finish);
+    window.addEventListener("keydown", changeSnap, true);
+    window.addEventListener("keyup", changeSnap, true);
     return () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", finish);
+      window.removeEventListener("keydown", changeSnap, true);
+      window.removeEventListener("keyup", changeSnap, true);
     };
   }, [drag]);
 
@@ -1037,7 +1049,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                       "--lane": segment.lane,
                     } as React.CSSProperties
                   }
-                  title={`${segment.text} ${formatTime(segment.start)} – ${formatTime(segment.end)}`}
+                  title={`${segment.text} ${formatTime(segment.start)} – ${formatTime(segment.end)}${segment.whole ? "" : "\nHold Shift while dragging to snap."}`}
                   onPointerDown={(event) => {
                     event.stopPropagation();
                     if (segment.whole || (!event.shiftKey && !event.ctrlKey && !event.metaKey)) onCursor(segment.at);

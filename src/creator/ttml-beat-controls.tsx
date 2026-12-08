@@ -116,7 +116,7 @@ export function BeatControls({ uri, duration, beat, onBeat, onPreview, playing, 
     </div>
     <div className="ttml-beat-actions">
       <button type="button" className={snap ? "on" : ""} aria-pressed={snap} disabled={!onSnap}
-        title={onSnap ? "Hold Shift while dragging to skip snapping" : "Controlled by Timing assistance in TTML Creator Settings"}
+        title={onSnap ? "Use the beat grid when dragging with Shift held" : "Controlled by Timing assistance in TTML Creator Settings"}
         onClick={() => onSnap?.(!snap)}>Snap to grid</button>
       <button type="button" className={ticking ? "on" : ""} aria-pressed={ticking} disabled={sharing}
         title={sharing ? "Metronome is unavailable while Spotify audio is shared" : "Play a click on every beat"}
