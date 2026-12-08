@@ -302,7 +302,7 @@ export function useAlbumMotionArtwork(track: Track | null | undefined, enabled: 
         const url = await coverForUpc(upc);
         if (!current()) return;
         if (!url) {
-          const delay = lyssnaRetryAt() - Date.now();
+          const delay = lyssnaRetryAt("/v1/motion-artwork") - Date.now();
           if (!covers.has(upc) && delay > 0 && delay <= 15 * 60_000) timer = window.setTimeout(lookup, delay + 250);
           return;
         }

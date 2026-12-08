@@ -141,7 +141,7 @@ export async function finishLyssnaHandoff(pending: SignInHandoff, signal: AbortS
     reportWait?.(message);
   }
   while (Date.now() < pending.expiresAt) {
-    const nextPoll = Math.max(Date.now() + interval, lyssnaRetryAt());
+    const nextPoll = Math.max(Date.now() + interval, lyssnaRetryAt("/v1/auth/token", "POST"));
     await waitForPoll(Math.min(pending.expiresAt, nextPoll) - Date.now(), signal);
     if (Date.now() >= pending.expiresAt) break;
     if (staff) {
@@ -287,10 +287,6 @@ export async function lyssnaAccess(rejected?: string, reportUnavailable = false)
       return;
     }
     if (!response) return;
-    if (response.status >= 500 || [403, 429].includes(response.status)) {
-      if (reportUnavailable) throw await lyssnaResponseError(response, "renew your Lyssna session");
-      return;
-    }
     if (response.ok) {
       const next: unknown = await response.json().catch(() => null);
       if (tokens(next)) {
@@ -300,7 +296,10 @@ export async function lyssnaAccess(rejected?: string, reportUnavailable = false)
       if (reportUnavailable) throw new Error("Lyssna returned an incomplete session (TOKEN_RESPONSE_INVALID).");
       return;
     }
-    saveTokens();
+    // Only Lyssna refusing the refresh token ends the sign-in.
+    const problem = await response.clone().json().catch(() => null) as { error?: string } | null;
+    if (problem?.error === "invalid_grant") saveTokens();
+    else if (reportUnavailable) throw await lyssnaResponseError(response, "renew your Lyssna session", problem?.error);
   });
 }
 
@@ -326,6 +325,8 @@ export async function lyssnaAccountStream(path: string, signal: AbortSignal) {
   if (!accessToken) return;
   const response = await lyssnaStream(path, accessToken, signal);
   if (response?.status !== 401) return response;
+  const rejected = await response.clone().json().catch(() => null) as { error?: string } | null;
+  if (rejected?.error !== "unauthorized") return response;
   accessToken = await lyssnaAccess(accessToken);
   return accessToken ? lyssnaStream(path, accessToken, signal) : response;
 }
@@ -378,6 +379,6 @@ export async function lyssnaSignOut() {
     const previous = readTokens();
     clearActAs();
     saveTokens();
-    if (previous) await lyssnaRequest("/v1/auth/logout", { body: {}, accessToken: previous.access_token }).catch(() => {});
+    if (previous) await lyssnaRequest("/v1/auth/logout", { body: {}, accessToken: previous.access_token, waitForInstall: true }).catch(() => {});
   });
 }

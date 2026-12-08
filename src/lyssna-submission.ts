@@ -31,11 +31,12 @@ const submissionErrors: Record<string, string> = {
 
 function uploadLimited(stage: "history" | "submission", response?: Response) {
   const serverLimited = response?.status === 429;
-  if (!serverLimited && Date.now() >= lyssnaRetryAt()) return false;
+  const [path, method] = stage === "history" ? ["/v1/me/submissions", "GET"] : ["/v1/submissions", "POST"];
+  if (!serverLimited && Date.now() >= lyssnaRetryAt(path, method)) return false;
   if (diagnosticLoggingEnabled()) {
     logDiagnostic("api", "upload-limited", {
-      stage, source: serverLimited ? "server-response" : "shared-cooldown", status: response?.status ?? null,
-      retryAfterMs: retryAfterMs(response?.headers.get("Retry-After") ?? null), ...lyssnaCooldownDiagnostic(),
+      stage, source: serverLimited ? "server-response" : "route-cooldown", status: response?.status ?? null,
+      retryAfterMs: retryAfterMs(response?.headers.get("Retry-After") ?? null), ...lyssnaCooldownDiagnostic(path, method),
     });
   }
   return true;

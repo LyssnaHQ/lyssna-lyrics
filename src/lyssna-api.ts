@@ -15,12 +15,23 @@ const presenceListeners = new Set<(seconds: number) => void>();
 let install: string | undefined;
 let registering: Promise<string | undefined> | undefined;
 let registerAfter = 0;
-let retryAfter = 0;
-let retryStatus = 0;
-let retryEndpoint: string | undefined;
-let delay = 30_000;
+// One route's limit says nothing about the others, so each backs off alone.
+type Wait = { until: number; delay: number; status: number; endpoint: string };
+const waits = new Map<string, Wait>();
+const held = new WeakMap<Response, number>();
 let blocked: Error | undefined;
 let installError: Error | undefined;
+
+/** A route's name, with ids in the path folded together. */
+function route(path: string, method: string) {
+  const { pathname } = new URL(path, lyssnaApiOrigin);
+  return `${method} ${pathname.split("/").map((part, i) => i > 1 && /[0-9A-Z]/.test(part) ? "*" : part).join("/")}`;
+}
+
+const methodFor = ({ method, body }: { method?: string; body?: object }) => method ?? (body ? "POST" : "GET");
+
+export const lyssnaRetryAt = (path: string, method = "GET") => waits.get(route(path, method))?.until ?? 0;
+const installRetryAt = () => Math.max(lyssnaRetryAt("/v1/installs/challenge", "POST"), lyssnaRetryAt("/v1/installs", "POST"));
 
 export function retryAfterMs(header: string | null | undefined, now = Date.now()) {
   const value = header?.trim();
@@ -40,7 +51,7 @@ export async function lyssnaResponseError(response: Response, action: string, se
   const code = serverCode ?? (response.bodyUsed ? undefined : (await response.clone().json().catch(() => null))?.error);
   const reference = `HTTP ${response.status}${typeof code === "string" && /^[a-z][a-z0-9_]{0,59}$/.test(code) ? ` · ${code}` : ""}`;
   const wait = retryAfterMs(response.headers.get("Retry-After"));
-  const coolingDown = response.status === retryStatus ? retryAfter - Date.now() : 0;
+  const coolingDown = (held.get(response) ?? 0) - Date.now();
   const pause = Math.max(wait ?? 0, coolingDown);
   const retry = pause > 0 ? ` Try again in ${retryIn(pause)}.` : "";
   if (response.status === 429) return new Error(`Lyssna limited this request (${reference}).${retry}`);
@@ -54,11 +65,12 @@ function connectionError(error: unknown) {
     : new Error("Spotify couldn’t reach the Lyssna API or read its response (NETWORK_ERROR).");
 }
 
-function localRequestError(path: string) {
+function localRequestError(path: string, method: string) {
   if (!navigator.onLine) return new Error("Spotify is offline (OFFLINE).");
   if (blocked) return blocked;
-  if (path !== presencePath && Date.now() < retryAfter) {
-    return new Error(`Lyssna Lyrics paused requests after the API returned HTTP ${retryStatus} (CLIENT_BACKOFF). Try again in ${retryIn(retryAfter - Date.now())}.`);
+  const wait = waits.get(route(path, method));
+  if (path !== presencePath && wait && Date.now() < wait.until) {
+    return new Error(`Lyssna Lyrics paused this request after the API returned HTTP ${wait.status} (CLIENT_BACKOFF). Try again in ${retryIn(wait.until - Date.now())}.`);
   }
 }
 
@@ -106,7 +118,7 @@ async function send(path: string, { body, method, etag, installation, accessToke
   if (body) headers.set("Content-Type", body instanceof Blob ? body.type : "application/json");
   const wrapped = url.pathname === spotifyWrappedPath;
   const timeout = AbortSignal.timeout(wrapped ? 20_000 : 8_000);
-  const requestMethod = method ?? (body ? "POST" : "GET");
+  const requestMethod = methodFor({ method, body });
   const response = await fetch(url, {
     headers, method: requestMethod, body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,
     cache: wrapped ? "no-store" : revalidate ? "no-cache" : undefined,
@@ -116,7 +128,10 @@ async function send(path: string, { body, method, etag, installation, accessToke
   if (installation && !signal?.aborted) observePresence(response);
   if (!signal?.aborted) observeReviewLinkPolicy(response.headers.get("Lyssna-Link-Policy"));
   const source = url.searchParams.get("source");
-  const limited = response.status === 429 || (response.status === 503 && response.headers.has("Retry-After"));
+  // Lyssna's apps get no Retry-After on a busy motion artwork lookup, but it is still worth asking again later.
+  const limited = response.status === 429 ||
+    (response.status === 503 && (response.headers.has("Retry-After") || url.pathname === "/v1/motion-artwork"));
+  const key = route(url.pathname, requestMethod);
   if (!wrapped && url.pathname !== presencePath && limited && source !== "apple_music") {
     const endpoint = limitEndpoint(url.pathname);
     if (response.status === 429 && (source === "lyssna,apple_music" || (url.pathname === "/v1/submissions" && body))) {
@@ -126,27 +141,26 @@ async function send(path: string, { body, method, etag, installation, accessToke
         logDiagnostic("api", "limit-response", {
           endpoint, method: requestMethod, status: response.status,
           retryAfterMs: retryAfterMs(response.headers.get("Retry-After")), code: problem.error,
-          sharedCooldownExtended: false,
+          cooldownExtended: false,
         });
         return { response };
       }
     }
     const now = Date.now();
     const wait = retryAfterMs(response.headers.get("Retry-After"), now);
+    const last = waits.get(key);
+    const delay = last?.delay ?? 30_000;
     const nextRetry = now + Math.max(wait ?? 0, delay);
-    const extended = nextRetry > retryAfter;
-    if (extended) {
-      retryAfter = nextRetry;
-      retryStatus = response.status;
-      retryEndpoint = endpoint;
-    }
+    const extended = nextRetry > (last?.until ?? 0);
+    const until = extended ? nextRetry : last!.until;
+    waits.set(key, { until, delay: Math.min(delay * 2, 15 * 60_000), status: response.status, endpoint });
+    held.set(response, until);
     logDiagnostic("api", "limit-response", {
       endpoint, method: requestMethod, status: response.status, retryAfterMs: wait,
-      sharedCooldownExtended: extended, sharedCooldownMs: retryAfter - now,
+      cooldownExtended: extended, cooldownMs: until - now,
     });
-    delay = Math.min(delay * 2, 15 * 60_000);
   } else if (response.ok || response.status === 304 || response.status === 404) {
-    if (Date.now() >= retryAfter) delay = 30_000;
+    if (Date.now() >= (waits.get(key)?.until ?? 0)) waits.delete(key);
   }
   if (response.status === 401 || response.status === 403) {
     const { error, message } = await response.clone().json().catch(() => ({}));
@@ -187,7 +201,7 @@ function register(rejected?: string) {
   async function work() {
     const stored = saved(installKey) || undefined;
     if (stored && stored !== rejected) return install = stored;
-    if (blocked || Date.now() < Math.max(retryAfter, registerAfter, Number(saved(retryKey)) || 0)) return;
+    if (blocked || Date.now() < Math.max(installRetryAt(), registerAfter, Number(saved(retryKey)) || 0)) return;
     registerAfter = Date.now() + 30_000;
     save(retryKey, String(registerAfter));
     installError = undefined;
@@ -206,7 +220,7 @@ function register(rejected?: string) {
       }
       const counter = await solve(challenge, difficulty, expires);
       if (counter === undefined) installError = new Error("Lyssna’s registration challenge expired (INSTALL_CHALLENGE_EXPIRED).");
-      if (counter === undefined || blocked || Date.now() < retryAfter) return;
+      if (counter === undefined || blocked || Date.now() < installRetryAt()) return;
       const result = await send("/v1/installs", { body: { challenge, counter } });
       if (!result.response.ok) {
         installError = await lyssnaResponseError(result.response, "register this plugin");
@@ -228,7 +242,7 @@ function register(rejected?: string) {
       return undefined;
     } finally {
       if (!install) {
-        registerAfter = Math.max(Date.now() + 30_000, retryAfter);
+        registerAfter = Math.max(Date.now() + 30_000, installRetryAt());
         save(retryKey, String(registerAfter));
       }
     }
@@ -242,11 +256,18 @@ export function prepareLyssnaInstall() {
   if (!install && !saved(installKey)) void register();
 }
 
+function forget(rejected: string) {
+  if (install !== rejected) return;
+  install = undefined;
+  if (saved(installKey) === rejected) save(installKey, "");
+}
+
 export async function lyssnaRequest(path: string, options: RequestOptions = {}) {
   const allowed = () => {
     if (options.signal?.aborted) return false;
-    const available = !blocked && navigator.onLine && (path === presencePath || Date.now() >= retryAfter);
-    if (!available && options.reportUnavailable) throw localRequestError(path);
+    const method = methodFor(options);
+    const available = !blocked && navigator.onLine && (path === presencePath || Date.now() >= lyssnaRetryAt(path, method));
+    if (!available && options.reportUnavailable) throw localRequestError(path, method);
     return available;
   };
   const sendRequest = async (installation: string) => {
@@ -271,10 +292,7 @@ export async function lyssnaRequest(path: string, options: RequestOptions = {}) 
   const first = await sendRequest(installation);
   if (first.error !== "install_required") return first.response;
   if (!allowed()) return;
-  if (install === installation) {
-    install = undefined;
-    if (saved(installKey) === installation) save(installKey, "");
-  }
+  forget(installation);
   if (options.body && !options.waitForInstall) { void register(installation); return first.response; }
   const replacement = await register(installation);
   if (replacement && allowed()) {
@@ -298,12 +316,11 @@ export function leaveLyssnaPresence() {
   if (installation && !blocked) void send(presencePath, { method: "DELETE", installation, keepalive: true }).catch(() => {});
 }
 
-export const lyssnaRetryAt = () => retryAfter;
-
-export function lyssnaCooldownDiagnostic() {
+export function lyssnaCooldownDiagnostic(path: string, method = "GET") {
   if (!diagnosticLoggingEnabled()) return;
-  const remainingMs = retryAfter - Date.now();
-  if (remainingMs > 0) return { cooldownEndpoint: retryEndpoint, cooldownStatus: retryStatus, remainingMs };
+  const wait = waits.get(route(path, method));
+  const remainingMs = (wait?.until ?? 0) - Date.now();
+  if (wait && remainingMs > 0) return { cooldownEndpoint: wait.endpoint, cooldownStatus: wait.status, remainingMs };
 }
 
 /** Opens a server-sent event stream. It has no timeout: it stays open until the signal aborts or the API ends it. */
@@ -311,12 +328,21 @@ export async function lyssnaStream(path: string, accessToken: string, signal: Ab
   const url = new URL(path, lyssnaApiOrigin);
   if (url.origin !== lyssnaApiOrigin) throw new Error("Invalid Lyssna API address.");
   if (blocked) return;
+  const open = async (installation?: string) => {
+    const headers = new Headers({ "Lyssna-Key": projectKey, Accept: "text/event-stream", Authorization: `Bearer ${accessToken}` });
+    if (installation) headers.set("Lyssna-Install", installation);
+    const response = await fetch(url, { headers, cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal });
+    if (installation && !signal.aborted) observePresence(response);
+    return response;
+  };
   const installation = install ?? (saved(installKey) || undefined);
-  const headers = new Headers({ "Lyssna-Key": projectKey, Accept: "text/event-stream", Authorization: `Bearer ${accessToken}` });
-  if (installation) headers.set("Lyssna-Install", installation);
-  const response = await fetch(url, { headers, cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal });
-  if (installation && !signal.aborted) observePresence(response);
-  return response;
+  const response = await open(installation);
+  if (response.status !== 401) return response;
+  const { error } = await response.clone().json().catch(() => ({}));
+  if (error !== "install_required" || signal.aborted) return response;
+  if (installation) forget(installation);
+  const replacement = await register(installation);
+  return replacement && !signal.aborted ? open(replacement) : response;
 }
 
 let playClient: string | undefined;
