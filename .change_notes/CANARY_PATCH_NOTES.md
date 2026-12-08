@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-ccfc65d
+
+### ✍️ TTML Creator
+
+- Drag a section header to move it between lyric lines. Hold **Shift** while dragging to move the whole section.
+- Deleting the first lyric moves the header to the next line in that section. An empty section keeps its header, and duplicating a lyric leaves the original header in place.
+
 ## v1.5.0-fe1100a
 
 ### ✍️ TTML Creator
