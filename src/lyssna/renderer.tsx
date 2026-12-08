@@ -782,7 +782,7 @@ const LyricRow = memo(function LyricRow({
       dir="auto"
       className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}${voiceRgb ? " has-voice" : ""}`}
       style={{
-        "--blur": `${blur}px",
+        "--blur": `${blur}px`,
         "--voice-rgb": voiceRgb,
         "--rainbow-line-index": rainbowIndex,
       } as CSSProperties}
