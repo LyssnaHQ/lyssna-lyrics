@@ -1,5 +1,44 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1
+
+### Lyssna Lyrics 1.5.1 is out 🎉
+
+Look for the update notice in Spotify, or [install Lyssna Lyrics](https://github.com/LyssnaHQ/lyssna-lyrics#install).
+
+### ✨ Highlights
+
+- **Auto Detect BPM** is on by default. When Creator opens, it adds a beat grid from the best tempo match in recorded or imported audio, or from Spotify when its tempo is available. Saved grids stay in place. Snapping and the metronome have their own controls.
+- **Approve with edits** can apply matching lyric, section, and vocal changes from your song draft while keeping the submission's timings. Open the submission in Creator to make timing edits.
+- **Sections and singers** now offers **Off**, **Only colors**, and **On** under **Settings > Lyrics > Line layout**. **Only colors** keeps singer colors and hides section headings and singer names. **On** is the default.
+
+### 🎤 Lyrics
+
+- Singer colors fade out over half a second after each sung line. Instrumental countdown dots sit below the heading when a break leads into a new section.
+- Lyssna looks up lyrics by Spotify track ID and ISRC, then follows your enabled sources and their priority when choosing which sync to show.
+
+### ✍️ TTML Creator
+
+- Paste headings such as `pre-chorus`, `chorus`, and `verse` on their own lines. Creator recognizes them with any capitalization, with or without brackets.
+- Drag a section heading to move it on its own. Hold **Shift** to move the whole section. Deleting the first lyric moves the heading to the next line, and an empty section keeps its heading. Duplicating a lyric leaves the heading in place.
+- Singer names and words use the lyrics view's colors in **Write** and **Sync**. Color-coded words use upright text, and the currently playing word still highlights green.
+- Right-click the spectrogram to play from that spot at **1x**, or right-click a word on the spectrogram to hear just that word at **1x**. On macOS, hold **Cmd** while scrolling to zoom, or use the buttons below the graph.
+- Background vocals stay with their lead lines when Creator estimates word timing. Reopening an affected draft restores misplaced vocals that still match the source and keeps their timings.
+- If a submission needs songwriter credits, the error points to **Metadata > Add field > Songwriter**.
+
+### 🔍 Reviewing
+
+- **Reviewer mode** and submission previews switch playback to **Repeat One**.
+- Open a submission preview in Creator to edit that revision. Changes appear in the preview, and **Approve** greys out when **Approve with edits** is ready. **Use saved song draft** brings compatible edits into the review.
+- Import TTML into an open review to keep its syllable splits and timings. Reopening that submission resumes the saved review draft.
+- The review queue, history, and submission details show the submitter's role name.
+
+### ⚙️ Settings
+
+- Open **Spotify Tweaks > Enhance Spotify Performance > Manage** to choose individual tweaks. Removing sticky header blur, hiding Home play buttons while scrolling, and runtime CSS patches start on. Pausing rotating cover art and offscreen animations is optional.
+- **Lyssna performance fixes** has a separate switch for volume dragging, Spotify interface updates, and Creator previews.
+- A lone search result fills its settings group's full width.
+
 ## v1.5.0
 
 ### Lyssna Lyrics 1.5.0 is out 🎉
