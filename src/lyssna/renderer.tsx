@@ -54,6 +54,7 @@ export function WriterCredits({ names }: { names: string[] }) {
 
 /** Spicy Lyrics resumes following this long after the last scroll. */
 const BROWSE_COOLDOWN_MS = 750;
+const VOICE_FADE_MS = 500;
 export function LyricsDisplay({
   lyrics,
   positionMs,
@@ -650,6 +651,10 @@ export function LyricsDisplay({
           const voice = songVoices?.[index];
           // Early scroll can move ahead while the current singer is still finishing.
           const voiceActive = !!voice?.lineRgb && sung;
+          const elapsed = lyricTime - end;
+          const fadingVoice = !!voice?.lineRgb && lyrics.synced && !settings.reduce_motion &&
+            elapsed >= 0 && elapsed < VOICE_FADE_MS;
+          const voiceGlow = voiceActive ? 1 : fadingVoice ? 1 - elapsed / VOICE_FADE_MS : 0;
           const playing = active.includes(index) || voiceActive;
           const distance = Math.abs(index - primary);
           const past = !playing && scrollTime >= end;
@@ -667,7 +672,7 @@ export function LyricsDisplay({
                 past={past}
                 blur={blur}
                 rainbowIndex={settings.lyrics_rainbow ? index : undefined}
-                voiceActive={voiceActive}
+                voiceGlow={voiceGlow}
                 voiceRgb={voice?.lineRgb}
                 voiceRgbs={voice?.voiceRgbs}
                 synced={lyrics.synced}
@@ -762,7 +767,7 @@ const LyricRow = memo(function LyricRow({
   past,
   blur,
   rainbowIndex,
-  voiceActive,
+  voiceGlow,
   voiceRgb,
   voiceRgbs,
   synced,
@@ -783,7 +788,7 @@ const LyricRow = memo(function LyricRow({
   past: boolean;
   blur: number;
   rainbowIndex?: number;
-  voiceActive: boolean;
+  voiceGlow: number;
   voiceRgb?: string;
   voiceRgbs?: readonly string[];
   synced: boolean;
@@ -799,10 +804,11 @@ const LyricRow = memo(function LyricRow({
       ref={action.ref}
       dir="auto"
       className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}`}
-      data-voice-active={voiceActive || undefined}
+      data-voice-glow={voiceGlow > 0 || undefined}
       style={{
         "--blur": `${blur}px`,
         "--voice-rgb": voiceRgb,
+        "--voice-presence": voiceGlow || undefined,
         "--rainbow-line-index": rainbowIndex,
       } as CSSProperties}
       onClick={readOnly ? undefined : action.click}
