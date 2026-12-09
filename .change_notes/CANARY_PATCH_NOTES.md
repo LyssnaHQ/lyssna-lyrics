@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-c734b60
+
+### ⚙️ Settings
+
+- A single search result fills the width of its settings group.
+
 ## v1.5.0-a7bbd93
 
 ### ⚙️ Settings
