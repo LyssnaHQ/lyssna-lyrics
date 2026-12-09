@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-fd7ba50
+
+### 🔍 Reviewing
+
+- The review queue, history, and submission details show the submitter's role name.
+
 ## v1.5.0-77a2871
 
 ### 🎤 Lyrics
