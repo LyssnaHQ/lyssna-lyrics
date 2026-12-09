@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-77a2871
+
+### 🎤 Lyrics
+
+- Singer colors fade out over half a second after each sung line ends.
+
 ## v1.5.0-a8c9251
 
 ### ✍️ TTML Creator
