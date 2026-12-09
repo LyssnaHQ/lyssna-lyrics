@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-5e69733
+
+### 🎤 Lyrics
+
+- **Sections and singers** offers **Off**, **Only colors**, and **On**. Choose **Only colors** to keep singer colors while hiding section headings and singer names.
+- Instrumental countdown dots appear below the section heading when a break leads into a new section.
+
 ## v1.5.0-90a5a93
 
 ### 🔍 Reviewing
