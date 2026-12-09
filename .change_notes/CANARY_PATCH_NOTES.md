@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-a8c9251
+
+### ✍️ TTML Creator
+
+- Section singer names and lyric words use the same singer colors as the lyrics view. Words follow their assigned singer in both Write and Sync.
+
 ## v1.5.0-c734b60
 
 ### ⚙️ Settings
