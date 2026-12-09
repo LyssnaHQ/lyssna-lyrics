@@ -291,10 +291,10 @@ return { flag, range, Look: [
           "hover highlight",
         ),
         <SettingRow key="lyrics_sections" label="Sections and singers"
-          help="Show section headings and singer names, or keep just the singers' glow colors."
+          help='"Only colors" hides headings and names.'
           keywords="song sections singers artists chorus verse glow colors"
         >
-          <select className="settings-select" aria-label="Sections and singers" value={settings.lyrics_section_display}
+          <select className="settings-select section-display-select" aria-label="Sections and singers" value={settings.lyrics_section_display}
             onChange={(event) => onSettings({ lyrics_section_display: event.currentTarget.value as Settings["lyrics_section_display"] })}>
             <option value="off">Off</option>
             <option value="colors">Only colors</option>

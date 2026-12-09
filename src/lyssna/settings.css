@@ -594,6 +594,10 @@
   .lyrics-settings .settings-toggle-grid > .setting-row:nth-child(even) {
     border-inline-start: 1px solid light-dark(#0000000d, #ffffff0d);
   }
+  .lyrics-settings .settings-toggle-grid > .setting-row:has(.section-display-select) {
+    grid-column: 1 / -1;
+    border-inline-start: 0;
+  }
 }
 .settings-folder-list {
   padding: 0 12px 12px;
@@ -655,6 +659,9 @@
   width: 220px;
   min-width: 0;
   max-width: none;
+}
+.lyrics-settings .section-display-select {
+  width: 140px;
 }
 :is(.lyrics-settings, .load-ttml-reviewer) .settings-select:hover {
   background-color: light-dark(#0000001c, #ffffff1c);
