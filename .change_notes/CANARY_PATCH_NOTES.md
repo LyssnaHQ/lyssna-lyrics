@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-0bc39eb
+
+### ✍️ TTML Creator
+
+- Words with singer colors use upright text.
+
 ## v1.5.0-fd7ba50
 
 ### 🔍 Reviewing
