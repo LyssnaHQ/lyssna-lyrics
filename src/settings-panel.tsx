@@ -708,6 +708,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         </div>}
         {!submenu && <HiddenSettings.Provider value={hiding}><SettingsQuery.Provider value={query}>
           <div id={contentId} className={`lyrics-settings-content${tab === "Controls" && !searching ? " ttml-controls-grid" : ""}`}
+            data-searching={searching || undefined}
             role={searching ? "region" : "tabpanel"}
             aria-label={searching ? "Search results" : undefined} aria-labelledby={searching ? undefined : tabId(tab)}>
             {searching && <SettingsSection category="Settings" title="Account" icon={UserRound}>

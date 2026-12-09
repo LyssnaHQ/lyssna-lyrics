@@ -594,7 +594,8 @@
   .lyrics-settings .settings-toggle-grid > .setting-row:nth-child(even) {
     border-inline-start: 1px solid light-dark(#0000000d, #ffffff0d);
   }
-  .lyrics-settings .settings-toggle-grid > .setting-row:has(.section-display-select) {
+  .lyrics-settings .settings-toggle-grid > .setting-row:has(.section-display-select),
+  .lyrics-settings-content[data-searching] .settings-toggle-grid > .setting-row:only-child {
     grid-column: 1 / -1;
     border-inline-start: 0;
   }
