@@ -160,7 +160,7 @@ export function wordVoiceRgb(
 }
 
 /** Assigns a consistent RGB colour per distinct singer/group across the song. */
-export function resolveSongVoices(lines: readonly Line[]): LineVoice[] {
+export function resolveSongVoices(lines: readonly (Pick<Line, "section" | "section_singer"> & { sung_by?: string })[]): LineVoice[] {
   const palette = new Map<string, string>();
   let soloIndex = 0;
   let groupIndex = 0;

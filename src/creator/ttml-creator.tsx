@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -160,6 +161,7 @@ import {
   unknownSections,
 } from "./ttml-creator-model";
 import { romanizeLyrics } from "../lyssna/romanization";
+import { resolveSongVoices } from "../lyssna/voice-colors";
 import { MetadataDialog } from "./ttml-metadata";
 import { CreatorAudioFooter, CreatorPlay, CreatorSpectrogramToggle, CreatorSpeed, TtmlBar } from "./ttml-bar";
 import { creatorPlaybarSelector, type CreatorPlaybarSlots } from "./playbar";
@@ -273,6 +275,7 @@ function timingFocus(target: EventTarget | null, root: HTMLElement, view: Window
 const ESTIMATED_ROW_HEIGHT = 72;
 const VOICE_CLASS = ["", " sung-second", " sung-third"];
 const WORD_VOICE_CLASS = [" sung-first", " sung-second", " sung-third"];
+const voiceColorStyle = (rgb?: string) => rgb ? { "--ttml-voice-rgb": rgb } as CSSProperties : undefined;
 const SECTION_NAMES = ["Intro", "Verse", "Pre-Chorus", "Chorus", "Post-Chorus", "Hook", "Bridge",
   "Breakdown", "Interlude", "Instrumental", "Pre-Drop", "Drop", "Post-Drop", "Outro"];
 
@@ -583,6 +586,10 @@ export function TtmlCreator({
       return voices;
     });
   }, [lines]);
+  const singerColors = useMemo(() => resolveSongVoices(lines.map((line, index) => {
+    const voice = sectionSingers[index].indexOf(line.sungBy ?? "");
+    return { section: line.part, section_singer: line.singer, sung_by: voice > 0 ? `voice-${voice + 1}` : undefined };
+  })), [lines, sectionSingers]);
   const read = useCallback((at?: number) => readTime(at) + heard, [readTime, heard]);
   const rate = state.playback_rate;
 
@@ -3705,6 +3712,7 @@ export function TtmlCreator({
             }}
           >
             {lines.map((line, lineIndex) => {
+              const colors = singerColors[lineIndex];
               const sectionHeader = line.part && <div className={`ttml-part-row${dropClass(`section:${lineIndex}`)}`}
                 onDragOver={(event) => {
                   if (drag?.kind === "heading") {
@@ -3729,7 +3737,10 @@ export function TtmlCreator({
                     event.preventDefault();
                     setMenu({ x: event.clientX, y: event.clientY, at: { line: lineIndex, unit: 0 }, kind: "section" });
                   }}>
-                  {line.singer ? `${line.part} - ${line.singer}` : line.part}
+                  {line.part}
+                  {line.singer && <> - {colors.headingVoices?.length ? colors.headingVoices.map(({ name, before, rgb }, index) => (
+                    <Fragment key={index}>{before}<span className="ttml-voice" style={voiceColorStyle(rgb)}>{name}</span></Fragment>
+                  )) : line.singer}</>}
                 </button>
               </div>;
               const dragLine = drag && ("line" in drag ? drag.line : drag.at.line);
@@ -3752,6 +3763,7 @@ export function TtmlCreator({
               const readings = rowTiming.readings[lineIndex];
               const voices = sectionSingers[lineIndex];
               const voice = voices.length ? Math.max(0, voices.indexOf(line.sungBy ?? "")) : -1;
+              const wordColor = (singer?: string) => voiceColorStyle(colors.voiceRgbs?.[voices.indexOf(singer ?? "")] ?? colors.lineRgb);
               const hasSplitReadings = !syncRoman && readings.some(({ parts }) => parts.length > 1);
               const adder = (
                 <input
@@ -3916,6 +3928,7 @@ export function TtmlCreator({
                                     ? "ttml-chip-stack"
                                     : "ttml-chip-plain"
                                 }
+                                style={wordColor(unit.sungBy)}
                               >
                                 {editing ? (
                                   <input
@@ -4095,6 +4108,7 @@ export function TtmlCreator({
                     <div className="ttml-cells">
                       {line.units.map((unit, unitIndex) => {
                         const at = { line: lineIndex, unit: unitIndex };
+                        const color = wordColor(unit.sungBy);
                         const selected =
                           cursor.line === lineIndex &&
                           cursor.unit === unitIndex;
@@ -4130,6 +4144,7 @@ export function TtmlCreator({
                               <TimePill ms={unit.start} />
                               <input
                                 className="ttml-inline-word"
+                                style={color}
                                 aria-label={editingReading ? `Edit the reading of ${unit.text}` : `Edit ${unit.text}`}
                                 defaultValue={inputText}
                                 spellCheck={false}
@@ -4213,7 +4228,8 @@ export function TtmlCreator({
                           >
                             <TimePill ms={unit.start} />
                             <span
-                              className={`ttml-word${WORD_VOICE_CLASS[unit.sungBy ? voices.indexOf(unit.sungBy) : -1] ?? ""}`}
+                              className={`ttml-word${WORD_VOICE_CLASS[unit.sungBy ? voices.indexOf(unit.sungBy) : -1] ?? ""}${color ? " voiced" : ""}`}
+                              style={color}
                               title={
                                 syncRoman && unit.roman ? unit.text : undefined
                               }
