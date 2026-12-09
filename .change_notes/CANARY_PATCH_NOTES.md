@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.0-a7bbd93
+
+### ⚙️ Settings
+
+- **Sections and singers** spans the full row and uses shorter help text.
+
 ## v1.5.0-5e69733
 
 ### 🎤 Lyrics
