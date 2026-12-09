@@ -81,6 +81,8 @@ const ago = (at: string | number) => {
 };
 const who = (submission: ReviewSubmission) =>
   submission.submitter_name ? `@${submission.submitter_name}` : "Deleted user";
+const submitterRoles = ["Lysnner", "Syncer", "Regular", "Trusted"];
+const submitterRole = (submission: ReviewSubmission) => submitterRoles[submission.submitter_tier] ?? "Unknown role";
 const reviewQuoteType = "application/x-lyssna-review-quote";
 
 type ReviewTab = ReviewLane | "history";
@@ -584,7 +586,7 @@ function ReviewSongRow({ host, submission, ignored, showDecision, activity, lock
         {track?.artists && <span>{track.artists}</span>}
         <small>
           {submission.instrumental ? "Instrumental" : submission.kind === "edit" ? "Edit" : "New"} · {who(submission)} ·
-          Tier {submission.submitter_tier} · {ago(submission.submitted_at)}
+          {submitterRole(submission)} · {ago(submission.submitted_at)}
           {submission.major_rewrite
             ? " · Major rewrite"
             : submission.light_review
@@ -1107,7 +1109,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
       </header>
       <p className="review-meta">
         {instrumental ? "Marked instrumental" : submission.kind === "edit" ? "Edit" : "New lyrics"} by{" "}
-        {who(submission)} · Tier {submission.submitter_tier} ·{" "}
+        {who(submission)} · {submitterRole(submission)} ·{" "}
         {ago(submission.submitted_at)}
       </p>
       {lock && !correction && <ReviewLockBar view={lock} />}
