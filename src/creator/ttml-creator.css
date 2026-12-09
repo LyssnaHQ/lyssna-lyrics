@@ -2319,8 +2319,8 @@
   color: rgb(var(--ttml-voice-rgb));
 }
 
-.ttml-line.sung-second .ttml-word:not([class*="sung-"]),
-.ttml-word.sung-second {
+.ttml-line.sung-second .ttml-word:not(.voiced, [class*="sung-"]),
+.ttml-word.sung-second:not(.voiced) {
   font-synthesis: style;
   font-style: italic;
 }
