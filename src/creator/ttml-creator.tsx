@@ -1,6 +1,7 @@
 import {
   type CSSProperties,
   type DragEvent as ReactDragEvent,
+  type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   Fragment,
@@ -1107,8 +1108,16 @@ export function TtmlCreator({
     setText(toText(lines));
     setTextMode(true);
   };
-  // The word being retyped in its own box after a double-click.
-  const [inline, setInline] = useState<Cursor | null>(null);
+  const [inline, setInline] = useState<(Cursor & { caretAtEnd?: boolean }) | null>(null);
+  const focusInlineWord = (event: ReactFocusEvent<HTMLInputElement>) => {
+    const field = event.currentTarget;
+    if (inline?.caretAtEnd) {
+      const end = field.value.length;
+      field.setSelectionRange(end, end);
+    } else {
+      field.select();
+    }
+  };
   const commitWord = (at: Cursor, value: string) => {
     const next = editUnit(lines, at, value);
     if (next === lines) return;
@@ -3980,9 +3989,7 @@ export function TtmlCreator({
                                     autoFocus
                                     defaultValue={unit.text}
                                     spellCheck={false}
-                                    onFocus={(event) =>
-                                      event.currentTarget.select()
-                                    }
+                                    onFocus={focusInlineWord}
                                     onBlur={(event) => {
                                       const value = event.currentTarget.value;
                                       setInline(null);
@@ -4065,7 +4072,7 @@ export function TtmlCreator({
                                     onDoubleClick={(event) => {
                                       if (mergeSelectedWords(event, at)) return;
                                       setCursor(at);
-                                      setInline(at);
+                                      setInline({ ...at, caretAtEnd: true });
                                     }}
                                     onContextMenu={(event) =>
                                       openMenu(event, at)
@@ -4194,9 +4201,7 @@ export function TtmlCreator({
                                 defaultValue={inputText}
                                 spellCheck={false}
                                 autoFocus
-                                onFocus={(event) =>
-                                  event.currentTarget.select()
-                                }
+                                onFocus={focusInlineWord}
                                 onBlur={(event) => {
                                   const raw = event.currentTarget.value;
                                   const value = editingReading ? raw.trim() : raw;
@@ -4263,7 +4268,7 @@ export function TtmlCreator({
                               if (mergeSelectedWords(event, at)) return;
                               if (!isPlaying || !replayOnDoubleClick) {
                                 setCursor(at);
-                                setInline(at);
+                                setInline({ ...at, caretAtEnd: true });
                                 return;
                               }
                               if (unit.start === undefined) return;
