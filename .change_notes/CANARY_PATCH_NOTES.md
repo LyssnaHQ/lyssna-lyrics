@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-f54e7bf
+
+### 🛠️ Fixes
+
+- **TTML Creator** skips Unison when loading lyrics for a draft, even when Unison is selected for playback.
+
 ## v1.5.1-6b841d1
 
 ### 🛠️ Fixes
