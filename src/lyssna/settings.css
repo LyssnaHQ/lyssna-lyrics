@@ -165,20 +165,31 @@
 }
 .settings-range-value {
   display: inline-flex;
+  align-items: center;
   justify-content: flex-end;
-  flex: 0 0 76px;
+  flex: 0 0 88px;
+  box-sizing: border-box;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid light-dark(#0000001a, #ffffff1a);
+  border-radius: 7px;
+  background: light-dark(#fff, #1d1d1d);
   white-space: pre;
   font-size: 13px;
   color: light-dark(#4c4c4c, #b3b3b3);
   font-variant-numeric: tabular-nums;
+}
+.settings-range-value:focus-within {
+  border-color: light-dark(#00000080, #ffffff80);
 }
 .settings-range-value input {
   width: 100%;
   min-width: 0;
   padding: 0;
   border: 0;
+  outline: none;
   background: transparent;
-  color: inherit;
+  color: light-dark(#000, #f3f3f3);
   font: inherit;
   text-align: right;
 }

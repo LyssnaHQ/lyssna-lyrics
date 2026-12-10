@@ -44,7 +44,7 @@ export function SettingsRange({ label, value, min, max, step = 1, unit = "", sig
     <input type="range" aria-label={label} aria-valuetext={`${display}${unit}`} min={min} max={max} step={step}
       value={clamped} disabled={disabled} style={{ "--fill": `${fill}%` } as CSSProperties}
       onChange={(event) => onChange(event.currentTarget.valueAsNumber, "slider")} />
-    <span className="settings-range-value">
+    <label className="settings-range-value">
       <input type="text" inputMode="decimal" aria-label={`${label} value`} disabled={disabled}
         value={typed ?? display} onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => setTyped(event.currentTarget.value)} onBlur={commit} onKeyDown={(event) => {
@@ -57,6 +57,6 @@ export function SettingsRange({ label, value, min, max, step = 1, unit = "", sig
           }
         }} />
       {unit && <span aria-hidden="true">{unit}</span>}
-    </span>
+    </label>
   </span>;
 }
