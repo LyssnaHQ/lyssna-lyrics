@@ -35,6 +35,8 @@ async function collectCreator() {
       if (url.protocol !== "ws:" || url.hostname !== "127.0.0.1" || url.port !== port) throw new Error("Unexpected debugger address");
       socket = new WebSocket(url);
       await new Promise(resolve => {
+        let requestId = 1;
+        const bindingRequests = new Set();
         const close = () => { socket.close(); resolve(); };
         if (signal.aborted) { close(); return; }
         signal.addEventListener("abort", close, { once: true });
@@ -43,15 +45,26 @@ async function collectCreator() {
           resolve();
         };
         socket.addEventListener("open", () => {
-          socket.send(JSON.stringify({ id: 1, method: "Runtime.addBinding", params: { name: binding } }));
+          socket.send(JSON.stringify({ id: 1, method: "Runtime.enable" }));
         });
         socket.addEventListener("error", finish, { once: true });
         socket.addEventListener("close", finish, { once: true });
         socket.addEventListener("message", ({ data }) => {
           const message = JSON.parse(data);
-          if (message.id === 1) {
+          if (message.id === 1 && message.error) {
+            write({ event: "creator-attach-error", timestampMs: Date.now() });
+            socket.close();
+          }
+          if (message.method === "Runtime.executionContextCreated") {
+            const context = message.params.context;
+            if (context.auxData?.isDefault && context.origin === new URL(page.url).origin) {
+              const id = ++requestId;
+              bindingRequests.add(id);
+              socket.send(JSON.stringify({ id, method: "Runtime.addBinding", params: { name: binding, executionContextId: context.id } }));
+            }
+          }
+          if (bindingRequests.delete(message.id)) {
             write({ event: message.error ? "creator-attach-error" : "creator-attached", timestampMs: Date.now() });
-            if (message.error) socket.close();
           }
           if (message.method !== "Runtime.bindingCalled" || message.params.name !== binding) return;
           const payload = message.params.payload;
