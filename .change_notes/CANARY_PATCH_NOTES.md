@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-725fc23
+
+### 🎤 Lyrics
+
+- The lyrics viewer holds its scroll position through a short rewind, then keeps centering the lyrics as playback moves forward.
+
 ## v1.5.1-4fe74a2
 
 ### ✍️ TTML Creator
