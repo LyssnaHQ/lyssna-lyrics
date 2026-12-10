@@ -239,7 +239,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   onPickWord,
   onMergeWords,
   onPlayFrom,
-  onPlayUnit,
+  onWordContextMenu,
   transport,
   canCapture,
 }: {
@@ -264,7 +264,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   onPickWord: (event: React.MouseEvent, at: Cursor) => boolean;
   onMergeWords: (event: React.MouseEvent, at: Cursor) => boolean;
   onPlayFrom: (ms: number) => void;
-  onPlayUnit: (at: Cursor) => void;
+  onWordContextMenu: (event: React.MouseEvent, at: Cursor) => void;
   transport?: HTMLElement;
   canCapture: boolean;
 }) {
@@ -1052,7 +1052,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                   onContextMenu={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
-                    onPlayUnit(segment.at);
+                    onWordContextMenu(event, segment.at);
                   }}
                 >
                   <div className="ttml-spectrum-head">

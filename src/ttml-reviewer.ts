@@ -3,7 +3,7 @@ import { hasTemporaryTtml, lyricsChanged } from "./local-lyrics";
 import { defaults, type Settings } from "./settings";
 
 const defaultKeys = [
-  "lyric_size", "lyric_font", "lyric_offset_ms", "lyric_song_offsets",
+  "lyric_size", "lyric_font",
   "lyrics_early_scroll", "lyrics_early_scroll_ms", "lyrics_smooth_scroll", "lyrics_simple",
   "lyrics_minimal", "lyrics_keep_overlaps", "lyrics_line_hover", "lyrics_wide_duet", "lyrics_credits_follow",
   "space_gravity", "lyrics_highlighter", "lyrics_word_filter", "lyrics_animator", "experimental_word_sync",

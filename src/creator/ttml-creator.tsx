@@ -130,6 +130,7 @@ import {
   problems,
   progress,
   removeLine,
+  removeSpaces,
   setLineText,
   hasJapanese,
   fixIngSplits,
@@ -982,6 +983,12 @@ export function TtmlCreator({
   // without the rest.
   const inGroup = useCallback((at: Cursor) =>
     group.some((each) => each.line === at.line && each.unit === at.unit), [group]);
+  const selectedWordGaps = (at: Cursor) => {
+    if (group.length < 2 || !inGroup(at)) return [];
+    const selected = new Set(group.map(({ line, unit }) => `${line}:${unit}`));
+    return group.filter(({ line, unit }) => unit > 0 && lines[line]?.units[unit]?.joined === false &&
+      selected.has(`${line}:${unit - 1}`));
+  };
   const isSpace = (at: Cursor) =>
     spaces.some((each) => each.line === at.line && each.unit === at.unit);
   const pickSpace = (event: ReactMouseEvent, at: Cursor) => {
@@ -1623,6 +1630,7 @@ export function TtmlCreator({
     const firstChosen = Math.min(
       ...group.filter((each) => each.line === at.line).map((each) => each.unit),
     );
+    const gaps = selectedWordGaps(at);
     return [
       ...commentActions(at.line, at.unit),
       [
@@ -1638,6 +1646,10 @@ export function TtmlCreator({
           label: "Replace word…",
           run: () => setReplacing(at),
         },
+        ...(gaps.length ? [{
+          label: "Remove spaces",
+          run: () => setLines(previous => removeSpaces(previous, gaps)),
+        }] : []),
         ...(at.unit > 0
           ? [
               {
@@ -4516,7 +4528,10 @@ export function TtmlCreator({
           onPickWord={pickModifiedWord}
           onMergeWords={mergeSelectedWords}
           onPlayFrom={playFrom}
-          onPlayUnit={playUnit}
+          onWordContextMenu={(event, at) => {
+            if (selectedWordGaps(at).length) openMenu(event, at);
+            else playUnit(at);
+          }}
           transport={playbar?.transport}
           canCapture={here}
         />
