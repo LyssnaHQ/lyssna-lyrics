@@ -34,7 +34,7 @@ export async function readUnisonProfile(keyId: string, signal: AbortSignal) {
   const data = await readPublicData<{
     keyId?: unknown; displayName?: unknown; handle?: unknown; avatarUrl?: unknown; banner?: { artworkUrl?: unknown };
     ranked?: boolean; community?: boolean; rank?: unknown; tier?: unknown; level?: unknown; badgeCount?: unknown;
-    submissionCount?: unknown; totalUpvotes?: unknown; featured?: { key?: unknown; name?: unknown }[];
+    submissionCount?: unknown; totalUpvotes?: unknown; featured?: { key?: unknown; name?: unknown; tier?: unknown }[];
     xp?: unknown; xpFloor?: unknown; xpForNext?: unknown;
   }>(`/leaderboard/users/${keyId}`, signal);
   if (data?.keyId !== keyId) return;
@@ -47,7 +47,10 @@ export async function readUnisonProfile(keyId: string, signal: AbortSignal) {
   const badges = Array.isArray(data.featured) ? data.featured.slice(0, 5).flatMap(badge => {
     const key = publicText(badge?.key);
     const name = publicText(badge?.name);
-    return key && name ? [{ key, name }] : [];
+    if (!key || !/^[a-z0-9-]+$/.test(key) || !name) return [];
+    const tier = count(badge.tier);
+    const image = `${site}/badges/${key}/image.svg?variant=color&bg=none&v=2${tier ? `&tier=${tier}` : ""}`;
+    return [{ key, name, image }];
   }) : [];
   return {
     handle: handle && handlePattern.test(handle) ? handle : undefined,
@@ -67,15 +70,21 @@ export async function readUnisonProfile(keyId: string, signal: AbortSignal) {
 
 export async function readUnisonSubmissions(keyId: string, signal: AbortSignal) {
   if (!keyIdPattern.test(keyId)) return;
+  const limit = 4;
   const data = await readPublicData<{ submissions?: {
-    id?: unknown; videoId?: unknown; song?: unknown; artist?: unknown; hidden?: unknown;
-  }[] }>(`/users/${keyId}/submissions?limit=5`, signal);
+    id?: unknown; videoId?: unknown; song?: unknown; artist?: unknown; hidden?: unknown; syncType?: unknown;
+  }[] }>(`/users/${keyId}/submissions?limit=${limit}`, signal);
   if (!Array.isArray(data?.submissions)) return;
-  return data.submissions.slice(0, 5).flatMap(row => {
+  return data.submissions.slice(0, limit).flatMap(row => {
     const id = count(row?.id);
     const title = publicText(row?.song);
     const videoId = row?.videoId;
     if (id === undefined || !title || typeof videoId !== "string" || !videoIdPattern.test(videoId) || row.hidden === true) return [];
-    return [{ id, title, videoId, artist: publicText(row.artist) }];
+    return [{
+      id, title, videoId, artist: publicText(row.artist),
+      artwork: `${site}/artwork/image?v=${videoId}`,
+      syncType: row.syncType === "richsync" ? "Word synced" : row.syncType === "linesync" ? "Line synced"
+        : row.syncType === "plain" ? "Plain lyrics" : undefined,
+    }];
   });
 }

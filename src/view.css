@@ -3398,19 +3398,57 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   flex-direction: column;
 }
 
+.lyssna-unison-profile-content .lyssna-song-sheet-actions {
+  position: relative;
+  inset: auto;
+  justify-content: flex-end;
+  padding: 10px 12px;
+}
+
 .lyssna-unison-profile-scroll {
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .lyssna-unison-profile-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: center;
+  gap: clamp(16px, 4vw, 32px);
+  padding: 0 clamp(14px, 3vw, 24px);
+}
+
+.lyssna-unison-profile-card {
   position: relative;
   display: grid;
-  gap: 24px;
+  gap: 12px;
   isolation: isolate;
-  padding: 64px clamp(16px, 4vw, 32px) 24px;
-  background: linear-gradient(150deg, #22262e, #141417);
-  border-bottom: 1px solid #ffffff24;
+  overflow: hidden;
+  padding: 14px;
+  border: 1px solid #ffffff24;
+  border-radius: 14px;
+  background: linear-gradient(150deg, #343542, #17171b 82%);
+}
+
+.lyssna-unison-profile-labels {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.lyssna-unison-profile-labels span {
+  padding: 3px 9px;
+  border-radius: 100px;
+  background: #15151acc;
+}
+
+.lyssna-unison-tier {
+  color: #ffcf77;
+  text-transform: capitalize;
 }
 
 .lyssna-unison-profile-banner {
@@ -3420,24 +3458,33 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0.24;
+  filter: blur(20px);
+  transform: scale(1.2);
+  opacity: 0.32;
+  mask-image: linear-gradient(#000 30%, transparent);
 }
 
 .lyssna-unison-profile-identity {
   display: flex;
   align-items: center;
-  gap: clamp(12px, 3vw, 24px);
+  gap: 12px;
+}
+
+.lyssna-unison-avatar-ring {
+  flex: none;
+  padding: 3px;
+  border-radius: 50%;
+  background: #ffffff26;
 }
 
 .lyssna-unison-profile-avatar {
   display: grid;
   place-items: center;
-  width: clamp(64px, 12vw, 100px);
+  width: 58px;
   aspect-ratio: 1;
-  flex: none;
   overflow: hidden;
   border-radius: 50%;
-  background: #ffffff16;
+  background: #27272e;
 }
 
 .lyssna-unison-profile-avatar img {
@@ -3452,11 +3499,11 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 }
 
 .lyssna-unison-profile-identity h2 {
-  font-size: clamp(26px, 5vw, 40px);
+  font-size: clamp(22px, 4vw, 30px);
   line-height: 1.1;
 }
 
-.lyssna-unison-profile-content :is(p, dt, small, .lyssna-unison-profile-level span) {
+.lyssna-unison-profile-content :is(dt, small, .lyssna-unison-profile-identity p, .lyssna-unison-profile-level span) {
   color: #ffffffb3;
 }
 
@@ -3464,17 +3511,27 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   margin-top: 4px;
 }
 
-.lyssna-unison-standing {
-  display: flex;
+.lyssna-unison-profile-summary {
+  display: grid;
   gap: 10px;
-  flex-wrap: wrap;
-  text-transform: capitalize;
+}
+
+.lyssna-unison-standing {
+  font-size: clamp(19px, 3.5vw, 28px);
+  font-weight: 650;
+  line-height: 1.12;
+}
+
+.lyssna-unison-standing strong {
+  color: #ffcf77;
 }
 
 .lyssna-unison-profile-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px clamp(16px, 5vw, 36px);
+  gap: 8px 18px;
+  padding-top: 8px;
+  border-top: 1px solid #ffffff24;
 }
 
 .lyssna-unison-profile-stats > div {
@@ -3483,26 +3540,26 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 }
 
 .lyssna-unison-profile-stats dd {
-  font-size: 21px;
+  font-size: 19px;
   font-weight: 700;
+}
+
+.lyssna-unison-profile-stats dt {
+  font-size: 11px;
 }
 
 .lyssna-unison-profile-body {
   display: grid;
-  gap: 20px;
-  padding: 20px clamp(16px, 4vw, 32px) 24px;
+  gap: 12px;
+  padding: 18px clamp(14px, 3vw, 24px) 22px;
 }
 
 .lyssna-unison-profile-level {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 2px 10px;
   align-items: center;
-}
-
-.lyssna-unison-profile-level progress {
-  width: min(144px, 100%);
-  accent-color: var(--text-bright-accent, #1ed760);
+  font-size: 13px;
 }
 
 .lyssna-unison-profile-content h3 {
@@ -3522,12 +3579,27 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 }
 
 .lyssna-unison-profile-badges li {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 9px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
   border: 1px solid #ffffff24;
-  border-radius: 100px;
+  border-radius: 7px;
+  background: #ffffff18;
+}
+
+.lyssna-unison-profile-badges img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+.lyssna-unison-profile-content :is(.lyssna-unison-profile-badges li, .lyssna-unison-submission-art) :is(img, svg) {
+  grid-area: 1 / 1;
+}
+
+.lyssna-unison-profile-content :is(.lyssna-unison-profile-badges li, .lyssna-unison-submission-art) img:not([hidden]) + svg {
+  visibility: hidden;
 }
 
 .lyssna-unison-profile-content :is(.lyssna-unison-submissions a, .lyssna-unison-lyrics-link) {
@@ -3535,22 +3607,47 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   text-underline-offset: 0.18em;
 }
 
-.lyssna-unison-submissions a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 0;
-  border-bottom: 1px solid #ffffff1c;
-  text-decoration: none;
+.lyssna-unison-submissions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
 }
 
-.lyssna-unison-submissions a:hover strong {
+.lyssna-unison-submissions a {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.lyssna-unison-submissions a:is(:hover, :focus-visible) strong {
   text-decoration: underline;
 }
 
-.lyssna-unison-submissions small {
-  display: block;
+.lyssna-unison-submission-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  margin-bottom: 4px;
+  border: 1px solid #ffffff24;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #363644, #1b1b22);
+  color: #ffffff9e;
+}
+
+.lyssna-unison-submission-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lyssna-unison-submissions .lyssna-unison-submission-sync {
+  color: #ffcf77;
 }
 
 .lyssna-unison-profile-content svg {
@@ -3562,6 +3659,16 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   align-items: center;
   gap: 6px;
   justify-self: start;
+}
+
+@media (max-width: 540px) {
+  .lyssna-unison-profile-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lyssna-unison-submissions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .lyssna-song-sheet-loading-label {
