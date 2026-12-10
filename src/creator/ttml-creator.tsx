@@ -3515,6 +3515,9 @@ export function TtmlCreator({
                   step={1}
                   value={offsetCleared ? "" : offset}
                   aria-label="Tap offset in milliseconds"
+                  onKeyDown={event => {
+                    if (event.key === "Enter") leaveField(event);
+                  }}
                   onChange={event => {
                     const value = event.currentTarget.valueAsNumber;
                     if (Number.isFinite(value)) changeOffset(value);
