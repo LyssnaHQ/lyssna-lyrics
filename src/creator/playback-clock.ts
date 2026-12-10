@@ -10,7 +10,7 @@ export function createCreatorPlaybackClock() {
   let seek: { source: string | undefined; position: number; time: number } | undefined;
   let seekRevision = 0;
 
-  return {
+  const clock = {
     seekRevision: () => seekRevision,
     seek(source: string | undefined, position: number, time: number) {
       seekRevision++;
@@ -58,5 +58,10 @@ export function createCreatorPlaybackClock() {
       last = { source, position, raw, time: now, rate };
       return position + (at - now) * rate;
     },
+    readMedia(audio: HTMLMediaElement, startMs: number, now: number, at?: number): number {
+      const rate = audio.paused || audio.ended || audio.seeking || audio.readyState < 2 ? 0 : audio.playbackRate;
+      return clock.read(audio.src, startMs + audio.currentTime * 1000, now, rate, audio.paused, at);
+    },
   };
+  return clock;
 }

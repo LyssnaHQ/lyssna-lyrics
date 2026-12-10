@@ -2,7 +2,7 @@ const clipFadeSeconds = 0.006;
 const startLeadSeconds = 0.01;
 
 export type EditorAudioClip = {
-  read: () => number;
+  read: (eventDeltaMs?: number) => number;
   stop: () => void;
   setLevel: (level: number) => void;
 };
@@ -51,7 +51,8 @@ export async function scheduleEditorAudioClip(context: AudioContext, {
 
   // The source duration uses buffer time, while the gain ramps use output time.
   let stoppedAt: number | undefined;
-  const read = () => stoppedAt ?? Math.max(0, Math.min(sourceSeconds, (context.currentTime - start) * rate)) * 1000;
+  const read = (eventDeltaMs = 0) => stoppedAt ??
+    Math.max(0, Math.min(sourceSeconds, (context.currentTime - start + eventDeltaMs / 1000) * rate)) * 1000;
 
   function disconnect(at: number) {
     stoppedAt = at;

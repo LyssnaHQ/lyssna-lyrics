@@ -266,7 +266,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   transport?: HTMLElement;
   canCapture: boolean;
 }) {
-  const { view: window, read, spectrogram, spectrumKey: audioKey, spectrumAudioUri, beginScrub } = useCreatorEnvironment();
+  const { view: window, read, seekRevision, spectrogram, spectrumKey: audioKey, spectrumAudioUri, beginScrub } = useCreatorEnvironment();
   const enhancePerformance = useEnhancedPerformance();
   const localAudio = spectrumAudioUri === uri;
   const [preferVoice, setVoice] = useStored("lyssna.ttml-spectrum-voice", false, isBoolean);
@@ -440,11 +440,15 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   useLayoutEffect(() => {
     if (!width) return;
     const { zoom, scroll } = target.current;
-    const left = centered ? (read() + offset) * zoom / 1000 - width / 2 : scroll;
+    const x = (read() + offset) * zoom / 1000;
+    const opening = canCapture && !placed.current;
+    if (opening) placed.current = true;
+    const outside = x < scroll || x > scroll + width - 24;
+    const left = centered ? x - width / 2 : opening && outside ? x - width * 0.1 : scroll;
     updateViewport(zoom, left);
-  }, [centered, width, duration]);
+  }, [canCapture, centered, width, duration, read, offset]);
 
-  const last = useRef(read() + offset);
+  const last = useRef<{ shown: number; revision: number }>(undefined);
   // Scrolling away while the song plays holds the view for a while before
   // following the playhead again.
   const browsed = useRef(savedView.spectrum ? performance.now() : -Infinity);
@@ -467,17 +471,16 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     }
     paintPosition(shown);
     if (centered && hoverPoint.current) paintHover();
-    const jumped = Math.abs(shown - last.current) > 1000;
-    last.current = shown;
-    if (!width || drag || rulerDrag.current || centered) return;
+    const revision = seekRevision();
+    const previous = last.current;
+    const jumped = previous && (revision !== previous.revision || Math.abs(shown - previous.shown) > 1000);
+    last.current = { shown, revision };
+    if (!width || !canCapture || drag || rulerDrag.current || centered) return;
     const x = (shown / 1000) * target.current.zoom;
     const view = target.current.scroll;
     const outside = x < view || x > view + width - 24;
     const resting = performance.now() - browsed.current >= FOLLOW_AFTER_MS;
-    // Reopening the creator while paused starts the view at the playhead.
-    const opening = !placed.current;
-    placed.current = true;
-    if (outside && ((follow && playing && resting && (!opening || !savedView.spectrum)) || (!opening && jumped) || (opening && !savedView.spectrum)))
+    if (outside && (jumped || (follow && playing && resting)))
       updateViewport(target.current.zoom, x - width * 0.1);
   }, 0);
 

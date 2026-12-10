@@ -396,17 +396,15 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   }, [audioForSong, auditioning, host, stopExactClip, updatePosition]);
 
   const read = useCallback((at?: number) => {
-    const audition = exactClip.current;
-    if (audition && audition.uri === current?.uri) return audition.from + audition.sound.read();
-    const element = audioForSong && initializedAudio.current === audioForSong && audioElement.current;
     const now = view.performance.now();
+    const audition = exactClip.current;
+    if (audition && audition.uri === current?.uri) return audition.from + audition.sound.read((at ?? now) - now);
+    const element = audioForSong && initializedAudio.current === audioForSong && audioElement.current;
     const replay = audioForSong?.replay;
-    const raw = element ? (replay?.startMs ?? 0) + element.currentTime * 1000 : audioForSong?.positionMs ?? host.position();
-    const paused = element ? element.paused : !audioForSong && host.paused();
-    const rate = element
-      ? !element.paused && !element.ended && !element.seeking && element.readyState >= 2 ? element.playbackRate : 0
-      : !paused && host.playing() && spotifyCommand.current?.wanted !== false ? 1 : 0;
-    const position = playbackClock.read(audioForSong?.url ?? current?.uri, raw, now, rate, paused, at);
+    const paused = !audioForSong && host.paused();
+    const rate = !element && !paused && host.playing() && spotifyCommand.current?.wanted !== false ? 1 : 0;
+    const position = element ? playbackClock.readMedia(element, replay?.startMs ?? 0, now, at)
+      : playbackClock.read(audioForSong?.url ?? current?.uri, audioForSong?.positionMs ?? host.position(), now, rate, paused, at);
     return Math.max(replay?.startMs ?? 0, Math.min(position, replay?.endMs ?? (duration || Infinity)));
   }, [audioForSong, current?.uri, duration, host, playbackClock, view]);
 

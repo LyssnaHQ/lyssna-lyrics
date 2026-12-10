@@ -1,30 +1,42 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
-import { scheduleMetronomeClick } from "./beat-metronome";
 import { useCreatorEnvironment } from "./environment";
+import { pcmWavHeader } from "./pcm-wav";
+import { createCreatorPlaybackClock } from "./playback-clock";
 
 const duration = 10;
-const beatInterval = 0.6; // 100 BPM
-const beatCount = Math.ceil(duration / beatInterval);
-const earlyTolerance = 0.15;
-const lateTolerance = 0.4;
+const beatIntervalMs = 600; // 100 BPM
+const leadMs = beatIntervalMs;
+const durationMs = duration * 1000;
+const beatCount = Math.ceil(durationMs / beatIntervalMs);
+const earlyToleranceMs = 150;
+const lateToleranceMs = 400;
 const minimumTaps = 6;
 
 type CalibrationPhase = { kind: "ready" | "starting" | "running" } | { kind: "complete"; offset: number };
 
 type CalibrationRun = {
-  audio: AudioContext;
-  firstBeat: number;
-  firstBeatAt: number;
-  taps: Map<number, { heardError: number; delayMs: number }>;
+  audio: HTMLAudioElement;
+  url: string;
+  clock: ReturnType<typeof createCreatorPlaybackClock>;
+  taps: Map<number, number>;
   timer?: number;
 };
 
-function audibleTime(audio: AudioContext, performance: Performance, at: number) {
-  const output = audio.getOutputTimestamp?.();
-  if (output?.performanceTime && output.contextTime !== undefined) {
-    return output.contextTime + (at - output.performanceTime) / 1000;
+function createCalibrationAudio() {
+  const sampleRate = 48_000;
+  const samples = new Int16Array((leadMs + durationMs) * sampleRate / 1000);
+  for (let beat = 0; beat < beatCount; beat++) {
+    const start = (leadMs + beat * beatIntervalMs) * sampleRate / 1000;
+    const downbeat = beat % 4 === 0;
+    const frequency = downbeat ? 1250 : 900;
+    const level = downbeat ? 0.12 : 0.08;
+    for (let frame = 0; frame < 0.035 * sampleRate; frame++) {
+      const seconds = frame / sampleRate;
+      const envelope = Math.min(1, seconds / 0.002) * Math.exp(-seconds / 0.008);
+      samples[start + frame] = Math.round(32767 * level * envelope * Math.sin(2 * Math.PI * frequency * seconds));
+    }
   }
-  return audio.currentTime - (audio.baseLatency || 0) - (audio.outputLatency || 0) + (at - performance.now()) / 1000;
+  return new Blob([pcmWavHeader(samples.length, sampleRate, 2, 1), samples], { type: "audio/wav" });
 }
 
 export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
@@ -47,7 +59,10 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
     run.current = undefined;
     if (!active) return;
     view.clearInterval(active.timer);
-    void active.audio.close().catch(() => {});
+    active.audio.pause();
+    active.audio.removeAttribute("src");
+    active.audio.load();
+    view.URL.revokeObjectURL(active.url);
   }, [view]);
 
   useLayoutEffect(() => {
@@ -76,42 +91,35 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
     setPhase({ kind: "starting" });
     let active: CalibrationRun | undefined;
     try {
-      const audio = new view.AudioContext();
-      active = { audio, firstBeat: Infinity, firstBeatAt: Infinity, taps: new Map() };
+      const audio = new view.Audio();
+      const url = view.URL.createObjectURL(createCalibrationAudio());
+      const clock = createCreatorPlaybackClock();
+      const taps = new Map<number, number>();
+      active = { audio, url, clock, taps };
       run.current = active;
-      await audio.resume();
-      if (run.current !== active) return;
-      if (audio.state !== "running") throw new Error("Metronome audio did not start");
+      audio.src = url;
       onStart();
-      const { taps } = active;
-      const firstBeat = audio.currentTime + beatInterval;
-      active.firstBeat = firstBeat;
-      active.firstBeatAt = view.performance.now() + beatInterval * 1000;
-      for (let beat = 0; beat < beatCount; beat++) {
-        scheduleMetronomeClick(audio, audio.destination, firstBeat + beat * beatInterval, beat % 4 === 0);
-      }
+      await audio.play();
+      if (run.current !== active) return;
       active.timer = view.setInterval(() => {
-        if (audio.state !== "running") {
-          retry("Metronome audio stopped. Try again.");
-          return;
-        }
-        const elapsed = audibleTime(audio, view.performance, view.performance.now()) - firstBeat;
-        if (elapsed < duration) {
-          setRemaining(duration - Math.max(0, Math.floor(elapsed)));
+        if (!audio.ended) {
+          if (audio.paused || audio.error) { retry("Metronome audio stopped. Try again."); return; }
+          const elapsed = clock.readMedia(audio, 0, view.performance.now()) - leadMs;
+          setRemaining(Math.max(0, duration - Math.max(0, Math.floor(elapsed / 1000))));
           return;
         }
         if (taps.size < minimumTaps) {
           retry(`Tap along with at least ${minimumTaps} clicks. Try again.`);
           return;
         }
-        const delays = [...taps.values()].map(tap => tap.delayMs).sort((a, b) => a - b);
+        const delays = [...taps.values()].sort((a, b) => a - b);
         const middle = Math.floor(delays.length / 2);
         const median = (delays[middle] + delays[Math.floor((delays.length - 1) / 2)]) / 2;
         const offset = Math.round(-median);
         stop();
         onApply(offset);
         setPhase({ kind: "complete", offset });
-      }, 100);
+      }, 25);
       setPhase({ kind: "running" });
     } catch {
       if (!active || run.current === active) retry("Couldn't start the metronome. Try again.");
@@ -120,17 +128,13 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
 
   function tap(at: number) {
     const active = run.current;
-    if (!active || phase.kind !== "running") return;
-    const elapsed = audibleTime(active.audio, view.performance, at) - active.firstBeat;
-    const beat = Math.floor((elapsed + earlyTolerance) / beatInterval);
-    const beatTime = beat * beatInterval;
-    const heardDelay = elapsed - beatTime;
-    if (beat < 0 || beat >= beatCount || heardDelay > lateTolerance) return;
-    // Match the heard beat, then measure from its scheduled time to include output delay.
-    const delayMs = at - (active.firstBeatAt + beatTime * 1000);
-    const heardError = Math.abs(heardDelay);
+    if (!active || phase.kind !== "running" || active.audio.ended || active.audio.paused || active.audio.readyState < 2) return;
+    const elapsed = active.clock.readMedia(active.audio, 0, view.performance.now(), at) - leadMs;
+    const beat = Math.floor((elapsed + earlyToleranceMs) / beatIntervalMs);
+    const delayMs = elapsed - beat * beatIntervalMs;
+    if (beat < 0 || beat >= beatCount || delayMs > lateToleranceMs) return;
     const previous = active.taps.get(beat);
-    if (!previous || heardError < previous.heardError) active.taps.set(beat, { heardError, delayMs });
+    if (previous === undefined || Math.abs(delayMs) < Math.abs(previous)) active.taps.set(beat, delayMs);
   }
 
   const running = phase.kind === "running";

@@ -1,6 +1,7 @@
 import { canEncodeOpus, decodeRecordingOpus, encodeRecordingOpus, opusSampleRate, type OpusRecording } from "./recording-opus";
 import { matchRecordingSamples, recordingSearchMs, type RecordingMatch } from "./recording-alignment";
 import { repairRecordingClicks } from "./recording-declick";
+import { pcmWavHeader } from "./pcm-wav";
 
 const legacySampleRate = 48_000;
 const channels = 2;
@@ -772,26 +773,6 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
   };
 }
 
-function wavHeader(frames: number, sampleRate: number, bytesPerSample: number) {
-  const bytesPerFrame = channels * bytesPerSample;
-  const byteLength = frames * bytesPerFrame;
-  const header = new DataView(new ArrayBuffer(44));
-  header.setUint32(0, 0x52494646); // RIFF
-  header.setUint32(4, 36 + byteLength, true);
-  header.setUint32(8, 0x57415645); // WAVE
-  header.setUint32(12, 0x666d7420); // fmt
-  header.setUint32(16, 16, true);
-  header.setUint16(20, 1, true); // PCM
-  header.setUint16(22, channels, true);
-  header.setUint32(24, sampleRate, true);
-  header.setUint32(28, sampleRate * bytesPerFrame, true);
-  header.setUint16(32, bytesPerFrame, true);
-  header.setUint16(34, bytesPerSample * 8, true);
-  header.setUint32(36, 0x64617461); // data
-  header.setUint32(40, byteLength, true);
-  return header.buffer;
-}
-
 async function readRecordingLayout(uri: string, duration: number) {
   const db = await openRecording();
   const transaction = db.transaction(["tiles", "tracks"]);
@@ -914,7 +895,7 @@ async function readRecording(uri: string, positionMs: number, duration: number, 
   }
   repairRecordingClicks(chunks, sampleRate, bytesPerSample);
   return {
-    blob: new Blob([wavHeader(end - start, sampleRate, bytesPerSample), ...chunks], { type: "audio/wav" }),
+    blob: new Blob([pcmWavHeader(end - start, sampleRate, bytesPerSample, channels), ...chunks], { type: "audio/wav" }),
     startMs: start * 1000 / sampleRate,
     endMs: end * 1000 / sampleRate,
     full,

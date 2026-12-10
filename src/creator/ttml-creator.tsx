@@ -1910,7 +1910,7 @@ export function TtmlCreator({
   const keysRef = useRef(keys);
   keysRef.current = keys;
   const [editingSettings, setEditingSettings] = useState(false);
-  const [predictAfterPause, setPredictAfterPause] = useState(() => readStorage(PREDICT_AFTER_PAUSE_KEY) !== "0");
+  const [predictAfterPause, setPredictAfterPause] = useState(() => readStorage(PREDICT_AFTER_PAUSE_KEY) === "1");
   const [replayOnDoubleClick, setReplayOnDoubleClick] = useState(() => readStorage(REPLAY_ON_DOUBLE_CLICK_KEY) !== "0");
   const [timingAssistance, setTimingAssistance] = useState(() => readTimingAssistance(readStorage(timingAssistanceKey)));
   const changeTimingAssistance = useCallback((next: TimingAssistance) => {
@@ -2254,6 +2254,7 @@ export function TtmlCreator({
   const selectedLine = lines[cursor.line];
   const selectedUnit = selectedLine?.units[cursor.unit];
   const timingPresses = useRef(new Map<string, boolean>());
+  const warnedMissingTimingPress = useRef(false);
   // Enter keeps an edit and Escape drops it; either way the keys go back
   // to timing.
   const leaveField = (event: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -2292,8 +2293,6 @@ export function TtmlCreator({
           meta: event.metaKey, shift: event.shiftKey, ...details,
         });
       } : undefined;
-      // A Spotify shortcut can swallow keydown. Run a lone timing keyup
-      // once, while keeping ordinary presses and typing on the keydown path.
       if (release && pressed.has(keyId)) {
         const handled = pressed.get(keyId);
         pressed.delete(keyId);
@@ -2333,6 +2332,15 @@ export function TtmlCreator({
         (IS_MAC ? event.ctrlKey : event.metaKey)
       ) {
         report?.("blocked-modifier");
+        return;
+      }
+      if (release && timingKey) {
+        // A swallowed keydown has no known timestamp. Using keyup would add the key hold time.
+        report?.("missing-keydown");
+        if (here && !warnedMissingTimingPress.current) {
+          warnedMissingTimingPress.current = true;
+          notify("Creator missed the timing key press. If this repeats, rebind the shortcut under Creator Settings > Controls.", true);
+        }
         return;
       }
       const lines = linesRef.current;
@@ -2507,6 +2515,7 @@ export function TtmlCreator({
     setLines,
     insertCopiedLines,
     changeSpeed,
+    notify,
     predictAfterPause,
     snapTimingKeys,
     beat,
@@ -4426,7 +4435,7 @@ export function TtmlCreator({
           predictAfterPause={predictAfterPause}
           onPredictAfterPause={(on) => {
             setPredictAfterPause(on);
-            writeStorage(PREDICT_AFTER_PAUSE_KEY, on ? null : "0");
+            writeStorage(PREDICT_AFTER_PAUSE_KEY, on ? "1" : null);
           }}
           replayOnDoubleClick={replayOnDoubleClick}
           onReplayOnDoubleClick={(on) => {

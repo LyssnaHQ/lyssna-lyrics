@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { gridStep, type Beat } from "./beat-tempo";
 import { useCreatorEnvironment } from "./environment";
 
-export function scheduleMetronomeClick(audio: AudioContext, output: AudioNode, at: number, downbeat: boolean) {
+function scheduleMetronomeClick(audio: AudioContext, output: AudioNode, at: number, downbeat: boolean) {
   const tick = audio.createOscillator();
   const shape = audio.createGain();
   tick.frequency.value = downbeat ? 1250 : 900;
