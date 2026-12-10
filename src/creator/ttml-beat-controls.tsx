@@ -90,6 +90,7 @@ export function BeatControls({ uri, duration, beat, onBeat, onPreview, playing, 
     }
   }
   const shown = picked ?? beat;
+  const shownBpm = beat && `${Math.round(beat.bpm)} BPM`;
   const tapped = fit && { bpm: fit.bpm, offsetMs: fit.anchorMs ?? beat?.offsetMs ?? (here ? read() : 0) };
   const controls: ReactNode = open && <div ref={panel} className="ttml-spectrum-menu ttml-beat-menu" popover="auto"
     role="dialog" aria-label="Tempo and beat grid" onToggle={event => { if ((event.nativeEvent as ToggleEvent).newState === "closed") close(); }}>
@@ -125,7 +126,7 @@ export function BeatControls({ uri, duration, beat, onBeat, onPreview, playing, 
     </div>
     <div className="ttml-beat-actions">
       <button type="button" onClick={event => tap(event.timeStamp)}>Tap tempo</button>
-      <button type="button" disabled={!tapped} onClick={() => { if (tapped) apply(tapped); }}>Use taps{fit ? ` (${fit.bpm} BPM)` : ""}</button>
+      <button type="button" disabled={!tapped} onClick={() => { if (tapped) apply(tapped); }}>Use taps{fit ? ` (${Math.round(fit.bpm)} BPM)` : ""}</button>
       <button type="button" disabled={!taps.length} onClick={() => setTaps([])}>Reset taps</button>
       <button type="button" disabled={!hasAudio || !fit || searching} onClick={() => void search(fit ?? undefined)}>Refine taps</button>
     </div>
@@ -138,15 +139,15 @@ export function BeatControls({ uri, duration, beat, onBeat, onPreview, playing, 
     {candidates.length > 0 && <div className="ttml-beat-candidates" aria-label="BPM candidates">
       {candidates.map(candidate => <button type="button" key={candidate.bpm} className={picked === candidate ? "on" : ""}
         aria-pressed={picked === candidate} onClick={() => preview(candidate)}>
-        {candidate.bpm} BPM <small>{candidate.offsetMs < 0 ? "-" : ""}{formatTime(Math.abs(candidate.offsetMs))} · {Math.round(candidate.fitness * 100)}%</small>
+        {Math.round(candidate.bpm)} BPM <small>{candidate.offsetMs < 0 ? "-" : ""}{formatTime(Math.abs(candidate.offsetMs))} · {Math.round(candidate.fitness * 100)}%</small>
       </button>)}
     </div>}
   </div>;
 
   return <div className="ttml-spectrum-settings">
     <button ref={trigger} type="button" className={`ttml-spectrum-tool lyssna-editor-audio-picker${open ? " on" : ""}`}
-      aria-expanded={open} aria-label="Tempo and beat grid" title={beat ? `${beat.bpm} BPM` : "Tempo and beat grid"}
-      onClick={() => { if (open) close(); else setOpen(true); }}><Timer size={15} aria-hidden="true" /> <span>{beat ? `${beat.bpm} BPM` : "Tempo"}</span></button>
+      aria-expanded={open} aria-label="Tempo and beat grid" title={shownBpm ?? "Tempo and beat grid"}
+      onClick={() => { if (open) close(); else setOpen(true); }}><Timer size={15} aria-hidden="true" /> <span>{shownBpm ?? "Tempo"}</span></button>
     {controls}
   </div>;
 }

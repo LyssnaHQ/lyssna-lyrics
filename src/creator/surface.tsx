@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
 import type { Host, Track as SpotifyTrack } from "../host";
-import { spotifySongUri } from "../spotify-song";
+import { spotifySongKey, spotifySongUri } from "../spotify-song";
 import type { Settings } from "../settings";
 import type { RenderCreatorSettings } from "../settings-panel";
 import { usePlayback, waitForPlayer } from "../playback";
@@ -30,7 +30,7 @@ import { scheduleEditorAudioClip, type EditorAudioClip } from "./editor-audio-cl
 import { spotifyRecordingGain, spotifyVolumeGain, usesMeasuredSpotifyVolume } from "./spotify-volume-curve";
 import { creatorPitchSpectrum, creatorSpectrum, creatorWaveform } from "./audio";
 import { findCreatorTempos } from "./recorded-spectrum";
-import type { TapFit } from "./beat-tempo";
+import { readSpotifyBeat, resolveTempoCandidates, type TapFit } from "./beat-tempo";
 import { TtmlCreator } from "./ttml-creator";
 import type { ReviewEditor } from "./review-editor";
 import { currentCreatorLyrics, within } from "./current-lyrics";
@@ -862,8 +862,16 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     if (audio?.uri === uri && audio.buffer) return creatorSpectrum(audio.buffer, from, to, columns, rows, signal, voice);
     return creatorPitchSpectrum(host, uri, from, to, columns, signal);
   }, [host, audio]);
-  const findTempos = useCallback((uri: string, duration: number, hint: TapFit | undefined, signal: AbortSignal) =>
-    findCreatorTempos(uri, duration, audio?.uri === uri ? audio.buffer : undefined, hint, signal), [audio]);
+  const findTempos = useCallback(async (uri: string, duration: number, hint: TapFit | undefined, signal: AbortSignal) => {
+    const trackId = hint ? undefined : spotifySongKey(uri);
+    const spotify = trackId ? Promise.resolve().then(() => host.analysis(trackId)).catch(() => undefined) : undefined;
+    const result = await findCreatorTempos(uri, duration, audio?.uri === uri ? audio.buffer : undefined, hint, signal);
+    if (hint || !result.candidates.length) return result;
+    const metadata = await within(spotify, 1500);
+    signal.throwIfAborted();
+    const candidates = resolveTempoCandidates(result.candidates, readSpotifyBeat(metadata?.track?.tempo, metadata?.beats));
+    return { ...result, candidates };
+  }, [audio, host]);
 
   async function pickAudio(file: File) {
     if (previewActive.current || !current) return;

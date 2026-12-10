@@ -13,6 +13,29 @@ export function differByBeatSubdivision(first: number, second: number) {
   return [2, 3, 4].some(subdivision => Math.abs(ratio / subdivision - 1) <= 0.02);
 }
 
+export function resolveTempoCandidates(candidates: TempoCandidate[], spotifyBeat?: Beat) {
+  const best = candidates[0];
+  if (!best) return candidates;
+  const spotifyMatches = spotifyBeat && differByBeatSubdivision(best.bpm, spotifyBeat.bpm);
+  // Very fast onset patterns are usually subdivisions. Keep a measured half-rate alternative when Spotify counts slower.
+  const bpm = spotifyMatches ? spotifyBeat.bpm : best.bpm > 300 ? best.bpm / 2 : undefined;
+  if (bpm === undefined) return candidates;
+
+  const near = (rate: number, target: number) => Math.abs(rate / target - 1) <= 0.02;
+  const matching = candidates.find(candidate => near(candidate.bpm, bpm));
+  const beat = spotifyMatches ? spotifyBeat : matching ?? { bpm, offsetMs: best.offsetMs };
+  const half = best.bpm > 300 ? candidates.find(candidate => near(candidate.bpm, best.bpm / 2)) : undefined;
+  return [{ ...beat, fitness: best.fitness }, ...candidates.filter(candidate =>
+    !near(candidate.bpm, best.bpm) && !near(candidate.bpm, beat.bpm) &&
+    (candidate === half || !differByBeatSubdivision(candidate.bpm, beat.bpm)))];
+}
+
+export function readSpotifyBeat(bpm?: number, beats?: readonly { start: number }[]): Beat | undefined {
+  if (bpm === undefined || !Number.isFinite(bpm) || bpm < MIN_BPM || bpm > MAX_BPM) return;
+  const first = beats?.find(({ start }) => Number.isFinite(start) && start >= 0)?.start ?? 0;
+  return { bpm, offsetMs: Math.round(first * 1000) };
+}
+
 export function snapTime(beat: Beat, divide: number, ms: number, offset: number, duration: number) {
   const step = gridStep(beat, divide);
   const anchor = beat.offsetMs + offset;

@@ -104,7 +104,7 @@ function findTempos(onsets: Onset[], hint?: TapFit): TempoCandidate[] {
     point.score >= (coarse[index + 1]?.score ?? 0)).sort((a, b) => b.score - a.score);
   // Short clips with few hits need a stronger signal to rule out a chance match.
   const minimumStrength = Math.max(hint ? 0.1 : 0.16, Math.sqrt((hint ? 2 : 3) * randomVariation / maxPower));
-  const refined = peaks.slice(0, 16).map(point => {
+  function refine(point: Fit) {
     let best = point;
     for (let delta = -coarseStep; delta <= coarseStep; delta += fineStep) {
       const bpm = Math.round((point.bpm + delta) * 100) / 100;
@@ -113,7 +113,8 @@ function findTempos(onsets: Onset[], hint?: TapFit): TempoCandidate[] {
       if (candidate.score > best.score) best = candidate;
     }
     return best;
-  }).sort((a, b) => b.score - a.score);
+  }
+  const refined = peaks.slice(0, 16).map(refine).sort((a, b) => b.score - a.score);
 
   const best = refined.find(fit => fit.strength >= minimumStrength)?.score;
   if (!best) return [];
@@ -131,6 +132,13 @@ function findTempos(onsets: Onset[], hint?: TapFit): TempoCandidate[] {
     }
     result.push({ bpm, offsetMs: Math.round(offsetMs), fitness: fit.score / best });
     if (result.length >= (hint ? 1 : 5)) break;
+  }
+  if (!hint && result[0]?.bpm > 300) {
+    const half = refine(measure(result[0].bpm / 2));
+    if (half.strength >= Math.max(0.1, Math.sqrt(2 * randomVariation / maxPower)) &&
+        !result.some(candidate => Math.abs(candidate.bpm - half.bpm) < 0.5)) {
+      result.push({ bpm: Math.round(half.bpm * 100) / 100, offsetMs: Math.round(half.offsetMs), fitness: Math.min(1, half.score / best) });
+    }
   }
   return result;
 }
