@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-5436282
+
+### ✨ Highlights
+
+- **Auto Detect BPM** uses Spotify's beat grid when recorded or imported audio matches a subdivision of the song's tempo. This puts Charlie Puth's "Charlie Be Quiet!" at about 95 BPM.
+
 ## v1.5.1-6179c7a
 
 ### ✨ Highlights
