@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-cba0051
+
+### ✨ Highlights
+
+- **Reviewer mode** uses your global and per-song lyric timing offsets.
+- Select adjacent words in Creator or the spectrogram, then right-click and choose **Remove spaces**. Each segment keeps its own timing.
+
 ## v1.5.1-f26857a
 
 ### ✨ Highlights
