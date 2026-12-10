@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-fcef970
+
+### ✨ Highlights
+
+- **Calibrate Offset** opens the first time you sync lyrics in Creator. Tap along to a 10-second metronome to save a correction for future taps, or select **Skip**. Reopen it next to **Offset** in the sync toolbar.
+
 ## v1.5.1
 
 ### Lyssna Lyrics 1.5.1 is out 🎉
