@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-4de4e19
+
+### ✍️ TTML Creator
+
+- Press **Enter** in the **Offset** field to return to timing shortcuts.
+
 ## v1.5.1-1a4c83f
 
 ### ⚙️ Settings
