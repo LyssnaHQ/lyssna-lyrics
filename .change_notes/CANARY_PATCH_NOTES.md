@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-5ca3ae3
+
+### 🎤 Lyrics
+
+- **Rainbow lyrics** now colors the lyric glow, song title, artists, release year, section names, singers, and credits.
+- Options inside the lyrics toolbar pill are rounded again.
+
 ## v1.5.1-f182110
 
 ### ⚙️ Settings
