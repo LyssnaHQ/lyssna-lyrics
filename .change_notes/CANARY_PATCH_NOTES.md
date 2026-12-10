@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-5fe71cd
+
+### ⚙️ Settings
+
+- Submenu entry rows show **New**, **Updated**, or **New/Updated** when they contain unread settings. The entry badge clears when all settings inside are seen.
+
 ## v1.5.1-5ca3ae3
 
 ### 🎤 Lyrics
