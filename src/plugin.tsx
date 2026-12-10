@@ -246,7 +246,7 @@ function WrappedCaptions({ host, uri, preloadedLyrics }: { host: Host; uri: stri
   const { lyrics } = useTrackLyrics(track, duration, window, settings, host, { preloadedLyrics });
   const rendered = useRenderedLyrics(lyrics, track?.id, duration, settings, host, settings.experimental_word_sync, false);
   const captions = useMemo(() => rendered && { ...rendered, lines: rendered.lines.filter(line => line.text.trim()) }, [rendered]);
-  const defaultFont = useDefaultLyricsFont(selectedFont(settings, "lyric_font"), captions, document);
+  const defaultFont = useDefaultLyricsFont(selectedFont(settings, "lyric_font"), lyrics, document);
   if (!track || !captions?.synced || captions.instrumental || !captions.lines.length) return null;
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
   const fonts = appFontStyles(defaultFont ? { ...settings, lyrics_font_enabled: false } : settings);
@@ -408,7 +408,7 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
   const rendered = useRenderedLyrics(lyrics, track.id, duration, settings, host, estimateTiming, settings.romanization_below && !gravity);
   const fallbackWriters = extraWriters?.trackId === track.id && extraWriters.lyrics === lyrics &&
     extraWriters.appleEnabled === appleEnabled ? extraWriters.names : undefined;
-  const defaultFont = useDefaultLyricsFont(selectedFont(settings, "lyric_font"), rendered, view.document);
+  const defaultFont = useDefaultLyricsFont(selectedFont(settings, "lyric_font"), lyrics, view.document);
   const fontClass = defaultFont ? "lyssna-default-lyrics-font" : undefined;
   const upcoming = fullView && settings.lyrics_up_next && duration > 0 && position >= duration - 30_000 ? host.upcoming() : undefined;
   const upNext = upcoming && <div className="lyrics-up-next">

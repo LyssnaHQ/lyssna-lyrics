@@ -44,7 +44,7 @@ export function useDefaultLyricsFont(font: string | undefined, lyrics: Lyrics | 
   useEffect(() => {
     if (!font || font === spotifyMix || !lyrics?.lines.length) return;
     let active = true;
-    const text = lyrics.lines.map((line) => line.reading ? `${line.text}\n${line.reading.text}` : line.text).join("\n");
+    const text = lyrics.lines.filter((line) => !line.background).map((line) => line.text).join("\n");
     void needsDefaultLyricsFont(font, text, page)
       .then((needed) => { if (active) setFallback(needed ? { font, lyrics } : undefined); }).catch(() => {});
     return () => { active = false; };
