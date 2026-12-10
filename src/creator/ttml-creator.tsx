@@ -197,6 +197,7 @@ import {
   type KeyMap,
   CreatorSettingsDialog,
   actionFor,
+  fixIngSplitsLabel,
   loadKeys,
   saveKeys,
 } from "./ttml-keys";
@@ -253,6 +254,7 @@ const CLASSIC_KEY = "lyssna.ttml-classic-tabs";
 const PREDICT_AFTER_PAUSE_KEY = "lyssna.ttml-predict-after-pause";
 const REPLAY_ON_DOUBLE_CLICK_KEY = "lyssna.ttml-replay-on-double-click";
 const WORD_ROMAN_KEY = "lyssna.ttml-word-roman";
+const SHOW_FIX_ING_SPLITS_KEY = "lyssna.ttml-show-fix-ing-splits";
 type Tab = "write" | "sync" | "preview";
 const HISTORY_LIMIT = 200;
 const WINDOWED_DRAFT_LINES = 24;
@@ -1302,6 +1304,7 @@ export function TtmlCreator({
     restructure(next);
     notify(japanese ? "Split Japanese words per symbol." : "Split words into syllables.");
   };
+  const [showFixIngSplits, setShowFixIngSplits] = useState(() => readStorage(SHOW_FIX_ING_SPLITS_KEY) === "1");
   const fixDraftIngSplits = () => {
     const { lines: fixed, count } = fixIngSplits(lines);
     if (!count) {
@@ -1319,10 +1322,10 @@ export function TtmlCreator({
     {japanese && <button onClick={() => splitDraft(true)} title="Split Japanese by symbol while preserving small kana, long vowels, and word readings">
       <Languages size={15} /> Split Japanese per symbol
     </button>}
-    <button type="button" disabled={!lines.length} onClick={fixDraftIngSplits}
+    {showFixIngSplits && <button type="button" disabled={!lines.length} onClick={fixDraftIngSplits}
       title="Move the consonant into an existing “ing” or “in’” split and shift its timing earlier">
-      <Scissors size={15} /> Fix “ing” splits
-    </button>
+      <Scissors size={15} /> {fixIngSplitsLabel}
+    </button>}
   </>;
   const [romanNote, setRomanNote] = useState("");
   const [syncRoman, setSyncRoman] = useState(
@@ -4432,6 +4435,11 @@ export function TtmlCreator({
           }}
           timingAssistance={timingAssistance}
           onTimingAssistance={changeTimingAssistance}
+          showFixIngSplits={showFixIngSplits}
+          onShowFixIngSplits={on => {
+            setShowFixIngSplits(on);
+            writeStorage(SHOW_FIX_ING_SPLITS_KEY, on ? "1" : null);
+          }}
           keys={keys}
           onChange={changeKeys}
           onClose={() => setEditingSettings(false)}

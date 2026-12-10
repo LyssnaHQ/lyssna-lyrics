@@ -185,6 +185,7 @@ const comboRows = (rows: [string, ReactNode][]) =>
 const predictiveWordLabel = "Predictive word after pause";
 const replayOnDoubleClickLabel = "Double-click to play section";
 const autoDetectBpmLabel = "Auto Detect BPM";
+export const fixIngSplitsLabel = 'Fix "ing" splits';
 
 export function CreatorSettingsDialog({
   renderSettings,
@@ -199,6 +200,8 @@ export function CreatorSettingsDialog({
   onReplayOnDoubleClick,
   timingAssistance,
   onTimingAssistance,
+  showFixIngSplits,
+  onShowFixIngSplits,
   keys,
   onChange,
   onClose,
@@ -215,6 +218,8 @@ export function CreatorSettingsDialog({
   onReplayOnDoubleClick: (on: boolean) => void;
   timingAssistance: TimingAssistance;
   onTimingAssistance: (next: TimingAssistance) => void;
+  showFixIngSplits: boolean;
+  onShowFixIngSplits: (on: boolean) => void;
   keys: KeyMap;
   onChange: (keys: KeyMap) => void;
   onClose: () => void;
@@ -287,6 +292,10 @@ export function CreatorSettingsDialog({
             onReset={() => onTimingAssistance({ ...timingAssistance, [field]: defaultTimingAssistance[field] })} />
         </SettingRow>
       )) : []),
+      <SettingRow key="fix-ing-splits" label={fixIngSplitsLabel}
+        help={'Show the editor button that moves the preceding consonant into an "ing" split and adjusts its timing.'}>
+        <Toggle label={fixIngSplitsLabel} checked={showFixIngSplits} onChange={onShowFixIngSplits} />
+      </SettingRow>,
     ]],
     ["Settings", "Layout", LayoutTemplate, [
       <SettingRow key="classic" label="Separate Lyrics, Sync and Preview tabs">
