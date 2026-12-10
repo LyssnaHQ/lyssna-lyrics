@@ -2416,12 +2416,15 @@ export function splitJapanese(lines: CreatorLine[]): CreatorLine[] {
   return changed ? next : lines;
 }
 
-/** A line split in two ends where a comma stood; the comma goes. */
+/** Remove commas stranded at a line ending, including separate punctuation units. */
 function dropEndComma(units: CreatorUnit[]): CreatorUnit[] {
-  const last = units[units.length - 1];
-  const text = last?.text.replace(/[,，、]+$/u, "");
-  if (!last || !text || text === last.text) return units;
-  return [...units.slice(0, -1), { ...last, text }];
+  let end = units.length;
+  while (end > 0 && /^[,，、]+$/u.test(units[end - 1].text)) end--;
+  if (!end) return units;
+  const last = units[end - 1];
+  const text = last.text.replace(/[,，、]+$/u, "");
+  if (text !== last.text) return [...units.slice(0, end - 1), { ...last, text }];
+  return end === units.length ? units : units.slice(0, end);
 }
 
 export function breakLine(
@@ -2844,13 +2847,13 @@ export function moveWord(
       index === to.line
         ? {
             ...line,
-            units: placed,
+            units: same ? placed : dropEndComma(placed),
             ...(!target.units.length && source.background
               ? { background: true }
               : {}),
           }
         : index === from.line
-          ? { ...line, units: kept }
+          ? { ...line, units: dropEndComma(kept) }
           : line,
     )
     .filter((line) => line.units.length || line.part);
@@ -2899,6 +2902,7 @@ export function moveWords(
   const { taken, words, moved } = gather(lines, from);
   const anchor = lines[to.line].units[to.unit];
   if (!words.length || (anchor && taken.has(anchor))) return lines;
+  const crossLine = from.some(({ line, unit }) => line !== to.line && lines[line]?.units[unit]);
   const at = lines[to.line].units
     .slice(0, to.unit)
     .filter((unit) => !taken.has(unit)).length;
@@ -2920,12 +2924,14 @@ export function moveWords(
       if (units[0]?.joined) units[0] = { ...units[0], joined: false };
       if (index === to.line) recase(line.units, units, at, moved);
       else recase(line.units, units, -1, moved);
+      const changedLine = index === to.line ? crossLine : units.length < line.units.length;
+      const next = changedLine ? dropEndComma(units) : units;
       if (index === to.line && background)
-        return { ...line, units, background: true };
-      return units.length === line.units.length &&
-        units.every((unit, position) => unit === line.units[position])
+        return { ...line, units: next, background: true };
+      return next.length === line.units.length &&
+        next.every((unit, position) => unit === line.units[position])
         ? line
-        : { ...line, units };
+        : { ...line, units: next };
     })
     .filter((line) => line.units.length || line.part);
 }
