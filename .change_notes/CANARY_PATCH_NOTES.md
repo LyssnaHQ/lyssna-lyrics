@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-4cf40dc
+
+### ✨ Highlights
+
+- **Unison** is enabled after **Apple Music** in the default lyric source order. Its lyrics footer links to the Unison song page and the submitter's profile.
+
 ## v1.5.1-c7fc0f5
 
 ### ✨ Highlights
