@@ -1,5 +1,16 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-3a917bf
+
+### ✍️ TTML Creator
+
+- Choose **Off**, **Inline**, or **Replace** for the editor's **Romanization display**. The display keeps the original TTML text and locks editing while you work on timing.
+- Spectrogram toolbar labels collapse one at a time from left to right as space runs out.
+
+### ⚙️ Settings
+
+- **New** badges mark settings added or changed since your last build. Hover over a setting to clear its badge. Fresh installs start without badges.
+
 ## v1.5.1-3f41829
 
 ### 🎤 Lyrics
