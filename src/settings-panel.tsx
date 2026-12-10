@@ -5,13 +5,13 @@ import {
   Maximize, Orbit, Palette, PanelRight, PanelsTopLeft, PenLine, Pin, RefreshCw, RotateCcw, Search, Settings2,
   SlidersHorizontal, Sparkles, Timer, Trash2, Type, UserRound, WandSparkles, Wrench, X, type LucideIcon,
 } from "lucide-react";
-import EnhancementsSection, { PerformanceSettings } from "./enhancements/section";
-import { getSettings as readSpotifyTweaks, performanceDefaults } from "./enhancements/config";
+import EnhancementsSection, { PerformanceSettings, performanceSettingsEntry } from "./enhancements/section";
+import { getSettings as readSpotifyTweaks } from "./enhancements/config";
 import { diagnosticLoggingEnabled, exportDiagnosticLog, subscribeDiagnosticLogging } from "./diagnostics";
 import { AnimatorPanel } from "./lyssna/animator-settings";
 import { appFontStyles, FontControl } from "./font-settings";
 import { HiddenSettings, matchesSetting, SettingRow, SettingsQuery, SettingsSection, Toggle, UnreadSettings } from "./lyssna/setting-row";
-import { dismissSettingsBadges, readSettingsBadges, startSettingsBadgeCountdown, subscribeSettingsBadges } from "./settings-badges";
+import { dismissSettingsBadges, readSettingsBadges, startSettingsBadgeCountdown, submenuBadgeIds, subscribeSettingsBadges } from "./settings-badges";
 import { SettingsRange } from "./lyssna/settings-range";
 import { visualRows } from "./lyssna/visual-settings";
 import { lyricSources, refreshLyrics, sourceIds } from "./lyric-sources";
@@ -612,11 +612,16 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   ];
   const hiddenRows = new Map<string, ReactElement<ComponentProps<typeof SettingRow>>>();
   const unreadByCategory = new Map<Tab, string[]>();
+  function addCategoryBadges(category: Tab, ids: readonly string[]) {
+    const unread = ids.filter(id => badges.has(id));
+    if (!unread.length) return;
+    const current = unreadByCategory.get(category);
+    if (current) current.push(...unread);
+    else unreadByCategory.set(category, unread);
+  }
   if (!creatorSections) {
-    const sourceBadges = sourceIds.map(id => `source:${id}`).filter(id => badges.has(id));
-    if (sourceBadges.length) unreadByCategory.set("Sources", sourceBadges);
-    const performanceBadges = Object.keys(performanceDefaults).filter(id => badges.has(id));
-    if (performanceBadges.length) unreadByCategory.set("Spotify Tweaks", performanceBadges);
+    addCategoryBadges("Sources", sourceIds.map(id => `source:${id}`));
+    addCategoryBadges("Spotify Tweaks", [performanceSettingsEntry, ...submenuBadgeIds(performanceSettingsEntry)]);
   }
   for (const section of sections) {
     const [category] = section;
@@ -625,11 +630,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       if (!isValidElement(row) || row.type !== SettingRow || row.key === null) return row;
       const setting = row as ReactElement<ComponentProps<typeof SettingRow>>;
       const id = String(row.key);
-      if (badges.has(id)) {
-        const unread = unreadByCategory.get(category);
-        if (unread) unread.push(id);
-        else unreadByCategory.set(category, [id]);
-      }
+      addCategoryBadges(category, [id, ...submenuBadgeIds(id)]);
       if (!canHide) return cloneElement(setting, { settingId: id });
       const effect = quickEffects.find((option) => option.id === id);
       if (!effect) {

@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { Clock, EyeOff, type LucideIcon } from "lucide-react";
-import { dismissSettingsBadges, settingsBadgeExpiry, settingsBadgeLabel } from "../settings-badges";
+import { dismissSettingsBadges, settingsBadgeExpiry, settingsBadgeLabel, submenuBadgeIds } from "../settings-badges";
 
 /** Current settings search text; rows that do not match it are hidden. */
 export const SettingsQuery = createContext("");
@@ -16,6 +16,14 @@ export function SettingBadge({ id, name }: { id: string; name?: string }) {
   const title = expiry ? `${label}. Clears automatically ${new Date(expiry).toLocaleString()}.` : label;
   return <button type="button" className="setting-badge" title={title} aria-label={`${badge}. ${title}`}
     onClick={() => dismissSettingsBadges([id])}>{badge}{expiry && <Clock size={10} aria-hidden="true" />}</button>;
+}
+
+function SubmenuBadge({ id }: { id: string }) {
+  const unread = useContext(UnreadSettings);
+  const labels = new Set(submenuBadgeIds(id).filter(child => unread.has(child)).map(settingsBadgeLabel));
+  if (!labels.size) return null;
+  const label = labels.size === 2 ? "New/Updated" : labels.has("New") ? "New" : "Updated";
+  return <span className="setting-badge" title={`${label} settings in this submenu`}>{label}</span>;
 }
 
 export function SettingsSection({ category, title, icon: Icon, columns, children }: {
@@ -91,7 +99,10 @@ export function SettingRow({
       <div className="setting-text">
         <span className="setting-label">
           {label}
-          {settingId && <SettingBadge id={settingId} name={typeof label === "string" ? label : undefined} />}
+          {settingId && <>
+            <SettingBadge id={settingId} name={typeof label === "string" ? label : undefined} />
+            <SubmenuBadge id={settingId} />
+          </>}
           {labelAction}
           {hideId && hiding.allow && hiding.buttons && (
             <button

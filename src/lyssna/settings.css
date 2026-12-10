@@ -51,7 +51,7 @@
   color: light-dark(#4c4c4c, #b3b3b3);
   line-height: 1.4;
 }
-button.setting-badge {
+.setting-badge {
   display: inline-block;
   margin-inline-start: 7px;
   padding: 2px 7px;
@@ -63,6 +63,9 @@ button.setting-badge {
   font-weight: 700;
   line-height: 1.4;
   vertical-align: 1px;
+  white-space: nowrap;
+}
+button.setting-badge {
   cursor: pointer;
 }
 button.setting-badge:hover {

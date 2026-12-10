@@ -2,16 +2,20 @@ export const lastPublicBuildKey = "lyssna-lyrics.v1.last-public-build";
 const storageKey = "lyssna-lyrics.v1.settings-badges";
 const badgeLifetime = 24 * 60 * 60 * 1000;
 
-// Use the SettingRow key or source:<id>. Increment its revision when it changes for users.
-const revisions: Record<string, { revision: number; label?: "Updated" }> = {
+// Use the SettingRow key or source:<id>. For submenu rows, list their entry rows as parents.
+const revisions: Record<string, { revision: number; label?: "Updated"; parents?: readonly string[] }> = {
   "creator-romanization-view": { revision: 1 },
   romanized: { revision: 1, label: "Updated" },
   lyrics_translations: { revision: 1, label: "Updated" },
   romaji_as_written: { revision: 1, label: "Updated" },
   "source:unison": { revision: 1 },
-  deferMarketplaceCatalog: { revision: 3, label: "Updated" },
+  deferMarketplaceCatalog: { revision: 3, label: "Updated", parents: ["enhanceSpotifyPerformance"] },
   lyrics_rainbow: { revision: 2, label: "Updated" },
 };
+
+export function submenuBadgeIds(entryId: string) {
+  return Object.keys(revisions).filter(id => revisions[id].parents?.includes(entryId));
+}
 
 type BadgeState = { version: string; revisions: Record<string, number>; pending: string[]; expires?: Record<string, number> };
 

@@ -8,6 +8,7 @@ import { externalEnhancementOwner } from "./index";
 import type { ReportFeedback } from "../feedback-notice";
 
 type ToggleDefinition = { key: EnhancementKey; label: string; description?: string };
+export const performanceSettingsEntry = "enhanceSpotifyPerformance";
 const performanceSettings: { key: PerformanceKey; label: string; description: string }[] = [
   { key: "performanceHeaderBlur", label: "Remove sticky header blur", description: "Use a solid background behind Spotify's sticky headers." },
   { key: "performanceHomePlayButton", label: "Hide Home play buttons while scrolling", description: "Show card play buttons again when scrolling stops." },
@@ -85,7 +86,7 @@ export default function EnhancementsSection({ notice, managePerformance }: { not
   return <>
     {owner && <SettingRow label={`${owner} controls Spotify tweaks`} help="Changes here apply when this plugin controls Spotify’s interface." />}
     <SettingsSection category="Spotify Tweaks" title="Performance" icon={Gauge}>
-      <SettingRow label="Enhance Spotify Performance" help="Apply the performance tweaks selected in Manage."
+      <SettingRow settingId={performanceSettingsEntry} label="Enhance Spotify Performance" help="Apply the performance tweaks selected in Manage."
         keywords={performanceSettings.flatMap(({ label, description }) => [label, description]).join(" ")}>
         <div className="settings-actions">
           {managePerformance}
