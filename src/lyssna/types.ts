@@ -61,6 +61,7 @@ export interface Lyrics {
   source: string;
   /** Attribution text supplied by the lyrics provider. */
   credit?: string;
+  unison?: { videoId: string; submitter: { keyId: string; displayName: string } };
   instrumental: boolean;
   synced: boolean;
   /** Timing advertised by the lyrics provider. */

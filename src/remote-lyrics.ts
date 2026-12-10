@@ -2,6 +2,7 @@ import type { Track } from "./host";
 import type { Line, Lyrics } from "./lyssna/types";
 import { parseLocalTtml } from "./local-lyrics";
 import { fromLrc } from "./lrc";
+import { normalizeIsrc } from "./spotify-track-metadata";
 
 async function request(url: URL, signal: AbortSignal) {
   const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal });
@@ -28,6 +29,57 @@ export async function readLrcLib(track: Track, duration: number, signal: AbortSi
   const result = await response.json() as { instrumental?: boolean; syncedLyrics?: string; plainLyrics?: string };
   if (result.instrumental === true) return { source: "LRCLIB", lines: [], synced: false, instrumental: true };
   return fromLrc("LRCLIB", result.syncedLyrics ?? "", result.plainLyrics ?? "", duration);
+}
+
+const unisonCache = new Map<string, { etag: string; lyrics: Lyrics }>();
+
+export function clearUnisonCache() {
+  unisonCache.clear();
+}
+
+export async function readUnison(track: Track, duration: number, signal: AbortSignal): Promise<Lyrics | undefined> {
+  const url = new URL("https://unison.betterlyrics.org/lyrics");
+  const isrc = normalizeIsrc(track.isrc);
+  const spotifyId = !track.local && /^[a-z\d]{22}$/i.test(track.id) ? track.id : undefined;
+  if (isrc) url.searchParams.set("isrc", isrc);
+  if (spotifyId) url.searchParams.set("spotify", spotifyId);
+  if (track.title && track.artist) {
+    url.searchParams.set("song", track.title);
+    url.searchParams.set("artist", track.artist);
+    if (duration > 0) url.searchParams.set("duration", String(Math.round(duration / 1000)));
+  } else if (!isrc && !spotifyId) return;
+
+  const key = url.href;
+  const cached = unisonCache.get(key);
+  const response = await fetch(url, {
+    credentials: "omit", referrerPolicy: "no-referrer", signal,
+    headers: cached ? { "If-None-Match": cached.etag } : undefined,
+  });
+  if (response.status === 304) return cached?.lyrics;
+  unisonCache.delete(key);
+  if (!response.ok) return;
+  const result = await response.json() as { success?: boolean; data?: {
+    lyrics?: unknown; format?: unknown; videoId?: unknown; submitter?: { keyId?: unknown; displayName?: unknown };
+  } } | null;
+  if (result?.success !== true || !result.data) return;
+  const { lyrics: text, format, videoId, submitter } = result.data;
+  if (typeof text !== "string" || !text.trim() || typeof videoId !== "string" || !/^[\w-]{11}$/.test(videoId) ||
+      typeof submitter?.keyId !== "string" || !/^[a-f\d]{64}$/i.test(submitter.keyId) ||
+      typeof submitter.displayName !== "string" || !submitter.displayName.trim()) return;
+
+  const source = "Unison";
+  const parsed = format === "ttml" ? parseLocalTtml(text, duration)
+    : format === "lrc" ? fromLrc(source, text, "", duration)
+      : format === "plain" ? fromLrc(source, "", text, duration) : undefined;
+  if (!parsed?.lines.length) return;
+  const lyrics: Lyrics = { ...parsed, source, unison: { videoId,
+    submitter: { keyId: submitter.keyId, displayName: submitter.displayName.trim() } } };
+  const etag = response.headers.get("ETag");
+  if (etag) {
+    unisonCache.set(key, { etag, lyrics });
+    if (unisonCache.size > 100) unisonCache.delete(unisonCache.keys().next().value!);
+  }
+  return lyrics;
 }
 
 export async function within<T>(request: Promise<T> | undefined, ms: number): Promise<T | undefined> {

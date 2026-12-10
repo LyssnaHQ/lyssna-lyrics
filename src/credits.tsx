@@ -39,8 +39,14 @@ export function LyricProviderCredit({ lyrics }: { lyrics: Lyrics }) {
   const provider = via ? credit.slice(0, via.index) : credit;
   const timing = lyrics.estimated_words ? (lyrics.estimated_lines ? "(+ estimated line and word timing)" : "(+ estimated word timing)")
     : lyrics.split_words ? "(+ extra splits)" : "";
-  return <div>Lyrics provided by: {source === "lrc.red"
-    ? <a href="https://lrc.red/" target="_blank" rel="noopener noreferrer">{provider}</a> : provider}
+  const unison = lyrics.unison;
+  const unisonLabel = unison ? "Lyrics from Unison" : undefined;
+  const providerUrl = unison ? `https://unison.betterlyrics.org/song/${unison.videoId}`
+    : source === "lrc.red" ? "https://lrc.red/" : undefined;
+  return <div>Lyrics provided by: {providerUrl
+    ? <a href={providerUrl} aria-label={unisonLabel} title={unisonLabel} target="_blank" rel="noopener noreferrer">{provider}</a> : provider}
+    {unison && <> · submitted by <a href={`https://unison.betterlyrics.org/curator/${unison.submitter.keyId}`}
+      target="_blank" rel="noopener noreferrer">{unison.submitter.displayName}</a></>}
     {via && <> <span className="lyssna-credit-suffix">{via[1]}</span></>}
     {timing && <> <span className="lyssna-credit-suffix">{timing}</span></>}
   </div>;

@@ -105,7 +105,7 @@ export const defaults = {
   npv_ambience: true,
   lyrics_cache_button: true,
   lyrics_cache_action: "song" as "song" | "reload" | "all",
-  lyrics_source_order: ["local", "lyssna", "apple", "spotify", "lrcred", "lrclib"] as string[],
+  lyrics_source_order: ["local", "lyssna", "apple", "unison", "spotify", "lrcred", "lrclib"] as string[],
   lyrics_sources_disabled: ["lrclib"] as string[],
   lrcred_allow_ai_syncs: false,
   lyrics_display_uncurated: false,

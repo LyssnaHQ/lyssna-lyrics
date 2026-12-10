@@ -1,7 +1,7 @@
 import type { Host, Track } from "./host";
 import { clearTemporaryLyrics, readLocalLyrics, lyricsChanged } from "./local-lyrics";
 import type { Lyrics } from "./lyssna/types";
-import { parseSpotifyLyrics, readLrcLib, readLrcRed, within } from "./remote-lyrics";
+import { clearUnisonCache, parseSpotifyLyrics, readLrcLib, readLrcRed, readUnison, within } from "./remote-lyrics";
 import type { AppleSyncPreference, Settings } from "./settings";
 import { clearLyssnaCache, lyssnaAppleSource, readLyssnaLyrics, readLyssnaSongwriters, readLyssnaTrack, revalidateLyssnaSong } from "./lyssna-provider";
 import { localTrackIsrc } from "./local-track-isrc";
@@ -11,6 +11,7 @@ export const lyricSources = {
   local: { name: "Imported TTML", help: "Lyrics you loaded for the playing song." },
   lyssna: { name: "Lyssna Lyrics", help: "Community lyrics from Lyssna. Receives the Spotify track ID and may check its ISRC." },
   apple: { name: "Apple Music", help: "Finds lyrics through Lyssna by ISRC, or searches Apple by title and artist." },
+  unison: { name: "Unison", help: "Community-synced lyrics. Receives available song details, including Spotify track ID, ISRC, title, artist, and length." },
   spotify: { name: "Spotify", help: "Spotify’s lyrics through your signed-in Spotify session." },
   lrcred: { name: "lrc.red", help: "Word-timed lyrics. Receives the song's ISRC." },
   lrclib: { name: "LRCLIB", help: "Open lyrics database. Receives the song title, artist, album and length." },
@@ -40,7 +41,12 @@ export function setSongLyricSource(track: Track, source?: LyricSource, { revalid
 
 export function orderedSources(order: string[]) {
   const saved = order.filter((id): id is LyricSource => Object.hasOwn(lyricSources, id));
-  return [...new Set<LyricSource>(["local", "lyssna", ...saved, ...sourceIds])];
+  const sources = [...new Set<LyricSource>(["local", "lyssna", ...saved, ...sourceIds])];
+  if (!saved.includes("unison")) {
+    sources.splice(sources.indexOf("unison"), 1);
+    sources.splice(sources.indexOf("apple") + 1, 0, "unison");
+  }
+  return sources;
 }
 
 export function enabledSources(settings: Settings) {
@@ -59,7 +65,7 @@ export async function readMissingSongwriters(track: Track, duration: number, lyr
   return host.lookupSongwriters(track.id);
 }
 
-const remoteReaders = { lrcred: readLrcRed, lrclib: readLrcLib };
+const remoteReaders = { lrcred: readLrcRed, lrclib: readLrcLib, unison: readUnison };
 type Cached = { expires: number; value: Promise<Lyrics | undefined> };
 const cache = new Map<string, Map<string, Cached>>();
 
@@ -69,6 +75,7 @@ export function refreshLyrics(track?: Track, action: Settings["lyrics_cache_acti
   if (action === "all") {
     cache.clear();
     clearLyssnaCache();
+    clearUnisonCache();
     try {
       for (let index = localStorage.length - 1; index >= 0; index--) {
         const key = localStorage.key(index);
