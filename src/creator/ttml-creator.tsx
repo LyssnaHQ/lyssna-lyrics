@@ -50,6 +50,7 @@ import type { Lyrics, PlayerRequest, Track } from "./types";
 import { readCreatorSongwriters } from "./current-lyrics";
 import { creatorSpotifyTrack, creatorTrackMeta, readCreatorTrackMetadata } from "./track-metadata";
 import { parseLocalTtml } from "../local-lyrics";
+import { within } from "../remote-lyrics";
 import type { SubmissionFeedback } from "../lyssna-submission";
 import { applySongDraftToReview, matchesReview, reviewMetadata, reviewTtmlWithEdits, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
 import { matchingReviewLines, matchingWordQuote, type ReviewQuoteWord } from "./review-quotes";
@@ -167,7 +168,7 @@ import { MetadataDialog } from "./ttml-metadata";
 import { CreatorAudioFooter, CreatorPlay, CreatorSpectrogramToggle, CreatorSpeed, TtmlBar } from "./ttml-bar";
 import { creatorPlaybarSelector, type CreatorPlaybarSlots } from "./playbar";
 import { TtmlSpectrogram } from "./ttml-spectrogram";
-import { MAX_BPM, MIN_BPM, snapTime, type Beat } from "./beat-tempo";
+import { differByBeatSubdivision, MAX_BPM, MIN_BPM, snapTime, type Beat } from "./beat-tempo";
 import { minimumTempoMs } from "./beat-analysis";
 import { autoDetectBpmKey, maximumBeatOffset, readTimingView, saveTimingView } from "./ttml-timing-view";
 import { readTimingAssistance, timingAssistanceKey, type TimingAssistance } from "./timing-assistance";
@@ -554,21 +555,27 @@ export function TtmlCreator({
     const controller = new AbortController();
     const { signal } = controller;
     const detect = async () => {
-      if (tempoAudioSource) {
-        const result = await findTempos(trackUri, trackDuration, undefined, signal).catch(() => undefined);
-        if (signal.aborted) return;
-        const best = result?.candidates[0];
-        if (best) {
-          setDetectedBeat({ uri: trackUri, beat: { bpm: best.bpm, offsetMs: best.offsetMs }, audioSource: tempoAudioSource });
-          return;
-        }
-      }
-      const analysis = await host.analysis(trackId);
+      const metadata = Promise.resolve().then(() => host.analysis(trackId)).catch(() => undefined);
+      const result = tempoAudioSource ? await findTempos(trackUri, trackDuration, undefined, signal).catch(() => undefined) : undefined;
+      if (signal.aborted) return;
+      const audioBeat = result?.candidates[0];
+      const analysis = await (audioBeat ? within(metadata, 1500) : metadata);
+      if (signal.aborted) return;
+
       const bpm = analysis?.track?.tempo;
-      if (signal.aborted || bpm === undefined || !Number.isFinite(bpm) || bpm < MIN_BPM || bpm > MAX_BPM) return;
-      const firstBeat = analysis?.beats?.find(({ start }) => Number.isFinite(start) && start >= 0)?.start ?? 0;
-      setDetectedBeat(previous => previous?.uri === trackUri ? previous : {
-        uri: trackUri, beat: { bpm: Math.round(bpm * 100) / 100, offsetMs: Math.round(firstBeat * 1000) },
+      const firstBeat = analysis?.beats?.find(({ start }) => Number.isFinite(start) && start >= 0)?.start;
+      const spotifyBeat: Beat | undefined = bpm !== undefined && Number.isFinite(bpm) && bpm >= MIN_BPM && bpm <= MAX_BPM
+        ? { bpm: Math.round(bpm * 100) / 100, offsetMs: firstBeat === undefined ? audioBeat?.offsetMs ?? 0 : Math.round(firstBeat * 1000) }
+        : undefined;
+      // Audio onsets can favor subdivisions of the main beat, especially on dense tracks.
+      const subdivision = audioBeat && spotifyBeat && differByBeatSubdivision(audioBeat.bpm, spotifyBeat.bpm);
+      const chosen = subdivision ? spotifyBeat : audioBeat ?? spotifyBeat;
+      if (!chosen) return;
+      if (subdivision) logDiagnostic("creator", "tempo-subdivision-resolved", { audioBpm: audioBeat.bpm, spotifyBpm: chosen.bpm });
+      setDetectedBeat(previous => !audioBeat && previous?.uri === trackUri ? previous : {
+        uri: trackUri,
+        beat: { bpm: chosen.bpm, offsetMs: chosen.offsetMs },
+        audioSource: audioBeat ? tempoAudioSource : undefined,
       });
     };
     void detect().catch(() => {});

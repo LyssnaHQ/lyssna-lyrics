@@ -8,6 +8,11 @@ export type TapFit = { bpm: number; anchorMs: number | null; errorBpm: number };
 
 export const gridStep = (beat: Beat, divide: number) => 60_000 / beat.bpm / divide;
 
+export function differByBeatSubdivision(first: number, second: number) {
+  const ratio = Math.max(first, second) / Math.min(first, second);
+  return [2, 3, 4].some(subdivision => Math.abs(ratio / subdivision - 1) <= 0.02);
+}
+
 export function snapTime(beat: Beat, divide: number, ms: number, offset: number, duration: number) {
   const step = gridStep(beat, divide);
   const anchor = beat.offsetMs + offset;
