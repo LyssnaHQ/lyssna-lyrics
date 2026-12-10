@@ -15,7 +15,7 @@ const performanceSettings: { key: PerformanceKey; label: string; description: st
   { key: "performancePauseCoverArt", label: "Pause rotating cover art", description: "Pause decorative cover animations added by themes and snippets." },
   { key: "performancePauseOffscreen", label: "Pause offscreen animations", description: "Resume repeating animations when they come back into view." },
   { key: "lyssnaPerformanceFixes", label: "Lyssna performance fixes", description: "Keep volume drags responsive, group Spotify interface updates, and reduce Creator redraws during previews." },
-  { key: "deferMarketplaceCatalog", label: "Load Marketplace catalog on demand", description: "Fetch up to 20 catalog manifests at a time as you browse Marketplace. Installed themes and extensions still load at startup." },
+  { key: "deferMarketplaceCatalog", label: "Load Marketplace catalog on demand", description: "Fetch up to 20 catalog manifests at a time. Load the next batch when you reach the bottom of the list. Installed themes and extensions still load at startup." },
 ];
 const groups: { title: string; icon: LucideIcon; columns?: boolean; hide?: boolean; settings: ToggleDefinition[] }[] = [
   { title: "Hide from profile menu", icon: Menu, columns: true, hide: true, settings: [

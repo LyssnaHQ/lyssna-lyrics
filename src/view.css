@@ -2826,18 +2826,12 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   text-decoration: none;
 }
 
-.marketplace-footer:has(> .lyssna-marketplace-more) > :not(.lyssna-marketplace-more) {
-  display: none;
+.marketplace-footer[data-lyssna-marketplace-auto-load] {
+  min-block-size: 1px;
 }
 
-.marketplace-footer > .lyssna-marketplace-more {
-  padding: 10px 20px;
-  border: 1px solid var(--spice-subtext, #a7a7a7);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--spice-text, #fff);
-  font: inherit;
-  cursor: pointer;
+.marketplace-footer[data-lyssna-marketplace-auto-load] > button {
+  display: none;
 }
 
 .lyssna-lyrics-view .settings-source-manager,

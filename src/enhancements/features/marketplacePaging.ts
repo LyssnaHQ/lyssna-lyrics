@@ -1,3 +1,5 @@
+import { subscribeSettings } from "../config";
+
 const batchSize = 20;
 const catalogTabs = new Set(["Extensions", "Themes", "Apps"]);
 
@@ -6,8 +8,9 @@ type MarketplaceGrid = {
   requestId: number;
   requestPage: number;
   endOfList: boolean;
+  state: { rest: boolean };
   cardList: unknown[];
-  setState(state: { rest: boolean; endOfList?: boolean }): void;
+  setState(state: { rest: boolean; endOfList?: boolean }, afterCommit?: () => void): void;
   isStaleRequest(id: number): boolean;
   loadAmount(id: number, amount?: number): Promise<void>;
   loadPage(id: number): Promise<number>;
@@ -23,7 +26,8 @@ function findGrid(footer: HTMLElement) {
     const grid = fiber.stateNode;
     if (grid?.CONFIG && typeof grid.loadAmount === "function" && typeof grid.loadPage === "function" &&
       typeof grid.fetchRepoCards === "function" && typeof grid.isStaleRequest === "function" &&
-      typeof grid.setState === "function" && Array.isArray(grid.cardList)) return grid as MarketplaceGrid;
+      typeof grid.setState === "function" && typeof grid.state?.rest === "boolean" &&
+      Array.isArray(grid.cardList)) return grid as MarketplaceGrid;
   }
 }
 
@@ -35,7 +39,19 @@ export function limitMarketplacePages(footer: HTMLElement, enabled: () => boolea
   let batch: { id: number; page: number; start: number; end: number; hasMore: boolean } | undefined;
   let loading: number | undefined;
   let stopped = false;
-  let moreButton: HTMLButtonElement | undefined;
+
+  const autoLoad = () => enabled() && catalogTabs.has(grid.CONFIG.activeTab);
+  const ready = () => !stopped && footer.isConnected && grid.requestId > 0 && grid.state.rest &&
+    loading === undefined && !grid.endOfList && autoLoad();
+  const observer = new IntersectionObserver(entries => {
+    if (ready() && entries.some(entry => entry.isIntersecting)) void grid.loadAmount(grid.requestId);
+  });
+  function watchFooter() {
+    if (stopped) return;
+    footer.toggleAttribute("data-lyssna-marketplace-auto-load", autoLoad());
+    observer.disconnect();
+    if (ready()) observer.observe(footer);
+  }
 
   const fetchBatch: MarketplaceGrid["fetchRepoCards"] = function (this: MarketplaceGrid, id, repos, fetch) {
     if (batch?.id !== id || loading !== id) return fetchRepoCards.call(this, id, repos, fetch);
@@ -47,10 +63,15 @@ export function limitMarketplacePages(footer: HTMLElement, enabled: () => boolea
 
   const loadBatch: MarketplaceGrid["loadAmount"] = async function (this: MarketplaceGrid, id, amount) {
     if (loading === id || this.isStaleRequest(id)) return;
-    moreButton?.remove();
+    observer.disconnect();
+    footer.toggleAttribute("data-lyssna-marketplace-auto-load", autoLoad());
     const page = this.requestPage;
     if (batch?.id !== id || batch.page !== page) batch = undefined;
-    if (!catalogTabs.has(this.CONFIG.activeTab) || (!enabled() && !batch)) return loadAmount.call(this, id, amount);
+    if (!catalogTabs.has(this.CONFIG.activeTab) || (!enabled() && !batch)) {
+      await loadAmount.call(this, id, amount);
+      if (!stopped && !this.isStaleRequest(id) && autoLoad()) this.setState({ rest: true }, watchFooter);
+      return;
+    }
     const nextBatch = { id, page, start: batch?.end ?? 0, end: 0, hasMore: false };
     batch = nextBatch;
     loading = id;
@@ -63,16 +84,9 @@ export function limitMarketplacePages(footer: HTMLElement, enabled: () => boolea
       if (!nextBatch.hasMore) batch = undefined;
       const hasMore = nextBatch.hasMore || nextPage > 0;
       this.endOfList = !hasMore;
-      this.setState({ rest: true, endOfList: !hasMore });
-      if (hasMore && !this.cardList.length) {
-        // Marketplace shows its spinner in place of Load more when a batch contains no valid cards.
-        moreButton ??= footer.ownerDocument.createElement("button");
-        moreButton.type = "button";
-        moreButton.className = "lyssna-marketplace-more";
-        moreButton.textContent = "Load more";
-        moreButton.onclick = () => { void grid.loadAmount(grid.requestId); };
-        footer.append(moreButton);
-      }
+      loading = undefined;
+      // Recheck after the cards move the footer, including when a batch adds no visible cards.
+      this.setState({ rest: true, endOfList: !hasMore }, watchFooter);
     } finally {
       if (loading === id) loading = undefined;
     }
@@ -80,9 +94,13 @@ export function limitMarketplacePages(footer: HTMLElement, enabled: () => boolea
 
   grid.fetchRepoCards = fetchBatch;
   grid.loadAmount = loadBatch;
+  const unsubscribe = subscribeSettings(watchFooter);
+  watchFooter();
   return () => {
     stopped = true;
-    moreButton?.remove();
+    unsubscribe();
+    observer.disconnect();
+    footer.removeAttribute("data-lyssna-marketplace-auto-load");
     if (grid.loadAmount === loadBatch) grid.loadAmount = loadAmount;
     if (grid.fetchRepoCards === fetchBatch) grid.fetchRepoCards = fetchRepoCards;
   };
