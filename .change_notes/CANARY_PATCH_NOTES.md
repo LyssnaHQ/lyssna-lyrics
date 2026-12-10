@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-d7474ea
+
+### 🛠️ Fixes
+
+- In **TTML Creator**, clear the **Offset** field and type a negative value without a zero appearing.
+
 ## v1.5.1-7c6dea8
 
 ### 🛠️ Fixes
