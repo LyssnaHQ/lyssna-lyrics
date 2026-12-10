@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-4edfb02
+
+### ✍️ TTML Creator
+
+- The **Section name** dropdown works like the font picker. Type to filter suggestions or use the arrow keys to choose one.
+- Section tags such as **PreChorus**, **PostChorus**, and **PreDrop** automatically get their hyphens.
+- Moving words between lines removes commas at the ends of the affected lines.
+
 ## v1.5.1-725fc23
 
 ### 🎤 Lyrics
