@@ -1,26 +1,29 @@
 import type { Host } from "../../host";
 import { getSettings, subscribeSettings } from "../config";
 import { limitMarketplacePages } from "./marketplacePaging";
+import { createMarketplaceIndex, marketplaceSearchResponse, marketplaceTopic, type MarketplaceIndex } from "./marketplaceIndex";
 
 const blacklist = "https://raw.githubusercontent.com/spicetify/marketplace/main/resources/blacklist.json";
-const topics = new Set(["topic:spicetify-extensions", "topic:spicetify-themes", "topic:spicetify-apps"]);
+const snippets = "https://raw.githubusercontent.com/spicetify/marketplace/main/resources/snippets.json";
 const manifest = /^https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/.+\/manifest\.json$/;
 const marketplaceStartup = /\/extensions\/marketplace\/extension\.js/;
 const marketplaceScript = /\/(?:extensions\/marketplace\/extension\.js|spicetify-routes-marketplace(?:\/|[.-])|marketplace\/index\.js)/;
 
 function catalogRequest(input: RequestInfo | URL) {
   const url = URL.parse(typeof input === "object" && "url" in input ? input.url : input);
-  return url?.href === blacklist || (url?.origin === "https://api.github.com" && url.pathname === "/search/repositories" &&
-    topics.has(url.searchParams.get("q") ?? ""));
+  if (url?.href === blacklist || url?.href === snippets || (url?.origin === "https://api.github.com" &&
+    url.pathname === "/search/repositories" && marketplaceTopic(url.searchParams.get("q")))) return url;
 }
 
 export function deferMarketplaceCatalog(host: Host) {
   const fetch = window.fetch;
   const workers = window.Worker?.prototype;
   const postMessage = workers?.postMessage;
+  const readIndex = createMarketplaceIndex(fetch);
   const waiting = new Map<() => void, boolean>();
   let footer: HTMLElement | null = null;
   let restorePages: (() => void) | undefined;
+  let searchIndex: MarketplaceIndex | undefined;
 
   const enabled = () => {
     const { enhanceSpotifyPerformance, deferMarketplaceCatalog } = getSettings();
@@ -37,7 +40,11 @@ export function deferMarketplaceCatalog(host: Host) {
     if (next === footer) return;
     restorePages?.();
     footer = next;
-    restorePages = next ? limitMarketplacePages(next, enabled) : undefined;
+    restorePages = next ? limitMarketplacePages(next, enabled, readIndex, (index, load) => {
+      searchIndex = index;
+      try { return load(); }
+      finally { searchIndex = undefined; }
+    }) : undefined;
   }
 
   const observePages = new MutationObserver(syncPages);
@@ -58,11 +65,18 @@ export function deferMarketplaceCatalog(host: Host) {
   sync();
 
   function fetchWhenOpened(input: RequestInfo | URL, options?: RequestInit): Promise<Response> {
-    if (!catalogRequest(input) || !enabled()) return fetch.call(window, input, options);
+    const url = catalogRequest(input);
+    if (!url || !enabled()) return fetch.call(window, input, options);
     const stack = new Error().stack ?? "";
     const startup = marketplaceStartup.test(stack);
+    if (!startup && marketplaceOpen()) {
+      if (url.href === blacklist || url.href === snippets) return readIndex().then(index =>
+        index ? Response.json(url.href === blacklist ? index.blacklist : index.snippets) : fetch.call(window, input, options));
+      const search = searchIndex && marketplaceSearchResponse(searchIndex, url);
+      return search ? Promise.resolve(search) : fetch.call(window, input, options);
+    }
     // The opened page has its own catalog loader. Running the startup preload too would fetch the full catalog twice.
-    if (!startup && (marketplaceOpen() || !marketplaceScript.test(stack))) return fetch.call(window, input, options);
+    if (!startup && !marketplaceScript.test(stack)) return fetch.call(window, input, options);
     const signal = options?.signal ?? (input instanceof Request ? input.signal : undefined);
     return new Promise((resolve, reject) => {
       if (signal?.aborted) { reject(signal.reason); return; }

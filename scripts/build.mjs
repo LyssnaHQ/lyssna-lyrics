@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "vite";
+import { buildMarketplaceCatalog, marketplaceCatalogRefreshInterval } from "./build-marketplace-catalog.mjs";
 
 const [mode, requestedVersion, ...extra] = process.argv.slice(2);
 if (extra.length || (mode !== undefined && !["--test", "--hidden"].includes(mode))) {
@@ -83,6 +84,9 @@ if (hiddenBuild) {
   copy("loader/lyssna-lyrics.mjs", join(output, "rewrite", "lyssna-lyrics.mjs"));
   if (testCatalog) {
     mkdirSync(join(host, "rewrite", "v1.0"), { recursive: true });
+    await buildMarketplaceCatalog(join(host, "rewrite", "v1.0", "marketplace-catalog.json.gz"), {
+      maxAge: marketplaceCatalogRefreshInterval,
+    }).catch(error => console.warn("Marketplace catalog refresh failed:", error.message));
     write(join(host, "rewrite", "v1.0", "patch-notes.md"), canaryNotes);
     testCatalog.channels.canary = version;
     write(testChannelsFile, JSON.stringify(testCatalog, null, 2) + "\n");

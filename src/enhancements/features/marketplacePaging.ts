@@ -1,20 +1,26 @@
 import { subscribeSettings } from "../config";
+import { readMarketplaceCard, type MarketplaceIndex, type MarketplaceRepository } from "./marketplaceIndex";
 
 const batchSize = 20;
-const catalogTabs = new Set(["Extensions", "Themes", "Apps"]);
+const catalogTabs = new Map<string, keyof MarketplaceIndex["repositories"]>([
+  ["Extensions", "spicetify-extensions"], ["Themes", "spicetify-themes"], ["Apps", "spicetify-apps"],
+]);
+
+type MarketplaceCard = { props: { item: { title: string; user?: string; authors?: { name: string }[]; tags?: string[] } } };
 
 type MarketplaceGrid = {
-  CONFIG: { activeTab: string };
+  CONFIG: { activeTab: string; visual: { showArchived?: boolean } };
   requestId: number;
   requestPage: number;
   endOfList: boolean;
-  state: { rest: boolean };
-  cardList: unknown[];
+  state: { rest: boolean; searchValue: string };
+  cardList: MarketplaceCard[];
+  render(): unknown;
   setState(state: { rest: boolean; endOfList?: boolean }, afterCommit?: () => void): void;
   isStaleRequest(id: number): boolean;
   loadAmount(id: number, amount?: number): Promise<void>;
   loadPage(id: number): Promise<number>;
-  fetchRepoCards(id: number, repos: unknown[], fetch: (repo: unknown) => Promise<unknown>): Promise<unknown[]>;
+  fetchRepoCards(id: number, repos: MarketplaceRepository[], fetch: (repo: MarketplaceRepository) => Promise<unknown>): Promise<unknown[]>;
 };
 
 type Fiber = { stateNode?: Partial<MarketplaceGrid>; return?: Fiber };
@@ -24,25 +30,44 @@ function findGrid(footer: HTMLElement) {
   const key = Object.keys(fields).find(name => name.startsWith("__reactFiber$"));
   for (let fiber = key ? fields[key] as Fiber : undefined; fiber; fiber = fiber.return) {
     const grid = fiber.stateNode;
-    if (grid?.CONFIG && typeof grid.loadAmount === "function" && typeof grid.loadPage === "function" &&
+    if (grid?.CONFIG?.visual && typeof grid.loadAmount === "function" && typeof grid.loadPage === "function" &&
       typeof grid.fetchRepoCards === "function" && typeof grid.isStaleRequest === "function" &&
-      typeof grid.setState === "function" && typeof grid.state?.rest === "boolean" &&
+      typeof grid.render === "function" && typeof grid.setState === "function" &&
+      typeof grid.state?.rest === "boolean" && typeof grid.state.searchValue === "string" &&
       Array.isArray(grid.cardList)) return grid as MarketplaceGrid;
   }
 }
 
-export function limitMarketplacePages(footer: HTMLElement, enabled: () => boolean) {
+function matchingCards(grid: MarketplaceGrid) {
+  const query = grid.state.searchValue.trim().toLowerCase();
+  if (!query) return grid.cardList;
+  return grid.cardList.filter(({ props: { item } }) =>
+    [item.title, item.user, ...(item.authors?.map(author => author.name) ?? []), ...(item.tags ?? [])]
+      .some(text => text?.toLowerCase().includes(query)));
+}
+
+export function limitMarketplacePages(footer: HTMLElement, enabled: () => boolean,
+  readIndex: () => Promise<MarketplaceIndex | undefined>, loadIndexedPage: (index: MarketplaceIndex, load: () => Promise<number>) => Promise<number>) {
   const grid = findGrid(footer);
   if (!grid) return;
   const loadAmount = grid.loadAmount;
   const fetchRepoCards = grid.fetchRepoCards;
+  const render = grid.render;
+  const input = footer.parentElement?.querySelector<HTMLInputElement>(".marketplace-header .searchbar-bar");
   let batch: { id: number; page: number; start: number; end: number; hasMore: boolean } | undefined;
+  let indexed: { id: number; repos: MarketplaceRepository[]; limit: number } | undefined;
+  let fallbackId: number | undefined;
   let loading: number | undefined;
   let stopped = false;
+  let inputFrame = 0;
 
+  const currentIndex = () => indexed?.id === grid.requestId ? indexed : undefined;
   const autoLoad = () => enabled() && catalogTabs.has(grid.CONFIG.activeTab);
-  const ready = () => !stopped && footer.isConnected && grid.requestId > 0 && grid.state.rest &&
-    loading === undefined && !grid.endOfList && autoLoad();
+  const ready = () => {
+    if (stopped || !footer.isConnected || grid.requestId <= 0 || !grid.state.rest || loading !== undefined || !autoLoad()) return false;
+    const current = currentIndex();
+    return current ? matchingCards(grid).length > current.limit : !grid.endOfList && !grid.state.searchValue.trim();
+  };
   const observer = new IntersectionObserver(entries => {
     if (ready() && entries.some(entry => entry.isIntersecting)) void grid.loadAmount(grid.requestId);
   });
@@ -53,7 +78,34 @@ export function limitMarketplacePages(footer: HTMLElement, enabled: () => boolea
     if (ready()) observer.observe(footer);
   }
 
-  const fetchBatch: MarketplaceGrid["fetchRepoCards"] = function (this: MarketplaceGrid, id, repos, fetch) {
+  function onSearch() {
+    const current = currentIndex();
+    if (current) current.limit = batchSize;
+    window.cancelAnimationFrame(inputFrame);
+    inputFrame = window.requestAnimationFrame(watchFooter);
+  }
+
+  const renderPage: MarketplaceGrid["render"] = function (this: MarketplaceGrid) {
+    const current = currentIndex();
+    if (!current) return render.call(this);
+    const all = this.cardList;
+    this.cardList = matchingCards(this).slice(0, current.limit);
+    try { return render.call(this); }
+    finally { this.cardList = all; }
+  };
+
+  const fetchBatch: MarketplaceGrid["fetchRepoCards"] = async function (this: MarketplaceGrid, id, repos, fetch) {
+    const current = currentIndex();
+    if (current?.id === id && loading === id) {
+      const cards: unknown[] = [];
+      for (let offset = 0; offset < current.repos.length && !stopped && !this.isStaleRequest(id); offset += 100) {
+        const page = current.repos.slice(offset, offset + 100);
+        cards.push(...await fetchRepoCards.call(this, id, page, repo => readMarketplaceCard(repo, fetch)));
+        // Yield between groups of synchronous manifest reads so the Marketplace stays responsive.
+        if (offset + page.length < current.repos.length) await new Promise(resolve => window.setTimeout(resolve, 0));
+      }
+      return cards;
+    }
     if (batch?.id !== id || loading !== id) return fetchRepoCards.call(this, id, repos, fetch);
     // Slice after Marketplace filters its cached GitHub results, so browsing a page does not repeat the search.
     batch.end = enabled() ? batch.start + batchSize : repos.length;
@@ -65,6 +117,13 @@ export function limitMarketplacePages(footer: HTMLElement, enabled: () => boolea
     if (loading === id || this.isStaleRequest(id)) return;
     observer.disconnect();
     footer.toggleAttribute("data-lyssna-marketplace-auto-load", autoLoad());
+    const current = currentIndex();
+    if (current) {
+      if (matchingCards(this).length <= current.limit) return;
+      current.limit += batchSize;
+      this.setState({ rest: true }, watchFooter);
+      return;
+    }
     const page = this.requestPage;
     if (batch?.id !== id || batch.page !== page) batch = undefined;
     if (!catalogTabs.has(this.CONFIG.activeTab) || (!enabled() && !batch)) {
@@ -72,13 +131,30 @@ export function limitMarketplacePages(footer: HTMLElement, enabled: () => boolea
       if (!stopped && !this.isStaleRequest(id) && autoLoad()) this.setState({ rest: true }, watchFooter);
       return;
     }
+    if (fallbackId === id && this.state.searchValue.trim()) return;
     const nextBatch = { id, page, start: batch?.end ?? 0, end: 0, hasMore: false };
     batch = nextBatch;
     loading = id;
     this.setState({ rest: false });
     try {
+      const topic = catalogTabs.get(this.CONFIG.activeTab);
+      const index = !nextBatch.start && topic && enabled() ? await readIndex() : undefined;
+      if (stopped || this.isStaleRequest(id)) return;
+      if (topic && index && enabled()) {
+        const repos = index.repositories[topic].filter(repo => repo.manifest.length && (this.CONFIG.visual.showArchived || !repo.archived));
+        indexed = { id, repos, limit: batchSize };
+        this.cardList = [];
+        this.requestPage = 0;
+        await loadIndexedPage(index, () => this.loadPage(id));
+        if (stopped || this.isStaleRequest(id)) return;
+        this.endOfList = this.cardList.length <= batchSize;
+        loading = undefined;
+        this.setState({ rest: true, endOfList: this.endOfList }, watchFooter);
+        return;
+      }
       const nextPage = await this.loadPage(id);
       if (stopped || this.isStaleRequest(id)) return;
+      fallbackId = id;
       // Keep the same GitHub page until all of its result batches have been used.
       this.requestPage = nextBatch.hasMore ? page : nextPage;
       if (!nextBatch.hasMore) batch = undefined;
@@ -94,14 +170,19 @@ export function limitMarketplacePages(footer: HTMLElement, enabled: () => boolea
 
   grid.fetchRepoCards = fetchBatch;
   grid.loadAmount = loadBatch;
+  grid.render = renderPage;
+  input?.addEventListener("input", onSearch);
   const unsubscribe = subscribeSettings(watchFooter);
   watchFooter();
   return () => {
     stopped = true;
     unsubscribe();
+    input?.removeEventListener("input", onSearch);
+    window.cancelAnimationFrame(inputFrame);
     observer.disconnect();
     footer.removeAttribute("data-lyssna-marketplace-auto-load");
     if (grid.loadAmount === loadBatch) grid.loadAmount = loadAmount;
     if (grid.fetchRepoCards === fetchBatch) grid.fetchRepoCards = fetchRepoCards;
+    if (grid.render === renderPage) grid.render = render;
   };
 }

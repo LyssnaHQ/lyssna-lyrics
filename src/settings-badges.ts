@@ -9,7 +9,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   lyrics_translations: { revision: 1, label: "Updated" },
   romaji_as_written: { revision: 1, label: "Updated" },
   "source:unison": { revision: 1 },
-  deferMarketplaceCatalog: { revision: 3, label: "Updated", parents: ["enhanceSpotifyPerformance"] },
+  deferMarketplaceCatalog: { revision: 4, label: "Updated", parents: ["enhanceSpotifyPerformance"] },
   lyrics_rainbow: { revision: 2, label: "Updated" },
 };
 
