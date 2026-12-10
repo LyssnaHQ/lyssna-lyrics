@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-d3c2f27
+
+### ✨ Highlights
+
+- **Calibrate Offset** explains how wireless headphones and reaction time can delay taps. Click **Start** or press **Space**. After 10 seconds, a popup shows the offset saved for future taps.
+- **Fix "ing" splits** is off by default. Enable it under **Creator Settings > Experimental** to show the button in the editor.
+
 ## v1.5.1-fcef970
 
 ### ✨ Highlights
