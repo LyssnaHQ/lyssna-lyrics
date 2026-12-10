@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-f26857a
+
+### ✨ Highlights
+
+- Creator's live word highlights and spectrogram playhead follow your **Tap offset** during playback. Right-click a spectrogram word to hear its exact saved range.
+
 ## v1.5.1-5436282
 
 ### ✨ Highlights
