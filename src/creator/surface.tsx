@@ -126,6 +126,8 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   const clipRequest = useRef(0);
   const clipContext = useRef<AudioContext>(undefined);
   const [auditioning, setAuditioning] = useState(false);
+  const isAuditioning = useCallback(() => !!current?.uri &&
+    (exactClip.current?.uri === current.uri || clip.current?.uri === current.uri), [current?.uri]);
   const stopExactClip = useCallback(() => {
     clipRequest.current++;
     const active = exactClip.current;
@@ -650,6 +652,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
       if (last <= first) { notify("That timing is outside the captured section.", true); return; }
       player({ command: "playFrom", positionMs: first });
       clip.current = { uri, end: last, from: first, started: false, expires: Date.now() + 4_000 + (last - first) };
+      updatePosition();
     };
     const imported = audioForSong?.buffer;
     if ((!imported && (!saved?.frames || deletingRecording)) || capture.state().status !== "idle") { fallback(); return; }
@@ -939,7 +942,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
         updatePosition();
       }} />}
     <div className="lyssna-creator-body">
-      {root && portal && <CreatorEnvironment.Provider value={{ root, portal, view, read, seekRevision: playbackClock.seekRevision,
+      {root && portal && <CreatorEnvironment.Provider value={{ root, portal, view, read, isAuditioning, seekRevision: playbackClock.seekRevision,
         watchPosition, capture, waveform, spectrogram, findTempos, playbackRate: audioForSong ? rate : 1,
         transportPlaying, playbackVolume: volume,
         recording: current && showRecordingMeter ? {

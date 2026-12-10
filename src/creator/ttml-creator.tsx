@@ -381,11 +381,11 @@ function CreatorTime({ playing }: { playing: boolean }) {
   return <span className="ttml-time">{formatTime(position)}</span>;
 }
 
-function CreatorPreview({ lyrics, playing, offset, track, render }: {
-  lyrics: Lyrics; playing: boolean; offset: number; track: Track;
+function CreatorPreview({ lyrics, playing, offset, tapOffset, track, render }: {
+  lyrics: Lyrics; playing: boolean; offset: number; tapOffset: number; track: Track;
   render: (lyrics: Lyrics, position: number, track: Track) => ReactNode;
 }) {
-  const position = useCreatorClock(playing, offset);
+  const position = useCreatorClock(playing, offset, { tapOffset });
   return render(lyrics, position, track);
 }
 
@@ -1973,7 +1973,7 @@ export function TtmlCreator({
   const scrolledAt = useRef(0);
   const revealTimingWord = useRef(false);
   const editable = !draftPreview && !textMode && lines.length > 0 && !previewing;
-  const position = useCreatorClock(isPlaying, heard, { enabled: editable, boundaries: rowTiming.boundaries });
+  const position = useCreatorClock(isPlaying, heard, { enabled: editable, boundaries: rowTiming.boundaries, tapOffset: offset });
   const diagnosticLogging = useSyncExternalStore(subscribeDiagnosticLogging, diagnosticLoggingEnabled);
   useEffect(() => {
     if (!diagnosticLogging) return;
@@ -3494,7 +3494,7 @@ export function TtmlCreator({
       {previewing && !textMode && (
         <div className="ttml-preview">
           {preview?.lines.length && renderPreview ? (
-            <CreatorPreview lyrics={preview} playing={isPlaying} offset={heard} track={track} render={renderPreview} />
+            <CreatorPreview lyrics={preview} playing={isPlaying} offset={heard} tapOffset={offset} track={track} render={renderPreview} />
           ) : (
             <p className="ttml-hint">Time some words to see them here.</p>
           )}
@@ -4499,6 +4499,7 @@ export function TtmlCreator({
           uri={track.uri}
           duration={track.duration_ms}
           offset={heard}
+          tapOffset={offset}
           beat={beat}
           onBeat={changeBeat}
           divide={beatDivision}

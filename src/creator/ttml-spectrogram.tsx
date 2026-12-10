@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowRightToLine, Crosshair, Eye, EyeOff, MicVocal, Plus, Settings2, Trash2, ZoomIn, ZoomOut } from "lucide-react";
-import { IS_MAC, useCreatorEnvironment, useCreatorTick, type CreatorScrub } from "./environment";
+import { IS_MAC, useCreatorDisplayOffset, useCreatorEnvironment, useCreatorTick, type CreatorScrub } from "./environment";
 import { useEnhancedPerformance } from "../enhancements/config";
 import { pitchBands, spectrumFrequency, spectrumFrequencyPosition, voiceSpectrumFrequency, voiceSpectrumFrequencyPosition } from "./audio";
 import { gridStep, snapTime, type Beat } from "./beat-tempo";
@@ -222,6 +222,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   uri,
   duration,
   offset,
+  tapOffset,
   beat,
   onBeat,
   divide,
@@ -246,6 +247,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   uri: string;
   duration: number;
   offset: number;
+  tapOffset: number;
   beat?: Beat;
   onBeat: (next?: Beat) => void;
   divide: number;
@@ -267,6 +269,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   canCapture: boolean;
 }) {
   const { view: window, read, seekRevision, spectrogram, spectrumKey: audioKey, spectrumAudioUri, beginScrub } = useCreatorEnvironment();
+  const displayOffset = useCreatorDisplayOffset(playing, offset, tapOffset);
+  const displayPosition = (raw: number) => Math.max(0, Math.min(duration, raw + displayOffset()));
   const enhancePerformance = useEnhancedPerformance();
   const localAudio = spectrumAudioUri === uri;
   const [preferVoice, setVoice] = useStored("lyssna.ttml-spectrum-voice", false, isBoolean);
@@ -440,13 +444,13 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   useLayoutEffect(() => {
     if (!width) return;
     const { zoom, scroll } = target.current;
-    const x = (read() + offset) * zoom / 1000;
+    const x = displayPosition(read()) * zoom / 1000;
     const opening = canCapture && !placed.current;
     if (opening) placed.current = true;
     const outside = x < scroll || x > scroll + width - 24;
     const left = centered ? x - width / 2 : opening && outside ? x - width * 0.1 : scroll;
     updateViewport(zoom, left);
-  }, [canCapture, centered, width, duration, read, offset]);
+  }, [canCapture, centered, width, duration, read, displayOffset]);
 
   const last = useRef<{ shown: number; revision: number }>(undefined);
   // Scrolling away while the song plays holds the view for a while before
@@ -463,7 +467,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     painted.current = { x, readout };
   };
   useCreatorTick(playing, true, raw => {
-    const shown = rulerDrag.current?.position ?? raw + offset;
+    const shown = rulerDrag.current?.position ?? displayPosition(raw);
     if (centered && width && !drag && !rulerDrag.current && panTimer.current === undefined) {
       const nextZoom = target.current.zoom;
       const left = clampScroll(shown * nextZoom / 1000 - width / 2, nextZoom);
@@ -649,8 +653,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   }, [divide, drawnBeat, duration, offset, plotAreaHeight, width, window, zoom]);
 
   useLayoutEffect(() => {
-    paintPosition(rulerDrag.current?.position ?? read() + offset);
-  }, [centered, zoom, offset, duration, playing, read, width]);
+    paintPosition(rulerDrag.current?.position ?? displayPosition(read()));
+  }, [centered, zoom, displayOffset, duration, read, width]);
 
   useLayoutEffect(() => {
     const cancel = () => {

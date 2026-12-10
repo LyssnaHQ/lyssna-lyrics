@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { frameDue } from "../lyssna/frame-cap";
 import type { RecordingFormat } from "./recording-export";
 import type { SpotifyCapture } from "./spotify-capture";
@@ -28,6 +28,7 @@ export type CreatorEnvironmentValue = {
   portal: HTMLElement;
   view: Window & typeof globalThis;
   read: (at?: number, timing?: DiagnosticFields) => number;
+  isAuditioning: () => boolean;
   seekRevision: () => number;
   watchPosition(listener: () => void): () => void;
   capture: SpotifyCapture;
@@ -82,19 +83,27 @@ export function useCreatorTick(playing: boolean, enabled: boolean, onPosition: (
   }, [playing, enabled, view, read, watchPosition, frameInterval]);
 }
 
-export function useCreatorClock(playing: boolean, offset: number, { enabled = true, boundaries, frameInterval }: {
-  enabled?: boolean; boundaries?: number[]; frameInterval?: number;
+export function useCreatorDisplayOffset(playing: boolean, offset: number, tapOffset: number) {
+  const { isAuditioning } = useCreatorEnvironment();
+  return useCallback(() => offset + (playing && tapOffset !== 0 && !isAuditioning() ? tapOffset : 0),
+    [isAuditioning, offset, playing, tapOffset]);
+}
+
+export function useCreatorClock(playing: boolean, offset: number, { enabled = true, boundaries, frameInterval, tapOffset = 0 }: {
+  enabled?: boolean; boundaries?: number[]; frameInterval?: number; tapOffset?: number;
 } = {}) {
   const { read } = useCreatorEnvironment();
-  const [position, setPosition] = useState(() => read() + offset);
+  const displayOffset = useCreatorDisplayOffset(playing, offset, tapOffset);
+  const [position, setPosition] = useState(() => read() + displayOffset());
   const last = useRef<{ boundaries: number[]; offset: number; index: number }>(undefined);
   useLayoutEffect(() => {
     if (!enabled) return;
     last.current = undefined;
-    setPosition(read() + offset);
-  }, [enabled, offset, read]);
+    setPosition(read() + displayOffset());
+  }, [displayOffset, enabled, read]);
   useCreatorTick(playing, enabled, (raw) => {
-    const next = raw + offset;
+    const adjustment = displayOffset();
+    const next = raw + adjustment;
     if (boundaries) {
       let from = 0;
       let to = boundaries.length;
@@ -104,8 +113,8 @@ export function useCreatorClock(playing: boolean, offset: number, { enabled = tr
         else to = middle;
       }
       const previous = last.current;
-      if (previous?.boundaries === boundaries && previous.offset === offset && previous.index === from) return;
-      last.current = { boundaries, offset, index: from };
+      if (previous?.boundaries === boundaries && previous.offset === adjustment && previous.index === from) return;
+      last.current = { boundaries, offset: adjustment, index: from };
     }
     setPosition(next);
   }, frameInterval);
