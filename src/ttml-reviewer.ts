@@ -12,6 +12,7 @@ const defaultKeys = [
 
 const profile: Partial<Settings> = {
   ...Object.fromEntries(defaultKeys.map((key) => [key, defaults[key]])),
+  lyrics_section_display: "on",
   lyrics_seek_compensation: false,
   lyrics_visualiser: false,
   lyrics_up_next: false,
