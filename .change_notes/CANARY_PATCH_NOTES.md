@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-a4626d5
+
+### ✨ Highlights
+
+- **Best available sync** picks word-synced lyrics ahead of line-synced lyrics and plain text. Source order breaks ties.
+- **Unison** shows **Submitted by** on its own line, with the submitter's profile picture when available. Credit links dim on hover.
+
 ## v1.5.1-4cf40dc
 
 ### ✨ Highlights
