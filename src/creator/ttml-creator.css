@@ -652,6 +652,15 @@
 .ttml-calibration::backdrop {
   background: var(--lyssna-popup-scrim, #0009);
 }
+.ttml-calibration-intro,
+.ttml-calibration-result {
+  display: grid;
+  gap: 8px;
+}
+.ttml-calibration-result > strong {
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+}
 .ttml-dialog-note {
   display: flex;
   gap: 10px;

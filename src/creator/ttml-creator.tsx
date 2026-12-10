@@ -4396,8 +4396,7 @@ export function TtmlCreator({
         onStart={() => onPlayer({ command: "pause" })}
         onApply={value => {
           changeOffset(value);
-          closeCalibration();
-          notify(`Tap offset set to ${value} ms.`);
+          writeStorage(OFFSET_CALIBRATION_KEY, "1");
         }}
         onClose={closeCalibration}
       />}

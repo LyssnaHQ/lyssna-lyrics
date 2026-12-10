@@ -5,13 +5,17 @@ import { useCreatorEnvironment } from "./environment";
 const duration = 10;
 const beatInterval = 0.6; // 100 BPM
 const beatCount = Math.ceil(duration / beatInterval);
-const tapWindow = 0.18;
+const earlyTolerance = 0.15;
+const lateTolerance = 0.4;
 const minimumTaps = 6;
+
+type CalibrationPhase = { kind: "ready" | "starting" | "running" } | { kind: "complete"; offset: number };
 
 type CalibrationRun = {
   audio: AudioContext;
   firstBeat: number;
-  taps: Map<number, number>;
+  firstBeatAt: number;
+  taps: Map<number, { heardError: number; delayMs: number }>;
   timer?: number;
 };
 
@@ -31,10 +35,11 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
 }) {
   const { view } = useCreatorEnvironment();
   const title = useId();
+  const description = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const action = useRef<HTMLButtonElement>(null);
   const run = useRef<CalibrationRun>(undefined);
-  const [phase, setPhase] = useState<"ready" | "starting" | "running">("ready");
+  const [phase, setPhase] = useState<CalibrationPhase>({ kind: "ready" });
   const [remaining, setRemaining] = useState(duration);
   const [problem, setProblem] = useState("");
   const stop = useCallback(() => {
@@ -55,24 +60,24 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
   }, [stop]);
 
   useLayoutEffect(() => {
-    if (phase !== "starting") action.current?.focus();
-  }, [phase]);
+    if (phase.kind !== "starting") action.current?.focus();
+  }, [phase.kind]);
 
   function retry(message: string) {
     stop();
     setProblem(message);
-    setPhase("ready");
+    setPhase({ kind: "ready" });
   }
 
   async function start() {
     if (run.current) return;
     setProblem("");
     setRemaining(duration);
-    setPhase("starting");
+    setPhase({ kind: "starting" });
     let active: CalibrationRun | undefined;
     try {
       const audio = new view.AudioContext();
-      active = { audio, firstBeat: Infinity, taps: new Map() };
+      active = { audio, firstBeat: Infinity, firstBeatAt: Infinity, taps: new Map() };
       run.current = active;
       await audio.resume();
       if (run.current !== active) return;
@@ -81,6 +86,7 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
       const { taps } = active;
       const firstBeat = audio.currentTime + beatInterval;
       active.firstBeat = firstBeat;
+      active.firstBeatAt = view.performance.now() + beatInterval * 1000;
       for (let beat = 0; beat < beatCount; beat++) {
         scheduleMetronomeClick(audio, audio.destination, firstBeat + beat * beatInterval, beat % 4 === 0);
       }
@@ -98,13 +104,15 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
           retry(`Tap along with at least ${minimumTaps} clicks. Try again.`);
           return;
         }
-        const delays = [...taps.values()].sort((a, b) => a - b);
+        const delays = [...taps.values()].map(tap => tap.delayMs).sort((a, b) => a - b);
         const middle = Math.floor(delays.length / 2);
         const median = (delays[middle] + delays[Math.floor((delays.length - 1) / 2)]) / 2;
+        const offset = Math.round(-median);
         stop();
-        onApply(Math.round(-median * 1000));
+        onApply(offset);
+        setPhase({ kind: "complete", offset });
       }, 100);
-      setPhase("running");
+      setPhase({ kind: "running" });
     } catch {
       if (!active || run.current === active) retry("Couldn't start the metronome. Try again.");
     }
@@ -112,43 +120,61 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
 
   function tap(at: number) {
     const active = run.current;
-    if (!active || phase !== "running") return;
+    if (!active || phase.kind !== "running") return;
     const elapsed = audibleTime(active.audio, view.performance, at) - active.firstBeat;
-    const beat = Math.round(elapsed / beatInterval);
-    const delay = elapsed - beat * beatInterval;
-    if (beat < 0 || beat >= beatCount || Math.abs(delay) > tapWindow) return;
+    const beat = Math.floor((elapsed + earlyTolerance) / beatInterval);
+    const beatTime = beat * beatInterval;
+    const heardDelay = elapsed - beatTime;
+    if (beat < 0 || beat >= beatCount || heardDelay > lateTolerance) return;
+    // Match the heard beat, then measure from its scheduled time to include output delay.
+    const delayMs = at - (active.firstBeatAt + beatTime * 1000);
+    const heardError = Math.abs(heardDelay);
     const previous = active.taps.get(beat);
-    if (previous === undefined || Math.abs(delay) < Math.abs(previous)) active.taps.set(beat, delay);
+    if (!previous || heardError < previous.heardError) active.taps.set(beat, { heardError, delayMs });
   }
 
-  const running = phase === "running";
-  return <dialog ref={dialog} className="ttml-dialog ttml-calibration" aria-labelledby={title}
+  const running = phase.kind === "running";
+  const complete = phase.kind === "complete";
+  return <dialog ref={dialog} className="ttml-dialog ttml-calibration" aria-labelledby={title} aria-describedby={description}
     onCancel={event => { event.preventDefault(); onClose(); }}
     onKeyDown={event => {
-      if (!running || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
       const key = event.key.toLowerCase();
-      if (key !== nextKey && !(event.target === action.current && (key === " " || key === "enter"))) return;
+      const onPrimary = event.target === action.current;
+      const startWithSpace = phase.kind === "ready" && onPrimary && key === " ";
+      const tapWithKey = running && (key === nextKey || (onPrimary && (key === " " || key === "enter")));
+      if (!startWithSpace && !tapWithKey) return;
       event.preventDefault();
       event.stopPropagation();
-      if (!event.repeat) tap(event.timeStamp);
+      if (event.repeat) return;
+      if (startWithSpace) void start();
+      else tap(event.timeStamp);
     }}>
-    <h3 id={title}>Calibrate Offset</h3>
-    <p className="ttml-hint">Tap with each metronome click for {duration} seconds. Creator saves the correction for future timing taps.</p>
-    {running && <p className="ttml-hint">
+    <h3 id={title}>{complete ? "Tap offset saved" : "Calibrate Offset"}</h3>
+    {complete ? <div id={description} className="ttml-calibration-result">
+      <strong>{phase.offset > 0 ? "+" : ""}{phase.offset} ms</strong>
+      <p className="ttml-hint">{phase.offset === 0 ? "Future taps keep their original timing."
+        : `Future taps will be timed ${phase.offset < 0 ? "earlier" : "later"}.`}</p>
+    </div> : running ? <p className="ttml-hint" id={description}>
       Press <kbd>{nextKey.toUpperCase()}</kbd> or <kbd>Space</kbd>, or click <strong>Tap</strong>. {remaining}s left.
-    </p>}
+    </p> : <div id={description} className="ttml-calibration-intro">
+      <p className="ttml-hint">Wireless headphones and reaction time can make taps land late. Creator measures the time from each metronome click to your tap and uses it to correct future taps.</p>
+      <p className="ttml-hint">Use the headphones or speakers you sync with. Click <strong>Start</strong> or press <kbd>Space</kbd>, then tap in time for {duration} seconds.</p>
+    </div>}
     {problem && <p className="ttml-issues" role="status">{problem}</p>}
     <div className="ttml-dialog-row end">
-      <button type="button" onClick={onClose}>{phase === "ready" ? "Skip" : "Cancel"}</button>
-      <button ref={action} type="button" className="primary" disabled={phase === "starting"}
+      {!complete && <button type="button" onClick={onClose}>{phase.kind === "ready" ? "Skip" : "Cancel"}</button>}
+      <button ref={action} type="button" className="primary" disabled={phase.kind === "starting"}
+        aria-describedby={complete ? description : undefined}
         onPointerDown={event => {
           if (running && event.isPrimary && event.button === 0) tap(event.timeStamp);
         }}
         onClick={event => {
-          if (!running) void start();
-          else if (event.detail === 0) tap(event.timeStamp);
+          if (complete) onClose();
+          else if (phase.kind === "ready") void start();
+          else if (running && event.detail === 0) tap(event.timeStamp);
         }}>
-        {running ? "Tap" : phase === "starting" ? "Starting..." : "Start calibration"}
+        {complete ? "Done" : running ? "Tap" : phase.kind === "starting" ? "Starting..." : "Start"}
       </button>
     </div>
   </dialog>;
