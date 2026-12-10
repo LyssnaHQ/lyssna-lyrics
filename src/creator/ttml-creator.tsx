@@ -530,8 +530,10 @@ export function TtmlCreator({
   const [offset, setOffset] = useState(
     () => Number(readStorage(OFFSET_KEY)) || 0,
   );
+  const [offsetCleared, setOffsetCleared] = useState(false);
   const changeOffset = (value: number) => {
     const next = Math.max(-2000, Math.min(2000, value));
+    setOffsetCleared(false);
     setOffset(next);
     writeStorage(OFFSET_KEY, String(next));
   };
@@ -3521,9 +3523,13 @@ export function TtmlCreator({
                 <input
                   type="number"
                   step={1}
-                  value={offset}
+                  value={offsetCleared ? "" : offset}
                   aria-label="Tap offset in milliseconds"
-                  onChange={event => changeOffset(Number(event.target.value) || 0)}
+                  onChange={event => {
+                    const value = event.currentTarget.valueAsNumber;
+                    if (Number.isFinite(value)) changeOffset(value);
+                    else setOffsetCleared(true);
+                  }}
                 />
                 ms
               </label>
