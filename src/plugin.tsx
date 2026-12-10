@@ -1263,7 +1263,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       const shortcut = settings.fullscreen_f_shortcut && isFullscreenShortcut(event);
       if (shortcut && (showSettings || showTtml || shownQuickPicker)) return;
       if (!shortcut && event.key !== "Escape" && event.key !== "F11") return;
-      if (parent.querySelector(".lyssna-song-sheet:popover-open, .lyssna-build-channels:popover-open") ||
+      if (parent.querySelector(".lyssna-song-sheet:is(:popover-open, :modal), .lyssna-build-channels:popover-open") ||
         (event.key === "Escape" && parent.querySelector(".lyssna-review-quote-menu:popover-open"))) return;
       event.preventDefault();
       event.stopImmediatePropagation();

@@ -1,9 +1,10 @@
-import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ExternalLink, X } from "lucide-react";
+import { createContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { ExternalLink, UserRound, X } from "lucide-react";
 import { getHost } from "./host";
 import { createPortal } from "./host-dom";
 import { readSettings } from "./settings";
 import { sheetSkeletonDocument } from "./song-sheet-skeleton";
+import type { Lyrics } from "./lyssna/types";
 
 const site = "https://lyssna.org";
 const songIdPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
@@ -18,16 +19,73 @@ export function lyssnaProfileUrl(username: string) {
   return `${site}/u/${encodeURIComponent(username)}`;
 }
 
-export const SongSheetContext = createContext<((url: string) => void) | null>(null);
+type UnisonProfile = NonNullable<Lyrics["unison"]>;
+type SheetTarget = string | UnisonProfile;
+
+export function unisonProfileUrl(keyId: string) {
+  return `https://unison.betterlyrics.org/curator/${encodeURIComponent(keyId)}`;
+}
+
+export function openCreditSheet(event: MouseEvent<HTMLAnchorElement>, open: ((target: SheetTarget) => void) | null,
+  target: SheetTarget = event.currentTarget.href) {
+  if (!open || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  open(target);
+}
+
+export const SongSheetContext = createContext<((target: SheetTarget) => void) | null>(null);
 
 export function SongSheetScope({ children, container }: { children: ReactNode; container?: HTMLElement }) {
-  const [url, setUrl] = useState<string>();
-  const close = useCallback(() => setUrl(undefined), []);
-  const sheet = url && <SongSheet key={url} url={url} onClose={close} />;
-  return <SongSheetContext.Provider value={setUrl}>
+  const [target, setTarget] = useState<SheetTarget>();
+  const close = useCallback(() => setTarget(undefined), []);
+  const sheet = typeof target === "string" ? <SongSheet key={target} url={target} onClose={close} />
+    : target && <UnisonProfileSheet key={`${target.submitter.keyId}:${target.videoId}`} profile={target} onClose={close} />;
+  return <SongSheetContext.Provider value={setTarget}>
     {children}
     {sheet && (container ? createPortal(sheet, container) : sheet)}
   </SongSheetContext.Provider>;
+}
+
+function UnisonProfileSheet({ profile, onClose }: { profile: UnisonProfile; onClose(): void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const title = useId();
+  const [failedAvatar, setFailedAvatar] = useState(false);
+  const { videoId, submitter } = profile;
+  const { keyId, displayName, avatar, level, badgeCount } = submitter;
+  const profileUrl = unisonProfileUrl(keyId);
+  const songUrl = `https://unison.betterlyrics.org/song/${encodeURIComponent(videoId)}`;
+
+  useLayoutEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    element.showModal();
+    return () => element.close();
+  }, []);
+
+  return <dialog ref={dialog} className="lyssna-song-sheet lyssna-unison-profile-sheet" aria-labelledby={title}
+    onCancel={(event) => { event.preventDefault(); onClose(); }}
+    onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    onKeyDown={(event) => {
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); }
+      else if (event.key === "F11") event.stopPropagation();
+    }}>
+    <div className="lyssna-song-sheet-content lyssna-unison-profile-content">
+      <div className="lyssna-song-sheet-actions">
+        <button type="button" onClick={onClose} aria-label="Close Unison profile" autoFocus><X size={18} /></button>
+      </div>
+      <div className="lyssna-unison-profile-avatar" aria-hidden="true">
+        {avatar && !failedAvatar ? <img src={avatar} alt="" referrerPolicy="no-referrer" onError={() => setFailedAvatar(true)} />
+          : <UserRound size={30} />}
+      </div>
+      <h2 id={title}><a href={profileUrl} target="_blank" rel="noopener noreferrer">{displayName} <ExternalLink size={15} aria-hidden="true" /></a></h2>
+      {level !== undefined || badgeCount !== undefined ? <p>
+        {level !== undefined && <span>Level {level}</span>}
+        {level !== undefined && badgeCount !== undefined && <span aria-hidden="true"> · </span>}
+        {badgeCount !== undefined && <span>{badgeCount} {badgeCount === 1 ? "badge" : "badges"}</span>}
+      </p> : null}
+      <a className="lyssna-unison-lyrics-link" href={songUrl} target="_blank" rel="noopener noreferrer">Lyrics from Unison <ExternalLink size={13} aria-hidden="true" /></a>
+    </div>
+  </dialog>;
 }
 
 function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {

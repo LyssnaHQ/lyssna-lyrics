@@ -4,7 +4,7 @@ import appleMusicAvatar from "./apple-music-avatar.webp?inline";
 import { CREDIT_NAME_OVERRIDES, lookupDiscordUser, type DiscordIdentity } from "./discord-lookup";
 import { readLyssnaAppleCredit, readLyssnaPendingAuthor } from "./lyssna-provider";
 import type { Contributor, Lyrics, LyssnaContributor, LyssnaReviewer } from "./lyssna/types";
-import { lyssnaProfileUrl, lyssnaSongUrl, SongSheetContext } from "./song-sheet";
+import { lyssnaProfileUrl, lyssnaSongUrl, openCreditSheet, SongSheetContext, unisonProfileUrl } from "./song-sheet";
 
 function CreditAvatar({ url }: { url?: string }) {
   return url ? <img key={url} src={url} alt="" loading="lazy" referrerPolicy="no-referrer"
@@ -37,6 +37,7 @@ function CreditPerson({ role, person, usernames }: { role: string; person: Contr
 }
 
 export function LyricProviderCredit({ lyrics }: { lyrics: Lyrics }) {
+  const open = useContext(SongSheetContext);
   const source = lyrics.source;
   const credit = lyrics.credit?.replace(/^Lyrics provided by\b:?\s*/i, "") || source;
   const via = /\s+(\(via [^()]+\))$/i.exec(credit);
@@ -44,20 +45,19 @@ export function LyricProviderCredit({ lyrics }: { lyrics: Lyrics }) {
   const timing = lyrics.estimated_words ? (lyrics.estimated_lines ? "(+ estimated line and word timing)" : "(+ estimated word timing)")
     : lyrics.split_words ? "(+ extra splits)" : "";
   const unison = lyrics.unison;
-  const unisonLabel = unison ? "Lyrics from Unison" : undefined;
-  const providerUrl = unison ? `https://unison.betterlyrics.org/song/${unison.videoId}`
-    : source === "lrc.red" ? "https://lrc.red/" : undefined;
+  const providerUrl = source === "lrc.red" ? "https://lrc.red/" : undefined;
   return <>
     <div><span className="rainbow-text">Lyrics provided by:</span>{" "}{providerUrl
-      ? <a className="rainbow-text" href={providerUrl} aria-label={unisonLabel} title={unisonLabel} target="_blank" rel="noopener noreferrer">{provider}</a>
+      ? <a className="rainbow-text" href={providerUrl} target="_blank" rel="noopener noreferrer">{provider}</a>
       : <span className="rainbow-text">{provider}</span>}
       {via && <> <span className="lyssna-credit-suffix rainbow-text">{via[1]}</span></>}
       {timing && <> <span className="lyssna-credit-suffix rainbow-text">{timing}</span></>}
     </div>
     {unison && <div className="lyssna-community-credits">
       <span className="lyssna-credit-person"><span className="rainbow-text">Submitted by:</span>
-        <a className="lyssna-credit-profile" href={`https://unison.betterlyrics.org/curator/${unison.submitter.keyId}`}
-          target="_blank" rel="noopener noreferrer">
+        <a className="lyssna-credit-profile" href={unisonProfileUrl(unison.submitter.keyId)}
+          aria-haspopup={open ? "dialog" : undefined} target="_blank" rel="noopener noreferrer"
+          onClick={event => openCreditSheet(event, open, unison)}>
           <CreditAvatar url={unison.submitter.avatar} />
           <span className="lyssna-credit-name rainbow-text">{unison.submitter.displayName}</span>
         </a>
@@ -116,11 +116,7 @@ function LyssnaContributors({ attribution, wordSynced }: { attribution: NonNulla
     return () => { active = false; };
   }, [attribution.songId, revisionId]);
 
-  const openCredit = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (!open || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    open(event.currentTarget.href);
-  };
+  const openCredit = (event: MouseEvent<HTMLAnchorElement>) => openCreditSheet(event, open);
   const apple = !!songUrl && revisionId !== undefined && appleCredit?.revisionId === revisionId && appleCredit.credited;
   const ranked = pendingAuthor && pendingAuthor.revisionId === pendingRevision
     ? [pendingAuthor.author] : attribution.contributors.toSorted((left, right) => right.share - left.share);

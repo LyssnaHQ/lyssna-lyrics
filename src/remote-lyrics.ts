@@ -62,7 +62,7 @@ export async function readUnison(track: Track, duration: number, signal: AbortSi
   if (!response.ok) return;
   const result = await response.json() as { success?: boolean; data?: {
     lyrics?: unknown; format?: unknown; videoId?: unknown;
-    submitter?: { keyId?: unknown; displayName?: unknown; avatarUrl?: unknown };
+    submitter?: { keyId?: unknown; displayName?: unknown; avatarUrl?: unknown; level?: unknown; badgeCount?: unknown };
   } } | null;
   if (result?.success !== true || !result.data) return;
   const { lyrics: text, format, videoId, submitter } = result.data;
@@ -77,6 +77,8 @@ export async function readUnison(track: Track, duration: number, signal: AbortSi
   if (!parsed?.lines.length) return;
   const lyrics: Lyrics = { ...parsed, source, unison: { videoId, submitter: {
     keyId: submitter.keyId, displayName: submitter.displayName.trim(), avatar: safeAvatarUrl(submitter.avatarUrl),
+    level: typeof submitter.level === "number" && Number.isSafeInteger(submitter.level) && submitter.level >= 0 ? submitter.level : undefined,
+    badgeCount: typeof submitter.badgeCount === "number" && Number.isSafeInteger(submitter.badgeCount) && submitter.badgeCount >= 0 ? submitter.badgeCount : undefined,
   } } };
   const etag = response.headers.get("ETag");
   if (etag) {
