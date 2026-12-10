@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-c22eac9
+
+### ⚙️ Settings
+
+- **Load Marketplace catalog on demand** downloads one compressed catalog when Marketplace opens. Search the downloaded extensions, themes, apps, and snippets locally as you type.
+
 ## v1.5.1-5fe71cd
 
 ### ⚙️ Settings
