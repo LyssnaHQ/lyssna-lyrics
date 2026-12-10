@@ -13,6 +13,7 @@ import {
   SquarePen,
   X,
 } from "lucide-react";
+import { appFontStyles } from "../font-settings";
 import type { Host } from "../host";
 import { cachedLyssnaProfile, lyssnaNeedsStaffAccess, readLyssnaProfile, subscribeLyssnaAccount } from "../lyssna-account";
 import { readActAs } from "../lyssna-act-as";
@@ -21,9 +22,11 @@ import { parseLocalTtml } from "../local-lyrics";
 import { refreshPublishedLyrics } from "../lyric-sources";
 import { usePlayback } from "../playback";
 import { watchReleaseToast } from "../release-notices";
+import { readSettings } from "../settings";
 import { readSidebarDetail, saveSidebarDetail } from "../sidebar-location";
 import { spotifySongUri } from "../spotify-song";
 import { TrackArtwork } from "../spotify-artwork";
+import { SubmissionNotice, useSubmissionNotice } from "../submission-notice";
 import { creatorTrackMeta } from "./track-metadata";
 import { fromLyrics, joinHyphenated, toTtml, withTrackMetadata } from "./ttml-creator-model";
 import { loadDraft } from "./ttml-saves";
@@ -629,6 +632,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
   const [savedDetail, setSavedDetail] = useState(() => !notificationSubmission ? readSidebarDetail("review", account) : undefined);
   const historyCache = useReviewHistory(account, notifications);
   const [notice, setNotice] = useState("");
+  const { notice: approval, show: showApproval } = useSubmissionNotice(window);
   const { track, playing } = usePlayback(host);
   const draft = useSyncExternalStore(editor.subscribe, editor.draft);
   const opening = useSyncExternalStore(editor.subscribe, editor.request);
@@ -711,6 +715,8 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
     setFromFeedback(false);
     if (returnToFeedback && fromFeedback && active) onBackToFeedback();
   };
+  const approvalSettings = approval && readSettings();
+  const fullscreen = document.fullscreenElement;
   return (
     <aside className="review-panel" aria-label="Review" ref={panel} tabIndex={-1}>
       {active && savedDetail && <p className="review-notice" role="status">Reopening submission…</p>}
@@ -740,13 +746,17 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
           onSubmissionChanged={historyCache.remember}
           onActivity={historyCache.rememberActivity}
           onReviewed={onReviewed}
-          onDecided={(message) => {
-            setNotice(message);
+          onDecided={(message, approved) => {
+            setNotice(approved ? "" : message);
+            if (approved) showApproval({ approved, message });
             onRefresh();
             back();
           }} onRefresh={onRefresh} />
       )}
       {notice && <p className="review-notice" role="status">{notice}</p>}
+      {approval && approvalSettings && <SubmissionNotice key={approval.id} feedback={approval.feedback}
+        style={appFontStyles(approvalSettings)} reduceMotion={approvalSettings.reduce_motion}
+        container={fullscreen instanceof HTMLElement ? fullscreen : document.body} />}
     </aside>
   );
 }
@@ -798,7 +808,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
   onSubmissionChanged(submission: ReviewSubmission): void;
   onActivity(events: [string, number][]): void;
   onReviewed(id: string): void;
-  onDecided(message: string): void;
+  onDecided(message: string, approved: boolean): void;
   onRefresh(): void;
   onBack(): void;
   backLabel: string;
@@ -957,7 +967,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
       if (edited.status === "approved") refreshPublished(edited);
       onDecided(edited.status === "approved"
         ? `Approved ${submission.song_title}. Your edit is live on Lyssna.`
-        : `Approved ${submission.song_title}. Your edit was submitted separately.`);
+        : `Approved ${submission.song_title}. Your edit was submitted separately.`, true);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       setDecisionError(message);
@@ -1021,6 +1031,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
           : action === "reject"
             ? `Rejected ${submission.song_title}.`
             : `Asked for changes to ${submission.song_title}.`,
+        action === "approve",
       );
     } catch (error) {
       onDeciding(false);

@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "./host-dom";
 import type { SubmissionFeedback } from "./lyssna-submission";
 
@@ -8,6 +8,17 @@ const confetti = [
   [70, -44, -195], [94, -23, 180],
 ];
 const colours = ["#1ed760", "#ffce72", "#c1a2ff", "#71d9ff", "#ff92b1"];
+
+export function useSubmissionNotice(view: Window) {
+  const [notice, setNotice] = useState<{ feedback: SubmissionFeedback; id: number }>();
+  useEffect(() => {
+    if (!notice) return;
+    const timer = view.setTimeout(() => setNotice(undefined), 4_000);
+    return () => view.clearTimeout(timer);
+  }, [notice, view]);
+  const show = (feedback: SubmissionFeedback) => setNotice({ feedback, id: view.performance.now() });
+  return { notice, show };
+}
 
 export function SubmissionNotice({ feedback, container, reduceMotion, style }: {
   feedback: SubmissionFeedback;

@@ -61,7 +61,7 @@ import { lyssnaApiNotice, lyssnaInstallReady } from "./lyssna-api";
 import { requestLyssnaLyrics, resumeLyssnaRequests } from "./lyssna-provider";
 import { InstrumentalAction } from "./instrumental-actions";
 import { submitLyssnaTtml, type SubmissionFeedback } from "./lyssna-submission";
-import { SubmissionNotice } from "./submission-notice";
+import { SubmissionNotice, useSubmissionNotice } from "./submission-notice";
 import { FeedbackNotice } from "./feedback-notice";
 import { useLocalTrackIsrc } from "./local-track-isrc";
 import { useFirstUploadNotice } from "./first-upload-notice";
@@ -896,7 +896,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const [leaving, setLeaving] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const [notice, setNotice] = useState("");
-  const [submission, setSubmission] = useState<{ feedback: SubmissionFeedback; id: number }>();
+  const { notice: submission, show: showSubmissionNotice } = useSubmissionNotice(view);
   const [artistHeader, setArtistHeader] = useState<{ uri: string; url: string }>();
   const [albumYear, setAlbumYear] = useState<{ uri: string; year: string }>();
   const timer = useRef<number>(0);
@@ -1071,15 +1071,9 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     const id = window.setTimeout(() => setNotice(""), 3_000);
     return () => window.clearTimeout(id);
   }, [notice, showSettings]);
-  useEffect(() => {
-    if (!submission) return;
-    const timer = view.setTimeout(() => setSubmission(undefined), 4_000);
-    return () => view.clearTimeout(timer);
-  }, [submission, view]);
-
   function showSubmission(feedback: SubmissionFeedback, closeEditor = false) {
     if (closeEditor && !feedback.error) closeCreator?.();
-    setSubmission({ feedback, id: performance.now() });
+    showSubmissionNotice(feedback);
   }
   useEffect(() => {
     if (background !== "artist" || !artistUri || !trackId) return;
