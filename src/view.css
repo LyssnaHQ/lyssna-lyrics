@@ -1841,7 +1841,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   padding-inline: 5px;
 }
 
-.lyssna-lyrics-view .lyssna-quick-font .lyssna-font-control > input {
+.lyssna-lyrics-view .lyssna-quick-font .lyssna-suggestion-control > input {
   min-width: 0;
   height: 32px;
   border-radius: 999px;
@@ -2223,7 +2223,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   color: light-dark(#0007, #fff7);
 }
 
-.lyssna-lyrics-view .lyssna-font-control {
+.lyssna-lyrics-view .lyssna-suggestion-control {
   position: relative;
   width: 220px;
   max-width: 100%;
@@ -2240,7 +2240,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   margin: 0;
 }
 
-.lyssna-lyrics-view .lyssna-font-control > input {
+.lyssna-lyrics-view .lyssna-suggestion-control > input {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -2249,7 +2249,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   cursor: text;
 }
 
-.lyssna-lyrics-view .lyssna-font-control > button {
+.lyssna-lyrics-view .lyssna-suggestion-control > button {
   position: absolute;
   inset-block-start: 1px;
   inset-inline-end: 1px;
@@ -2265,21 +2265,21 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   cursor: pointer;
 }
 
-.lyssna-lyrics-view .lyssna-font-control > button:hover:not(:disabled) {
+.lyssna-lyrics-view .lyssna-suggestion-control > button:hover:not(:disabled) {
   background: light-dark(#0001, #fff1);
 }
 
-.lyssna-lyrics-view .lyssna-font-control > :disabled {
+.lyssna-lyrics-view .lyssna-suggestion-control > :disabled {
   opacity: 0.45;
   cursor: default;
 }
 
-.lyssna-lyrics-view .lyssna-font-control > .lyssna-feedback {
+.lyssna-lyrics-view .lyssna-suggestion-control > .lyssna-feedback {
   margin: 4px 0 0;
   font-size: 12px;
 }
 
-.lyssna-lyrics-view .lyssna-font-options {
+.lyssna-lyrics-view .lyssna-suggestion-options {
   position: fixed;
   inset: auto;
   box-sizing: border-box;
@@ -2298,7 +2298,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   font-size: 13px;
 }
 
-.lyssna-lyrics-view .lyssna-font-options > li {
+.lyssna-lyrics-view .lyssna-suggestion-options > li {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2308,7 +2308,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   cursor: pointer;
 }
 
-.lyssna-lyrics-view .lyssna-font-options > li:is(:hover, [data-active]) {
+.lyssna-lyrics-view .lyssna-suggestion-options > li:is(:hover, [data-active]) {
   background: light-dark(#0001, #fff2);
 }
 
@@ -2943,7 +2943,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
     scrollbar-width: auto;
   }
 
-  .lyssna-lyrics-view .plugin-settings :is(.setting-control, .lyssna-font-control, .settings-range) {
+  .lyssna-lyrics-view .plugin-settings :is(.setting-control, .lyssna-suggestion-control, .settings-range) {
     min-width: 0;
     max-width: 100%;
   }

@@ -1,10 +1,9 @@
 import { useId, useRef, useState, type CSSProperties } from "react";
-import { ChevronDown, Check } from "lucide-react";
-import { useAnchoredPopover } from "./anchored-popover";
 import { FeedbackNotice } from "./feedback-notice";
 import { getGlyphProbe, glyphProbeFamily } from "./fonts/glyph-probe-context";
 import { Toggle } from "./lyssna/setting-row";
 import { readSettings, spotifyMix, type Settings } from "./settings";
+import { SuggestionInput } from "./suggestion-input";
 
 type FontField = "ui_font" | "lyric_font";
 const defaultLabel = "Default";
@@ -94,25 +93,14 @@ export function FontControl({ field, settings, change, view }: {
   const value = fontChoice(settings[field]);
   const enabled = settings[fontToggle[field]];
   const id = useId();
-  const control = useRef<HTMLDivElement>(null);
-  const list = useRef<HTMLUListElement>(null);
-  const input = useRef<HTMLInputElement>(null);
   const attempt = useRef(0);
-  const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<string>();
-  const [active, setActive] = useState(-1);
   const [error, setError] = useState("");
-  const filter = draft?.trim().toLowerCase() ?? "";
   const history = (Array.isArray(settings.font_history) ? settings.font_history : []).map(fontChoice).filter(Boolean);
-  const options = uniqueFamilies([defaultLabel, spotifyMix, ...(value ? [value] : []), ...history, ...systemSuggestions])
-    .filter((family) => family.toLowerCase().includes(filter));
-  const expanded = enabled && open && options.length > 0;
-  useAnchoredPopover(view, expanded, control, list, { matchWidth: true });
+  const options = uniqueFamilies([defaultLabel, spotifyMix, ...(value ? [value] : []), ...history, ...systemSuggestions]);
 
   function finish(family?: string) {
     setDraft(undefined);
-    setOpen(false);
-    setActive(-1);
     if (family === undefined || !enabled) return;
     const request = ++attempt.current;
     const chosen = fontChoice(family);
@@ -131,44 +119,13 @@ export function FontControl({ field, settings, change, view }: {
   }
 
   return <div className="lyssna-font-choice">
-    <div className="lyssna-font-control" ref={control}>
-      <input ref={input} className="settings-select" type="text" role="combobox" aria-label={label}
-        aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded ? id : undefined}
-        aria-activedescendant={expanded && active >= 0 ? `${id}-${active}` : undefined}
-        value={draft ?? (value || defaultLabel)} disabled={!enabled} placeholder={defaultLabel} autoComplete="off" spellCheck={false} maxLength={100}
-        aria-invalid={!!error || undefined} aria-describedby={error ? `${id}-error` : undefined}
-        onFocus={(event) => event.currentTarget.select()} onBlur={() => finish(draft)}
-        onChange={(event) => { ++attempt.current; setError(""); setDraft(event.currentTarget.value); setActive(-1); setOpen(true); }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && (open || draft !== undefined)) {
-            event.preventDefault();
-            event.stopPropagation();
-            finish();
-          } else if (event.key === "Enter" && (open || draft !== undefined)) {
-            event.preventDefault();
-            finish(expanded ? options[active] ?? draft : draft);
-          } else if (options.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-            event.preventDefault();
-            const next = event.key === "ArrowDown" ? (active + 1) % options.length
-              : active <= 0 ? options.length - 1 : active - 1;
-            setOpen(true);
-            setActive(next);
-            list.current?.children[next]?.scrollIntoView({ block: "nearest" });
-          }
-        }} />
-      <button type="button" tabIndex={-1} disabled={!enabled} aria-label={`${expanded ? "Hide" : "Show"} ${label.toLowerCase()} suggestions`}
-        onPointerDown={(event) => event.preventDefault()} onClick={() => { input.current?.focus(); setOpen(!open); setActive(-1); }}>
-        <ChevronDown size={16} aria-hidden="true" />
-      </button>
-      <ul className="lyssna-font-options" ref={list} id={id} popover="auto" role="listbox" aria-label={`${label} suggestions`}
-        onToggle={(event) => { if (event.newState === "closed" && !list.current?.matches(":popover-open")) setOpen(false); }}>
-        {options.map((family, index) => <li key={family} id={`${id}-${index}`} role="option" aria-selected={family === (value || defaultLabel)}
-          data-active={index === active || undefined} onPointerDown={(event) => event.preventDefault()} onClick={() => finish(family)}>
-          <span>{family}</span>{family === (value || defaultLabel) && <Check size={14} aria-hidden="true" />}
-        </li>)}
-      </ul>
+    <SuggestionInput key={String(enabled)} view={view} label={label} className="settings-select" options={options}
+      value={draft ?? (value || defaultLabel)} selected={value || defaultLabel} disabled={!enabled}
+      placeholder={defaultLabel} maxLength={100} aria-invalid={!!error || undefined}
+      aria-describedby={error ? `${id}-error` : undefined}
+      onChange={next => { ++attempt.current; setError(""); setDraft(next); }} onChoose={finish} onFinish={finish}>
       {error && <FeedbackNotice id={`${id}-error`} tone="error">{error}</FeedbackNotice>}
-    </div>
+    </SuggestionInput>
     <Toggle label={`Use custom ${label.toLowerCase()}`} checked={enabled} onChange={(checked) => {
       ++attempt.current;
       finish();

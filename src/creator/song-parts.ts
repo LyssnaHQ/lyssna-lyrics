@@ -533,7 +533,7 @@ export function songPart(header: string): string | undefined {
     .replace(/\s+\d+$/, "")
     .replace(/\s+/g, " ")
     .trim();
-  return NAMES.get(text.toLowerCase());
+  return NAMES.get(text.toLowerCase()) ?? hyphenatedParts.get(songPartKey(text));
 }
 
 // Genius writes "[Verse 1: Nicki Minaj]"; "[Verse 1 - Nicki Minaj]" works too.
@@ -568,12 +568,24 @@ export const sectionLabel = (section: SongSection) =>
 
 export const SONG_PARTS = Object.keys(PARTS);
 
+export const songPartKey = (text: string) => text.toLowerCase().replace(/[\s\p{Dash_Punctuation}]+/gu, "");
+const hyphenatedParts = new Map(SONG_PARTS.filter(part => part.includes("-")).map(part => [songPartKey(part), part]));
+
+export function normalizeSongPart(part: string): string {
+  const text = part.trim();
+  const number = /\d+$/.exec(text);
+  const name = number ? text.slice(0, number.index) : text;
+  const canonical = hyphenatedParts.get(songPartKey(name));
+  if (!canonical) return part;
+  return number ? `${canonical} ${number[0]}` : canonical;
+}
+
 const plainPartName = (text: string) => text.toLowerCase().replace(/[-–—\s]+/g, " ");
 const bareParts = new Map(SONG_PARTS.map((part) => [plainPartName(part), part]));
 
 export function bareSongPart(line: string): string | undefined {
   const name = line.trim().replace(/\s*:$/, "").replace(/\s+\d+$/, "");
-  return bareParts.get(plainPartName(name));
+  return bareParts.get(plainPartName(name)) ?? hyphenatedParts.get(songPartKey(name));
 }
 
 /** "Kanye West, Kanye West & JAY-Z" as each artist once, in order. */

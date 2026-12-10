@@ -1,7 +1,7 @@
 import type { Line, Lyrics, Word } from "./lyssna/types";
 import type { TransferLyrics } from "./lyssna/transfer-format";
 import { fromLrc } from "./lrc";
-import { voicesOf } from "./creator/song-parts";
+import { normalizeSongPart, voicesOf } from "./creator/song-parts";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
 
 export const lyricsChanged = "lyssna-lyrics:lyrics";
@@ -304,7 +304,7 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
     if (result.length && section !== previousSection) {
       previousSection = section;
       if (part) {
-        result[0].line.section = part;
+        result[0].line.section = normalizeSongPart(part);
         if (singer) result[0].line.section_singer = singer;
       }
     }

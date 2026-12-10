@@ -64,6 +64,8 @@ import {
 } from "./ttml-working";
 import { TOUR_KEY, TtmlTour } from "./ttml-tour";
 import { OffsetCalibration } from "./ttml-offset-calibration";
+import { normalizeSongPart, songPartKey } from "./song-parts";
+import { SuggestionInput } from "../suggestion-input";
 import {
   type CreatorLine,
   type Cursor,
@@ -282,7 +284,7 @@ const VOICE_CLASS = ["", " sung-second", " sung-third"];
 const WORD_VOICE_CLASS = [" sung-first", " sung-second", " sung-third"];
 const voiceColorStyle = (rgb?: string) => rgb ? { "--ttml-voice-rgb": rgb } as CSSProperties : undefined;
 const SECTION_NAMES = ["Intro", "Verse", "Pre-Chorus", "Chorus", "Post-Chorus", "Hook", "Bridge",
-  "Breakdown", "Interlude", "Instrumental", "Pre-Drop", "Drop", "Post-Drop", "Outro"];
+  "Breakdown", "Interlude", "Instrumental", "Pre-Drop", "Drop", "Post-Drop", "Outro", "Non-Lyrical Vocals"];
 
 type DraftHistory = {
   lines: CreatorLine[];
@@ -1141,10 +1143,10 @@ export function TtmlCreator({
   const [splitting, setSplitting] = useState<Cursor | null>(null);
   const [splittingReading, setSplittingReading] = useState<Cursor | null>(null);
   const [sectionEdit, setSectionEdit] = useState<{ line: number; part: string; singer: string }>();
-  const sectionNames = useId();
+  const sectionName = useId();
   const editSection = (line: number) => setSectionEdit({
     line,
-    part: lines[line]?.part ?? "",
+    part: normalizeSongPart(lines[line]?.part ?? ""),
     singer: lines[sectionStart(lines, line)]?.singer ?? "",
   });
   const [replacing, setReplacing] = useState<Cursor | null>(null);
@@ -3797,7 +3799,7 @@ export function TtmlCreator({
                     event.preventDefault();
                     setMenu({ x: event.clientX, y: event.clientY, at: { line: lineIndex, unit: 0 }, kind: "section" });
                   }}>
-                  {line.part}
+                  {normalizeSongPart(line.part)}
                   {line.singer && <> - {colors.headingVoices?.length ? colors.headingVoices.map(({ name, before, rgb }, index) => (
                     <Fragment key={index}>{before}<span className="ttml-voice" style={voiceColorStyle(rgb)}>{name}</span></Fragment>
                   )) : line.singer}</>}
@@ -4404,9 +4406,12 @@ export function TtmlCreator({
           setSectionEdit(undefined);
         }}>
           <h3>{lines[sectionEdit.line]?.part ? "Edit section" : "Start section here"}</h3>
-          <label className="ttml-field">Section name<input autoFocus required list={sectionNames} value={sectionEdit.part}
-            onChange={(event) => setSectionEdit({ ...sectionEdit, part: event.currentTarget.value })} /></label>
-          <datalist id={sectionNames}>{SECTION_NAMES.map(name => <option key={name} value={name} />)}</datalist>
+          <div className="ttml-field">
+            <label htmlFor={sectionName}>Section name</label>
+            <SuggestionInput id={sectionName} view={window} label="Section name" autoFocus required value={sectionEdit.part}
+              options={SECTION_NAMES} optionKey={songPartKey}
+              onChange={part => setSectionEdit({ ...sectionEdit, part })} />
+          </div>
           <label className="ttml-field">Singers<input value={sectionEdit.singer}
             onChange={(event) => setSectionEdit({ ...sectionEdit, singer: event.currentTarget.value })} /></label>
           <div className="ttml-dialog-row end"><button type="button" onClick={() => setSectionEdit(undefined)}>Cancel</button>

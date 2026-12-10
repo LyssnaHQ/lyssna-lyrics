@@ -3,6 +3,7 @@ import { ttmlLinesInSourceOrder } from "../local-lyrics";
 import { repeatedPieces, symbolPieces } from "./ttml-syllables";
 import {
   bareSongPart,
+  normalizeSongPart,
   sectionLabel,
   songSection,
   voicesOf,
@@ -223,7 +224,7 @@ export function sectionOf(text: string): SongSection | undefined {
 }
 const sectionFrom = (line: CreatorLine): SongSection | undefined =>
   line.part
-    ? { part: line.part, ...(line.singer && { singer: line.singer }) }
+    ? { part: normalizeSongPart(line.part), ...(line.singer && { singer: line.singer }) }
     : undefined;
 const emptySection = (section: SongSection): CreatorLine =>
   ({ units: [], background: false, opposite: false, ...section });
@@ -3242,7 +3243,7 @@ export function toLyrics(lines: CreatorLine[]): Lyrics {
       background: line.background,
       opposite: line.background ? leadOpposite : line.opposite,
       ...(voice && voice !== "first" && { sung_by: voice }),
-      ...(line.part && { section: line.part, section_singer: line.singer }),
+      ...(line.part && { section: normalizeSongPart(line.part), section_singer: line.singer }),
     });
   }
   return {
@@ -3735,7 +3736,7 @@ export function setSection(
 ): CreatorLine[] {
   const line = lines[index];
   if (!line) return lines;
-  const name = part?.trim();
+  const name = part && normalizeSongPart(part.trim());
   if (!name) {
     if (!line.part) return lines;
     const { part: _part, singer: _singer, ...rest } = line;
