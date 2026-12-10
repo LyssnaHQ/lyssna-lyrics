@@ -1,5 +1,16 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-3f41829
+
+### 🎤 Lyrics
+
+- Choose **Off**, **Inline**, or **Replace** for romanization and translations under **Settings > Lyrics > Language**. Pin either menu to the lyrics toolbar.
+- Translations follow the line timing and use supplied or estimated word timing when available.
+
+### 🔍 Reviewing
+
+- Review previews respect your romanization and translation settings. Automatic translation can use text from the submitted revision.
+
 ## v1.5.1-4edfb02
 
 ### ✍️ TTML Creator
