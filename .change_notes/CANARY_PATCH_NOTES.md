@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-30390dd
+
+### 🎤 Lyrics
+
+- Click an Unison submitter in the lyrics footer to preview their profile in Spotify. The preview links to their full profile and the song's lyrics on Unison.
+
 ## v1.5.1-c22eac9
 
 ### ⚙️ Settings
