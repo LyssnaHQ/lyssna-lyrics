@@ -301,7 +301,16 @@
 .ttml-card.ttml-line {
   grid-template-columns: 44px minmax(0, 1fr) auto auto;
   contain: layout paint;
-  cursor: pointer;
+}
+.ttml-creator button.ttml-line-select {
+  flex: 1 0 16px;
+  align-self: stretch;
+  min-height: 30px;
+  padding: 0;
+  background: transparent;
+}
+.ttml-creator button.ttml-line-select:hover {
+  background: #ffffff08;
 }
 .ttml-card.current {
   border-left-color: #1ed760;
@@ -769,11 +778,8 @@
 .ttml-part-row.drop-after {
   box-shadow: 0 2px 0 #fff;
 }
-.ttml-card.drop-end .ttml-chips::after {
-  content: "";
-  align-self: stretch;
-  width: 2px;
-  background: #fff;
+.ttml-card.drop-end .ttml-line-select {
+  box-shadow: inset 2px 0 #fff;
 }
 .ttml-creator .ttml-chip.drop-before {
   box-shadow: -3px 0 0 #fff;
@@ -2131,12 +2137,6 @@
 }
 .ttml-creator .ttml-unit.drop-after {
   box-shadow: 3px 0 0 #fff;
-}
-.ttml-card.drop-end .ttml-cells::after {
-  content: "";
-  align-self: stretch;
-  width: 2px;
-  background: #fff;
 }
 .ttml-cells .ttml-chip-add {
   align-self: center;

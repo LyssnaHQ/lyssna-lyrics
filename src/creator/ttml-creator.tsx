@@ -982,7 +982,7 @@ export function TtmlCreator({
   const isSpace = (at: Cursor) =>
     spaces.some((each) => each.line === at.line && each.unit === at.unit);
   const pickSpace = (event: ReactMouseEvent, at: Cursor) => {
-    setPicked(new Set());
+    if (picked.size) return;
     if (event.shiftKey || event.ctrlKey || event.metaKey)
       return setSpaces(
         isSpace(at)
@@ -995,7 +995,6 @@ export function TtmlCreator({
     setGroup([]);
   };
   const pickWord = useCallback((at: Cursor, range: boolean) => {
-    setPicked(new Set());
     const start = at;
     const base = group.length ? group : [cursor];
     if (range) {
@@ -1201,26 +1200,22 @@ export function TtmlCreator({
     setPicked(sectionLines(index));
     root.querySelector<HTMLButtonElement>(`[data-section-start="${index}"]`)?.focus({ preventScroll: true });
   };
-  // Ctrl-click adds or removes a line and Shift-click adds a range.
-  const pickProps = (index: number) => ({
-    onMouseDown: (event: ReactMouseEvent) => {
-      if ((event.shiftKey || event.ctrlKey || event.metaKey) && !(event.target as Element).closest(shortcutFields))
-        event.preventDefault();
-    },
-    onClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => {
-      if (
-        (event.shiftKey || event.ctrlKey || event.metaKey) &&
-        !(event.target as Element).closest(
-          `.ttml-unit, .ttml-chip, .ttml-space, ${shortcutFields}`,
-        )
-      ) {
-        event.preventDefault();
-        event.stopPropagation();
-        event.currentTarget.focus({ preventScroll: true });
-        pick(index, event.shiftKey);
-      }
-    },
-  });
+  const pickLine = (event: ReactMouseEvent<HTMLButtonElement>, index: number) => {
+    event.stopPropagation();
+    if (event.detail > 0) event.currentTarget.closest<HTMLElement>(".ttml-line")?.focus({ preventScroll: true });
+    if (event.shiftKey || event.ctrlKey || event.metaKey) {
+      pick(index, event.shiftKey);
+      return;
+    }
+    if (cursor.line !== index) {
+      clickedLine.current = index;
+      setCursor(clampCursor(lines, { line: index, unit: 0 }));
+    }
+    setGroup([]);
+    setSpaces([]);
+    pickedFrom.current = index;
+    setPicked(new Set([index]));
+  };
   const flagLine = (index: number, key: "background" | "opposite") =>
     setLines(
       picked.has(index)
@@ -3750,7 +3745,7 @@ export function TtmlCreator({
             onClick={(event) => {
               if (
                 (event.target as Element).closest(
-                  ".ttml-unit, .ttml-chip, .ttml-space",
+                  `.ttml-unit, .ttml-chip, .ttml-space, ${shortcutFields}`,
                 )
               )
                 return;
@@ -3867,34 +3862,26 @@ export function TtmlCreator({
                   }}
                 />
               );
+              const selectLine = <button type="button" className="ttml-line-select"
+                aria-label={`Select line ${lineIndex + 1}`} aria-pressed={picked.has(lineIndex)}
+                title={`Select line. Shift-click to select a range. ${MODIFIER}-click to add or remove it.`}
+                draggable onDragStart={event => dragLines(event, lineIndex)}
+                onMouseDown={event => {
+                  if (event.shiftKey || event.ctrlKey || event.metaKey) event.preventDefault();
+                }}
+                onClick={event => pickLine(event, lineIndex)} />;
               return (
                 <Fragment key={lineIndex}>
                 {sectionHeader}
                 <div
                   data-line={lineIndex}
                   tabIndex={-1}
-                  {...pickProps(lineIndex)}
                   onContextMenu={(event) => openLineMenu(event, lineIndex)}
                   className={`ttml-card ttml-line${VOICE_CLASS[voice] ?? ""}${line.background ? " background" : ""}${line.opposite ? " opposite" : ""}${cursor.line === lineIndex ? " current" : ""}${line.units.length ? "" : " empty"}${playingLine === lineIndex || liveWords.singing.has(lineIndex) ? " playing" : ""}${picked.has(lineIndex) ? " picked" : ""}${drag?.kind === "line" && drag.selected.has(lineIndex) ? " dragging" : ""}${dropClass(`line:${lineIndex}`)}`}
-                  onClick={(event) => {
-                    const target = event.target as Element;
-                    if (target.closest("button, input, textarea")) return;
-                    event.currentTarget.focus({ preventScroll: true });
-                    if (cursor.line !== lineIndex) {
-                      clickedLine.current = lineIndex;
-                      setCursor(
-                        clampCursor(lines, { line: lineIndex, unit: 0 }),
-                      );
-                    }
-                    setGroup([]);
-                    setSpaces([]);
-                    pickedFrom.current = lineIndex;
-                    setPicked(new Set([lineIndex]));
-                  }}
                   onPointerDown={(event) => {
                     event.currentTarget.draggable = !(
                       event.target as Element
-                    ).closest("button, input");
+                    ).closest(`button, ${shortcutFields}`);
                   }}
                   onDragStart={(event) =>
                     event.target === event.currentTarget &&
@@ -4069,10 +4056,11 @@ export function TtmlCreator({
                                     }}
                                     onClick={(event) => {
                                       event.currentTarget.focus({ preventScroll: true });
-                                      if (pickModifiedWord(event, at)) return;
-                                      setGroup([]);
-                                      setSpaces([]);
-                                      setPicked(new Set());
+                                      if (!picked.size) {
+                                        if (pickModifiedWord(event, at)) return;
+                                        setGroup([]);
+                                        setSpaces([]);
+                                      }
                                       setCursor(at);
                                     }}
                                     onDoubleClick={(event) => {
@@ -4130,6 +4118,7 @@ export function TtmlCreator({
                           </button>
                         )}
                         {adder}
+                        {selectLine}
                       </div>
                       {(["translation", "romanization"] as const).map((key) => (
                         <label key={key} className="ttml-card-extra">
@@ -4264,10 +4253,11 @@ export function TtmlCreator({
                               event.currentTarget.focus({ preventScroll: true });
                               if (lineIndex !== cursor.line)
                                 clickedLine.current = lineIndex;
-                              if (pickModifiedWord(event, at)) return;
-                              setGroup([]);
-                              setSpaces([]);
-                              setPicked(new Set());
+                              if (!picked.size) {
+                                if (pickModifiedWord(event, at)) return;
+                                setGroup([]);
+                                setSpaces([]);
+                              }
                               selectTimingWord(at);
                             }}
                             onDoubleClick={(event) => {
@@ -4299,6 +4289,7 @@ export function TtmlCreator({
                         );
                       })}
                       {adder}
+                      {selectLine}
                     </div>
                   )}
                   {!writing && (
