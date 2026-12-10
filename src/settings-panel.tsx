@@ -10,8 +10,8 @@ import { getSettings as readSpotifyTweaks } from "./enhancements/config";
 import { diagnosticLoggingEnabled, exportDiagnosticLog, subscribeDiagnosticLogging } from "./diagnostics";
 import { AnimatorPanel } from "./lyssna/animator-settings";
 import { appFontStyles, FontControl } from "./font-settings";
-import { HiddenSettings, matchesSetting, NewSettings, SettingRow, SettingsQuery, SettingsSection, Toggle } from "./lyssna/setting-row";
-import { readSettingsBadges, subscribeSettingsBadges } from "./settings-badges";
+import { HiddenSettings, matchesSetting, SettingRow, SettingsQuery, SettingsSection, Toggle, UnreadSettings } from "./lyssna/setting-row";
+import { dismissSettingsBadges, readSettingsBadges, subscribeSettingsBadges } from "./settings-badges";
 import { SettingsRange } from "./lyssna/settings-range";
 import { visualRows } from "./lyssna/visual-settings";
 import { lyricSources, refreshLyrics, sourceIds } from "./lyric-sources";
@@ -147,6 +147,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const [submenu, setSubmenu] = useState(initial.submenu);
   const [query, setQuery] = useState("");
   const badges = useSyncExternalStore(subscribeSettingsBadges, readSettingsBadges);
+  const [badgeMenu, setBadgeMenu] = useState<{ category: Tab; x: number; y: number; trigger: HTMLButtonElement }>();
+  const badgePopover = useRef<HTMLDivElement>(null);
   const [tuning, setTuning] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [buildKey, setBuildKey] = useState("");
@@ -609,15 +611,23 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ]],
   ];
   const hiddenRows = new Map<string, ReactElement<ComponentProps<typeof SettingRow>>>();
-  const newCategories = new Set<Tab>();
-  if (!creatorSections && sourceIds.some(id => badges.has(`source:${id}`))) newCategories.add("Sources");
+  const unreadByCategory = new Map<Tab, string[]>();
+  if (!creatorSections) {
+    const sourceBadges = sourceIds.map(id => `source:${id}`).filter(id => badges.has(id));
+    if (sourceBadges.length) unreadByCategory.set("Sources", sourceBadges);
+  }
   for (const section of sections) {
-    const canHide = section[0] !== "Tools" && section[0] !== "Advanced";
+    const [category] = section;
+    const canHide = category !== "Tools" && category !== "Advanced";
     section[3] = section[3].map((row) => {
       if (!isValidElement(row) || row.type !== SettingRow || row.key === null) return row;
       const setting = row as ReactElement<ComponentProps<typeof SettingRow>>;
       const id = String(row.key);
-      if (badges.has(id)) newCategories.add(section[0]);
+      if (badges.has(id)) {
+        const unread = unreadByCategory.get(category);
+        if (unread) unread.push(id);
+        else unreadByCategory.set(category, [id]);
+      }
       if (!canHide) return cloneElement(setting, { settingId: id });
       const effect = quickEffects.find((option) => option.id === id);
       if (!effect) {
@@ -645,6 +655,26 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     return cloneElement(row, { settingId: id, labelAction: <button type="button" className="pill outline setting-restore"
       aria-label={`Show ${label} in Settings`} onClick={() => change({ hidden_settings: settings.hidden_settings.filter((item) => item !== id) })}>Show</button> });
   });
+  const menuBadges = badgeMenu && !submenu && !tuning ? unreadByCategory.get(badgeMenu.category) : undefined;
+  const showBadgeMenu = !!menuBadges?.length;
+  useLayoutEffect(() => {
+    if (!badgeMenu) return;
+    const menu = badgePopover.current;
+    if (!menu || !showBadgeMenu) {
+      setBadgeMenu(undefined);
+      return;
+    }
+    if (!menu.matches(":popover-open")) menu.showPopover({ source: badgeMenu.trigger });
+    menu.style.left = `${Math.max(8, Math.min(badgeMenu.x, view.innerWidth - menu.offsetWidth - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(badgeMenu.y, view.innerHeight - menu.offsetHeight - 8))}px`;
+    menu.querySelector("button")?.focus({ preventScroll: true });
+  }, [badgeMenu, showBadgeMenu, view]);
+
+  function closeBadgeMenu() {
+    badgePopover.current?.hidePopover();
+    badgeMenu?.trigger.focus({ preventScroll: true });
+    setBadgeMenu(undefined);
+  }
 
   const backdropClass = `modal-backdrop lyrics-settings-backdrop${settings.liquid_glass ? " liquid-glass" : ""}${settings.reduce_motion ? " reduce-motion" : ""}${tuning ? " lyssna-animator-backdrop" : ""}`;
   const content = <div className={backdropClass} style={fonts}
@@ -678,10 +708,19 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           ? { opacity: 1, transform: `translateX(${marker.left}px)`, width: marker.width } : { opacity: 0 }} />
         {tabs.map(([label, Icon], index) => <button type="button" key={label} ref={(element) => { tabButtons.current[index] = element; }}
           role="tab" aria-selected={tab === label && !searching} className={tab === label && !searching ? "active" : ""}
-          aria-label={newCategories.has(label) ? `${label}, new settings` : undefined}
-          data-new-settings={newCategories.has(label) || undefined}
+          aria-label={unreadByCategory.has(label) ? `${label}, unread settings` : undefined}
+          aria-haspopup={unreadByCategory.has(label) ? "menu" : undefined}
+          data-unread-settings={unreadByCategory.has(label) || undefined}
           id={tabId(label)} aria-controls={contentId}
           tabIndex={(!searching && tab === label) || ((searching || tab === "Account") && index === 0) ? 0 : -1}
+          onContextMenu={unreadByCategory.has(label) ? (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const trigger = event.currentTarget;
+            const { left, bottom } = trigger.getBoundingClientRect();
+            const hasPointer = event.clientX !== 0 || event.clientY !== 0;
+            setBadgeMenu({ category: label, trigger, x: hasPointer ? event.clientX : left, y: hasPointer ? event.clientY : bottom });
+          } : undefined}
           onClick={() => select(label)} onKeyDown={(event) => {
             let next: number;
             if (event.key === "Home") next = 0;
@@ -694,7 +733,26 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
             tabButtons.current[next]?.focus();
           }}><Icon size={16} aria-hidden="true" />{label}</button>)}
       </div>}
-      <NewSettings.Provider value={badges}><SettingsScrollArea scroll={scroll} label="Scroll settings" contentKey={`${submenu ?? tab}:${query}`} onScroll={(event) => {
+      {showBadgeMenu && <div ref={badgePopover} className="lyssna-quick-popover lyssna-quick-source-list" popover="auto"
+        role="menu" aria-label={`${badgeMenu?.category} settings actions`}
+        onToggle={(event) => {
+          if (event.newState === "closed" && !event.currentTarget.matches(":popover-open")) setBadgeMenu(undefined);
+        }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setBadgeMenu(undefined);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          event.stopPropagation();
+          closeBadgeMenu();
+        }}>
+        <button type="button" className="lyssna-quick-choice" role="menuitem" onClick={() => {
+          closeBadgeMenu();
+          if (menuBadges) dismissSettingsBadges(menuBadges);
+        }}>Mark as seen</button>
+      </div>}
+      <UnreadSettings.Provider value={badges}><SettingsScrollArea scroll={scroll} label="Scroll settings" contentKey={`${submenu ?? tab}:${query}`} onScroll={(event) => {
         const top = event.currentTarget.scrollTop;
         if (submenu) submenuScroll.current = top;
         else if (!searching) mainScroll.current = top;
@@ -736,7 +794,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
             <p className="lyrics-settings-empty">No settings match.</p>
           </div>
         </SettingsQuery.Provider></HiddenSettings.Provider>}
-      </SettingsScrollArea></NewSettings.Provider>
+      </SettingsScrollArea></UnreadSettings.Provider>
       {notice && <FeedbackNotice className="settings-feedback" tone={notice.tone} onDismiss={() => setNotice(undefined)}>
         {notice.message}
       </FeedbackNotice>}

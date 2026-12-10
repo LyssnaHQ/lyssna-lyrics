@@ -1,18 +1,19 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { EyeOff, type LucideIcon } from "lucide-react";
-import { dismissSettingsBadge } from "../settings-badges";
+import { dismissSettingsBadges, settingsBadgeLabel } from "../settings-badges";
 
 /** Current settings search text; rows that do not match it are hidden. */
 export const SettingsQuery = createContext("");
-export const NewSettings = createContext<ReadonlySet<string>>(new Set());
+export const UnreadSettings = createContext<ReadonlySet<string>>(new Set());
 const SettingLocation = createContext("");
 
-export function NewSettingBadge({ id, name }: { id: string; name?: string }) {
-  const badges = useContext(NewSettings);
+export function SettingBadge({ id, name }: { id: string; name?: string }) {
+  const badges = useContext(UnreadSettings);
   if (!badges.has(id)) return null;
+  const badge = settingsBadgeLabel(id);
   const label = `Mark ${name || "this setting"} as seen`;
-  return <button type="button" className="setting-new-badge" title={label} aria-label={`New. ${label}`}
-    onClick={() => dismissSettingsBadge(id)}>New</button>;
+  return <button type="button" className="setting-badge" title={label} aria-label={`${badge}. ${label}`}
+    onClick={() => dismissSettingsBadges([id])}>{badge}</button>;
 }
 
 export function SettingsSection({ category, title, icon: Icon, columns, children }: {
@@ -88,7 +89,7 @@ export function SettingRow({
       <div className="setting-text">
         <span className="setting-label">
           {label}
-          {settingId && <NewSettingBadge id={settingId} name={typeof label === "string" ? label : undefined} />}
+          {settingId && <SettingBadge id={settingId} name={typeof label === "string" ? label : undefined} />}
           {labelAction}
           {hideId && hiding.allow && hiding.buttons && (
             <button
