@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-01b450b
+
+### ✨ Highlights
+
+- **Creator diagnostics** now report when timing taps reached the editor, what the playback clock read, and which timestamps were saved. **Calibrate Offset** also logs its beat and tap timing to help trace sync issues.
+
 ## v1.5.1-2037732
 
 ### ✨ Highlights
