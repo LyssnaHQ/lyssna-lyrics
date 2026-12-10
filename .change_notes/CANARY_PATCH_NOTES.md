@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-f8fa80e
+
+### 🛠️ Fixes
+
+- **Calibrate Offset** treats the first two clicks as a warm-up and leaves unusually early or late taps out of the result. The result also points to **Lyric timing offset** for adjusting the display.
+- **Skip if 100%** starts off each time you share Spotify audio.
+
 ## v1.5.1-f54e7bf
 
 ### 🛠️ Fixes
