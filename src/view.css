@@ -1505,6 +1505,11 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 .lyssna-lyrics-view .lyssna-provider-credits > div:first-child > a {
   text-decoration: underline;
   text-underline-offset: 0.18em;
+  transition: opacity 150ms ease;
+}
+
+.lyssna-lyrics-view .lyssna-provider-credits > div:first-child > a:is(:hover, :focus-visible) {
+  opacity: 0.6;
 }
 
 .lyssna-lyrics-view .lyssna-credit-suffix {
@@ -1626,7 +1631,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   transition: opacity 150ms ease;
 }
 
-.lyssna-lyrics-view a.lyssna-credit-profile:hover .lyssna-credit-name,
+.lyssna-lyrics-view a.lyssna-credit-profile:is(:hover, :focus-visible) .lyssna-credit-name,
 .lyssna-lyrics-view .lyrics-sync-switch:hover {
   opacity: 0.6;
 }

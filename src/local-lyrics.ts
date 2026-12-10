@@ -366,6 +366,11 @@ export async function readLocalLyrics(trackId: string, duration: number) {
   return entry && readImport(entry, duration);
 }
 
+export function hasActiveLyricImport(trackId: string) {
+  const uri = spotifySongUri(trackId);
+  return temporary?.uri === uri || session.has(uri);
+}
+
 export function hasTemporaryTtml(trackId?: string) {
   return !!trackId && temporary?.kind === "ttml" && temporary.uri === spotifySongUri(trackId);
 }

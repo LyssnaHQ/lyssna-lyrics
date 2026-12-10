@@ -485,7 +485,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       flag("lyrics_display_uncurated", "Display uncurated lyrics",
         "Show Lyssna syncs that are still awaiting review when available.", "lyssna community pending approval review"),
       <SettingRow key="lyrics_prefer_apple_word_sync" label="Apple Music word sync"
-        help="Off hides the alternate sync notice. Prefer Community keeps the Lyssna sync and shows when an Apple Music word sync is available. Prefer Apple uses the Apple sync when both are available."
+        help="Off hides the alternate sync notice. Prefer Community shows the notice when both syncs are available. Prefer Apple also gives Apple Music priority when both sources have word sync."
         keywords="prefer apple word sync music lyssna community availability source priority switch">
         <select className="settings-select" aria-label="Apple Music word sync" value={settings.lyrics_apple_sync_preference}
           onChange={event => change({ lyrics_apple_sync_preference: event.target.value as Settings["lyrics_apple_sync_preference"] })}>

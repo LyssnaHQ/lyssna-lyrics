@@ -160,7 +160,7 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
         onGimmicks: seasonal ? (gimmicks) => {
           if (generation === current) setSeason({ trackId: currentTrack.id, gimmicks });
         } : undefined,
-        onComparingSources: (lyrics) => {
+        onProvisionalLyrics: (lyrics) => {
           if (generation !== current) return;
           setResult(previous => previous?.track === currentTrack && previous.sourceKey === sourceKey && previous.lyrics
             ? previous : { track: currentTrack, sourceKey, lyrics, waiting: false });

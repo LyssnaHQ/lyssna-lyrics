@@ -2248,6 +2248,11 @@
 .wrapped-lyric-credit .lyssna-contributor-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .wrapped-lyric-credit .lyssna-credit-profile img { width: 14px; height: 14px; border-radius: 50%; object-fit: cover; }
 .wrapped-lyric-credit a { color: inherit; }
+.wrapped-lyric-credit a.lyssna-credit-profile { color: #fffc; }
+.wrapped-lyric-credit .lyssna-provider-credits > div:first-child > a,
+.wrapped-lyric-credit .lyssna-credit-profile .lyssna-credit-name { transition: opacity 150ms ease; }
+.wrapped-lyric-credit .lyssna-provider-credits > div:first-child > a:is(:hover, :focus-visible),
+.wrapped-lyric-credit .lyssna-credit-profile:is(:hover, :focus-visible) .lyssna-credit-name { opacity: 0.6; }
 .wrapped-genre-bars {
   display: inline-flex;
   flex: none;

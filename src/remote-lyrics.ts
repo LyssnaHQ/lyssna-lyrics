@@ -3,6 +3,7 @@ import type { Line, Lyrics } from "./lyssna/types";
 import { parseLocalTtml } from "./local-lyrics";
 import { fromLrc } from "./lrc";
 import { normalizeIsrc } from "./spotify-track-metadata";
+import { safeAvatarUrl } from "./discord-lookup";
 
 async function request(url: URL, signal: AbortSignal) {
   const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal });
@@ -43,9 +44,10 @@ export async function readUnison(track: Track, duration: number, signal: AbortSi
   const spotifyId = !track.local && /^[a-z\d]{22}$/i.test(track.id) ? track.id : undefined;
   if (isrc) url.searchParams.set("isrc", isrc);
   if (spotifyId) url.searchParams.set("spotify", spotifyId);
-  if (track.title && track.artist) {
+  const artist = track.artist || track.artists;
+  if (track.title && artist) {
     url.searchParams.set("song", track.title);
-    url.searchParams.set("artist", track.artist);
+    url.searchParams.set("artist", artist);
     if (duration > 0) url.searchParams.set("duration", String(Math.round(duration / 1000)));
   } else if (!isrc && !spotifyId) return;
 
@@ -59,7 +61,8 @@ export async function readUnison(track: Track, duration: number, signal: AbortSi
   unisonCache.delete(key);
   if (!response.ok) return;
   const result = await response.json() as { success?: boolean; data?: {
-    lyrics?: unknown; format?: unknown; videoId?: unknown; submitter?: { keyId?: unknown; displayName?: unknown };
+    lyrics?: unknown; format?: unknown; videoId?: unknown;
+    submitter?: { keyId?: unknown; displayName?: unknown; avatarUrl?: unknown };
   } } | null;
   if (result?.success !== true || !result.data) return;
   const { lyrics: text, format, videoId, submitter } = result.data;
@@ -72,8 +75,9 @@ export async function readUnison(track: Track, duration: number, signal: AbortSi
     : format === "lrc" ? fromLrc(source, text, "", duration)
       : format === "plain" ? fromLrc(source, "", text, duration) : undefined;
   if (!parsed?.lines.length) return;
-  const lyrics: Lyrics = { ...parsed, source, unison: { videoId,
-    submitter: { keyId: submitter.keyId, displayName: submitter.displayName.trim() } } };
+  const lyrics: Lyrics = { ...parsed, source, unison: { videoId, submitter: {
+    keyId: submitter.keyId, displayName: submitter.displayName.trim(), avatar: safeAvatarUrl(submitter.avatarUrl),
+  } } };
   const etag = response.headers.get("ETag");
   if (etag) {
     unisonCache.set(key, { etag, lyrics });

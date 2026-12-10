@@ -15,11 +15,12 @@ export async function readCreatorSongwriters(host: Host, track: Track, duration:
 
 export async function currentCreatorLyrics(host: Host, track: Track, duration: number, sources: LyricSource[],
   appleSyncPreference: AppleSyncPreference, allowLrcRedAi: boolean) {
-  const lyrics = await readLyrics(track, duration, sources, host, {
+  // Creator seeds do not carry Unison's linked provider and submitter credits into drafts.
+  const lyrics = await readLyrics(track, duration, sources.filter(source => source !== "unison"), host, {
     preferred: songLyricSource(track),
     appleSyncPreference,
     allowLrcRedAi,
-    bestTiming: true,
+    forCreator: true,
   }).catch(() => undefined);
   if (lyrics?.instrumental && lyrics.source === "Lyssna") return lyrics;
   // A draft keeps the file's own times: the API adds the link's offset again to whatever is submitted.

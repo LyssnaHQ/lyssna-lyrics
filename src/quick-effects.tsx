@@ -91,7 +91,7 @@ export function SongSourcePicker({ id, track, trigger, close, onApplied, onError
         onApplied?.();
         close();
       }}>
-      {source ? lyricSources[source].name : "Your source order"}
+      {source ? lyricSources[source].name : "Best available sync"}
       {source === selected && <Check size={14} aria-hidden="true" />}
     </button>)}
   </div>;

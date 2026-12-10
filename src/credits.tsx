@@ -6,6 +6,11 @@ import { readLyssnaAppleCredit, readLyssnaPendingAuthor } from "./lyssna-provide
 import type { Contributor, Lyrics, LyssnaContributor, LyssnaReviewer } from "./lyssna/types";
 import { lyssnaProfileUrl, lyssnaSongUrl, SongSheetContext } from "./song-sheet";
 
+function CreditAvatar({ url }: { url?: string }) {
+  return url ? <img key={url} src={url} alt="" loading="lazy" referrerPolicy="no-referrer"
+    onError={(event) => { event.currentTarget.hidden = true; }} /> : null;
+}
+
 function CreditPerson({ role, person, usernames }: { role: string; person: Contributor; usernames: boolean }) {
   const [identity, setIdentity] = useState<DiscordIdentity | null>(null);
   const override = CREDIT_NAME_OVERRIDES[person.id];
@@ -22,8 +27,7 @@ function CreditPerson({ role, person, usernames }: { role: string; person: Contr
   const name = `@${(override ?? creditName).replace(/^@+/, "")}`;
   const avatar = person.avatar ?? identity?.avatarUrl;
   const profile = <>
-    {avatar && <img key={avatar} src={avatar} alt="" loading="lazy" referrerPolicy="no-referrer"
-      onError={(event) => { event.currentTarget.hidden = true; }} />}
+    <CreditAvatar url={avatar} />
     <span className="lyssna-credit-name">{name}</span>
   </>;
   return <span className="lyssna-credit-person"><span>{role}</span>
@@ -43,13 +47,22 @@ export function LyricProviderCredit({ lyrics }: { lyrics: Lyrics }) {
   const unisonLabel = unison ? "Lyrics from Unison" : undefined;
   const providerUrl = unison ? `https://unison.betterlyrics.org/song/${unison.videoId}`
     : source === "lrc.red" ? "https://lrc.red/" : undefined;
-  return <div>Lyrics provided by: {providerUrl
-    ? <a href={providerUrl} aria-label={unisonLabel} title={unisonLabel} target="_blank" rel="noopener noreferrer">{provider}</a> : provider}
-    {unison && <> · submitted by <a href={`https://unison.betterlyrics.org/curator/${unison.submitter.keyId}`}
-      target="_blank" rel="noopener noreferrer">{unison.submitter.displayName}</a></>}
-    {via && <> <span className="lyssna-credit-suffix">{via[1]}</span></>}
-    {timing && <> <span className="lyssna-credit-suffix">{timing}</span></>}
-  </div>;
+  return <>
+    <div>Lyrics provided by: {providerUrl
+      ? <a href={providerUrl} aria-label={unisonLabel} title={unisonLabel} target="_blank" rel="noopener noreferrer">{provider}</a> : provider}
+      {via && <> <span className="lyssna-credit-suffix">{via[1]}</span></>}
+      {timing && <> <span className="lyssna-credit-suffix">{timing}</span></>}
+    </div>
+    {unison && <div className="lyssna-community-credits">
+      <span className="lyssna-credit-person"><span>Submitted by</span>
+        <a className="lyssna-credit-profile" href={`https://unison.betterlyrics.org/curator/${unison.submitter.keyId}`}
+          target="_blank" rel="noopener noreferrer">
+          <CreditAvatar url={unison.submitter.avatar} />
+          <span className="lyssna-credit-name">{unison.submitter.displayName}</span>
+        </a>
+      </span>
+    </div>}
+  </>;
 }
 
 export function LyricCredits({ lyrics, expanded = false, discord = false, children }: {
