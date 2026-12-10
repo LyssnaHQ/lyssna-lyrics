@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-dae26cf
+
+### ✍️ TTML Creator
+
+- The editor centers the next lyric line as soon as your timing taps advance to it.
+
 ## v1.5.1-fc492fb
 
 ### 🎤 Lyrics
