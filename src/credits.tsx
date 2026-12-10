@@ -28,9 +28,9 @@ function CreditPerson({ role, person, usernames }: { role: string; person: Contr
   const avatar = person.avatar ?? identity?.avatarUrl;
   const profile = <>
     <CreditAvatar url={avatar} />
-    <span className="lyssna-credit-name">{name}</span>
+    <span className="lyssna-credit-name rainbow-text">{name}</span>
   </>;
-  return <span className="lyssna-credit-person"><span>{role}</span>
+  return <span className="lyssna-credit-person"><span className="rainbow-text">{role}</span>
     {person.url ? <a className="lyssna-credit-profile" href={person.url} target="_blank" rel="noopener noreferrer" title={name}>{profile}</a>
       : <span className="lyssna-credit-profile" title={name}>{profile}</span>}
   </span>;
@@ -48,17 +48,18 @@ export function LyricProviderCredit({ lyrics }: { lyrics: Lyrics }) {
   const providerUrl = unison ? `https://unison.betterlyrics.org/song/${unison.videoId}`
     : source === "lrc.red" ? "https://lrc.red/" : undefined;
   return <>
-    <div>Lyrics provided by: {providerUrl
-      ? <a href={providerUrl} aria-label={unisonLabel} title={unisonLabel} target="_blank" rel="noopener noreferrer">{provider}</a> : provider}
-      {via && <> <span className="lyssna-credit-suffix">{via[1]}</span></>}
-      {timing && <> <span className="lyssna-credit-suffix">{timing}</span></>}
+    <div><span className="rainbow-text">Lyrics provided by:</span>{" "}{providerUrl
+      ? <a className="rainbow-text" href={providerUrl} aria-label={unisonLabel} title={unisonLabel} target="_blank" rel="noopener noreferrer">{provider}</a>
+      : <span className="rainbow-text">{provider}</span>}
+      {via && <> <span className="lyssna-credit-suffix rainbow-text">{via[1]}</span></>}
+      {timing && <> <span className="lyssna-credit-suffix rainbow-text">{timing}</span></>}
     </div>
     {unison && <div className="lyssna-community-credits">
-      <span className="lyssna-credit-person"><span>Submitted by:</span>
+      <span className="lyssna-credit-person"><span className="rainbow-text">Submitted by:</span>
         <a className="lyssna-credit-profile" href={`https://unison.betterlyrics.org/curator/${unison.submitter.keyId}`}
           target="_blank" rel="noopener noreferrer">
           <CreditAvatar url={unison.submitter.avatar} />
-          <span className="lyssna-credit-name">{unison.submitter.displayName}</span>
+          <span className="lyssna-credit-name rainbow-text">{unison.submitter.displayName}</span>
         </a>
       </span>
     </div>}
@@ -79,7 +80,7 @@ export function LyricCredits({ lyrics, expanded = false, discord = false, childr
         {maker && <CreditPerson key={`maker:${maker.id}`} role="Made by" person={maker} usernames={discord} />}
         {uploader && <CreditPerson key={`uploader:${uploader.id}`} role="Uploaded by" person={uploader} usernames={discord} />}
       </div>}
-      {lyrics.lyssna?.pending && <div className="lyrics-curation-note">These lyrics have not yet been curated</div>}
+      {lyrics.lyssna?.pending && <div className="lyrics-curation-note rainbow-text">These lyrics have not yet been curated</div>}
       {children}
     </div>
   );
@@ -135,12 +136,13 @@ function LyssnaContributors({ attribution, wordSynced }: { attribution: NonNulla
     index === 0 || Math.max(share, text_share ?? 0, timing_share ?? 0) >= 30).slice(0, 2);
   const names = named.map(({ user_id, username }, index) => <span key={user_id ?? index}>
     {username ? <a className="lyssna-credit-profile" onClick={openCredit} href={songUrl ?? lyssnaProfileUrl(username)} target="_blank" rel="noopener noreferrer">
-      <span className="lyssna-credit-name">{username}</span>
-    </a> : "Deleted user"}{(index < named.length - 1 || apple) && ","}
+      <span className="lyssna-credit-name rainbow-text">{username}</span>
+    </a> : <span className="rainbow-text">Deleted user</span>}
+    {(index < named.length - 1 || apple) && <span className="rainbow-text">,</span>}
   </span>);
   if (apple) names.push(<span key="apple-music">
     <a className="lyssna-credit-profile" onClick={openCredit} href={songUrl} target="_blank" rel="noopener noreferrer">
-      <span className="lyssna-credit-name">Apple Music (sync)</span>
+      <span className="lyssna-credit-name rainbow-text">Apple Music (sync)</span>
     </a>
   </span>);
   const avatars = (
@@ -169,7 +171,7 @@ function LyssnaContributors({ attribution, wordSynced }: { attribution: NonNulla
     </span>
   );
   return (apple || contributors.length > 0) && <div className="lyssna-community-credits lyssna-contributors">
-    <span>Contributors:</span>
+    <span className="rainbow-text">Contributors:</span>
     <span className="lyssna-contributor-lead">
       {avatars}
       {names[0]}

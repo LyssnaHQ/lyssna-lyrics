@@ -317,7 +317,7 @@ return { flag, range, Look: [
         flag(
           "lyrics_rainbow",
           "Rainbow lyrics",
-          "Flow a continuous rainbow gradient across lyric text, even while playback is paused.",
+          "Flow a rainbow gradient across lyrics, song details, and credits, even while playback is paused.",
           "rainbow colors colour gradient text",
         ),
         flag(

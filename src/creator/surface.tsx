@@ -13,6 +13,7 @@ import { lyricsChanged, parseLocalTtml, saveLocalLyrics, ttmlLinesInSourceOrder 
 import { displayLyrics, needsWordSync } from "../word-sync";
 import type { Lyrics } from "../lyssna/types";
 import { LyricsDisplay } from "../lyssna/renderer";
+import { rainbowMode } from "../lyssna/rainbow-text";
 import { useLyricLanguageDisplay } from "../lyssna/translated-lyrics";
 import { Ambience } from "../lyssna/ambience";
 import { fromLrc } from "../lrc";
@@ -1019,12 +1020,15 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
           renderPreview={(lyrics, position, song) => {
             const cover = current?.uri === song.uri ? track?.cover : song.album.images[0]?.url;
             const artwork = !settings.lyrics_hide_artwork && !settings.lyrics_compact;
-            return <div className={`lyssna-creator-preview${settings.lyrics_artwork_right ? " artwork-right" : ""}`}>
+            return <div className={`lyssna-creator-preview${settings.lyrics_artwork_right ? " artwork-right" : ""}`}
+              data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, true)}>
               {cover && (settings.lyrics_background === "animated" || settings.lyrics_background === "static") &&
                 <Ambience image={cover} animate={isPlaying && settings.lyrics_background === "animated"}
                   reduceMotion={settings.reduce_motion} brightness={settings.lyrics_background_brightness} />}
               {artwork && <div className="lyssna-creator-preview-album">
-                <TrackArtwork key={cover || song.id} src={cover} /><strong>{song.name}</strong><span>{song.artists.map(({ name }) => name).join(", ")}</span>
+                <TrackArtwork key={cover || song.id} src={cover} />
+                <strong className="rainbow-text">{song.name}</strong>
+                <span className="rainbow-text">{song.artists.map(({ name }) => name).join(", ")}</span>
               </div>}
               <div className="lyssna-creator-preview-lines">
                 <CreatorPreviewLyrics lyrics={lyrics} positionMs={position} playing={isPlaying} settings={{ ...settings, reduce_motion: true }}

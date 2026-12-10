@@ -7,7 +7,7 @@ import { HighlighterWords, markerColour, nextMarkerStarts } from "./highlighter"
 import { LyricCountdown } from "./lyric-countdown";
 import { OverlayScrollbar } from "../overlay-scrollbar";
 import { LyricWord } from "./lyric-word";
-import { watchRainbowLines } from "./rainbow-text";
+import { rainbowMode, watchRainbowLines } from "./rainbow-text";
 import { engineLines, glideScroll, GLIDE_MS, lineBlur, stepScroll, tuneMotion, vocalEnd, vocalGap, vocalGaps, wordGroups, type ScrollSpring, type VocalGap } from "./lyric-motion";
 import type { Line, Lyrics, Word } from "./types";
 import { defaults, type Settings } from "../settings";
@@ -47,8 +47,8 @@ export function WriterCredits({ names }: { names: string[] }) {
   if (!names.length) return null;
   return (
     <p className="writer-credits">
-      <span className="credit-label">Written by</span>{" "}
-      <span className="credit-names">{names.join(", ")}</span>
+      <span className="credit-label rainbow-text">Written by</span>{" "}
+      <span className="credit-names rainbow-text">{names.join(", ")}</span>
     </p>
   );
 }
@@ -91,7 +91,7 @@ export function LyricsDisplay({
     if (settings.lyrics_rainbow && scroll.current) return watchRainbowLines(scroll.current);
   }, [lyrics, settings.lyrics_rainbow, settings.lyrics_highlighter, settings.lyrics_animator, settings.lyrics_simple,
     settings.lyric_size, settings.lyric_font, settings.lyrics_font_enabled, settings.lyrics_right_align,
-    settings.lyrics_flip_duet, settings.lyrics_wide_duet]);
+    settings.lyrics_flip_duet, settings.lyrics_wide_duet, settings.lyrics_section_display, settings.lyrics_pinned_footer]);
   const showSections = settings.lyrics_section_display === "on" && !captions;
   const showSingerColors = settings.lyrics_section_display !== "off" && !captions;
   const songVoices = useMemo(() => showSingerColors && lyrics.lines.some(line => line.section)
@@ -585,10 +585,10 @@ export function LyricsDisplay({
   const markerStarts = useMemo(() => nextMarkerStarts(lyrics.lines), [lyrics.lines]);
   if (lyrics.instrumental)
     return (
-      <div className="lyrics-message">
+      <div className="lyrics-message" data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}>
         <Music2 />
-        <h2>Instrumental</h2>
-        <p>Enjoy the music</p>
+        <h2 className="rainbow-text">Instrumental</h2>
+        <p className="rainbow-text">Enjoy the music</p>
         <LyricCredits
           lyrics={lyrics}
           discord={settings.lyrics_discord_usernames !== false}
@@ -601,7 +601,7 @@ export function LyricsDisplay({
       data-following={following}
       data-animator={preset}
       data-apple-style={appleStyle || undefined}
-      data-rainbow-lyrics={settings.lyrics_rainbow ? (settings.reduce_motion ? "static" : "animated") : undefined}
+      data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}
       style={
         {
           ...(compact
@@ -763,10 +763,11 @@ const SectionHeading = memo(function SectionHeading({ line, blur, voices }: {
 }) {
   return <div className={`lyric-section${line.opposite ? " opposite" : ""}`}
     dir="auto" style={{ "--blur": `${blur}px` } as CSSProperties}>
-    {line.section}
-    {voices?.length ? <> · {voices.map(({ before, name, rgb }, index) => <Fragment key={index}>
-      {before}<span className="lyric-section-voice" style={{ "--voice-rgb": rgb } as CSSProperties}>{name}</span>
-    </Fragment>)}</> : null}
+    <span className="rainbow-text">{line.section}{voices?.length ? " · " : ""}</span>
+    {voices?.length ? voices.map(({ before, name, rgb }, index) => <Fragment key={index}>
+      {before && <span className="rainbow-text">{before}</span>}
+      <span className="lyric-section-voice rainbow-text" style={{ "--voice-rgb": rgb } as CSSProperties}>{name}</span>
+    </Fragment>) : null}
   </div>;
 });
 

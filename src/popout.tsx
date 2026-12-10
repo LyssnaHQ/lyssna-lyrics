@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { Heart, X } from "lucide-react";
 import type { Host, Track } from "./host";
 import { Ambience } from "./lyssna/ambience";
+import { rainbowMode } from "./lyssna/rainbow-text";
 import { NextIcon, PauseIcon, PlayIcon, PreviousIcon, RepeatIcon, ShuffleIcon } from "./lyssna/player-icons";
 import { clock, usePlaybackControls, usePosition } from "./playback";
 import { appFontStyles } from "./font-settings";
@@ -88,15 +89,16 @@ export function LyricsPopout({ host, view, close, track, playing, settings, narr
     return () => view.removeEventListener("keydown", keydown);
   }, [view, close]);
   return <section className={`lyrics-popout${narrating ? " dj-narration" : ""}`} aria-label="Lyrics pop-out" data-awake={awake || undefined}
+    data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}
     onPointerMove={wake} onPointerLeave={hide}
     style={{ ...fonts, "--lyric-size": `${Math.round(settings.lyric_size * 1.6)}px` } as CSSProperties}>
     {artwork && <Ambience image={artwork} animate={playing} reduceMotion={settings.reduce_motion} brightness={settings.lyrics_background_brightness} />}
     <div className="lyssna-popout-grab" aria-hidden="true" />
     <button type="button" className="icon-button lyrics-popout-close" aria-label="Close lyrics pop-out" onClick={close}><X size={18} /></button>
     <header className="lyrics-popout-title">
-      <strong>{title ?? "Nothing playing"}</strong>
-      {track?.artists && <span>{track.artists}</span>}
-      {draft && <span>TTML draft preview</span>}
+      <strong className="rainbow-text">{title ?? "Nothing playing"}</strong>
+      {track?.artists && <span className="rainbow-text">{track.artists}</span>}
+      {draft && <span className="rainbow-text">TTML draft preview</span>}
     </header>
     <main className="lyrics-popout-lyrics">
       {narrating ? <DJInterlude playing={playing} reduceMotion={settings.reduce_motion} /> : children}

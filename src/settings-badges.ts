@@ -10,7 +10,7 @@ const revisions: Record<string, { revision: number; label?: "Updated" }> = {
   romaji_as_written: { revision: 1, label: "Updated" },
   "source:unison": { revision: 1 },
   deferMarketplaceCatalog: { revision: 3, label: "Updated" },
-  lyrics_rainbow: { revision: 1, label: "Updated" },
+  lyrics_rainbow: { revision: 2, label: "Updated" },
 };
 
 type BadgeState = { version: string; revisions: Record<string, number>; pending: string[]; expires?: Record<string, number> };

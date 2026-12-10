@@ -21,7 +21,7 @@ import type { AnimatorSettings } from "./animator-tuning";
 import { LyricAnimator } from "./lyric-animator";
 import { presetOf } from "./animator-tuning";
 import { LyricWord } from "./lyric-word";
-import { alignRainbowText } from "./rainbow-text";
+import { alignRainbowText, rainbowMode } from "./rainbow-text";
 import { LyricCountdown } from "./lyric-countdown";
 import { activeLines } from "./renderer";
 import {
@@ -985,7 +985,7 @@ export function SpaceGravityLyrics({
   return (
     <div
       data-animator={presetOf(tuning)}
-      data-rainbow-lyrics={rainbow ? (reduceMotion ? "static" : "animated") : undefined}
+      data-rainbow-lyrics={rainbowMode(rainbow, reduceMotion)}
       className={`gravity-lyrics space-gravity ${highlighter ? "highlighter" : ""} ${highlighter && linkWidth > 0 ? "linked" : ""}`}
       style={
         highlighter

@@ -78,7 +78,7 @@ function paintAppleHighlight(target: Piece, progress: number, glow: number) {
   const halo = glow && progress > 0 && progress < 1
     ? glow * target.calm * smoothRamp(progress * 3) * smoothRamp((1 - progress) * 3)
     : 0;
-  write(target, "--glow", halo > 0 ? `0 0 .14em rgb(255 255 255 / ${halo.toFixed(3)})` : "");
+  write(target, "--glow", halo > 0 ? `0 0 .14em color-mix(in srgb, var(--lyric-glow-color, white) ${(halo * 100).toFixed(1)}%, transparent)` : "");
 }
 
 function animateAppleStyle(syllable: Syllable, time: number, reduceMotion: boolean) {
@@ -259,7 +259,7 @@ export class LyricAnimator {
     write(
       target,
       "--glow",
-      `0 0 ${radius.toFixed(2)}px rgb(255 255 255 / ${opacity.toFixed(1)}%)`,
+      `0 0 ${radius.toFixed(2)}px color-mix(in srgb, var(--lyric-glow-color, white) ${opacity.toFixed(1)}%, transparent)`,
     );
   }
   private step(seconds: number): boolean {

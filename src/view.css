@@ -1821,6 +1821,10 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   cursor: pointer;
 }
 
+.lyssna-lyrics-view .lyssna-quick-picker .lyssna-quick-choice {
+  border-radius: 999px;
+}
+
 .lyssna-lyrics-view .lyssna-quick-choice:hover {
   background: light-dark(#0001, #fff2);
 }

@@ -10,6 +10,7 @@ import { Ambience } from "./lyssna/ambience";
 import { setFrameCap } from "./lyssna/frame-cap";
 import { FullscreenHeartIcon, FullscreenPauseIcon, FullscreenPlayIcon, FullscreenRepeatIcon, FullscreenShuffleIcon, FullscreenVolumeIcon, SkipNextIcon, SkipPreviousIcon } from "./lyssna/fullscreen-icons";
 import { LyricsDisplay, LyricsSkeleton, WriterCredits } from "./lyssna/renderer";
+import { rainbowMode } from "./lyssna/rainbow-text";
 import { markerColour } from "./lyssna/highlighter";
 import { SpaceGravityLyrics } from "./lyssna/space-gravity-lyrics";
 import type { VisualiserFrame } from "./lyssna/visualiser-frame";
@@ -416,15 +417,15 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
   const upNext = upcoming && <div className="lyrics-up-next">
     <button type="button" className="lyrics-up-next-body first" onClick={host.next}>
       <TrackArtwork key={upcoming.image || `${upcoming.title}:${upcoming.artist}`} src={upcoming.image} alternate={upcoming.alternate} />
-      <span className="lyrics-up-next-text"><small>Up next</small>
-        <strong className="lyrics-up-next-title">{upcoming.title}</strong>
-        <span className="lyrics-up-next-artist">{upcoming.artist}</span></span>
+      <span className="lyrics-up-next-text"><small className="rainbow-text">Up next</small>
+        <strong className="lyrics-up-next-title rainbow-text">{upcoming.title}</strong>
+        <span className="lyrics-up-next-artist rainbow-text">{upcoming.artist}</span></span>
     </button>
   </div>;
   const nextSync = sourceSwitch === "apple" ? "Apple Music" : "Community";
   const syncPrompt = sourceSwitch && <div className="lyrics-sync-prompt">
-    {nextSync} Sync is Available!{" "}
-    <button className="lyrics-sync-switch" type="button" aria-label={`Switch to ${nextSync} sync`} onClick={() => {
+    <span className="rainbow-text">{nextSync} Sync is Available!</span>{" "}
+    <button className="lyrics-sync-switch rainbow-text" type="button" aria-label={`Switch to ${nextSync} sync`} onClick={() => {
       try { setSongLyricSource(track, sourceSwitch, { revalidate: false }); }
       catch { host.notifyError("Couldn’t save this song’s lyrics source."); }
     }}>Switch?</button>
@@ -465,8 +466,8 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
   }
   if (waiting && settings.lyrics_skeleton) return <LyricsSkeleton />;
   if (!waiting && !settings.lyrics_no_lyrics_notice) return null;
-  return <div className="lyrics-message" role="status"><MicVocal />
-    <h2>{waiting ? "Finding lyrics…" : "Lyrics unavailable"}</h2>
+  return <div className="lyrics-message" role="status" data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}><MicVocal />
+    <h2 className="rainbow-text">{waiting ? "Finding lyrics…" : "Lyrics unavailable"}</h2>
   </div>;
 }
 
@@ -1306,7 +1307,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const toolbarOnCover = coverOnly && artworkDock;
   const details = track && <TrackMetadata host={host} track={track} year={year} yearPosition={settings.lyrics_year_position}
     reduceMotion={settings.reduce_motion} orderByWidth={!!canvas} />;
-  const instrumentalNote = <p className="lyrics-instrumental-note">🎵 This track is instrumental, enjoy the vibes!</p>;
+  const instrumentalNote = <p className="lyrics-instrumental-note rainbow-text">🎵 This track is instrumental, enjoy the vibes!</p>;
   const toolbar = <div className={`lyrics-toolbar${settings.liquid_glass ? " liquid-glass" : ""}`} ref={quickToolbar} data-effect-picker={shownQuickPicker?.id}
     data-vertical={compact && !narrow || undefined} role="toolbar" aria-label="View controls">
     <div className="lyrics-toolbar-actions">
@@ -1419,6 +1420,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       }} />
     </div>}
     {!showCreator && <section ref={lyricsPage} className={className} aria-label="Lyssna Lyrics" style={pageStyle}
+      data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}
       data-always-show={immersive && settings.fullscreen_always_show !== "none" ? settings.fullscreen_always_show : undefined}
       onClickCapture={resumeFullscreenOnClick}
       onPointerMove={wakeTools} onPointerLeave={sleepTools} onKeyDownCapture={wakeTools}>

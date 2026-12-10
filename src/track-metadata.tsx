@@ -38,7 +38,7 @@ export function TrackMetadata({ host, track, year, yearPosition, reduceMotion, o
   const [artistFirst, setArtistFirst] = useState(false);
   const artists = track.artistLinks?.length ? track.artistLinks : [{ name: track.artists, uri: track.artistUri }];
   const hasYear = year && yearPosition !== "off";
-  const dot = hasYear && track.artists && <span className="lyrics-year-dot" aria-hidden="true">·</span>;
+  const dot = hasYear && track.artists && <span className="lyrics-year-dot rainbow-text" aria-hidden="true">·</span>;
 
   useLayoutEffect(() => {
     const element = details.current;
@@ -66,16 +66,17 @@ export function TrackMetadata({ host, track, year, yearPosition, reduceMotion, o
   }, [orderByWidth, track.id, track.title, track.artists, hasYear, yearPosition]);
 
   const title = <Marquee key="title" className="lyrics-title" text={track.title} reduceMotion={reduceMotion}>
-    <strong className="song-title"><CatalogueLink host={host} uri={track.albumUri}>{track.title}</CatalogueLink></strong>
+    <strong className="song-title"><CatalogueLink host={host} uri={track.albumUri}><span className="rainbow-text">{track.title}</span></CatalogueLink></strong>
   </Marquee>;
   const byline = (hasYear || track.artists) && <div className="lyrics-artists" key="artists">
-      {hasYear && yearPosition === "left" && <><span className="lyrics-year">{year}</span>{dot}</>}
+      {hasYear && yearPosition === "left" && <><span className="lyrics-year rainbow-text">{year}</span>{dot}</>}
       {track.artists && <Marquee className="lyrics-artist-names" text={track.artists} reduceMotion={reduceMotion}>
         {artists.map((artist, index) => <Fragment key={`${artist.uri ?? artist.name}-${index}`}>
-          {index > 0 && ", "}<CatalogueLink host={host} uri={artist.uri}>{artist.name}</CatalogueLink>
+          {index > 0 && <span className="rainbow-text">{", "}</span>}
+          <CatalogueLink host={host} uri={artist.uri}><span className="rainbow-text">{artist.name}</span></CatalogueLink>
         </Fragment>)}
       </Marquee>}
-      {hasYear && yearPosition === "right" && <>{dot}<span className="lyrics-year">{year}</span></>}
+      {hasYear && yearPosition === "right" && <>{dot}<span className="lyrics-year rainbow-text">{year}</span></>}
     </div>;
   return <div className="lyrics-details" ref={details}>
     {orderByWidth && artistFirst ? [byline, title] : [title, byline]}
