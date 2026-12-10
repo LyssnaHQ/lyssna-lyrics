@@ -62,6 +62,7 @@ import {
   showsPreview,
 } from "./ttml-working";
 import { TOUR_KEY, TtmlTour } from "./ttml-tour";
+import { OffsetCalibration } from "./ttml-offset-calibration";
 import {
   type CreatorLine,
   type Cursor,
@@ -247,6 +248,7 @@ const SPECTROGRAM_KEY = "lyssna.ttml-spectrogram";
 const SYNC_ROMAN_KEY = "lyssna.ttml-sync-roman";
 const GLIDE_MS = 550;
 const OFFSET_KEY = "lyssna.ttml-offset";
+const OFFSET_CALIBRATION_KEY = "lyssna.ttml-offset-calibration-seen";
 const CLASSIC_KEY = "lyssna.ttml-classic-tabs";
 const PREDICT_AFTER_PAUSE_KEY = "lyssna.ttml-predict-after-pause";
 const REPLAY_ON_DOUBLE_CLICK_KEY = "lyssna.ttml-replay-on-double-click";
@@ -525,6 +527,18 @@ export function TtmlCreator({
   const [offset, setOffset] = useState(
     () => Number(readStorage(OFFSET_KEY)) || 0,
   );
+  const changeOffset = (value: number) => {
+    const next = Math.max(-2000, Math.min(2000, value));
+    setOffset(next);
+    writeStorage(OFFSET_KEY, String(next));
+  };
+  const [calibration, setCalibration] = useState<"pending" | "open" | "closed">(
+    () => readStorage(OFFSET_CALIBRATION_KEY) === "1" ? "closed" : "pending",
+  );
+  const closeCalibration = () => {
+    setCalibration("closed");
+    writeStorage(OFFSET_CALIBRATION_KEY, "1");
+  };
   const isPlaying = state.playback.is_playing;
   const here = !!track && playing?.uri === track.uri;
   const importedTempo = !!trackUri && spectrumAudioUri === trackUri;
@@ -2231,6 +2245,9 @@ export function TtmlCreator({
     setTouring(false);
     writeStorage(TOUR_KEY, "1");
   }, []);
+  useEffect(() => {
+    if (editable && showSync && !touring && calibration === "pending") setCalibration("open");
+  }, [editable, showSync, touring, calibration]);
   const selectedLine = lines[cursor.line];
   const selectedUnit = selectedLine?.units[cursor.unit];
   const timingPresses = useRef(new Map<string, boolean>());
@@ -3464,20 +3481,16 @@ export function TtmlCreator({
                 Offset
                 <input
                   type="number"
-                  step={10}
+                  step={1}
                   value={offset}
                   aria-label="Tap offset in milliseconds"
-                  onChange={(event) => {
-                    const value = Math.max(
-                      -2000,
-                      Math.min(2000, Number(event.target.value) || 0),
-                    );
-                    setOffset(value);
-                    writeStorage(OFFSET_KEY, String(value));
-                  }}
+                  onChange={event => changeOffset(Number(event.target.value) || 0)}
                 />
                 ms
               </label>
+              <button type="button" aria-haspopup="dialog" onClick={() => setCalibration("open")}>
+                Calibrate Offset
+              </button>
               <button
                 className={`ttml-roman-toggle${syncRoman ? " active" : ""}`}
                 aria-pressed={syncRoman}
@@ -4378,6 +4391,16 @@ export function TtmlCreator({
       )}
       {savesDialog}
       {touring && editable && <TtmlTour keys={keys} barSlot={barSlot} onClose={endTour} />}
+      {calibration === "open" && editable && showSync && !touring && <OffsetCalibration
+        nextKey={keys.next}
+        onStart={() => onPlayer({ command: "pause" })}
+        onApply={value => {
+          changeOffset(value);
+          closeCalibration();
+          notify(`Tap offset set to ${value} ms.`);
+        }}
+        onClose={closeCalibration}
+      />}
       {editingSettings && createPortal(
         <CreatorSettingsDialog
           renderSettings={renderSettings}

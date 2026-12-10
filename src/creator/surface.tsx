@@ -607,7 +607,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
       const keydown = event.type === "keydown";
       const target = event.composedPath()[0];
       if (creatorSongEdge(view, target)) return;
-      if (target instanceof view.Element && target.closest(".ttml-beat-menu")) return;
+      if (target instanceof view.Element && target.closest(".ttml-beat-menu, .ttml-calibration")) return;
       const typing = target instanceof view.HTMLElement && (target.isContentEditable || !!target.closest(
         "textarea, input:is(:not([type]), [type='text'], [type='search'], [type='number'], [type='password'], [type='email'], [type='url'], [type='tel'])",
       ));

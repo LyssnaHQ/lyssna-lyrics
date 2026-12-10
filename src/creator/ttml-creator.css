@@ -641,6 +641,17 @@
   margin: 0;
   font-size: 20px;
 }
+.ttml-calibration {
+  position: fixed;
+  inset: 0;
+  width: min(420px, calc(100vw - 32px));
+  height: fit-content;
+  margin: auto;
+  color: inherit;
+}
+.ttml-calibration::backdrop {
+  background: var(--lyssna-popup-scrim, #0009);
+}
 .ttml-dialog-note {
   display: flex;
   gap: 10px;

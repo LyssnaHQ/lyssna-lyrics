@@ -2,6 +2,20 @@ import { useEffect, useRef } from "react";
 import { gridStep, type Beat } from "./beat-tempo";
 import { useCreatorEnvironment } from "./environment";
 
+export function scheduleMetronomeClick(audio: AudioContext, output: AudioNode, at: number, downbeat: boolean) {
+  const tick = audio.createOscillator();
+  const shape = audio.createGain();
+  tick.frequency.value = downbeat ? 1250 : 900;
+  shape.gain.setValueAtTime(0, at);
+  shape.gain.linearRampToValueAtTime(downbeat ? 0.12 : 0.08, at + 0.002);
+  shape.gain.exponentialRampToValueAtTime(0.001, at + 0.032);
+  tick.connect(shape).connect(output);
+  tick.onended = () => { tick.disconnect(); shape.disconnect(); };
+  tick.start(at);
+  tick.stop(at + 0.035);
+  return tick;
+}
+
 export function useBeatMetronome(enabled: boolean, beat: Beat | undefined) {
   const { view, read, seekRevision, capture, playbackRate, transportPlaying, playbackVolume } = useCreatorEnvironment();
   const level = useRef(playbackVolume);
@@ -59,17 +73,9 @@ export function useBeatMetronome(enabled: boolean, beat: Beat | undefined) {
         const downbeat = nextBeat % 4 === 0;
         nextBeat++;
         if (ms < 0 || at < clock) continue;
-        const tick = audio.createOscillator();
-        const shape = audio.createGain();
-        tick.frequency.value = downbeat ? 1250 : 900;
-        shape.gain.setValueAtTime(0, at);
-        shape.gain.linearRampToValueAtTime(downbeat ? 0.12 : 0.08, at + 0.002);
-        shape.gain.exponentialRampToValueAtTime(0.001, at + 0.032);
-        tick.connect(shape).connect(output);
-        tick.onended = () => { scheduled.delete(tick); tick.disconnect(); shape.disconnect(); };
+        const tick = scheduleMetronomeClick(audio, output, at, downbeat);
+        tick.addEventListener("ended", () => scheduled.delete(tick), { once: true });
         scheduled.add(tick);
-        tick.start(at);
-        tick.stop(at + 0.035);
       }
     }
     const unwatch = capture.subscribe(() => { if (capture.state().status !== "idle") clear(); });
