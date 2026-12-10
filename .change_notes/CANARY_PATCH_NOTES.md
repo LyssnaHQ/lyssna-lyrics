@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-f182110
+
+### ⚙️ Settings
+
+- With **Load Marketplace catalog on demand** enabled, the next batch loads automatically when the bottom of the list comes into view. Each batch still looks up at most 20 repository manifests.
+
 ## v1.5.1-7121d67
 
 ### ⚙️ Settings
