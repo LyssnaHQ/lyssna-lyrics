@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-6b841d1
+
+### 🛠️ Fixes
+
+- The Unison credit now reads **Submitted by:**.
+
 ## v1.5.1-a4626d5
 
 ### ✨ Highlights
