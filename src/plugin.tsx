@@ -50,6 +50,7 @@ import { closeDevicePicker } from "./enhancements/features/devicePicker";
 import { getSetting, lyssnaPerformanceEnabled, subscribeSettings } from "./enhancements/config";
 import { startVolumeDragController } from "./enhancements/features/volumeDrag";
 import { startPerformanceAdviser } from "./enhancements/features/performanceAdviser";
+import { deferMarketplaceCatalog } from "./enhancements/features/marketplaceCatalog";
 import { importPluginPreferences } from "./plugin-preferences-import";
 import { uploadAsTopbar } from "./upload-as-topbar";
 import { playbarViewButtons } from "./playbar-fullscreen";
@@ -1531,8 +1532,17 @@ function ProfileSettings({ host, options, close, capture, request }: {
 
 export default function start(options: BuildOptions) {
   const host = getHost();
+  const stopMarketplaceDeferral = deferMarketplaceCatalog(host);
   const reset = takeSettingsReset();
-  if (!reset) return startWithConsent(host, options);
+  if (!reset) {
+    try {
+      const plugin = startWithConsent(host, options);
+      return { open: plugin.open, dispose() { stopMarketplaceDeferral(); plugin.dispose(); } };
+    } catch (error) {
+      stopMarketplaceDeferral();
+      throw error;
+    }
+  }
 
   // Run after reload so creator drafts and captures finish closing before their storage is cleared.
   let plugin: ReturnType<typeof startWithConsent> | undefined;
@@ -1548,7 +1558,7 @@ export default function start(options: BuildOptions) {
   });
   return {
     open() { if (plugin) plugin.open(); else openRequested = true; },
-    dispose() { disposed = true; plugin?.dispose(); },
+    dispose() { disposed = true; stopMarketplaceDeferral(); plugin?.dispose(); },
   };
 }
 

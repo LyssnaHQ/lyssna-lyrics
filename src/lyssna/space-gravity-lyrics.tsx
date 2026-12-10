@@ -1,5 +1,6 @@
 import {
   memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -20,6 +21,7 @@ import type { AnimatorSettings } from "./animator-tuning";
 import { LyricAnimator } from "./lyric-animator";
 import { presetOf } from "./animator-tuning";
 import { LyricWord } from "./lyric-word";
+import { alignRainbowText } from "./rainbow-text";
 import { LyricCountdown } from "./lyric-countdown";
 import { activeLines } from "./renderer";
 import {
@@ -72,6 +74,7 @@ interface Entity {
   /** Position within its line, for the spawn layout. */
   slot: number;
   slots: number;
+  phraseOffset: number;
   /** Index across all lead words, or -1 for backing vocals. */
   index: number;
   background: boolean;
@@ -117,6 +120,7 @@ export function prepareGravity(lyrics: Lyrics) {
     const pieces = wordGroups(line.words).flatMap(gravityPieces).filter((piece) => piece.text);
     const speed = speedMultiplier(line.words.map((word) => word.start_ms));
     let previousInPhrase: Entity | undefined;
+    let phraseOffset = 0;
     for (const [slot, piece] of pieces.entries()) {
       const { text } = piece;
       const background = line.background;
@@ -148,6 +152,7 @@ export function prepareGravity(lyrics: Lyrics) {
         lead,
         slot,
         slots: pieces.length,
+        phraseOffset,
         index: background ? -1 : total,
         background,
         opposite: line.opposite,
@@ -155,6 +160,7 @@ export function prepareGravity(lyrics: Lyrics) {
         speed,
       };
       entities.push(entity);
+      phraseOffset += Array.from(text).length + 1;
       previousInPhrase = entity;
       if (!background) {
         previousLead = entity;
@@ -542,6 +548,7 @@ const GravityWord = memo(function GravityWord({
   role,
   exiting,
   highlighter,
+  rainbow,
   inkTime,
   wordRef,
   onSeek,
@@ -550,16 +557,29 @@ const GravityWord = memo(function GravityWord({
   role: Role;
   exiting: boolean;
   highlighter: boolean;
+  rainbow: boolean;
   /** Song time for the Highlighter's pen: -Infinity before the word,
    *  Infinity after it, so only the sung word changes per frame. */
   inkTime: number;
   wordRef: (element: HTMLElement | null) => void;
   onSeek: (position: number) => void;
 }) {
+  const element = useRef<HTMLButtonElement | null>(null);
+  const attach = useCallback((node: HTMLButtonElement | null) => { element.current = node; wordRef(node); }, [wordRef]);
+  useLayoutEffect(() => {
+    const word = element.current;
+    if (!rainbow || !word) return;
+    const align = () => alignRainbowText([word]);
+    align();
+    const resize = new ResizeObserver(align);
+    resize.observe(word);
+    return () => resize.disconnect();
+  }, [rainbow, entity, highlighter]);
   return (
     <button
-      ref={wordRef}
+      ref={attach}
       className={`gravity-word ${role} ${entity.opposite ? "opposite" : ""} ${entity.background ? "background" : ""} ${exiting ? "exiting" : ""}`}
+      style={rainbow ? { "--rainbow-phrase-x": `${entity.phraseOffset * -0.52}em` } as CSSProperties : undefined}
       onClick={() => onSeek(entity.start)}
       tabIndex={exiting ? -1 : 0}
     >
@@ -1002,7 +1022,6 @@ export function SpaceGravityLyrics({
               style={
                 {
                   "--blur": `${reduceMotion ? 0 : lineBlur(distance)}px`,
-                  "--rainbow-line-index": rainbow ? index : undefined,
                 } as CSSProperties
               }
             >
@@ -1017,6 +1036,7 @@ export function SpaceGravityLyrics({
                     role={role}
                     exiting={exiting}
                     highlighter={!!highlighter}
+                    rainbow={rainbow}
                     inkTime={
                       time < entity.start
                         ? -Infinity

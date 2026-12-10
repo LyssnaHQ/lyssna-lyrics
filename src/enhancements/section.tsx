@@ -15,6 +15,7 @@ const performanceSettings: { key: PerformanceKey; label: string; description: st
   { key: "performancePauseCoverArt", label: "Pause rotating cover art", description: "Pause decorative cover animations added by themes and snippets." },
   { key: "performancePauseOffscreen", label: "Pause offscreen animations", description: "Resume repeating animations when they come back into view." },
   { key: "lyssnaPerformanceFixes", label: "Lyssna performance fixes", description: "Keep volume drags responsive, group Spotify interface updates, and reduce Creator redraws during previews." },
+  { key: "deferMarketplaceCatalog", label: "Load Marketplace catalog on open", description: "Wait until Marketplace opens before fetching its catalog. Installed themes and extensions still load at startup." },
 ];
 const groups: { title: string; icon: LucideIcon; columns?: boolean; hide?: boolean; settings: ToggleDefinition[] }[] = [
   { title: "Hide from profile menu", icon: Menu, columns: true, hide: true, settings: [
@@ -46,8 +47,9 @@ export function PerformanceSettings() {
   const adviserInstalled = hasStandalonePerformanceAdviser();
   return <div className="lyrics-settings-group">
     {performanceSettings.map(({ key, label, description }) =>
-      <SettingRow key={key} label={label} help={description}
-        unavailable={key !== "lyssnaPerformanceFixes" && adviserInstalled ? "Managed by the installed Performance Adviser extension." : undefined}>
+      <SettingRow key={key} settingId={key} label={label} help={description}
+        unavailable={key !== "lyssnaPerformanceFixes" && key !== "deferMarketplaceCatalog" && adviserInstalled
+          ? "Managed by the installed Performance Adviser extension." : undefined}>
         <Toggle label={label} checked={settings[key]} onChange={value => setSetting(key, value)} />
       </SettingRow>,
     )}

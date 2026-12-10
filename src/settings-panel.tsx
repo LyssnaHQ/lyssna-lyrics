@@ -6,12 +6,12 @@ import {
   SlidersHorizontal, Sparkles, Timer, Trash2, Type, UserRound, WandSparkles, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import EnhancementsSection, { PerformanceSettings } from "./enhancements/section";
-import { getSettings as readSpotifyTweaks } from "./enhancements/config";
+import { getSettings as readSpotifyTweaks, performanceDefaults } from "./enhancements/config";
 import { diagnosticLoggingEnabled, exportDiagnosticLog, subscribeDiagnosticLogging } from "./diagnostics";
 import { AnimatorPanel } from "./lyssna/animator-settings";
 import { appFontStyles, FontControl } from "./font-settings";
 import { HiddenSettings, matchesSetting, SettingRow, SettingsQuery, SettingsSection, Toggle, UnreadSettings } from "./lyssna/setting-row";
-import { dismissSettingsBadges, readSettingsBadges, subscribeSettingsBadges } from "./settings-badges";
+import { dismissSettingsBadges, readSettingsBadges, startSettingsBadgeCountdown, subscribeSettingsBadges } from "./settings-badges";
 import { SettingsRange } from "./lyssna/settings-range";
 import { visualRows } from "./lyssna/visual-settings";
 import { lyricSources, refreshLyrics, sourceIds } from "./lyric-sources";
@@ -615,6 +615,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   if (!creatorSections) {
     const sourceBadges = sourceIds.map(id => `source:${id}`).filter(id => badges.has(id));
     if (sourceBadges.length) unreadByCategory.set("Sources", sourceBadges);
+    const performanceBadges = Object.keys(performanceDefaults).filter(id => badges.has(id));
+    if (performanceBadges.length) unreadByCategory.set("Spotify Tweaks", performanceBadges);
   }
   for (const section of sections) {
     const [category] = section;
@@ -656,6 +658,10 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       aria-label={`Show ${label} in Settings`} onClick={() => change({ hidden_settings: settings.hidden_settings.filter((item) => item !== id) })}>Show</button> });
   });
   const menuBadges = badgeMenu && !submenu && !tuning ? unreadByCategory.get(badgeMenu.category) : undefined;
+  const openedCategoryBadges = !searching && !submenu && !tuning ? unreadByCategory.get(tab) : undefined;
+  useEffect(() => {
+    if (openedCategoryBadges) startSettingsBadgeCountdown(openedCategoryBadges);
+  }, [openedCategoryBadges]);
   const showBadgeMenu = !!menuBadges?.length;
   useLayoutEffect(() => {
     if (!badgeMenu) return;

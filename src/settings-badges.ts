@@ -1,5 +1,6 @@
 export const lastPublicBuildKey = "lyssna-lyrics.v1.last-public-build";
 const storageKey = "lyssna-lyrics.v1.settings-badges";
+const badgeLifetime = 24 * 60 * 60 * 1000;
 
 // Use the SettingRow key or source:<id>. Increment its revision when it changes for users.
 const revisions: Record<string, { revision: number; label?: "Updated" }> = {
@@ -8,18 +9,35 @@ const revisions: Record<string, { revision: number; label?: "Updated" }> = {
   lyrics_translations: { revision: 1, label: "Updated" },
   romaji_as_written: { revision: 1, label: "Updated" },
   "source:unison": { revision: 1 },
+  deferMarketplaceCatalog: { revision: 1 },
+  lyrics_rainbow: { revision: 1, label: "Updated" },
 };
 
-type BadgeState = { version: string; revisions: Record<string, number>; pending: string[] };
+type BadgeState = { version: string; revisions: Record<string, number>; pending: string[]; expires?: Record<string, number> };
 
 const subscribers = new Set<() => void>();
 let state: BadgeState | undefined;
 let pending: ReadonlySet<string> = new Set();
+let expiryTimer: number | undefined;
 
 function update(next: BadgeState) {
-  state = next;
-  pending = new Set(next.pending);
-  try { localStorage.setItem(storageKey, JSON.stringify(next)); }
+  window.clearTimeout(expiryTimer);
+  const now = Date.now();
+  const expires: Record<string, number> = {};
+  const ids = next.pending.filter(id => {
+    const deadline = next.expires?.[id];
+    if (typeof deadline !== "number" || !Number.isFinite(deadline)) return true;
+    if (deadline <= now) return false;
+    expires[id] = deadline;
+    return true;
+  });
+  state = { ...next, pending: ids, expires };
+  pending = new Set(ids);
+  const deadline = Math.min(...Object.values(expires));
+  if (Number.isFinite(deadline)) {
+    expiryTimer = window.setTimeout(() => { if (state) update(state); }, Math.min(badgeLifetime, deadline - now));
+  }
+  try { localStorage.setItem(storageKey, JSON.stringify(state)); }
   catch { /* Badges still work for the current session. */ }
   subscribers.forEach(listener => listener());
 }
@@ -42,11 +60,12 @@ export function initializeSettingsBadges(version: string | null | undefined) {
   for (const [id, { revision }] of Object.entries(revisions)) {
     installedRevisions[id] = Math.max(revision, installedRevisions[id] ?? 0);
   }
-  update({ version, revisions: installedRevisions, pending: ids });
+  update({ version, revisions: installedRevisions, pending: ids, expires: previous?.version === version ? previous.expires : undefined });
 }
 
 export const readSettingsBadges = () => pending;
 export const settingsBadgeLabel = (id: string) => revisions[id]?.label ?? "New";
+export const settingsBadgeExpiry = (id: string) => state?.expires?.[id];
 
 export function subscribeSettingsBadges(listener: () => void) {
   subscribers.add(listener);
@@ -59,4 +78,15 @@ export function dismissSettingsBadges(ids: Iterable<string>) {
   const remaining = state.pending.filter(id => !seen.has(id));
   if (remaining.length === state.pending.length) return;
   update({ ...state, pending: remaining });
+}
+
+export function startSettingsBadgeCountdown(ids: readonly string[]) {
+  if (!state) return;
+  const previous = state.expires;
+  const fresh = ids.filter(id => pending.has(id) && previous?.[id] === undefined);
+  if (!fresh.length) return;
+  const expires = { ...previous };
+  const deadline = Date.now() + badgeLifetime;
+  for (const id of fresh) expires[id] = deadline;
+  update({ ...state, expires });
 }

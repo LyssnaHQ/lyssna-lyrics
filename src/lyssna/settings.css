@@ -68,6 +68,10 @@ button.setting-badge {
 button.setting-badge:hover {
   background: light-dark(#bceaca, #23553b);
 }
+button.setting-badge svg {
+  margin-inline-start: 4px;
+  vertical-align: -1px;
+}
 button.setting-badge:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;

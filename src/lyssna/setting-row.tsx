@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { EyeOff, type LucideIcon } from "lucide-react";
-import { dismissSettingsBadges, settingsBadgeLabel } from "../settings-badges";
+import { Clock, EyeOff, type LucideIcon } from "lucide-react";
+import { dismissSettingsBadges, settingsBadgeExpiry, settingsBadgeLabel } from "../settings-badges";
 
 /** Current settings search text; rows that do not match it are hidden. */
 export const SettingsQuery = createContext("");
@@ -12,8 +12,10 @@ export function SettingBadge({ id, name }: { id: string; name?: string }) {
   if (!badges.has(id)) return null;
   const badge = settingsBadgeLabel(id);
   const label = `Mark ${name || "this setting"} as seen`;
-  return <button type="button" className="setting-badge" title={label} aria-label={`${badge}. ${label}`}
-    onClick={() => dismissSettingsBadges([id])}>{badge}</button>;
+  const expiry = settingsBadgeExpiry(id);
+  const title = expiry ? `${label}. Clears automatically ${new Date(expiry).toLocaleString()}.` : label;
+  return <button type="button" className="setting-badge" title={title} aria-label={`${badge}. ${title}`}
+    onClick={() => dismissSettingsBadges([id])}>{badge}{expiry && <Clock size={10} aria-hidden="true" />}</button>;
 }
 
 export function SettingsSection({ category, title, icon: Icon, columns, children }: {

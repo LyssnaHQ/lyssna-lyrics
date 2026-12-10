@@ -12,6 +12,7 @@ export const performanceDefaults = {
   performancePauseCoverArt: false,
   performancePauseOffscreen: false,
   lyssnaPerformanceFixes: true,
+  deferMarketplaceCatalog: true,
 };
 export type PerformanceKey = keyof typeof performanceDefaults;
 

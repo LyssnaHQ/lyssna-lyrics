@@ -7,6 +7,7 @@ import { HighlighterWords, markerColour, nextMarkerStarts } from "./highlighter"
 import { LyricCountdown } from "./lyric-countdown";
 import { OverlayScrollbar } from "../overlay-scrollbar";
 import { LyricWord } from "./lyric-word";
+import { watchRainbowLines } from "./rainbow-text";
 import { engineLines, glideScroll, GLIDE_MS, lineBlur, stepScroll, tuneMotion, vocalEnd, vocalGap, vocalGaps, wordGroups, type ScrollSpring, type VocalGap } from "./lyric-motion";
 import type { Line, Lyrics, Word } from "./types";
 import { defaults, type Settings } from "../settings";
@@ -86,6 +87,11 @@ export function LyricsDisplay({
   followCue?: object;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (settings.lyrics_rainbow && scroll.current) return watchRainbowLines(scroll.current);
+  }, [lyrics, settings.lyrics_rainbow, settings.lyrics_highlighter, settings.lyrics_animator, settings.lyrics_simple,
+    settings.lyric_size, settings.lyric_font, settings.lyrics_font_enabled, settings.lyrics_right_align,
+    settings.lyrics_flip_duet, settings.lyrics_wide_duet]);
   const showSections = settings.lyrics_section_display === "on" && !captions;
   const showSingerColors = settings.lyrics_section_display !== "off" && !captions;
   const songVoices = useMemo(() => showSingerColors && lyrics.lines.some(line => line.section)
@@ -685,7 +691,6 @@ export function LyricsDisplay({
                 readOnly={captions}
                 past={past}
                 blur={blur}
-                rainbowIndex={settings.lyrics_rainbow ? index : undefined}
                 voiceGlow={voiceGlow}
                 voiceRgb={voice?.lineRgb}
                 voiceRgbs={voice?.voiceRgbs}
@@ -779,7 +784,6 @@ const LyricRow = memo(function LyricRow({
   readOnly,
   past,
   blur,
-  rainbowIndex,
   voiceGlow,
   voiceRgb,
   voiceRgbs,
@@ -799,7 +803,6 @@ const LyricRow = memo(function LyricRow({
   readOnly?: boolean;
   past: boolean;
   blur: number;
-  rainbowIndex?: number;
   voiceGlow: number;
   voiceRgb?: string;
   voiceRgbs?: readonly string[];
@@ -820,7 +823,6 @@ const LyricRow = memo(function LyricRow({
         "--blur": `${blur}px`,
         "--voice-rgb": voiceRgb,
         "--voice-presence": voiceGlow || undefined,
-        "--rainbow-line-index": rainbowIndex,
       } as CSSProperties}
       onClick={readOnly ? undefined : action.click}
       disabled={readOnly ? undefined : !synced && reviewIndex === undefined}
