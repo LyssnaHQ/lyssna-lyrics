@@ -1,5 +1,15 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-1a4c83f
+
+### ⚙️ Settings
+
+- Editable slider values now appear in input boxes, including **Lyric timing offset**.
+
+### ✍️ TTML Creator
+
+- Open calibration whenever you need it with **Calibrate Offset**. It no longer pops up on first launch.
+
 ## v1.5.1-d7474ea
 
 ### 🛠️ Fixes
