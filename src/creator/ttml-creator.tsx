@@ -2001,7 +2001,7 @@ export function TtmlCreator({
   const wordField = useRef<HTMLInputElement>(null);
   const textRedoField = useRef<HTMLInputElement>(undefined);
   const scrolledAt = useRef(0);
-  const revealTimingWord = useRef(false);
+  const timingScrollFromLine = useRef<number | undefined>(undefined);
   const editable = !draftPreview && !textMode && lines.length > 0 && !previewing;
   const position = useCreatorClock(isPlaying, heard, { enabled: editable, boundaries: rowTiming.boundaries, tapOffset: offset });
   const diagnosticLogging = useSyncExternalStore(subscribeDiagnosticLogging, diagnosticLoggingEnabled);
@@ -2507,9 +2507,12 @@ export function TtmlCreator({
             const time = snapped ?? rawTime;
             const timed = markStart(lines, at, time, predictAfterPause && snapped === undefined);
             logTap(timed, time);
+            if (timed !== lines) {
+              scrolledAt.current = Date.now();
+              timingScrollFromLine.current ??= cursor.line;
+            }
             setLines(timed);
             if (at !== cursor) {
-              revealTimingWord.current = true;
               stateRef.current.cursor = at;
               setCursor(at);
             }
@@ -2533,7 +2536,7 @@ export function TtmlCreator({
             }
             if (result.lines !== lines) {
               scrolledAt.current = Date.now();
-              revealTimingWord.current = true;
+              timingScrollFromLine.current ??= cursor.line;
             }
             setLines(result.lines);
             if (manual) manualTimingCursor.current = result.cursor;
@@ -2689,7 +2692,7 @@ export function TtmlCreator({
     if (previewReturn.current === "position") {
       previewReturn.current = "centering";
       manualTimingCursor.current = undefined;
-      revealTimingWord.current = false;
+      timingScrollFromLine.current = undefined;
       const position = read();
       const at = cursorAt(lines, position, rowTiming.spans);
       const part = syncRoman ? rowTiming.readings[at.line]?.[at.unit]?.timings.findIndex(
@@ -2706,31 +2709,40 @@ export function TtmlCreator({
     const alreadyVisible = clickedLine.current === cursor.line;
     clickedLine.current = undefined;
     if (alreadyVisible) return;
-    if (touringRef.current || revealTimingWord.current) return;
+    if (touringRef.current || timingScrollFromLine.current !== undefined) return;
     centre(cursor.line);
   }, [cursor.line, centre]);
   useEffect(() => {
-    if (!revealTimingWord.current) return;
-    revealTimingWord.current = false;
-    cancelAnimationFrame(glide.current);
-    if (touringRef.current) return;
+    if (timingScrollFromLine.current === undefined) return;
+    if (touringRef.current) {
+      timingScrollFromLine.current = undefined;
+      return;
+    }
     // Keep focus and layout work out of the timing key's event handler.
     const frame = window.requestAnimationFrame(() => {
+      const fromLine = timingScrollFromLine.current;
+      if (fromLine === undefined || stateRef.current.cursor !== cursor) return;
+      timingScrollFromLine.current = undefined;
       const container = list.current;
-      const word = container?.querySelector<HTMLElement>(`.ttml-line[data-line="${cursor.line}"] .ttml-unit[aria-current='true']`);
-      if (!container || !word) return;
-      const viewport = container.getBoundingClientRect();
-      const selection = word.getBoundingClientRect();
+      if (!container) return;
+      const word = container.querySelector<HTMLElement>(`.ttml-line[data-line="${cursor.line}"] .ttml-unit[aria-current='true']`);
       const active = focused();
-      if (active !== word && active?.matches(".ttml-unit") && container.contains(active)) {
+      if (word && active !== word && active?.matches(".ttml-unit") && container.contains(active)) {
         word.focus({ preventScroll: true });
       }
+      if (fromLine !== cursor.line) {
+        centre(cursor.line, true, true);
+        return;
+      }
+      if (!word) return;
+      const viewport = container.getBoundingClientRect();
+      const selection = word.getBoundingClientRect();
       if (selection.top < viewport.top || selection.bottom > viewport.bottom) {
-        container.scrollTop += (selection.top + selection.bottom - viewport.top - viewport.bottom) / 2;
+        centre(cursor.line, true, true);
       }
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [lines, cursor, window]);
+  }, [lines, cursor, centre, window]);
 
   // Overlapping lines sing together, including backing vocals.
   const liveWords = useMemo(() => singingAt(lines, rowTiming.spans, position), [lines, rowTiming, position]);
