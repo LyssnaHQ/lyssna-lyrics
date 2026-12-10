@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-b541973
+
+### ⚙️ Settings
+
+- Click or tap a **New** badge to mark it as seen. Category icons stay green until you've cleared every badge in that category.
+- **Unison** has a **New** badge under **Settings > Sources > Source priority** for users upgrading to this build.
+
 ## v1.5.1-485b599
 
 ### 🔍 Reviewing
