@@ -698,9 +698,10 @@ export function TtmlCreator({
   }, [window, flushDraft, snapshot]);
 
   const editedFor = useRef<string | undefined>(undefined);
+  const sourceLyrics = state.lyrics && canSeed(state.lyrics) ? state.lyrics : undefined;
   useEffect(() => {
     const draft = initialDraft.current;
-    const lyrics = state.lyrics;
+    const lyrics = sourceLyrics;
     if (!track || !here || draftPreview || reviewing || textMode || !lyrics || state.lyrics_uri !== track.uri ||
         !draft?.stored || draft.uri !== track.uri || draft.lines !== lines || linesRef.current !== lines) return;
     const restored = restoreGeneratedBackgroundOrder(lines, lyrics);
@@ -709,9 +710,9 @@ export function TtmlCreator({
     replaceLines(restored);
     setText(previous => previous === toText(lines) ? toText(restored) : previous);
     setCursor(at => clampCursor(restored, { ...at, line: restored.indexOf(lines[at.line]) }));
-  }, [draftPreview, here, lines, replaceLines, reviewing, state.lyrics, state.lyrics_uri, textMode, track]);
+  }, [draftPreview, here, lines, replaceLines, reviewing, sourceLyrics, state.lyrics_uri, textMode, track]);
   useEffect(() => {
-    const lyrics = state.lyrics;
+    const lyrics = sourceLyrics;
     if (
       !track ||
       !here ||
@@ -719,8 +720,7 @@ export function TtmlCreator({
       editedFor.current === track.uri ||
       state.lyrics_uri !== track.uri ||
       !lyrics?.lines.length ||
-      lyrics.instrumental ||
-      !canSeed(lyrics)
+      lyrics.instrumental
     )
       return;
     if (lines.length || text.trim() || loadDraft(track.uri)) return;
@@ -739,7 +739,7 @@ export function TtmlCreator({
     track,
     here,
     reviewing,
-    state.lyrics,
+    sourceLyrics,
     state.lyrics_uri,
     lines.length,
     text,
@@ -1743,16 +1743,16 @@ export function TtmlCreator({
         : splitUnit(lines, at, cutAt(unit.text, choice.offsets)),
     );
   };
-  const seedable = !reviewing && here && state.lyrics_uri === track?.uri && !!state.lyrics?.lines.length && canSeed(state.lyrics);
+  const seedable = !reviewing && here && state.lyrics_uri === track?.uri && !!sourceLyrics?.lines.length;
   const seedHint = reviewing ? "Review uses the submitted lyrics" : seedable
-    ? state.lyrics?.estimated_words ? "Estimated word timings you can edit" : `Use the lyrics from ${state.lyrics?.source}`
+    ? sourceLyrics.estimated_words ? "Estimated word timings you can edit" : `Use the lyrics from ${sourceLyrics.source}`
     : !here ? "Play this song to look up its lyrics"
       : state.lyrics_pending ? "Looking up lyrics…" : "No lyrics found from Creator sources";
   const startFromLyrics = () => {
-    if (!track || !state.lyrics || !seedable) return;
-    const seeded = fromLyrics(state.lyrics);
+    if (!track || !seedable) return;
+    const seeded = fromLyrics(sourceLyrics);
     setDraftReview(undefined);
-    setAppleOriginal(state.lyrics.appleOriginal);
+    setAppleOriginal(sourceLyrics.appleOriginal);
     setLines(seeded);
     const normalized = linesRef.current;
     const seededText = toText(normalized);
@@ -1762,10 +1762,10 @@ export function TtmlCreator({
   };
   const [resettingSource, setResettingSource] = useState(false);
   const [checkedSource, setCheckedSource] = useState<{ uri: string; basedOn?: Lyrics; lines: CreatorLine[]; name: string }>();
-  const availableSource = state.lyrics_uri === track?.uri && state.lyrics?.lines.length &&
-    state.lyrics.source !== "Imported TTML" && state.lyrics.source !== "Imported LRC" ? state.lyrics : undefined;
-  const sourceLines = useMemo(() => state.lyrics_uri === track?.uri && state.lyrics?.lines.length
-    ? joinHyphenated(fromLyrics(state.lyrics)) : undefined, [state.lyrics_uri, state.lyrics, track?.uri]);
+  const availableSource = state.lyrics_uri === track?.uri && sourceLyrics?.lines.length &&
+    sourceLyrics.source !== "Imported TTML" && sourceLyrics.source !== "Imported LRC" ? sourceLyrics : undefined;
+  const sourceLines = useMemo(() => state.lyrics_uri === track?.uri && sourceLyrics?.lines.length
+    ? joinHyphenated(fromLyrics(sourceLyrics)) : undefined, [state.lyrics_uri, sourceLyrics, track?.uri]);
   useLayoutEffect(() => {
     const initial = initialDraft.current;
     if (!track || initial?.uri !== track.uri || lines !== linesRef.current) return;
@@ -1778,7 +1778,7 @@ export function TtmlCreator({
         (!sourceLines || lyricsDifferForPreview(sourceLines, lines)),
     });
   }, [lines, track, sourceLines, state.lyrics_pending, draftReview, reviewing]);
-  const checked = checkedSource?.uri === track?.uri && checkedSource?.basedOn === state.lyrics ? checkedSource : undefined;
+  const checked = checkedSource?.uri === track?.uri && checkedSource?.basedOn === sourceLyrics ? checkedSource : undefined;
   const comparedSourceLines = checked?.lines ?? (availableSource ? sourceLines : undefined);
   const sourceName = checked?.name ?? availableSource?.source;
   const matchesSource = useMemo(() => comparedSourceLines && sameDraftLines(comparedSourceLines, lines), [comparedSourceLines, lines]);
@@ -1836,7 +1836,7 @@ export function TtmlCreator({
         notify("The draft changed while looking up source lyrics.", true);
         return;
       }
-      if (!lyrics?.lines.length) {
+      if (!lyrics?.lines.length || !canSeed(lyrics)) {
         notify("No source lyrics found for this song.", true);
         return;
       }
@@ -1845,7 +1845,7 @@ export function TtmlCreator({
         notify("The source has no editable lyric lines.", true);
         return;
       }
-      setCheckedSource({ uri: draft.uri, basedOn: state.lyrics, lines: seeded, name: lyrics.source });
+      setCheckedSource({ uri: draft.uri, basedOn: sourceLyrics, lines: seeded, name: lyrics.source });
       if (sameDraftLines(draft.lines, seeded) && (!textMode || draft.text === toText(seeded))) {
         setAppleOriginal(lyrics.appleOriginal);
         notify(`Current source: ${lyrics.source}`);

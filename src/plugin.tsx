@@ -89,7 +89,7 @@ import { createSpotifyCapture, type SpotifyCapture } from "./creator/spotify-cap
 import { recordingVolume } from "./creator/recording-volume";
 import { clearLegacySpectrogramsOnUpgrade } from "./creator/spectrum-storage";
 import { PlaybarRecorder } from "./creator/auto-record";
-import { fromLyrics, joinHyphenated, toLyrics } from "./creator/ttml-creator-model";
+import { canSeed, fromLyrics, joinHyphenated, toLyrics } from "./creator/ttml-creator-model";
 import { dismissDraft, publishDraftPreview, useDraftPreview } from "./creator/ttml-working";
 import { trackLyssnaListens, useLyssnaPlay } from "./lyssna-plays";
 import { MotionArtwork, startMotionArtworkPrefetch, useAlbumMotionArtwork, type ReadyMotionCover } from "./motion-artwork";
@@ -826,8 +826,9 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   });
   const pendingDraft = !!savedDraft && !detachedPreview && foundLyrics.waiting && !foundLyrics.lyrics;
   const draftMatchesSource = useMemo(() => {
-    if (!savedDraft || detachedPreview || !foundLyrics.lyrics?.lines.length) return false;
-    const source = toLyrics(joinHyphenated(fromLyrics(foundLyrics.lyrics)));
+    const lyrics = foundLyrics.lyrics;
+    if (!savedDraft || detachedPreview || !lyrics?.lines.length || !canSeed(lyrics)) return false;
+    const source = toLyrics(joinHyphenated(fromLyrics(lyrics)));
     return JSON.stringify(source.lines) === JSON.stringify(savedDraft.lines);
   }, [savedDraft, detachedPreview, foundLyrics.lyrics]);
   useEffect(() => {

@@ -144,7 +144,7 @@ export async function readLyricsSelection(track: Track, duration: number, source
   displayUncurated, onProvisionalLyrics, onGimmicks,
 }: ReadOptions & { displayUncurated?: boolean; onProvisionalLyrics?: (lyrics: Lyrics) => void;
   onGimmicks?: (gimmicks: SongGimmicks) => void } = {}): Promise<LyricsSelection> {
-  const available = (id: LyricSource) => !track.local || id !== "spotify";
+  const available = (id: LyricSource) => (!track.local || id !== "spotify") && (!forCreator || id !== "unison");
   sources = sources.filter(available);
   let isrcLookup: Promise<string | undefined> | undefined;
   const lookupIsrc: Host["lookupIsrc"] = (id, known) => isrcLookup ??= track.local

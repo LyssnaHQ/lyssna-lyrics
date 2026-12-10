@@ -15,8 +15,7 @@ export async function readCreatorSongwriters(host: Host, track: Track, duration:
 
 export async function currentCreatorLyrics(host: Host, track: Track, duration: number, sources: LyricSource[],
   appleSyncPreference: AppleSyncPreference, allowLrcRedAi: boolean) {
-  // Creator seeds do not carry Unison's linked provider and submitter credits into drafts.
-  const lyrics = await readLyrics(track, duration, sources.filter(source => source !== "unison"), host, {
+  const lyrics = await readLyrics(track, duration, sources, host, {
     preferred: songLyricSource(track),
     appleSyncPreference,
     allowLrcRedAi,
