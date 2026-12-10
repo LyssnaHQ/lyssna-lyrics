@@ -262,6 +262,25 @@
 .ttml-offset input {
   width: 72px;
 }
+.ttml-romanization-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ttml-romanization-view .settings-select {
+  width: auto;
+  min-width: 0;
+  height: 32px;
+  border-radius: 7px;
+}
+.ttml-romanization-text {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
 .ttml-progress {
   margin-left: auto;
   color: var(--muted);
@@ -1915,15 +1934,15 @@
   gap: 4px;
 }
 .ttml-spectrum-tools { justify-content: safe flex-end; }
-.ttml-spectrum-footer[data-icons-only] > :is(.ttml-audio-tools, .ttml-spectrum-tools) {
+.ttml-spectrum-footer > [data-wrap] {
   flex-wrap: wrap;
 }
-.ttml-spectrum-footer[data-icons-only] :is(.ttml-audio-tools > button, .ttml-spectrum-tool) {
+.ttml-spectrum-footer button[data-icon-only] {
   justify-content: center;
   width: 32px;
   padding-inline: 0;
 }
-.ttml-spectrum-footer[data-icons-only] :is(.ttml-audio-tools > button, .ttml-spectrum-tool) > span {
+.ttml-spectrum-footer button[data-icon-only] > span {
   display: none;
 }
 .lyssna-editor-audio-picker:is(.on, [aria-pressed="true"]) {

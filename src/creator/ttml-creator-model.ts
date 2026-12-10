@@ -1965,11 +1965,13 @@ export function clearTiming(lines: CreatorLine[], at: Cursor) {
   });
 }
 
-export function clearAll(lines: CreatorLine[]): CreatorLine[] {
+export function clearAll(lines: CreatorLine[], preserveReadings = false): CreatorLine[] {
   return lines.map((line) => ({
     ...line,
     lineTiming: undefined,
-    units: line.units.map(({ text, joined }) => ({ text, joined })),
+    units: line.units.map(unit => preserveReadings
+      ? { ...unit, start: undefined, end: undefined, romanStarts: undefined }
+      : { text: unit.text, joined: unit.joined }),
   }));
 }
 
@@ -3510,7 +3512,7 @@ export function fileName(meta: SongMeta): string {
 }
 
 /** Every word, timed or not, so the romanizer sees the whole song. */
-export function romanizeRequest(lines: CreatorLine[]): Lyrics {
+export function romanizeRequest(lines: CreatorLine[], suppliedReadings = false): Lyrics {
   return {
     lines: lines.map((line) => {
       const words = line.units.map((unit, index) => ({
@@ -3523,7 +3525,7 @@ export function romanizeRequest(lines: CreatorLine[]): Lyrics {
         end_ms: 0,
         text: words.map((word) => word.text).join(""),
         translation: "",
-        romanization: "",
+        romanization: suppliedReadings ? line.romanization ?? "" : "",
         words,
         background: line.background,
         opposite: line.opposite,

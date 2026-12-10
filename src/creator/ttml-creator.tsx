@@ -166,6 +166,8 @@ import {
   unknownSections,
 } from "./ttml-creator-model";
 import { romanizeLyrics } from "../lyssna/romanization";
+import type { LanguageMode } from "../lyssna/language-mode";
+import { creatorRomanizationKey, sameCreatorText, useCreatorRomanization } from "./romanization-view";
 import { resolveSongVoices } from "../lyssna/voice-colors";
 import { MetadataDialog } from "./ttml-metadata";
 import { CreatorAudioFooter, CreatorPlay, CreatorSpectrogramToggle, CreatorSpeed, TtmlBar } from "./ttml-bar";
@@ -199,6 +201,7 @@ const FORMAT_NAMES: Record<ExportFormat | "ttml", string> = {
 import {
   type KeyAction,
   type KeyMap,
+  CreatorRomanizationSelect,
   CreatorSettingsDialog,
   actionFor,
   fixIngSplitsLabel,
@@ -521,6 +524,14 @@ export function TtmlCreator({
   }, []);
   const [text, setText] = useState("");
   const [textMode, setTextMode] = useState(false);
+  const [romanizationMode, setRomanizationMode] = useState<LanguageMode>(() => {
+    const mode = readStorage(creatorRomanizationKey);
+    return mode === "inline" || mode === "replace" ? mode : "off";
+  });
+  const textLocked = romanizationMode !== "off" && !textMode && lines.length > 0;
+  const lockText = useRef(textLocked);
+  lockText.current = textLocked;
+  const displayedReadings = useCreatorRomanization(lines, textLocked && !draftPreview, state.settings.romaji_as_written);
   const geniusTextDraft = useRef<{ uri: string; text: string; lines: CreatorLine[] }>(undefined);
   const [cursor, setCursor] = useState<Cursor>({ line: 0, unit: 0 });
   const manualTimingCursor = useRef<Cursor | undefined>(undefined);
@@ -809,7 +820,9 @@ export function TtmlCreator({
   const setLines = useCallback(
     (next: CreatorLine[] | ((previous: CreatorLine[]) => CreatorLine[])) => {
       const previous = linesRef.current;
-      const value = joinHyphenated(typeof next === "function" ? next(previous) : next);
+      const updated = typeof next === "function" ? next(previous) : next;
+      if (lockText.current && !sameCreatorText(previous, updated)) return;
+      const value = lockText.current ? updated : joinHyphenated(updated);
       if (value === previous) return;
       history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), { lines: previous }];
       history.current.future = [];
@@ -818,8 +831,9 @@ export function TtmlCreator({
     [replaceLines],
   );
   const restoreHistory = useCallback((from: "past" | "future", to: "past" | "future") => {
-    const entry = history.current[from].pop();
-    if (!entry) return;
+    const entry = history.current[from].at(-1);
+    if (!entry || (lockText.current && (entry.draft || !sameCreatorText(linesRef.current, entry.lines)))) return;
+    history.current[from].pop();
     const { text, metadata, appleOriginal } = current.current;
     history.current[to].push({ lines: linesRef.current, draft: entry.draft && { text, metadata, appleOriginal } });
     replaceLines(entry.lines);
@@ -854,7 +868,7 @@ export function TtmlCreator({
   [lines, reviewingGenius]);
   const ignoreKey = (difference: GeniusChanges["differs"][number]) => JSON.stringify([track?.uri, difference.text, difference.genius]);
   const openGenius = () => {
-    if (!track) return;
+    if (!track || lockText.current) return;
     const url = geniusLookup(track.name, track.artists[0]?.name ?? "");
     url.searchParams.set("open", "1");
     window.open(url.href, "_blank", "noopener,noreferrer");
@@ -862,7 +876,7 @@ export function TtmlCreator({
     notify("Copy the plain lyrics from Genius and paste them into the editor.");
   };
   const fromGenius = async (kind?: GeniusKind) => {
-    if (!track || fetchingGenius) return;
+    if (!track || fetchingGenius || lockText.current) return;
     const uri = track.uri;
     const artist = track.artists[0]?.name ?? "";
     const previousText = current.current.text;
@@ -871,7 +885,7 @@ export function TtmlCreator({
     setFetchingGenius(true);
     try {
       const found = await fetchGenius(track);
-      if (current.current.uri !== uri) return;
+      if (current.current.uri !== uri || lockText.current) return;
       if (kind) {
         const before = current.current.lines;
         if (!before.length) return;
@@ -897,7 +911,7 @@ export function TtmlCreator({
         setTextMode(true);
       }
     } catch {
-      if (current.current.uri !== uri) return;
+      if (current.current.uri !== uri || lockText.current) return;
       notify("Couldn’t get lyrics from Genius. Open Genius and paste the lyrics or section names.", true);
       setGeniusOpen(true);
     } finally {
@@ -906,7 +920,7 @@ export function TtmlCreator({
   };
   const geniusButton = (
     <span className="ttml-export ttml-genius">
-      <button disabled={!track || fetchingGenius} onClick={() => setGeniusOpen(!geniusOpen)}
+      <button disabled={!track || fetchingGenius || textLocked} onClick={() => setGeniusOpen(!geniusOpen)}
         title="Lyrics, lyric fixes, or sections from Genius" aria-label="Genius" aria-expanded={geniusOpen} aria-busy={fetchingGenius}>
         <Globe size={15} />
         <span className="ttml-label">{fetchingGenius ? "Asking Genius…" : "Genius"}</span>
@@ -1106,6 +1120,7 @@ export function TtmlCreator({
     setTextMode(false);
   };
   const openText = () => {
+    if (lockText.current) return;
     geniusTextDraft.current = undefined;
     setText(toText(lines));
     setTextMode(true);
@@ -1144,11 +1159,13 @@ export function TtmlCreator({
   const [splittingReading, setSplittingReading] = useState<Cursor | null>(null);
   const [sectionEdit, setSectionEdit] = useState<{ line: number; part: string; singer: string }>();
   const sectionName = useId();
-  const editSection = (line: number) => setSectionEdit({
-    line,
-    part: normalizeSongPart(lines[line]?.part ?? ""),
-    singer: lines[sectionStart(lines, line)]?.singer ?? "",
-  });
+  const editSection = (line: number) => {
+    if (!lockText.current) setSectionEdit({
+      line,
+      part: normalizeSongPart(lines[line]?.part ?? ""),
+      singer: lines[sectionStart(lines, line)]?.singer ?? "",
+    });
+  };
   const [replacing, setReplacing] = useState<Cursor | null>(null);
   const openMenu = (event: ReactMouseEvent, at: Cursor) => {
     event.preventDefault();
@@ -1333,9 +1350,10 @@ export function TtmlCreator({
     </button>}
   </>;
   const [romanNote, setRomanNote] = useState("");
-  const [syncRoman, setSyncRoman] = useState(
+  const [timeReadings, setTimeReadings] = useState(
     () => readStorage(SYNC_ROMAN_KEY) === "1",
   );
+  const syncRoman = timeReadings && !textLocked;
   const autoRomanize = async () => {
     const source = current.current.uri;
     const request = romanizeRequest(lines);
@@ -1408,6 +1426,10 @@ export function TtmlCreator({
   };
   const startDrag = (event: ReactDragEvent, next: Drag) => {
     event.stopPropagation();
+    if (lockText.current) {
+      event.preventDefault();
+      return;
+    }
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", "");
     if (next.kind === "word") {
@@ -1557,12 +1579,17 @@ export function TtmlCreator({
   const lineMenuGroups = (index: number): MenuAction[][] => {
     const line = lines[index];
     if (!line) return [];
+    const span = lineSpan(line);
+    const timing: MenuAction[] = [
+      { label: "Play from this line", disabled: !span, run: () => span && seek(span.start) },
+      { label: "Clear line timing", disabled: !span, run: () => setLines(clearLines(lines, new Set([index]))) },
+    ];
+    if (textLocked) return [...commentActions(index), timing];
     const addAt = (after: number) => {
       setLines(insertBlankLine(lines, after));
       setCursor({ line: after + 1, unit: 0 });
       setFocusLine(after + 1);
     };
-    const span = lineSpan(line);
     return [
       ...commentActions(index),
       [
@@ -1590,18 +1617,7 @@ export function TtmlCreator({
         label: line.part ? "Edit section" : "Start section here",
         run: () => editSection(index),
       }, ...(line.part ? [{ label: "Remove section", run: () => setLines(setSection(lines, index)) }] : [])],
-      [
-        {
-          label: "Play from this line",
-          disabled: !span,
-          run: () => span && seek(span.start),
-        },
-        {
-          label: "Clear line timing",
-          disabled: !span,
-          run: () => setLines(clearLines(lines, new Set([index]))),
-        },
-      ],
+      timing,
       [
         {
           label: "Delete line",
@@ -1614,6 +1630,10 @@ export function TtmlCreator({
     const line = lines[at.line];
     const unit = line?.units[at.unit];
     if (!line || !unit) return [];
+    if (textLocked) return [...commentActions(at.line, at.unit), [
+      { label: "Play from this word", disabled: unit.start === undefined, run: () => playUnit(at) },
+      { label: "Clear word timing", run: () => setLines(clearTiming(lines, at)) },
+    ]];
     const suggestion = suggestSplit(unit.text, learned);
     const chosen =
       group.length > 1 &&
@@ -1750,7 +1770,7 @@ export function TtmlCreator({
     : !here ? "Play this song to look up its lyrics"
       : state.lyrics_pending ? "Looking up lyrics…" : "No lyrics found from Creator sources";
   const startFromLyrics = () => {
-    if (!track || !seedable) return;
+    if (!track || !seedable || lockText.current) return;
     const seeded = fromLyrics(sourceLyrics);
     setDraftReview(undefined);
     setAppleOriginal(sourceLyrics.appleOriginal);
@@ -1793,7 +1813,7 @@ export function TtmlCreator({
   }, [clearArmed, window]);
   useEffect(() => { setClearArmed(false); setSectionEdit(undefined); setSplittingReading(null); }, [track?.uri]);
   const clearDraft = () => {
-    if (!track || !here) return;
+    if (!track || !here || lockText.current) return;
     if (!clearArmed) {
       setClearArmed(true);
       return;
@@ -1825,13 +1845,13 @@ export function TtmlCreator({
     </button>
   </>;
   const resetToSource = async () => {
-    if (!track || !here || resettingSource) return;
+    if (!track || !here || resettingSource || lockText.current) return;
     const draft = current.current;
     setResettingSource(true);
     try {
       const lyrics = await onResetToSource(track);
       const latest = current.current;
-      if (!root.isConnected || latest.uri !== draft.uri) return;
+      if (!root.isConnected || latest.uri !== draft.uri || lockText.current) return;
       if (linesRef.current !== draft.lines || latest.text !== draft.text ||
         latest.metadata !== draft.metadata || latest.appleOriginal !== draft.appleOriginal) {
         notify("The draft changed while looking up source lyrics.", true);
@@ -1955,6 +1975,7 @@ export function TtmlCreator({
   const mergeSelectedWords = useCallback((event: ReactMouseEvent, at: Cursor) => {
     if (!event.shiftKey || event.button !== 0) return false;
     event.preventDefault();
+    if (lockText.current) return true;
     const before = shiftClickSelection.current;
     shiftClickSelection.current = undefined;
     const selected = before?.lines === lines && before.at.line === at.line && before.at.unit === at.unit
@@ -2065,7 +2086,7 @@ export function TtmlCreator({
       );
     };
     const onPasteKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "v") return;
+      if (event.key.toLowerCase() !== "v" || lockText.current) return;
       if (event.type === "keydown") {
         if (event.repeat || !isClipboardShortcut(event) || !canUseLineClipboard(event)) return;
         pasteShortcut = "pressed";
@@ -2090,7 +2111,7 @@ export function TtmlCreator({
       insertCopiedLines(after, copied.lines);
     };
     const onPaste = (event: ClipboardEvent) => {
-      if (!canUseLineClipboard(event)) return;
+      if (!canUseLineClipboard(event) || lockText.current) return;
       if (pasteShortcut === "fallback") {
         pasteShortcut = undefined;
         event.preventDefault();
@@ -2359,6 +2380,13 @@ export function TtmlCreator({
       const pickedLines = pickedRef.current;
       let handled = true;
       let timingDetails: DiagnosticFields | undefined;
+      if (lockText.current && (deleteKey || (erase && (ctrl || pickedLines.size || writingRef.current)) ||
+          (ctrl && (key === "e" || key === "d")) || event.key === "F2" ||
+          (event.key === "Enter" && !target.closest("button, a")))) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (!ctrl && erase && pickedLines.size) {
         const next = removeLines(lines, pickedLines);
         setLines(next);
@@ -2967,6 +2995,7 @@ export function TtmlCreator({
     setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
   };
   const importFile = async (file: File) => {
+    if (lockText.current) return;
     if (file.size > 2_000_000) return notify("Lyric file exceeds 2 MB", true);
     const format = formatOf(file.name);
     const previous = current.current;
@@ -2975,7 +3004,7 @@ export function TtmlCreator({
       const parsed = (WORD_FORMATS as readonly string[]).includes(format)
         ? parseWordFormat(format as WordFormat, source)
         : fromLyrics(await onParse(file.name, source, track));
-      if (!root.isConnected) return;
+      if (!root.isConnected || lockText.current) return;
       if (current.current !== previous) return notify("The draft changed while the file was loading. Import it again.", true);
       if (!parsed.length)
         return notify(`No lyrics found in ${file.name}.`, true);
@@ -3097,6 +3126,7 @@ export function TtmlCreator({
       );
   };
   const restore = (version: DraftVersion) => {
+    if (lockText.current) return;
     setReviewEdit(undefined);
     setDraftReview(undefined);
     setAppleOriginal(version.appleOriginal);
@@ -3158,7 +3188,7 @@ export function TtmlCreator({
                           {version.lines.length === 1 ? "" : "s"}
                         </small>
                       </span>
-                      <button onClick={() => restore(version)}>Restore</button>
+                      <button disabled={textLocked} onClick={() => restore(version)}>Restore</button>
                     </li>
                   ))}
                 {saves.versions.length > 2 && (
@@ -3239,6 +3269,17 @@ export function TtmlCreator({
   const speedControl = <CreatorSpeed speed={shownSpeed} min={MIN_SPEED} max={MAX_SPEED}
     disabled={!here || (!state.speedEnabled && !replayAvailable)}
     onChange={(value) => slideSpeed(clampSpeed(value))} />;
+  const changeRomanizationMode = (mode: LanguageMode) => {
+    setRomanizationMode(mode);
+    writeStorage(creatorRomanizationKey, mode === "off" ? null : mode);
+    setInline(null);
+    setMenu(null);
+    setGeniusOpen(false);
+    endDrag();
+  };
+  const romanizationControl = <label className="ttml-romanization-view">
+    Romanization <CreatorRomanizationSelect mode={romanizationMode} onChange={changeRomanizationMode} />
+  </label>;
 
   if (draftPreview) return null;
 
@@ -3324,6 +3365,7 @@ export function TtmlCreator({
           {geniusButton}
           <button
             onClick={pickImport}
+            disabled={textLocked}
             title="Import lyrics file (TTML, LRC, QRC, YRC, Lyricify Syllable or ESLyric)"
             aria-label="Import lyrics file"
           >
@@ -3540,12 +3582,13 @@ export function TtmlCreator({
               <button type="button" aria-haspopup="dialog" onClick={() => setCalibrating(true)}>
                 Calibrate Offset
               </button>
+              {romanizationControl}
               <button
                 className={`ttml-roman-toggle${syncRoman ? " active" : ""}`}
                 aria-pressed={syncRoman}
-                disabled={!lines.some(hasWordRoman)}
+                disabled={textLocked || !lines.some(hasWordRoman)}
                 onClick={() => {
-                  setSyncRoman(!syncRoman);
+                  setTimeReadings(!syncRoman);
                   writeStorage(SYNC_ROMAN_KEY, syncRoman ? null : "1");
                 }}
                 title={
@@ -3555,7 +3598,7 @@ export function TtmlCreator({
                 }
               >
                 <Languages size={15} />
-                Romanization
+                Time readings
               </button>
               <span className="ttml-progress">
                 {done}/{total} {lineTimed > 0 && lineTimed === total ? "lines timed" : "timed"}
@@ -3577,7 +3620,7 @@ export function TtmlCreator({
                 <span className="ttml-label">Redo</span>
               </button>
               <button
-                onClick={() => setLines(clearAll(lines))}
+                onClick={() => setLines(clearAll(lines, textLocked))}
                 disabled={!done}
                 title="Clear every timing"
                 aria-label="Clear every timing"
@@ -3587,7 +3630,7 @@ export function TtmlCreator({
               </button>
               {!reviewing && <button
                 onClick={() => void resetToSource()}
-                disabled={!here || resettingSource || submitting}
+                disabled={textLocked || !here || resettingSource || submitting}
                 aria-label={resetLabel}
                 aria-busy={resettingSource}
                 title={currentSource ?? "Replace this draft with the best available lyric source"}
@@ -3600,6 +3643,8 @@ export function TtmlCreator({
           {writing && (
             <div className="ttml-write-actions">
               <div className="ttml-row">
+                {romanizationControl}
+                {!textLocked && <>
                 <button
                   onClick={startFromLyrics}
                   disabled={!seedable}
@@ -3633,6 +3678,7 @@ export function TtmlCreator({
                   Auto romanize
                 </button>
                 {splitButtons}
+                </>}
               </div>
               <button className="primary" onClick={() => setTab("sync")}>
                 Continue to Sync
@@ -3645,7 +3691,7 @@ export function TtmlCreator({
               role="toolbar"
               aria-label="Edit lyrics"
             >
-              <label className="ttml-field ttml-field-word">
+              {!textLocked && <><label className="ttml-field ttml-field-word">
                 <span>
                   Word <kbd>{IS_MAC ? "⌘E" : "F2"}</kbd>
                   {!IS_MAC && <kbd>Ctrl+E</kbd>}
@@ -3715,8 +3761,10 @@ export function TtmlCreator({
                   />
                 </label>
               ))}
+              </>}
               <span className="ttml-edit-tools">
                 {previewToggle}
+                {!textLocked && <>
                 {draftActions}
                 <button
                   onClick={startFromLyrics}
@@ -3739,6 +3787,7 @@ export function TtmlCreator({
                   Auto romanize
                 </button>
                 {splitButtons}
+                </>}
               </span>
             </div>
           )}
@@ -3747,6 +3796,7 @@ export function TtmlCreator({
               {romanNote}
             </p>
           )}
+          {textLocked && <p className="ttml-hint">Text editing is locked while romanization is on.</p>}
           {pickBar}
           <div
             className="ttml-lines"
@@ -3790,8 +3840,8 @@ export function TtmlCreator({
                   else if (drag?.kind === "line") landLines(event, drag, lineIndex, canJoinSection(drag, lineIndex) && !firstHalf(event, true));
                 }}>
                 <button type="button" className="ttml-part" data-section-start={lineIndex}
-                  draggable onDragStart={(event) => dragSection(event, lineIndex)}
-                  title={`Drag to move the header. Shift-drag to move the whole section. Click to edit. ${MODIFIER}-click to select its lines.`}
+                  draggable={!textLocked} onDragStart={(event) => dragSection(event, lineIndex)}
+                  title={textLocked ? `${MODIFIER}-click to select its lines.` : `Drag to move the header. Shift-drag to move the whole section. Click to edit. ${MODIFIER}-click to select its lines.`}
                   onClick={(event) => {
                     if (event.ctrlKey || event.metaKey || event.shiftKey) selectSection(lineIndex);
                     else editSection(lineIndex);
@@ -3826,8 +3876,9 @@ export function TtmlCreator({
               const voices = sectionSingers[lineIndex];
               const voice = voices.length ? Math.max(0, voices.indexOf(line.sungBy ?? "")) : -1;
               const wordColor = (singer?: string) => voiceColorStyle(colors.voiceRgbs?.[voices.indexOf(singer ?? "")] ?? colors.lineRgb);
-              const hasSplitReadings = !syncRoman && readings.some(({ parts }) => parts.length > 1);
-              const adder = (
+              const hasSplitReadings = !textLocked && !syncRoman && readings.some(({ parts }) => parts.length > 1);
+              const previewReadings = displayedReadings?.[lineIndex];
+              const adder = !textLocked && (
                 <input
                   className="ttml-chip-add"
                   aria-label={`Add words to line ${lineIndex + 1}`}
@@ -3875,7 +3926,7 @@ export function TtmlCreator({
               const selectLine = <button type="button" className="ttml-line-select"
                 aria-label={`Select line ${lineIndex + 1}`} aria-pressed={picked.has(lineIndex)}
                 title={`Select line. Shift-click to select a range. ${MODIFIER}-click to add or remove it.`}
-                draggable onDragStart={event => dragLines(event, lineIndex)}
+                draggable={!textLocked} onDragStart={event => dragLines(event, lineIndex)}
                 onMouseDown={event => {
                   if (event.shiftKey || event.ctrlKey || event.metaKey) event.preventDefault();
                 }}
@@ -3889,7 +3940,7 @@ export function TtmlCreator({
                   onContextMenu={(event) => openLineMenu(event, lineIndex)}
                   className={`ttml-card ttml-line${VOICE_CLASS[voice] ?? ""}${line.background ? " background" : ""}${line.opposite ? " opposite" : ""}${cursor.line === lineIndex ? " current" : ""}${line.units.length ? "" : " empty"}${playingLine === lineIndex || liveWords.singing.has(lineIndex) ? " playing" : ""}${picked.has(lineIndex) ? " picked" : ""}${drag?.kind === "line" && drag.selected.has(lineIndex) ? " dragging" : ""}${dropClass(`line:${lineIndex}`)}`}
                   onPointerDown={(event) => {
-                    event.currentTarget.draggable = !(
+                    event.currentTarget.draggable = !textLocked && !(
                       event.target as Element
                     ).closest(`button, ${shortcutFields}`);
                   }}
@@ -3922,8 +3973,8 @@ export function TtmlCreator({
                       );
                   }}
                 >
-                  <span className="ttml-card-number" title={`${playingLine === lineIndex ? "Playback line. " : ""}Drag to move lines.`}
-                    draggable onDragStart={(event) => dragLines(event, lineIndex)}>
+                  <span className="ttml-card-number" title={textLocked ? undefined : `${playingLine === lineIndex ? "Playback line. " : ""}Drag to move lines.`}
+                    draggable={!textLocked} onDragStart={(event) => dragLines(event, lineIndex)}>
                     {playingLine === lineIndex && <Play size={10} fill="currentColor" aria-label="Playback line" />}
                     {lineIndex + 1}
                   </span>
@@ -3932,7 +3983,8 @@ export function TtmlCreator({
                       <div className="ttml-chips">
                         {line.units.map((unit, unitIndex) => {
                           const at = { line: lineIndex, unit: unitIndex };
-                          const editing =
+                          const previewReading = previewReadings?.[unitIndex];
+                          const editing = !textLocked &&
                             inline?.line === lineIndex &&
                             inline.unit === unitIndex;
                           const chosen =
@@ -3945,7 +3997,7 @@ export function TtmlCreator({
                               {unitIndex > 0 && !unit.joined && (
                                 <button
                                   className={`ttml-space${isSpace(at) ? " chosen" : ""}${dropClass(`gap:${lineIndex}:${unitIndex}`)}`}
-                                  draggable
+                                  draggable={!textLocked}
                                   onClick={(event) => pickSpace(event, at)}
                                   onDragStart={(event) => {
                                     // A picked space drags the picked words with it.
@@ -4014,11 +4066,11 @@ export function TtmlCreator({
                                   <button
                                     className={`ttml-chip${unit.joined ? " joined" : ""}${chosen ? " chosen" : ""}${drag?.kind === "word" && ((drag.at.line === lineIndex && drag.at.unit === unitIndex) || (drag.group && inGroup(at))) ? " dragging" : ""}${dropClass(`unit:${lineIndex}:${unitIndex}`)}`}
                                     title={
-                                      unit.joined
+                                      textLocked ? unit.text : unit.joined
                                         ? "Syllable. Double-click to edit; right-click to make it its own word."
                                         : "Double-click to edit; drag to move"
                                     }
-                                    draggable
+                                    draggable={!textLocked}
                                     onDragStart={(event) =>
                                       dragWords(event, at)
                                     }
@@ -4072,7 +4124,7 @@ export function TtmlCreator({
                                       setCursor(at);
                                     }}
                                     onDoubleClick={(event) => {
-                                      if (mergeSelectedWords(event, at)) return;
+                                      if (textLocked || mergeSelectedWords(event, at)) return;
                                       setCursor(at);
                                       setInline({ ...at, caretAtEnd: true });
                                     }}
@@ -4080,10 +4132,11 @@ export function TtmlCreator({
                                       openMenu(event, at)
                                     }
                                   >
-                                    {unit.text}
+                                    {romanizationMode === "replace" && previewReading ? previewReading : unit.text}
+                                    {romanizationMode === "inline" && previewReading && <small className="ttml-romanization-text" dir="auto">{previewReading}</small>}
                                   </button>
                                 )}
-                                {wordRoman && (
+                                {wordRoman && !textLocked && (
                                   <input
                                     className="ttml-roman"
                                     key={unit.roman ?? ""}
@@ -4128,7 +4181,7 @@ export function TtmlCreator({
                         {adder}
                         {selectLine}
                       </div>
-                      {(["translation", "romanization"] as const).map((key) => (
+                      {!textLocked && (["translation", "romanization"] as const).map((key) => (
                         <label key={key} className="ttml-card-extra">
                           {key === "translation"
                             ? "Translation:"
@@ -4162,6 +4215,7 @@ export function TtmlCreator({
                     <div className="ttml-cells">
                       {line.units.map((unit, unitIndex) => {
                         const at = { line: lineIndex, unit: unitIndex };
+                        const previewReading = previewReadings?.[unitIndex];
                         const color = wordColor(unit.sungBy);
                         const selected =
                           cursor.line === lineIndex &&
@@ -4169,7 +4223,7 @@ export function TtmlCreator({
                         const editingReading = syncRoman && !!unit.roman;
                         const inputText = editingReading ? unit.roman! : unit.text;
                         const { parts, timings } = readings[unitIndex];
-                        const reading = parts.length > 1 ? <span className={`ttml-reading-pieces${syncRoman ? " large" : ""}`}>
+                        const reading = parts.length > 1 ? <span className={`ttml-reading-pieces${syncRoman || romanizationMode === "replace" ? " large" : ""}`}>
                           {parts.map((part, index) => {
                             const span = timings[index];
                             const active = (!!span && position >= span.start && position < span.end) ||
@@ -4187,7 +4241,7 @@ export function TtmlCreator({
                           (liveWord?.line !== lineIndex &&
                             liveWords.live.has(`${lineIndex}:${unitIndex}`));
                         if (
-                          inline?.line === lineIndex &&
+                          !textLocked && inline?.line === lineIndex &&
                           inline.unit === unitIndex
                         )
                           return (
@@ -4234,7 +4288,7 @@ export function TtmlCreator({
                             aria-label={unit.text}
                             aria-current={selected || undefined}
                             title={`Double-click to edit${replayOnDoubleClick ? ", or to replay while playing" : ""}, right-click for word options, ${IS_MAC ? "Cmd+E" : "F2"} to edit, drag to move`}
-                            draggable
+                            draggable={!textLocked}
                             onDragStart={(event) => dragWords(event, at)}
                             onDragOver={(event) =>
                               drag?.kind === "word" &&
@@ -4269,6 +4323,7 @@ export function TtmlCreator({
                             onDoubleClick={(event) => {
                               if (mergeSelectedWords(event, at)) return;
                               if (!isPlaying || !replayOnDoubleClick) {
+                                if (textLocked) return;
                                 setCursor(at);
                                 setInline({ ...at, caretAtEnd: true });
                                 return;
@@ -4284,11 +4339,12 @@ export function TtmlCreator({
                               className={`ttml-word${WORD_VOICE_CLASS[unit.sungBy ? voices.indexOf(unit.sungBy) : -1] ?? ""}${color ? " voiced" : ""}`}
                               style={color}
                               title={
-                                syncRoman && unit.roman ? unit.text : undefined
+                                (syncRoman && unit.roman) || (romanizationMode === "replace" && previewReading) ? unit.text : undefined
                               }
                             >
-                              {syncRoman ? reading ?? parts[0] ?? unit.text : unit.text}
+                              {syncRoman || romanizationMode === "replace" ? reading ?? (previewReading || parts[0] || unit.text) : unit.text}
                             </span>
+                            {romanizationMode === "inline" && previewReading && (reading ?? <small className="ttml-romanization-text" dir="auto">{previewReading}</small>)}
                             {hasSplitReadings && (reading ?? <span className="ttml-reading-pieces" aria-hidden="true" />)}
                             <TimePill ms={unit.end} end />
                           </button>
@@ -4331,6 +4387,7 @@ export function TtmlCreator({
                     <button
                       title="Delete line"
                       aria-label="Delete line"
+                      disabled={textLocked}
                       onClick={() => {
                         const next = removeLine(lines, lineIndex);
                         setLines(next);
@@ -4342,6 +4399,7 @@ export function TtmlCreator({
                     <button
                       title="Add line below"
                       aria-label="Add line below"
+                      disabled={textLocked}
                       onClick={() => addBlankLine(lineIndex)}
                     >
                       <Plus size={14} />
@@ -4363,8 +4421,10 @@ export function TtmlCreator({
           y={menu.y}
           groups={menu.kind === "section" ? [[
             { label: "Select section", run: () => selectSection(menu.at.line) },
-            { label: "Edit section", run: () => editSection(menu.at.line) },
-            { label: "Remove section", run: () => setLines(setSection(lines, menu.at.line)) },
+            ...(!textLocked ? [
+              { label: "Edit section", run: () => editSection(menu.at.line) },
+              { label: "Remove section", run: () => setLines(setSection(lines, menu.at.line)) },
+            ] : []),
           ]] : menu.kind === "line" ? lineMenuGroups(menu.at.line) : menuGroups(menu.at)}
           label={menu.kind === "section" ? "Section actions" : menu.kind === "line" ? "Line actions" : "Word actions"}
           onClose={() => setMenu(null)}
@@ -4451,6 +4511,9 @@ export function TtmlCreator({
             setTouring(true);
           }}
           classic={classic}
+          romanizationMode={romanizationMode}
+          onRomanizationMode={changeRomanizationMode}
+          romanizationDisabled={textMode || !lines.length}
           onClassic={(on) => {
             setClassic(on);
             setTab("write");
@@ -4506,6 +4569,8 @@ export function TtmlCreator({
           timingAssistance={timingAssistance}
           playing={isPlaying}
           lines={lines}
+          romanizationMode={textLocked ? romanizationMode : "off"}
+          displayedReadings={displayedReadings}
           cursor={cursor}
           picked={picked}
           selectedWords={group}

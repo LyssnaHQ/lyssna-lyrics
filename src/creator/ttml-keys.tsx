@@ -1,9 +1,10 @@
 import { useCreatorEnvironment } from "./environment";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
-import { FlaskConical, Gauge, GraduationCap, Keyboard, LayoutTemplate, Move, RotateCcw, Timer } from "lucide-react";
+import { FlaskConical, Gauge, GraduationCap, Keyboard, Languages, LayoutTemplate, Move, RotateCcw, Timer } from "lucide-react";
 import { IS_MAC, MODIFIER } from "./environment";
 import { SettingRow, Toggle } from "../lyssna/setting-row";
 import { SettingsRange } from "../lyssna/settings-range";
+import { languageModes, type LanguageMode } from "../lyssna/language-mode";
 import type { CreatorSettingsSection, RenderCreatorSettings } from "../settings-panel";
 import { defaultTimingAssistance, timingAssistanceModes, type TimingAssistance } from "./timing-assistance";
 
@@ -187,11 +188,25 @@ const replayOnDoubleClickLabel = "Double-click to play section";
 const autoDetectBpmLabel = "Auto Detect BPM";
 export const fixIngSplitsLabel = 'Fix "ing" splits';
 
+export function CreatorRomanizationSelect({ mode, onChange, disabled }: {
+  mode: LanguageMode;
+  onChange: (mode: LanguageMode) => void;
+  disabled?: boolean;
+}) {
+  return <select className="settings-select" aria-label="Romanization display" value={mode} disabled={disabled}
+    onChange={event => onChange(event.currentTarget.value as LanguageMode)}>
+    {languageModes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+  </select>;
+}
+
 export function CreatorSettingsDialog({
   renderSettings,
   onTour,
   classic,
   onClassic,
+  romanizationMode,
+  onRomanizationMode,
+  romanizationDisabled,
   autoDetectBpm,
   onAutoDetectBpm,
   predictAfterPause,
@@ -210,6 +225,9 @@ export function CreatorSettingsDialog({
   onTour: () => void;
   classic: boolean;
   onClassic: (on: boolean) => void;
+  romanizationMode: LanguageMode;
+  onRomanizationMode: (mode: LanguageMode) => void;
+  romanizationDisabled: boolean;
   autoDetectBpm: boolean;
   onAutoDetectBpm: (on: boolean) => void;
   predictAfterPause: boolean;
@@ -258,6 +276,12 @@ export function CreatorSettingsDialog({
     ["accuracy", "Accuracy", "Higher values require a clearer change in the audio before snapping."],
   ] as const;
   const sections: CreatorSettingsSection[] = [
+    ["Settings", "Display", Languages, [
+      <SettingRow key="creator-romanization-view" label="Romanization display" keywords="latin reading preview transliteration"
+        help="Show readings under the words or in their place. Lyric text is locked while this is on.">
+        <CreatorRomanizationSelect mode={romanizationMode} onChange={onRomanizationMode} disabled={romanizationDisabled} />
+      </SettingRow>,
+    ]],
     ["Settings", "Timing", Timer, [
       <SettingRow key="auto-detect-bpm" label={autoDetectBpmLabel}
         help="Show a beat grid when Creator finds a tempo for the song.">

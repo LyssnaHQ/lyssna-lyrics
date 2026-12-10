@@ -56,18 +56,36 @@ export function CreatorAudioFooter({ uri, canLoadAudio, transport, children }: {
         row.style.setProperty("--transport-left-space", `${left}px`);
         row.style.setProperty("--transport-right-space", `${Math.max(0, right)}px`);
       }
-      row.removeAttribute("data-icons-only");
-      const audioOverflow = audioTools.scrollWidth > audioTools.clientWidth;
-      const toolsOverflow = !!spectrumTools && spectrumTools.scrollWidth > spectrumTools.clientWidth;
-      row.toggleAttribute("data-icons-only", audioOverflow || toolsOverflow);
+      const audioButtons = audioTools.querySelectorAll(":scope > button");
+      const spectrumButtons = spectrumTools?.querySelectorAll(".ttml-spectrum-tool") ?? [];
+      const buttons = [...audioButtons, ...spectrumButtons];
+      audioTools.removeAttribute("data-wrap");
+      spectrumTools?.removeAttribute("data-wrap");
+      for (const button of buttons) button.removeAttribute("data-icon-only");
+
+      const overflows = (group: HTMLElement | null) => !!group && group.scrollWidth > group.clientWidth;
+      const compact = (items: Iterable<Element>, overflow: () => boolean) => {
+        for (const button of items) {
+          if (!overflow()) break;
+          button.setAttribute("data-icon-only", "");
+        }
+      };
+      if (beside) {
+        compact(audioButtons, () => overflows(audioTools));
+        compact(spectrumButtons, () => overflows(spectrumTools));
+      } else compact(buttons, () => overflows(audioTools) || overflows(spectrumTools));
+      audioTools.toggleAttribute("data-wrap", overflows(audioTools));
+      spectrumTools?.toggleAttribute("data-wrap", overflows(spectrumTools));
     };
     const observer = new view.ResizeObserver(fit);
     observer.observe(row);
     observer.observe(audioTools);
     if (spectrumTools) observer.observe(spectrumTools);
     if (transport) observer.observe(transport);
+    const labels = new view.MutationObserver(fit);
+    if (spectrumTools) labels.observe(spectrumTools, { childList: true, characterData: true, subtree: true });
     fit();
-    return () => observer.disconnect();
+    return () => { observer.disconnect(); labels.disconnect(); };
   }, [transport, view, showShare, notice, hasTools]);
 
   return <div className="ttml-spectrum-footer" ref={footer}>

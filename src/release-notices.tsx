@@ -8,10 +8,10 @@ import { SupportLinks } from "./support-links";
 import { noticeSurface } from "./notice-surface";
 import type { LyssnaNotifications } from "./lyssna-notifications";
 import { dismissSpicyPullNotice, spicyRequestUrl, watchSpicyPullNotice } from "./spicy-pull-notice";
+import { lastPublicBuildKey } from "./settings-badges";
 
 const guide = "https://lyssna.org/guides";
 const canaryNotesUrl = "https://ipixelgalaxy.com/lyssna-plugin/rewrite/v1.0/patch-notes.md";
-const lastBuildKey = "lyssna-lyrics.v1.last-public-build";
 const lastCanaryBuildKey = "lyssna-lyrics.v1.last-canary-build";
 const tweaksSetupKey = "lyssna-lyrics.v1.spotify-tweaks-setup";
 const termsDecisionKey = "lyssna-lyrics.v1.terms-decision";
@@ -509,7 +509,7 @@ export function startReleaseNotices(host: Host, options: BuildOptions, notificat
 
   if (!options.hiddenVersion) {
     const initialNotices = () => {
-      const previous = localStorage.getItem(lastBuildKey);
+      const previous = localStorage.getItem(lastPublicBuildKey);
       const previousCanary = canary ? localStorage.getItem(lastCanaryBuildKey) : null;
       const existing = !!previous || legacyPreferencesMigrated();
       const finish = () => {
@@ -517,7 +517,7 @@ export function startReleaseNotices(host: Host, options: BuildOptions, notificat
         if (controller.signal.aborted) return;
         if (canary && previousCanary !== version) localStorage.setItem(lastCanaryBuildKey, version);
         if (previous === version) return;
-        localStorage.setItem(lastBuildKey, version);
+        localStorage.setItem(lastPublicBuildKey, version);
         if (!previous) showFirstLoad();
         else if (/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(previous)) showUpdatedDialog(previous, version, previousCanary ?? previous);
       };

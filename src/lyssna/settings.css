@@ -48,6 +48,17 @@
   color: light-dark(#4c4c4c, #b3b3b3);
   line-height: 1.4;
 }
+.setting-new-badge {
+  display: inline-block;
+  margin-inline-start: 7px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: light-dark(#d6f5e2, #173928);
+  color: light-dark(#176133, #9befbe);
+  font-size: 10px;
+  font-weight: 700;
+  vertical-align: 1px;
+}
 .setting-help {
   display: flex;
   align-items: center;

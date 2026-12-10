@@ -10,7 +10,8 @@ import { getSettings as readSpotifyTweaks } from "./enhancements/config";
 import { diagnosticLoggingEnabled, exportDiagnosticLog, subscribeDiagnosticLogging } from "./diagnostics";
 import { AnimatorPanel } from "./lyssna/animator-settings";
 import { appFontStyles, FontControl } from "./font-settings";
-import { HiddenSettings, matchesSetting, SettingRow, SettingsQuery, SettingsSection, Toggle } from "./lyssna/setting-row";
+import { HiddenSettings, matchesSetting, NewSettings, SettingRow, SettingsQuery, SettingsSection, Toggle } from "./lyssna/setting-row";
+import { readSettingsBadges, subscribeSettingsBadges } from "./settings-badges";
 import { SettingsRange } from "./lyssna/settings-range";
 import { visualRows } from "./lyssna/visual-settings";
 import { lyricSources, refreshLyrics } from "./lyric-sources";
@@ -145,6 +146,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const [tab, setTab] = useState(initial.tab);
   const [submenu, setSubmenu] = useState(initial.submenu);
   const [query, setQuery] = useState("");
+  const badges = useSyncExternalStore(subscribeSettingsBadges, readSettingsBadges);
   const [tuning, setTuning] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [buildKey, setBuildKey] = useState("");
@@ -608,15 +610,16 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   ];
   const hiddenRows = new Map<string, ReactElement<ComponentProps<typeof SettingRow>>>();
   for (const section of sections) {
-    if (section[0] === "Tools" || section[0] === "Advanced") continue;
+    const canHide = section[0] !== "Tools" && section[0] !== "Advanced";
     section[3] = section[3].map((row) => {
       if (!isValidElement(row) || row.type !== SettingRow || row.key === null) return row;
       const setting = row as ReactElement<ComponentProps<typeof SettingRow>>;
       const id = String(row.key);
+      if (!canHide) return cloneElement(setting, { settingId: id });
       const effect = quickEffects.find((option) => option.id === id);
       if (!effect) {
         if (hidden.has(id)) hiddenRows.set(id, setting);
-        return cloneElement(setting, { hideId: id });
+        return cloneElement(setting, { hideId: id, settingId: id });
       }
       const pins = settings.pinned_lyric_effects;
       const pinned = pins.includes(id);
@@ -630,7 +633,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         {setting.props.children}
       </>);
       if (hidden.has(id)) hiddenRows.set(id, withPin);
-      return cloneElement(withPin, { hideId: id });
+      return cloneElement(withPin, { hideId: id, settingId: id });
     });
   }
   const hiddenSettings = [...hidden].map((id) => {
@@ -706,7 +709,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           <SettingRow label="Kawarp" help="Artwork ambience by Better Lyrics. MIT." />
           <SettingRow label="Lucide" help="Interface icons by the Lucide contributors. ISC and MIT." />
         </div>}
-        {!submenu && <HiddenSettings.Provider value={hiding}><SettingsQuery.Provider value={query}>
+        {!submenu && <NewSettings.Provider value={badges}><HiddenSettings.Provider value={hiding}><SettingsQuery.Provider value={query}>
           <div id={contentId} className={`lyrics-settings-content${tab === "Controls" && !searching ? " ttml-controls-grid" : ""}`}
             data-searching={searching || undefined}
             role={searching ? "region" : "tabpanel"}
@@ -727,7 +730,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
               managePerformance={submenuButton("performance", "Manage")} />}
             <p className="lyrics-settings-empty">No settings match.</p>
           </div>
-        </SettingsQuery.Provider></HiddenSettings.Provider>}
+        </SettingsQuery.Provider></HiddenSettings.Provider></NewSettings.Provider>}
       </SettingsScrollArea>
       {notice && <FeedbackNotice className="settings-feedback" tone={notice.tone} onDismiss={() => setNotice(undefined)}>
         {notice.message}

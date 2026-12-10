@@ -93,6 +93,7 @@ import { dismissDraft, publishDraftPreview, useDraftPreview } from "./creator/tt
 import { trackLyssnaListens, useLyssnaPlay } from "./lyssna-plays";
 import { MotionArtwork, startMotionArtworkPrefetch, useAlbumMotionArtwork, type ReadyMotionCover } from "./motion-artwork";
 import { acceptedTerms, startReleaseNotices, startTermsConsent } from "./release-notices";
+import { initializeSettingsBadges } from "./settings-badges";
 import { discordInvite } from "./support-links";
 import fontCss from "./fonts/fonts.css?inline";
 import desktopCss from "./lyssna/lyrics.css?inline";
@@ -1564,6 +1565,7 @@ function startWithConsent(host: Host, options: BuildOptions) {
 }
 
 function startPlugin(host: Host, options: BuildOptions) {
+  initializeSettingsBadges(options.hiddenVersion ?? options.channels[options.channel]);
   const capture = createSpotifyCapture(host);
   const notifications = startLyssnaNotifications();
   importPluginPreferences();

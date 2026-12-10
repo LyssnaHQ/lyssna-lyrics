@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, 
 import { ArrowRightToLine, Crosshair, Eye, EyeOff, MicVocal, Plus, Settings2, Trash2, ZoomIn, ZoomOut } from "lucide-react";
 import { IS_MAC, useCreatorDisplayOffset, useCreatorEnvironment, useCreatorTick, type CreatorScrub } from "./environment";
 import { useEnhancedPerformance } from "../enhancements/config";
+import type { LanguageMode } from "../lyssna/language-mode";
 import { pitchBands, spectrumFrequency, spectrumFrequencyPosition, voiceSpectrumFrequency, voiceSpectrumFrequencyPosition } from "./audio";
 import { gridStep, snapTime, type Beat } from "./beat-tempo";
 import { useBeatMetronome } from "./beat-metronome";
@@ -230,6 +231,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   timingAssistance,
   playing,
   lines,
+  romanizationMode,
+  displayedReadings,
   cursor,
   picked,
   selectedWords,
@@ -255,6 +258,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   timingAssistance: TimingAssistance;
   playing: boolean;
   lines: CreatorLine[];
+  romanizationMode: LanguageMode;
+  displayedReadings?: string[][];
   cursor: Cursor;
   picked: ReadonlySet<number>;
   selectedWords: readonly Cursor[];
@@ -808,31 +813,32 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       : [];
   });
   const segments = visibleLines.flatMap(({ line, lineIndex, span, chosen }) => {
+    const readings = displayedReadings?.[lineIndex];
     const timed = line.units.some(
       (unit) => unit.start !== undefined && unit.end !== undefined,
     );
     // Line-synced lyrics only time the line, so it shows as one block.
-    if (!timed)
+    if (!timed) {
+      const text = line.units.map((unit, index) => (index && !unit.joined ? " " : "") + unit.text).join("");
+      const roman = line.romanization || (readings?.some(Boolean) ? line.units.map((unit, index) =>
+        (index && !unit.joined ? " " : "") + (readings[index] || unit.text)).join("") : undefined);
       return span.end > span.start
         ? [
             {
               key: `${lineIndex}:line`,
               ...lanes[lineIndex],
               at: { line: lineIndex, unit: 0 },
-              text: line.units
-                .map((unit, index) =>
-                  index && !unit.joined ? ` ${unit.text}` : unit.text,
-                )
-                .join(""),
+              text: romanizationMode === "replace" ? roman || text : text,
               start: span.start,
               end: span.end,
-              roman: line.romanization,
+              roman: romanizationMode === "replace" ? undefined : roman,
               chosen,
               current: false,
               whole: true,
             },
           ]
         : [];
+    }
     return line.units.flatMap((unit, unitIndex) =>
       unit.start === undefined ||
       unit.end === undefined ||
@@ -844,10 +850,10 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
               key: `${lineIndex}:${unitIndex}`,
               ...lanes[lineIndex],
               at: { line: lineIndex, unit: unitIndex },
-              text: unit.text,
+              text: romanizationMode === "replace" ? readings?.[unitIndex] || unit.text : unit.text,
               start: unit.start,
               end: unit.end,
-              roman: unit.roman,
+              roman: romanizationMode === "off" ? unit.roman : romanizationMode === "inline" ? readings?.[unitIndex] : undefined,
               chosen,
               current: lineIndex === cursor.line && unitIndex === cursor.unit,
               whole: false,
@@ -1056,8 +1062,9 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                   }}
                 >
                   <div className="ttml-spectrum-head">
-                    {segment.roman && <small>{segment.roman}</small>}
+                    {romanizationMode === "off" && segment.roman && <small>{segment.roman}</small>}
                     <span>{segment.text}</span>
+                    {romanizationMode === "inline" && segment.roman && <small>{segment.roman}</small>}
                   </div>
                   {!segment.whole && (
                     <>

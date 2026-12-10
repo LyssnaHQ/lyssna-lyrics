@@ -1,8 +1,10 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { EyeOff, type LucideIcon } from "lucide-react";
+import { dismissSettingsBadge } from "../settings-badges";
 
 /** Current settings search text; rows that do not match it are hidden. */
 export const SettingsQuery = createContext("");
+export const NewSettings = createContext<ReadonlySet<string>>(new Set());
 const SettingLocation = createContext("");
 
 export function SettingsSection({ category, title, icon: Icon, columns, children }: {
@@ -44,6 +46,7 @@ export function SettingRow({
   help,
   keywords,
   stacked = false,
+  settingId,
   hideId,
   labelAction,
   unavailable,
@@ -53,6 +56,7 @@ export function SettingRow({
   help?: ReactNode;
   keywords?: string;
   stacked?: boolean;
+  settingId?: string;
   /** Lets the row be hidden; set by the settings window. */
   hideId?: string;
   labelAction?: ReactNode;
@@ -63,19 +67,25 @@ export function SettingRow({
   const query = useContext(SettingsQuery);
   const location = useContext(SettingLocation);
   const hiding = useContext(HiddenSettings);
+  const badges = useContext(NewSettings);
   const text = [label, help].filter(
     (part): part is string => typeof part === "string",
   );
   if (!matchesSetting(query, ...text, keywords, location)) return null;
   if (hideId && hiding.allow && hiding.hidden.has(hideId)) return null;
+  const isNew = !!settingId && badges.has(settingId);
   const hideLabel = `Hide ${typeof label === "string" ? label : "this setting"}`;
   return (
     <div
       className={`setting-row ${stacked ? "stacked" : ""} ${unavailable ? "unavailable" : ""}`}
+      onPointerEnter={isNew ? event => {
+        if (event.pointerType !== "touch") dismissSettingsBadge(settingId);
+      } : undefined}
     >
       <div className="setting-text">
         <span className="setting-label">
           {label}
+          {isNew && <span className="setting-new-badge">New</span>}
           {labelAction}
           {hideId && hiding.allow && hiding.buttons && (
             <button
