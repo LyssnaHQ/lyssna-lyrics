@@ -1603,7 +1603,6 @@ function startPlugin(host: Host, options: BuildOptions) {
   let feedbackSeek: AbortController | undefined;
   let disposed = false;
   let autoRecord = false;
-  let skipCompleteRecordings = false;
   let recorder: { root: Root; container: HTMLElement } | undefined;
   let creatorWindowPlayback: CreatorPlayback | undefined;
   let recorderPlayback: CreatorPlayback | undefined;
@@ -1641,7 +1640,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   }
   function setCreator(open: boolean, previewDraft = true) {
     if (creatorOpen === open) return;
-    capture.setRecordingMode(open, autoRecord, skipCompleteRecordings);
+    capture.setRecordingMode(open, autoRecord);
     if (!open) {
       reviewEditor.cancel();
       const track = host.track();
@@ -1664,8 +1663,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     document.documentElement.toggleAttribute(popupGlassAttribute, !!settings.liquid_glass);
     detached?.view.document.documentElement.toggleAttribute(popupGlassAttribute, !!settings.liquid_glass);
     autoRecord = settings.ttml_creator && settings.auto_record;
-    skipCompleteRecordings = settings.auto_record_skip_complete;
-    capture.setRecordingMode(creatorOpen, autoRecord, skipCompleteRecordings);
+    capture.setRecordingMode(creatorOpen, autoRecord);
     showPlaybarPopout = settings.cinema_lyrics;
     showPlaybarCinema = settings.cinema_window;
     const stopCreator = creatorEnabled && !settings.ttml_creator && !sidebar;

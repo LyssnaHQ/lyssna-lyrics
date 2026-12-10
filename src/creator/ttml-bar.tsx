@@ -117,7 +117,7 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
   speedControl: ReactNode;
   transport?: HTMLElement;
 }) {
-  const { view: window, read, manageStoredData } = useCreatorEnvironment();
+  const { view: window, read, capture, manageStoredData } = useCreatorEnvironment();
   const bar = useRef<HTMLDivElement>(null);
   const trailing = useRef<HTMLDivElement>(null);
   const wave = useRef<HTMLDivElement>(null);
@@ -330,7 +330,7 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
         <span className="ttml-bar-time">{formatTime(duration)}</span>
       </div>
       <div className="ttml-bar-controls" ref={trailing}>
-        {recording && <RecordingDetails view={window} track={{ uri: track.uri, name: track.name,
+        {recording && <RecordingDetails view={window} capture={capture} track={{ uri: track.uri, name: track.name,
           artists: track.artists.map(({ name }) => name).join(", "), cover: track.album.images.find(({ url }) => url)?.url }}
           manageStoredData={manageStoredData} {...recording} />}
         {speedControl}

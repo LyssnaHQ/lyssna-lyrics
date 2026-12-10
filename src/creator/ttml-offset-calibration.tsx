@@ -11,7 +11,9 @@ const durationMs = duration * 1000;
 const beatCount = Math.ceil(durationMs / beatIntervalMs);
 const earlyToleranceMs = 150;
 const lateToleranceMs = 400;
+const warmupBeats = 2;
 const minimumTaps = 6;
+const maxTapDeviationMs = beatIntervalMs / 8;
 
 type CalibrationPhase = { kind: "ready" | "starting" | "running" } | { kind: "complete"; offset: number };
 
@@ -22,6 +24,11 @@ type CalibrationRun = {
   taps: Map<number, number>;
   timer?: number;
 };
+
+function medianOfSorted(values: number[]) {
+  const middle = Math.floor(values.length / 2);
+  return (values[middle] + values[Math.floor((values.length - 1) / 2)]) / 2;
+}
 
 function createCalibrationAudio() {
   const sampleRate = 48_000;
@@ -118,14 +125,19 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
           return;
         }
         if (taps.size < minimumTaps) {
-          retry(`Tap along with at least ${minimumTaps} clicks. Try again.`);
+          retry(`Tap along with at least ${minimumTaps} clicks after the warm-up. Try again.`);
           return;
         }
         const delays = [...taps.values()].sort((a, b) => a - b);
-        const middle = Math.floor(delays.length / 2);
-        const median = (delays[middle] + delays[Math.floor((delays.length - 1) / 2)]) / 2;
-        const offset = Math.round(-median);
-        logCreatorTiming(view, "calibration-result", { offsetMs: offset, taps: taps.size, minDelayMs: delays[0], maxDelayMs: delays.at(-1) });
+        const median = medianOfSorted(delays);
+        const consistent = delays.filter(delay => Math.abs(delay - median) <= maxTapDeviationMs);
+        if (consistent.length < minimumTaps || consistent.length <= delays.length / 2) {
+          retry("Tap timing varied too much to save an offset. Try again and follow the beat.");
+          return;
+        }
+        const offset = Math.round(-medianOfSorted(consistent));
+        logCreatorTiming(view, "calibration-result", { offsetMs: offset, taps: taps.size, usedTaps: consistent.length,
+          minDelayMs: delays[0], maxDelayMs: delays.at(-1) });
         stop();
         onApply(offset);
         setPhase({ kind: "complete", offset });
@@ -143,9 +155,10 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
     const elapsed = active.clock.readMedia(active.audio, 0, now, at) - leadMs;
     const beat = Math.floor((elapsed + earlyToleranceMs) / beatIntervalMs);
     const delayMs = elapsed - beat * beatIntervalMs;
+    const accepted = beat >= warmupBeats && beat < beatCount && delayMs <= lateToleranceMs;
     logCreatorTiming(view, "calibration-tap", { inputAtMs: view.performance.timeOrigin + at, handlerDelayMs: now - at,
-      beat, delayMs, accepted: beat >= 0 && beat < beatCount && delayMs <= lateToleranceMs });
-    if (beat < 0 || beat >= beatCount || delayMs > lateToleranceMs) return;
+      beat, delayMs, accepted });
+    if (!accepted) return;
     const previous = active.taps.get(beat);
     if (previous === undefined || Math.abs(delayMs) < Math.abs(previous)) active.taps.set(beat, delayMs);
   }
@@ -172,11 +185,13 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
       <strong>{phase.offset > 0 ? "+" : ""}{phase.offset} ms</strong>
       <p className="ttml-hint">{phase.offset === 0 ? "Future taps keep their original timing."
         : `Future taps will be timed ${phase.offset < 0 ? "earlier" : "later"}.`}</p>
+      <p className="ttml-hint">If the lyrics appear out of sync during playback, adjust <strong>Lyric timing offset</strong> under
+        <strong> Settings &gt; Lyrics &gt; Timing and scrolling</strong>. Use a negative value if lyrics appear early, or a positive value if they appear late.</p>
     </div> : running ? <p className="ttml-hint" id={description}>
       Press <kbd>{nextKey.toUpperCase()}</kbd> or <kbd>Space</kbd>, or click <strong>Tap</strong>. {remaining}s left.
     </p> : <div id={description} className="ttml-calibration-intro">
       <p className="ttml-hint">Wireless headphones and reaction time can make taps land late. Creator measures the time from each metronome click to your tap and uses it to correct future taps.</p>
-      <p className="ttml-hint">Use the headphones or speakers you sync with. Click <strong>Start</strong> or press <kbd>Space</kbd>, then tap in time for {duration} seconds.</p>
+      <p className="ttml-hint">Use the headphones or speakers you sync with. Click <strong>Start</strong> or press <kbd>Space</kbd>, then tap in time for {duration} seconds. The first two clicks are a warm-up.</p>
     </div>}
     {problem && <p className="ttml-issues" role="status">{problem}</p>}
     <div className="ttml-dialog-row end">

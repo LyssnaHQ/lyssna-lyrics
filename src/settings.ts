@@ -50,7 +50,6 @@ export const defaults = {
   lyrics_translations: false,
   ttml_creator: false,
   auto_record: false,
-  auto_record_skip_complete: false,
   show_recording_prompt: true,
   recording_prompt_seen: false,
   saved_audio_gain_db: 0,
@@ -122,6 +121,7 @@ export type Settings = typeof defaults;
 const key = "lyssna-lyrics.settings.v1";
 export const settingsEvent = "lyssna-lyrics:settings";
 type StoredSettings = Partial<Settings> & {
+  auto_record_skip_complete?: boolean;
   lyrics_sections?: boolean;
   theme?: unknown;
   saved_audio_trim_db?: unknown;
@@ -157,7 +157,7 @@ export function readSettings(): Settings {
       lyrics_credit_lyssna: _legacyCredit, lyrics_prefer_apple: _legacyApplePriority,
       lyrics_prefer_apple_word_sync: legacyAppleSync, lyrics_sections: legacySections,
       sync_other_plugin_preferences: _legacySync,
-      theme: _legacyTheme, saved_audio_trim_db: _legacyAudioTrim, ...saved } = readRecord();
+      theme: _legacyTheme, saved_audio_trim_db: _legacyAudioTrim, auto_record_skip_complete: _legacySkipComplete, ...saved } = readRecord();
     const settings = { ...defaults, ...saved };
     settings.lyrics_section_display = normalizeSectionDisplay(saved.lyrics_section_display) ??
       normalizeSectionDisplay(legacySections) ?? defaults.lyrics_section_display;

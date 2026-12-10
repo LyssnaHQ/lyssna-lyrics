@@ -66,7 +66,7 @@ function captureError(error: unknown) {
   return error.message || error.name;
 }
 
-type CaptureState = { status: CaptureStatus; message: string; scope?: string; volumeLocked?: boolean };
+type CaptureState = { status: CaptureStatus; message: string; skipComplete: boolean; scope?: string; volumeLocked?: boolean };
 type RecordingTrack = { uri: string; duration: number; complete?: boolean; completeOnArrival?: boolean };
 type DeletedTrack = { uri: string; position: number; paused: boolean; restartRequestedUntil?: number };
 
@@ -74,12 +74,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   const desktop = view.location.hostname === "xpui.app.spotify.com";
   const sharePrompt = desktop ? "Choose the Spotify window and enable window audio." : "Choose this Spotify tab and enable tab audio.";
   const listeners = new Set<() => void>();
-  let state: CaptureState = { status: "idle", message: "" };
+  let state: CaptureState = { status: "idle", message: "", skipComplete: false };
   let session: { stop(message?: string): Promise<void> } | undefined;
   let stoppingSession: Promise<void> | undefined;
   let transportRevision = 0;
   let recordingAllowed = false;
-  let skipCompleteRecordings = false;
+  let allowSkipComplete = false;
   let skipContext: string | undefined;
   const skippedRecordings = new Set<string>();
   let recordingRevision = 0;
@@ -103,6 +103,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
   function setStatus(status: CaptureStatus) { publish({ ...state, status }); }
   function setMessage(message: string) { if (message !== state.message) publish({ ...state, message }); }
+  const shouldSkipComplete = () => allowSkipComplete && state.skipComplete;
 
   function syncVolumeLock() {
     const shouldLock = recordingTrack?.complete === false;
@@ -113,7 +114,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   }
 
   function skipSavedTrack(track: RecordingTrack) {
-    if (!skipCompleteRecordings || !track.completeOnArrival || !host.playing() ||
+    if (!shouldSkipComplete() || !track.completeOnArrival || !host.playing() ||
       host.djNarrating() || host.repeat() === "track") return;
     const context = host.playbackContextUri();
     if (context !== skipContext) {
@@ -125,7 +126,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     skippedRecordings.add(track.uri);
     transportRevision++;
     void Promise.resolve().then(() => {
-      if (skipCompleteRecordings && recordingTrack === track) return host.next();
+      if (shouldSkipComplete() && recordingTrack === track) return host.next();
     }).catch(() => logDiagnostic("creator", "skip-saved-track-failed"));
   }
 
@@ -162,7 +163,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         logDiagnostic("creator", "capture-track-coverage", { complete });
         if (!complete) skippedRecordings.clear();
         syncVolumeLock();
-        if (complete && skipCompleteRecordings) syncRecordingTrack();
+        if (complete && shouldSkipComplete()) syncRecordingTrack();
       }).catch(() => {});
     } else recordingTrack = undefined;
     syncVolumeLock();
@@ -211,7 +212,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     const devices: CaptureDevices | undefined = view.navigator.mediaDevices;
     const origin = view.location.origin;
     if (!devices?.getDisplayMedia || (!desktop && (!devices.setCaptureHandleConfig || origin === "null"))) {
-      publish({ status: "idle", scope, message: "This Spotify client can’t verify Spotify-only audio sharing." });
+      publish({ status: "idle", scope, skipComplete: false, message: "This Spotify client can’t verify Spotify-only audio sharing." });
       return;
     }
 
@@ -276,14 +277,14 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         untrack?.();
         stoppingSession = undefined;
       });
-      publish({ status: "idle", message: notice, scope });
+      publish({ status: "idle", message: notice, scope, skipComplete: false });
       return stopping;
     };
     const active = { stop };
     session = active;
     view.addEventListener(savedAudioCleared, recordingCleared);
     untrack = trackCapture(stop);
-    publish({ status: "selecting", message: sharePrompt, scope });
+    publish({ status: "selecting", message: sharePrompt, scope, skipComplete: false });
     try {
       const handle = view.crypto.randomUUID();
       if (!desktop) {
@@ -769,14 +770,19 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       cancelVolumeWarning?.();
       return session?.stop() ?? stoppingSession;
     },
-    setRecordingMode(editorOpen: boolean, autoRecord: boolean, skipComplete: boolean) {
+    setSkipComplete(skipComplete: boolean) {
+      if (state.status !== "live" || state.skipComplete === skipComplete) return;
+      skippedRecordings.clear();
+      publish({ ...state, skipComplete });
+      if (shouldSkipComplete()) syncProcessing?.();
+    },
+    setRecordingMode(editorOpen: boolean, autoRecord: boolean) {
       const allowed = editorOpen || autoRecord;
-      const skip = autoRecord && skipComplete && !editorOpen;
-      const skipChanged = skipCompleteRecordings !== skip;
-      if (skipChanged) {
-        skipCompleteRecordings = skip;
-        skippedRecordings.clear();
-      }
+      const wasSkipping = shouldSkipComplete();
+      allowSkipComplete = autoRecord && !editorOpen;
+      const skip = shouldSkipComplete();
+      const skipChanged = wasSkipping !== skip;
+      if (skipChanged) skippedRecordings.clear();
       if (recordingAllowed === allowed) {
         if (skipChanged && skip) syncProcessing?.();
         return;
