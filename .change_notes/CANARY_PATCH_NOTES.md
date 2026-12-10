@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-7c6dea8
+
+### 🛠️ Fixes
+
+- In **TTML Creator**, click the blank space after the words to select a line. Clicking an edit field keeps your selected lines.
+
 ## v1.5.1-f8fa80e
 
 ### 🛠️ Fixes
