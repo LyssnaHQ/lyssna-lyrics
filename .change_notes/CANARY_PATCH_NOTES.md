@@ -1,5 +1,19 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-fef7919
+
+### 🔍 Reviewing
+
+- Choose **Submitted Lyrics** in a review preview to compare your edits with the submission. In Creator, **Reset to Submitted Lyrics** restores the submitted text and timing, with Undo available.
+
+### ✍️ TTML Creator
+
+- Removed the **Return to Spotify playback** button above the editor when using a saved recording. Playback returns to Spotify automatically when you leave the editor.
+
+### ⚙️ Settings
+
+- Romanization, translations, and Romaji each have their own row under **Settings > Lyrics > Language**.
+
 ## v1.5.1-3a917bf
 
 ### ✍️ TTML Creator
