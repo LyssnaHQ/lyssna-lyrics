@@ -1,5 +1,16 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-0b85124
+
+### 🎤 Lyrics
+
+- **Rainbow lyrics** flow in a continuous gradient across words and animate only visible lines to reduce lag.
+
+### ⚙️ Settings
+
+- **Spotify Tweaks > Enhance Spotify Performance > Manage** has a default-on option to wait until Marketplace opens before loading its catalog. Installed themes and extensions still start normally.
+- **New** and **Updated** badges clear 24 hours after you first open their settings tab. Hover over the clock badge to see when it clears.
+
 ## v1.5.1-abd5a35
 
 ### ⚙️ Settings
