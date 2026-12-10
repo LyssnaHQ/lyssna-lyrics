@@ -54,6 +54,8 @@ export function WriterCredits({ names }: { names: string[] }) {
 
 /** Spicy Lyrics resumes following this long after the last scroll. */
 const BROWSE_COOLDOWN_MS = 750;
+const SEEK_JUMP_MS = 1_500;
+const LINE_SEEK_SETTLE_MS = 750;
 const VOICE_FADE_MS = 500;
 export function LyricsDisplay({
   lyrics,
@@ -128,6 +130,7 @@ export function LyricsDisplay({
   }, []);
   const lines = useRef<(HTMLElement | null)[]>([]);
   const [pausedLine, setPausedLine] = useState<{ line: Line; index: number; from: number; target: number }>();
+  const lineSeekUntil = useRef(0);
   const transport = useRef({ playing, positionMs, onSeek });
   transport.current = { playing, positionMs, onSeek };
   const selected = !playing && pausedLine && lyrics.lines[pausedLine.index] === pausedLine.line &&
@@ -148,6 +151,7 @@ export function LyricsDisplay({
         click: () => {
           const { playing, positionMs, onSeek } = transport.current;
           if (lyrics.synced && onSeek) {
+            lineSeekUntil.current = performance.now() + LINE_SEEK_SETTLE_MS;
             const target = onSeek(line.start_ms);
             if (!playing) setPausedLine({ line, index, from: positionMs, target });
             setFollowing(true);
@@ -197,7 +201,22 @@ export function LyricsDisplay({
   const waiting = useRef<HTMLDivElement>(null);
   const placedCue = useRef<object>(undefined);
   const placingCue = !!followCue && placedCue.current !== followCue;
-  const gap = lyrics.synced && selected === undefined ? vocalGap(lyrics.lines, positionMs) : undefined;
+  // Early scroll follows the line about to be sung independently of the animation.
+  const scrollTime = lyricTime + (!placingCue && playing && settings.lyrics_early_scroll
+    ? (settings.lyrics_early_scroll_ms ?? 200) : 0);
+  const scrollClock = useRef({ lyrics, position: positionMs, time: scrollTime });
+  const previousScroll = scrollClock.current;
+  const rewindMs = previousScroll.position - positionMs;
+  // Keep the last scroll target through a short rewind. The word animation still uses lyricTime.
+  const holdScroll = lyrics.synced && following && selected === undefined && !placingCue &&
+    previousScroll.lyrics === lyrics && rewindMs > 0 && rewindMs <= SEEK_JUMP_MS &&
+    performance.now() >= lineSeekUntil.current;
+  const followPosition = holdScroll ? previousScroll.position : positionMs;
+  const followTime = holdScroll ? previousScroll.time : scrollTime;
+  useLayoutEffect(() => {
+    scrollClock.current = { lyrics, position: followPosition, time: followTime };
+  }, [lyrics, followPosition, followTime]);
+  const gap = lyrics.synced && selected === undefined ? vocalGap(lyrics.lines, followPosition) : undefined;
   const scrollGap = !placingCue && gap && lyrics.lines.some((line) => !line.background && line.start_ms === gap.end) ? gap : undefined;
   const { gapsAfterLine, gapsBelowHeading } = useMemo(() => {
     const sectionStarts = new Map<number, number>();
@@ -225,27 +244,22 @@ export function LyricsDisplay({
         // countdown far off does not render again every frame.
         time={Math.min(
           item.end + COUNTDOWN_REACH_MS,
-          Math.max(item.start - COUNTDOWN_REACH_MS, positionMs),
+          Math.max(item.start - COUNTDOWN_REACH_MS, followPosition),
         )}
         reduceMotion={settings.reduce_motion}
         visible={visible}
       />
     );
   };
-  // Early scroll follows the line about to be sung independently of the animation.
-  const scrollTime =
-    lyricTime +
-    (!placingCue && playing && settings.lyrics_early_scroll
-      ? (settings.lyrics_early_scroll_ms ?? 200)
-      : 0);
   const active = activeLines(lyrics.lines, scrollTime);
   // Keep the latest lead centered through its end and any overlapping backing vocals.
   const latestLead = lyrics.lines.reduce<number | undefined>((latest, line, index) => {
-    if (line.background || line.start_ms > scrollTime) return latest;
+    if (line.background || line.start_ms > followTime) return latest;
     return latest === undefined || line.start_ms >= lyrics.lines[latest].start_ms ? index : latest;
   }, undefined);
   const cueLineIndex = placingCue ? active.findLast(index => !lyrics.lines[index].background) ?? active.at(-1) : undefined;
-  const primary = selected ?? cueLineIndex ?? latestLead ?? (captions ? active.at(-1) : undefined)
+  const primary = selected ?? cueLineIndex ?? latestLead
+    ?? (captions ? (holdScroll ? activeLines(lyrics.lines, followTime) : active).at(-1) : undefined)
     ?? Math.max(0, lyrics.lines.findIndex((line) => !line.background));
   useEffect(() => {
     setFollowing(true);
@@ -254,7 +268,7 @@ export function LyricsDisplay({
   // slide straight there instead of springing through the whole song.
   const lastPosition = useRef(lyricTime),
     jumped = useRef(false);
-  const positionJumped = Math.abs(lyricTime - lastPosition.current) > 1500;
+  const positionJumped = Math.abs(lyricTime - lastPosition.current) > SEEK_JUMP_MS;
   // A seek can leave the same lead line selected, especially during an instrumental gap.
   const instantSeek = (compact || captions) && positionJumped;
   if (positionJumped) jumped.current = true;
