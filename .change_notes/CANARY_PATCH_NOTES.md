@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-4fe74a2
+
+### ✍️ TTML Creator
+
+- When you double-click a word to edit it, the text cursor starts at the end of the word.
+
 ## v1.5.1-4de4e19
 
 ### ✍️ TTML Creator
