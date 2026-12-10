@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-c7fc0f5
+
+### ✨ Highlights
+
+- **Find BPM** and **Auto Detect BPM** now use the same subdivision correction. **Find BPM** also offers a half-speed grid when the audio supports it.
+- BPM labels round to the nearest whole number. The beat grid and editable BPM field keep their full precision.
+
 ## v1.5.1-f8ca40e
 
 ### ✨ Highlights
