@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-485b599
+
+### 🔍 Reviewing
+
+- Approving a review shows the same confirmation popup and confetti as a published submission.
+
 ## v1.5.1-fef7919
 
 ### 🔍 Reviewing
