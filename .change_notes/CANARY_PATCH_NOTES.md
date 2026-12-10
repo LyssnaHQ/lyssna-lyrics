@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-fc492fb
+
+### 🎤 Lyrics
+
+- Unison profile sheets now show a compact curator card with featured badge art and an artwork grid for recent submissions.
+
 ## v1.5.1-e956ce1
 
 ### 🎤 Lyrics
