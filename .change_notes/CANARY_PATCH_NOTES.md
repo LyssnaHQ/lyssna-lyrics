@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-e956ce1
+
+### 🎤 Lyrics
+
+- Unison profiles in Spotify show curator rank, level progress, stats, featured badges, and recent submissions. **Open in browser** uses the curator's public handle when available.
+
 ## v1.5.1-30390dd
 
 ### 🎤 Lyrics
