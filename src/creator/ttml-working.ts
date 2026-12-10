@@ -1,9 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SongDraftPreview } from "./review-editor";
 import { type CreatorLine, toLyrics } from "./ttml-creator-model";
+import type { Lyrics } from "./types";
 
 const working = new Map<string, LiveDraft>();
-type LiveDraft = { lines: CreatorLine[]; edited: boolean; previewOnClose: boolean; songDraft?: SongDraftPreview };
+type LiveDraft = {
+  lines: CreatorLine[];
+  edited: boolean;
+  previewOnClose: boolean;
+  songDraft?: SongDraftPreview;
+  submittedLyrics?: Lyrics;
+};
 const live = new Map<string, LiveDraft>();
 const dismissed = new Map<string, { scope: "main" | "all"; lines?: CreatorLine[] }>();
 export const liveDraftChanged = "lyssna-lyrics:live-draft-changed";
@@ -40,7 +47,7 @@ let shown = showsPreview();
 export function showLive(uri: string, draft: LiveDraft) {
   const previous = live.get(uri);
   if (previous?.lines === draft.lines && previous.edited === draft.edited && previous.previewOnClose === draft.previewOnClose &&
-      previous.songDraft?.song === draft.songDraft?.song) return;
+      previous.songDraft?.song === draft.songDraft?.song && previous.submittedLyrics === draft.submittedLyrics) return;
   live.set(uri, draft);
   window.dispatchEvent(new CustomEvent(liveDraftChanged, { detail: uri }));
 }
@@ -50,7 +57,8 @@ export function publishDraftPreview(uri: string, requested = false) {
   if (!draft) return;
   const dismissal = dismissed.get(uri);
   const dismissedEverywhere = dismissal?.scope === "all" && dismissal.lines === draft.lines;
-  if (!requested && (dismissedEverywhere || !draft.previewOnClose)) return;
+  const updatingReviewPreview = !dismissal && draft.submittedLyrics && working.get(uri)?.submittedLyrics === draft.submittedLyrics;
+  if (!requested && (dismissedEverywhere || (!draft.previewOnClose && !updatingReviewPreview))) return;
   dismissed.delete(uri);
   if (draft.lines.length) working.set(uri, draft);
   else working.delete(uri);
@@ -72,7 +80,7 @@ function draftPreview(uri: string | undefined, detached: boolean) {
   const preview = (detached ? draft : undefined) ?? working.get(uri);
   if (!preview?.lines.length) return null;
   const lyrics = toLyrics(preview.lines);
-  return lyrics.lines.length ? { lyrics, songDraft: preview.songDraft } : null;
+  return lyrics.lines.length ? { lyrics, songDraft: preview.songDraft, submittedLyrics: preview.submittedLyrics } : null;
 }
 
 export function useDraftPreview(uri: string | undefined, detached = false) {

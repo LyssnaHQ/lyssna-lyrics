@@ -435,7 +435,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       range("animation_fps_cap", "Animation frame rate", "The most frames per second animations draw while the limit is on.",
         "fps frame rate", [15, 240, 1], " fps", !settings.animation_fps_cap_enabled),
     ]],
-    ["Lyrics", "Language", Languages, rowsFor("romanized", "lyrics_translations", "romaji_as_written"), true],
+    ["Lyrics", "Language", Languages, rowsFor("romanized", "lyrics_translations", "romaji_as_written")],
     ["Lyrics", "Credits", BadgeInfo, [
       ...rowsFor("pinned-footer", "lyrics_credits_follow"),
       <SettingRow key="lyrics_discord_usernames" label="Discord display name in credits"

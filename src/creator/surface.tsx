@@ -933,9 +933,9 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
       event.currentTarget.value = "";
       if (file) void pickAudio(file);
     }} />
-    {(audioForSong?.name || (!showRecordingMeter && audioForSong?.replay)) && <div className="lyssna-creator-tools">
+    {audioForSong?.name && <div className="lyssna-creator-tools">
       <button type="button" onClick={releaseAudio} title="Return to Spotify playback">
-        {audioForSong.name ?? "Return to Spotify playback"} {audioForSong.name && <X size={13} aria-hidden="true" />}
+        {audioForSong.name} <X size={13} aria-hidden="true" />
       </button>
     </div>}
     {loadedAudio && <audio key={loadedAudio.url} ref={audioElement} src={loadedAudio.url} data-track-uri={loadedAudio.uri}

@@ -474,7 +474,7 @@ export function TtmlCreator({
     writeStorage("lyssna.ttml-spectrum-division", String(next));
   }, []);
   const [reviewEdit, setReviewEdit] = useState<ReviewRevision & {
-    uri: string; baseline: string; ttml: string; lines: CreatorLine[]; entries: MetaEntry[];
+    uri: string; baseline: string; ttml: string; lyrics: Lyrics; lines: CreatorLine[]; entries: MetaEntry[];
   }>();
   const [draftReview, setDraftReview] = useState<ReviewRevision>();
   const activeReview = reviewEdit?.uri === track?.uri ? reviewEdit : undefined;
@@ -1787,6 +1787,7 @@ export function TtmlCreator({
     sourceLyrics.source !== "Imported TTML" && sourceLyrics.source !== "Imported LRC" ? sourceLyrics : undefined;
   const sourceLines = useMemo(() => state.lyrics_uri === track?.uri && sourceLyrics?.lines.length
     ? joinHyphenated(fromLyrics(sourceLyrics)) : undefined, [state.lyrics_uri, sourceLyrics, track?.uri]);
+  const previewSourceLines = activeReview?.lines ?? sourceLines;
   useLayoutEffect(() => {
     const initial = initialDraft.current;
     if (!track || initial?.uri !== track.uri || lines !== linesRef.current) return;
@@ -1795,16 +1796,19 @@ export function TtmlCreator({
       lines,
       edited,
       songDraft: draftReview || reviewing ? undefined : { song: track, lines },
-      previewOnClose: (edited || (initial.stored && !state.lyrics_pending)) &&
-        (!sourceLines || lyricsDifferForPreview(sourceLines, lines)),
+      submittedLyrics: activeReview?.lyrics,
+      previewOnClose: (edited || (initial.stored && (!!activeReview || !state.lyrics_pending))) &&
+        (!previewSourceLines || lyricsDifferForPreview(previewSourceLines, lines)),
     });
-  }, [lines, track, sourceLines, state.lyrics_pending, draftReview, reviewing]);
+  }, [lines, track, previewSourceLines, state.lyrics_pending, draftReview, reviewing, activeReview]);
   const checked = checkedSource?.uri === track?.uri && checkedSource?.basedOn === sourceLyrics ? checkedSource : undefined;
-  const comparedSourceLines = checked?.lines ?? (availableSource ? sourceLines : undefined);
-  const sourceName = checked?.name ?? availableSource?.source;
-  const matchesSource = useMemo(() => comparedSourceLines && sameDraftLines(comparedSourceLines, lines), [comparedSourceLines, lines]);
+  const comparedSourceLines = activeReview?.lines ?? checked?.lines ?? (availableSource ? sourceLines : undefined);
+  const sourceName = activeReview ? "Submitted Lyrics" : checked?.name ?? availableSource?.source;
+  const matchesSource = useMemo(() => comparedSourceLines && sameDraftLines(comparedSourceLines, lines) &&
+    (!activeReview || JSON.stringify(metadata) === JSON.stringify(activeReview.entries)),
+    [comparedSourceLines, lines, activeReview, metadata]);
   const currentSource = sourceName && matchesSource ? `Current source: ${sourceName}` : undefined;
-  const resetLabel = resettingSource ? "Finding source…" : currentSource ?? "Reset to source";
+  const resetLabel = resettingSource ? "Finding source…" : currentSource ?? (activeReview ? "Reset to Submitted Lyrics" : "Reset to source");
   const [clearArmed, setClearArmed] = useState(false);
   useEffect(() => {
     if (!clearArmed) return;
@@ -1849,27 +1853,29 @@ export function TtmlCreator({
     const draft = current.current;
     setResettingSource(true);
     try {
-      const lyrics = await onResetToSource(track);
+      const lyrics = activeReview?.lyrics ?? await onResetToSource(track);
       const latest = current.current;
-      if (!root.isConnected || latest.uri !== draft.uri || lockText.current) return;
+      if (!root.isConnected || latest.uri !== draft.uri || latest.review !== draft.review || lockText.current) return;
       if (linesRef.current !== draft.lines || latest.text !== draft.text ||
         latest.metadata !== draft.metadata || latest.appleOriginal !== draft.appleOriginal) {
         notify("The draft changed while looking up source lyrics.", true);
         return;
       }
-      if (!lyrics?.lines.length || !canSeed(lyrics)) {
+      if (!lyrics?.lines.length || (!activeReview && !canSeed(lyrics))) {
         notify("No source lyrics found for this song.", true);
         return;
       }
-      const seeded = joinHyphenated(fromLyrics(lyrics));
+      const name = activeReview ? "Submitted Lyrics" : lyrics.source;
+      const seeded = activeReview?.lines ?? joinHyphenated(fromLyrics(lyrics));
       if (!seeded.length) {
         notify("The source has no editable lyric lines.", true);
         return;
       }
-      setCheckedSource({ uri: draft.uri, basedOn: sourceLyrics, lines: seeded, name: lyrics.source });
-      if (sameDraftLines(draft.lines, seeded) && (!textMode || draft.text === toText(seeded))) {
+      if (!activeReview) setCheckedSource({ uri: draft.uri, basedOn: sourceLyrics, lines: seeded, name });
+      if (sameDraftLines(draft.lines, seeded) && (!textMode || draft.text === toText(seeded)) &&
+        (!activeReview || matchesSource)) {
         setAppleOriginal(lyrics.appleOriginal);
-        notify(`Current source: ${lyrics.source}`);
+        notify(`Current source: ${name}`);
         return;
       }
       history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), {
@@ -1877,16 +1883,16 @@ export function TtmlCreator({
       }];
       history.current.future = [];
       editedFor.current = track.uri;
-      setDraftReview(undefined);
+      if (!activeReview) setDraftReview(undefined);
       replaceLines(seeded);
       setText(toText(seeded));
-      setMetadata(undefined);
+      setMetadata(activeReview?.entries);
       setAppleOriginal(lyrics.appleOriginal);
       setCursor(cursorAt(seeded, read()));
       setGroup([]);
       setSpaces([]);
       setPicked(new Set());
-      notify(`Reset to ${lyrics.source}. ${MODIFIER}+Z restores the previous draft.`);
+      notify(`Reset to ${name}. ${MODIFIER}+Z restores the previous draft.`);
     } catch {
       if (root.isConnected && current.current.uri === draft.uri) notify("Couldn’t load source lyrics. Try again.", true);
     } finally {
@@ -2890,7 +2896,7 @@ export function TtmlCreator({
       const reviewEntries = withTrackMetadata(metadata, song);
       const binding = {
         id: submission.id, uri, revision: submission.head_revision_id, submitterId,
-        baseline: toTtml(loaded, song, reviewEntries), ttml: submittedTtml, lines: loaded, entries: reviewEntries,
+        baseline: toTtml(loaded, song, reviewEntries), ttml: submittedTtml, lyrics, lines: loaded, entries: reviewEntries,
       };
       flushDraft();
       const previous = loadDraft(uri);
@@ -3628,12 +3634,12 @@ export function TtmlCreator({
                 <RotateCcw size={15} />
                 <span className="ttml-label">Clear timings</span>
               </button>
-              {!reviewing && <button
+              {(!reviewing || activeReview) && <button
                 onClick={() => void resetToSource()}
                 disabled={textLocked || !here || resettingSource || submitting}
                 aria-label={resetLabel}
                 aria-busy={resettingSource}
-                title={currentSource ?? "Replace this draft with the best available lyric source"}
+                title={currentSource ?? (activeReview ? "Restore the submitted lyrics and timing" : "Replace this draft with the best available lyric source")}
               >
                 <FileInput size={15} />
                 <span className="ttml-label">{resetLabel}</span>

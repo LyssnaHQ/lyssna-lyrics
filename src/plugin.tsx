@@ -820,17 +820,18 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const draftUri = trackId && !showCreator ? spotifySongUri(trackId) : undefined;
   const workingDraft = useDraftPreview(detachedPreview && dismissedDetachedUri === draftUri ? undefined : draftUri, !!detachedPreview);
   const savedDraft = workingDraft?.lyrics;
+  const draftSubmission = workingDraft?.submittedLyrics;
   const duration = host.duration();
   const foundLyrics = useTrackLyrics(track, duration, view, preferences, host, {
     seasonal: preferences.lyrics_snowfall && !showCreator,
   });
-  const pendingDraft = !!savedDraft && !detachedPreview && foundLyrics.waiting && !foundLyrics.lyrics;
+  const pendingDraft = !!savedDraft && !draftSubmission && !detachedPreview && foundLyrics.waiting && !foundLyrics.lyrics;
   const draftMatchesSource = useMemo(() => {
     const lyrics = foundLyrics.lyrics;
-    if (!savedDraft || detachedPreview || !lyrics?.lines.length || !canSeed(lyrics)) return false;
+    if (!savedDraft || draftSubmission || detachedPreview || !lyrics?.lines.length || !canSeed(lyrics)) return false;
     const source = toLyrics(joinHyphenated(fromLyrics(lyrics)));
     return JSON.stringify(source.lines) === JSON.stringify(savedDraft.lines);
-  }, [savedDraft, detachedPreview, foundLyrics.lyrics]);
+  }, [savedDraft, draftSubmission, detachedPreview, foundLyrics.lyrics]);
   useEffect(() => {
     if (draftUri && draftMatchesSource) dismissDraft(draftUri);
   }, [draftUri, draftMatchesSource]);
@@ -846,6 +847,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const editedReviewLines = currentReviewDraft?.submission.changed ? currentReviewDraft.lines : undefined;
   const editedReview = useMemo(() => editedReviewLines && toLyrics(editedReviewLines), [editedReviewLines]);
   const reviewLyrics = editedReview?.lines.length ? editedReview : review?.lyrics;
+  const submittedLyrics = review?.lyrics ?? draftSubmission;
   const preview = reviewLyrics ?? savedPreview;
   const draft = showingOriginal ? undefined : preview;
   const displayedSongDraft = !detachedPreview && savedPreview && !reviewLyrics ? workingDraft?.songDraft : undefined;
@@ -858,7 +860,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const draftReviewer = preview ? reviewerOverride ?? (preferences.ttml_reviewer !== "off") : undefined;
   const { settings, active: reviewerMode } = useReviewerSettings(preferences, trackId, draftReviewer);
   const keepCreator = (!!preview || pendingDraft) && (preferences.ttml_creator || !!reviewLyrics) && !!trackId && creatorTrackId === trackId;
-  const reviewing = !showCreator && !showingOriginal && !!trackId && (reviewerMode || !!review);
+  const reviewing = !showCreator && (!showingOriginal || !!submittedLyrics) && !!trackId && (reviewerMode || !!review);
   const creatorRepeat = !!reviewEditor && (showCreator || (keepCreator && !showingOriginal));
   useCreatorRepeat(host, host.notifyError, reviewing || creatorRepeat, reviewing ? trackId : undefined);
   const attachedPlayback = (showCreator || keepCreator) && creatorPlayback?.trackId === trackId ? creatorPlayback : undefined;
@@ -873,7 +875,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const visualiser = useRef<VisualiserFrame | null>(null);
   const showVisualiser = settings.lyrics_visualiser && settings.lyrics_visualiser_opacity > 0 && !settings.reduce_motion && !narrating;
   useLayoutEffect(() => setReviewerOverride(undefined), [draftUri, preferences.ttml_reviewer]);
-  useLayoutEffect(() => setShowingOriginal(false), [trackId, reviewPreview]);
+  useLayoutEffect(() => setShowingOriginal(false), [trackId, reviewPreview, submittedLyrics]);
   useLayoutEffect(() => {
     if (showCreator) setCreatorTrackId(trackId);
     else if (!keepCreator) setCreatorTrackId(undefined);
@@ -884,8 +886,9 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const cinemaFullscreen = fullscreenMode === "cinema" && !displayFullscreen;
   const resumeDisplay = !externalCinema && fullscreenMode === "display" && !displayFullscreen && preferences.fullscreen_remember_state;
   const immersive = fullscreen || externalCinema;
-  const lyrics = draft ?? foundLyrics.lyrics;
-  const waiting = !draft && foundLyrics.waiting;
+  const displayedPreview = showingOriginal ? submittedLyrics : draft;
+  const lyrics = displayedPreview ?? foundLyrics.lyrics;
+  const waiting = !displayedPreview && foundLyrics.waiting;
   const missing = !lyrics && !waiting;
   const instrumental = !!lyrics?.instrumental;
   const coverOnly = !!track && (instrumental || (immersive && missing));
@@ -1444,18 +1447,21 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
             : <TrackLyrics key={track.id} track={track} host={host} playing={playing} settings={settings} view={view}
               duration={duration} lyrics={lyrics} waiting={waiting} localPlayback={localPlayback}
               visualiser={showVisualiser ? visualiser : undefined} onReviewQuote={onReviewQuote}
-              sourceSwitch={preview ? undefined : foundLyrics.sourceSwitch} submittedLyrics={draft && review?.lyrics} />}
+              sourceSwitch={preview ? undefined : foundLyrics.sourceSwitch} submittedLyrics={displayedPreview && submittedLyrics} />}
         </div>}
         {preview && <div className="ttml-draft-banner">
           <button type="button" className="ttml-draft-close" aria-label="Close lyrics preview" title="Close preview" onClick={dismissPreview}>
             <X size={15} aria-hidden="true" />
           </button>
-          <span role="status">{showingOriginal ? "Showing original lyrics" : reviewLyrics ? "Showing the review preview" : "Showing your TTML draft"}</span>
+          <span role="status">{showingOriginal ? submittedLyrics ? "Showing submitted lyrics" : "Showing original lyrics"
+            : submittedLyrics ? "Showing the review preview" : "Showing your TTML draft"}</span>
           {(review || preferences.ttml_creator) && openCreator && <button type="button" onClick={() => {
             if (fullscreen && !externalCinema) leaveFullscreen();
             openCreator();
           }}>{review && !currentReviewDraft ? "Open in Creator" : "Back to Creator"}</button>}
-          <button type="button" aria-pressed={showingOriginal} onClick={() => setShowingOriginal(value => !value)}>Original lyrics</button>
+          <button type="button" aria-pressed={showingOriginal} onClick={() => setShowingOriginal(value => !value)}>
+            {submittedLyrics ? "Submitted Lyrics" : "Original lyrics"}
+          </button>
           <button type="button" aria-pressed={draftReviewer} onClick={() => setReviewerOverride(!draftReviewer)}>Reviewer mode</button>
         </div>}
       </> : <div className="lyrics-message"><Music2 /><h2>Play something you love</h2><p>Your lyrics will appear here.</p></div>)}
