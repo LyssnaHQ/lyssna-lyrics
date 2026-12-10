@@ -1,40 +1,68 @@
 import type { Host } from "../../host";
 import { getSettings, subscribeSettings } from "../config";
+import { limitMarketplacePages } from "./marketplacePaging";
 
 const blacklist = "https://raw.githubusercontent.com/spicetify/marketplace/main/resources/blacklist.json";
 const topics = new Set(["topic:spicetify-extensions", "topic:spicetify-themes", "topic:spicetify-apps"]);
 const manifest = /^https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/.+\/manifest\.json$/;
-const marketplaceScript = /\/(?:extensions\/marketplace\/extension\.js|spicetify-routes-marketplace(?:\/|[.-]))/;
+const marketplaceStartup = /\/extensions\/marketplace\/extension\.js/;
+const marketplaceScript = /\/(?:extensions\/marketplace\/extension\.js|spicetify-routes-marketplace(?:\/|[.-])|marketplace\/index\.js)/;
 
-function isCatalogFetch(input: RequestInfo | URL) {
+function catalogRequest(input: RequestInfo | URL) {
   const url = URL.parse(typeof input === "object" && "url" in input ? input.url : input);
   return url?.href === blacklist || (url?.origin === "https://api.github.com" && url.pathname === "/search/repositories" &&
-    topics.has(url.searchParams.get("q") ?? "") && marketplaceScript.test(new Error().stack ?? ""));
+    topics.has(url.searchParams.get("q") ?? ""));
 }
 
 export function deferMarketplaceCatalog(host: Host) {
   const fetch = window.fetch;
   const workers = window.Worker?.prototype;
   const postMessage = workers?.postMessage;
-  const waiting = new Set<() => void>();
+  const waiting = new Map<() => void, boolean>();
+  let footer: HTMLElement | null = null;
+  let restorePages: (() => void) | undefined;
 
-  function shouldDefer() {
-    const settings = getSettings();
-    return settings.enhanceSpotifyPerformance && settings.deferMarketplaceCatalog &&
-      !/^\/(?:app\/)?marketplace(?:[/?#]|$)/i.test(host.viewLocation() ?? window.location.pathname);
+  const enabled = () => {
+    const { enhanceSpotifyPerformance, deferMarketplaceCatalog } = getSettings();
+    return enhanceSpotifyPerformance && deferMarketplaceCatalog;
+  };
+  function marketplaceOpen() {
+    return /^\/(?:app\/)?marketplace(?:[/?#]|$)/i.test(host.viewLocation() ?? window.location.pathname);
   }
 
-  function flush() {
-    for (const resume of waiting) resume();
-    waiting.clear();
+  function syncPages() {
+    const open = marketplaceOpen();
+    if (open && footer?.isConnected && restorePages) return;
+    const next = open ? document.querySelector<HTMLElement>(".marketplace-footer") : null;
+    if (next === footer) return;
+    restorePages?.();
+    footer = next;
+    restorePages = next ? limitMarketplacePages(next, enabled) : undefined;
   }
 
-  const resumeIfAllowed = () => { if (waiting.size && !shouldDefer()) flush(); };
-  const unwatch = host.watchViewSwitch(resumeIfAllowed);
-  const unsubscribe = subscribeSettings(resumeIfAllowed);
+  const observePages = new MutationObserver(syncPages);
+  function sync() {
+    const open = marketplaceOpen();
+    const limit = enabled();
+    for (const [resume, startup] of waiting) {
+      if (limit && (startup || !open)) continue;
+      waiting.delete(resume);
+      resume();
+    }
+    observePages.disconnect();
+    if (open) observePages.observe(document.body, { childList: true, subtree: true });
+    syncPages();
+  }
+  const unwatch = host.watchViewSwitch(sync);
+  const unsubscribe = subscribeSettings(sync);
+  sync();
 
   function fetchWhenOpened(input: RequestInfo | URL, options?: RequestInit): Promise<Response> {
-    if (!isCatalogFetch(input) || !shouldDefer()) return fetch.call(window, input, options);
+    if (!catalogRequest(input) || !enabled()) return fetch.call(window, input, options);
+    const stack = new Error().stack ?? "";
+    const startup = marketplaceStartup.test(stack);
+    // The opened page has its own catalog loader. Running the startup preload too would fetch the full catalog twice.
+    if (!startup && (marketplaceOpen() || !marketplaceScript.test(stack))) return fetch.call(window, input, options);
     const signal = options?.signal ?? (input instanceof Request ? input.signal : undefined);
     return new Promise((resolve, reject) => {
       if (signal?.aborted) { reject(signal.reason); return; }
@@ -43,7 +71,7 @@ export function deferMarketplaceCatalog(host: Host) {
         signal?.removeEventListener("abort", abort);
         resolve(fetch.call(window, input, options));
       };
-      waiting.add(resume);
+      waiting.set(resume, startup);
       signal?.addEventListener("abort", abort, { once: true });
     });
   }
@@ -53,9 +81,15 @@ export function deferMarketplaceCatalog(host: Host) {
     const send = () => Reflect.apply(postMessage!, this, args);
     // Marketplace's catalog worker accepts a single GitHub manifest URL. Gate the handoff too,
     // since Marketplace may have started its repository search before loading Lyssna.
-    if (args.length === 1 && typeof message === "string" && manifest.test(message) &&
-      shouldDefer() && marketplaceScript.test(new Error().stack ?? "")) waiting.add(send);
-    else send();
+    if (args.length === 1 && typeof message === "string" && manifest.test(message) && enabled()) {
+      const stack = new Error().stack ?? "";
+      const startup = marketplaceStartup.test(stack);
+      if (startup || (!marketplaceOpen() && marketplaceScript.test(stack))) {
+        waiting.set(send, startup);
+        return;
+      }
+    }
+    send();
   }
 
   window.fetch = fetchWhenOpened;
@@ -63,8 +97,11 @@ export function deferMarketplaceCatalog(host: Host) {
   return () => {
     unwatch();
     unsubscribe();
+    observePages.disconnect();
+    restorePages?.();
     if (window.fetch === fetchWhenOpened) window.fetch = fetch;
     if (workers && postMessage && workers.postMessage === postWhenOpened) workers.postMessage = postMessage;
-    flush();
+    for (const resume of waiting.keys()) resume();
+    waiting.clear();
   };
 }
