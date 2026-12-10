@@ -1,5 +1,14 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-2037732
+
+### ✨ Highlights
+
+- **Calibrate Offset** now measures taps using the same playback timing as captured replay and imported audio.
+- The **spectrogram** brings the playhead into view when Creator opens, even if the saved view was scrolled elsewhere.
+- Timing shortcuts use the original keypress, including during word auditions. If Creator misses the press, it warns you instead of marking a late timestamp on release.
+- **Predictive word after pause** starts off. Turn it on under **Creator Settings > Timing** to let **Start word** move earlier after a gap.
+
 ## v1.5.1-d3c2f27
 
 ### ✨ Highlights
