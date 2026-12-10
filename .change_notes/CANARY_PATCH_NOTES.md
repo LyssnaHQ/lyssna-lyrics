@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-abd5a35
+
+### ⚙️ Settings
+
+- Right-click a highlighted Settings tab and choose **Mark as seen** to clear all badges in that category. Tabs with no unread badges use Spotify's usual right-click menu.
+- Settings that have changed can show an **Updated** badge. Newly added settings and sources use **New**.
+
 ## v1.5.1-b541973
 
 ### ⚙️ Settings
