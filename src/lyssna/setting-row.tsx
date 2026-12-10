@@ -7,6 +7,14 @@ export const SettingsQuery = createContext("");
 export const NewSettings = createContext<ReadonlySet<string>>(new Set());
 const SettingLocation = createContext("");
 
+export function NewSettingBadge({ id, name }: { id: string; name?: string }) {
+  const badges = useContext(NewSettings);
+  if (!badges.has(id)) return null;
+  const label = `Mark ${name || "this setting"} as seen`;
+  return <button type="button" className="setting-new-badge" title={label} aria-label={`New. ${label}`}
+    onClick={() => dismissSettingsBadge(id)}>New</button>;
+}
+
 export function SettingsSection({ category, title, icon: Icon, columns, children }: {
   category: string;
   title: string;
@@ -67,25 +75,20 @@ export function SettingRow({
   const query = useContext(SettingsQuery);
   const location = useContext(SettingLocation);
   const hiding = useContext(HiddenSettings);
-  const badges = useContext(NewSettings);
   const text = [label, help].filter(
     (part): part is string => typeof part === "string",
   );
   if (!matchesSetting(query, ...text, keywords, location)) return null;
   if (hideId && hiding.allow && hiding.hidden.has(hideId)) return null;
-  const isNew = !!settingId && badges.has(settingId);
   const hideLabel = `Hide ${typeof label === "string" ? label : "this setting"}`;
   return (
     <div
       className={`setting-row ${stacked ? "stacked" : ""} ${unavailable ? "unavailable" : ""}`}
-      onPointerEnter={isNew ? event => {
-        if (event.pointerType !== "touch") dismissSettingsBadge(settingId);
-      } : undefined}
     >
       <div className="setting-text">
         <span className="setting-label">
           {label}
-          {isNew && <span className="setting-new-badge">New</span>}
+          {settingId && <NewSettingBadge id={settingId} name={typeof label === "string" ? label : undefined} />}
           {labelAction}
           {hideId && hiding.allow && hiding.buttons && (
             <button

@@ -14,7 +14,7 @@ import { HiddenSettings, matchesSetting, NewSettings, SettingRow, SettingsQuery,
 import { readSettingsBadges, subscribeSettingsBadges } from "./settings-badges";
 import { SettingsRange } from "./lyssna/settings-range";
 import { visualRows } from "./lyssna/visual-settings";
-import { lyricSources, refreshLyrics } from "./lyric-sources";
+import { lyricSources, refreshLyrics, sourceIds } from "./lyric-sources";
 import { defaults, maxBackgroundBrightness, maxSavedAudioGainDb, type Settings } from "./settings";
 import { LyricsLibrary, SourcesManager } from "./settings-library";
 import { exportSettings, importSettings } from "./settings-transfer";
@@ -609,12 +609,15 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ]],
   ];
   const hiddenRows = new Map<string, ReactElement<ComponentProps<typeof SettingRow>>>();
+  const newCategories = new Set<Tab>();
+  if (!creatorSections && sourceIds.some(id => badges.has(`source:${id}`))) newCategories.add("Sources");
   for (const section of sections) {
     const canHide = section[0] !== "Tools" && section[0] !== "Advanced";
     section[3] = section[3].map((row) => {
       if (!isValidElement(row) || row.type !== SettingRow || row.key === null) return row;
       const setting = row as ReactElement<ComponentProps<typeof SettingRow>>;
       const id = String(row.key);
+      if (badges.has(id)) newCategories.add(section[0]);
       if (!canHide) return cloneElement(setting, { settingId: id });
       const effect = quickEffects.find((option) => option.id === id);
       if (!effect) {
@@ -639,7 +642,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const hiddenSettings = [...hidden].map((id) => {
     const row = hiddenRows.get(id) ?? <SettingRow key={id} label={id.replaceAll("_", " ")} />;
     const label = typeof row.props.label === "string" ? row.props.label : id;
-    return cloneElement(row, { labelAction: <button type="button" className="pill outline setting-restore"
+    return cloneElement(row, { settingId: id, labelAction: <button type="button" className="pill outline setting-restore"
       aria-label={`Show ${label} in Settings`} onClick={() => change({ hidden_settings: settings.hidden_settings.filter((item) => item !== id) })}>Show</button> });
   });
 
@@ -675,6 +678,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           ? { opacity: 1, transform: `translateX(${marker.left}px)`, width: marker.width } : { opacity: 0 }} />
         {tabs.map(([label, Icon], index) => <button type="button" key={label} ref={(element) => { tabButtons.current[index] = element; }}
           role="tab" aria-selected={tab === label && !searching} className={tab === label && !searching ? "active" : ""}
+          aria-label={newCategories.has(label) ? `${label}, new settings` : undefined}
+          data-new-settings={newCategories.has(label) || undefined}
           id={tabId(label)} aria-controls={contentId}
           tabIndex={(!searching && tab === label) || ((searching || tab === "Account") && index === 0) ? 0 : -1}
           onClick={() => select(label)} onKeyDown={(event) => {
@@ -687,9 +692,9 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
             event.preventDefault();
             select(tabs[next][0]);
             tabButtons.current[next]?.focus();
-          }}><Icon size={16} />{label}</button>)}
+          }}><Icon size={16} aria-hidden="true" />{label}</button>)}
       </div>}
-      <SettingsScrollArea scroll={scroll} label="Scroll settings" contentKey={`${submenu ?? tab}:${query}`} onScroll={(event) => {
+      <NewSettings.Provider value={badges}><SettingsScrollArea scroll={scroll} label="Scroll settings" contentKey={`${submenu ?? tab}:${query}`} onScroll={(event) => {
         const top = event.currentTarget.scrollTop;
         if (submenu) submenuScroll.current = top;
         else if (!searching) mainScroll.current = top;
@@ -709,7 +714,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           <SettingRow label="Kawarp" help="Artwork ambience by Better Lyrics. MIT." />
           <SettingRow label="Lucide" help="Interface icons by the Lucide contributors. ISC and MIT." />
         </div>}
-        {!submenu && <NewSettings.Provider value={badges}><HiddenSettings.Provider value={hiding}><SettingsQuery.Provider value={query}>
+        {!submenu && <HiddenSettings.Provider value={hiding}><SettingsQuery.Provider value={query}>
           <div id={contentId} className={`lyrics-settings-content${tab === "Controls" && !searching ? " ttml-controls-grid" : ""}`}
             data-searching={searching || undefined}
             role={searching ? "region" : "tabpanel"}
@@ -730,8 +735,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
               managePerformance={submenuButton("performance", "Manage")} />}
             <p className="lyrics-settings-empty">No settings match.</p>
           </div>
-        </SettingsQuery.Provider></HiddenSettings.Provider></NewSettings.Provider>}
-      </SettingsScrollArea>
+        </SettingsQuery.Provider></HiddenSettings.Provider>}
+      </SettingsScrollArea></NewSettings.Provider>
       {notice && <FeedbackNotice className="settings-feedback" tone={notice.tone} onDismiss={() => setNotice(undefined)}>
         {notice.message}
       </FeedbackNotice>}

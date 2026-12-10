@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { downloadTtml, listLocalLyrics, lyricsChanged, removeLocalLyrics } from "./local-lyrics";
 import { lyricSources, orderedSources } from "./lyric-sources";
-import { Toggle } from "./lyssna/setting-row";
+import { NewSettingBadge, Toggle } from "./lyssna/setting-row";
 import type { TransferLyrics } from "./lyssna/transfer-format";
 import { defaults, type Settings } from "./settings";
 import { FeedbackNotice, type ReportFeedback } from "./feedback-notice";
@@ -24,7 +24,10 @@ export function SourcesManager({ settings, change }: {
       return <li key={id}>
         <div className="settings-source-card" data-disabled={!enabled || undefined}>
           <span className="settings-source-rank" aria-hidden="true">{index + 1}</span>
-          <span className="settings-source-summary"><strong>{name}</strong><span>{help}</span></span>
+          <span className="settings-source-summary">
+            <strong>{name}<NewSettingBadge id={`source:${id}`} name={name} /></strong>
+            <span>{help}</span>
+          </span>
           <div className="settings-source-actions">
             {id === "lrcred" && <label className="settings-source-option">
               <span>Allow AI Syncs</span>

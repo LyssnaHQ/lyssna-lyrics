@@ -1,12 +1,13 @@
 export const lastPublicBuildKey = "lyssna-lyrics.v1.last-public-build";
 const storageKey = "lyssna-lyrics.v1.settings-badges";
 
-// Use the SettingRow key. Increment its revision when the setting changes for users.
+// Use the SettingRow key or source:<id>. Increment its revision when it changes for users.
 const revisions: Record<string, number> = {
   "creator-romanization-view": 1,
   romanized: 1,
   lyrics_translations: 1,
   romaji_as_written: 1,
+  "source:unison": 1,
 };
 
 type BadgeState = { version: string; revisions: Record<string, number>; pending: string[] };

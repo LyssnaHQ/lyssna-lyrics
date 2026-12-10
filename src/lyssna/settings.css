@@ -3,6 +3,9 @@
 
 @scope (.lyssna-lyrics-view) {
 /* Settings rows and controls, shared by the Lyssna settings window. */
+.lyrics-settings {
+  --settings-new-color: light-dark(#176133, #9befbe);
+}
 .settings-transfer {
   display: flex;
   flex-direction: column;
@@ -48,16 +51,26 @@
   color: light-dark(#4c4c4c, #b3b3b3);
   line-height: 1.4;
 }
-.setting-new-badge {
+button.setting-new-badge {
   display: inline-block;
   margin-inline-start: 7px;
-  padding: 1px 6px;
+  padding: 2px 7px;
+  border: 0;
   border-radius: 10px;
   background: light-dark(#d6f5e2, #173928);
-  color: light-dark(#176133, #9befbe);
+  color: var(--settings-new-color);
   font-size: 10px;
   font-weight: 700;
+  line-height: 1.4;
   vertical-align: 1px;
+  cursor: pointer;
+}
+button.setting-new-badge:hover {
+  background: light-dark(#bceaca, #23553b);
+}
+button.setting-new-badge:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 .setting-help {
   display: flex;
@@ -468,6 +481,9 @@
 }
 .lyrics-settings-tabs button svg {
   flex-shrink: 0;
+}
+.lyrics-settings-tabs button[data-new-settings] svg {
+  color: var(--settings-new-color);
 }
 .lyrics-settings-tabs button:hover {
   color: light-dark(#000, #fff);
