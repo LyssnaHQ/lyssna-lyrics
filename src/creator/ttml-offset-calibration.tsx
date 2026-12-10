@@ -1,4 +1,5 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { diagnosticLoggingEnabled, logCreatorTiming } from "../diagnostics";
 import { useCreatorEnvironment } from "./environment";
 import { pcmWavHeader } from "./pcm-wav";
 import { createCreatorPlaybackClock } from "./playback-clock";
@@ -101,10 +102,18 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
       onStart();
       await audio.play();
       if (run.current !== active) return;
+      logCreatorTiming(view, "calibration-playing", { mediaSampleMs: audio.currentTime * 1000, leadMs, beatIntervalMs });
+      let lastBeat = -1;
       active.timer = view.setInterval(() => {
         if (!audio.ended) {
           if (audio.paused || audio.error) { retry("Metronome audio stopped. Try again."); return; }
-          const elapsed = clock.readMedia(audio, 0, view.performance.now()) - leadMs;
+          const now = view.performance.now();
+          const elapsed = clock.readMedia(audio, 0, now) - leadMs;
+          const beat = Math.floor(elapsed / beatIntervalMs);
+          if (diagnosticLoggingEnabled() && beat > lastBeat && beat < beatCount) {
+            lastBeat = beat;
+            logCreatorTiming(view, "calibration-beat", { beat, beatAtMs: view.performance.timeOrigin + now - (elapsed - beat * beatIntervalMs) });
+          }
           setRemaining(Math.max(0, duration - Math.max(0, Math.floor(elapsed / 1000))));
           return;
         }
@@ -116,6 +125,7 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
         const middle = Math.floor(delays.length / 2);
         const median = (delays[middle] + delays[Math.floor((delays.length - 1) / 2)]) / 2;
         const offset = Math.round(-median);
+        logCreatorTiming(view, "calibration-result", { offsetMs: offset, taps: taps.size, minDelayMs: delays[0], maxDelayMs: delays.at(-1) });
         stop();
         onApply(offset);
         setPhase({ kind: "complete", offset });
@@ -129,9 +139,12 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
   function tap(at: number) {
     const active = run.current;
     if (!active || phase.kind !== "running" || active.audio.ended || active.audio.paused || active.audio.readyState < 2) return;
-    const elapsed = active.clock.readMedia(active.audio, 0, view.performance.now(), at) - leadMs;
+    const now = view.performance.now();
+    const elapsed = active.clock.readMedia(active.audio, 0, now, at) - leadMs;
     const beat = Math.floor((elapsed + earlyToleranceMs) / beatIntervalMs);
     const delayMs = elapsed - beat * beatIntervalMs;
+    logCreatorTiming(view, "calibration-tap", { inputAtMs: view.performance.timeOrigin + at, handlerDelayMs: now - at,
+      beat, delayMs, accepted: beat >= 0 && beat < beatCount && delayMs <= lateToleranceMs });
     if (beat < 0 || beat >= beatCount || delayMs > lateToleranceMs) return;
     const previous = active.taps.get(beat);
     if (previous === undefined || Math.abs(delayMs) < Math.abs(previous)) active.taps.set(beat, delayMs);

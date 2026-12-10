@@ -51,6 +51,17 @@ export function logDiagnostic(area: Area, event: string, details: DiagnosticFiel
   buffer.push({ sequence: ++sequence, time: new Date().toISOString(), area, event, details: plainFields(details) });
 }
 
+export function logCreatorTiming(view: Window, event: string, details: DiagnosticFields) {
+  if (!logging) return;
+  const entry = { ...plainFields(details), timestampMs: view.performance.timeOrigin + view.performance.now() };
+  logDiagnostic("creator", event, entry);
+  // A local DevTools session can install this binding while collecting Windows audio timing.
+  const sink = (view as Window & { __lyssnaCreatorTiming?: (entry: string) => void }).__lyssnaCreatorTiming;
+  if (typeof sink === "function") {
+    try { sink(JSON.stringify({ event, ...entry })); } catch { /* Keep timing independent of the collector. */ }
+  }
+}
+
 export async function exportDiagnosticLog(view: Window, context: DiagnosticFields) {
   const environment = await diagnosticEnvironment(view).catch(() => undefined);
   const exportedAt = new Date().toISOString();

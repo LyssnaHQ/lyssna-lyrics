@@ -4,6 +4,7 @@ import type { RecordingFormat } from "./recording-export";
 import type { SpotifyCapture } from "./spotify-capture";
 import type { TapFit } from "./beat-tempo";
 import type { TempoAnalysis } from "./beat-analysis";
+import type { DiagnosticFields } from "../diagnostics";
 
 export type RecordingStatus = {
   percent: number;
@@ -26,7 +27,7 @@ export type CreatorEnvironmentValue = {
   root: HTMLElement;
   portal: HTMLElement;
   view: Window & typeof globalThis;
-  read: (at?: number) => number;
+  read: (at?: number, timing?: DiagnosticFields) => number;
   seekRevision: () => number;
   watchPosition(listener: () => void): () => void;
   capture: SpotifyCapture;

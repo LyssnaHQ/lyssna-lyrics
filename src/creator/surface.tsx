@@ -17,7 +17,7 @@ import { Ambience } from "../lyssna/ambience";
 import { fromLrc } from "../lrc";
 import { submitLyssnaTtml, type SubmissionFeedback } from "../lyssna-submission";
 import { lyssnaInstallReady } from "../lyssna-api";
-import { CreatorEnvironment, type CreatorScrub } from "./environment";
+import { CreatorEnvironment, type CreatorEnvironmentValue, type CreatorScrub } from "./environment";
 import { couldBeComplete, readRecordedClip, recordedCoverage, recordingPercent, savedAudioCleared, type RecordingCoverage, type SavedRecording } from "./captured-replay";
 import { recordedAudioSaved, type SpotifyCapture } from "./spotify-capture";
 import { recordingExportEnabled, type RecordingFormat } from "./recording-export";
@@ -395,16 +395,26 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     return host.watch(cancel);
   }, [audioForSong, auditioning, host, stopExactClip, updatePosition]);
 
-  const read = useCallback((at?: number) => {
+  const read: CreatorEnvironmentValue["read"] = useCallback((at, timing) => {
     const now = view.performance.now();
     const audition = exactClip.current;
-    if (audition && audition.uri === current?.uri) return audition.from + audition.sound.read((at ?? now) - now);
+    if (audition && audition.uri === current?.uri) {
+      const position = audition.from + audition.sound.read((at ?? now) - now);
+      if (timing) Object.assign(timing, { source: "audition", playbackRate: 1, mediaAtEventMs: position,
+        mediaSampleMs: audition.from + audition.sound.read(), seekRevision: playbackClock.seekRevision() });
+      return position;
+    }
     const element = audioForSong && initializedAudio.current === audioForSong && audioElement.current;
     const replay = audioForSong?.replay;
     const paused = !audioForSong && host.paused();
     const rate = !element && !paused && host.playing() && spotifyCommand.current?.wanted !== false ? 1 : 0;
+    const spotifyPosition = audioForSong?.positionMs ?? host.position();
     const position = element ? playbackClock.readMedia(element, replay?.startMs ?? 0, now, at)
-      : playbackClock.read(audioForSong?.url ?? current?.uri, audioForSong?.positionMs ?? host.position(), now, rate, paused, at);
+      : playbackClock.read(audioForSong?.url ?? current?.uri, spotifyPosition, now, rate, paused, at);
+    if (timing) Object.assign(timing, { source: element ? replay ? "recording" : "imported" : "spotify",
+      playbackRate: element ? element.playbackRate : rate, mediaAtEventMs: position,
+      mediaSampleMs: element ? element.currentTime * 1000 + (replay?.startMs ?? 0) : spotifyPosition,
+      seekRevision: playbackClock.seekRevision(), paused: element ? element.paused : paused, seeking: element ? element.seeking : false });
     return Math.max(replay?.startMs ?? 0, Math.min(position, replay?.endMs ?? (duration || Infinity)));
   }, [audioForSong, current?.uri, duration, host, playbackClock, view]);
 

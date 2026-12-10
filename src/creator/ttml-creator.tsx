@@ -44,7 +44,7 @@ import {
 } from "lucide-react";
 import { IS_MAC, MODIFIER, useCreatorClock, useCreatorEnvironment, useCreatorTick } from "./environment";
 import type { Host } from "../host";
-import { diagnosticLoggingEnabled, logDiagnostic, subscribeDiagnosticLogging, type DiagnosticFields } from "../diagnostics";
+import { diagnosticLoggingEnabled, logCreatorTiming, logDiagnostic, subscribeDiagnosticLogging, type DiagnosticFields } from "../diagnostics";
 import type { CreatorState } from "./types";
 import type { Lyrics, PlayerRequest, Track } from "./types";
 import { readCreatorSongwriters } from "./current-lyrics";
@@ -606,7 +606,7 @@ export function TtmlCreator({
     const voice = sectionSingers[index].indexOf(line.sungBy ?? "");
     return { section: line.part, section_singer: line.singer, sung_by: voice > 0 ? `voice-${voice + 1}` : undefined };
   })), [lines, sectionSingers]);
-  const read = useCallback((at?: number) => readTime(at) + heard, [readTime, heard]);
+  const read = useCallback((at?: number, timing?: DiagnosticFields) => readTime(at, timing) + heard, [readTime, heard]);
   const rate = state.playback_rate;
 
   const [savedAt, setSavedAt] = useState<number | undefined>();
@@ -1865,7 +1865,7 @@ export function TtmlCreator({
   };
 
   const tap = useCallback(
-    (at?: number) => Math.round(read(at) + offset),
+    (at?: number, timing?: DiagnosticFields) => Math.round(read(at, timing) + offset),
     [read, offset],
   );
   const seek = useCallback(
@@ -2337,6 +2337,7 @@ export function TtmlCreator({
       if (release && timingKey) {
         // A swallowed keydown has no known timestamp. Using keyup would add the key hold time.
         report?.("missing-keydown");
+        logCreatorTiming(window, "timing-key-missed", { action: binding, inputAtMs: window.performance.timeOrigin + event.timeStamp });
         if (here && !warnedMissingTimingPress.current) {
           warnedMissingTimingPress.current = true;
           notify("Creator missed the timing key press. If this repeats, rebind the shortcut under Creator Settings > Controls.", true);
@@ -2439,13 +2440,33 @@ export function TtmlCreator({
           if (start !== undefined) seek(start);
         } else if (event.repeat && timingKey) handled = true;
         else if (action === "start" || action === "next" || action === "end") {
-          const rawTime = tap(event.timeStamp);
+          const timing: DiagnosticFields | undefined = diagnosticLoggingEnabled() ? {
+            inputAtMs: window.performance.timeOrigin + event.timeStamp,
+            handlerDelayMs: window.performance.now() - event.timeStamp,
+            trusted: event.isTrusted,
+          } : undefined;
+          const rawTime = tap(event.timeStamp, timing);
           const snapped = snapTimingKeys && beat && !event.shiftKey
             ? snapTime(beat, beatDivision, rawTime, heard, trackDuration) : undefined;
           const manual = manualTimingCursor.current === cursor;
           const at = manual ? cursor : timingCursor(lines, cursor, rawTime);
+          const logTap = (timed: CreatorLine[], stampMs: number, next?: Cursor) => {
+            if (!timing) return;
+            const unit = timed[at.line]?.units[at.unit];
+            logCreatorTiming(window, "timing-key", {
+              ...timing, action, line: at.line, unit: at.unit, part: at.part,
+              tapOffsetMs: offset, lyricOffsetMs: heard, tapMs: rawTime, stampMs,
+              startMs: at.part ? unit?.romanStarts?.[at.part - 1] : unit?.start, endMs: unit?.end,
+              nextStartMs: next && (next.part ? timed[next.line]?.units[next.unit]?.romanStarts?.[next.part - 1]
+                : timed[next.line]?.units[next.unit]?.start), changed: timed !== lines,
+              rulerReadoutMs: root.querySelector(".ttml-spectrum-ruler[role=slider]")?.getAttribute("aria-valuenow") ?? undefined,
+            });
+          };
           if (action === "start") {
-            setLines(markStart(lines, at, snapped ?? rawTime, predictAfterPause && snapped === undefined));
+            const time = snapped ?? rawTime;
+            const timed = markStart(lines, at, time, predictAfterPause && snapped === undefined);
+            logTap(timed, time);
+            setLines(timed);
             if (at !== cursor) {
               revealTimingWord.current = true;
               stateRef.current.cursor = at;
@@ -2459,6 +2480,7 @@ export function TtmlCreator({
             const time = collapsesWord ? rawTime : snapped ?? rawTime;
             const mark = action === "next" ? markNext : markEnd;
             const result = mark(lines, at, time);
+            logTap(result.lines, time, action === "next" ? result.cursor : undefined);
             if (report) {
               lastTimingDiagnostic.current = window.performance.now();
               timingDetails = {
@@ -2511,6 +2533,7 @@ export function TtmlCreator({
     here,
     tap,
     read,
+    offset,
     seek,
     setLines,
     insertCopiedLines,
