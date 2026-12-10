@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-6179c7a
+
+### ✨ Highlights
+
+- **Reviewer mode** turns **Sections and singers** on to show section headings, singer names, and singer colors.
+
 ## v1.5.1-01b450b
 
 ### ✨ Highlights
