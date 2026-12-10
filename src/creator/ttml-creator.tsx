@@ -250,7 +250,6 @@ const SPECTROGRAM_KEY = "lyssna.ttml-spectrogram";
 const SYNC_ROMAN_KEY = "lyssna.ttml-sync-roman";
 const GLIDE_MS = 550;
 const OFFSET_KEY = "lyssna.ttml-offset";
-const OFFSET_CALIBRATION_KEY = "lyssna.ttml-offset-calibration-seen";
 const CLASSIC_KEY = "lyssna.ttml-classic-tabs";
 const PREDICT_AFTER_PAUSE_KEY = "lyssna.ttml-predict-after-pause";
 const REPLAY_ON_DOUBLE_CLICK_KEY = "lyssna.ttml-replay-on-double-click";
@@ -537,13 +536,7 @@ export function TtmlCreator({
     setOffset(next);
     writeStorage(OFFSET_KEY, String(next));
   };
-  const [calibration, setCalibration] = useState<"pending" | "open" | "closed">(
-    () => readStorage(OFFSET_CALIBRATION_KEY) === "1" ? "closed" : "pending",
-  );
-  const closeCalibration = () => {
-    setCalibration("closed");
-    writeStorage(OFFSET_CALIBRATION_KEY, "1");
-  };
+  const [calibrating, setCalibrating] = useState(false);
   const isPlaying = state.playback.is_playing;
   const here = !!track && playing?.uri === track.uri;
   const importedTempo = !!trackUri && spectrumAudioUri === trackUri;
@@ -2254,9 +2247,6 @@ export function TtmlCreator({
     setTouring(false);
     writeStorage(TOUR_KEY, "1");
   }, []);
-  useEffect(() => {
-    if (editable && showSync && !touring && calibration === "pending") setCalibration("open");
-  }, [editable, showSync, touring, calibration]);
   const selectedLine = lines[cursor.line];
   const selectedUnit = selectedLine?.units[cursor.unit];
   const timingPresses = useRef(new Map<string, boolean>());
@@ -3533,7 +3523,7 @@ export function TtmlCreator({
                 />
                 ms
               </label>
-              <button type="button" aria-haspopup="dialog" onClick={() => setCalibration("open")}>
+              <button type="button" aria-haspopup="dialog" onClick={() => setCalibrating(true)}>
                 Calibrate Offset
               </button>
               <button
@@ -4432,14 +4422,11 @@ export function TtmlCreator({
       )}
       {savesDialog}
       {touring && editable && <TtmlTour keys={keys} barSlot={barSlot} onClose={endTour} />}
-      {calibration === "open" && editable && showSync && !touring && <OffsetCalibration
+      {calibrating && editable && showSync && !touring && <OffsetCalibration
         nextKey={keys.next}
         onStart={() => onPlayer({ command: "pause" })}
-        onApply={value => {
-          changeOffset(value);
-          writeStorage(OFFSET_CALIBRATION_KEY, "1");
-        }}
-        onClose={closeCalibration}
+        onApply={changeOffset}
+        onClose={() => setCalibrating(false)}
       />}
       {editingSettings && createPortal(
         <CreatorSettingsDialog

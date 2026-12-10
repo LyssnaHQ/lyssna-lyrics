@@ -195,7 +195,7 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
     </div>}
     {problem && <p className="ttml-issues" role="status">{problem}</p>}
     <div className="ttml-dialog-row end">
-      {!complete && <button type="button" onClick={onClose}>{phase.kind === "ready" ? "Skip" : "Cancel"}</button>}
+      {!complete && <button type="button" onClick={onClose}>Cancel</button>}
       <button ref={action} type="button" className="primary" disabled={phase.kind === "starting"}
         aria-describedby={complete ? description : undefined}
         onPointerDown={event => {
