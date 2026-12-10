@@ -54,7 +54,7 @@ export function LyricProviderCredit({ lyrics }: { lyrics: Lyrics }) {
       {timing && <> <span className="lyssna-credit-suffix">{timing}</span></>}
     </div>
     {unison && <div className="lyssna-community-credits">
-      <span className="lyssna-credit-person"><span>Submitted by</span>
+      <span className="lyssna-credit-person"><span>Submitted by:</span>
         <a className="lyssna-credit-profile" href={`https://unison.betterlyrics.org/curator/${unison.submitter.keyId}`}
           target="_blank" rel="noopener noreferrer">
           <CreditAvatar url={unison.submitter.avatar} />
