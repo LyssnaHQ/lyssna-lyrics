@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-7121d67
+
+### ⚙️ Settings
+
+- **Load Marketplace catalog on demand** fetches up to 20 repository manifests per batch. Scroll to the bottom or choose **Load more** for the next batch.
+
 ## v1.5.1-0b85124
 
 ### 🎤 Lyrics
