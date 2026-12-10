@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-f8ca40e
+
+### ✨ Highlights
+
+- Lyrics font matching checks only the original lead lyrics, so enabling translations or romanization keeps the same font choice.
+
 ## v1.5.1-cba0051
 
 ### ✨ Highlights
