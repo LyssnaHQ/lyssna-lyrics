@@ -606,6 +606,7 @@ function shiftLine(line: Line, by: number): Line {
   return {
     ...word(line), words: line.words.map(word),
     romanization_words: line.romanization_words?.map(word),
+    translation_words: line.translation_words?.map(word),
     reading: line.reading && shiftLine(line.reading, by),
   };
 }

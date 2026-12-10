@@ -6,6 +6,7 @@ import { SettingRow, Toggle } from "./setting-row";
 import { SettingsRange } from "./settings-range";
 import { defaults, gravityDensityRange, readSettings, type Settings } from "../settings";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
+import { languageMode, languageModes, languageModePatch, type LanguageMode, type LanguageSetting } from "./language-mode";
 type KeysOf<T> = { [K in keyof Settings]: Settings[K] extends T ? K : never }[keyof Settings];
 type Flag = KeysOf<boolean>;
 type Amount = KeysOf<number>;
@@ -52,6 +53,14 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
     );
   };
   const lyricSize = settings.lyric_size || defaults.lyric_size;
+  const languageRow = (key: LanguageSetting, label: string, help: string, keywords: string) => (
+    <SettingRow key={key} label={label} help={help} keywords={keywords}>
+      <select className="settings-select" aria-label={label} value={languageMode(settings, key)}
+        onChange={event => onSettings(languageModePatch(key, event.currentTarget.value as LanguageMode))}>
+        {languageModes.map(([value, name]) => <option value={value} key={value}>{name}</option>)}
+      </select>
+    </SettingRow>
+  );
   const changeLyricSize = (lyric_size: number, source: "slider" | "typed" | "reset") => {
     const logging = diagnosticLoggingEnabled();
     let saved = false;
@@ -166,20 +175,11 @@ return { flag, range, Look: [
           "seek fade in compensation click lyric early volume",
           settings.space_gravity ? undefined : "Turn on Space Gravity first.",
         ),
-        flag(
+        languageRow(
           "romanized",
           "Show romanized lyrics",
-          "Display Latin-alphabet readings. Supplied readings are preferred; automatic transliteration is approximate.",
-          "romanization transliteration",
-        ),
-        flag(
-          "romanization_below",
-          "Romanization under each line",
-          "Show the reading as a smaller row under the lyrics as written. Off puts it in place of the line. Space Gravity always shows it in place.",
-          "romanization under below line reading row in place replace",
-          settings.romanized
-            ? undefined
-            : "Turn on Show romanized lyrics first",
+          "Inline shows the reading below each lyric. Replace puts the reading in place of the lyric.",
+          "romanization transliteration below line reading",
         ),
         flag(
           "romaji_as_written",
@@ -188,10 +188,10 @@ return { flag, range, Look: [
           "japanese romanization romaji",
           settings.romanized ? undefined : "Turn on Show romanized lyrics first",
         ),
-        flag(
+        languageRow(
           "lyrics_translations",
           "Show translations",
-          "Show supplied translations, or use Google Translate for online lyrics in your device’s language.",
+          "Inline shows translations below the lyrics. Replace shows the translation as the main line. Online lyrics can use Google Translate.",
           "translation translate language",
         ),
         flag(

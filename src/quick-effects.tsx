@@ -1,11 +1,13 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import { ArrowUpDown, Ban, CaseLower, CaseSensitive, CaseUpper, ChartNoAxesColumn, Check, ChevronDown, History, Shuffle, SlidersHorizontal, Sparkles, Sun, Type } from "lucide-react";
+import { ArrowUpDown, Ban, CaseLower, CaseSensitive, CaseUpper, ChartNoAxesColumn, Check, ChevronDown, History, Languages, Replace, Rows2, Shuffle, SlidersHorizontal, Sparkles, Sun, Type } from "lucide-react";
 import { useAnchoredPopover } from "./anchored-popover";
 import { FontControl } from "./font-settings";
 import type { Track } from "./host";
 import { lyricSources, setSongLyricSource, songLyricSource, sourceIds } from "./lyric-sources";
 import { ANIMATOR_PRESETS, ANIMATOR_PRESET_LABELS, choosePreset, presetOf } from "./lyssna/animator-tuning";
 import { WORD_FILTER_OPTIONS } from "./lyssna/word-filter";
+import { languageMode, languageModes, languageModePatch } from "./lyssna/language-mode";
+import { TranslateIcon } from "./lyssna/toolbar-icons";
 import type { Settings } from "./settings";
 
 function GravityIcon() {
@@ -46,6 +48,8 @@ export const quickEffects = [
   { id: "animator", kind: "picker", label: "Animator Presets", Icon: AnimatorIcon },
   { id: "word-filter", kind: "picker", label: "Unique word filters", Icon: () => <CaseSensitive size={18} strokeWidth={1.8} aria-hidden="true" /> },
   { id: "lyric-font", kind: "picker", label: "Lyrics font", Icon: () => <Type size={18} strokeWidth={1.8} aria-hidden="true" /> },
+  { id: "romanized", kind: "picker", label: "Romanization", Icon: TranslateIcon },
+  { id: "lyrics_translations", kind: "picker", label: "Translations", Icon: () => <Languages size={18} strokeWidth={1.8} aria-hidden="true" /> },
 ] as const;
 
 export type QuickEffectChoice = Extract<(typeof quickEffects)[number], { kind: "picker" }>;
@@ -53,6 +57,7 @@ export type QuickEffectChoice = Extract<(typeof quickEffects)[number], { kind: "
 const choiceIcons = {
   Lyssna: Sparkles, AppleStyle: Sun, Legacy: History, Bouncy: ArrowUpDown, Custom: SlidersHorizontal,
   off: Ban, gibberish: Shuffle, lower: CaseLower, upper: CaseUpper,
+  inline: Rows2, replace: Replace,
 };
 
 function moveChoiceFocus(event: KeyboardEvent<HTMLDivElement>, preventScroll = true) {
@@ -126,6 +131,7 @@ export function QuickEffectPicker({ effect, settings, change, close, view, verti
   vertical: boolean;
 }) {
   const options = useRef<HTMLDivElement>(null);
+  const language = effect.id === "romanized" || effect.id === "lyrics_translations" ? effect.id : undefined;
   const choices = effect.id === "animator"
     ? ANIMATOR_PRESETS.map((value) => ({
         value,
@@ -138,6 +144,11 @@ export function QuickEffectPicker({ effect, settings, change, close, view, verti
         label,
         selected: value === settings.lyrics_word_filter,
         apply: () => change({ lyrics_word_filter: value }),
+      })) : language ? languageModes.map(([value, label]) => ({
+        value,
+        label,
+        selected: value === languageMode(settings, language),
+        apply: () => change(languageModePatch(language, value)),
       })) : [];
 
   useLayoutEffect(() => {

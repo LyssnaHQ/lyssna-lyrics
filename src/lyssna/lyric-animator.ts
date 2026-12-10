@@ -29,7 +29,7 @@ export function simpleGoal(
 interface Piece {
   element: HTMLElement;
   springs: SyllableSprings;
-  /** Share of the motion shown: the reading under a line moves less. */
+  /** Share of the motion shown: text under the main lyric moves less. */
   calm: number;
   /** Last value written per style property, to skip redundant writes. */
   written: Map<string, string>;
@@ -52,7 +52,7 @@ const STYLES = [
 ];
 const piece = (element: HTMLElement, letter = false): Piece => ({
   element,
-  calm: element.closest(".lyric-romanization") ? 0.35 : 1,
+  calm: element.closest(".lyric-romanization, .lyric-translation") ? 0.35 : 1,
   springs: letter
     ? new SyllableSprings(MOTION.letterScale(0), MOTION.letterLift(0))
     : new SyllableSprings(),

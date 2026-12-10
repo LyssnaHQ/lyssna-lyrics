@@ -13,10 +13,9 @@ import { LyricsDisplay, LyricsSkeleton, WriterCredits } from "./lyssna/renderer"
 import { markerColour } from "./lyssna/highlighter";
 import { SpaceGravityLyrics } from "./lyssna/space-gravity-lyrics";
 import type { VisualiserFrame } from "./lyssna/visualiser-frame";
-import { CinemaModeIcon, CompactIcon, FullScreenIcon, HideArtworkIcon, RetryIcon, SwapSidesIcon, TranslateIcon, UploadIcon, WordSyncIcon } from "./lyssna/toolbar-icons";
+import { CinemaModeIcon, CompactIcon, FullScreenIcon, HideArtworkIcon, RetryIcon, SwapSidesIcon, UploadIcon, WordSyncIcon } from "./lyssna/toolbar-icons";
 import type { Lyrics } from "./lyssna/types";
-import { useRomanizedLyrics } from "./lyssna/romanization";
-import { useTranslatedLyrics } from "./lyssna/translated-lyrics";
+import { useLyricLanguageDisplay, useTranslatedLyrics } from "./lyssna/translated-lyrics";
 import { setWindowActivity, setWindowPosition } from "./lyssna/window-activity";
 import { filterWords } from "./lyssna/word-filter";
 import { displayLyrics, needsWordSync } from "./word-sync";
@@ -264,7 +263,7 @@ function WrappedLyricLines({ host, lyrics, playing, offset, settings }: {
 }
 
 function useRenderedLyrics(lyrics: Lyrics | undefined, trackId: string | undefined, duration: number, settings: Settings,
-  host: Host, estimateTiming: boolean, romanizationBelow: boolean) {
+  host: Host, estimateTiming: boolean, romanizationBelow: boolean, submittedLyrics?: Lyrics) {
   const [analysis, setAnalysis] = useState<{ trackId: string; data: AudioAnalysisData }>();
   const analyse = !!trackId && !!lyrics && estimateTiming && needsWordSync(lyrics, duration);
   useEffect(() => {
@@ -276,10 +275,10 @@ function useRenderedLyrics(lyrics: Lyrics | undefined, trackId: string | undefin
     return () => { active = false; };
   }, [host, trackId, analyse]);
   const analysisForTrack = analysis?.trackId === trackId ? analysis?.data : undefined;
-  const translated = useTranslatedLyrics(lyrics, settings.lyrics_translations);
+  const translated = useTranslatedLyrics(lyrics, settings.lyrics_translations, submittedLyrics);
   const timedLyrics = useMemo(() => displayLyrics(translated, estimateTiming, duration, analysisForTrack),
     [translated, estimateTiming, duration, analysisForTrack]);
-  return filterWords(useRomanizedLyrics(timedLyrics, settings.romanized, romanizationBelow, settings.romaji_as_written),
+  return filterWords(useLyricLanguageDisplay(timedLyrics, settings, romanizationBelow),
     settings.lyrics_word_filter);
 }
 
@@ -368,11 +367,12 @@ function useLyricSizeDiagnostics(view: Window, size: number, surface: "page" | "
   return root;
 }
 
-function TrackLyrics({ track, host, playing, settings, compact = false, view = window, fullView = !compact, duration, lyrics, waiting, localPlayback, visualiser, onReviewQuote, sourceSwitch, wrappedCue }: {
+function TrackLyrics({ track, host, playing, settings, compact = false, view = window, fullView = !compact, duration, lyrics, waiting, localPlayback, visualiser, onReviewQuote, sourceSwitch, wrappedCue, submittedLyrics }: {
   track: Track; host: Host; playing: boolean; settings: Settings; compact?: boolean; view?: Window; fullView?: boolean;
   duration: number; lyrics?: Lyrics; waiting: boolean; localPlayback?: CreatorPlayback;
   visualiser?: RefObject<VisualiserFrame | null>;
   onReviewQuote?(quote: ReviewQuote): void;
+  submittedLyrics?: Lyrics;
   sourceSwitch?: keyof SyncVersions;
   wrappedCue?: WrappedCue;
 }) {
@@ -405,7 +405,7 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
     }).catch(() => {});
     return () => { active = false; };
   }, [track, duration, host, lyrics, appleEnabled]);
-  const rendered = useRenderedLyrics(lyrics, track.id, duration, settings, host, estimateTiming, settings.romanization_below && !gravity);
+  const rendered = useRenderedLyrics(lyrics, track.id, duration, settings, host, estimateTiming, settings.romanization_below, submittedLyrics);
   const fallbackWriters = extraWriters?.trackId === track.id && extraWriters.lyrics === lyrics &&
     extraWriters.appleEnabled === appleEnabled ? extraWriters.names : undefined;
   const defaultFont = useDefaultLyricsFont(selectedFont(settings, "lyric_font"), lyrics, view.document);
@@ -443,7 +443,6 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
           rainbow={settings.lyrics_rainbow}
           tuning={settings.lyrics_animator} visualiser={visualiser} onSeek={(ms) => seek(ms - (playing && settings.lyrics_seek_compensation ? 300 : 0))}
           wordDensity={settings.gravity_word_density}
-          showTranslations={settings.lyrics_translations}
           highlighter={settings.lyrics_highlighter ? markerColour(settings.lyrics_highlighter_color) : undefined}
           linkWidth={settings.gravity_links ? settings.gravity_link_width / 100 : 0}
           credits={<div className={upNext ? "lyric-credits-row" : undefined}>
@@ -1313,7 +1312,6 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     data-vertical={compact && !narrow || undefined} role="toolbar" aria-label="View controls">
     <div className="lyrics-toolbar-actions">
       {([
-        ["romanized", "Romanization", TranslateIcon],
         ["experimental_word_sync", "Experimental word sync", WordSyncIcon],
         ["lyrics_compact", "Compact lyrics", CompactIcon],
         ["lyrics_hide_artwork", "Hide artwork", HideArtworkIcon],
@@ -1445,7 +1443,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
             : <TrackLyrics key={track.id} track={track} host={host} playing={playing} settings={settings} view={view}
               duration={duration} lyrics={lyrics} waiting={waiting} localPlayback={localPlayback}
               visualiser={showVisualiser ? visualiser : undefined} onReviewQuote={onReviewQuote}
-              sourceSwitch={preview ? undefined : foundLyrics.sourceSwitch} />}
+              sourceSwitch={preview ? undefined : foundLyrics.sourceSwitch} submittedLyrics={draft && review?.lyrics} />}
         </div>}
         {preview && <div className="ttml-draft-banner">
           <button type="button" className="ttml-draft-close" aria-label="Close lyrics preview" title="Close preview" onClick={dismissPreview}>

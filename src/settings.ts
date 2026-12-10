@@ -48,6 +48,7 @@ export const defaults = {
   romanization_below: true,
   romaji_as_written: true,
   lyrics_translations: false,
+  lyrics_translation_below: true,
   ttml_creator: false,
   auto_record: false,
   show_recording_prompt: true,

@@ -176,6 +176,7 @@ function lyricLine(element: Element, start: number, end: number, background: boo
   useWordTiming: boolean, voiceOf: (agent?: string, name?: string | null) => Word["sung_by"], agent?: string, inheritedVoice?: string | null) {
   let text = "";
   let translation = "";
+  let translationWords: Word[] | undefined;
   let romanization = "";
   let reading: Word[] | undefined;
   const lineVoice = element.getAttributeNS(lyssnaNamespace, "voice") ?? inheritedVoice;
@@ -189,6 +190,7 @@ function lyricLine(element: Element, start: number, end: number, background: boo
       const annotation = role(node);
       if (annotation.includes("translation") && !annotation.includes("transliteration")) {
         translation = node.textContent?.trim() ?? "";
+        translationWords = readingWords(node);
         return;
       }
       if (annotation.includes("roman") || annotation.includes("transliteration")) {
@@ -234,6 +236,7 @@ function lyricLine(element: Element, start: number, end: number, background: boo
     text, words: background ? words.filter((word) => word.text.trim()) : words,
     start_ms: startAt, end_ms: Math.max(startAt, end, words.at(-1)?.end_ms ?? 0),
     background, opposite, translation, romanization,
+    ...(translationWords?.length && { translation_words: translationWords }),
     ...(useWordTiming && reading?.length && { romanization_words: timedReadings(words, reading) }),
     ...(voice && voice !== "first" && { sung_by: voice }),
   };
@@ -256,7 +259,7 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
     attribute(agent, "id"), agent.getElementsByTagNameNS("*", "name")[0]?.textContent?.trim(),
   ]));
   const leadId = lead ? attribute(lead, "id") ?? "v1" : "v1";
-  const annotations = new Map<string, { translation?: string; romanization?: string; reading?: Word[] }>();
+  const annotations = new Map<string, { translation?: string; translationWords?: Word[]; romanization?: string; reading?: Word[] }>();
   for (const entry of Array.from(xml.getElementsByTagNameNS("*", "text"))) {
     const key = attribute(entry, "for");
     const kind = entry.parentElement?.localName;
@@ -264,6 +267,7 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
     const data = annotations.get(key) ?? {};
     data[kind === "translation" ? "translation" : "romanization"] = entry.textContent?.trim() ?? "";
     if (kind === "transliteration") data.reading = readingWords(entry);
+    else data.translationWords = readingWords(entry);
     annotations.set(key, data);
   }
   let previousSection: Element | null = null;
@@ -287,7 +291,10 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
     };
     const main = lyricLine(element, start, end, role(element) === "x-bg", opposite, useWordTiming, voiceOf, agent);
     const data = annotations.get(attribute(element, "key") ?? "");
-    main.line.translation ||= data?.translation ?? "";
+    if (!main.line.translation && data?.translation) {
+      main.line.translation = data.translation;
+      if (data.translationWords?.length) main.line.translation_words = data.translationWords;
+    }
     main.line.romanization ||= data?.romanization ?? "";
     if (useWordTiming && !main.line.romanization_words?.length && data?.reading?.length) {
       main.line.romanization_words = timedReadings(main.line.words, data.reading);

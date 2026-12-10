@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { X } from "lucide-react";
 import type { Host, Track as SpotifyTrack } from "../host";
 import { spotifySongKey, spotifySongUri } from "../spotify-song";
@@ -13,6 +13,7 @@ import { lyricsChanged, parseLocalTtml, saveLocalLyrics, ttmlLinesInSourceOrder 
 import { displayLyrics, needsWordSync } from "../word-sync";
 import type { Lyrics } from "../lyssna/types";
 import { LyricsDisplay } from "../lyssna/renderer";
+import { useLyricLanguageDisplay } from "../lyssna/translated-lyrics";
 import { Ambience } from "../lyssna/ambience";
 import { fromLrc } from "../lrc";
 import { submitLyssnaTtml, type SubmissionFeedback } from "../lyssna-submission";
@@ -38,6 +39,11 @@ import { dismissDraft } from "./ttml-working";
 import type { CreatorState, PlayerRequest, Track } from "./types";
 import css from "./ttml-creator.css?inline";
 import meterCss from "./recording-meter.css?inline";
+
+function CreatorPreviewLyrics({ lyrics, ...props }: ComponentProps<typeof LyricsDisplay>) {
+  const displayed = useLyricLanguageDisplay(lyrics, props.settings);
+  return <LyricsDisplay {...props} lyrics={displayed ?? lyrics} />;
+}
 
 type EditorAudio = {
   uri: string;
@@ -1021,7 +1027,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
                 <TrackArtwork key={cover || song.id} src={cover} /><strong>{song.name}</strong><span>{song.artists.map(({ name }) => name).join(", ")}</span>
               </div>}
               <div className="lyssna-creator-preview-lines">
-                <LyricsDisplay lyrics={lyrics} positionMs={position} playing={isPlaying} settings={{ ...settings, reduce_motion: true }}
+                <CreatorPreviewLyrics lyrics={lyrics} positionMs={position} playing={isPlaying} settings={{ ...settings, reduce_motion: true }}
                   onSeek={(positionMs) => {
                     const offset = state.settings.lyric_offset_ms;
                     const target = Math.max(0, positionMs - offset);

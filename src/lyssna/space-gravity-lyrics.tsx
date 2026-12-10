@@ -572,6 +572,14 @@ const GravityWord = memo(function GravityWord({
   );
 });
 
+function GravityAnnotation({ line, time }: { line: Line; time: number }) {
+  return <div className="lyric-translation gravity-translation" dir="auto">
+    {line.words.length ? line.words.map((word, index) => (
+      <span key={index} style={{ opacity: time >= word.start_ms ? 1 : 0.55 }}>{word.text}</span>
+    )) : line.text}
+  </div>;
+}
+
 /** Space Gravity: sung words float in zero gravity around the artwork. */
 export function SpaceGravityLyrics({
   lyrics,
@@ -583,7 +591,6 @@ export function SpaceGravityLyrics({
   credits,
   highlighter,
   wordDensity,
-  showTranslations,
   linkWidth = 1,
   visualiser,
 }: {
@@ -592,7 +599,6 @@ export function SpaceGravityLyrics({
   reduceMotion: boolean;
   rainbow: boolean;
   wordDensity: number;
-  showTranslations?: boolean;
   /** The Highlighter's ink colour: each word gets its pen instead of the
    *  usual sweep. */
   highlighter?: string;
@@ -607,6 +613,7 @@ export function SpaceGravityLyrics({
   // The same lyrics can arrive again (cached, then fetched) when a song
   // comes back; only new words start the field over.
   const signature = useMemo(() => JSON.stringify(lyrics.lines), [lyrics]);
+  const hasAnnotations = useMemo(() => lyrics.lines.some(line => line.reading || line.translatedLine), [lyrics.lines]);
   const prepared = useMemo(
     () => prepareGravity(lyrics),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1037,9 +1044,9 @@ export function SpaceGravityLyrics({
         )}
       </div>
       <div className="gravity-credits">
-        {showTranslations && activeLines(lyrics.lines, time).map(index => {
-          const translation = lyrics.lines[index].translation;
-          return translation && <div key={index} className="lyric-translation gravity-translation">{translation}</div>;
+        {hasAnnotations && activeLines(lyrics.lines, time).flatMap(index => {
+          const { reading, translatedLine } = lyrics.lines[index];
+          return [reading, translatedLine].map((line, kind) => line && <GravityAnnotation key={`${index}:${kind}`} line={line} time={time} />);
         })}
         {credits}
       </div>

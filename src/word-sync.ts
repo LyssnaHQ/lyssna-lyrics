@@ -46,10 +46,11 @@ function normalizedOutput(result: TimingResult) {
     const text = words.map((word) => word.text).join("");
     const original = vocal.original;
     const hasWordReading = words.some((word) => word.romanization);
+    const translation = vocal.TranslatedText ?? (estimated ? "" : original?.translation ?? "");
     return { text: text || original?.text || "", words: result.lineTimingOnly ? [] : words, background: background || !!original?.background, opposite,
       start_ms: start, end_ms: Math.round(vocal.EndTime * 1_000),
       section: original?.section, section_singer: original?.section_singer, sung_by: original?.sung_by, ttmlIndex: original?.ttmlIndex,
-      translation: vocal.TranslatedText ?? (estimated ? "" : original?.translation ?? ""),
+      translation, ...(translation === original?.translation && original.translation_words && { translation_words: original.translation_words }),
       romanization: hasWordReading ? words.map((word) => word.romanization ?? word.text).join("") : text === original?.text ? original.romanization : "" };
   }
   return result.Content?.flatMap((group) => [

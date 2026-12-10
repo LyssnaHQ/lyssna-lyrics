@@ -706,7 +706,6 @@ export function LyricsDisplay({
                         ? Infinity
                         : -Infinity
                 }
-                translation={settings.lyrics_translations}
               />
               {waitingDots(gapsAfterLine.get(index))}
             </Fragment>
@@ -789,7 +788,6 @@ const LyricRow = memo(function LyricRow({
   appleStyle,
   followingStart,
   time,
-  translation,
 }: {
   line: Line;
   reviewIndex?: number;
@@ -810,7 +808,6 @@ const LyricRow = memo(function LyricRow({
   appleStyle: boolean;
   followingStart?: number;
   time: number;
-  translation?: boolean;
 }) {
   const Element = readOnly ? "div" : "button";
   return (
@@ -840,16 +837,16 @@ const LyricRow = memo(function LyricRow({
           <LyricWords line={line} appleStyle={appleStyle} voiceRgbs={voiceRgbs} reviewQuotes={reviewIndex !== undefined} />
         )}
       </span>
-      {/* Lyrics can carry translations, such as Chinese under English; like
-          Spicy Lyrics they stay hidden unless asked for. */}
       {line.reading && (
         // Sung like the line above it, with calmer motion.
         <span className="lyric-romanization sung" dir="auto">
           <LyricWords line={line.reading} appleStyle={appleStyle} />
         </span>
       )}
-      {translation && line.translation && (
-        <span className="lyric-translation" dir="auto">{line.translation}</span>
+      {line.translatedLine && (
+        <span className="lyric-translation sung" dir="auto">
+          <LyricWords line={line.translatedLine} appleStyle={appleStyle} />
+        </span>
       )}
     </Element>
   );

@@ -877,8 +877,8 @@
   line-height: 1.5;
   margin-top: 9px;
 }
-/* The reading under a line paints its words as they are sung. */
-.lyric-romanization.sung {
+/* Readings and translations under a line fill using its timing. */
+:is(.lyric-romanization, .lyric-translation).sung {
   color: transparent;
   -webkit-text-fill-color: transparent;
   opacity: 0.85;

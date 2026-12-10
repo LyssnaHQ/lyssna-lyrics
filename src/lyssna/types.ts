@@ -12,10 +12,13 @@ export interface Line {
   end_ms: number;
   text: string;
   translation: string;
+  translation_words?: Word[];
   romanization: string;
   romanization_words?: Word[];
   /** Romanized reading shown under the line, timed like the line. */
   reading?: Line;
+  /** Translated text shown under the line with matching playback timing. */
+  translatedLine?: Line;
   words: Word[];
   background: boolean;
   opposite: boolean;
