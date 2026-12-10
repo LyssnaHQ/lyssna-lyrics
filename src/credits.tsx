@@ -4,7 +4,8 @@ import appleMusicAvatar from "./apple-music-avatar.webp?inline";
 import { CREDIT_NAME_OVERRIDES, lookupDiscordUser, type DiscordIdentity } from "./discord-lookup";
 import { readLyssnaAppleCredit, readLyssnaPendingAuthor } from "./lyssna-provider";
 import type { Contributor, Lyrics, LyssnaContributor, LyssnaReviewer } from "./lyssna/types";
-import { lyssnaProfileUrl, lyssnaSongUrl, openCreditSheet, SongSheetContext, unisonProfileUrl } from "./song-sheet";
+import { lyssnaProfileUrl, lyssnaSongUrl, openCreditSheet, SongSheetContext } from "./song-sheet";
+import { unisonProfileUrl } from "./unison-profile";
 
 function CreditAvatar({ url }: { url?: string }) {
   return url ? <img key={url} src={url} alt="" loading="lazy" referrerPolicy="no-referrer"

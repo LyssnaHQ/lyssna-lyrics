@@ -1,9 +1,10 @@
 import { createContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { ExternalLink, UserRound, X } from "lucide-react";
+import { Award, ExternalLink, UserRound, X } from "lucide-react";
 import { getHost } from "./host";
 import { createPortal } from "./host-dom";
 import { readSettings } from "./settings";
 import { sheetSkeletonDocument } from "./song-sheet-skeleton";
+import { readUnisonProfile, readUnisonSubmissions, unisonProfileUrl, unisonSongUrl } from "./unison-profile";
 import type { Lyrics } from "./lyssna/types";
 
 const site = "https://lyssna.org";
@@ -21,10 +22,6 @@ export function lyssnaProfileUrl(username: string) {
 
 type UnisonProfile = NonNullable<Lyrics["unison"]>;
 type SheetTarget = string | UnisonProfile;
-
-export function unisonProfileUrl(keyId: string) {
-  return `https://unison.betterlyrics.org/curator/${encodeURIComponent(keyId)}`;
-}
 
 export function openCreditSheet(event: MouseEvent<HTMLAnchorElement>, open: ((target: SheetTarget) => void) | null,
   target: SheetTarget = event.currentTarget.href) {
@@ -49,11 +46,20 @@ export function SongSheetScope({ children, container }: { children: ReactNode; c
 function UnisonProfileSheet({ profile, onClose }: { profile: UnisonProfile; onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
-  const [failedAvatar, setFailedAvatar] = useState(false);
+  const [failedAvatar, setFailedAvatar] = useState<string>();
+  const [details, setDetails] = useState<Awaited<ReturnType<typeof readUnisonProfile>> | null>(null);
+  const [submissions, setSubmissions] = useState<Awaited<ReturnType<typeof readUnisonSubmissions>> | null>(null);
   const { videoId, submitter } = profile;
-  const { keyId, displayName, avatar, level, badgeCount } = submitter;
-  const profileUrl = unisonProfileUrl(keyId);
-  const songUrl = `https://unison.betterlyrics.org/song/${encodeURIComponent(videoId)}`;
+  const { keyId } = submitter;
+  const name = details?.displayName ?? submitter.displayName;
+  const avatar = details?.avatar ?? submitter.avatar;
+  const level = details?.level ?? submitter.level;
+  const stats = [
+    { label: "Songs synced", value: details?.songs },
+    { label: "Upvotes", value: details?.upvotes },
+    { label: "Badges", value: details?.badgeCount ?? submitter.badgeCount },
+  ].filter(stat => stat.value !== undefined);
+  const profileUrl = unisonProfileUrl(keyId, details?.handle);
 
   useLayoutEffect(() => {
     const element = dialog.current;
@@ -61,6 +67,18 @@ function UnisonProfileSheet({ profile, onClose }: { profile: UnisonProfile; onCl
     element.showModal();
     return () => element.close();
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(6_000)]);
+    void readUnisonProfile(keyId, signal).catch(() => undefined).then(result => {
+      if (!controller.signal.aborted) setDetails(result);
+    });
+    void readUnisonSubmissions(keyId, signal).catch(() => undefined).then(result => {
+      if (!controller.signal.aborted) setSubmissions(result);
+    });
+    return () => controller.abort();
+  }, [keyId]);
 
   return <dialog ref={dialog} className="lyssna-song-sheet lyssna-unison-profile-sheet" aria-labelledby={title}
     onCancel={(event) => { event.preventDefault(); onClose(); }}
@@ -71,19 +89,62 @@ function UnisonProfileSheet({ profile, onClose }: { profile: UnisonProfile; onCl
     }}>
     <div className="lyssna-song-sheet-content lyssna-unison-profile-content">
       <div className="lyssna-song-sheet-actions">
+        <a href={profileUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> Open in browser</a>
         <button type="button" onClick={onClose} aria-label="Close Unison profile" autoFocus><X size={18} /></button>
       </div>
-      <div className="lyssna-unison-profile-avatar" aria-hidden="true">
-        {avatar && !failedAvatar ? <img src={avatar} alt="" referrerPolicy="no-referrer" onError={() => setFailedAvatar(true)} />
-          : <UserRound size={30} />}
+      <div className="lyssna-unison-profile-scroll">
+        <header className="lyssna-unison-profile-header">
+          {details?.banner && <img className="lyssna-unison-profile-banner" src={details.banner} alt=""
+            referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} />}
+          <div className="lyssna-unison-profile-identity">
+            <div className="lyssna-unison-profile-avatar" aria-hidden="true">
+              {avatar && avatar !== failedAvatar ? <img src={avatar} alt="" referrerPolicy="no-referrer"
+                onError={() => setFailedAvatar(avatar)} /> : <UserRound size={36} />}
+            </div>
+            <div>
+              <h2 id={title}>{name}</h2>
+              {details?.handle && <p>@{details.handle}</p>}
+              {(details?.tier || details?.rank !== undefined) && <p className="lyssna-unison-standing">
+                {details.tier && <span>{details.tier}</span>}
+                {details.rank !== undefined && <span>Rank #{details.rank}</span>}
+              </p>}
+            </div>
+          </div>
+          {stats.length > 0 && <dl className="lyssna-unison-profile-stats">
+            {stats.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value?.toLocaleString()}</dd></div>)}
+          </dl>}
+        </header>
+        <div className="lyssna-unison-profile-body">
+          {level !== undefined && <div className="lyssna-unison-profile-level">
+            <strong>Level {level}</strong>
+            {details?.nextLevel && <>
+              <progress value={details.nextLevel.progress} max={details.nextLevel.target} aria-label="Progress to next level" />
+              <span>{details.nextLevel.remaining.toLocaleString()} XP to level {level + 1}</span>
+            </>}
+          </div>}
+          {!!details?.badges.length && <section>
+            <h3>Featured badges</h3>
+            <ul className="lyssna-unison-profile-badges">
+              {details.badges.map(badge => <li key={badge.key}><Award size={16} aria-hidden="true" />{badge.name}</li>)}
+            </ul>
+          </section>}
+          {submissions?.length ? <section>
+            <h3>Recent submissions</h3>
+            <ul className="lyssna-unison-submissions">
+              {submissions.map(song => <li key={song.id}><a href={unisonSongUrl(song.videoId)} target="_blank" rel="noopener noreferrer">
+                <span><strong>{song.title}</strong>{song.artist && <small>{song.artist}</small>}</span>
+                <ExternalLink size={15} aria-hidden="true" />
+              </a></li>)}
+            </ul>
+          </section> : null}
+          {(details === null || submissions === null) && <p role="status">Loading Unison profile...</p>}
+          {details !== null && submissions !== null && (!details || !submissions) &&
+            <p role="status">Some profile details are unavailable here.</p>}
+          <a className="lyssna-unison-lyrics-link" href={unisonSongUrl(videoId)} target="_blank" rel="noopener noreferrer">
+            Lyrics for this song on Unison <ExternalLink size={13} aria-hidden="true" />
+          </a>
+        </div>
       </div>
-      <h2 id={title}><a href={profileUrl} target="_blank" rel="noopener noreferrer">{displayName} <ExternalLink size={15} aria-hidden="true" /></a></h2>
-      {level !== undefined || badgeCount !== undefined ? <p>
-        {level !== undefined && <span>Level {level}</span>}
-        {level !== undefined && badgeCount !== undefined && <span aria-hidden="true"> · </span>}
-        {badgeCount !== undefined && <span>{badgeCount} {badgeCount === 1 ? "badge" : "badges"}</span>}
-      </p> : null}
-      <a className="lyssna-unison-lyrics-link" href={songUrl} target="_blank" rel="noopener noreferrer">Lyrics from Unison <ExternalLink size={13} aria-hidden="true" /></a>
     </div>
   </dialog>;
 }
