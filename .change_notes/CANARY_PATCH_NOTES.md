@@ -1,5 +1,15 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-7c229c3
+
+### 🎁 Spotify Wrapped
+
+- Spotify playback popups and menus appear above Wrapped.
+- Lyrics have their own space below stories. Shorter windows use more compact layouts, and recap cards keep a consistent lyrics panel width.
+- Wrapped can look up missing playlist covers through Spotify and retry when a cover image fails.
+- Two-finger swipes dismiss album covers and artist cards. Swipe or drag to look around Listening Place without advancing the story.
+- Artist greetings can use software playback when the native video decoder is unavailable.
+
 ## v1.5.1-de2907e
 
 ### 🔍 Reviewing
