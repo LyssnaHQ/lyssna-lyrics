@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-de2907e
+
+### 🔍 Reviewing
+
+- Requesting changes or rejecting a submission now shows the same confirmation popup and confetti as approving one. Confetti respects reduced motion.
+
 ## v1.5.1-3a78288
 
 ### ✍️ TTML Creator
