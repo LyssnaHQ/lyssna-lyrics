@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-914eb74
+
+### 🎁 Spotify Wrapped
+
+- When Spotify provides a Listening Age reveal preview, it plays once when the result appears and stops when you leave the story.
+
 ## v1.5.1-1315f1a
 
 ### 🎁 Spotify Wrapped
