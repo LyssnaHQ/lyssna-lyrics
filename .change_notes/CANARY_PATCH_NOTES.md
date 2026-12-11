@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-1315f1a
+
+### 🎁 Spotify Wrapped
+
+- Top playlist rankings use higher-resolution cover art when Spotify has it.
+- **Your Top Songs** saves through Spotify's playlist library and confirms the save before showing **Added to Your Library**.
+
 ## v1.5.1-b20fb5b
 
 ### 🎁 Spotify Wrapped
