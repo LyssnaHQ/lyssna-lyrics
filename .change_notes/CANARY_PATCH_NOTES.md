@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-46a779c
+
+### 🎁 Spotify Wrapped
+
+- Listening Age prepares the reveal track during the intro so Spotify can start it when the result appears.
+
 ## v1.5.1-57ae176
 
 ### 🎁 Spotify Wrapped
