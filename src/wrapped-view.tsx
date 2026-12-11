@@ -6,6 +6,7 @@ import { hasLyssnaSession, subscribeLyssnaAccount } from "./lyssna-account";
 import { LyssnaSignIn } from "./lyssna-sign-in";
 import { FeedbackNotice } from "./feedback-notice";
 import { Ambience } from "./lyssna/ambience";
+import { IS_MAC } from "./creator/environment";
 import { lyricsChanged } from "./local-lyrics";
 import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
 import { playbarSelector } from "./playbar-controls";
@@ -33,7 +34,9 @@ import styles from "./wrapped-view.css?inline";
 const HOLD_MS = 220;
 const soundtrackExitMs = 220;
 const availabilityIntervalMs = 6 * 60 * 60 * 1000;
-const ignoreNavigation = "button, a, [data-playable], .wrapped-footer, .lyssna-sign-in";
+const storyControls = "button, a, .wrapped-footer, .lyssna-sign-in";
+const ignoreNavigation = `${storyControls}, [data-playable]`;
+const ignoreSecondaryNavigation = `${storyControls}, [data-playable]:not(.wrapped-deck)`;
 const thanksStory: WrappedStory = {
   id: "lyssna-thanks", label: "Thanks for being part of Lyssna", lines: [], facts: [], songs: [], pictures: [],
 };
@@ -480,7 +483,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   }
 
   function press(event: PointerEvent<HTMLElement>) {
-    if (!story || event.button !== 0 || !(event.target instanceof Element) || event.target.closest(ignoreNavigation)) return;
+    if (!story || event.button !== 0 || (IS_MAC && event.ctrlKey) ||
+      !(event.target instanceof Element) || event.target.closest(ignoreNavigation)) return;
     window.clearTimeout(hold.current?.timer);
     hold.current = { held: false, timer: window.setTimeout(() => {
       if (!hold.current) return;
@@ -502,7 +506,9 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   function clickStory(event: MouseEvent<HTMLElement>, direction: number) {
     const held = hold.current?.held;
     cancelPress();
-    if (!story || !(event.target instanceof Element) || event.target.closest(ignoreNavigation)) return;
+    if (!story || event.defaultPrevented || !(event.target instanceof Element)) return;
+    if (event.target.closest(direction < 0 ? ignoreSecondaryNavigation : ignoreNavigation)) return;
+    if (direction > 0 && IS_MAC && event.ctrlKey) return;
     event.preventDefault();
     event.stopPropagation();
     if (direction < 0) step(-1);

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { ChevronLeft, ChevronRight, Disc3, MicVocal, Play, RotateCw, UserRound } from "lucide-react";
+import { IS_MAC } from "./creator/environment";
 import { spotifySongKey } from "./spotify-song";
 import { spotifyTrackMetadata } from "./spotify-track-metadata";
 import type { WrappedPackArt, WrappedSong } from "./wrapped-data";
@@ -132,16 +133,23 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
     }, reduceMotion ? 0 : swipeMs);
   }
 
-  const dismissCurrent = useRef(dismissCard);
-  dismissCurrent.current = dismissCard;
+  const swipeCard = useRef(moveDeck);
+  swipeCard.current = moveDeck;
+
+  function moveDeck(x: number, y: number) {
+    if (stacked) {
+      if (stack.current) dismissCard(stack.current, x, y);
+    } else choose(index + (x < 0 ? 1 : -1));
+  }
+
   useLayoutEffect(() => {
-    const stage = stack.current;
-    if (!stage) return;
+    const surface = stackControl.current;
+    if (!surface) return;
     let last = -Infinity;
     let x = 0;
     let y = 0;
     let dismissed = false;
-    return watchWrappedWheel(stage, (dx, dy, time) => {
+    return watchWrappedWheel(surface, (dx, dy, time) => {
       if (time - last > 180) {
         x = 0;
         y = 0;
@@ -151,10 +159,10 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
       if (dismissed || swipe.current || dismissTimer.current) return;
       x -= dx;
       y -= dy;
-      if (Math.hypot(x, y) < 12) return;
+      if ((stacked ? Math.hypot(x, y) : Math.abs(x)) < 6) return;
       dismissed = true;
-      dismissCurrent.current(stage, x, y);
-    });
+      swipeCard.current(x, y);
+    }, !stacked);
   }, [stacked, opened, pack, !!entry]);
 
   function resetSwipe(event: PointerEvent<HTMLDivElement>) {
@@ -168,7 +176,7 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
 
   const gesture = {
     onPointerDown(event: PointerEvent<HTMLDivElement>) {
-      if (event.button !== 0 || !event.isPrimary || dismissTimer.current) return;
+      if (event.button !== 0 || (IS_MAC && event.ctrlKey) || !event.isPrimary || dismissTimer.current) return;
       if (event.target instanceof Element && event.target.closest("button")) return;
       swipe.current = { x: event.clientX, y: event.clientY, pointer: event.pointerId };
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -186,7 +194,7 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
       if (!start || start.pointer !== event.pointerId) return;
       const x = event.clientX - start.x;
       const y = event.clientY - start.y;
-      if (stacked && Math.hypot(x, y) >= 12) {
+      if (stacked && Math.hypot(x, y) >= 8) {
         swipe.current = undefined;
         dismissCard(event.currentTarget, x, y);
         return;
@@ -201,7 +209,7 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
   const canFlip = kind === "artist" && !!(entry.artistCard || entry.details?.length);
   const stackCards = stacked ? entries.slice(index, index + 4).map((item, depth) => ({ item, depth })).reverse() : [];
   const advance = index === entries.length - 1 ? "continue to the next story" : `reveal the next ${kind}`;
-  const stackLabel = `${entry.title}, rank ${entry.rank ?? index + 1}. Drag away or press Enter to ${advance}.`;
+  const stackLabel = `${entry.title}, rank ${entry.rank ?? index + 1}. Swipe, drag, or press Enter to ${advance}.`;
   if (pack && !opened) return <button className="wrapped-pack" type="button" data-opening={opening} aria-disabled={opening}
     aria-label="Open artist card pack" data-art={!!packArt?.wrapper || undefined}
     style={{ ...style, "--pack-open-time": `${packOpenMs}ms`,
