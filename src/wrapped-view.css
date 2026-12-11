@@ -2345,17 +2345,20 @@
     width: min(76%, 376px, 46cqh);
   }
 }
-@container wrapped-stage (min-width: 500px) {
-  .listening-age-story .wrapped-choices {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    width: min(100%, 440px);
-    gap: 8px;
-  }
-  .listening-age-story .wrapped-choice {
-    min-width: 0;
-    padding-inline: 12px;
-  }
+.listening-age-story .wrapped-choices {
+  max-width: 100%;
+  gap: 8px;
+}
+.listening-age-story .wrapped-choice {
+  min-width: max-content;
+  gap: 8px;
+  padding-inline: clamp(12px, 1.6cqw, 28px);
+}
+.listening-age-story .wrapped-choice > span > strong {
+  white-space: nowrap;
+}
+.listening-age-story .wrapped-choice > svg {
+  flex-shrink: 0;
 }
 .wrapped-stage .wrapped-story.listening-age-story {
   --story-top: clamp(58px, 8cqh, 76px);
