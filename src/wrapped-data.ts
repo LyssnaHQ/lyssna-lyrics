@@ -26,6 +26,8 @@ export type WrappedQuiz = {
   right: WrappedLine[];
   wrong: WrappedLine[];
   reveal: WrappedLine[];
+  revealSong?: WrappedSong;
+  revealAudioUrl?: string;
   before?: number;
   after?: number;
 };
@@ -87,6 +89,7 @@ export function wrappedImage(value: unknown, texture = false) {
   if (url.protocol !== "https:" || url.username || url.password || url.port) return;
   if (texture ? url.hostname === "campaigns-service.spotifycdn.com"
     : url.hostname === "i.scdn.co" || url.hostname === "mosaic.scdn.co" ||
+      (url.hostname === "pickasso.spotifycdn.com" && url.pathname.startsWith("/image/")) ||
       /^image-cdn-[a-z0-9-]+\.spotifycdn\.com$/.test(url.hostname)) {
     return url.href;
   }
@@ -242,6 +245,7 @@ function storyQuiz(value: unknown): WrappedQuiz | undefined {
   if (found >= 0) answer = found;
   return { choices: choices.map(({ index, ...choice }) => choice), answer,
     right: lines(quiz.right), wrong: lines(quiz.wrong), reveal: lines(quiz.reveal),
+    revealSong: song(quiz.reveal_song), revealAudioUrl: wrappedAudioUrl(quiz.reveal_audio_url),
     before: integer(quiz.before), after: integer(quiz.after) };
 }
 

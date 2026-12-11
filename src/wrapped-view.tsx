@@ -179,15 +179,18 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   }, [story, next, placeSongs, summary.artists, playlistRanking, editedPlaylists]);
   const openingSong = index < firstSoundtrack ? wrappedStorySong(stories[firstSoundtrack]) : undefined;
   const firstYearSong = layout?.years[0]?.song;
+  const rememberedAge = useMemo(() => rememberedListeningAge(account, stories, current), [account, stories, current]);
+  const answered = chosenAnswer ?? rememberedAge?.answer ?? null;
+  const listeningAge = !!story?.quiz && /^listening-age(?:-|$)/i.test(story.id);
+  const revealQuiz = listeningAge && answered !== null ? story.quiz : undefined;
   const clipAudio = current && !selection && !firstYearSong && !placeScene && !artistVideo
-    ? wrappedStoryAudioClip(current, campaign2026) : undefined;
-  const soundtrack = clipAudio ? undefined : placeScene ? selection : selection ?? placeSongs?.[0] ?? firstYearSong ??
+    ? revealQuiz ? revealQuiz.revealAudioUrl : wrappedStoryAudioClip(current, campaign2026) : undefined;
+  const soundtrack = clipAudio ? undefined : (placeScene || revealQuiz) ? selection ?? revealQuiz?.revealSong
+    : selection ?? placeSongs?.[0] ?? firstYearSong ??
     wrappedStorySoundtrack(stories, index) ?? artistPackTrack(layout) ?? openingSong;
   const twinTrack = current?.id === "wrapped-twin-4" ? wrappedStorySong(current) : undefined;
   const save = story?.save ?? (twinTrack ? { uri: twinTrack.uri, label: "Save to Liked Songs", done: "Saved to Liked Songs" } : undefined);
   const inlinePlaylist = !!save?.uri.startsWith("spotify:playlist:") && !!layout && !layout.cards.length && !placeScene;
-  const rememberedAge = useMemo(() => rememberedListeningAge(account, stories, current), [account, stories, current]);
-  const answered = chosenAnswer ?? rememberedAge?.answer ?? null;
   const waitingForAnswer = !!story?.quiz && answered === null;
   const minutesCount = !!story && /^minutes-listened(?:-|$)/i.test(story.id) && !!wrappedHero(story);
   const finishCount = useCallback(() => setCountFinished(true), []);
@@ -509,12 +512,13 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     reduceMotion={reduceMotion} meter={meter} place={placeScene} />;
   const showStoryFooter = !!story && !!layout && !finale && !artistVideo;
   const footerSong = showStoryFooter && !suspended && (music || playingUri) ? shownSoundtrack : undefined;
-  const showSoundtrack = !!footerSong;
+  const canShowCaptions = showStoryFooter && !layout.cards.length && !listeningAge && (!nowPlayingOpen || settings.lyrics_hide_npv);
+  const reserveCaptions = canShowCaptions && !!soundtrack && !placeScene;
 
   useLayoutEffect(() => footer && placeScene ? observeWrappedFooter(footer) : undefined, [footer, placeScene]);
 
   return <section className={`wrapped-view${reduceMotion ? " reduce-motion" : ""}`} aria-label="Your Spotify Wrapped"
-    data-place-scene={placeScene || undefined} style={storyStyle} onKeyDown={keys}
+    data-place-scene={placeScene || undefined} data-caption-room={reserveCaptions || undefined} style={storyStyle} onKeyDown={keys}
     onPointerDown={press} onPointerUp={release} onPointerLeave={cancelPress} onPointerCancel={cancelPress}
     onClick={event => clickStory(event, 1)} onContextMenu={event => {
       if (intro) event.preventDefault();
@@ -632,7 +636,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     ) : null}
     <div className="wrapped-footer" ref={setFooter}>
       <Soundtrack song={footerSong} reduceMotion={reduceMotion} onPlay={uri => playback.current?.playTrack(uri)}>
-        {showSoundtrack && playingStory && (!nowPlayingOpen || settings.lyrics_hide_npv) && renderCaptions(playingStory, preloadedLyrics)}
+        {canShowCaptions && footerSong && playingStory && renderCaptions(playingStory, preloadedLyrics)}
       </Soundtrack>
       {showStoryFooter && save && !inlinePlaylist && <SaveButton key={save.uri} save={save} host={host} suspended={suspended} />}
       {showStoryFooter && <StoryDownload key={`download:${story.id}:${index}`} story={story} layout={layout} answer={answered} summary={summary}
@@ -659,7 +663,10 @@ function Soundtrack({ song, reduceMotion, onPlay, children }: {
   const panel = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const [retained, setRetained] = useState<{ song: WrappedSong; children: ReactNode }>();
+  const [retainedCaptions, setRetainedCaptions] = useState<ReactNode>();
   const shown = song ? { song, children } : retained;
+  const captions = shown?.children || retainedCaptions;
+  const collapsing = !!(song && !children && retainedCaptions);
   const present = !!shown;
 
   useLayoutEffect(() => {
@@ -689,15 +696,25 @@ function Soundtrack({ song, reduceMotion, onPlay, children }: {
     return () => window.clearTimeout(timer);
   }, [song, children, reduceMotion]);
 
+  useLayoutEffect(() => {
+    if (children || reduceMotion) {
+      setRetainedCaptions(children);
+      return;
+    }
+    const timer = window.setTimeout(() => setRetainedCaptions(undefined), soundtrackExitMs);
+    return () => window.clearTimeout(timer);
+  }, [children, reduceMotion]);
+
   if (!shown) return null;
   const track = shown.song;
   return <aside ref={panel} className="wrapped-now" aria-label="Wrapped soundtrack" data-exiting={!song || undefined}
     aria-hidden={!song || undefined} inert={!song || undefined}>
-    {shown.children && track.image && <div className="wrapped-now-ambience lyssna-lyrics-view">
+    {captions && track.image && <div className="wrapped-now-ambience lyssna-lyrics-view">
       <Ambience image={track.image} animate={!!song && !reduceMotion} reduceMotion={reduceMotion} />
     </div>}
     <div className="wrapped-now-content" ref={content}>
-      {shown.children}
+      {captions && <div className="wrapped-now-lyrics" data-collapsing={collapsing || undefined} aria-hidden={collapsing || undefined}
+        inert={collapsing || undefined}><div>{captions}</div></div>}
       <button type="button" className="wrapped-now-song" aria-label={`Play full song: ${track.title}`} title="Play full song in Spotify"
         onClick={() => onPlay(track.uri)}>
         {track.image && <img src={track.image} alt="" draggable={false} />}

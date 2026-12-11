@@ -105,6 +105,7 @@ export function StoryContent({
     <article
       className={[
         "wrapped-story",
+        /^listening-age(?:-|$)/i.test(story.id) && !!story.quiz && "listening-age-story",
         albumRanking && "album-ranking-story",
         (deck === "album" || !!packSongs) && "stack-story",
         media && "with-media",
@@ -483,30 +484,30 @@ export function SaveButton({ save, host, suspended, showCover = false }: {
 }) {
   const library = host.spotifyLibrary;
   const isTrack = save.uri.startsWith("spotify:track:");
-  const [playlist, setPlaylist] = useState<{ name?: string; saved: boolean }>();
+  const [playlist, setPlaylist] = useState<{ name?: string; image?: string; saved: boolean }>();
   const [cover, setCover] = useState<string>();
   const [failedCovers, setFailedCovers] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const writing = useRef(false);
   useEffect(() => {
-    if (!library || suspended || writing.current) return;
+    if ((!library && !showCover) || suspended || writing.current) return;
     let current = true;
     setPlaylist(undefined);
     void (async () => {
       const metadata = isTrack ? undefined : await Spicetify.Platform?.PlaylistAPI?.getMetadata?.(save.uri).catch(() => undefined);
-      const saved = metadata?.isSaved ?? (await library.contains(save.uri).catch(() => []))[0] === true;
-      if (current && !writing.current) setPlaylist({ name: metadata?.name?.trim() || save.name, saved });
+      const saved = metadata?.isSaved ?? (await library?.contains(save.uri).catch(() => []))?.[0] === true;
+      if (current && !writing.current) setPlaylist({ name: metadata?.name?.trim() || save.name, image: metadata?.images?.[0]?.url, saved });
     })();
     return () => { current = false; };
-  }, [library, save.uri, save.name, suspended, isTrack]);
+  }, [library, save.uri, save.name, suspended, isTrack, showCover]);
   useEffect(() => {
-    if (!showCover || suspended) return;
+    if (!showCover || suspended || !playlist) return;
     let live = true;
-    void wrappedPlaylistCover(save.uri, host, failedCovers).then(image => {
+    void wrappedPlaylistCover(save.uri, host, failedCovers, playlist.image).then(image => {
       if (live) setCover(image);
     }).catch(() => {});
     return () => { live = false; };
-  }, [failedCovers, host, showCover, save.uri, suspended]);
+  }, [failedCovers, host, showCover, save.uri, suspended, playlist]);
   const saved = playlist?.saved;
   const name = playlist?.name ?? save.name;
   const label = !playlist ? (isTrack ? "Checking Liked Songs…" : "Checking playlist…") : saved ? name ? `${name} is in Your Library` : save.done
@@ -517,7 +518,7 @@ export function SaveButton({ save, host, suspended, showCover = false }: {
       if (writing.current) return;
       writing.current = true;
       setSaving(true);
-      try { await library.add({ uris: [save.uri] }); setPlaylist({ name, saved: true }); }
+      try { await library.add({ uris: [save.uri] }); setPlaylist({ ...playlist, name, saved: true }); }
       catch { host.notifyError(isTrack ? "Spotify couldn’t save this song." : "Spotify couldn’t save this playlist."); }
       finally { writing.current = false; setSaving(false); }
     }}>

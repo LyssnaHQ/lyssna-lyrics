@@ -151,7 +151,7 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
       if (dismissed || swipe.current || dismissTimer.current) return;
       x -= dx;
       y -= dy;
-      if (Math.hypot(x, y) < 30) return;
+      if (Math.hypot(x, y) < 12) return;
       dismissed = true;
       dismissCurrent.current(stage, x, y);
     });
@@ -186,13 +186,13 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
       if (!start || start.pointer !== event.pointerId) return;
       const x = event.clientX - start.x;
       const y = event.clientY - start.y;
-      if (stacked && Math.hypot(x, y) >= 28) {
+      if (stacked && Math.hypot(x, y) >= 12) {
         swipe.current = undefined;
         dismissCard(event.currentTarget, x, y);
         return;
       }
       resetSwipe(event);
-      if (!stacked && Math.abs(x) >= 40 && Math.abs(x) > Math.abs(y)) choose(index + (x < 0 ? 1 : -1));
+      if (!stacked && Math.abs(x) >= 18 && Math.abs(x) > Math.abs(y)) choose(index + (x < 0 ? 1 : -1));
     },
   };
 

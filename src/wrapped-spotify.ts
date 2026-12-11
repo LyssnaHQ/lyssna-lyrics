@@ -7,12 +7,12 @@ import { parseWrapped, wrappedImage, type Wrapped } from "./wrapped-data";
 
 let wrappedRetryAt = 0;
 
-export async function wrappedPlaylistCover(uri: string, host: Host, failed: readonly string[] = []) {
+export async function wrappedPlaylistCover(uri: string, host: Host, failed: readonly string[] = [], metadataImage?: string) {
   const usable = (value: unknown) => {
     const image = wrappedImage(value);
     return image && !failed.includes(image) ? image : undefined;
   };
-  return usable(getPlaylistImageSource(uri)) ?? usable(await within(getPlaylistImageFromGraphQL(uri), 2500)) ??
+  return usable(metadataImage) ?? usable(getPlaylistImageSource(uri)) ?? usable(await within(getPlaylistImageFromGraphQL(uri), 2500)) ??
     usable(await within(host.lookupPlaylistCover(uri), 4000));
 }
 
