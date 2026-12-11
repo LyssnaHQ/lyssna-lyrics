@@ -183,9 +183,9 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const answered = chosenAnswer ?? rememberedAge?.answer ?? null;
   const listeningAge = !!story?.quiz && /^listening-age(?:-|$)/i.test(story.id);
   const revealQuiz = listeningAge && answered !== null ? story.quiz : undefined;
-  const clipAudio = current && !selection && !firstYearSong && !placeScene && !artistVideo
-    ? revealQuiz ? revealQuiz.revealAudioUrl : wrappedStoryAudioClip(current, campaign2026) : undefined;
-  const soundtrack = clipAudio ? undefined : (placeScene || revealQuiz) ? selection ?? revealQuiz?.revealSong
+  const clipAudio = revealQuiz ? revealQuiz.revealAudioUrl
+    : current && !selection && !firstYearSong && !placeScene && !artistVideo ? wrappedStoryAudioClip(current, campaign2026) : undefined;
+  const soundtrack = clipAudio || revealQuiz ? undefined : placeScene ? selection
     : selection ?? placeSongs?.[0] ?? firstYearSong ??
     wrappedStorySoundtrack(stories, index) ?? artistPackTrack(layout) ?? openingSong;
   const twinTrack = current?.id === "wrapped-twin-4" ? wrappedStorySong(current) : undefined;
@@ -535,7 +535,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       {!placeScene && ring}
       {story && !finale && <span key={`${story.id}:${index}`} className="wrapped-burst" />}
     </div>
-    {clipAudio && <WrappedClipAudio key={clipAudio} url={clipAudio} host={host}
+    {clipAudio && <WrappedClipAudio key={revealQuiz ? "listening-age-reveal" : clipAudio} url={clipAudio} host={host} loop={!revealQuiz}
       playing={music && !suspended} beforePlay={pauseSpotifySoundtrack} meter={meter} />}
     {(!intro || error) && <header className="wrapped-top">
       {!intro && <nav ref={storyProgress} className="wrapped-progress" aria-label="Wrapped stories" onKeyDown={event => {

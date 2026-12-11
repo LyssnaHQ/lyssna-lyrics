@@ -3,10 +3,11 @@ import type { Host } from "./host";
 import { useWrappedAudioLevels, type WrappedAudioMeter } from "./wrapped-audio-levels";
 import { watchWrappedAudioOutput } from "./wrapped-audio-output";
 
-export function WrappedClipAudio({ url, host, playing, beforePlay, meter }: {
+export function WrappedClipAudio({ url, host, playing, loop, beforePlay, meter }: {
   url: string;
   host: Host;
   playing: boolean;
+  loop: boolean;
   beforePlay: () => Promise<void> | undefined;
   meter?: WrappedAudioMeter;
 }) {
@@ -35,7 +36,7 @@ export function WrappedClipAudio({ url, host, playing, beforePlay, meter }: {
 
   useEffect(() => {
     const element = ref.current;
-    if (!playing || !element) return;
+    if (!playing || !element || element.ended) return;
     let active = true;
     void Promise.resolve(beforePlay()).then(() => {
       if (active && !host.playing()) return element.play();
@@ -46,5 +47,5 @@ export function WrappedClipAudio({ url, host, playing, beforePlay, meter }: {
     };
   }, [playing, host, beforePlay]);
 
-  return <audio ref={ref} src={url} loop preload={playing ? "auto" : "none"} />;
+  return <audio ref={ref} src={url} loop={loop} preload={playing ? "auto" : "none"} />;
 }

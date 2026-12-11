@@ -26,7 +26,6 @@ export type WrappedQuiz = {
   right: WrappedLine[];
   wrong: WrappedLine[];
   reveal: WrappedLine[];
-  revealSong?: WrappedSong;
   revealAudioUrl?: string;
   before?: number;
   after?: number;
@@ -170,7 +169,7 @@ function storyVideo(value: unknown, scene = false): WrappedVideo | undefined {
   const id = text(media.id ?? media.manifest_id ?? manifestId);
   const url = spotifyMediaUrl(media.url);
   const duration = integer(media.ms);
-  const fields = { ms: duration && duration <= (scene ? 180_000 : 90_000) ? duration : undefined,
+  const fields = { ms: duration !== undefined && duration >= (scene ? 1 : 1_000) && duration <= (scene ? 180_000 : 600_000) ? duration : undefined,
     thumbnail: spotifyMediaUrl(media.thumbnail ?? media.thumbnail_url) };
   if (/^[0-9a-f]{16,80}$/i.test(id)) return { id, url, ...fields };
   if (url) return { url, ...fields };
@@ -245,7 +244,7 @@ function storyQuiz(value: unknown): WrappedQuiz | undefined {
   if (found >= 0) answer = found;
   return { choices: choices.map(({ index, ...choice }) => choice), answer,
     right: lines(quiz.right), wrong: lines(quiz.wrong), reveal: lines(quiz.reveal),
-    revealSong: song(quiz.reveal_song), revealAudioUrl: wrappedAudioUrl(quiz.reveal_audio_url),
+    revealAudioUrl: wrappedAudioUrl(quiz.reveal_audio_url),
     before: integer(quiz.before), after: integer(quiz.after) };
 }
 
