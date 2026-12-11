@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-3a78288
+
+### ✍️ TTML Creator
+
+- Draft and review preview controls line up with Spotify's Play/Pause button when the playback bar is visible.
+
 ## v1.5.1-101158a
 
 ### 🎤 Lyrics
