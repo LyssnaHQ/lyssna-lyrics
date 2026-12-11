@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-57ae176
+
+### 🎁 Spotify Wrapped
+
+- Listening Age plays the reveal song through Spotify when Lyssna receives the track from the API.
+
 ## v1.5.1-914eb74
 
 ### 🎁 Spotify Wrapped
