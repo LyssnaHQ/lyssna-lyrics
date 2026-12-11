@@ -1,5 +1,58 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.2
+
+### Lyssna Lyrics 1.5.2 is out 🎉
+
+Look for the update notice in Spotify, or [install Lyssna Lyrics](https://github.com/LyssnaHQ/lyssna-lyrics#install).
+
+### ✨ Highlights
+
+- **Unison** joins the default lyric sources after **Apple Music**. Lyssna now picks word sync ahead of line sync and plain lyrics. Your source order breaks ties between results with the same timing.
+- **Romanization and translations** each offer **Off**, **Inline**, and **Replace** under **Settings > Lyrics > Language**. Pin either control to the lyrics toolbar.
+- **Calibrate Offset** helps account for wireless headphone delay and late taps. Open it next to **Offset** in Creator, then click **Start** or press **Space**. Tap to the 10-second metronome and see the offset saved for your next sync. The result also points to **Lyric timing offset** for adjusting what you see during playback.
+
+### 🎤 Lyrics
+
+- Unison credits show **Submitted by:** on a separate line with the submitter's avatar when available. Click their name for their stats, badges, and recent submissions. Pick a submission with a Spotify match to play it.
+- Creator keeps Unison syncs out of drafts.
+- Translations follow the lyric timing, with supplied or estimated word timing when available. Font matching uses the original lead lyrics.
+- **Rainbow lyrics** animate as a continuous gradient across visible words. The colors extend to the glow, song details, sections, singers, and credits. Options inside the lyrics toolbar pill are rounded again.
+- The viewer briefly waits for better-timed lyrics before showing a provisional result. Short rewinds hold the scroll position, and forward playback keeps centering the active line.
+
+### ✍️ TTML Creator
+
+- Timing shortcuts use the original keypress, including while you audition words. Creator warns if it misses a press. The editor follows you to the next line as you sync, and the spectrogram opens at the current playback position.
+- Live word highlights and the spectrogram playhead follow **Tap offset**. Right-click a timed word in the spectrogram to hear its saved range. You can clear the offset field to type a negative value and press **Enter** to return to timing shortcuts.
+- **Find BPM** and **Auto Detect BPM** handle doubled and quadrupled tempo estimates. BPM labels round to a whole number while the grid and editable value keep their precision.
+- **Romanization display** offers **Off**, **Inline**, and **Replace** in the editor. Inline and Replace show readings and lock text edits while you sync. Your TTML keeps its original text.
+- Filter **Section name** suggestions as you type or choose one with the arrow keys. Names such as **PreChorus**, **PostChorus**, and **PreDrop** gain their hyphens automatically.
+- Right-click adjacent words and choose **Remove spaces** to join their text while keeping each segment's timing. Moving words between lines removes trailing commas from affected lines.
+- Double-click a word to edit with the cursor at the end. Click the blank space after the words to select a line. Clicking an edit field preserves your selection.
+- **Predictive word after pause** starts off. To show **Fix "ing" splits**, enable it under **Creator Settings > Experimental**.
+- Spectrogram toolbar labels collapse one at a time as space runs out. **Skip if 100%** starts off each time you share Spotify audio.
+- Creator diagnostics capture when timing taps arrive, what the playback clock reads, and which timestamps are saved. Calibration also records its beat and tap timing.
+
+### 🔍 Reviewing
+
+- **Reviewer mode** shows section headings and singer colors while respecting your timing offsets, romanization, and translation settings.
+- In a preview, choose **Submitted Lyrics** to compare edits with the submission. **Reset to Submitted Lyrics** restores the submitted text and timings in Creator and supports Undo. Preview controls line up with Spotify's playback controls.
+- Approvals, change requests, and rejections use the same confirmation popup and confetti as submissions. Confetti respects reduced motion.
+
+### ⚙️ Settings and performance
+
+- **New** and **Updated** badges mark settings and sources that changed since your last version. Tabs and submenu entries show where unread changes are. Click a badge or right-click its tab and choose **Mark as seen**. Unread badges clear 24 hours after you open the tab. Fresh installs start without badges.
+- **Load Marketplace catalog on demand** starts on under **Spotify Tweaks > Enhance Spotify Performance > Manage**. Marketplace loads its catalog when opened and searches it locally as you type. If the shared catalog is unavailable, scrolling loads up to 20 repository manifests at a time.
+- Editable slider values, including **Lyric timing offset**, appear in input boxes.
+
+### 🎁 Spotify Wrapped
+
+- Spotify device controls and menus appear above Wrapped. Stories fit shorter windows, rankings hold their size as lyrics load, and **Top Albums** shows the featured album beside the ranking. The recap cards screen collapses lyrics into a song panel.
+- **Your Top Songs** loads the playlist cover and confirms when the playlist is saved. Your top playlist rankings use higher-resolution covers when Spotify has them.
+- Use a short drag or two-finger swipe to dismiss album covers and artist cards. Secondary-click on a deck to go back a story. Drag around **Listening Place** without advancing the story.
+- **Listening Age** fits its result in shorter windows. Answer labels stay on one line, including the selected answer with its checkmark.
+- Artist greetings can use software playback when native video decoding is unavailable.
+
 ## v1.5.1
 
 ### Lyssna Lyrics 1.5.1 is out 🎉
