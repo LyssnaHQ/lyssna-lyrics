@@ -98,9 +98,10 @@ export function initializeEnhancementPreferences(read: (key: string) => Record<s
   storage.set(storageKey, JSON.stringify({ ...enhancementPreferences(existing), ...spotifyPlus }));
 }
 
-export function resetEnhancementPreferences() {
+export function resetEnhancementPreferences(clearData: boolean) {
   // An empty record uses the built-in defaults and skips importing Legacy preferences.
   storage.set(storageKey, "{}");
+  if (clearData) setCachedPlaylistFolders([]);
 }
 
 let lastSaved: string | null | undefined;

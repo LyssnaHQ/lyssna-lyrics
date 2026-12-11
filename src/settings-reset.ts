@@ -11,8 +11,10 @@ const preferenceKeys = new Set([
   "lyssna-lyrics.settings-place",
   "lyssna-lyrics.v1.now-playing-mode",
   "lyssna-lyrics.v1.view-session",
+  "lyssna-lyrics.review-sidebar-open",
   "lyssna-lyrics.review-sidebar-width",
   "lyssna-lyrics.review-tab",
+  "lyssna-lyrics.whats-new-sidebar-open",
   "lyssna-lyrics.whats-new-tab",
   "lyssna.ttml-author",
   autoDetectBpmKey,
@@ -20,17 +22,25 @@ const preferenceKeys = new Set([
   "lyssna.ttml-classic-tabs",
   "lyssna.ttml-keys",
   "lyssna.ttml-offset",
+  "lyssna.ttml-pitch-gain",
+  "lyssna.ttml-predict-after-pause",
   "lyssna.ttml-recording-export",
   "lyssna.ttml-replay-on-double-click",
   "lyssna.ttml-replace-options",
+  "lyssna.ttml-show-fix-ing-splits",
   "lyssna.ttml-show-preview",
   "lyssna.ttml-spectrogram",
   "lyssna.ttml-spectrum-centered",
   "lyssna.ttml-spectrum-color-stops",
   "lyssna.ttml-spectrum-division",
+  "lyssna.ttml-spectrum-every-line",
+  "lyssna.ttml-spectrum-follow",
+  "lyssna.ttml-spectrum-gain",
+  "lyssna.ttml-spectrum-height",
   "lyssna.ttml-spectrum-palette",
   "lyssna.ttml-spectrum-snap",
   "lyssna.ttml-spectrum-voice",
+  "lyssna.ttml-spectrum-zoom",
   "lyssna.ttml-split-options",
   "lyssna.ttml-splits",
   "lyssna.ttml-sync-roman",
@@ -98,27 +108,37 @@ function clearDatabase(name: string) {
   });
 }
 
-export async function applySettingsReset(reset: SettingsReset) {
-  const allData = reset === "data";
+function resetLocalPreferences(allData: boolean) {
   const saved = allData ? undefined : readSettings().lyrics_animator.saved;
-  if (allData) {
-    const results = await Promise.allSettled([
-      ...databases.map(clearDatabase),
-      globalThis.caches?.delete("lyssna-lyrics.api-curated"),
-      globalThis.caches?.delete("lyssna-dj-voice-v1"),
-    ]);
-    for (const result of results) {
-      if (result.status === "rejected") throw result.reason;
-    }
-  }
-  for (let index = localStorage.length - 1; index >= 0; index--) {
-    const key = localStorage.key(index);
+  // Removing a key can change the order of the remaining storage entries.
+  const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
+  for (const key of keys) {
     if (key && (allData
       ? !loaderKeys.has(key) && (key.startsWith("lyssna-lyrics.") || key.startsWith("lyssna.ttml-"))
-      : preferenceKeys.has(key) || key.startsWith("lyssna-lyrics.song-source."))) localStorage.removeItem(key);
+      : preferenceKeys.has(key) || key.startsWith("lyssna-lyrics.song-source.") ||
+        key.startsWith("lyssna-lyrics.sidebar."))) localStorage.removeItem(key);
   }
   // Leave playback recovery markers for the startup code to restore Spotify's controls.
   sessionStorage.removeItem("lyssna-lyrics.v1.active-view");
-  resetEnhancementPreferences();
   saveSettings({ ...defaults, lyrics_animator: saved ? { saved } : defaults.lyrics_animator }, true);
+}
+
+export async function applySettingsReset(reset: SettingsReset) {
+  const allData = reset === "data";
+  const tasks: Array<() => unknown> = [
+    () => resetLocalPreferences(allData),
+    () => resetEnhancementPreferences(allData),
+  ];
+  if (allData) {
+    tasks.push(
+      ...databases.map(name => () => clearDatabase(name)),
+      () => globalThis.caches?.delete("lyssna-lyrics.api-curated"),
+      () => globalThis.caches?.delete("lyssna-dj-voice-v1"),
+    );
+  }
+  // Finish independent cleanup even if one storage backend fails.
+  const results = await Promise.allSettled(tasks.map(async task => task()));
+  for (const result of results) {
+    if (result.status === "rejected") throw result.reason;
+  }
 }
