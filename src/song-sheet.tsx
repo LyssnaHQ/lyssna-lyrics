@@ -1,10 +1,11 @@
 import { createContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { Award, ExternalLink, Music2, UserRound, X } from "lucide-react";
+import { Award, ExternalLink, Music2, Play, UserRound, X } from "lucide-react";
 import { getHost } from "./host";
 import { createPortal } from "./host-dom";
 import { readSettings } from "./settings";
 import { sheetSkeletonDocument } from "./song-sheet-skeleton";
-import { readUnisonProfile, readUnisonSubmissions, unisonProfileUrl, unisonSongUrl } from "./unison-profile";
+import { findUnisonSpotifyTrack, readUnisonProfile, readUnisonSubmissions, unisonProfileUrl, unisonSongUrl,
+  type UnisonSubmission } from "./unison-profile";
 import type { Lyrics } from "./lyssna/types";
 
 const site = "https://lyssna.org";
@@ -49,6 +50,9 @@ function UnisonProfileSheet({ profile, onClose }: { profile: UnisonProfile; onCl
   const [failedAvatar, setFailedAvatar] = useState<string>();
   const [details, setDetails] = useState<Awaited<ReturnType<typeof readUnisonProfile>> | null>(null);
   const [submissions, setSubmissions] = useState<Awaited<ReturnType<typeof readUnisonSubmissions>> | null>(null);
+  const [playingSubmission, setPlayingSubmission] = useState<number>();
+  const [playError, setPlayError] = useState<{ videoId: string; message: string }>();
+  const playRequest = useRef<AbortController | undefined>(undefined);
   const { videoId, submitter } = profile;
   const { keyId } = submitter;
   const name = details?.displayName ?? submitter.displayName;
@@ -68,7 +72,10 @@ function UnisonProfileSheet({ profile, onClose }: { profile: UnisonProfile; onCl
     const element = dialog.current;
     if (!element) return;
     element.showModal();
-    return () => element.close();
+    return () => {
+      playRequest.current?.abort();
+      element.close();
+    };
   }, []);
 
   useEffect(() => {
@@ -83,6 +90,30 @@ function UnisonProfileSheet({ profile, onClose }: { profile: UnisonProfile; onCl
     return () => controller.abort();
   }, [keyId]);
 
+  async function playSubmission(song: UnisonSubmission) {
+    if (playRequest.current) return;
+    const controller = new AbortController();
+    playRequest.current = controller;
+    setPlayingSubmission(song.id);
+    setPlayError(undefined);
+    try {
+      const host = getHost();
+      const uri = await findUnisonSpotifyTrack(song, host, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!uri) {
+        setPlayError({ videoId: song.videoId, message: "Couldn't find this song on Spotify." });
+        return;
+      }
+      await host.playTrack(uri);
+      if (!controller.signal.aborted) onClose();
+    } catch {
+      if (!controller.signal.aborted) setPlayError({ videoId: song.videoId, message: "Spotify couldn't play this song." });
+    } finally {
+      playRequest.current = undefined;
+      if (!controller.signal.aborted) setPlayingSubmission(undefined);
+    }
+  }
+
   return <dialog ref={dialog} className="lyssna-song-sheet lyssna-unison-profile-sheet" aria-labelledby={title}
     onCancel={(event) => { event.preventDefault(); onClose(); }}
     onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
@@ -91,15 +122,15 @@ function UnisonProfileSheet({ profile, onClose }: { profile: UnisonProfile; onCl
       else if (event.key === "F11") event.stopPropagation();
     }}>
     <div className="lyssna-song-sheet-content lyssna-unison-profile-content">
+      {backdrop && <img key={backdrop} className="lyssna-unison-profile-banner" src={backdrop} alt=""
+        referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} />}
       <div className="lyssna-song-sheet-actions">
         <a href={profileUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> Open in browser</a>
         <button type="button" onClick={onClose} aria-label="Close Unison profile" autoFocus><X size={18} /></button>
       </div>
       <div className="lyssna-unison-profile-scroll">
         <header className="lyssna-unison-profile-header">
-          <div className="lyssna-unison-profile-card">
-            {backdrop && <img key={backdrop} className="lyssna-unison-profile-banner" src={backdrop} alt=""
-              referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} />}
+          <div className="lyssna-unison-profile-info">
             <div className="lyssna-unison-profile-labels">
               <span>Unison</span>
               {details?.tier && <span className="lyssna-unison-tier">{details.tier}</span>}
@@ -145,18 +176,27 @@ function UnisonProfileSheet({ profile, onClose }: { profile: UnisonProfile; onCl
           {submissions?.length ? <section>
             <h3>Recent submissions</h3>
             <ul className="lyssna-unison-submissions">
-              {submissions.map(song => <li key={song.id}><a href={unisonSongUrl(song.videoId)} target="_blank" rel="noopener noreferrer">
+              {submissions.map(song => <li key={song.id}><button type="button" onClick={() => void playSubmission(song)}
+                disabled={playingSubmission !== undefined} aria-busy={playingSubmission === song.id || undefined}
+                title={`Play ${song.title} in Spotify`}>
                 <span className="lyssna-unison-submission-art" aria-hidden="true">
                   <img src={song.artwork} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
                     onError={event => { event.currentTarget.hidden = true; }} />
-                  <Music2 size={28} />
+                  <Music2 size={20} />
                 </span>
-                <strong>{song.title}</strong>
-                {song.artist && <small>{song.artist}</small>}
+                <span className="lyssna-unison-submission-name">
+                  <strong>{song.title}</strong>
+                  <small>{playingSubmission === song.id ? "Finding song..." : song.artist}</small>
+                </span>
                 {song.syncType && <small className="lyssna-unison-submission-sync">{song.syncType}</small>}
-              </a></li>)}
+                <Play size={16} aria-hidden="true" />
+              </button></li>)}
             </ul>
           </section> : null}
+          {playError && <p role="status">{playError.message}{" "}
+            <a className="lyssna-unison-lyrics-link" href={unisonSongUrl(playError.videoId)} target="_blank"
+              rel="noopener noreferrer">Open on Unison <ExternalLink size={13} aria-hidden="true" /></a>
+          </p>}
           {(details === null || submissions === null) && <p role="status">Loading Unison profile...</p>}
           {details !== null && submissions !== null && (!details || !submissions) &&
             <p role="status">Some profile details are unavailable here.</p>}

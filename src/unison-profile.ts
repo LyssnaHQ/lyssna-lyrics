@@ -1,4 +1,7 @@
 import { safeAvatarUrl } from "./discord-lookup";
+import type { Host } from "./host";
+import { within } from "./remote-lyrics";
+import { normalizeIsrc } from "./spotify-track-metadata";
 
 const site = "https://unison.betterlyrics.org";
 const keyIdPattern = /^[a-f\d]{64}$/i;
@@ -68,11 +71,23 @@ export async function readUnisonProfile(keyId: string, signal: AbortSignal) {
   };
 }
 
-export async function readUnisonSubmissions(keyId: string, signal: AbortSignal) {
+export type UnisonSubmission = {
+  id: number;
+  title: string;
+  videoId: string;
+  artist?: string;
+  album?: string;
+  duration?: number;
+  artwork: string;
+  syncType?: string;
+};
+
+export async function readUnisonSubmissions(keyId: string, signal: AbortSignal): Promise<UnisonSubmission[] | undefined> {
   if (!keyIdPattern.test(keyId)) return;
   const limit = 4;
   const data = await readPublicData<{ submissions?: {
-    id?: unknown; videoId?: unknown; song?: unknown; artist?: unknown; hidden?: unknown; syncType?: unknown;
+    id?: unknown; videoId?: unknown; song?: unknown; artist?: unknown; album?: unknown; duration?: unknown;
+    hidden?: unknown; syncType?: unknown;
   }[] }>(`/users/${keyId}/submissions?limit=${limit}`, signal);
   if (!Array.isArray(data?.submissions)) return;
   return data.submissions.slice(0, limit).flatMap(row => {
@@ -81,10 +96,42 @@ export async function readUnisonSubmissions(keyId: string, signal: AbortSignal) 
     const videoId = row?.videoId;
     if (id === undefined || !title || typeof videoId !== "string" || !videoIdPattern.test(videoId) || row.hidden === true) return [];
     return [{
-      id, title, videoId, artist: publicText(row.artist),
+      id, title, videoId, artist: publicText(row.artist), album: publicText(row.album), duration: count(row.duration),
       artwork: `${site}/artwork/image?v=${videoId}`,
       syncType: row.syncType === "richsync" ? "Word synced" : row.syncType === "linesync" ? "Line synced"
         : row.syncType === "plain" ? "Plain lyrics" : undefined,
     }];
   });
+}
+
+function normalizeTrackName(name: string) {
+  return name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+}
+
+export async function findUnisonSpotifyTrack(song: UnisonSubmission, host: Host, signal: AbortSignal) {
+  const details = await readPublicData<{ videoId?: unknown; isrc?: unknown }>(`/lyrics/${song.id}`,
+    AbortSignal.any([signal, AbortSignal.timeout(3_000)])).catch(() => undefined);
+  if (signal.aborted) return;
+  const isrc = details?.videoId === song.videoId ? normalizeIsrc(publicText(details.isrc)) : undefined;
+  if (isrc) {
+    const tracks = await within(host.searchTracks(`isrc:${isrc}`), 3_500);
+    if (signal.aborted) return;
+    const exact = tracks?.find(track => normalizeIsrc(track.external_ids?.isrc) === isrc);
+    if (exact) return exact.uri;
+  }
+
+  if (!song.artist) return;
+  const creditedArtists = song.artist.split(/[,、]/).map(name => name.trim()).filter(Boolean);
+  const artistNames = new Set([song.artist, ...creditedArtists].map(normalizeTrackName));
+  const title = normalizeTrackName(song.title);
+  const query = `${song.title} ${creditedArtists[0] ?? song.artist}`;
+  const results = await within(host.searchTracks(query, 8), 3_500);
+  if (signal.aborted) return;
+  const tracks = results ?? await within(host.searchTrackSuggestions(query), 3_500);
+  const matches = tracks?.filter(track => normalizeTrackName(track.name) === title &&
+    track.artists.some(artist => artistNames.has(normalizeTrackName(artist.name))) &&
+    (!song.duration || !track.duration_ms || Math.abs(track.duration_ms - song.duration * 1000) <= 8000));
+  const album = song.album && normalizeTrackName(song.album);
+  return (matches?.find(track => album && track.album?.name && normalizeTrackName(track.album.name) === album)
+    ?? matches?.[0])?.uri;
 }
