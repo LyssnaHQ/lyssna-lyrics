@@ -5,14 +5,15 @@ export type SoftwareScene = {
   paused(): boolean;
   onTime(seconds: number): void;
   onFailure(): void;
+  onEnd?(): void;
 };
 
-export function playSoftwareScene({ canvas, paused, onTime, onFailure }: SoftwareScene, parts: ArrayBuffer[], signal: AbortSignal) {
+export function playSoftwareScene({ canvas, paused, onTime, onFailure, onEnd }: SoftwareScene, parts: ArrayBuffer[], signal: AbortSignal) {
   const file = new Blob(parts, { type: "video/mp4" });
   const context = canvas.getContext("2d", { alpha: false });
   if (!context || !globalThis.VideoFrame) throw new Error("Software video is unavailable.");
   const worker = new PlaceDecoder();
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<() => void>((resolve, reject) => {
     let next: VideoFrame | undefined;
     let animation = 0;
     let lastTick: number | undefined;
@@ -36,7 +37,14 @@ export function playSoftwareScene({ canvas, paused, onTime, onFailure }: Softwar
     function fail() {
       stop();
       if (started) onFailure();
-      else reject(new Error("The Listening Place video couldn’t be decoded."));
+      else reject(new Error("The Wrapped video couldn't be decoded."));
+    }
+
+    function replay() {
+      if (signal.aborted) return;
+      time = 0;
+      lastTick = undefined;
+      worker.postMessage(file);
     }
 
     function tick(now: number) {
@@ -62,7 +70,7 @@ export function playSoftwareScene({ canvas, paused, onTime, onFailure }: Softwar
         if (!started) {
           started = true;
           window.clearTimeout(firstFrame);
-          resolve();
+          resolve(replay);
         }
         worker.postMessage(null);
       } else {
@@ -76,11 +84,8 @@ export function playSoftwareScene({ canvas, paused, onTime, onFailure }: Softwar
       } else if (data) {
         next = data;
         animation = window.requestAnimationFrame(tick);
-      } else {
-        time = 0;
-        lastTick = undefined;
-        worker.postMessage(file);
-      }
+      } else if (onEnd) onEnd();
+      else replay();
     };
     worker.onerror = fail;
     worker.onmessageerror = fail;

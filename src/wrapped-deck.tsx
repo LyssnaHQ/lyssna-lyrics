@@ -4,6 +4,7 @@ import { spotifySongKey } from "./spotify-song";
 import { spotifyTrackMetadata } from "./spotify-track-metadata";
 import type { WrappedPackArt, WrappedSong } from "./wrapped-data";
 import type { WrappedEntry } from "./wrapped-layout";
+import { watchWrappedWheel } from "./wrapped-wheel";
 
 const nameKey = (name: string) => name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 const packOpenMs = 520;
@@ -131,6 +132,31 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
     }, reduceMotion ? 0 : swipeMs);
   }
 
+  const dismissCurrent = useRef(dismissCard);
+  dismissCurrent.current = dismissCard;
+  useLayoutEffect(() => {
+    const stage = stack.current;
+    if (!stage) return;
+    let last = -Infinity;
+    let x = 0;
+    let y = 0;
+    let dismissed = false;
+    return watchWrappedWheel(stage, (dx, dy, time) => {
+      if (time - last > 180) {
+        x = 0;
+        y = 0;
+        dismissed = false;
+      }
+      last = time;
+      if (dismissed || swipe.current || dismissTimer.current) return;
+      x -= dx;
+      y -= dy;
+      if (Math.hypot(x, y) < 30) return;
+      dismissed = true;
+      dismissCurrent.current(stage, x, y);
+    });
+  }, [stacked, opened, pack, !!entry]);
+
   function resetSwipe(event: PointerEvent<HTMLDivElement>) {
     const start = swipe.current;
     if (!start || start.pointer !== event.pointerId) return;
@@ -160,7 +186,7 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
       if (!start || start.pointer !== event.pointerId) return;
       const x = event.clientX - start.x;
       const y = event.clientY - start.y;
-      if (stacked && Math.hypot(x, y) >= 44) {
+      if (stacked && Math.hypot(x, y) >= 28) {
         swipe.current = undefined;
         dismissCard(event.currentTarget, x, y);
         return;

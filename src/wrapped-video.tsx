@@ -25,6 +25,8 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
   const [finished, setFinished] = useState(false);
   const [analysis, setAnalysis] = useState<{ clip: Clip; data: Blob | string; separate: boolean }>();
   const [software, setSoftware] = useState(false);
+  const softwareRunning = useRef(false);
+  const replaySoftware = useRef<(() => void) | undefined>(undefined);
   const replaying = useRef(false);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
@@ -56,15 +58,21 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
       if (level !== sliderVolume) syncVolume(level);
     }) : undefined;
     const canvas = sceneCanvas.current;
-    void loadWrappedVideo(element, clip, withVoice, controller.signal, backdrop && canvas ? {
-      canvas, paused: () => pausedRef.current,
+    void loadWrappedVideo(element, clip, withVoice, controller.signal, canvas ? {
+      canvas, paused: () => pausedRef.current || (!backdrop && !softwareRunning.current),
       onTime: seconds => {
         const length = voice?.duration;
-        if (voice && length && Number.isFinite(length) && Math.abs(voice.currentTime - seconds % length) > .18) {
-          voice.currentTime = seconds % length;
-        }
+        if (!voice || !length || !Number.isFinite(length)) return;
+        const target = backdrop ? seconds % length : Math.min(seconds, length);
+        if (Math.abs(voice.currentTime - target) > .18) voice.currentTime = target;
       },
       onFailure: () => { voice?.pause(); setFailed(true); },
+      onEnd: backdrop ? undefined : () => {
+        softwareRunning.current = false;
+        voice?.pause();
+        setFinished(true);
+        onEnd?.();
+      },
     } : undefined).then(result => {
       if (controller.signal.aborted) return;
       if (withVoice) syncVolume(host.volume());
@@ -76,10 +84,16 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
       setSilent(!backdrop && !result.voiceAvailable);
       if (result.voiceData) setAnalysis({ clip, data: result.voiceData, separate: !!result.wave });
       setSoftware(result.software);
+      replaySoftware.current = "replay" in result ? result.replay : undefined;
+      if (result.software && canvas && !backdrop) {
+        canvas.style.setProperty("--artist-aspect", String(canvas.width / canvas.height));
+      }
       setReady(true);
     }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => {
       controller.abort();
+      softwareRunning.current = false;
+      replaySoftware.current = undefined;
       stopOutput?.();
       stopVolume?.();
       stopControls?.();
@@ -90,7 +104,7 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
         URL.revokeObjectURL(waveUrl);
       }
     };
-  }, [clip, host, backdrop, withVoice]);
+  }, [clip, host, backdrop, withVoice, onEnd]);
 
   useWrappedAudioLevels(analysis?.separate ? audio : video,
     analysis?.clip === clip && !failed ? analysis.data : undefined, levels);
@@ -98,22 +112,29 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
   useEffect(() => {
     const element = video.current;
     if (!ready || failed || !element) return;
-    if (software) {
-      const voice = audio.current;
-      if (paused) voice?.pause();
-      else if (voice?.hasAttribute("src")) void voice.play().catch(() => {});
+    if (paused) {
+      softwareRunning.current = false;
+      element.pause();
+      audio.current?.pause();
       return;
     }
-    if (paused) { element.pause(); return; }
-    if (element.ended) return;
+    if (finished || element.ended) return;
     let active = true;
     void Promise.resolve(onBeforePlay?.()).then(() => {
-      if (active) return element.play();
+      if (!active) return;
+      if (!software) return element.play();
+      softwareRunning.current = true;
+      const voice = audio.current;
+      if (voice?.hasAttribute("src")) void voice.play().then(() => {
+        if (active && !backdrop) setSilent(false);
+      }, () => {
+        if (active && !backdrop) { setSilent(true); setNeedsPlay(true); }
+      });
     }).catch(() => {
       if (active && !backdrop) setNeedsPlay(true);
     });
     return () => { active = false; };
-  }, [ready, failed, paused, backdrop, software, onBeforePlay]);
+  }, [ready, failed, paused, backdrop, software, finished, onBeforePlay]);
 
   useEffect(() => { if (failed) onEnd?.(); }, [failed, onEnd]);
 
@@ -124,6 +145,18 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
     try {
       await onBeforePlay?.();
       if (video.current !== element || pausedRef.current) return;
+      if (software) {
+        const voice = audio.current;
+        if (finished) {
+          if (voice?.hasAttribute("src")) voice.currentTime = 0;
+          replaySoftware.current?.();
+        }
+        softwareRunning.current = true;
+        setFinished(false);
+        setNeedsPlay(false);
+        if (voice?.hasAttribute("src")) await voice.play().then(() => setSilent(false));
+        return;
+      }
       if (finished) {
         element.currentTime = element.seekable.length ? element.seekable.start(0) : 0;
         if (audio.current?.hasAttribute("src")) audio.current.currentTime = 0;
@@ -164,8 +197,8 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
   </>;
 
   return <div className="wrapped-artist-message" data-finished={finished || undefined}>
-    <video ref={video} data-ready={ready && !failed || undefined} aria-label="Artist message"
-      playsInline onError={() => { if (ready) setFailed(true); }}
+    <video ref={video} data-ready={ready && !failed && !software || undefined} aria-label="Artist message"
+      playsInline preload="auto" onError={() => { if (ready && !software) setFailed(true); }}
       onLoadedMetadata={({ currentTarget: element }) => {
         if (element.videoHeight) element.style.setProperty("--artist-aspect", String(element.videoWidth / element.videoHeight));
       }}
@@ -176,6 +209,7 @@ export function WrappedVideo({ clip, host, backdrop = false, sceneAudio = false,
         setFinished(true);
         onEnd?.();
       }} />
+    <canvas ref={sceneCanvas} data-ready={ready && !failed && software || undefined} role="img" aria-label="Artist message" />
     <audio ref={audio} preload="auto" />
     {failed ? <p role="status">Artist video unavailable.</p> : !ready
       ? <p role="status"><LoaderCircle size={18} aria-hidden="true" /> Loading artist video…</p>

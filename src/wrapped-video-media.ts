@@ -44,7 +44,7 @@ async function decodeVoice(chunks: ArrayBuffer[], signal: AbortSignal) {
 }
 
 export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedVideo, withVoice: boolean, signal: AbortSignal,
-  scene?: SoftwareScene) {
+  output?: SoftwareScene) {
   function clearVideo() {
     element.pause();
     element.removeAttribute("src");
@@ -67,6 +67,7 @@ export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedV
     }
   }
 
+  const scene = output && !output.onEnd;
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(24_000)]);
   const response = await fetchSpotifyMedia(`/manifests/v9/json/sources/${clip.id}/options/supports_drm`, deadline);
   if (!response.ok) throw new Error("Spotify’s video manifest is unavailable.");
@@ -88,9 +89,10 @@ export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedV
     .sort((a, b) => b.max_bitrate - a.max_bitrate);
   const videoProfiles = profiles.filter(profile => profile.mime_type.startsWith("video/") && profile.video_codec);
   const native = videoProfiles.filter(supported);
-  const software = !native.length && scene ? videoProfiles.filter(profile => /^avc[13]\./.test(profile.video_codec!)) : [];
+  const software = output ? videoProfiles.filter(profile => /^avc[13]\./.test(profile.video_codec!)) : [];
   const candidates = native.length ? native : software;
-  const picture = scene ? candidates.find(profile => profile.max_bitrate <= (native.length ? 1_800_000 : 850_000)) ?? candidates.at(-1)
+  const picture = scene || !native.length
+    ? candidates.find(profile => profile.max_bitrate <= (native.length ? 1_800_000 : 850_000)) ?? candidates.at(-1)
     : candidates[0];
   const audioProfiles = withVoice ? profiles.filter(profile => profile.mime_type === "audio/mp4" && profile.audio_codec) : [];
   const voice = audioProfiles.find(supported) ?? audioProfiles.find(profile => profile.audio_codec === "mp4a.40.2");
@@ -125,12 +127,18 @@ export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedV
 
   const [videoParts, voiceParts] = await Promise.all([load(picture), voice && load(voice).catch(() => undefined)]);
   const audioInVideo = native.length && voice && voiceParts && supported(voice) ? voice : undefined;
-  const wave = voiceParts && !audioInVideo ? await decodeVoice(voiceParts, deadline).catch(() => undefined) : undefined;
-  deadline.throwIfAborted();
-  if (scene && software.length) {
-    await playSoftwareScene(scene, videoParts, signal);
-    return { wave, voiceData: wave, voiceAvailable: !!wave, software: true };
+  const separateVoice = () => voiceParts ? decodeVoice(voiceParts, deadline).catch(() => undefined) : undefined;
+  async function playWithSoftware() {
+    if (!output) throw new Error("Software video is unavailable.");
+    const wave = await separateVoice();
+    deadline.throwIfAborted();
+    const replay = await playSoftwareScene(output, videoParts, signal);
+    return { wave, voiceData: wave, voiceAvailable: !!wave, software: true, replay };
   }
+
+  if (!native.length) return playWithSoftware();
+  const wave = !audioInVideo ? await separateVoice() : undefined;
+  deadline.throwIfAborted();
   const media = new MediaSource();
   const source = URL.createObjectURL(media);
   function detach() {
@@ -147,11 +155,17 @@ export async function loadWrappedVideo(element: HTMLVideoElement, clip: WrappedV
     const audioBuffer = audioInVideo ? media.addSourceBuffer(mime(audioInVideo)) : undefined;
     await Promise.all([append(videoBuffer, videoParts), audioBuffer && append(audioBuffer, voiceParts!)]);
     media.endOfStream();
+    if (element.error) throw new Error("Spotify's video couldn't be decoded.");
+    if (!scene && element.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+      await mediaReady(element, "loadeddata", AbortSignal.any([signal, AbortSignal.timeout(4_000)]));
+    }
     const voiceData = wave ?? (audioInVideo && voiceParts ? new Blob(voiceParts, { type: audioInVideo.mime_type }) : undefined);
     return { wave, voiceData, voiceAvailable: !!voiceData, software: false };
   } catch (error) {
     signal.removeEventListener("abort", detach);
     detach();
+    deadline.throwIfAborted();
+    if (software.includes(picture)) return playWithSoftware();
     throw error;
   }
 }

@@ -642,6 +642,12 @@ export function getHost() {
       if (!Array.isArray(result?.tracks?.items)) throw new Error("Spotify search is unavailable.");
       return [...new Map(result.tracks.items.filter(isTtmlTrack).map((track) => [track.uri, track])).values()];
     },
+    async lookupPlaylistCover(uri: string) {
+      const id = /^spotify:playlist:([A-Za-z0-9]{22})$/.exec(uri)?.[1];
+      if (!id || !spotifyWeb) return;
+      const images = await spotifyWeb.get(`https://api.spotify.com/v1/playlists/${id}/images`) as SpotifyImage[] | undefined;
+      return Array.isArray(images) ? images.find(image => typeof image?.url === "string")?.url : undefined;
+    },
     async searchTrackSuggestions(searchTerm: string): Promise<TtmlTrack[]> {
       const { definitions, request } = graph();
       const definition = definitions?.searchModalResults;

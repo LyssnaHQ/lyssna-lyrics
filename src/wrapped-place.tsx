@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { ChevronLeft, ChevronRight, Mouse, Music2, Play } from "lucide-react";
 import type { WrappedStory } from "./wrapped-data";
 import type { WrappedEntry } from "./wrapped-layout";
+import { watchWrappedWheel } from "./wrapped-wheel";
 import boatPanorama from "../assets/wrapped-boat.webp";
 
 type Look = { x: number; y: number };
@@ -22,7 +23,8 @@ export function WrappedPlaceScene({ story, entries, playingUri, panorama, backgr
   const scene = useRef<HTMLElement>(null);
   const look = useRef<Look>({ x: 0, y: 0 });
   const gesture = useRef<{ id: number; origin: Look; camera: Look; moving: boolean }>(undefined);
-  const suppressClick = useRef(false);
+  const allowClick = useRef(false);
+  const pannedAt = useRef(-Infinity);
   const hotspots = useRef<(HTMLButtonElement | null)[]>([]);
   const centered = useRef<string | undefined>(undefined);
   const [explored, setExplored] = useState(false);
@@ -62,16 +64,33 @@ export function WrappedPlaceScene({ story, entries, playingUri, panorama, backgr
   }
 
   function end(event: PointerEvent<HTMLElement>, completed = false) {
-    if (gesture.current?.id !== event.pointerId) return;
-    suppressClick.current = completed && gesture.current.moving;
+    const drag = gesture.current;
+    if (drag?.id !== event.pointerId) return;
+    allowClick.current = completed && !drag.moving &&
+      Math.hypot(event.clientX - drag.origin.x, event.clientY - drag.origin.y) < 5 &&
+      event.timeStamp - pannedAt.current > 250;
     gesture.current = undefined;
     delete event.currentTarget.dataset.dragging;
   }
 
+  const pan = useRef(moveCamera);
+  pan.current = moveCamera;
+  useLayoutEffect(() => {
+    const surface = scene.current;
+    if (!surface) return;
+    return watchWrappedWheel(surface, (x, y, time) => {
+      pannedAt.current = time;
+      allowClick.current = false;
+      pan.current(look.current.x - x / Math.max(1, surface.clientWidth * .35),
+        look.current.y - y / Math.max(1, surface.clientHeight * .35));
+      setExplored(true);
+    });
+  }, []);
+
   return <article ref={scene} className="wrapped-place-scene" tabIndex={0} aria-label={`${title}. Use arrow keys to look around.`}
     onPointerDown={event => {
       if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;
-      suppressClick.current = false;
+      allowClick.current = false;
       event.stopPropagation();
       gesture.current = { id: event.pointerId, origin: { x: event.clientX, y: event.clientY }, camera: look.current, moving: false };
     }} onPointerMove={event => {
@@ -80,7 +99,7 @@ export function WrappedPlaceScene({ story, entries, playingUri, panorama, backgr
       const dx = event.clientX - drag.origin.x;
       const dy = event.clientY - drag.origin.y;
       if (!drag.moving) {
-        if (Math.hypot(dx, dy) < 6) return;
+        if (Math.hypot(dx, dy) < 5) return;
         drag.moving = true;
         event.currentTarget.setPointerCapture(drag.id);
         event.currentTarget.dataset.dragging = "";
@@ -91,8 +110,11 @@ export function WrappedPlaceScene({ story, entries, playingUri, panorama, backgr
     }} onPointerUp={event => end(event, true)} onPointerCancel={end} onLostPointerCapture={end}
     onPointerLeave={event => { if (!gesture.current?.moving) end(event); }}
     onClickCapture={event => {
-      if (!suppressClick.current || event.detail === 0) return;
-      suppressClick.current = false;
+      if (event.detail === 0) return;
+      if (!allowClick.current) event.stopPropagation();
+      allowClick.current = false;
+    }} onContextMenu={event => {
+      event.preventDefault();
       event.stopPropagation();
     }} onKeyDown={event => {
       const offsets: Record<string, Look> = {

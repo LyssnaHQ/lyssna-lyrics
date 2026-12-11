@@ -31,5 +31,8 @@ export function getPlaylistImageFromGraphQL(uri: string) {
         .catch(() => null)
     : Promise.resolve(null);
   playlistImageCache.set(uri, pending);
+  void pending.then(image => {
+    if (!image && playlistImageCache.get(uri) === pending) playlistImageCache.delete(uri);
+  });
   return pending;
 }

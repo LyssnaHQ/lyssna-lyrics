@@ -1,8 +1,20 @@
 import { lyssnaRequest, lyssnaResponseError, retryAfterMs, spotifyWrappedPath } from "./lyssna-api";
 import { fetchSpotifyMedia, spotifyAccessToken } from "./spotify-media";
-import { parseWrapped, type Wrapped } from "./wrapped-data";
+import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "./enhancements/playlist-artwork";
+import type { Host } from "./host";
+import { within } from "./remote-lyrics";
+import { parseWrapped, wrappedImage, type Wrapped } from "./wrapped-data";
 
 let wrappedRetryAt = 0;
+
+export async function wrappedPlaylistCover(uri: string, host: Host, failed: readonly string[] = []) {
+  const usable = (value: unknown) => {
+    const image = wrappedImage(value);
+    return image && !failed.includes(image) ? image : undefined;
+  };
+  return usable(getPlaylistImageSource(uri)) ?? usable(await within(getPlaylistImageFromGraphQL(uri), 2500)) ??
+    usable(await within(host.lookupPlaylistCover(uri), 4000));
+}
 
 function wrappedRateLimit() {
   const minutes = Math.max(1, Math.ceil((wrappedRetryAt - Date.now()) / 60_000));

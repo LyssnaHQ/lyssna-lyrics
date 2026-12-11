@@ -3856,8 +3856,15 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   pointer-events: none;
 }
 
-:root:has(.lyssna-wrapped-host:not(.lyssna-wrapped-suspended)) #search-dropdown {
+:root:has(.lyssna-wrapped-host:not(.lyssna-wrapped-suspended)) :is(.Root__now-playing-bar, [data-testid="now-playing-bar"]) {
   z-index: 31;
+  overflow: visible;
+}
+
+:root:has(.lyssna-wrapped-host:not(.lyssna-wrapped-suspended)) :is(
+  #search-dropdown, #context-menu, [data-tippy-root], [data-encore-id="popover"]
+) {
+  z-index: 32;
 }
 
 :root:has(.lyssna-lyrics-host, .lyssna-wrapped-host:not(.lyssna-wrapped-suspended)) :is(

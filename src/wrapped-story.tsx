@@ -2,13 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { ArrowUpRight, Check, Download, Music2, Play, Plus } from "lucide-react";
 import type { Host } from "./host";
 import { Spicetify } from "./enhancements/compat";
-import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "./enhancements/playlist-artwork";
 import type { WrappedLine, WrappedQuiz, WrappedSong, WrappedStory } from "./wrapped-data";
-import { isListeningPlaceStory, wrappedHero as storyHero, wrappedImage } from "./wrapped-data";
+import { isListeningPlaceStory, wrappedHero as storyHero } from "./wrapped-data";
 import { lineKind, rankedArtistCards, storyLayout, timeMachineHeading, wrappedPlaylistStory, type WrappedCard, type WrappedEntry, type WrappedPick, type WrappedYear } from "./wrapped-layout";
 import { createCardRenderer, type CardStyle } from "./wrapped-card";
 import { WrappedDeck } from "./wrapped-deck";
 import { WrappedPlaceScene, WrappedPlaceTracks } from "./wrapped-place";
+import { wrappedPlaylistCover } from "./wrapped-spotify";
 import { downloadStoredFile } from "./creator/recording-export";
 
 export const LEAD_MS = 420;
@@ -485,6 +485,7 @@ export function SaveButton({ save, host, suspended, showCover = false }: {
   const isTrack = save.uri.startsWith("spotify:track:");
   const [playlist, setPlaylist] = useState<{ name?: string; saved: boolean }>();
   const [cover, setCover] = useState<string>();
+  const [failedCovers, setFailedCovers] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const writing = useRef(false);
   useEffect(() => {
@@ -499,14 +500,13 @@ export function SaveButton({ save, host, suspended, showCover = false }: {
     return () => { current = false; };
   }, [library, save.uri, save.name, suspended, isTrack]);
   useEffect(() => {
-    if (!showCover) return;
+    if (!showCover || suspended) return;
     let live = true;
-    void (async () => {
-      const image = wrappedImage(getPlaylistImageSource(save.uri)) ?? wrappedImage(await getPlaylistImageFromGraphQL(save.uri));
+    void wrappedPlaylistCover(save.uri, host, failedCovers).then(image => {
       if (live) setCover(image);
-    })().catch(() => {});
+    }).catch(() => {});
     return () => { live = false; };
-  }, [showCover, save.uri]);
+  }, [failedCovers, host, showCover, save.uri, suspended]);
   const saved = playlist?.saved;
   const name = playlist?.name ?? save.name;
   const label = !playlist ? (isTrack ? "Checking Liked Songs…" : "Checking playlist…") : saved ? name ? `${name} is in Your Library` : save.done
@@ -526,9 +526,12 @@ export function SaveButton({ save, host, suspended, showCover = false }: {
   </button>;
   if (!showCover) return button;
   return <>
-    <div className="wrapped-playlist-cover" aria-hidden="true">
-      {cover ? <img src={cover} alt="" draggable={false} onError={() => setCover(undefined)} /> : <Music2 size={38} />}
-    </div>
+    <a className="wrapped-playlist-cover" href={`https://open.spotify.com/playlist/${save.uri.split(":").at(-1)}`}
+      target="_blank" rel="noopener noreferrer" aria-label={`Open ${name ?? "Your Top Songs"} in Spotify`}>
+      {cover && !failedCovers.includes(cover)
+        ? <img src={cover} alt="" draggable={false} onError={() => setFailedCovers(previous => [...previous, cover])} />
+        : <Music2 size={38} aria-hidden="true" />}
+    </a>
     <strong>{name ?? "Your Top Songs"}</strong>
     {button}
   </>;

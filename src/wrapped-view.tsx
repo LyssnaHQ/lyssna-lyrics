@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { ArrowRight, LoaderCircle, MicVocal, Music, Pause, Play, RotateCw, X } from "lucide-react";
 import { lyssnaLogo, type Host } from "./host";
-import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "./enhancements/playlist-artwork";
 import { lookupPlaylistUriByName } from "./enhancements/playlistFolders";
 import { hasLyssnaSession, subscribeLyssnaAccount } from "./lyssna-account";
 import { LyssnaSignIn } from "./lyssna-sign-in";
@@ -15,9 +14,9 @@ import { readSettings, settingsEvent } from "./settings";
 import { SongSheetScope } from "./song-sheet";
 import { movePlaybackHere } from "./spotify-connect";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
-import { isListeningPlaceStory, storyDuration, wrappedHero, wrappedImage, wrappedStoryAudioClip, wrappedStoryHolds, wrappedStorySong, wrappedStorySoundtrack, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
+import { isListeningPlaceStory, storyDuration, wrappedHero, wrappedStoryAudioClip, wrappedStoryHolds, wrappedStorySong, wrappedStorySoundtrack, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
 import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory, type WrappedEntry } from "./wrapped-layout";
-import { loadSpotifyWrapped, spotifyWrappedAvailability } from "./wrapped-spotify";
+import { loadSpotifyWrapped, spotifyWrappedAvailability, wrappedPlaylistCover } from "./wrapped-spotify";
 import { createWrappedPlayback } from "./wrapped-playback";
 import { observeWrappedFooter } from "./wrapped-footer";
 import { LEAD_MS, SaveButton, StoryContent, StoryDownload, summaryContext } from "./wrapped-story";
@@ -340,13 +339,13 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     void Promise.all([...playlists].map(async ([title, cover]) => {
       const uri = await lookupPlaylistUriByName(title);
       if (!uri || !live) return;
-      const image = cover ?? wrappedImage(getPlaylistImageSource(uri)) ?? wrappedImage(await getPlaylistImageFromGraphQL(uri));
+      const image = cover ?? await wrappedPlaylistCover(uri, host);
       return [title, { uri, image }] as const;
     })).then(covers => {
       if (live) setPlaylistCovers(new Map(covers.filter(cover => cover !== undefined)));
     }).catch(() => {});
     return () => { live = false; };
-  }, [stories]);
+  }, [stories, host]);
 
   useEffect(() => {
     if (!playlistRanking) return;
@@ -373,7 +372,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
         void (async () => {
           const uri = entry.uri ?? await lookupPlaylistUriByName(title);
           if (!uri || playlistConsole.lyssnaWrappedPlaylists !== commands || !added.includes(entry) || removed.has(entry)) return;
-          const image = wrappedImage(getPlaylistImageSource(uri)) ?? wrappedImage(await getPlaylistImageFromGraphQL(uri));
+          const image = await wrappedPlaylistCover(uri, host);
           if (playlistConsole.lyssnaWrappedPlaylists !== commands || !added.includes(entry) || removed.has(entry)) return;
           Object.assign(entry, { uri, image });
           update();
@@ -404,7 +403,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     return () => {
       if (playlistConsole.lyssnaWrappedPlaylists === commands) delete playlistConsole.lyssnaWrappedPlaylists;
     };
-  }, [playlistRanking]);
+  }, [playlistRanking, host]);
 
   useEffect(() => {
     if (suspended || !music || !current || finale) return;
@@ -512,9 +511,10 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const footerSong = showStoryFooter && !suspended && (music || playingUri) ? shownSoundtrack : undefined;
   const showSoundtrack = !!footerSong;
 
-  useLayoutEffect(() => footer && showSoundtrack ? observeWrappedFooter(footer) : undefined, [footer, index, showSoundtrack]);
+  useLayoutEffect(() => footer && placeScene ? observeWrappedFooter(footer) : undefined, [footer, placeScene]);
 
-  return <section className={`wrapped-view${reduceMotion ? " reduce-motion" : ""}`} aria-label="Your Spotify Wrapped" style={storyStyle} onKeyDown={keys}
+  return <section className={`wrapped-view${reduceMotion ? " reduce-motion" : ""}`} aria-label="Your Spotify Wrapped"
+    data-place-scene={placeScene || undefined} style={storyStyle} onKeyDown={keys}
     onPointerDown={press} onPointerUp={release} onPointerLeave={cancelPress} onPointerCancel={cancelPress}
     onClick={event => clickStory(event, 1)} onContextMenu={event => {
       if (intro) event.preventDefault();

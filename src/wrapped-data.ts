@@ -76,6 +76,12 @@ const integer = (value: unknown) => typeof value === "number" && Number.isSafeIn
 
 export function wrappedImage(value: unknown, texture = false) {
   if (typeof value !== "string" || value.length > 500) return;
+  if (!texture) {
+    const image = /^spotify:image:([a-f\d]+)$/i.exec(value)?.[1];
+    if (image) return `https://i.scdn.co/image/${image}`;
+    const mosaic = /^spotify:mosaic:((?:[a-f\d]{40}:?){3}[a-f\d]{40})$/i.exec(value)?.[1];
+    if (mosaic) return `https://mosaic.scdn.co/640/${mosaic.replaceAll(":", "")}`;
+  }
   let url: URL;
   try { url = new URL(value); } catch { return; }
   if (url.protocol !== "https:" || url.username || url.password || url.port) return;
@@ -154,7 +160,7 @@ function spotifyMediaUrl(value: unknown) {
 
 function storyVideo(value: unknown, scene = false): WrappedVideo | undefined {
   const media = record(value);
-  const manifest = scene && typeof media.url === "string" ? URL.parse(media.url) : undefined;
+  const manifest = typeof media.url === "string" ? URL.parse(media.url) : undefined;
   const manifestId = manifest?.origin === "https://spclient.wg.spotify.com" && !manifest.username && !manifest.password
     ? /^\/manifests\/v9\/(?:hls|json)\/sources\/([a-f\d]{32})\/(?:master\.m3u8|options\/supports_drm)$/i.exec(manifest.pathname)?.[1]
     : undefined;

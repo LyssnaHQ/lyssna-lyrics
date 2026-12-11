@@ -232,7 +232,10 @@ function paintCard(canvas: HTMLCanvasElement, card: WrappedCard, style: CardStyl
       section.values.slice(0, 5).forEach((value, place) => {
         type(44, 800);
         context.fillText(`${place + 1}`, x, row);
-        context.fillText(fit(context, value.text, COLUMN - 100), x + 48, row);
+        const width = COLUMN - 74;
+        const measured = context.measureText(value.text).width;
+        if (measured > width) type(Math.max(33, Math.floor(44 * width / measured)), 800);
+        context.fillText(fit(context, value.text, width), x + 48, row);
         row += 62;
       });
       bottom = Math.max(bottom, row);
