@@ -31,6 +31,8 @@ type Platform = {
   RootlistAPI?: {
     getContents?(options?: object): Promise<unknown>;
     getRootContents?(): Promise<unknown>;
+    contains?(uris: string[]): Promise<boolean[]>;
+    add?(uris: string[], options: { before?: "start"; after?: "end" }): Promise<unknown>;
   };
   ConnectAPI?: unknown;
   ConnectDevicesAPI?: unknown;

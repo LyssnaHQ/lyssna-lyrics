@@ -484,22 +484,27 @@ export function SaveButton({ save, host, suspended, showCover = false }: {
 }) {
   const library = host.spotifyLibrary;
   const isTrack = save.uri.startsWith("spotify:track:");
+  const playlistApi = Spicetify.Platform?.PlaylistAPI;
+  const rootlist = Spicetify.Platform?.RootlistAPI;
+  const canSave = !!library || (!isTrack && typeof rootlist?.add === "function");
   const [playlist, setPlaylist] = useState<{ name?: string; image?: string; saved: boolean }>();
   const [cover, setCover] = useState<string>();
   const [failedCovers, setFailedCovers] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const writing = useRef(false);
   useEffect(() => {
-    if ((!library && !showCover) || suspended || writing.current) return;
+    if ((!canSave && !showCover) || suspended || writing.current) return;
     let current = true;
     setPlaylist(undefined);
     void (async () => {
-      const metadata = isTrack ? undefined : await Spicetify.Platform?.PlaylistAPI?.getMetadata?.(save.uri).catch(() => undefined);
-      const saved = metadata?.isSaved ?? (await library?.contains(save.uri).catch(() => []))?.[0] === true;
+      const metadata = isTrack ? undefined : await playlistApi?.getMetadata?.(save.uri).catch(() => undefined);
+      const saved = metadata?.isSaved ?? (await (isTrack
+        ? library?.contains(save.uri)
+        : rootlist?.contains?.([save.uri]))?.catch(() => []))?.[0] === true;
       if (current && !writing.current) setPlaylist({ name: metadata?.name?.trim() || save.name, image: metadata?.images?.[0]?.url, saved });
     })();
     return () => { current = false; };
-  }, [library, save.uri, save.name, suspended, isTrack, showCover]);
+  }, [library, playlistApi, rootlist, canSave, save.uri, save.name, suspended, isTrack, showCover]);
   useEffect(() => {
     if (!showCover || suspended || !playlist) return;
     let live = true;
@@ -512,13 +517,23 @@ export function SaveButton({ save, host, suspended, showCover = false }: {
   const name = playlist?.name ?? save.name;
   const label = !playlist ? (isTrack ? "Checking Liked Songs…" : "Checking playlist…") : saved ? name ? `${name} is in Your Library` : save.done
     : name ? `Add ${name} to Your Library` : save.label;
-  const button = library && <button type="button" className={"wrapped-save" + (saved ? " done" : "")} disabled={!playlist || saved || saving}
+  const button = canSave && <button type="button" className={"wrapped-save" + (saved ? " done" : "")} disabled={!playlist || saved || saving}
     aria-busy={!playlist || saving} title={label}
     onClick={async () => {
       if (writing.current) return;
       writing.current = true;
       setSaving(true);
-      try { await library.add({ uris: [save.uri] }); setPlaylist({ ...playlist, name, saved: true }); }
+      try {
+        if (!isTrack && rootlist?.add) await rootlist.add([save.uri], { before: "start" });
+        else if (library) await library.add({ uris: [save.uri] });
+        if (!isTrack) {
+          // RootlistAPI.add can resolve even when Spotify rejects the operation.
+          const membership = await rootlist?.contains?.([save.uri]).catch(() => undefined);
+          const inLibrary = membership?.[0] ?? (await playlistApi?.getMetadata?.(save.uri))?.isSaved;
+          if (!inLibrary) throw new Error("Spotify did not save the playlist.");
+        }
+        setPlaylist({ ...playlist, name, saved: true });
+      }
       catch { host.notifyError(isTrack ? "Spotify couldn’t save this song." : "Spotify couldn’t save this playlist."); }
       finally { writing.current = false; setSaving(false); }
     }}>

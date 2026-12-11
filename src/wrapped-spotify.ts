@@ -1,6 +1,7 @@
 import { lyssnaRequest, lyssnaResponseError, retryAfterMs, spotifyWrappedPath } from "./lyssna-api";
 import { fetchSpotifyMedia, spotifyAccessToken } from "./spotify-media";
 import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "./enhancements/playlist-artwork";
+import { Spicetify } from "./enhancements/compat";
 import type { Host } from "./host";
 import { within } from "./remote-lyrics";
 import { parseWrapped, wrappedImage, type Wrapped } from "./wrapped-data";
@@ -12,8 +13,18 @@ export async function wrappedPlaylistCover(uri: string, host: Host, failed: read
     const image = wrappedImage(value);
     return image && !failed.includes(image) ? image : undefined;
   };
-  return usable(metadataImage) ?? usable(getPlaylistImageSource(uri)) ?? usable(await within(getPlaylistImageFromGraphQL(uri), 2500)) ??
+  const metadata = metadataImage ?? (await within(Spicetify.Platform?.PlaylistAPI?.getMetadata?.(uri), 2500))?.images?.[0]?.url;
+  const cover = usable(metadata) ?? usable(getPlaylistImageSource(uri)) ?? usable(await within(getPlaylistImageFromGraphQL(uri), 2500)) ??
     usable(await within(host.lookupPlaylistCover(uri), 4000));
+  if (!cover) return;
+
+  // Spotify's custom playlist art uses da84 for the thumbnail and bebb for the larger image.
+  const larger = cover.replace(/\/image\/ab67706c0000da84(?=[a-f\d]{24}(?:[?#]|$))/i, "/image/ab67706c0000bebb");
+  if (larger === cover || failed.includes(larger)) return cover;
+  const image = new Image();
+  image.src = larger;
+  const loaded = await within(image.decode().then(() => image.naturalWidth > 300), 2500);
+  return loaded ? larger : cover;
 }
 
 function wrappedRateLimit() {
