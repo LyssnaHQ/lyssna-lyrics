@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-101158a
+
+### 🎤 Lyrics
+
+- Unison profiles use a blurred backdrop across the sheet. Click a submission row to play its Spotify match and close the sheet.
+- The lyrics viewer briefly holds provisional lyrics while other sources check for better timing.
+
 ## v1.5.1-dae26cf
 
 ### ✍️ TTML Creator
