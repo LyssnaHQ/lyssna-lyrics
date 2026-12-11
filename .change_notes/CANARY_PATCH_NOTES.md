@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-7a0b411
+
+### 🎁 Spotify Wrapped
+
+- Album covers and artist cards respond to shorter trackpad swipes over the whole deck. Secondary-click on the deck goes back a story.
+
 ## v1.5.1-07ebfd2
 
 ### 🎁 Spotify Wrapped
