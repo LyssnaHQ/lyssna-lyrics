@@ -242,9 +242,10 @@ function storyQuiz(value: unknown): WrappedQuiz | undefined {
   if (!choices.length) return;
   const found = choices.findIndex(choice => choice.index === originalAnswer);
   if (found >= 0) answer = found;
+  const revealSong = record(quiz.reveal_song);
   return { choices: choices.map(({ index, ...choice }) => choice), answer,
     right: lines(quiz.right), wrong: lines(quiz.wrong), reveal: lines(quiz.reveal),
-    revealSong: song(quiz.reveal_song),
+    revealSong: song({ ...revealSong, preview: revealSong.preview ?? quiz.reveal_audio_url }),
     before: integer(quiz.before), after: integer(quiz.after) };
 }
 

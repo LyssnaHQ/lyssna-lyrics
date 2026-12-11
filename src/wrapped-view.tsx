@@ -26,7 +26,7 @@ import { WrappedCanvas } from "./wrapped-canvas";
 import { WrappedClipAudio } from "./wrapped-audio";
 import { WrappedVideo } from "./wrapped-video";
 import { listeningPlacePanorama } from "./wrapped-place";
-import { preloadWrappedLyrics, prepareWrappedLyricCue, type WrappedLyricCache } from "./wrapped-lyrics";
+import { preloadWrappedLyrics, prepareWrappedLyricCue, wrappedTrackDuration, type WrappedLyricCache } from "./wrapped-lyrics";
 import lyricsStyles from "./lyssna/lyrics.css?inline";
 import styles from "./wrapped-view.css?inline";
 
@@ -183,6 +183,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const answered = chosenAnswer ?? rememberedAge?.answer ?? null;
   const listeningAge = !!story?.quiz && /^listening-age(?:-|$)/i.test(story.id);
   const revealQuiz = listeningAge && answered !== null ? story.quiz : undefined;
+  const upcomingAgeSong = listeningAge && !revealQuiz ? story.quiz?.revealSong
+    : current?.id === "listening-age-1" && next?.id === "listening-age-2" ? next.quiz?.revealSong : undefined;
   const clipAudio = current && !revealQuiz && !selection && !firstYearSong && !placeScene && !artistVideo
     ? wrappedStoryAudioClip(current, campaign2026) : undefined;
   const soundtrack = revealQuiz ? revealQuiz.revealSong : clipAudio ? undefined : placeScene ? selection
@@ -411,7 +413,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   useEffect(() => {
     if (suspended || !music || !current || finale) return;
     const player = playback.current;
-    const next = stories.slice(index + 1).map((item, offset) => {
+    const upcoming = upcomingAgeSong ?? stories.slice(index + 1).map((item, offset) => {
       const song = wrappedStorySong(item);
       if (song) return song;
       if (item.pack?.variant === "intro" || item.id === "artist-cards-1") {
@@ -419,17 +421,24 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       }
     })
       .find(song => song && (song.uri !== soundtrack?.uri || song.preview !== soundtrack?.preview));
-    if (!next) return;
+    if (!upcoming) return;
     const controller = new AbortController();
+    if (upcomingAgeSong) {
+      const id = spotifySongKey(upcomingAgeSong.uri);
+      if (id) void wrappedTrackDuration(id);
+      void player?.prepare(upcomingAgeSong);
+      void preloadWrappedLyrics(host, upcomingAgeSong, settings, preloadedLyrics, controller.signal);
+      return () => controller.abort();
+    }
     const timer = window.setTimeout(() => {
-      if (next.uri !== soundtrack?.uri) void preloadWrappedLyrics(host, next, settings, preloadedLyrics, controller.signal);
-      if (next.preview !== soundtrack?.preview) void player?.prepare(next);
+      if (upcoming.uri !== soundtrack?.uri) void preloadWrappedLyrics(host, upcoming, settings, preloadedLyrics, controller.signal);
+      if (upcoming.preview !== soundtrack?.preview) void player?.prepare(upcoming);
     }, 500);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [host, music, stories, index, current, finale, soundtrack, suspended, settings, preloadedLyrics]);
+  }, [host, music, stories, index, current, finale, soundtrack, suspended, settings, preloadedLyrics, upcomingAgeSong]);
 
   function jump(next: number) {
     if (!stories.length || next < 0 || next >= stories.length || next === index) return;
