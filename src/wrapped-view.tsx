@@ -183,9 +183,9 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const answered = chosenAnswer ?? rememberedAge?.answer ?? null;
   const listeningAge = !!story?.quiz && /^listening-age(?:-|$)/i.test(story.id);
   const revealQuiz = listeningAge && answered !== null ? story.quiz : undefined;
-  const clipAudio = revealQuiz ? revealQuiz.revealAudioUrl
-    : current && !selection && !firstYearSong && !placeScene && !artistVideo ? wrappedStoryAudioClip(current, campaign2026) : undefined;
-  const soundtrack = clipAudio || revealQuiz ? undefined : placeScene ? selection
+  const clipAudio = current && !revealQuiz && !selection && !firstYearSong && !placeScene && !artistVideo
+    ? wrappedStoryAudioClip(current, campaign2026) : undefined;
+  const soundtrack = revealQuiz ? revealQuiz.revealSong : clipAudio ? undefined : placeScene ? selection
     : selection ?? placeSongs?.[0] ?? firstYearSong ??
     wrappedStorySoundtrack(stories, index) ?? artistPackTrack(layout) ?? openingSong;
   const twinTrack = current?.id === "wrapped-twin-4" ? wrappedStorySong(current) : undefined;
@@ -433,6 +433,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
 
   function jump(next: number) {
     if (!stories.length || next < 0 || next >= stories.length || next === index) return;
+    if (revealQuiz?.revealSong) playback.current?.stop(true);
     placeTiming.current = undefined;
     setCountFinished(false);
     setChosenAnswer(null);
@@ -535,7 +536,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       {!placeScene && ring}
       {story && !finale && <span key={`${story.id}:${index}`} className="wrapped-burst" />}
     </div>
-    {clipAudio && <WrappedClipAudio key={revealQuiz ? "listening-age-reveal" : clipAudio} url={clipAudio} host={host} loop={!revealQuiz}
+    {clipAudio && <WrappedClipAudio key={clipAudio} url={clipAudio} host={host}
       playing={music && !suspended} beforePlay={pauseSpotifySoundtrack} meter={meter} />}
     {(!intro || error) && <header className="wrapped-top">
       {!intro && <nav ref={storyProgress} className="wrapped-progress" aria-label="Wrapped stories" onKeyDown={event => {

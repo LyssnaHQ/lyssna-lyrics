@@ -26,7 +26,7 @@ export type WrappedQuiz = {
   right: WrappedLine[];
   wrong: WrappedLine[];
   reveal: WrappedLine[];
-  revealAudioUrl?: string;
+  revealSong?: WrappedSong;
   before?: number;
   after?: number;
 };
@@ -244,7 +244,7 @@ function storyQuiz(value: unknown): WrappedQuiz | undefined {
   if (found >= 0) answer = found;
   return { choices: choices.map(({ index, ...choice }) => choice), answer,
     right: lines(quiz.right), wrong: lines(quiz.wrong), reveal: lines(quiz.reveal),
-    revealAudioUrl: wrappedAudioUrl(quiz.reveal_audio_url),
+    revealSong: song(quiz.reveal_song),
     before: integer(quiz.before), after: integer(quiz.after) };
 }
 
