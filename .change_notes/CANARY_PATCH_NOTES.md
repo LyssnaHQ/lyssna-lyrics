@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-07ebfd2
+
+### 🎁 Spotify Wrapped
+
+- Listening Age answer labels stay on one line, including the selected answer with its checkmark.
+
 ## v1.5.1-46a779c
 
 ### 🎁 Spotify Wrapped
