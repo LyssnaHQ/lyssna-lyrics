@@ -2,6 +2,7 @@ export const playbarSelector = '[data-testid="now-playing-bar"], .Root__now-play
 const mappedControls = ".main-nowPlayingBar-extraControls, .now-playing-bar-extra-controls";
 
 export const nativeFullscreenButton = 'button[data-testid="fullscreen-mode-button"]';
+export const nativePlayPauseButton = '[data-testid="control-button-playpause"]';
 
 const nativeControls = [
   nativeFullscreenButton,

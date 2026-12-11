@@ -55,7 +55,7 @@ import { deferMarketplaceCatalog } from "./enhancements/features/marketplaceCata
 import { importPluginPreferences } from "./plugin-preferences-import";
 import { uploadAsTopbar } from "./upload-as-topbar";
 import { playbarViewButtons } from "./playbar-fullscreen";
-import { findPlaybarControls } from "./playbar-controls";
+import { findPlaybarControls, nativePlayPauseButton, playbarSelector } from "./playbar-controls";
 import { quickEffects, QuickEffectPicker, SongSourcePicker, type QuickEffectChoice } from "./quick-effects";
 import { DJ_COVER, DJInterlude } from "./dj-interlude";
 import { readViewSession, saveViewSession, type FullscreenMode } from "./view-session";
@@ -919,6 +919,50 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const resumeAfterReopen = useRef(true);
   const toolsTimer = useRef<number>(0);
   const lyricsPage = useRef<HTMLElement>(null);
+  const draftBanner = useRef<HTMLDivElement>(null);
+  const showDraftBanner = !showCreator && !!track && !narrating && !!preview;
+  useLayoutEffect(() => {
+    const page = lyricsPage.current;
+    const banner = draftBanner.current;
+    if (!showDraftBanner || immersive || !page || !banner) return;
+
+    let play: HTMLElement | undefined;
+    let frame = 0;
+    const align = () => {
+      const playbar = view.document.querySelector(playbarSelector);
+      const button = playbar?.querySelector<HTMLElement>(nativePlayPauseButton) ?? undefined;
+      if (play !== button) {
+        resize.disconnect();
+        resize.observe(page);
+        if (playbar) resize.observe(playbar);
+        if (button?.parentElement) resize.observe(button.parentElement);
+        if (button) resize.observe(button);
+        play = button;
+      }
+      const bounds = page.getBoundingClientRect();
+      const target = play?.getBoundingClientRect();
+      if (bounds.width && target?.width && target.height) {
+        const center = (target.left + target.width / 2 - bounds.left) / bounds.width;
+        banner.style.setProperty("--draft-banner-center", `${center * 100}%`);
+      } else banner.style.removeProperty("--draft-banner-center");
+    };
+    const resize = new ResizeObserver(align);
+    resize.observe(page);
+    const mutations = new MutationObserver(() => {
+      if (play?.isConnected || frame) return;
+      frame = view.requestAnimationFrame(() => { frame = 0; align(); });
+    });
+    mutations.observe(view.document.body, { childList: true, subtree: true });
+    view.addEventListener("resize", align);
+    align();
+    return () => {
+      view.cancelAnimationFrame(frame);
+      view.removeEventListener("resize", align);
+      mutations.disconnect();
+      resize.disconnect();
+      banner.style.removeProperty("--draft-banner-center");
+    };
+  }, [view, showDraftBanner, immersive]);
   const swapStart = useRef<Map<HTMLElement, DOMRect> | null>(null);
   const swapAnimations = useRef<Animation[]>([]);
   useLayoutEffect(() => {
@@ -1459,7 +1503,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
               visualiser={showVisualiser ? visualiser : undefined} onReviewQuote={onReviewQuote}
               sourceSwitch={preview ? undefined : foundLyrics.sourceSwitch} submittedLyrics={displayedPreview && submittedLyrics} />}
         </div>}
-        {preview && <div className="ttml-draft-banner">
+        {showDraftBanner && <div ref={draftBanner} className="ttml-draft-banner">
           <button type="button" className="ttml-draft-close" aria-label="Close lyrics preview" title="Close preview" onClick={dismissPreview}>
             <X size={15} aria-hidden="true" />
           </button>

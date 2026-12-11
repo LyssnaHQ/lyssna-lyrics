@@ -2700,9 +2700,11 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 }
 
 .lyssna-lyrics-view .ttml-draft-banner {
+  --draft-banner-gutter: min(50%, 156px);
+  --draft-banner-position: clamp(var(--draft-banner-gutter), var(--draft-banner-center, 50%), 100% - var(--draft-banner-gutter));
   position: absolute;
   bottom: var(--draft-banner-bottom);
-  left: 50%;
+  left: var(--draft-banner-position);
   z-index: 10;
   display: flex;
   flex-wrap: wrap;
@@ -2710,7 +2712,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   justify-content: center;
   gap: 6px;
   width: max-content;
-  max-width: calc(100% - 32px);
+  max-width: calc(2 * min(var(--draft-banner-position), 100% - var(--draft-banner-position)) - 32px);
   box-sizing: border-box;
   padding: 4px;
   border: 1px solid light-dark(#00000013, #ffffff13);

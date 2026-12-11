@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { nativePlayPauseButton } from "../playbar-controls";
 import creatorCss from "./ttml-creator.css?inline";
 import meterCss from "./recording-meter.css?inline";
 
@@ -10,7 +11,6 @@ export type CreatorPlaybarSlots = {
 };
 
 export const creatorPlaybarSelector = '[data-testid="now-playing-bar"], .Root__now-playing-bar';
-const playSelector = '[data-testid="control-button-playpause"]';
 const previousSelector = '[data-testid="control-button-skip-back"]';
 const nextSelector = '[data-testid="control-button-skip-forward"]';
 type SongEdge = "start" | "end";
@@ -85,7 +85,7 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
       }
       if (dock.parentElement !== center) center.append(dock);
       observeTransport(bar, center);
-      const nativePlay = controls?.querySelector(playSelector);
+      const nativePlay = controls?.querySelector(nativePlayPauseButton);
       if (nativePlay && nativePlay.previousElementSibling !== play) nativePlay.before(play);
       if (!nativePlay) play.remove();
       const next = {
