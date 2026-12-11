@@ -196,7 +196,7 @@ export function clearLyssnaCache() {
 
 type Source = "lyssna" | "apple_music";
 export const lyssnaAppleSource = "Apple Music";
-function trackLyricsPath(trackId: string, isrc?: string, uncurated = false) {
+function trackLyricsPath(trackId: string, isrc?: string, uncurated = false, duration = 0) {
   const local = trackId.startsWith("spotify:local:");
   const path = local ? `/v1/lyrics/isrc/${isrc}` : `/v1/lyrics/spotify/${trackId}`;
   const query = new URLSearchParams();
@@ -205,7 +205,20 @@ function trackLyricsPath(trackId: string, isrc?: string, uncurated = false) {
     query.set("source", "lyssna");
     query.set("channel", "uncurated");
   }
-  return query.size ? `${path}?${query}` : path;
+  return withLength(query.size ? `${path}?${query}` : path, duration);
+}
+
+// Apple files one recording on many albums, in versions of different lengths, and the API picks the version by
+// the length of the track playing. Without it the API cannot tell which Apple lyrics fit, so every lookup sends it.
+function withLength(path: string, duration: number) {
+  if (!(duration >= 1_000 && duration <= 3_600_000)) return path;
+  return `${path}${path.includes("?") ? "&" : "?"}duration_ms=${Math.round(duration)}`;
+}
+
+// The length of the track: the player's, else Spotify's metadata for it.
+async function trackLength(track: Track, duration: number) {
+  if (duration > 0 || track.local) return duration;
+  return (await spotifyTrackMetadata(track.id).catch(() => undefined))?.duration_ms ?? 0;
 }
 
 export function revalidateLyssnaSong(trackId: string, isrc?: string, approved?: ApprovedUpload) {
@@ -497,7 +510,7 @@ async function readAppleLyrics(track: Track, isrc: string | undefined, duration:
     }
   }
   async function byId(platform: "isrc" | "apple_music", id: string) {
-    const answer = await readTrackPath(track.id, `/v1/lyrics/${platform}/${id}?source=apple_music`);
+    const answer = await readTrackPath(track.id, withLength(`/v1/lyrics/${platform}/${id}?source=apple_music`, length));
     if (answer?.gimmicks) onGimmicks?.(answer.gimmicks);
     const value = answer?.value;
     if (value?.source === "apple_music") return parseLyrics(value, platform === "isrc" ? id : undefined, length);
@@ -526,7 +539,8 @@ export async function readLyssnaLyrics(track: Track, lookupIsrc: Host["lookupIsr
     return null;
   }
   if (source === "apple_music") return readAppleLyrics(track, isrc, duration, onGimmicks, missedAppleIsrc);
-  const answer = await readTrackPath(track.id, trackLyricsPath(track.id, isrc, uncurated));
+  const length = await trackLength(track, duration);
+  const answer = await readTrackPath(track.id, trackLyricsPath(track.id, isrc, uncurated, length));
   if (answer?.gimmicks) onGimmicks?.(answer.gimmicks);
   const value = answer?.value;
   if (!value) return value;
@@ -542,7 +556,8 @@ export async function readLyssnaTrack(track: Track, lookupIsrc: Host["lookupIsrc
     if (onGimmicks) void readNewYearCalendar().then(calendar => { if (calendar) onGimmicks(calendar); });
     return { community: null };
   }
-  const answer = await readTrackPath(track.id, trackLyricsPath(track.id, isrc));
+  const length = await trackLength(track, duration);
+  const answer = await readTrackPath(track.id, trackLyricsPath(track.id, isrc, false, length));
   if (answer?.gimmicks) onGimmicks?.(answer.gimmicks);
   const value = answer?.value;
   if (value === undefined) return {};
@@ -550,7 +565,7 @@ export async function readLyssnaTrack(track: Track, lookupIsrc: Host["lookupIsrc
     community: value ? await parseLyrics(value) : null,
     missedAppleIsrc: answer?.available?.apple_music === "none" ? isrc : undefined,
   };
-  const apple = await parseLyrics(value, isrc, duration);
+  const apple = await parseLyrics(value, isrc, length);
   return { community: null,
     apple: apple ?? undefined, missedAppleIsrc: apple ? undefined : isrc };
 }
