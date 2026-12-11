@@ -109,6 +109,7 @@ import scrollbars from "./scrollbars.css?inline";
 import windowDragCss from "./window-drag.css?inline";
 
 const popupGlassAttribute = "data-lyssna-liquid-glass";
+const provisionalLyricsDelayMs = 750;
 const sidebarStorage = { review: "lyssna-lyrics.review-sidebar-open", "whats-new": "lyssna-lyrics.whats-new-sidebar-open" };
 type SidebarKind = keyof typeof sidebarStorage;
 
@@ -142,10 +143,12 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
     const enabled = sourceOrder.split(",").filter((id): id is (typeof sourceIds)[number] => sourceIds.some((source) => source === id));
     let generation = 0;
     let timer = 0;
+    let provisionalTimer = 0;
     let appleRetries = 0;
     let preference = songLyricSource(currentTrack);
     async function read() {
       view.clearTimeout(timer);
+      view.clearTimeout(provisionalTimer);
       const current = ++generation;
       const preferred = preference;
       let appleUnavailable = false;
@@ -164,11 +167,20 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
         } : undefined,
         onProvisionalLyrics: (lyrics) => {
           if (generation !== current) return;
-          setResult(previous => previous?.track === currentTrack && previous.sourceKey === sourceKey && previous.lyrics
-            ? previous : { track: currentTrack, sourceKey, lyrics, waiting: false });
+          const showProvisional = () => {
+            if (generation !== current) return;
+            setResult(previous => previous?.track === currentTrack && previous.sourceKey === sourceKey && previous.lyrics
+              ? previous : { track: currentTrack, sourceKey, lyrics, waiting: false });
+          };
+          if (captions) showProvisional();
+          else {
+            view.clearTimeout(provisionalTimer);
+            provisionalTimer = view.setTimeout(showProvisional, provisionalLyricsDelayMs);
+          }
         },
       }).catch(() => ({ lyrics: undefined, syncVersions: undefined }));
       if (generation !== current) return;
+      view.clearTimeout(provisionalTimer);
       setResult((previous) => previous?.track === currentTrack && previous.sourceKey === sourceKey &&
         previous.lyrics === lyrics && previous.syncVersions?.apple === syncVersions?.apple &&
         previous.syncVersions?.lyssna === syncVersions?.lyssna && !previous.waiting
@@ -225,6 +237,7 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
     return () => {
       generation++;
       view.clearTimeout(timer);
+      view.clearTimeout(provisionalTimer);
       stopWatchingAccount();
       window.removeEventListener(lyricsChanged, restart);
       window.removeEventListener("online", reconnect);
