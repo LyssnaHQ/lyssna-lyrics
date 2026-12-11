@@ -632,7 +632,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
   const [savedDetail, setSavedDetail] = useState(() => !notificationSubmission ? readSidebarDetail("review", account) : undefined);
   const historyCache = useReviewHistory(account, notifications);
   const [notice, setNotice] = useState("");
-  const { notice: approval, show: showApproval } = useSubmissionNotice(window);
+  const { notice: decisionNotice, show: showDecisionNotice } = useSubmissionNotice(window);
   const { track, playing } = usePlayback(host);
   const draft = useSyncExternalStore(editor.subscribe, editor.draft);
   const opening = useSyncExternalStore(editor.subscribe, editor.request);
@@ -715,7 +715,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
     setFromFeedback(false);
     if (returnToFeedback && fromFeedback && active) onBackToFeedback();
   };
-  const approvalSettings = approval && readSettings();
+  const noticeSettings = decisionNotice && readSettings();
   const fullscreen = document.fullscreenElement;
   return (
     <aside className="review-panel" aria-label="Review" ref={panel} tabIndex={-1}>
@@ -747,15 +747,15 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
           onActivity={historyCache.rememberActivity}
           onReviewed={onReviewed}
           onDecided={(message, approved) => {
-            setNotice(approved ? "" : message);
-            if (approved) showApproval({ approved, message });
+            setNotice("");
+            showDecisionNotice({ approved, message });
             onRefresh();
             back();
           }} onRefresh={onRefresh} />
       )}
       {notice && <p className="review-notice" role="status">{notice}</p>}
-      {approval && approvalSettings && <SubmissionNotice key={approval.id} feedback={approval.feedback}
-        style={appFontStyles(approvalSettings)} reduceMotion={approvalSettings.reduce_motion}
+      {decisionNotice && noticeSettings && <SubmissionNotice key={decisionNotice.id} feedback={decisionNotice.feedback} celebrate
+        style={appFontStyles(noticeSettings)} reduceMotion={noticeSettings.reduce_motion}
         container={fullscreen instanceof HTMLElement ? fullscreen : document.body} />}
     </aside>
   );
