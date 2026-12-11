@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.2-48f6fb2
+
+### ✨ Highlights
+
+- **Settings > Advanced > Reset all settings** now resets more TTML Creator controls, including spectrogram zoom and gain, and clears remembered sidebar locations.
+- **Reset all Lyssna data** now clears cached playlist folders and continues signing you out and clearing other data if one storage cleanup fails.
+- Lyric lookups now use track length to help match Apple lyrics when recordings have multiple versions.
+
 ## v1.5.2
 
 ### Lyssna Lyrics 1.5.2 is out 🎉
