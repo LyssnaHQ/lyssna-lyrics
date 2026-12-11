@@ -1,5 +1,15 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.1-b20fb5b
+
+### 🎁 Spotify Wrapped
+
+- On the recap cards screen, lyrics slide away and leave the song panel visible.
+- Listening Age fits in shorter windows and stops the intro music when the result appears.
+- Right-side artwork and rankings keep their size as lyrics load. **Top Albums** features the top album again on desktop.
+- **Your Top Songs** uses the saved playlist cover from Spotify.
+- Album covers and artist cards dismiss with a shorter drag or two-finger swipe.
+
 ## v1.5.1-7c229c3
 
 ### 🎁 Spotify Wrapped
