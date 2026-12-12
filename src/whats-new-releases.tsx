@@ -5,35 +5,11 @@ import { TrackArtwork } from "./spotify-artwork";
 import { SpotifyReleaseMenuBoundary, SpotifyReleaseMenuScope, useSpotifyReleaseMenu } from "./spotify-release-menu-scope";
 import { CatalogueLink } from "./track-metadata";
 import type { SpotifyReleaseBadge } from "./whats-new-topbar";
+import { releasePage, type FeedItem, type Filter } from "./whats-new-feed";
 
-type Filter = "all" | "ALBUM" | "EPISODE";
-type Image = { url: string; width?: number };
-type Artist = { uri?: string; profile?: { name?: string } };
-type Content = {
-  __typename?: string;
-  uri?: string;
-  name?: string;
-  albumType?: string;
-  artists?: { items?: Artist[] };
-  coverArt?: { sources?: Image[] };
-  date?: { isoString?: string };
-  releaseDate?: { isoString?: string };
-  podcastV2?: { data?: { name?: string; coverArt?: { sources?: Image[] } } };
-  playability?: { playable?: boolean };
-};
-type FeedItem = {
-  id?: string;
-  content?: { data?: Content };
-  state?: { state?: string; timestamp?: { isoString?: string } };
-  timestamp?: { isoString?: string };
-};
 type Release = {
   uri: string; path: string; title: string; byline?: string; artists: { uri?: string; name?: string }[]; cover?: string;
   kind: string; date?: string; fresh: boolean; playable: boolean;
-};
-type Feed = {
-  items?: FeedItem[];
-  pagingInfo?: { nextOffset?: number | null };
 };
 
 function release(item: FeedItem): Release | undefined {
@@ -217,15 +193,12 @@ export function WhatsNewReleases({ host, active, scroll, openNative, releaseBadg
     setFailedOffset(undefined);
     if (!offset) setNextOffset(undefined);
     try {
-      const response = await host.whatsNew(offset, filter === "all" ? undefined : filter) as { data?: { whatsNewFeedItems?: Feed } };
+      const feed = await releasePage(host, offset, filter);
       if (id !== request.current) return;
-      const feed = response.data?.whatsNewFeedItems;
-      if (!Array.isArray(feed?.items)) throw new Error("Spotify returned no feed.");
       const batch = feed.items.map(release).filter((item): item is Release => !!item);
       setItems(before => [...new Map([...(offset ? before : []), ...batch].map(item => [item.uri, item])).values()]);
       last.current = { filter, fetchedAt: Date.now() };
-      const next = feed.pagingInfo?.nextOffset;
-      setNextOffset(typeof next === "number" && next > offset ? next : undefined);
+      setNextOffset(feed.next);
       const library = host.spotifyLibrary;
       if (library && typeof library.contains === "function" && typeof library.add === "function" &&
         typeof library.remove === "function" && batch.length) {
@@ -234,9 +207,9 @@ export function WhatsNewReleases({ host, active, scroll, openNative, releaseBadg
           setSaved(current => ({ ...current, ...Object.fromEntries(batch.map((item, index) => [item.uri, !!states[index]])) }));
         }).catch(() => {});
       }
-      const unseen = feed.items.flatMap(item => item.id && item.state?.state === "NEW" ? [item.id] : []);
+      const { unseen } = feed;
       const seen = !unseen.length || await host.markWhatsNewSeen(unseen).then(() => true, () => false);
-      if (seen && !offset && id === request.current) releaseBadge?.clearReleases();
+      if (seen && id === request.current) releaseBadge?.markSeen(unseen, !offset && filter === "all");
     } catch {
       if (id === request.current) setFailedOffset(offset);
     } finally {

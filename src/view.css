@@ -247,6 +247,17 @@ button:has(> .lyssna-whats-new-count) {
   text-align: center;
   pointer-events: none;
 }
+button > [data-lyssna-release-dot] {
+  display: none !important;
+}
+.lyssna-whats-new-count.has-releases {
+  background: var(--spice-notification, #3d91f4);
+}
+.lyssna-whats-new-count:empty {
+  min-width: 10px;
+  height: 10px;
+  padding: 0;
+}
 .lyssna-review-sidebar {
   grid-area: right-sidebar;
   position: relative;

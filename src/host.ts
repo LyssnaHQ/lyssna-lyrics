@@ -617,12 +617,12 @@ export function getHost() {
       });
       return true;
     },
-    async whatsNew(offset: number, type?: "ALBUM" | "EPISODE"): Promise<unknown> {
+    async whatsNew(offset: number, type?: "ALBUM" | "EPISODE", limit = 24): Promise<unknown> {
       const { definitions, request } = graph();
       const definition = definitions?.queryWhatsNewFeed;
       if (!definition || !request) throw new Error("Spotify’s release feed is unavailable here.");
       return request(definition, {
-        offset, limit: 24, onlyUnPlayedItems: false, includedContentTypes: type ? [type] : [],
+        offset, limit, onlyUnPlayedItems: false, includedContentTypes: type ? [type] : [],
         includeEpisodeContentRatingsV2: false,
       });
     },

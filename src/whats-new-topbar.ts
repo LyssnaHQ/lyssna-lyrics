@@ -1,4 +1,6 @@
 import type { LyssnaNotifications } from "./lyssna-notifications";
+import type { Host } from "./host";
+import { releasePage } from "./whats-new-feed";
 
 export const whatsNewBell = `[data-testid="whats-new-feed-button"], button[aria-label="What's New" i], button[aria-label="Notifications" i]`;
 
@@ -18,7 +20,7 @@ type SpotifyFiber = {
 
 export type SpotifyReleaseBadge = {
   hasNewReleases(): boolean;
-  clearReleases(): void;
+  markSeen(ids: string[], firstAllPage: boolean): void;
 };
 
 function nativeFiber(element: Element) {
@@ -27,14 +29,14 @@ function nativeFiber(element: Element) {
   return key ? fields[key] as SpotifyFiber | undefined : undefined;
 }
 
-function hasNativeReleaseDot(button?: HTMLElement) {
-  return !!button && Array.from(button.children).some(child =>
+function nativeReleaseDot(button: HTMLElement) {
+  return Array.from(button.children).find(child =>
     child.matches('[data-testid="notification-dot"], div:has(> span + svg > circle)') ||
     nativeFiber(child)?.memoizedProps?.[""] === "notification-dot");
 }
 
 function clearNativeReleaseDot(button: HTMLElement) {
-  if (!hasNativeReleaseDot(button)) return;
+  if (!nativeReleaseDot(button)) return;
   let nativeClick: unknown;
   for (let fiber = nativeFiber(button); fiber; fiber = fiber.return) {
     if (fiber.memoizedProps?.testId === "whats-new-feed-button") {
@@ -59,13 +61,18 @@ function clearNativeReleaseDot(button: HTMLElement) {
   }
 }
 
-export function whatsNewTopbar(toggle: () => void, notifications: LyssnaNotifications) {
+export function whatsNewTopbar(toggle: () => void, notifications: LyssnaNotifications, host: Host) {
   let bell: HTMLElement | undefined;
   let originalPressed: string | null = null;
   let originalDescription: string | null = null;
   let nativeClick = false;
   let open = false;
   let unread = 0;
+  let releases = new Set<string>();
+  let request = 0;
+  let nativeDot: Element | undefined;
+  let nativeUnread = false;
+  const observer = new MutationObserver(() => sync());
   const badge = document.createElement("span");
   badge.className = "lyssna-review-count lyssna-whats-new-count";
   badge.setAttribute("aria-hidden", "true");
@@ -77,6 +84,10 @@ export function whatsNewTopbar(toggle: () => void, notifications: LyssnaNotifica
   };
 
   const restoreBell = () => {
+    observer.disconnect();
+    nativeDot?.removeAttribute("data-lyssna-release-dot");
+    nativeDot = undefined;
+    nativeUnread = false;
     bell?.removeAttribute("data-lyssna-whats-new-active");
     if (originalPressed === null) bell?.removeAttribute("aria-pressed");
     else bell?.setAttribute("aria-pressed", originalPressed);
@@ -91,6 +102,7 @@ export function whatsNewTopbar(toggle: () => void, notifications: LyssnaNotifica
     bell = candidate?.closest("button") ?? candidate?.querySelector("button") ?? candidate ?? undefined;
     originalPressed = bell?.getAttribute("aria-pressed") ?? null;
     originalDescription = bell?.getAttribute("aria-description") ?? null;
+    if (bell) observer.observe(bell, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-testid"] });
     return bell;
   };
   const chooseBell = (event: MouseEvent) => {
@@ -110,31 +122,74 @@ export function whatsNewTopbar(toggle: () => void, notifications: LyssnaNotifica
     if (!button) return;
     button.toggleAttribute("data-lyssna-whats-new-active", open);
     if (button.getAttribute("aria-pressed") !== String(open)) button.setAttribute("aria-pressed", String(open));
-    if (unread) {
-      const label = unread > 99 ? "99+" : String(unread);
+    const dot = nativeReleaseDot(button);
+    if (dot !== nativeDot) {
+      nativeDot?.removeAttribute("data-lyssna-release-dot");
+      nativeDot = dot;
+      nativeDot?.setAttribute("data-lyssna-release-dot", "");
+      nativeUnread = !!dot;
+      if (dot) void refreshReleases();
+    }
+    const total = unread + releases.size;
+    if (total || nativeUnread) {
+      badge.classList.toggle("has-releases", !!releases.size || nativeUnread);
+      const label = total > 99 ? "99+" : total ? String(total) : "";
       if (badge.textContent !== label) badge.textContent = label;
       if (badge.parentElement !== button) button.append(badge);
-      setDescription(`${unread} unread Lyssna ${unread === 1 ? "notification" : "notifications"}`);
+      const description = [];
+      if (unread) description.push(`${unread} unread Lyssna ${unread === 1 ? "notification" : "notifications"}`);
+      if (releases.size) description.push(`${releases.size} new Spotify ${releases.size === 1 ? "release" : "releases"}`);
+      else if (nativeUnread) description.push("New Spotify releases");
+      setDescription(description.join(", "));
     } else {
       badge.remove();
       setDescription(originalDescription);
     }
   };
+  async function refreshReleases() {
+    const id = ++request;
+    const ids = new Set<string>();
+    let offset = 0;
+    try {
+      // Seen pages can precede unread items after opening a filtered feed.
+      for (let page = 0; page < 3; page++) {
+        const { unseen, next } = await releasePage(host, offset, "all", 100);
+        if (id !== request) return;
+        for (const item of unseen) ids.add(item);
+        if (next === undefined || ids.size > 99) break;
+        offset = next;
+      }
+      releases = ids;
+      sync();
+    } catch {
+      // Keep the last count or Spotify's signal until the feed is available.
+    }
+  }
   const updateBadge = () => {
     unread = notifications.snapshot().unread;
     sync();
   };
   const stopNotifications = notifications.subscribe(updateBadge);
   updateBadge();
+  if (!request) void refreshReleases();
+  const refreshTimer = window.setInterval(refreshReleases, 15 * 60_000);
 
   return {
     sync,
     focus() { findBell()?.focus({ preventScroll: true }); },
     releaseBadge: {
-      hasNewReleases() { return hasNativeReleaseDot(findBell()); },
-      clearReleases() {
+      hasNewReleases() { return nativeUnread || releases.size > 0; },
+      markSeen(ids, firstAllPage) {
+        const recount = releases.size > 99 || ids.some(id => !releases.has(id));
+        if (ids.length) request++;
+        for (const id of ids) releases.delete(id);
         const button = findBell();
-        if (button) clearNativeReleaseDot(button);
+        if (firstAllPage || (ids.length && !releases.size)) {
+          nativeUnread = false;
+          if (button) clearNativeReleaseDot(button);
+        }
+        sync();
+        if (recount && ids.length) void refreshReleases();
       },
     } satisfies SpotifyReleaseBadge,
     openNative() {
@@ -143,6 +198,8 @@ export function whatsNewTopbar(toggle: () => void, notifications: LyssnaNotifica
       finally { nativeClick = false; }
     },
     dispose() {
+      request++;
+      window.clearInterval(refreshTimer);
       stopNotifications();
       window.removeEventListener("click", chooseBell, true);
       restoreBell();

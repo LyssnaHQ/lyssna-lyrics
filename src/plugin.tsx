@@ -2267,7 +2267,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       openSidebar("whats-new", "toolbar");
       void notifications.refresh().catch(() => {});
     }
-  }, notifications);
+  }, notifications, host);
   reviewButton = reviewTopbar(host, () => {
     if (sidebar?.kind === "review") closeSidebar(true, "toolbar");
     else {
