@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.2-5e36742
+
+### ✨ Highlights
+
+- **TTML Creator** and other Lyssna controls only change Spotify playback and volume when this computer is the active device.
+- **Auto Record** and manual recording stop when you switch devices. Select **This computer** in Spotify and share audio again to resume recording.
+- **Wrapped** now asks you to select this computer instead of moving playback automatically.
+
 ## v1.5.2-48f6fb2
 
 ### ✨ Highlights
