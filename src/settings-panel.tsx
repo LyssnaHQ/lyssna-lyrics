@@ -117,7 +117,7 @@ function SettingsScrollArea({ scroll, label, contentKey, onScroll, children }: {
   </div>;
 }
 
-export function SettingsPanel({ host, settings, change, close, options, track, view = window, developerMode, initialSubmenu, onEnableAutoRecord, removeRecording, canvasFrame, creatorSections, controlsAction }: {
+export function SettingsPanel({ host, settings, change, close, options, track, view = window, developerMode, initialSubmenu, removeRecording, canvasFrame, creatorSections, controlsAction }: {
   host: Host;
   settings: Settings;
   change: (patch: Partial<Settings>) => void;
@@ -127,7 +127,6 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   view?: Window;
   developerMode?: boolean;
   initialSubmenu?: "storage";
-  onEnableAutoRecord: (enable: () => void) => void;
   removeRecording(uri: string): Promise<void>;
   canvasFrame?: CanvasFrameControl;
   creatorSections?: CreatorSettingsSection[];
@@ -535,13 +534,16 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       flag("ttml_creator", "TTML Creator", "Add an editor button beside fullscreen in the playbar to write and time lyrics for the playing song.",
         "ttml creator maker editor sync timing word by word karaoke amll make lyrics"),
       (settings.ttml_creator || searching) && <SettingRow key="auto_record" label="Auto Record"
-        help="Ask to share audio when Spotify plays on this computer. Save audio for playback and spectrograms. Recording stops if you switch devices."
+        help="On records while you share Spotify audio on this computer. Prompt also asks you to share at startup. Recording stops if you switch devices."
         keywords="automatic recording capture audio spectrogram startup"
         unavailable={settings.ttml_creator ? undefined : "Turn on TTML Creator first."}>
-        <Toggle label="Auto Record" checked={settings.auto_record} onChange={(auto_record) => {
-          if (auto_record) onEnableAutoRecord(() => change({ auto_record: true }));
-          else change({ auto_record: false });
-        }} />
+        <select className="settings-select" aria-label="Auto Record" disabled={!settings.ttml_creator}
+          value={!settings.auto_record ? "off" : settings.auto_record_prompt ? "prompt" : "on"}
+          onChange={({ currentTarget: { value } }) => change({ auto_record: value !== "off", auto_record_prompt: value === "prompt" })}>
+          <option value="off">Off</option>
+          <option value="on">On</option>
+          <option value="prompt">Prompt</option>
+        </select>
       </SettingRow>,
       (settings.ttml_creator || searching) && !usesMeasuredSpotifyVolume(view) &&
         <SettingRow key="saved_audio_gain_db" label="Saved audio gain"

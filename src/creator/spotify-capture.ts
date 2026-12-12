@@ -170,12 +170,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     syncVolumeLock();
   }
 
-  function confirmVolumeChanges(accept: () => void, promptView: Window = view) {
+  function confirmVolumeChanges(accept: () => void) {
     const settings = readSettings();
     if (volumeWarningAccepted || settings.show_recording_prompt === false) { accept(); return; }
     if (cancelVolumeWarning) return;
     const shownBefore = volumeWarningShown || settings.recording_prompt_seen === true;
-    cancelVolumeWarning = confirmRecordingVolume(promptView, desktop, shownBefore, (confirmed, remember) => {
+    cancelVolumeWarning = confirmRecordingVolume(view, desktop, shownBefore, (confirmed, remember) => {
       cancelVolumeWarning = undefined;
       if (!confirmed) return;
       volumeWarningAccepted = true;
@@ -745,7 +745,6 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     start(scope: string) {
       if (!session && !stoppingSession) confirmVolumeChanges(() => void start(scope));
     },
-    confirmVolumeChanges,
     async skipToMissing(uri: string) {
       const track = host.track();
       const duration = host.duration();

@@ -116,9 +116,13 @@ html.lyssna-optimize-volume .main-nowPlayingBar-volumeBar .playback-progressbar-
   object-fit: cover;
 }
 
+body:has(> .lyssna-rewrite-release-notices[data-notice-visible]) .lyssna-auto-record {
+  display: none;
+}
+
 .lyssna-auto-record {
   position: fixed;
-  inset: auto 16px calc(var(--panel-gap, 8px) + 96px) auto;
+  inset: auto 16px calc(var(--panel-gap, 8px) + 152px) auto;
   z-index: 10500;
   display: flex;
   flex-wrap: wrap;

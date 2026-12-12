@@ -56,6 +56,8 @@ export function validatePreferences(input: Record<string, unknown>) {
       patch[key] = value;
     }
   }
+  // Older backups used a single toggle that always prompted at startup.
+  if (patch.auto_record === true && patch.auto_record_prompt === undefined) patch.auto_record_prompt = true;
   if (patch.lyrics_font_enabled === undefined && typeof patch.custom_fonts_enabled === "boolean") {
     patch.lyrics_font_enabled = patch.custom_fonts_enabled;
   }

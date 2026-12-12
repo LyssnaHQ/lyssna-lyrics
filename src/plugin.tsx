@@ -1449,10 +1449,6 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const settingsPanelProps = {
     host, settings: preferences, change, options, view, track: track ?? undefined, developerMode: host.developerMode,
     removeRecording: capture.recordings.remove,
-    onEnableAutoRecord: (enable: () => void) => capture.confirmVolumeChanges(() => {
-      enable();
-      if (!externalCinema) capture.start("auto");
-    }, view),
   };
   return <>
     {!showCreator && hasAmbience && (instrumentalCanvas && !narrating
@@ -1582,10 +1578,6 @@ function ProfileSettings({ host, options, close, capture, request }: {
   const { track } = usePlayback(host);
   return <SettingsPanel host={host} settings={settings} change={(patch) => saveSettings({ ...readSettings(), ...patch })}
     removeRecording={capture.recordings.remove}
-    onEnableAutoRecord={(enable) => capture.confirmVolumeChanges(() => {
-      enable();
-      capture.start("auto");
-    })}
     initialSubmenu={request.page === "storage" ? "storage" : undefined}
     close={close} options={options} track={track ?? undefined} developerMode={host.developerMode} />;
 }
@@ -1673,6 +1665,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   let feedbackSeek: AbortController | undefined;
   let disposed = false;
   let autoRecord = false;
+  let promptAutoRecord = false;
   let recorder: { root: Root; container: HTMLElement } | undefined;
   let creatorWindowPlayback: CreatorPlayback | undefined;
   let recorderPlayback: CreatorPlayback | undefined;
@@ -1690,7 +1683,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       document.body.append(container);
       recorder = { root: host.mount(container), container };
     }
-    recorder.root.render(<PlaybarRecorder host={host} capture={capture} editorOpen={creatorOpen}
+    recorder.root.render(<PlaybarRecorder host={host} capture={capture} editorOpen={creatorOpen} prompt={promptAutoRecord}
       playback={recorderPlayback} manageStoredData={openStoredData} />);
   }
   function setRecordingPlayback(playback?: CreatorPlayback) {
@@ -1733,6 +1726,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     document.documentElement.toggleAttribute(popupGlassAttribute, !!settings.liquid_glass);
     detached?.view.document.documentElement.toggleAttribute(popupGlassAttribute, !!settings.liquid_glass);
     autoRecord = settings.ttml_creator && settings.auto_record;
+    promptAutoRecord = settings.auto_record_prompt;
     capture.setRecordingMode(creatorOpen, autoRecord);
     showPlaybarPopout = settings.cinema_lyrics;
     showPlaybarCinema = settings.cinema_window;

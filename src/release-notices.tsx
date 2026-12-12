@@ -368,6 +368,7 @@ export function startReleaseNotices(host: Host, options: BuildOptions, notificat
     }
     visiblePull = undefined;
     notice = node === null ? undefined : update ?? "other";
+    mount.toggleAttribute("data-notice-visible", node !== null);
     root.render(node);
   }
   const close = () => {

@@ -5,7 +5,7 @@ const badgeLifetime = 24 * 60 * 60 * 1000;
 // Use the SettingRow key or source:<id>. For submenu rows, list their entry rows as parents.
 const revisions: Record<string, { revision: number; label?: "Updated"; parents?: readonly string[] }> = {
   ttml_creator: { revision: 1, label: "Updated" },
-  auto_record: { revision: 1, label: "Updated" },
+  auto_record: { revision: 2, label: "Updated" },
   reset: { revision: 1, label: "Updated" },
   "creator-romanization-view": { revision: 1 },
   romanized: { revision: 1, label: "Updated" },

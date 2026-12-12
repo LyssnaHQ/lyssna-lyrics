@@ -112,18 +112,21 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
   return slot ? createPortal(meter, slot) : <div className="lyssna-auto-record-slot floating">{meter}</div>;
 }
 
-export function PlaybarRecorder({ capture, host, editorOpen, playback, manageStoredData }: {
-  capture: SpotifyCapture; host: Host; editorOpen: boolean;
+export function PlaybarRecorder({ capture, host, editorOpen, prompt, playback, manageStoredData }: {
+  capture: SpotifyCapture; host: Host; editorOpen: boolean; prompt: boolean;
   playback?: CreatorPlayback; manageStoredData(trigger: HTMLElement | null): void;
 }) {
   const state = useSyncExternalStore(capture.subscribe, capture.state);
   const [skipped, setSkipped] = useState(false);
   const here = useLocalDevice();
+  useEffect(() => {
+    if (state.status === "live") setSkipped(true);
+  }, [state.status]);
   if (editorOpen || !here) return null;
 
   const selecting = state.status === "selecting";
   const stop = () => { setSkipped(true); void capture.stop(); };
-  const showPrompt = !skipped && (state.status === "idle" || (selecting && state.scope === "auto"));
+  const showPrompt = prompt && !skipped && (state.status === "idle" || (selecting && state.scope === "auto"));
   return <>
     <PlaybarRecordingMeter host={host} capture={capture} message={state.message}
       start={state.status === "idle" ? () => void capture.start("auto") : undefined}
