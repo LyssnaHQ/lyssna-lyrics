@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.2-5bbdbda
+
+### ✨ Highlights
+
+- The **What's New** bell now adds new Spotify releases to your unread Lyssna count. The badge turns blue when releases are waiting and replaces Spotify's separate dot.
+
 ## v1.5.2-e3f570b
 
 ### ✨ Highlights
