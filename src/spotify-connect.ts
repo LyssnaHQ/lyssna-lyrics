@@ -1,4 +1,11 @@
-import { Spicetify } from "./enhancements/compat";
+import { useSyncExternalStore } from "react";
+import { hosts } from "./host-react";
+
+function connectApi(key: string) {
+  type Client = { Platform?: Record<string, unknown> };
+  return (hosts.SpotiKit as Client | undefined)?.Platform?.[key] ??
+    (hosts.Spicetify as Client | undefined)?.Platform?.[key];
+}
 
 export type ConnectDevice = {
   id: string;
@@ -22,7 +29,7 @@ type ConnectTransferApi = {
 };
 
 export function getConnectDevicesApi() {
-  return Spicetify.Platform?.ConnectDevicesAPI as ConnectDevicesApi | undefined;
+  return connectApi("ConnectDevicesAPI") as ConnectDevicesApi | undefined;
 }
 
 export function isLocalDevice(device: ConnectDevice) {
@@ -30,8 +37,8 @@ export function isLocalDevice(device: ConnectDevice) {
 }
 
 export async function transferPlayback(device: ConnectDevice) {
-  const transfer = Spicetify.Platform?.ConnectTransferAPI as ConnectTransferApi | undefined;
-  const connect = Spicetify.Platform?.ConnectAPI as ConnectTransferApi | undefined;
+  const transfer = connectApi("ConnectTransferAPI") as ConnectTransferApi | undefined;
+  const connect = connectApi("ConnectAPI") as ConnectTransferApi | undefined;
   const logging = { interactionId: "" };
   const local = isLocalDevice(device);
   if (local) {
@@ -45,44 +52,66 @@ export async function transferPlayback(device: ConnectDevice) {
   return transferApi.transferPlayback((local && device.connectStateId) || device.id, logging);
 }
 
-export async function movePlaybackHere(signal: AbortSignal, onTransfer: () => void) {
-  const devices = getConnectDevicesApi();
-  if (!devices?.getActiveDevice) return;
-  const readActive = devices.getActiveDevice.bind(devices);
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(8_000)]);
-  let timer: number | undefined;
-  let abort: () => void = () => {};
-  try {
-    deadline.throwIfAborted();
-    const stopped = new Promise<never>((_, reject) => {
-      abort = () => reject(deadline.reason);
-      deadline.addEventListener("abort", abort, { once: true });
-    });
-    await Promise.race([stopped, (async () => {
-      const active = await readActive();
-      deadline.throwIfAborted();
-      if (!active?.id || isLocalDevice(active)) return;
+export const localPlaybackMessage = "Select This computer in Spotify's device picker to use Lyssna playback controls.";
 
-      const local = (await devices.getDevices?.())?.find(isLocalDevice);
-      const isHere = (device: ConnectDevice | null) => !!device &&
-        (isLocalDevice(device) || device.id === local?.id || device.id === local?.connectStateId);
-      const current = await readActive();
-      deadline.throwIfAborted();
-      if (!current?.id || isHere(current)) return;
+// Device changes can happen without a song or play/pause event. Poll only while
+// a feature needs notifications. Commands always check Connect again before writing.
+const listeners = new Set<() => void>();
+let local = false;
+let timer: number | undefined;
+let issued = 0;
+let completed = 0;
 
-      onTransfer();
-      await transferPlayback(local ?? { id: "local_device" });
-      while (!deadline.aborted) {
-        if (isHere(await readActive())) return;
-        deadline.throwIfAborted();
-        await new Promise<void>(resolve => { timer = window.setTimeout(resolve, 200); });
-      }
-    })()]);
-  } catch {
-    signal.throwIfAborted();
-    throw new Error("Spotify couldn't move playback to this computer. Select This computer in Spotify's device picker and try again.");
-  } finally {
-    deadline.removeEventListener("abort", abort);
-    window.clearTimeout(timer);
+async function readLocalPlayback() {
+  const api = getConnectDevicesApi();
+  if (!api?.getActiveDevice) return false;
+  const active = await api.getActiveDevice();
+  if (!active?.id) return false;
+  if (isLocalDevice(active)) return true;
+  const here = (await api.getDevices?.())?.find(isLocalDevice);
+  if (!here) return false;
+  const current = await api.getActiveDevice();
+  return !!current?.id && (isLocalDevice(current) || current.id === here.id || current.id === here.connectStateId);
+}
+
+export async function checkLocalPlayback() {
+  const request = ++issued;
+  let timeout: number | undefined;
+  const here = await Promise.race([
+    readLocalPlayback().catch(() => false),
+    new Promise<boolean>(resolve => { timeout = window.setTimeout(() => resolve(false), 1500); }),
+  ]);
+  window.clearTimeout(timeout);
+  if (request < completed) return false;
+  completed = request;
+  if (local !== here) {
+    local = here;
+    listeners.forEach(listener => listener());
   }
+  return here;
+}
+
+export async function requireLocalPlayback() {
+  if (!await checkLocalPlayback()) throw new Error(localPlaybackMessage);
+}
+
+export const playbackIsLocal = () => local;
+
+export function watchLocalPlayback(listener: () => void) {
+  listeners.add(listener);
+  if (listeners.size === 1) {
+    void checkLocalPlayback();
+    timer = window.setInterval(checkLocalPlayback, 500);
+  }
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) {
+      window.clearInterval(timer);
+      local = false;
+    }
+  };
+}
+
+export function useLocalDevice() {
+  return useSyncExternalStore(watchLocalPlayback, playbackIsLocal);
 }

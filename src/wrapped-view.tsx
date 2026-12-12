@@ -13,7 +13,7 @@ import { playbarSelector } from "./playbar-controls";
 import { usePlayback } from "./playback";
 import { readSettings, settingsEvent } from "./settings";
 import { SongSheetScope } from "./song-sheet";
-import { movePlaybackHere } from "./spotify-connect";
+import { requireLocalPlayback } from "./spotify-connect";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
 import { isListeningPlaceStory, storyDuration, wrappedHero, wrappedStoryAudioClip, wrappedStoryHolds, wrappedStorySong, wrappedStorySoundtrack, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
 import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory, type WrappedEntry } from "./wrapped-layout";
@@ -115,7 +115,6 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
 }) {
   const [recap, setRecap] = useState<Wrapped>();
   const [loading, setLoading] = useState(false);
-  const [movingPlayback, setMovingPlayback] = useState(false);
   const [error, setError] = useState("");
   const [index, setIndex] = useState(0);
   const [countFinished, setCountFinished] = useState(false);
@@ -269,16 +268,14 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     if (!loading) return;
     const controller = new AbortController();
     const { signal } = controller;
-    void movePlaybackHere(signal, () => setMovingPlayback(true)).then(() => {
+    void requireLocalPlayback().then(() => {
       signal.throwIfAborted();
-      setMovingPlayback(false);
       return loadSpotifyWrapped(signal);
     }).then(wrapped => {
       if (controller.signal.aborted) return;
       setRecap(wrapped);
     }, reason => {
       if (controller.signal.aborted) return;
-      setMovingPlayback(false);
       setError(reason instanceof Error ? reason.message : "Try again in a moment.");
       setLoading(false);
     });
@@ -595,7 +592,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
             setLoading(true);
           }}>
           {loading ? <><LoaderCircle size={18} className="spin" aria-hidden="true" />
-            {movingPlayback ? "Moving playback..." : "Loading Wrapped..."}</> :
+            Loading Wrapped...</> :
             error ? <><RotateCw size={16} aria-hidden="true" /> Try again</> :
             <>Get Started <ArrowRight size={18} aria-hidden="true" /></>}
         </button>

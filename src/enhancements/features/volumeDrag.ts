@@ -1,3 +1,4 @@
+import { playbackIsLocal, watchLocalPlayback } from "../../spotify-connect";
 import { spicetify, type Host } from "../../host";
 import { lyssnaPerformanceEnabled, subscribeSettings } from "../config";
 
@@ -136,11 +137,12 @@ export function startVolumeDragController(host: Host) {
     html.classList.remove("lyssna-optimize-volume");
   }
   function sync() {
-    if (!lyssnaPerformanceEnabled()) return stop();
+    if (!playbackIsLocal() || !lyssnaPerformanceEnabled()) return stop();
     html.classList.add("lyssna-optimize-volume");
     window.addEventListener("pointerdown", startDrag, true);
   }
+  const device = watchLocalPlayback(sync);
   const unsubscribe = subscribeSettings(sync);
   sync();
-  return () => { unsubscribe(); stop(); };
+  return () => { unsubscribe(); device(); stop(); };
 }

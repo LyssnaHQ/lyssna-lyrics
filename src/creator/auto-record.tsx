@@ -3,6 +3,7 @@ import { createPortal } from "../host-dom";
 import { AudioLines, Square, X } from "lucide-react";
 import type { Host } from "../host";
 import { spotifySongUri } from "../spotify-song";
+import { useLocalDevice } from "../spotify-connect";
 import { usePlayback } from "../playback";
 import { recordedAudioSaved, type SpotifyCapture } from "./spotify-capture";
 import { couldBeComplete, isRecordingComplete, recordedCoverage, recordingPercent, savedAudioCleared, type RecordingCoverage } from "./captured-replay";
@@ -117,7 +118,8 @@ export function PlaybarRecorder({ capture, host, editorOpen, playback, manageSto
 }) {
   const state = useSyncExternalStore(capture.subscribe, capture.state);
   const [skipped, setSkipped] = useState(false);
-  if (editorOpen) return null;
+  const here = useLocalDevice();
+  if (editorOpen || !here) return null;
 
   const selecting = state.status === "selecting";
   const stop = () => { setSkipped(true); void capture.stop(); };

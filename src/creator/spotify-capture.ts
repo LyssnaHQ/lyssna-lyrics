@@ -1,3 +1,4 @@
+import { checkLocalPlayback, localPlaybackMessage, playbackIsLocal, watchLocalPlayback } from "../spotify-connect";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
 import { readSettings, saveSettings } from "../settings";
@@ -106,7 +107,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   const shouldSkipComplete = () => allowSkipComplete && state.skipComplete;
 
   function syncVolumeLock() {
-    const shouldLock = recordingTrack?.complete === false;
+    const shouldLock = playbackIsLocal() && recordingTrack?.complete === false;
     if (shouldLock === !!unlockVolume) return;
     unlockVolume?.();
     unlockVolume = shouldLock ? host.lockVolume(recordingVolume) : undefined;
@@ -251,6 +252,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       view.clearInterval(timer);
       view.clearInterval(saveTimer);
       view.removeEventListener(savedAudioCleared, recordingCleared);
+      stopDeviceWatch();
       stopWatching?.();
       stopVolume?.();
       unlockVolume?.();
@@ -282,10 +284,19 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     };
     const active = { stop };
     session = active;
+    const stopDeviceWatch = watchLocalPlayback(() => {
+      if (!playbackIsLocal()) void stop("Recording stopped. " + localPlaybackMessage);
+    });
     view.addEventListener(savedAudioCleared, recordingCleared);
     untrack = trackCapture(stop);
     publish({ status: "selecting", message: sharePrompt, scope, skipComplete: false });
     try {
+      const here = await checkLocalPlayback();
+      if (session !== active) return;
+      if (!here) {
+        await stop(localPlaybackMessage);
+        return;
+      }
       const handle = view.crypto.randomUUID();
       if (!desktop) {
         devices.setCaptureHandleConfig?.({ handle, exposeOrigin: true, permittedOrigins: [origin] });
@@ -312,6 +323,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         surfaceSwitching: "exclude",
       };
       stream = await devices.getDisplayMedia(options);
+      if (session === active && !await checkLocalPlayback()) await stop(localPlaybackMessage);
       if (session !== active) {
         stream.getTracks().forEach((track) => track.stop());
         return;
@@ -737,6 +749,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     async skipToMissing(uri: string) {
       const track = host.track();
       const duration = host.duration();
+      if (!await checkLocalPlayback()) throw new Error(localPlaybackMessage);
       const canSeek = () => duration > 0 && !usingLocalAudio && !host.djNarrating() && !!track &&
         spotifySongUri(track.id) === uri && host.track()?.id === track.id && host.duration() === duration;
       if (!canSeek()) throw new Error("Open this track in Spotify playback to skip to missing audio.");

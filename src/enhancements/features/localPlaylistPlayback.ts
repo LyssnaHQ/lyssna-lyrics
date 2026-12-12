@@ -1,3 +1,4 @@
+import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
 import { spicetify, spotikit, type Host, type Track } from "../../host";
 import { lyricsChanged } from "../../local-lyrics";
 import { confirmedLocalTrackIsrc, recordingName } from "../../local-track-isrc";
@@ -313,6 +314,7 @@ export function startLocalPlaylistPlayback(host: Host) {
     session = next;
     try {
       const { uid, uri: local } = items[index];
+      await requireLocalPlayback();
       await player!.play({ uri, pages: [{ items }] }, { featureIdentifier: "playlist", viewURI: playlist },
         { skipTo: { uid, uri: local, index }, shuffle: host.shuffle(), repeat: { off: 0, context: 1, track: 2 }[host.repeat()] });
     } catch (error) {
@@ -323,6 +325,7 @@ export function startLocalPlaylistPlayback(host: Host) {
   }
 
   function activate(event: MouseEvent | KeyboardEvent) {
+    if (!playbackIsLocal()) return;
     const element = event.target;
     if (!(element instanceof Element)) return;
     if (event.type === "click" && header && element.closest(headerButton) === header.button && activePlaylist() === playlistUri()) {

@@ -1,3 +1,4 @@
+import { checkLocalPlayback, useLocalDevice } from "../spotify-connect";
 import { useEffect } from "react";
 import type { Host } from "../host";
 
@@ -16,7 +17,16 @@ function remember(key: string, restore: boolean) {
   } catch { /* Normal close still restores the in-memory value. */ }
 }
 
+async function restoreTransition(control: NonNullable<ReturnType<Host["playbackTransition"]>>, key: string) {
+  if (!await control.getValue()) {
+    if (!await checkLocalPlayback()) return;
+    await control.setValue(true);
+  }
+  remember(key, false);
+}
+
 export function useCreatorPlaybackTransitions(host: Host, enabled: boolean) {
+  const here = useLocalDevice();
   useEffect(() => {
     let closed = false;
     const changed = new Set<typeof names[number]>();
@@ -29,19 +39,18 @@ export function useCreatorPlaybackTransitions(host: Host, enabled: boolean) {
           const key = recoveryKey(name);
           try {
             if (active) {
-              if (!await control.getValue() || closed) continue;
+              if (!await control.getValue() || !await checkLocalPlayback() || closed) continue;
               changed.add(name);
               remember(key, true);
               await control.setValue(false);
             } else if (changed.has(name) || saved(key)) {
-              if (!await control.getValue()) await control.setValue(true);
-              remember(key, false);
+              await restoreTransition(control, key);
             }
           } catch { /* Keep the recovery marker if Spotify could not restore the setting. */ }
         }
       });
     }
-    if (!enabled) return;
+    if (!enabled || !here) return;
     apply(true);
     const restore = () => {
       if (closed) return;
@@ -53,7 +62,7 @@ export function useCreatorPlaybackTransitions(host: Host, enabled: boolean) {
       window.removeEventListener("pagehide", restore);
       restore();
     };
-  }, [host, enabled]);
+  }, [host, enabled, here]);
 }
 
 export function restoreCreatorPlaybackTransitions(host: Host) {
@@ -64,8 +73,7 @@ export function restoreCreatorPlaybackTransitions(host: Host) {
       const control = host.playbackTransition(name);
       if (!control) continue;
       try {
-        if (!await control.getValue()) await control.setValue(true);
-        remember(key, false);
+        await restoreTransition(control, key);
       } catch { /* Retry recovery on the next launch. */ }
     }
   });

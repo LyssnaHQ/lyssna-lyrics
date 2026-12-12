@@ -84,6 +84,7 @@ import { startLyssnaNotifications } from "./lyssna-notifications";
 import { cachedLyssnaProfile, lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs } from "./lyssna-act-as";
 import { isReviewerNotification } from "./creator/submission-feedback";
+import { playbackIsLocal, watchLocalPlayback } from "./spotify-connect";
 import { startCreatorRepeatRecovery, useCreatorRepeat } from "./creator/repeat";
 import { restoreCreatorPlaybackTransitions } from "./creator/playback-transitions";
 import { createSpotifyCapture, type SpotifyCapture } from "./creator/spotify-capture";
@@ -2439,8 +2440,16 @@ function startPlugin(host: Host, options: BuildOptions) {
     });
   });
   observer.observe(document.body, { childList: true, subtree: true });
-  const stopCreatorRepeatRecovery = startCreatorRepeatRecovery(host);
-  restoreCreatorPlaybackTransitions(host);
+  let stopCreatorRepeatRecovery: (() => void) | undefined;
+  function recoverPlayback() {
+    stopCreatorRepeatRecovery?.();
+    stopCreatorRepeatRecovery = undefined;
+    if (!playbackIsLocal()) return;
+    stopCreatorRepeatRecovery = startCreatorRepeatRecovery(host);
+    restoreCreatorPlaybackTransitions(host);
+  }
+  const stopDeviceWatch = watchLocalPlayback(recoverPlayback);
+  recoverPlayback();
   syncHost();
   const stopPresence = startLyssnaPresence();
   const stopBeatSaberLyrics = startBeatSaberLyrics(host);
@@ -2449,7 +2458,8 @@ function startPlugin(host: Host, options: BuildOptions) {
       disposed = true;
       stopBeatSaberLyrics();
       stopPresence();
-      stopCreatorRepeatRecovery();
+      stopDeviceWatch();
+      stopCreatorRepeatRecovery?.();
       stopReleaseNotices();
       observer.disconnect();
       wrapped.dispose();

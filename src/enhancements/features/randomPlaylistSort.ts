@@ -1,3 +1,4 @@
+import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
 import { spicetify, spotikit, type Host } from "../../host";
 import { getSetting, subscribeSettings } from "../config";
 import { useVisibleEncoreMenuOrder } from "../dom";
@@ -172,7 +173,7 @@ export function startRandomPlaylistSort(host: Host) {
 
   player.play = async (source, origin, options) => {
     const query = source.playlistQueryOptions;
-    if (!random(source.uri, query)) return play(source, origin, options);
+    if (!playbackIsLocal() || !random(source.uri, query)) return play(source, origin, options);
     try {
       const { items } = await sortedPage(source.uri, { ...query, offset: 0, limit: -1 }, "items", readContents);
       const target = options?.skipTo;
@@ -190,6 +191,7 @@ export function startRandomPlaylistSort(host: Host) {
       }));
       const { uri, uid } = queue[index];
       const playlist = playlistUri.exec(source.uri)![1];
+      await requireLocalPlayback();
       return await play({ uri: `spotify:trackset:Lyssna Random ${playlist} ${crypto.randomUUID()}`, pages: [{ items: queue }] },
         { ...origin, viewURI: source.uri },
         { repeat: { off: 0, context: 1, track: 2 }[host.repeat()], ...options, shuffle: false, skipTo: { uri, uid, index } });

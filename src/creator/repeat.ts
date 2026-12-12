@@ -1,3 +1,4 @@
+import { checkLocalPlayback, playbackIsLocal, useLocalDevice } from "../spotify-connect";
 import { useEffect } from "react";
 import type { Host, Track } from "../host";
 import { waitForPlayer } from "../playback";
@@ -24,6 +25,7 @@ function rememberRepeat(previous: RepeatChange["previous"]): RepeatChange {
 }
 
 async function restoreRepeat(host: Host, change: RepeatChange) {
+  if (!await checkLocalPlayback()) return;
   const saved = savedRepeatChange();
   if (saved && saved !== change.token) return;
   if (host.repeat() === "track") {
@@ -61,7 +63,7 @@ export function startCreatorRepeatRecovery(host: Host) {
     unwatch = undefined;
   }
   function onState() {
-    if (!host.track() || host.djNarrating()) return;
+    if (!playbackIsLocal() || !host.track() || host.djNarrating()) return;
     stopWatching();
     markReady();
   }
@@ -75,8 +77,10 @@ export function startCreatorRepeatRecovery(host: Host) {
 }
 
 export function useCreatorRepeat(host: Host, notify: (message: string, error?: boolean) => void, enabled: boolean, reviewTrack?: string) {
+  const here = useLocalDevice();
+  const activeHere = enabled && here;
   useEffect(() => {
-    if (!enabled) return;
+    if (!activeHere) return;
     const release = (active: RepeatSession) => () => {
       if (--active.users > 0) return;
       activeRepeat.delete(host);
@@ -97,11 +101,11 @@ export function useCreatorRepeat(host: Host, notify: (message: string, error?: b
     let restoreContext: (() => Promise<void>) | undefined;
 
     async function prepare(track: Track, previousRepeat: ReturnType<Host["repeat"]>) {
-      if (previousRepeat === "track") return;
+      if (previousRepeat === "track" || !await checkLocalPlayback() || !open || host.track()?.id !== track.id) return;
       const restoreMode = previousRepeat;
       const originalPlayback = host.playbackId();
       const originalContext = host.playbackContextUri();
-      const sameTrack = () => host.track()?.id === track.id && !host.djNarrating();
+      const sameTrack = () => playbackIsLocal() && host.track()?.id === track.id && !host.djNarrating();
       const changedTrack = () => {
         const current = host.track();
         return current !== null && current.id !== track.id;
@@ -192,8 +196,8 @@ export function useCreatorRepeat(host: Host, notify: (message: string, error?: b
     const active = { users: 1, enable, stop };
     activeRepeat.set(host, active);
     return release(active);
-  }, [host, notify, enabled]);
+  }, [host, notify, activeHere]);
   useEffect(() => {
-    if (enabled && reviewTrack) activeRepeat.get(host)?.enable();
-  }, [enabled, host, reviewTrack]);
+    if (activeHere && reviewTrack) activeRepeat.get(host)?.enable();
+  }, [activeHere, host, reviewTrack]);
 }

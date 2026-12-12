@@ -1,3 +1,4 @@
+import { playbackIsLocal, useLocalDevice } from "../spotify-connect";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { X } from "lucide-react";
 import type { Host, Track as SpotifyTrack } from "../host";
@@ -167,7 +168,12 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     spotifyCommand.current = undefined;
     setSpotifyIntent(undefined);
   }, [view]);
+  const here = useLocalDevice();
+  useLayoutEffect(() => {
+    if (!here) clearSpotifyCommand();
+  }, [here, clearSpotifyCommand]);
   const requestSpotifyPlayback = useCallback((wanted: boolean) => {
+    if (!playbackIsLocal()) return;
     const pending = spotifyCommand.current;
     if (pending) {
       // Spotify exposes a toggle. Wait for its acknowledgement before
@@ -179,11 +185,10 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     if (host.playing() === wanted) return;
     spotifyCommand.current = { sent: wanted, wanted, timeout: view.setTimeout(clearSpotifyCommand, 1500) };
     setSpotifyIntent(wanted);
-    try { host.toggle(); }
-    catch (error) {
+    void host.toggle().catch(error => {
       clearSpotifyCommand();
       notify(String(error), true);
-    }
+    });
   }, [clearSpotifyCommand, host, notify, view]);
   const returnToSpotify = useCallback((unmounting = false) => {
     if (returningToSpotify.current) return;
@@ -245,7 +250,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     return () => { unwatch(); clearSpotifyCommand(); };
   }, [host, current?.id, clearSpotifyCommand, requestSpotifyPlayback, updatePosition]);
   useLayoutEffect(() => {
-    if (previewing || !localTrackId) return;
+    if (!here || previewing || !localTrackId) return;
     returningToSpotify.current = false;
     const keepSpotifyPaused = () => {
       if (returningToSpotify.current || host.track()?.id !== localTrackId) return;
@@ -254,7 +259,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     const unwatch = host.watch(keepSpotifyPaused);
     keepSpotifyPaused();
     return unwatch;
-  }, [host, localTrackId, previewing, requestSpotifyPlayback]);
+  }, [host, here, localTrackId, previewing, requestSpotifyPlayback]);
   const captured = capture.recordings;
   const showRecordingMeter = settings.ttml_creator && settings.auto_record;
   const saved = recorded?.uri === current?.uri ? recorded : undefined;

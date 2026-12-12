@@ -535,7 +535,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       flag("ttml_creator", "TTML Creator", "Add an editor button beside fullscreen in the playbar to write and time lyrics for the playing song.",
         "ttml creator maker editor sync timing word by word karaoke amll make lyrics"),
       (settings.ttml_creator || searching) && <SettingRow key="auto_record" label="Auto Record"
-        help="Ask to share Spotify audio when Lyssna Lyrics loads. Save audio on this device for playback and spectrograms while sharing is active."
+        help="Ask to share audio when Spotify plays on this computer. Save audio for playback and spectrograms. Recording stops if you switch devices."
         keywords="automatic recording capture audio spectrogram startup"
         unavailable={settings.ttml_creator ? undefined : "Turn on TTML Creator first."}>
         <Toggle label="Auto Record" checked={settings.auto_record} onChange={(auto_record) => {

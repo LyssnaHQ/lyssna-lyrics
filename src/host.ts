@@ -1,4 +1,5 @@
 import type { ComponentType, ReactElement, ReactNode } from "react";
+import { checkLocalPlayback, requireLocalPlayback } from "./spotify-connect";
 import { hosts } from "./host-react";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 import { localSongTags, spotifySongKey } from "./spotify-song";
@@ -378,7 +379,11 @@ export function getHost() {
   const customApps = new Set(["marketplace", "lyrics-plus", ...customAppRoutes(spice?.Config), ...customAppRoutes(kit?.Config)]);
   const spotifyWeb = kit?.Http ?? spice?.CosmosAsync;
   const nativeWindow = (kit?.Platform.NativeAPI ?? spice?.Platform?.NativeAPI) as NativeWindowAPI | undefined;
-  const writeVolume = (level: number) => kit ? kit.Player.setVolume(level) : spice?.Player.setVolume?.(level);
+  const writeVolume = async (level: number, expectedLock?: number) => {
+    if (await checkLocalPlayback() && lockedVolume === expectedLock) {
+      return kit ? kit.Player.setVolume(level) : spice?.Player.setVolume?.(level);
+    }
+  };
   let lockedVolume: number | undefined;
   let volumeBeforeLock: number | undefined;
   let volumeWrite = Promise.resolve();
@@ -596,13 +601,15 @@ export function getHost() {
         cover: albumArtwork(track),
       };
     },
-    seek: (ms: number) => kit ? kit.Player.seek(ms) : spice?.Player.seek(ms),
+    async seek(ms: number) { if (await checkLocalPlayback()) return kit ? kit.Player.seek(ms) : spice?.Player.seek(ms); },
     async playTrack(uri: string) {
+      await requireLocalPlayback();
       const player = kit?.Player ?? spice?.Player;
       if (!player?.playUri) throw new Error("This Spotify client cannot open saved songs.");
       await player.playUri(uri);
     },
     async playTrackAt(uri: string, positionMs: number) {
+      await requireLocalPlayback();
       const player = playerAPI();
       if (!player?.play) return false;
       await player.play({ uri }, {}, {
@@ -632,6 +639,7 @@ export function getHost() {
     spotifyLibrary: (kit?.Platform.LibraryAPI ?? spice?.Platform?.LibraryAPI) as SpotifyLibrary | undefined,
     spotifyMenus: spice?.ReactComponent ?? kit?.ReactComponent,
     queueSpotifyItems: typeof queuePlayer?.addToQueue === "function" ? async (uris: string[]) => {
+      await requireLocalPlayback();
       if (!uris.length) throw new Error("This release has no available tracks.");
       await queuePlayer.addToQueue?.(uris.map(uri => ({ uri })));
     } : undefined,
@@ -760,9 +768,9 @@ export function getHost() {
       const state = playerState();
       return state?.isPaused ?? state?.is_paused ?? !playing();
     },
-    toggle: () => kit ? kit.Player.toggle() : spice?.Player.togglePlay(),
-    previous: () => kit ? kit.Player.previous() : spice?.Player.back?.(),
-    next: () => kit ? kit.Player.next() : spice?.Player.next?.(),
+    async toggle() { if (await checkLocalPlayback()) return kit ? kit.Player.toggle() : spice?.Player.togglePlay(); },
+    async previous() { if (await checkLocalPlayback()) return kit ? kit.Player.previous() : spice?.Player.back?.(); },
+    async next() { if (await checkLocalPlayback()) return kit ? kit.Player.next() : spice?.Player.next?.(); },
     volume: () => kit ? kit.Player.volume : spice?.Player.getVolume?.() ?? 0,
     captureBitrate() {
       // The current playback quality, which can differ from the user's selected target.
@@ -841,7 +849,7 @@ export function getHost() {
       const atTarget = (current: number) => Math.abs(current - level) <= 0.0001;
       const enforceVolume = () => {
         volumeWrite = volumeWrite.then(async () => {
-          if (lockedVolume === level && !atTarget(this.volume())) await writeVolume(level);
+          if (lockedVolume === level && !atTarget(this.volume())) await writeVolume(level, level);
         }).catch(() => {});
       };
       enforceVolume();
@@ -869,18 +877,19 @@ export function getHost() {
       const restrictions = playerState()?.restrictions;
       return restrictions?.canToggleRepeatTrack === false || !!restrictions?.disallowTogglingRepeatTrackReasons?.length;
     },
-    setRepeat(mode: RepeatMode) {
+    async setRepeat(mode: RepeatMode) {
+      if (!await checkLocalPlayback()) return;
       if (kit) return kit.Player.setRepeat?.(mode);
       const player = spice?.Player.origin;
       const index = repeatModes.indexOf(mode);
       return player?.setRepeat ? player.setRepeat(index) : spice?.Player.setRepeat?.(index);
     },
     shuffle: () => kit ? kit.Player.shuffle : spice?.Player.getShuffle?.() ?? false,
-    toggleShuffle: () => kit ? kit.Player.setShuffle?.(!kit.Player.shuffle) : spice?.Player.toggleShuffle?.(),
+    async toggleShuffle() { if (await checkLocalPlayback()) return kit ? kit.Player.setShuffle?.(!kit.Player.shuffle) : spice?.Player.toggleShuffle?.(); },
     liked: () => kit ? kit.Player.liked : spice?.Player.getHeart?.() ?? false,
     toggleLiked: () => kit ? kit.Player.setLiked?.(!kit.Player.liked) : spice?.Player.toggleHeart?.(),
     canJumpDJ: () => !!djAction(),
-    jumpDJ: () => djAction()?.(),
+    async jumpDJ() { if (await checkLocalPlayback()) return djAction()?.(); },
     djPromptSession(playlistUri?: string, requirePrompt = false) {
       const state = playerState();
       if (playlistUri && state?.context?.uri !== playlistUri) return;
@@ -888,6 +897,7 @@ export function getHost() {
       return djPromptSession(state);
     },
     async promptDJ(text: string, session: string, input: "text" | "voice" = "text") {
+      await requireLocalPlayback();
       const player = playerAPI();
       const state = playerState(player);
       if (!state || djPromptSession(state) !== session) throw new Error("The DJ session changed. Reopen Ask DJ to try again.");
@@ -910,6 +920,7 @@ export function getHost() {
     playbackItemUid: () => playerState()?.item?.uid,
     creatorPlaybackContext,
     async restoreCreatorPlaybackContext(snapshot: CreatorPlaybackContext, position: number, playing: boolean) {
+      if (!await checkLocalPlayback()) return;
       await playerAPI()?.play?.(snapshot.source, {}, {
         skipTo: snapshot.track, seekTo: Math.max(0, Math.round(position)), initiallyPaused: !playing, alwaysPlaySomething: false,
       });
