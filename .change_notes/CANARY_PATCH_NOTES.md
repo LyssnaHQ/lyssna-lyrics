@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.2-e3f570b
+
+### ✨ Highlights
+
+- Choose **Off**, **On**, or **Prompt** under **Settings > Tools > Auto Record**. **On** records while you share Spotify audio. **Prompt** also asks you to share at startup.
+- The sharing prompt sits higher above the playbar, hides during update notices and stays dismissed after a successful share.
+
 ## v1.5.2-5e36742
 
 ### ✨ Highlights
