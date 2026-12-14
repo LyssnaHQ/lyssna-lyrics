@@ -1,6 +1,7 @@
 import type { Line, Lyrics, Word } from "./types";
 import { ttmlLinesInSourceOrder } from "../local-lyrics";
 import { repeatedPieces, symbolPieces } from "./ttml-syllables";
+import { textDirection } from "../lyssna/text-direction";
 import {
   bareSongPart,
   normalizeSongPart,
@@ -3426,16 +3427,20 @@ export function toTtml(
       ? (lineTimingOnly(paragraph.lead) ? escape(textOf(paragraph.lead))
         : spans(paragraph.lead, false, (unit) => own(unit.sungBy))) + extras(paragraph.lead)
       : "";
+    // Readers that follow TTML styling get each line's direction; Lyssna's
+    // own players read the same from the script.
+    const direction = textDirection(textOf(first));
     const backgrounds = paragraph.backgrounds
       .map((line) => {
         const span = lineSpan(line, true)!;
         const voice = own(line.sungBy);
+        const ownDirection = textDirection(textOf(line));
         const text = lineTimingOnly(line) ? escape(textOf(line))
           : spans(line, false, (unit) => unit.sungBy !== line.sungBy ? own(unit.sungBy) : undefined);
-        return `<span ttm:role="x-bg" begin="${formatTime(span.start)}" end="${formatTime(span.end)}"${voice ? ` lyssna:voice="${escape(voice)}"` : ""}>${text}</span>`;
+        return `<span ttm:role="x-bg" begin="${formatTime(span.start)}" end="${formatTime(span.end)}"${voice ? ` lyssna:voice="${escape(voice)}"` : ""}${ownDirection !== direction ? ` tts:direction="${ownDirection}"` : ""}>${text}</span>`;
       })
       .join("");
-    const p = `<p begin="${formatTime(begin)}" end="${formatTime(finish)}" ttm:agent="${agent}"${lineVoice ? ` lyssna:voice="${escape(lineVoice)}"` : ""} itunes:key="L${index + 1}">${lead}${backgrounds}</p>`;
+    const p = `<p begin="${formatTime(begin)}" end="${formatTime(finish)}" ttm:agent="${agent}"${lineVoice ? ` lyssna:voice="${escape(lineVoice)}"` : ""}${direction === "rtl" ? ' tts:direction="rtl"' : ""} itunes:key="L${index + 1}">${lead}${backgrounds}</p>`;
     const last = sections.at(-1);
     if (!last || paragraph.section)
       sections.push({
@@ -3498,7 +3503,7 @@ export function toTtml(
   ].join("");
   const duration = Math.max(end, meta.durationMs ?? 0);
   const timing = wordTimed ? "Word" : paragraphs.length ? "Line" : "None";
-  return `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:amll="http://www.example.com/ns/amll" xmlns:itunes="http://music.apple.com/lyric-ttml-internal"${lines.some((line) => line.part && line.singer) || readings.some((reading) => reading.includes("lyssna:pieces")) || body.includes("lyssna:voice") ? ` xmlns:lyssna="${LYSSNA_NS}"` : ""} itunes:timing="${timing}"><head><metadata>${metadata}</metadata></head><body dur="${formatTime(duration)}">${body}</body></tt>`;
+  return `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:amll="http://www.example.com/ns/amll" xmlns:itunes="http://music.apple.com/lyric-ttml-internal"${body.includes("tts:direction") ? ' xmlns:tts="http://www.w3.org/ns/ttml#styling"' : ""}${lines.some((line) => line.part && line.singer) || readings.some((reading) => reading.includes("lyssna:pieces")) || body.includes("lyssna:voice") ? ` xmlns:lyssna="${LYSSNA_NS}"` : ""} itunes:timing="${timing}"><head><metadata>${metadata}</metadata></head><body dur="${formatTime(duration)}">${body}</body></tt>`;
 }
 
 export function fileName(meta: SongMeta): string {
