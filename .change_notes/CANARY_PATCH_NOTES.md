@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.2-89136b8
+
+### ✨ Highlights
+
+- Look for the globe speech bubble on the lyrics toolbar to open **Translations**. **Romanization** keeps its 文/A icon.
+
 ## v1.5.2-d79dd02
 
 ### ✨ Highlights
