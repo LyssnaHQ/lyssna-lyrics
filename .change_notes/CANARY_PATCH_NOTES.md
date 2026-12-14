@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.2-e10123b
+
+### ✨ Highlights
+
+- Restored the previous layout and duet alignment for Persian and other right-to-left lyrics. TTML Creator no longer adds text direction tags when saving lyrics.
+
 ## v1.5.2-42d06d2
 
 ### ✨ Highlights
