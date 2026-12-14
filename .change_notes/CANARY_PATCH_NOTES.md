@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.2-41337a5
+
+### ✨ Highlights
+
+- If a font is unavailable, the lyrics toolbar keeps your previous font without expanding to show an error. You can still see font errors in **Settings**.
+
 ## v1.5.2-e10123b
 
 ### ✨ Highlights
