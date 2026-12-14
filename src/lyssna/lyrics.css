@@ -603,9 +603,15 @@
 .lyric-syllable.joined-end {
   transform-origin: left 75%;
 }
-/* Keep RTL text in the same inline flow for bidi ordering and joining. */
-.lyric-line :is(.lyric-word, .lyric-word > .lyric-syllable):dir(rtl) {
+/* Keep connected letters inline across timing boundaries. Only the complete
+   Arabic-script word gets a transformable box, including on mixed lines. */
+.lyric-line .lyric-word:not([data-joined-script]):dir(rtl),
+.lyric-line .lyric-word > .lyric-syllable:dir(rtl),
+.lyric-word[data-joined-script] > .lyric-syllable {
   display: inline;
+}
+.lyric-word[data-joined-script] {
+  transform-origin: center 75%;
 }
 /* Lyssna and Custom presets: split syllables keep full size while more of
    the line follows, so no gaps open; the line's final syllable and Space

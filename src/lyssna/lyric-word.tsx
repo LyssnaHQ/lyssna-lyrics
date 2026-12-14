@@ -21,10 +21,12 @@ export const LyricWord = memo(function LyricWord({
 }) {
   const whitespace = words[0]?.text.match(/^\s+/u)?.[0] ?? "";
   const trailing = /\s$/u.test(words.at(-1)?.text ?? "");
+  const joinedScript = words.some(word => /\p{Script=Arabic}/u.test(word.text));
   return (
     <span className="lyric-word-group">
       {whitespace}
       <span className="lyric-word"
+        data-joined-script={joinedScript ? "" : undefined}
         data-word-start={appleTiming?.ripple ? appleTiming.start : undefined}
         data-word-end={appleTiming?.ripple ? appleTiming.end : undefined}>
         {words.map((word, part) => {

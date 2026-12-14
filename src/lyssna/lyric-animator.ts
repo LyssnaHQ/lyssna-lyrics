@@ -35,6 +35,7 @@ interface Piece {
   written: Map<string, string>;
 }
 interface Syllable extends Piece {
+  joinedWord?: Piece & { start: number; end: number };
   start: number;
   end: number;
   letters: Piece[];
@@ -179,6 +180,7 @@ export class LyricAnimator {
     else this.unlayer(index);
     for (const syllable of syllables) {
       clear(syllable);
+      if (syllable.joinedWord) clear(syllable.joinedWord);
       syllable.letters.forEach(clear);
     }
     this.live.delete(index);
@@ -206,6 +208,7 @@ export class LyricAnimator {
     // across floating pieces); otherwise they match the line's words.
     const timed = nodes[0].dataset.start !== undefined;
     if (!timed && nodes.length !== words.length) return undefined;
+    let joinedWord: Syllable["joinedWord"];
     return Array.from(nodes, (node, part) => {
       const emphasis = node.classList.contains("emphasis");
       const start = timed ? Number(node.dataset.start) : words[part].start_ms,
@@ -217,6 +220,17 @@ export class LyricAnimator {
           )
         : [];
       const base = piece(node);
+      // Only the first syllable drives the box. Each syllable still paints
+      // its own sweep, even when timings overlap or arrive out of order.
+      const parent = node.parentElement;
+      const first = parent !== joinedWord?.element;
+      if (first) {
+        joinedWord = parent?.hasAttribute("data-joined-script")
+          ? { ...piece(parent), start, end } : undefined;
+      } else if (joinedWord) {
+        joinedWord.start = Math.min(joinedWord.start, start);
+        joinedWord.end = Math.max(joinedWord.end, end);
+      }
       const word = node.parentElement?.dataset;
       const ripple = this.appleStyle && word?.wordStart !== undefined
         ? { start: Number(word.wordStart), end: Number(word.wordEnd) }
@@ -229,6 +243,7 @@ export class LyricAnimator {
         ).lift;
       return {
         ...base,
+        joinedWord: first ? joinedWord : undefined,
         start,
         end: end - (emphasis && !this.appleStyle ? MOTION.emphasisTailMs : 0),
         letters,
@@ -351,6 +366,11 @@ export class LyricAnimator {
       let awake = false;
       for (const syllable of syllables) {
         const goal = wordGoal(syllable.start, syllable.end, ahead);
+        const word = syllable.joinedWord;
+        if (word && !this.reduceMotion) {
+          this.apply(word, wordGoal(word.start, word.end, ahead), seconds, undefined);
+          awake ||= !word.springs.asleep;
+        }
         // Held words move as a block while their letters carry the fill and
         // glow.
         this.apply(

@@ -149,7 +149,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   const activeScrub = useRef<CreatorScrub>(undefined);
   const playbackClock = useMemo(createCreatorPlaybackClock, []);
   const edgeSeek = useRef(0);
-  const spotifyCommand = useRef<{ sent: boolean; wanted: boolean; timeout: number }>(undefined);
+  const spotifyCommand = useRef<{ sent: boolean; wanted: boolean; issued: boolean; timeout: number }>(undefined);
   const [spotifyIntent, setSpotifyIntent] = useState<boolean>();
   const loadedAudio = audio?.uri === current?.uri ? audio : undefined;
   const audioForSong = !spotifyPreview && loadedAudio?.url !== outOfRangeAudio ? loadedAudio : undefined;
@@ -183,9 +183,22 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
       return;
     }
     if (host.playing() === wanted) return;
-    spotifyCommand.current = { sent: wanted, wanted, timeout: view.setTimeout(clearSpotifyCommand, 1500) };
+    const command = { sent: wanted, wanted, issued: false, timeout: view.setTimeout(clearSpotifyCommand, 1500) };
+    spotifyCommand.current = command;
     setSpotifyIntent(wanted);
-    void host.toggle().catch(error => {
+    // The device check is asynchronous. A second key press or Spotify's own
+    // shortcut can change the desired or actual state before the toggle runs.
+    void host.toggleIf(() => {
+      if (spotifyCommand.current !== command) return false;
+      if (host.playing() === command.wanted) {
+        clearSpotifyCommand();
+        return false;
+      }
+      command.sent = command.wanted;
+      command.issued = true;
+      return true;
+    }).catch(error => {
+      if (spotifyCommand.current !== command) return;
       clearSpotifyCommand();
       notify(String(error), true);
     });
@@ -226,9 +239,10 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     }
     const pending = spotifyCommand.current;
     const restore = () => {
-      if (host.track()?.id === track.id && host.playing() !== wanted) host.toggle();
+      if (host.track()?.id !== track.id || host.playing() === wanted) return;
+      void host.toggleIf(() => host.track()?.id === track.id && host.playing() !== wanted);
     };
-    if (pending && host.playing() !== pending.sent) {
+    if (pending?.issued && host.playing() !== pending.sent) {
       if (pending.sent !== wanted) void waitForPlayer(host, () =>
         host.track()?.id !== track.id || host.playing() === pending.sent, 1500).then(restore);
     } else restore();
@@ -250,16 +264,28 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     return () => { unwatch(); clearSpotifyCommand(); };
   }, [host, current?.id, clearSpotifyCommand, requestSpotifyPlayback, updatePosition]);
   useLayoutEffect(() => {
-    if (!here || previewing || !localTrackId) return;
+    const element = audioElement.current;
+    if (!here || previewing || !localTrackId || !element) return;
     returningToSpotify.current = false;
     const keepSpotifyPaused = () => {
       if (returningToSpotify.current || host.track()?.id !== localTrackId) return;
-      if (host.playing() || spotifyCommand.current?.wanted) requestSpotifyPlayback(false);
+      // Silence the local copy while Spotify acknowledges the pause. Check
+      // again on local playback in case Spotify missed a playpause event.
+      const playing = host.playing();
+      if (element.muted !== playing) element.muted = playing;
+      if (playing || spotifyCommand.current?.wanted) requestSpotifyPlayback(false);
     };
-    const unwatch = host.watch(keepSpotifyPaused);
+    const unwatch = host.watch(keepSpotifyPaused, true);
+    element.addEventListener("play", keepSpotifyPaused);
+    element.addEventListener("timeupdate", keepSpotifyPaused);
     keepSpotifyPaused();
-    return unwatch;
-  }, [host, here, localTrackId, previewing, requestSpotifyPlayback]);
+    return () => {
+      unwatch();
+      element.removeEventListener("play", keepSpotifyPaused);
+      element.removeEventListener("timeupdate", keepSpotifyPaused);
+      element.muted = false;
+    };
+  }, [host, here, localTrackId, audioForSong, previewing, requestSpotifyPlayback]);
   const captured = capture.recordings;
   const showRecordingMeter = settings.ttml_creator && settings.auto_record;
   const saved = recorded?.uri === current?.uri ? recorded : undefined;

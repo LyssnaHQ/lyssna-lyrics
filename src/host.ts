@@ -420,6 +420,9 @@ export function getHost() {
   const queuePlayer = (kit?.Platform.PlayerAPI ?? spice?.Platform?.PlayerAPI) as PlayerAPI | undefined;
   const playerState = (player = playerAPI()) => player?._state ?? kit?.Player.state ?? spice?.Player.data;
   const playing = () => kit ? kit.Player.isPlaying : spice?.Player.isPlaying() ?? false;
+  async function toggleIf(needed: () => boolean) {
+    if (await checkLocalPlayback() && needed()) return kit ? kit.Player.toggle() : spice?.Player.togglePlay();
+  }
   function djPromptSession(state = playerState()) {
     if (isDJContext(state?.context)) return state?.sessionId || state?.context?.uri;
   }
@@ -768,7 +771,8 @@ export function getHost() {
       const state = playerState();
       return state?.isPaused ?? state?.is_paused ?? !playing();
     },
-    async toggle() { if (await checkLocalPlayback()) return kit ? kit.Player.toggle() : spice?.Player.togglePlay(); },
+    toggle: () => toggleIf(() => true),
+    toggleIf,
     async previous() { if (await checkLocalPlayback()) return kit ? kit.Player.previous() : spice?.Player.back?.(); },
     async next() { if (await checkLocalPlayback()) return kit ? kit.Player.next() : spice?.Player.next?.(); },
     volume: () => kit ? kit.Player.volume : spice?.Player.getVolume?.() ?? 0,
