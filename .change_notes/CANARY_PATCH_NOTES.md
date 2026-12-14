@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.2-2b49b1b
+
+### ✨ Highlights
+
+- In **TTML Creator**, choose **Forget split** in the **Split word** dialog to clear a saved split for that word and restore the automatic suggestion.
+
 ## v1.5.2-41337a5
 
 ### ✨ Highlights
