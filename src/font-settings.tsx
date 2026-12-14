@@ -8,8 +8,8 @@ import { SuggestionInput } from "./suggestion-input";
 type FontField = "ui_font" | "lyric_font";
 const defaultLabel = "Default";
 const systemSuggestions = ["Segoe UI", "Arial", "Georgia", "Verdana", "Trebuchet MS", "Consolas"];
-const appFallback = '"Lyssna Metropolis", "Segoe UI Variable Text", "Segoe UI", Arial, sans-serif';
-const lyricFallback = '"Lyssna Inter", "Segoe UI", sans-serif';
+const appFallback = '"Lyssna Metropolis", "Lyssna Vazirmatn", "Segoe UI Variable Text", "Segoe UI", Arial, sans-serif';
+const lyricFallback = '"Lyssna Inter", "Lyssna Vazirmatn", "Segoe UI", sans-serif';
 const fontToggle = { lyric_font: "lyrics_font_enabled", ui_font: "custom_fonts_enabled" } as const;
 
 function fontChoice(value?: string) {

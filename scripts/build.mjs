@@ -48,7 +48,8 @@ const licenses = ["lucide-react/LICENSE", "@kawarp/core/LICENSE", "transliterati
   "compromise/LICENSE", "compromise-speech/LICENSE", "efrt/LICENSE", "suffix-thumb/LICENSE",
   "@enaium/openh264-kmp/LICENSE", "mediabunny/LICENSE"]
   .map((path) => readFileSync(join("node_modules", path), "utf8").trim());
-for (const path of ["src/fonts/Inter-OFL.txt", "src/fonts/Metropolis-Unlicense.txt", "src/fonts/Adobe-Blank-OFL.txt"]) {
+for (const path of ["src/fonts/Inter-OFL.txt", "src/fonts/Vazirmatn-OFL.txt",
+  "src/fonts/Metropolis-Unlicense.txt", "src/fonts/Adobe-Blank-OFL.txt"]) {
   licenses.push(readFileSync(path, "utf8").trim());
 }
 licenses.push(readFileSync("crates/wrapped-audio/THIRD_PARTY_LICENSES.txt", "utf8").trim());

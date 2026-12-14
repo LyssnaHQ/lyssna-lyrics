@@ -60,6 +60,8 @@ Lyssna's gibberish dictionary and filter, and the full screen transport glyphs, 
 
 The desktop Lyssna fonts are [Inter](https://github.com/rsms/inter) by the Inter Project Authors under the SIL Open Font License and [Metropolis](https://github.com/chrismsimpson/Metropolis) by Chris Simpson under the Unlicense. Their license texts accompany the built plugin.
 
+Lyssna also bundles [Vazirmatn Non-Latin v33.003](https://github.com/rastikerdar/vazirmatn/tree/v33.003/misc/Non-Latin) for Arabic and Persian text. Copyright 2015 The Vazirmatn Project Authors. The built plugin includes the SIL Open Font License 1.1 and copyright notice.
+
 ## Lyric romanization
 
 The WebAssembly romanizer uses [Lyssna's lyric-romanize crate](https://github.com/LyssLabs/lyssna-app/tree/679211d7b8b3f67649270df13653c232318f0598/crates/lyric-romanize) under AGPL-3.0. The plugin includes its source and a browser adapter in `crates/lyric-romanize`. Run `npm run build:romanization` with Rust's `wasm32-unknown-unknown` target to regenerate the downloadable engine.
