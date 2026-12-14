@@ -25,8 +25,6 @@ export interface Line {
   sung_by?: "second" | "third";
   section?: string;
   section_singer?: string;
-  /** From the TTML's tts:direction, when it declares one. */
-  direction?: "rtl" | "ltr";
   /** Position in the source TTML, before sorting by playback time. */
   ttmlIndex?: number;
 }

@@ -21,7 +21,6 @@ import type { AnimatorSettings } from "./animator-tuning";
 import { LyricAnimator } from "./lyric-animator";
 import { presetOf } from "./animator-tuning";
 import { LyricWord } from "./lyric-word";
-import { lineDirection } from "./text-direction";
 import { alignRainbowText, rainbowMode } from "./rainbow-text";
 import { LyricCountdown } from "./lyric-countdown";
 import { activeLines } from "./renderer";
@@ -594,7 +593,7 @@ const GravityWord = memo(function GravityWord({
 });
 
 function GravityAnnotation({ line, time }: { line: Line; time: number }) {
-  return <div className="lyric-translation gravity-translation" dir={lineDirection(line)}>
+  return <div className="lyric-translation gravity-translation" dir="auto">
     {line.words.length ? line.words.map((word, index) => (
       <span key={index} style={{ opacity: time >= word.start_ms ? 1 : 0.55 }}>{word.text}</span>
     )) : line.text}

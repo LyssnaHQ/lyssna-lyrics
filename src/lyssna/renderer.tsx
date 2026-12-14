@@ -11,7 +11,6 @@ import { LyricWord } from "./lyric-word";
 import { rainbowMode, watchRainbowLines } from "./rainbow-text";
 import { engineLines, glideScroll, GLIDE_MS, lineBlur, stepScroll, tuneMotion, vocalEnd, vocalGap, vocalGaps, wordGroups, type ScrollSpring, type VocalGap } from "./lyric-motion";
 import type { Line, Lyrics, Word } from "./types";
-import { lineDirection, rightToLeftSong, textDirection } from "./text-direction";
 import { defaults, type Settings } from "../settings";
 import { LyricCredits } from "../credits";
 import { resolveSongVoices, type HeadingVoice } from "./voice-colors";
@@ -98,8 +97,6 @@ export function LyricsDisplay({
   const showSingerColors = settings.lyrics_section_display !== "off" && !captions;
   const songVoices = useMemo(() => showSingerColors && lyrics.lines.some(line => line.section)
     ? resolveSongVoices(lyrics.lines) : undefined, [lyrics.lines, showSingerColors]);
-  const rightToLeft = useMemo(() => rightToLeftSong(lyrics.lines), [lyrics.lines]);
-  const flipDuet = !!settings.lyrics_flip_duet || rightToLeft;
   const scrollingWriters = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
   const [atEnd, setAtEnd] = useState(false);
@@ -602,7 +599,7 @@ export function LyricsDisplay({
     );
   return (
     <div
-      className={`lyrics-display ${compact ? "compact" : ""} ${footerMode !== "off" ? "has-pinned-footer" : ""} ${!lyrics.synced ? "static-lyrics" : ""} ${settings.reduce_motion ? "reduce-motion" : ""} ${settings.lyrics_simple ? "simple-lyrics" : ""} ${settings.lyrics_right_align ? "lyrics-right" : ""} ${flipDuet ? "lyrics-flip-duet" : ""} ${settings.lyrics_wide_duet === false ? "" : "lyrics-wide-duet"} ${settings.lyrics_line_hover ? "lyrics-line-hover" : ""} ${lyrics.lines.some((line) => line.opposite) ? "has-duet" : ""} ${settings.lyrics_minimal && !compact ? "minimal" : ""} ${highlighter ? "highlighter" : ""} ${settings.lyrics_keep_overlaps !== false ? "keep-overlaps" : ""} ${lyrics.synced && lyrics.lines.length && lyricTime >= Math.max(...lyrics.lines.map(vocalEnd)) ? "all-sung" : ""} ${settings.lyrics_credits_follow && endsOnRight(lyrics.lines, flipDuet || !!settings.lyrics_right_align) ? "credits-right" : ""}`}
+      className={`lyrics-display ${compact ? "compact" : ""} ${footerMode !== "off" ? "has-pinned-footer" : ""} ${!lyrics.synced ? "static-lyrics" : ""} ${settings.reduce_motion ? "reduce-motion" : ""} ${settings.lyrics_simple ? "simple-lyrics" : ""} ${settings.lyrics_right_align ? "lyrics-right" : ""} ${settings.lyrics_flip_duet ? "lyrics-flip-duet" : ""} ${settings.lyrics_wide_duet === false ? "" : "lyrics-wide-duet"} ${settings.lyrics_line_hover ? "lyrics-line-hover" : ""} ${lyrics.lines.some((line) => line.opposite) ? "has-duet" : ""} ${settings.lyrics_minimal && !compact ? "minimal" : ""} ${highlighter ? "highlighter" : ""} ${settings.lyrics_keep_overlaps !== false ? "keep-overlaps" : ""} ${lyrics.synced && lyrics.lines.length && lyricTime >= Math.max(...lyrics.lines.map(vocalEnd)) ? "all-sung" : ""} ${settings.lyrics_credits_follow && endsOnRight(lyrics.lines, !!(settings.lyrics_flip_duet || settings.lyrics_right_align)) ? "credits-right" : ""}`}
       data-following={following}
       data-animator={preset}
       data-apple-style={appleStyle || undefined}
@@ -767,8 +764,7 @@ const SectionHeading = memo(function SectionHeading({ line, blur, voices }: {
   line: Line; blur: number; voices?: readonly HeadingVoice[];
 }) {
   return <div className={`lyric-section${line.opposite ? " opposite" : ""}`}
-    dir={textDirection(`${line.section ?? ""} ${voices?.map(({ name }) => name).join(" ") ?? ""}`)}
-    style={{ "--blur": `${blur}px` } as CSSProperties}>
+    dir="auto" style={{ "--blur": `${blur}px` } as CSSProperties}>
     <span className="rainbow-text">{line.section}{voices?.length ? " · " : ""}</span>
     {voices?.length ? voices.map(({ before, name, rgb }, index) => <Fragment key={index}>
       {before && <span className="rainbow-text">{before}</span>}
@@ -823,7 +819,7 @@ const LyricRow = memo(function LyricRow({
   return (
     <Element
       ref={action.ref}
-      dir={lineDirection(line)}
+      dir="auto"
       className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}`}
       data-voice-glow={voiceGlow > 0 || undefined}
       style={{
@@ -848,12 +844,12 @@ const LyricRow = memo(function LyricRow({
       </span>
       {line.reading && (
         // Sung like the line above it, with calmer motion.
-        <span className="lyric-romanization sung" dir={lineDirection(line.reading)}>
+        <span className="lyric-romanization sung" dir="auto">
           <LyricWords line={line.reading} appleStyle={appleStyle} />
         </span>
       )}
       {line.translatedLine && (
-        <span className="lyric-translation sung" dir={lineDirection(line.translatedLine)}>
+        <span className="lyric-translation sung" dir="auto">
           <LyricWords line={line.translatedLine} appleStyle={appleStyle} />
         </span>
       )}

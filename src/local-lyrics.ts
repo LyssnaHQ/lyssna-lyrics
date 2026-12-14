@@ -57,12 +57,6 @@ function timestamp(value: string | null): number | undefined {
 const attribute = (element: Element, name: string) => Array.from(element.attributes).find((attribute) => attribute.localName === name)?.value;
 const role = (element: Element) => attribute(element, "role") ?? "";
 const lyssnaNamespace = "https://lyssna.org/ns/ttml";
-const declaredDirection = (element: Element) => {
-  for (let node: Element | null = element; node; node = node.parentElement) {
-    const value = attribute(node, "direction")?.trim().toLowerCase();
-    if (value === "rtl" || value === "ltr") return value;
-  }
-};
 
 export function replaceLocalTtmlWords(text: string, edits: { start: number; end: number; before: string; after: string }[]) {
   const xml = new DOMParser().parseFromString(text, "application/xml");
@@ -234,7 +228,6 @@ function lyricLine(element: Element, start: number, end: number, background: boo
     if (backgroundWrapper(romanization)) romanization = romanization.slice(1, -1).trim();
   }
   const voice = voiceOf(agent, lineVoice);
-  const direction = declaredDirection(element);
   const startAt = words[0]?.start_ms ?? start;
   const word = words[0];
   const wholeLineSpan = words.length === 1 && word.start_ms === start && word.end_ms === end &&
@@ -246,7 +239,6 @@ function lyricLine(element: Element, start: number, end: number, background: boo
     ...(translationWords?.length && { translation_words: translationWords }),
     ...(useWordTiming && reading?.length && { romanization_words: timedReadings(words, reading) }),
     ...(voice && voice !== "first" && { sung_by: voice }),
-    ...(direction && { direction }),
   };
   return { line, wholeLineSpan };
 }
