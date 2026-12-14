@@ -87,8 +87,9 @@ export function copySpotifyFonts(page: Document) {
   if (families.trim()) page.documentElement.style.setProperty("--encore-body-font-stack", families);
 }
 
-export function FontControl({ field, settings, change, view }: {
+export function FontControl({ field, settings, change, view, showErrors = true }: {
   field: FontField; settings: Settings; change(patch: Partial<Settings>): void; view: Window;
+  showErrors?: boolean;
 }) {
   const label = field === "lyric_font" ? "Lyrics font" : "App font";
   const value = fontChoice(settings[field]);
@@ -112,7 +113,10 @@ export function FontControl({ field, settings, change, view }: {
     }
     void installedFontAvailable(chosen, view.document).then((available) => {
       if (request !== attempt.current) return;
-      if (!available) { setError(`Couldn’t load ${chosen}.`); return; }
+      if (!available) {
+        if (showErrors) setError(`Couldn't load ${chosen}.`);
+        return;
+      }
       const recent = readSettings().font_history;
       const remembered = (Array.isArray(recent) ? recent : []).map(fontChoice).filter(Boolean);
       change({ [field]: chosen, font_history: uniqueFamilies([chosen, ...remembered]) });
@@ -129,6 +133,7 @@ export function FontControl({ field, settings, change, view }: {
     </SuggestionInput>
     <Toggle label={`Use custom ${label.toLowerCase()}`} checked={enabled} onChange={(checked) => {
       ++attempt.current;
+      setError("");
       finish();
       change({ [fontToggle[field]]: checked });
     }} />

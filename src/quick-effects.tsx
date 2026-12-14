@@ -117,7 +117,7 @@ function VerticalFontPicker({ settings, change, view }: {
     </button>
     <div className="lyssna-quick-popover" id={id} ref={panel} popover="auto"
       onToggle={(event) => { if (event.newState === "closed" && !panel.current?.matches(":popover-open")) setOpen(false); }}>
-      <FontControl field="lyric_font" settings={settings} change={change} view={view} />
+      <FontControl field="lyric_font" settings={settings} change={change} view={view} showErrors={false} />
     </div>
   </>;
 }
@@ -169,7 +169,7 @@ export function QuickEffectPicker({ effect, settings, change, close, view, verti
   return <div className="lyssna-quick-picker">
     {effect.id === "lyric-font" ? <div className="lyssna-quick-font" ref={options}>
       {vertical ? <VerticalFontPicker settings={settings} change={change} view={view} />
-        : <FontControl field="lyric_font" settings={settings} change={change} view={view} />}
+        : <FontControl field="lyric_font" settings={settings} change={change} view={view} showErrors={false} />}
     </div> : <div className="lyssna-quick-choices" role="group" aria-label={effect.label} ref={options} onKeyDown={moveChoiceFocus}>
       {choices.map(({ value, label, selected, apply }) => {
         const Icon = choiceIcons[value];
