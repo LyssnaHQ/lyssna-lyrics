@@ -19,11 +19,11 @@ function fontChoice(value?: string) {
   return family;
 }
 
-export function selectedFont(settings: Settings, field: FontField) {
+function selectedFont(settings: Settings, field: FontField) {
   return settings[fontToggle[field]] ? fontChoice(settings[field]) || undefined : undefined;
 }
 
-export function fontFamily(family: string) {
+function fontFamily(family: string) {
   return `"${family.replace(/["\\]/g, "\\$&")}"`;
 }
 
@@ -60,6 +60,7 @@ export function appFontStyles(settings: Settings): CSSProperties {
   const lyrics = selectedFont(settings, "lyric_font");
   return {
     fontFamily: stack(app, appFallback),
+    // Keep one stack for the song so only missing glyphs fall back.
     "--lyric-font": stack(lyrics, lyricFallback),
     "--lyric-detail-font": lyrics ? stack(lyrics, lyricFallback) : undefined,
   } as CSSProperties;

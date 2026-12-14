@@ -454,10 +454,6 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   cursor: pointer;
 }
 
-.lyssna-lyrics-view .lyssna-default-lyrics-font {
-  --lyric-font: "Lyssna Inter", "Segoe UI", sans-serif;
-}
-
 .lyssna-lyrics-view .lyrics-line-hover button.lyric-line:hover {
   background-color: light-dark(#0000000f, #ffffff0f);
 }

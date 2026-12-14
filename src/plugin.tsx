@@ -24,7 +24,7 @@ import type { AudioAnalysisData } from "./experimental-word-sync";
 import { readSettings, saveSettings, settingsEvent, type Settings } from "./settings";
 import { channelLabels, SettingsPanel, type BuildOptions } from "./settings-panel";
 import { applySettingsReset, takeSettingsReset } from "./settings-reset";
-import { appFontStyles, copySpotifyFonts, selectedFont } from "./font-settings";
+import { appFontStyles, copySpotifyFonts } from "./font-settings";
 import { downloadTtml, keepTemporaryLyricsFor, listLocalLyrics, lyricsChanged, removeLocalLyrics } from "./local-lyrics";
 import { LoadTtml } from "./lyssna/load-ttml";
 import { useReviewerSettings } from "./ttml-reviewer";
@@ -41,7 +41,6 @@ import type { SongGimmicks } from "./lyssna-gimmicks";
 import { startLyssnaPresence } from "./lyssna-presence";
 import { findNowPlaying, findNowPlayingCover, findPlaybarCover, nowPlayingArtistCard, nowPlayingArtwork, nowPlayingCanvas, placeNowPlayingPreview } from "./now-playing";
 import { TrackMetadata } from "./track-metadata";
-import { useDefaultLyricsFont } from "./lyrics-font-fallback";
 import { clock, usePlayback, usePlaybackControls, usePosition } from "./playback";
 import { LyricsPopout, pictureInPicture } from "./popout";
 import { startEnhancements } from "./enhancements";
@@ -262,10 +261,9 @@ function WrappedCaptions({ host, uri, preloadedLyrics }: { host: Host; uri: stri
   const { lyrics } = useTrackLyrics(track, duration, window, settings, host, { preloadedLyrics });
   const rendered = useRenderedLyrics(lyrics, track?.id, duration, settings, host, settings.experimental_word_sync, false);
   const captions = useMemo(() => rendered && { ...rendered, lines: rendered.lines.filter(line => line.text.trim()) }, [rendered]);
-  const defaultFont = useDefaultLyricsFont(selectedFont(settings, "lyric_font"), lyrics, document);
   if (!track || !captions?.synced || captions.instrumental || !captions.lines.length) return null;
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
-  const fonts = appFontStyles(defaultFont ? { ...settings, lyrics_font_enabled: false } : settings);
+  const fonts = appFontStyles(settings);
   return <div className="wrapped-captions lyssna-lyrics-view" aria-label="Lyrics" style={fonts} data-lyrics-source={captions.source}>
     <WrappedLyricLines key={track.id} host={host} lyrics={captions} playing={playing} offset={offset} settings={settings} />
     <div className="wrapped-lyric-credit"><LyricCredits lyrics={captions} expanded discord={settings.lyrics_discord_usernames} /></div>
@@ -425,8 +423,6 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
   const rendered = useRenderedLyrics(lyrics, track.id, duration, settings, host, estimateTiming, settings.romanization_below, submittedLyrics);
   const fallbackWriters = extraWriters?.trackId === track.id && extraWriters.lyrics === lyrics &&
     extraWriters.appleEnabled === appleEnabled ? extraWriters.names : undefined;
-  const defaultFont = useDefaultLyricsFont(selectedFont(settings, "lyric_font"), lyrics, view.document);
-  const fontClass = defaultFont ? "lyssna-default-lyrics-font" : undefined;
   const upcoming = fullView && settings.lyrics_up_next && duration > 0 && position >= duration - 30_000 ? host.upcoming() : undefined;
   const upNext = upcoming && <div className="lyrics-up-next">
     <button type="button" className="lyrics-up-next-body first" onClick={host.next}>
@@ -453,7 +449,7 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
       event.stopPropagation();
       setQuoteTarget(target);
     });
-    return <div ref={lyricSizeSample} className={fontClass} style={{ display: "contents" }} onContextMenu={openQuoteMenu}>
+    return <div ref={lyricSizeSample} style={{ display: "contents" }} onContextMenu={openQuoteMenu}>
       <span ref={playMarker} hidden />
       {gravity && rendered.synced && rendered.lines.some((line) => line.words.length)
         ? <SpaceGravityLyrics lyrics={rendered} time={time} reduceMotion={settings.reduce_motion}
