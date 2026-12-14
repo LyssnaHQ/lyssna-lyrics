@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.2-d38671a
+
+### ✨ Highlights
+
+- Unsynced lyrics and section headings now stay sharp as you scroll, even with **Experimental word sync** turned off.
+
 ## v1.5.2-ac8e9db
 
 ### ✨ Highlights
