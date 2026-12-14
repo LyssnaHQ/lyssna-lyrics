@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.2-a5dedd5
+
+### ✨ Highlights
+
+- **Settings > Tools > Export log** now includes lyric timing and blur measurements when **Diagnostic logging** is on. These measurements exclude lyric text and track IDs.
+
 ## v1.5.2-d38671a
 
 ### ✨ Highlights
