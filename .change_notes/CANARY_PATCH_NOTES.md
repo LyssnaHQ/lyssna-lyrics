@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.2-72dcfa5
+
+### ✨ Highlights
+
+- Mixed-language lyrics keep your **Lyrics font** wherever it supports the text. English words in Persian songs no longer switch to the default font when lyrics load.
+
 ## v1.5.2-6a66f29
 
 ### ✨ Highlights
