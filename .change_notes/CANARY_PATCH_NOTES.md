@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.2-ac8e9db
+
+### ✨ Highlights
+
+- Lyrics and **TTML Creator** now include **Vazirmatn** for Arabic and Persian text. English keeps its existing font, and supported characters still use your custom lyrics font.
+
 ## v1.5.2-72dcfa5
 
 ### ✨ Highlights
