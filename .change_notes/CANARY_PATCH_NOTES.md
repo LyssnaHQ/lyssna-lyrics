@@ -1,5 +1,39 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3
+
+### Lyssna Lyrics 1.5.3 is out 🎉
+
+Look for the update notice in Spotify, or [install Lyssna Lyrics](https://github.com/LyssnaHQ/lyssna-lyrics#install).
+
+### ✨ Highlights
+
+- In **TTML Creator**, choose **Forget split** in the **Split word** dialog to clear a saved split for that word and restore the automatic suggestion.
+- Persian and other Arabic-script words now lift and scale as a whole while individual syllables highlight in time.
+- **Romanization** is pinned by default on new installs and previously empty toolbars. Look for the 文/A icon for **Romanization** and the globe speech bubble for **Translations**.
+- The **What's New** bell combines Spotify releases and unread Lyssna notifications. Its badge turns blue when new releases are waiting.
+
+### 🎤 Lyrics
+
+- Lyrics and **TTML Creator** now include **Vazirmatn** for Arabic and Persian. Mixed-language lyrics keep your custom font wherever it supports the text.
+- Unsynced lyrics and section headings stay sharp as you scroll, even with **Experimental word sync** off.
+- Apple Music lyric matching now uses track length to distinguish recordings of the same song.
+- If a font is unavailable, the toolbar keeps your previous font without expanding. Font errors still appear in **Settings**.
+
+### ✍️ TTML Creator and recording
+
+- Improved playback when you pause and resume quickly to prevent Spotify's original audio from playing over slowed audio.
+- Under **Settings > Tools > Auto Record**, choose **Off** to disable automatic recording, **On** to record while sharing Spotify audio, or **Prompt** to also ask for sharing at startup.
+- The sharing prompt sits higher above the playbar, hides during update notices and stays dismissed after a successful share.
+- Lyssna controls playback and volume only when this computer is the active Spotify device. Switching devices stops manual and automatic recording. Select **This computer** in Spotify and share audio again to resume.
+- **Wrapped** now asks you to select this computer before playback instead of transferring it automatically.
+
+### ⚙️ Settings and fixes
+
+- **Reset all settings** now clears more Creator preferences, including spectrogram zoom and gain, plus remembered sidebar locations.
+- **Reset all Lyssna data** now clears cached playlist folders and continues cleanup and sign-out if one step fails.
+- With **Diagnostic logging** on, **Settings > Tools > Export log** includes lyric timing and blur measurements. These measurements exclude lyric text and track IDs.
+
 ## v1.5.2-2b49b1b
 
 ### ✨ Highlights
