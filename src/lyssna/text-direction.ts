@@ -23,6 +23,16 @@ export const lineDirection = (line: Line): TextDirection =>
   line.direction ??
   textDirection(line.words.length ? line.words.map((word) => word.text).join("") : line.text);
 
+/** Most sung lines read right to left, as in Persian or Arabic songs: the
+ *  main singer then takes the right side and the others the left. */
+export function rightToLeftSong(lines: Line[]): boolean {
+  const sung = lines.filter(
+    (line) => !line.background && (line.words.length || line.text.trim()),
+  );
+  const rtl = sung.filter((line) => lineDirection(line) === "rtl").length;
+  return rtl > 0 && rtl * 2 >= sung.length;
+}
+
 /** Cursive scripts whose letters change shape across a syllable split, so
  *  the word must stay one run of text. */
 export const joinsLetters = (text: string) => JOINING_SCRIPT.test(text);
