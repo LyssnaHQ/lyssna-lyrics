@@ -86,7 +86,7 @@ export const defaults = {
   gravity_word_density: 100,
   lyrics_highlighter: false,
   lyrics_rainbow: false,
-  pinned_lyric_effects: [] as string[],
+  pinned_lyric_effects: ["romanized"] as string[],
   lyrics_highlighter_color: "#d4b80f",
   gravity_links: true,
   gravity_link_width: 100,
@@ -132,6 +132,7 @@ type StoredSettings = Partial<Settings> & {
   animated_covers_default_applied?: boolean;
   animated_covers?: boolean;
   lrcred_default_applied?: boolean;
+  romanization_pin_default_applied?: boolean;
   lyrics_credit_lyssna?: boolean;
   lyrics_prefer_apple?: boolean;
   lyrics_prefer_apple_word_sync?: boolean;
@@ -156,11 +157,17 @@ export function readSettings(): Settings {
   try {
     const { legacy_preferences_migrated: _migrated, desktop_animator_default_applied: _animator,
       animated_covers_default_applied, animated_covers: legacyAnimatedCovers, lrcred_default_applied,
+      romanization_pin_default_applied,
       lyrics_credit_lyssna: _legacyCredit, lyrics_prefer_apple: _legacyApplePriority,
       lyrics_prefer_apple_word_sync: legacyAppleSync, lyrics_sections: legacySections,
       sync_other_plugin_preferences: _legacySync,
       theme: _legacyTheme, saved_audio_trim_db: _legacyAudioTrim, auto_record_skip_complete: _legacySkipComplete, ...saved } = readRecord();
     const settings = { ...defaults, ...saved };
+    // Older builds persisted an empty toolbar by default. Respect later unpins.
+    if (!Array.isArray(saved.pinned_lyric_effects) ||
+        (!romanization_pin_default_applied && !saved.pinned_lyric_effects.length)) {
+      settings.pinned_lyric_effects = defaults.pinned_lyric_effects;
+    }
     settings.lyrics_section_display = normalizeSectionDisplay(saved.lyrics_section_display) ??
       normalizeSectionDisplay(legacySections) ?? defaults.lyrics_section_display;
     settings.lyrics_apple_sync_preference = normalizeAppleSyncPreference(saved.lyrics_apple_sync_preference, legacyAppleSync)
@@ -217,6 +224,7 @@ export function saveSettings(settings: Settings, migrated = legacyPreferencesMig
   localStorage.setItem(key, JSON.stringify({
     ...settings, legacy_preferences_migrated: migrated, desktop_animator_default_applied: true,
     animated_covers_default_applied: true, lrcred_default_applied: true,
+    romanization_pin_default_applied: true,
     // Older builds still read these toggles.
     lyrics_sections: settings.lyrics_section_display !== "off",
     animated_covers: settings.apple_animated_artwork !== "off",

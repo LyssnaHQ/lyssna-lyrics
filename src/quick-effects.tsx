@@ -7,7 +7,7 @@ import { lyricSources, setSongLyricSource, songLyricSource, sourceIds } from "./
 import { ANIMATOR_PRESETS, ANIMATOR_PRESET_LABELS, choosePreset, presetOf } from "./lyssna/animator-tuning";
 import { WORD_FILTER_OPTIONS } from "./lyssna/word-filter";
 import { languageMode, languageModes, languageModePatch } from "./lyssna/language-mode";
-import { TranslateIcon } from "./lyssna/toolbar-icons";
+import { RomanizationIcon } from "./lyssna/toolbar-icons";
 import type { Settings } from "./settings";
 
 function GravityIcon() {
@@ -48,7 +48,7 @@ export const quickEffects = [
   { id: "animator", kind: "picker", label: "Animator Presets", Icon: AnimatorIcon },
   { id: "word-filter", kind: "picker", label: "Unique word filters", Icon: () => <CaseSensitive size={18} strokeWidth={1.8} aria-hidden="true" /> },
   { id: "lyric-font", kind: "picker", label: "Lyrics font", Icon: () => <Type size={18} strokeWidth={1.8} aria-hidden="true" /> },
-  { id: "romanized", kind: "picker", label: "Romanization", Icon: TranslateIcon },
+  { id: "romanized", kind: "picker", label: "Romanization", Icon: RomanizationIcon },
   { id: "lyrics_translations", kind: "picker", label: "Translations", Icon: () => <Languages size={18} strokeWidth={1.8} aria-hidden="true" /> },
 ] as const;
 

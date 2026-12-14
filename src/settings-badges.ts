@@ -8,7 +8,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   auto_record: { revision: 2, label: "Updated" },
   reset: { revision: 1, label: "Updated" },
   "creator-romanization-view": { revision: 1 },
-  romanized: { revision: 1, label: "Updated" },
+  romanized: { revision: 2, label: "Updated" },
   lyrics_translations: { revision: 1, label: "Updated" },
   romaji_as_written: { revision: 1, label: "Updated" },
   "source:unison": { revision: 1 },

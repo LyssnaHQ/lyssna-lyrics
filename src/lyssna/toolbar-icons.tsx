@@ -1,6 +1,6 @@
 /**
  * Lyrics toolbar icons drawn in parts so each part can move on hover.
- * Shapes are Lucide's (lucide-react 0.577, ISC), split into groups.
+ * Includes Lucide shapes (lucide-react 0.577, ISC), split into groups.
  */
 import type { ReactNode } from "react";
 
@@ -23,19 +23,11 @@ function Icon({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-/** 文A: the symbol comes forward on hover and stays while romanizing. */
-export const TranslateIcon = () => (
-  <Icon name="translate">
-    <g className="part-symbol">
-      <path d="m5 8 6 6" />
-      <path d="m4 14 6-6 2-3" />
-      <path d="M2 5h12" />
-      <path d="M7 2h1" />
-    </g>
-    <g className="part-latin">
-      <path d="m22 22-5-10-5 10" />
-      <path d="M14 18h6" />
-    </g>
+/** A Latin vowel with a macron and pronunciation waves. */
+export const RomanizationIcon = () => (
+  <Icon name="romanization">
+    <path d="M5 3h6M2 20 8 7l6 13M4 16h8" />
+    <path className="part-waves" d="M16 10a5 5 0 0 1 0 7M19 7a9 9 0 0 1 0 13" />
   </Icon>
 );
 

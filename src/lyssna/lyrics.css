@@ -1123,35 +1123,14 @@
   transform-box: fill-box;
   transform-origin: center;
 }
-/* The active translation symbol stays in front after hover ends. */
-.toolbar-icon-translate .part-symbol {
-  opacity: 0.5;
-  scale: 0.86;
-}
-.toolbar-icon-translate .part-latin {
-  scale: 1.08;
-}
-[data-icon="romanized"].active .part-symbol {
-  opacity: 1;
-  scale: 1.12;
-}
-[data-icon="romanized"].active .part-latin {
-  opacity: 0.5;
-  scale: 0.86;
-}
 
 @media (prefers-reduced-motion: no-preference) {
   .lyrics-page:not(.reduce-motion) .lyrics-toolbar-actions > .icon-button :is(svg, g, path, rect, circle) {
     transition: opacity 240ms ease, scale 240ms ease, translate 240ms ease,
       rotate 280ms ease, stroke-dashoffset 240ms ease;
   }
-  .lyrics-page:not(.reduce-motion) [data-icon="romanized"]:is(:hover, :focus-visible) .part-symbol {
-    opacity: 1;
-    scale: 1.12;
-  }
-  .lyrics-page:not(.reduce-motion) [data-icon="romanized"]:is(:hover, :focus-visible) .part-latin {
-    opacity: 0.5;
-    scale: 0.86;
+  .lyrics-page:not(.reduce-motion) [data-icon="romanized"]:is(:hover, :focus-visible) .part-waves {
+    scale: 1 1.18;
   }
   .lyrics-page:not(.reduce-motion) [data-icon="experimental_word_sync"]:is(:hover, :focus-visible) .part-bar {
     scale: 1 0.62;
