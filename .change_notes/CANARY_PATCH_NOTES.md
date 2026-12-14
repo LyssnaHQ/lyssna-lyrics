@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.2-d79dd02
+
+### ✨ Highlights
+
+- **Romanization** has its original 文/A toolbar icon again and stays pinned by default.
+
 ## v1.5.2-39892c9
 
 ### ✨ Highlights
