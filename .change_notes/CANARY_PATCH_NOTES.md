@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.2-39892c9
+
+### ✨ Highlights
+
+- **Romanization** is now pinned by default on new installs and previously empty toolbars. Look for the Latin A with sound waves. **Translations** keeps its two-language icon.
+- To unpin **Romanization**, go to **Settings > Lyrics > Language** and click the pin beside **Show romanized lyrics**.
+
 ## v1.5.2-a5dedd5
 
 ### ✨ Highlights
