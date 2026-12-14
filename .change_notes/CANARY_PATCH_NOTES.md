@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.2-42d06d2
+
+### ✨ Highlights
+
+- Songs with right-to-left lyrics on at least half of the lead lines now place the main singer on the right and other singers on the left automatically.
+
 ## v1.5.2-89136b8
 
 ### ✨ Highlights
