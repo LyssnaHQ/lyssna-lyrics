@@ -11,6 +11,7 @@ import { LyricWord } from "./lyric-word";
 import { rainbowMode, watchRainbowLines } from "./rainbow-text";
 import { engineLines, glideScroll, GLIDE_MS, lineBlur, stepScroll, tuneMotion, vocalEnd, vocalGap, vocalGaps, wordGroups, type ScrollSpring, type VocalGap } from "./lyric-motion";
 import type { Line, Lyrics, Word } from "./types";
+import { lineDirection, textDirection } from "./text-direction";
 import { defaults, type Settings } from "../settings";
 import { LyricCredits } from "../credits";
 import { resolveSongVoices, type HeadingVoice } from "./voice-colors";
@@ -764,7 +765,8 @@ const SectionHeading = memo(function SectionHeading({ line, blur, voices }: {
   line: Line; blur: number; voices?: readonly HeadingVoice[];
 }) {
   return <div className={`lyric-section${line.opposite ? " opposite" : ""}`}
-    dir="auto" style={{ "--blur": `${blur}px` } as CSSProperties}>
+    dir={textDirection(`${line.section ?? ""} ${voices?.map(({ name }) => name).join(" ") ?? ""}`)}
+    style={{ "--blur": `${blur}px` } as CSSProperties}>
     <span className="rainbow-text">{line.section}{voices?.length ? " · " : ""}</span>
     {voices?.length ? voices.map(({ before, name, rgb }, index) => <Fragment key={index}>
       {before && <span className="rainbow-text">{before}</span>}
@@ -819,7 +821,7 @@ const LyricRow = memo(function LyricRow({
   return (
     <Element
       ref={action.ref}
-      dir="auto"
+      dir={lineDirection(line)}
       className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}`}
       data-voice-glow={voiceGlow > 0 || undefined}
       style={{
@@ -844,12 +846,12 @@ const LyricRow = memo(function LyricRow({
       </span>
       {line.reading && (
         // Sung like the line above it, with calmer motion.
-        <span className="lyric-romanization sung" dir="auto">
+        <span className="lyric-romanization sung" dir={lineDirection(line.reading)}>
           <LyricWords line={line.reading} appleStyle={appleStyle} />
         </span>
       )}
       {line.translatedLine && (
-        <span className="lyric-translation sung" dir="auto">
+        <span className="lyric-translation sung" dir={lineDirection(line.translatedLine)}>
           <LyricWords line={line.translatedLine} appleStyle={appleStyle} />
         </span>
       )}

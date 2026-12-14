@@ -461,10 +461,6 @@
   --lyric-end-edge: right;
   --lyric-align: var(--lyric-start-edge);
 }
-:is(.lyric-line, .lyric-section):dir(rtl) {
-  --lyric-start-edge: right;
-  --lyric-end-edge: left;
-}
 :is(.lyric-line, .lyric-section).opposite {
   --lyric-align: var(--lyric-end-edge);
 }
@@ -612,6 +608,16 @@
 }
 .lyric-word[data-joined-script] {
   transform-origin: center 75%;
+}
+/* Duet sides stay put on right-to-left lines, so the word on each margin
+   is the line's last on the lead side and its first opposite. */
+.lyric-line:not(.opposite):dir(ltr) .lyric-main > .lyric-word-group:first-child > .lyric-word[data-joined-script],
+.lyric-line:not(.opposite):dir(rtl) .lyric-main > .lyric-word-group:last-child > .lyric-word[data-joined-script] {
+  transform-origin: left 75%;
+}
+.lyric-line.opposite:dir(ltr) .lyric-main > .lyric-word-group:last-child > .lyric-word[data-joined-script],
+.lyric-line.opposite:dir(rtl) .lyric-main > .lyric-word-group:first-child > .lyric-word[data-joined-script] {
+  transform-origin: right 75%;
 }
 /* Lyssna and Custom presets: split syllables keep full size while more of
    the line follows, so no gaps open; the line's final syllable and Space

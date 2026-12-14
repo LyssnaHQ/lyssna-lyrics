@@ -1,6 +1,7 @@
 import { memo, type CSSProperties } from "react";
 import { isEmphasis, type AnimatedWord } from "./lyric-motion";
 import { wordVoiceRgb } from "./voice-colors";
+import { joinsLetters } from "./text-direction";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -21,7 +22,7 @@ export const LyricWord = memo(function LyricWord({
 }) {
   const whitespace = words[0]?.text.match(/^\s+/u)?.[0] ?? "";
   const trailing = /\s$/u.test(words.at(-1)?.text ?? "");
-  const joinedScript = words.some(word => /\p{Script=Arabic}/u.test(word.text));
+  const joinedScript = words.some(word => joinsLetters(word.text));
   return (
     <span className="lyric-word-group">
       {whitespace}
