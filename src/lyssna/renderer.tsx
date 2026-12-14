@@ -678,7 +678,7 @@ export function LyricsDisplay({
           const playing = active.includes(index) || voiceActive;
           const distance = Math.abs(index - primary);
           const past = !playing && scrollTime >= end;
-          const blur = compact || playing ? 0 : lineBlur(distance);
+          const blur = !lyrics.synced || compact || playing ? 0 : lineBlur(distance);
           return (
             <Fragment key={`${line.start_ms}-${index}`}>
               {showSections && line.section && <SectionHeading line={line} blur={blur} voices={voice?.headingVoices} />}
