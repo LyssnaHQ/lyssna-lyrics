@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import { ArrowUpDown, Ban, CaseLower, CaseSensitive, CaseUpper, ChartNoAxesColumn, Check, ChevronDown, History, Languages, Replace, Rows2, Shuffle, SlidersHorizontal, Sparkles, Sun, Type } from "lucide-react";
+import { ArrowUpDown, Ban, CaseLower, CaseSensitive, CaseUpper, ChartNoAxesColumn, Check, ChevronDown, History, Replace, Rows2, Shuffle, SlidersHorizontal, Sparkles, Sun, Type } from "lucide-react";
 import { useAnchoredPopover } from "./anchored-popover";
 import { FontControl } from "./font-settings";
 import type { Track } from "./host";
@@ -7,7 +7,7 @@ import { lyricSources, setSongLyricSource, songLyricSource, sourceIds } from "./
 import { ANIMATOR_PRESETS, ANIMATOR_PRESET_LABELS, choosePreset, presetOf } from "./lyssna/animator-tuning";
 import { WORD_FILTER_OPTIONS } from "./lyssna/word-filter";
 import { languageMode, languageModes, languageModePatch } from "./lyssna/language-mode";
-import { RomanizationIcon } from "./lyssna/toolbar-icons";
+import { RomanizationIcon, TranslationIcon } from "./lyssna/toolbar-icons";
 import type { Settings } from "./settings";
 
 function GravityIcon() {
@@ -49,7 +49,7 @@ export const quickEffects = [
   { id: "word-filter", kind: "picker", label: "Unique word filters", Icon: () => <CaseSensitive size={18} strokeWidth={1.8} aria-hidden="true" /> },
   { id: "lyric-font", kind: "picker", label: "Lyrics font", Icon: () => <Type size={18} strokeWidth={1.8} aria-hidden="true" /> },
   { id: "romanized", kind: "picker", label: "Romanization", Icon: RomanizationIcon },
-  { id: "lyrics_translations", kind: "picker", label: "Translations", Icon: () => <Languages size={18} strokeWidth={1.8} aria-hidden="true" /> },
+  { id: "lyrics_translations", kind: "picker", label: "Translations", Icon: TranslationIcon },
 ] as const;
 
 export type QuickEffectChoice = Extract<(typeof quickEffects)[number], { kind: "picker" }>;

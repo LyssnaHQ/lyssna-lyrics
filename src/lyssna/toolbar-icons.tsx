@@ -1,6 +1,6 @@
 /**
  * Lyrics toolbar icons drawn in parts so each part can move on hover.
- * Shapes are Lucide's (lucide-react 0.577, ISC), split into groups.
+ * Includes Lucide shapes (lucide-react 0.577, ISC), split into groups.
  */
 import type { ReactNode } from "react";
 
@@ -36,6 +36,12 @@ export const RomanizationIcon = () => (
       <path d="m22 22-5-10-5 10" />
       <path d="M14 18h6" />
     </g>
+  </Icon>
+);
+
+export const TranslationIcon = () => (
+  <Icon name="global-captions">
+    <path strokeWidth={1.85} d="M12 20H8l-5 2 1.5-5A10 9 0 1 1 12 20ZM2 11h20M12 2C7 6 7 16 12 20C17 16 17 6 12 2" />
   </Icon>
 );
 
