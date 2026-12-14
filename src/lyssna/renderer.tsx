@@ -1,6 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Music2 } from "lucide-react";
 import { LyricAnimator } from "./lyric-animator";
+import { useBlurDiagnostics } from "./blur-diagnostics";
 import { presetOf } from "./animator-tuning";
 import { frameDue } from "./frame-cap";
 import { HighlighterWords, markerColour, nextMarkerStarts } from "./highlighter";
@@ -267,6 +268,7 @@ export function LyricsDisplay({
   const primary = selected ?? cueLineIndex ?? latestLead
     ?? (captions ? (holdScroll ? activeLines(lyrics.lines, followTime) : active).at(-1) : undefined)
     ?? Math.max(0, lyrics.lines.findIndex((line) => !line.background));
+  useBlurDiagnostics(scroll, lines, { lyrics, settings, primary, positionMs, playing, following, compact, captions });
   useEffect(() => {
     setFollowing(true);
   }, [lyrics]);
