@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.2-6a66f29
+
+### ✨ Highlights
+
+- Persian and other Arabic-script lyrics now lift and scale as whole words while individual syllables highlight in time.
+- **TTML Creator** now guards against Spotify playing over slowed audio when you pause and resume quickly.
+
 ## v1.5.2-5bbdbda
 
 ### ✨ Highlights
