@@ -1,7 +1,7 @@
 import { useCreatorEnvironment } from "./environment";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, Info } from "lucide-react";
-import { type LearnedSplits, learnFrom, suggestSplit } from "./ttml-syllables";
+import { type LearnedSplits, learnedKey, learnFrom, suggestSplit } from "./ttml-syllables";
 import { type GeniusChanges, romajiSyllables } from "./ttml-creator-model";
 
 export interface MenuAction {
@@ -214,17 +214,20 @@ export function ReplaceDialog({
 export function SplitDialog({
   word,
   learned,
+  onForget,
   onConfirm,
   onClose,
 }: {
   word: string;
   learned: LearnedSplits;
+  onForget: (key: string) => void;
   onConfirm: (choice: SplitChoice) => void;
   onClose: () => void;
 }) {
   const { view: window } = useCreatorEnvironment();
   const chars = Array.from(word);
-  const [suggestion] = useState(() => suggestSplit(word, learned));
+  const key = learnedKey(word);
+  const [suggestion, setSuggestion] = useState(() => suggestSplit(word, learned));
   const [offsets, setOffsets] = useState<Set<number>>(
     () => new Set(suggestion),
   );
@@ -308,6 +311,20 @@ export function SplitDialog({
           >
             Syllable split
           </button>
+          {Array.isArray(learned[key]) && (
+            <button
+              type="button"
+              title="Stop suggesting the split you saved for this word"
+              onClick={() => {
+                onForget(key);
+                const fresh = suggestSplit(word, {});
+                setSuggestion(fresh);
+                setOffsets(new Set(fresh));
+              }}
+            >
+              Forget split
+            </button>
+          )}
         </div>
         <label className="ttml-check">
           <input

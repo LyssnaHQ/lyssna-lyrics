@@ -4500,6 +4500,11 @@ export function TtmlCreator({
         <SplitDialog
           word={lines[splitting.line].units[splitting.unit].text}
           learned={learned}
+          onForget={(key) => {
+            const { [key]: _forgotten, ...next } = learned;
+            setLearned(next);
+            writeStorage(SPLITS_KEY, JSON.stringify(next));
+          }}
           onClose={() => setSplitting(null)}
           onConfirm={(choice) => confirmSplit(splitting, choice)}
         />
