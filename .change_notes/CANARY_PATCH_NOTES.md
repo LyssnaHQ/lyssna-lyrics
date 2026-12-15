@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-f7f3714
+
+### ✨ Highlights
+
+- **Share Spotify audio** no longer flashes color bars or checks the window or tab's identity. Choose Spotify in the picker because Lyssna records audio from the window or tab you select.
+- If playback advances for 8 seconds without a signal, Lyssna stops sharing and asks you to share again with audio enabled. Paused playback and muted Spotify volume don't count.
+
 ## v1.5.3-05e7418
 
 ### ✨ Highlights
