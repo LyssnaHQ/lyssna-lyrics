@@ -6,7 +6,6 @@ import { spotifySongUri } from "../spotify-song";
 import { spectrumBars, VISUALISER_BARS } from "../lyssna/visualiser-frame";
 import { createSpectrumAnalyser, spectrumLevel, SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis.js";
 import analyserSource from "./spectrum-analysis.js?raw";
-import { spotifyWindowMarker } from "./spotify-window";
 import { createCapturedReplay, isRecordingComplete, recordedCoverage, savedAudioCleared, type RecordingPass, type ReplayPacket } from "./captured-replay";
 import { trackCapture } from "./capture-sessions";
 import { confirmRecordingVolume, recordingVolume } from "./recording-volume";
@@ -14,11 +13,6 @@ import processorSource from "./live-spectrum-processor.js?raw";
 import { LIVE_ROWS } from "./spectrum-storage";
 import { spotifyRecordingGain, spotifyVolumeGain, usesMeasuredSpotifyVolume } from "./spotify-volume-curve";
 
-type CaptureHandle = { handle: string; origin?: string };
-type CaptureDevices = MediaDevices & {
-  setCaptureHandleConfig?(config: { handle?: string; exposeOrigin?: boolean; permittedOrigins?: string[] }): void;
-};
-type CaptureVideo = MediaStreamTrack & { getCaptureHandle?(): CaptureHandle | null };
 type DisplayOptions = DisplayMediaStreamOptions & {
   preferCurrentTab: boolean;
   systemAudio: "exclude";
@@ -36,6 +30,7 @@ type ReplayWindow = {
   pending: ReplayBatch[]; leading: ReplayPacket[]; heard: boolean;
 };
 const signalFloor = 10 ** (-120 / 20);
+const silentPlaybackLimitMs = 8000;
 const visualiserInterval = 20;
 const pcm24Scale = 0x800000;
 const minimumCaptureVolume = 0.01;
@@ -210,15 +205,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
   async function start(scope: string) {
     if (session || stoppingSession) return;
-    const devices: CaptureDevices | undefined = view.navigator.mediaDevices;
-    const origin = view.location.origin;
-    if (!devices?.getDisplayMedia || (!desktop && (!devices.setCaptureHandleConfig || origin === "null"))) {
-      publish({ status: "idle", scope, skipComplete: false, message: "This Spotify client can’t verify Spotify-only audio sharing." });
+    const devices = view.navigator.mediaDevices;
+    if (!devices?.getDisplayMedia) {
+      publish({ status: "idle", scope, skipComplete: false, message: "This Spotify client doesn't support audio sharing." });
       return;
     }
 
-    const verification = new AbortController();
-    let marker: ReturnType<typeof spotifyWindowMarker> | undefined;
     let stream: MediaStream | undefined;
     let context: AudioContext | undefined;
     let timer = 0;
@@ -227,7 +219,6 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     let stopWatching: (() => void) | undefined;
     let stopVolume: (() => void) | undefined;
     let flushReceivedAudio: (() => void) | undefined;
-    let configured = false;
     let stopping: Promise<void> | undefined;
     let untrack: (() => void) | undefined;
     const recordingCleared = (event: Event) => {
@@ -267,13 +258,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         worklet.port.close();
         worklet.disconnect();
       }
-      verification.abort();
-      marker?.remove();
       stream?.getTracks().forEach((track) => track.stop());
-      if (configured) {
-        try { devices.setCaptureHandleConfig?.({ permittedOrigins: [] }); }
-        catch { /* The document may already be unloading. */ }
-      }
       if (context) void context.close().catch(() => {});
       stopping = stoppingSession = flushReplay().finally(() => {
         untrack?.();
@@ -297,17 +282,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         await stop(localPlaybackMessage);
         return;
       }
-      const handle = view.crypto.randomUUID();
-      if (!desktop) {
-        devices.setCaptureHandleConfig?.({ handle, exposeOrigin: true, permittedOrigins: [origin] });
-        configured = true;
-      }
       context = new view.AudioContext();
       void context.resume().catch(() => {});
       const options: DisplayOptions = {
-        video: desktop
-          ? { displaySurface: "window", width: { max: 960 }, height: { max: 720 }, frameRate: { max: 1 } }
-          : { displaySurface: "browser", ...minimumVideo },
+        video: { displaySurface: desktop ? "window" : "browser", ...minimumVideo },
         audio: {
           echoCancellation: false,
           noiseSuppression: false,
@@ -328,37 +306,20 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
-      const [video] = stream.getVideoTracks() as CaptureVideo[];
+      const [video] = stream.getVideoTracks();
       const [audio] = stream.getAudioTracks();
       if (!audio || audio.readyState !== "live") {
         throw new Error(desktop ? "The picker didn’t supply window audio. Enable Share window audio if offered." :
           "Spotify didn’t share an audio track. Enable tab audio in the picker if offered.");
       }
-      let windowVerified = false;
-      if (desktop) {
-        if (video?.getSettings().displaySurface !== "window" || audio.label !== "Application Audio") {
-          throw new Error("Choose the Spotify window with application audio. This client may only offer tab or system audio.");
-        }
-        setMessage("Verifying the Spotify window…");
-        // The picker does not need the marker. Only draw it while checking the chosen window.
-        marker = spotifyWindowMarker(view);
-        try { windowVerified = await marker.matches(video, verification.signal); }
-        finally { marker.remove(); }
-        if (session !== active) return;
-        if (!windowVerified) throw new Error("Couldn’t verify the Spotify window. Keep it visible and choose it in the picker.");
-      }
-      const isSpotify = () => {
+      const validSource = () => {
         if (video?.readyState !== "live") return false;
-        if (desktop) return windowVerified && video.getSettings().displaySurface === "window" && audio.label === "Application Audio";
-        const source = video?.getCaptureHandle?.();
-        return video.getSettings().displaySurface === "browser" &&
-          source?.handle === handle && source.origin === origin;
+        if (desktop) return video.getSettings().displaySurface === "window" && audio.label === "Application Audio";
+        return video.getSettings().displaySurface === "browser";
       };
-      if (!isSpotify()) throw new Error("Choose the current Spotify tab. Other tabs, windows and system audio are rejected.");
-      if (audio.readyState !== "live") throw new Error("Spotify audio sharing ended before capture started.");
+      if (!validSource()) throw new Error(sharePrompt);
       // Keep the track for source and end checks, without consuming its images.
       video.enabled = false;
-      if (desktop) void video.applyConstraints(minimumVideo).catch(() => {});
 
       // Keep a partial recording on one sample grid. New recordings prefer the shared stream's rate.
       await flushReplay();
@@ -378,8 +339,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       const stopped = () => stop("Spotify audio sharing ended.");
       video.addEventListener("ended", stopped, { once: true });
       audio.addEventListener("ended", stopped, { once: true });
-      video.addEventListener("capturehandlechange", () => { if (!isSpotify()) stop("Spotify audio sharing ended when the source changed."); });
-      // Only connect the verified audio track. Captured video is never stored.
+      // Only connect audio from the picker. No video frames are read or stored.
       const source = context.createMediaStreamSource(new view.MediaStream([audio]));
       const audioContext = context;
       const gain = audioContext.createGain();
@@ -421,6 +381,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       let waitingSince: number | undefined;
       let suspendedSince = 0;
       let heard = false;
+      let silentFrom: number | undefined;
+      const inspectAudio = (samples: Float32Array) => {
+        if (samples.some(sample => Math.abs(sample) > signalFloor)) silentFrom = undefined;
+      };
       const levels = new Uint16Array(LIVE_ROWS);
       setStatus("live");
       setMessage("");
@@ -516,7 +480,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
       const captureClock = () => {
         if (session !== active) return;
-        if (!isSpotify()) { stop("Spotify audio sharing ended when the source changed."); return; }
+        if (!validSource()) { stop("Spotify audio sharing ended when the source changed."); return; }
         const uri = musicTrack();
         const now = view.performance.now();
         const audioMs = audioContext.currentTime * 1000;
@@ -577,6 +541,15 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         recordedRevision = recordingRevision;
         const discontinuity = !previousClock || switched || recordingResumed || playback.transportRevision !== previousClock.transportRevision ||
           playback.ms < previousClock.ms - 40 || Math.abs(playback.ms - previousClock.ms - (now - previousClock.now)) > 100;
+        // Check the playback clock even when the shared stream delivers no samples.
+        // Spotify may report progress in larger steps than the sample alignment tolerance.
+        if (silentFrom === undefined || !previousClock || switched || recordingResumed ||
+          transportRevision !== previousClock.transportRevision || ms < previousClock.ms - 40 ||
+          ms - previousClock.ms > now - previousClock.now + 1000) silentFrom = ms;
+        if (ms - silentFrom >= silentPlaybackLimitMs) {
+          void stop("Playback advanced without audio for 8 seconds. Share Spotify again with audio enabled.");
+          return;
+        }
         if (discontinuity || (worklet && !replay)) {
           const resumeAt = !recordingResumed && pause?.uri === uri && pause.transportRevision === transportRevision &&
             ms >= pause.ms - 65 && ms <= pause.ms + pauseBufferMs ? pause.ms : undefined;
@@ -642,6 +615,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           const clock = captureClock();
           if (!clock || clock.audioMs < captureFrom || audio.muted) return;
           analyser.getFloatTimeDomainData(samples);
+          inspectAudio(samples);
           analyse(samples, samples, samples.length / 2, amplitudes);
           if (encodeFrame(amplitudes)) updateVisualiser(clock.uri);
         }, visualiserInterval);
@@ -662,6 +636,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         node.port.onmessage = ({ data }: MessageEvent<VisualiserFrame | ReplayBatch | { closed: number }>) => {
           if ("samples" in data) receivedPcm = true;
           const clock = captureClock();
+          if (session !== active) return;
           if ("closed" in data) {
             const window = replayWindows.get(data.closed);
             replayWindows.delete(data.closed);
@@ -673,6 +648,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           }
           if (audio.muted) return;
           if ("samples" in data) {
+            if (clock && data.id === replay?.id) inspectAudio(data.samples);
             const window = replayWindows.get(data.id);
             if (!window || window.uri === deletedTrack?.uri || (recordingTrack?.uri === window.uri && recordingTrack.complete)) return;
             window.pending.push(data);
