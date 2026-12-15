@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-97c0c64
+
+### ✨ Highlights
+
+- On macOS, lyrics return to the smaller Retina size and stay consistent as you zoom Spotify in or out. Use **Lyric text size** to adjust lyrics independently.
+
 ## v1.5.3-0b54166
 
 ### ✨ Highlights
