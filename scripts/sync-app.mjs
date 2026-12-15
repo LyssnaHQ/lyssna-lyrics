@@ -168,7 +168,8 @@ type Amount = KeysOf<number>;
 export function visualRows(settings: Settings, onSettings: (patch: Partial<Settings>) => void, onManageAnimator: () => void) {`,
   slice(rows, "  const flag = (", "  const order ="),
   "return { flag, range, Look: [",
-  slice(rows, '        <SettingRow\n          key="size"', "        <FontSettings"),
+  slice(rows, '        <SettingRow\n          key="size"', "        <FontSettings")
+    .replace("Make room for every word.", "Adjust lyrics independently of Spotify zoom. The same setting adapts to your display size."),
   slice(rows, '        <SettingRow\n          key="background"', '      ],\n    ],\n    [\n      "Lyrics",\n      "Display"'),
   "], Display: [",
   slice(rows, '        flag(\n          "lyrics_seek_compensation"', '        flag(\n          "romaji_as_written"')

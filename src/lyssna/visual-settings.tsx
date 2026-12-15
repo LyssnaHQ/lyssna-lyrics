@@ -82,7 +82,7 @@ return { flag, range, Look: [
         <SettingRow
           key="size"
           label="Lyric text size"
-          help="Make room for every word."
+          help="Adjust lyrics independently of Spotify zoom. The same setting adapts to your display size."
           keywords="lyrics size font scale"
         >
           <SettingsRange label="Lyric text size" value={lyricSize} min={18} max={60}

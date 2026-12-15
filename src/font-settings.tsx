@@ -55,26 +55,34 @@ function stack(family: string | undefined, fallback: string) {
   return `${chosen}, ${fallback}`;
 }
 
-function macZoom(view: Window) {
+function pageZoom(view: Window) {
   // Chromium reports outerWidth before page zoom and innerWidth after it.
-  // Use the widths only to identify the display scale. This avoids font jitter
-  // from rounded window dimensions and small differences in frame width.
+  // Snap common display scales to avoid jitter from rounded window dimensions.
   const ratio = view.devicePixelRatio;
   if (!view.innerWidth || !view.outerWidth || !ratio) return 1;
-  const scale = ratio * view.innerWidth / view.outerWidth;
-  const backing = scale >= 1.5 ? 2 : 1;
-  return Math.abs(scale - backing) < 0.15 ? ratio / backing : 1;
+  const zoom = view.outerWidth / view.innerWidth;
+  const scale = ratio / zoom;
+  const backing = Math.round(scale * 4) / 4;
+  if (backing < 0.75 || Math.abs(scale - backing) > 0.05) return 1;
+  return ratio / backing;
+}
+
+function lyricScale(view: Window) {
+  // Use logical display dimensions so resizing Spotify only reflows the lines.
+  // Interpolate from 75% on a 900px display to 100% at 1440px and above.
+  const shortSide = Math.min(view.screen.width, view.screen.height);
+  const progress = shortSide > 0 ? Math.max(0, Math.min(1, (shortSide - 900) / 540)) : 1;
+  return (0.75 + 0.25 * progress) / pageZoom(view);
 }
 
 export function useLyricSize(view: Window, size: number, sidebar = false) {
-  const mac = /Macintosh/i.test(view.navigator.userAgent);
-  const [zoom, setZoom] = useState(() => mac ? macZoom(view) : 1);
+  const [scale, setScale] = useState(() => lyricScale(view));
   useLayoutEffect(() => {
-    if (!mac) return;
     let resolution: MediaQueryList;
-    const update = () => setZoom(macZoom(view));
+    const update = () => setScale(lyricScale(view));
     function watchResolution() {
-      resolution = view.matchMedia(`(resolution: ${view.devicePixelRatio}dppx)`);
+      const { width, height } = view.screen;
+      resolution = view.matchMedia(`(resolution: ${view.devicePixelRatio}dppx) and (device-width: ${width}px) and (device-height: ${height}px)`);
       resolution.addEventListener("change", watchResolution, { once: true });
       update();
     }
@@ -84,11 +92,9 @@ export function useLyricSize(view: Window, size: number, sidebar = false) {
       view.removeEventListener("resize", update);
       resolution.removeEventListener("change", watchResolution);
     };
-  }, [mac, view]);
+  }, [view]);
   const pixels = sidebar ? size : Math.round(size * 1.6);
-  // Keep the earlier 2x Mac appearance as a fixed target on either display.
-  const target = mac ? pixels / 2 : pixels;
-  return `${target / zoom}px`;
+  return `${pixels * scale}px`;
 }
 
 export function appFontStyles(settings: Settings): CSSProperties {
