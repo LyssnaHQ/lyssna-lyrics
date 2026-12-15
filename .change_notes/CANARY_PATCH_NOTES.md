@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-0b54166
+
+### ✨ Highlights
+
+- On macOS, Retina displays no longer shrink lyrics in the main view, Now Playing, TTML Creator preview, or pop-out. Your **Lyric text size** setting stays the same.
+
 ## v1.5.3-f7f3714
 
 ### ✨ Highlights
