@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type CSSProperties } from "react";
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { FeedbackNotice } from "./feedback-notice";
 import { getGlyphProbe, glyphProbeFamily } from "./fonts/glyph-probe-context";
 import { Toggle } from "./lyssna/setting-row";
@@ -55,9 +55,40 @@ function stack(family: string | undefined, fallback: string) {
   return `${chosen}, ${fallback}`;
 }
 
-export function lyricSizeCss(size: number, sidebar = false) {
-  // CSS pixels already account for display density, including Retina displays.
-  return `${sidebar ? size : Math.round(size * 1.6)}px`;
+function macZoom(view: Window) {
+  // Chromium reports outerWidth before page zoom and innerWidth after it.
+  // Use the widths only to identify the display scale. This avoids font jitter
+  // from rounded window dimensions and small differences in frame width.
+  const ratio = view.devicePixelRatio;
+  if (!view.innerWidth || !view.outerWidth || !ratio) return 1;
+  const scale = ratio * view.innerWidth / view.outerWidth;
+  const backing = scale >= 1.5 ? 2 : 1;
+  return Math.abs(scale - backing) < 0.15 ? ratio / backing : 1;
+}
+
+export function useLyricSize(view: Window, size: number, sidebar = false) {
+  const mac = /Macintosh/i.test(view.navigator.userAgent);
+  const [zoom, setZoom] = useState(() => mac ? macZoom(view) : 1);
+  useLayoutEffect(() => {
+    if (!mac) return;
+    let resolution: MediaQueryList;
+    const update = () => setZoom(macZoom(view));
+    function watchResolution() {
+      resolution = view.matchMedia(`(resolution: ${view.devicePixelRatio}dppx)`);
+      resolution.addEventListener("change", watchResolution, { once: true });
+      update();
+    }
+    watchResolution();
+    view.addEventListener("resize", update);
+    return () => {
+      view.removeEventListener("resize", update);
+      resolution.removeEventListener("change", watchResolution);
+    };
+  }, [mac, view]);
+  const pixels = sidebar ? size : Math.round(size * 1.6);
+  // Keep the earlier 2x Mac appearance as a fixed target on either display.
+  const target = mac ? pixels / 2 : pixels;
+  return `${target / zoom}px`;
 }
 
 export function appFontStyles(settings: Settings): CSSProperties {

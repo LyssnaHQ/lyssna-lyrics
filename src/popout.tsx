@@ -5,7 +5,7 @@ import { Ambience } from "./lyssna/ambience";
 import { rainbowMode } from "./lyssna/rainbow-text";
 import { NextIcon, PauseIcon, PlayIcon, PreviousIcon, RepeatIcon, ShuffleIcon } from "./lyssna/player-icons";
 import { clock, usePlaybackControls, usePosition } from "./playback";
-import { appFontStyles, lyricSizeCss } from "./font-settings";
+import { appFontStyles, useLyricSize } from "./font-settings";
 import type { Settings } from "./settings";
 import type { CreatorPlayback } from "./creator/surface";
 import { DJ_COVER, DJInterlude } from "./dj-interlude";
@@ -64,7 +64,7 @@ export function LyricsPopout({ host, view, close, track, playing, settings, narr
   settings: Settings; narrating: boolean; children: ReactNode; localPlayback?: CreatorPlayback; draft?: boolean;
 }) {
   const fonts = appFontStyles(settings);
-  const lyricSize = lyricSizeCss(settings.lyric_size);
+  const lyricSize = useLyricSize(view, settings.lyric_size);
   const artwork = narrating ? DJ_COVER : track?.cover;
   const title = narrating ? "DJ" : track?.title;
   const [awake, setAwake] = useState(false);
