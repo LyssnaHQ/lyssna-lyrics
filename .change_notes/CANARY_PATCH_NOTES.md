@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-65f1688
+
+### ✨ Highlights
+
+- **TTML Creator** leaves room for Spotify's cover, song title, artist, and Like button before the timeline starts. The inline **Playback speed** slider is shorter again.
+
 ## v1.5.3-b4f0a61
 
 ### ✨ Highlights
