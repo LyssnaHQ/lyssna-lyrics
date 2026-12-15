@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-622fbda
+
+### ✨ Highlights
+
+- **Lyric text size** now adapts to your display on every platform. The default stays at 36, with larger lyrics on MacBook screens than in the previous Canary. Spotify zoom is handled separately.
+
 ## v1.5.3-97c0c64
 
 ### ✨ Highlights
