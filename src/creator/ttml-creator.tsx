@@ -4615,7 +4615,7 @@ export function TtmlCreator({
         <TtmlBar playing={isPlaying} duration={track.duration_ms}
           peaks={waveformPeaks} spans={barSpans} onSeek={seek}
           track={playing?.uri === track.uri ? playing : track} recording={here ? recording : undefined}
-          speedControl={speedControl} transport={playbar?.transport} />, barSlot)}
+          speedControl={speedControl} />, barSlot)}
       {playbar?.play && here && state.speedEnabled && createPortal(
         <CreatorPlay playing={isPlaying} onToggle={onToggle} />, playbar.play)}
       {barSlot && createPortal(

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AudioLines, ChevronDown, ChevronUp, Gauge, Headphones, Pause, Play, Square } from "lucide-react";
 import { useSpotifyTooltip } from "../spotify-tooltip";
+import { useAnchoredPopover } from "../anchored-popover";
 import { useCreatorEnvironment, useCreatorTick, type RecordingStatus } from "./environment";
 import { creatorPlaybarSelector } from "./playbar";
 import { RecordingDetails } from "./recording-meter";
@@ -10,7 +11,20 @@ import type { Track } from "./types";
 export function CreatorSpeed({ speed, min, max, disabled, onChange }: {
   speed: number; min: number; max: number; disabled: boolean; onChange(value: number): void;
 }) {
-  return <label className="lyssna-editor-speed" title={disabled ? "Share Spotify audio or open a local file to change speed" : "Playback speed"}>
+  const { view } = useCreatorEnvironment();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  useAnchoredPopover(view, open, trigger, panel);
+  useLayoutEffect(() => {
+    if (!open || !trigger.current) return;
+    const observer = new view.ResizeObserver(([entry]) => {
+      if (!entry.contentRect.width) setOpen(false);
+    });
+    observer.observe(trigger.current);
+    return () => observer.disconnect();
+  }, [open, view]);
+  const slider = <label title={disabled ? "Share Spotify audio or open a local file to change speed" : "Playback speed"}>
     <Gauge size={15} aria-hidden="true" />
     <input type="range" aria-label="Playback speed" min={min} max={max} step={0.05}
       value={speed} disabled={disabled}
@@ -20,6 +34,17 @@ export function CreatorSpeed({ speed, min, max, disabled, onChange }: {
       onPointerUp={(event) => event.currentTarget.blur()} />
     <output>{speed.toFixed(2)}×</output>
   </label>;
+  return <div className="lyssna-editor-speed" data-disabled={disabled || undefined}>
+    {slider}
+    <button type="button" ref={trigger} disabled={disabled} aria-expanded={open}
+      aria-label={`Playback speed, ${speed}×`} title="Playback speed" onClick={() => setOpen(!open)}>
+      <Gauge size={15} aria-hidden="true" />{speed}×
+    </button>
+    {open && <div ref={panel} className="ttml-speed-panel" popover="auto" role="dialog" aria-label="Playback speed"
+      onToggle={event => { if ((event.nativeEvent as ToggleEvent).newState === "closed") setOpen(false); }}>
+      {slider}
+    </div>}
+  </div>;
 }
 
 export function CreatorAudioFooter({ uri, canLoadAudio, transport, children }: {
@@ -139,58 +164,24 @@ export interface BarSpan {
   current: boolean;
 }
 
-export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, track, speedControl, transport }: {
+export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, track, speedControl }: {
   playing: boolean; duration: number; peaks: Uint8Array | null; spans: BarSpan[]; onSeek(ms: number): void;
   recording?: RecordingStatus;
   track: Track;
   speedControl: ReactNode;
-  transport?: HTMLElement;
 }) {
   const { view: window, read, capture, manageStoredData } = useCreatorEnvironment();
-  const bar = useRef<HTMLDivElement>(null);
-  const trailing = useRef<HTMLDivElement>(null);
   const wave = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const playedFill = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
   const time = useRef<HTMLSpanElement>(null);
+  const millis = useRef<HTMLSpanElement>(null);
   const painted = useRef<{ fraction: number; width: number; readout: number }>(undefined);
   const hover = useRef<HTMLDivElement>(null);
   const hoverLabel = useRef<HTMLSpanElement>(null);
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const drag = useRef<{ pointer: number; position: number }>(undefined);
-  useLayoutEffect(() => {
-    const element = bar.current;
-    const right = trailing.current;
-    if (!element || !right) return;
-    const playbar = transport?.closest(creatorPlaybarSelector);
-    const hostColumn = transport?.parentElement;
-    const align = () => {
-      const bounds = element.getBoundingClientRect();
-      const native = playbar?.getBoundingClientRect();
-      const style = window.getComputedStyle(element);
-      const gap = Number.parseFloat(style.getPropertyValue("--ttml-bar-gap")) || 12;
-      const timestampSpace = 2 * ((time.current?.offsetWidth ?? 0) + gap);
-      const controlsSpace = right.offsetWidth + gap;
-      const below = bounds.width - controlsSpace < timestampSpace + 24;
-      const timelineEnd = bounds.width - (below ? 0 : controlsSpace);
-      const minimumReach = Math.min(timelineEnd / 2, timestampSpace / 2 + 36);
-      const midpoint = native ? native.left + native.width / 2 - bounds.left : bounds.width / 2;
-      const center = Math.max(minimumReach, Math.min(timelineEnd - minimumReach, midpoint));
-      const fullWidth = 2 * Math.min(center, timelineEnd - center);
-      const waveformWidth = Math.max(0, fullWidth - timestampSpace);
-      const timelineWidth = fullWidth - waveformWidth * 0.2;
-      element.toggleAttribute("data-controls-below", below);
-      element.style.setProperty("--ttml-timeline-start", `${center - timelineWidth / 2}px`);
-      element.style.setProperty("--ttml-timeline-width", `${timelineWidth}px`);
-    };
-    const observer = new window.ResizeObserver(align);
-    for (const target of [element, right, playbar, hostColumn, hostColumn?.previousElementSibling, hostColumn?.nextElementSibling]) {
-      if (target) observer.observe(target);
-    }
-    align();
-    return () => observer.disconnect();
-  }, [transport, window]);
   useEffect(() => {
     const element = wave.current;
     if (!element) return;
@@ -283,7 +274,9 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
       ? position : previous.readout;
     if (previous?.readout !== readout) {
       wave.current?.setAttribute("aria-valuenow", String(readout));
-      if (time.current) time.current.textContent = formatTime(readout);
+      const formatted = formatTime(readout);
+      if (time.current) time.current.textContent = formatted.slice(0, -4);
+      if (millis.current) millis.current.textContent = formatted.slice(-4);
     }
     painted.current = { fraction, width, readout };
   }
@@ -295,7 +288,7 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
     hover.current.hidden = x === undefined;
     if (x === undefined || position === undefined) return;
     hover.current.style.transform = `translate3d(${x}px, 0, 0)`;
-    hover.current.toggleAttribute("data-before", x + 88 > width);
+    hover.current.style.setProperty("--hover-offset", `${Math.max(-x, Math.min(4, width - x - 84))}px`);
     hoverLabel.current.textContent = formatTime(position);
   }
 
@@ -304,10 +297,11 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
     const x = Math.min(width, Math.max(0, clientX - box.left - wave.current!.clientLeft));
     return { x, position: (x / Math.max(width, 1)) * duration };
   };
+  const total = formatTime(duration);
   return (
-    <div className="ttml-bar" ref={bar}>
+    <div className="ttml-bar">
       <div className="ttml-bar-timeline">
-        <span className="ttml-bar-time" ref={time} />
+        <span className="ttml-bar-time"><span ref={time} /><span ref={millis} /></span>
         <div
           ref={wave}
           className={`ttml-bar-wave${peaks ? "" : " loading"}`}
@@ -356,9 +350,9 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
           <div ref={playhead} className="ttml-bar-playhead" aria-hidden="true" />
           <div ref={hover} className="ttml-bar-hover" aria-hidden="true" hidden><span ref={hoverLabel} /></div>
         </div>
-        <span className="ttml-bar-time">{formatTime(duration)}</span>
+        <span className="ttml-bar-time" title={total}>{total.slice(0, -4)}<span>{total.slice(-4)}</span></span>
       </div>
-      <div className="ttml-bar-controls" ref={trailing}>
+      <div className="ttml-bar-controls">
         {recording && <RecordingDetails view={window} capture={capture} track={{ uri: track.uri, name: track.name,
           artists: track.artists.map(({ name }) => name).join(", "), cover: track.album.images.find(({ url }) => url)?.url }}
           manageStoredData={manageStoredData} {...recording} />}

@@ -396,8 +396,9 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 .lyssna-editor-dock { display: flex; min-width: 0; padding: 4px 6px; }
 
 :has(> * > .lyssna-editor-dock) > .main-nowPlayingBar-left {
-  flex: 0 1 clamp(225px, 24vw, 380px);
-  width: auto;
+  flex: 0 1 auto;
+  width: max-content;
+  max-width: clamp(225px, 24vw, 380px);
   min-width: 0;
 }
 
@@ -429,7 +430,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 
 @media (max-width: 750px) {
   :has(> * > .lyssna-editor-dock) > .main-nowPlayingBar-left {
-    flex-basis: 150px;
+    max-width: 150px;
   }
 }
 

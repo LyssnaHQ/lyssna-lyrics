@@ -32,7 +32,7 @@ export function RecordingMeter({ view, percent, label, children }: {
   return <div className="ttml-recording">
     <button type="button" className="ttml-recording-trigger" ref={trigger}
       aria-label={`${label}, ${percent}% recorded`} aria-expanded={open} aria-controls={id}
-      title={label}>
+      title={`${label}, ${percent}% recorded`}>
       <span className="ttml-recording-ring" aria-hidden="true" style={{ "--recorded": `${percent}%` } as CSSProperties} />
       <span>{percent}%</span>
     </button>

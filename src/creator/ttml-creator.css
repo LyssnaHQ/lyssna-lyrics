@@ -1376,55 +1376,68 @@
   cursor: pointer;
 }
 .ttml-bar {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   flex: 1 1 0;
-  container-type: inline-size;
-  grid-template-columns: var(--ttml-timeline-start, 0px) var(--ttml-timeline-width, 100%) minmax(0, 1fr);
+  container: timeline / inline-size;
   align-items: center;
-  row-gap: 4px;
   min-width: 0;
-}
-.ttml-bar-timeline > .ttml-bar-time:first-child {
-  text-align: end;
 }
 .ttml-bar-timeline, .ttml-bar-controls {
   display: flex;
   align-items: center;
-  grid-row: 1;
+  gap: 12px;
 }
 .ttml-bar-timeline {
-  grid-column: 2;
+  flex: 1;
   min-width: 0;
-  gap: var(--ttml-bar-gap, 12px);
 }
 .ttml-bar-controls {
-  width: max-content;
-  max-width: 100cqw;
-  grid-column: 3;
-  justify-self: start;
-  justify-content: flex-end;
-  margin-inline-start: var(--ttml-bar-gap, 12px);
-  gap: var(--ttml-bar-gap, 12px);
-}
-.ttml-bar[data-controls-below] > .ttml-bar-controls {
+  flex: none;
+  max-width: 100%;
   flex-wrap: wrap;
-  grid-column: 1 / -1;
-  grid-row: 2;
-  justify-self: end;
-  margin: 0;
+  margin-inline-start: 12px;
 }
-.lyssna-editor-speed {
+.ttml-bar-controls:empty { display: none; }
+.lyssna-editor-speed label {
   display: flex;
-  min-width: 0;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   color: var(--spice-subtext, #b3b3b3);
 }
-.lyssna-editor-speed:has(input:disabled) { opacity: .42; }
+.lyssna-editor-speed[data-disabled] { opacity: .42; }
+.lyssna-editor-speed > button {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.lyssna-editor-speed > button:is(:hover, [aria-expanded="true"]) {
+  background: #ffffff14;
+  color: white;
+}
+.ttml-speed-panel:popover-open {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 14px;
+  background: #202020;
+  border: 1px solid #fff2;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px #0008;
+}
+.ttml-speed-panel label input { width: min(210px, 55vw); }
 .lyssna-editor-speed svg { flex-shrink: 0; }
 .lyssna-editor-speed input {
   --speed-fill: #e5e5e5;
-  width: clamp(32px, 6cqw, 88px);
+  width: clamp(100px, 18cqw, 180px);
   min-width: 24px;
   height: 4px;
   margin: 0;
@@ -1464,13 +1477,9 @@
 }
 .lyssna-editor-audio-picker:hover:enabled { background: #ffffff21; }
 .lyssna-editor-audio-picker:disabled { opacity: .4; cursor: default; }
-@container (width < 540px) {
-  .ttml-bar-controls .lyssna-editor-speed > svg { display: none; }
-  .ttml-bar-controls .lyssna-editor-speed output { min-width: 0; }
-}
 .ttml-bar-time {
   flex-shrink: 0;
-  inline-size: 10ch;
+  white-space: nowrap;
   contain: layout paint;
   color: var(--muted);
   font-family: "Cascadia Mono", Consolas, monospace;
@@ -1517,17 +1526,13 @@
 .ttml-bar-hover > span {
   position: absolute;
   top: 4px;
-  left: 4px;
+  left: var(--hover-offset, 4px);
   padding: 2px 5px;
   border-radius: 4px;
   background: #000b;
   color: #fff;
   font: 11px "Cascadia Mono", Consolas, monospace;
   white-space: nowrap;
-}
-.ttml-bar-hover[data-before] > span {
-  right: 4px;
-  left: auto;
 }
 .ttml-bar-wave:focus-visible {
   outline: 2px solid #fff;
@@ -1552,11 +1557,44 @@
   box-sizing: border-box;
   height: 30px;
 }
-@media (max-width: 950px) {
-  .lyssna-editor-wave-slot .ttml-bar {
-    --ttml-bar-gap: 6px;
+/* The available middle column varies with Spotify's controls, even at the same window width. */
+@container timeline (width < 820px) {
+  .ttml-bar-controls, .ttml-bar-timeline { gap: 6px; }
+  .ttml-bar-controls { margin-inline-start: 6px; }
+  .lyssna-editor-speed[data-disabled],
+  .ttml-bar-controls:not(:has(.ttml-recording, .lyssna-editor-speed:not([data-disabled]))) { display: none; }
+  .lyssna-editor-speed > label svg { display: none; }
+}
+@container timeline (width < 740px) {
+  .ttml-bar-timeline:has(+ .ttml-bar-controls .lyssna-editor-speed:not([data-disabled])) .ttml-bar-time > span:last-child {
+    display: none;
   }
-  .lyssna-editor-wave-slot .ttml-bar-time { font-size: 10px; }
+}
+@container timeline (width < 630px) {
+  .ttml-bar-controls:has(.lyssna-editor-speed:not([data-disabled])) .ttml-recording-trigger > span:last-child {
+    display: none;
+  }
+}
+@container timeline (width < 540px) {
+  .lyssna-editor-speed > label { display: none; }
+  .lyssna-editor-speed > button { display: flex; }
+}
+@container timeline (width < 460px) {
+  .ttml-bar-time > span:last-child { display: none; }
+}
+@container timeline (width < 390px) {
+  .ttml-recording-trigger > span:last-child,
+  .lyssna-editor-speed > button svg { display: none; }
+}
+@container timeline (width < 330px) {
+  .ttml-bar-time:last-child { display: none; }
+}
+@container timeline (width < 250px) {
+  .ttml-bar-time { display: none; }
+}
+@container timeline (width < 180px) {
+  .ttml-bar-timeline { flex-basis: 100%; }
+  .ttml-bar-controls { margin-inline: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ttml-bar-wave.loading { animation: none; }
