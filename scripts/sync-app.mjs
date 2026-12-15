@@ -137,6 +137,8 @@ import { LyricCredits } from "../credits";`,
     .replace(/(                time=\{\n                  !highlighter[\s\S]*?\n                \})/, (time) => time.replaceAll("positionMs", "lyricTime"))
     .replace("positionMs >= Math.max(...lyrics.lines.map(vocalEnd))", "lyricTime >= Math.max(...lyrics.lines.map(vocalEnd))")
     .replace('compact ? "off" : (settings.lyrics_pinned_footer ?? "off")', 'settings.lyrics_pinned_footer ?? "off"')
+    // Inherit the per-window size, including macOS display compensation.
+    .replace(/ +\.\.\.\(compact\s*\? \{\}\s*: \{\s*"--lyric-size": [^\n]+\s*\}\),\n/, "")
     .replace("      data-following={following}", "      data-following={following}\n      data-animator={presetOf(settings.lyrics_animator)}")
     .replace("      !!settings.lyrics_simple,\n", "      !!settings.lyrics_simple,\n      scroll.current?.ownerDocument.defaultView ?? window,\n")
     .replace("}, [positionMs, lyrics, settings.reduce_motion]);", "}, [lyricTime, cueLine, lyrics, settings.reduce_motion, settings.lyrics_simple, tuning]);")

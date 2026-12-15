@@ -42,10 +42,16 @@ export function CreatorAudioFooter({ uri, canLoadAudio, transport, children }: {
     const audioTools = audio.current;
     const spectrumTools = tools.current;
     if (!row || !audioTools) return;
+    const creator = row.closest<HTMLElement>(".ttml-creator");
+    const playbar = transport?.closest(creatorPlaybarSelector);
 
     const fit = () => {
       const bounds = row.getBoundingClientRect();
       const player = transport?.getBoundingClientRect();
+      if (player && playbar && creator) {
+        const clearance = Math.max(34, playbar.getBoundingClientRect().top - player.top + 6);
+        creator.style.setProperty("--transport-clearance", clearance + "px");
+      }
       const left = player ? player.left - bounds.left - 12 : 0;
       const right = player ? bounds.right - player.right - 12 : 0;
       const audioMinimum = (showShare ? 72 : 36) + (notice ? 92 : 0);
@@ -82,10 +88,15 @@ export function CreatorAudioFooter({ uri, canLoadAudio, transport, children }: {
     observer.observe(audioTools);
     if (spectrumTools) observer.observe(spectrumTools);
     if (transport) observer.observe(transport);
+    if (playbar) observer.observe(playbar);
     const labels = new view.MutationObserver(fit);
     if (spectrumTools) labels.observe(spectrumTools, { childList: true, characterData: true, subtree: true });
     fit();
-    return () => { observer.disconnect(); labels.disconnect(); };
+    return () => {
+      observer.disconnect();
+      labels.disconnect();
+      creator?.style.removeProperty("--transport-clearance");
+    };
   }, [transport, view, showShare, notice, hasTools]);
 
   return <div className="ttml-spectrum-footer" ref={footer}>

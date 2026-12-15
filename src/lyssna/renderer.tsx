@@ -606,11 +606,6 @@ export function LyricsDisplay({
       data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}
       style={
         {
-          ...(compact
-            ? {}
-            : {
-                "--lyric-size": `${Math.round(settings.lyric_size * 1.6)}px`,
-              }),
           ...(highlighter
             ? {
                 "--highlighter-ink": markerColour(

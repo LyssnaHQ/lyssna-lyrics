@@ -41,31 +41,37 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
     const play = document.createElement("div");
     play.className = "lyssna-editor-play-slot";
     let previous: CreatorPlaybarSlots | undefined;
-    let transportPosition: { bar: HTMLElement; center: HTMLElement; before: Element | null; after: Element | null } | undefined;
+    let transportPosition: { bar: HTMLElement; center: HTMLElement; controls: HTMLElement; before: Element | null; after: Element | null } | undefined;
     function alignTransport() {
       if (!transportPosition) return;
-      const { bar, center } = transportPosition;
+      const { bar, center, controls } = transportPosition;
       const barBounds = bar.getBoundingClientRect();
       const centerBounds = center.getBoundingClientRect();
-      const divider = barBounds.top - centerBounds.top - center.clientTop;
+      const timeline = wave.getBoundingClientRect();
+      const height = controls.getBoundingClientRect().height;
+      // Keep the floating controls clear of the waveform even on short playbars.
+      const top = timeline.height ? Math.min(barBounds.top, timeline.top - height / 2 - 6) : barBounds.top;
+      const divider = top - centerBounds.top - center.clientTop;
       const midpoint = barBounds.left + barBounds.width / 2 - centerBounds.left - center.clientLeft;
       center.style.setProperty("--lyssna-editor-divider", `${divider}px`);
       center.style.setProperty("--lyssna-editor-center", `${midpoint}px`);
     }
     const transportObserver = new view.ResizeObserver(alignTransport);
 
-    function observeTransport(bar?: HTMLElement, center?: HTMLElement) {
+    function observeTransport(bar?: HTMLElement, center?: HTMLElement, controls?: HTMLElement | null) {
       const before = center?.previousElementSibling ?? null;
       const after = center?.nextElementSibling ?? null;
-      if (transportPosition?.bar === bar && transportPosition?.center === center &&
+      if (transportPosition?.bar === bar && transportPosition?.center === center && transportPosition?.controls === controls &&
         transportPosition?.before === before && transportPosition?.after === after) return;
       transportObserver.disconnect();
       transportPosition?.center.style.removeProperty("--lyssna-editor-divider");
       transportPosition?.center.style.removeProperty("--lyssna-editor-center");
-      transportPosition = bar && center ? { bar, center, before, after } : undefined;
+      transportPosition = bar && center && controls ? { bar, center, controls, before, after } : undefined;
       if (!transportPosition) return;
       transportObserver.observe(transportPosition.bar);
       transportObserver.observe(transportPosition.center);
+      transportObserver.observe(transportPosition.controls);
+      transportObserver.observe(wave);
       if (before) transportObserver.observe(before);
       if (after) transportObserver.observe(after);
       alignTransport();
@@ -84,7 +90,7 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
         return;
       }
       if (dock.parentElement !== center) center.append(dock);
-      observeTransport(bar, center);
+      observeTransport(bar, center, controls);
       const nativePlay = controls?.querySelector(nativePlayPauseButton);
       if (nativePlay && nativePlay.previousElementSibling !== play) nativePlay.before(play);
       if (!nativePlay) play.remove();

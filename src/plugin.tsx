@@ -24,7 +24,7 @@ import type { AudioAnalysisData } from "./experimental-word-sync";
 import { readSettings, saveSettings, settingsEvent, type Settings } from "./settings";
 import { channelLabels, SettingsPanel, type BuildOptions } from "./settings-panel";
 import { applySettingsReset, takeSettingsReset } from "./settings-reset";
-import { appFontStyles, copySpotifyFonts } from "./font-settings";
+import { appFontStyles, copySpotifyFonts, useLyricSize } from "./font-settings";
 import { downloadTtml, keepTemporaryLyricsFor, listLocalLyrics, lyricsChanged, removeLocalLyrics } from "./local-lyrics";
 import { LoadTtml } from "./lyssna/load-ttml";
 import { useReviewerSettings } from "./ttml-reviewer";
@@ -507,6 +507,7 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand, durati
   duration: number; lyrics?: Lyrics; waiting: boolean; hasLyrics: boolean;
 }) {
   const fonts = appFontStyles(settings);
+  const lyricSize = useLyricSize(window, settings.lyric_size, true);
   const wrappedCue = useSyncExternalStore(subscribeWrappedCue, () => currentWrappedCue(host, track.id));
   const [mode, setMode] = useState<NowPlayingMode>(() => {
     const saved = localStorage.getItem(nowPlayingModeKey);
@@ -530,7 +531,7 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand, durati
   const collapseLabel = collapsed ? "Show lyrics" : "Collapse lyrics";
   return <aside className={`lyssna-now-playing-card lyric-preview${expanded ? " expanded" : ""}${collapsed ? " collapsed" : ""}${settings.reduce_motion ? " reduce-motion" : ""}`}
     aria-label="Lyssna Lyrics preview" data-has-lyrics={hasLyrics || undefined}
-    style={{ ...fonts, "--lyric-size": `${settings.lyric_size}px` } as CSSProperties}>
+    style={{ ...fonts, "--lyric-size": lyricSize } as CSSProperties}>
     <header>
       <h2>Lyrics</h2>
       <div className="lyssna-now-playing-actions">
@@ -1033,6 +1034,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     setShowTtml(false);
   }, [showCreator]);
   const fonts = appFontStyles(settings);
+  const lyricSize = useLyricSize(view, settings.lyric_size);
   const [failedCover, setFailedCover] = useState<{ trackId: string; url: string }>();
   const trackCover = track?.cover;
   const cover = failedCover?.trackId === trackId && failedCover?.url === trackCover ? undefined : trackCover;
@@ -1355,7 +1357,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     ${hideArtwork ? "no-artwork" : ""} ${settings.lyrics_artwork_right && !coverOnly ? "artwork-right" : ""} ${coverOnly ? "no-lyrics" : ""}
     ${background === "color" ? "colour-background" : ""} ${settings.lyrics_toolbar_bottom ? "toolbar-bottom" : ""}
     ${settings.reduce_motion ? "reduce-motion" : ""} ${settings.glass_seek ? "" : "flat-seek"}`;
-  const pageStyle = { ...fonts, "--lyric-size": `${Math.round(settings.lyric_size * 1.6)}px`,
+  const pageStyle = { ...fonts, "--lyric-size": lyricSize,
     "--lyrics-cover-color": coverColour, "--hero": coverColour } as CSSProperties;
   const artworkDock = immersive && !!track?.cover && !displayedCanvas && !compact && !hideArtwork && !narrating;
   const toolbarOnCover = coverOnly && artworkDock;

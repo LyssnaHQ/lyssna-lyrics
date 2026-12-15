@@ -15,7 +15,7 @@
   color: var(--muted);
 }
 .ttml-creator.with-playbar {
-  padding-block-end: 34px;
+  padding-block-end: var(--transport-clearance, 34px);
 }
 .ttml-creator.with-playbar:has(> .ttml-spectrum-footer[data-beside-transport]) {
   padding-block-end: 4px;
