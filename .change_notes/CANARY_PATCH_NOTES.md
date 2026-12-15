@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-b4f0a61
+
+### ✨ Highlights
+
+- **TTML Creator** uses the empty space after the song details for the timeline, leaving more room for the waveform, full timestamps, and playback speed. The play button stays centered.
+
 ## v1.5.3-2dea0fc
 
 ### ✨ Highlights
