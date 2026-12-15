@@ -1287,7 +1287,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
         >
           {(
             [
-              ["approve", hasEdits ? "Approve with edits" : "Approve", hasEdits ? SquarePen : CircleCheck],
+              ["approve", "Approve", CircleCheck],
               ["request-changes", "Changes", MessageSquareWarning],
               ["reject", "Reject", CircleX],
             ] as const
@@ -1372,18 +1372,18 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
           onDrop={dropQuote}
         />
         {quoteTooLong && <p className="review-empty" role="alert">This quote would exceed the 2,000-character note limit.</p>}
-        {outcome === "approve" && savedReview && <p className="review-empty">Saved edits found for this revision. Approve with edits will include them.</p>}
-        {outcome === "approve" && resumeRequired && <p className="review-empty">Resume your saved draft to check the edits before approving.</p>}
         <div className="review-buttons">
           {outcome === "approve" ? (
             <>
-              {!hasEdits && <button
+              <button
                 className="review-confirm"
-                disabled={busy || reviewBlocked || !canDecide || (!instrumental && (!track || resumeRequired))}
+                disabled={busy || reviewBlocked || !canDecide || hasEdits || (!instrumental && (!track || resumeRequired))}
+                title={hasEdits ? "Use Approve with edits to include your corrections"
+                  : resumeRequired ? "Resume your saved draft to check the edits before approving." : undefined}
                 onClick={() => void decide("approve")}
               >
                 <CircleCheck size={14} /> {instrumental ? "Approve as instrumental" : "Approve"}
-              </button>}
+              </button>
               {!instrumental && <button
                 className="review-confirm"
                 disabled={busy || reviewBlocked || !ttml || !hasEdits}
