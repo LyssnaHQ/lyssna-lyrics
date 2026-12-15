@@ -1437,7 +1437,7 @@
 .lyssna-editor-speed svg { flex-shrink: 0; }
 .lyssna-editor-speed input {
   --speed-fill: #e5e5e5;
-  width: clamp(100px, 18cqw, 180px);
+  width: clamp(64px, 14cqw, 88px);
   min-width: 24px;
   height: 4px;
   margin: 0;

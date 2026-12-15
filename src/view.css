@@ -406,11 +406,13 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 
 .lyssna-editor-dock { display: flex; box-sizing: border-box; width: 100%; min-width: 0; padding: 4px 6px; }
 
+/* Spotify's contained track widget can report nearly zero intrinsic width.
+   Reserve room for the cover, metadata and save button before sizing the timeline. */
 :has(> * > .lyssna-editor-dock) > :has(+ * > .lyssna-editor-dock) {
-  flex: 0 1 auto;
-  width: max-content;
-  max-width: var(--lyssna-details-limit, clamp(225px, 24vw, 380px));
-  min-width: 0;
+  flex: 0 0 clamp(190px, 18vw, 320px);
+  width: auto;
+  min-width: 190px;
+  max-width: none;
   margin-inline-end: 0;
 }
 
@@ -442,12 +444,6 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   cursor: pointer;
 }
 .lyssna-editor-play-slot .ttml-bar-play:hover { scale: 1.06; }
-
-@media (max-width: 750px) {
-  :has(> * > .lyssna-editor-dock) {
-    --lyssna-details-limit: 150px;
-  }
-}
 
 .spotify-plus-disable-peek button[data-spotify-plus-disable-peek="true"] ~ button[data-spotify-plus-disable-peek="true"],
 .spotify-plus-disable-peek .main-nowPlayingBar-extraControls > button[data-spotify-plus-disable-peek="true"]:nth-child(n+2 of [data-spotify-plus-disable-peek="true"], :has(button[data-spotify-plus-disable-peek="true"])),
