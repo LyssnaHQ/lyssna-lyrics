@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-2dea0fc
+
+### ✨ Highlights
+
+- In **TTML Creator**, the waveform now starts beside the song details and fills the available space. The **Playback speed** slider is wider for finer adjustments.
+- When space runs low, hover over the waveform for milliseconds or the **Saved audio** ring for the exact percentage. Click the speed button to open a larger slider when the inline slider no longer fits.
+
 ## v1.5.3-622fbda
 
 ### ✨ Highlights
