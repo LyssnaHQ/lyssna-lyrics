@@ -28,8 +28,8 @@ import { spotifySongUri } from "../spotify-song";
 import { TrackArtwork } from "../spotify-artwork";
 import { SubmissionNotice, useSubmissionNotice } from "../submission-notice";
 import { creatorTrackMeta } from "./track-metadata";
-import { fromLyrics, joinHyphenated, toTtml, withTrackMetadata } from "./ttml-creator-model";
-import { loadDraft } from "./ttml-saves";
+import { fromLyrics, joinHyphenated, progress, toTtml, withTrackMetadata } from "./ttml-creator-model";
+import { draftSnapshot, parseDraft, watchDraft } from "./ttml-saves";
 import { dismissSubmittedDraft } from "./ttml-working";
 import type { Lyrics } from "./types";
 import {
@@ -40,7 +40,7 @@ import {
   saveReviewDraftText,
   type ReviewDecisionDraft,
 } from "./review-draft-storage";
-import { applySongDraftToReview, matchesReview, reviewMetadata, reviewTtmlWithEdits, type ReviewDraft, type ReviewEditor, type ReviewOpen, type ReviewPreview } from "./review-editor";
+import { applySongDraftToReview, matchesReview, resumeReviewLines, reviewMetadata, reviewTtmlWithEdits, type ReviewDraft, type ReviewEditor, type ReviewOpen, type ReviewPreview } from "./review-editor";
 import { ignoredReviews, ignoreReasons } from "./review-ignore";
 import { holderName, useQueueLocks, useReviewLock, type ReviewLockView } from "./review-lock";
 import { readReviewActivity, readReviewHistory, saveReviewActivity, saveReviewHistory, type ReviewHistorySnapshot } from "./review-history-storage";
@@ -825,22 +825,49 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
   const editorDraft = draft?.uri === uri && matchesReview(draft?.submission, submission) ? draft : undefined;
   const editorOpen = !!editorDraft?.open;
   const displayedSongDraft = useSyncExternalStore(editor.subscribe, editor.songDraftPreview);
-  const { savedDraft, songDraftEdit, songDraftUnmatched } = useMemo(() => {
+  const savedUri = !editorDraft && ttml ? uri : undefined;
+  const snapshot = useSyncExternalStore(
+    useCallback(update => savedUri ? watchDraft(savedUri, update) : () => {}, [savedUri]),
+    () => savedUri ? draftSnapshot(savedUri) : null,
+  );
+  const savedDraft = useMemo(() => parseDraft(snapshot), [snapshot]);
+  const hasSavedDraft = !!savedDraft?.lines.length && !savedDraft.review?.submitterId && matchesReview(savedDraft.review, submission);
+  const { savedReview, resumeRequired, songDraftEdit, songDraftUnmatched } = useMemo(() => {
     if (!uri || !ttml || editorDraft) return {};
-    const savedDraft = loadDraft(uri);
-    if (!preview || displayedSongDraft?.song.uri !== uri) return { savedDraft };
+    if (hasSavedDraft && savedDraft?.review) {
+      const { song, review } = savedDraft;
+      if (!preview || song?.uri !== uri) return { resumeRequired: true };
+      try {
+        const meta = creatorTrackMeta(song);
+        const lines = joinHyphenated(fromLyrics(preview, { preserveSpans: true }));
+        const edited = resumeReviewLines(lines, savedDraft.lines);
+        if (!lines.length || !progress(edited).done) return { resumeRequired: true };
+        const metadata = reviewMetadata(meta, preview);
+        const entries = withTrackMetadata(metadata, meta);
+        const editedEntries = withTrackMetadata(savedDraft.metadata ?? metadata, meta);
+        const rewritten = toTtml(edited, meta, editedEntries);
+        if (rewritten === toTtml(lines, meta, entries)) return {};
+        const savedReview: ReviewDraft = {
+          uri, lines: edited, ready: true, open: false, submission: { ...review, changed: true },
+          save: () => reviewTtmlWithEdits({ ttml, lines, entries }, edited, editedEntries, rewritten),
+        };
+        return { savedReview };
+      } catch {
+        return { resumeRequired: true };
+      }
+    }
+    if (!preview || displayedSongDraft?.song.uri !== uri) return {};
     const song = creatorTrackMeta(displayedSongDraft.song);
     const lines = joinHyphenated(fromLyrics(preview, { preserveSpans: true }));
     const editedLines = applySongDraftToReview(lines, displayedSongDraft.lines);
-    if (!editedLines) return { savedDraft, songDraftUnmatched: true };
+    if (!editedLines) return { songDraftUnmatched: true };
     const entries = withTrackMetadata(reviewMetadata(song, preview), song);
     const draftTtml = toTtml(editedLines, song, entries);
-    if (draftTtml === toTtml(lines, song, entries)) return { savedDraft };
+    if (draftTtml === toTtml(lines, song, entries)) return {};
     const songDraftEdit = reviewTtmlWithEdits({ ttml, lines, entries }, editedLines, entries, draftTtml);
-    return { savedDraft, songDraftEdit };
-  }, [uri, ttml, preview, displayedSongDraft, editorDraft]);
-  const hasEdits = (!!editorDraft?.ready && editorDraft.submission.changed) || !!songDraftEdit;
-  const hasSavedDraft = !!savedDraft?.lines.length && matchesReview(savedDraft.review, submission);
+    return { songDraftEdit };
+  }, [uri, ttml, preview, displayedSongDraft, editorDraft, savedDraft, hasSavedDraft]);
+  const hasEdits = (!!editorDraft?.ready && editorDraft.submission.changed) || !!savedReview || !!songDraftEdit;
   const hasSongDraft = !!savedDraft?.lines.length && !savedDraft.review;
   const [showPreview, setShowPreview] = useState(false);
   const [diff, setDiff] = useState<DiffRow[] | null>();
@@ -983,12 +1010,12 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
   };
   const decide = async (action: ReviewAction, withEdits = false) => {
     if (busy || reviewBlocked || submission.status !== "pending" || !canDecide) return;
-    if (action === "approve" && withEdits !== hasEdits) return;
+    if (action === "approve" && (withEdits !== hasEdits || (!instrumental && (!track || resumeRequired)))) return;
     setBusy(true);
     onDeciding(true);
     setDecisionError("");
     try {
-      const candidate = withEdits ? editor.draft() : undefined;
+      const candidate = withEdits ? editorDraft ?? savedReview : undefined;
       const reviewDraft = candidate?.uri === uri && candidate?.ready && candidate.submission.changed &&
         matchesReview(candidate.submission, submission) ? candidate : undefined;
       const currentSongDraft = withEdits && songDraftEdit && uri && displayedSongDraft &&
@@ -1008,6 +1035,10 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
         onBack();
         return;
       }
+      if (action === "approve" && !instrumental && (
+        (savedUri && draftSnapshot(savedUri) !== snapshot) ||
+        (editor.draft() !== draft && (editorDraft || matchesReview(editor.draft()?.submission, submission)))
+      )) throw new Error("Your review draft changed. Check the latest edits before approving.");
       const decided = await decideReview(id, action, {
         grade: action === "approve" && !instrumental ? grade : undefined,
         reason: action === "reject" ? reason : undefined,
@@ -1256,7 +1287,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
         >
           {(
             [
-              ["approve", "Approve", CircleCheck],
+              ["approve", hasEdits ? "Approve with edits" : "Approve", hasEdits ? SquarePen : CircleCheck],
               ["request-changes", "Changes", MessageSquareWarning],
               ["reject", "Reject", CircleX],
             ] as const
@@ -1341,17 +1372,18 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
           onDrop={dropQuote}
         />
         {quoteTooLong && <p className="review-empty" role="alert">This quote would exceed the 2,000-character note limit.</p>}
+        {outcome === "approve" && savedReview && <p className="review-empty">Saved edits found for this revision. Approve with edits will include them.</p>}
+        {outcome === "approve" && resumeRequired && <p className="review-empty">Resume your saved draft to check the edits before approving.</p>}
         <div className="review-buttons">
           {outcome === "approve" ? (
             <>
-              <button
+              {!hasEdits && <button
                 className="review-confirm"
-                disabled={busy || reviewBlocked || !canDecide || hasEdits}
-                title={hasEdits ? "Use Approve with edits to include your corrections" : undefined}
+                disabled={busy || reviewBlocked || !canDecide || (!instrumental && (!track || resumeRequired))}
                 onClick={() => void decide("approve")}
               >
                 <CircleCheck size={14} /> {instrumental ? "Approve as instrumental" : "Approve"}
-              </button>
+              </button>}
               {!instrumental && <button
                 className="review-confirm"
                 disabled={busy || reviewBlocked || !ttml || !hasEdits}

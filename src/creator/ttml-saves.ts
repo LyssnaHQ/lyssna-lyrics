@@ -63,11 +63,26 @@ export function parseDraft(raw: string | null): Draft | null {
   }
 }
 
-export const loadDraft = (uri: string) =>
-  parseDraft(readStorage(DRAFT_PREFIX + uri));
+export const draftSnapshot = (uri: string) => readStorage(DRAFT_PREFIX + uri);
+export const loadDraft = (uri: string) => parseDraft(draftSnapshot(uri));
+
+const draftChanges = new Set<(uri: string) => void>();
+export function watchDraft(uri: string, update: () => void) {
+  const changed = (song: string) => { if (song === uri) update(); };
+  const stored = (event: StorageEvent) => {
+    if (event.key === null || event.key === DRAFT_PREFIX + uri) update();
+  };
+  draftChanges.add(changed);
+  window.addEventListener("storage", stored);
+  return () => {
+    draftChanges.delete(changed);
+    window.removeEventListener("storage", stored);
+  };
+}
 
 export function writeDraft(uri: string, draft: Draft | null) {
   writeStorage(DRAFT_PREFIX + uri, draft ? JSON.stringify(draft) : null);
+  draftChanges.forEach(changed => changed(uri));
 }
 
 export function listDrafts(): SavedSong[] {

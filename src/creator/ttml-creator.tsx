@@ -52,7 +52,7 @@ import { readCreatorSongwriters } from "./current-lyrics";
 import { creatorSpotifyTrack, creatorTrackMeta, readCreatorTrackMetadata } from "./track-metadata";
 import { parseLocalTtml } from "../local-lyrics";
 import type { SubmissionFeedback } from "../lyssna-submission";
-import { applySongDraftToReview, matchesReview, reviewMetadata, reviewTtmlWithEdits, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
+import { applySongDraftToReview, matchesReview, resumeReviewLines, reviewMetadata, reviewTtmlWithEdits, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
 import { matchingReviewLines, matchingWordQuote, type ReviewQuoteWord } from "./review-quotes";
 import { resendSync } from "./submission-feedback";
 import {
@@ -2925,16 +2925,7 @@ export function TtmlCreator({
       if (!live || reviewEditor.request() !== pendingReview) return;
       editedFor.current = uri;
       setAppleOriginal(undefined);
-      const next = fromSongDraft ?? (resume ? joinHyphenated(resume.lines.map((line, index) => {
-        const source = loaded[index];
-        const timing = source?.lineTiming;
-        const [unit] = line.units;
-        // A saved review may still have the original whole-line span as one word.
-        if (!timing || line.units.length !== 1 || source.units.length < 2 ||
-            unit.start !== timing.start || unit.end !== timing.end ||
-            unit.roman || unit.sungBy || unit.text !== textOf(source)) return line;
-        return { ...line, lineTiming: timing, units: source.units };
-      })) : loaded);
+      const next = fromSongDraft ?? (resume ? resumeReviewLines(loaded, resume.lines) : loaded);
       history.current = { past: [], future: [] };
       replaceLines(next);
       setDraftReview({ id: binding.id, revision: binding.revision, submitterId });

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { preserveLocalTtmlBounds, replaceLocalTtmlWords } from "../local-lyrics";
 import type { ReviewSubmission } from "./review-api";
 import type { ReviewQuote } from "./review-quotes";
-import { defaultMetadata, timedTextEdits, type CreatorLine, type CreatorUnit, type MetaEntry, type SongMeta } from "./ttml-creator-model";
+import { defaultMetadata, joinHyphenated, textOf, timedTextEdits, type CreatorLine, type CreatorUnit, type MetaEntry, type SongMeta } from "./ttml-creator-model";
 import type { Lyrics, Track } from "./types";
 
 export type ReviewOpen = {
@@ -32,6 +32,19 @@ export type ReviewDraft = {
 };
 
 export type SongDraftPreview = { song: Track; lines: CreatorLine[] };
+
+export function resumeReviewLines(loaded: CreatorLine[], saved: CreatorLine[]) {
+  return joinHyphenated(saved.map((line, index) => {
+    const source = loaded[index];
+    const timing = source?.lineTiming;
+    const [unit] = line.units;
+    // A saved review may still have the original whole-line span as one word.
+    if (!timing || line.units.length !== 1 || source.units.length < 2 ||
+        unit.start !== timing.start || unit.end !== timing.end ||
+        unit.roman || unit.sungBy || unit.text !== textOf(source)) return line;
+    return { ...line, lineTiming: timing, units: source.units };
+  }));
+}
 
 const compactText = (text: string) => text.replace(/\s+/gu, "");
 const wordKey = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") || text;
