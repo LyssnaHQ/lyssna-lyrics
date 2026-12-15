@@ -1,5 +1,16 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-05e7418
+
+### ✨ Highlights
+
+- On macOS, lyrics adjust to your display's pixel density, including when you move Spotify or the lyrics pop-out between displays.
+- **TTML Creator** shows the current song's **Saved audio** percentage beside the waveform even when **Auto Record** is off.
+
+### 🛠️ Fixes
+
+- **TTML Creator** leaves space between playback controls and the waveform on shorter Spotify playbars.
+
 ## v1.5.3
 
 ### Lyssna Lyrics 1.5.3 is out 🎉
