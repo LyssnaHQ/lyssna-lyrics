@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-a914f5c
+
+### ✨ Highlights
+
+- **Reviewing** shows both **Approve** and **Approve with edits** again. Saved edits still enable the correct button after Spotify reloads.
+
 ## v1.5.3-4774d57
 
 ### ✨ Highlights
