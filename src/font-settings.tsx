@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useId, useRef, useState, type CSSProperties } from "react";
 import { FeedbackNotice } from "./feedback-notice";
 import { getGlyphProbe, glyphProbeFamily } from "./fonts/glyph-probe-context";
 import { Toggle } from "./lyssna/setting-row";
@@ -55,26 +55,9 @@ function stack(family: string | undefined, fallback: string) {
   return `${chosen}, ${fallback}`;
 }
 
-function macPixelRatio(view: Window) {
-  return /Macintosh/i.test(view.navigator.userAgent) ? Math.max(1, view.devicePixelRatio || 1) : 1;
-}
-
-export function useLyricSize(view: Window, size: number, sidebar = false) {
-  const [ratio, setRatio] = useState(() => macPixelRatio(view));
-  useLayoutEffect(() => {
-    if (!/Macintosh/i.test(view.navigator.userAgent)) return;
-    // Moving a window between displays can change resolution without resizing it.
-    let resolution: MediaQueryList;
-    function update() {
-      resolution = view.matchMedia(`(resolution: ${view.devicePixelRatio}dppx)`);
-      resolution.addEventListener("change", update, { once: true });
-      setRatio(macPixelRatio(view));
-    }
-    update();
-    return () => resolution.removeEventListener("change", update);
-  }, [view]);
-  const pixels = sidebar ? size : Math.round(size * 1.6);
-  return `${pixels / ratio}px`;
+export function lyricSizeCss(size: number, sidebar = false) {
+  // CSS pixels already account for display density, including Retina displays.
+  return `${sidebar ? size : Math.round(size * 1.6)}px`;
 }
 
 export function appFontStyles(settings: Settings): CSSProperties {

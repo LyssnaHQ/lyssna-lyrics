@@ -24,7 +24,7 @@ import type { AudioAnalysisData } from "./experimental-word-sync";
 import { readSettings, saveSettings, settingsEvent, type Settings } from "./settings";
 import { channelLabels, SettingsPanel, type BuildOptions } from "./settings-panel";
 import { applySettingsReset, takeSettingsReset } from "./settings-reset";
-import { appFontStyles, copySpotifyFonts, useLyricSize } from "./font-settings";
+import { appFontStyles, copySpotifyFonts, lyricSizeCss } from "./font-settings";
 import { downloadTtml, keepTemporaryLyricsFor, listLocalLyrics, lyricsChanged, removeLocalLyrics } from "./local-lyrics";
 import { LoadTtml } from "./lyssna/load-ttml";
 import { useReviewerSettings } from "./ttml-reviewer";
@@ -507,7 +507,7 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand, durati
   duration: number; lyrics?: Lyrics; waiting: boolean; hasLyrics: boolean;
 }) {
   const fonts = appFontStyles(settings);
-  const lyricSize = useLyricSize(window, settings.lyric_size, true);
+  const lyricSize = lyricSizeCss(settings.lyric_size, true);
   const wrappedCue = useSyncExternalStore(subscribeWrappedCue, () => currentWrappedCue(host, track.id));
   const [mode, setMode] = useState<NowPlayingMode>(() => {
     const saved = localStorage.getItem(nowPlayingModeKey);
@@ -1034,7 +1034,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     setShowTtml(false);
   }, [showCreator]);
   const fonts = appFontStyles(settings);
-  const lyricSize = useLyricSize(view, settings.lyric_size);
+  const lyricSize = lyricSizeCss(settings.lyric_size);
   const [failedCover, setFailedCover] = useState<{ trackId: string; url: string }>();
   const trackCover = track?.cover;
   const cover = failedCover?.trackId === trackId && failedCover?.url === trackCover ? undefined : trackCover;
