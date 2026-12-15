@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-4774d57
+
+### ✨ Highlights
+
+- **Reviewing** now recognizes saved Creator corrections after Spotify reloads. When your draft changes the current submission revision, **Approve with edits** is available without reopening Creator.
+- If the draft changes while you approve, the review panel asks you to check the latest edits first.
+
 ## v1.5.3-65f1688
 
 ### ✨ Highlights
