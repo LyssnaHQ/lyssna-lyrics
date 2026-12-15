@@ -534,7 +534,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       flag("ttml_creator", "TTML Creator", "Add an editor button beside fullscreen in the playbar to write and time lyrics for the playing song.",
         "ttml creator maker editor sync timing word by word karaoke amll make lyrics"),
       (settings.ttml_creator || searching) && <SettingRow key="auto_record" label="Auto Record"
-        help="On records while you share Spotify audio on this computer. Prompt also asks you to share at startup. Recording stops if you switch devices."
+        help="On records while you share Spotify audio on this computer. Prompt also asks you to share at startup. Recording stops if you switch devices. TTML Creator shows saved audio progress even when Auto Record is off."
         keywords="automatic recording capture audio spectrogram startup"
         unavailable={settings.ttml_creator ? undefined : "Turn on TTML Creator first."}>
         <select className="settings-select" aria-label="Auto Record" disabled={!settings.ttml_creator}

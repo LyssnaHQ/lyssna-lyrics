@@ -287,7 +287,6 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     };
   }, [host, here, localTrackId, audioForSong, previewing, requestSpotifyPlayback]);
   const captured = capture.recordings;
-  const showRecordingMeter = settings.ttml_creator && settings.auto_record;
   const saved = recorded?.uri === current?.uri ? recorded : undefined;
   const fullRecording = completeAudio?.uri === current?.uri && completeAudio?.duration === duration ? completeAudio.recording : undefined;
   const recordedPercent = recordingPercent(saved, duration, !!fullRecording);
@@ -991,7 +990,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
       {root && portal && <CreatorEnvironment.Provider value={{ root, portal, view, read, isAuditioning, seekRevision: playbackClock.seekRevision,
         watchPosition, capture, waveform, spectrogram, findTempos, playbackRate: audioForSong ? rate : 1,
         transportPlaying, playbackVolume: volume,
-        recording: current && showRecordingMeter ? {
+        recording: current ? {
           percent: recordedPercent ?? 0, deleting: deletingRecording, remove: removeRecording, exportAudio,
           message: captureState.message || undefined,
           start: !recordingAudio && !audioForSong && recordedPercent !== 100 ? () => void capture.start(current.uri) : undefined,

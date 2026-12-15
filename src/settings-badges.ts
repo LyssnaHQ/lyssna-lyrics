@@ -6,7 +6,7 @@ const badgeLifetime = 24 * 60 * 60 * 1000;
 const revisions: Record<string, { revision: number; label?: "Updated"; parents?: readonly string[] }> = {
   size: { revision: 1, label: "Updated" },
   ttml_creator: { revision: 1, label: "Updated" },
-  auto_record: { revision: 2, label: "Updated" },
+  auto_record: { revision: 3, label: "Updated" },
   reset: { revision: 1, label: "Updated" },
   "creator-romanization-view": { revision: 1 },
   romanized: { revision: 2, label: "Updated" },
