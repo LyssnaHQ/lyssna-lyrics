@@ -340,12 +340,23 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   overflow: visible;
 }
 
-:has(> .lyssna-editor-dock) {
+/* Spotify reserves equal side columns to center playback. Only the floating
+   transport needs that midpoint. Give the dock everything between the two sides. */
+:has(> * + :not(:last-child) > .lyssna-editor-dock) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  column-gap: 6px;
+}
+
+:has(> * > .lyssna-editor-dock) > :has(> .lyssna-editor-dock) {
   position: relative;
-  flex: 1 1 0;
+  flex: 1 1 0%;
   width: auto;
   min-width: 0;
   max-width: none;
+  margin-inline: 0;
+  padding-inline: 0;
   overflow: visible;
 }
 
@@ -393,22 +404,26 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   display: none;
 }
 
-.lyssna-editor-dock { display: flex; min-width: 0; padding: 4px 6px; }
+.lyssna-editor-dock { display: flex; box-sizing: border-box; width: 100%; min-width: 0; padding: 4px 6px; }
 
-:has(> * > .lyssna-editor-dock) > .main-nowPlayingBar-left {
+:has(> * > .lyssna-editor-dock) > :has(+ * > .lyssna-editor-dock) {
   flex: 0 1 auto;
   width: max-content;
-  max-width: clamp(225px, 24vw, 380px);
+  max-width: var(--lyssna-details-limit, clamp(225px, 24vw, 380px));
   min-width: 0;
+  margin-inline-end: 0;
 }
 
-:has(> * > .lyssna-editor-dock) > .main-nowPlayingBar-right {
+:has(> * > .lyssna-editor-dock) > :has(> .lyssna-editor-dock) + * {
   flex: 0 0 auto;
-  width: auto;
+  width: max-content;
+  min-width: 0;
+  max-width: none;
+  margin-inline-start: 0;
 }
 
 /* Give the volume slider an intrinsic width in the compact right column. */
-:has(> * > .lyssna-editor-dock) > .main-nowPlayingBar-right :is([data-testid="volume-bar"], .main-nowPlayingBar-volumeBar) {
+:has(> .lyssna-editor-dock) + * :is([data-testid="volume-bar"], .main-nowPlayingBar-volumeBar) {
   inline-size: clamp(32px, calc(15vw - 85px), 125px);
 }
 
@@ -429,8 +444,8 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 .lyssna-editor-play-slot .ttml-bar-play:hover { scale: 1.06; }
 
 @media (max-width: 750px) {
-  :has(> * > .lyssna-editor-dock) > .main-nowPlayingBar-left {
-    max-width: 150px;
+  :has(> * > .lyssna-editor-dock) {
+    --lyssna-details-limit: 150px;
   }
 }
 
