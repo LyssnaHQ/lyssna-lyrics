@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-027967a
+
+### ✨ Highlights
+
+- **Review submissions** stays immediately after the notification bell when Spotify shows or hides its update button.
+
 ## v1.5.3-97f5a06
 
 ### ✨ Highlights
