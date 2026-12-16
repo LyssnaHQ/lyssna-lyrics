@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-97f5a06
+
+### ✨ Highlights
+
+- **Song titles, artists and release years** now follow the same display scaling as lyrics, including on Retina Macs. The lyric size slider still adjusts lyrics independently.
+
 ## v1.5.3-a7bb1b9
 
 ### ✨ Highlights
