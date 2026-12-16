@@ -81,10 +81,11 @@ async function seedTimings(host: Host, lyrics: Lyrics, duration: number, trackId
   } : undefined) ?? ordered;
 }
 
-// Cancel Retina backing scale while keeping Spotify's own zoom adjustable.
+// Compensate halfway for Retina scaling, keeping Spotify's own zoom adjustable.
 function creatorScale(view: Window) {
   if (!IS_MAC || !view.devicePixelRatio) return 1;
-  return Math.max(0.5, Math.min(1, pageZoom(view) / view.devicePixelRatio));
+  const fullCompensation = Math.max(0.5, Math.min(1, pageZoom(view) / view.devicePixelRatio));
+  return (1 + fullCompensation) / 2;
 }
 
 export function CreatorSurface({ host, view: owner, settings, close, reviewEditor, previewing, onLocalPlayback, onSubmitted, manageStoredData, capture, confirmFirstUpload, renderSettings }: {
