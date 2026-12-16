@@ -64,10 +64,10 @@ function lyricScale(view: Window) {
   return (0.75 + 0.25 * progress) / pageZoom(view);
 }
 
-export function useLyricSize(view: Window, size: number, sidebar = false) {
+export function useLyricSizeStyles(view: Window, size: number, sidebar = false) {
   const scale = useDisplayScale(view, lyricScale);
   const pixels = sidebar ? size : Math.round(size * 1.6);
-  return `${pixels * scale}px`;
+  return { "--lyric-size": `${pixels * scale}px`, "--lyrics-display-scale": scale };
 }
 
 export function appFontStyles(settings: Settings): CSSProperties {

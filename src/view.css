@@ -942,11 +942,11 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 }
 
 .lyssna-lyrics-view.immersive .lyrics-page.canvas-lyrics:not(.narrow) .lyrics-album .lyrics-details .song-title {
-  font-size: calc(var(--canvas-transport) * 0.75);
+  font-size: calc(var(--canvas-transport) * 0.75 * var(--lyrics-display-scale, 1));
 }
 
 .lyssna-lyrics-view.immersive .lyrics-page.canvas-lyrics:not(.narrow) .lyrics-album .lyrics-details .lyrics-artists {
-  font-size: calc(var(--canvas-transport) * 0.45);
+  font-size: calc(var(--canvas-transport) * 0.45 * var(--lyrics-display-scale, 1));
 }
 
 .lyssna-lyrics-view .lyrics-visualiser {
@@ -1411,12 +1411,12 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 }
 
 .lyssna-lyrics-view .lyrics-page .lyrics-album .lyrics-details .lyrics-title .song-title {
-  font-size: 36px;
+  font-size: calc(36px * var(--lyrics-display-scale, 1));
   font-weight: 780;
 }
 
 .lyssna-lyrics-view .lyrics-page .lyrics-album .lyrics-details .lyrics-artists {
-  font-size: 20px;
+  font-size: calc(20px * var(--lyrics-display-scale, 1));
 }
 
 .lyssna-lyrics-view .lyrics-artist-names .marquee-content {

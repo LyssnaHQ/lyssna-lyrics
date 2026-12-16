@@ -5,7 +5,7 @@ import { Ambience } from "./lyssna/ambience";
 import { rainbowMode } from "./lyssna/rainbow-text";
 import { NextIcon, PauseIcon, PlayIcon, PreviousIcon, RepeatIcon, ShuffleIcon } from "./lyssna/player-icons";
 import { clock, usePlaybackControls, usePosition } from "./playback";
-import { appFontStyles, useLyricSize } from "./font-settings";
+import { appFontStyles, useLyricSizeStyles } from "./font-settings";
 import type { Settings } from "./settings";
 import type { CreatorPlayback } from "./creator/surface";
 import { DJ_COVER, DJInterlude } from "./dj-interlude";
@@ -64,7 +64,7 @@ export function LyricsPopout({ host, view, close, track, playing, settings, narr
   settings: Settings; narrating: boolean; children: ReactNode; localPlayback?: CreatorPlayback; draft?: boolean;
 }) {
   const fonts = appFontStyles(settings);
-  const lyricSize = useLyricSize(view, settings.lyric_size);
+  const lyricSizeStyles = useLyricSizeStyles(view, settings.lyric_size);
   const artwork = narrating ? DJ_COVER : track?.cover;
   const title = narrating ? "DJ" : track?.title;
   const [awake, setAwake] = useState(false);
@@ -92,7 +92,7 @@ export function LyricsPopout({ host, view, close, track, playing, settings, narr
   return <section className={`lyrics-popout${narrating ? " dj-narration" : ""}`} aria-label="Lyrics pop-out" data-awake={awake || undefined}
     data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}
     onPointerMove={wake} onPointerLeave={hide}
-    style={{ ...fonts, "--lyric-size": lyricSize } as CSSProperties}>
+    style={{ ...fonts, ...lyricSizeStyles } as CSSProperties}>
     {artwork && <Ambience image={artwork} animate={playing} reduceMotion={settings.reduce_motion} brightness={settings.lyrics_background_brightness} />}
     <div className="lyssna-popout-grab" aria-hidden="true" />
     <button type="button" className="icon-button lyrics-popout-close" aria-label="Close lyrics pop-out" onClick={close}><X size={18} /></button>
