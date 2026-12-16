@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-a7bb1b9
+
+### ✨ Highlights
+
+- **TTML Creator** now uses 75% of its original size on 2x Retina Macs, making controls and lyrics easier to read while keeping extra rows visible.
+
 ## v1.5.3-faa612c
 
 ### ✨ Highlights
