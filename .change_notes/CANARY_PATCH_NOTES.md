@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-faa612c
+
+### ✨ Highlights
+
+- **TTML Creator** now fits more lyric rows and a longer stretch of the timeline on Retina Macs. Spotify's zoom controls still adjust the editor size.
+
 ## v1.5.3-a914f5c
 
 ### ✨ Highlights
