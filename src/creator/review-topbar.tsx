@@ -61,17 +61,32 @@ export function reviewTopbar(host: Host, toggle: () => void, close: () => void, 
     pressed = open;
     if (button.getAttribute("aria-pressed") !== String(open)) button.setAttribute("aria-pressed", String(open));
     if (!allowed) { button.remove(); reportPlacement("unavailable"); return; }
-    const nav = document.querySelector(controlsSelector) ?? document.getElementById("global-nav-bar");
-    const bell = nav?.querySelector(whatsNewBell);
-    const row = bell?.closest(actionRowSelector) ?? nav?.querySelector(actionRowSelector);
-    if (row) {
-      if (row.firstElementChild !== button) row.prepend(button);
-      reportPlacement("action-row");
-    } else {
-      const anchor = (bell?.closest("[data-restore-focus-key]") ?? bell) ?? nav?.querySelector(friendsSelector);
-      if (anchor && anchor.previousElementSibling !== button) anchor.before(button);
-      reportPlacement(anchor ? "beside-control" : "no-anchor");
+    const nav = document.querySelector(controlsSelector);
+    const globalNav = document.getElementById("global-nav-bar");
+    const bell = nav?.querySelector(whatsNewBell) ?? globalNav?.querySelector(whatsNewBell);
+    if (bell) {
+      // Keep Spotify's tooltip and focus wrappers intact when placing the sibling.
+      const row = bell.closest(actionRowSelector);
+      let anchor = bell.closest("button") ?? bell;
+      if (row) {
+        while (anchor.parentElement && anchor.parentElement !== row) {
+          if (anchor.parentElement.querySelectorAll("button").length > 1) break;
+          anchor = anchor.parentElement;
+        }
+      } else {
+        anchor = anchor.closest("[data-restore-focus-key]") ?? anchor;
+      }
+      if (anchor.nextElementSibling !== button) anchor.after(button);
+      reportPlacement("after-bell");
+      return;
     }
+    const controls = nav ?? globalNav;
+    const friends = controls?.querySelector(friendsSelector);
+    const row = controls?.querySelector(actionRowSelector);
+    if (friends) {
+      if (friends.previousElementSibling !== button) friends.before(button);
+    } else if (row && row.lastElementChild !== button) row.append(button);
+    reportPlacement(friends ? "before-friends" : row ? "action-row" : "no-anchor");
   };
   const updateAccess = () => {
     const id = ++request;
