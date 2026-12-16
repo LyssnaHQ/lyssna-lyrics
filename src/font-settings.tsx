@@ -1,4 +1,5 @@
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useId, useRef, useState, type CSSProperties } from "react";
+import { pageZoom, useDisplayScale } from "./display-scale";
 import { FeedbackNotice } from "./feedback-notice";
 import { getGlyphProbe, glyphProbeFamily } from "./fonts/glyph-probe-context";
 import { Toggle } from "./lyssna/setting-row";
@@ -55,18 +56,6 @@ function stack(family: string | undefined, fallback: string) {
   return `${chosen}, ${fallback}`;
 }
 
-function pageZoom(view: Window) {
-  // Chromium reports outerWidth before page zoom and innerWidth after it.
-  // Snap common display scales to avoid jitter from rounded window dimensions.
-  const ratio = view.devicePixelRatio;
-  if (!view.innerWidth || !view.outerWidth || !ratio) return 1;
-  const zoom = view.outerWidth / view.innerWidth;
-  const scale = ratio / zoom;
-  const backing = Math.round(scale * 4) / 4;
-  if (backing < 0.75 || Math.abs(scale - backing) > 0.05) return 1;
-  return ratio / backing;
-}
-
 function lyricScale(view: Window) {
   // Use logical display dimensions so resizing Spotify only reflows the lines.
   // Interpolate from 75% on a 900px display to 100% at 1440px and above.
@@ -76,23 +65,7 @@ function lyricScale(view: Window) {
 }
 
 export function useLyricSize(view: Window, size: number, sidebar = false) {
-  const [scale, setScale] = useState(() => lyricScale(view));
-  useLayoutEffect(() => {
-    let resolution: MediaQueryList;
-    const update = () => setScale(lyricScale(view));
-    function watchResolution() {
-      const { width, height } = view.screen;
-      resolution = view.matchMedia(`(resolution: ${view.devicePixelRatio}dppx) and (device-width: ${width}px) and (device-height: ${height}px)`);
-      resolution.addEventListener("change", watchResolution, { once: true });
-      update();
-    }
-    watchResolution();
-    view.addEventListener("resize", update);
-    return () => {
-      view.removeEventListener("resize", update);
-      resolution.removeEventListener("change", watchResolution);
-    };
-  }, [view]);
+  const scale = useDisplayScale(view, lyricScale);
   const pixels = sidebar ? size : Math.round(size * 1.6);
   return `${pixels * scale}px`;
 }

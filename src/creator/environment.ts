@@ -27,6 +27,7 @@ export type CreatorEnvironmentValue = {
   root: HTMLElement;
   portal: HTMLElement;
   view: Window & typeof globalThis;
+  editorScale: number;
   read: (at?: number, timing?: DiagnosticFields) => number;
   isAuditioning: () => boolean;
   seekRevision: () => number;

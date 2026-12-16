@@ -8,6 +8,11 @@
   padding: 20px 24px 16px;
   color: #f3f3f3;
 }
+/* Keep viewport-positioned overlays and the lyric preview in Spotify coordinates. */
+.ttml-creator :is(.ttml-menu, .popover-dismiss, .ttml-dialog-backdrop, .ttml-calibration,
+  .ttml-tour, .ttml-review, .ttml-spectrum-menu, .ttml-preview) {
+  zoom: var(--ttml-overlay-zoom, 1);
+}
 .ttml-creator.empty {
   align-items: center;
   justify-content: center;
@@ -19,6 +24,9 @@
 }
 .ttml-creator.with-playbar:has(> .ttml-spectrum-footer[data-beside-transport]) {
   padding-block-end: 4px;
+}
+.ttml-creator.with-playbar[data-scaled]:has(> .ttml-spectrum-footer[data-beside-transport]) {
+  padding-block-end: max(4px, calc(var(--transport-clearance, 34px) - 32px));
 }
 .ttml-creator.with-playbar .ttml-lines {
   padding-block-end: 8px;

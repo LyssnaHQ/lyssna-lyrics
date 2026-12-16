@@ -273,7 +273,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   transport?: HTMLElement;
   canCapture: boolean;
 }) {
-  const { view: window, read, seekRevision, spectrogram, spectrumKey: audioKey, spectrumAudioUri, beginScrub } = useCreatorEnvironment();
+  const { view: window, editorScale, read, seekRevision, spectrogram, spectrumKey: audioKey, spectrumAudioUri, beginScrub } = useCreatorEnvironment();
   const displayOffset = useCreatorDisplayOffset(playing, offset, tapOffset);
   const displayPosition = (raw: number) => Math.max(0, Math.min(duration, raw + displayOffset()));
   const enhancePerformance = useEnhancedPerformance();
@@ -390,7 +390,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, goal.zoom * scale));
     if (next === goal.zoom) return;
     const x = live.current.centered || clientX === undefined
-      ? box.width / 2 : Math.max(0, Math.min(box.width, clientX - box.left));
+      ? box.width / (2 * editorScale) : Math.max(0, Math.min(box.width, clientX - box.left)) / editorScale;
     browsed.current = performance.now();
     updateViewport(next, (goal.scroll + x) * next / goal.zoom - x);
     queueViewportSave();
@@ -422,7 +422,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       }
       browsed.current = performance.now();
       const goal = target.current;
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientWidth : 1;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientWidth : 1 / editorScale;
       updateViewport(goal.zoom, goal.scroll + (event.deltaY + event.deltaX) * unit);
       if (live.current.centered) {
         window.clearTimeout(panTimer.current);
@@ -443,7 +443,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       window.clearTimeout(saveTimer.current);
       rememberViewport();
     };
-  }, []);
+  }, [editorScale]);
 
   const placed = useRef(false);
   useLayoutEffect(() => {
@@ -495,10 +495,11 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
 
   const tileMs = localAudio ? AUDIO_TILE_MS : LIVE_TILE_MS;
   const tilePx = (tileMs / 1000) * zoom;
+  const pixelRatio = window.devicePixelRatio * editorScale;
   // FFT window length sets the actual time resolution. Cap the sampling
   // density so extreme zoom does not recalculate near-identical columns.
-  const detail = pitch ? SPOTIFY_DETAIL : voice ? Math.min(512, DETAIL.find(columns => columns >= tilePx * window.devicePixelRatio) ?? 512)
-    : DETAIL.find(columns => columns >= tilePx * window.devicePixelRatio) ?? DETAIL.at(-1)!;
+  const detail = pitch ? SPOTIFY_DETAIL : voice ? Math.min(512, DETAIL.find(columns => columns >= tilePx * pixelRatio) ?? 512)
+    : DETAIL.find(columns => columns >= tilePx * pixelRatio) ?? DETAIL.at(-1)!;
   const failureKey = `${spectrumKey}|${uri}`;
   const tileCount = Math.ceil(duration / tileMs);
   const firstTile = Math.max(0, Math.floor(scroll / tilePx) - 1);
@@ -587,7 +588,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     const element = ruler.current;
     const output = element?.getContext("2d");
     if (!element || !output || !width) return;
-    const scale = window.devicePixelRatio;
+    const scale = pixelRatio;
     const deviceWidth = Math.round(width * scale);
     const deviceHeight = Math.round(RULER * scale);
     if (element.width !== deviceWidth) element.width = deviceWidth;
@@ -629,14 +630,14 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     };
     drawRuler.current(target.current.scroll);
     return () => { drawRuler.current = undefined; };
-  }, [zoom, width, duration, window, enhancePerformance]);
+  }, [zoom, width, duration, window, enhancePerformance, pixelRatio]);
 
   useLayoutEffect(() => {
     const canvas = beatLayer.current;
     const context = canvas?.getContext("2d");
     const height = Math.max(0, plotAreaHeight - RULER);
     if (!canvas || !context || !width || !height || !drawnBeat) return;
-    const scale = window.devicePixelRatio;
+    const scale = pixelRatio;
     canvas.width = Math.ceil(width * scale);
     canvas.height = Math.ceil(height * scale);
     context.setTransform(scale, 0, 0, scale, 0, 0);
@@ -655,7 +656,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     };
     drawBeats.current(target.current.scroll);
     return () => { drawBeats.current = undefined; };
-  }, [divide, drawnBeat, duration, offset, plotAreaHeight, width, window, zoom]);
+  }, [divide, drawnBeat, duration, offset, plotAreaHeight, width, window, zoom, pixelRatio]);
 
   useLayoutEffect(() => {
     paintPosition(rulerDrag.current?.position ?? displayPosition(read()));
@@ -677,7 +678,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
 
   const timeAt = (clientX: number) => {
     const box = area.current!.getBoundingClientRect();
-    const x = Math.max(0, Math.min(box.width, clientX - box.left));
+    const x = Math.max(0, Math.min(box.width, clientX - box.left)) / editorScale;
     const position = target.current;
     return Math.max(0, Math.min(duration, ((position.scroll + x) / position.zoom) * 1000));
   };
@@ -747,7 +748,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     let lastX = drag.x;
     const edit = (x: number, snapping: boolean, detach: boolean) => {
       const { lines, zoom, read, offset, beat, snap, divide, duration, timingAssistance, visible, tileMs, voice, pitch } = dragging.current;
-      let time = drag.from + ((x - drag.x) / zoom) * 1000;
+      let time = drag.from + ((x - drag.x) / editorScale / zoom) * 1000;
       if (snapping) {
         if (snap && beat) time = snapTime(beat, divide, time, offset, duration) ?? time;
         else if (timingAssistance.mode === "spectrum") {
@@ -795,7 +796,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       window.removeEventListener("keydown", changeSnap, true);
       window.removeEventListener("keyup", changeSnap, true);
     };
-  }, [drag]);
+  }, [drag, editorScale]);
 
   const shownLines = preview ?? lines;
   const ms = (time: number) => (time / 1000) * zoom;
@@ -869,7 +870,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     let next = startHeight;
     const move = (moved: PointerEvent) => {
       next = Math.round(
-        Math.max(120, Math.min(560, startHeight + startY - moved.clientY)),
+        Math.max(120, Math.min(560, startHeight + (startY - moved.clientY) / editorScale)),
       );
       setHeight(next);
     };
@@ -891,8 +892,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       return;
     }
     const box = area.current.getBoundingClientRect();
-    const x = point.x - box.left;
-    const y = point.y - box.top;
+    const x = (point.x - box.left) / editorScale;
+    const y = (point.y - box.top) / editorScale;
     const left = target.current.scroll;
     const time = ((left + x) / zoom) * 1000;
     const band = Math.max(0, Math.min(1, 1 - (y - RULER) / Math.max(1, plotAreaHeight - RULER)));
@@ -921,7 +922,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       window.cancelAnimationFrame(hoverFrame.current);
       hoverFrame.current = 0;
     };
-  }, [scroll, zoom, pitch, voice, plotAreaHeight, window]);
+  }, [scroll, zoom, pitch, voice, plotAreaHeight, window, editorScale]);
   const gainPosition = pitch ? gain : Math.log2(gain / AUDIO_GAIN_CENTER);
   const gainLabel = `${Number(gain.toPrecision(3))}×`;
 

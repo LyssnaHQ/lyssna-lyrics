@@ -20,7 +20,8 @@ import { Ambience } from "../lyssna/ambience";
 import { fromLrc } from "../lrc";
 import { submitLyssnaTtml, type SubmissionFeedback } from "../lyssna-submission";
 import { lyssnaInstallReady } from "../lyssna-api";
-import { CreatorEnvironment, type CreatorEnvironmentValue, type CreatorScrub } from "./environment";
+import { pageZoom, useDisplayScale } from "../display-scale";
+import { IS_MAC, CreatorEnvironment, type CreatorEnvironmentValue, type CreatorScrub } from "./environment";
 import { couldBeComplete, readRecordedClip, recordedCoverage, recordingPercent, savedAudioCleared, type RecordingCoverage, type SavedRecording } from "./captured-replay";
 import { recordedAudioSaved, type SpotifyCapture } from "./spotify-capture";
 import { recordingExportEnabled, type RecordingFormat } from "./recording-export";
@@ -80,6 +81,12 @@ async function seedTimings(host: Host, lyrics: Lyrics, duration: number, trackId
   } : undefined) ?? ordered;
 }
 
+// Cancel Retina backing scale while keeping Spotify's own zoom adjustable.
+function creatorScale(view: Window) {
+  if (!IS_MAC || !view.devicePixelRatio) return 1;
+  return Math.max(0.5, Math.min(1, pageZoom(view) / view.devicePixelRatio));
+}
+
 export function CreatorSurface({ host, view: owner, settings, close, reviewEditor, previewing, onLocalPlayback, onSubmitted, manageStoredData, capture, confirmFirstUpload, renderSettings }: {
   host: Host; view: Window; settings: Settings; close: () => void; previewing: boolean;
   capture: SpotifyCapture;
@@ -90,6 +97,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   confirmFirstUpload: () => Promise<boolean>;
 }) {
   const view = owner as Window & typeof globalThis;
+  const editorScale = useDisplayScale(view, creatorScale);
   const { track, playing } = usePlayback(host);
   const duration = host.duration();
   const localIsrc = useLocalTrackIsrc(track, duration, host, !previewing);
@@ -987,7 +995,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
         updatePosition();
       }} />}
     <div className="lyssna-creator-body">
-      {root && portal && <CreatorEnvironment.Provider value={{ root, portal, view, read, isAuditioning, seekRevision: playbackClock.seekRevision,
+      {root && portal && <CreatorEnvironment.Provider value={{ root, portal, view, editorScale, read, isAuditioning, seekRevision: playbackClock.seekRevision,
         watchPosition, capture, waveform, spectrogram, findTempos, playbackRate: audioForSong ? rate : 1,
         transportPlaying, playbackVolume: volume,
         recording: current ? {

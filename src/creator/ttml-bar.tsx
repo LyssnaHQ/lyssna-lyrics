@@ -50,7 +50,7 @@ export function CreatorSpeed({ speed, min, max, disabled, onChange }: {
 export function CreatorAudioFooter({ uri, canLoadAudio, transport, children }: {
   uri?: string; canLoadAudio: boolean; transport?: HTMLElement; children?: ReactNode;
 }) {
-  const { capture, openAudio, view } = useCreatorEnvironment();
+  const { capture, openAudio, view, editorScale } = useCreatorEnvironment();
   const { status, message } = useSyncExternalStore(capture.subscribe, capture.state);
   const sharing = status === "live";
   const selecting = status === "selecting";
@@ -75,10 +75,10 @@ export function CreatorAudioFooter({ uri, canLoadAudio, transport, children }: {
       const player = transport?.getBoundingClientRect();
       if (player && playbar && creator) {
         const clearance = Math.max(34, playbar.getBoundingClientRect().top - player.top + 6);
-        creator.style.setProperty("--transport-clearance", clearance + "px");
+        creator.style.setProperty("--transport-clearance", (clearance / editorScale) + "px");
       }
-      const left = player ? player.left - bounds.left - 12 : 0;
-      const right = player ? bounds.right - player.right - 12 : 0;
+      const left = player ? (player.left - bounds.left) / editorScale - 12 : 0;
+      const right = player ? (bounds.right - player.right) / editorScale - 12 : 0;
       const audioMinimum = (showShare ? 72 : 36) + (notice ? 92 : 0);
       const spectrumMinimum = (spectrumTools?.querySelectorAll(".ttml-spectrum-tool").length ?? 0) * 36;
       const beside = !!player?.width && left >= audioMinimum && (!spectrumTools || right >= spectrumMinimum);
@@ -122,7 +122,7 @@ export function CreatorAudioFooter({ uri, canLoadAudio, transport, children }: {
       labels.disconnect();
       creator?.style.removeProperty("--transport-clearance");
     };
-  }, [transport, view, showShare, notice, hasTools]);
+  }, [transport, view, showShare, notice, hasTools, editorScale]);
 
   return <div className="ttml-spectrum-footer" ref={footer}>
     <div ref={audio} className="ttml-audio-tools" role="group" aria-label="Audio controls">

@@ -441,7 +441,7 @@ export function TtmlCreator({
   localIsrc?: string;
   draftPreview?: boolean;
 }) {
-  const { root, portal, view: window, waveform, spectrumAudioUri, spectrumKey, recordedAudioMs, findTempos, playClip, recording,
+  const { root, portal, view: window, editorScale, waveform, spectrumAudioUri, spectrumKey, recordedAudioMs, findTempos, playClip, recording,
     replayAvailable, replayCaptured, openAudio, read: readTime, seekRevision } = useCreatorEnvironment();
   const document = window.document;
   const focused = () => (root.getRootNode() as Document | ShadowRoot).activeElement;
@@ -1402,7 +1402,7 @@ export function TtmlCreator({
   };
   const scrollWhileDragging = (event: ReactDragEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
-    const edge = Math.min(90, box.height / 4);
+    const edge = Math.min(90 * editorScale, box.height / 4);
     const reach = (distance: number) =>
       Math.min(1, 1 - distance / edge) ** 2 * 22;
     const scroll = dragScroll.current;
@@ -2659,7 +2659,7 @@ export function TtmlCreator({
         0,
         Math.min(
           container.scrollHeight - container.clientHeight,
-          from + row.top - box.top - (box.height - row.height) / 2,
+          from + (row.top - box.top - (box.height - row.height) / 2) / editorScale,
         ),
       );
       if (instant || reduceMotion || Math.abs(to - from) < 1) {
@@ -2675,7 +2675,7 @@ export function TtmlCreator({
       };
       glide.current = requestAnimationFrame(step);
     },
-    [reduceMotion],
+    [reduceMotion, editorScale],
   );
   useEffect(() => () => cancelAnimationFrame(glide.current), []);
   // A line picked with the mouse is already in view; scrolling it to the
@@ -3315,7 +3315,9 @@ export function TtmlCreator({
     );
 
   return (
-    <section className={`ttml-creator${playbar?.wave ? " with-playbar" : ""}`} aria-label="TTML Creator">
+    <section className={`ttml-creator${playbar?.wave ? " with-playbar" : ""}`} aria-label="TTML Creator"
+      data-scaled={editorScale < 1 || undefined}
+      style={{ zoom: editorScale, "--ttml-overlay-zoom": 1 / editorScale } as CSSProperties}>
       <header className="ttml-head">
         <div className="ttml-song">
           <small>TTML Creator</small>
