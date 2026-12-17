@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-1765519
+
+### ✨ Highlights
+
+- **Lyrics** reuse unchanged lines and skip effects on distant words. Visible syllables get extra graphics support while they move and settle on Windows and Linux.
+- **Rainbow lyrics** release letter colors and positions as lines scroll away.
+- **Fullscreen and cinema** update the seek bar separately and stop drawing hidden animated covers and the Now Playing background until you return.
+
 ## v1.5.3-2c086eb
 
 ### ✨ Highlights
