@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-f162f57
+
+### ✨ Highlights
+
+- Highlighter now changes the text tint once per syllable and reuses unchanged stroke styles to reduce work during playback.
+
 ## v1.5.3-2b87e12
 
 ### ✨ Highlights
