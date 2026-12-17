@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-267038b
+
+### ✨ Highlights
+
+- With **Spotify Tweaks > Disable Peek** on, closing Now Playing unloads the lyrics preview and its animated background, stops loading artist photos, and pauses hidden Spotify Canvas loops. Reopen the panel to bring them back.
+- Opening the main lyrics view or popout also releases the sidebar lyrics preview.
+
 ## v1.5.3-cf6f6a5
 
 ### ✨ Highlights
