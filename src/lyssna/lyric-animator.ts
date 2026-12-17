@@ -35,6 +35,7 @@ interface Piece {
   written: Map<string, string>;
 }
 interface Syllable extends Piece {
+  rest?: "before" | "after";
   joinedWord?: Piece & { start: number; end: number };
   start: number;
   end: number;
@@ -46,7 +47,6 @@ interface Syllable extends Piece {
 const STYLES = [
   "scale",
   "translate",
-  "--gradient-position",
   "--gradient-ratio",
   "--glow",
 ];
@@ -169,6 +169,7 @@ export class LyricAnimator {
     this.frame = this.step(seconds) ? this.view.requestAnimationFrame(this.run) : 0;
   };
   private release(index: number, syllables: Syllable[]) {
+    this.line(index)?.removeAttribute("data-lyric-animating");
     for (const syllable of syllables) {
       clear(syllable);
       if (syllable.joinedWord) clear(syllable.joinedWord);
@@ -179,12 +180,16 @@ export class LyricAnimator {
   private build(index: number): Syllable[] | undefined {
     const element = this.line(index),
       words = this.lyrics.lines[index].words;
-    const nodes = element?.querySelectorAll<HTMLElement>(".lyric-syllable");
-    if (!nodes?.length) return undefined;
+    if (!element) return undefined;
+    const nodes = element.querySelectorAll<HTMLElement>(".lyric-syllable");
+    if (!nodes.length) return undefined;
     // Syllables may carry their own timing (Space Gravity splits words
     // across floating pieces); otherwise they match the line's words.
     const timed = nodes[0].dataset.start !== undefined;
     if (!timed && nodes.length !== words.length) return undefined;
+    if (!this.reduceMotion && !this.appleStyle && !this.animateEstimatedWords &&
+        !/Mac/i.test(this.view.navigator.platform) && !element.classList.contains("gravity-line"))
+      element.setAttribute("data-lyric-animating", "");
     let joinedWord: Syllable["joinedWord"];
     return Array.from(nodes, (node, part) => {
       const emphasis = node.classList.contains("emphasis");
@@ -237,8 +242,7 @@ export class LyricAnimator {
     glow: [blur: number, opacity: number] | undefined,
   ) {
     if (glow) {
-      write(target, "--gradient-position", `${goal.gradient}%`);
-      write(target, "--gradient-ratio", `${goal.gradient / 100}`);
+      write(target, "--gradient-ratio", (goal.gradient / 100).toFixed(4));
     }
     if (this.reduceMotion) return;
     const motion = target.springs.step(goal, seconds * this.motionStrength);
@@ -251,7 +255,7 @@ export class LyricAnimator {
     write(
       target,
       "--glow",
-      `0 0 ${radius.toFixed(2)}px color-mix(in srgb, var(--lyric-glow-color, white) ${opacity.toFixed(1)}%, transparent)`,
+      opacity < 0.05 ? "" : `0 0 ${radius.toFixed(2)}px color-mix(in srgb, var(--lyric-glow-color, white) ${opacity.toFixed(1)}%, transparent)`,
     );
   }
   private step(seconds: number): boolean {
@@ -296,12 +300,10 @@ export class LyricAnimator {
               const from =
                 syllable.start + (syllable.letterOffset + part) * share;
               const fill = simpleGoal(from, from + share, time).gradient;
-              write(letter, "--gradient-position", `${fill}%`);
-              write(letter, "--gradient-ratio", `${fill / 100}`);
+              write(letter, "--gradient-ratio", (fill / 100).toFixed(4));
             });
           } else {
-            write(syllable, "--gradient-position", `${goal.gradient}%`);
-            write(syllable, "--gradient-ratio", `${goal.gradient / 100}`);
+            write(syllable, "--gradient-ratio", (goal.gradient / 100).toFixed(4));
           }
           if (this.reduceMotion) continue;
           const lift = syllable.springs.step(goal, seconds).lift;
@@ -337,11 +339,15 @@ export class LyricAnimator {
       }
       let awake = false;
       for (const syllable of syllables) {
-        const goal = wordGoal(syllable.start, syllable.end, ahead);
         const word = syllable.joinedWord;
+        // A settled syllable has constant goals until the clock crosses
+        // its timing again. A joined word can outlast its first syllable.
+        const rest = ahead < (word?.start ?? syllable.start) ? "before"
+          : ahead >= (word?.end ?? syllable.end) ? "after" : undefined;
+        if (rest && syllable.rest === rest) continue;
+        const goal = wordGoal(syllable.start, syllable.end, ahead);
         if (word && !this.reduceMotion) {
           this.apply(word, wordGoal(word.start, word.end, ahead), seconds, undefined);
-          awake ||= !word.springs.asleep;
         }
         // Held words move as a block while their letters carry the fill and
         // glow.
@@ -351,20 +357,20 @@ export class LyricAnimator {
           seconds,
           syllable.letters.length ? undefined : [2, 35],
         );
-        if (ahead >= syllable.end)
-          for (const letter of syllable.letters) letter.springs.settle();
-        letterGoals(syllable.start, syllable.end, ahead, syllable.letterCount)
-          .slice(
-            syllable.letterOffset,
-            syllable.letterOffset + syllable.letters.length,
-          )
-          .forEach((goal, letter) =>
-            this.apply(syllable.letters[letter], goal, seconds, [12, 185]),
-          );
-        awake ||=
-          !this.reduceMotion &&
-          (!syllable.springs.asleep ||
+        if (syllable.letters.length) {
+          const goals = letterGoals(syllable.start, syllable.end, ahead, syllable.letterCount);
+          for (let i = 0; i < syllable.letters.length; i++) {
+            const letter = syllable.letters[i];
+            if (ahead >= syllable.end) letter.springs.settle();
+            const letterGoal = goals[syllable.letterOffset + i];
+            if (letterGoal) this.apply(letter, letterGoal, seconds, [12, 185]);
+          }
+        }
+        const movingPiece = !this.reduceMotion &&
+          (!syllable.springs.asleep || (word && !word.springs.asleep) ||
             syllable.letters.some((letter) => !letter.springs.asleep));
+        syllable.rest = movingPiece ? undefined : rest;
+        awake ||= movingPiece;
       }
       moving ||= awake;
       if (!awake && !active) this.release(index, syllables);

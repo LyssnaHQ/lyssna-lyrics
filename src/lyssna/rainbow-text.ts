@@ -41,10 +41,21 @@ export function watchLyricRows(scroll: HTMLElement, rainbow: boolean) {
   const visible = new Set<HTMLElement>();
   const selector = rainbow ? ".lyric-line, .lyric-section, .lyric-wait, .lyric-end-credits" : ".lyric-line, .lyric-section";
   const rows = scroll.querySelectorAll<HTMLElement>(selector);
-  const alignVisible = () => alignRainbowText(Array.from(visible).flatMap(line =>
+  const align = (lines: Iterable<HTMLElement>) => alignRainbowText(Array.from(lines).flatMap(line =>
     Array.from(line.querySelectorAll<HTMLElement>(textLayers))));
-  const resize = rainbow ? new view.ResizeObserver(alignVisible) : undefined;
-  resize?.observe(scroll);
+  const alignVisible = () => align(visible);
+  // Observing a newly visible row already delivers its first size. Only
+  // measure that row, not every other glyph on screen as the song scrolls.
+  const resize = rainbow ? new view.ResizeObserver(entries => {
+    align(entries.map(entry => entry.target as HTMLElement).filter(line => visible.has(line)));
+  }) : undefined;
+  const releasePaint = (row: HTMLElement) => {
+    row.style.removeProperty("--rainbow-delay");
+    for (const piece of row.querySelectorAll<HTMLElement>(".lyric-paint, .highlighter-piece")) {
+      piece.style.removeProperty("--rainbow-x");
+      piece.parentElement?.style.removeProperty("--rainbow-glow-ink");
+    }
+  };
   const observer = new view.IntersectionObserver(entries => {
     const delay = `${-(view.performance.now() % cycleMs)}ms`;
     for (const { target, isIntersecting } of entries) {
@@ -58,11 +69,10 @@ export function watchLyricRows(scroll: HTMLElement, rainbow: boolean) {
         }
         row.style.setProperty("--rainbow-delay", delay);
       } else {
-        visible.delete(row);
-        resize.unobserve(row);
+        if (visible.delete(row)) resize.unobserve(row);
+        if (row.style.getPropertyValue("--rainbow-delay")) releasePaint(row);
       }
     }
-    if (rainbow) alignVisible();
   }, { root: scroll, rootMargin: "64px 0px" });
   for (const row of rows) observer.observe(row);
   if (rainbow) {
@@ -76,6 +86,7 @@ export function watchLyricRows(scroll: HTMLElement, rainbow: boolean) {
     scroll.ownerDocument.fonts.removeEventListener("loadingdone", alignVisible);
     for (const row of rows) {
       row.removeAttribute("data-lyric-near");
+      if (rainbow && row.style.getPropertyValue("--rainbow-delay")) releasePaint(row);
     }
   };
 }

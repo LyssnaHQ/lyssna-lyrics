@@ -484,9 +484,7 @@
   color: color-mix(in srgb, rgb(var(--voice-rgb)) 28%, white);
   text-shadow: 0 0 10px rgb(var(--voice-rgb) / 0.55), 0 0 3px rgb(var(--voice-rgb) / 0.45);
 }
-/* Every line paints its text with the same gradient fill, so a line ending
-   or starting only fades opacity and blur; nothing swaps paint modes. Unsung
-   text is fainter than sung text. */
+/* Unsung text is fainter than sung text. */
 .lyric-line {
   --sung-alpha: 0.85;
   --unsung-alpha: 0.5;
@@ -591,7 +589,7 @@
    over while a line plays. Keyed to lines not yet finished, not to the
    active class: Early scroll marks a line active before it starts. Unsung
    text rests at full size, so spacing never changes as a line is sung. */
-.lyrics-display:not(.reduce-motion) .lyric-line:not(.past) .lyric-syllable {
+.lyrics-display:not(.reduce-motion, [data-apple-style]) .lyric-line:where([data-lyric-near]):not(.past) .lyric-syllable {
   translate: 0 0.01em;
 }
 .lyric-syllable.emphasis {
@@ -655,6 +653,15 @@
    Distant rows don't need compositor transitions when the focus moves. */
 .lyrics-display .lyric-scroll > :is(.lyric-line, .lyric-section):not([data-lyric-near]) {
   transition: none;
+}
+/* Keep a moving word on its layer until its springs settle. Held letters
+   share the syllable's layer instead of reserving a texture per glyph. */
+@media (prefers-reduced-motion: no-preference) {
+  .lyrics-display:not(.wrapped-captions *)
+    .lyric-line[data-lyric-near][data-lyric-animating] .lyric-main
+    :is(.lyric-word[data-joined-script], .lyric-word:not([data-joined-script]) > .lyric-syllable) {
+    will-change: transform;
+  }
 }
 /* Filtered, moving text over video can retain stale WebKit tiles. Keep word
    timing, gradients and motion, using opacity for inactive lines on macOS. */
@@ -791,16 +798,27 @@
   --sung-color: color-mix(in srgb, rgb(var(--voice-rgb) / var(--sung-alpha)) calc(var(--voice-presence) * 25%),
     rgb(var(--lyric-rgb, 255 255 255) / var(--sung-alpha)));
 }
+/* Preserve the exact wrapping and hit targets when a row enters view.
+   Distant text needs no per-glyph gradient or mask calculations. */
+.lyric-line:not(.gravity-line, .active, [data-lyric-near], [data-voice-glow], [data-lyric-animating]) .lyric-paint {
+  -webkit-text-fill-color: rgb(var(--lyric-rgb, 255 255 255) / var(--rest-alpha, var(--unsung-alpha)));
+}
+:is(.static-lyrics .lyric-line, .lyric-line.past) {
+  --rest-alpha: var(--sung-alpha);
+}
 /* Italics and display fonts can paint past their advance. Pad the paint box
    while keeping the same text layout and sweep distance. */
 .lyric-paint,
 .lyric-line.active .lyric-plain {
   --glyph-bleed: 0.35em;
   --glyph-block-bleed: 1em;
-  --sweep-bleed: var(--glyph-bleed);
-  --sweep-size: calc(100% - 2 * var(--sweep-bleed));
   padding: var(--glyph-block-bleed) var(--glyph-bleed);
   margin: calc(-1 * var(--glyph-block-bleed)) calc(-1 * var(--glyph-bleed));
+}
+:where(.gravity-line, .active, [data-lyric-near], [data-voice-glow], [data-lyric-animating]).lyric-line .lyric-paint,
+.lyric-line.active .lyric-plain {
+  --sweep-bleed: var(--glyph-bleed);
+  --sweep-size: calc(100% - 2 * var(--sweep-bleed));
   /* Many fonts draw past each glyph's advance into the bleed: slanted
      tops to the right, tails to the left. At each end of the sweep the
      edge runs out through the bleed, so sung text is painted to its tips
@@ -918,7 +936,8 @@
 [data-rainbow-lyrics] :is(.lyric-main, .lyric-romanization, .lyric-translation, .highlighter-words) {
   position: relative;
 }
-[data-rainbow-lyrics] :is(.lyric-paint, .lyric-plain, .highlighter-piece, .gravity-translation) {
+[data-rainbow-lyrics] :where(.gravity-line, .lyric-line.active, [data-lyric-near], [data-voice-glow], [data-lyric-animating]) .lyric-paint,
+[data-rainbow-lyrics] :is(.lyric-plain, .highlighter-piece, .gravity-translation) {
   --rainbow-position: calc(var(--rainbow-x, 0px) + var(--rainbow-phrase-x, 0px));
   background-image: var(--rainbow-gradient);
   background-size: var(--rainbow-period) 100%;
@@ -927,7 +946,7 @@
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
-[data-rainbow-lyrics] .lyric-paint,
+[data-rainbow-lyrics] :where(.gravity-line, .lyric-line.active, [data-lyric-near], [data-voice-glow], [data-lyric-animating]) .lyric-paint,
 [data-rainbow-lyrics] .lyric-line.active .lyric-plain {
   mask-image: linear-gradient(var(--lyric-sweep-direction, 90deg),
     rgb(0 0 0 / var(--sung-alpha)) var(--sweep-start-stop),
@@ -2030,6 +2049,7 @@
 }
 .lyrics-glass-seek {
   position: relative;
+  overflow: hidden;
   height: 10px;
   border-radius: 999px;
   background: light-dark(#0000001f, #ffffff1f);
@@ -2042,8 +2062,7 @@
 }
 .lyrics-glass-fill {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--range, 0%);
+  inset: 0;
   border-radius: inherit;
   background: linear-gradient(light-dark(#000, #ffffff), light-dark(#000000c7, #ffffffc7));
   box-shadow:

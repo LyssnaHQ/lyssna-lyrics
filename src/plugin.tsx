@@ -416,15 +416,19 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
   const rendered = useRenderedLyrics(lyrics, track.id, duration, settings, host, estimateTiming, settings.romanization_below, submittedLyrics);
   const fallbackWriters = extraWriters?.trackId === track.id && extraWriters.lyrics === lyrics &&
     extraWriters.appleEnabled === appleEnabled ? extraWriters.names : undefined;
-  const upcoming = fullView && settings.lyrics_up_next && duration > 0 && position >= duration - 30_000 ? host.upcoming() : undefined;
-  const upNext = upcoming && <div className="lyrics-up-next">
-    <button type="button" className="lyrics-up-next-body first" onClick={host.next}>
-      <TrackArtwork key={upcoming.image || `${upcoming.title}:${upcoming.artist}`} src={upcoming.image} alternate={upcoming.alternate} />
-      <span className="lyrics-up-next-text"><small className="rainbow-text">Up next</small>
-        <strong className="lyrics-up-next-title rainbow-text">{upcoming.title}</strong>
-        <span className="lyrics-up-next-artist rainbow-text">{upcoming.artist}</span></span>
-    </button>
-  </div>;
+  const queueSecond = fullView && settings.lyrics_up_next && duration > 0 && position >= duration - 30_000
+    ? Math.floor(position / 1000) : undefined;
+  const upNext = useMemo(() => {
+    const upcoming = queueSecond === undefined ? undefined : host.upcoming();
+    return upcoming && <div className="lyrics-up-next">
+      <button type="button" className="lyrics-up-next-body first" onClick={host.next}>
+        <TrackArtwork key={upcoming.image || `${upcoming.title}:${upcoming.artist}`} src={upcoming.image} alternate={upcoming.alternate} />
+        <span className="lyrics-up-next-text"><small className="rainbow-text">Up next</small>
+          <strong className="lyrics-up-next-title rainbow-text">{upcoming.title}</strong>
+          <span className="lyrics-up-next-artist rainbow-text">{upcoming.artist}</span></span>
+      </button>
+    </div>;
+  }, [host, queueSecond, track.id]);
   const nextSync = sourceSwitch === "apple" ? "Apple Music" : "Community";
   const syncPrompt = sourceSwitch && <div className="lyrics-sync-prompt">
     <span className="rainbow-text">{nextSync} Sync is Available!</span>{" "}
@@ -629,14 +633,12 @@ const rangeFocus = {
   onBlur: clearPointerFocus,
 };
 
-function FullscreenControls({ host, capture, playing, settings, view, trackId, narrating, localPlayback, renderCover, details, coverOnly }: {
-  host: Host; capture: SpotifyCapture; playing: boolean; settings: Settings; view: Window; trackId?: string; narrating: boolean; localPlayback?: CreatorPlayback;
-  renderCover?: (controls: ReactNode) => ReactElement; details?: ReactNode; coverOnly: boolean;
+// Keep the progress clock out of the artwork, volume and transport controls.
+function FullscreenSeek({ host, playing, view, trackId, localPlayback, narrating }: {
+  host: Host; playing: boolean; view: Window; trackId?: string; localPlayback?: CreatorPlayback; narrating: boolean;
 }) {
-  const position = usePosition(host, playing, view, localPlayback?.read);
+  const position = usePosition(host, playing, view, localPlayback?.read, 1000 / 30);
   const seek = localPlayback?.seek ?? host.seek;
-  const { liked, shuffle, repeat, canJumpDJ, activate, cycleRepeat } = usePlaybackControls(host, trackId, true);
-  const likeLabel = liked ? "Remove from Liked Songs" : "Save to Liked Songs";
   const duration = host.duration();
   const [seeking, setSeeking] = useState<number>();
   const pendingSeek = useRef<number | undefined>(undefined);
@@ -657,6 +659,37 @@ function FullscreenControls({ host, capture, playing, settings, view, trackId, n
     page.dataset.seeking = "true";
     return () => { delete page.dataset.seeking; };
   }, [seeking !== undefined]);
+  const elapsed = Math.min(seeking ?? position, duration);
+  const total = clock(duration);
+  return <>
+    <div className="lyrics-glass-seek">
+      <span className="lyrics-glass-fill" aria-hidden="true" style={{ translate: `${elapsed / Math.max(1, duration) * 100 - 100}%` }} />
+      <input ref={seekInput} aria-label="Seek position" type="range" min={0} max={duration || 1} {...rangeFocus}
+        disabled={narrating || !duration} value={elapsed}
+        onChange={(event) => {
+          pendingSeek.current = event.target.valueAsNumber;
+          setSeeking(pendingSeek.current);
+        }}
+        onPointerDown={(event) => {
+          rangeFocus.onPointerDown(event);
+          event.currentTarget.setPointerCapture(event.pointerId);
+          setSeeking(position);
+        }}
+        onPointerUp={(event) => { finishSeek(); event.currentTarget.blur(); }}
+        onPointerCancel={() => finishSeek(false)}
+        onKeyUp={() => finishSeek()}
+        onBlur={(event) => { clearPointerFocus(event); finishSeek(); }} />
+    </div>
+    <div className="lyrics-fullscreen-times"><time>{clock(elapsed)}</time><time>{total}</time></div>
+  </>;
+}
+
+function FullscreenControls({ host, capture, playing, settings, view, trackId, narrating, localPlayback, renderCover, details, coverOnly }: {
+  host: Host; capture: SpotifyCapture; playing: boolean; settings: Settings; view: Window; trackId?: string; narrating: boolean; localPlayback?: CreatorPlayback;
+  renderCover?: (controls: ReactNode) => ReactElement; details?: ReactNode; coverOnly: boolean;
+}) {
+  const { liked, shuffle, repeat, canJumpDJ, activate, cycleRepeat } = usePlaybackControls(host, trackId, true);
+  const likeLabel = liked ? "Remove from Liked Songs" : "Save to Liked Songs";
   const [volume, setVolume] = useState(host.volume);
   const volumeLocked = useSyncExternalStore(capture.subscribe, () => !!capture.state().volumeLocked);
   const displayedVolume = volumeLocked ? recordingVolume : volume;
@@ -709,30 +742,9 @@ function FullscreenControls({ host, capture, playing, settings, view, trackId, n
     </div>
   );
   const always = settings.fullscreen_always_show;
-  const elapsed = Math.min(seeking ?? position, duration);
-  const total = clock(duration);
-  const timeChars = { "--time-chars": total.length } as CSSProperties;
-  const seekPart = <>
-    <div className="lyrics-glass-seek" style={{ "--range": `${elapsed / Math.max(1, duration) * 100}%` } as CSSProperties}>
-      <span className="lyrics-glass-fill" aria-hidden="true" />
-      <input ref={seekInput} aria-label="Seek position" type="range" min={0} max={duration || 1} {...rangeFocus}
-        disabled={narrating || !duration} value={elapsed}
-        onChange={(event) => {
-          pendingSeek.current = event.target.valueAsNumber;
-          setSeeking(pendingSeek.current);
-        }}
-        onPointerDown={(event) => {
-          rangeFocus.onPointerDown(event);
-          event.currentTarget.setPointerCapture(event.pointerId);
-          setSeeking(position);
-        }}
-        onPointerUp={(event) => { finishSeek(); event.currentTarget.blur(); }}
-        onPointerCancel={() => finishSeek(false)}
-        onKeyUp={() => finishSeek()}
-        onBlur={(event) => { clearPointerFocus(event); finishSeek(); }} />
-    </div>
-    <div className="lyrics-fullscreen-times"><time>{clock(elapsed)}</time><time>{total}</time></div>
-  </>;
+  const timeChars = { "--time-chars": clock(host.duration()).length } as CSSProperties;
+  const seekPart = <FullscreenSeek host={host} playing={playing} view={view} trackId={trackId}
+    localPlayback={localPlayback} narrating={narrating} />;
   const heart = trackId && <button type="button" className={`icon-button lyrics-fullscreen-like${liked ? " is-saved" : ""}`}
     title={likeLabel} aria-label={likeLabel} aria-pressed={liked}
     onClick={activate(host.toggleLiked)}><FullscreenHeartIcon /></button>;
@@ -1637,6 +1649,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   let showPlaybarPopout = false;
   let showPlaybarCinema = false;
   let showSpotifyMotion = false;
+  let immersiveLyrics = false;
   let syncSpotifyMotion: ((panel?: HTMLElement | null) => void) | undefined;
   let creatorEnabled = false;
   let creatorOpen = false;
@@ -2151,6 +2164,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       button?.setActive(false);
       root.unmount();
       shadowHost.remove();
+      setImmersiveLyrics(false);
       setSidebarCover();
       syncNowPlaying();
     };
@@ -2169,6 +2183,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     };
     const rememberFullscreen = (next: FullscreenMode | undefined, remember: boolean) => {
       if (unloading || close !== dismiss) return;
+      setImmersiveLyrics(!!next);
       if (!next) {
         restoredFullscreenRoute = undefined;
         dockMainView();
@@ -2302,7 +2317,21 @@ function startPlugin(host: Host, options: BuildOptions) {
   window.addEventListener("blur", updateActivity);
   updateActivity();
 
+  // The sidebar and playbar can still intersect the viewport underneath
+  // cinema or native fullscreen. Release their hidden canvases and decoders.
+  function setImmersiveLyrics(active: boolean) {
+    if (immersiveLyrics === active) return;
+    immersiveLyrics = active;
+    // This can run from a layout effect. Unmount sibling roots after commit.
+    queueMicrotask(() => {
+      if (disposed || unloading || immersiveLyrics !== active) return;
+      const panel = findNowPlaying();
+      syncBackdrop(panel);
+      syncSpotifyMotion?.(panel);
+    });
+  }
   function syncBackdrop(panel: HTMLElement | null) {
+    if (immersiveLyrics) panel = null;
     if (panel?.querySelector(":scope > :is(.lyssna-dynamic-bg, .spicy-dynamic-bg)")) panel = null;
     if (backdrop && backdrop.panel === panel && backdrop.container.parentElement === panel) return;
     backdrop?.dispose();
@@ -2322,8 +2351,9 @@ function startPlugin(host: Host, options: BuildOptions) {
   window.addEventListener(settingsEvent, motionPrefetch.sync);
   const artistCard = nowPlayingArtistCard(host);
   syncSpotifyMotion = (panel = findNowPlaying()) => {
-    spotifyMotion.sync(showSpotifyMotion, showSpotifyMotion ? findPlaybarCover() : null,
-      showSpotifyMotion && !sidebarCover ? findNowPlayingCover(panel) : null);
+    const visible = showSpotifyMotion && !immersiveLyrics;
+    spotifyMotion.sync(visible, visible ? findPlaybarCover() : null,
+      visible && !sidebarCover ? findNowPlayingCover(panel) : null);
   };
 
   function attachCard(panel: HTMLElement | null, visible: boolean) {

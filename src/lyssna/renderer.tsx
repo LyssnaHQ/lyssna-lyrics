@@ -59,6 +59,18 @@ const BROWSE_COOLDOWN_MS = 750;
 const SEEK_JUMP_MS = 1_500;
 const LINE_SEEK_SETTLE_MS = 750;
 const VOICE_FADE_MS = 500;
+// Line classes and scroll targets only change at vocal boundaries. Keep
+// the continuous clock for the animator, highlighter, dots and voice fades.
+function lineClock(boundaries: number[], time: number) {
+  let low = 0, high = boundaries.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (boundaries[mid] <= time) low = mid + 1;
+    else high = mid;
+  }
+  return boundaries[low - 1] ?? -Infinity;
+}
+
 export function LyricsDisplay({
   lyrics,
   positionMs,
@@ -105,12 +117,12 @@ export function LyricsDisplay({
   const writerNames = lyrics.songwriters?.length ? lyrics.songwriters : writers;
   const hasScrollingWriters = footerMode === "no_writers" && writerNames.length > 0;
   const writerCredits = <WriterCredits names={writerNames} />;
-  const footer = <div className={upNext ? "lyric-credits-row" : undefined}>
+  const footer = useMemo(() => <div className={upNext ? "lyric-credits-row" : undefined}>
     <LyricCredits lyrics={lyrics} expanded discord={settings.lyrics_discord_usernames !== false}>
       {syncPrompt}
     </LyricCredits>
     {upNext}
-  </div>;
+  </div>, [lyrics, settings.lyrics_discord_usernames, syncPrompt, upNext]);
   useLayoutEffect(() => {
     const container = scroll.current;
     const credits = scrollingWriters.current;
@@ -223,7 +235,15 @@ export function LyricsDisplay({
   useLayoutEffect(() => {
     scrollClock.current = { lyrics, position: followPosition, time: followTime };
   }, [lyrics, followPosition, followTime]);
-  const gap = lyrics.synced && selected === undefined ? vocalGap(lyrics.lines, followPosition) : undefined;
+  const { ends, boundaries, lastEnd, hasDuet } = useMemo(() => {
+    const ends = lyrics.lines.map(vocalEnd);
+    const boundaries = lyrics.lines.flatMap((line, i) => [line.start_ms, line.end_ms, ends[i]]).sort((a, b) => a - b);
+    return { ends, boundaries, lastEnd: Math.max(...ends), hasDuet: lyrics.lines.some(line => line.opposite) };
+  }, [lyrics.lines]);
+  const scrollBoundary = lineClock(boundaries, scrollTime);
+  const followBoundary = lineClock(boundaries, followPosition);
+  const gap = useMemo(() => lyrics.synced && selected === undefined
+    ? vocalGap(lyrics.lines, followBoundary) : undefined, [lyrics, selected, followBoundary]);
   const scrollGap = !placingCue && gap && lyrics.lines.some((line) => !line.background && line.start_ms === gap.end) ? gap : undefined;
   const { gapsAfterLine, gapsBelowHeading } = useMemo(() => {
     const sectionStarts = new Map<number, number>();
@@ -239,31 +259,13 @@ export function LyricsDisplay({
     }
     return { gapsAfterLine, gapsBelowHeading };
   }, [lyrics.lines, showSections]);
-  const waitingDots = (item?: VocalGap) => {
-    if (!item) return null;
-    const visible = gap?.start === item.start;
-    return (
-      <LyricCountdown
-        key={item.start}
-        ref={visible ? waiting : undefined}
-        gap={item}
-        // Song time only matters near the pause; held still elsewhere, a
-        // countdown far off does not render again every frame.
-        time={Math.min(
-          item.end + COUNTDOWN_REACH_MS,
-          Math.max(item.start - COUNTDOWN_REACH_MS, followPosition),
-        )}
-        reduceMotion={settings.reduce_motion}
-        visible={visible}
-      />
-    );
-  };
-  const active = activeLines(lyrics.lines, scrollTime);
+  const active = useMemo(() => activeLines(lyrics.lines, scrollBoundary), [lyrics.lines, scrollBoundary]);
   // Keep the latest lead centered through its end and any overlapping backing vocals.
-  const latestLead = lyrics.lines.reduce<number | undefined>((latest, line, index) => {
-    if (line.background || line.start_ms > followTime) return latest;
+  const leadBoundary = lineClock(boundaries, followTime);
+  const latestLead = useMemo(() => lyrics.lines.reduce<number | undefined>((latest, line, index) => {
+    if (line.background || line.start_ms > leadBoundary) return latest;
     return latest === undefined || line.start_ms >= lyrics.lines[latest].start_ms ? index : latest;
-  }, undefined);
+  }, undefined), [lyrics.lines, leadBoundary]);
   const cueLineIndex = placingCue ? active.findLast(index => !lyrics.lines[index].background) ?? active.at(-1) : undefined;
   const primary = selected ?? cueLineIndex ?? latestLead
     ?? (captions ? (holdScroll ? activeLines(lyrics.lines, followTime) : active).at(-1) : undefined)
@@ -283,7 +285,7 @@ export function LyricsDisplay({
   lastPosition.current = lyricTime;
   const animator = useRef<LyricAnimator>(undefined);
   // New springs pick up the animator preset's curves and tuning.
-  const tuning = JSON.stringify(settings.lyrics_animator ?? {});
+  const tuning = useMemo(() => JSON.stringify(settings.lyrics_animator ?? {}), [settings.lyrics_animator]);
   const preset = presetOf(settings.lyrics_animator);
   const appleStyle = preset === "AppleStyle" && lyrics.synced && !settings.lyrics_simple && !settings.lyrics_highlighter;
   useLayoutEffect(() => {
@@ -584,7 +586,89 @@ export function LyricsDisplay({
       setFollowing(true);
   }, [positionMs, following, primary, lyrics.synced]);
   const highlighter = !!settings.lyrics_highlighter && lyrics.synced;
-  const markerStarts = useMemo(() => nextMarkerStarts(lyrics.lines), [lyrics.lines]);
+  const markerStarts = useMemo(() => highlighter ? nextMarkerStarts(lyrics.lines) : undefined, [lyrics.lines, highlighter]);
+  const fading = songVoices && lyrics.synced && !settings.reduce_motion && ends.some((end, i) =>
+    songVoices[i]?.lineRgb && lyricTime >= end && lyricTime < end + VOICE_FADE_MS);
+  const rowTime = highlighter || fading ? lyricTime : lineClock(boundaries, lyricTime);
+  const gapStart = gap?.start;
+  const countdownTime = gap ? followPosition : followBoundary;
+  const rows = useMemo(() => {
+    const waitingDots = (item?: VocalGap) => {
+      if (!item) return null;
+      const visible = gapStart === item.start;
+      return (
+        <LyricCountdown
+          key={item.start}
+          ref={visible ? waiting : undefined}
+          gap={item}
+          // Song time only matters near the pause; held still elsewhere, a
+          // countdown far off does not render again every frame.
+          time={Math.min(
+            item.end + COUNTDOWN_REACH_MS,
+            Math.max(item.start - COUNTDOWN_REACH_MS, countdownTime),
+          )}
+          reduceMotion={settings.reduce_motion}
+          visible={visible}
+        />
+      );
+    };
+    return <>
+      {waitingDots(gapsAfterLine.get(-1))}
+      {lyrics.lines.map((line, index) => {
+        const end = ends[index];
+        const sung = rowTime >= line.start_ms && rowTime < end;
+        const voice = songVoices?.[index];
+        // Early scroll can move ahead while the current singer is still finishing.
+        const voiceActive = !!voice?.lineRgb && sung;
+        const elapsed = rowTime - end;
+        const fadingVoice = fading && !!voice?.lineRgb &&
+          elapsed >= 0 && elapsed < VOICE_FADE_MS;
+        const voiceGlow = voiceActive ? 1 : fadingVoice ? 1 - elapsed / VOICE_FADE_MS : 0;
+        const playing = active.includes(index) || voiceActive;
+        const distance = Math.abs(index - primary);
+        const past = !playing && scrollBoundary >= end;
+        // NPV uses the same focus transition at 1/1.6 of the page's text size.
+        const blur = !lyrics.synced || captions || playing ? 0 : lineBlur(distance) * (compact ? 0.625 : 1);
+        return (
+          <Fragment key={`${line.start_ms}-${index}`}>
+            {showSections && line.section && <SectionHeading line={line} blur={blur} voices={voice?.headingVoices} />}
+            {waitingDots(gapsBelowHeading.get(index))}
+            <LyricRow
+              line={line}
+              reviewIndex={reviewQuotes ? index : undefined}
+              action={lineActions[index]}
+              playing={playing}
+              readOnly={captions}
+              past={past}
+              blur={blur}
+              voiceGlow={voiceGlow}
+              voiceRgb={voice?.lineRgb}
+              voiceRgbs={voice?.voiceRgbs}
+              synced={lyrics.synced}
+              highlighter={highlighter}
+              appleStyle={appleStyle}
+              followingStart={markerStarts?.[index]}
+              // A line keeps following the song until its last word ends,
+              // even after the next line takes over, so the pen finishes
+              // at the singing's pace; then it keeps all its ink. Lines
+              // not being sung hold still, so they skip rendering.
+              time={
+                !highlighter
+                  ? 0
+                  : playing || sung
+                    ? rowTime
+                    : rowTime >= line.start_ms
+                      ? Infinity
+                      : -Infinity
+              }
+            />
+            {waitingDots(gapsAfterLine.get(index))}
+          </Fragment>
+        );
+      })}
+    </>;
+  }, [lyrics, ends, rowTime, scrollBoundary, active, primary, gapStart, countdownTime, gapsAfterLine, gapsBelowHeading,
+    settings.reduce_motion, songVoices, fading, captions, compact, showSections, reviewQuotes, lineActions, highlighter, appleStyle, markerStarts, tuning]);
   if (lyrics.instrumental)
     return (
       <div className="lyrics-message" data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}>
@@ -599,7 +683,7 @@ export function LyricsDisplay({
     );
   return (
     <div
-      className={`lyrics-display ${compact ? "compact" : ""} ${footerMode !== "off" ? "has-pinned-footer" : ""} ${!lyrics.synced ? "static-lyrics" : ""} ${settings.reduce_motion ? "reduce-motion" : ""} ${settings.lyrics_simple ? "simple-lyrics" : ""} ${settings.lyrics_right_align ? "lyrics-right" : ""} ${settings.lyrics_flip_duet ? "lyrics-flip-duet" : ""} ${settings.lyrics_wide_duet === false ? "" : "lyrics-wide-duet"} ${settings.lyrics_line_hover ? "lyrics-line-hover" : ""} ${lyrics.lines.some((line) => line.opposite) ? "has-duet" : ""} ${settings.lyrics_minimal && !compact ? "minimal" : ""} ${highlighter ? "highlighter" : ""} ${settings.lyrics_keep_overlaps !== false ? "keep-overlaps" : ""} ${lyrics.synced && lyrics.lines.length && lyricTime >= Math.max(...lyrics.lines.map(vocalEnd)) ? "all-sung" : ""} ${settings.lyrics_credits_follow && endsOnRight(lyrics.lines, !!(settings.lyrics_flip_duet || settings.lyrics_right_align)) ? "credits-right" : ""}`}
+      className={`lyrics-display ${compact ? "compact" : ""} ${footerMode !== "off" ? "has-pinned-footer" : ""} ${!lyrics.synced ? "static-lyrics" : ""} ${settings.reduce_motion ? "reduce-motion" : ""} ${settings.lyrics_simple ? "simple-lyrics" : ""} ${settings.lyrics_right_align ? "lyrics-right" : ""} ${settings.lyrics_flip_duet ? "lyrics-flip-duet" : ""} ${settings.lyrics_wide_duet === false ? "" : "lyrics-wide-duet"} ${settings.lyrics_line_hover ? "lyrics-line-hover" : ""} ${hasDuet ? "has-duet" : ""} ${settings.lyrics_minimal && !compact ? "minimal" : ""} ${highlighter ? "highlighter" : ""} ${settings.lyrics_keep_overlaps !== false ? "keep-overlaps" : ""} ${lyrics.synced && lyrics.lines.length && lyricTime >= lastEnd ? "all-sung" : ""} ${settings.lyrics_credits_follow && endsOnRight(lyrics.lines, !!(settings.lyrics_flip_duet || settings.lyrics_right_align)) ? "credits-right" : ""}`}
       data-following={following}
       data-animator={preset}
       data-apple-style={appleStyle || undefined}
@@ -661,59 +745,7 @@ export function LyricsDisplay({
         }}
       >
         <div className="lyric-spacer" />
-        {waitingDots(gapsAfterLine.get(-1))}
-        {lyrics.lines.map((line, index) => {
-          const end = vocalEnd(line);
-          const sung = lyricTime >= line.start_ms && lyricTime < end;
-          const voice = songVoices?.[index];
-          // Early scroll can move ahead while the current singer is still finishing.
-          const voiceActive = !!voice?.lineRgb && sung;
-          const elapsed = lyricTime - end;
-          const fadingVoice = !!voice?.lineRgb && lyrics.synced && !settings.reduce_motion &&
-            elapsed >= 0 && elapsed < VOICE_FADE_MS;
-          const voiceGlow = voiceActive ? 1 : fadingVoice ? 1 - elapsed / VOICE_FADE_MS : 0;
-          const playing = active.includes(index) || voiceActive;
-          const distance = Math.abs(index - primary);
-          const past = !playing && scrollTime >= end;
-          // NPV uses the same focus transition at 1/1.6 of the page's text size.
-          const blur = !lyrics.synced || captions || playing ? 0 : lineBlur(distance) * (compact ? 0.625 : 1);
-          return (
-            <Fragment key={`${line.start_ms}-${index}`}>
-              {showSections && line.section && <SectionHeading line={line} blur={blur} voices={voice?.headingVoices} />}
-              {waitingDots(gapsBelowHeading.get(index))}
-              <LyricRow
-                line={line}
-                reviewIndex={reviewQuotes ? index : undefined}
-                action={lineActions[index]}
-                playing={playing}
-                readOnly={captions}
-                past={past}
-                blur={blur}
-                voiceGlow={voiceGlow}
-                voiceRgb={voice?.lineRgb}
-                voiceRgbs={voice?.voiceRgbs}
-                synced={lyrics.synced}
-                highlighter={highlighter}
-                appleStyle={appleStyle}
-                followingStart={highlighter ? markerStarts[index] : undefined}
-                // A line keeps following the song until its last word ends,
-                // even after the next line takes over, so the pen finishes
-                // at the singing's pace; then it keeps all its ink. Lines
-                // not being sung hold still, so they skip rendering.
-                time={
-                  !highlighter
-                    ? 0
-                    : playing || sung
-                      ? lyricTime
-                      : lyricTime >= line.start_ms
-                        ? Infinity
-                        : -Infinity
-                }
-              />
-              {waitingDots(gapsAfterLine.get(index))}
-            </Fragment>
-          );
-        })}
+        {rows}
         {!captions && footerMode !== "full" && (
           <div className={footerMode === "no_writers" ? "lyric-end-credits lyric-writers-end" : "lyric-end-credits"}
             ref={hasScrollingWriters ? scrollingWriters : undefined}>

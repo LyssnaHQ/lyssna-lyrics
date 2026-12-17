@@ -100,7 +100,7 @@ export function usePlayback(host: Host, watchNarration = false) {
   return { track: narrating ? null : displayTrack, playing, narrating };
 }
 
-export function usePosition(host: Host, playing: boolean, view: Window = window, read = host.position) {
+export function usePosition(host: Host, playing: boolean, view: Window = window, read = host.position, minIntervalMs = 0) {
   const [position, setPosition] = useState(read);
   useLayoutEffect(() => { setPosition(read()); }, [read]);
   useEffect(() => {
@@ -117,7 +117,7 @@ export function usePosition(host: Host, playing: boolean, view: Window = window,
     let frame = 0;
     let last = 0;
     function tick(now: number) {
-      if (frameDue(last, now)) {
+      if (now - last >= minIntervalMs - 1 && frameDue(last, now)) {
         last = now;
         update();
       }
@@ -125,7 +125,7 @@ export function usePosition(host: Host, playing: boolean, view: Window = window,
     }
     frame = view.requestAnimationFrame(tick);
     return () => { view.cancelAnimationFrame(frame); unwatch(); };
-  }, [host, playing, view, read]);
+  }, [host, playing, view, read, minIntervalMs]);
   return position;
 }
 
