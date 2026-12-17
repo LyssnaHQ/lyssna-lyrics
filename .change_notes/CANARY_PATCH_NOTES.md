@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-aab54d0
+
+### ✨ Highlights
+
+- Lyssna now reuses preloaded lyrics when Spotify's queue and player disagree on the song length by 1 ms, avoiding a second lookup at playback.
+
 ## v1.5.3-623a8da
 
 ### ✨ Highlights
