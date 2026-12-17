@@ -654,13 +654,13 @@
 .lyrics-display .lyric-scroll > :is(.lyric-line, .lyric-section):not([data-lyric-near]) {
   transition: none;
 }
-/* Only promote individual letters during a visible wave and its settling
-   motion. Other holds in the same line stay on the syllable layer. */
+/* Prepare the moving word shortly before its cue. Joined scripts move as
+   one box. Only visible waves also need individual letter layers. */
 @media (prefers-reduced-motion: no-preference) {
   .lyrics-display .lyric-line[data-lyric-near] .lyric-main [data-lyric-wave] > .lyric-letter,
   .lyrics-display:not(.wrapped-captions *)
     .lyric-line[data-lyric-near][data-lyric-animating] .lyric-main
-    :is(.lyric-word[data-joined-script], .lyric-word:not([data-joined-script]) > .lyric-syllable) {
+    [data-lyric-moving] {
     will-change: transform;
   }
 }

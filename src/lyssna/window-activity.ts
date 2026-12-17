@@ -33,7 +33,7 @@ export const ambienceFps = (activity: WindowActivity) =>
  * Longest side of the ambience canvas, in pixels.
  */
 export const ambienceSize = (activity: WindowActivity) =>
-  activity.minimized ? 320 : 768;
+  activity.minimized ? 320 : 640;
 
 /** Latest window position in CSS pixels, as reported by Rust when moved. */
 let position: { x: number; y: number } | undefined;

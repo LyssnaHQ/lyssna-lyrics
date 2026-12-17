@@ -28,6 +28,7 @@ export function simpleGoal(
 
 interface Piece {
   element: HTMLElement;
+  layer?: boolean;
   /** Paint the gradient on its glyph without passing it down through the word. */
   paint?: HTMLElement;
   voice?: boolean;
@@ -73,6 +74,7 @@ function write(target: Piece, property: string, value: string) {
   target.element.style.setProperty(property, value);
 }
 function clear(target: Piece) {
+  if (target.layer) target.element.removeAttribute("data-lyric-moving");
   for (const property of target.written.keys()) target.element.style.removeProperty(property);
   target.paint?.style.removeProperty("--sweep-start-stop");
   target.written.clear();
@@ -108,6 +110,14 @@ function shadow(target: Piece, radius: string, opacity: number) {
   } else {
     write(target, "--glow", opacity < 0.05 ? "" : `0 0 ${radius} color-mix(in srgb, var(--lyric-glow-color, white) ${opacity.toFixed(1)}%, transparent)`);
   }
+}
+
+function updateLayer(target: Piece & { start: number; end: number }, time: number, settling: boolean) {
+  if (target.layer === undefined) return;
+  const active = settling || (time >= target.start - 100 && time < target.end);
+  if (target.layer === active) return;
+  target.layer = active;
+  target.element.toggleAttribute("data-lyric-moving", active);
 }
 
 function updateWave(syllable: Syllable, active: boolean) {
@@ -272,6 +282,8 @@ export class LyricAnimator {
         joinedWord.start = Math.min(joinedWord.start, start);
         joinedWord.end = Math.max(joinedWord.end, end);
       }
+      if (layers && !this.appleStyle && first && node.closest(".lyric-main"))
+        (joinedWord ?? base).layer = false;
       const word = node.parentElement?.dataset;
       const ripple = this.appleStyle && word?.wordStart !== undefined
         ? { start: Number(word.wordStart), end: Number(word.wordEnd) }
@@ -395,6 +407,7 @@ export class LyricAnimator {
           if (this.reduceMotion) continue;
           syllable.springs.step(goal, seconds, time >= syllable.end, false);
           const lift = syllable.springs.lift.position;
+          updateLayer(syllable.joinedWord ?? syllable, time, !syllable.springs.lift.asleep);
           write(syllable, "translate", `0 ${lift.toFixed(4)}em`);
           awake ||= !syllable.springs.lift.asleep;
         }
@@ -437,7 +450,12 @@ export class LyricAnimator {
           : ahead >= (word?.end ?? syllable.end) ? "after" : undefined;
         if (syllable.wave !== undefined)
           updateWave(syllable, ahead >= syllable.start - 100 && (ahead < syllable.end || syllable.letters.some(letter => !letter.springs.asleep)));
-        if (rest && syllable.rest === rest) continue;
+        // Resting words still need the lead-in when the clock approaches.
+        const box = word ?? syllable;
+        if (rest && syllable.rest === rest) {
+          if (rest === "before") updateLayer(box, ahead, false);
+          continue;
+        }
         if (word && !this.reduceMotion) {
           this.apply(word, wordGoal(word.start, word.end, ahead, this.goal), seconds, ahead >= word.end, undefined);
         }
@@ -463,6 +481,7 @@ export class LyricAnimator {
         const movingPiece = !this.reduceMotion &&
           (!syllable.springs.asleep || (word && !word.springs.asleep) ||
             syllable.letters.some((letter) => !letter.springs.asleep));
+        updateLayer(box, ahead, movingPiece);
         syllable.rest = movingPiece ? undefined : rest;
         awake ||= movingPiece;
       }
