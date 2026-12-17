@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-5a9e1ef
+
+### ✨ Highlights
+
+- In **TTML Creator**, you can now clear the zero in **Shift** before entering a new timing adjustment for selected lines.
+
 ## v1.5.3-3e8979e
 
 ### ✨ Highlights
