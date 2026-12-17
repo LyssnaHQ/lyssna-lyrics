@@ -1246,7 +1246,8 @@ export function TtmlCreator({
         ? setLineFlag(lines, picked, key, !lines[index][key])
         : toggleLine(lines, index, key),
     );
-  const [shiftBy, setShiftBy] = useState(0);
+  const [shiftInput, setShiftInput] = useState("0");
+  const shiftBy = Number(shiftInput);
   const allPicked = (key: "background" | "opposite") =>
     [...picked].every((index) => lines[index]?.[key]);
   const pickBar = picked.size > 0 && (
@@ -1281,9 +1282,12 @@ export function TtmlCreator({
         <input
           type="number"
           step={10}
-          value={shiftBy}
+          value={shiftInput}
           aria-label="Shift selected lines by milliseconds"
-          onChange={(event) => setShiftBy(Number(event.target.value) || 0)}
+          onKeyDown={event => {
+            if (event.key === "Enter") leaveField(event);
+          }}
+          onChange={event => setShiftInput(event.currentTarget.value)}
         />
         ms
       </label>
