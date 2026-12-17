@@ -50,7 +50,7 @@ const mainTabs = [
   ["Appearance", Palette], ["Lyrics", AlignLeft], ["Effects", FlaskConical], ["Views", AppWindow],
   ["Spotify Tweaks", WandSparkles], ["Sources", FileText], ["Tools", Wrench], ["Advanced", SlidersHorizontal],
 ] as const;
-const creatorTabs = [["Settings", Settings2], ["Controls", Keyboard]] as const;
+const creatorTabs = [["Settings", Settings2], ["Shortcuts", Pin], ["Controls", Keyboard]] as const;
 type CreatorTab = (typeof creatorTabs)[number][0];
 type Tab = (typeof mainTabs)[number][0] | CreatorTab | "Account";
 type Section<T extends Tab = Tab> = [tab: T, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean];
@@ -627,7 +627,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   }
   for (const section of sections) {
     const [category] = section;
-    const canHide = category !== "Tools" && category !== "Advanced";
+    const canHide = category !== "Tools" && category !== "Advanced" && category !== "Shortcuts";
     section[3] = section[3].map((row) => {
       if (!isValidElement(row) || row.type !== SettingRow || row.key === null) return row;
       const setting = row as ReactElement<ComponentProps<typeof SettingRow>>;

@@ -1,6 +1,7 @@
+import { shortcutBadge, shortcutGroups, type ShortcutPins } from "./creator-shortcuts";
 import { useCreatorEnvironment } from "./environment";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
-import { FlaskConical, Gauge, GraduationCap, Keyboard, Languages, LayoutTemplate, Move, RotateCcw, Timer } from "lucide-react";
+import { FlaskConical, Gauge, GraduationCap, Keyboard, Languages, LayoutTemplate, Move, Pin, RotateCcw, Timer } from "lucide-react";
 import { IS_MAC, MODIFIER } from "./environment";
 import { SettingRow, Toggle } from "../lyssna/setting-row";
 import { SettingsRange } from "../lyssna/settings-range";
@@ -201,6 +202,7 @@ export function CreatorRomanizationSelect({ mode, onChange, disabled }: {
 
 export function CreatorSettingsDialog({
   renderSettings,
+  pins,
   onTour,
   classic,
   onClassic,
@@ -221,6 +223,7 @@ export function CreatorSettingsDialog({
   onChange,
   onClose,
 }: {
+  pins: ShortcutPins;
   renderSettings: RenderCreatorSettings;
   onTour: () => void;
   classic: boolean;
@@ -276,6 +279,24 @@ export function CreatorSettingsDialog({
     ["accuracy", "Accuracy", "Higher values require a clearer change in the audio before snapping."],
   ] as const;
   const sections: CreatorSettingsSection[] = [
+    ["Shortcuts", "Quick access", Pin, [
+      <SettingRow key="creator-pin-reset" label="Pinned shortcuts"
+        help="Choose which buttons stay visible. Use Show all shortcuts beside Settings to reveal the rest. Keyboard bindings stay active.">
+        <button type="button" className="pill outline" disabled={!pins.hidden.size} onClick={() => pins.change(new Set())}>Pin all</button>
+      </SettingRow>,
+    ]],
+    ...shortcutGroups.map(([title, group]): CreatorSettingsSection => [
+      "Shortcuts", title, Pin, group.map(([id, label]) => (
+        <SettingRow key={shortcutBadge(id)} label={label} keywords="pin unpin toolbar quick access">
+          <Toggle label={"Pin " + label} checked={!pins.hidden.has(id)} onChange={pinned => {
+            const next = new Set(pins.hidden);
+            if (pinned) next.delete(id);
+            else next.add(id);
+            pins.change(next);
+          }} />
+        </SettingRow>
+      )),
+    ]),
     ["Settings", "Display", Languages, [
       <SettingRow key="creator-romanization-view" label="Romanization display" keywords="latin reading preview transliteration"
         help="Show readings under the words or in their place. Lyric text is locked while this is on.">

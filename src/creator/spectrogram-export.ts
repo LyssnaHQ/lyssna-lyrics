@@ -1,7 +1,8 @@
 import { recordedTileBounds } from "./captured-replay";
 import { readRecordedSpectrumTile } from "./recorded-spectrum";
 import { LIVE_COLUMNS, LIVE_ROWS, LIVE_TILE_MS } from "./spectrum-storage";
-import { colourIndex, storedPaletteTable } from "./spectrum-palette";
+import { storedPaletteTable } from "./spectrum-palette";
+import { audioGainCenter, displayPalette, displayRows, paintSpectrum, pitchScaleKey, volumeScaleKey } from "./spectrum-display";
 
 export async function exportSpectrogram(uri: string) {
   const bounds = await recordedTileBounds(uri);
@@ -38,10 +39,14 @@ export async function exportSpectrogram(uri: string) {
   if (!drawn) throw new Error("Could not draw the saved audio.");
   const image = context.createImageData(width, rows);
   const pixels = new Uint32Array(image.data.buffer);
-  const palette = new Uint32Array(storedPaletteTable().buffer);
-  for (let pixel = 0; pixel < pixels.length; pixel++) {
-    pixels[pixel] = palette[colourIndex(levels[pixel], 2)];
-  }
+  const saved = (key: string) => {
+    try { return JSON.parse(localStorage.getItem(key) ?? "null"); }
+    catch { return null; }
+  };
+  const gain = saved("lyssna.ttml-spectrum-gain");
+  const colors = displayPalette(storedPaletteTable(), Number.isFinite(gain) && gain > 0 ? gain : audioGainCenter,
+    saved(volumeScaleKey) === "linear" ? "linear" : "log");
+  paintSpectrum(pixels, levels, width, colors, displayRows(rows, false, saved(pitchScaleKey) === "linear" ? "linear" : "log"));
   context.putImageData(image, 0, 0);
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Couldn’t encode the spectrogram image.")), "image/png");

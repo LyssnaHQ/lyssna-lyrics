@@ -1,9 +1,12 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRightToLine, Crosshair, Eye, EyeOff, MicVocal, Plus, Settings2, Trash2, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowRightToLine, Crosshair, Eye, EyeOff, MicVocal, Music2, SlidersHorizontal, Plus, Settings2, Trash2, ZoomIn, ZoomOut } from "lucide-react";
 import { IS_MAC, useCreatorDisplayOffset, useCreatorEnvironment, useCreatorTick, type CreatorScrub } from "./environment";
 import { useEnhancedPerformance } from "../enhancements/config";
 import type { LanguageMode } from "../lyssna/language-mode";
-import { pitchBands, spectrumFrequency, spectrumFrequencyPosition, voiceSpectrumFrequency, voiceSpectrumFrequencyPosition } from "./audio";
+import { pitchBands } from "./audio";
+import type { Shortcut } from "./creator-shortcuts";
+import { audioGainCenter as AUDIO_GAIN_CENTER, displayPalette, displayRows, frequencyAxis, paintSpectrum,
+  pitchScaleKey, volumeScaleKey, validScale, type Scale } from "./spectrum-display";
 import { gridStep, snapTime, type Beat } from "./beat-tempo";
 import { useBeatMetronome } from "./beat-metronome";
 import { BeatControls } from "./ttml-beat-controls";
@@ -14,7 +17,7 @@ import type { TimingAssistance } from "./timing-assistance";
 import { useLiveSpectrum } from "./live-spectrum";
 import { useAnchoredPopover } from "../anchored-popover";
 import { LIVE_TILE_MS } from "./spectrum-storage";
-import { COLOR_STOPS_KEY, colourIndex, DEFAULT_STOPS, MAX_STOPS, PALETTES, PALETTE_KEY,
+import { COLOR_STOPS_KEY, DEFAULT_STOPS, MAX_STOPS, PALETTES, PALETTE_KEY,
   paletteGradient, paletteStops, paletteTable, validColorStops, validPalette, type ColorStop, type Palette } from "./spectrum-palette";
 import {
   type CreatorLine,
@@ -30,10 +33,7 @@ const FOLLOW_AFTER_MS = 5000;
 const DETAIL = [256, 512, 1024, 2048];
 const ROWS = 384;
 const SPOTIFY_DETAIL = 512;
-const AUDIO_GAIN_CENTER = 0.5;
 const AUDIO_GAIN_EXPONENT = 4;
-const FREQUENCY_LABELS = [50, 100, 250, 500, 1000, 2500, 5000, 10000, 20000];
-const VOICE_FREQUENCY_LABELS = [80, 250, 500, 1000, 2000, 4000, 8000];
 const RULER = 30;
 const SNAP_PX = 7;
 const MIN_ZOOM = 50;
@@ -169,8 +169,9 @@ const Tile = memo(function Tile({
   rows,
   left,
   width,
-  table,
-  gain,
+  colors,
+  pitchScale,
+  voice,
   revision,
 }: {
   data: Uint16Array;
@@ -178,20 +179,21 @@ const Tile = memo(function Tile({
   rows: number;
   left: number;
   width: number;
-  table: Uint8ClampedArray;
-  gain: number;
+  colors: Uint32Array;
+  pitchScale?: Scale;
+  voice: boolean;
   revision?: number;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const mapping = useMemo(() => pitchScale && displayRows(rows, voice, pitchScale), [rows, voice, pitchScale]);
   useLayoutEffect(() => {
     const context = canvas.current?.getContext("2d");
     if (!context) return;
     const image = context.createImageData(columns, rows);
     const pixels = new Uint32Array(image.data.buffer);
-    const palette = new Uint32Array(table.buffer);
-    for (let index = 0; index < pixels.length; index++) pixels[index] = palette[colourIndex(data[index], gain)];
+    paintSpectrum(pixels, data, columns, colors, mapping);
     context.putImageData(image, 0, 0);
-  }, [data, columns, rows, table, gain, revision]);
+  }, [data, columns, rows, colors, mapping, revision]);
   return (
     <canvas
       ref={canvas}
@@ -245,7 +247,9 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   onWordContextMenu,
   transport,
   canCapture,
+  showShortcut,
 }: {
+  showShortcut: (id: Shortcut) => boolean;
   id: string;
   uri: string;
   duration: number;
@@ -283,6 +287,9 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const liveCapture = !localAudio && (liveSpectrum.hasSaved || liveSpectrum.status === "live");
   const pitch = !localAudio && !liveCapture;
   const voice = localAudio ? preferVoice : liveSpectrum.voice;
+  const [pitchScale, setPitchScale] = useStored<Scale>(pitchScaleKey, "log", validScale);
+  const [volumeScale, setVolumeScale] = useStored<Scale>(volumeScaleKey, "log", validScale);
+  const axis = useMemo(() => frequencyAxis(voice, pitchScale), [voice, pitchScale]);
   const spectrumKey = `${liveCapture ? "live" : pitch ? "spotify-pitch" : audioKey}${voice ? ":voice" : ""}`;
   const rows = pitch ? pitchBands : ROWS;
   const asked = useRef(new Map<string, AbortController>());
@@ -561,6 +568,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   }, [uri, firstTile, lastTile, detail, rows, width, failed, failureKey, spectrogram, liveCapture, tileMs, voice]);
 
   const table = useMemo(() => paletteTable(palette, customStops), [palette, customStops]);
+  const colors = useMemo(() => displayPalette(table, gain, pitch ? "linear" : volumeScale),
+    [table, gain, pitch, volumeScale]);
   const paletteRamp = useMemo(() => paletteGradient(paletteStops(palette, customStops)), [palette, customStops]);
 
   function updateColorStop(index: number, patch: Partial<ColorStop>) {
@@ -901,7 +910,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     if (y > RULER) {
       if (pitch) text += ` (${NOTES[Math.min(pitchBands - 1, Math.floor(band * pitchBands))]})`;
       else {
-        const hz = voice ? voiceSpectrumFrequency(band) : spectrumFrequency(band);
+        const hz = axis.frequency(band);
         text += ` (${(hz / 1000).toFixed(2)} kHz / ${noteName(hz)})`;
       }
     }
@@ -922,7 +931,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       window.cancelAnimationFrame(hoverFrame.current);
       hoverFrame.current = 0;
     };
-  }, [scroll, zoom, pitch, voice, plotAreaHeight, window, editorScale]);
+  }, [scroll, zoom, pitch, axis, plotAreaHeight, window, editorScale]);
   const gainPosition = pitch ? gain : Math.log2(gain / AUDIO_GAIN_CENTER);
   const gainLabel = `${Number(gain.toPrecision(3))}×`;
 
@@ -946,8 +955,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
           <div className="ttml-spectrum-scale" style={{ top: RULER }}>
             {pitch ? NOTES.map((note, index) => (
               <span key={note} style={{ bottom: `${(index + 0.5) / pitchBands * 100}%` }}>{note}</span>
-            )) : (voice ? VOICE_FREQUENCY_LABELS : FREQUENCY_LABELS).map((hz) => (
-              <span key={hz} style={{ bottom: `${(voice ? voiceSpectrumFrequencyPosition(hz) : spectrumFrequencyPosition(hz)) * 100}%` }}>{hz < 1000 ? hz : `${hz / 1000}k`}</span>
+            )) : axis.ticks(plotAreaHeight - RULER).map((hz) => (
+              <span key={hz} style={{ bottom: `${axis.position(hz) * 100}%` }}>{hz < 1000 ? hz : `${hz / 1000}k`}</span>
             ))}
           </div>
           <label className="ttml-spectrum-gain" title={`Gain ${gainLabel}`}>
@@ -1018,8 +1027,9 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                   rows={tile.rows}
                   left={Math.round(tile.index * tilePx)}
                   width={Math.round((tile.index + 1) * tilePx) - Math.round(tile.index * tilePx)}
-                  table={table}
-                  gain={gain}
+                  colors={colors}
+                  pitchScale={pitch ? undefined : pitchScale}
+                  voice={voice}
                   revision={tile.revision}
                 />
               ))}
@@ -1106,18 +1116,18 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
           <div ref={hoverTip} className="ttml-spectrum-tip" aria-hidden="true" hidden />
         </div>
       </section>
-      <CreatorAudioFooter uri={canCapture && duration > 0 ? uri : undefined} canLoadAudio={canCapture} transport={transport}>
-          <button type="button" className="ttml-spectrum-tool lyssna-editor-audio-picker"
+      <CreatorAudioFooter showShortcut={showShortcut} uri={canCapture && duration > 0 ? uri : undefined} canLoadAudio={canCapture} transport={transport}>
+          {showShortcut("zoomOut") && <button type="button" className="ttml-spectrum-tool lyssna-editor-audio-picker"
             disabled={zoom <= MIN_ZOOM} aria-label="Zoom out of the spectrogram" title="Zoom out"
             onClick={() => zoomViewport(1 / 1.25)}>
             <ZoomOut size={15} aria-hidden="true" /> <span>Zoom out</span>
-          </button>
-          <button type="button" className="ttml-spectrum-tool lyssna-editor-audio-picker"
+          </button>}
+          {showShortcut("zoomIn") && <button type="button" className="ttml-spectrum-tool lyssna-editor-audio-picker"
             disabled={zoom >= MAX_ZOOM} aria-label="Zoom in on the spectrogram" title="Zoom in"
             onClick={() => zoomViewport(1.25)}>
             <ZoomIn size={15} aria-hidden="true" /> <span>Zoom in</span>
-          </button>
-          <button
+          </button>}
+          {showShortcut("everyLine") && <button
             type="button"
             className={`ttml-spectrum-tool lyssna-editor-audio-picker${everyLine ? " on" : ""}`}
             aria-pressed={everyLine}
@@ -1126,8 +1136,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
             onClick={() => setEveryLine(!everyLine)}
           >
             {everyLine ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />} <span>Show every line</span>
-          </button>
-          <button
+          </button>}
+          {showShortcut("follow") && <button
             type="button"
             className={`ttml-spectrum-tool lyssna-editor-audio-picker${follow ? " on" : ""}`}
             aria-pressed={follow}
@@ -1136,21 +1146,33 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
             onClick={() => setFollow(!follow)}
           >
             <ArrowRightToLine size={15} aria-hidden="true" /> <span>Follow playback</span>
-          </button>
-          <button type="button" className={`ttml-spectrum-tool lyssna-editor-audio-picker${centered ? " on" : ""}`}
+          </button>}
+          {showShortcut("center") && <button type="button" className={`ttml-spectrum-tool lyssna-editor-audio-picker${centered ? " on" : ""}`}
             disabled={!canCapture} aria-pressed={centered} aria-label="Center playhead"
             title="Keep the playhead in the center. Scroll to seek." onClick={() => setPinned(!pinned)}>
             <Crosshair size={15} aria-hidden="true" /> <span>Center playhead</span>
-          </button>
-          <button type="button" className={`ttml-spectrum-tool lyssna-editor-audio-picker${voice ? " on" : ""}`}
+          </button>}
+          {showShortcut("voice") && <button type="button" className={`ttml-spectrum-tool lyssna-editor-audio-picker${voice ? " on" : ""}`}
             disabled={!localAudio && !liveSpectrum.hasRecorded && liveSpectrum.status !== "live"} aria-pressed={voice} aria-label="Voice view"
             title={localAudio || liveSpectrum.hasRecorded || liveSpectrum.status === "live" ? "Bring out vocal frequencies" : "Load or record audio to use Voice view"}
-            onClick={() => setVoice(!preferVoice)}><MicVocal size={15} aria-hidden="true" /> <span>Voice view</span></button>
-          <BeatControls uri={uri} duration={duration} beat={beat} onBeat={onBeat} onPreview={setBeatPreview}
+            onClick={() => setVoice(!preferVoice)}><MicVocal size={15} aria-hidden="true" /> <span>Voice view</span></button>}
+          {showShortcut("logPitch") && <button type="button" className="ttml-spectrum-tool lyssna-editor-audio-picker"
+            disabled={pitch} aria-pressed={!pitch && pitchScale === "log"} aria-label="Log pitch"
+            title={pitch ? "Load or record audio to change the pitch scale" : "Space octaves evenly on the frequency axis"}
+            onClick={() => setPitchScale(pitchScale === "log" ? "linear" : "log")}>
+            <Music2 size={15} aria-hidden="true" /> <span>Log pitch</span>
+          </button>}
+          {showShortcut("logVolume") && <button type="button" className="ttml-spectrum-tool lyssna-editor-audio-picker"
+            disabled={pitch} aria-pressed={!pitch && volumeScale === "log"} aria-label="Log volume"
+            title={pitch ? "Load or record audio to change the volume scale" : "Show intensity on a decibel scale"}
+            onClick={() => setVolumeScale(volumeScale === "log" ? "linear" : "log")}>
+            <SlidersHorizontal size={15} aria-hidden="true" /> <span>Log volume</span>
+          </button>}
+          {showShortcut("beat") && <BeatControls uri={uri} duration={duration} beat={beat} onBeat={onBeat} onPreview={setBeatPreview}
             playing={playing} here={canCapture} hasAudio={localAudio || liveSpectrum.hasRecorded} sharing={liveSpectrum.status !== "idle"}
             snap={snap} onSnap={timingAssistance.mode === "off" ? setManualSnap : undefined}
-            divide={divide} onDivide={onDivide} ticking={ticking} onTick={setTicking} />
-          <div className="ttml-spectrum-settings">
+            divide={divide} onDivide={onDivide} ticking={ticking} onTick={setTicking} />}
+          {showShortcut("colors") && <div className="ttml-spectrum-settings">
             <button
               ref={settingsButton}
               type="button"
@@ -1216,7 +1238,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                 }}>Customize this palette</button>}
               </div>
             )}
-          </div>
+          </div>}
       </CreatorAudioFooter>
     </>
   );

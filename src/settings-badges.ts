@@ -1,9 +1,13 @@
+import { shortcutBadge, shortcutGroups } from "./creator/creator-shortcuts";
+
 export const lastPublicBuildKey = "lyssna-lyrics.v1.last-public-build";
 const storageKey = "lyssna-lyrics.v1.settings-badges";
 const badgeLifetime = 24 * 60 * 60 * 1000;
 
 // Use the SettingRow key or source:<id>. For submenu rows, list their entry rows as parents.
 const revisions: Record<string, { revision: number; label?: "Updated"; parents?: readonly string[] }> = {
+  ...Object.fromEntries(shortcutGroups.flatMap(([, group]) => group.map(([id]) => [shortcutBadge(id), { revision: 1 }]))),
+  "creator-pin-reset": { revision: 1 },
   "diagnostic-log": { revision: 1, label: "Updated" },
   size: { revision: 4, label: "Updated" },
   ttml_creator: { revision: 1, label: "Updated" },

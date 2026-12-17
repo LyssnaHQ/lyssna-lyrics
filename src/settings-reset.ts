@@ -1,4 +1,6 @@
 import { resetEnhancementPreferences } from "./enhancements/config";
+import { shortcutKey } from "./creator/creator-shortcuts";
+import { pitchScaleKey, volumeScaleKey } from "./creator/spectrum-display";
 import { timingAssistanceKey } from "./creator/timing-assistance";
 import { autoDetectBpmKey } from "./creator/ttml-timing-view";
 import { creatorRomanizationKey } from "./creator/romanization-view";
@@ -19,6 +21,9 @@ const preferenceKeys = new Set([
   "lyssna.ttml-author",
   autoDetectBpmKey,
   creatorRomanizationKey,
+  shortcutKey,
+  pitchScaleKey,
+  volumeScaleKey,
   "lyssna.ttml-classic-tabs",
   "lyssna.ttml-keys",
   "lyssna.ttml-offset",

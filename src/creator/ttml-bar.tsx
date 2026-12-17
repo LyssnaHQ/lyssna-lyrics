@@ -6,6 +6,7 @@ import { useCreatorEnvironment, useCreatorTick, type RecordingStatus } from "./e
 import { creatorPlaybarSelector } from "./playbar";
 import { RecordingDetails } from "./recording-meter";
 import { formatTime } from "./ttml-creator-model";
+import type { Shortcut } from "./creator-shortcuts";
 import type { Track } from "./types";
 
 export function CreatorSpeed({ speed, min, max, disabled, onChange }: {
@@ -47,7 +48,8 @@ export function CreatorSpeed({ speed, min, max, disabled, onChange }: {
   </div>;
 }
 
-export function CreatorAudioFooter({ uri, canLoadAudio, transport, children }: {
+export function CreatorAudioFooter({ uri, canLoadAudio, transport, children, showShortcut }: {
+  showShortcut: (id: Shortcut) => boolean;
   uri?: string; canLoadAudio: boolean; transport?: HTMLElement; children?: ReactNode;
 }) {
   const { capture, openAudio, view, editorScale } = useCreatorEnvironment();
@@ -57,7 +59,8 @@ export function CreatorAudioFooter({ uri, canLoadAudio, transport, children }: {
   const label = sharing ? "Stop sharing Spotify audio" : "Share Spotify audio";
   const notice = message || (sharing ? "Sharing Spotify audio" : selecting ? capture.sharePrompt : "");
   const ShareIcon = sharing ? Square : AudioLines;
-  const showShare = !!(uri || sharing || selecting);
+  const showAudio = showShortcut("audio");
+  const showShare = sharing || selecting || (!!uri && showShortcut("share"));
   const hasTools = !!children;
   const footer = useRef<HTMLDivElement>(null);
   const audio = useRef<HTMLDivElement>(null);
@@ -79,7 +82,7 @@ export function CreatorAudioFooter({ uri, canLoadAudio, transport, children }: {
       }
       const left = player ? (player.left - bounds.left) / editorScale - 12 : 0;
       const right = player ? (bounds.right - player.right) / editorScale - 12 : 0;
-      const audioMinimum = (showShare ? 72 : 36) + (notice ? 92 : 0);
+      const audioMinimum = (showAudio ? 36 : 0) + (showShare ? 36 : 0) + (notice ? 92 : 0);
       const spectrumMinimum = (spectrumTools?.querySelectorAll(".ttml-spectrum-tool").length ?? 0) * 36;
       const beside = !!player?.width && left >= audioMinimum && (!spectrumTools || right >= spectrumMinimum);
       row.toggleAttribute("data-beside-transport", beside);
@@ -122,14 +125,14 @@ export function CreatorAudioFooter({ uri, canLoadAudio, transport, children }: {
       labels.disconnect();
       creator?.style.removeProperty("--transport-clearance");
     };
-  }, [transport, view, showShare, notice, hasTools, editorScale]);
+  }, [transport, view, showAudio, showShare, notice, hasTools, editorScale]);
 
   return <div className="ttml-spectrum-footer" ref={footer}>
     <div ref={audio} className="ttml-audio-tools" role="group" aria-label="Audio controls">
-      <button type="button" className="lyssna-editor-audio-picker" disabled={!canLoadAudio} onClick={openAudio}
+      {showAudio && <button type="button" className="lyssna-editor-audio-picker" disabled={!canLoadAudio} onClick={openAudio}
         aria-label="Load audio" title="Open local audio for speed and spectrogram">
         <Headphones size={15} aria-hidden="true" /> <span>Load audio</span>
-      </button>
+      </button>}
       {showShare && <button type="button" className="lyssna-editor-audio-picker"
         aria-label={label} title={label} aria-pressed={sharing} disabled={selecting}
         onClick={() => { if (sharing) void capture.stop(); else if (uri) capture.start(uri); }}>
