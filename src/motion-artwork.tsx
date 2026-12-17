@@ -11,7 +11,8 @@ const digits = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const upcs = new Map<string, Promise<string | null | undefined>>();
 const covers = new Map<string, { expires: number; value: Promise<string | undefined> }>();
 const maxInputBytes = 24 * 1024 * 1024;
-const memoryBudget = 64 * 1024 * 1024;
+// Older covers can be read back from storage when revisiting an album.
+const memoryBudget = 24 * 1024 * 1024;
 const recentCovers = new Map<string, Blob>();
 let cacheRevision = 0;
 let clearing: Promise<void> | undefined;
@@ -50,7 +51,7 @@ function rememberCover(key: string, cover: Blob) {
   if (cover.size > memoryBudget) return;
   recentCovers.set(key, cover);
   let bytes = Array.from(recentCovers.values()).reduce((sum, item) => sum + item.size, 0);
-  while (bytes > memoryBudget || recentCovers.size > 6) {
+  while (bytes > memoryBudget || recentCovers.size > 2) {
     const [oldest, item] = recentCovers.entries().next().value!;
     recentCovers.delete(oldest);
     bytes -= item.size;
@@ -369,16 +370,21 @@ function MotionCanvas({ url, playing, retry }: { url: string; playing: boolean; 
     let cancelFrame: (() => void) | undefined;
     let painted = false;
     let lastPaint = -Infinity;
+    let displayWidth = 0, displayHeight = 0;
+    const pixels = (size: number) => 64 * Math.ceil(size * view.devicePixelRatio / 64);
     let videoFrames = typeof video.requestVideoFrameCallback === "function";
     const events = ["loadeddata", "playing", "pause", "seeked"];
     function draw(now: number) {
       if (!video || !canvas || !context || page.hidden || video.readyState < video.HAVE_CURRENT_DATA ||
-          !video.videoWidth || !video.videoHeight) return;
-      if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-      }
-      try { context.drawImage(video, 0, 0); } catch { return; }
+          !video.videoWidth || !video.videoHeight || !displayWidth || !displayHeight) return;
+      // Keep the source aspect ratio for object-fit: cover. Round up in steps
+      // so a panel resize doesn't allocate a new backing store every pixel.
+      const scale = Math.min(1, Math.max(pixels(displayWidth) / video.videoWidth, pixels(displayHeight) / video.videoHeight));
+      const width = Math.ceil(video.videoWidth * scale);
+      const height = Math.ceil(video.videoHeight * scale);
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+      try { context.drawImage(video, 0, 0, width, height); } catch { return; }
       lastPaint = now;
       if (!painted) {
         painted = true;
@@ -391,7 +397,7 @@ function MotionCanvas({ url, playing, retry }: { url: string; playing: boolean; 
       schedule();
     }
     function schedule() {
-      if (!video || cancelFrame || page.hidden || video.paused || video.ended) return;
+      if (!video || cancelFrame || page.hidden || video.paused || video.ended || !displayWidth || !displayHeight) return;
       if (videoFrames) {
         const id = video.requestVideoFrameCallback(frame);
         cancelFrame = () => video.cancelVideoFrameCallback(id);
@@ -407,16 +413,24 @@ function MotionCanvas({ url, playing, retry }: { url: string; playing: boolean; 
       schedule();
     }
     function catchUp() {
-      if (!videoFrames || !video || video.paused || page.hidden || view.performance.now() - lastPaint < 320) return;
+      if (!videoFrames || !video || video.paused || page.hidden || !displayWidth || !displayHeight ||
+          view.performance.now() - lastPaint < 320) return;
       // Some webviews stop frame callbacks for a video used solely as a decoder.
       videoFrames = false;
       refresh();
     }
+    const sizes = new ResizeObserver(([entry]) => {
+      displayWidth = entry.contentRect.width;
+      displayHeight = entry.contentRect.height;
+      refresh();
+    });
+    sizes.observe(canvas);
     for (const event of events) video.addEventListener(event, refresh);
     video.addEventListener("timeupdate", catchUp);
     page.addEventListener("visibilitychange", refresh);
     video.src = url;
     return () => {
+      sizes.disconnect();
       cancelFrame?.();
       for (const event of events) video.removeEventListener(event, refresh);
       video.removeEventListener("timeupdate", catchUp);
@@ -424,6 +438,7 @@ function MotionCanvas({ url, playing, retry }: { url: string; playing: boolean; 
       video.pause();
       video.removeAttribute("src");
       video.load();
+      canvas.width = canvas.height = 0;
     };
   }, [url, failed, fail]);
   useEffect(() => {

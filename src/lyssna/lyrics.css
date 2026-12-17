@@ -651,19 +651,10 @@
   ) {
   transform-origin: right 75%;
 }
-/* Lines still springing after they end keep their layers too: dropped
-   mid-spring, the text is redrawn and its words jump. The animator keeps
-   them a few lines longer, as dropping them at rest still shifts the text
-   by a fraction of a pixel. */
-:is(.lyric-line:is(.active, [data-settling]), .lyric-line.active + .lyric-line.background-vocal)
-  :is(.lyric-syllable, .lyric-letter) {
-  will-change: transform;
-}
-/* Avoid retaining a compositing layer per animated glyph on macOS and in Wrapped captions. */
-:is(.application.macos, .wrapped-captions)
-  :is(.lyric-line:is(.active, [data-settling]), .lyric-line.active + .lyric-line.background-vocal)
-  :is(.lyric-syllable, .lyric-letter) {
-  will-change: auto;
+/* Keep natural line heights and final styles for scrolling and seeking.
+   Distant rows don't need compositor transitions when the focus moves. */
+.lyrics-display .lyric-scroll > :is(.lyric-line, .lyric-section):not([data-lyric-near]) {
+  transition: none;
 }
 /* Filtered, moving text over video can retain stale WebKit tiles. Keep word
    timing, gradients and motion, using opacity for inactive lines on macOS. */
@@ -959,8 +950,8 @@
   to { filter: var(--rainbow-layer-filter,) hue-rotate(-360deg); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  [data-rainbow-lyrics="animated"] [data-rainbow-visible] > :is(.lyric-main, .lyric-romanization, .lyric-translation, .lyric-wait-dots),
-  [data-rainbow-lyrics="animated"] :is(.rainbow-text:not(.lyric-scroll *), [data-rainbow-visible] .rainbow-text),
+  [data-rainbow-lyrics="animated"] [data-lyric-near] > :is(.lyric-main, .lyric-romanization, .lyric-translation, .lyric-wait-dots),
+  [data-rainbow-lyrics="animated"] :is(.rainbow-text:not(.lyric-scroll *), [data-lyric-near] .rainbow-text),
   .gravity-lyrics[data-rainbow-lyrics="animated"] :is(.gravity-stage, .gravity-translation) {
     animation: lyssna-rainbow-lyrics 8s linear var(--rainbow-delay, 0ms) infinite;
   }

@@ -8,7 +8,7 @@ import { HighlighterWords, markerColour, nextMarkerStarts } from "./highlighter"
 import { LyricCountdown } from "./lyric-countdown";
 import { OverlayScrollbar } from "../overlay-scrollbar";
 import { LyricWord } from "./lyric-word";
-import { rainbowMode, watchRainbowLines } from "./rainbow-text";
+import { rainbowMode, watchLyricRows } from "./rainbow-text";
 import { engineLines, glideScroll, GLIDE_MS, lineBlur, stepScroll, tuneMotion, vocalEnd, vocalGap, vocalGaps, wordGroups, type ScrollSpring, type VocalGap } from "./lyric-motion";
 import type { Line, Lyrics, Word } from "./types";
 import { defaults, type Settings } from "../settings";
@@ -89,7 +89,7 @@ export function LyricsDisplay({
 }) {
   const scroll = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (settings.lyrics_rainbow && scroll.current) return watchRainbowLines(scroll.current);
+    if (scroll.current) return watchLyricRows(scroll.current, settings.lyrics_rainbow);
   }, [lyrics, settings.lyrics_rainbow, settings.lyrics_highlighter, settings.lyrics_animator, settings.lyrics_simple,
     settings.lyric_size, settings.lyric_font, settings.lyrics_font_enabled, settings.lyrics_right_align,
     settings.lyrics_flip_duet, settings.lyrics_wide_duet, settings.lyrics_section_display, settings.lyrics_pinned_footer]);

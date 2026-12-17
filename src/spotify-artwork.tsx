@@ -137,9 +137,13 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
     else useDirect();
     return () => {
       video.removeEventListener("error", useDirect);
+      video.pause();
       controller.abort();
-      video.removeAttribute("src");
-      video.load();
+      // Aborting an attached MediaSource already detaches and resets it.
+      if (video.hasAttribute("src")) {
+        video.removeAttribute("src");
+        video.load();
+      }
     };
   }, [info, onUnavailable]);
   useEffect(() => {
@@ -234,6 +238,7 @@ export function InstrumentalCanvasBackdrop({ video, cover, brightness, animate }
       for (const event of videoEvents) video.removeEventListener(event, refresh);
       video.removeEventListener("emptied", reset);
       page.removeEventListener("visibilitychange", refresh);
+      canvas.width = canvas.height = 0;
     };
   }, [animate, light, video]);
 

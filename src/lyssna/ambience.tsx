@@ -189,7 +189,14 @@ export const Ambience = memo(function Ambience({
       reduced.removeEventListener("change", restart);
       resume.current = null;
       renderer.current = null;
+      following.current = null;
       engine.dispose();
+      // A removed background won't reuse the drawing buffer. Leave a still
+      // mounted canvas alone if React is restarting its effects.
+      if (!canvas.isConnected) {
+        const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+        if (gl && !gl.isContextLost()) gl.getExtension("WEBGL_lose_context")?.loseContext();
+      }
     };
   }, [generation]);
   useEffect(() => {
@@ -198,7 +205,7 @@ export const Ambience = memo(function Ambience({
     if (!engine) return;
     const failed = new WeakSet<HTMLVideoElement>();
     const stopFollowing = () => {
-      if (!following.current) return;
+      if (!following.current || renderer.current !== engine) return;
       following.current = null;
       delete surface.current?.dataset.source;
       engine.unloadVideo();

@@ -35,19 +35,22 @@ export function alignRainbowText(blocks: Iterable<HTMLElement>) {
   for (const [glyph, hue] of glow) setPaint(glyph, "--rainbow-glow-ink", `oklch(0.82 0.15 ${hue.toFixed(2)})`);
 }
 
-export function watchRainbowLines(scroll: HTMLElement) {
+export function watchLyricRows(scroll: HTMLElement, rainbow: boolean) {
   const view = scroll.ownerDocument.defaultView;
   if (!view) return;
   const visible = new Set<HTMLElement>();
-  const rows = Array.from(scroll.querySelectorAll<HTMLElement>(".lyric-line, .lyric-section, .lyric-wait, .lyric-end-credits"));
+  const selector = rainbow ? ".lyric-line, .lyric-section, .lyric-wait, .lyric-end-credits" : ".lyric-line, .lyric-section";
+  const rows = scroll.querySelectorAll<HTMLElement>(selector);
   const alignVisible = () => alignRainbowText(Array.from(visible).flatMap(line =>
     Array.from(line.querySelectorAll<HTMLElement>(textLayers))));
-  const resize = new view.ResizeObserver(alignVisible);
-  resize.observe(scroll);
+  const resize = rainbow ? new view.ResizeObserver(alignVisible) : undefined;
+  resize?.observe(scroll);
   const observer = new view.IntersectionObserver(entries => {
     const delay = `${-(view.performance.now() % cycleMs)}ms`;
     for (const { target, isIntersecting } of entries) {
       const row = target as HTMLElement;
+      row.toggleAttribute("data-lyric-near", isIntersecting);
+      if (!resize) continue;
       if (isIntersecting) {
         if (row.classList.contains("lyric-line")) {
           visible.add(row);
@@ -58,18 +61,21 @@ export function watchRainbowLines(scroll: HTMLElement) {
         visible.delete(row);
         resize.unobserve(row);
       }
-      row.toggleAttribute("data-rainbow-visible", isIntersecting);
     }
-    alignVisible();
+    if (rainbow) alignVisible();
   }, { root: scroll, rootMargin: "64px 0px" });
   for (const row of rows) observer.observe(row);
-  view.addEventListener("resize", alignVisible);
-  scroll.ownerDocument.fonts.addEventListener("loadingdone", alignVisible);
+  if (rainbow) {
+    view.addEventListener("resize", alignVisible);
+    scroll.ownerDocument.fonts.addEventListener("loadingdone", alignVisible);
+  }
   return () => {
     observer.disconnect();
-    resize.disconnect();
+    resize?.disconnect();
     view.removeEventListener("resize", alignVisible);
     scroll.ownerDocument.fonts.removeEventListener("loadingdone", alignVisible);
-    for (const row of rows) row.removeAttribute("data-rainbow-visible");
+    for (const row of rows) {
+      row.removeAttribute("data-lyric-near");
+    }
   };
 }
