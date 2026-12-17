@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-e4bcc21
+
+### ✨ Highlights
+
+- **Visualiser** now pulses with beats and vocal timing. When audio is unavailable, it estimates motion from the song data Spotify provides.
+- Visualiser uses a smaller drawing buffer on large screens and releases it after playback pauses or the window is hidden.
+- Romanization and recording analysis release idle memory sooner.
+
 ## v1.5.3-df8af6f
 
 ### ✨ Highlights
