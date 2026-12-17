@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-4afbbbd
+
+### ✨ Highlights
+
+- Instrumental countdowns now animate the three dots independently, reducing work during breaks in synced lyrics.
+- Singer colors fade with fewer updates after a line ends. Letter waves and scrolling keep their usual speed.
+
 ## v1.5.3-0d23819
 
 ### ✨ Highlights
