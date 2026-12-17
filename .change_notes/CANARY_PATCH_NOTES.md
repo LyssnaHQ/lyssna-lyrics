@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-adf85f3
+
+### ✨ Highlights
+
+- Lyssna releases unused lyrics and animated covers sooner and keeps less audio analysis in memory as you switch songs.
+- On high-refresh displays, ordinary words need fewer redraws as they fill. Letter waves and scrolling keep their usual speed.
+
 ## v1.5.3-4afbbbd
 
 ### ✨ Highlights
