@@ -117,7 +117,7 @@ async function send(path: string, { body, method, etag, installation, accessToke
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
   if (body) headers.set("Content-Type", body instanceof Blob ? body.type : "application/json");
   const wrapped = url.pathname === spotifyWrappedPath;
-  const timeout = AbortSignal.timeout(wrapped ? 20_000 : 8_000);
+  const timeout = AbortSignal.timeout(wrapped || url.pathname === "/v1/auth/token" ? 20_000 : 8_000);
   const requestMethod = methodFor({ method, body });
   const response = await fetch(url, {
     headers, method: requestMethod, body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,

@@ -1,4 +1,5 @@
 import { clearActAs } from "./lyssna-act-as";
+import { logDiagnostic } from "./diagnostics";
 import { lyssnaRequest, lyssnaResponseError, lyssnaRetryAt, lyssnaStream, prepareLyssnaInstall } from "./lyssna-api";
 
 const clientId = "01a1f5b3-37b0-7d27-9434-efb756ccd7dd";
@@ -7,6 +8,10 @@ const redirect = website + "/connect/code";
 // Review and moderation routes still check the signed-in account's role.
 const scope = "profile submit vote notifications review moderate";
 const key = "lyssna-lyrics.api.account";
+const backupDbName = "lyssna-lyrics-account";
+const backupStoreName = "session";
+const backupRecordKey = "tokens";
+const refreshMarginMs = 60_000;
 export const accountChanged = "lyssna-lyrics:account";
 
 type Tokens = { access_token: string; access_expires_at: string; refresh_token: string; refresh_expires_at: string; scope?: string };
@@ -35,6 +40,8 @@ let session: Tokens | undefined;
 type ProfileSession = { token: string; identity: symbol; profile?: LyssnaProfile; pending?: Promise<LyssnaProfile | undefined> };
 let profileSession: ProfileSession | undefined;
 let memoryOnly = false;
+let backupChecked = false;
+let storageMutation = 0;
 let queued: Promise<unknown> = Promise.resolve();
 
 function tokens(value: unknown): value is Tokens {
@@ -45,6 +52,13 @@ function tokens(value: unknown): value is Tokens {
     typeof item.refresh_expires_at === "string" && Number.isFinite(Date.parse(item.refresh_expires_at));
 }
 
+function readLocalTokens() {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+    return tokens(stored) ? stored : undefined;
+  } catch { return undefined; }
+}
+
 function readTokens() {
   if (memoryOnly) return session;
   try {
@@ -53,19 +67,100 @@ function readTokens() {
   } catch { return session; }
 }
 
+function isNewerTokens(candidate: Tokens, baseline: Tokens) {
+  const candidateRefresh = Date.parse(candidate.refresh_expires_at);
+  const baselineRefresh = Date.parse(baseline.refresh_expires_at);
+  if (candidateRefresh !== baselineRefresh) return candidateRefresh > baselineRefresh;
+  return Date.parse(candidate.access_expires_at) > Date.parse(baseline.access_expires_at);
+}
+
+function openBackupDb() {
+  return new Promise<IDBDatabase | undefined>((resolve) => {
+    if (typeof indexedDB === "undefined") { resolve(undefined); return; }
+    try {
+      const request = indexedDB.open(backupDbName, 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains(backupStoreName)) {
+          request.result.createObjectStore(backupStoreName);
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => resolve(undefined);
+    } catch { resolve(undefined); }
+  });
+}
+
+async function readBackupTokens(): Promise<Tokens | undefined> {
+  const db = await openBackupDb();
+  if (!db) return;
+  try {
+    return await new Promise<Tokens | undefined>((resolve) => {
+      const tx = db.transaction(backupStoreName, "readonly");
+      const req = tx.objectStore(backupStoreName).get(backupRecordKey);
+      req.onsuccess = () => resolve(tokens(req.result) ? req.result : undefined);
+      req.onerror = () => resolve(undefined);
+      tx.onabort = () => resolve(undefined);
+    });
+  } catch { return undefined; }
+  finally { db.close(); }
+}
+
+async function writeBackupTokens(next?: Tokens): Promise<void> {
+  const db = await openBackupDb();
+  if (!db) return;
+  try {
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(backupStoreName, "readwrite");
+      const store = tx.objectStore(backupStoreName);
+      if (next) store.put(next, backupRecordKey);
+      else store.delete(backupRecordKey);
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch { /* IndexedDB may be unavailable. */ }
+  finally { db.close(); }
+}
+
+function persistLocalTokens(next?: Tokens) {
+  try {
+    if (next) localStorage.setItem(key, JSON.stringify(next));
+    else localStorage.removeItem(key);
+    memoryOnly = false;
+    return true;
+  } catch {
+    memoryOnly = true;
+    logDiagnostic("api", "account-storage-fallback", { clearing: !next });
+    try { localStorage.removeItem(key); } catch { /* Continue using memory and IndexedDB backup. */ }
+    return false;
+  }
+}
+
+const backupReady = (async () => {
+  const mutation = storageMutation;
+  const backup = await readBackupTokens();
+  if (!backup || storageMutation !== mutation) return;
+  const local = readLocalTokens();
+  if (local && !isNewerTokens(backup, local)) return;
+  if (Date.parse(backup.refresh_expires_at) <= Date.now()) {
+    await writeBackupTokens();
+    return;
+  }
+  session = backup;
+  persistLocalTokens(backup);
+  logDiagnostic("api", "account-backup-restored", { hadLocal: !!local });
+  window.dispatchEvent(new Event(accountChanged));
+})().finally(() => { backupChecked = true; });
+
 function saveTokens(next?: Tokens, previous?: Tokens) {
+  storageMutation++;
   if (next && previous && profileSession?.token === previous.refresh_token) {
     profileSession.token = next.refresh_token;
   } else profileSession = undefined;
   session = next;
-  try {
-    if (next) localStorage.setItem(key, JSON.stringify(next));
-    else localStorage.removeItem(key);
-  } catch {
-    memoryOnly = true;
-    try { localStorage.removeItem(key); } catch { /* Continue using memory. */ }
-  }
+  persistLocalTokens(next);
   window.dispatchEvent(new Event(accountChanged));
+  return writeBackupTokens(next);
 }
 
 function serialize<T>(task: () => Promise<T>): Promise<T> {
@@ -198,14 +293,15 @@ async function acceptSignIn(response: Response, signal: AbortSignal, staff?: Sta
   }
 
   await serialize(async () => {
+    await backupReady;
     signal.throwIfAborted();
     const previous = readTokens();
     if (staff) {
       if (!previous || cachedLyssnaProfile()?.id !== staff.id || !lyssnaNeedsStaffAccess(staff.moderate)) {
         throw new Error("Your Lyssna session changed. Start again.");
       }
-      saveTokens(next, previous);
-    } else if (!previous) saveTokens(next);
+      await saveTokens(next, previous);
+    } else if (!previous) await saveTokens(next);
   });
 }
 
@@ -266,15 +362,17 @@ export function subscribeLyssnaAccount(update: () => void) {
 
 export async function lyssnaAccess(rejected?: string, reportUnavailable = false) {
   const current = readTokens();
-  if (!current) return;
-  const usable = (entry: Tokens) => entry.access_token !== rejected && Date.parse(entry.access_expires_at) > Date.now();
-  if (usable(current)) return current.access_token;
+  if (!current && backupChecked) return;
+  const usable = (entry: Tokens) => entry.access_token !== rejected && Date.parse(entry.access_expires_at) - refreshMarginMs > Date.now();
+  if (current && usable(current)) return current.access_token;
   return serialize(async () => {
+    await backupReady;
     const latest = readTokens();
     if (!latest) return;
     if (usable(latest)) return latest.access_token;
     if (Date.parse(latest.refresh_expires_at) <= Date.now()) {
-      saveTokens();
+      logDiagnostic("api", "account-cleared", { reason: "refresh_expired" });
+      await saveTokens();
       return;
     }
     let response: Response | undefined;
@@ -283,6 +381,10 @@ export async function lyssnaAccess(rejected?: string, reportUnavailable = false)
         grant_type: "refresh_token", refresh_token: latest.refresh_token, client_id: clientId,
       } });
     } catch (error) {
+      logDiagnostic("api", "account-refresh-failed", {
+        timeout: (error instanceof DOMException && error.name === "TimeoutError") ||
+          (error instanceof Error && error.message.includes("(TIMEOUT)")),
+      });
       if (reportUnavailable) throw error;
       return;
     }
@@ -290,16 +392,20 @@ export async function lyssnaAccess(rejected?: string, reportUnavailable = false)
     if (response.ok) {
       const next: unknown = await response.json().catch(() => null);
       if (tokens(next)) {
-        saveTokens(next, latest);
+        await saveTokens(next, latest);
         return next.access_token;
       }
+      logDiagnostic("api", "account-refresh-failed", { status: response.status, code: "token_response_invalid" });
       if (reportUnavailable) throw new Error("Lyssna returned an incomplete session (TOKEN_RESPONSE_INVALID).");
       return;
     }
     // Only Lyssna refusing the refresh token ends the sign-in.
     const problem = await response.clone().json().catch(() => null) as { error?: string } | null;
-    if (problem?.error === "invalid_grant") saveTokens();
-    else if (reportUnavailable) throw await lyssnaResponseError(response, "renew your Lyssna session", problem?.error);
+    logDiagnostic("api", "account-refresh-failed", { status: response.status, code: problem?.error ?? "unknown" });
+    if (problem?.error === "invalid_grant") {
+      logDiagnostic("api", "account-cleared", { reason: "invalid_grant" });
+      await saveTokens();
+    } else if (reportUnavailable) throw await lyssnaResponseError(response, "renew your Lyssna session", problem?.error);
   });
 }
 
@@ -376,9 +482,11 @@ async function fetchLyssnaProfile(): Promise<LyssnaProfile | undefined> {
 
 export async function lyssnaSignOut() {
   await serialize(async () => {
+    await backupReady;
     const previous = readTokens();
     clearActAs();
-    saveTokens();
+    logDiagnostic("api", "account-cleared", { reason: "sign_out" });
+    await saveTokens();
     if (previous) await lyssnaRequest("/v1/auth/logout", { body: {}, accessToken: previous.access_token, waitForInstall: true }).catch(() => {});
   });
 }
