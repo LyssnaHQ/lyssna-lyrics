@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-8a61f1f
+
+### ✨ Highlights
+
+- **TTML Creator** now puts line numbers and playback indicators on the right of right-to-left rows, with timestamps and line controls on the left.
+
 ## v1.5.3-77734a3
 
 ### ✨ Highlights
