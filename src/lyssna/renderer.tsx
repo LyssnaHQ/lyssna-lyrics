@@ -924,6 +924,9 @@ function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyri
           width = entry.contentRect.width;
           continue;
         }
+        // Only cache natural heights. At fractional zoom a fixed placeholder
+        // can measure slightly shorter on every write, moving the scroll anchor.
+        if ((row as HTMLElement).style.height) continue;
         const height = entry.borderBoxSize[0]?.blockSize;
         if (!height || height === heights.get(row)) continue;
         const previous = heights.get(row);
