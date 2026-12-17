@@ -617,7 +617,7 @@ export function LyricsDisplay({
   const highlighter = !!settings.lyrics_highlighter && lyrics.synced;
   const inkFrames = useMemo<InkFrames | undefined>(() => highlighter ? new Set() : undefined, [highlighter]);
   const distant = useDistantRows(scroll, lyrics, settings, reflow, provisional,
-    lyrics.synced && !captions && !reviewQuotes && !highlighter && (provisional || lyrics.lines.length >= 24));
+    lyrics.synced && !captions && !reviewQuotes && (provisional || lyrics.lines.length >= 24));
   const markerStarts = useMemo(() => highlighter ? nextMarkerStarts(lyrics.lines) : undefined, [lyrics.lines, highlighter]);
   // Only the fading rows need the continuous clock. Keep the list stable
   // between boundaries, including when two singers finish close together.
@@ -876,7 +876,8 @@ function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyri
   reflow: { current: ((shift: number) => void) | undefined }, provisional: boolean, enabled: boolean) {
   const [revision, refresh] = useState(0);
   const layout = useMemo(() => ({}), [lyrics, enabled, revision, settings.lyric_size, settings.lyric_font,
-    settings.lyrics_font_enabled, settings.lyrics_wide_duet, settings.lyrics_animator, settings.lyrics_simple]);
+    settings.lyrics_font_enabled, settings.lyrics_wide_duet, settings.lyrics_animator, settings.lyrics_simple,
+    settings.lyrics_highlighter]);
   const [snapshot, setSnapshot] = useState<{ layout: object; heights: Map<number, number> }>();
   useLayoutEffect(() => {
     const container = scroll.current;
@@ -893,6 +894,8 @@ function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyri
       for (const row of distant) sizes.set(indices.get(row)!, heights.get(row) ?? 0);
       setSnapshot({ layout, heights: sizes });
     };
+    // Leave room for fast scrolling and the marker's first measurement.
+    // Active vocals also stay mounted independently of this window.
     const visibility = new view.IntersectionObserver(entries => {
       if (!live) return;
       for (const entry of entries) {
@@ -900,7 +903,7 @@ function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyri
         else distant.add(entry.target);
       }
       publish();
-    }, { root: container, rootMargin: provisional ? "160px 0px" : "640px 0px" });
+    }, { root: container, rootMargin: provisional ? "160px 0px" : "320px 0px" });
     // A resize or font swap invalidates even the heights of hidden lines.
     // Always keep the first line fully laid out as a font size reference.
     const invalidate = () => {
@@ -1014,6 +1017,7 @@ const LyricRow = memo(function LyricRow({
       dir="auto"
       className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}`}
       data-voice-glow={voiceGlow !== undefined || undefined}
+      data-lyric-distant={distantHeight !== undefined || undefined}
       style={{
         height: distantHeight || undefined,
         boxSizing: "border-box",

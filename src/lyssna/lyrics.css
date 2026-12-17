@@ -654,6 +654,10 @@
 .lyrics-display .lyric-scroll > :is(.lyric-line, .lyric-section):not([data-lyric-near]) {
   transition: none;
 }
+/* Plain placeholders keep their wrap and seek target without a blur surface. */
+.lyrics-display .lyric-scroll > .lyric-line[data-lyric-distant]:not([data-lyric-near]) {
+  filter: none;
+}
 /* Prepare the moving word shortly before its cue. Joined scripts move as
    one box. Only visible waves also need individual letter layers. */
 @media (prefers-reduced-motion: no-preference) {

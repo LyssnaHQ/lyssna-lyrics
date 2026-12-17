@@ -39,7 +39,9 @@ type RecentApproval = ApprovedUpload & { expires: number; fallback?: { value: Ly
 
 const cacheName = "lyssna-lyrics.api-curated";
 const cacheLimit = 96;
+const hotResponseLimit = 12;
 const memory = new Map<string, CacheEntry>();
+const persisted = new WeakSet<CacheEntry>();
 const pending = new Map<string, Promise<LookupResult | undefined>>();
 const preloadAliases = new Map<string, string>();
 const cooling = new Map<string, number>();
@@ -139,9 +141,21 @@ export function readLyssnaSongwriters(songId: string) {
   }
 }
 
+// Leave older TTML on disk. Keep the next track's duration aliases hot,
+// and retain the original fallback if Spotify blocks Cache Storage.
+function trimResponses() {
+  if (memory.size <= hotResponseLimit) return;
+  const preload = new Set(preloadAliases.values());
+  for (const [path, entry] of memory) {
+    if (memory.size <= hotResponseLimit) break;
+    if (persisted.has(entry) && !preload.has(path)) memory.delete(path);
+  }
+}
+
 function remember(path: string, entry: CacheEntry) {
   memory.delete(path);
   memory.set(path, entry);
+  trimResponses();
   if (memory.size > cacheLimit) memory.delete(memory.keys().next().value!);
 }
 
@@ -155,12 +169,17 @@ const cacheUrl = (path: string) => new URL(path, "https://api.lyssna.org").href;
 
 async function readCache(path: string, current: () => boolean) {
   const live = memory.get(path);
-  if (live) return live;
+  if (live) {
+    memory.delete(path);
+    memory.set(path, live);
+    return live;
+  }
   try {
     await writes;
     const stored = await (await diskCache())?.match(cacheUrl(path));
     const entry = await stored?.json() as CacheEntry | undefined;
     if (current() && entry && Number.isFinite(entry.freshUntil) && Number.isFinite(entry.maxAge)) {
+      persisted.add(entry);
       remember(path, entry);
       return entry;
     }
@@ -175,6 +194,8 @@ function saveCache(path: string, entry: CacheEntry) {
     const key = cacheUrl(path);
     await cache.delete(key);
     await cache.put(key, Response.json(entry));
+    persisted.add(entry);
+    trimResponses();
     const keys = await cache.keys();
     for (const old of keys.slice(0, Math.max(0, keys.length - cacheLimit))) await cache.delete(old);
   }).catch(() => {});
