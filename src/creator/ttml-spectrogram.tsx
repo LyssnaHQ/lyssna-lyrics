@@ -1063,9 +1063,9 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                   }}
                 >
                   <div className="ttml-spectrum-head">
-                    {romanizationMode === "off" && segment.roman && <small>{segment.roman}</small>}
-                    <span>{segment.text}</span>
-                    {romanizationMode === "inline" && segment.roman && <small>{segment.roman}</small>}
+                    {romanizationMode === "off" && segment.roman && <small dir="auto">{segment.roman}</small>}
+                    <span dir="auto">{segment.text}</span>
+                    {romanizationMode === "inline" && segment.roman && <small dir="auto">{segment.roman}</small>}
                   </div>
                   {!segment.whole && (
                     <>

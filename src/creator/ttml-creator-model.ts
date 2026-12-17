@@ -32,7 +32,22 @@ export interface CreatorUnit {
   /** Which of the section's voices sings this word, when not the line's. */
   sungBy?: string;
 }
+
+const rtlLetter = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Adlam}\p{Script=Samaritan}\p{Script=Mandaic}]/u;
+
+// Use the first letter of the original lyrics even when readings replace the words.
+export function lineDirection(line?: CreatorLine): "ltr" | "rtl" {
+  if (line?.direction) return line.direction;
+  for (const unit of line?.units ?? []) {
+    const letter = unit.text.match(/\p{L}/u)?.[0];
+    if (letter) return rtlLetter.test(letter) ? "rtl" : "ltr";
+  }
+  return "ltr";
+}
+
 export interface CreatorLine {
+  /** Local editor override. Leave unset for automatic direction. */
+  direction?: "ltr" | "rtl";
   units: CreatorUnit[];
   lineTiming?: { start: number; end: number };
   background: boolean;
@@ -1421,6 +1436,7 @@ export function keepTimings(
     return match
       ? {
           ...line,
+          direction: match.direction,
           translation: match.translation,
           romanization: match.romanization,
           ...(match.lineTiming && { lineTiming: match.lineTiming }),
@@ -1616,6 +1632,7 @@ export function splitBrackets(
       units: strip(units),
       ...(lineTimingOnly(line) && { lineTiming: line.lineTiming }),
       background: true,
+      direction: line.direction,
       opposite: line.opposite,
     }),
   );
@@ -2471,6 +2488,7 @@ export function breakLine(
     { ...line, units: dropEndComma(fresh(stay)) },
     {
       units: dropEndComma(fresh(moved)),
+      direction: line.direction,
       background: line.background,
       opposite: line.opposite,
     },
@@ -2507,6 +2525,7 @@ function picksToNewLine(
           ...kept,
           {
             units: dropEndComma(fresh),
+            direction: line.direction,
             background: line.background,
             opposite: line.opposite,
           },

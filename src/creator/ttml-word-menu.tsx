@@ -175,7 +175,7 @@ export function ReplaceDialog({
         <label className="ttml-field">
           New word:
           <input
-            ref={input}
+            ref={input} dir="auto"
             value={value}
             spellCheck={false}
             onChange={(event) => setValue(event.target.value)}
@@ -284,7 +284,7 @@ export function SplitDialog({
           After splitting, the new syllables evenly divide the original word's
           start and end time.
         </p>
-        <div className="ttml-splitter" aria-label="Split points">
+        <div className="ttml-splitter" dir="auto" aria-label="Split points">
           {chars.map((char, index) => (
             <span key={index} className="ttml-split-char">
               {index > 0 && (
@@ -429,7 +429,7 @@ export function ReadingSplitDialog({
           Each piece is timed on its own while syncing; the word keeps one
           start and end. Untimed pieces share the word's time evenly.
         </p>
-        <div className="ttml-splitter" aria-label="Split points">
+        <div className="ttml-splitter" dir="auto" aria-label="Split points">
           {chars.map((char, index) => (
             <span key={index} className="ttml-split-char">
               {index > 0 && (

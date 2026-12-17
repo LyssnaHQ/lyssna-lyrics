@@ -68,6 +68,7 @@ import { normalizeSongPart, songPartKey } from "./song-parts";
 import { SuggestionInput } from "../suggestion-input";
 import {
   type CreatorLine,
+  lineDirection,
   type Cursor,
   type MetaEntry,
   type SongMeta,
@@ -301,7 +302,7 @@ const firstHalf = (event: ReactDragEvent, vertical: boolean) => {
   const box = event.currentTarget.getBoundingClientRect();
   return vertical
     ? event.clientY < box.top + box.height / 2
-    : event.clientX < box.left + box.width / 2;
+    : (event.clientX < box.left + box.width / 2) !== event.currentTarget.matches(":dir(rtl)");
 };
 
 function readStorage(key: string): string | null {
@@ -339,7 +340,8 @@ const serializedLines = new WeakMap<CreatorLine, string>();
 function serializedLine(line: CreatorLine) {
   let text = serializedLines.get(line);
   if (text === undefined) {
-    text = JSON.stringify(line);
+    // A local layout override doesn't change the source lyrics.
+    text = JSON.stringify({ ...line, direction: undefined });
     serializedLines.set(line, text);
   }
   return text;
@@ -1584,7 +1586,19 @@ export function TtmlCreator({
       { label: "Play from this line", disabled: !span, run: () => span && seek(span.start) },
       { label: "Clear line timing", disabled: !span, run: () => setLines(clearLines(lines, new Set([index]))) },
     ];
-    if (textLocked) return [...commentActions(index), timing];
+    const directions: MenuAction[] = ([
+      [undefined, "Auto direction"],
+      ["ltr", "Left to right"],
+      ["rtl", "Right to left"],
+    ] as const).map(([direction, label]) => ({
+      label,
+      checked: line.direction === direction,
+      run: () => {
+        if (line.direction === direction) return;
+        setLines(lines.map((item, i) => i === index ? { ...item, direction } : item));
+      },
+    }));
+    if (textLocked) return [...commentActions(index), timing, directions];
     const addAt = (after: number) => {
       setLines(insertBlankLine(lines, after));
       setCursor({ line: after + 1, unit: 0 });
@@ -1613,6 +1627,7 @@ export function TtmlCreator({
         }] : []),
       ],
       ...voiceGroup(index),
+      directions,
       [{
         label: line.part ? "Edit section" : "Start section here",
         run: () => editSection(index),
@@ -2451,9 +2466,11 @@ export function TtmlCreator({
         seek(read() + 3000);
       else if (!showSync && !event.key.startsWith("Arrow")) handled = false;
       else {
+        const rtl = (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
+          lineDirection(lines[cursor.line]) === "rtl";
         const arrows: Record<string, KeyAction> = {
-          ArrowLeft: "previous",
-          ArrowRight: "following",
+          ArrowLeft: rtl ? "following" : "previous",
+          ArrowRight: rtl ? "previous" : "following",
           ArrowUp: "lineUp",
           ArrowDown: "lineDown",
           Backspace: "clear",
@@ -3495,7 +3512,7 @@ export function TtmlCreator({
             <code>[Verse 1: Artist]</code>.
           </p>
           <textarea
-            aria-label="Lyrics text"
+            dir="auto" aria-label="Lyrics text"
             value={text}
             spellCheck={false}
             placeholder={
@@ -3710,7 +3727,7 @@ export function TtmlCreator({
                 <input
                   ref={wordField}
                   key={`word:${cursor.line}:${cursor.unit}:${selectedUnit?.text ?? ""}`}
-                  aria-label="Selected word"
+                  dir="auto" aria-label="Selected word"
                   defaultValue={selectedUnit?.text ?? ""}
                   placeholder="No word selected"
                   disabled={!selectedUnit}
@@ -3728,7 +3745,7 @@ export function TtmlCreator({
                 <span>Reading</span>
                 <input
                   key={`reading:${cursor.line}:${cursor.unit}:${selectedUnit?.roman ?? ""}`}
-                  aria-label="Reading of the selected word"
+                  dir="auto" aria-label="Reading of the selected word"
                   defaultValue={selectedUnit?.roman ?? ""}
                   placeholder={selectedUnit && /[^\p{Script=Latin}\P{L}]/u.test(selectedUnit.text) ? "e.g. i|no|chi" : "–"}
                   title="Use | between pieces of a reading to time them separately"
@@ -3752,7 +3769,7 @@ export function TtmlCreator({
                   <input
                     key={`${key}:${cursor.line}:${selectedLine?.[key] ?? ""}`}
                     aria-label={`${key === "translation" ? "Translation" : "Romanization"} of line ${cursor.line + 1}`}
-                    defaultValue={selectedLine?.[key] ?? ""}
+                    dir="auto" defaultValue={selectedLine?.[key] ?? ""}
                     placeholder="None"
                     disabled={!selectedLine}
                     spellCheck={false}
@@ -3889,9 +3906,10 @@ export function TtmlCreator({
               const wordColor = (singer?: string) => voiceColorStyle(colors.voiceRgbs?.[voices.indexOf(singer ?? "")] ?? colors.lineRgb);
               const hasSplitReadings = !textLocked && !syncRoman && readings.some(({ parts }) => parts.length > 1);
               const previewReadings = displayedReadings?.[lineIndex];
+              const direction = lineDirection(line);
               const adder = !textLocked && (
                 <input
-                  className="ttml-chip-add"
+                  dir="auto" className="ttml-chip-add"
                   aria-label={`Add words to line ${lineIndex + 1}`}
                   placeholder="Type word here"
                   spellCheck={false}
@@ -3991,7 +4009,7 @@ export function TtmlCreator({
                   </span>
                   {writing ? (
                     <div className="ttml-card-body">
-                      <div className="ttml-chips">
+                      <div className="ttml-chips" dir={direction}>
                         {line.units.map((unit, unitIndex) => {
                           const at = { line: lineIndex, unit: unitIndex };
                           const previewReading = previewReadings?.[unitIndex];
@@ -4049,7 +4067,7 @@ export function TtmlCreator({
                               >
                                 {editing ? (
                                   <input
-                                    className="ttml-chip-edit"
+                                    dir="auto" className="ttml-chip-edit"
                                     aria-label={`Edit ${unit.text}`}
                                     autoFocus
                                     defaultValue={unit.text}
@@ -4143,13 +4161,13 @@ export function TtmlCreator({
                                       openMenu(event, at)
                                     }
                                   >
-                                    {romanizationMode === "replace" && previewReading ? previewReading : unit.text}
+                                    <bdi>{romanizationMode === "replace" && previewReading ? previewReading : unit.text}</bdi>
                                     {romanizationMode === "inline" && previewReading && <small className="ttml-romanization-text" dir="auto">{previewReading}</small>}
                                   </button>
                                 )}
                                 {wordRoman && !textLocked && (
                                   <input
-                                    className="ttml-roman"
+                                    dir="auto" className="ttml-roman"
                                     key={unit.roman ?? ""}
                                     aria-label={`Romanization of ${unit.text}`}
                                     defaultValue={unit.roman ?? ""}
@@ -4199,7 +4217,7 @@ export function TtmlCreator({
                             : "Romanization:"}
                           <input
                             key={line[key] ?? ""}
-                            defaultValue={line[key] ?? ""}
+                            dir="auto" defaultValue={line[key] ?? ""}
                             aria-label={`${key === "translation" ? "Translation" : "Romanization"} of line ${lineIndex + 1}`}
                             placeholder="None"
                             spellCheck={false}
@@ -4223,7 +4241,7 @@ export function TtmlCreator({
                       ))}
                     </div>
                   ) : (
-                    <div className="ttml-cells">
+                    <div className="ttml-cells" dir={direction}>
                       {line.units.map((unit, unitIndex) => {
                         const at = { line: lineIndex, unit: unitIndex };
                         const previewReading = previewReadings?.[unitIndex];
@@ -4234,7 +4252,7 @@ export function TtmlCreator({
                         const editingReading = syncRoman && !!unit.roman;
                         const inputText = editingReading ? unit.roman! : unit.text;
                         const { parts, timings } = readings[unitIndex];
-                        const reading = parts.length > 1 ? <span className={`ttml-reading-pieces${syncRoman || romanizationMode === "replace" ? " large" : ""}`}>
+                        const reading = parts.length > 1 ? <span dir="auto" className={`ttml-reading-pieces${syncRoman || romanizationMode === "replace" ? " large" : ""}`}>
                           {parts.map((part, index) => {
                             const span = timings[index];
                             const active = (!!span && position >= span.start && position < span.end) ||
@@ -4262,7 +4280,7 @@ export function TtmlCreator({
                             >
                               <TimePill ms={unit.start} />
                               <input
-                                className="ttml-inline-word"
+                                dir="auto" className="ttml-inline-word"
                                 style={color}
                                 aria-label={editingReading ? `Edit the reading of ${unit.text}` : `Edit ${unit.text}`}
                                 defaultValue={inputText}
@@ -4347,6 +4365,7 @@ export function TtmlCreator({
                           >
                             <TimePill ms={unit.start} />
                             <span
+                              dir="auto"
                               className={`ttml-word${WORD_VOICE_CLASS[unit.sungBy ? voices.indexOf(unit.sungBy) : -1] ?? ""}${color ? " voiced" : ""}`}
                               style={color}
                               title={
