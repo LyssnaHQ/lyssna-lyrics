@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-d2865db
+
+### ✨ Highlights
+
+- Long songs keep fewer offscreen words and Highlighter strokes in memory. Active vocals and overlapping lines stay animated.
+- Lyssna keeps fewer copies of saved lyrics in RAM while retaining the same offline cache.
+
 ## v1.5.3-e4bcc21
 
 ### ✨ Highlights
