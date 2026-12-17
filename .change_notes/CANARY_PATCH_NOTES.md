@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-7fbf528
+
+### ✨ Highlights
+
+- **Letter waves** on held words get individual graphics layers while they move on Windows and Linux, helping them keep up with high refresh rates.
+- **Lyrics** simplify distant lines, spend less work on glow and highlighting, and skip drawing the Spotify page behind them.
+- **Animated covers** share video playback between the sidebar and playbar. Spotify Canvas loads in smaller batches and pauses when Spotify is hidden.
+
 ## v1.5.3-1765519
 
 ### ✨ Highlights
