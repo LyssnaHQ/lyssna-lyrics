@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-6e03465
+
+### ✨ Highlights
+
+- Lyrics do less work as words settle and singer colors fade. Active letter waves still follow your selected frame rate.
+- Automatic scrolling skips repeated updates at the same pixel position.
+
 ## v1.5.3-267038b
 
 ### ✨ Highlights
