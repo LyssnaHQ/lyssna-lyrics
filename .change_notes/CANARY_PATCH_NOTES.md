@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-77734a3
+
+### ✨ Highlights
+
+- **Now Playing View** and other lyric views ignore unusually small window measurements that could make lyrics appear huge. Lyric size refreshes when you return to Spotify.
+
 ## v1.5.3-f785197
 
 ### ✨ Highlights
