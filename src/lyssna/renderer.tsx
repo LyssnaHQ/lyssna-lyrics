@@ -615,7 +615,7 @@ export function LyricsDisplay({
       setFollowing(true);
   }, [positionMs, following, primary, lyrics.synced]);
   const highlighter = !!settings.lyrics_highlighter && lyrics.synced;
-  const inkFrames = useMemo<InkFrames>(() => new Set(), []);
+  const inkFrames = useMemo<InkFrames | undefined>(() => highlighter ? new Set() : undefined, [highlighter]);
   const distant = useDistantRows(scroll, lyrics, settings, reflow, provisional,
     lyrics.synced && !captions && !reviewQuotes && !highlighter && (provisional || lyrics.lines.length >= 24));
   const markerStarts = useMemo(() => highlighter ? nextMarkerStarts(lyrics.lines) : undefined, [lyrics.lines, highlighter]);
@@ -664,13 +664,13 @@ export function LyricsDisplay({
         lineClock(boundaries, time + scrollLead) !== scrollBoundary ||
         lineClock(voiceBoundaries, time) !== voiceTime) return false;
       animator.current?.update(time);
-      if (highlighter) for (const draw of inkFrames) draw(time);
+      if (inkFrames) for (const draw of inkFrames) draw(time);
       paintFade(time);
       if (gap) countdown.current?.(time);
       return true;
     };
     return () => { frameConsumer.current = undefined; };
-  }, [frameConsumer, playing, lyrics, highlighter, inkFrames, gap, following, holdScroll, placingCue, cueLine, offset,
+  }, [frameConsumer, playing, lyrics, inkFrames, gap, following, holdScroll, placingCue, cueLine, offset,
     lyricTime, boundaries, followBoundary, scrollLead, scrollBoundary, voiceBoundaries, voiceTime, paintFade]);
   const rowTime = highlighter ? lyricTime : lineClock(boundaries, lyricTime);
   const gapStart = gap?.start;
@@ -1002,7 +1002,7 @@ const LyricRow = memo(function LyricRow({
   voiceRgbs?: readonly string[];
   synced: boolean;
   highlighter: boolean;
-  inkFrames: InkFrames;
+  inkFrames?: InkFrames;
   appleStyle: boolean;
   followingStart?: number;
   time: number;

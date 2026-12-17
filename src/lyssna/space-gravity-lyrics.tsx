@@ -61,9 +61,7 @@ interface Entity {
   /** Source line index, and the syllables to animate like normal lyrics. */
   line: number;
   words: AnimatedWord[];
-  /** The word as a line of its own, for the Highlighter's pen. */
-  ink: Line;
-  followingStart?: number;
+  nextWordStart?: number;
   previous?: Entity;
   phraseStart: number;
   phraseEnd: number;
@@ -103,7 +101,6 @@ function groupByLine(entities: Entity[]) {
 /** Splits lyrics into floating word entities grouped by lead line. */
 export function prepareGravity(lyrics: Lyrics) {
   const entities: Entity[] = [];
-  const following = nextMarkerStarts(lyrics.lines);
   const leads: LeadLine[] = [];
   let previousLead: Entity | undefined;
   let total = 0;
@@ -136,14 +133,7 @@ export function prepareGravity(lyrics: Lyrics) {
         text,
         line: lineIndex,
         words,
-        ink: {
-          ...line,
-          start_ms: piece.start,
-          end_ms: piece.end,
-          text: words.map((word) => word.text).join(""),
-          words,
-        },
-        followingStart: pieces[slot + 1]?.start ?? (background ? undefined : following[lineIndex]),
+        nextWordStart: pieces[slot + 1]?.start,
         previous: background ? previousInPhrase : previousLead,
         phraseStart: line.start_ms,
         phraseEnd: line.end_ms,
@@ -547,7 +537,8 @@ const GravityWord = memo(function GravityWord({
   entity,
   role,
   exiting,
-  highlighter,
+  markerLine,
+  followingStart,
   rainbow,
   inkTime,
   wordRef,
@@ -556,7 +547,8 @@ const GravityWord = memo(function GravityWord({
   entity: Entity;
   role: Role;
   exiting: boolean;
-  highlighter: boolean;
+  markerLine?: Line;
+  followingStart?: number;
   rainbow: boolean;
   /** Song time for the Highlighter's pen: -Infinity before the word,
    *  Infinity after it, so only the sung word changes per frame. */
@@ -565,6 +557,14 @@ const GravityWord = memo(function GravityWord({
   onSeek: (position: number) => void;
 }) {
   const element = useRef<HTMLButtonElement | null>(null);
+  // Build a pen line only for mounted words while Highlighter is on.
+  const ink = useMemo(() => markerLine && ({
+    ...markerLine,
+    start_ms: entity.start,
+    end_ms: entity.end,
+    text: entity.words.map(word => word.text).join(""),
+    words: entity.words,
+  }), [markerLine, entity]);
   const attach = useCallback((node: HTMLButtonElement | null) => { element.current = node; wordRef(node); }, [wordRef]);
   useLayoutEffect(() => {
     const word = element.current;
@@ -574,7 +574,7 @@ const GravityWord = memo(function GravityWord({
     const resize = new ResizeObserver(align);
     resize.observe(word);
     return () => resize.disconnect();
-  }, [rainbow, entity, highlighter]);
+  }, [rainbow, entity, ink]);
   return (
     <button
       ref={attach}
@@ -583,8 +583,8 @@ const GravityWord = memo(function GravityWord({
       onClick={() => onSeek(entity.start)}
       tabIndex={exiting ? -1 : 0}
     >
-      {highlighter ? (
-        <HighlighterWords line={entity.ink} time={inkTime} followingStart={entity.followingStart} />
+      {ink ? (
+        <HighlighterWords line={ink} time={inkTime} followingStart={entity.nextWordStart ?? followingStart} />
       ) : (
         <LyricWord words={entity.words} />
       )}
@@ -640,6 +640,10 @@ export function SpaceGravityLyrics({
     [signature],
   );
   const gap = vocalGap(lyrics.lines, time);
+  const markerEnabled = !!highlighter;
+  const markerStarts = useMemo(() => markerEnabled ? nextMarkerStarts(lyrics.lines) : undefined,
+    [markerEnabled, lyrics.lines]);
+  const linked = markerEnabled && linkWidth > 0;
   const waitKey = gap ? `wait:${gap.start}:${gap.end}` : "";
   const stage = useRef<HTMLDivElement>(null);
   // Lead words that fit the free play area; measured by the frame loop.
@@ -724,8 +728,12 @@ export function SpaceGravityLyrics({
   };
   const links = useRef<SVGSVGElement>(null);
   useLayoutEffect(() => {
-    for (const word of elements.current.values()) word.removeAttribute("data-marker-connected");
-  }, [highlighter, signature]);
+    if (!linked) return;
+    const words = elements.current;
+    return () => {
+      for (const word of words.values()) word.removeAttribute("data-marker-connected");
+    };
+  }, [linked, signature]);
   // A stable seek handler, so floating words skip re-rendering.
   const seekTo = useRef(onSeek);
   seekTo.current = onSeek;
@@ -986,7 +994,7 @@ export function SpaceGravityLyrics({
     <div
       data-animator={presetOf(tuning)}
       data-rainbow-lyrics={rainbowMode(rainbow, reduceMotion)}
-      className={`gravity-lyrics space-gravity ${highlighter ? "highlighter" : ""} ${highlighter && linkWidth > 0 ? "linked" : ""}`}
+      className={`gravity-lyrics space-gravity ${highlighter ? "highlighter" : ""} ${linked ? "linked" : ""}`}
       style={
         highlighter
           ? ({ "--highlighter-ink": highlighter } as CSSProperties)
@@ -998,7 +1006,7 @@ export function SpaceGravityLyrics({
         ref={stage}
         aria-label="Space Gravity lyrics"
       >
-        {highlighter && (
+        {linked && (
           <svg key={signature} className="gravity-links" ref={links} aria-hidden="true" />
         )}
         {groupByLine(shown).map(([index, entities]) => {
@@ -1035,10 +1043,11 @@ export function SpaceGravityLyrics({
                     entity={entity}
                     role={role}
                     exiting={exiting}
-                    highlighter={!!highlighter}
+                    markerLine={markerEnabled ? line : undefined}
+                    followingStart={entity.background ? undefined : markerStarts?.[index]}
                     rainbow={rainbow}
                     inkTime={
-                      time < entity.start
+                      !markerEnabled || time < entity.start
                         ? -Infinity
                         : time < entity.end
                           ? time
