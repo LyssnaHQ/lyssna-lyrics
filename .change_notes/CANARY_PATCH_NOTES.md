@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-df8af6f
+
+### ✨ Highlights
+
+- Highlighter now shows the Animator's letter waves on held syllables and supports Apple Style ripples while the pen draws.
+
 ## v1.5.3-9241172
 
 ### ✨ Highlights
