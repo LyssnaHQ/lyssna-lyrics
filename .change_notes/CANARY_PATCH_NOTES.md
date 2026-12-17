@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-27dbcb5
+
+### ✨ Highlights
+
+- Synced lyrics prepare graphics layers for words as they approach their cue and release them as motion settles. Letter waves and scrolling keep their usual speed.
+- Animated backgrounds draw at a smaller resolution and sample video colors less often. Foreground videos keep their original quality and playback speed.
+
 ## v1.5.3-adf85f3
 
 ### ✨ Highlights
