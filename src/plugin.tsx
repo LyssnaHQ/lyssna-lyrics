@@ -348,13 +348,13 @@ function MissingLyrics({ track, host, openCreator, searchAgain, openTtml }: {
   </div>;
 }
 
-function useLyricSizeDiagnostics(view: Window, size: number, surface: "page" | "cinema" | "popout" | "now-playing") {
+function useLyricSizeDiagnostics(view: Window, size: number, surface: "page" | "cinema" | "popout" | "now-playing", ready: boolean) {
   const root = useRef<HTMLDivElement>(null);
   const previousSize = useRef(size);
   useEffect(() => {
     const previous = previousSize.current;
     previousSize.current = size;
-    if (Object.is(previous, size) || !diagnosticLoggingEnabled()) return;
+    if (!diagnosticLoggingEnabled() || (Object.is(previous, size) && !(surface === "now-playing" && ready))) return;
     const frame = view.requestAnimationFrame(() => {
       if (!diagnosticLoggingEnabled()) return;
       const content = root.current;
@@ -372,13 +372,14 @@ function useLyricSizeDiagnostics(view: Window, size: number, surface: "page" | "
         fontSizePx: style ? Number.parseFloat(style.fontSize) : undefined,
         cssLyricSizePx: style ? Number.parseFloat(style.getPropertyValue("--lyric-size")) : undefined,
         lyricsWidth: layout?.clientWidth, lyricsHeight: layout?.clientHeight,
+        outerWidth: view.outerWidth, outerHeight: view.outerHeight,
         viewportWidth: view.innerWidth, viewportHeight: view.innerHeight,
         pixelRatio: view.devicePixelRatio, viewportScale: view.visualViewport?.scale,
         fullscreen: !!view.document.fullscreenElement,
       });
     });
     return () => view.cancelAnimationFrame(frame);
-  }, [view, size, surface]);
+  }, [view, size, surface, ready]);
   return root;
 }
 
@@ -392,7 +393,7 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
   wrappedCue?: WrappedCue;
 }) {
   const sizeSurface = compact ? "now-playing" : !fullView ? "popout" : view === window ? "page" : "cinema";
-  const lyricSizeSample = useLyricSizeDiagnostics(view, settings.lyric_size, sizeSurface);
+  const lyricSizeSample = useLyricSizeDiagnostics(view, settings.lyric_size, sizeSurface, !!lyrics?.lines.length);
   const playMarker = useLyssnaPlay(host, track.id, lyrics?.lyssna?.songId, lyrics?.external, playing, view);
   const position = usePosition(host, playing, view, localPlayback?.read);
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
