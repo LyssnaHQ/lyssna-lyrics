@@ -11,6 +11,10 @@
 
 - Spectrogram exports use your saved pitch scale, volume scale and gain.
 
+### 🛠️ Fixes
+
+- Lyssna can restore your sign-in from a local backup if the saved session goes missing.
+
 ## v1.5.3-592709b
 
 ### ✨ Highlights
