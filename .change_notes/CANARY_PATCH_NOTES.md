@@ -1,5 +1,50 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0
+
+### Lyssna Lyrics 1.6.0 is out 🎉
+
+Look for the update notice in Spotify, or [install Lyssna Lyrics](https://github.com/LyssnaHQ/lyssna-lyrics#install).
+
+### ✨ Highlights
+
+- **TTML Creator** now follows the direction of each lyric line. Arabic, Hebrew and Persian lines start on the right, even in songs that switch languages.
+- Make the editor your own in **TTML Creator settings > Shortcuts**. Choose from 34 toolbar buttons and use **Show all** beside Settings to reach unpinned tools. Keyboard shortcuts stay active.
+- **Now Playing** brings fullscreen lyric motion and spacing to the sidebar. Words ease back into place as each line ends.
+- **Visualiser** pulses with beats and vocals. When live audio is unavailable, it estimates the motion from Spotify's song data.
+
+### 🎤 Lyrics
+
+- With lyrics open, Lyssna can preload the next song in the last 10 seconds of playback. **Display uncurated lyrics** checks both Lyssna versions at once.
+- Automatic selection waits for Lyssna before showing another source. If Lyssna and Unison both have word timing, Lyssna wins. If Lyssna only has line timing, Unison's word sync wins. Your manual song choices still take priority.
+- **Highlighter** keeps letter waves on held syllables and **Apple Style** ripples while the pen draws.
+- Opening words get the same animation lead as later words. Fixed jitter in previous lines at some zoom levels.
+- Lyrics, song titles, artists and release years adapt to your display, including when you move Spotify between monitors. Spotify zoom and **Lyric text size** work independently.
+
+### ✍️ TTML Creator
+
+- Right-click a line to choose **Auto direction**, **Left to right** or **Right to left**. Line numbers, controls, arrow keys and drag markers follow the direction. Your draft remembers it. Timeline and export order stay unchanged.
+- **Log pitch** spaces octaves evenly and **Log volume** shows intensity in decibels. Both start on for loaded and recorded audio. Switch either off without recording again. Spectrogram exports use your saved scales and gain.
+- The waveform fills the space beside Spotify's song details, leaving the Like button accessible. On narrow playbars, hover for precise times and recording progress, or click the speed button for a larger slider.
+- Retina Macs fit more lyric rows and a longer stretch of the timeline. Spotify zoom still adjusts the editor.
+- Leaving the editor shows your draft immediately. Resetting to the source clears the previous preview. You can also clear the zero in **Shift** before entering a new value.
+
+### 🎧 Recording
+
+- **Share Spotify audio** no longer flashes color bars. Choose Spotify in the picker because Lyssna records the audio you select. If playback advances for 8 seconds without an audio signal, sharing stops and Lyssna prompts you to try again.
+- **Saved audio** shows recording progress beside the waveform even when **Auto Record** is off.
+
+### ⚡ Performance
+
+- Long songs keep fewer offscreen words and pen strokes in memory. Lyssna releases unused artwork and audio analysis sooner when you switch songs. Letter waves and scrolling keep your selected frame rate.
+- **Reduce idle graphics layers** is on by default under **Settings > Spotify Tweaks > Enhance Spotify Performance > Manage**. Spotify can free graphics memory while buttons and artwork are idle.
+- With **Disable Peek** on, closing Now Playing unloads its lyrics and background and pauses hidden Canvas videos.
+
+### 🔍 Reviewing and fixes
+
+- **Approve with edits** recognizes saved corrections after a Spotify reload. If the draft changes during approval, the review panel asks you to check the latest edits.
+- **Review submissions** stays beside the notification bell when Spotify's update button appears.
+
 ## v1.5.3-d247669
 
 ### ✨ Highlights
