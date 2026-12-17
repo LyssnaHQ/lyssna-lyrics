@@ -220,7 +220,7 @@ export async function readLyricsSelection(track: Track, duration: number, source
     const { community } = await readTrack();
     if (!uncurated) return community?.lyssna?.pending ? null : community;
     if (community?.lyssna?.pending) return community;
-    if (!preferred && !forCaptions) preview(community);
+    if (community && !preferred && !forCaptions) preview(community);
     const open = await uncurated;
     if (overrides) reportCommunity?.(overrides);
     return open ?? community;
