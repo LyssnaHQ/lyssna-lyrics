@@ -30,7 +30,7 @@ import { LoadTtml } from "./lyssna/load-ttml";
 import { useReviewerSettings } from "./ttml-reviewer";
 import { attachBulkLyrics, importLyricFile, loadBulkLyrics } from "./ttml-import";
 import {
-  enabledSources, preloadQueuedLyrics, readLyricsSelection, readMissingSongwriters, refreshLyrics, refreshPublishedLyrics, setSongLyricSource,
+  clearSourceCache, enabledSources, preloadQueuedLyrics, readLyricsSelection, readMissingSongwriters, refreshLyrics, refreshPublishedLyrics, setSongLyricSource,
   sourceIds, songLyricSource, type SyncVersions,
 } from "./lyric-sources";
 import { LyricCredits } from "./credits";
@@ -2532,6 +2532,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       stopEnhancementStartup();
       stopTemporaryTrack();
       stopLyssnaListens();
+      clearSourceCache();
       window.removeEventListener(lyssnaApiNotice, reportApiNotice);
       window.removeEventListener("pagehide", beginUnload);
       window.removeEventListener("pageshow", resumePage);

@@ -133,7 +133,11 @@ function startCoverLoad(key: string, source: string, format: "mp4" | "webm", tra
     }).catch(() => undefined).then((blob) => {
       if (loads.get(key) !== load || !blob) return;
       rememberCover(key, blob);
-      void saveMotionArtwork(key, blob, track).catch(() => {});
+      // Bridge concurrent lookups until IndexedDB commits. Active players
+      // own their object URLs, so a saved cover no longer needs a RAM copy.
+      void saveMotionArtwork(key, blob, track).then(() => {
+        if (recentCovers.get(key) === blob) recentCovers.delete(key);
+      }).catch(() => {});
       return blob;
     }).finally(() => {
       window.clearTimeout(timeout);

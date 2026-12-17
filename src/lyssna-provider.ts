@@ -47,7 +47,9 @@ const refreshes = new Set<string>();
 const approvals = new Map<string, RecentApproval>();
 const trackIsrc = new Map<string, string>();
 const songPaths = new Map<string, Set<string>>();
-const parsed = new WeakMap<LyricsView, { isrc?: string; duration?: number; lyrics: Lyrics }>();
+// Raw responses stay cached for offline use. Keeping every decoded song as
+// long as its response also pins its words, readings and derived views.
+const parsed = new WeakMap<LyricsView, { isrc?: string; duration?: number; lyrics: WeakRef<Lyrics> }>();
 const appleCredits = new Map<string, Promise<boolean | undefined>>();
 const appleSearches = new Map<string, { expires: number; result: Promise<number | null | undefined> }>();
 const pendingAuthors = new Map<string, Promise<LyssnaContributor | undefined>>();
@@ -618,7 +620,10 @@ export async function readLyssnaTrack(track: Track, lookupIsrc: Host["lookupIsrc
 
 async function parseLyrics(value: LyricsView, isrc?: string, duration?: number): Promise<Lyrics | null> {
   const previous = parsed.get(value);
-  if (previous && previous.isrc === isrc && previous.duration === duration) return previous.lyrics;
+  if (previous && previous.isrc === isrc && previous.duration === duration) {
+    const live = previous.lyrics.deref();
+    if (live) return live;
+  }
   const apple = value.source === "apple_music";
   const sourceName = apple ? lyssnaAppleSource : "Lyssna";
   const creditText = typeof value.credit?.text === "string" ? value.credit.text.trim() : undefined;
@@ -633,7 +638,7 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
   if ((value.instrumental || value.song?.instrumental) && !value.ttml?.trim()) {
     const result: Lyrics = { source: "Lyssna", credit, lyssna: attribution, available: value.available,
       lines: [], synced: false, instrumental: true };
-    parsed.set(value, { isrc, duration, lyrics: result });
+    parsed.set(value, { isrc, duration, lyrics: new WeakRef(result) });
     return result;
   }
   let lyrics: Lyrics;
@@ -657,7 +662,7 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
     lyssna: attribution,
     external: apple && value.apple_id ? { source: "apple_music", id: value.apple_id } : undefined,
   };
-  parsed.set(value, { isrc, duration, lyrics: result });
+  parsed.set(value, { isrc, duration, lyrics: new WeakRef(result) });
   return result;
 }
 

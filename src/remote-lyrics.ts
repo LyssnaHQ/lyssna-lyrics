@@ -32,7 +32,7 @@ export async function readLrcLib(track: Track, duration: number, signal: AbortSi
   return fromLrc("LRCLIB", result.syncedLyrics ?? "", result.plainLyrics ?? "", duration);
 }
 
-const unisonCache = new Map<string, { etag: string; lyrics: Lyrics }>();
+const unisonCache = new Map<string, { etag: string; lyrics: WeakRef<Lyrics> }>();
 
 export function clearUnisonCache() {
   unisonCache.clear();
@@ -53,11 +53,13 @@ export async function readUnison(track: Track, duration: number, signal: AbortSi
 
   const key = url.href;
   const cached = unisonCache.get(key);
+  // Hold the song through revalidation so a 304 always has a live body.
+  const previous = cached?.lyrics.deref();
   const response = await fetch(url, {
     credentials: "omit", referrerPolicy: "no-referrer", signal,
-    headers: cached ? { "If-None-Match": cached.etag } : undefined,
+    headers: cached && previous ? { "If-None-Match": cached.etag } : undefined,
   });
-  if (response.status === 304) return cached?.lyrics;
+  if (response.status === 304) return previous;
   unisonCache.delete(key);
   if (!response.ok) return;
   const result = await response.json() as { success?: boolean; data?: {
@@ -82,7 +84,7 @@ export async function readUnison(track: Track, duration: number, signal: AbortSi
   } } };
   const etag = response.headers.get("ETag");
   if (etag) {
-    unisonCache.set(key, { etag, lyrics });
+    unisonCache.set(key, { etag, lyrics: new WeakRef(lyrics) });
     if (unisonCache.size > 100) unisonCache.delete(unisonCache.keys().next().value!);
   }
   return lyrics;

@@ -972,13 +972,24 @@ export function getHost() {
     analysis: (trackId: string) => {
       if (trackId.startsWith("spotify:local:")) return;
       const cached = analyses.get(trackId);
-      if (cached) return cached;
+      if (cached) {
+        analyses.delete(trackId);
+        analyses.set(trackId, cached);
+        return cached;
+      }
       const uri = `spotify:track:${trackId}`;
       const load = kit ? kit.Audio?.analysis(uri) : spice?.getAudioData?.(uri);
       if (!load) return;
-      const pending = load.catch(() => null);
+      // Spotify includes timbre vectors, tatums and other analysis data
+      // that the visualiser, timing editor and Wrapped never consume.
+      const pending = load.then((data): AudioAnalysis | null => data && ({
+        track: data.track && { duration: data.track.duration, tempo: data.track.tempo },
+        beats: data.beats?.map(({ start, duration }) => ({ start, duration })),
+        segments: data.segments?.map(({ start, duration, pitches, loudness_max, loudness_max_time, loudness_start, loudness_end }) =>
+          ({ start, duration, pitches, loudness_max, loudness_max_time, loudness_start, loudness_end })),
+      })).catch(() => null);
       analyses.set(trackId, pending);
-      if (analyses.size > 12) analyses.delete(analyses.keys().next().value!);
+      if (analyses.size > 3) analyses.delete(analyses.keys().next().value!);
       return pending;
     },
     mainView() {

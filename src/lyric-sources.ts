@@ -81,14 +81,47 @@ export async function readMissingSongwriters(track: Track, duration: number, lyr
 const remoteReaders = { lrcred: readLrcRed, lrclib: readLrcLib, unison: readUnison };
 type Cached = { expires: number; value: Promise<Lyrics | undefined> };
 const cache = new Map<string, Map<string, Cached>>();
+let expiryTimer: number | undefined;
+let expiryAt = Infinity;
+
+export function clearSourceCache() {
+  window.clearTimeout(expiryTimer);
+  expiryTimer = undefined;
+  expiryAt = Infinity;
+  cache.clear();
+  clearUnisonCache();
+}
+
+// One timer for all sources. A settled promise owns the full song even
+// after its freshness window ends, including when playback has stopped.
+function scheduleExpiry(at: number) {
+  if (at >= expiryAt) return;
+  window.clearTimeout(expiryTimer);
+  expiryAt = at;
+  expiryTimer = window.setTimeout(expireSources, Math.max(0, at - Date.now()));
+}
+
+function expireSources() {
+  expiryTimer = undefined;
+  expiryAt = Infinity;
+  const now = Date.now();
+  let next = Infinity;
+  for (const [trackId, entries] of cache) {
+    for (const [id, entry] of entries) {
+      if (entry.expires <= now) entries.delete(id);
+      else next = Math.min(next, entry.expires);
+    }
+    if (!entries.size) cache.delete(trackId);
+  }
+  scheduleExpiry(next);
+}
 
 export function refreshLyrics(track?: Track, action: Settings["lyrics_cache_action"] = "reload") {
   const trackId = track?.id;
   clearTemporaryLyrics(action === "all" ? undefined : trackId);
   if (action === "all") {
-    cache.clear();
+    clearSourceCache();
     clearLyssnaCache();
-    clearUnisonCache();
     try {
       for (let index = localStorage.length - 1; index >= 0; index--) {
         const key = localStorage.key(index);
@@ -125,6 +158,7 @@ function readCached(trackId: string, id: string, reader: () => Promise<Lyrics | 
     expires: Infinity,
     value: reader().catch(() => undefined).then((lyrics) => {
       entry.expires = Date.now() + (lyrics ? hitMs : missMs);
+      if (cache.get(trackId)?.get(id) === entry) scheduleExpiry(entry.expires);
       return lyrics;
     }),
   };

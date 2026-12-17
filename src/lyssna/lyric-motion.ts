@@ -34,10 +34,11 @@ export function engineLines(lines: TimedLine[]) {
   return song;
 }
 
-export function vocalEnd(line: Line) {
-  return line.words?.length
-    ? Math.max(...line.words.map((word) => word.end_ms))
-    : line.end_ms;
+export function vocalEnd(line: Pick<TimedLine, "end_ms" | "words">) {
+  if (!line.words?.length) return line.end_ms;
+  let end = line.words[0].end_ms;
+  for (let i = 1; i < line.words.length; i++) end = Math.max(end, line.words[i].end_ms);
+  return end;
 }
 export interface VocalGap {
   opposite?: boolean;
@@ -192,14 +193,14 @@ export function vocalGaps(lines: Line[]): VocalGap[] {
   return gaps;
 }
 
-export function vocalGap(lines: Line[], time: number) {
+export function vocalGap(lines: Line[], time: number, ends?: readonly number[]) {
   let opposite: boolean | undefined;
   let start = 0,
     end = Infinity,
     after = -1;
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
-    const endMs = vocalEnd(line);
+    const endMs = ends?.[index] ?? vocalEnd(line);
     if (time >= line.start_ms && time < endMs) return undefined;
     if (endMs <= time && endMs >= start) {
       start = endMs;

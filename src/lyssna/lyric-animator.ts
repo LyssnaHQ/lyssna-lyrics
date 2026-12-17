@@ -32,6 +32,7 @@ interface Piece {
   paint?: HTMLElement;
   voice?: boolean;
   ratio?: number;
+  lastFill?: number;
   finished?: boolean;
   lastScale?: number;
   lastLift?: number;
@@ -191,15 +192,16 @@ export class LyricAnimator {
   /** A line without word timing fills top to bottom while it is sung. It
    *  turns active slightly early, so it rests unfilled until it starts. */
   private wipe(index: number, progress: number | undefined) {
-    const element = this.line(index);
     if (progress === undefined) {
-      element?.style.removeProperty("--line-wipe");
+      this.line(index)?.style.removeProperty("--line-wipe");
       this.wiping.delete(index);
       return;
     }
+    // Finished lines stay in this list until a seek or song change.
+    if (progress === 1 && this.wiping.get(index) === "1.0000") return;
     const value = (1.2 * progress - 0.2).toFixed(4);
     if (this.wiping.get(index) === value) return;
-    element?.style.setProperty("--line-wipe", value);
+    this.line(index)?.style.setProperty("--line-wipe", value);
     this.wiping.set(index, value);
   }
 
@@ -301,10 +303,21 @@ export class LyricAnimator {
     glow: typeof wordGlow | undefined,
   ) {
     if (finished && target.finished) return;
-    const voiceChanged = target.voice && target.ratio !== goal.gradient / 100;
-    if (glow) {
-      sweep(target, goal.gradient / 100);
+    const ratio = goal.gradient / 100;
+    const previous = target.ratio;
+    if (glow && ratio !== previous) {
+      // Each gradient change allocates new paint data in Chromium. On fast
+      // displays combine small forward steps, never a letter wave, a seek
+      // backwards, a fast syllable or the final fill. Springs still tick.
+      const defer = glow === wordGlow && target.paint && !this.reduceMotion &&
+        previous !== undefined && ratio > previous && ratio - previous < 0.04 &&
+        !finished && target.lastFill !== undefined && this.last - target.lastFill < 7.5;
+      if (!defer) {
+        sweep(target, ratio);
+        target.lastFill = this.last;
+      }
     }
+    const voiceChanged = target.voice && target.ratio !== previous;
     if (this.reduceMotion) return;
     const motion = target.springs;
     motion.step(goal, seconds * this.motionStrength, finished, !!glow);
