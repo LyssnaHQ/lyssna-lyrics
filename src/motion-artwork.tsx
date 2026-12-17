@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { createPortal } from "./host-dom";
 import type { Host, Track } from "./host";
 import { spotifySongUri } from "./spotify-song";
 import { cappedFps } from "./lyssna/frame-cap";
@@ -344,21 +345,58 @@ function CoverProgress({ value }: { value?: number }) {
   </div>;
 }
 
-export function MotionArtwork({ cover, playing }: { cover: MotionCover; playing: boolean }) {
-  if (cover.state === "loading") return <CoverProgress value={cover.progress} />;
-  if (cover.state === "ready") return <MotionCanvas key={cover.url} url={cover.url} playing={playing} retry={cover.retry} />;
+export function MotionArtwork({ cover, playing, mirror }: { cover: MotionCover; playing: boolean; mirror?: HTMLElement }) {
+  if (cover.state === "loading") return <>
+    <CoverProgress value={cover.progress} />
+    {mirror && createPortal(<CoverProgress value={cover.progress} />, mirror)}
+  </>;
+  if (cover.state === "ready") return <MotionCanvas key={cover.url} url={cover.url} playing={playing} retry={cover.retry} mirror={mirror} />;
   return null;
 }
 
-function MotionCanvas({ url, playing, retry }: { url: string; playing: boolean; retry?: () => void }) {
+function MotionCanvas({ url, playing, retry, mirror }: { url: string; playing: boolean; retry?: () => void; mirror?: HTMLElement }) {
   const decoder = useRef<HTMLVideoElement>(null);
-  const surface = useRef<HTMLCanvasElement>(null);
-  const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const fail = useCallback(() => {
     setFailed(true);
     retry?.();
   }, [retry]);
+  useEffect(() => {
+    const video = decoder.current;
+    if (!video || failed) return;
+    video.src = url;
+    return () => {
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, [url, failed]);
+  useEffect(() => {
+    const video = decoder.current;
+    if (!video) return;
+    const page = video.ownerDocument;
+    function sync() {
+      if (playing && !page.hidden) void video!.play().catch((error: DOMException) => {
+        if (error.name === "NotSupportedError") fail();
+      });
+      else video!.pause();
+    }
+    page.addEventListener("visibilitychange", sync);
+    sync();
+    return () => page.removeEventListener("visibilitychange", sync);
+  }, [playing, url, failed, fail]);
+  return failed ? null : <>
+    <video ref={decoder} className="motion-cover-decoder" data-motion-cover="" crossOrigin="anonymous"
+      preload="auto" muted loop playsInline disablePictureInPicture onError={fail} aria-hidden="true" />
+    <MotionSurface decoder={decoder} />
+    {mirror && createPortal(<MotionSurface decoder={decoder} />, mirror)}
+  </>;
+}
+
+function MotionSurface({ decoder }: { decoder: RefObject<HTMLVideoElement | null> }) {
+  const surface = useRef<HTMLCanvasElement>(null);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     const video = decoder.current;
     const canvas = surface.current;
@@ -428,36 +466,16 @@ function MotionCanvas({ url, playing, retry }: { url: string; playing: boolean; 
     for (const event of events) video.addEventListener(event, refresh);
     video.addEventListener("timeupdate", catchUp);
     page.addEventListener("visibilitychange", refresh);
-    video.src = url;
     return () => {
       sizes.disconnect();
       cancelFrame?.();
       for (const event of events) video.removeEventListener(event, refresh);
       video.removeEventListener("timeupdate", catchUp);
       page.removeEventListener("visibilitychange", refresh);
-      video.pause();
-      video.removeAttribute("src");
-      video.load();
       canvas.width = canvas.height = 0;
     };
-  }, [url, failed, fail]);
-  useEffect(() => {
-    const video = decoder.current;
-    if (!video) return;
-    const page = video.ownerDocument;
-    function sync() {
-      if (playing && !page.hidden) void video!.play().catch((error: DOMException) => {
-        if (error.name === "NotSupportedError") fail();
-      });
-      else video!.pause();
-    }
-    page.addEventListener("visibilitychange", sync);
-    sync();
-    return () => page.removeEventListener("visibilitychange", sync);
-  }, [playing, url, failed, fail]);
+  }, [decoder, failed]);
   return failed ? null : <>
-    <video ref={decoder} className="motion-cover-decoder" data-motion-cover="" crossOrigin="anonymous"
-      preload="auto" muted loop playsInline disablePictureInPicture onError={fail} aria-hidden="true" />
     <canvas ref={surface} className="cover motion-cover-frame" style={ready ? undefined : { visibility: "hidden" }}
       role="img" aria-label="Apple Music animated cover" />
     {!ready && <CoverProgress />}

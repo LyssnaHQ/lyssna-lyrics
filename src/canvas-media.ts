@@ -77,9 +77,14 @@ export async function playCanvasMedia(video: HTMLVideoElement, fileId: string, s
   try {
     await mediaReady(media, "sourceopen", deadline, () => { video.src = url; });
     const buffer = media.addSourceBuffer(mime(profile));
-    const segments = await Promise.all([chunk(init), ...Array.from({ length: count }, (_, index) =>
-      chunk(segment, content.start_time_millis + index * step))]);
-    for (const bytes of segments) await mediaReady(buffer, "updateend", deadline, () => buffer.appendBuffer(bytes));
+    // Feed the decoder in order without holding a second copy of the full loop.
+    for (let from = 0; from <= count; from += 3) {
+      const batch = await Promise.all(Array.from({ length: Math.min(3, count + 1 - from) }, (_, i) => {
+        const index = from + i;
+        return index === 0 ? chunk(init) : chunk(segment, content.start_time_millis + (index - 1) * step);
+      }));
+      for (const bytes of batch) await mediaReady(buffer, "updateend", deadline, () => buffer.appendBuffer(bytes));
+    }
     media.endOfStream();
   } catch (error) {
     signal.removeEventListener("abort", detach);

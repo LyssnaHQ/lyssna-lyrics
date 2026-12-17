@@ -28,6 +28,9 @@ export function simpleGoal(
 
 interface Piece {
   element: HTMLElement;
+  /** Plain glyphs can paint directly without propagating animated variables. */
+  paint?: HTMLElement;
+  ratio?: number;
   springs: SyllableSprings;
   /** Share of the motion shown: text under the main lyric moves less. */
   calm: number;
@@ -35,6 +38,7 @@ interface Piece {
   written: Map<string, string>;
 }
 interface Syllable extends Piece {
+  wave?: boolean;
   rest?: "before" | "after";
   joinedWord?: Piece & { start: number; end: number };
   start: number;
@@ -44,14 +48,10 @@ interface Syllable extends Piece {
   letterCount: number;
   ripple?: { start: number; end: number };
 }
-const STYLES = [
-  "scale",
-  "translate",
-  "--gradient-ratio",
-  "--glow",
-];
-const piece = (element: HTMLElement, letter = false): Piece => ({
+const piece = (element: HTMLElement, letter = false, direct = false): Piece => ({
   element,
+  paint: direct && element.firstElementChild?.classList.contains("lyric-paint")
+    ? element.firstElementChild as HTMLElement : undefined,
   calm: element.closest(".lyric-romanization, .lyric-translation") ? 0.35 : 1,
   springs: letter
     ? new SyllableSprings(MOTION.letterScale(0), MOTION.letterLift(0))
@@ -64,8 +64,38 @@ function write(target: Piece, property: string, value: string) {
   target.element.style.setProperty(property, value);
 }
 function clear(target: Piece) {
-  for (const property of STYLES) target.element.style.removeProperty(property);
+  for (const property of target.written.keys()) target.element.style.removeProperty(property);
+  target.paint?.style.removeProperty("--sweep-start-stop");
   target.written.clear();
+}
+
+function sweep(target: Piece, ratio: number) {
+  if (target.ratio === ratio) return;
+  target.ratio = ratio;
+  if (!target.paint) {
+    write(target, "--gradient-ratio", ratio.toFixed(4));
+    return;
+  }
+  // Expand the horizontal sweep in lyrics.css once. The paint box includes
+  // 0.35em of bleed per side, with extra travel at each end for italics.
+  const overrun = (Math.max(0, ratio - 0.95) - Math.max(0, -0.15 - ratio)) * 20;
+  const percent = 100 * ratio + 20 * overrun;
+  const em = 0.35 * (1 - 2 * ratio + 0.6 * overrun);
+  target.paint.style.setProperty("--sweep-start-stop", `calc(${percent.toFixed(3)}% + ${em.toFixed(5)}em)`);
+}
+
+function shadow(target: Piece, radius: string, opacity: number) {
+  if (target.paint) {
+    write(target, "filter", opacity < 0.05 ? "" : `drop-shadow(0 0 ${radius} rgb(255 255 255 / ${opacity.toFixed(1)}%))`);
+  } else {
+    write(target, "--glow", opacity < 0.05 ? "" : `0 0 ${radius} color-mix(in srgb, var(--lyric-glow-color, white) ${opacity.toFixed(1)}%, transparent)`);
+  }
+}
+
+function updateWave(syllable: Syllable, active: boolean) {
+  if (syllable.wave === undefined || syllable.wave === active) return;
+  syllable.wave = active;
+  syllable.element.toggleAttribute("data-lyric-wave", active);
 }
 
 function smoothRamp(value: number) {
@@ -74,11 +104,11 @@ function smoothRamp(value: number) {
 }
 
 function paintAppleHighlight(target: Piece, progress: number, glow: number) {
-  write(target, "--gradient-ratio", progress <= 0 ? "-0.36" : progress >= 1 ? "1" : (1.36 * progress - 0.36).toFixed(4));
+  sweep(target, progress <= 0 ? -0.36 : progress >= 1 ? 1 : 1.36 * progress - 0.36);
   const halo = glow && progress > 0 && progress < 1
     ? glow * target.calm * smoothRamp(progress * 3) * smoothRamp((1 - progress) * 3)
     : 0;
-  write(target, "--glow", halo > 0 ? `0 0 .14em color-mix(in srgb, var(--lyric-glow-color, white) ${(halo * 100).toFixed(1)}%, transparent)` : "");
+  shadow(target, ".14em", halo * 100);
 }
 
 function animateAppleStyle(syllable: Syllable, time: number, reduceMotion: boolean) {
@@ -171,6 +201,7 @@ export class LyricAnimator {
   private release(index: number, syllables: Syllable[]) {
     this.line(index)?.removeAttribute("data-lyric-animating");
     for (const syllable of syllables) {
+      if (syllable.wave) syllable.element.removeAttribute("data-lyric-wave");
       clear(syllable);
       if (syllable.joinedWord) clear(syllable.joinedWord);
       syllable.letters.forEach(clear);
@@ -187,9 +218,13 @@ export class LyricAnimator {
     // across floating pieces); otherwise they match the line's words.
     const timed = nodes[0].dataset.start !== undefined;
     if (!timed && nodes.length !== words.length) return undefined;
-    if (!this.reduceMotion && !this.appleStyle && !this.animateEstimatedWords &&
-        !/Mac/i.test(this.view.navigator.platform) && !element.classList.contains("gravity-line"))
+    const layers = !this.reduceMotion && !this.animateEstimatedWords &&
+      !/Mac/i.test(this.view.navigator.platform) && !element.classList.contains("gravity-line") &&
+      !element.closest(".wrapped-captions");
+    if (layers && !this.appleStyle)
       element.setAttribute("data-lyric-animating", "");
+    const direct = !element.classList.contains("gravity-line") && !element.style.getPropertyValue("--voice-rgb") &&
+      !element.hasAttribute("data-voice-glow") && !element.closest("[data-rainbow-lyrics]");
     let joinedWord: Syllable["joinedWord"];
     return Array.from(nodes, (node, part) => {
       const emphasis = node.classList.contains("emphasis");
@@ -198,10 +233,10 @@ export class LyricAnimator {
       const letters = emphasis
         ? Array.from(
             node.querySelectorAll<HTMLElement>(".lyric-letter"),
-            (letter) => piece(letter, true),
+            (letter) => piece(letter, true, direct),
           )
         : [];
-      const base = piece(node);
+      const base = piece(node, false, direct);
       // Only the first syllable drives the box. Each syllable still paints
       // its own sweep, even when timings overlap or arrive out of order.
       const parent = node.parentElement;
@@ -225,6 +260,7 @@ export class LyricAnimator {
         ).lift;
       return {
         ...base,
+        wave: layers && !this.simple && letters.length ? false : undefined,
         joinedWord: first ? joinedWord : undefined,
         start,
         end: end - (emphasis && !this.appleStyle ? MOTION.emphasisTailMs : 0),
@@ -242,7 +278,7 @@ export class LyricAnimator {
     glow: [blur: number, opacity: number] | undefined,
   ) {
     if (glow) {
-      write(target, "--gradient-ratio", (goal.gradient / 100).toFixed(4));
+      sweep(target, goal.gradient / 100);
     }
     if (this.reduceMotion) return;
     const motion = target.springs.step(goal, seconds * this.motionStrength);
@@ -252,11 +288,7 @@ export class LyricAnimator {
     if (!glow) return;
     const radius = 4 + glow[0] * motion.glow * calm,
       opacity = Math.min(100, Math.max(0, motion.glow * glow[1] * calm));
-    write(
-      target,
-      "--glow",
-      opacity < 0.05 ? "" : `0 0 ${radius.toFixed(2)}px color-mix(in srgb, var(--lyric-glow-color, white) ${opacity.toFixed(1)}%, transparent)`,
-    );
+    shadow(target, `${radius.toFixed(2)}px`, opacity);
   }
   private step(seconds: number): boolean {
     const time = this.time,
@@ -300,10 +332,10 @@ export class LyricAnimator {
               const from =
                 syllable.start + (syllable.letterOffset + part) * share;
               const fill = simpleGoal(from, from + share, time).gradient;
-              write(letter, "--gradient-ratio", (fill / 100).toFixed(4));
+              sweep(letter, fill / 100);
             });
           } else {
-            write(syllable, "--gradient-ratio", (goal.gradient / 100).toFixed(4));
+            sweep(syllable, goal.gradient / 100);
           }
           if (this.reduceMotion) continue;
           const lift = syllable.springs.step(goal, seconds).lift;
@@ -333,7 +365,10 @@ export class LyricAnimator {
       }
       if (this.appleStyle) {
         if (active) {
-          for (const syllable of syllables) animateAppleStyle(syllable, time, this.reduceMotion);
+          for (const syllable of syllables) {
+            updateWave(syllable, time >= syllable.start - 120 && time < syllable.end + 120);
+            animateAppleStyle(syllable, time, this.reduceMotion);
+          }
         } else this.release(index, syllables);
         return;
       }
@@ -344,6 +379,8 @@ export class LyricAnimator {
         // its timing again. A joined word can outlast its first syllable.
         const rest = ahead < (word?.start ?? syllable.start) ? "before"
           : ahead >= (word?.end ?? syllable.end) ? "after" : undefined;
+        if (syllable.wave !== undefined)
+          updateWave(syllable, ahead >= syllable.start - 100 && (ahead < syllable.end || syllable.letters.some(letter => !letter.springs.asleep)));
         if (rest && syllable.rest === rest) continue;
         const goal = wordGoal(syllable.start, syllable.end, ahead);
         if (word && !this.reduceMotion) {

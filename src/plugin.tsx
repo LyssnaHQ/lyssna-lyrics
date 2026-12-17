@@ -565,11 +565,11 @@ function NowPlayingBackdrop({ host, panel }: { host: Host; panel: HTMLElement })
 
 function SpotifyMotionCovers({ host, playbar, sidebar }: { host: Host; playbar?: HTMLElement; sidebar?: HTMLElement }) {
   const { track, playing } = usePlayback(host, true);
-  const cover = useAlbumMotionArtwork(track, true);
-  return <>
-    {playbar && createPortal(<MotionArtwork cover={cover} playing={playing} />, playbar)}
-    {sidebar && createPortal(<MotionArtwork cover={cover} playing={playing} />, sidebar)}
-  </>;
+  const target = sidebar ?? playbar;
+  const cover = useAlbumMotionArtwork(track, !!target);
+  // Keep the decoder in the sidebar so its ambience can sample the same video.
+  return target ? createPortal(<MotionArtwork cover={cover} playing={playing}
+    mirror={sidebar ? playbar : undefined} />, target) : null;
 }
 
 function spotifyMotionCovers(host: Host) {
@@ -1715,7 +1715,6 @@ function startPlugin(host: Host, options: BuildOptions) {
     }
     creatorOpen = open;
     button?.setActive(!!close && !open);
-    mainContainer?.toggleAttribute("data-lyssna-creator-open", open);
     renderMainView?.();
     syncPlaybar();
     syncRecorder();

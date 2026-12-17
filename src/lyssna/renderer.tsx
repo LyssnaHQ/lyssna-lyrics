@@ -302,12 +302,12 @@ export function LyricsDisplay({
     );
     animator.current = instance;
     return () => instance.dispose();
-  }, [lyrics, settings.reduce_motion, settings.lyrics_simple, settings.lyrics_highlighter, tuning, appleStyle]);
+  }, [lyrics, settings.reduce_motion, settings.lyrics_simple, settings.lyrics_highlighter, settings.lyrics_rainbow, songVoices, tuning, appleStyle]);
   useLayoutEffect(() => {
     if (!lyrics.synced) return;
     if (positionJumped || cueLine) animator.current?.reset();
     animator.current?.update(lyricTime);
-  }, [lyricTime, cueLine, lyrics, settings.reduce_motion, settings.lyrics_simple, settings.lyrics_highlighter, tuning, appleStyle]);
+  }, [lyricTime, cueLine, lyrics, settings.reduce_motion, settings.lyrics_simple, settings.lyrics_highlighter, settings.lyrics_rainbow, songVoices, tuning, appleStyle]);
   // Romanization, translations or a word filter change only the words: the
   // view stays on the current line instead of sliding to where it rewraps.
   const timing = useMemo(
@@ -586,6 +586,8 @@ export function LyricsDisplay({
       setFollowing(true);
   }, [positionMs, following, primary, lyrics.synced]);
   const highlighter = !!settings.lyrics_highlighter && lyrics.synced;
+  const distant = useDistantRows(scroll, lyrics, settings,
+    lyrics.synced && !captions && !reviewQuotes && !highlighter && lyrics.lines.length >= 24);
   const markerStarts = useMemo(() => highlighter ? nextMarkerStarts(lyrics.lines) : undefined, [lyrics.lines, highlighter]);
   const fading = songVoices && lyrics.synced && !settings.reduce_motion && ends.some((end, i) =>
     songVoices[i]?.lineRgb && lyricTime >= end && lyricTime < end + VOICE_FADE_MS);
@@ -635,6 +637,7 @@ export function LyricsDisplay({
             {waitingDots(gapsBelowHeading.get(index))}
             <LyricRow
               line={line}
+              distantHeight={!playing && !sung && distance > 2 && !voiceGlow ? distant?.get(index) : undefined}
               reviewIndex={reviewQuotes ? index : undefined}
               action={lineActions[index]}
               playing={playing}
@@ -667,7 +670,7 @@ export function LyricsDisplay({
         );
       })}
     </>;
-  }, [lyrics, ends, rowTime, scrollBoundary, active, primary, gapStart, countdownTime, gapsAfterLine, gapsBelowHeading,
+  }, [lyrics, distant, ends, rowTime, scrollBoundary, active, primary, gapStart, countdownTime, gapsAfterLine, gapsBelowHeading,
     settings.reduce_motion, songVoices, fading, captions, compact, showSections, reviewQuotes, lineActions, highlighter, appleStyle, markerStarts, tuning]);
   if (lyrics.instrumental)
     return (
@@ -788,6 +791,82 @@ export function LyricsDisplay({
   );
 }
 
+// Keep every seek target in the scroll layout, but drop the word and letter
+// trees outside a generous margin. Measure real wraps before simplifying.
+function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyrics, settings: Settings, enabled: boolean) {
+  const [revision, refresh] = useState(0);
+  const layout = useMemo(() => ({}), [lyrics, enabled, revision, settings.lyric_size, settings.lyric_font,
+    settings.lyrics_font_enabled, settings.lyrics_wide_duet, settings.lyrics_animator, settings.lyrics_simple]);
+  const [snapshot, setSnapshot] = useState<{ layout: object; heights: Map<number, number> }>();
+  useLayoutEffect(() => {
+    const container = scroll.current;
+    const view = container?.ownerDocument.defaultView;
+    if (!enabled || !container || !view) return;
+    const rows = container.querySelectorAll<HTMLElement>(":scope > .lyric-line");
+    if (rows.length !== lyrics.lines.length) return;
+    const indices = new Map<Element, number>();
+    const heights = new Map<Element, number>();
+    const distant = new Set<Element>();
+    let live = true;
+    const publish = () => {
+      const sizes = new Map<number, number>();
+      for (const row of distant) {
+        const height = heights.get(row);
+        if (height) sizes.set(indices.get(row)!, height);
+      }
+      setSnapshot({ layout, heights: sizes });
+    };
+    const visibility = new view.IntersectionObserver(entries => {
+      if (!live) return;
+      for (const entry of entries) {
+        if (entry.isIntersecting) distant.delete(entry.target);
+        else distant.add(entry.target);
+      }
+      publish();
+    }, { root: container, rootMargin: "640px 0px" });
+    // A resize or font swap invalidates even the heights of hidden lines.
+    // Always keep the first line fully laid out as a font size reference.
+    const invalidate = () => {
+      if (!live) return;
+      live = false;
+      refresh(value => value + 1);
+    };
+    let width: number | undefined;
+    const measure = new view.ResizeObserver(entries => {
+      if (!live) return;
+      let changed = false;
+      for (const entry of entries) {
+        const row = entry.target;
+        if (row === container) {
+          if (width !== undefined && width !== entry.contentRect.width) return invalidate();
+          width = entry.contentRect.width;
+          continue;
+        }
+        const height = entry.borderBoxSize[0]?.blockSize;
+        if (!height || height === heights.get(row)) continue;
+        if (row === rows[0] && heights.has(row)) return invalidate();
+        heights.set(row, height);
+        changed ||= distant.has(row);
+      }
+      if (changed) publish();
+    });
+    measure.observe(container);
+    rows.forEach((row, i) => {
+      indices.set(row, i);
+      measure.observe(row, { box: "border-box" });
+      if (i > 0) visibility.observe(row);
+    });
+    container.ownerDocument.fonts.addEventListener("loadingdone", invalidate);
+    return () => {
+      live = false;
+      container.ownerDocument.fonts.removeEventListener("loadingdone", invalidate);
+      measure.disconnect();
+      visibility.disconnect();
+    };
+  }, [enabled, layout, lyrics, scroll]);
+  return enabled && snapshot?.layout === layout ? snapshot.heights : undefined;
+}
+
 const SectionHeading = memo(function SectionHeading({ line, blur, voices }: {
   line: Line; blur: number; voices?: readonly HeadingVoice[];
 }) {
@@ -809,6 +888,7 @@ const COUNTDOWN_REACH_MS = 3000;
  *  blur or ink changes render again, not every word of every line. */
 const LyricRow = memo(function LyricRow({
   line,
+  distantHeight,
   reviewIndex,
   action,
   playing,
@@ -825,6 +905,7 @@ const LyricRow = memo(function LyricRow({
   time,
 }: {
   line: Line;
+  distantHeight?: number;
   reviewIndex?: number;
   action: {
     ref: (element: HTMLElement | null) => void;
@@ -851,6 +932,9 @@ const LyricRow = memo(function LyricRow({
       className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}`}
       data-voice-glow={voiceGlow > 0 || undefined}
       style={{
+        height: distantHeight,
+        boxSizing: "border-box",
+        overflow: distantHeight ? "hidden" : undefined,
         "--blur": `${blur}px`,
         "--voice-rgb": voiceRgb,
         "--voice-presence": voiceGlow || undefined,
@@ -864,7 +948,7 @@ const LyricRow = memo(function LyricRow({
       onMouseDown={readOnly ? undefined : (event) => event.preventDefault()}
     >
       <span className="lyric-main">
-        {highlighter ? (
+        {distantHeight ? <span className="lyric-plain">{line.text}</span> : highlighter ? (
           <HighlighterWords line={line} time={time} followingStart={followingStart} />
         ) : (
           <LyricWords line={line} appleStyle={appleStyle} voiceRgbs={voiceRgbs} reviewQuotes={reviewIndex !== undefined} />
@@ -873,12 +957,12 @@ const LyricRow = memo(function LyricRow({
       {line.reading && (
         // Sung like the line above it, with calmer motion.
         <span className="lyric-romanization sung" dir="auto">
-          <LyricWords line={line.reading} appleStyle={appleStyle} />
+          {distantHeight ? line.reading.text : <LyricWords line={line.reading} appleStyle={appleStyle} />}
         </span>
       )}
       {line.translatedLine && (
         <span className="lyric-translation sung" dir="auto">
-          <LyricWords line={line.translatedLine} appleStyle={appleStyle} />
+          {distantHeight ? line.translatedLine.text : <LyricWords line={line.translatedLine} appleStyle={appleStyle} />}
         </span>
       )}
     </Element>

@@ -484,8 +484,10 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
   position: relative;
 }
 
-/* The editor covers Spotify's central route while its sidebar and transport stay visible. */
-:is(.Root__main-view, .main-view-panel, #main-view):has(> .lyssna-lyrics-host[data-lyssna-creator-open]) > .main-view-container {
+/* The docked host covers only the central route. Keep the route mounted
+   and its scroll position intact while its buttons and artwork are hidden. */
+:is(.Root__main-view, .main-view-panel, #main-view):has(> .lyssna-lyrics-host) > .main-view-container,
+body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-view) > .main-view-container {
   content-visibility: hidden;
 }
 

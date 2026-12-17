@@ -654,9 +654,10 @@
 .lyrics-display .lyric-scroll > :is(.lyric-line, .lyric-section):not([data-lyric-near]) {
   transition: none;
 }
-/* Keep a moving word on its layer until its springs settle. Held letters
-   share the syllable's layer instead of reserving a texture per glyph. */
+/* Only promote individual letters during a visible wave and its settling
+   motion. Other holds in the same line stay on the syllable layer. */
 @media (prefers-reduced-motion: no-preference) {
+  .lyrics-display .lyric-line[data-lyric-near] .lyric-main [data-lyric-wave] > .lyric-letter,
   .lyrics-display:not(.wrapped-captions *)
     .lyric-line[data-lyric-near][data-lyric-animating] .lyric-main
     :is(.lyric-word[data-joined-script], .lyric-word:not([data-joined-script]) > .lyric-syllable) {
@@ -829,7 +830,7 @@
       (var(--sweep-bleed) + var(--sweep-size) * 0.2)
   );
   --sweep-start-stop: calc(var(--sweep-bleed) + var(--sweep-size) * var(--sweep) + var(--sweep-overrun));
-  --sweep-end-stop: calc(var(--sweep-bleed) + var(--sweep-size) * (var(--sweep) + var(--sweep-soft, 0.2)) + var(--sweep-overrun));
+  --sweep-end-stop: calc(var(--sweep-start-stop) + var(--sweep-size) * var(--sweep-soft, 0.2));
   background-image: linear-gradient(
     var(--lyric-sweep-direction, 90deg),
     var(--sung-color, rgb(var(--lyric-rgb, 255 255 255) / var(--sung-alpha))) var(--sweep-start-stop),

@@ -90,7 +90,7 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
   const frameSelected = useRef(false);
   const apple = "state" in info;
   function syncFrame(video: HTMLVideoElement) {
-    if (preparing || (apple && video.ownerDocument.hidden)) { video.pause(); return; }
+    if (preparing || video.ownerDocument.hidden) { video.pause(); return; }
     if (heldFrame === undefined && playing) {
       void video.play().catch(() => {});
       return;
@@ -151,10 +151,8 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
     if (!video) return;
     const sync = () => syncFrame(video);
     sync();
-    if (apple) {
-      video.ownerDocument.addEventListener("visibilitychange", sync);
-      return () => video.ownerDocument.removeEventListener("visibilitychange", sync);
-    }
+    video.ownerDocument.addEventListener("visibilitychange", sync);
+    return () => video.ownerDocument.removeEventListener("visibilitychange", sync);
   }, [playing, heldFrame, preparing, apple]);
   return <div className="lyrics-canvas-cover"><video ref={attach} data-canvas-video=""
     data-motion-cover={apple ? "" : undefined} crossOrigin={apple ? "anonymous" : undefined}
