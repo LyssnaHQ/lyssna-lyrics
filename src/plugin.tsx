@@ -30,7 +30,7 @@ import { LoadTtml } from "./lyssna/load-ttml";
 import { useReviewerSettings } from "./ttml-reviewer";
 import { attachBulkLyrics, importLyricFile, loadBulkLyrics } from "./ttml-import";
 import {
-  enabledSources, readLyricsSelection, readMissingSongwriters, refreshLyrics, refreshPublishedLyrics, setSongLyricSource,
+  enabledSources, preloadQueuedLyrics, readLyricsSelection, readMissingSongwriters, refreshLyrics, refreshPublishedLyrics, setSongLyricSource,
   sourceIds, songLyricSource, type SyncVersions,
 } from "./lyric-sources";
 import { LyricCredits } from "./credits";
@@ -109,7 +109,7 @@ import scrollbars from "./scrollbars.css?inline";
 import windowDragCss from "./window-drag.css?inline";
 
 const popupGlassAttribute = "data-lyssna-liquid-glass";
-const provisionalLyricsDelayMs = 750;
+const provisionalLyricsDelayMs = 120;
 const sidebarStorage = { review: "lyssna-lyrics.review-sidebar-open", "whats-new": "lyssna-lyrics.whats-new-sidebar-open" };
 type SidebarKind = keyof typeof sidebarStorage;
 
@@ -146,12 +146,14 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
     let provisionalTimer = 0;
     let appleRetries = 0;
     let preference = songLyricSource(currentTrack);
+    let foreground = true;
     async function read() {
       view.clearTimeout(timer);
       view.clearTimeout(provisionalTimer);
       const current = ++generation;
       const preferred = preference;
       let appleUnavailable = false;
+      let candidate: Lyrics | undefined;
       const lookupDuration = captions ? await wrappedTrackDuration(currentTrack.id, duration) : duration;
       if (generation !== current) return;
       const prepared = current === 1 && preloadedLyrics
@@ -161,25 +163,29 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       if (generation !== current) return;
       const { lyrics, syncVersions } = prepared ?? await readLyricsSelection(currentTrack, lookupDuration, enabled, host, {
         preferred, appleSyncPreference, forCaptions: captions, displayUncurated, allowLrcRedAi,
+        isCurrent: () => generation === current,
         onAppleUnavailable: () => { appleUnavailable = true; },
         onGimmicks: seasonal ? (gimmicks) => {
           if (generation === current) setSeason({ trackId: currentTrack.id, gimmicks });
         } : undefined,
-        onProvisionalLyrics: (lyrics) => {
+        onProvisionalLyrics: !foreground ? undefined : (lyrics) => {
           if (generation !== current) return;
+          // Show the best answer that arrived during a single short grace
+          // period. Another answer must not restart the delay.
+          const first = !candidate;
+          candidate = lyrics;
           const showProvisional = () => {
             if (generation !== current) return;
+            const ready = candidate;
             setResult(previous => previous?.track === currentTrack && previous.sourceKey === sourceKey && previous.lyrics
-              ? previous : { track: currentTrack, sourceKey, lyrics, waiting: false });
+              ? previous : { track: currentTrack, sourceKey, lyrics: ready, waiting: true });
           };
           if (captions) showProvisional();
-          else {
-            view.clearTimeout(provisionalTimer);
-            provisionalTimer = view.setTimeout(showProvisional, provisionalLyricsDelayMs);
-          }
+          else if (first) provisionalTimer = view.setTimeout(showProvisional, provisionalLyricsDelayMs);
         },
       }).catch(() => ({ lyrics: undefined, syncVersions: undefined }));
       if (generation !== current) return;
+      foreground = false;
       view.clearTimeout(provisionalTimer);
       setResult((previous) => previous?.track === currentTrack && previous.sourceKey === sourceKey &&
         previous.lyrics === lyrics && previous.syncVersions?.apple === syncVersions?.apple &&
@@ -213,6 +219,7 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
           syncVersions: captions || (event && !sourceChanged) ? syncVersions : undefined,
         };
       });
+      foreground = true;
       void read();
     }
     const resume = () => { if (!view.document.hidden) void read(); };
@@ -406,13 +413,28 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
   const [extraWriters, setExtraWriters] = useState<{ trackId: string; lyrics: Lyrics; appleEnabled: boolean; names: string[] }>();
   const appleEnabled = !settings.lyrics_sources_disabled.includes("apple");
   useEffect(() => {
-    if (!lyrics?.lines.length || lyrics.songwriters?.length) return;
+    if (waiting || !lyrics?.lines.length || lyrics.songwriters?.length) return;
     let active = true;
     void readMissingSongwriters(track, duration, lyrics, host, appleEnabled).then((names) => {
       if (active && names?.length) setExtraWriters({ trackId: track.id, lyrics, appleEnabled, names });
     }).catch(() => {});
     return () => { active = false; };
-  }, [track, duration, host, lyrics, appleEnabled]);
+  }, [track, duration, host, lyrics, appleEnabled, waiting]);
+  const { lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated } = settings;
+  const nearEnd = playing && !localPlayback && !wrappedCue && duration > 0 &&
+    position >= duration - 10_000 && position < duration;
+  useEffect(() => {
+    if (!nearEnd || view.document.hidden || !navigator.onLine || host.repeat() === "track") return;
+    let active = true;
+    const timer = view.setTimeout(() => {
+      const next = host.upcomingLyrics();
+      if (!next || next.id === track.id || view.document.hidden) return;
+      void preloadQueuedLyrics(next, host, { lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated }, () =>
+        active && !view.document.hidden && host.repeat() !== "track" && host.upcomingLyrics()?.id === next.id
+      ).catch(() => {});
+    }, 350);
+    return () => { active = false; view.clearTimeout(timer); };
+  }, [nearEnd, host, lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated, track.id, view]);
   const rendered = useRenderedLyrics(lyrics, track.id, duration, settings, host, estimateTiming, settings.romanization_below, submittedLyrics);
   const fallbackWriters = extraWriters?.trackId === track.id && extraWriters.lyrics === lyrics &&
     extraWriters.appleEnabled === appleEnabled ? extraWriters.names : undefined;

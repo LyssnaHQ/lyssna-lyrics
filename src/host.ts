@@ -940,6 +940,14 @@ export function getHost() {
       else routes.replace(path);
       return true;
     },
+    upcomingLyrics() {
+      const queued = spice?.Queue?.nextTracks?.[0];
+      const item = playerState()?.nextItems?.[0] ?? queued?.contextTrack;
+      const uri = item?.uri ?? queued?.uri;
+      const id = uri?.match(/^spotify:track:([a-zA-Z0-9]{22})$/)?.[1];
+      if (!id) return;
+      return { id, isrc: normalizeIsrc(item?.metadata?.isrc), duration: Number(item?.metadata?.duration) || 0 };
+    },
     upcomingAlbum() {
       const next = playerState()?.nextItems?.[0] ?? spice?.Queue?.nextTracks?.[0]?.contextTrack;
       const uri = next?.album?.uri ?? next?.metadata?.album_uri;

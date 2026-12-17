@@ -215,8 +215,9 @@ function withLength(path: string, duration: number) {
   return `${path}${path.includes("?") ? "&" : "?"}duration_ms=${Math.round(duration)}`;
 }
 
+type LookupTrack = Pick<Track, "id" | "isrc" | "local">;
 // The length of the track: the player's, else Spotify's metadata for it.
-async function trackLength(track: Track, duration: number) {
+async function trackLength(track: LookupTrack, duration: number) {
   if (duration > 0 || track.local) return duration;
   return (await spotifyTrackMetadata(track.id).catch(() => undefined))?.duration_ms ?? 0;
 }
@@ -457,7 +458,7 @@ async function searchAppleSong(track: Track, duration: number) {
   }
 }
 
-async function trackCode(track: Track, lookupIsrc: Host["lookupIsrc"]) {
+async function trackCode(track: LookupTrack, lookupIsrc: Host["lookupIsrc"]) {
   const isrc = normalizeIsrc(track.isrc) ?? (track.local ? undefined : trackIsrc.get(track.id))
     ?? normalizeIsrc(await lookupIsrc(track.id).catch(() => undefined));
   if (isrc) {
@@ -495,8 +496,16 @@ function readNewYearCalendar() {
 
 async function readAppleLyrics(track: Track, isrc: string | undefined, duration: number, onGimmicks?: ReportGimmicks,
   missedIsrc?: string) {
+  // A known recording and duration are enough for the first lookup. Only
+  // wait for Spotify's alternate recording IDs if the primary one misses.
+  let length = duration;
+  if (isrc && duration > 0 && isrc !== missedIsrc) {
+    const lyrics = await byId("isrc", isrc);
+    if (lyrics !== null) return lyrics;
+    missedIsrc = isrc;
+  }
   const metadata = track.local ? undefined : await spotifyTrackMetadata(track.id);
-  const length = duration > 0 ? duration : metadata?.duration_ms ?? 0;
+  if (!(duration > 0)) length = metadata?.duration_ms ?? 0;
   const codes = [...new Set([isrc, ...(metadata?.isrcs ?? [])].filter((code): code is string => !!code))].slice(0, 4);
   if (!codes.length && !track.local) {
     const response = await lyssnaRequest(`/v1/tracks/spotify/${track.id}`).catch(() => undefined);
@@ -545,6 +554,18 @@ export async function readLyssnaLyrics(track: Track, lookupIsrc: Host["lookupIsr
   const value = answer?.value;
   if (!value) return value;
   if (value.source !== "apple_music") return parseLyrics(value);
+}
+
+// Use exactly the same keys as playback, including the duration. Leave the
+// TTML in the bounded response cache and parse only if this song plays.
+export async function preloadLyssnaTrack(track: LookupTrack, lookupIsrc: Host["lookupIsrc"], duration: number,
+  uncurated: boolean, current: () => boolean) {
+  if (track.local || !/^[A-Za-z0-9]{22}$/.test(track.id)) return;
+  const isrc = await trackCode(track, lookupIsrc);
+  const length = await trackLength(track, duration);
+  if (!current() || !length) return;
+  await Promise.all((uncurated ? [false, true] : [false]).map(open =>
+    readTrackPath(track.id, trackLyricsPath(track.id, isrc, open, length))));
 }
 
 export async function readLyssnaTrack(track: Track, lookupIsrc: Host["lookupIsrc"], duration: number,
