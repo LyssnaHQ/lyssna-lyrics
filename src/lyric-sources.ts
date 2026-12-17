@@ -345,12 +345,12 @@ export async function readLyricsSelection(track: Track, duration: number, source
       if (timer !== undefined) window.clearTimeout(timer);
       if (!isCurrent()) return {};
       if (id === "lyssna") {
-        // A genuine line sync also wins over a word-timed fallback. Keep
-        // previews blocked while select checks the Apple preference.
+        // Only a word sync wins outright. Keep previews blocked while
+        // select checks the Apple preference for that sync.
         if (lyrics?.instrumental && !forCreator) return { lyrics };
-        if (lyrics && !forCreator && timingRank(lyrics) >= 2) return await select(lyrics, id);
+        if (lyrics && !forCreator && timingRank(lyrics) === 3) return await select(lyrics, id);
         waitingForLyssna = false;
-        preview(heldPreview);
+        if (!lyrics || timingRank(lyrics) < 2) preview(heldPreview);
         heldPreview = undefined;
       }
       if (!lyrics) continue;

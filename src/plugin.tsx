@@ -232,7 +232,8 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       const next = lyssnaSessionIdentity();
       if (account === next) return;
       account = next;
-      if (!enabled.includes("apple") && preference !== "apple") return;
+      if (!enabled.includes("apple") && preference !== "apple" &&
+        !enabled.includes("lyssna") && preference !== "lyssna") return;
       appleRetries = 0;
       void read();
     });

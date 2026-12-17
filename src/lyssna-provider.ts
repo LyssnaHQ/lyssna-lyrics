@@ -444,13 +444,17 @@ function read(path: string) {
   return request;
 }
 
-function readTrackPath(trackId: string, path: string) {
+async function readTrackPath(trackId: string, path: string) {
   const paths = songPaths.get(trackId) ?? new Set<string>();
   paths.add(path);
   if (paths.size > 10) paths.delete(paths.values().next().value!);
   songPaths.set(trackId, paths);
   if (songPaths.size > cacheLimit) songPaths.delete(songPaths.keys().next().value!);
-  return read(path);
+  const answer = await read(path);
+  // Revalidation can invalidate a lookup in flight. Join its replacement
+  // instead of treating the cancelled request as a missing sync.
+  if (answer === undefined && (refreshes.has(path) || pending.has(path))) return read(path);
+  return answer;
 }
 
 async function searchAppleSong(track: Track, duration: number) {
