@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-0d23819
+
+### ✨ Highlights
+
+- Lyssna builds animated words and letters as lines approach the screen, including while a faster lyric source is showing during song changes.
+- Playback reuses animation data and updates singer color fades up to 60 times per second. Letter waves and scrolling keep their usual frame rate.
+
 ## v1.5.3-aab54d0
 
 ### ✨ Highlights
