@@ -20,7 +20,7 @@ function PopoutSeek({ host, playing, view, disabled, localPlayback }: {
   host: Host; playing: boolean; view: Window; disabled: boolean; localPlayback?: CreatorPlayback;
 }) {
   const duration = host.duration();
-  const position = usePosition(host, playing, view, localPlayback?.read);
+  const position = usePosition(host, playing, view, localPlayback?.read, 1000 / 30);
   const [seeking, setSeeking] = useState<number | null>(null);
   const shown = Math.max(0, Math.min(seeking ?? position, duration));
   function commit() {

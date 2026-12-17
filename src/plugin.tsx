@@ -394,8 +394,14 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
   const sizeSurface = compact ? "now-playing" : !fullView ? "popout" : view === window ? "page" : "cinema";
   const lyricSizeSample = useLyricSizeDiagnostics(view, settings.lyric_size, sizeSurface);
   const playMarker = useLyssnaPlay(host, track.id, lyrics?.lyssna?.songId, lyrics?.external, playing, view);
+  const gravity = fullView && settings.space_gravity && !!lyrics &&
+    !lyrics.instrumental && (lyrics.synced || duration > 0);
+  const estimateTiming = settings.experimental_word_sync || gravity || (!lyrics?.synced && settings.lyrics_highlighter);
+  const rendered = useRenderedLyrics(lyrics, track.id, duration, settings, host, estimateTiming, settings.romanization_below, submittedLyrics);
   const frameConsumer = useRef<((position: number) => boolean) | undefined>(undefined);
-  const position = usePosition(host, playing, view, localPlayback?.read, 0, frameConsumer);
+  // Only the queue and credits need time while waiting or showing static text.
+  const timed = wrappedCue || (rendered?.synced && !rendered.instrumental && rendered.lines.length);
+  const position = usePosition(host, playing, view, localPlayback?.read, timed ? 0 : 250, frameConsumer);
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
   // Spotify's progress can still report the previous position while a preview seek settles.
   const pendingCue = wrappedCue && performance.now() - wrappedCue.requestedAt < 750 &&
@@ -406,9 +412,6 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
     (localPlayback?.seek ?? host.seek)(target);
     return target + offset;
   }
-  const gravity = fullView && settings.space_gravity && !!lyrics &&
-    !lyrics.instrumental && (lyrics.synced || duration > 0);
-  const estimateTiming = settings.experimental_word_sync || gravity || (!lyrics?.synced && settings.lyrics_highlighter);
   const [quoteTarget, setQuoteTarget] = useState<ReviewQuoteTarget>();
   useEffect(() => setQuoteTarget(undefined), [onReviewQuote]);
   const [extraWriters, setExtraWriters] = useState<{ trackId: string; lyrics: Lyrics; appleEnabled: boolean; names: string[] }>();
@@ -436,7 +439,6 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
     }, 350);
     return () => { active = false; view.clearTimeout(timer); };
   }, [nearEnd, host, lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated, track.id, view]);
-  const rendered = useRenderedLyrics(lyrics, track.id, duration, settings, host, estimateTiming, settings.romanization_below, submittedLyrics);
   const fallbackWriters = extraWriters?.trackId === track.id && extraWriters.lyrics === lyrics &&
     extraWriters.appleEnabled === appleEnabled ? extraWriters.names : undefined;
   const queueSecond = fullView && settings.lyrics_up_next && duration > 0 && position >= duration - 30_000

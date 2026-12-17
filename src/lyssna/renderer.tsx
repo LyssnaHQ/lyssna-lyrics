@@ -4,7 +4,7 @@ import { LyricAnimator } from "./lyric-animator";
 import { useBlurDiagnostics } from "./blur-diagnostics";
 import { presetOf } from "./animator-tuning";
 import { frameDue } from "./frame-cap";
-import { HighlighterWords, markerColour, nextMarkerStarts } from "./highlighter";
+import { HighlighterWords, markerColour, nextMarkerStarts, type InkFrames } from "./highlighter";
 import { LyricCountdown } from "./lyric-countdown";
 import { OverlayScrollbar } from "../overlay-scrollbar";
 import { LyricWord } from "./lyric-word";
@@ -615,6 +615,7 @@ export function LyricsDisplay({
       setFollowing(true);
   }, [positionMs, following, primary, lyrics.synced]);
   const highlighter = !!settings.lyrics_highlighter && lyrics.synced;
+  const inkFrames = useMemo<InkFrames>(() => new Set(), []);
   const distant = useDistantRows(scroll, lyrics, settings, reflow, provisional,
     lyrics.synced && !captions && !reviewQuotes && !highlighter && (provisional || lyrics.lines.length >= 24));
   const markerStarts = useMemo(() => highlighter ? nextMarkerStarts(lyrics.lines) : undefined, [lyrics.lines, highlighter]);
@@ -654,7 +655,7 @@ export function LyricsDisplay({
   }, [gap, followPosition, settings.reduce_motion, gapsAfterLine, gapsBelowHeading]);
   // Keep a periodic React tick for the queue, credits and transport.
   useLayoutEffect(() => {
-    if (!frameConsumer || !playing || !lyrics.synced || highlighter || !following ||
+    if (!frameConsumer || !playing || !lyrics.synced || !following ||
       holdScroll || placingCue || cueLine) return;
     frameConsumer.current = position => {
       const time = position + offset;
@@ -663,12 +664,13 @@ export function LyricsDisplay({
         lineClock(boundaries, time + scrollLead) !== scrollBoundary ||
         lineClock(voiceBoundaries, time) !== voiceTime) return false;
       animator.current?.update(time);
+      if (highlighter) for (const draw of inkFrames) draw(time);
       paintFade(time);
       if (gap) countdown.current?.(time);
       return true;
     };
     return () => { frameConsumer.current = undefined; };
-  }, [frameConsumer, playing, lyrics, highlighter, gap, following, holdScroll, placingCue, cueLine, offset,
+  }, [frameConsumer, playing, lyrics, highlighter, inkFrames, gap, following, holdScroll, placingCue, cueLine, offset,
     lyricTime, boundaries, followBoundary, scrollLead, scrollBoundary, voiceBoundaries, voiceTime, paintFade]);
   const rowTime = highlighter ? lyricTime : lineClock(boundaries, lyricTime);
   const gapStart = gap?.start;
@@ -724,6 +726,7 @@ export function LyricsDisplay({
               voiceRgbs={voice?.voiceRgbs}
               synced={lyrics.synced}
               highlighter={highlighter}
+              inkFrames={inkFrames}
               appleStyle={appleStyle}
               followingStart={markerStarts?.[index]}
               // A line keeps following the song until its last word ends,
@@ -746,7 +749,7 @@ export function LyricsDisplay({
       })}
     </>;
   }, [lyrics, distant, provisional, ends, rowTime, scrollBoundary, active, primary, gapStart, gapsAfterLine, gapsBelowHeading,
-    settings.reduce_motion, songVoices, fading, captions, compact, showSections, reviewQuotes, lineActions, highlighter, appleStyle, markerStarts, tuning]);
+    settings.reduce_motion, songVoices, fading, captions, compact, showSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts, tuning]);
   if (lyrics.instrumental)
     return (
       <div className="lyrics-message" data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}>
@@ -978,6 +981,7 @@ const LyricRow = memo(function LyricRow({
   voiceRgbs,
   synced,
   highlighter,
+  inkFrames,
   appleStyle,
   followingStart,
   time,
@@ -998,6 +1002,7 @@ const LyricRow = memo(function LyricRow({
   voiceRgbs?: readonly string[];
   synced: boolean;
   highlighter: boolean;
+  inkFrames: InkFrames;
   appleStyle: boolean;
   followingStart?: number;
   time: number;
@@ -1028,7 +1033,7 @@ const LyricRow = memo(function LyricRow({
       <span className="lyric-main" style={voiceGlow === "var(--voice-fade)"
         ? { "--voice-presence": voiceGlow } as CSSProperties : undefined}>
         {distantHeight !== undefined ? <span className="lyric-plain">{line.text}</span> : highlighter ? (
-          <HighlighterWords line={line} time={time} followingStart={followingStart} />
+          <HighlighterWords line={line} time={time} frames={inkFrames} followingStart={followingStart} />
         ) : (
           <LyricWords line={line} appleStyle={appleStyle} voiceRgbs={voiceRgbs} reviewQuotes={reviewIndex !== undefined} />
         )}
