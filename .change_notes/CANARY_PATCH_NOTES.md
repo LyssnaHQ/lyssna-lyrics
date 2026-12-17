@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-b7b397a
+
+### ✨ Highlights
+
+- Automatic lyrics now wait for Lyssna before showing a fallback. A word-timed Unison sync no longer replaces a line-timed Lyssna sync.
+
 ## v1.5.3-20f7e6c
 
 ### ✨ Highlights
