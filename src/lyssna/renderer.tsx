@@ -13,6 +13,7 @@ import { engineLines, glideScroll, GLIDE_MS, lineBlur, stepScroll, tuneMotion, v
 import type { Line, Lyrics, Word } from "./types";
 import { defaults, type Settings } from "../settings";
 import { LyricCredits } from "../credits";
+import type { PositionFrame } from "../playback";
 import { resolveSongVoices, type HeadingVoice } from "./voice-colors";
 
 export function activeLines(
@@ -74,6 +75,9 @@ function lineClock(boundaries: number[], time: number) {
 export function LyricsDisplay({
   lyrics,
   positionMs,
+  frameConsumer,
+  offset = 0,
+  provisional = false,
   playing,
   settings,
   onSeek,
@@ -87,6 +91,9 @@ export function LyricsDisplay({
 }: {
   lyrics: Lyrics;
   positionMs: number;
+  frameConsumer?: PositionFrame;
+  offset?: number;
+  provisional?: boolean;
   playing: boolean;
   settings: Settings;
   onSeek?: (ms: number) => number;
@@ -180,6 +187,7 @@ export function LyricsDisplay({
     [lyrics],
   );
   const spring = useRef<ScrollSpring>({ position: 0, velocity: 0, target: 0 });
+  const reflow = useRef<((shift: number) => void) | undefined>(undefined);
   const heldEnd = useRef<{ top: number; gap: number } | null>(null);
   /** The credits are in view at the scroll's target, so they hold. */
   const holdEnd = useRef(false);
@@ -221,8 +229,9 @@ export function LyricsDisplay({
   const placedCue = useRef<object>(undefined);
   const placingCue = !!followCue && placedCue.current !== followCue;
   // Early scroll follows the line about to be sung independently of the animation.
-  const scrollTime = lyricTime + (!placingCue && playing && settings.lyrics_early_scroll
-    ? (settings.lyrics_early_scroll_ms ?? 200) : 0);
+  const scrollLead = !placingCue && playing && settings.lyrics_early_scroll
+    ? (settings.lyrics_early_scroll_ms ?? 200) : 0;
+  const scrollTime = lyricTime + scrollLead;
   const scrollClock = useRef({ lyrics, position: positionMs, time: scrollTime });
   const previousScroll = scrollClock.current;
   const rewindMs = previousScroll.position - positionMs;
@@ -548,6 +557,16 @@ export function LyricsDisplay({
       }
     };
     retarget();
+    reflow.current = shift => {
+      // Expanding a previously unseen line may change its wrapping. Keep
+      // the visible text anchored and recompute the exact scroll target.
+      if (shift) {
+        container.scrollTop += shift;
+        spring.current.position += shift;
+        if (glide.current) glide.current.from += shift;
+      }
+      retarget();
+    };
     const observer = new ResizeObserver(() => retarget());
     observer.observe(container);
     observer.observe(line);
@@ -559,6 +578,7 @@ export function LyricsDisplay({
       ?.querySelector(".lyrics-album");
     if (album) observer.observe(album);
     return () => {
+      reflow.current = undefined;
       view.cancelAnimationFrame(frame);
       view.cancelAnimationFrame(placementFrame);
       observer.disconnect();
@@ -598,8 +618,8 @@ export function LyricsDisplay({
       setFollowing(true);
   }, [positionMs, following, primary, lyrics.synced]);
   const highlighter = !!settings.lyrics_highlighter && lyrics.synced;
-  const distant = useDistantRows(scroll, lyrics, settings,
-    lyrics.synced && !captions && !reviewQuotes && !highlighter && lyrics.lines.length >= 24);
+  const distant = useDistantRows(scroll, lyrics, settings, reflow, provisional,
+    lyrics.synced && !captions && !reviewQuotes && !highlighter && (provisional || lyrics.lines.length >= 24));
   const markerStarts = useMemo(() => highlighter ? nextMarkerStarts(lyrics.lines) : undefined, [lyrics.lines, highlighter]);
   // Only the fading rows need the continuous clock. Keep the list stable
   // between boundaries, including when two singers finish close together.
@@ -610,12 +630,42 @@ export function LyricsDisplay({
   const fading = useMemo(() => ends.flatMap((end, i) =>
     songVoices?.[i]?.lineRgb && voiceTime >= end && voiceTime < end + VOICE_FADE_MS ? [i] : []
   ), [ends, songVoices, voiceTime]);
-  useLayoutEffect(() => {
+  // The inherited tint invalidates every painted glyph in a row. Limit
+  // just that write, keeping the word springs on the display clock.
+  const lastFade = useRef({ rows: fading, at: -Infinity, time: -Infinity });
+  const paintFade = useCallback((time: number) => {
+    if (!fading.length) return;
+    const last = lastFade.current;
+    const now = performance.now();
+    if (playing && last.rows === fading && time >= last.time && time - last.time < 100 &&
+      now - last.at < 1000 / 60 - 1) return;
+    last.rows = fading;
+    last.at = now;
+    last.time = time;
     for (const i of fading) {
-      const presence = 1 - (lyricTime - ends[i]) / VOICE_FADE_MS;
+      const presence = 1 - (time - ends[i]) / VOICE_FADE_MS;
       lines.current[i]?.style.setProperty("--voice-fade", presence.toFixed(4));
     }
-  }, [fading, ends, lyricTime]);
+  }, [fading, ends, playing]);
+  useLayoutEffect(() => paintFade(lyricTime), [paintFade, lyricTime]);
+  // Between line changes the animator and singer tint are the only moving
+  // parts. Keep a periodic React tick for the queue, credits and transport.
+  useLayoutEffect(() => {
+    if (!frameConsumer || !playing || !lyrics.synced || highlighter || gap || !following ||
+      holdScroll || placingCue || cueLine) return;
+    frameConsumer.current = position => {
+      const time = position + offset;
+      if (time < lyricTime || time - lyricTime >= 100 ||
+        lineClock(boundaries, time) !== followBoundary ||
+        lineClock(boundaries, time + scrollLead) !== scrollBoundary ||
+        lineClock(voiceBoundaries, time) !== voiceTime) return false;
+      animator.current?.update(time);
+      paintFade(time);
+      return true;
+    };
+    return () => { frameConsumer.current = undefined; };
+  }, [frameConsumer, playing, lyrics, highlighter, gap, following, holdScroll, placingCue, cueLine, offset,
+    lyricTime, boundaries, followBoundary, scrollLead, scrollBoundary, voiceBoundaries, voiceTime, paintFade]);
   const rowTime = highlighter ? lyricTime : lineClock(boundaries, lyricTime);
   const gapStart = gap?.start;
   const countdownTime = gap ? followPosition : followBoundary;
@@ -650,6 +700,11 @@ export function LyricsDisplay({
         const voiceGlow = voiceActive ? 1 : fading.includes(index) ? "var(--voice-fade)" : undefined;
         const playing = active.includes(index) || voiceActive;
         const distance = Math.abs(index - primary);
+        // Until visibility is known, build only the opening window. The
+        // first row is also the reference for font and layout changes.
+        const distantHeight = distant === null
+          ? index > 0 && distance > (provisional ? 4 : 8) ? 0 : undefined
+          : distant?.get(index);
         const past = !playing && scrollBoundary >= end;
         // NPV uses the same focus transition at 1/1.6 of the page's text size.
         const blur = !lyrics.synced || captions || playing ? 0 : lineBlur(distance) * (compact ? 0.625 : 1);
@@ -659,7 +714,7 @@ export function LyricsDisplay({
             {waitingDots(gapsBelowHeading.get(index))}
             <LyricRow
               line={line}
-              distantHeight={!playing && !sung && distance > 2 && !voiceGlow ? distant?.get(index) : undefined}
+              distantHeight={!playing && !sung && distance > 2 && !voiceGlow ? distantHeight : undefined}
               reviewIndex={reviewQuotes ? index : undefined}
               action={lineActions[index]}
               playing={playing}
@@ -692,7 +747,7 @@ export function LyricsDisplay({
         );
       })}
     </>;
-  }, [lyrics, distant, ends, rowTime, scrollBoundary, active, primary, gapStart, countdownTime, gapsAfterLine, gapsBelowHeading,
+  }, [lyrics, distant, provisional, ends, rowTime, scrollBoundary, active, primary, gapStart, countdownTime, gapsAfterLine, gapsBelowHeading,
     settings.reduce_motion, songVoices, fading, captions, compact, showSections, reviewQuotes, lineActions, highlighter, appleStyle, markerStarts, tuning]);
   if (lyrics.instrumental)
     return (
@@ -814,9 +869,10 @@ export function LyricsDisplay({
   );
 }
 
-// Keep every seek target in the scroll layout, but drop the word and letter
-// trees outside a generous margin. Measure real wraps before simplifying.
-function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyrics, settings: Settings, enabled: boolean) {
+// Every line remains a seek target. Zero means plain text with natural
+// height until the row has been near enough to measure its animated words.
+function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyrics, settings: Settings,
+  reflow: { current: ((shift: number) => void) | undefined }, provisional: boolean, enabled: boolean) {
   const [revision, refresh] = useState(0);
   const layout = useMemo(() => ({}), [lyrics, enabled, revision, settings.lyric_size, settings.lyric_font,
     settings.lyrics_font_enabled, settings.lyrics_wide_duet, settings.lyrics_animator, settings.lyrics_simple]);
@@ -833,10 +889,7 @@ function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyri
     let live = true;
     const publish = () => {
       const sizes = new Map<number, number>();
-      for (const row of distant) {
-        const height = heights.get(row);
-        if (height) sizes.set(indices.get(row)!, height);
-      }
+      for (const row of distant) sizes.set(indices.get(row)!, heights.get(row) ?? 0);
       setSnapshot({ layout, heights: sizes });
     };
     const visibility = new view.IntersectionObserver(entries => {
@@ -846,7 +899,7 @@ function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyri
         else distant.add(entry.target);
       }
       publish();
-    }, { root: container, rootMargin: "640px 0px" });
+    }, { root: container, rootMargin: provisional ? "160px 0px" : "640px 0px" });
     // A resize or font swap invalidates even the heights of hidden lines.
     // Always keep the first line fully laid out as a font size reference.
     const invalidate = () => {
@@ -858,6 +911,8 @@ function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyri
     const measure = new view.ResizeObserver(entries => {
       if (!live) return;
       let changed = false;
+      let shift = 0;
+      let resized = false;
       for (const entry of entries) {
         const row = entry.target;
         if (row === container) {
@@ -867,11 +922,17 @@ function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyri
         }
         const height = entry.borderBoxSize[0]?.blockSize;
         if (!height || height === heights.get(row)) continue;
-        if (row === rows[0] && heights.has(row)) return invalidate();
+        const previous = heights.get(row);
+        if (row === rows[0] && previous) return invalidate();
+        if (previous) {
+          resized = true;
+          if ((row as HTMLElement).offsetTop + height <= container.scrollTop) shift += height - previous;
+        }
         heights.set(row, height);
         changed ||= distant.has(row);
       }
       if (changed) publish();
+      if (resized) reflow.current?.(shift);
     });
     measure.observe(container);
     rows.forEach((row, i) => {
@@ -886,8 +947,8 @@ function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyri
       measure.disconnect();
       visibility.disconnect();
     };
-  }, [enabled, layout, lyrics, scroll]);
-  return enabled && snapshot?.layout === layout ? snapshot.heights : undefined;
+  }, [enabled, layout, lyrics, scroll, provisional, reflow]);
+  return !enabled ? undefined : snapshot?.layout === layout ? snapshot.heights : null;
 }
 
 const SectionHeading = memo(function SectionHeading({ line, blur, voices }: {
@@ -955,7 +1016,7 @@ const LyricRow = memo(function LyricRow({
       className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}`}
       data-voice-glow={voiceGlow !== undefined || undefined}
       style={{
-        height: distantHeight,
+        height: distantHeight || undefined,
         boxSizing: "border-box",
         overflow: distantHeight ? "hidden" : undefined,
         "--blur": `${blur}px`,
@@ -971,7 +1032,7 @@ const LyricRow = memo(function LyricRow({
       onMouseDown={readOnly ? undefined : (event) => event.preventDefault()}
     >
       <span className="lyric-main">
-        {distantHeight ? <span className="lyric-plain">{line.text}</span> : highlighter ? (
+        {distantHeight !== undefined ? <span className="lyric-plain">{line.text}</span> : highlighter ? (
           <HighlighterWords line={line} time={time} followingStart={followingStart} />
         ) : (
           <LyricWords line={line} appleStyle={appleStyle} voiceRgbs={voiceRgbs} reviewQuotes={reviewIndex !== undefined} />
@@ -980,12 +1041,12 @@ const LyricRow = memo(function LyricRow({
       {line.reading && (
         // Sung like the line above it, with calmer motion.
         <span className="lyric-romanization sung" dir="auto">
-          {distantHeight ? line.reading.text : <LyricWords line={line.reading} appleStyle={appleStyle} />}
+          {distantHeight !== undefined ? line.reading.text : <LyricWords line={line.reading} appleStyle={appleStyle} />}
         </span>
       )}
       {line.translatedLine && (
         <span className="lyric-translation sung" dir="auto">
-          {distantHeight ? line.translatedLine.text : <LyricWords line={line.translatedLine} appleStyle={appleStyle} />}
+          {distantHeight !== undefined ? line.translatedLine.text : <LyricWords line={line.translatedLine} appleStyle={appleStyle} />}
         </span>
       )}
     </Element>

@@ -100,7 +100,10 @@ export function usePlayback(host: Host, watchNarration = false) {
   return { track: narrating ? null : displayTrack, playing, narrating };
 }
 
-export function usePosition(host: Host, playing: boolean, view: Window = window, read = host.position, minIntervalMs = 0) {
+export type PositionFrame = { current: ((position: number) => boolean) | undefined };
+
+export function usePosition(host: Host, playing: boolean, view: Window = window, read = host.position, minIntervalMs = 0,
+  frameConsumer?: PositionFrame) {
   const [position, setPosition] = useState(read);
   useLayoutEffect(() => { setPosition(read()); }, [read]);
   useEffect(() => {
@@ -119,13 +122,16 @@ export function usePosition(host: Host, playing: boolean, view: Window = window,
     function tick(now: number) {
       if (now - last >= minIntervalMs - 1 && frameDue(last, now)) {
         last = now;
-        update();
+        // A lyric animator can consume intermediate ticks directly. Player
+        // events, seeks and paused updates always go through React.
+        const next = read();
+        if (!frameConsumer?.current?.(next)) setPosition(next);
       }
       frame = view.requestAnimationFrame(tick);
     }
     frame = view.requestAnimationFrame(tick);
     return () => { view.cancelAnimationFrame(frame); unwatch(); };
-  }, [host, playing, view, read, minIntervalMs]);
+  }, [host, playing, view, read, minIntervalMs, frameConsumer]);
   return position;
 }
 

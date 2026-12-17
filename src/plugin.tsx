@@ -394,7 +394,8 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
   const sizeSurface = compact ? "now-playing" : !fullView ? "popout" : view === window ? "page" : "cinema";
   const lyricSizeSample = useLyricSizeDiagnostics(view, settings.lyric_size, sizeSurface);
   const playMarker = useLyssnaPlay(host, track.id, lyrics?.lyssna?.songId, lyrics?.external, playing, view);
-  const position = usePosition(host, playing, view, localPlayback?.read);
+  const frameConsumer = useRef<((position: number) => boolean) | undefined>(undefined);
+  const position = usePosition(host, playing, view, localPlayback?.read, 0, frameConsumer);
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
   // Spotify's progress can still report the previous position while a preview seek settles.
   const pendingCue = wrappedCue && performance.now() - wrappedCue.requestedAt < 750 &&
@@ -487,6 +488,7 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
             {upNext}
           </div>} />
         : <LyricsDisplay lyrics={rendered} positionMs={time} playing={playing} settings={settings}
+          frameConsumer={wrappedCue ? undefined : frameConsumer} offset={offset} provisional={waiting}
           onSeek={seek} compact={compact} writers={fallbackWriters} upNext={upNext} syncPrompt={syncPrompt}
           reviewQuotes={!!onReviewQuote} followCue={wrappedCue} />}
       {onReviewQuote && quoteTarget && <ReviewQuoteMenu target={quoteTarget} view={view}

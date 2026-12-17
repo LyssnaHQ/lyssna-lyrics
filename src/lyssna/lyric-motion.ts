@@ -455,15 +455,14 @@ export interface SyllableGoal {
   /** Leading edge of the sung gradient, in percent of the syllable width. */
   gradient: number;
 }
+// Sample the same tuned splines locally into animator-owned scratch space.
+// Returning a WASM vector for every word or wave copies it into a new array.
 export function wordGoal(
   start: number,
   end: number,
   time: number,
+  goal: SyllableGoal = { scale: 1, lift: 0, glow: 0, gradient: 0 },
 ): SyllableGoal {
-  if (lyricEngine) {
-    const [scale, lift, glow, gradient] = lyricEngine.wordGoal(start, end, time);
-    return { scale, lift, glow, gradient };
-  }
   const state = sungState(start, end, time),
     at =
       state === "unsung"
@@ -471,13 +470,11 @@ export function wordGoal(
         : state === "sung"
           ? 1
           : progressOf(start, end, time);
-  return {
-    scale: MOTION.scale(at),
-    lift: MOTION.lift(at),
-    glow: MOTION.glow(at),
-    gradient:
-      state === "unsung" ? -20 : state === "sung" ? 100 : -20 + 120 * at,
-  };
+  goal.scale = MOTION.scale(at);
+  goal.lift = MOTION.lift(at);
+  goal.glow = MOTION.glow(at);
+  goal.gradient = state === "unsung" ? -20 : state === "sung" ? 100 : -20 + 120 * at;
+  return goal;
 }
 /** Letters of a held word share its time evenly. The sung letter pops and its
  * neighbours follow with a steep falloff; letters lift twice as far. */
@@ -486,46 +483,40 @@ export function letterGoals(
   end: number,
   time: number,
   count: number,
+  goals: SyllableGoal[] = [],
 ): SyllableGoal[] {
-  if (lyricEngine) {
-    const values = lyricEngine.letterGoals(start, end, time, count);
-    return Array.from({ length: count }, (_, index) => ({
-      scale: values[index * 4], lift: values[index * 4 + 1], glow: values[index * 4 + 2], gradient: values[index * 4 + 3],
-    }));
-  }
   const slot = (end - start) / Math.max(1, count),
     word = sungState(start, end, time);
-  const rest = (at: number, gradient: number) => ({
-    scale: MOTION.letterScale(at),
-    lift: MOTION.letterLift(at) * 2,
-    glow: MOTION.glow(at),
-    gradient,
-  });
-  if (word !== "active")
-    return Array.from({ length: count }, () =>
-      word === "sung" ? rest(1, 100) : rest(0, -20),
-    );
   let active = -1,
     at = 0;
-  for (let index = 0; index < count && active < 0; index++) {
+  for (let index = 0; word === "active" && index < count; index++) {
     const letterStart = start + index * slot;
     if (sungState(letterStart, letterStart + slot, time) === "active") {
       active = index;
       at = progressOf(letterStart, letterStart + slot, time);
+      break;
     }
   }
-  return Array.from({ length: count }, (_, index) => {
-    const letterStart = start + index * slot,
-      state = sungState(letterStart, letterStart + slot, time),
-      goal = rest(0, -20);
-    if (state === "unsung") return goal;
+  const rest = word === "sung" ? 1 : 0;
+  const scale = MOTION.letterScale(rest), lift = MOTION.letterLift(rest) * 2, glow = MOTION.glow(rest);
+  const peakScale = MOTION.letterScale(at), peakLift = MOTION.letterLift(at) * 2, peakGlow = MOTION.glow(at);
+  for (let index = 0; index < count; index++) {
+    const goal = goals[index] ??= { scale, lift, glow, gradient: 0 };
+    goal.scale = scale;
+    goal.lift = lift;
+    goal.glow = glow;
+    goal.gradient = word === "sung" ? 100 : -20;
+    if (word !== "active") continue;
+    const letterStart = start + index * slot;
+    const state = sungState(letterStart, letterStart + slot, time);
+    if (state === "unsung") continue;
     if (active >= 0) {
       const distance = Math.abs(index - active),
         falloff = 1 / (1 + distance ** 2.8),
         glowFalloff = 1 / (1 + distance * 0.9);
-      goal.scale += (MOTION.letterScale(at) - goal.scale) * falloff;
-      goal.lift += (MOTION.letterLift(at) * 2 - goal.lift) * falloff;
-      goal.glow += (MOTION.glow(at) - goal.glow) * glowFalloff;
+      goal.scale += (peakScale - scale) * falloff;
+      goal.lift += (peakLift - lift) * falloff;
+      goal.glow += (peakGlow - glow) * glowFalloff;
     } else if (state === "sung") goal.glow = MOTION.glow(MOTION.sungLetterGlow);
     goal.gradient =
       state === "sung"
@@ -533,8 +524,8 @@ export function letterGoals(
         : index === active
           ? -20 + 120 * Math.sin((at * Math.PI) / 2)
           : -20;
-    return goal;
-  });
+  }
+  return goals;
 }
 /** Springs for one syllable or letter. They start at full size and level,
  * where text outside the active line rests, and ease into the active line's

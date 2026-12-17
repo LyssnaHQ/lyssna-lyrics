@@ -153,6 +153,9 @@ function animateAppleStyle(syllable: Syllable, time: number, reduceMotion: boole
  * lines whose springs are still settling, are stepped every frame and written
  * straight to the DOM. Other lines rest on static styles. */
 export class LyricAnimator {
+  // apply() copies the values into the springs synchronously.
+  private goal: SyllableGoal = { scale: 1, lift: 0, glow: 0, gradient: 0 };
+  private waveGoals: SyllableGoal[] = [];
   private live = new Map<number, Syllable[]>();
   private wiping = new Map<number, string>();
   private ends: number[];
@@ -422,25 +425,25 @@ export class LyricAnimator {
         if (syllable.wave !== undefined)
           updateWave(syllable, ahead >= syllable.start - 100 && (ahead < syllable.end || syllable.letters.some(letter => !letter.springs.asleep)));
         if (rest && syllable.rest === rest) continue;
-        const goal = wordGoal(syllable.start, syllable.end, ahead);
         if (word && !this.reduceMotion) {
-          this.apply(word, wordGoal(word.start, word.end, ahead), seconds, ahead >= word.end, undefined);
+          this.apply(word, wordGoal(word.start, word.end, ahead, this.goal), seconds, ahead >= word.end, undefined);
         }
         // Held words move as a block while their letters carry the fill and
         // glow.
         this.apply(
           syllable,
-          goal,
+          wordGoal(syllable.start, syllable.end, ahead, this.goal),
           seconds,
           ahead >= syllable.end,
           syllable.letters.length ? undefined : wordGlow,
         );
         if (syllable.letters.length) {
-          const goals = letterGoals(syllable.start, syllable.end, ahead, syllable.letterCount);
+          const goals = letterGoals(syllable.start, syllable.end, ahead, syllable.letterCount, this.waveGoals);
           for (let i = 0; i < syllable.letters.length; i++) {
             const letter = syllable.letters[i];
             if (ahead >= syllable.end) letter.springs.settle();
-            const letterGoal = goals[syllable.letterOffset + i];
+            const index = syllable.letterOffset + i;
+            const letterGoal = index < syllable.letterCount ? goals[index] : undefined;
             if (letterGoal) this.apply(letter, letterGoal, seconds, ahead >= syllable.end, letterGlow);
           }
         }
