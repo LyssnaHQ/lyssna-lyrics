@@ -30,13 +30,13 @@ export function SettingsSection({ category, title, icon: Icon, columns, children
   category: string;
   title: string;
   icon: LucideIcon;
-  columns?: boolean;
+  columns?: boolean | 3;
   children: ReactNode;
 }) {
   const query = useContext(SettingsQuery);
   return <section className="lyrics-settings-section">
     <h3><Icon size={14} aria-hidden="true" />{query.trim() ? `${category} › ${title}` : title}</h3>
-    <div className={`lyrics-settings-group${columns ? " settings-toggle-grid" : ""}`}>
+    <div className={`lyrics-settings-group${columns ? " settings-toggle-grid" : ""}`} data-columns={columns === 3 ? 3 : undefined}>
       <SettingLocation.Provider value={`${category} ${title}`}>{children}</SettingLocation.Provider>
     </div>
   </section>;

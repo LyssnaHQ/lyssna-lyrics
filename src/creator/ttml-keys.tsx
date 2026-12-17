@@ -295,7 +295,7 @@ export function CreatorSettingsDialog({
             pins.change(next);
           }} />
         </SettingRow>
-      )),
+      )), title === "Spectrogram" || title === "Files" ? 3 : true,
     ]),
     ["Settings", "Display", Languages, [
       <SettingRow key="creator-romanization-view" label="Romanization display" keywords="latin reading preview transliteration"

@@ -53,7 +53,7 @@ const mainTabs = [
 const creatorTabs = [["Settings", Settings2], ["Shortcuts", Pin], ["Controls", Keyboard]] as const;
 type CreatorTab = (typeof creatorTabs)[number][0];
 type Tab = (typeof mainTabs)[number][0] | CreatorTab | "Account";
-type Section<T extends Tab = Tab> = [tab: T, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean];
+type Section<T extends Tab = Tab> = [tab: T, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean | 3];
 export type CreatorSettingsSection = Section<CreatorTab>;
 export type RenderCreatorSettings = (sections: CreatorSettingsSection[], close: () => void, controlsAction: ReactNode) => ReactNode;
 const placeKey = "lyssna-lyrics.settings-place";

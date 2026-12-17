@@ -645,6 +645,20 @@ button.setting-badge:focus-visible {
     border-inline-start: 0;
   }
 }
+@container (min-width: 750px) {
+  .lyrics-settings .settings-toggle-grid[data-columns="3"]:has(> :nth-child(3)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .lyrics-settings .settings-toggle-grid[data-columns="3"] > .setting-row:nth-child(3) {
+    border-top: 0;
+  }
+  .lyrics-settings .settings-toggle-grid[data-columns="3"] > .setting-row:nth-child(3n + 1) {
+    border-inline-start: 0;
+  }
+  .lyrics-settings .settings-toggle-grid[data-columns="3"] > .setting-row:not(:nth-child(3n + 1)) {
+    border-inline-start: 1px solid light-dark(#0000000d, #ffffff0d);
+  }
+}
 .settings-folder-list {
   padding: 0 12px 12px;
 }
