@@ -125,20 +125,24 @@ export function startPerformanceAdviser(host: Host) {
   let stopCssPatches: (() => void) | undefined;
   const sync = () => {
     const settings = getSettings();
+    // Lyssna owns this tweak even when Performance Adviser manages its own patches.
+    const idleLayers = settings.enhanceSpotifyPerformance && settings.performanceIdleLayers;
     const enabled = settings.enhanceSpotifyPerformance && !hasStandalonePerformanceAdviser();
     const header = enabled && settings.performanceHeaderBlur;
     const cards = enabled && settings.performanceHomePlayButton;
     const covers = enabled && settings.performancePauseCoverArt;
     const offscreen = enabled && settings.performancePauseOffscreen;
     const cssPatches = enabled && settings.performanceCssPatches;
-    if ((header || cards || covers) && !style) {
+    const needsStyle = idleLayers || header || cards || covers;
+    if (needsStyle && !style) {
       style = document.createElement("style");
       style.textContent = styles;
       document.head.append(style);
-    } else if (!header && !cards && !covers) {
+    } else if (!needsStyle) {
       style?.remove();
       style = undefined;
     }
+    root.classList.toggle("lyssna-perf-idle-layers", idleLayers);
     root.classList.toggle("lyssna-perf-opaque-headers", header);
     root.classList.toggle("lyssna-perf-pause-covers", covers);
     if (cards) stopCards ??= hidePlayButtonsWhileScrolling();
@@ -165,6 +169,6 @@ export function startPerformanceAdviser(host: Host) {
     stopOffscreen?.();
     stopCards?.();
     style?.remove();
-    root.classList.remove("lyssna-perf-opaque-headers", "lyssna-perf-pause-covers");
+    root.classList.remove("lyssna-perf-idle-layers", "lyssna-perf-opaque-headers", "lyssna-perf-pause-covers");
   };
 }

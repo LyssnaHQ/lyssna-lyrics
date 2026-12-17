@@ -20,3 +20,20 @@ html.lyssna-perf-pause-covers .main-nowPlayingView-coverArtContainer::before,
 html.lyssna-perf-pause-covers .main-nowPlayingView-coverArtContainer::after {
   animation-play-state: paused !important;
 }
+
+/* Encore reserves transform layers for every button, including every row
+   of a track list. Let Spotify's own hints take over during interaction. */
+:where(html.lyssna-perf-idle-layers #main) :is(
+  button[data-encore-id^="button"], [data-encore-id="chip"]
+):not(:hover, :active, :focus-within, [aria-expanded="true"], [aria-busy="true"], .lyssna-lyrics-view *) {
+  will-change: auto;
+}
+
+/* Spotify starts these thumbnails at opacity zero and holds the last
+   keyframe indefinitely. Keep the fade, then use its final opacity in CSS. */
+:where(html.lyssna-perf-idle-layers #main .x-entityImage-imageContainer)
+  > img.main-image-image.main-image-loaded:not(:where(.lyssna-lyrics-view *)) {
+  will-change: auto;
+  opacity: 1;
+  animation-fill-mode: backwards;
+}

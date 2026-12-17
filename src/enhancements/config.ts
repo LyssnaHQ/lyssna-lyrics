@@ -6,6 +6,7 @@ const storageKey = "lyssna-lyrics.rewrite-enhancements.v1";
 const folderKey = "lyssna-lyrics.rewrite-playlist-folders.v1";
 
 export const performanceDefaults = {
+  performanceIdleLayers: true,
   performanceHeaderBlur: true,
   performanceHomePlayButton: true,
   performanceCssPatches: true,

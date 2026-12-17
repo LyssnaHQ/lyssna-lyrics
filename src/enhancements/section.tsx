@@ -10,6 +10,7 @@ import type { ReportFeedback } from "../feedback-notice";
 type ToggleDefinition = { key: EnhancementKey; label: string; description?: string };
 export const performanceSettingsEntry = "enhanceSpotifyPerformance";
 const performanceSettings: { key: PerformanceKey; label: string; description: string }[] = [
+  { key: "performanceIdleLayers", label: "Reduce idle graphics layers", description: "Let Spotify free up graphics memory when buttons are idle and artwork finishes fading in. Keeps hover effects and lyric animations." },
   { key: "performanceHeaderBlur", label: "Remove sticky header blur", description: "Use a solid background behind Spotify's sticky headers." },
   { key: "performanceHomePlayButton", label: "Hide Home play buttons while scrolling", description: "Show card play buttons again when scrolling stops." },
   { key: "performanceCssPatches", label: "Runtime CSS patches", description: "Reduce style recalculations from track-peek and unused selectors." },
@@ -49,7 +50,7 @@ export function PerformanceSettings() {
   return <div className="lyrics-settings-group">
     {performanceSettings.map(({ key, label, description }) =>
       <SettingRow key={key} settingId={key} label={label} help={description}
-        unavailable={key !== "lyssnaPerformanceFixes" && key !== "deferMarketplaceCatalog" && adviserInstalled
+        unavailable={key !== "performanceIdleLayers" && key !== "lyssnaPerformanceFixes" && key !== "deferMarketplaceCatalog" && adviserInstalled
           ? "Managed by the installed Performance Adviser extension." : undefined}>
         <Toggle label={label} checked={settings[key]} onChange={value => setSetting(key, value)} />
       </SettingRow>,
