@@ -37,7 +37,8 @@ function createWorkerLane() {
           idle = window.setTimeout(() => {
             active.terminate();
             if (worker === active) worker = undefined;
-          }, 20_000);
+          // Keep the worker warm across adjacent five-second spectrum tiles.
+          }, 8_000);
         }
         if (error !== undefined) reject(error);
         else resolve(response);

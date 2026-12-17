@@ -1546,7 +1546,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
         </div>}
       </> : <div className="lyrics-message"><Music2 /><h2>Play something you love</h2><p>Your lyrics will appear here.</p></div>)}
       {track && showVisualiser && <SpotifyVisualiser key={track.id} host={host} trackId={track.id}
-        opacity={settings.lyrics_visualiser_opacity} playing={playing} capture={capture} motion={visualiser} read={localPlayback?.read} />}
+        opacity={settings.lyrics_visualiser_opacity} lyrics={foundLyrics.lyrics} playing={playing} capture={capture} motion={visualiser} read={localPlayback?.read} />}
       {track && !narrating && settings.lyrics_snowfall && foundLyrics.gimmicks &&
         <SeasonalEffects key={`season:${track.id}`} gimmicks={foundLyrics.gimmicks} view={view} reduceMotion={settings.reduce_motion}
           host={host} trackId={track.id} playing={playing} capture={capture} lyrics={foundLyrics.lyrics} read={localPlayback?.read} />}

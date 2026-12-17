@@ -198,7 +198,7 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
         flag(
           "lyrics_visualiser",
           "Visualiser",
-          "Show bars that move with the music behind the lyrics, coloured by the album cover.",
+          "Show bars coloured by the album cover. When audio is unavailable, motion is estimated from song timing, beats and lyrics.",
           "visualiser visualizer bars spectrum equalizer audio",
         ),
         range(

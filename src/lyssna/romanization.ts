@@ -39,7 +39,8 @@ function requestReadings(request: Request): Promise<RomanizedLine[] | null> {
           complete?.(data.lines);
           if (!pending.size) {
             clearTimeout(timeout);
-            timeout = setTimeout(closeWorker, 120_000);
+            // Finished readings are cached independently of the WASM dictionary.
+            timeout = setTimeout(closeWorker, 20_000);
           }
         };
         worker.onerror = closeWorker;
@@ -139,7 +140,10 @@ function withReadings(lyrics: Lyrics, romanized: Lyrics) {
 export function useRomanizedLyrics(lyrics: Lyrics | undefined, enabled: boolean, below: boolean, romajiAsWritten: boolean) {
   const [ready, setReady] = useState<{ source: Lyrics; romajiAsWritten: boolean; result: Lyrics }>();
   useEffect(() => {
-    if (!enabled || !lyrics) return;
+    if (!enabled || !lyrics) {
+      setReady(undefined);
+      return;
+    }
     let active = true;
     const slot = cache[romajiAsWritten ? 0 : 1];
     let result = slot.get(lyrics);

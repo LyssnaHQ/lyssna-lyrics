@@ -6,11 +6,13 @@ import { LyricsVisualiser } from "./lyssna/lyrics-visualiser";
 import { spectrumBars, VISUALISER_BARS, type VisualiserFrame } from "./lyssna/visualiser-frame";
 import { playCanvasMedia } from "./canvas-media";
 import { recordedAudioSaved, type SpotifyCapture } from "./creator/spotify-capture";
-import { savedAudioCleared, type RecordingUpdate } from "./creator/captured-replay";
+import { recordedTileBounds, savedAudioCleared, type RecordingUpdate } from "./creator/captured-replay";
 import { readRecordedSpectrumTile } from "./creator/recorded-spectrum";
 import { AMPLITUDE_COLUMN, LIVE_TILE_MS, liveSpectrumCleared, readLiveTiles, type LiveTile } from "./creator/spectrum-storage";
 import { spotifySongUri } from "./spotify-song";
 import { cappedFps } from "./lyssna/frame-cap";
+import { estimateBars, lyricAccents } from "./visualiser-estimate";
+import type { Lyrics } from "./lyssna/types";
 import { preceding } from "./playback";
 
 export function placeholderArtwork(page: Document = document) {
@@ -247,11 +249,13 @@ export function InstrumentalCanvasBackdrop({ video, cover, brightness, animate }
   </div>;
 }
 
-export function SpotifyVisualiser({ host, trackId, playing, opacity, capture, motion, read }: {
+export function SpotifyVisualiser({ host, trackId, playing, opacity, capture, motion, lyrics, read }: {
   host: Host; trackId: string; playing: boolean; opacity: number; capture: SpotifyCapture;
-  motion: RefObject<VisualiserFrame | null>; read?: () => number;
+  motion: RefObject<VisualiserFrame | null>; lyrics?: Lyrics; read?: () => number;
 }) {
   const [analysis, setAnalysis] = useState<Awaited<ReturnType<Host["analysis"]>>>();
+  const cues = useMemo(() => lyricAccents(lyrics), [lyrics]);
+  const recording = useRef<Promise<boolean> | undefined>(undefined);
   const saved = useRef<{ index: number; tile?: LiveTile }>(undefined);
   useEffect(() => {
     let active = true;
@@ -261,11 +265,16 @@ export function SpotifyVisualiser({ host, trackId, playing, opacity, capture, mo
   useEffect(() => {
     const clear = (event: Event) => {
       const uri = (event as CustomEvent<string | undefined>).detail;
-      if (!uri || uri === spotifySongUri(trackId)) saved.current = undefined;
+      if (!uri || uri === spotifySongUri(trackId)) {
+        recording.current = undefined;
+        saved.current = undefined;
+      }
     };
     const savedAudio = (event: Event) => {
       const update = (event as CustomEvent<RecordingUpdate>).detail;
-      if (update.uri !== spotifySongUri(trackId) || !saved.current) return;
+      if (update.uri !== spotifySongUri(trackId)) return;
+      recording.current = Promise.resolve(true);
+      if (!saved.current) return;
       if (!update.seconds || update.seconds.some((second) => Math.floor(second * 1000 / LIVE_TILE_MS) === saved.current?.index)) {
         saved.current = undefined;
       }
@@ -275,6 +284,7 @@ export function SpotifyVisualiser({ host, trackId, playing, opacity, capture, mo
     window.addEventListener(recordedAudioSaved, savedAudio);
     return () => {
       saved.current = undefined;
+      recording.current = undefined;
       window.removeEventListener(liveSpectrumCleared, clear);
       window.removeEventListener(savedAudioCleared, clear);
       window.removeEventListener(recordedAudioSaved, savedAudio);
@@ -289,17 +299,20 @@ export function SpotifyVisualiser({ host, trackId, playing, opacity, capture, mo
       const captured = capture.spectrum(trackId);
       if (captured) return captured;
       const time = position / 1000;
-      const beat = preceding(analysis?.beats ?? [], time);
-      const beatLevel = beat ? Math.max(0, 1 - (time - beat.start) / 0.14) : 0;
-      const segment = preceding(analysis?.segments ?? [], time);
+      const segment = analysis?.segments?.length ? preceding(analysis.segments, time) : undefined;
       if (!segment?.pitches?.length) {
         const index = Math.floor(position / LIVE_TILE_MS);
         if (saved.current?.index !== index) {
           const request = { index, tile: undefined as LiveTile | undefined };
           saved.current = request;
           const uri = spotifySongUri(trackId);
-          void readRecordedSpectrumTile(uri, index, undefined, 100, 128).catch(() => undefined)
-            .then(async (tile) => { request.tile = tile ?? (await readLiveTiles(uri, index, index))[0]; }).catch(() => {});
+          // Avoid keeping a decoder worker alive with empty five-second tiles.
+          recording.current ??= recordedTileBounds(uri).then(Boolean, () => true);
+          void recording.current.then(async available => {
+            if (saved.current !== request) return;
+            if (available) request.tile = await readRecordedSpectrumTile(uri, index, undefined, 100, 128).catch(() => undefined);
+            if (!request.tile && saved.current === request) request.tile = (await readLiveTiles(uri, index, index))[0];
+          }).catch(() => {});
         }
         const tile = saved.current.tile;
         if (tile) {
@@ -308,24 +321,10 @@ export function SpotifyVisualiser({ host, trackId, playing, opacity, capture, mo
           const format = tile.filled[column];
           if (format) return spectrumBars(bars, tile.levels, columns, column, !!(format & AMPLITUDE_COLUMN));
         }
-        if (!beatLevel) return;
-        for (let bar = 0; bar < bars.length; bar++) {
-          bars[bar] = Math.round(beatLevel * 180 * (1 - bar / bars.length));
-        }
-        return bars;
       }
-      const level = Math.max(0, Math.min(1, ((segment.loudness_max ?? -32) + 32) / 32));
-      // Spotify's analysis is pitch-class data. Interpolate it for display
-      // without presenting it as an actual frequency spectrum.
-      for (let bar = 0; bar < bars.length; bar++) {
-        const pitch = bar * (segment.pitches.length - 1) / (bars.length - 1);
-        const low = Math.floor(pitch);
-        const value = segment.pitches[low] + (segment.pitches[Math.ceil(pitch)] - segment.pitches[low]) * (pitch - low);
-        bars[bar] = Math.round(255 * level * value * (0.84 + beatLevel * 0.16));
-      }
-      return bars;
+      return estimateBars(bars, analysis, segment, time, preceding(cues, time)?.start);
     };
-  }, [host, trackId, analysis, capture, read]);
+  }, [host, trackId, analysis, capture, read, cues]);
 
   return <LyricsVisualiser playing={playing} opacity={opacity} spectrum={spectrum} motion={motion} />;
 }
