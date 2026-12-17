@@ -320,9 +320,10 @@
   grid-template-columns: 44px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  padding: 8px 10px 8px 0;
+  padding-block: 8px;
+  padding-inline: 0 10px;
   border: 1px solid #ffffff14;
-  border-left: 3px solid #ffffff2e;
+  border-inline-start: 3px solid #ffffff2e;
   border-radius: 8px;
   background: #ffffff08;
 }
@@ -341,18 +342,18 @@
   background: #ffffff08;
 }
 .ttml-card.current {
-  border-left-color: #1ed760;
+  border-inline-start-color: #1ed760;
   background: #ffffff0d;
 }
 .ttml-card.background {
-  border-left-style: dashed;
+  border-inline-start-style: dashed;
 }
 .ttml-card-number {
   position: relative;
   align-self: stretch;
   display: grid;
   place-items: center;
-  border-right: 1px solid #ffffff12;
+  border-inline-end: 1px solid #ffffff12;
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -810,7 +811,7 @@
 .ttml-card.drop-end .ttml-line-select {
   box-shadow: inset 2px 0 #fff;
 }
-.ttml-creator :is(.ttml-chips, .ttml-cells)[dir="rtl"] {
+.ttml-card[dir="rtl"] {
   --ttml-drop-offset: 3px;
 }
 .ttml-creator .ttml-chip.drop-before {
@@ -2208,10 +2209,10 @@
 .ttml-creator .ttml-unit.drop-after {
   box-shadow: calc(-1 * var(--ttml-drop-offset, -3px)) 0 0 #fff;
 }
-.ttml-cells[dir="rtl"] .ttml-chip-add {
+.ttml-card[dir="rtl"] .ttml-cells .ttml-chip-add {
   margin-right: 6px;
 }
-.ttml-cells[dir="ltr"] .ttml-chip-add {
+.ttml-card[dir="ltr"] .ttml-cells .ttml-chip-add {
   margin-left: 6px;
 }
 .ttml-cells .ttml-chip-add {

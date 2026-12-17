@@ -3965,6 +3965,7 @@ export function TtmlCreator({
                 {sectionHeader}
                 <div
                   data-line={lineIndex}
+                  dir={direction}
                   tabIndex={-1}
                   onContextMenu={(event) => openLineMenu(event, lineIndex)}
                   className={`ttml-card ttml-line${VOICE_CLASS[voice] ?? ""}${line.background ? " background" : ""}${line.opposite ? " opposite" : ""}${cursor.line === lineIndex ? " current" : ""}${line.units.length ? "" : " empty"}${playingLine === lineIndex || liveWords.singing.has(lineIndex) ? " playing" : ""}${picked.has(lineIndex) ? " picked" : ""}${drag?.kind === "line" && drag.selected.has(lineIndex) ? " dragging" : ""}${dropClass(`line:${lineIndex}`)}`}
@@ -4009,7 +4010,7 @@ export function TtmlCreator({
                   </span>
                   {writing ? (
                     <div className="ttml-card-body">
-                      <div className="ttml-chips" dir={direction}>
+                      <div className="ttml-chips">
                         {line.units.map((unit, unitIndex) => {
                           const at = { line: lineIndex, unit: unitIndex };
                           const previewReading = previewReadings?.[unitIndex];
@@ -4241,7 +4242,7 @@ export function TtmlCreator({
                       ))}
                     </div>
                   ) : (
-                    <div className="ttml-cells" dir={direction}>
+                    <div className="ttml-cells">
                       {line.units.map((unit, unitIndex) => {
                         const at = { line: lineIndex, unit: unitIndex };
                         const previewReading = previewReadings?.[unitIndex];
