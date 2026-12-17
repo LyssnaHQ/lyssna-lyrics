@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-b016d9e
+
+### ✨ Highlights
+
+- **Diagnostic logging** now checks lyric blur and font size only when you export a log. Keep the affected lyrics open during export.
+- **TTML Creator** keeps timing measurements and missed key reports while skipping extra checks on focus, shortcuts and cursor movement.
+
 ## v1.5.3-84b28a3
 
 ### ✨ Highlights
