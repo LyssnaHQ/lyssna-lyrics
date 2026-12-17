@@ -90,7 +90,7 @@ import { createSpotifyCapture, type SpotifyCapture } from "./creator/spotify-cap
 import { recordingVolume } from "./creator/recording-volume";
 import { clearLegacySpectrogramsOnUpgrade } from "./creator/spectrum-storage";
 import { PlaybarRecorder } from "./creator/auto-record";
-import { canSeed, fromLyrics, joinHyphenated, toLyrics } from "./creator/ttml-creator-model";
+import { toLyrics } from "./creator/ttml-creator-model";
 import { dismissDraft, publishDraftPreview, useDraftPreview } from "./creator/ttml-working";
 import { trackLyssnaListens, useLyssnaPlay } from "./lyssna-plays";
 import { MotionArtwork, startMotionArtworkPrefetch, useAlbumMotionArtwork, type ReadyMotionCover } from "./motion-artwork";
@@ -125,7 +125,7 @@ function useLiveSettings() {
 }
 
 function useTrackLyrics(track: Track | null, duration: number, view: Window, settings: Settings, host: Host,
-  { seasonal = false, preloadedLyrics }: { seasonal?: boolean; preloadedLyrics?: WrappedLyricCache } = {}) {
+  { seasonal = false, preloadedLyrics, paused = false }: { seasonal?: boolean; preloadedLyrics?: WrappedLyricCache; paused?: boolean } = {}) {
   const captions = !!preloadedLyrics;
   const [result, setResult] = useState<{ track: Track; sourceKey: string; lyrics?: Lyrics; syncVersions?: SyncVersions; waiting: boolean }>();
   const [season, setSeason] = useState<{ trackId: string; gimmicks: SongGimmicks }>();
@@ -139,6 +139,7 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       setResult(undefined);
       return;
     }
+    if (paused) return;
     const currentTrack = track;
     const enabled = sourceOrder.split(",").filter((id): id is (typeof sourceIds)[number] => sourceIds.some((source) => source === id));
     let generation = 0;
@@ -252,7 +253,7 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
       window.removeEventListener(lyssnaInstallReady, reconnect);
       view.document.removeEventListener("visibilitychange", resume);
     };
-  }, [track, duration, view, host, sourceOrder, sourceKey, appleSyncPreference, displayUncurated, allowLrcRedAi, seasonal, captions, preloadedLyrics]);
+  }, [track, duration, view, host, sourceOrder, sourceKey, appleSyncPreference, displayUncurated, allowLrcRedAi, seasonal, captions, preloadedLyrics, paused]);
   const current = result && result.track === track && result.sourceKey === sourceKey ? result : undefined;
   const sourceSwitch: keyof SyncVersions | undefined = current?.syncVersions &&
     (current.lyrics === current.syncVersions.apple ? "lyssna" : "apple");
@@ -416,7 +417,7 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
   const [quoteTarget, setQuoteTarget] = useState<ReviewQuoteTarget>();
   useEffect(() => setQuoteTarget(undefined), [onReviewQuote]);
   const [extraWriters, setExtraWriters] = useState<{ trackId: string; lyrics: Lyrics; appleEnabled: boolean; names: string[] }>();
-  const appleEnabled = !settings.lyrics_sources_disabled.includes("apple");
+  const appleEnabled = lyrics?.source !== "TTML Creator" && !settings.lyrics_sources_disabled.includes("apple");
   useEffect(() => {
     if (waiting || !lyrics?.lines.length || lyrics.songwriters?.length) return;
     let active = true;
@@ -642,7 +643,7 @@ function PopoutView({ host, view, close, preview }: { host: Host; view: Window; 
   const preferences = useLiveSettings();
   const { settings } = useReviewerSettings(preferences, track?.id, draft ? preferences.ttml_reviewer !== "off" : undefined);
   const duration = host.duration();
-  const data = useTrackLyrics(track, duration, view, settings, host);
+  const data = useTrackLyrics(track, duration, view, settings, host, { paused: !!draft });
   return <LyricsPopout host={host} view={view} close={close} track={track} playing={playing} settings={settings}
     narrating={narrating} localPlayback={localPlayback} draft={!!draft}>
     {track && <TrackLyrics key={track.id} track={track} host={host} playing={playing} settings={settings} view={view}
@@ -864,23 +865,11 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const [showingOriginal, setShowingOriginal] = useState(false);
   const draftUri = trackId && !showCreator ? spotifySongUri(trackId) : undefined;
   const workingDraft = useDraftPreview(detachedPreview && dismissedDetachedUri === draftUri ? undefined : draftUri, !!detachedPreview);
-  const savedDraft = workingDraft?.lyrics;
+  // Creator already compared this draft with its source before publishing it.
+  // Render it immediately, even when no provider result has been cached.
+  const savedPreview = workingDraft?.lyrics;
   const draftSubmission = workingDraft?.submittedLyrics;
   const duration = host.duration();
-  const foundLyrics = useTrackLyrics(track, duration, view, preferences, host, {
-    seasonal: preferences.lyrics_snowfall && !showCreator,
-  });
-  const pendingDraft = !!savedDraft && !draftSubmission && !detachedPreview && foundLyrics.waiting && !foundLyrics.lyrics;
-  const draftMatchesSource = useMemo(() => {
-    const lyrics = foundLyrics.lyrics;
-    if (!savedDraft || draftSubmission || detachedPreview || !lyrics?.lines.length || !canSeed(lyrics)) return false;
-    const source = toLyrics(joinHyphenated(fromLyrics(lyrics)));
-    return JSON.stringify(source.lines) === JSON.stringify(savedDraft.lines);
-  }, [savedDraft, draftSubmission, detachedPreview, foundLyrics.lyrics]);
-  useEffect(() => {
-    if (draftUri && draftMatchesSource) dismissDraft(draftUri);
-  }, [draftUri, draftMatchesSource]);
-  const savedPreview = pendingDraft || draftMatchesSource ? undefined : savedDraft;
   const review = reviewPreview?.uri === draftUri ? reviewPreview : undefined;
   const editorDraft = useSyncExternalStore(
     review ? reviewEditor?.subscribe ?? noReviewSubscription : noReviewSubscription,
@@ -904,7 +893,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const [reviewerOverride, setReviewerOverride] = useState<boolean>();
   const draftReviewer = preview ? reviewerOverride ?? (preferences.ttml_reviewer !== "off") : undefined;
   const { settings, active: reviewerMode } = useReviewerSettings(preferences, trackId, draftReviewer);
-  const keepCreator = (!!preview || pendingDraft) && (preferences.ttml_creator || !!reviewLyrics) && !!trackId && creatorTrackId === trackId;
+  const keepCreator = !!preview && (preferences.ttml_creator || !!reviewLyrics) && !!trackId && creatorTrackId === trackId;
   const reviewing = !showCreator && (!showingOriginal || !!submittedLyrics) && !!trackId && (reviewerMode || !!review);
   const creatorRepeat = !!reviewEditor && (showCreator || (keepCreator && !showingOriginal));
   useCreatorRepeat(host, host.notifyError, reviewing || creatorRepeat, reviewing ? trackId : undefined);
@@ -920,7 +909,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const visualiser = useRef<VisualiserFrame | null>(null);
   const showVisualiser = settings.lyrics_visualiser && settings.lyrics_visualiser_opacity > 0 && !settings.reduce_motion && !narrating;
   useLayoutEffect(() => setReviewerOverride(undefined), [draftUri, preferences.ttml_reviewer]);
-  useLayoutEffect(() => setShowingOriginal(false), [trackId, reviewPreview, submittedLyrics]);
+  useLayoutEffect(() => setShowingOriginal(false), [trackId, reviewPreview, submittedLyrics, showCreator]);
   useLayoutEffect(() => {
     if (showCreator) setCreatorTrackId(trackId);
     else if (!keepCreator) setCreatorTrackId(undefined);
@@ -932,6 +921,10 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const resumeDisplay = !externalCinema && fullscreenMode === "display" && !displayFullscreen && preferences.fullscreen_remember_state;
   const immersive = fullscreen || externalCinema;
   const displayedPreview = showingOriginal ? submittedLyrics : draft;
+  const foundLyrics = useTrackLyrics(track, duration, view, preferences, host, {
+    seasonal: preferences.lyrics_snowfall && !showCreator,
+    paused: !!displayedPreview,
+  });
   const lyrics = displayedPreview ?? foundLyrics.lyrics;
   const waiting = !displayedPreview && foundLyrics.waiting;
   const missing = !lyrics && !waiting;
@@ -1445,7 +1438,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       <button type="button" className="icon-button" data-icon="upload" title="Load TTML" aria-label="Load TTML"
         aria-haspopup="dialog" onClick={(event) => openTtml(event.currentTarget)}><UploadIcon /></button>
       {settings.lyrics_cache_button && <button type="button" className="icon-button" data-icon="retry" title="Refresh lyrics" aria-label="Refresh lyrics"
-        aria-busy={foundLyrics.waiting} disabled={!track || foundLyrics.waiting}
+        aria-busy={waiting} disabled={!track || waiting}
         onClick={() => searchAgain(settings.lyrics_cache_action)}><RetryIcon /></button>}
       <button type="button" className="icon-button" data-icon="settings" title="Lyssna settings" aria-label="Lyssna settings"
         onClick={() => { setNotice(""); setSettingsPage("settings"); }}><GearIcon size={18} /></button>
@@ -1547,10 +1540,10 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
         </div>}
       </> : <div className="lyrics-message"><Music2 /><h2>Play something you love</h2><p>Your lyrics will appear here.</p></div>)}
       {track && showVisualiser && <SpotifyVisualiser key={track.id} host={host} trackId={track.id}
-        opacity={settings.lyrics_visualiser_opacity} lyrics={foundLyrics.lyrics} playing={playing} capture={capture} motion={visualiser} read={localPlayback?.read} />}
+        opacity={settings.lyrics_visualiser_opacity} lyrics={lyrics} playing={playing} capture={capture} motion={visualiser} read={localPlayback?.read} />}
       {track && !narrating && settings.lyrics_snowfall && foundLyrics.gimmicks &&
         <SeasonalEffects key={`season:${track.id}`} gimmicks={foundLyrics.gimmicks} view={view} reduceMotion={settings.reduce_motion}
-          host={host} trackId={track.id} playing={playing} capture={capture} lyrics={foundLyrics.lyrics} read={localPlayback?.read} />}
+          host={host} trackId={track.id} playing={playing} capture={capture} lyrics={lyrics} read={localPlayback?.read} />}
       {!toolbarOnCover && toolbar}
       {resumeDisplay && !leaving && !showSettings && !showTtml && !shownQuickPicker &&
         <button type="button" className="lyrics-resume-fullscreen" onClick={() => requestDisplayFullscreen(parent,

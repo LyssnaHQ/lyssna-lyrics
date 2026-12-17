@@ -1806,13 +1806,15 @@ export function TtmlCreator({
     const initial = initialDraft.current;
     if (!track || initial?.uri !== track.uri || lines !== linesRef.current) return;
     const edited = lyricsDifferForPreview(initial.lines, lines);
+    const matchesSource = !!previewSourceLines && !lyricsDifferForPreview(previewSourceLines, lines);
     showLive(track.uri, {
       lines,
+      matchesSource,
       edited,
       songDraft: draftReview || reviewing ? undefined : { song: track, lines },
       submittedLyrics: activeReview?.lyrics,
       previewOnClose: (edited || (initial.stored && (!!activeReview || !state.lyrics_pending))) &&
-        (!previewSourceLines || lyricsDifferForPreview(previewSourceLines, lines)),
+        !matchesSource,
     });
   }, [lines, track, previewSourceLines, state.lyrics_pending, draftReview, reviewing, activeReview]);
   const checked = checkedSource?.uri === track?.uri && checkedSource?.basedOn === sourceLyrics ? checkedSource : undefined;

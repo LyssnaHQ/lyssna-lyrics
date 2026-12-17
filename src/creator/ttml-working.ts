@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import type { SongDraftPreview } from "./review-editor";
 import { type CreatorLine, toLyrics } from "./ttml-creator-model";
 import type { Lyrics } from "./types";
@@ -8,6 +8,7 @@ type LiveDraft = {
   lines: CreatorLine[];
   edited: boolean;
   previewOnClose: boolean;
+  matchesSource: boolean;
   songDraft?: SongDraftPreview;
   submittedLyrics?: Lyrics;
 };
@@ -47,6 +48,7 @@ let shown = showsPreview();
 export function showLive(uri: string, draft: LiveDraft) {
   const previous = live.get(uri);
   if (previous?.lines === draft.lines && previous.edited === draft.edited && previous.previewOnClose === draft.previewOnClose &&
+      previous.matchesSource === draft.matchesSource &&
       previous.songDraft?.song === draft.songDraft?.song && previous.submittedLyrics === draft.submittedLyrics) return;
   live.set(uri, draft);
   window.dispatchEvent(new CustomEvent(liveDraftChanged, { detail: uri }));
@@ -55,6 +57,11 @@ export function showLive(uri: string, draft: LiveDraft) {
 export function publishDraftPreview(uri: string, requested = false) {
   const draft = live.get(uri);
   if (!draft) return;
+  // Resetting to the original in Creator supersedes a previously published edit.
+  if (!requested && draft.matchesSource && !draft.submittedLyrics && working.delete(uri)) {
+    window.dispatchEvent(new CustomEvent(liveDraftChanged, { detail: uri }));
+    return;
+  }
   const dismissal = dismissed.get(uri);
   const dismissedEverywhere = dismissal?.scope === "all" && dismissal.lines === draft.lines;
   const updatingReviewPreview = !dismissal && draft.submittedLyrics && working.get(uri)?.submittedLyrics === draft.submittedLyrics;
@@ -79,22 +86,19 @@ function draftPreview(uri: string | undefined, detached: boolean) {
   if (detached && dismissal?.scope === "all" && (!draft?.edited || draft.lines === dismissal.lines)) return null;
   const preview = (detached ? draft : undefined) ?? working.get(uri);
   if (!preview?.lines.length) return null;
-  const lyrics = toLyrics(preview.lines);
-  return lyrics.lines.length ? { lyrics, songDraft: preview.songDraft, submittedLyrics: preview.submittedLyrics } : null;
+  return preview;
+}
+
+function subscribeDraft(update: () => void) {
+  window.addEventListener(liveDraftChanged, update);
+  return () => window.removeEventListener(liveDraftChanged, update);
 }
 
 export function useDraftPreview(uri: string | undefined, detached = false) {
-  const [revision, refresh] = useState(0);
-  useEffect(() => {
-    if (!uri) return;
-    const update = (event: Event) => {
-      const changed = (event as CustomEvent<string>).detail;
-      if (!changed || changed === uri) refresh(previous => previous + 1);
-    };
-    window.addEventListener(liveDraftChanged, update);
-    // The editor can publish an update before this window finishes mounting.
-    refresh(previous => previous + 1);
-    return () => window.removeEventListener(liveDraftChanged, update);
-  }, [uri]);
-  return useMemo(() => draftPreview(uri, detached), [uri, detached, revision]);
+  const preview = useSyncExternalStore(subscribeDraft, () => draftPreview(uri, detached));
+  return useMemo(() => {
+    if (!preview) return null;
+    const lyrics = toLyrics(preview.lines);
+    return lyrics.lines.length ? { lyrics, songDraft: preview.songDraft, submittedLyrics: preview.submittedLyrics } : null;
+  }, [preview]);
 }
