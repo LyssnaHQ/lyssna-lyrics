@@ -39,7 +39,7 @@ import { CanvasArtwork, InstrumentalCanvasBackdrop, placeholderArtwork, SpotifyV
 import { SeasonalEffects } from "./seasonal-effects";
 import type { SongGimmicks } from "./lyssna-gimmicks";
 import { startLyssnaPresence } from "./lyssna-presence";
-import { findNowPlaying, findNowPlayingCover, findPlaybarCover, nowPlayingArtistCard, nowPlayingArtwork, nowPlayingCanvas, placeNowPlayingPreview } from "./now-playing";
+import { findNowPlaying, findNowPlayingCover, findPlaybarCover, nowPlayingArtistCard, nowPlayingArtwork, nowPlayingCanvas, nowPlayingPeek, placeNowPlayingPreview } from "./now-playing";
 import { TrackMetadata } from "./track-metadata";
 import { clock, usePlayback, usePlaybackControls, usePosition } from "./playback";
 import { LyricsPopout, pictureInPicture } from "./popout";
@@ -481,8 +481,8 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
 type NowPlayingMode = "preview" | "expanded" | "collapsed";
 const nowPlayingModeKey = "lyssna-lyrics.v1.now-playing-mode";
 
-function NowPlayingCard({ host, panel, visible, open, expand }: {
-  host: Host; panel: HTMLElement; visible: boolean; open: () => void; expand: (expanded: boolean) => void;
+function NowPlayingCard({ host, panel, open, expand }: {
+  host: Host; panel: HTMLElement; open: () => void; expand: (expanded: boolean) => void;
 }) {
   const { track, playing } = usePlayback(host);
   const { settings } = useReviewerSettings(useLiveSettings(), track?.id);
@@ -494,7 +494,7 @@ function NowPlayingCard({ host, panel, visible, open, expand }: {
     panel.classList.toggle("lyssna-npv-replace-lyrics", replaceNative);
   }, [panel, replaceNative]);
 
-  if (!visible || !track || settings.lyrics_hide_npv || data.lyrics?.instrumental || (!hasLyrics && settings.lyrics_hide_npv_empty)) return null;
+  if (!track || settings.lyrics_hide_npv || data.lyrics?.instrumental || (!hasLyrics && settings.lyrics_hide_npv_empty)) return null;
   return <NowPlayingLyrics key={track.id} track={track} playing={playing} settings={settings} host={host} open={open} expand={expand}
     duration={duration} lyrics={data.lyrics} waiting={data.waiting} hasLyrics={hasLyrics} />;
 }
@@ -1759,7 +1759,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   let enterFullscreen: ((mode: FullscreenMode) => void) | undefined;
   let showMainSettings: ((request: SettingsRequest) => void) | undefined;
   let closeProfileSettings: (() => void) | undefined;
-  let card: { panel: HTMLElement; container: HTMLElement; sync(visible: boolean): void; dispose(): void } | undefined;
+  let card: { panel: HTMLElement; container: HTMLElement; dispose(): void } | undefined;
   let mutedPreviewPanel: HTMLElement | undefined;
   let backdrop: { panel: HTMLElement; container: HTMLElement; dispose(): void } | undefined;
   let sidebarCover: string | undefined;
@@ -2349,13 +2349,14 @@ function startPlugin(host: Host, options: BuildOptions) {
   const motionPrefetch = startMotionArtworkPrefetch(host, () => showSpotifyMotion);
   window.addEventListener(settingsEvent, motionPrefetch.sync);
   const artistCard = nowPlayingArtistCard(host);
+  const peek = nowPlayingPeek(host.playing);
   syncSpotifyMotion = (panel = findNowPlaying()) => {
     const visible = showSpotifyMotion && !immersiveLyrics;
     spotifyMotion.sync(visible, visible ? findPlaybarCover() : null,
       visible && !sidebarCover ? findNowPlayingCover(panel) : null);
   };
 
-  function attachCard(panel: HTMLElement | null, visible: boolean) {
+  function attachCard(panel: HTMLElement | null) {
     if (panel?.querySelector("#LyssnaLyricsNPVCard, #SpicyLyricsNPVCard")) panel = null;
     if (card && panel !== card.panel) {
       card.dispose();
@@ -2370,7 +2371,6 @@ function startPlugin(host: Host, options: BuildOptions) {
       placeNowPlayingPreview(panel, container);
       const root = host.mount(container);
       let mounted = true;
-      let previewVisible: boolean | undefined;
       const openLyrics = () => { if (!close) void open(); };
       const expand = (expanded: boolean) => {
         if (!mounted || container.classList.contains("lyssna-npv-expanded") === expanded) return;
@@ -2380,11 +2380,6 @@ function startPlugin(host: Host, options: BuildOptions) {
         else placeNowPlayingPreview(panel, container);
       };
       card = { panel, container,
-        sync(nextVisible) {
-          if (previewVisible === nextVisible) return;
-          previewVisible = nextVisible;
-          root.render(<SongSheetScope><NowPlayingCard host={host} panel={panel} visible={nextVisible} open={openLyrics} expand={expand} /></SongSheetScope>);
-        },
         dispose() {
           mounted = false;
           panel.classList.remove("lyssna-npv-expanded-panel", "lyssna-npv-replace-lyrics");
@@ -2392,10 +2387,10 @@ function startPlugin(host: Host, options: BuildOptions) {
           container.remove();
         },
       };
+      root.render(<SongSheetScope><NowPlayingCard host={host} panel={panel} open={openLyrics} expand={expand} /></SongSheetScope>);
     } else if (card.container.classList.contains("lyssna-npv-expanded")) {
       if (card.container.parentElement !== panel) panel.append(card.container);
     } else placeNowPlayingPreview(panel, card.container);
-    card.sync(visible);
   }
   function syncNowPlaying(panel = findNowPlaying()) {
     if (disposed) return;
@@ -2407,7 +2402,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       mute?.classList.add("lyssna-npv-hide-lyrics");
       mutedPreviewPanel = mute;
     }
-    attachCard(panel, !lyricsOpen);
+    attachCard(lyricsOpen ? null : panel);
   }
   function dockMainView() {
     const view = mainContainer?.shadowRoot?.querySelector(".lyssna-lyrics-view");
@@ -2427,7 +2422,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (pendingView) restoreView();
     else if (!rememberedView && !switchingLyricsView && host.viewLocation()) rememberView(false);
     dockMainView();
-    const panel = findNowPlaying();
+    const panel = peek.sync();
     syncBackdrop(panel);
     syncNowPlaying(panel);
     artistCard.sync(panel);
@@ -2453,7 +2448,9 @@ function startPlugin(host: Host, options: BuildOptions) {
       syncHost();
     });
   });
-  observer.observe(document.body, { childList: true, subtree: true });
+  // Closing and reopening Peek can change only the sidebar marker, with
+  // no child list mutation to trigger teardown or remount the preview.
+  observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ["data-spotify-plus-peek-hidden"] });
   let stopCreatorRepeatRecovery: (() => void) | undefined;
   function recoverPlayback() {
     stopCreatorRepeatRecovery?.();
@@ -2504,6 +2501,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       window.removeEventListener(settingsEvent, motionPrefetch.sync);
       artistCard.dispose();
       sidebarArtwork.dispose();
+      peek.dispose();
       disposeRuntimeSettings();
       stopPausedSeekbar();
       document.documentElement.classList.remove("lyssna-playback-paused");

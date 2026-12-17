@@ -38,10 +38,68 @@ export function findNowPlayingCover(panel: HTMLElement | null) {
   );
 }
 
-export function findNowPlaying() {
+function findPanel() {
   return document.querySelector<HTMLElement>(
     `aside.NowPlayingView, aside[aria-label="Now playing view" i], aside#Desktop_PanelContainer_Id:has(${panelContent}, ${panelBody}, ${trackVisual}, [data-canvas-surface], [data-testid="cover-art-slot"]), .now-playing-view`,
   ) ?? document.querySelector<HTMLElement>(panelContent);
+}
+
+// Disable Peek keeps Spotify's native panel mounted so its toggle still
+// works. A hidden panel must not count as an open Lyssna rendering target.
+function hiddenPeek(panel: HTMLElement) {
+  return document.documentElement.classList.contains("spotify-plus-disable-peek") &&
+    !!panel.closest('[data-spotify-plus-peek-hidden="true"], .Root__right-sidebar-peek.Root__right-sidebar-collapsed, .Root__right-sidebar-peekContent[aria-hidden="true"]');
+}
+
+export function findNowPlaying() {
+  const panel = findPanel();
+  return panel && !hiddenPeek(panel) ? panel : null;
+}
+
+/** Spotify can start a new Canvas on every track even inside a hidden Peek.
+ * Leave its media source attached and resume only loops we paused. */
+export function nowPlayingPeek(isPlaying: () => boolean) {
+  let hidden: HTMLElement | null = null;
+  const paused = new WeakMap<HTMLVideoElement, string>();
+  function decorative(video: HTMLVideoElement) {
+    return video.muted && video.loop && !video.controls && !video.srcObject &&
+      video !== video.ownerDocument.pictureInPictureElement && !!video.closest(canvasSurface);
+  }
+  function pause(video: HTMLVideoElement) {
+    if (video.paused || !decorative(video)) return;
+    paused.set(video, video.currentSrc || video.src);
+    video.pause();
+  }
+  function onPlay(event: Event) {
+    if (event.target instanceof HTMLVideoElement) pause(event.target);
+  }
+  function release() {
+    if (!hidden) return;
+    hidden.removeEventListener("play", onPlay, true);
+    hidden.removeEventListener("playing", onPlay, true);
+    for (const video of hidden.querySelectorAll("video")) {
+      if (paused.get(video) === (video.currentSrc || video.src) && video.isConnected && video.paused &&
+          decorative(video) && isPlaying() && !video.closest(".lyssna-npv-album-artwork"))
+        void video.play().catch(() => {});
+      paused.delete(video);
+    }
+    hidden = null;
+  }
+  return {
+    sync() {
+      const panel = findPanel();
+      const next = panel && hiddenPeek(panel) ? panel : null;
+      if (hidden !== next) {
+        release();
+        hidden = next;
+        hidden?.addEventListener("play", onPlay, true);
+        hidden?.addEventListener("playing", onPlay, true);
+      }
+      hidden?.querySelectorAll("video").forEach(pause);
+      return hidden ? null : panel;
+    },
+    dispose: release,
+  };
 }
 
 export function nowPlayingCanvas(panel: HTMLElement) {
@@ -101,12 +159,22 @@ export function nowPlayingArtistCard(host: Host) {
       if (!loaded && prepared === photo) prepared = undefined;
     });
   }
-  const unwatch = host.watch(prefetch);
-  prefetch();
+  let unwatch: (() => void) | undefined;
+  function stop() {
+    unwatch?.();
+    unwatch = undefined;
+    clear();
+    prepared = undefined;
+  }
 
   return {
     sync(panel: HTMLElement | null) {
-      const section = panel?.querySelector(":is(.main-nowPlayingView-aboutArtist, .main-nowPlayingView-aboutArtistV2)");
+      if (!panel) return stop();
+      if (!unwatch) {
+        unwatch = host.watch(prefetch);
+        prefetch();
+      }
+      const section = panel.querySelector(":is(.main-nowPlayingView-aboutArtist, .main-nowPlayingView-aboutArtistV2)");
       const name = section?.querySelector<HTMLAnchorElement>('a[href*="/artist/"]');
       const id = name?.pathname.match(/\/artist\/([A-Za-z0-9]{22})\/?$/)?.[1];
       const details = name?.parentElement;
@@ -143,11 +211,7 @@ export function nowPlayingArtistCard(host: Host) {
       if (image.complete && image.naturalWidth) show();
       else void ready.then((loaded) => { if (loaded) show(); });
     },
-    dispose() {
-      unwatch();
-      clear();
-      prepared = undefined;
-    },
+    dispose: stop,
   };
 }
 

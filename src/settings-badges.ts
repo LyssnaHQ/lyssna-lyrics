@@ -15,6 +15,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   romaji_as_written: { revision: 1, label: "Updated" },
   "source:unison": { revision: 1 },
   performanceIdleLayers: { revision: 1, parents: ["enhanceSpotifyPerformance"] },
+  disablePeek: { revision: 1, label: "Updated" },
   deferMarketplaceCatalog: { revision: 4, label: "Updated", parents: ["enhanceSpotifyPerformance"] },
   lyrics_rainbow: { revision: 2, label: "Updated" },
 };

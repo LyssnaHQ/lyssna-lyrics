@@ -34,7 +34,7 @@ const groups: { title: string; icon: LucideIcon; columns?: boolean; hide?: boole
     { key: "hideFriendActivityButton", label: "Hide Friend Activity button" },
     { key: "hideLyricsButton", label: "Hide Spotify lyrics button", description: "Keeps the Lyssna Lyrics button available." },
     { key: "hideMiniplayerButton", label: "Hide Miniplayer button" },
-    { key: "disablePeek", label: "Disable Peek", description: "Use a regular Now Playing panel instead of Spotify’s floating preview." },
+    { key: "disablePeek", label: "Disable Peek", description: "Hide Spotify's floating preview. Closing Now Playing unloads its lyrics and background and pauses hidden Canvas loops." },
     { key: "djPrompting", label: "DJ prompting", description: "Ask for music from the DJ item in Your Library, the blue DJ button, or the DJ sidebar." },
   ] },
   { title: "Devices and sharing", icon: Share2, columns: true, settings: [
@@ -99,7 +99,7 @@ export default function EnhancementsSection({ notice, managePerformance }: { not
     {groups.map(group => <SettingsSection key={group.title} category="Spotify Tweaks" title={group.title} icon={group.icon} columns={group.columns}>
       {group.settings.map(setting => {
         const label = group.hide ? `Hide ${setting.label}` : setting.label;
-        return <SettingRow key={setting.key} label={setting.label} help={setting.description} keywords={`${label} ${group.title}`}>
+        return <SettingRow key={setting.key} settingId={setting.key} label={setting.label} help={setting.description} keywords={`${label} ${group.title}`}>
           <Toggle label={label} checked={settings[setting.key] === true} onChange={value => change(setting.key, value)} />
         </SettingRow>;
       })}
