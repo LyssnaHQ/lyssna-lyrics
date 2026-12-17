@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-cf6f6a5
+
+### ✨ Highlights
+
+- **Reduce idle graphics layers** is on by default. Spotify can release layers when buttons are idle and artwork finishes fading in. Hover effects and lyric animations stay enabled.
+- Find the switch in **Spotify Tweaks > Enhance Spotify Performance > Manage**.
+
 ## v1.5.3-7fbf528
 
 ### ✨ Highlights
