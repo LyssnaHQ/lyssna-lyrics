@@ -226,6 +226,7 @@ export function LyricsDisplay({
     };
   };
   const waiting = useRef<HTMLDivElement>(null);
+  const countdown = useRef<((time: number) => void) | undefined>(undefined);
   const placedCue = useRef<object>(undefined);
   const placingCue = !!followCue && placedCue.current !== followCue;
   // Early scroll follows the line about to be sung independently of the animation.
@@ -630,28 +631,34 @@ export function LyricsDisplay({
   const fading = useMemo(() => ends.flatMap((end, i) =>
     songVoices?.[i]?.lineRgb && voiceTime >= end && voiceTime < end + VOICE_FADE_MS ? [i] : []
   ), [ends, songVoices, voiceTime]);
-  // The inherited tint invalidates every painted glyph in a row. Limit
-  // just that write, keeping the word springs on the display clock.
+  // Only the main text uses the fading tint. Keep it off translations
+  // and readings, and leave the word springs on the display clock.
   const lastFade = useRef({ rows: fading, at: -Infinity, time: -Infinity });
   const paintFade = useCallback((time: number) => {
     if (!fading.length) return;
     const last = lastFade.current;
     const now = performance.now();
     if (playing && last.rows === fading && time >= last.time && time - last.time < 100 &&
-      now - last.at < 1000 / 60 - 1) return;
+      now - last.at < 1000 / 30 - 1) return;
+    const entering = last.rows !== fading || last.at === -Infinity;
     last.rows = fading;
     last.at = now;
     last.time = time;
     for (const i of fading) {
+      const row = lines.current[i];
+      if (!row || (!entering && playing && !row.hasAttribute("data-lyric-near"))) continue;
       const presence = 1 - (time - ends[i]) / VOICE_FADE_MS;
-      lines.current[i]?.style.setProperty("--voice-fade", presence.toFixed(4));
+      (row.firstElementChild as HTMLElement | null)?.style.setProperty("--voice-fade", presence.toFixed(4));
     }
   }, [fading, ends, playing]);
   useLayoutEffect(() => paintFade(lyricTime), [paintFade, lyricTime]);
-  // Between line changes the animator and singer tint are the only moving
-  // parts. Keep a periodic React tick for the queue, credits and transport.
+  // The active countdown installs its clock in a child layout effect.
   useLayoutEffect(() => {
-    if (!frameConsumer || !playing || !lyrics.synced || highlighter || gap || !following ||
+    if (gap) countdown.current?.(followPosition);
+  }, [gap, followPosition, settings.reduce_motion, gapsAfterLine, gapsBelowHeading]);
+  // Keep a periodic React tick for the queue, credits and transport.
+  useLayoutEffect(() => {
+    if (!frameConsumer || !playing || !lyrics.synced || highlighter || !following ||
       holdScroll || placingCue || cueLine) return;
     frameConsumer.current = position => {
       const time = position + offset;
@@ -661,6 +668,7 @@ export function LyricsDisplay({
         lineClock(voiceBoundaries, time) !== voiceTime) return false;
       animator.current?.update(time);
       paintFade(time);
+      if (gap) countdown.current?.(time);
       return true;
     };
     return () => { frameConsumer.current = undefined; };
@@ -668,7 +676,6 @@ export function LyricsDisplay({
     lyricTime, boundaries, followBoundary, scrollLead, scrollBoundary, voiceBoundaries, voiceTime, paintFade]);
   const rowTime = highlighter ? lyricTime : lineClock(boundaries, lyricTime);
   const gapStart = gap?.start;
-  const countdownTime = gap ? followPosition : followBoundary;
   const rows = useMemo(() => {
     const waitingDots = (item?: VocalGap) => {
       if (!item) return null;
@@ -678,12 +685,7 @@ export function LyricsDisplay({
           key={item.start}
           ref={visible ? waiting : undefined}
           gap={item}
-          // Song time only matters near the pause; held still elsewhere, a
-          // countdown far off does not render again every frame.
-          time={Math.min(
-            item.end + COUNTDOWN_REACH_MS,
-            Math.max(item.start - COUNTDOWN_REACH_MS, countdownTime),
-          )}
+          clock={countdown}
           reduceMotion={settings.reduce_motion}
           visible={visible}
         />
@@ -747,7 +749,7 @@ export function LyricsDisplay({
         );
       })}
     </>;
-  }, [lyrics, distant, provisional, ends, rowTime, scrollBoundary, active, primary, gapStart, countdownTime, gapsAfterLine, gapsBelowHeading,
+  }, [lyrics, distant, provisional, ends, rowTime, scrollBoundary, active, primary, gapStart, gapsAfterLine, gapsBelowHeading,
     settings.reduce_motion, songVoices, fading, captions, compact, showSections, reviewQuotes, lineActions, highlighter, appleStyle, markerStarts, tuning]);
   if (lyrics.instrumental)
     return (
@@ -964,10 +966,6 @@ const SectionHeading = memo(function SectionHeading({ line, blur, voices }: {
   </div>;
 });
 
-/** Static lyric markup. LyricAnimator moves the syllables and letters. */
-/** How far either side of a pause its countdown follows song time. */
-const COUNTDOWN_REACH_MS = 3000;
-
 /** One lyric line. Memoised: while a song plays only the lines whose role,
  *  blur or ink changes render again, not every word of every line. */
 const LyricRow = memo(function LyricRow({
@@ -1021,7 +1019,7 @@ const LyricRow = memo(function LyricRow({
         overflow: distantHeight ? "hidden" : undefined,
         "--blur": `${blur}px`,
         "--voice-rgb": voiceRgb,
-        "--voice-presence": voiceGlow,
+        "--voice-presence": voiceGlow === 1 ? 1 : undefined,
       } as CSSProperties}
       onClick={readOnly ? undefined : action.click}
       disabled={readOnly ? undefined : !synced && reviewIndex === undefined}
@@ -1031,7 +1029,8 @@ const LyricRow = memo(function LyricRow({
       // pause.
       onMouseDown={readOnly ? undefined : (event) => event.preventDefault()}
     >
-      <span className="lyric-main">
+      <span className="lyric-main" style={voiceGlow === "var(--voice-fade)"
+        ? { "--voice-presence": voiceGlow } as CSSProperties : undefined}>
         {distantHeight !== undefined ? <span className="lyric-plain">{line.text}</span> : highlighter ? (
           <HighlighterWords line={line} time={time} followingStart={followingStart} />
         ) : (

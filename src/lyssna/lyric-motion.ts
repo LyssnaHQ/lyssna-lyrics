@@ -86,19 +86,20 @@ export function countdownDots(
   gap: VocalGap,
   time: number,
   reduceMotion = false,
+  dots: CountdownDot[] = [],
 ): CountdownDot[] {
   const progress =
     (time - gap.start) / Math.max(1, gap.end - gap.start - COUNTDOWN_TAIL_MS);
-  return [0, 1, 2].map((index) => {
+  for (let index = 0; index < 3; index++) {
     const phase = Math.max(0, Math.min(1, progress * 3 - index));
     const opacity = Math.min(1, DOT_MOTION.opacity(phase));
-    return {
-      opacity,
-      scale: DOT_MOTION.scale(phase),
-      glow: (opacity - DORMANT_DOT_OPACITY) / (1 - DORMANT_DOT_OPACITY),
-      lift: reduceMotion ? 0 : DOT_MOTION.lift(phase),
-    };
-  });
+    const dot = dots[index] ??= {} as CountdownDot;
+    dot.opacity = opacity;
+    dot.scale = DOT_MOTION.scale(phase);
+    dot.glow = (opacity - DORMANT_DOT_OPACITY) / (1 - DORMANT_DOT_OPACITY);
+    dot.lift = reduceMotion ? 0 : DOT_MOTION.lift(phase);
+  }
+  return dots;
 }
 
 /** Dot springs (frequency, damping). The lift is underdamped,
@@ -122,13 +123,16 @@ export class CountdownSprings {
     time: number,
     now: number,
     snap = false,
+    result: CountdownDot[] = [],
   ): CountdownDot[] {
     const elapsed = this.last ? (now - this.last.at) / 1000 : 0;
     const jumped =
       !this.last ||
       Math.abs(time - this.last.time - elapsed * 1000) > 750 ||
       time < this.last.time - 50;
-    this.last = { time, at: now };
+    this.last ??= { time, at: now };
+    this.last.time = time;
+    this.last.at = now;
     const settle = snap || jumped || !this.dots;
     this.dots ??= targets.map(
       (target) =>
@@ -140,9 +144,10 @@ export class CountdownSprings {
         ) as Record<DotKey, Spring>,
     );
     const seconds = Math.min(Math.max(elapsed, 0), 0.1);
-    return targets.map((target, index) => {
+    for (let index = 0; index < targets.length; index++) {
+      const target = targets[index];
       const springs = this.dots![index];
-      const dot = {} as CountdownDot;
+      const dot = result[index] ??= {} as CountdownDot;
       for (const key of DOT_KEYS) {
         const spring = springs[key];
         spring.goal = target[key];
@@ -152,8 +157,8 @@ export class CountdownSprings {
         } else spring.step(seconds);
         dot[key] = spring.position;
       }
-      return dot;
-    });
+    }
+    return result;
   }
 }
 
