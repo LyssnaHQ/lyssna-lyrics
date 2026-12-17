@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-20f7e6c
+
+### ✨ Highlights
+
+- Fixed a jitter that could make previous lines shift while following lyrics at certain zoom levels.
+
 ## v1.5.3-d2865db
 
 ### ✨ Highlights
