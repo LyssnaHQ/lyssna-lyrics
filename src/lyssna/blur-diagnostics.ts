@@ -1,5 +1,5 @@
-import { useEffect, useRef, useSyncExternalStore, type RefObject } from "react";
-import { diagnosticLoggingEnabled, logDiagnostic, subscribeDiagnosticLogging, type DiagnosticFields } from "../diagnostics";
+import { useEffect, useRef, type RefObject } from "react";
+import { logDiagnostic, registerDiagnosticSampler, type DiagnosticFields } from "../diagnostics";
 import type { Settings } from "../settings";
 import { animatorValues, presetOf } from "./animator-tuning";
 import type { Lyrics } from "./types";
@@ -88,21 +88,9 @@ function sample(scroll: HTMLElement, lines: (HTMLElement | null)[], state: Snaps
 }
 
 export function useBlurDiagnostics(scroll: RefObject<HTMLDivElement | null>, lines: RefObject<(HTMLElement | null)[]>, state: Snapshot) {
-  const enabled = useSyncExternalStore(subscribeDiagnosticLogging, diagnosticLoggingEnabled);
   const latest = useRef(state);
   latest.current = state;
-  useEffect(() => {
-    const container = scroll.current;
-    const view = container?.ownerDocument.defaultView;
-    if (!enabled || !container || !view) return;
-    const capture = () => {
-      if (diagnosticLoggingEnabled()) sample(container, lines.current, latest.current);
-    };
-    const first = view.setTimeout(capture, 350);
-    const interval = view.setInterval(capture, 2000);
-    return () => {
-      view.clearTimeout(first);
-      view.clearInterval(interval);
-    };
-  }, [enabled, scroll, lines, state.lyrics.synced, state.lyrics.estimated_lines, state.lyrics.estimated_words]);
+  useEffect(() => registerDiagnosticSampler(() => {
+    if (scroll.current) sample(scroll.current, lines.current, latest.current);
+  }), [scroll, lines]);
 }

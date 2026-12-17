@@ -16,6 +16,13 @@ const entries: Record<Area, Entry[]> = { creator: [], review: [], dj: [], api: [
 const dropped: Record<Area, number> = { creator: 0, review: 0, dj: 0, api: 0, lyrics: 0 };
 let sequence = 0;
 let logging = false;
+const exportSamplers = new Set<() => void>();
+
+export function registerDiagnosticSampler(sample: () => void) {
+  exportSamplers.add(sample);
+  return () => { exportSamplers.delete(sample); };
+}
+
 const subscribers = new Set<() => void>();
 
 export const diagnosticLoggingEnabled = () => logging;
@@ -63,6 +70,11 @@ export function logCreatorTiming(view: Window, event: string, details: Diagnosti
 }
 
 export async function exportDiagnosticLog(view: Window, context: DiagnosticFields) {
+  if (logging) {
+    for (const sample of exportSamplers) {
+      try { sample(); } catch { /* A closing lyric window must not prevent export. */ }
+    }
+  }
   const environment = await diagnosticEnvironment(view).catch(() => undefined);
   const exportedAt = new Date().toISOString();
   const file = {

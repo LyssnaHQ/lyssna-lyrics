@@ -4,8 +4,7 @@ import { WORD_FILTER_OPTIONS } from "./word-filter";
 import { DEFAULT_MARKER, MARKER_COLOURS } from "./highlighter";
 import { SettingRow, Toggle } from "./setting-row";
 import { SettingsRange } from "./settings-range";
-import { defaults, gravityDensityRange, readSettings, type Settings } from "../settings";
-import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
+import { defaults, gravityDensityRange, type Settings } from "../settings";
 import { languageMode, languageModes, languageModePatch, type LanguageMode, type LanguageSetting } from "./language-mode";
 type KeysOf<T> = { [K in keyof Settings]: Settings[K] extends T ? K : never }[keyof Settings];
 type Flag = KeysOf<boolean>;
@@ -61,24 +60,8 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
       </select>
     </SettingRow>
   );
-  const changeLyricSize = (lyric_size: number, source: "slider" | "typed" | "reset") => {
-    const logging = diagnosticLoggingEnabled();
-    let saved = false;
-    try {
-      onSettings({ lyric_size });
-      saved = true;
-    } finally {
-      if (logging) {
-        const stored = readSettings().lyric_size;
-        logDiagnostic("lyrics", "lyric-size-input", {
-          source, saved, requestedSize: lyric_size,
-          previousSize: Number.isFinite(lyricSize) ? lyricSize : undefined,
-          storedSize: Number.isFinite(stored) ? stored : undefined,
-        });
-      }
-    }
-  };
-return { flag, range, Look: [
+  const changeLyricSize = (lyric_size: number) => onSettings({ lyric_size });
+  return { flag, range, Look: [
         <SettingRow
           key="size"
           label="Lyric text size"
@@ -87,7 +70,7 @@ return { flag, range, Look: [
         >
           <SettingsRange label="Lyric text size" value={lyricSize} min={18} max={60}
             canReset={lyricSize !== defaults.lyric_size} onChange={changeLyricSize}
-            onReset={() => changeLyricSize(defaults.lyric_size, "reset")} />
+            onReset={() => changeLyricSize(defaults.lyric_size)} />
         </SettingRow>,
         <SettingRow
           key="background"

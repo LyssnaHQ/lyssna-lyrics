@@ -45,7 +45,7 @@ import {
 } from "lucide-react";
 import { IS_MAC, MODIFIER, useCreatorClock, useCreatorEnvironment, useCreatorTick } from "./environment";
 import type { Host } from "../host";
-import { diagnosticLoggingEnabled, logCreatorTiming, logDiagnostic, subscribeDiagnosticLogging, type DiagnosticFields } from "../diagnostics";
+import { diagnosticLoggingEnabled, logCreatorTiming, type DiagnosticFields } from "../diagnostics";
 import type { CreatorState } from "./types";
 import type { Lyrics, PlayerRequest, Track } from "./types";
 import { readCreatorSongwriters } from "./current-lyrics";
@@ -269,20 +269,12 @@ const WAVEFORM_BUCKETS = 2400;
 const shortcutFields = "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
 const editShortcutOverlays = ".lyrics-settings-backdrop, .ttml-recording-popover, .review-panel, .review-resize-handle";
 const shortcutOverlays = `${editShortcutOverlays}, .ttml-spectrum-menu`;
-const cursorLabel = ({ line, unit, part }: Cursor) => `${line + 1}:${unit + 1}${part === undefined ? "" : `:${part + 1}`}`;
 
 function selectedLineIndexes(lines: CreatorLine[], picked: ReadonlySet<number>, active: number) {
   const indexes = [...picked].filter((index) => lines[index]).sort((a, b) => a - b);
   return indexes.length ? indexes : lines[active] ? [active] : [];
 }
 
-function timingFocus(target: EventTarget | null, root: HTMLElement, view: Window & typeof globalThis) {
-  if (!(target instanceof view.Element)) return "none";
-  const region = target.closest(".review-panel, .review-resize-handle") ? "review"
-    : target.closest(shortcutOverlays) ? "overlay" : root.contains(target) ? "editor" : "outside";
-  const textField = !!target.closest(shortcutFields);
-  return textField ? `${region}-field` : region;
-}
 const ESTIMATED_ROW_HEIGHT = 72;
 const VOICE_CLASS = ["", " sung-second", " sung-third"];
 const WORD_VOICE_CLASS = [" sung-first", " sung-second", " sung-third"];
@@ -1986,12 +1978,11 @@ export function TtmlCreator({
   };
   const stateRef = useRef({ lines, cursor });
   stateRef.current = { lines, cursor };
-  const lastTimingDiagnostic = useRef(-Infinity);
+
   const selectTimingWord = useCallback((at: Cursor) => {
     manualTimingCursor.current = at;
     stateRef.current.cursor = at;
     setCursor(at);
-    if (diagnosticLoggingEnabled()) logDiagnostic("creator", "manual-selection", { cursor: cursorLabel(at) });
   }, []);
   const mergeSelectedWords = useCallback((event: ReactMouseEvent, at: Cursor) => {
     if (!event.shiftKey || event.button !== 0) return false;
@@ -2019,43 +2010,6 @@ export function TtmlCreator({
   const timingScrollFromLine = useRef<number | undefined>(undefined);
   const editable = !draftPreview && !textMode && lines.length > 0 && !previewing;
   const position = useCreatorClock(isPlaying, heard, { enabled: editable, boundaries: rowTiming.boundaries, tapOffset: offset });
-  const diagnosticLogging = useSyncExternalStore(subscribeDiagnosticLogging, diagnosticLoggingEnabled);
-  useEffect(() => {
-    if (!diagnosticLogging) return;
-    logDiagnostic("creator", "shortcut-state", {
-      editable, timingEnabled: showSync, currentTrack: here, playing: isPlaying,
-      localAudio: state.speedEnabled, defaultNextKey: keys.next === "g",
-      textMode, previewing: draftPreview || previewing,
-    });
-  }, [diagnosticLogging, editable, showSync, here, isPlaying, state.speedEnabled, keys.next, textMode, draftPreview, previewing]);
-  useEffect(() => {
-    if (!editable || !diagnosticLogging) return;
-    let previous: string | undefined;
-    const reportFocus = (target: EventTarget | null) => {
-      const focus = timingFocus(target, root, window);
-      if (focus === previous) return;
-      previous = focus;
-      logDiagnostic("creator", "focus", { focus });
-    };
-    const onFocus = (event: FocusEvent) => reportFocus(event.composedPath()[0] ?? null);
-    const onBlur = () => reportFocus(null);
-    let active = window.document.activeElement;
-    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-    reportFocus(active);
-    window.addEventListener("focusin", onFocus, true);
-    window.addEventListener("blur", onBlur);
-    return () => {
-      window.removeEventListener("focusin", onFocus, true);
-      window.removeEventListener("blur", onBlur);
-    };
-  }, [editable, diagnosticLogging, root, window]);
-  useLayoutEffect(() => {
-    if (!diagnosticLogging || window.performance.now() - lastTimingDiagnostic.current > 1500) return;
-    const row = root.querySelector(`.ttml-line[data-line="${cursor.line}"]`);
-    logDiagnostic("creator", "rendered-cursor", {
-      cursor: cursorLabel(cursor), rowMounted: !!row, selectedTimingButton: !!row?.querySelector(".ttml-unit.selected"),
-    });
-  }, [cursor, diagnosticLogging, root, window]);
   useEffect(() => {
     if (!editable) return;
     let copiedOnPress = false;
@@ -2246,12 +2200,6 @@ export function TtmlCreator({
           : field.value !== field.defaultValue || (action === "redo" && textRedoField.current === field)));
       const destination = !inEditor ? "outside" : native || textHistoryRan || (event.repeat && press === "text") ? "text" : "draft";
       if (!release) pressed.set(keyId, destination);
-      if (diagnosticLoggingEnabled() && !event.repeat) {
-        logDiagnostic("creator", "edit-shortcut", {
-          action, phase: release ? "up" : "down", destination, focus: timingFocus(target, root, window),
-          undoSteps: history.current.past.length, redoSteps: history.current.future.length,
-        });
-      }
       if (destination === "outside") return;
       event.stopImmediatePropagation();
       if (destination === "text") return;
@@ -2329,23 +2277,9 @@ export function TtmlCreator({
       const ctrl = IS_MAC ? event.metaKey : event.ctrlKey;
       const binding = showSync && !ctrl ? actionFor(keysRef.current, key) : undefined;
       const timingKey = binding === "start" || binding === "next" || binding === "end";
-      // Track G and the configured Next shortcut only, outside typing fields.
-      const related = diagnosticLoggingEnabled() && (key === "g" || event.code === "KeyG" || key === keysRef.current.next);
-      const diagnosticTarget = related ? event.composedPath()[0] : undefined;
-      const focus = related ? timingFocus(diagnosticTarget ?? null, root, window) : undefined;
-      const prevented = event.defaultPrevented;
-      const report = related && !focus?.endsWith("-field") ? (result: string, details?: DiagnosticFields) => {
-        logDiagnostic("creator", "next-shortcut", {
-          phase: release ? "up" : "down", result, focus, binding: binding ?? "none",
-          physicalG: event.code === "KeyG", logicalG: key === "g", configuredNext: key === keysRef.current.next,
-          repeat: event.repeat, prevented, ctrl: event.ctrlKey, alt: event.altKey,
-          meta: event.metaKey, shift: event.shiftKey, ...details,
-        });
-      } : undefined;
       if (release && pressed.has(keyId)) {
         const handled = pressed.get(keyId);
         pressed.delete(keyId);
-        report?.("paired-release", { downHandled: handled });
         if (handled) {
           event.preventDefault();
           event.stopImmediatePropagation();
@@ -2355,14 +2289,14 @@ export function TtmlCreator({
       if (!release && timingKey && !event.repeat) pressed.set(keyId, false);
       const deleteKey = event.key === "Delete" || event.code === "Delete";
       // Spotify can deliver Delete's release without its initial keydown.
-      if (release ? !deleteKey && !timingKey : deleteKey) { report?.("inapplicable-phase"); return; }
-      if (event.isComposing) { report?.("composing"); return; }
-      const target = diagnosticTarget ?? event.composedPath()[0];
+      if (release ? !deleteKey && !timingKey : deleteKey) return;
+      if (event.isComposing) return;
+      const target = event.composedPath()[0];
       if (!(target instanceof window.Element) || (release && !root.contains(target))) {
-        report?.("outside-editor"); return;
+        return;
       }
-      if (target.closest(shortcutOverlays)) { report?.("overlay"); return; }
-      if (root.querySelector(".ttml-menu, .ttml-dialog")) { report?.("editor-dialog"); return; }
+      if (target.closest(shortcutOverlays)) return;
+      if (root.querySelector(".ttml-menu, .ttml-dialog")) return;
       if (target?.closest(".ttml-bar button, .ttml-spectrum button, .ttml-spectrum-footer button") && event.key === "Enter") return;
       if (
         (IS_MAC ? event.metaKey : event.ctrlKey) &&
@@ -2380,12 +2314,10 @@ export function TtmlCreator({
         event.altKey ||
         (IS_MAC ? event.ctrlKey : event.metaKey)
       ) {
-        report?.("blocked-modifier");
         return;
       }
       if (release && timingKey) {
         // A swallowed keydown has no known timestamp. Using keyup would add the key hold time.
-        report?.("missing-keydown");
         logCreatorTiming(window, "timing-key-missed", { action: binding, inputAtMs: window.performance.timeOrigin + event.timeStamp });
         if (here && !warnedMissingTimingPress.current) {
           warnedMissingTimingPress.current = true;
@@ -2400,7 +2332,6 @@ export function TtmlCreator({
         gaps = spacesRef.current;
       const pickedLines = pickedRef.current;
       let handled = true;
-      let timingDetails: DiagnosticFields | undefined;
       if (lockText.current && (deleteKey || (erase && (ctrl || pickedLines.size || writingRef.current)) ||
           (ctrl && (key === "e" || key === "d")) || event.key === "F2" ||
           (event.key === "Enter" && !target.closest("button, a")))) {
@@ -2517,7 +2448,6 @@ export function TtmlCreator({
               startMs: at.part ? unit?.romanStarts?.[at.part - 1] : unit?.start, endMs: unit?.end,
               nextStartMs: next && (next.part ? timed[next.line]?.units[next.unit]?.romanStarts?.[next.part - 1]
                 : timed[next.line]?.units[next.unit]?.start), changed: timed !== lines,
-              rulerReadoutMs: root.querySelector(".ttml-spectrum-ruler[role=slider]")?.getAttribute("aria-valuenow") ?? undefined,
             });
           };
           if (action === "start") {
@@ -2542,15 +2472,6 @@ export function TtmlCreator({
             const mark = action === "next" ? markNext : markEnd;
             const result = mark(lines, at, time);
             logTap(result.lines, time, action === "next" ? result.cursor : undefined);
-            if (report) {
-              lastTimingDiagnostic.current = window.performance.now();
-              timingDetails = {
-                cursor: cursorLabel(cursor), edited: cursorLabel(at), next: cursorLabel(result.cursor),
-                manual, tapMs: rawTime, changed: result.lines !== lines,
-                unitsOnLine: lines[at.line]?.units.length, pickedSegments: words.length, pickedLines: pickedLines.size,
-                ...(time !== rawTime && { appliedMs: time }),
-              };
-            }
             if (result.lines !== lines) {
               scrolledAt.current = Date.now();
               timingScrollFromLine.current ??= cursor.line;
@@ -2571,7 +2492,7 @@ export function TtmlCreator({
         } else if (action === "clear") setLines(clearTiming(lines, cursor));
         else handled = false;
       }
-      report?.(timingDetails ? "timed" : handled ? "handled" : "unhandled", timingDetails);
+
       if (handled) {
         event.preventDefault();
         if (timingKey) {

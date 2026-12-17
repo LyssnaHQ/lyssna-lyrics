@@ -3,7 +3,7 @@ import { ChevronUp, Disc3, FilePenLine, FoldVertical, ListMusic, MessagesSquare,
 import { getHost, type CanvasInfo, type Host, type Root, type Track } from "./host";
 import { createPortal } from "./host-dom";
 import { startBeatSaberLyrics } from "./beatsaber-lyrics";
-import { diagnosticLoggingEnabled, logDiagnostic, setDiagnosticLogging } from "./diagnostics";
+import { diagnosticLoggingEnabled, logDiagnostic, registerDiagnosticSampler, setDiagnosticLogging } from "./diagnostics";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
 import { useArtworkColor } from "./lyssna/artwork-color";
 import { Ambience } from "./lyssna/ambience";
@@ -348,38 +348,30 @@ function MissingLyrics({ track, host, openCreator, searchAgain, openTtml }: {
   </div>;
 }
 
-function useLyricSizeDiagnostics(view: Window, size: number, surface: "page" | "cinema" | "popout" | "now-playing", ready: boolean) {
+function useLyricSizeDiagnostics(view: Window, size: number, surface: "page" | "cinema" | "popout" | "now-playing") {
   const root = useRef<HTMLDivElement>(null);
-  const previousSize = useRef(size);
-  useEffect(() => {
-    const previous = previousSize.current;
-    previousSize.current = size;
-    if (!diagnosticLoggingEnabled() || (Object.is(previous, size) && !(surface === "now-playing" && ready))) return;
-    const frame = view.requestAnimationFrame(() => {
-      if (!diagnosticLoggingEnabled()) return;
-      const content = root.current;
-      const layout = content?.querySelector(".lyric-scroll, .gravity-stage");
-      const sample = content?.querySelector(".gravity-word[data-spawned]:not(.background), .lyric-line:not(.background-vocal) .lyric-main") ??
-        content?.querySelector(".gravity-line:not(.background-vocal)");
-      const style = sample ? view.getComputedStyle(sample) : undefined;
-      logDiagnostic("lyrics", "lyric-size-rendered", {
-        previousSize: Number.isFinite(previous) ? previous : undefined,
-        settingSize: Number.isFinite(size) ? size : undefined,
-        surface,
-        compact: surface === "now-playing" || !!content?.closest(".lyrics-page.narrow"),
-        gravity: !!layout?.matches(".gravity-stage"),
-        sampleFound: !!style,
-        fontSizePx: style ? Number.parseFloat(style.fontSize) : undefined,
-        cssLyricSizePx: style ? Number.parseFloat(style.getPropertyValue("--lyric-size")) : undefined,
-        lyricsWidth: layout?.clientWidth, lyricsHeight: layout?.clientHeight,
-        outerWidth: view.outerWidth, outerHeight: view.outerHeight,
-        viewportWidth: view.innerWidth, viewportHeight: view.innerHeight,
-        pixelRatio: view.devicePixelRatio, viewportScale: view.visualViewport?.scale,
-        fullscreen: !!view.document.fullscreenElement,
-      });
+  useEffect(() => registerDiagnosticSampler(() => {
+    const content = root.current;
+    if (!content?.isConnected) return;
+    const layout = content.querySelector(".lyric-scroll, .gravity-stage");
+    const sample = content.querySelector(".gravity-word[data-spawned]:not(.background), .lyric-line:not(.background-vocal) .lyric-main") ??
+      content.querySelector(".gravity-line:not(.background-vocal)");
+    const style = sample ? view.getComputedStyle(sample) : undefined;
+    logDiagnostic("lyrics", "lyric-size-rendered", {
+      settingSize: Number.isFinite(size) ? size : undefined,
+      surface,
+      compact: surface === "now-playing" || !!content.closest(".lyrics-page.narrow"),
+      gravity: !!layout?.matches(".gravity-stage"),
+      sampleFound: !!style,
+      fontSizePx: style ? Number.parseFloat(style.fontSize) : undefined,
+      cssLyricSizePx: style ? Number.parseFloat(style.getPropertyValue("--lyric-size")) : undefined,
+      lyricsWidth: layout?.clientWidth, lyricsHeight: layout?.clientHeight,
+      outerWidth: view.outerWidth, outerHeight: view.outerHeight,
+      viewportWidth: view.innerWidth, viewportHeight: view.innerHeight,
+      pixelRatio: view.devicePixelRatio, viewportScale: view.visualViewport?.scale,
+      fullscreen: !!view.document.fullscreenElement,
     });
-    return () => view.cancelAnimationFrame(frame);
-  }, [view, size, surface, ready]);
+  }), [view, size, surface]);
   return root;
 }
 
@@ -393,7 +385,7 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
   wrappedCue?: WrappedCue;
 }) {
   const sizeSurface = compact ? "now-playing" : !fullView ? "popout" : view === window ? "page" : "cinema";
-  const lyricSizeSample = useLyricSizeDiagnostics(view, settings.lyric_size, sizeSurface, !!lyrics?.lines.length);
+  const lyricSizeSample = useLyricSizeDiagnostics(view, settings.lyric_size, sizeSurface);
   const playMarker = useLyssnaPlay(host, track.id, lyrics?.lyssna?.songId, lyrics?.external, playing, view);
   const position = usePosition(host, playing, view, localPlayback?.read);
   const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
