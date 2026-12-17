@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-136a962
+
+### ✨ Highlights
+
+- **Now Playing View** eases words back into place after a line ends to reduce visible bounce. In Simple mode, finished words also glide back to their resting height.
+
 ## v1.5.3-8a61f1f
 
 ### ✨ Highlights
