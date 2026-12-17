@@ -356,6 +356,15 @@ export function LyricsDisplay({
       placementFrame = 0,
       last = performance.now();
     spring.current.position = container.scrollTop;
+    // Assigning scrollTop can flush pending lyric styles, even when the
+    // spring has not moved far enough to reach another display pixel.
+    const pixelRatio = view.devicePixelRatio || 1;
+    let lastPixel: number | undefined;
+    const scrollToPosition = (position: number, final = false) => {
+      const pixel = Math.round(position * pixelRatio);
+      if (final || pixel !== lastPixel) container.scrollTop = position;
+      lastPixel = pixel;
+    };
     const tick = () => {
       const time = performance.now();
       frame = 0;
@@ -367,11 +376,12 @@ export function LyricsDisplay({
         slide = glide.current;
       if (slide) {
         const elapsed = time - slide.start;
-        container.scrollTop = motion.position = glideScroll(
+        motion.position = glideScroll(
           slide.from,
           motion.target,
           elapsed,
         );
+        scrollToPosition(motion.position, elapsed >= GLIDE_MS);
         motion.velocity = 0;
         last = time;
         if (elapsed < GLIDE_MS) frame = view.requestAnimationFrame(tick);
@@ -381,7 +391,7 @@ export function LyricsDisplay({
         }
         return;
       }
-      container.scrollTop = stepScroll(
+      stepScroll(
         motion,
         Math.min(0.064, Math.max(0, (time - last) / 1000)),
       );
@@ -389,14 +399,16 @@ export function LyricsDisplay({
       if (
         Math.abs(motion.position - motion.target) > 0.2 ||
         Math.abs(motion.velocity) > 0.5
-      )
+      ) {
+        scrollToPosition(motion.position);
         frame = view.requestAnimationFrame(tick);
-      else {
-        container.scrollTop = motion.target;
+      } else {
+        scrollToPosition(motion.target, true);
         noteHeldRest(container, true);
       }
     };
     const retarget = (confirmCue = false) => {
+      lastPixel = undefined;
       if (!container.clientHeight || !line.offsetHeight) return;
       const stacked = container
         .closest(".lyrics-page")
@@ -589,9 +601,22 @@ export function LyricsDisplay({
   const distant = useDistantRows(scroll, lyrics, settings,
     lyrics.synced && !captions && !reviewQuotes && !highlighter && lyrics.lines.length >= 24);
   const markerStarts = useMemo(() => highlighter ? nextMarkerStarts(lyrics.lines) : undefined, [lyrics.lines, highlighter]);
-  const fading = songVoices && lyrics.synced && !settings.reduce_motion && ends.some((end, i) =>
-    songVoices[i]?.lineRgb && lyricTime >= end && lyricTime < end + VOICE_FADE_MS);
-  const rowTime = highlighter || fading ? lyricTime : lineClock(boundaries, lyricTime);
+  // Only the fading rows need the continuous clock. Keep the list stable
+  // between boundaries, including when two singers finish close together.
+  const voiceBoundaries = useMemo(() => songVoices && lyrics.synced && !settings.reduce_motion
+    ? ends.flatMap((end, i) => songVoices[i]?.lineRgb ? [end, end + VOICE_FADE_MS] : []).sort((a, b) => a - b)
+    : [], [songVoices, lyrics.synced, settings.reduce_motion, ends]);
+  const voiceTime = lineClock(voiceBoundaries, lyricTime);
+  const fading = useMemo(() => ends.flatMap((end, i) =>
+    songVoices?.[i]?.lineRgb && voiceTime >= end && voiceTime < end + VOICE_FADE_MS ? [i] : []
+  ), [ends, songVoices, voiceTime]);
+  useLayoutEffect(() => {
+    for (const i of fading) {
+      const presence = 1 - (lyricTime - ends[i]) / VOICE_FADE_MS;
+      lines.current[i]?.style.setProperty("--voice-fade", presence.toFixed(4));
+    }
+  }, [fading, ends, lyricTime]);
+  const rowTime = highlighter ? lyricTime : lineClock(boundaries, lyricTime);
   const gapStart = gap?.start;
   const countdownTime = gap ? followPosition : followBoundary;
   const rows = useMemo(() => {
@@ -622,10 +647,7 @@ export function LyricsDisplay({
         const voice = songVoices?.[index];
         // Early scroll can move ahead while the current singer is still finishing.
         const voiceActive = !!voice?.lineRgb && sung;
-        const elapsed = rowTime - end;
-        const fadingVoice = fading && !!voice?.lineRgb &&
-          elapsed >= 0 && elapsed < VOICE_FADE_MS;
-        const voiceGlow = voiceActive ? 1 : fadingVoice ? 1 - elapsed / VOICE_FADE_MS : 0;
+        const voiceGlow = voiceActive ? 1 : fading.includes(index) ? "var(--voice-fade)" : undefined;
         const playing = active.includes(index) || voiceActive;
         const distance = Math.abs(index - primary);
         const past = !playing && scrollBoundary >= end;
@@ -717,16 +739,17 @@ export function LyricsDisplay({
           // Only the Now playing card fades its top by scroll distance. The
           // value stops changing once the fade is whole, so scrolling does
           // not restyle the lyrics on every frame.
+          const top = node.scrollTop;
           if (compact) {
-            const scrolled = `${Math.min(80, Math.round(node.scrollTop))}px`;
+            const scrolled = `${Math.min(80, Math.round(top))}px`;
             if (node.style.getPropertyValue("--scrolled") !== scrolled)
               node.style.setProperty("--scrolled", scrolled);
           }
-          setAtEnd(node.scrollTop >= end - 24);
+          setAtEnd(top >= end - 24);
           noteHeldRest(node, false);
           if (!following)
             setReturnDirection(
-              node.scrollTop > spring.current.target ? "up" : "down",
+              top > spring.current.target ? "up" : "down",
             );
         }}
         ref={scroll}
@@ -915,7 +938,7 @@ const LyricRow = memo(function LyricRow({
   readOnly?: boolean;
   past: boolean;
   blur: number;
-  voiceGlow: number;
+  voiceGlow: 1 | "var(--voice-fade)" | undefined;
   voiceRgb?: string;
   voiceRgbs?: readonly string[];
   synced: boolean;
@@ -930,14 +953,14 @@ const LyricRow = memo(function LyricRow({
       ref={action.ref}
       dir="auto"
       className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}`}
-      data-voice-glow={voiceGlow > 0 || undefined}
+      data-voice-glow={voiceGlow !== undefined || undefined}
       style={{
         height: distantHeight,
         boxSizing: "border-box",
         overflow: distantHeight ? "hidden" : undefined,
         "--blur": `${blur}px`,
         "--voice-rgb": voiceRgb,
-        "--voice-presence": voiceGlow || undefined,
+        "--voice-presence": voiceGlow,
       } as CSSProperties}
       onClick={readOnly ? undefined : action.click}
       disabled={readOnly ? undefined : !synced && reviewIndex === undefined}

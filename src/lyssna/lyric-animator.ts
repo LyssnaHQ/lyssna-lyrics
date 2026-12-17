@@ -28,9 +28,14 @@ export function simpleGoal(
 
 interface Piece {
   element: HTMLElement;
-  /** Plain glyphs can paint directly without propagating animated variables. */
+  /** Paint the gradient on its glyph without passing it down through the word. */
   paint?: HTMLElement;
+  voice?: boolean;
   ratio?: number;
+  finished?: boolean;
+  lastScale?: number;
+  lastLift?: number;
+  lastGlow?: number;
   springs: SyllableSprings;
   /** Share of the motion shown: text under the main lyric moves less. */
   calm: number;
@@ -48,8 +53,11 @@ interface Syllable extends Piece {
   letterCount: number;
   ripple?: { start: number; end: number };
 }
-const piece = (element: HTMLElement, letter = false, direct = false): Piece => ({
+const wordGlow = { blur: 2, opacity: 35 };
+const letterGlow = { blur: 12, opacity: 185 };
+const piece = (element: HTMLElement, letter = false, direct = false, voice = false): Piece => ({
   element,
+  voice,
   paint: direct && element.firstElementChild?.classList.contains("lyric-paint")
     ? element.firstElementChild as HTMLElement : undefined,
   calm: element.closest(".lyric-romanization, .lyric-translation") ? 0.35 : 1,
@@ -86,7 +94,16 @@ function sweep(target: Piece, ratio: number) {
 
 function shadow(target: Piece, radius: string, opacity: number) {
   if (target.paint) {
-    write(target, "filter", opacity < 0.05 ? "" : `drop-shadow(0 0 ${radius} rgb(255 255 255 / ${opacity.toFixed(1)}%))`);
+    let filter = opacity < 0.05 ? "" : `drop-shadow(0 0 ${radius} rgb(255 255 255 / ${opacity.toFixed(1)}%))`;
+    if (target.voice) {
+      // Same curve as lyrics.css. Keep the singer's color and row fade live
+      // even after this glyph has finished and stops receiving frame updates.
+      const amount = Math.min(1, Math.max(0, ((target.ratio ?? -0.2) + 0.15) / 0.55)) * 0.52;
+      if (amount > 0)
+        filter += ` drop-shadow(0 0 11px rgb(var(--voice-rgb) / calc(var(--voice-presence, 0) * ${amount.toFixed(4)})))`;
+      else if (!filter) filter = "none";
+    }
+    write(target, "filter", filter);
   } else {
     write(target, "--glow", opacity < 0.05 ? "" : `0 0 ${radius} color-mix(in srgb, var(--lyric-glow-color, white) ${opacity.toFixed(1)}%, transparent)`);
   }
@@ -223,20 +240,22 @@ export class LyricAnimator {
       !element.closest(".wrapped-captions");
     if (layers && !this.appleStyle)
       element.setAttribute("data-lyric-animating", "");
-    const direct = !element.classList.contains("gravity-line") && !element.style.getPropertyValue("--voice-rgb") &&
-      !element.hasAttribute("data-voice-glow") && !element.closest("[data-rainbow-lyrics]");
+    const colored = !!element.style.getPropertyValue("--voice-rgb");
+    const direct = !element.classList.contains("gravity-line") && !element.closest("[data-rainbow-lyrics]") &&
+      !(colored && this.reduceMotion);
     let joinedWord: Syllable["joinedWord"];
     return Array.from(nodes, (node, part) => {
       const emphasis = node.classList.contains("emphasis");
+      const voice = direct && colored && !this.simple && !!node.closest(".lyric-main");
       const start = timed ? Number(node.dataset.start) : words[part].start_ms,
         end = timed ? Number(node.dataset.end) : words[part].end_ms;
       const letters = emphasis
         ? Array.from(
             node.querySelectorAll<HTMLElement>(".lyric-letter"),
-            (letter) => piece(letter, true, direct),
+            (letter) => piece(letter, true, direct, voice),
           )
         : [];
-      const base = piece(node, false, direct);
+      const base = piece(node, false, direct, voice);
       // Only the first syllable drives the box. Each syllable still paints
       // its own sweep, even when timings overlap or arrive out of order.
       const parent = node.parentElement;
@@ -275,19 +294,39 @@ export class LyricAnimator {
     target: Piece,
     goal: SyllableGoal,
     seconds: number,
-    glow: [blur: number, opacity: number] | undefined,
+    finished: boolean,
+    glow: typeof wordGlow | undefined,
   ) {
+    if (finished && target.finished) return;
+    const voiceChanged = target.voice && target.ratio !== goal.gradient / 100;
     if (glow) {
       sweep(target, goal.gradient / 100);
     }
     if (this.reduceMotion) return;
-    const motion = target.springs.step(goal, seconds * this.motionStrength);
+    const motion = target.springs;
+    motion.step(goal, seconds * this.motionStrength, finished, !!glow);
+    target.finished = finished && motion.asleep;
     const calm = target.calm * this.motionStrength;
-    write(target, "scale", (1 + (motion.scale - 1) * calm).toFixed(4));
-    write(target, "translate", `0 ${(motion.lift * calm).toFixed(4)}em`);
+    // Only coalesce the tail after the fill ends. Compare against the last
+    // painted value so small deltas accumulate, and always paint the endpoint.
+    const tail = finished && !target.finished;
+    const scale = 1 + (motion.scale.position - 1) * calm;
+    const lift = motion.lift.position * calm;
+    if (!tail || target.lastScale === undefined || Math.abs(scale - target.lastScale) >= 0.0005) {
+      target.lastScale = scale;
+      write(target, "scale", scale.toFixed(4));
+    }
+    if (!tail || target.lastLift === undefined || Math.abs(lift - target.lastLift) >= 0.0005) {
+      target.lastLift = lift;
+      write(target, "translate", `0 ${lift.toFixed(4)}em`);
+    }
     if (!glow) return;
-    const radius = 4 + glow[0] * motion.glow * calm,
-      opacity = Math.min(100, Math.max(0, motion.glow * glow[1] * calm));
+    const strength = motion.glow.position * calm;
+    if (tail && !voiceChanged && target.lastGlow !== undefined && Math.abs(strength - target.lastGlow) * glow.opacity < 0.3)
+      return;
+    target.lastGlow = strength;
+    const radius = 4 + glow.blur * strength,
+      opacity = Math.min(100, Math.max(0, strength * glow.opacity));
     shadow(target, `${radius.toFixed(2)}px`, opacity);
   }
   private step(seconds: number): boolean {
@@ -338,7 +377,8 @@ export class LyricAnimator {
             sweep(syllable, goal.gradient / 100);
           }
           if (this.reduceMotion) continue;
-          const lift = syllable.springs.step(goal, seconds).lift;
+          syllable.springs.step(goal, seconds, time >= syllable.end, false);
+          const lift = syllable.springs.lift.position;
           write(syllable, "translate", `0 ${lift.toFixed(4)}em`);
           awake ||= !syllable.springs.lift.asleep;
         }
@@ -384,7 +424,7 @@ export class LyricAnimator {
         if (rest && syllable.rest === rest) continue;
         const goal = wordGoal(syllable.start, syllable.end, ahead);
         if (word && !this.reduceMotion) {
-          this.apply(word, wordGoal(word.start, word.end, ahead), seconds, undefined);
+          this.apply(word, wordGoal(word.start, word.end, ahead), seconds, ahead >= word.end, undefined);
         }
         // Held words move as a block while their letters carry the fill and
         // glow.
@@ -392,7 +432,8 @@ export class LyricAnimator {
           syllable,
           goal,
           seconds,
-          syllable.letters.length ? undefined : [2, 35],
+          ahead >= syllable.end,
+          syllable.letters.length ? undefined : wordGlow,
         );
         if (syllable.letters.length) {
           const goals = letterGoals(syllable.start, syllable.end, ahead, syllable.letterCount);
@@ -400,7 +441,7 @@ export class LyricAnimator {
             const letter = syllable.letters[i];
             if (ahead >= syllable.end) letter.springs.settle();
             const letterGoal = goals[syllable.letterOffset + i];
-            if (letterGoal) this.apply(letter, letterGoal, seconds, [12, 185]);
+            if (letterGoal) this.apply(letter, letterGoal, seconds, ahead >= syllable.end, letterGlow);
           }
         }
         const movingPiece = !this.reduceMotion &&

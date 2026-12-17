@@ -253,11 +253,19 @@ export class Spring {
   ) {
     this.position = this.goal = position;
   }
-  step(seconds: number): number {
+  step(seconds: number, restTolerance = 0): number {
     const d = this.damping,
       f = this.frequency * 2 * Math.PI,
       offset = this.position - this.goal,
       v = this.velocity;
+    if (!offset && !v) return this.position;
+    // With a fixed goal, the undamped amplitude bounds the remaining travel.
+    // Checking velocity too keeps a fast crossing from ending a bounce early.
+    if (restTolerance && f > 0 && d >= 0 &&
+        offset ** 2 + (v / f) ** 2 <= restTolerance ** 2) {
+      this.velocity = 0;
+      return this.position = this.goal;
+    }
     if (d === 1) {
       const q = Math.exp(-f * seconds),
         w = seconds * q;
@@ -543,15 +551,17 @@ export class SyllableSprings {
     this.lift = new Spring(restLift, lift[0], lift[1]);
     this.glow = new Spring(0, glow[0], glow[1]);
   }
-  step(goal: SyllableGoal, seconds: number) {
+  step(goal: SyllableGoal, seconds: number, finished = false, paintGlow = true) {
     this.scale.goal = goal.scale;
     this.lift.goal = goal.lift;
-    this.glow.goal = goal.glow;
-    return {
-      scale: this.scale.step(seconds),
-      lift: this.lift.step(seconds),
-      glow: this.glow.step(seconds),
-    };
+    // Keep full precision through the sung portion, including letter waves.
+    // At rest allow 0.1% scale, 0.001em lift and under 0.6% glow opacity.
+    this.scale.step(seconds, finished ? 0.001 : 0);
+    this.lift.step(seconds, finished ? 0.001 : 0);
+    if (paintGlow) {
+      this.glow.goal = goal.glow;
+      this.glow.step(seconds, finished ? 0.003 : 0);
+    }
   }
   /** Once a held word is sung its letters glide back to rest instead of
    *  dipping below it and bouncing as the line moves on. */
