@@ -171,6 +171,7 @@ export class LyricAnimator {
   private wiping = new Map<number, string>();
   private ends: number[];
   private time = 0;
+  private playing = false;
   private last = performance.now();
   private frame = 0;
   constructor(
@@ -187,8 +188,9 @@ export class LyricAnimator {
   }
   /** Sets song time and steps. Keeps stepping on its own while springs
    * settle, such as after a pause or a seek. */
-  update(time: number) {
+  update(time: number, playing = false) {
     this.time = time;
+    this.playing = playing;
     if (!this.frame) this.run();
   }
   /** Drops all motion so text snaps to its resting state, as after a jump
@@ -416,14 +418,17 @@ export class LyricAnimator {
       });
       return moving;
     }
+    // Start the opening word's springs on the same clock as subsequent
+    // words. Paused seeks and Apple Style still wait for the line cue.
+    const entryTime = this.playing && !this.appleStyle && !this.reduceMotion ? ahead : time;
     this.lyrics.lines.forEach((line, index) => {
       if (!line.words.length && !this.animateEstimatedWords) return;
-      const active = line.start_ms <= time && time < this.ends[index];
+      const active = line.start_ms <= entryTime && time < this.ends[index];
       let syllables = this.live.get(index);
       if (!active && !syllables) return;
       // After a seek back, lines not reached yet snap to their resting
       // styles instead of settling.
-      if (syllables && time < line.start_ms) {
+      if (syllables && entryTime < line.start_ms) {
         this.release(index, syllables);
         return;
       }
