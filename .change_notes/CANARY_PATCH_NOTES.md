@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-2b87e12
+
+### ✨ Highlights
+
+- Highlighter updates the ink on active lines directly, keeping the pen moving smoothly with less work per frame.
+- Loading screens and untimed lyrics check playback less often. The pop-out progress bar now follows the same refresh rate as fullscreen.
+
 ## v1.5.3-27dbcb5
 
 ### ✨ Highlights
