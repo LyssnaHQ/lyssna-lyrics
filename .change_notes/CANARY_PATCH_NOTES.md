@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-3e8979e
+
+### ✨ Highlights
+
+- **TTML Creator settings > Shortcuts** fits up to three toggles per row, with more space for longer labels and a single column on narrow screens.
+
 ## v1.5.3-d291f54
 
 ### ✨ Highlights
