@@ -217,10 +217,10 @@ export async function readLyricsSelection(track: Track, duration: number, source
     const uncurated = displayUncurated && readLyssnaLyrics(track, lookupIsrc, "lyssna", duration, {
       onGimmicks: onGimmicks && (gimmicks => { overrides = gimmicks; }), uncurated: true,
     }).catch(() => undefined);
-    const { community, apple } = await readTrack();
+    const { community } = await readTrack();
     if (!uncurated) return community?.lyssna?.pending ? null : community;
     if (community?.lyssna?.pending) return community;
-    if (!preferred && !forCaptions) preview(community ?? (appleEnabled ? apple : undefined));
+    if (!preferred && !forCaptions) preview(community);
     const open = await uncurated;
     if (overrides) reportCommunity?.(overrides);
     return open ?? community;
@@ -314,6 +314,14 @@ export async function readLyricsSelection(track: Track, duration: number, source
     }
     const activeImport = !forCreator && manual !== "local" && sources.includes("local") && hasActiveLyricImport(track.id);
     const automatic = order.filter(id => id !== manual);
+    // Speculative requests may finish first. Hold their previews until the
+    // full Lyssna lookup (including uncurated lyrics) has been considered.
+    let waitingForLyssna = automatic.includes("lyssna");
+    let heldPreview: Lyrics | undefined;
+    function previewFallback(lyrics?: Lyrics) {
+      if (!waitingForLyssna) return preview(lyrics);
+      if (lyrics && (!heldPreview || timingRank(lyrics) > timingRank(heldPreview))) heldPreview = lyrics;
+    }
     for (const [index, id] of automatic.entries()) {
       if (!isCurrent()) return {};
       // Give fast hits a head start. While Lyssna or Apple is pending, only
@@ -329,15 +337,23 @@ export async function readLyricsSelection(track: Track, duration: number, source
         if (next && !started.has(next)) {
           timer = window.setTimeout(() => {
             if (isCurrent() && inFlight < 2 && previewRank < 3 && (next !== "spotify" || previewRank < 2))
-              void start(next).then(preview);
+              void start(next).then(previewFallback);
           }, 200);
         }
       }
       const lyrics = await start(id);
       if (timer !== undefined) window.clearTimeout(timer);
       if (!isCurrent()) return {};
+      if (id === "lyssna") {
+        // A genuine line sync also wins over a word-timed fallback. Keep
+        // previews blocked while select checks the Apple preference.
+        if (lyrics?.instrumental && !forCreator) return { lyrics };
+        if (lyrics && !forCreator && timingRank(lyrics) >= 2) return await select(lyrics, id);
+        waitingForLyssna = false;
+        preview(heldPreview);
+        heldPreview = undefined;
+      }
       if (!lyrics) continue;
-      if (id === "lyssna" && lyrics.instrumental) return { lyrics };
       if (id === "local" && activeImport && (!timedOnly || lyrics.synced)) return { lyrics };
       if (forCreator && (lyrics.instrumental || !lyrics.lines.length)) continue;
       const rank = timingRank(lyrics);
@@ -345,7 +361,7 @@ export async function readLyricsSelection(track: Track, duration: number, source
       if (rank <= fallbackRank) continue;
       fallback = lyrics;
       fallbackRank = rank;
-      if (rank === 2) preview(lyrics);
+      if (rank === 2) previewFallback(lyrics);
     }
     return { lyrics: fallback };
   } finally {
