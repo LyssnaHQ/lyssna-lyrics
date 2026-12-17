@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-2c086eb
+
+### ✨ Highlights
+
+- **Lyrics** request fewer graphics layers and skip transitions on distant lines in the main view and Now Playing sidebar.
+- **Animated covers** now draw at the size needed on screen and keep fewer videos in memory. Closing lyrics also releases background graphics resources sooner.
+
 ## v1.5.3-b016d9e
 
 ### ✨ Highlights
