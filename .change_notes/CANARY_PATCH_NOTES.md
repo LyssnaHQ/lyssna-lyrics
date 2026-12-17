@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-84b28a3
+
+### ✨ Highlights
+
+- **Now Playing View** now matches fullscreen lyric motion and letter spacing. Synced lines ease in and out of focus in both the preview and expanded sidebar where blur is enabled.
+
 ## v1.5.3-136a962
 
 ### ✨ Highlights
