@@ -448,6 +448,10 @@ function movingOutline(sections: InkSection[], left: number, top: number, tall: 
   return { x, y, width, height, tip, clip: `path("${open}${upper}${turn}${lower}${close}")` };
 }
 
+// Keep the last CSS inputs on the generated band. Reading them back from
+// CSSOM would compare against normalized gradients and mask positions.
+const bandPaint = new WeakMap<HTMLElement, { mask: string; size: string; place: string; shade: string }>();
+
 /** Shows the ink revealed up to `path`, bending the band under moving words. */
 function paint(
   ink: HTMLElement,
@@ -470,9 +474,9 @@ function paint(
     const tip =
       (row.firstElementChild as HTMLElement | null) ??
       row.appendChild(document.createElement("span"));
-    tip.className = "highlighter-tip";
+    if (!tip.className) tip.className = "highlighter-tip";
     const band = (row.children[1] as HTMLElement | undefined) ?? row.appendChild(document.createElement("span"));
-    band.className = "highlighter-stroke";
+    if (!band.className) band.className = "highlighter-stroke";
     const width = lane.right - lane.left,
       height = lane.bottom - lane.top;
     const reveal = Math.max(0, Math.min(width, path - lane.start));
@@ -513,10 +517,19 @@ function paint(
     band.style.height = `${outline?.height ?? tall}px`;
     band.style.clipPath = outline?.clip
       ?? `inset(0 ${Math.max(0, full - end).toFixed(1)}px 0 ${start.toFixed(1)}px round ${(0.14 * em).toFixed(1)}px)`;
-    band.style.setProperty("--shade", shade);
-    band.style.maskImage = band.style.webkitMaskImage = mask;
-    band.style.maskSize = band.style.webkitMaskSize = size;
-    band.style.maskPosition = band.style.webkitMaskPosition = place;
+    const previous = bandPaint.get(band);
+    if (previous?.shade !== shade) band.style.setProperty("--shade", shade);
+    if (previous?.mask !== mask) band.style.maskImage = band.style.webkitMaskImage = mask;
+    if (previous?.size !== size) band.style.maskSize = band.style.webkitMaskSize = size;
+    if (previous?.place !== place) band.style.maskPosition = band.style.webkitMaskPosition = place;
+    if (previous) {
+      previous.shade = shade;
+      previous.mask = mask;
+      previous.size = size;
+      previous.place = place;
+    } else {
+      bandPaint.set(band, { mask, size, place, shade });
+    }
     // The tip rides just past the ink's edge, so a finished word ends with
     // the tip after its last letter rather than on it.
     const tipHeight = outline ? outline.tip.bottom - outline.tip.top : tall;
@@ -660,9 +673,13 @@ export const HighlighterWords = memo(function HighlighterWords({
         const piece = pieces[i];
         const value = inkAt(piece, position, piece.sungEnd ?? piece.end_ms);
         if (fills[i] === value) continue;
+        // The text tint is binary. Only the early handoff and floating
+        // link overlays use a continuous fill alongside the marker.
+        if (fills[i] < 0 || (fills[i] === 1) !== (value === 1))
+          spans[i].toggleAttribute("data-ink-complete", value === 1);
+        if (floating || spans[i].hasAttribute("data-sync-layer"))
+          spans[i].style.setProperty("--sync-ink", (value * 100).toFixed(2) + "%");
         fills[i] = value;
-        spans[i].style.setProperty("--ink", String(value));
-        spans[i].style.setProperty("--sync-ink", (value * 100).toFixed(2) + "%");
       }
     };
     for (const piece of spans) {

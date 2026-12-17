@@ -1633,7 +1633,7 @@
 .lyric-line.active .highlighter-piece {
   -webkit-text-fill-color: light-dark(#000, #fff);
 }
-.lyric-line.active .highlighter-piece[style*="--ink: 1"] {
+.lyric-line.active .highlighter-piece[data-ink-complete] {
   -webkit-text-fill-color: color-mix(
     in srgb,
     light-dark(#000, #fff) 90%,
