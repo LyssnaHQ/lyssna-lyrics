@@ -1319,7 +1319,6 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 
 .lyssna-npv .compact .lyric-line {
   padding-block: 3px;
-  letter-spacing: -0.5px;
 }
 
 .lyssna-npv .compact .lyric-pinned-footer {

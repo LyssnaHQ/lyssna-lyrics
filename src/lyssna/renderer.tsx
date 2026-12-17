@@ -675,7 +675,8 @@ export function LyricsDisplay({
           const playing = active.includes(index) || voiceActive;
           const distance = Math.abs(index - primary);
           const past = !playing && scrollTime >= end;
-          const blur = !lyrics.synced || compact || playing ? 0 : lineBlur(distance);
+          // NPV uses the same focus transition at 1/1.6 of the page's text size.
+          const blur = !lyrics.synced || captions || playing ? 0 : lineBlur(distance) * (compact ? 0.625 : 1);
           return (
             <Fragment key={`${line.start_ms}-${index}`}>
               {showSections && line.section && <SectionHeading line={line} blur={blur} voices={voice?.headingVoices} />}

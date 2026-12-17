@@ -137,6 +137,7 @@ import { LyricCredits } from "../credits";`,
     .replace(/(                time=\{\n                  !highlighter[\s\S]*?\n                \})/, (time) => time.replaceAll("positionMs", "lyricTime"))
     .replace("positionMs >= Math.max(...lyrics.lines.map(vocalEnd))", "lyricTime >= Math.max(...lyrics.lines.map(vocalEnd))")
     .replace('compact ? "off" : (settings.lyrics_pinned_footer ?? "off")', 'settings.lyrics_pinned_footer ?? "off"')
+    .replaceAll("compact || playing ? 0 : lineBlur(distance)", "playing ? 0 : lineBlur(distance) * (compact ? 0.625 : 1)")
     // Inherit the lyric size from the enclosing view.
     .replace(/ +\.\.\.\(compact\s*\? \{\}\s*: \{\s*"--lyric-size": [^\n]+\s*\}\),\n/, "")
     .replace("      data-following={following}", "      data-following={following}\n      data-animator={presetOf(settings.lyrics_animator)}")
@@ -205,23 +206,6 @@ for (const [file, content] of snapshot) {
     .replace("  ref?: Ref<HTMLDivElement>;\n}) {", "}, ref: React.ForwardedRef<HTMLDivElement>) {")
     .replace(/\}\);\s*$/, "}));\n");
   if (file === "lyric-animator.ts") source = source
-    .replace("  private live =", `  private sidebar?: boolean;
-  private inSidebar(index: number) {
-    return this.sidebar ??= !!this.line(index)?.closest(".lyssna-npv");
-  }
-  private live =`)
-    .replace("          const lift = syllable.springs.step(goal, seconds).lift;", `          // Return to the static baseline before clearing the inline lift.
-          if (!active && this.inSidebar(index)) {
-            goal.lift = 0;
-            syllable.springs.settle();
-          }
-          const lift = syllable.springs.step(goal, seconds).lift;`)
-    .replace("        const word = syllable.joinedWord;", `        const word = syllable.joinedWord;
-        // Finished sidebar lines stay sharp, so damp the word's rebound too.
-        if (!active && this.inSidebar(index)) {
-          syllable.springs.settle();
-          word?.springs.settle();
-        }`)
     .replace("    private simple = false,\n", "    private simple = false,\n    private view: Window = window,\n    private motionStrength = 1,\n")
     .replace("const motion = target.springs.step(goal, seconds);\n    const calm = target.calm;", "const motion = target.springs.step(goal, seconds * this.motionStrength);\n    const calm = target.calm * this.motionStrength;")
     .replaceAll("cancelAnimationFrame(this.frame)", "this.view.cancelAnimationFrame(this.frame)")

@@ -110,10 +110,6 @@ export class LyricAnimator {
   private live = new Map<number, Syllable[]>();
   /** Finished lines whose words still hold their layers. */
   private layered = new Set<number>();
-  private sidebar?: boolean;
-  private inSidebar(index: number) {
-    return this.sidebar ??= !!this.line(index)?.closest(".lyssna-npv");
-  }
   private wiping = new Map<number, string>();
   private ends: number[];
   private time = 0;
@@ -331,11 +327,6 @@ export class LyricAnimator {
             write(syllable, "--gradient-ratio", `${goal.gradient / 100}`);
           }
           if (this.reduceMotion) continue;
-          // Return to the static baseline before clearing the inline lift.
-          if (!active && this.inSidebar(index)) {
-            goal.lift = 0;
-            syllable.springs.settle();
-          }
           const lift = syllable.springs.step(goal, seconds).lift;
           write(syllable, "translate", `0 ${lift.toFixed(4)}em`);
           awake ||= !syllable.springs.lift.asleep;
@@ -376,11 +367,6 @@ export class LyricAnimator {
       for (const syllable of syllables) {
         const goal = wordGoal(syllable.start, syllable.end, ahead);
         const word = syllable.joinedWord;
-        // Finished sidebar lines stay sharp, so damp the word's rebound too.
-        if (!active && this.inSidebar(index)) {
-          syllable.springs.settle();
-          word?.springs.settle();
-        }
         if (word && !this.reduceMotion) {
           this.apply(word, wordGoal(word.start, word.end, ahead), seconds, undefined);
           awake ||= !word.springs.asleep;
