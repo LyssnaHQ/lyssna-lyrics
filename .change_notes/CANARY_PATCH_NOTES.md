@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-f785197
+
+### ✨ Highlights
+
+- **TTML Creator** automatically lays out Arabic, Hebrew, Persian and other supported right-to-left lines from the right. Arrow keys and drag markers follow the row direction.
+- Right-click a line to choose **Auto direction**, **Left to right** or **Right to left**. Your draft remembers the choice. The timeline and TTML exports keep their original timing order.
+
 ## v1.5.3-027967a
 
 ### ✨ Highlights
