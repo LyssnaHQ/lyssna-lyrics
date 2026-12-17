@@ -4,6 +4,23 @@ import { wordVoiceRgb } from "./voice-colors";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
+export function appleWordTiming(group: AnimatedWord[]) {
+  const start = Math.min(...group.map(word => word.start_ms));
+  const end = Math.max(...group.map(word => word.end_ms));
+  // Keep scripts with contextual shaping in a single text run.
+  const ripple = end - start >= 1000 && group.every(word => !word.estimated) &&
+    /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{M}\p{N}\p{P}]{3,32}$/u.test(
+      group.map(word => word.text).join("").trim(),
+    );
+  return { start, end, ripple };
+}
+
+export function animatedLetters(word: AnimatedWord, text: string, appleTiming?: ReturnType<typeof appleWordTiming>) {
+  return appleTiming?.ripple
+    ? Array.from(graphemes.segment(text), ({ segment }) => segment)
+    : !appleTiming && isEmphasis(word, text) ? Array.from(text) : [];
+}
+
 /** Shared static text; LyricAnimator drives its syllables and held letters. */
 export const LyricWord = memo(function LyricWord({
   words,
@@ -34,9 +51,7 @@ export const LyricWord = memo(function LyricWord({
             part === 0 ? word.text.slice(whitespace.length) : word.text;
           const text = part === words.length - 1 ? content.trimEnd() : content;
           const voiceRgb = wordVoiceRgb(word, voiceRgbs);
-          const letters = appleTiming?.ripple
-            ? Array.from(graphemes.segment(text), ({ segment }) => segment)
-            : !appleTiming && isEmphasis(word, text) ? Array.from(text) : [];
+          const letters = animatedLetters(word, text, appleTiming);
           // Split syllables scale away from their joints so no seam opens.
           const at = offset + part;
           const joined =

@@ -7,7 +7,7 @@ import { frameDue } from "./frame-cap";
 import { HighlighterWords, markerColour, nextMarkerStarts, type InkFrames } from "./highlighter";
 import { LyricCountdown } from "./lyric-countdown";
 import { OverlayScrollbar } from "../overlay-scrollbar";
-import { LyricWord } from "./lyric-word";
+import { appleWordTiming, LyricWord } from "./lyric-word";
 import { rainbowMode, watchLyricRows } from "./rainbow-text";
 import { engineLines, glideScroll, GLIDE_MS, lineBlur, stepScroll, tuneMotion, vocalEnd, vocalGap, vocalGaps, wordGroups, type ScrollSpring, type VocalGap } from "./lyric-motion";
 import type { Line, Lyrics, Word } from "./types";
@@ -293,7 +293,7 @@ export function LyricsDisplay({
   // New springs pick up the animator preset's curves and tuning.
   const tuning = useMemo(() => JSON.stringify(settings.lyrics_animator ?? {}), [settings.lyrics_animator]);
   const preset = presetOf(settings.lyrics_animator);
-  const appleStyle = preset === "AppleStyle" && lyrics.synced && !settings.lyrics_simple && !settings.lyrics_highlighter;
+  const appleStyle = preset === "AppleStyle" && lyrics.synced && !settings.lyrics_simple;
   useLayoutEffect(() => {
     tuneMotion(JSON.parse(tuning));
     const instance = new LyricAnimator(
@@ -1033,7 +1033,7 @@ const LyricRow = memo(function LyricRow({
       <span className="lyric-main" style={voiceGlow === "var(--voice-fade)"
         ? { "--voice-presence": voiceGlow } as CSSProperties : undefined}>
         {distantHeight !== undefined ? <span className="lyric-plain">{line.text}</span> : highlighter ? (
-          <HighlighterWords line={line} time={time} frames={inkFrames} followingStart={followingStart} />
+          <HighlighterWords line={line} time={time} frames={inkFrames} followingStart={followingStart} appleStyle={appleStyle} />
         ) : (
           <LyricWords line={line} appleStyle={appleStyle} voiceRgbs={voiceRgbs} reviewQuotes={reviewIndex !== undefined} />
         )}
@@ -1068,16 +1068,7 @@ const LyricWords = memo(function LyricWords({ line, appleStyle, reviewQuotes, vo
   return (
     <>
       {groups.flatMap((group, index) => {
-        const appleTiming = appleStyle ? {
-          start: Math.min(...group.map((word) => word.start_ms)),
-          end: Math.max(...group.map((word) => word.end_ms)),
-          ripple: false,
-        } : undefined;
-        if (appleTiming && appleTiming.end - appleTiming.start >= 1000 && group.every((word) => !word.estimated)) {
-          const text = group.map((word) => word.text).join("").trim();
-          // Keep scripts with contextual shaping in a single text run.
-          appleTiming.ripple = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{M}\p{N}\p{P}]{3,32}$/u.test(text);
-        }
+        const appleTiming = appleStyle ? appleWordTiming(group) : undefined;
         // A long hyphenated run like "no-oh-oh-oh" wraps at its hyphens
         // instead of moving to a line of its own.
         const runs: (typeof group)[] = [[]];

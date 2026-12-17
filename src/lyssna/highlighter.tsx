@@ -6,6 +6,8 @@ import {
   useRef,
 } from "react";
 import type { Line } from "./types";
+import type { AnimatedWord } from "./lyric-motion";
+import { animatedLetters, appleWordTiming } from "./lyric-word";
 
 /* Highlighter: a lyrics player where a marker pen highlights each line as
  * it is sung, after a screen recording of a highlighter-style lyrics
@@ -582,11 +584,13 @@ export const HighlighterWords = memo(function HighlighterWords({
   time,
   followingStart,
   frames,
+  appleStyle = false,
 }: {
   line: Line;
   time: number;
   followingStart?: number;
   frames?: InkFrames;
+  appleStyle?: boolean;
 }) {
   const pieces = useMemo(() => highlighterPieces(line, followingStart), [line, followingStart]);
   // Syllables of one word stay together, so rows break only between
@@ -693,7 +697,7 @@ export const HighlighterWords = memo(function HighlighterWords({
       cancelBatched(element);
       layout.current = undefined;
     };
-  }, [pieces, seed]);
+  }, [pieces, seed, appleStyle]);
   const live = Number.isFinite(time);
   useLayoutEffect(() => {
     if (!frames || !live) return;
@@ -711,30 +715,43 @@ export const HighlighterWords = memo(function HighlighterWords({
     // Upcoming floating words need an anchor before the pen arrives.
     if (time === -Infinity) resetInk.current();
     else redraw.current();
-  }, [pieces, time, seed]);
+  }, [pieces, time, seed, appleStyle]);
+  // Keep the marker's measurement box per syllable. The animator moves
+  // letters inside it using the original vocal timing, before pen handoff.
+  const content = useMemo(() => words.map((word) => {
+    const last = word.at(-1)!;
+    const trailing = /\s$/u.test(pieces[last].text);
+    const early = word.some(index => pieces[index].sungEnd !== undefined);
+    const timing = appleStyle && line.words.length
+      ? appleWordTiming(word.map(index => line.words[index])) : undefined;
+    return (
+      <Fragment key={word[0]}>
+        <span className="highlighter-word"
+          data-word-start={timing?.ripple ? timing.start : undefined}
+          data-word-end={timing?.ripple ? timing.end : undefined}>
+          {word.map(index => {
+            const piece = pieces[index];
+            const source: AnimatedWord | undefined = line.words[index];
+            const text = index === last ? piece.text.trimEnd() : piece.text;
+            const letters = source && animatedLetters(source, text, timing);
+            return <span key={index}
+              className={`highlighter-piece lyric-syllable${letters?.length ? " emphasis" : ""}`}
+              data-start={piece.start_ms} data-end={piece.sungEnd ?? piece.end_ms}
+              data-letter-offset={source?.letterOffset} data-letter-count={source?.letterCount}
+              data-sync-layer={early || undefined}>
+              {letters?.length ? letters.map((letter, i) =>
+                <span key={i} className="lyric-letter">{letter}</span>) : text}
+            </span>;
+          })}
+        </span>
+        {trailing ? " " : null}
+      </Fragment>
+    );
+  }), [words, pieces, line, appleStyle]);
   return (
     <span className="highlighter-words" ref={root}>
       <span className="highlighter-ink" aria-hidden="true" ref={ink} />
-      {words.map((word) => {
-        const last = word.at(-1)!;
-        const trailing = /\s$/u.test(pieces[last].text);
-        const early = word.some((index) => pieces[index].sungEnd !== undefined);
-        return (
-          <Fragment key={word[0]}>
-            <span className="highlighter-word">
-              {word.map((index) => {
-                const piece = pieces[index];
-                const sungEnd = piece.sungEnd ?? piece.end_ms;
-                return <span key={index} className="highlighter-piece lyric-syllable"
-                  data-start={piece.start_ms} data-end={sungEnd} data-sync-layer={early || undefined}>
-                  {index === last ? piece.text.trimEnd() : piece.text}
-                </span>;
-              })}
-            </span>
-            {trailing ? " " : null}
-          </Fragment>
-        );
-      })}
+      {content}
     </span>
   );
 });

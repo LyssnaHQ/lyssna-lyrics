@@ -1,4 +1,5 @@
 const cycleMs = 8000;
+const paintSelector = ".lyric-paint, .highlighter-piece:not(.emphasis), .highlighter-piece > .lyric-letter";
 const textLayers = ".lyric-main, .lyric-romanization, .lyric-translation";
 
 export function rainbowMode(enabled: boolean, reduceMotion: boolean) {
@@ -21,13 +22,13 @@ export function alignRainbowText(blocks: Iterable<HTMLElement>) {
     const phraseX = phrase ? -phrase * parseFloat(view.getComputedStyle(block).fontSize) : 0;
     const hueAt = (x: number) => 20 + (x + phraseX) * 360 / period;
     if (block.classList.contains("gravity-word")) glow.push([block, hueAt(block.offsetWidth / 2)]);
-    for (const piece of block.querySelectorAll<HTMLElement>(".lyric-paint, .highlighter-piece")) {
+    for (const piece of block.querySelectorAll<HTMLElement>(paintSelector)) {
       let left = piece.offsetLeft;
       for (let parent = piece.offsetParent as HTMLElement | null; parent && parent !== block; parent = parent.offsetParent as HTMLElement | null) {
         left += parent.offsetLeft;
       }
       offsets.push([piece, left]);
-      const glyph = piece.parentElement;
+      const glyph = piece.classList.contains("lyric-letter") ? piece : piece.parentElement;
       if (glyph?.matches(".lyric-letter, .lyric-syllable")) glow.push([glyph, hueAt(left + piece.offsetWidth / 2)]);
     }
   }
@@ -51,9 +52,9 @@ export function watchLyricRows(scroll: HTMLElement, rainbow: boolean) {
   }) : undefined;
   const releasePaint = (row: HTMLElement) => {
     row.style.removeProperty("--rainbow-delay");
-    for (const piece of row.querySelectorAll<HTMLElement>(".lyric-paint, .highlighter-piece")) {
+    for (const piece of row.querySelectorAll<HTMLElement>(paintSelector)) {
       piece.style.removeProperty("--rainbow-x");
-      piece.parentElement?.style.removeProperty("--rainbow-glow-ink");
+      (piece.classList.contains("lyric-letter") ? piece : piece.parentElement)?.style.removeProperty("--rainbow-glow-ink");
     }
   };
   const observer = new view.IntersectionObserver(entries => {

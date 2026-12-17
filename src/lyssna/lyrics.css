@@ -938,7 +938,7 @@
   position: relative;
 }
 [data-rainbow-lyrics] :where(.gravity-line, .lyric-line.active, [data-lyric-near], [data-voice-glow], [data-lyric-animating]) .lyric-paint,
-[data-rainbow-lyrics] :is(.lyric-plain, .highlighter-piece, .gravity-translation) {
+[data-rainbow-lyrics] :is(.lyric-plain, .highlighter-piece:not(.emphasis), .highlighter-piece > .lyric-letter, .gravity-translation) {
   --rainbow-position: calc(var(--rainbow-x, 0px) + var(--rainbow-phrase-x, 0px));
   background-image: var(--rainbow-gradient);
   background-size: var(--rainbow-period) 100%;
