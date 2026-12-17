@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-d247669
+
+### ✨ Highlights
+
+- The first word of each line now gets the same animation lead as the rest of the line during Lyssna playback. Saved timings and scrolling stay unchanged.
+
 ## v1.5.3-5a9e1ef
 
 ### ✨ Highlights
