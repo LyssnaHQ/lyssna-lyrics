@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-592709b
+
+### ✨ Highlights
+
+- Automatic selection waits for Lyssna and prefers its word sync over Unison's. If Lyssna only has line timing, Unison's word sync wins again.
+- Lyrics now follow a replacement Lyssna lookup when a refresh interrupts loading.
+
 ## v1.5.3-9f98a73
 
 ### ✨ Highlights
