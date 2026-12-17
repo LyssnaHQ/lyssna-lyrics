@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-9241172
+
+### ✨ Highlights
+
+- Space Gravity skips pen updates when Highlighter is off. Turn it on for the same animated strokes and enable links to connect floating words.
+
 ## v1.5.3-f162f57
 
 ### ✨ Highlights
