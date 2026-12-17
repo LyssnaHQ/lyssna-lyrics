@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-623a8da
+
+### ✨ Highlights
+
+- Synced lyrics can appear sooner while slower sources finish loading. Your source order and saved song choices still decide the final version.
+- With lyrics open, Lyssna can preload the next queued song during the last 10 seconds of playback.
+- **Display uncurated lyrics** now checks both Lyssna versions at the same time.
+
 ## v1.5.3-6e03465
 
 ### ✨ Highlights
