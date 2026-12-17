@@ -1,5 +1,16 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-99ce875
+
+### ✨ Highlights
+
+- **Log pitch** spaces octaves evenly. **Log volume** shows intensity in decibels. Both start on for loaded and recorded audio. Switch either off in the TTML Creator spectrogram without recording again.
+- Choose which toolbar buttons stay visible in **TTML Creator settings > Shortcuts**. Use **Show all** beside Settings to reach unpinned buttons without changing your layout.
+
+### ✍️ TTML Creator
+
+- Spectrogram exports use your saved pitch scale, volume scale and gain.
+
 ## v1.5.3-592709b
 
 ### ✨ Highlights
