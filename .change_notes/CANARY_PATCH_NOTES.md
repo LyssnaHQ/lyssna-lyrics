@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.5.3-d291f54
+
+### ✨ Highlights
+
+- Leaving **TTML Creator** now shows your draft immediately without waiting for lyric sources or flashing loading bars.
+- Resetting to the original lyrics clears the previous draft preview.
+
 ## v1.5.3-99ce875
 
 ### ✨ Highlights
