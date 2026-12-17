@@ -41,6 +41,7 @@ const cacheName = "lyssna-lyrics.api-curated";
 const cacheLimit = 96;
 const memory = new Map<string, CacheEntry>();
 const pending = new Map<string, Promise<LookupResult | undefined>>();
+const preloadAliases = new Map<string, string>();
 const cooling = new Map<string, number>();
 const refreshes = new Set<string>();
 const approvals = new Map<string, RecentApproval>();
@@ -179,6 +180,7 @@ function saveCache(path: string, entry: CacheEntry) {
 
 export function clearLyssnaCache() {
   cacheGeneration++;
+  preloadAliases.clear();
   memory.clear();
   pending.clear();
   cooling.clear();
@@ -208,10 +210,14 @@ function trackLyricsPath(trackId: string, isrc?: string, uncurated = false, dura
   return withLength(query.size ? `${path}?${query}` : path, duration);
 }
 
+function validDuration(duration: number) {
+  return duration >= 1_000 && duration <= 3_600_000;
+}
+
 // Apple files one recording on many albums, in versions of different lengths, and the API picks the version by
 // the length of the track playing. Without it the API cannot tell which Apple lyrics fit, so every lookup sends it.
 function withLength(path: string, duration: number) {
-  if (!(duration >= 1_000 && duration <= 3_600_000)) return path;
+  if (!validDuration(duration)) return path;
   return `${path}${path.includes("?") ? "&" : "?"}duration_ms=${Math.round(duration)}`;
 }
 
@@ -237,6 +243,9 @@ export function revalidateLyssnaSong(trackId: string, isrc?: string, approved?: 
     cooling.delete(path);
     // Keep the validator and offline result while requesting the latest revision.
     refreshes.add(path);
+  }
+  for (const [alias, path] of preloadAliases) {
+    if (paths.has(path)) preloadAliases.delete(alias);
   }
   while (refreshes.size > cacheLimit) refreshes.delete(refreshes.keys().next().value!);
   if (approved && uuid.test(approved.songId) && uuid.test(approved.revision)) {
@@ -390,11 +399,18 @@ function read(path: string) {
   if (account !== lookupSession) {
     lookupSession = account;
     appleAllowanceResetsAt = 0;
+    preloadAliases.clear();
     pending.clear();
     cooling.clear();
   }
   const existing = pending.get(path);
   if (existing) return existing;
+  const preload = preloadAliases.get(path);
+  if (preload && !refreshes.has(path) && !approvals.has(path) && !refreshes.has(preload) && !approvals.has(preload)) {
+    const loading = pending.get(preload);
+    if (loading) return loading;
+    if ((memory.get(preload)?.freshUntil ?? 0) > Date.now()) path = preload;
+  }
   const generation = cacheGeneration;
   const refresh = refreshes.delete(path);
   const request: Promise<LookupResult | undefined> = lookupRefreshed(path, () =>
@@ -556,16 +572,25 @@ export async function readLyssnaLyrics(track: Track, lookupIsrc: Host["lookupIsr
   if (value.source !== "apple_music") return parseLyrics(value);
 }
 
-// Use exactly the same keys as playback, including the duration. Leave the
-// TTML in the bounded response cache and parse only if this song plays.
+// Keep the TTML in the bounded response cache and parse only if this song plays.
 export async function preloadLyssnaTrack(track: LookupTrack, lookupIsrc: Host["lookupIsrc"], duration: number,
   uncurated: boolean, current: () => boolean) {
   if (track.local || !/^[A-Za-z0-9]{22}$/.test(track.id)) return;
   const isrc = await trackCode(track, lookupIsrc);
   const length = await trackLength(track, duration);
-  if (!current() || !length) return;
-  await Promise.all((uncurated ? [false, true] : [false]).map(open =>
-    readTrackPath(track.id, trackLyricsPath(track.id, isrc, open, length))));
+  if (!current() || !validDuration(length)) return;
+  preloadAliases.clear();
+  await Promise.all((uncurated ? [false, true] : [false]).map(open => {
+    const path = trackLyricsPath(track.id, isrc, open, length);
+    const request = readTrackPath(track.id, path);
+    // Spotify's queue and player can round the same duration 1 ms apart.
+    // Match only this preload, keeping the recording and channel in the key.
+    for (const adjacent of [Math.round(length) - 1, Math.round(length) + 1]) {
+      if (validDuration(adjacent))
+        preloadAliases.set(trackLyricsPath(track.id, isrc, open, adjacent), path);
+    }
+    return request;
+  }));
 }
 
 export async function readLyssnaTrack(track: Track, lookupIsrc: Host["lookupIsrc"], duration: number,
