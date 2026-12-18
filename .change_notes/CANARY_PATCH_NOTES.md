@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-34e52f5
+
+### ✨ Highlights
+
+- Long song titles in **Review** now stay on one line and end in ... when space runs out. Hover to see the full title.
+
 ## v1.6.0-5029c8f
 
 ### ✨ Highlights
