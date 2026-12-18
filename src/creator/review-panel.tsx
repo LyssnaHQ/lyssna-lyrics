@@ -45,10 +45,11 @@ import {
 } from "./review-draft-storage";
 import { applySongDraftToReview, matchesReview, resumeReviewLines, reviewMetadata, reviewTtmlWithEdits, type ReviewDraft, type ReviewEditor, type ReviewOpen, type ReviewPreview } from "./review-editor";
 import { ignoredReviews, ignoreReasons } from "./review-ignore";
-import { holderName, useQueueLocks, useReviewLock, type ReviewLockView } from "./review-lock";
+import { useQueueLocks, useReviewLock, type ReviewLockView } from "./review-lock";
 import { readReviewActivity, readReviewHistory, saveReviewActivity, saveReviewHistory, type ReviewHistorySnapshot } from "./review-history-storage";
 import { formatReviewQuote, type ReviewQuote } from "./review-quotes";
-import { ReviewThread } from "./review-thread";
+import { ReviewThread, ReviewUsername } from "./review-thread";
+import { SongSheetScope } from "../song-sheet";
 import { useReviewTrack } from "./use-review-track";
 import { useEmojiShortcodes } from "./emoji-shortcodes";
 import {
@@ -89,8 +90,6 @@ const ago = (at: string | number) => {
   if (minutes < 60 * 24) return `${Math.round(minutes / 60)}h ago`;
   return `${Math.round(minutes / 60 / 24)}d ago`;
 };
-const who = (submission: ReviewSubmission) =>
-  submission.submitter_name ? `@${submission.submitter_name}` : "Deleted user";
 const submitterRoles = ["Lysnner", "Syncer", "Regular", "Trusted"];
 const submitterRole = (submission: ReviewSubmission) => submitterRoles[submission.submitter_tier] ?? "Unknown role";
 const reviewQuoteType = "application/x-lyssna-review-quote";
@@ -503,11 +502,12 @@ function ReviewList({
               const reason = history ? undefined : ignored.get(item.id);
               return (
                 <li key={item.id} className={reason ? "review-ignored" : undefined}>
-                  <button className="review-pick" disabled={!!opening} aria-busy={opening === item.id} onClick={() => void pick(item)}>
+                  <div className="review-pick" aria-busy={opening === item.id}>
+                    <button className="review-open" aria-label={`Review ${item.song_title}`} disabled={!!opening} onClick={() => void pick(item)} />
                     <ReviewSongRow host={host} submission={item} ignored={reason} showDecision={history}
                       activity={history ? activityTime(item, historyCache.activity) : 0}
                       lock={locks ? locks[item.id] : item.review_lock} />
-                  </button>
+                  </div>
                   {!history && <button type="button" className="review-more" disabled={!!opening}
                     title="Submission options" aria-label={`Options for ${item.song_title}`}
                     aria-expanded={options?.item.id === item.id}
@@ -634,7 +634,7 @@ function ReviewSongRow({ host, submission, ignored, showDecision, activity, lock
         <strong title={submission.song_title}>{submission.song_title}</strong>
         {track?.artists && <span>{track.artists}</span>}
         <small>
-          {submission.instrumental ? "Instrumental" : submission.kind === "edit" ? "Edit" : "New"} · {who(submission)} ·
+          {submission.instrumental ? "Instrumental" : submission.kind === "edit" ? "Edit" : "New"} · <ReviewUsername username={submission.submitter_name} /> ·
           {submitterRole(submission)} · {ago(submission.submitted_at)}
           {submission.major_rewrite
             ? " · Major rewrite"
@@ -647,7 +647,7 @@ function ReviewSongRow({ host, submission, ignored, showDecision, activity, lock
             submission.decided_at && ` · ${ago(submission.decided_at)}`}
         </small>}
         {!showDecision && lock && (
-          <small className="review-holder"><HolderFace holder={lock.user} />{holderName(lock.user)} is reviewing</small>
+          <small className="review-holder"><HolderFace holder={lock.user} /><ReviewUsername username={lock.user.username} fallback="A deleted account" /> is reviewing</small>
         )}
         {ignored && <small>{ignored === "Ignored" ? ignored : `Ignored: ${ignored}`}</small>}
       </span>
@@ -768,6 +768,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
   const noticeSettings = decisionNotice && readSettings();
   const fullscreen = document.fullscreenElement;
   return (
+    <SongSheetScope container={fullscreen instanceof HTMLElement ? fullscreen : document.body}>
     <aside className="review-panel" aria-label="Review" ref={panel} tabIndex={-1}>
       {active && savedDetail && <p className="review-notice" role="status">Reopening submission…</p>}
       {(tab === "history" || (active && !picked && !savedDetail)) && (
@@ -815,6 +816,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
         style={appFontStyles(noticeSettings)} reduceMotion={noticeSettings.reduce_motion}
         container={fullscreen instanceof HTMLElement ? fullscreen : document.body} />}
     </aside>
+    </SongSheetScope>
   );
 }
 
@@ -833,7 +835,7 @@ function ReviewLockBar({ view }: { view: ReviewLockView }) {
       <p>
         {!lock ? "Nobody is reviewing this right now."
           : view.ours ? "You’re reviewing this. Other reviewers see it until you leave it or release it."
-          : `${holderName(lock.user)} started reviewing this ${ago(lock.taken_at)}.${view.canTakeOver ? "" : " An admin has barred your account from taking over reviews."}`}
+          : <><ReviewUsername username={lock.user.username} fallback="A deleted account" /> started reviewing this {ago(lock.taken_at)}.{!view.canTakeOver && " An admin has barred your account from taking over reviews."}</>}
       </p>
       {!lock ? <button disabled={view.busy} onClick={view.take}>Review this</button>
         : view.ours ? <button disabled={view.busy} onClick={view.release}>Release</button>
@@ -1262,7 +1264,7 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
       </header>
       <p className="review-meta">
         {instrumental ? "Marked instrumental" : submission.kind === "edit" ? "Edit" : "New lyrics"} by{" "}
-        {who(submission)} · {submitterRole(submission)} ·{" "}
+        <ReviewUsername username={submission.submitter_name} /> · {submitterRole(submission)} ·{" "}
         {ago(submission.submitted_at)}
         {submission.client?.kind === "web" ? " via lyssna.org" :
           submission.client?.kind === "app" && submission.client.name ? ` via ${submission.client.name}` : ""}

@@ -523,17 +523,43 @@
   background: var(--review-hover);
 }
 .review-list .review-pick {
+  position: relative;
   display: flex;
+  align-items: center;
   flex: 1;
   min-width: 0;
   gap: 12px;
   padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
   background: transparent;
   text-align: left;
 }
-.review-list .review-pick:hover:not(:disabled),
+.review-list .review-pick:hover,
 .review-list .review-pick[aria-busy="true"] {
   background: var(--review-hover);
+}
+/* Keep the row button and profile links independent keyboard targets. */
+.review-list .review-pick .review-open,
+.review-list .review-pick .review-open:hover:not(:disabled) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+.review-pick > :not(.review-open) {
+  pointer-events: none;
+}
+.review-panel a.review-username {
+  position: relative;
+  pointer-events: auto;
+  color: inherit;
+  text-decoration: none;
+}
+.review-panel a.review-username:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .review-list .review-interaction {
   display: flex;

@@ -1,9 +1,17 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lyssnaProfileUrl, openCreditSheet, SongSheetContext } from "../song-sheet";
 import { UserRound } from "lucide-react";
 import { currentReviewLinkPolicy, watchReviewLinkPolicy } from "../review-link-policy";
 import { reviewDecisionLabel, type ReviewComment, type ReviewSubmission, type ReviewTimelineEvent, type reviewVersions } from "./review-api";
 import { TimestampText } from "./review-timestamps";
 import { readFeedbackReviewer } from "./submission-feedback";
+
+export function ReviewUsername({ username, fallback = "Deleted user" }: { username?: string | null; fallback?: string }) {
+  const open = useContext(SongSheetContext);
+  if (!username) return <>{fallback}</>;
+  return <a className="review-username" href={lyssnaProfileUrl(username)} target="_blank" rel="noopener noreferrer"
+    aria-haspopup={open ? "dialog" : undefined} onClick={event => openCreditSheet(event, open)}>@{username}</a>;
+}
 
 type Message = {
   key: string;
@@ -104,7 +112,7 @@ export function ReviewThread({ comments, notes, uploads, submission, failed, sen
           </span>
           <div className="review-thread-content">
             <div className="review-thread-byline">
-              <strong>{username ? `@${username}` : decision ? "Reviewer" : "Deleted user"}</strong>
+              <strong><ReviewUsername username={username} fallback={decision ? "Reviewer" : undefined} /></strong>
               {upload && <span className="review-decision-label">{upload}</span>}
               {Number.isFinite(millis) && <time className="review-meta" dateTime={at}>{messageTime.format(millis)}</time>}
               {decision && <span className="review-decision-label" data-decision={decision}>{reviewDecisionLabel(decision) ?? "Review note"}</span>}

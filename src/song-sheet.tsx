@@ -12,14 +12,14 @@ import type { Lyrics } from "./lyssna/types";
 const site = "https://lyssna.org";
 const songIdPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 const trackIdPattern = /^[A-Za-z0-9]{22}$/;
-const sheetPath = /^\/(?:song|u)\/[^/?#\\]+\/?$/;
+const sheetPath = /^\/(?:(?:song|u)\/[^/?#\\]+|me|[a-z0-9._-]{3,24}|[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})\/?$/i;
 
 export function lyssnaSongUrl(songId: string) {
   return songIdPattern.test(songId) ? `${site}/song/${songId}` : undefined;
 }
 
 export function lyssnaProfileUrl(username: string) {
-  return `${site}/u/${encodeURIComponent(username)}`;
+  return `${site}/${encodeURIComponent(username)}`;
 }
 
 type UnisonProfile = NonNullable<Lyrics["unison"]>;
@@ -218,7 +218,7 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
   const [showSkeleton, setShowSkeleton] = useState(true);
   const [reduceMotion] = useState(() => readSettings().reduce_motion);
   const target = new URL(address);
-  const profile = target.pathname.startsWith("/u/");
+  const profile = !target.pathname.startsWith("/song/");
   const hasBack = !target.searchParams.has("opened");
   const pageName = profile ? "profile" : "song page";
 
