@@ -114,7 +114,6 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, on
         <div key={id} className="ttml-singer-item" onDragOver={event => {
           if (drag !== undefined) setDrop(boundary(event, index));
         }}>
-          {index > 0 && <span className="ttml-singer-separator">{singerSeparator(index, boxes.length)}</span>}
           <div className="ttml-singer-box" data-dragging={drag === index || undefined}
             data-drop={drop === index ? "before" : drop === boxes.length && index === boxes.length - 1 ? "after" : undefined}>
             <button type="button" draggable className="ttml-singer-grip"
@@ -141,6 +140,8 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, on
               onChange={event => onChange(boxes.map(box => box.id === id ? { ...box, name: event.target.value } : box))} />
             <button type="button" aria-label={`Remove ${name}`} onClick={() => remove(id)}><X size={13} /></button>
           </div>
+          {index < boxes.length - 1 &&
+            <span className="ttml-singer-separator">{singerSeparator(index + 1, boxes.length)}</span>}
         </div>
         );
       })}
