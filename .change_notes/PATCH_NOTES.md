@@ -1,5 +1,52 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0
+
+### Lyssna Lyrics 1.7.0 is out 🎉
+
+Look for the update notice in Spotify, or [install Lyssna Lyrics](https://github.com/LyssnaHQ/lyssna-lyrics#install).
+
+### ✨ Highlights
+
+- Follow lyrics syllable by syllable. Choose **Syllables** under **Lyrics > Timing and scrolling > Experimental word sync** to estimate timing for plain or line-synced lyrics.
+- **Check formatting (Beta)** in TTML Creator catches issues while you edit. Jump to a flagged line, apply a suggested fix or dispute an eligible error.
+- Find your next song to sync in **What's New > Wanted**. Listen, open an artist's Spotify profile or bookmark a request to claim it for 24 hours.
+- Turn your Lyssna work into Spotify playlists under **Settings > Account > Playlist**. Each playlist gets its own color, symbol and cover with your profile picture.
+
+### 🎤 Lyrics
+
+- Turn on **Auto split syllables on existing word syncs** to add or correct syllable breaks in Apple Music, lrc.red and LRCLIB lyrics. Lyssna and Unison syncs keep their original splits.
+- Lyrics and section headings stay sharp while you scroll. Blur returns when playback takes over.
+- Finished words settle smoothly. Romanization and translations now follow the main line's lift, glow and letter waves.
+- Singer colors are easier to see, and hovering over an active line no longer causes a bright flash. **Rainbow** gives tall and slanted letters more room.
+
+### ✍️ TTML Creator
+
+- **Auto-split new drafts** starts on by default. Fast words get fewer splits or stay whole. Turn it off under **Settings > Timing**. Existing drafts stay unchanged.
+- **Fix splits** and playback share Lyssna's English syllable guide. Corrections arrive automatically. Your custom splits stay on this device and take priority.
+- Choose a color for each singer, drag names to reorder them and move lines between sections without losing voice assignments. Custom colors travel with exported TTML.
+- **Use suggested Duet** keeps the first Spotify artist on the main side and switches sides when the lead changes. Background vocals stay with their lead.
+- **Genius** can find sections before you add timings, match shortened singer names to Spotify credits and fill missing English translations.
+- Undo and redo return to the word you timed. Clicking a word or seeking on the timeline clears the previous selection.
+
+### ✅ Formatting and submissions
+
+- Once you start timing a draft, TTML Creator sends the timed lyrics to Lyssna for a live check after you pause editing. It can automatically fix capitalization, regional spelling, dashes and quotes. **Undo** restores the previous text.
+- **Submit** and **Resend** skip the review window when all checks pass. You can also update a pending submission before a reviewer requests changes.
+
+### 🎧 Playlists and Spotify Tweaks
+
+- Choose **Submissions** for originals and credited edits, or **Contributions** for edits to other people's songs. Sort your playlist, include smaller contributions and refresh on upload, on a schedule or manually.
+- Reviewers can also create **Reviewed** and **Contributions & Reviews** playlists. These refresh manually and exclude self-approvals.
+- **Refined share menu** adds **Copy Clean URL** to playlists. **Playlist cover art** preloads images for **Add to playlist**.
+
+### 🔍 Reviewing
+
+- A speech bubble marks prior reviewer activity. **Summary** brings submissions, revisions, comments and decisions together. Click a username to open their profile inside Spotify.
+- Preview earlier versions beside **Open on site**, restore individual lines and use **Approve with edits** to save corrections with credit.
+- Type a colon and two letters for emoji suggestions in comments, decision notes and **Sync feedback** replies.
+- Admins and moderators with staff access can choose **Split word > Shared dictionary** to update English syllable breaks for everyone.
+
 ## v1.6.0
 
 ### Lyssna Lyrics 1.6.0 is out 🎉
