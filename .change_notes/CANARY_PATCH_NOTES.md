@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-943e55a
+
+### ✨ Highlights
+
+- Fixed a brief white flash when a word started highlighting before its singer color appeared.
+- In **TTML Creator**, **Add singer** now matches the singer boxes. Commas and "&" stay with the preceding singer when the list wraps.
+
 ## v1.6.0-eaaa7f0
 
 ### ✨ Highlights
