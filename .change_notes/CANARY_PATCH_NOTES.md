@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-f464340
+
+### 🛠️ Fixes
+
+- The lyrics source dropdown now leaves a small gap beside the toolbar so the two no longer overlap.
+
 ## v1.6.0-8112755
 
 ### ✨ Highlights
