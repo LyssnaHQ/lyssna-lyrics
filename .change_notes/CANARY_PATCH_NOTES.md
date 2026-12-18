@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-140a21d
+
+### ✨ Highlights
+
+- In **TTML Creator**, open **Check formatting (beta)** beside Submit to see Lyssna's errors and warnings. You can pin or unpin it under **Settings > Shortcuts > Files**.
+- Jump to a flagged line or apply a suggested correction that fits inside one word or syllable without changing its timing.
+- Choose the clean or explicit recording and dispute eligible errors with an optional note for the reviewer. If formatting blocks a Creator upload, the report opens automatically.
+
 ## v1.6.0-85489fa
 
 ### ✨ Highlights
