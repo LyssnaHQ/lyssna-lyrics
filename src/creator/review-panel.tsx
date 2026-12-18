@@ -875,7 +875,7 @@ function VersionPicker({ options, value, disabled, loading, onChange }: {
     const pane = el.closest(".review-panel")?.getBoundingClientRect();
     const below = (pane?.bottom ?? window.innerHeight) - box.bottom - 8;
     const above = box.top - (pane?.top ?? 0) - 72;
-    const flip = below < Math.min(224, (options.length - 1) * 32 + 8) && above > below;
+    const flip = below < Math.min(224, (options.length - 1) * 32) && above > below;
     setPlacement({ above: flip, height: Math.max(40, Math.min(224, flip ? above : below)) });
   };
   useEffect(() => {
