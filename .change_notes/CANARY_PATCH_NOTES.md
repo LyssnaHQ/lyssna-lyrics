@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-89fec8c
+
+### ✨ Highlights
+
+- Each Lyssna playlist type now has its own cover color and symbol. Use **Refresh** in **Account > Playlist** to update existing covers.
+
 ## v1.6.0-a2aba07
 
 ### ✨ Highlights
