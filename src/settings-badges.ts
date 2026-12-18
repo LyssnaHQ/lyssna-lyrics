@@ -13,7 +13,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   "creator-suggest-duet": { revision: 2, label: "Updated" },
   "creator-auto-split": { revision: 1 },
   "creator-forget-splits": { revision: 1 },
-  "fix-ing-splits": { revision: 1, label: "Updated" },
+  "fix-ing-splits": { revision: 2, label: "Updated" },
   "submission-playlist": { revision: 6, label: "Updated" },
   "submission-playlist-order": { revision: 1 },
   "submission-playlist-minor": { revision: 1 },

@@ -1531,7 +1531,7 @@ export function TtmlCreator({
       <Languages size={15} /> Split Japanese per symbol
     </button>}
     {showFixSplits && <button type="button" disabled={!lines.length} onClick={fixDraftSplits}
-      title="Correct existing splits using your saved splits and the syllable dictionary. Whole words stay intact.">
+      title="Correct existing splits using saved splits, the dictionary and speech suggestions. Whole words stay intact.">
       <Scissors size={15} /> {fixSplitsLabel}
     </button>}
   </>;

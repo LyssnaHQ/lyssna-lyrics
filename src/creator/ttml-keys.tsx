@@ -375,7 +375,7 @@ export function CreatorSettingsDialog({
         </SettingRow>
       )) : []),
       <SettingRow key="fix-ing-splits" label={fixSplitsLabel}
-        help={'Show the button that corrects existing syllable splits using your saved splits and the dictionary. For unknown words ending in "ing", it can move the last split up to 50 ms earlier.'}>
+        help={'Correct existing splits using saved splits and the dictionary. Speech suggestions can move consonants onto vowel-led syllables without changing timing. The fallback for "ing" can shift the last split up to 50 ms earlier.'}>
         <Toggle label={fixSplitsLabel} checked={showFixSplits} onChange={onShowFixSplits} />
       </SettingRow>,
     ]],
