@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-f4f6280
+
+### ✨ Highlights
+
+- Fixed **Rainbow** clipping the edges of slanted letters and numbers in song titles, artist names, and years.
+
 ## v1.6.0-6fb451a
 
 ### ✨ Highlights
