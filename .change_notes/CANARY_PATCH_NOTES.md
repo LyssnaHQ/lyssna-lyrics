@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-3bb1564
+
+### 🎤 Lyrics
+
+- Romanization and translations beneath the lyrics now use the same lift, scaling, glow, and letter waves as the main line.
+
 ## v1.6.0-4169eb6
 
 ### ✨ Highlights
