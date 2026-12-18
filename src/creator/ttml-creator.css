@@ -840,7 +840,8 @@
   flex: 1 1 175px;
   min-width: 0;
 }
-.ttml-singer-add .lyssna-suggestion-control > input {
+.ttml-creator .ttml-singer-add .lyssna-suggestion-control > input {
+  padding-inline: 10px;
   background: transparent;
   font-size: 13px;
   border: 0;

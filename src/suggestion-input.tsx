@@ -30,7 +30,7 @@ export function SuggestionInput({ view, label, value, selected = value, options,
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState<string>();
   const [active, setActive] = useState(-1);
-  const filter = optionKey(query?.trim() ?? "");
+  const filter = optionKey((openOnFocus ? value : query)?.trim() ?? "");
   const matches = options.filter(option => optionKey(option).includes(filter));
   const expanded = !disabled && open && matches.length > 0;
   const highlighted = expanded ? matches[active] : undefined;
@@ -45,9 +45,11 @@ export function SuggestionInput({ view, label, value, selected = value, options,
     setActive(-1);
   }
 
-  function choose(option: string) {
-    close();
-    onChoose(option);
+  function commit(option: string, accept = onChoose) {
+    setOpen(!!openOnFocus);
+    setQuery(undefined);
+    setActive(-1);
+    accept(option);
   }
 
   return <div className="lyssna-suggestion-control" ref={control}>
@@ -58,7 +60,8 @@ export function SuggestionInput({ view, label, value, selected = value, options,
       onFocus={event => {
         event.currentTarget.select();
         if (openOnFocus) setOpen(true);
-      }} onBlur={() => { close(); onFinish?.(query); }}
+      }} onClick={() => { if (openOnFocus) setOpen(true); }}
+      onBlur={() => { close(); onFinish?.(query); }}
       onChange={event => {
         const next = event.currentTarget.value;
         setQuery(next);
@@ -69,8 +72,7 @@ export function SuggestionInput({ view, label, value, selected = value, options,
         if (event.nativeEvent.isComposing) return;
         if (onCommitText && (event.key === "," || (event.key === "Enter" && highlighted === undefined))) {
           event.preventDefault();
-          close();
-          onCommitText(value);
+          commit(value, onCommitText);
         } else if (event.key === "Escape" && (open || query !== undefined)) {
           event.preventDefault();
           event.stopPropagation();
@@ -79,7 +81,7 @@ export function SuggestionInput({ view, label, value, selected = value, options,
         } else if (event.key === "Enter" && (open || query !== undefined)) {
           if (highlighted !== undefined) {
             event.preventDefault();
-            choose(highlighted);
+            commit(highlighted);
           } else {
             if (onFinish) event.preventDefault();
             close();
@@ -93,15 +95,15 @@ export function SuggestionInput({ view, label, value, selected = value, options,
           setActive(next);
         }
       }} />
-    <button type="button" tabIndex={-1} disabled={disabled}
+    {!openOnFocus && <button type="button" tabIndex={-1} disabled={disabled}
       aria-label={`${expanded ? "Hide" : "Show"} ${label.toLowerCase()} suggestions`}
       onPointerDown={event => event.preventDefault()} onClick={() => { input.current?.focus(); setOpen(!open); setActive(-1); }}>
       <ChevronDown size={16} aria-hidden="true" />
-    </button>
-    <ul className="lyssna-suggestion-options" ref={list} id={id} popover="auto" role="listbox" aria-label={`${label} suggestions`}
-      onToggle={event => { if (event.newState === "closed" && !list.current?.matches(":popover-open")) setOpen(false); }}>
+    </button>}
+    <ul className="lyssna-suggestion-options" ref={list} id={id} popover={openOnFocus ? "manual" : "auto"} role="listbox" aria-label={`${label} suggestions`}
+      onToggle={event => { if (!openOnFocus && event.newState === "closed" && !list.current?.matches(":popover-open")) setOpen(false); }}>
       {matches.map((option, index) => <li key={option} id={`${id}-${index}`} role="option" aria-selected={option === selected}
-        data-active={index === active || undefined} onPointerDown={event => event.preventDefault()} onClick={() => choose(option)}>
+        data-active={index === active || undefined} onPointerDown={event => event.preventDefault()} onClick={() => commit(option)}>
         <span>{option}</span>{option === selected && <Check size={14} aria-hidden="true" />}
       </li>)}
     </ul>
