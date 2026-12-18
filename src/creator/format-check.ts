@@ -10,26 +10,32 @@ export type FormatOptions = {
 };
 export type FormatIssue = {
   begin_ms?: number; end_ms?: number;
+  rule: string; spans?: [number, number] | null;
   id: string; severity: "warning" | "error"; message: string; category: string;
   line: number | null; start: number; end: number; text: string; background: boolean;
   suggestion: string | null; alternatives?: string[]; disputable: boolean; disputed: boolean;
 };
 export type FormatReport = {
   passed: boolean; enforced: boolean; needs_version: boolean;
-  capitalisation?: { style: "normal" | "lowercase" | "uppercase"; source: "default" | "artist" | "song"; artist?: string | null };
+  capitalisation?: { style: "normal" | "lowercase" | "uppercase"; source: "default" | "title" | "song"; title?: string | null };
+  spelling?: { region: SpellingRegion; artist?: string | null };
   content_version: { used?: string; detected?: string; source?: string; override?: boolean };
   skipped: { rule: string; reason: string }[];
-  lines: { index: number; text: string; background: { start: number; end: number }[] }[];
+  lines: { index: number; text: string; spans?: { start: number; end: number }[]; background: { start: number; end: number }[] }[];
   issues: FormatIssue[];
 };
 export type CapitalisationStyle = NonNullable<FormatReport["capitalisation"]>["style"];
 
-export async function setArtistStyle(artist: string, style: CapitalisationStyle, account: string) {
-  if (readActAs()) throw new Error("Stop acting as another user before changing artist styles.");
-  const response = await lyssnaAccountRequest("/v1/admin/format-check/styles", { artist, style }, "PUT", account, true);
+export type SpellingRegion = "american" | "british" | "canadian";
+export type StyleOverride = { song_id: string; style: CapitalisationStyle } | { artist: string; region: SpellingRegion };
+
+export async function saveFormatStyle(change: StyleOverride, account: string) {
+  if (readActAs()) throw new Error("Stop acting as another user before changing formatting.");
+  const path = "style" in change ? "styles" : "spelling-regions";
+  const response = await lyssnaAccountRequest("/v1/admin/format-check/" + path, change, "PUT", account, true);
   if (!response?.ok) {
     const problem = await response?.json().catch(() => null);
-    throw new Error(problem?.message || "Couldn't update the artist's capitalisation.");
+    throw new Error(problem?.message || "Couldn't update the formatting preference.");
   }
 }
 export class FormatFailure extends Error {
@@ -38,13 +44,14 @@ export class FormatFailure extends Error {
   }
 }
 
-export async function checkFormatting(ttml: string, context: { spotify?: string; isrc?: string; submission?: string },
+export async function checkFormatting(ttml: string, context: { title?: string; artists?: string[]; spotify?: string; isrc?: string; submission?: string },
   options: FormatOptions) {
   const links = [];
   const isrc = normalizeIsrc(context.isrc);
   if (isrc) links.push({ platform: "isrc", external_id: isrc });
   if (context.spotify && /^[a-zA-Z0-9]{22}$/.test(context.spotify)) links.push({ platform: "spotify", external_id: context.spotify });
-  const body = { ttml, ...options, ...(context.submission ? { submission_id: context.submission } : { links }) };
+  const body = { ttml, title: context.title, artists: context.artists, ...options,
+    ...(context.submission ? { submission_id: context.submission } : { links }) };
   const path = "/v1/format-check";
   const response = hasLyssnaSession()
     ? await lyssnaAccountRequest(readActAs() ? withActAs(path) : path, body, undefined, undefined, true)
@@ -57,7 +64,8 @@ export async function checkFormatting(ttml: string, context: { spotify?: string;
   return await response.json() as FormatReport;
 }
 
-// The API counts exported paragraphs, including any nested background groups.
+// Resolve the API's paragraph offsets once per report. A paragraph can contain
+// multiple background rows, and partially timed exports omit untimed units.
 export function formatTargets(lines: CreatorLine[], report: FormatReport, untimed: boolean) {
   const { paragraphs } = ttmlParagraphs(lines);
   const indices = new Map(lines.map((line, i) => [line, i]));
@@ -72,20 +80,83 @@ export function formatTargets(lines: CreatorLine[], report: FormatReport, untime
     const text = source.text;
     if (!line || (issue.background && bg < 0)) return { text };
     const index = indices.get(line)!;
+    const timedOnly = !untimed && !lineTimingOnly(line);
+    const preceding = timedOnly && issue.background ? [paragraph.lead, ...paragraph.backgrounds.slice(0, bg)] : [];
+    let span = preceding.reduce((sum, row) => sum + (row && !lineTimingOnly(row) ? row.units.filter(timed).length : 0), 0);
     const base = issue.background ? source.background[bg].start : 0;
-    const units = untimed || lineTimingOnly(line) ? line.units : line.units.filter(timed);
-    let offset = base;
-    for (const [i, unit] of units.entries()) {
-      if (i && !unit.joined) offset++;
-      if (!text.startsWith(unit.text, offset)) break;
-      const end = offset + unit.text.length;
-      if (issue.start >= offset && issue.end <= end && text.slice(issue.start, issue.end) === issue.text) {
-        const unitIndex = line.units.indexOf(unit);
-        const replace = (value: string) => unit.text.slice(0, issue.start - offset) + value + unit.text.slice(issue.end - offset);
-        return { text, index, unitIndex, replace };
+    let at = base;
+    const pieces = line.units.flatMap((unit, i) => {
+      if (timedOnly && !timed(unit)) return [];
+      const range = timedOnly ? source.spans?.[span++] : undefined;
+      const start = range?.start ?? (at + (at > base && !unit.joined ? 1 : 0));
+      at = range?.end ?? start + unit.text.length;
+      return [{ start, end: at, i }];
+    });
+    const first = pieces.find(p => issue.start < p.end && issue.end >= p.start)
+      ?? pieces.find(p => p.end === issue.start);
+    const replace = (value: string, row = line): CreatorLine | undefined => {
+      if (!first || text.slice(issue.start, issue.end) !== issue.text || value === issue.text) return;
+      let from = issue.start, to = issue.end;
+      const units = row.units.slice();
+      const join = (i: number) => {
+        units[i] = { ...units[i], joined: true, explicitSpace: undefined };
+      };
+      // A dash suggestion can also consume spaces beside a timed word.
+      if (from === first.start - 1 && text[from] === " " && first.i > 0 && pieces.some(p => p.i === first.i - 1)) {
+        if (value.startsWith(" ")) value = value.slice(1);
+        else join(first.i);
+        from++;
       }
-      offset = end;
-    }
-    return { text, index };
+      if (to === first.end + 1 && text[first.end] === " " && pieces.some(p => p.i === first.i + 1)) {
+        if (value.endsWith(" ")) value = value.slice(0, -1);
+        else join(first.i + 1);
+        to--;
+      }
+      // Trim unchanged edges so a length change can stay inside one syllable.
+      while (from < to && value && text[from] === value[0]) { from++; value = value.slice(1); }
+      while (to > from && value && text[to - 1] === value.at(-1)) { to--; value = value.slice(0, -1); }
+      const single = pieces.find(p => p.start <= from && p.end >= to);
+      if (!single && value.length !== to - from) return;
+      let cursor = from;
+      for (const p of single ? [single] : pieces) {
+        const start = Math.max(from, p.start), end = Math.min(to, p.end);
+        if (!single && start >= end) continue;
+        if (text.slice(cursor, start) !== value.slice(cursor - from, start - from)) return;
+        const unit = units[p.i];
+        if (unit.text !== text.slice(p.start, p.end)) return;
+        const insert = single ? value : value.slice(start - from, end - from);
+        const edited = unit.text.slice(0, start - p.start) + insert + unit.text.slice(end - p.start);
+        if (!edited.trim()) return;
+        units[p.i] = { ...unit, text: edited };
+        cursor = end;
+      }
+      if (cursor !== to) return;
+      return { ...row, units };
+    };
+    return { text, index, unitIndex: first?.i, replace };
   });
+}
+
+// The server supplies every correction. Only apply the app's automatic
+// categories, leaving ambiguous suggestions and disputes for the editor.
+const automatic = new Set(["regional_spelling", "line_capital", "all_caps", "dashes", "quotes"]);
+export function autoFix(lines: CreatorLine[], report: FormatReport, untimed: boolean) {
+  const candidates = report.issues.map((issue, i) => ({ issue, i }))
+    .filter(({ issue }) => automatic.has(issue.rule) && issue.suggestion != null && !issue.disputed)
+    .sort((a, b) => b.issue.start - a.issue.start);
+  if (!candidates.length) return;
+  const targets = formatTargets(lines, report, untimed);
+  const next = lines.slice();
+  const limits = new Map<number, number>();
+  let fixed = 0;
+  for (const { issue, i } of candidates) {
+    const { index, replace } = targets[i];
+    if (index === undefined || issue.end > (limits.get(index) ?? Infinity)) continue;
+    const row = replace?.(issue.suggestion!, next[index]);
+    if (!row) continue;
+    next[index] = row;
+    limits.set(index, issue.start);
+    fixed++;
+  }
+  return fixed ? { lines: next, fixed } : undefined;
 }

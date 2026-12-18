@@ -79,7 +79,7 @@ function drawSubmissionCover(canvas: HTMLCanvasElement, username: string, order:
   ctx.fillStyle = "#ffffff38";
   ctx.fillRect(76, 792, 872, 2);
   label(order, 76, 878, 52, 700, "#ffffff");
-  label(filter, 76, 948, 45, 500, "#b9d5cd");
+  if (filter) label(filter, 76, 948, 45, 500, "#b9d5cd");
 }
 
 export async function submissionCover(username: string, order: string, filter: string, avatarUrl?: string) {

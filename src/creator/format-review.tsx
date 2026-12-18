@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, LoaderCircle, ChevronDown, LocateFixed, X } from "lucide-react";
 import { dismissOnBackdrop } from "../backdrop";
-import { checkFormatting, formatTargets, setArtistStyle, type CapitalisationStyle, type FormatIssue, type FormatOptions, type FormatReport } from "./format-check";
+import { checkFormatting, formatTargets, saveFormatStyle, type StyleOverride, type FormatIssue, type FormatOptions, type FormatReport } from "./format-check";
 import { cachedLyssnaProfile, lyssnaNeedsStaffAccess } from "../lyssna-account";
 import { readActAs } from "../lyssna-act-as";
 import { formatTime, type CreatorLine } from "./ttml-creator-model";
@@ -9,7 +9,7 @@ import { formatTime, type CreatorLine } from "./ttml-creator-model";
 type Context = Parameters<typeof checkFormatting>[1];
 
 export function useLiveFormatting(uri: string | undefined, revision: string | undefined, ttml: string,
-  { spotify, isrc, submission }: Context, options: FormatOptions | undefined, paused: boolean) {
+  { spotify, isrc, submission, title, artists }: Context, options: FormatOptions | undefined, paused: boolean) {
   // Live, manual and submission checks share one upload slot. Superseded
   // requests drop out while waiting for the preceding upload to finish.
   const flight = useRef(Promise.resolve());
@@ -21,8 +21,8 @@ export function useLiveFormatting(uri: string | undefined, revision: string | un
   const content_version = options?.content_version;
   const disputes = options?.disputes;
   const draft = useMemo(() => ttml && uri ? {
-    uri, revision, ttml, context: { spotify, isrc, submission }, options: { content_version, disputes },
-  } : undefined, [uri, revision, ttml, spotify, isrc, submission, content_version, disputes]);
+    uri, revision, ttml, context: { spotify, isrc, submission, title, artists }, options: { content_version, disputes },
+  } : undefined, [uri, revision, ttml, spotify, isrc, submission, title, artists, content_version, disputes]);
   const [result, setResult] = useState<{ draft: typeof draft; report?: FormatReport; error?: string }>();
   const current = draft && result?.draft === draft ? result : undefined;
   useEffect(() => {
@@ -54,10 +54,11 @@ export function useLiveFormatting(uri: string | undefined, revision: string | un
   return { report, status, indicator, onChecked, run, invalidate };
 }
 
-export function FormatReview({ run, invalidate, artist, anchor, ttml, lines, context, options, initial, onChecked, onOptions, onClose, onGo, locked, coverage, onConfirm, action }: {
+export function FormatReview({ run, invalidate, artist, songId, anchor, ttml, lines, context, options, initial, onChecked, onOptions, onClose, onGo, locked, coverage, onConfirm, action }: {
   invalidate(): void;
   run: ReturnType<typeof useLiveFormatting>["run"];
   artist?: string;
+  songId?: string;
   anchor?: DOMRect;
   onChecked(ttml: string, options: FormatOptions, report: FormatReport): void;
   onConfirm?: () => void;
@@ -70,7 +71,7 @@ export function FormatReview({ run, invalidate, artist, anchor, ttml, lines, con
   initial?: FormatReport;
   onOptions(value: FormatOptions): void;
   onClose(): void;
-  onGo(line: number, unit: number, replacement?: string): void;
+  onGo(line: number, unit: number, replacement?: CreatorLine): void;
   locked: boolean;
 }) {
   const [report, setReport] = useState(initial);
@@ -80,17 +81,19 @@ export function FormatReview({ run, invalidate, artist, anchor, ttml, lines, con
   const [request, setRequest] = useState<FormatOptions | undefined>(() => initial ? undefined : options);
   const [checked, setChecked] = useState(options);
   const targets = useMemo(() => report ? formatTargets(lines, report, coverage === "untimed") : [], [report, lines, coverage]);
-  const { spotify, isrc, submission } = context;
+  const { spotify, isrc, submission, title, artists } = context;
+  const checkedCallback = useRef(onChecked);
+  checkedCallback.current = onChecked;
   useEffect(() => {
     if (!request) return;
     let live = true;
     setError("");
     setBusy(true);
-    void run(ttml, { spotify, isrc, submission }, request, () => live).then(result => {
+    void run(ttml, { spotify, isrc, submission, title, artists }, request, () => live).then(result => {
       if (!live || !result) return;
       setChecked(request);
       setReport(result);
-      onChecked(ttml, request, result);
+      checkedCallback.current(ttml, request, result);
     }).catch(err => {
       if (live) setError(err instanceof Error ? err.message : String(err));
     }).finally(() => {
@@ -100,18 +103,21 @@ export function FormatReview({ run, invalidate, artist, anchor, ttml, lines, con
       }
     });
     return () => { live = false; };
-  }, [request, ttml, spotify, isrc, submission, onChecked, run]);
+  }, [request, ttml, spotify, isrc, submission, title, artists, run]);
   const disputes = options.disputes ?? [];
   const errors = report?.issues.filter(i => i.severity === "error" && !i.disputed && !disputes.some(d => d.issue_id === i.id)).length ?? 0;
   const warnings = report?.issues.filter(i => i.severity === "warning").length ?? 0;
   const dirty = checked.content_version !== options.content_version || checked.disputes !== options.disputes;
-  const [saving, setSaving] = useState<CapitalisationStyle>();
+  const [saving, setSaving] = useState<StyleOverride>();
   const [styleError, setStyleError] = useState("");
   const account = cachedLyssnaProfile();
   const moderator = account?.id && (account.role === "moderator" || account.role === "admin") &&
     !lyssnaNeedsStaffAccess(true) && !readActAs();
   const capital = report?.capitalisation;
-  const primary = capital?.artist || artist;
+  const spelling = report?.spelling;
+  const primary = spelling?.artist || artist;
+  const style = saving && "style" in saving ? saving.style : capital?.style;
+  const region = saving && "region" in saving ? saving.region : spelling?.region;
   const version = report?.content_version;
   const pending = busy || !!request || !!saving;
   // Only the first check started by Submit can continue automatically.
@@ -128,12 +134,12 @@ export function FormatReview({ run, invalidate, artist, anchor, ttml, lines, con
     onOptions(next);
     setRequest(next);
   };
-  const saveStyle = async (style: CapitalisationStyle) => {
-    if (!moderator || !account?.id || !primary || pending || (capital?.source !== "song" && capital?.style === style)) return;
+  const saveStyle = async (change: StyleOverride) => {
+    if (!moderator || !account?.id || pending) return;
     setStyleError("");
-    setSaving(style);
+    setSaving(change);
     try {
-      await setArtistStyle(primary, style, account.id);
+      await saveFormatStyle(change, account.id);
       invalidate();
       setRequest({ ...options });
     } catch (err) {
@@ -187,14 +193,24 @@ export function FormatReview({ run, invalidate, artist, anchor, ttml, lines, con
             {options.content_version && <button className="format-link" disabled={pending}
               onClick={() => recheck({ ...options, content_version: undefined })}>Use automatic</button>}
           </div>
-          {capital && <div className="format-version">
-            <span>Capitalisation <strong>{({ normal: "Sentence case", lowercase: "lowercase", uppercase: "UPPERCASE" })[saving ?? capital.style]}</strong>
+          {style && <div className="format-version">
+            <span>Capitalisation <strong>{({ normal: "Sentence case", lowercase: "lowercase", uppercase: "UPPERCASE" })[style]}</strong>
+              {moderator && songId && <small>Applies to this song only</small>}</span>
+            {moderator && songId && <span className="format-version-pick" role="group" aria-label="This song's capitalisation">
+              {(["normal", "lowercase", "uppercase"] as const).map(next =>
+                <button key={next} disabled={pending} aria-label={next} aria-pressed={style === next}
+                  onClick={() => next !== style && void saveStyle({ song_id: songId, style: next })}>
+                  {next === "normal" ? "Aa" : next === "lowercase" ? "aa" : "AA"}</button>)}
+            </span>}
+          </div>}
+          {region && <div className="format-version">
+            <span>Spelling <strong>{({ american: "American English", british: "British English", canadian: "Canadian English" })[region]}</strong>
               {moderator && primary && <small>Applies to every song led by {primary}</small>}</span>
-            {moderator && primary && <span className="format-version-pick" role="group" aria-label={`${primary}'s capitalisation`}>
-              {(["normal", "lowercase", "uppercase"] as const).map(style =>
-                <button key={style} disabled={pending} aria-label={style}
-                  aria-pressed={(saving ?? (capital.source === "song" ? undefined : capital.style)) === style}
-                  onClick={() => void saveStyle(style)}>{style === "normal" ? "Aa" : style === "lowercase" ? "aa" : "AA"}</button>)}
+            {moderator && primary && <span className="format-version-pick" role="group" aria-label={`${primary}'s spelling`}>
+              {(["american", "british", "canadian"] as const).map(next =>
+                <button key={next} disabled={pending} aria-label={next} aria-pressed={region === next}
+                  onClick={() => next !== region && void saveStyle({ artist: primary, region: next })}>
+                  {({ american: "US", british: "UK", canadian: "CA" })[next]}</button>)}
             </span>}
           </div>}
           {report.skipped.map(item => <p className="format-note" key={item.rule}>Skipped {item.rule} ({item.reason.replaceAll("_", " ")}).</p>)}
@@ -209,13 +225,9 @@ export function FormatReview({ run, invalidate, artist, anchor, ttml, lines, con
               const issue = report.issues[i];
               const { index, text, unitIndex = 0, replace } = targets[i];
               const dispute = disputes.find(d => d.issue_id === issue.id);
-              const fix = (value: string) => {
-                const fixed = replace?.(value);
-                return index !== undefined && fixed && !locked && !pending && !/\s/.test(fixed) &&
-                  fixed !== lines[index].units[unitIndex].text ? fixed : undefined;
-              };
+              const fix = (value: string) => !locked && !pending ? replace?.(value) : undefined;
               return <FormatIssueRow key={issue.id} issue={issue} text={text} row={index} note={dispute?.note ?? (dispute ? "" : undefined)}
-                fixable={value => !!fix(value)} onFix={value => { if (index !== undefined && fix(value)) onGo(index, unitIndex, fix(value)); }}
+                fixable={value => !!fix(value)} onFix={value => { const row = fix(value); if (index !== undefined && row) onGo(index, unitIndex, row); }}
                 onJump={() => { if (index !== undefined) onGo(index, unitIndex); }}
                 canDispute={!pending && (!!dispute || disputes.length < 200)}
                 onDispute={note => {

@@ -7,14 +7,14 @@ const badgeLifetime = 24 * 60 * 60 * 1000;
 // Use the SettingRow key or source:<id>. For submenu rows, list their entry rows as parents.
 const revisions: Record<string, { revision: number; label?: "Updated"; parents?: readonly string[] }> = {
   ...Object.fromEntries(shortcutGroups.flatMap(([, group]) => group.map(([id]) => [shortcutBadge(id), { revision: 1 }]))),
-  [shortcutBadge("formatCheck")]: { revision: 2, label: "Updated" },
+  [shortcutBadge("formatCheck")]: { revision: 3, label: "Updated" },
   liquid_glass: { revision: 1, label: "Updated" },
   "creator-pin-reset": { revision: 1 },
   "creator-suggest-duet": { revision: 2, label: "Updated" },
   "creator-auto-split": { revision: 1 },
   "creator-forget-splits": { revision: 1 },
   "fix-ing-splits": { revision: 1, label: "Updated" },
-  "submission-playlist": { revision: 4, label: "Updated" },
+  "submission-playlist": { revision: 5, label: "Updated" },
   "submission-playlist-order": { revision: 1 },
   "submission-playlist-minor": { revision: 1 },
   "submission-playlist-schedule": { revision: 1 },

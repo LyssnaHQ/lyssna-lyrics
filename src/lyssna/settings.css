@@ -1185,6 +1185,7 @@ button.setting-badge:focus-visible {
 .nightly-step.failed > svg {
   color: #f15e6c;
 }
+.playlist-refreshing,
 .nightly-step.running > svg {
   animation: nightly-spin 1s linear infinite;
 }

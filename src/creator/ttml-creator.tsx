@@ -57,7 +57,7 @@ import { creatorSpotifyTrack, creatorTrackMeta, readCreatorTrackMetadata } from 
 import { parseLocalTtml } from "../local-lyrics";
 import type { SubmissionFeedback } from "../lyssna-submission";
 import { FormatReview, useLiveFormatting } from "./format-review";
-import { FormatFailure, type FormatOptions, type FormatReport } from "./format-check";
+import { autoFix, FormatFailure, type FormatOptions, type FormatReport } from "./format-check";
 import { applySongDraftToReview, matchesReview, resumeReviewLines, reviewMetadata, reviewTtmlWithEdits, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
 import { matchingReviewLines, matchingWordQuote, type ReviewQuoteWord } from "./review-quotes";
 import { resendSync } from "./submission-feedback";
@@ -522,6 +522,7 @@ export function TtmlCreator({
     writeStorage("lyssna.ttml-spectrum-division", String(next));
   }, []);
   const [reviewEdit, setReviewEdit] = useState<ReviewRevision & {
+    songId?: string;
     uri: string; baseline: string; ttml: string; lyrics: Lyrics; lines: CreatorLine[]; entries: MetaEntry[];
   }>();
   const [draftReview, setDraftReview] = useState<ReviewRevision>();
@@ -2948,7 +2949,7 @@ export function TtmlCreator({
       !!box.closest(".ttml-creator")
     );
   };
-  const [formatDialog, setFormatDialog] = useState<{ uri: string; lines: CreatorLine[]; ttml: string; report?: FormatReport; forSubmit?: boolean; anchor?: DOMRect }>();
+  const [formatDialog, setFormatDialog] = useState<{ uri: string; lines: CreatorLine[]; ttml: string; report?: FormatReport; forSubmit?: boolean; anchor?: DOMRect; pass?: number }>();
   const [formatChoice, setFormatChoice] = useState<{ uri: string; revision?: string; lines: CreatorLine[]; options: FormatOptions }>();
   const formatRevision = activeReview?.revision ?? revisionToResend?.revision;
   const formatOptions = useMemo(() => {
@@ -3056,7 +3057,7 @@ export function TtmlCreator({
       const metadata = reviewMetadata(song, lyrics);
       const reviewEntries = withTrackMetadata(metadata, song);
       const binding = {
-        id: submission.id, uri, revision: submission.head_revision_id, submitterId,
+        id: submission.id, uri, revision: submission.head_revision_id, submitterId, songId: submission.song_id,
         baseline: toTtml(loaded, song, reviewEntries), ttml: submittedTtml, lyrics, lines: loaded, entries: reviewEntries,
       };
       flushDraft();
@@ -3251,7 +3252,10 @@ export function TtmlCreator({
   const submitLabel = checkingSubmission ? "Cancel formatting check" : revisionToResend ? "Resend for review" : "Submit to Lyssna";
   const unchangedRevision = !!revisionToResend && !!activeReview && reviewTtml === activeReview.baseline;
   const submissionTtml = () => revisionToResend ? saveReviewTtml() || ttml() : ttml();
+  const formatArtists = useMemo(() => track?.artists.map(artist => artist.name), [track]);
   const formatContext = {
+    title: track?.name,
+    artists: formatArtists,
     spotify: track?.is_local ? undefined : track?.id,
     isrc: track?.is_local && here ? localIsrc : track?.spotify?.isrc ?? appleOriginal?.isrc,
     submission: formatDialog?.forSubmit ? revisionToResend?.id : activeReview?.id ?? revisionToResend?.id,
@@ -3262,6 +3266,38 @@ export function TtmlCreator({
     [liveEnabled, lines, songMetadata, entries]);
   const liveFormat = useLiveFormatting(trackUri, formatRevision, liveTtml, formatContext, formatOptions,
     !!formatDialog || submitting);
+  const explicit = songMetadata?.spotifyFields?.some(field => field.key === "explicit" && field.values.includes("true"));
+  // A restored undo snapshot should stay restored. Never apply stale results
+  // to a newer draft, or automatically rewrite a disputed submission.
+  const corrected = useRef(new WeakSet<CreatorLine[]>());
+  const correctionPasses = useRef(new WeakMap<CreatorLine[], number>());
+  const applyFormatting = (report: FormatReport, options: FormatOptions) => {
+    if (!track || !songMetadata || lines !== linesRef.current || submitting || draftPreview || resettingSource) return;
+    const pick = report.needs_version && explicit && !options.content_version && !formatChoice;
+    const passes = correctionPasses.current.get(lines) ?? 0;
+    const fixes = passes < 3 && !textMode && !textLocked && !options.disputes?.length && !corrected.current.has(lines)
+      ? autoFix(lines, report, !done) : undefined;
+    if (fixes) {
+      corrected.current.add(lines);
+      setLines(fixes.lines);
+      if (linesRef.current !== lines) {
+        correctionPasses.current.set(linesRef.current, passes + 1);
+        notify(`Fixed ${fixes.fixed} formatting ${fixes.fixed === 1 ? "problem" : "problems"}. ${MODIFIER}+Z to undo.`);
+      }
+    }
+    const next = linesRef.current;
+    if (pick) setFormatChoice({ uri: track.uri, revision: formatRevision, lines: next,
+      options: { ...options, content_version: "explicit" } });
+    if (!formatDialog || (!pick && next === lines)) return;
+    // Check the exact corrected export again before allowing submission.
+    const xml = next === lines ? formatDialog.ttml : !done ? untimedFormatTtml(next) : toTtml(next, songMetadata, entries);
+    setFormatDialog({ ...formatDialog, lines: next, ttml: next !== lines && activeReview
+      ? reviewTtmlWithEdits(activeReview, next, entries, xml) : xml, report: undefined, pass: (formatDialog.pass ?? 0) + 1 });
+  };
+  useEffect(() => {
+    if (liveFormat.report && !working && !formatDialog && !typingInCreator())
+      applyFormatting(liveFormat.report, formatOptions ?? {});
+  }, [liveFormat.report, working, formatDialog, formatOptions, explicit, lines, textLocked]);
   const checkSubmission = () => {
     if (!track || submitting || formatDialog) return;
     setFormatDialog({ uri: track.uri, lines, ttml: submissionTtml(), forSubmit: true });
@@ -3607,7 +3643,6 @@ export function TtmlCreator({
             aria-label={`Check formatting (beta) ${liveFormat.status}`} onClick={event => setFormatDialog({
               anchor: event.currentTarget.getBoundingClientRect(),
               uri: track.uri, lines, ttml: liveTtml || (!done ? untimedFormatTtml(lines) : saveReviewTtml() || ttml()),
-              report: liveFormat.report,
             })}>
             <ListChecks size={16} /><span className="ttml-label">Check</span>
             <span className="ttml-format-beta">Beta</span>{liveFormat.indicator}
@@ -4638,12 +4673,17 @@ export function TtmlCreator({
         />
       )}
       {formatDialog?.uri === track.uri && formatDialog.lines === lines && <FormatReview
+        key={formatDialog.pass ?? 0}
+        songId={activeReview?.songId ?? (state.lyrics_uri === track.uri ? state.lyrics?.lyssna?.songId : undefined)}
         run={liveFormat.run} invalidate={liveFormat.invalidate} artist={track.artists[0]?.name} anchor={formatDialog.anchor}
         onConfirm={formatDialog.forSubmit ? () => void submit() : undefined}
         action={revisionToResend ? "resend" : "submit"}
         ttml={formatDialog.ttml} lines={lines} initial={formatDialog.report} locked={textLocked || textMode}
         coverage={!done ? "untimed" : done < total ? "partial" : "complete"}
-        context={formatContext} onChecked={liveFormat.onChecked}
+        context={formatContext} onChecked={(xml, options, report) => {
+          liveFormat.onChecked(xml, options, report);
+          applyFormatting(report, options);
+        }}
         options={formatOptions ?? {}}
         onOptions={options => setFormatChoice({ uri: track.uri, revision: formatRevision, lines, options })}
         onClose={() => setFormatDialog(undefined)}
@@ -4651,12 +4691,10 @@ export function TtmlCreator({
           setFormatDialog(undefined);
           clearTimelineSelection();
           setTab("write");
-          if (replacement !== undefined) {
-            setLines(lines.map((row, i) => i !== line ? row : { ...row, units: row.units.map((word, j) =>
-              j === unit ? { ...word, text: replacement } : word) }));
-          }
+          if (replacement) setLines(lines.map((row, i) => i === line ? replacement : row));
           setCursor({ line, unit });
-          scrolledAt.current = Date.now();
+          clickedLine.current = undefined;
+          scrolledAt.current = Date.now() + 7000;
           window.requestAnimationFrame(() => centre(line, true, true));
         }} />}
       {reviewingGenius && reviewedChanges && <GeniusReview

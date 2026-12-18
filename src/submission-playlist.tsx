@@ -86,8 +86,7 @@ async function contributions(account: string, prefs: Preferences) {
   eligible.sort((a, b) => compare(a, b) || a.title.localeCompare(b.title) || a.song_id.localeCompare(b.song_id));
   const linked = eligible.filter(song => /^[a-zA-Z0-9]{22}$/.test(song.spotify_id ?? ""));
   const tracks = [...new Set(linked.map(song => `spotify:track:${song.spotify_id}`))];
-  const filter = linked.every(song => song.original) ? "Originals only" :
-    prefs.includeMinor ? "All contributions" : "Minor contributions excluded";
+  const filter = linked.some(song => !song.original && song.share < 10) ? "Includes minor contributions" : "";
   return { tracks, filter, missing: eligible.length - linked.length, excluded: songs.length - eligible.length };
 }
 
@@ -338,7 +337,7 @@ export function SubmissionPlaylist({ host, account, spotify, username, setFeedba
       help={uri ? "Refresh to update tracks and artwork." : "Create a Spotify playlist from your approved contributions."}>
       <div className="settings-actions lyssna-account-actions">
         <button type="button" className="pill outline" disabled={!!task} aria-busy={!!task} onClick={refresh}>
-          {uri ? <RefreshCw size={14} /> : <ListMusic size={14} />}
+          {uri ? <RefreshCw size={14} className={task ? "playlist-refreshing" : undefined} /> : <ListMusic size={14} />}
           {task ? "Syncing..." : uri ? "Refresh" : "Create playlist"}
         </button>
       </div>
