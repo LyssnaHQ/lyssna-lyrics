@@ -259,16 +259,16 @@ export class Spring {
   ) {
     this.position = this.goal = position;
   }
-  step(seconds: number, restTolerance = 0, settle = false): number {
+  step(seconds: number, restTolerance = 0, settleRate = 0): number {
     const offset = this.position - this.goal;
     let v = this.velocity;
     if (!offset && !v) return this.position;
     // A critically damped return can still cross the goal if the incoming
     // velocity is too high. Bound it so offset + (v + f * offset) * t
-    // keeps its sign. Double the frequency to keep the original return brisk.
-    const d = settle ? 1 : this.damping;
-    const f = this.frequency * 2 * Math.PI * (settle ? 2 : 1);
-    if (settle && offset * (v + f * offset) <= 0) v = -f * offset;
+    // keeps its sign even as the return speeds up.
+    const d = settleRate ? 1 : this.damping;
+    const f = this.frequency * 2 * Math.PI * (settleRate || 1);
+    if (settleRate && offset * (v + f * offset) <= 0) v = -f * offset;
     // With a fixed goal, the undamped amplitude bounds the remaining travel.
     // Checking velocity too keeps a fast crossing from ending a bounce early.
     if (restTolerance && f > 0 && d >= 0 &&
@@ -545,6 +545,7 @@ export function letterGoals(
  * resting shape. */
 export class SyllableSprings {
   private readonly settleWords = MOTION.settleWords;
+  private returnSeconds = 0;
   scale: Spring;
   lift: Spring;
   glow: Spring;
@@ -561,9 +562,18 @@ export class SyllableSprings {
     this.lift.goal = goal.lift;
     // Keep full precision through the sung portion, including letter waves.
     // At rest allow 0.1% scale, 0.001em lift and under 0.6% glow opacity.
-    const settle = finished && this.settleWords;
-    this.scale.step(seconds, finished ? 0.001 : 0, settle);
-    this.lift.step(seconds, finished ? 0.001 : 0, settle);
+    // The fill finishes ahead of the voice. Ease from normal speed to the
+    // fast tail over 120 ms, sampling mid-frame to handle low frame rates.
+    let settleRate = 0;
+    if (finished && this.settleWords) {
+      const t = Math.min(1, (this.returnSeconds + seconds / 2) / 0.12);
+      settleRate = 1 + t * t * (3 - 2 * t);
+      this.returnSeconds += seconds;
+    } else {
+      this.returnSeconds = 0;
+    }
+    this.scale.step(seconds, finished ? 0.001 : 0, settleRate);
+    this.lift.step(seconds, finished ? 0.001 : 0, settleRate);
     if (paintGlow) {
       this.glow.goal = goal.glow;
       this.glow.step(seconds, finished ? 0.003 : 0);
