@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-3c8bf50
+
+### ✨ Highlights
+
+- Pale singer colors stand out more in playback, including on individual words. Vivid colors keep their existing glow.
+
 ## v1.6.0-65e1c7d
 
 ### ✨ Highlights
