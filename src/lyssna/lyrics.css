@@ -925,6 +925,14 @@
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
+/* Slanted glyphs can extend beyond the inline gradient even with room in
+   the marquee. Extend its paint area without moving the text or colors. */
+[data-rainbow-lyrics] :is(.lyrics-title, .lyrics-artist-names, .lyrics-year) .rainbow-text {
+  padding-inline: 0.35em;
+  margin-inline: -0.35em;
+  background-origin: content-box;
+  pointer-events: none;
+}
 [data-rainbow-lyrics] .lyric-section-voice {
   --rainbow-layer-filter: drop-shadow(0 0 5px color-mix(in srgb, var(--rainbow-default-ink) 64%, transparent));
   filter: var(--rainbow-layer-filter);
