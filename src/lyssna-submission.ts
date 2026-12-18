@@ -1,5 +1,5 @@
 import type { Host, Track } from "./host";
-import { resendTrackSync } from "./creator/submission-feedback";
+import { syncFeedbackChanged } from "./creator/submission-feedback";
 import { readActAs, withActAs } from "./lyssna-act-as";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile } from "./lyssna-account";
 import { lyssnaCooldownDiagnostic, lyssnaRetryAt, retryAfterMs } from "./lyssna-api";
@@ -103,10 +103,6 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
     problem = response?.ok ? undefined : await rejection(response);
   }
   if (!response?.ok) {
-    if (accountId && (problem?.error === "pending_exists" || problem?.error === "own_open_edit" || problem?.error === "open_limit")) {
-      const revision = await resendTrackSync(links, ttml, accountId, actingAs);
-      if (revision) return revision;
-    }
     const known = problem?.error && Object.hasOwn(submissionErrors, problem.error) && submissionErrors[problem.error];
     if (known) throw new Error(known);
     if (uploadLimited("submission", response)) throw new Error("Lyssna is rate limiting uploads. Try again later.");
@@ -118,11 +114,13 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
     throw new Error("Couldn’t upload to Lyssna. Try again later.");
   }
   const result = await response.json().catch(() => null) as {
-    status?: string; song_id?: string; song_title?: string; kind?: string; head_revision_id?: string;
+    updated?: boolean; status?: string; song_id?: string; song_title?: string; kind?: string; head_revision_id?: string;
   } | null;
   const title = typeof result?.song_title === "string" && result.song_title ? result.song_title : track.title || "This song";
   const status = result?.status;
+  window.dispatchEvent(new Event(syncFeedbackChanged));
   const message = status === "approved" ? `${title} is live on Lyssna.`
+    : result?.updated ? `Updated your submission for ${title}. It's waiting for review.`
     : status === "pending" ? `${result?.kind === "edit" ? "Your edit to " : ""}${title} is waiting for review on Lyssna.`
     : `${title} was submitted to Lyssna.`;
   const published = result?.song_id && result.head_revision_id ? { songId: result.song_id, revision: result.head_revision_id } : undefined;

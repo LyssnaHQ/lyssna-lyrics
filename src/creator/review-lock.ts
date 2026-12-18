@@ -48,7 +48,7 @@ async function readEvents(body: ReadableStream<Uint8Array>, on: (event: string, 
 }
 
 /** Follows a review event stream, reconnecting when it ends, until the returned function is called. */
-function watch(path: string, on: (event: string, data: unknown) => void) {
+export function watchLyssnaEvents(path: string, on: (event: string, data: unknown) => void, connected?: () => void) {
   const abort = new AbortController();
   void (async () => {
     let retry = 3_000;
@@ -60,6 +60,7 @@ function watch(path: string, on: (event: string, data: unknown) => void) {
         // signed out, not a reviewer, or no such submission: asking again soon won't help
         if (!response || [401, 403, 404].includes(response.status)) wait = 60_000;
         else if (response.ok && response.body) {
+          connected?.();
           wait = retry = 3_000;
           await readEvents(response.body, on, abort.signal);
         } else wait = Math.max(wait, Number(response.headers.get("Retry-After")) * 1_000 || 0);
@@ -80,7 +81,7 @@ export function useQueueLocks(enabled: boolean, onClosed: (id: string) => void) 
   closed.current = onClosed;
   useEffect(() => {
     if (!enabled) return;
-    const stop = watch("/v1/queue/events", (event, data) => {
+    const stop = watchLyssnaEvents("/v1/queue/events", (event, data) => {
       if (event === "locks") {
         const all = (data as { locks?: ReviewLock[] }).locks ?? [];
         setLocks(Object.fromEntries(all.map(lock => [lock.submission_id, lock])));
@@ -180,7 +181,7 @@ export function useReviewLock(submission: ReviewSubmission | undefined, enabled:
       if (live && profile?.id) setMine(profile.id);
       return profile?.id;
     });
-    const stop = watch(`/v1/submissions/${encodeURIComponent(id)}/review-lock/events`, (event, data) => {
+    const stop = watchLyssnaEvents(`/v1/submissions/${encodeURIComponent(id)}/review-lock/events`, (event, data) => {
       if (!live) return;
       if (event === "state") {
         const state = data as ReviewLockState;

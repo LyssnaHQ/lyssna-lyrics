@@ -574,6 +574,7 @@ const unitChars = (line: CreatorLine) =>
   );
 
 type GeniusWord = {
+  sourceLine: number;
   word: string;
   voice?: string;
   group: number;
@@ -663,13 +664,16 @@ function alignGenius(
   const count = { groups: 0 };
   let who: string | undefined;
   let section = 0;
+  let sourceLine = -1;
   for (const raw of balanceStyles(text)) {
     const bare = unmark(raw).trim();
+    if (!bare) continue;
     if (isSectionLine(bare)) {
       who = sectionOf(bare)?.singer;
       section++;
       continue;
     }
+    sourceLine++;
     const voices = voicesOf(who ?? "");
     const styled = headers.get(who ?? "");
     for (const [at, token] of tokenize(
@@ -677,6 +681,7 @@ function alignGenius(
       count,
     ).entries()) {
       theirs.push({
+        sourceLine,
         word: token.word,
         voice: styleVoice(token.style, voices, styled),
         group: token.group,
@@ -698,6 +703,24 @@ function alignGenius(
   ))
     match.set(ours[i], theirs[j]);
   return { tokensOf, match, groupSize, theirs };
+}
+
+// Genius translations have no timestamps. Only pair complete lines with a single destination.
+export function fillGeniusTranslations(lines: CreatorLine[], original: string, english: string) {
+  const verses = (text: string) => text.split(/\r?\n/).map(line => line.trim()).filter(line => line && !isSectionLine(line));
+  const translated = verses(english);
+  if (!translated.length || translated.length !== verses(original).length) return lines;
+  const { tokensOf, match, theirs } = alignGenius(lines, original, new Map());
+  const sizes = new Map<number, number>();
+  for (const word of theirs) sizes.set(word.sourceLine, (sizes.get(word.sourceLine) ?? 0) + 1);
+  return lines.map((line, index) => {
+    const tokens = tokensOf[index];
+    if (!tokens.length || line.translation?.trim()) return line;
+    const source = match.get(tokens[0])?.sourceLine;
+    if (source === undefined || sizes.get(source) !== tokens.length ||
+        !tokens.every(token => match.get(token)?.sourceLine === source && match.get(token)?.word === token.word)) return line;
+    return { ...line, translation: translated[source] };
+  });
 }
 
 export interface MissingLine {

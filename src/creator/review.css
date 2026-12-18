@@ -261,7 +261,9 @@
 .review-versions > button {
   justify-self: start;
 }
-.review-versions select {
+.review-versions select,
+.review-versions input {
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
   color-scheme: dark;

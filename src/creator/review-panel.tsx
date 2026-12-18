@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { ReviewVersions } from "./review-versions";
+import { ReviewCompare } from "./review-compare";
 import { appFontStyles } from "../font-settings";
 import type { Host } from "../host";
 import { cachedLyssnaProfile, lyssnaNeedsStaffAccess, subscribeLyssnaAccount } from "../lyssna-account";
@@ -1113,6 +1114,13 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
       onSubmissionChanged(decided);
       if (decided.status === "changes_requested") onActivity([[id, Date.parse(decided.decided_at ?? "") || Date.now()]]);
       if (action === "approve") refreshPublished(decided);
+      const expected = saved?.head_revision_id ?? latest.head_revision_id;
+      if (expected && decided.head_revision_id && decided.head_revision_id !== expected) {
+        host.notifyError("Lyssna recorded the decision on another revision. Check the submission history.");
+        onRefresh();
+        onBack();
+        return;
+      }
       onDecided(
         action === "approve"
           ? `Approved ${submission.song_title}${edit ? " with edits" : ""}.`
@@ -1271,6 +1279,8 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
       )}
       {ttml && <ReviewVersions submission={submission} ttml={ttml} events={uploads} busy={busy}
         blocked={restoreBlocked} restore={restore} />}
+      {preview && submission.head_revision_id && !instrumental &&
+        <ReviewCompare submission={submission} preview={preview} versions={uploads} />}
       {submission.kind === "edit" && !instrumental && (
         <section className="review-section">
           <h4>Changes</h4>

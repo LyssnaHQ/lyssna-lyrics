@@ -2,6 +2,26 @@
   flex: none;
   margin-inline: 16px;
 }
+.sync-queue {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.sync-queue select {
+  color-scheme: dark;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #ffffff30;
+  border-radius: 6px;
+  background: #282828;
+  color: inherit;
+  font: inherit;
+}
+.sync-queue summary {
+  cursor: pointer;
+}
+.sync-queue article {
+  gap: 4px;
+}
 .whats-new-pane {
   display: grid;
   gap: 12px;
