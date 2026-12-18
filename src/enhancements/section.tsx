@@ -39,7 +39,7 @@ const groups: { title: string; icon: LucideIcon; columns?: boolean; hide?: boole
   ] },
   { title: "Devices and sharing", icon: Share2, columns: true, settings: [
     { key: "restoreOldDevicePicker", label: "Classic device picker", description: "Show devices in a compact popover instead of the sidebar." },
-    { key: "restoreOldShareMenu", label: "Refined share menu", description: "Put Copy Clean URL and Embed in Copy/Share." },
+    { key: "restoreOldShareMenu", label: "Refined share menu", description: "Replace Share with Copy Clean URL on playlists. Use Copy/Share for other items." },
     { key: "showTrackCopyMenu", label: "Track copy menu", description: "Add track ID, song and artist names, and ISRC to Copy/Share." },
   ] },
 ];

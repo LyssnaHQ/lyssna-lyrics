@@ -10,13 +10,14 @@ import { createContextMenuItem, createContextMenuSubMenu, resetMenuContext } fro
 import { startUnavailableTrackMenu } from "./unavailableTrackMenu";
 
 const cleanLabel = "Copy Clean URL";
+const playlistLabel = cleanLabel + "\u2063";
 const embedLabel = "Embed";
 const customEmbedLabel = `${embedLabel}\u2063`;
 const copyLabel = "Copy/Share\u2063";
 const nativeShareAttribute = "data-lyssna-native-share";
 const dividerAttribute = "data-lyssna-share-divider";
 const openingEmbed = new WeakSet<HTMLElement>();
-const shareTypes = new Set(["track", "album", "artist", "playlist", "show", "episode", "audiobook", "user", "concert", "venue"]);
+const shareTypes = new Set(["track", "album", "artist", "show", "episode", "audiobook", "user", "concert", "venue"]);
 const noEmbed = new Set(["user", "concert", "venue"]);
 
 const cleanIcon = '<path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M7 4.5l2-2a3.2 3.2 0 0 1 4.5 4.5l-2 2M9 11.5l-2 2A3.2 3.2 0 0 1 2.5 9l2-2M5.75 10.25l4.5-4.5"></path>';
@@ -28,8 +29,14 @@ const albumIcon = '<path d="M8 6.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3"></path><
 const copySubmenuIcon = '<path d="M5 1.25h4.55c1 0 1.8.8 1.8 1.8V4.1H9.9V3.2a.45.45 0 0 0-.45-.45H5.2a.45.45 0 0 0-.45.45v6.1c0 .25.2.45.45.45h.95v1.45H5A1.7 1.7 0 0 1 3.3 9.5V2.95c0-.94.76-1.7 1.7-1.7m3.35 3.55h3.7c.91 0 1.65.74 1.65 1.65v6.25c0 .91-.74 1.65-1.65 1.65h-3.7c-.91 0-1.65-.74-1.65-1.65V6.45c0-.91.74-1.65 1.65-1.65m.1 1.4a.35.35 0 0 0-.35.35v5.95c0 .19.16.35.35.35h3.5a.35.35 0 0 0 .35-.35V6.55a.35.35 0 0 0-.35-.35zm.8 1.35h2.4V8.7h-2.4zm0 1.9h2.4V10.6h-2.4z"></path>';
 const idIcon = '<path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M2.5 2.75h11A1.75 1.75 0 0 1 15.25 4.5v7a1.75 1.75 0 0 1-1.75 1.75h-11A1.75 1.75 0 0 1 .75 11.5v-7A1.75 1.75 0 0 1 2.5 2.75ZM4.75 6v4m3 0V6h1.5a2 2 0 0 1 0 4z"></path>';
 
+// Spotify calls modern playlists playlist-v2. Older URIs also carry the owner.
+function playlistId(uris: string[]) {
+  return uris.length === 1 ? /^spotify:(?:user:[^:]+:)?playlist(?:-v2)?:([A-Za-z0-9]{22})$/.exec(uris[0])?.[1] : undefined;
+}
+
 function shareTarget(uris: string[]) {
   if (uris.length !== 1) return;
+  if (playlistId(uris)) return;
   try {
     const parsed = Spicetify.URI?.fromString(uris[0]);
     const canonical = /^spotify:([a-z]+):([^:]+)$/.exec(uris[0]);
@@ -143,9 +150,16 @@ function forwardEmbed(event: Event) {
   void openEmbed(native).finally(() => openingEmbed.delete(button));
 }
 
+function copyItem(items: HTMLElement[]) {
+  return items.find(item => {
+    const label = itemLabel(item);
+    return label === normalizeText(copyLabel) || label === normalizeText(playlistLabel);
+  });
+}
+
 function syncMenu(menu: HTMLElement) {
   const items = menuItems(menu);
-  const copy = items.find((item) => itemLabel(item) === normalizeText(copyLabel));
+  const copy = copyItem(items);
   const native = nativeShareItem(items);
   if (!copy && !native) return;
   const refined = getSetting("restoreOldShareMenu") && !!copy;
@@ -177,12 +191,13 @@ function syncMenu(menu: HTMLElement) {
       const hidden = menu.querySelector<HTMLElement>(`:scope > [${nativeShareAttribute}]`);
       if (hidden?.getAttribute("aria-keyshortcuts")?.toLowerCase() !== event.key.toLowerCase() ||
           event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      const copy = menuItems(menu).find(item => itemLabel(item) === normalizeText(copyLabel));
+      const copy = copyItem(menuItems(menu));
       const action = copy && getMenuRowAction(copy);
       if (!action) return;
       event.preventDefault();
       event.stopPropagation();
-      openEncoreSubmenu(action);
+      if (menuActionLabel(action) === normalizeText(playlistLabel)) action.click();
+      else openEncoreSubmenu(action);
     }, true);
   }
 }
@@ -194,6 +209,10 @@ function syncMenus() {
 }
 
 export function startShareMenuController(host: Host) {
+  createContextMenuItem(playlistLabel, uris => {
+    const id = playlistId(uris);
+    if (id) void copyText(`https://open.spotify.com/playlist/${id}`, "Clean URL copied");
+  }, uris => getSetting("restoreOldShareMenu") && !!playlistId(uris), cleanIcon).register();
   const showShare = (uris: string[]) => getSetting("restoreOldShareMenu") && !!shareTarget(uris);
   const copyCleanUrl = (uris: string[]) => {
     const target = shareTarget(uris);

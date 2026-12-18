@@ -34,6 +34,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   performanceIdleLayers: { revision: 1, parents: ["enhanceSpotifyPerformance"] },
   disablePeek: { revision: 1, label: "Updated" },
   showPlaylistMenuCoverArt: { revision: 1, label: "Updated" },
+  restoreOldShareMenu: { revision: 1, label: "Updated" },
   deferMarketplaceCatalog: { revision: 4, label: "Updated", parents: ["enhanceSpotifyPerformance"] },
   lyrics_visualiser: { revision: 1, label: "Updated" },
   lyrics_rainbow: { revision: 2, label: "Updated" },

@@ -643,7 +643,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   if (profile?.id) addCategoryBadges("Account", ["submission-playlist", "submission-playlist-order", "submission-playlist-minor", "submission-playlist-schedule"]);
   if (!creatorSections) {
     addCategoryBadges("Sources", sourceIds.map(id => `source:${id}`));
-    addCategoryBadges("Spotify Tweaks", [performanceSettingsEntry, ...submenuBadgeIds(performanceSettingsEntry)]);
+    addCategoryBadges("Spotify Tweaks", ["restoreOldShareMenu", performanceSettingsEntry, ...submenuBadgeIds(performanceSettingsEntry)]);
   }
   for (const section of sections) {
     const [category] = section;
