@@ -729,7 +729,7 @@
   background: transparent;
 }
 .ttml-singer-grip { cursor: grab; }
-.ttml-field .ttml-singer-list input {
+.ttml-field .ttml-singer-box input {
   padding: 2px;
   min-width: 0;
   max-width: 30ch;
@@ -737,9 +737,14 @@
   background: transparent;
   font-size: 13px;
 }
-.ttml-field .ttml-singer-list .ttml-singer-add {
-  flex: 1 1 10ch;
-  padding-inline: 6px;
+.ttml-singer-add {
+  flex: 1 1 175px;
+  min-width: 0;
+}
+.ttml-singer-add .lyssna-suggestion-control > input {
+  background: transparent;
+  font-size: 13px;
+  border: 0;
 }
 .ttml-singers small { font-size: 11.5px; }
 .ttml-calibration {

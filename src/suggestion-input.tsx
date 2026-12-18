@@ -4,7 +4,7 @@ import { useAnchoredPopover } from "./anchored-popover";
 
 type SuggestionInputProps = Pick<ComponentPropsWithoutRef<"input">,
   "id" | "className" | "required" | "autoFocus" | "disabled" | "placeholder" | "maxLength" |
-  "aria-invalid" | "aria-describedby"> & {
+  "aria-invalid" | "aria-describedby" | "name" | "onPaste"> & {
   view: Window;
   label: string;
   value: string;
@@ -13,6 +13,8 @@ type SuggestionInputProps = Pick<ComponentPropsWithoutRef<"input">,
   optionKey?: (value: string) => string;
   onChange(value: string): void;
   onChoose?(value: string): void;
+  onCommitText?(value: string): void;
+  openOnFocus?: boolean;
   onFinish?(value?: string): void;
   children?: ReactNode;
 };
@@ -20,7 +22,7 @@ type SuggestionInputProps = Pick<ComponentPropsWithoutRef<"input">,
 const lowercase = (value: string) => value.toLowerCase();
 
 export function SuggestionInput({ view, label, value, selected = value, options, optionKey = lowercase,
-  onChange, onChoose = onChange, onFinish, children, disabled, ...inputProps }: SuggestionInputProps) {
+  onChange, onChoose = onChange, onFinish, onCommitText, openOnFocus, children, disabled, ...inputProps }: SuggestionInputProps) {
   const id = useId();
   const control = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -53,7 +55,10 @@ export function SuggestionInput({ view, label, value, selected = value, options,
       aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded ? id : undefined}
       aria-activedescendant={highlighted === undefined ? undefined : `${id}-${active}`}
       value={value} autoComplete="off" spellCheck={false}
-      onFocus={event => event.currentTarget.select()} onBlur={() => { close(); onFinish?.(query); }}
+      onFocus={event => {
+        event.currentTarget.select();
+        if (openOnFocus) setOpen(true);
+      }} onBlur={() => { close(); onFinish?.(query); }}
       onChange={event => {
         const next = event.currentTarget.value;
         setQuery(next);
@@ -61,7 +66,12 @@ export function SuggestionInput({ view, label, value, selected = value, options,
         setOpen(true);
         onChange(next);
       }} onKeyDown={event => {
-        if (event.key === "Escape" && (open || query !== undefined)) {
+        if (event.nativeEvent.isComposing) return;
+        if (onCommitText && (event.key === "," || (event.key === "Enter" && highlighted === undefined))) {
+          event.preventDefault();
+          close();
+          onCommitText(value);
+        } else if (event.key === "Escape" && (open || query !== undefined)) {
           event.preventDefault();
           event.stopPropagation();
           close();

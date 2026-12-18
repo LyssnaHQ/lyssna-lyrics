@@ -4500,7 +4500,8 @@ export function TtmlCreator({
               options={SECTION_NAMES} optionKey={songPartKey}
               onChange={part => setSectionEdit({ ...sectionEdit, part })} />
           </div>
-          <SectionSingers boxes={sectionEdit.singers} onChange={singers => setSectionEdit({ ...sectionEdit, singers })} />
+          <SectionSingers boxes={sectionEdit.singers} lines={lines} artists={track.artists}
+            onChange={singers => setSectionEdit({ ...sectionEdit, singers })} />
           <div className="ttml-dialog-row end"><button type="button" onClick={() => setSectionEdit(undefined)}>Cancel</button>
             <button type="submit" className="primary">Save section</button></div>
         </form>

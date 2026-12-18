@@ -1,6 +1,9 @@
-import { useRef, useState, type DragEvent } from "react";
+import { useMemo, useRef, useState, type DragEvent } from "react";
 import { GripVertical, X } from "lucide-react";
-import { singerSeparator, voicesOf } from "./song-parts";
+import { SuggestionInput } from "../suggestion-input";
+import { useCreatorEnvironment } from "./environment";
+import { artistNames, singerSeparator, voicesOf } from "./song-parts";
+import type { CreatorLine } from "./ttml-creator-model";
 
 export interface SingerBox {
   id: number;
@@ -8,10 +11,33 @@ export interface SingerBox {
   name: string;
 }
 
-export function SectionSingers({ boxes, onChange }: {
+export function SectionSingers({ boxes, lines, artists, onChange }: {
   boxes: SingerBox[];
+  lines: CreatorLine[];
+  artists: readonly { name: string }[];
   onChange: (boxes: SingerBox[]) => void;
 }) {
+  const { view } = useCreatorEnvironment();
+  const [query, setQuery] = useState("");
+  const options = useMemo(() => {
+    const seen = new Set(boxes.map(box => box.name.trim().toLowerCase()));
+    const names: string[] = [];
+    const include = (name?: string) => {
+      if (!name) return;
+      for (const value of [name, ...artistNames(name)]) {
+        if (seen.has(value.toLowerCase())) continue;
+        seen.add(value.toLowerCase());
+        names.push(value);
+      }
+    };
+    for (const line of lines) {
+      if (line.singer) voicesOf(line.singer).forEach(include);
+      include(line.sungBy);
+      for (const unit of line.units) include(unit.sungBy);
+    }
+    for (const artist of artists) include(artist.name);
+    return names;
+  }, [artists, boxes, lines]);
   const nextId = useRef(boxes.length);
   const [drag, setDrag] = useState<number>();
   const [drop, setDrop] = useState<number>();
@@ -26,9 +52,16 @@ export function SectionSingers({ boxes, onChange }: {
     const rect = event.currentTarget.getBoundingClientRect();
     return index + Number(event.clientX > rect.left + rect.width / 2);
   };
-  const add = (text: string) => {
-    const names = voicesOf(text);
-    if (names.length) onChange([...boxes, ...names.map(name => ({ id: nextId.current++, name }))]);
+  const add = (names: string[]) => {
+    const seen = new Set(boxes.map(box => box.name.trim().toLowerCase()));
+    const next = [...boxes];
+    for (const name of names) {
+      if (seen.has(name.toLowerCase())) continue;
+      seen.add(name.toLowerCase());
+      next.push({ id: nextId.current++, name });
+    }
+    onChange(next);
+    setQuery("");
   };
   const remove = (id: number) => onChange(boxes.filter(box => box.id !== id));
   return <div className="ttml-field ttml-singers" role="group" aria-label="Singers">
@@ -75,20 +108,17 @@ export function SectionSingers({ boxes, onChange }: {
           </div>
         </div>
       ))}
-      <input name="newSinger" className="ttml-singer-add" aria-label="Add singer" placeholder="Add singer" dir="auto"
-        onDragOver={() => { if (drag !== undefined) setDrop(boxes.length); }}
-        onKeyDown={event => {
-          if (event.nativeEvent.isComposing || (event.key !== "Enter" && event.key !== ",")) return;
-          event.preventDefault();
-          add(event.currentTarget.value);
-          event.currentTarget.value = "";
-        }}
-        onPaste={event => {
-          const text = event.clipboardData.getData("text/plain");
-          if (event.currentTarget.value || !/[,\n&]/.test(text)) return;
-          event.preventDefault();
-          add(text.replace(/\r?\n/g, ", "));
-        }} />
+      <div className="ttml-singer-add" onDragOver={() => { if (drag !== undefined) setDrop(boxes.length); }}>
+        <SuggestionInput view={view} name="newSinger" label="Add singer" placeholder="Add singer"
+          openOnFocus value={query} options={options} onChange={setQuery}
+          onChoose={name => add([name])} onCommitText={text => add(voicesOf(text))}
+          onPaste={event => {
+            const text = event.clipboardData.getData("text/plain");
+            if (event.currentTarget.value || !/[,\n&]/.test(text)) return;
+            event.preventDefault();
+            add(voicesOf(text.replace(/\r?\n/g, ", ")));
+          }} />
+      </div>
     </div>
     <small>Press Enter to add a singer. Drag to reorder. Names in one box sing together.</small>
   </div>;
