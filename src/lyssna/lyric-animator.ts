@@ -9,6 +9,11 @@ import {
 } from "./lyric-motion";
 import { frameDue } from "./frame-cap";
 
+/** The first spring sweep and its singer tint must start on the same frame. */
+export function lyricEntryLead(playing: boolean, appleStyle: boolean, reduceMotion: boolean, simple: boolean) {
+  return playing && !appleStyle && !reduceMotion && !simple ? MOTION.leadMs : 0;
+}
+
 /** Simple lyrics mode: no scale or glow, a wider soft edge
  *  starting further back, and a small steady rise across each word. */
 export function simpleGoal(
@@ -420,7 +425,7 @@ export class LyricAnimator {
     }
     // Start the opening word's springs on the same clock as subsequent
     // words. Paused seeks and Apple Style still wait for the line cue.
-    const entryTime = this.playing && !this.appleStyle && !this.reduceMotion ? ahead : time;
+    const entryTime = time + lyricEntryLead(this.playing, this.appleStyle, this.reduceMotion, this.simple);
     this.lyrics.lines.forEach((line, index) => {
       if (!line.words.length && !this.animateEstimatedWords) return;
       const active = line.start_ms <= entryTime && time < this.ends[index];

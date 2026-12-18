@@ -1,6 +1,6 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Music2 } from "lucide-react";
-import { LyricAnimator } from "./lyric-animator";
+import { LyricAnimator, lyricEntryLead } from "./lyric-animator";
 import { useBlurDiagnostics } from "./blur-diagnostics";
 import { presetOf } from "./animator-tuning";
 import { frameDue } from "./frame-cap";
@@ -621,9 +621,17 @@ export function LyricsDisplay({
   const markerStarts = useMemo(() => highlighter ? nextMarkerStarts(lyrics.lines) : undefined, [lyrics.lines, highlighter]);
   // Only the fading rows need the continuous clock. Keep the list stable
   // between boundaries, including when two singers finish close together.
+  const voiceLead = lyricEntryLead(playing, appleStyle, !!settings.reduce_motion, !!settings.lyrics_simple);
   const voiceBoundaries = useMemo(() => songVoices && lyrics.synced && !settings.reduce_motion
-    ? ends.flatMap((end, i) => songVoices[i]?.lineRgb ? [end, end + VOICE_FADE_MS] : []).sort((a, b) => a - b)
-    : [], [songVoices, lyrics.synced, settings.reduce_motion, ends]);
+    ? ends.flatMap((end, i) => {
+        if (!songVoices[i]?.lineRgb) return [];
+        const line = lyrics.lines[i];
+        const times = [end, end + VOICE_FADE_MS];
+        // Stop the frame fast path before the animator paints its first sweep.
+        if (voiceLead && (line.words.length || highlighter)) times.push(line.start_ms - voiceLead);
+        return times;
+      }).sort((a, b) => a - b)
+    : [], [songVoices, lyrics.synced, lyrics.lines, settings.reduce_motion, ends, voiceLead, highlighter]);
   const voiceTime = lineClock(voiceBoundaries, lyricTime);
   const fading = useMemo(() => ends.flatMap((end, i) =>
     songVoices?.[i]?.lineRgb && voiceTime >= end && voiceTime < end + VOICE_FADE_MS ? [i] : []
@@ -697,7 +705,9 @@ export function LyricsDisplay({
         const voice = songVoices?.[index];
         // Early scroll can move ahead while the current singer is still finishing.
         const voiceActive = !!voice?.lineRgb && sung;
-        const voiceGlow = voiceActive ? 1 : fading.includes(index) ? "var(--voice-fade)" : undefined;
+        const entering = !!voice?.lineRgb && voiceLead > 0 && (line.words.length > 0 || highlighter) &&
+          voiceTime >= line.start_ms - voiceLead && rowTime < line.start_ms;
+        const voiceGlow = voiceActive || entering ? 1 : fading.includes(index) ? "var(--voice-fade)" : undefined;
         const playing = active.includes(index) || voiceActive;
         const distance = Math.abs(index - primary);
         // Until visibility is known, build only the opening window. The
@@ -749,7 +759,7 @@ export function LyricsDisplay({
       })}
     </>;
   }, [lyrics, distant, provisional, ends, rowTime, scrollBoundary, active, primary, gapStart, gapsAfterLine, gapsBelowHeading,
-    settings.reduce_motion, songVoices, fading, captions, compact, showSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts, tuning]);
+    settings.reduce_motion, songVoices, voiceLead, voiceTime, fading, captions, compact, showSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts, tuning]);
   if (lyrics.instrumental)
     return (
       <div className="lyrics-message" data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}>
