@@ -1,5 +1,14 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-91b6dbb
+
+### ✨ Highlights
+
+- In **TTML Creator**, drag singer boxes to reorder a section or edit their names in place. **Add singer** suggests voices already used in the song and artists credited on Spotify.
+- The final **&** separates the last two singers automatically. Shared vocals explicitly grouped by Genius stay in one box.
+- Lyric previews and local TTML imports now keep voice assignments beyond the third singer.
+- Selecting text in a dialog and releasing the mouse outside it no longer closes the dialog.
+
 ## v1.6.0-856b584
 
 ### ✨ Highlights
