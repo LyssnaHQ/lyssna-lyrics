@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-b2915a4
+
+### 🎤 Lyrics
+
+- **Auto split syllables on existing word syncs** now corrects misplaced syllable breaks in Apple Music, lrc.red and LRCLIB lyrics. Lyssna and Unison syncs keep their original splits.
+
 ## v1.6.0-663833c
 
 ### ✍️ TTML Creator
