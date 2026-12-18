@@ -575,8 +575,11 @@ export class SyllableSprings {
     this.scale.damping = Math.max(1, this.scale.damping);
     this.lift.damping = Math.max(1, this.lift.damping);
   }
+  get transformAsleep() {
+    return this.scale.asleep && this.lift.asleep;
+  }
   get asleep() {
-    return this.scale.asleep && this.lift.asleep && this.glow.asleep;
+    return this.transformAsleep && this.glow.asleep;
   }
 }
 /** Text-shadow blur, in pixels, for a line `distance` lines from the active

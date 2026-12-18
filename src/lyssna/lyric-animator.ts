@@ -351,13 +351,19 @@ export class LyricAnimator {
     // Only coalesce the tail after the fill ends. Compare against the last
     // painted value so small deltas accumulate, and always paint the endpoint.
     const tail = finished && !target.finished;
-    const scale = 1 + (motion.scale.position - 1) * calm;
-    const lift = motion.lift.position * calm;
-    if (!tail || target.lastScale === undefined || Math.abs(scale - target.lastScale) >= 0.0005) {
+    // The glow can outlive both transforms. Flush each resting value before
+    // its layer goes away, even if the final delta is below the paint cutoff.
+    const scaleDone = finished && motion.scale.asleep;
+    const liftDone = finished && motion.lift.asleep;
+    const scale = 1 + ((scaleDone ? goal.scale : motion.scale.position) - 1) * calm;
+    const lift = (liftDone ? goal.lift : motion.lift.position) * calm;
+    if (target.lastScale === undefined || (scale !== target.lastScale &&
+      (!tail || scaleDone || Math.abs(scale - target.lastScale) >= 0.0005))) {
       target.lastScale = scale;
       write(target, "scale", scale.toFixed(4));
     }
-    if (!tail || target.lastLift === undefined || Math.abs(lift - target.lastLift) >= 0.0005) {
+    if (target.lastLift === undefined || (lift !== target.lastLift &&
+      (!tail || liftDone || Math.abs(lift - target.lastLift) >= 0.0005))) {
       target.lastLift = lift;
       write(target, "translate", `0 ${lift.toFixed(4)}em`);
     }
@@ -464,12 +470,13 @@ export class LyricAnimator {
         // its timing again. A joined word can outlast its first syllable.
         const rest = ahead < (word?.start ?? syllable.start) ? "before"
           : ahead >= (word?.end ?? syllable.end) ? "after" : undefined;
-        if (syllable.wave !== undefined)
-          updateWave(syllable, ahead >= syllable.start - 100 && (ahead < syllable.end || syllable.letters.some(letter => !letter.springs.asleep)));
         // Resting words still need the lead-in when the clock approaches.
         const box = word ?? syllable;
         if (rest && syllable.rest === rest) {
-          if (rest === "before") updateLayer(box, ahead, false);
+          if (rest === "before") {
+            updateLayer(box, ahead, false);
+            updateWave(syllable, ahead >= syllable.start - 100);
+          }
           continue;
         }
         if (word && !this.reduceMotion) {
@@ -494,12 +501,17 @@ export class LyricAnimator {
             if (letterGoal) this.apply(letter, letterGoal, seconds, ahead >= syllable.end, letterGlow);
           }
         }
-        const movingPiece = !this.reduceMotion &&
+        // Layer promotion follows geometry only. The paint clock keeps
+        // running for the remaining glow without a later compositor switch.
+        if (syllable.wave !== undefined)
+          updateWave(syllable, ahead >= syllable.start - 100 && (ahead < syllable.end ||
+            syllable.letters.some(letter => !letter.springs.transformAsleep)));
+        updateLayer(box, ahead, !this.reduceMotion && !box.springs.transformAsleep);
+        const animating = !this.reduceMotion &&
           (!syllable.springs.asleep || (word && !word.springs.asleep) ||
             syllable.letters.some((letter) => !letter.springs.asleep));
-        updateLayer(box, ahead, movingPiece);
-        syllable.rest = movingPiece ? undefined : rest;
-        awake ||= movingPiece;
+        syllable.rest = animating ? undefined : rest;
+        awake ||= animating;
       }
       moving ||= awake;
       if (!awake && !active) this.release(index, syllables);
