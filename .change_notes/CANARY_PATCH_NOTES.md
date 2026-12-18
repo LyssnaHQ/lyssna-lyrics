@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-b008380
+
+### ✨ Highlights
+
+- Choose **Off**, **Words**, or **Syllables** for **Experimental word sync** under **Lyrics > Timing and scrolling**.
+- In **Syllables** mode, enable **Auto split syllables on existing word syncs** to add syllables during playback. When applied, **(+ syllable splits)** replaces **(+ extra splits)** beside the provider.
+
 ## v1.6.0-503c2d2
 
 ### ✨ Highlights
