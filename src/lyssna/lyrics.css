@@ -801,7 +801,7 @@
     drop-shadow(0 0 11px rgb(var(--voice-rgb) / calc(var(--voice-glow) * var(--lyssna-playback-glow, 1) * 0.52)));
 }
 .lyric-line[data-voice-glow] .lyric-main .lyric-paint {
-  --sung-color: color-mix(in srgb, rgb(var(--voice-rgb) / var(--sung-alpha)) calc(var(--voice-presence) * 25%),
+  --sung-color: color-mix(in srgb, rgb(var(--voice-rgb) / var(--sung-alpha)) calc(var(--voice-presence) * var(--voice-ink-weight, 25%)),
     rgb(var(--lyric-rgb, 255 255 255) / var(--sung-alpha)));
 }
 /* Preserve the exact wrapping and hit targets when a row enters view.
@@ -908,7 +908,7 @@
   .lyric-main :is(.lyric-paint, .lyric-plain) {
   /* Transfer opacity from native glyph fill to the sweep on the same clock
      as the shadows. For a fill A over a gradient B, total = A + (1-A)B. */
-  --ink: color-mix(in srgb, rgb(var(--voice-rgb)) calc(25% * var(--voice-presence, 1)), white);
+  --ink: color-mix(in srgb, rgb(var(--voice-rgb)) calc(var(--voice-ink-weight, 25%) * var(--voice-presence, 1)), white);
   --fill-alpha: calc(var(--unsung-alpha) * (1 - var(--lyssna-playback-glow, 1)));
   -webkit-text-fill-color: color-mix(in srgb, var(--ink) calc(100% * var(--fill-alpha)), transparent);
   --sung-color: color-mix(in srgb, var(--ink) calc(100% * (var(--sung-alpha) - var(--fill-alpha)) / (1 - var(--fill-alpha))), transparent);

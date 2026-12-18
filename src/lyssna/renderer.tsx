@@ -14,7 +14,7 @@ import type { Line, Lyrics, Word } from "./types";
 import { defaults, type Settings } from "../settings";
 import { LyricCredits } from "../credits";
 import type { PositionFrame } from "../playback";
-import { resolveSongVoices, type HeadingVoice } from "./voice-colors";
+import { resolveSongVoices, singerInkWeight, type HeadingVoice } from "./voice-colors";
 
 export function activeLines(
   lines: { start_ms: number; end_ms: number; words?: Word[] }[],
@@ -1041,6 +1041,7 @@ const LyricRow = memo(function LyricRow({
   time: number;
 }) {
   const Element = readOnly ? "div" : "button";
+  const inkWeight = useMemo(() => voiceRgb && singerInkWeight(voiceRgb), [voiceRgb]);
   return (
     <Element
       ref={action.ref}
@@ -1055,6 +1056,7 @@ const LyricRow = memo(function LyricRow({
         overflow: distantHeight ? "hidden" : undefined,
         "--blur": `${blur}px`,
         "--voice-rgb": voiceRgb,
+        "--voice-ink-weight": inkWeight,
         "--voice-presence": voiceGlow === 1 ? 1 : undefined,
       } as CSSProperties}
       onClick={readOnly ? undefined : action.click}

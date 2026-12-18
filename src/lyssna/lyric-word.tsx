@@ -1,6 +1,6 @@
 import { memo, type CSSProperties } from "react";
 import { isEmphasis, type AnimatedWord } from "./lyric-motion";
-import { wordVoiceRgb } from "./voice-colors";
+import { singerInkWeight, wordVoiceRgb } from "./voice-colors";
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -68,7 +68,10 @@ export const LyricWord = memo(function LyricWord({
               className={`lyric-syllable ${letters.length ? "emphasis" : ""} ${joined}`}
               data-start={word.start_ms}
               data-end={word.end_ms}
-              style={voiceRgb ? { "--voice-rgb": voiceRgb } as CSSProperties : undefined}
+              style={voiceRgb ? {
+                "--voice-rgb": voiceRgb,
+                "--voice-ink-weight": singerInkWeight(voiceRgb),
+              } as CSSProperties : undefined}
               data-letter-offset={word.letterOffset}
               data-letter-count={word.letterCount}
             >

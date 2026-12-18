@@ -129,6 +129,20 @@ export function wordVoiceRgb(
   return voiceRgbs[index];
 }
 
+/** Keep pale singer colors distinct from white without amplifying the glow.
+ * Measure the channel differences in the same sRGB space as the text mix.
+ * Limit the boost for near-neutral colors so gray lyrics stay bright. */
+export function singerInkWeight(rgb: string): string {
+  const [r, g, b] = rgb.split(" ").map(Number);
+  const distance = Math.sqrt(
+    0.2126 * (255 - r) ** 2 + 0.7152 * (255 - g) ** 2 + 0.0722 * (255 - b) ** 2,
+  );
+  const spread = Math.max(r, g, b) - Math.min(r, g, b);
+  const limit = 25 + 30 * Math.min(1, spread / 64);
+  // Aim for a weighted difference of 34 levels after mixing with white.
+  return `${Math.round(Math.max(25, Math.min(limit, 3400 / Math.max(1, distance))))}%`;
+}
+
 /** Assigns a consistent RGB colour per distinct singer/group across the song. */
 export function resolveSongVoices(lines: readonly (Pick<Line, "section" | "section_singer" | "voiceColors"> & { sung_by?: string })[]): LineVoice[] {
   const overrides = voicePalette(lines);
