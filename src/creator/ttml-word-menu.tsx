@@ -1,17 +1,17 @@
 import { dismissOnBackdrop } from "../backdrop";
 import { useCreatorEnvironment, useCreatorMenuDismiss } from "./environment";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, Info, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, Info, type LucideIcon } from "lucide-react";
 import { type LearnedSplits, fitSplitToTiming, learnedKey, learnFrom, suggestSplit } from "./ttml-syllables";
 import { type CreatorUnit, type GeniusChanges, romajiSyllables } from "./ttml-creator-model";
 
-export interface MenuAction {
+type SingerChoice = { label: string; checked: boolean; run: () => void };
+export type MenuAction = {
   icon: LucideIcon;
   label: string;
-  run: () => void;
   disabled?: boolean;
   checked?: boolean;
-}
+} & ({ run: () => void; submenu?: never } | { submenu: SingerChoice[]; run?: never });
 
 export function WordMenu({
   x,
@@ -28,6 +28,9 @@ export function WordMenu({
 }) {
   const { view: window } = useCreatorEnvironment();
   const element = useRef<HTMLDivElement>(null);
+  const submenu = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState<{ label: string; trigger: HTMLButtonElement; focus: boolean }>();
+  const choices = open && groups.flat().find(action => action.label === open.label)?.submenu;
   const [place, setPlace] = useState({ left: x, top: y });
   useLayoutEffect(() => {
     const box = element.current?.getBoundingClientRect();
@@ -37,10 +40,22 @@ export function WordMenu({
       top: Math.max(8, Math.min(y, window.innerHeight - box.height - 8)),
     });
   }, [window, x, y]);
-  useCreatorMenuDismiss(true, onClose, element);
-  return (
+  useLayoutEffect(() => {
+    const panel = submenu.current;
+    const menu = element.current?.getBoundingClientRect();
+    if (!open || !menu || !panel) return;
+    const row = open.trigger.getBoundingClientRect();
+    const box = panel.getBoundingClientRect();
+    const left = menu.right + box.width + 8 <= window.innerWidth ? menu.right : menu.left - box.width;
+    panel.style.left = Math.max(8, left) + "px";
+    panel.style.top = Math.max(8, Math.min(row.top - 8, window.innerHeight - box.height - 8)) + "px";
+    if (open.focus) panel.querySelector("button")?.focus({ preventScroll: true });
+  }, [open, window, place]);
+  useCreatorMenuDismiss(true, onClose, element, submenu);
+  return (<>
     <div
       ref={element}
+      onScroll={() => setOpen(undefined)}
       className="song-menu popover ttml-menu"
       role="menu"
       aria-label={label}
@@ -52,21 +67,48 @@ export function WordMenu({
             <button
               key={action.label}
               role="menuitem"
+              aria-haspopup={action.submenu ? "menu" : undefined}
+              aria-expanded={action.submenu ? open?.label === action.label : undefined}
               disabled={action.disabled}
-              onClick={() => {
+              onMouseEnter={event => setOpen(action.submenu
+                ? { label: action.label, trigger: event.currentTarget, focus: false } : undefined)}
+              onKeyDown={event => {
+                if (!action.submenu || event.key !== "ArrowRight") return;
+                event.preventDefault();
+                setOpen({ label: action.label, trigger: event.currentTarget, focus: true });
+              }}
+              onClick={event => {
+                if (action.submenu) {
+                  setOpen({ label: action.label, trigger: event.currentTarget, focus: event.detail === 0 });
+                  return;
+                }
                 onClose();
                 action.run();
               }}
             >
               <action.icon size={15} className="ttml-menu-icon" aria-hidden="true" />
               <span className="ttml-menu-label">{action.label}</span>
+              {action.submenu && <ChevronRight size={14} className="menu-chevron" aria-hidden="true" />}
               {action.checked && <Check size={14} className="menu-chevron" />}
             </button>
           ))}
         </div>
       ))}
     </div>
-  );
+    {open && choices && <div ref={submenu} className="song-menu popover ttml-menu" role="menu"
+      aria-label={open.label} onKeyDown={event => {
+        if (event.key !== "ArrowLeft") return;
+        event.preventDefault();
+        open.trigger.focus({ preventScroll: true });
+        setOpen(undefined);
+      }}>
+      {choices.map(choice => <button key={choice.label} role="menuitemradio" aria-checked={choice.checked}
+        onClick={() => { onClose(); choice.run(); }}>
+        <span className="ttml-menu-label">{choice.label}</span>
+        {choice.checked && <Check size={14} className="menu-chevron" aria-hidden="true" />}
+      </button>)}
+    </div>}
+  </>);
 }
 
 const SPLIT_KEY = "lyssna.ttml-split-options";

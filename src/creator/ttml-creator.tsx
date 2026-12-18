@@ -1712,27 +1712,30 @@ export function TtmlCreator({
   };
   const dropClass = (key: string) =>
     drop.startsWith(`${key}:`) ? ` drop-${drop.slice(key.length + 1)}` : "";
-  const voiceGroup = (index: number): MenuAction[][] => {
+  const voiceGroup = (index: number, word?: { at: Cursor; targets: Cursor[] }): MenuAction[][] => {
     const voices = sectionVoices(lines, index);
     if (!voices.length) return [];
     const currentVoice = lineVoice(lines, index);
     const targets = picked.has(index) ? picked : [index];
-    return [voices.map((voice, at) => ({
-      icon: Users, label: `Line sung by ${voice}`,
-      checked: at === currentVoice,
-      run: () => setLines(setLineVoice(lines, targets, voice)),
-    }))];
-  };
-  const wordVoiceGroup = (at: Cursor, targets: Cursor[]): MenuAction[][] => {
-    const voices = sectionVoices(lines, at.line);
-    if (!voices.length) return [];
-    const own = unitVoice(lines, at);
-    const currentVoice = own >= 0 ? own : lineVoice(lines, at.line);
-    return [voices.map((voice, index) => ({
-      icon: Users, label: `${targets.length > 1 ? "Words" : "Word"} sung by ${voice}`,
-      checked: index === currentVoice,
-      run: () => setLines(setUnitVoice(lines, targets, voice)),
-    }))];
+    const actions: MenuAction[] = [];
+    if (word) {
+      const own = unitVoice(lines, word.at);
+      actions.push({
+        icon: Users, label: word.targets.length > 1 ? "Words sung by" : "Word sung by",
+        submenu: voices.map((voice, at) => ({
+          label: voice, checked: at === (own >= 0 ? own : currentVoice),
+          run: () => setLines(setUnitVoice(lines, word.targets, voice)),
+        })),
+      });
+    }
+    actions.push({
+      icon: Users, label: picked.has(index) && picked.size > 1 ? "Lines sung by" : "Line sung by",
+      submenu: voices.map((voice, at) => ({
+        label: voice, checked: at === currentVoice,
+        run: () => setLines(setLineVoice(lines, targets, voice)),
+      })),
+    });
+    return [actions];
   };
   const commentActions = (index: number, unit?: number): MenuAction[][] => {
     const line = lines[index];
@@ -1905,8 +1908,7 @@ export function TtmlCreator({
           run: () => setLines(toggleLine(lines, at.line, "opposite")),
         }] : []),
       ],
-      ...wordVoiceGroup(at, chosen ? group : [at]),
-      ...voiceGroup(at.line),
+      ...voiceGroup(at.line, { at, targets: chosen ? group : [at] }),
       [
         {
           icon: BetweenHorizontalStart, label: "Insert new line before",
@@ -4662,6 +4664,7 @@ export function TtmlCreator({
       )}
       {menu && (
         <WordMenu
+          key={`${menu.kind}:${menu.at.line}:${menu.at.unit}:${menu.x}:${menu.y}`}
           x={menu.x}
           y={menu.y}
           groups={menu.kind === "section" ? [[
