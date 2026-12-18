@@ -297,8 +297,7 @@
 }
 .review-version-surface button svg { flex: none; }
 .review-panel .review-version-surface button:is([aria-expanded="true"], :hover, :focus-visible):not(:disabled) {
-  color: var(--review-accent);
-  background: #1ed76014;
+  background: #ffffff21;
 }
 .review-version-surface button[aria-expanded="true"] svg {
   transform: rotate(180deg);
