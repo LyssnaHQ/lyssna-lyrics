@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-65e1c7d
+
+### ✨ Highlights
+
+- Reduced one-pixel jumps in finished words while the rest of the line is still playing.
+
 ## v1.6.0-0152a9b
 
 ### ✨ Highlights
