@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-92fa027
+
+### ✨ Highlights
+
+- **Syllables** now works with LRCLIB lyrics. Lyssna and Unison syncs keep their original syllables.
+
 ## v1.6.0-9917074
 
 ### ✨ Highlights
