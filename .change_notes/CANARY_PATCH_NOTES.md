@@ -1,5 +1,17 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-da39dda
+
+### ✨ Highlights
+
+- **Check** now applies Lyssna's suggested capitalisation, regional spelling, dash and quote fixes when it can preserve timing. Use **Undo** to restore the previous text.
+- Opening **Check** runs a fresh review. Spotify's explicit tag helps choose the version when Lyssna is unsure. **Go to line** keeps the selected line in view longer during playback.
+- Moderators can set capitalisation per song and choose US, UK or Canadian spelling for a lead artist.
+
+### ⚙️ Account
+
+- The playlist **Refresh** icon spins while syncing. Refresh your cover to remove the contribution label unless the playlist includes minor contributions.
+
 ## v1.6.0-e7f5d67
 
 ### ✨ Highlights
