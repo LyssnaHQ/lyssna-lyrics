@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-bf9ec17
+
+### ✨ Highlights
+
+- **TTML Creator** now suggests **e/ver**, **wha/te/ver**, **up/loa/ding**, and 37 other revised splits that start syllables with a consonant where possible.
+
 ## v1.6.0-5215043
 
 ### ✨ Highlights
