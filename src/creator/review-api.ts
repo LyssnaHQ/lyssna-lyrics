@@ -1,5 +1,5 @@
 import type { Host } from "../host";
-import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile } from "../lyssna-account";
+import { hasLyssnaSession, lyssnaAccountRequest } from "../lyssna-account";
 import { lyssnaResponseError } from "../lyssna-api";
 import type { Line, Lyrics } from "./types";
 
@@ -70,6 +70,7 @@ export interface ReviewSubmission {
   quality_grade?: number;
   head_score: number;
   head_votes: number;
+  client?: { kind: "web" | "app" | "unknown"; name?: string; first_party: boolean };
   review_lock?: ReviewLock;
 }
 
@@ -83,6 +84,7 @@ export interface ReviewComment {
 }
 
 export type ReviewTimelineEvent = {
+  revision_id?: string; version?: number; restored_version?: number; restored_lines?: number;
   kind: string; comment_id?: string; actor_id?: string; actor_name?: string; avatar_url?: string; note?: string; at: string;
 };
 
@@ -105,7 +107,7 @@ interface ReviewSong {
   current_revision_id?: string;
 }
 
-async function request(path: string, body?: object, accountId?: string, method?: "DELETE") {
+async function request(path: string, body?: object, accountId?: string, method?: "DELETE" | "PUT") {
   const response = await lyssnaAccountRequest(path, body, method, accountId, true);
   if (response?.ok) return response;
   const problem = await response?.json().catch(() => undefined) as { error?: string; message?: string } | undefined;
@@ -166,6 +168,9 @@ export const reviewComments = (id: string) =>
   get<ReviewComment[]>(`/v1/submissions/${segment(id)}/comments`);
 export const reviewTimeline = async (id: string) =>
   (await get<{ events: ReviewTimelineEvent[] }>(`/v1/submissions/${segment(id)}/timeline`)).events;
+export const reviewVersions = (events: ReviewTimelineEvent[]) =>
+  events.filter((event): event is ReviewTimelineEvent & { version: number; revision_id: string } =>
+    !!event.revision_id && !!event.version).sort((a, b) => b.version - a.version);
 export const addReviewComment = (id: string, body: string) =>
   post<ReviewComment>(`/v1/submissions/${segment(id)}/comments`, { body });
 export const revisionTtml = async (id: string) =>
@@ -174,19 +179,23 @@ export const decideReview = (
   id: string,
   action: ReviewAction,
   decision: { grade?: number; reason?: RejectReason; note?: string },
-) => post<ReviewSubmission>(`/v1/submissions/${segment(id)}/${action}`, decision);
+  accountId: string,
+) => request(`/v1/submissions/${segment(id)}/${action}`, decision, accountId)
+  .then(response => response.json() as Promise<ReviewSubmission>);
 
-export async function submitReviewEdit(original: ReviewSubmission, ttml: string, username: string) {
-  const song = await get<ReviewSong>(`/v1/songs/${segment(original.song_id)}`);
-  if (!original.head_revision_id || song.current_revision_id !== original.head_revision_id) {
-    throw new Error("The live lyrics changed after approval. Check them before submitting your edit.");
-  }
-  const account = cachedLyssnaProfile() ?? await readLyssnaProfile();
-  if (account?.username !== username || !canReview(account.role)) {
-    throw new Error("Sign in with the Lyssna account that approved this submission.");
-  }
-  // This is the reviewer's own revision, independent of the admin upload identity.
-  return post<ReviewSubmission>("/v1/submissions", { song_id: original.song_id, ttml });
+export async function submitReviewEdit(id: string, ttml: string, accountId: string): Promise<ReviewSubmission> {
+  return (await request(`/v1/submissions/${segment(id)}/ttml`, { ttml }, accountId, "PUT")).json();
+}
+
+export type RestoreLine = { op: "replace"; line: number; from: number }
+  | { op: "insert"; after: number; from: number }
+  | { op: "remove"; line: number };
+
+export async function restoreReviewLine(submission: ReviewSubmission, from: string, op: RestoreLine,
+  accountId: string): Promise<ReviewSubmission> {
+  return (await request(`/v1/submissions/${segment(submission.id)}/restore-lines`, {
+    head_revision_id: submission.head_revision_id, from_revision_id: from, ops: [op],
+  }, accountId)).json();
 }
 
 /** The Spotify track a submission is for: the song's own link, or for a new

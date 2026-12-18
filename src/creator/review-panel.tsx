@@ -14,9 +14,10 @@ import {
   SquarePen,
   X,
 } from "lucide-react";
+import { ReviewVersions } from "./review-versions";
 import { appFontStyles } from "../font-settings";
 import type { Host } from "../host";
-import { cachedLyssnaProfile, lyssnaNeedsStaffAccess, readLyssnaProfile, subscribeLyssnaAccount } from "../lyssna-account";
+import { cachedLyssnaProfile, lyssnaNeedsStaffAccess, subscribeLyssnaAccount } from "../lyssna-account";
 import { readActAs } from "../lyssna-act-as";
 import type { LyssnaNotifications } from "../lyssna-notifications";
 import { parseLocalTtml } from "../local-lyrics";
@@ -66,6 +67,9 @@ import {
   reviewTimeline,
   revisionTtml,
   submitReviewEdit,
+  restoreReviewLine,
+  reviewVersions,
+  type RestoreLine,
   timelineComments,
   type DiffRow,
   type EditKind,
@@ -598,7 +602,7 @@ function useReviewerActivity(row: RefObject<HTMLElement | null>, submission?: Re
         observer.disconnect();
         void reviewTimeline(submission.id).then(events => {
           if (!events.some(event => event.actor_id && event.actor_id !== submission.submitter_id &&
-            (event.kind === "comment" || isReviewDecision(event)))) return;
+            (event.kind === "comment" || event.kind === "edited" || isReviewDecision(event)))) return;
           rememberReviewerActivity(submission.id);
           if (active) setMarked(submission.id);
         }).catch(() => {});
@@ -647,7 +651,7 @@ function ReviewSongRow({ host, submission, ignored, showDecision, activity, lock
         {ignored && <small>{ignored === "Ignored" ? ignored : `Ignored: ${ignored}`}</small>}
       </span>
       {interacted && <span className="review-interaction" role="img"
-        title="A reviewer commented or made a decision" aria-label="Prior reviewer activity">
+        title="A reviewer commented, edited lyrics or made a decision" aria-label="Prior reviewer activity">
         <MessageCircle size={14} aria-hidden="true" />
       </span>}
     </>
@@ -789,6 +793,12 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
           onPlay={onPlay} onOpen={onOpen} onClose={onClose} onBack={() => back(true)}
           backLabel={fromFeedback ? "Back to Sync feedback" : "Back to the queue"}
           onSubmissionChanged={historyCache.remember}
+          onRevision={updated => {
+            historyCache.remember(updated);
+            onDismissPreview();
+            setPicked(current => current?.id === updated.id ? updated : current);
+            onRefresh();
+          }}
           onActivity={historyCache.rememberActivity}
           onReviewed={onReviewed}
           onDecided={(message, approved) => {
@@ -837,7 +847,7 @@ function ReviewLockBar({ view }: { view: ReviewLockView }) {
 }
 
 function ReviewDetail({ account, host, editor, active, submission, playingUri, draft, lock, onDeciding, opening, onPlay, onOpen,
-  onSubmissionChanged, onActivity, onReviewed, onDecided, onRefresh, onBack, backLabel, onClose }: {
+  onRevision, onSubmissionChanged, onActivity, onReviewed, onDecided, onRefresh, onBack, backLabel, onClose }: {
   account?: string;
   host: Host;
   editor: ReviewEditor;
@@ -850,6 +860,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
   opening: boolean;
   onPlay(uri: string, preview?: ReviewPreview, positionMs?: number): void;
   onOpen(open: ReviewOpen): void;
+  onRevision(submission: ReviewSubmission): void;
   onSubmissionChanged(submission: ReviewSubmission): void;
   onActivity(events: [string, number][]): void;
   onReviewed(id: string): void;
@@ -942,11 +953,12 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
   const noteField = useRef<HTMLTextAreaElement>(null);
   const [quoteTooLong, setQuoteTooLong] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [correction, setCorrection] = useState<{ original: ReviewSubmission; draft: Pick<ReviewDraft, "uri" | "lines">; ttml: string; username: string }>();
+  const [uploads, setUploads] = useState<ReturnType<typeof reviewVersions>>([]);
   const [decisionError, setDecisionError] = useState("");
   // another reviewer's lock keeps the decisions shut
-  const reviewBlocked = !!lock && !lock.free;
-  const canQuote = submission.status === "pending" && !correction && !busy && !reviewBlocked;
+  const reviewBlocked = (!!lock && !lock.free) ||
+    (!!uploads.length && uploads[0].revision_id !== submission.head_revision_id);
+  const canQuote = submission.status === "pending" && !busy && !reviewBlocked;
   const quotingAllowed = useRef(canQuote);
   quotingAllowed.current = canQuote;
   const id = submission.id;
@@ -976,6 +988,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
     const load = async () => {
       const events = await reviewTimeline(id).catch(() => undefined);
       if (!live) return;
+      if (events) setUploads(reviewVersions(events));
       if (events) setReviewNotes(events.filter(event => isReviewDecision(event) && event.note?.trim()));
       const list = events ? timelineComments(events) : await reviewComments(id);
       if (!live) return;
@@ -1031,27 +1044,22 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
       ? { songId: published.song_id, revision: published.head_revision_id }
       : undefined);
   };
-  const publishCorrection = async (saved: NonNullable<typeof correction>) => {
-    try {
-      const edited = await submitReviewEdit(saved.original, saved.ttml, saved.username);
-      onSubmissionChanged(edited);
-      dismissSubmittedDraft(saved.draft.uri, saved.draft.lines);
-      if (edited.status === "approved") refreshPublished(edited);
-      onDecided(edited.status === "approved"
-        ? `Approved ${submission.song_title}. Your edit is live on Lyssna.`
-        : `Approved ${submission.song_title}. Your edit was submitted separately.`, true);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setDecisionError(message);
-      host.notifyError(`Original approved. Couldn’t confirm your edit. ${message}`);
-    }
+  const restoreBlocked = !lock?.ours || !account ? "Take the review lock to restore lines."
+    : editorOpen || hasEdits || hasSavedDraft || opening ? "Finish your Creator draft before restoring lines." : undefined;
+  const showRevision = (updated: ReviewSubmission) => {
+    const nextKey = reviewDraftKeys(account, updated).decisionKey;
+    saveReviewDraftText(nextKey, JSON.stringify(currentDecision.current));
+    if (decisionKey !== nextKey) saveReviewDraftText(decisionKey, "");
+    onRevision(updated);
   };
-  const retryCorrection = async () => {
-    if (busy || !correction) return;
+  const restore = async (from: string, op: RestoreLine) => {
+    if (busy || restoreBlocked || !account || submission.status !== "pending") return;
     setBusy(true);
-    setDecisionError("");
-    try { await publishCorrection(correction); }
-    finally { setBusy(false); }
+    try {
+      const updated = await restoreReviewLine(submission, from, op, account);
+      if (account !== submission.submitter_id) rememberReviewerActivity(id);
+      showRevision(updated);
+    } finally { setBusy(false); }
   };
   const decide = async (action: ReviewAction, withEdits = false) => {
     if (busy || reviewBlocked || submission.status !== "pending" || !canDecide) return;
@@ -1059,6 +1067,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
     setBusy(true);
     onDeciding(true);
     setDecisionError("");
+    let saved: ReviewSubmission | undefined;
     try {
       const candidate = withEdits ? editorDraft ?? savedReview : undefined;
       const reviewDraft = candidate?.uri === uri && candidate?.ready && candidate.submission.changed &&
@@ -1069,9 +1078,9 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
       const edit = reviewDraft?.save() ?? (currentSongDraft ? songDraftEdit : undefined);
       const approvedDraft = reviewDraft ?? currentSongDraft;
       if (withEdits && !edit) throw new Error("Open this submission in TTML Creator to approve your corrections.");
-      const account = edit ? cachedLyssnaProfile() ?? await readLyssnaProfile() : undefined;
-      if (edit && !account) throw new Error("Sign in to Lyssna to submit your edit.");
-      const latest = await reviewSubmission(id);
+      const reviewer = account ?? cachedLyssnaProfile()?.id;
+      if (!reviewer) throw new Error("Sign in to Lyssna to review this submission.");
+      const latest = await reviewSubmission(id, reviewer);
       if (latest.status !== "pending" || latest.head_revision_id !== submission.head_revision_id ||
         !!latest.instrumental !== instrumental) {
         onSubmissionChanged(latest);
@@ -1084,26 +1093,29 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
         (savedUri && draftSnapshot(savedUri) !== snapshot) ||
         (editor.draft() !== draft && (editorDraft || matchesReview(editor.draft()?.submission, submission)))
       )) throw new Error("Your review draft changed. Check the latest edits before approving.");
+      if (edit && approvedDraft) {
+        saved = await submitReviewEdit(id, edit, reviewer);
+        const versions = reviewVersions(await reviewTimeline(id));
+        if (saved.status !== "pending" || !saved.head_revision_id || versions[0]?.actor_id !== reviewer ||
+            versions[0].revision_id !== saved.head_revision_id || versions[1]?.revision_id !== latest.head_revision_id) {
+          throw new Error("The version history changed. Review the latest lyrics before approving.");
+        }
+        if (reviewer !== submission.submitter_id) rememberReviewerActivity(id);
+        dismissSubmittedDraft(approvedDraft.uri, approvedDraft.lines);
+      }
       const decided = await decideReview(id, action, {
         grade: action === "approve" && !instrumental ? grade : undefined,
         reason: action === "reject" ? reason : undefined,
         note: note.trim() || undefined,
-      });
+      }, reviewer);
       saveReviewDraftText(decisionKey, "", JSON.stringify(decisionDraft));
       onReviewed(id);
       onSubmissionChanged(decided);
       if (decided.status === "changes_requested") onActivity([[id, Date.parse(decided.decided_at ?? "") || Date.now()]]);
       if (action === "approve") refreshPublished(decided);
-      if (edit && account && approvedDraft) {
-        const saved = { original: decided, draft: approvedDraft, ttml: edit, username: account.username };
-        setCorrection(saved);
-        onRefresh();
-        await publishCorrection(saved);
-        return;
-      }
       onDecided(
         action === "approve"
-          ? `Approved ${submission.song_title}.`
+          ? `Approved ${submission.song_title}${edit ? " with edits" : ""}.`
           : action === "reject"
             ? `Rejected ${submission.song_title}.`
             : `Asked for changes to ${submission.song_title}.`,
@@ -1112,8 +1124,15 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
     } catch (error) {
       onDeciding(false);
       const message = error instanceof Error ? error.message : String(error);
-      setDecisionError(message);
-      host.notifyError(message);
+      if (saved) {
+        const current = await reviewSubmission(id, account).catch(() => saved!);
+        if (current.status === "approved") refreshPublished(current);
+        showRevision(current);
+        host.notifyError(`Edits saved. Check approval status before retrying. ${message}`);
+      } else {
+        setDecisionError(message);
+        host.notifyError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -1201,8 +1220,10 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
         {instrumental ? "Marked instrumental" : submission.kind === "edit" ? "Edit" : "New lyrics"} by{" "}
         {who(submission)} · {submitterRole(submission)} ·{" "}
         {ago(submission.submitted_at)}
+        {submission.client?.kind === "web" ? " via lyssna.org" :
+          submission.client?.kind === "app" && submission.client.name ? ` via ${submission.client.name}` : ""}
       </p>
-      {lock && !correction && <ReviewLockBar view={lock} />}
+      {lock && <ReviewLockBar view={lock} />}
       <div className="review-buttons">
         <button
           disabled={!uri || opening || busy || (!instrumental && !!submission.head_revision_id && ttml === undefined)}
@@ -1211,14 +1232,14 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
         >
           <Play size={14} /> {playingIt ? "Playing" : "Play song"}
         </button>
-        {!instrumental && !correction && <button
+        {!instrumental && <button
           disabled={!uri || !ttml || editorOpen || opening || busy}
           onClick={() => uri && ttml && onOpen({ submission, uri, ttml, resumeDraft: true })}
         >
           <SquarePen size={14} />{" "}
           {opening ? "Opening…" : editorOpen ? "Opened in editor" : hasSavedDraft ? "Resume saved draft" : "Open in editor"}
         </button>}
-        {hasSongDraft && !songDraftEdit && !instrumental && !correction && <button
+        {hasSongDraft && !songDraftEdit && !instrumental && <button
           disabled={!uri || !ttml || opening || busy}
           title="Apply matching lyric, section and vocal edits using the submitted timing"
           onClick={() => uri && ttml && onOpen({ submission, uri, ttml, useSongDraft: true })}
@@ -1248,6 +1269,8 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
           </ol>}
         </section>
       )}
+      {ttml && <ReviewVersions submission={submission} ttml={ttml} events={uploads} busy={busy}
+        blocked={restoreBlocked} restore={restore} />}
       {submission.kind === "edit" && !instrumental && (
         <section className="review-section">
           <h4>Changes</h4>
@@ -1310,15 +1333,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
           </button>
         </div>
       </section>
-      {correction ? (
-        <section className="review-section">
-          <h4>Original approved</h4>
-          {decisionError
-            ? <><p role="alert">{decisionError}</p>
-                <button disabled={busy} onClick={() => void retryCorrection()}>Retry submitting your edit</button></>
-            : <p role="status">Submitting your edit…</p>}
-        </section>
-      ) : changesRequested ? null : submission.status !== "pending" ? (
+      {changesRequested ? null : submission.status !== "pending" ? (
         decision ? (
           <section className="review-section">
             <h4>{decision}</h4>
@@ -1442,7 +1457,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
                     : songDraftUnmatched
                       ? "The draft's lyrics couldn't be matched to the submitted timing. Open the submission in Creator."
                       : hasEdits
-                        ? "Approve the original, then submit your Creator draft as an edit credited to you"
+                        ? "Save your corrections on this submission with credit to you, then approve it"
                         : hasSavedDraft ? "Resume your review draft first"
                           : hasSongDraft ? "Use the saved song draft to attach it to this review"
                             : "Make corrections to the submitted lyrics in TTML Creator first"

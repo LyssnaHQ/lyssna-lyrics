@@ -152,7 +152,9 @@ function LyssnaContributors({ attribution, wordSynced }: { attribution: NonNulla
         </a>;
         const { user_id, username, avatar_url } = person;
         const isReviewer = person === reviewer;
-        const name = isReviewer ? `Reviewed by ${username}` : username || "Deleted user";
+        const count = isReviewer ? reviewer?.reviews : undefined;
+        const name = isReviewer ? `Reviewed by ${username}${count ? ` (${count} review ${count === 1 ? "action" : "actions"})` : ""}`
+          : username || "Deleted user";
         const avatar = <>
           <UserRound aria-hidden="true" />
           {username && avatar_url && <img key={avatar_url} src={avatar_url} alt="" loading="lazy" referrerPolicy="no-referrer"

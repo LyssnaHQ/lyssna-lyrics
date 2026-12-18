@@ -43,6 +43,7 @@ export interface LyssnaReviewer {
   username: string;
   avatar_url?: string;
   approvals: number;
+  reviews?: number;
 }
 export interface AppleOriginal {
   apple_id: string;
