@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-1fe8f0d
+
+### ✨ Highlights
+
+- TTML Creator and **Syllables** playback now suggest splits for common initials and numbered abbreviations, including **O/G**, **3/D**, **V/I/P** and **U./S./A.** Fast words stay whole.
+
 ## v1.6.0-901990b
 
 ### ✨ Highlights
