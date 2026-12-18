@@ -558,12 +558,12 @@
 }
 .review-song {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 3px;
   min-width: 0;
 }
 .review-song strong {
   font-size: 14px;
-  overflow-wrap: anywhere;
 }
 .review-song small {
   color: var(--muted);
@@ -579,8 +579,11 @@
   font-weight: 600;
 }
 .review-song > span {
-  overflow: hidden;
   color: var(--muted);
+}
+.review-song > strong,
+.review-song > span {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

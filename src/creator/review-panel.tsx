@@ -625,7 +625,7 @@ function ReviewSongRow({ host, submission, ignored, showDecision, activity, lock
       {showDecision && !track ? <span className="review-cover review-cover-pending" aria-hidden="true" />
         : <TrackArtwork className="review-cover" src={track?.cover} />}
       <span className="review-song" ref={row}>
-        <strong>{submission.song_title}</strong>
+        <strong title={submission.song_title}>{submission.song_title}</strong>
         {track?.artists && <span>{track.artists}</span>}
         <small>
           {submission.instrumental ? "Instrumental" : submission.kind === "edit" ? "Edit" : "New"} · {who(submission)} ·
