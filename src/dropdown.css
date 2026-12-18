@@ -9,8 +9,7 @@
   min-height: 32px;
   padding: 5px 10px;
   border-radius: 8px;
-  border: 0;
-  box-shadow: inset 0 0 0 1px light-dark(#0001, #ffffff14);
+  border: 1px solid light-dark(#0001, #ffffff14);
   color: light-dark(#191919, #f6f6f6);
   background: light-dark(#0001, #ffffff12);
   font: inherit;
@@ -64,12 +63,23 @@
 .lyssna-dropdown-list > [role="option"]:is(:hover, [aria-selected="true"]) {
   background: light-dark(#0001, #ffffff21);
 }
+/* Keep the border space on both halves so opening a list never shifts text.
+   Only paint the three outside edges, even when the list opens upwards. */
+.lyssna-dropdown[role="combobox"][data-joined],
+.lyssna-lyrics-view .lyssna-suggestion-control[data-joined],
+.lyssna-lyrics-view .lyssna-suggestion-control > input[data-joined],
+.review-panel :is(input, textarea)[data-joined],
+:is(.lyssna-dropdown-list, .lyssna-suggestion-options, .review-emoji)[popover][data-side] {
+  border: 1px solid light-dark(#00000024, #ffffff21);
+  transition-property: background-color;
+}
 .lyssna-dropdown[role="combobox"][data-joined="below"],
 .lyssna-lyrics-view .lyssna-suggestion-control[data-joined="below"],
 .review-panel :is(input, textarea)[data-joined="below"],
 .lyssna-lyrics-view .lyssna-suggestion-control > input[data-joined="below"],
 :is(.lyssna-dropdown-list, .lyssna-suggestion-options, .review-emoji)[popover][data-side="above"] {
   border-radius: 8px 8px 0 0;
+  border-bottom-color: transparent;
 }
 .lyssna-dropdown[role="combobox"][data-joined="above"],
 .lyssna-lyrics-view .lyssna-suggestion-control[data-joined="above"],
@@ -77,9 +87,19 @@
 .lyssna-lyrics-view .lyssna-suggestion-control > input[data-joined="above"],
 :is(.lyssna-dropdown-list, .lyssna-suggestion-options, .review-emoji)[popover][data-side="below"] {
   border-radius: 0 0 8px 8px;
+  border-top-color: transparent;
 }
 .lyssna-lyrics-view .lyssna-suggestion-control > input[data-joined] {
   background-color: light-dark(#dedede, #444);
-  border-color: transparent;
   outline: none;
+}
+/* Keep the floating list's shadow off the selected row. */
+:is(.lyssna-dropdown-list, .lyssna-suggestion-options, .review-emoji)[popover][data-side="below"] {
+  border-top-width: 0;
+  clip-path: inset(0 -32px -32px);
+}
+:is(.lyssna-dropdown-list, .lyssna-suggestion-options, .review-emoji)[popover][data-side="above"] {
+  border-bottom-width: 0;
+  clip-path: inset(-32px -32px 0);
+  box-shadow: 0 -8px 24px #0005;
 }
