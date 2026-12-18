@@ -255,6 +255,8 @@ function geniusLookup(title: string, artist: string) {
   return url;
 }
 
+class TemporaryGeniusError extends Error {}
+
 async function getGeniusText(title: string, artist: string, romanized = false) {
   const query = new URLSearchParams({ title, artist, romanized: romanized ? "1" : "0" });
   const signed = hasLyssnaSession() ? await lyssnaAccountRequest(`/v1/genius/lyrics?${query}`).catch(() => undefined) : undefined;
@@ -262,6 +264,8 @@ async function getGeniusText(title: string, artist: string, romanized = false) {
   const response = signed?.ok ? signed : await fetch(romanized
     ? geniusLookup(`${title} (Romanized)`, "Genius Romanizations") : geniusLookup(title, artist),
     { credentials: "omit", signal: AbortSignal.timeout(12_000) });
+  if (response.status === 429) throw new Error("Genius rate limit reached.");
+  if (response.status >= 500) throw new TemporaryGeniusError("Genius lyrics unavailable");
   if (!response.ok) throw new Error("Genius lyrics unavailable");
   const { text } = await response.json() as { text?: unknown };
   if (typeof text !== "string" || !text.trim()) throw new Error("Genius lyrics missing");
@@ -566,7 +570,7 @@ export function TtmlCreator({
 
   const [lines, setLinesRaw] = useState<CreatorLine[]>([]);
   const initialDraft = useRef<{ uri: string; lines: CreatorLine[]; stored: boolean }>(undefined);
-  const sectionSeed = useRef<{ uri: string; lines: CreatorLine[]; text: string; automatic: boolean }>(undefined);
+  const sectionSeed = useRef<{ uri: string; lines: CreatorLine[]; text: string; automatic: boolean; retryAt?: number }>(undefined);
   const linesRef = useRef(lines);
   const replaceLines = useCallback((next: CreatorLine[]) => {
     linesRef.current = next;
@@ -840,14 +844,25 @@ export function TtmlCreator({
 
   useEffect(() => {
     const seed = sectionSeed.current;
-    if (!track || draftPreview || reviewing || !seed || seed.uri !== track.uri ||
-        seed.lines !== lines || seed.text !== text || lines.some(line => line.part)) return;
+    if (!track || draftPreview || reviewing || textMode || !seed || seed.uri !== track.uri ||
+        seed.text !== text || !lines.length || lines.some(line => line.part)) return;
     let active = true;
-    void fetchGenius(track).then(found => {
+    let retry: number | undefined;
+    const ready = () => active && root.isConnected && sectionSeed.current === seed &&
+      current.current.uri === seed.uri && current.current.text === seed.text &&
+      linesRef.current === lines && !reviewEditor.request();
+    const load = () => void fetchGenius(track).then(found => {
+      if (!ready()) return;
       const draft = current.current;
-      if (!active || !root.isConnected || sectionSeed.current !== seed || draft.uri !== seed.uri ||
-          linesRef.current !== seed.lines || draft.text !== seed.text || reviewEditor.request()) return;
       sectionSeed.current = undefined;
+      // Timing taps replace the array while Genius is loading. Align against
+      // the latest timings, but never replace edited lyrics or vocal roles.
+      if (lines !== seed.lines && (!sameCreatorText(seed.lines, lines) || lines.some((line, i) => {
+        const original = seed.lines[i];
+        return line.background !== original.background || line.opposite !== original.opposite ||
+          line.sungBy !== original.sungBy || line.voiceColors !== original.voiceColors ||
+          line.units.some((unit, j) => unit.sungBy !== original.units[j].sungBy);
+      }))) return;
       const sections = applySections(lines, found);
       if (!sections) return;
       const tagged = duetsFromSingers(sections, track.artists, suggestDuet);
@@ -855,11 +870,35 @@ export function TtmlCreator({
       if (seed.automatic && saved.current.content === contentOf(lines, text, draft.metadata)) {
         saved.current.content = contentOf(tagged, taggedText, draft.metadata);
       }
+      if (lines !== seed.lines) {
+        history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), {
+          lines, draft: { text, metadata: draft.metadata, appleOriginal: draft.appleOriginal },
+        }];
+        history.current.future = [];
+      }
       replaceLines(tagged);
       setText(taggedText);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [track, draftPreview, reviewing, lines, text, fetchGenius, reviewEditor, replaceLines, root, suggestDuet]);
+    }, error => {
+      if (!ready()) return;
+      const temporary = error instanceof TemporaryGeniusError || error instanceof TypeError || error?.name === "TimeoutError";
+      if (temporary && !seed.retryAt) {
+        seed.retryAt = Date.now() + 1500;
+        retry = window.setTimeout(() => { if (ready()) load(); }, 1500);
+        return;
+      }
+      sectionSeed.current = undefined;
+      if (temporary)
+        notify("Genius is unavailable. Retry later with Genius > Sections from Genius.", true);
+    }).catch(() => {
+      if (active && current.current.uri === seed.uri)
+        notify("Couldn't apply Genius sections. Your draft is unchanged.", true);
+    });
+    // Timing edits restart this effect. Keep one retry deadline per draft.
+    const delay = (seed.retryAt ?? 0) - Date.now();
+    if (delay > 0) retry = window.setTimeout(() => { if (ready()) load(); }, delay);
+    else load();
+    return () => { active = false; window.clearTimeout(retry); };
+  }, [track, draftPreview, reviewing, textMode, lines, text, fetchGenius, reviewEditor, replaceLines, root, suggestDuet, window, notify]);
 
   const lastPosition = useRef<{ track: Track | undefined; position: number; seek: number }>(undefined);
   useEffect(() => {
@@ -1232,6 +1271,10 @@ export function TtmlCreator({
     const unknown = [...new Set(unknownSections(text))];
     if (unknown.length) notify(`Unrecognized section names left out: ${unknown.slice(0, 3).join(", ")}`, true);
     setLines(parsed);
+    if (track && !imported && !lines.length && !initialDraft.current?.stored && parsed.length &&
+        !parsed.some(line => line.part || line.opposite)) {
+      sectionSeed.current = { uri: track.uri, lines: linesRef.current, text, automatic: false };
+    }
     // Timing picks up at the first word still waiting for a tap.
     const line = parsed.findIndex((each) =>
       each.units.some((unit) => unit.start === undefined),
