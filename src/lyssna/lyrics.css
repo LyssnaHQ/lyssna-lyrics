@@ -658,13 +658,14 @@
 .lyrics-display .lyric-scroll > .lyric-line[data-lyric-distant]:not([data-lyric-near]) {
   filter: none;
 }
-/* Prepare the moving word shortly before its cue. Joined scripts move as
-   one box. Only visible waves also need individual letter layers. */
+/* Keep the same rasterization for the whole visible animation. Changing
+   layers word by word can round each resting baseline to a different pixel.
+   Joined scripts move as one box. Letter layers stay local to a wave. */
 @media (prefers-reduced-motion: no-preference) {
   .lyrics-display .lyric-line[data-lyric-near] .lyric-main [data-lyric-wave] > .lyric-letter,
   .lyrics-display:not(.wrapped-captions *)
     .lyric-line[data-lyric-near][data-lyric-animating] .lyric-main
-    [data-lyric-moving] {
+    :is(.lyric-word[data-joined-script], .lyric-word:not([data-joined-script]) > .lyric-syllable) {
     will-change: transform;
   }
 }
