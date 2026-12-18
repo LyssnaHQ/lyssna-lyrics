@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-78cc01f
+
+### ✨ Highlights
+
+- **TTML Creator** can now resend edits to your pending submission for the same song, even if a reviewer hasn't clicked **Request changes**.
+
 ## v1.6.0-1fe8f0d
 
 ### ✨ Highlights
