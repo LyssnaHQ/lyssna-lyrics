@@ -9,17 +9,29 @@ export type FormatOptions = {
   disputes?: { issue_id: string; note?: string }[];
 };
 export type FormatIssue = {
+  begin_ms?: number; end_ms?: number;
   id: string; severity: "warning" | "error"; message: string; category: string;
   line: number | null; start: number; end: number; text: string; background: boolean;
   suggestion: string | null; alternatives?: string[]; disputable: boolean; disputed: boolean;
 };
 export type FormatReport = {
   passed: boolean; enforced: boolean; needs_version: boolean;
-  content_version: { used?: string; detected?: string; source?: string };
+  capitalisation?: { style: "normal" | "lowercase" | "uppercase"; source: "default" | "artist" | "song"; artist?: string | null };
+  content_version: { used?: string; detected?: string; source?: string; override?: boolean };
   skipped: { rule: string; reason: string }[];
   lines: { index: number; text: string; background: { start: number; end: number }[] }[];
   issues: FormatIssue[];
 };
+export type CapitalisationStyle = NonNullable<FormatReport["capitalisation"]>["style"];
+
+export async function setArtistStyle(artist: string, style: CapitalisationStyle, account: string) {
+  if (readActAs()) throw new Error("Stop acting as another user before changing artist styles.");
+  const response = await lyssnaAccountRequest("/v1/admin/format-check/styles", { artist, style }, "PUT", account, true);
+  if (!response?.ok) {
+    const problem = await response?.json().catch(() => null);
+    throw new Error(problem?.message || "Couldn't update the artist's capitalisation.");
+  }
+}
 export class FormatFailure extends Error {
   constructor(readonly check: FormatReport) {
     super("Lyssna found formatting errors. Open Check formatting in TTML Creator to review them.");

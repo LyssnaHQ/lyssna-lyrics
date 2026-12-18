@@ -1,13 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Check, LoaderCircle, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, Check, LoaderCircle, ChevronDown, LocateFixed, X } from "lucide-react";
 import { dismissOnBackdrop } from "../backdrop";
-import { checkFormatting, formatTargets, type FormatOptions, type FormatReport } from "./format-check";
-import type { CreatorLine } from "./ttml-creator-model";
+import { checkFormatting, formatTargets, setArtistStyle, type CapitalisationStyle, type FormatIssue, type FormatOptions, type FormatReport } from "./format-check";
+import { cachedLyssnaProfile, lyssnaNeedsStaffAccess } from "../lyssna-account";
+import { readActAs } from "../lyssna-act-as";
+import { formatTime, type CreatorLine } from "./ttml-creator-model";
 
 type Context = Parameters<typeof checkFormatting>[1];
 
 export function useLiveFormatting(uri: string | undefined, revision: string | undefined, ttml: string,
   { spotify, isrc, submission }: Context, options: FormatOptions | undefined, paused: boolean) {
+  // Live, manual and submission checks share one upload slot. Superseded
+  // requests drop out while waiting for the preceding upload to finish.
+  const flight = useRef(Promise.resolve());
+  const run = useCallback((xml: string, context: Context, choice: FormatOptions, live: () => boolean) => {
+    const result = flight.current.then(() => live() ? checkFormatting(xml, context, choice) : undefined);
+    flight.current = result.then(() => {}, () => {});
+    return result;
+  }, []);
   const content_version = options?.content_version;
   const disputes = options?.disputes;
   const draft = useMemo(() => ttml && uri ? {
@@ -19,13 +29,13 @@ export function useLiveFormatting(uri: string | undefined, revision: string | un
     if (!draft || paused || current) return;
     let live = true;
     const timer = window.setTimeout(() => {
-      void checkFormatting(draft.ttml, draft.context, draft.options).then(
-        report => { if (live) setResult({ draft, report }); },
+      void run(draft.ttml, draft.context, draft.options, () => live).then(
+        report => { if (live && report) setResult({ draft, report }); },
         error => { if (live) setResult({ draft, error: String(error) }); },
       );
     }, 900);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [draft, paused, current]);
+  }, [draft, paused, current, run]);
   // Reuse a manual check only for the same export and recording choices.
   const onChecked = useCallback((xml: string, checked: FormatOptions, report: FormatReport) => {
     if (draft && draft.ttml === xml && checked.content_version === content_version && checked.disputes === disputes)
@@ -40,10 +50,15 @@ export function useLiveFormatting(uri: string | undefined, revision: string | un
   const indicator = !draft ? null : !current ? <LoaderCircle size={14} className="ttml-format-spin" /> :
     count ? <span className="ttml-format-count">{count}</span> :
     warning ? <AlertTriangle size={14} color="#ffbf68" /> : <Check size={15} color="#60df91" />;
-  return { report, status, indicator, onChecked };
+  const invalidate = useCallback(() => setResult(last => last?.draft === draft ? undefined : last), [draft]);
+  return { report, status, indicator, onChecked, run, invalidate };
 }
 
-export function FormatReview({ ttml, lines, context, options, initial, onChecked, onOptions, onClose, onGo, locked, coverage, onConfirm, action }: {
+export function FormatReview({ run, invalidate, artist, anchor, ttml, lines, context, options, initial, onChecked, onOptions, onClose, onGo, locked, coverage, onConfirm, action }: {
+  invalidate(): void;
+  run: ReturnType<typeof useLiveFormatting>["run"];
+  artist?: string;
+  anchor?: DOMRect;
   onChecked(ttml: string, options: FormatOptions, report: FormatReport): void;
   onConfirm?: () => void;
   action: "submit" | "resend";
@@ -71,8 +86,8 @@ export function FormatReview({ ttml, lines, context, options, initial, onChecked
     let live = true;
     setError("");
     setBusy(true);
-    void checkFormatting(ttml, { spotify, isrc, submission }, request).then(result => {
-      if (!live) return;
+    void run(ttml, { spotify, isrc, submission }, request, () => live).then(result => {
+      if (!live || !result) return;
       setChecked(request);
       setReport(result);
       onChecked(ttml, request, result);
@@ -85,85 +100,257 @@ export function FormatReview({ ttml, lines, context, options, initial, onChecked
       }
     });
     return () => { live = false; };
-  }, [request, ttml, spotify, isrc, submission, onChecked]);
+  }, [request, ttml, spotify, isrc, submission, onChecked, run]);
   const disputes = options.disputes ?? [];
   const errors = report?.issues.filter(i => i.severity === "error" && !disputes.some(d => d.issue_id === i.id)).length ?? 0;
   const warnings = report?.issues.filter(i => i.severity === "warning").length ?? 0;
   const dirty = checked.content_version !== options.content_version || checked.disputes !== options.disputes;
-  return <div className="ttml-dialog-backdrop" {...dismissOnBackdrop(onClose)}>
-    <section className="ttml-dialog ttml-format" role="dialog" aria-modal="true" aria-label="Check formatting"
+  const [saving, setSaving] = useState<CapitalisationStyle>();
+  const [styleError, setStyleError] = useState("");
+  const account = cachedLyssnaProfile();
+  const moderator = account?.id && (account.role === "moderator" || account.role === "admin") &&
+    !lyssnaNeedsStaffAccess(true) && !readActAs();
+  const capital = report?.capitalisation;
+  const primary = capital?.artist || artist;
+  const version = report?.content_version;
+  const pending = busy || !!request || !!saving;
+  const recheck = (next: FormatOptions) => {
+    onOptions(next);
+    setRequest(next);
+  };
+  const saveStyle = async (style: CapitalisationStyle) => {
+    if (!moderator || !account?.id || !primary || pending || (capital?.source !== "song" && capital?.style === style)) return;
+    setStyleError("");
+    setSaving(style);
+    try {
+      await setArtistStyle(primary, style, account.id);
+      invalidate();
+      setRequest({ ...options });
+    } catch (err) {
+      setStyleError(String(err));
+    } finally {
+      setSaving(undefined);
+    }
+  };
+  const groups = useMemo(() => {
+    const result = new Map<string, number[]>();
+    report?.issues.forEach((issue, i) => {
+      if (filter !== "all" && (filter !== issue.severity || options.disputes?.some(d => d.issue_id === issue.id))) return;
+      if (!result.has(issue.category)) result.set(issue.category, []);
+      result.get(issue.category)!.push(i);
+    });
+    const order = ["spelling", "punctuation", "spacing", "capitalisation", "brackets", "structure", "censoring", "content_version", "timing"];
+    const rank = (key: string) => order.includes(key) ? order.indexOf(key) : order.length;
+    return [...result].sort(([a], [b]) => rank(a) - rank(b));
+  }, [report, filter, options.disputes]);
+  return <div className={`ttml-dialog-backdrop${anchor ? " format-popover" : ""}`} {...dismissOnBackdrop(onClose)}>
+    <section className="ttml-dialog format-panel" role="dialog" aria-modal="true" aria-label="Check formatting"
+      style={anchor ? { top: `clamp(8px, ${anchor.bottom + 6}px, 30vh - 8px)`,
+        left: `clamp(8px, ${anchor.right - 460}px, 100% - min(460px, 90vw) - 8px)` } : undefined}
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
-      <header><h3>{onConfirm ? "Review before submitting" : "Check formatting"} <span className="ttml-format-beta">Beta</span></h3>
+      <header className="format-panel-head">
+        <strong>{onConfirm ? "Review before submitting" : "Formatting check"}</strong>
+        <span className="ttml-format-beta">Beta</span>
+        <button disabled={pending} onClick={() => setRequest({ ...options })}>{pending ? "Checking..." : "Recheck"}</button>
         <button autoFocus aria-label="Close formatting review" onClick={onClose}><X size={16} /></button>
       </header>
-      <div className="ttml-format-tools">
-        <label className="ttml-format-recording">Recording <select className="settings-select" disabled={busy} value={options.content_version ?? ""} onChange={event => {
-          const next = { ...options, content_version: (event.target.value || undefined) as FormatOptions["content_version"] };
-          onOptions(next);
-          setRequest(next);
-        }}>
-          <option value="">Auto{report?.content_version.detected ? ` (${report.content_version.detected})` : ""}</option>
-          <option value="clean">Clean</option><option value="explicit">Explicit</option>
-        </select></label>
-        {(!dirty || !onConfirm || busy) && <button disabled={busy} onClick={() => setRequest({ ...options })}>{busy ? "Checking..." : "Recheck"}</button>}
-      </div>
-      {error && <div role="alert">{error}</div>}
+      {(error || styleError) && <div role="alert">{error || styleError}</div>}
       {report && <>
-        <div role="status">
+        <p className="format-status" role="status">
           {dirty ? "Recheck to confirm changes." : !report.enforced ? "Advisory only. Uploads are allowed." :
             report.passed ? "Formatting passed." : "Resolve blocking errors before submitting."}
-          {report.needs_version && " Choose Clean or Explicit."}
-          {report.skipped.map(item => <div key={item.rule}>Skipped {item.rule} ({item.reason.replaceAll("_", " ")}).</div>)}
+        </p>
+        <div className="format-version">
+          <span>{report.needs_version && !version?.used ? "Is this the explicit or clean version?" :
+            version?.used ? `Censoring follows the ${version.used} version` : "Song version"}
+            <small>{options.content_version ? "Your choice. Reviewers will see this." :
+              version?.source === "spotify" ? "From Spotify" : version?.source === "apple_music" ? "From Apple Music" : "Automatic"}</small>
+          </span>
+          <span className="format-version-pick" role="group" aria-label="Song version">
+            {(["explicit", "clean"] as const).map(name => <button key={name} disabled={pending}
+              aria-pressed={(options.content_version ?? version?.used) === name}
+              onClick={() => recheck({ ...options, content_version: name === version?.detected && !report.needs_version ? undefined : name })}>
+              {name === "explicit" ? "Explicit" : "Clean"}</button>)}
+          </span>
+          {options.content_version && <button className="format-link" disabled={pending}
+            onClick={() => recheck({ ...options, content_version: undefined })}>Use automatic</button>}
         </div>
-        <div className="ttml-format-tools">
+        {capital && <div className="format-version">
+          <span>Capitalisation <strong>{({ normal: "Sentence case", lowercase: "lowercase", uppercase: "UPPERCASE" })[saving ?? capital.style]}</strong>
+            {moderator && primary && <small>Applies to every song led by {primary}</small>}</span>
+          {moderator && primary && <span className="format-version-pick" role="group" aria-label={`${primary}'s capitalisation`}>
+            {(["normal", "lowercase", "uppercase"] as const).map(style =>
+              <button key={style} disabled={pending} aria-label={style}
+                aria-pressed={(saving ?? (capital.source === "song" ? undefined : capital.style)) === style}
+                onClick={() => void saveStyle(style)}>{style === "normal" ? "Aa" : style === "lowercase" ? "aa" : "AA"}</button>)}
+          </span>}
+        </div>}
+        {report.skipped.map(item => <p className="format-note" key={item.rule}>Skipped {item.rule} ({item.reason.replaceAll("_", " ")}).</p>)}
+        <div className="format-version-pick" role="group" aria-label="Filter issues">
           {Object.entries({ all: `All (${report.issues.length})`, error: `Errors (${errors})`, warning: `Warnings (${warnings})` })
             .map(([key, label]) => <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}
         </div>
-        <div className="ttml-format-results">
-          {!report.issues.length && <strong>No issues found in the exported lyrics.</strong>}
-          {report.issues.map((issue, i) => {
-            const dispute = disputes.find(d => d.issue_id === issue.id);
-            if (filter !== "all" && (filter !== issue.severity || dispute)) return null;
+        {!groups.length && <p className="format-note">{report.issues.length ? "No matching issues." : "No problems found."}</p>}
+        {groups.map(([category, indices]) => <section className="format-group" key={category}>
+          <h4>{category === "content_version" ? "Song version" : category.replaceAll("_", " ")} <span>{indices.length}</span></h4>
+          {indices.map(i => {
+            const issue = report.issues[i];
             const { index, text, unitIndex = 0, replace } = targets[i];
-            const rest = disputes.filter(d => d.issue_id !== issue.id);
-            return <article key={issue.id} data-level={dispute ? "disputed" : issue.severity}>
-              <header>
-                <strong>{dispute ? "Disputed" : issue.severity === "error" ? "Error" : "Warning"} - {issue.category.replaceAll("_", " ")}</strong>
-                {index !== undefined && <button onClick={() => onGo(index, unitIndex)}>Go to line {index + 1}</button>}
-              </header>
-              {text && <div dir="auto">{text.slice(0, issue.start)}<mark>{text.slice(issue.start, issue.end) || "|"}</mark>{text.slice(issue.end)}</div>}
-              <div>{issue.message}</div>
-              {issue.suggestion != null && <div className="ttml-format-tools">Suggested
-                {[...new Set([issue.suggestion, ...(issue.alternatives ?? [])])].map(value => {
-                  const fixed = replace?.(value);
-                  const label = value || "Delete flagged text";
-                  return index !== undefined && fixed && !locked && !/\s/.test(fixed) && fixed !== lines[index].units[unitIndex].text
-                    ? <button key={value} title="Apply this fix and return to the line" onClick={() => onGo(index, unitIndex, fixed)}>Apply {label}</button>
-                    : <span key={value}>{label}</span>;
-                })}
-              </div>}
-              {issue.disputable && issue.severity === "error" && report.enforced && <>
-                <label><input type="checkbox" checked={!!dispute} disabled={busy || (!dispute && disputes.length >= 200)}
-                  onChange={() => onOptions({ ...options, disputes: dispute ? rest : [...rest, { issue_id: issue.id }] })} />
-                  Correct as written, send for review</label>
-                {dispute && <input placeholder="Optional note for the reviewer" aria-label="Dispute note" maxLength={300}
-                  value={dispute.note ?? ""} onChange={event => onOptions({ ...options,
-                    disputes: [...rest, { ...dispute, note: event.target.value }] })} />}
-              </>}
-            </article>;
+            const dispute = disputes.find(d => d.issue_id === issue.id);
+            const fix = (value: string) => {
+              const fixed = replace?.(value);
+              return index !== undefined && fixed && !locked && !pending && !/\s/.test(fixed) &&
+                fixed !== lines[index].units[unitIndex].text ? fixed : undefined;
+            };
+            return <FormatIssueRow key={issue.id} issue={issue} text={text} row={index} note={dispute?.note ?? (dispute ? "" : undefined)}
+              fixable={value => !!fix(value)} onFix={value => { if (index !== undefined && fix(value)) onGo(index, unitIndex, fix(value)); }}
+              onJump={() => { if (index !== undefined) onGo(index, unitIndex); }}
+              canDispute={!pending && (!!dispute || disputes.length < 200)}
+              onDispute={note => {
+                const rest = disputes.filter(d => d.issue_id !== issue.id);
+                recheck({ ...options, disputes: note === null ? rest : [...rest, { issue_id: issue.id, note: note.trim() || undefined }] });
+              }} />;
           })}
-        </div>
+        </section>)}
       </>}
-      <footer><span>{coverage === "untimed" ? "Checking untimed lyrics. Recheck after timing." :
-        coverage === "partial" ? "Only exported lyrics are checked. Untimed words are omitted." : "Uses Lyssna's formatting rules."}
-        {disputes.length > 0 && " Editing the lyrics clears disputes."}</span>
-        {onConfirm ? <div className="ttml-format-tools">
+      <footer className="format-fixes">
+        <small>{coverage === "untimed" ? "Checking untimed lyrics. Recheck after timing." :
+          coverage === "partial" ? "Only exported lyrics are checked. Untimed words are omitted." : "Uses Lyssna's formatting rules."}
+          {disputes.length > 0 && " Editing the lyrics clears disputes."}</small>
+        {onConfirm && <>
           <button onClick={onClose}>Back to editor</button>
-          {dirty ? <button className="primary" disabled={busy} onClick={() => setRequest({ ...options })}>
-            Recheck changes
-          </button> : <button className="primary" disabled={busy || !!error || !report || (report.enforced && !report.passed)}
-            onClick={onConfirm}>Acknowledge and {action}</button>}
-        </div> : <button className="primary" onClick={onClose}>Done</button>}</footer>
+          <button className="primary" disabled={pending || dirty || !!error || !report || (report.enforced && !report.passed)}
+            onClick={onConfirm}>Acknowledge and {action}</button>
+        </>}
+      </footer>
     </section>
   </div>;
+}
+
+const shown = (text: string) => (text.trim() ? text : text.replace(/ /g, "␣"));
+
+function FormatIssueRow({
+  text, canDispute,
+  issue,
+  note,
+  fixable,
+  row,
+  onFix,
+  onJump,
+  onDispute,
+}: {
+  text?: string;
+  canDispute: boolean;
+  issue: FormatIssue;
+  note?: string;
+  fixable(value: string): boolean;
+  row?: number;
+  onFix: (replacement: string) => void;
+  onJump: () => void;
+  onDispute: (note: string | null) => void;
+}) {
+  const [arguing, setArguing] = useState(false);
+  const [draft, setDraft] = useState(note ?? "");
+  const fixes = [
+    ...new Set(
+      [issue.suggestion, ...(issue.alternatives ?? [])].filter(
+        (fix): fix is string => fix !== null && fix !== undefined,
+      ),
+    ),
+  ];
+  const disputed = note !== undefined;
+  const where =
+    issue.line === null
+      ? "Whole song"
+      : `Line ${(row ?? issue.line) + 1}${issue.background ? ", backing vocal" : ""}`;
+  return (
+    <details
+      className={`format-issue ${disputed ? "disputed" : issue.severity}`}
+    >
+      <summary>
+        <span className="format-dot" aria-hidden />
+        <span className="format-message">{issue.message}</span>
+        <small>{where}</small>
+        <ChevronDown size={14} className="format-chevron" aria-hidden />
+      </summary>
+      <div className="format-body">
+        {text && (
+          <p className="format-context" dir="auto">
+            {text.slice(0, issue.start)}
+            <mark>{shown(text.slice(issue.start, issue.end) || " ")}</mark>
+            {text.slice(issue.end)}
+          </p>
+        )}
+        {issue.begin_ms !== undefined && issue.end_ms !== undefined && (
+          <p className="format-times">
+            {formatTime(issue.begin_ms)} to {formatTime(issue.end_ms)}
+          </p>
+        )}
+        <div className="format-fixes">
+          {fixes.map((fix) => (
+            <button
+              key={fix}
+              onClick={() => onFix(fix)}
+              disabled={!fixable(fix)}
+              title={fixable(fix) ? undefined : "Fix this one by hand in the editor"}
+            >
+              {fix === "" ? (
+                <>
+                  Remove <q>{shown(issue.text)}</q>
+                </>
+              ) : (
+                <>
+                  Use <q>{shown(fix)}</q>
+                </>
+              )}
+            </button>
+          ))}
+          {row !== undefined && (
+            <button onClick={onJump}>
+              <LocateFixed size={14} />
+              Go to line
+            </button>
+          )}
+        </div>
+        {canDispute && issue.disputable &&
+          issue.severity === "error" &&
+          (disputed ? (
+            <p className="format-disputed">
+              Marked correct for review on submission.
+              <button className="format-link" onClick={() => onDispute(null)}>
+                Undo
+              </button>
+            </p>
+          ) : arguing ? (
+            <form
+              className="format-dispute"
+              onSubmit={(event) => {
+                event.preventDefault();
+                onDispute(draft);
+                setArguing(false);
+              }}
+            >
+              <textarea
+                value={draft}
+                maxLength={300}
+                placeholder="Why is it right? A reviewer reads this."
+                onChange={(event) => setDraft(event.target.value)}
+              />
+              <span>
+                <button type="button" onClick={() => setArguing(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="primary">
+                  Include with submission
+                </button>
+              </span>
+            </form>
+          ) : (
+            <button className="format-link" onClick={() => setArguing(true)}>
+              This is right as written
+            </button>
+          ))}
+      </div>
+    </details>
+  );
 }

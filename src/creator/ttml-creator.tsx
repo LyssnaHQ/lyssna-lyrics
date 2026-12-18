@@ -2904,7 +2904,7 @@ export function TtmlCreator({
       !!box.closest(".ttml-creator")
     );
   };
-  const [formatDialog, setFormatDialog] = useState<{ uri: string; lines: CreatorLine[]; ttml: string; report?: FormatReport; forSubmit?: boolean }>();
+  const [formatDialog, setFormatDialog] = useState<{ uri: string; lines: CreatorLine[]; ttml: string; report?: FormatReport; forSubmit?: boolean; anchor?: DOMRect }>();
   const [formatChoice, setFormatChoice] = useState<{ uri: string; revision?: string; lines: CreatorLine[]; options: FormatOptions }>();
   const formatRevision = activeReview?.revision ?? revisionToResend?.revision;
   const formatOptions = useMemo(() => {
@@ -3558,7 +3558,8 @@ export function TtmlCreator({
           {showShortcut("formatCheck") && <button disabled={!lines.length || textMode || submitting || resettingSource}
             title={textMode ? "Finish editing text before checking formatting"
               : [liveFormat.status, "Check formatting (beta). Sends draft lyrics to Lyssna for formatting review."].filter(Boolean).join("\n")}
-            aria-label={`Check formatting (beta) ${liveFormat.status}`} onClick={() => setFormatDialog({
+            aria-label={`Check formatting (beta) ${liveFormat.status}`} onClick={event => setFormatDialog({
+              anchor: event.currentTarget.getBoundingClientRect(),
               uri: track.uri, lines, ttml: liveTtml || (!done ? untimedFormatTtml(lines) : saveReviewTtml() || ttml()),
               report: liveFormat.report,
             })}>
@@ -4591,6 +4592,7 @@ export function TtmlCreator({
         />
       )}
       {formatDialog?.uri === track.uri && formatDialog.lines === lines && <FormatReview
+        run={liveFormat.run} invalidate={liveFormat.invalidate} artist={track.artists[0]?.name} anchor={formatDialog.anchor}
         onConfirm={formatDialog.forSubmit ? () => void submit() : undefined}
         action={revisionToResend ? "resend" : "submit"}
         ttml={formatDialog.ttml} lines={lines} initial={formatDialog.report} locked={textLocked || textMode}
