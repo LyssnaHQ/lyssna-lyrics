@@ -309,7 +309,7 @@ export function CreatorSettingsDialog({
     ]],
     ["Settings", "Vocals", Languages, [
       <SettingRow key="creator-suggest-duet" label="Use suggested Duet" keywords="singers Genius Spotify artists"
-        help="When importing Genius sections, keep the first Spotify artist on the main side and alternate sides for the remaining artists.">
+        help="Switch sides when the lead singer changes. The first Spotify artist always stays on the main side. Background vocals follow the lead.">
         <Toggle label="Use suggested Duet" checked={suggestDuet} onChange={onSuggestDuet} />
       </SettingRow>,
     ]],

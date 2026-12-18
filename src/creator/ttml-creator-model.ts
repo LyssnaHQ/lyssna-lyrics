@@ -3260,7 +3260,7 @@ export function lyricsDifferForPreview(before: CreatorLine[], after: CreatorLine
 export function toLyrics(lines: CreatorLine[]): Lyrics {
   const shown: Line[] = [];
   // Background vocals sit with the singer before them, as in the TTML file.
-  let leadOpposite = false;
+  let leadOpposite = lines.find(line => !line.background && line.units.length)?.opposite ?? false;
   let voices: string[] = [];
   for (const line of lines) {
     if (line.part) voices = voicesOf(line.singer ?? "");
@@ -3916,7 +3916,8 @@ export function duetsFromSingers(lines: CreatorLine[], artists: readonly { name:
   };
   let originalLead: Voice | undefined;
   let lead: Voice | undefined;
-  return lines.map(line => {
+  const leads: { index: number; name: string; primary: boolean; opposite: boolean }[] = [];
+  const tagged = lines.map((line, index) => {
     let singer = line.singer;
     if (line.part) {
       const voices = voicesOf(singer ?? "").map(resolve);
@@ -3930,14 +3931,39 @@ export function duetsFromSingers(lines: CreatorLine[], artists: readonly { name:
     // to their singer even if Spotify orders the voices differently.
     const voice = line.sungBy ? resolve(line.sungBy) : originalLead;
     const sungBy = !line.sungBy && voice?.name === lead?.name ? undefined : voice?.name;
-    const opposite = suggest && voice && Number.isFinite(voice.rank) ? voice.rank % 2 === 1 : line.opposite;
+    if (suggest && voice && !line.background && line.units.length) {
+      leads.push({ index, name: voice.name.toLowerCase(), primary: voice.rank === 0, opposite: false });
+    }
     const units = line.units.some(unit => unit.sungBy) ? line.units.map(unit => {
       if (!unit.sungBy) return unit;
       const name = resolve(unit.sungBy).name;
       return name === unit.sungBy ? unit : { ...unit, sungBy: name };
     }) : line.units;
-    return singer === line.singer && sungBy === line.sungBy && opposite === line.opposite && units === line.units
-      ? line : { ...line, singer, sungBy, opposite, units };
+    return singer === line.singer && sungBy === line.sungBy && units === line.units
+      ? line : { ...line, singer, sungBy, units };
+  });
+  if (!leads.length) return tagged;
+
+  // Work outward from the first primary vocal so guest intros alternate into it.
+  // Without a primary vocal, start the first named lead on the main side.
+  const anchor = Math.max(0, leads.findIndex(lead => lead.primary));
+  for (const step of [-1, 1]) {
+    for (let i = anchor + step; i >= 0 && i < leads.length; i += step) {
+      const previous = leads[i - step];
+      const current = leads[i];
+      current.opposite = !current.primary &&
+        (current.name === previous.name ? previous.opposite : !previous.opposite);
+    }
+  }
+  for (const { index, opposite } of leads) {
+    if (tagged[index].opposite !== opposite) tagged[index] = { ...tagged[index], opposite };
+  }
+
+  // Match the preview's lead/background pairing without changing who sings each part.
+  let side = tagged.find(line => !line.background && line.units.length)?.opposite ?? false;
+  return tagged.map(line => {
+    if (!line.background && line.units.length) side = line.opposite;
+    return line.background && line.opposite !== side ? { ...line, opposite: side } : line;
   });
 }
 
