@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-59afa28
+
+### ✨ Highlights
+
+- In **Review**, choose a version beside **Open on site** to preview it in the lyrics view. Older versions show their number in the footer. Return to the current version to edit or decide the submission.
+- Removed **Compare TTML** and **Show submitted lyrics** from the sidebar. **Restore lines** remains available on earlier versions of pending submissions.
+- **Check** in TTML Creator now uses the Lyssna app's green **Beta** badge.
+
 ## v1.6.0-8312ed9
 
 ### ✨ Highlights
