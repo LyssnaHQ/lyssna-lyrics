@@ -502,9 +502,9 @@ export function WhatsNewPanel({ host, active, onClose, openNative, releaseBadge,
       <button type="button" className={tab === "feedback" ? "active" : ""} aria-pressed={tab === "feedback"}
         onClick={() => selectTab("feedback")}>Sync feedback{unread > 0 && ` (${unread > 99 ? "99+" : unread})`}</button>
       <button type="button" className={tab === "queue" ? "active" : ""} aria-pressed={tab === "queue"}
-        onClick={() => selectTab("queue")}>Sync queue</button>
+        onClick={() => selectTab("queue")}>Wanted</button>
     </div>
-    {active && tab === "queue" && <SyncQueue onPlay={onPlay} acting={!!actingAs} resetScroll={resetScroll} />}
+    {active && tab === "queue" && <SyncQueue host={host} onPlay={onPlay} acting={!!actingAs} resetScroll={resetScroll} />}
     <WhatsNewReleases host={host} active={active && tab === "releases"} scroll={scroll} openNative={openNative} releaseBadge={releaseBadge} />
     <SyncFeedback key={actingAs?.id ?? "self"} host={host} active={active && tab === "feedback"} actingAs={actingAs}
       notifications={notifications} entries={entries} hasOlder={!!before} onEdit={onEdit} onReview={onReview} onPlay={onPlay} resetScroll={resetScroll} />

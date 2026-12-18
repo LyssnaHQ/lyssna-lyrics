@@ -1,13 +1,17 @@
 import { Dropdown } from "./dropdown";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { Play, RefreshCw } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, useSyncExternalStore } from "react";
+import { BookmarkCheck, BookmarkPlus, ChevronDown, ChevronLeft, ChevronRight, Disc3, Play, RefreshCw, Star } from "lucide-react";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { lyssnaRequest } from "./lyssna-api";
 import { watchLyssnaEvents } from "./creator/review-lock";
+import type { Host } from "./host";
+import { TrackArtwork } from "./spotify-artwork";
+import { CatalogueLink } from "./track-metadata";
+import { useReviewTrack } from "./creator/use-review-track";
 
 type Claim = { id: string; title: string; user: { id: string; username: string }; expires_at: string };
 type Item = {
-  key: string; title: string; artists: string[]; spotify_id?: string; requests: number; listeners: number;
+  key: string; cover_url?: string; title: string; artists: string[]; spotify_id?: string; requests: number; listeners: number;
   claim?: Claim; submission?: { status: string }; reserved?: { reason: string }; high_quality: boolean;
 };
 type Queue = {
@@ -17,7 +21,48 @@ type Queue = {
 const pools = ["Requested", "No Apple timing", "Apple line sync", "Apple word sync", "Marked high quality"];
 const pageSize = 30;
 
-export function SyncQueue({ onPlay, acting, resetScroll }: {
+function WantedRow({ host, item, children, onPlay }: {
+  host: Host; item: Item; children: ReactNode; onPlay(uri: string): void;
+}) {
+  const row = useRef<HTMLLIElement>(null);
+  const id = /^[a-zA-Z0-9]{22}$/.test(item.spotify_id ?? "") ? item.spotify_id : undefined;
+  const uri = id && "spotify:track:" + id;
+  const cover = item.cover_url?.startsWith("https://") ? item.cover_url : undefined;
+  const [failed, setFailed] = useState<string>();
+  const source = useMemo(() => id && (!cover || failed === cover)
+    ? { proposed_links: [{ platform: "spotify", external_id: id }] } : undefined, [id, cover, failed]);
+  const fallback = useReviewTrack(host, source, row);
+  const artwork = <TrackArtwork src={cover === failed ? fallback?.cover : cover} loading="lazy"
+    onUnavailable={() => setFailed(cover)} />;
+  const artists = item.artists?.join(", ") || fallback?.artists;
+  const claim = item.claim;
+  const status = [
+    item.reserved && `Reserved. ${item.reserved.reason}`,
+    item.submission && (item.submission.status === "pending" ? "In review" : "Changes requested"),
+    claim && `Claimed by @${claim.user.username} until ${new Date(claim.expires_at).toLocaleString()}`,
+  ].filter(Boolean).join(" · ");
+  return <li ref={row} className="whats-new-release wanted-row">
+    {id ? <button type="button" className="whats-new-cover" aria-label={`Open ${item.title}`}
+      onClick={() => host.navigate("/track/" + id)}>{artwork}</button>
+      : <div className="whats-new-cover">{artwork}</div>}
+    <div className="whats-new-release-text">
+      {uri ? <CatalogueLink host={host} uri={uri} className="whats-new-title">{item.title}</CatalogueLink>
+        : <span className="whats-new-title">{item.title}</span>}
+      {artists && <span title={artists}>{artists}</span>}
+      <small>{item.requests > 0 && `${item.requests} request${item.requests === 1 ? "" : "s"} · `}
+        {item.listeners} listener{item.listeners === 1 ? "" : "s"}</small>
+      {status && <small className="wanted-status">{status}</small>}
+    </div>
+    <div className="wanted-actions">
+      {children}
+      {uri && <button type="button" className="review-icon" title="Play" aria-label={`Play ${item.title}`}
+        onClick={() => onPlay(uri)}><Play size={16} fill="currentColor" /></button>}
+    </div>
+  </li>;
+}
+
+export function SyncQueue({ host, onPlay, acting, resetScroll }: {
+  host: Host;
   onPlay(uri: string): Promise<void>; acting: boolean; resetScroll(): void;
 }) {
   const account = useSyncExternalStore(subscribeLyssnaAccount, () => cachedLyssnaProfile()?.id);
@@ -26,6 +71,7 @@ export function SyncQueue({ onPlay, acting, resetScroll }: {
   const [offset, setOffset] = useState(0);
   const [generation, setGeneration] = useState(0);
   const [data, setData] = useState<Queue>();
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -52,16 +98,18 @@ export function SyncQueue({ onPlay, acting, resetScroll }: {
   }, [account, signed]);
   useEffect(() => {
     let live = true;
+    setLoading(true);
     setLoadError("");
     void (async () => {
       if (signed && !account) await readLyssnaProfile();
       if (!live) return;
       const response = signed ? await lyssnaAccountRequest(path, undefined, undefined, account, true)
         : await lyssnaRequest(path, { waitForInstall: true, revalidate: true });
-      if (!response?.ok) throw new Error("Could not load the sync queue. Try refreshing.");
+      if (!response?.ok) throw new Error("Could not load Wanted. Try refreshing.");
       const next: Queue = await response.json();
       if (live) setData(next);
-    })().catch(err => { if (live) setLoadError(String(err.message ?? err)); });
+    })().catch(err => { if (live) setLoadError(String(err.message ?? err)); })
+      .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [path, generation, account, signed]);
   const me = data?.me;
@@ -74,55 +122,58 @@ export function SyncQueue({ onPlay, acting, resetScroll }: {
       const result = await lyssnaAccountRequest("/v1/sync-queue/" + route, body, method, me.id, true);
       if (!result?.ok) {
         const issue = await result?.json().catch(() => null);
-        throw new Error(issue?.message || "Could not update the queue. Check your sign-in.");
+        throw new Error(issue?.message || "Could not update Wanted. Check your sign-in.");
       }
     } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
     finally { setBusy(false); refresh(); }
   };
-  const release = (claim: Claim) => <button disabled={busy || acting}
-    onClick={() => void change("claims/" + encodeURIComponent(claim.id), "DELETE")}>Release</button>;
+  const release = (claim: Claim) => <button className="review-icon saved" disabled={busy || acting}
+    title="Release claim" aria-label={`Release claim on ${claim.title}`}
+    onClick={() => void change("claims/" + encodeURIComponent(claim.id), "DELETE")}><BookmarkCheck size={17} /></button>;
   return <section className="whats-new-pane sync-queue">
     <div className="whats-new-controls">
-      <Dropdown value={filter} aria-label="Sync queue category" onChange={choice => {
+      <Dropdown value={filter} aria-label="Wanted category" onChange={choice => {
         setFilter(Number(choice)); setOffset(0);
       }}>
         {pools.map((name, i) => (i !== 4 || me?.can_mark || filter === 4) && <option key={i} value={i}>{name}</option>)}
       </Dropdown>
-      <button aria-label="Refresh sync queue" onClick={refresh}><RefreshCw size={15} /></button>
+      <button className="review-icon" title="Refresh Wanted" aria-label="Refresh Wanted" disabled={loading} onClick={refresh}><RefreshCw size={15} /></button>
     </div>
     {acting ? <p>Switch back to your own account to manage claims.</p> : !signed ?
       <p>Sign in to Lyssna to claim songs for 24 hours.</p> : me && <details>
-        <summary>My claims ({me.claims.length}{me.claim_limit >= 0 && `/${me.claim_limit}`})</summary>
-        {me.claims.map(claim => <div key={claim.id} className="whats-new-controls">
-          <span>{claim.title} until {new Date(claim.expires_at).toLocaleString()}</span>{release(claim)}
+        <summary><ChevronDown size={15} /> My claims ({me.claims.length}{me.claim_limit >= 0 && `/${me.claim_limit}`})</summary>
+        {me.claims.map(claim => <div key={claim.id} className="whats-new-controls wanted-claim">
+          <div className="whats-new-release-text">
+            <span className="whats-new-title">{claim.title}</span>
+            <small>Until {new Date(claim.expires_at).toLocaleString()}</small>
+          </div>{release(claim)}
         </div>)}
+        {!me.claims.length && <p className="review-empty">Use the bookmark to claim a song for 24 hours.</p>}
       </details>}
     {(error || loadError) && <p role="alert">{error || loadError}</p>}
-    {!data && !loadError && <p role="status">Loading queue...</p>}
-    {page?.items.map(item => <article key={item.key} className="review-section">
-      <strong>{item.title}</strong>
-      <span>{item.artists.join(", ")}</span>
-      <span className="review-meta">{item.requests ? `${item.requests} requests, ` : ""}{item.listeners} listeners</span>
-      {item.reserved && <span>Reserved. {item.reserved.reason}</span>}
-      {item.submission && <span>{item.submission.status === "pending" ? "In review" : "Changes requested"}</span>}
-      {item.claim && <span>Claimed by @{item.claim.user.username} until {new Date(item.claim.expires_at).toLocaleString()}</span>}
-      <div className="review-buttons">
-        {item.spotify_id && /^[a-zA-Z0-9]{22}$/.test(item.spotify_id) && <button
-          onClick={() => void onPlay("spotify:track:" + item.spotify_id).catch(() => setError("Could not play this track."))}>
-          <Play size={13} /> Play</button>}
-        {!acting && me && (item.claim ? item.claim.user.id === me.id && release(item.claim)
-          : !item.reserved && !item.submission && <button disabled={busy || (me.claim_limit >= 0 && me.claims.length >= me.claim_limit)}
-            onClick={() => void change("claims", undefined, { isrc: item.key })}>Claim for 24h</button>)}
-        {!acting && pool === 3 && me?.can_mark && <button disabled={busy}
-          onClick={() => void change("high-quality/" + encodeURIComponent(item.key), item.high_quality ? "DELETE" : "PUT")}>
-          {item.high_quality ? "Remove mark" : "Mark high quality"}</button>}
-      </div>
-    </article>)}
-    {data && !page?.items.length && <p>No songs on this page.</p>}
-    <div className="whats-new-controls">
-      <button disabled={!offset} onClick={() => setOffset(offset - pageSize)}>Previous</button>
+    {!data && !loadError && <p className="review-empty" role="status">Loading Wanted...</p>}
+    {page && page.items.length > 0 && <ul className="review-list">
+      {page.items.map(item => {
+        const limit = me && me.claim_limit >= 0 && me.claims.length >= me.claim_limit;
+        const quality = item.high_quality ? "Remove high quality mark" : "Mark high quality";
+        return <WantedRow key={item.key} host={host} item={item}
+          onPlay={uri => void onPlay(uri).catch(() => setError("Could not play this track."))}>
+          {!acting && pool === 3 && me?.can_mark && <button className={`review-icon${item.high_quality ? " saved" : ""}`}
+            title={quality} aria-label={`${quality} · ${item.title}`} aria-pressed={item.high_quality} disabled={busy}
+            onClick={() => void change("high-quality/" + encodeURIComponent(item.key), item.high_quality ? "DELETE" : "PUT")}>
+            <Star size={16} fill={item.high_quality ? "currentColor" : "none"} /></button>}
+          {!acting && me && (item.claim ? item.claim.user.id === me.id && release(item.claim)
+            : !item.reserved && !item.submission && <button className="review-icon" disabled={busy || limit}
+              title={limit ? "Claim limit reached" : "Claim for 24 hours"} aria-label={`Claim ${item.title} for 24 hours`}
+              onClick={() => void change("claims", undefined, { isrc: item.key })}><BookmarkPlus size={17} /></button>)}
+        </WantedRow>;
+      })}
+    </ul>}
+    {data && !page?.items.length && <p className="review-empty"><Disc3 size={14} /> No songs on this page.</p>}
+    {(offset > 0 || (page && page.total > pageSize)) && <div className="whats-new-controls wanted-pages">
+      <button className="review-icon" aria-label="Previous page" disabled={!offset || loading} onClick={() => setOffset(offset - pageSize)}><ChevronLeft size={17} /></button>
       {page && !!page.items.length && <span>{offset + 1}-{offset + page.items.length} of {page.total}</span>}
-      <button disabled={!page || offset + pageSize >= page.total} onClick={() => setOffset(offset + pageSize)}>Next</button>
-    </div>
+      <button className="review-icon" aria-label="Next page" disabled={loading || !page || offset + pageSize >= page.total} onClick={() => setOffset(offset + pageSize)}><ChevronRight size={17} /></button>
+    </div>}
   </section>;
 }

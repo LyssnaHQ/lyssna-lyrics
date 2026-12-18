@@ -8,10 +8,33 @@
 }
 .sync-queue .lyssna-dropdown { width: 100%; }
 .sync-queue summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
   cursor: pointer;
+  list-style: none;
+  font-weight: 650;
 }
-.sync-queue article {
-  gap: 4px;
+.sync-queue details:not([open]) summary svg {
+  transform: rotate(-90deg);
+}
+.sync-queue .wanted-claim {
+  padding-block: 6px;
+}
+.sync-queue .wanted-pages {
+  color: var(--muted);
+  font-size: 12px;
+}
+.review-list > .whats-new-release.wanted-row {
+  grid-template-columns: 54px minmax(0, 1fr) auto;
+}
+.wanted-actions {
+  display: flex;
+  align-items: center;
+}
+.wanted-status {
+  color: var(--text-base, #f5f5f5);
 }
 .whats-new-pane {
   display: grid;
