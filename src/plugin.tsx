@@ -104,6 +104,7 @@ import ttmlCss from "./lyssna/load-ttml.css?inline";
 import reviewCss from "./creator/review.css?inline";
 import whatsNewCss from "./whats-new.css?inline";
 import viewCss from "./view.css?inline";
+import dropdownCss from "./dropdown.css?inline";
 import meterCss from "./creator/recording-meter.css?inline";
 import scrollbars from "./scrollbars.css?inline";
 import windowDragCss from "./window-drag.css?inline";
@@ -1348,6 +1349,8 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       const shortcut = settings.fullscreen_f_shortcut && isFullscreenShortcut(event);
       if (shortcut && (showSettings || showTtml || shownQuickPicker)) return;
       if (!shortcut && event.key !== "Escape" && event.key !== "F11") return;
+      if (event.key === "Escape" && event.composedPath().some(node =>
+        (node as Element).matches?.('[role="combobox"][aria-expanded="true"]'))) return;
       if (parent.querySelector(".lyssna-song-sheet:is(:popover-open, :modal), .lyssna-build-channels:popover-open") ||
         (event.key === "Escape" && parent.querySelector(".lyssna-review-quote-menu:popover-open"))) return;
       event.preventDefault();
@@ -1660,7 +1663,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   const notifications = startLyssnaNotifications();
   importPluginPreferences();
   const stylesheet = document.createElement("style");
-  stylesheet.textContent = `${fontCss}\n${desktopCss}\n${settingsCss}\n${ttmlCss}\n${meterCss}\n${viewCss}\n${scrollbars}\n${windowDragCss}`;
+  stylesheet.textContent = `${fontCss}\n${desktopCss}\n${settingsCss}\n${ttmlCss}\n${meterCss}\n${viewCss}\n${scrollbars}\n${windowDragCss}\n${dropdownCss}`;
   document.head.append(stylesheet);
   const syncPausedSeekbar = () => document.documentElement.classList.toggle("lyssna-playback-paused", host.paused());
   const stopPausedSeekbar = host.watchControls(syncPausedSeekbar);
@@ -2001,7 +2004,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       container.setAttribute("data-scroll-size-contained", "");
       const shadow = container.attachShadow({ mode: "open" });
       const style = document.createElement("style");
-      style.textContent = `${reviewCss}\n${kind === "whats-new" ? whatsNewCss : ""}\n${scrollbars}`;
+      style.textContent = `${reviewCss}\n${kind === "whats-new" ? whatsNewCss : ""}\n${scrollbars}\n${dropdownCss}`;
       const panel = document.createElement("div");
       panel.className = "review-sidebar-content";
       panel.id = `lyssna-${kind}-content`;

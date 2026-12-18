@@ -161,25 +161,6 @@
   gap: 8px;
 }
 .ttml-recording-export label { position: relative; display: flex; }
-.ttml-recording-export label svg {
-  position: absolute;
-  inset-inline-end: 8px;
-  top: 50%;
-  translate: 0 -50%;
-  color: #b3b3b3;
-  pointer-events: none;
-}
-.ttml-recording-export select {
-  appearance: none;
-  box-sizing: border-box;
+.ttml-recording-export .lyssna-dropdown {
   width: 100%;
-  min-height: 32px;
-  padding: 5px 24px 5px 8px;
-  border: 1px solid #ffffff19;
-  border-radius: 8px;
-  color: inherit;
-  background: #292929;
-  font: inherit;
-  text-overflow: ellipsis;
-  cursor: pointer;
 }

@@ -307,7 +307,7 @@ type Tab = "write" | "sync" | "preview";
 const HISTORY_LIMIT = 200;
 const WINDOWED_DRAFT_LINES = 24;
 const WAVEFORM_BUCKETS = 2400;
-const shortcutFields = "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
+const shortcutFields = "input, textarea, select, [role='combobox'], [contenteditable]:not([contenteditable='false'])";
 const editShortcutOverlays = ".lyrics-settings-backdrop, .ttml-recording-popover, .review-panel, .review-resize-handle";
 const shortcutOverlays = `${editShortcutOverlays}, .ttml-spectrum-menu`;
 

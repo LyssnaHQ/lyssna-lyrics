@@ -1,0 +1,85 @@
+.lyssna-dropdown[role="combobox"] {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 0;
+  box-shadow: inset 0 0 0 1px light-dark(#0001, #ffffff14);
+  color: light-dark(#191919, #f6f6f6);
+  background: light-dark(#0001, #ffffff12);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+}
+.lyssna-dropdown[role="combobox"][aria-disabled="true"] { opacity: .45; cursor: default; }
+.lyssna-dropdown-value {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lyssna-dropdown > svg { flex: none; }
+.lyssna-dropdown[role="combobox"]:is(:hover, :focus-visible, [data-joined]):not([aria-disabled="true"]) {
+  background: light-dark(#dedede, #444);
+  box-shadow: none;
+  outline: none;
+}
+.lyssna-dropdown[data-joined] > svg,
+.lyssna-suggestion-control > input[data-joined] + button svg { transform: rotate(180deg); }
+.lyssna-dropdown-list[popover] {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: light-dark(#fafafa, #282828);
+  color: light-dark(#191919, #f6f6f6);
+  box-shadow: 0 8px 24px #0005;
+  max-height: min(224px, var(--popover-available-height, 224px));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  text-align: start;
+  font: inherit;
+  white-space: normal;
+}
+.lyssna-dropdown-list > [role="option"] {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 6px 10px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.lyssna-dropdown-list > [role="option"]:is(:hover, [aria-selected="true"]) {
+  background: light-dark(#0001, #ffffff21);
+}
+.lyssna-dropdown[role="combobox"][data-joined="below"],
+.lyssna-lyrics-view .lyssna-suggestion-control[data-joined="below"],
+.review-panel :is(input, textarea)[data-joined="below"],
+.lyssna-lyrics-view .lyssna-suggestion-control > input[data-joined="below"],
+:is(.lyssna-dropdown-list, .lyssna-suggestion-options, .review-emoji)[popover][data-side="above"] {
+  border-radius: 8px 8px 0 0;
+}
+.lyssna-dropdown[role="combobox"][data-joined="above"],
+.lyssna-lyrics-view .lyssna-suggestion-control[data-joined="above"],
+.review-panel :is(input, textarea)[data-joined="above"],
+.lyssna-lyrics-view .lyssna-suggestion-control > input[data-joined="above"],
+:is(.lyssna-dropdown-list, .lyssna-suggestion-options, .review-emoji)[popover][data-side="below"] {
+  border-radius: 0 0 8px 8px;
+}
+.lyssna-lyrics-view .lyssna-suggestion-control > input[data-joined] {
+  background-color: light-dark(#dedede, #444);
+  border-color: transparent;
+  outline: none;
+}

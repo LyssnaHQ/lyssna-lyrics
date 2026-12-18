@@ -1,3 +1,4 @@
+import { Dropdown } from "./dropdown";
 import { dismissOnBackdrop } from "./backdrop";
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactElement, type ReactNode, type RefObject, type UIEventHandler } from "react";
 import {
@@ -271,6 +272,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     if (!submenu) return;
     function onEscape(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
+      if (event.composedPath().some(node => (node as Element).matches?.('[role="combobox"][aria-expanded="true"]'))) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       back();
@@ -491,12 +493,12 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       <SettingRow key="lyrics_prefer_apple_word_sync" label="Apple Music word sync"
         help="Off hides the alternate sync notice. Prefer Community shows the notice when both syncs are available. Prefer Apple also gives Apple Music priority when both sources have word sync."
         keywords="prefer apple word sync music lyssna community availability source priority switch">
-        <select className="settings-select" aria-label="Apple Music word sync" value={settings.lyrics_apple_sync_preference}
-          onChange={event => change({ lyrics_apple_sync_preference: event.target.value as Settings["lyrics_apple_sync_preference"] })}>
+        <Dropdown className="settings-select" aria-label="Apple Music word sync" value={settings.lyrics_apple_sync_preference}
+          onChange={choice => change({ lyrics_apple_sync_preference: choice as Settings["lyrics_apple_sync_preference"] })}>
           <option value="off">Off</option>
           <option value="community">Prefer Community</option>
           <option value="apple">Prefer Apple</option>
-        </select>
+        </Dropdown>
       </SettingRow>,
       <SettingRow key="ttml-library" label="Browse TTML Database" help="Open your saved lyrics." keywords="local lyrics download remove">
         {submenuButton("library", "Browse")}
@@ -506,10 +508,10 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       <SettingRow key="lyrics_cache_button" label="Lyrics View Cache Button" help="Choose what the refresh button does in the lyrics toolbar."
         keywords="cache-action refresh clear reload">
         <div className="settings-actions">
-          <select className="settings-select" aria-label="Lyrics cache button action" value={settings.lyrics_cache_action}
-            onChange={(event) => change({ lyrics_cache_action: event.target.value as Settings["lyrics_cache_action"] })}>
+          <Dropdown className="settings-select" aria-label="Lyrics cache button action" value={settings.lyrics_cache_action}
+            onChange={choice => change({ lyrics_cache_action: choice as Settings["lyrics_cache_action"] })}>
             <option value="song">Clear current song</option><option value="reload">Reload current song</option><option value="all">Clear Lyssna cache</option>
-          </select>
+          </Dropdown>
           <Toggle label="Show lyrics cache button" checked={settings.lyrics_cache_button}
             onChange={(lyrics_cache_button) => change({ lyrics_cache_button })} />
         </div>
@@ -538,13 +540,13 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         help="On records while you share Spotify audio on this computer. Prompt also asks you to share at startup. Recording stops if you switch devices. TTML Creator shows saved audio progress even when Auto Record is off."
         keywords="automatic recording capture audio spectrogram startup"
         unavailable={settings.ttml_creator ? undefined : "Turn on TTML Creator first."}>
-        <select className="settings-select" aria-label="Auto Record" disabled={!settings.ttml_creator}
+        <Dropdown className="settings-select" aria-label="Auto Record" disabled={!settings.ttml_creator}
           value={!settings.auto_record ? "off" : settings.auto_record_prompt ? "prompt" : "on"}
-          onChange={({ currentTarget: { value } }) => change({ auto_record: value !== "off", auto_record_prompt: value === "prompt" })}>
+          onChange={value => change({ auto_record: value !== "off", auto_record_prompt: value === "prompt" })}>
           <option value="off">Off</option>
           <option value="on">On</option>
           <option value="prompt">Prompt</option>
-        </select>
+        </Dropdown>
       </SettingRow>,
       (settings.ttml_creator || searching) && !usesMeasuredSpotifyVolume(view) &&
         <SettingRow key="saved_audio_gain_db" label="Saved audio gain"

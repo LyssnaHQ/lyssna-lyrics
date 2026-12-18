@@ -1,3 +1,4 @@
+import { Dropdown } from "../dropdown";
 import { dismissOnBackdrop } from "../backdrop";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { BulkTtml } from "./bulk-ttml";
@@ -284,12 +285,12 @@ export function LoadTtml({
                 <strong>TTML Reviewer</strong>
                 <small>Use default lyric timing and rendering while reviewing.</small>
               </span>
-              <select className="settings-select" aria-label="TTML Reviewer" value={reviewer} disabled={busy}
-                onChange={(event) => onReviewer(event.currentTarget.value as Settings["ttml_reviewer"])}>
+              <Dropdown className="settings-select" aria-label="TTML Reviewer" value={reviewer} disabled={busy}
+                onChange={choice => onReviewer(choice as Settings["ttml_reviewer"])}>
                 <option value="off">Off</option>
                 <option value="temporary">Apply on Temp</option>
                 <option value="always">Always Apply</option>
-              </select>
+              </Dropdown>
             </label>
             <input
               ref={input}

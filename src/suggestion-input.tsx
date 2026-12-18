@@ -34,7 +34,7 @@ export function SuggestionInput({ view, label, value, selected = value, options,
   const matches = options.filter(option => optionKey(option).includes(filter));
   const expanded = !disabled && open && matches.length > 0;
   const highlighted = expanded ? matches[active] : undefined;
-  useAnchoredPopover(view, expanded, control, list, { matchWidth: true });
+  useAnchoredPopover(view, expanded, openOnFocus ? control : input, list, { matchWidth: true, joined: true });
   useLayoutEffect(() => {
     if (highlighted !== undefined) list.current?.children[active]?.scrollIntoView({ block: "nearest" });
   }, [highlighted, active]);

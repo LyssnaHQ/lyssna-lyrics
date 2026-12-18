@@ -1,3 +1,4 @@
+import { Dropdown } from "../dropdown";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowRightToLine, Crosshair, Eye, EyeOff, MicVocal, Music2, SlidersHorizontal, Plus, Settings2, Trash2, ZoomIn, ZoomOut } from "lucide-react";
 import { IS_MAC, useCreatorDisplayOffset, useCreatorEnvironment, useCreatorTick, type CreatorScrub } from "./environment";
@@ -1204,9 +1205,9 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
               >
                 <label className="ttml-palette-picker">
                   <strong>Color palette</strong>
-                  <select value={palette} onChange={(event) => setPalette(event.currentTarget.value as Palette)}>
+                  <Dropdown aria-label="Color palette" value={palette} onChange={choice => setPalette(choice as Palette)}>
                     {PALETTES.map(each => <option key={each.id} value={each.id}>{each.name}</option>)}
-                  </select>
+                  </Dropdown>
                 </label>
                 <div className="ttml-palette-gradient" style={{ background: paletteRamp }} aria-hidden="true" />
                 {palette === "custom" ? <>

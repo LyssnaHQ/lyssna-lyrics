@@ -1,3 +1,4 @@
+import { Dropdown } from "../dropdown";
 import { useEffect, useId, useRef, useState } from "react";
 import { Download, ImageDown, Music2, Play, Trash2 } from "lucide-react";
 import { SettingRow } from "../lyssna/setting-row";
@@ -153,10 +154,10 @@ function StoredDataItem({ host, cache, entry, busy, format, reduceMotion, change
     </div>
     <div className="load-ttml-row-actions stored-data-actions">
       {recordingExportEnabled() && <>
-        {cache.id === "audio" && <select className="settings-select" aria-label={`Export format for ${title}`} value={format} disabled={busy}
-          onChange={(event) => changeFormat(event.target.value as RecordingFormat)}>
+        {cache.id === "audio" && <Dropdown className="settings-select" aria-label={`Export format for ${title}`} value={format} disabled={busy}
+          onChange={choice => changeFormat(choice as RecordingFormat)}>
           {Object.entries(recordingFormats).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>}
+        </Dropdown>}
         <button type="button" disabled={busy} title={cache.id === "audio" ? "Export audio" : "Export cover"}
           aria-label={`Export ${title}`} onClick={() => runExport(exportItem)}><Download size={15} aria-hidden="true" /></button>
         {cache.id === "audio" && <button type="button" disabled={busy} title="Export spectrogram"

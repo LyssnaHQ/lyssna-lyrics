@@ -1,3 +1,4 @@
+import { Dropdown } from "./dropdown";
 import { useContext, useEffect, useState } from "react";
 import { FeedbackNotice } from "./feedback-notice";
 import type { Host, Track } from "./host";
@@ -107,14 +108,14 @@ export function WinterGimmickSetting({ host, track, accountId }: { host: Host; t
     <SettingRow label={label} help={[title, status ?? (target?.isrc && !target.songId ? `Recording · ${target.isrc}` : undefined)].filter(Boolean).join(" · ")}
       keywords={keywords}
       unavailable={track ? undefined : "Play a song to set its Winter effect."}>
-      <select className="settings-select" aria-label="Winter effect for the current song" value={saving ?? decisionChoice(decision)}
+      <Dropdown className="settings-select" aria-label="Winter effect for the current song" value={saving ?? decisionChoice(decision)}
         disabled={!target || !!saving} aria-busy={!!saving || (!!track && !target && !message)}
-        onChange={(event) => void save(event.currentTarget.value as Choice)}>
+        onChange={choice => void save(choice as Choice)}>
         <option value="" disabled>{target ? "Choose status" : track && !message ? "Looking up…" : "Unavailable"}</option>
         <option value="winter">Winter song</option>
         <option value="excluded">No winter effect</option>
         <option value="automatic">Automatic</option>
-      </select>
+      </Dropdown>
     </SettingRow>
     {message && <FeedbackNotice tone={message.error ? "error" : "success"}>{message.text}</FeedbackNotice>}
   </>;

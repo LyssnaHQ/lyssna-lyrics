@@ -1,3 +1,4 @@
+import { Dropdown } from "../dropdown";
 import { shortcutBadge, shortcutGroups, type ShortcutPins } from "./creator-shortcuts";
 import { useCreatorEnvironment } from "./environment";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
@@ -194,10 +195,10 @@ export function CreatorRomanizationSelect({ mode, onChange, disabled }: {
   onChange: (mode: LanguageMode) => void;
   disabled?: boolean;
 }) {
-  return <select className="settings-select" aria-label="Romanization display" value={mode} disabled={disabled}
-    onChange={event => onChange(event.currentTarget.value as LanguageMode)}>
+  return <Dropdown className="settings-select" aria-label="Romanization display" value={mode} disabled={disabled}
+    onChange={choice => onChange(choice as LanguageMode)}>
     {languageModes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-  </select>;
+  </Dropdown>;
 }
 
 export function CreatorSettingsDialog({
@@ -360,10 +361,10 @@ export function CreatorSettingsDialog({
           : timingAssistance.mode === "beat"
             ? "Timing keys snap to the grid set in Tempo. Hold Shift while dragging to snap to the grid."
             : "Choose an experimental aid for word timing."}>
-        <select className="settings-select" aria-label="Timing assistance" value={timingAssistance.mode}
-          onChange={event => onTimingAssistance({ ...timingAssistance, mode: event.target.value as TimingAssistance["mode"] })}>
+        <Dropdown className="settings-select" aria-label="Timing assistance" value={timingAssistance.mode}
+          onChange={choice => onTimingAssistance({ ...timingAssistance, mode: choice as TimingAssistance["mode"] })}>
           {Object.entries(timingAssistanceModes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
+        </Dropdown>
       </SettingRow>,
       ...(timingAssistance.mode === "spectrum" ? spectrumSliders.map(([field, label, help]) => (
         <SettingRow key={field} label={label} help={help}>

@@ -1,5 +1,6 @@
+import { Dropdown } from "../dropdown";
 import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { AudioLines, ChevronDown, ChevronRight, Download, HardDrive, RotateCcw, SkipForward, Square, Trash2 } from "lucide-react";
+import { AudioLines, ChevronRight, Download, HardDrive, RotateCcw, SkipForward, Square, Trash2 } from "lucide-react";
 import { useAnchoredPopover } from "../anchored-popover";
 import { Toggle } from "../lyssna/setting-row";
 import { findPlaybarCover } from "../now-playing";
@@ -119,11 +120,10 @@ export function RecordingDetails({ view, track, capture, percent, deleting, retu
         }}><RotateCcw size={15} aria-hidden="true" />Return to Spotify playback</button>}
         {percent > 0 && recordingExportEnabled() && <div className="ttml-recording-export">
           <label>
-            <select aria-label="Audio export format" value={format} disabled={exporting || deleting}
-              onChange={(event) => setFormat(event.currentTarget.value as RecordingFormat)}>
+            <Dropdown aria-label="Audio export format" value={format} disabled={exporting || deleting}
+              onChange={choice => setFormat(choice as RecordingFormat)}>
               {Object.entries(recordingFormats).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </select>
-            <ChevronDown size={14} aria-hidden="true" />
+            </Dropdown>
           </label>
           <button type="button" disabled={exporting || deleting || seeking} onClick={() => void exportRecording()}>
             <Download size={15} aria-hidden="true" />{exporting ? "Exporting…" : complete ? "Export audio" : "Export section"}

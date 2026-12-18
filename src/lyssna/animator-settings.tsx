@@ -1,3 +1,4 @@
+import { Dropdown } from "../dropdown";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { SettingRow } from "./setting-row";
@@ -47,13 +48,13 @@ export function AnimatorPresetControl({
   const preset = presetOf(animator);
   return (
     <span className="animator-preset-control">
-      <select
+      <Dropdown
         className="settings-select"
         aria-label="Animator preset"
         value={preset}
-        onChange={(event) =>
+        onChange={choice =>
           onChange(
-            choosePreset(animator, event.target.value as AnimatorPreset),
+            choosePreset(animator, choice as AnimatorPreset),
           )
         }
       >
@@ -62,7 +63,7 @@ export function AnimatorPresetControl({
             {ANIMATOR_PRESET_LABELS[name]}
           </option>
         ))}
-      </select>
+      </Dropdown>
       {preset === "Custom" && (
         <button className="pill outline" onClick={onManage}>
           Manage
@@ -188,11 +189,11 @@ export function AnimatorBehavior({
         help="Loading a preset copies it into working Custom tuning."
       >
         <span className="animator-preset-control">
-          <select
+          <Dropdown
             className="settings-select"
             aria-label="Saved preset"
             value={presetToLoad}
-            onChange={(event) => setPresetToLoad(event.target.value)}
+            onChange={choice => setPresetToLoad(choice)}
           >
             {/* Only a prompt until something is chosen. */}
             {!presetToLoad && (
@@ -206,7 +207,7 @@ export function AnimatorBehavior({
                 {preset.name}
               </option>
             ))}
-          </select>
+          </Dropdown>
           <button
             className="pill outline"
             disabled={!presetToLoad}
@@ -293,21 +294,21 @@ export function AnimatorBehavior({
         label="Detail level"
         help="Levels add controls; changing level never changes saved values."
       >
-        <select
+        <Dropdown
           className="settings-select"
           aria-label="Detail level"
           value={detail}
-          onChange={(event) =>
+          onChange={choice =>
             onChange({
               ...animator,
-              detail: event.target.value as AnimatorDetail,
+              detail: choice as AnimatorDetail,
             })
           }
         >
           {ANIMATOR_DETAILS.map((level) => (
             <option key={level}>{level}</option>
           ))}
-        </select>
+        </Dropdown>
       </SettingRow>
       <SettingRow
         label="Reset all to Default"

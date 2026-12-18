@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type RefObject } from "react";
 import {
   ArrowLeft,
-  ChevronDown,
   CircleCheck,
   CircleX,
   Ellipsis,
@@ -16,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { RestoreLines } from "./review-versions";
+import { Dropdown } from "../dropdown";
 import { appFontStyles } from "../font-settings";
 import type { Host } from "../host";
 import { cachedLyssnaProfile, lyssnaNeedsStaffAccess, subscribeLyssnaAccount } from "../lyssna-account";
@@ -848,87 +848,6 @@ function ReviewLockBar({ view }: { view: ReviewLockView }) {
   );
 }
 
-function VersionPicker({ options, value, disabled, loading, onChange }: {
-  options: { id: string; label: string; title?: string }[];
-  value: string;
-  disabled: boolean;
-  loading: boolean;
-  onChange(id: string): void;
-}) {
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const focusAfterOpen = useRef<"first" | "last" | undefined>(undefined);
-  const [placement, setPlacement] = useState<{ above: boolean; height: number }>();
-  const selected = options.find(option => option.id === value) ?? options[0];
-  const open = !!placement && !disabled;
-  const close = () => setPlacement(undefined);
-  useLayoutEffect(() => {
-    if (!open || !focusAfterOpen.current) return;
-    const options = root.current?.querySelectorAll<HTMLButtonElement>(".review-version-options button");
-    options?.[focusAfterOpen.current === "first" ? 0 : options.length - 1]?.focus();
-    focusAfterOpen.current = undefined;
-  }, [open]);
-  const expand = () => {
-    const el = root.current;
-    if (!el) return;
-    const box = el.getBoundingClientRect();
-    const pane = el.closest(".review-panel")?.getBoundingClientRect();
-    const below = (pane?.bottom ?? window.innerHeight) - box.bottom - 8;
-    const above = box.top - (pane?.top ?? 0) - 72;
-    const flip = below < Math.min(224, (options.length - 1) * 32) && above > below;
-    setPlacement({ above: flip, height: Math.max(40, Math.min(224, flip ? above : below)) });
-  };
-  useEffect(() => {
-    const el = root.current;
-    if (!open || !el) return;
-    const outside = (event: PointerEvent) => {
-      if (!event.composedPath().includes(el)) close();
-    };
-    el.ownerDocument.addEventListener("pointerdown", outside, true);
-    return () => el.ownerDocument.removeEventListener("pointerdown", outside, true);
-  }, [open]);
-  return <div className="review-version-picker" ref={root} data-open={open || undefined}
-    data-above={open && placement.above || undefined}
-    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) close(); }}
-    onKeyDown={event => {
-      if (event.key === "Escape" && open) {
-        event.stopPropagation();
-        close();
-        trigger.current?.focus();
-        return;
-      }
-      if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (!open) {
-        focusAfterOpen.current = event.key === "ArrowUp" || event.key === "End" ? "last" : "first";
-        expand();
-        return;
-      }
-      const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
-      const index = buttons.indexOf(event.target as HTMLButtonElement);
-      const step = event.key === "ArrowUp" ? -1 : 1;
-      const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 :
-        (index + step + buttons.length) % buttons.length;
-      buttons[next]?.focus();
-    }}>
-    <div className="review-version-surface">
-      <button ref={trigger} disabled={disabled || options.length < 2} aria-expanded={open} aria-busy={loading}
-        aria-label={`Submission version, ${selected.label}`} title={selected.title}
-        onClick={open ? close : expand}>
-        <span>{selected.label}</span><ChevronDown size={14} />
-      </button>
-      <div className="review-version-options" hidden={!open} style={{ maxHeight: placement?.height }}>
-        {options.filter(option => option !== selected).map(option =>
-          <button key={option.id} title={option.title} onClick={() => {
-            trigger.current?.focus();
-            close();
-            onChange(option.id);
-          }}>{option.label}</button>)}
-      </div>
-    </div>
-  </div>;
-}
 
 function ReviewDetail({ account, host, editor, active, submission, displayed, playingUri, draft, lock, onDeciding, opening, onPlay, onOpen,
   onRevision, onSubmissionChanged, onActivity, onReviewed, onDecided, onRefresh, onBack, backLabel, onClose }: {
@@ -1375,20 +1294,18 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
           <a href={`https://lyssna.org/submission?id=${encodeURIComponent(id)}`} target="_blank" rel="noopener noreferrer">
             <ExternalLink size={14} /> Open on site
           </a>
-          {!instrumental && !stale && !!uploads.length && <VersionPicker
-            disabled={!uri || !ttml || !preview || busy || opening} loading={!!loadingVersion}
-            value={loadingVersion ?? historical?.revision ?? ""} onChange={selectVersion}
-            options={[
-              ...uploads.map(event => {
-                const current = event.revision_id === submission.head_revision_id;
-                return {
-                  id: current ? "" : event.revision_id,
-                  label: `Version ${event.version}${current ? " (current)" : ""}`,
-                  title: `${event.actor_name || "Deleted user"} - ${new Date(event.at).toLocaleString()}${event.restored_version != null ? " - restored from v" + event.restored_version : ""}`,
-                };
-              }),
-              ...(submission.base_revision_id ? [{ id: submission.base_revision_id, label: "Version 0 (original)" }] : []),
-            ]} />}
+          {!instrumental && !stale && !!uploads.length && <Dropdown aria-label="Submission version"
+            disabled={!uri || !ttml || !preview || busy || opening} aria-busy={!!loadingVersion}
+            value={loadingVersion ?? historical?.revision ?? ""} onChange={selectVersion}>
+            {uploads.map(event => {
+              const current = event.revision_id === submission.head_revision_id;
+              return <option key={event.revision_id} value={current ? "" : event.revision_id}
+                title={`${event.actor_name || "Deleted user"} - ${new Date(event.at).toLocaleString()}${event.restored_version != null ? " - restored from v" + event.restored_version : ""}`}>
+                Version {event.version}{current ? " (current)" : ""}
+              </option>;
+            })}
+            {submission.base_revision_id && <option value={submission.base_revision_id}>Version 0 (original)</option>}
+          </Dropdown>}
         </div>
       </div>
       {instrumental && <p className="review-instrumental">

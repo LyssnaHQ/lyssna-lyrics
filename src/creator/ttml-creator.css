@@ -991,9 +991,11 @@
   border: 1px solid #ffffff14;
   border-radius: 7px;
 }
-.ttml-singer-box:focus-within,
-.ttml-singer-add .lyssna-suggestion-control:focus-within {
+.ttml-singer-box:focus-within {
   background: #1ed7601a;
+}
+.ttml-singer-add .lyssna-suggestion-control:focus-within {
+  background: #444;
 }
 .ttml-singer-box[data-dragging] { opacity: 0.45; }
 .ttml-singer-box[data-drop="before"] { box-shadow: -3px 0 #1ed760; }
@@ -1662,26 +1664,28 @@
 }
 .ttml-meta-menu {
   position: absolute;
-  bottom: calc(100% + 6px);
+  bottom: 100%;
   left: 0;
   z-index: 2;
   display: grid;
   min-width: 260px;
   max-height: 320px;
-  padding: 6px;
+  padding: 0;
   overflow-y: auto;
   border: 1px solid #ffffff17;
-  border-radius: 10px;
-  background: #242424;
+  border-radius: 8px;
+  background: #282828;
   box-shadow: 0 12px 40px #000a;
 }
 .ttml-creator .ttml-meta-menu button {
+  border-radius: 0;
   justify-content: space-between;
   gap: 16px;
   background: transparent;
 }
-.ttml-creator .ttml-meta-menu button:hover {
-  background: #ffffff14;
+.ttml-creator .ttml-meta-menu button:is(:hover, :focus-visible):not(:disabled) {
+  background: #ffffff21;
+  outline: none;
 }
 .ttml-meta-menu code {
   color: #ffffff59;
@@ -1791,11 +1795,16 @@
   position: relative;
 }
 .ttml-export .ttml-meta-menu {
-  top: calc(100% + 6px);
+  top: 100%;
+  border-top-right-radius: 0;
   right: 0;
   bottom: auto;
   left: auto;
   min-width: 220px;
+}
+.ttml-creator .ttml-export > button[aria-expanded="true"] {
+  background: #444;
+  border-radius: 8px 8px 0 0;
 }
 .ttml-drag-ghost {
   position: fixed;
@@ -2501,7 +2510,7 @@
   min-width: 0;
   color: var(--muted, #ccc);
 }
-.ttml-beat-fields :is(input, select) {
+.ttml-beat-fields input {
   min-width: 0;
   padding: 6px 8px;
   border: 1px solid #ffffff24;
@@ -2511,7 +2520,6 @@
   font: inherit;
   font-variant-numeric: tabular-nums;
 }
-.ttml-beat-fields option { background: #222; }
 .ttml-beat-candidates {
   display: grid;
   gap: 4px;
@@ -2550,7 +2558,7 @@
   background: transparent;
   cursor: pointer;
 }
-.ttml-spectrum-menu :is(select, input[type="number"]) {
+.ttml-spectrum-menu input[type="number"] {
   box-sizing: border-box;
   padding: 5px;
   border: 1px solid #ffffff33;

@@ -1,3 +1,4 @@
+import { Dropdown } from "../dropdown";
 import { AnimatorPresetControl } from "./animator-settings";
 import { ANIMATOR_PARAMETERS } from "./animator-tuning";
 import { WORD_FILTER_OPTIONS } from "./word-filter";
@@ -54,10 +55,10 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
   const lyricSize = settings.lyric_size || defaults.lyric_size;
   const languageRow = (key: LanguageSetting, label: string, help: string, keywords: string) => (
     <SettingRow key={key} label={label} help={help} keywords={keywords}>
-      <select className="settings-select" aria-label={label} value={languageMode(settings, key)}
-        onChange={event => onSettings(languageModePatch(key, event.currentTarget.value as LanguageMode))}>
+      <Dropdown className="settings-select" aria-label={label} value={languageMode(settings, key)}
+        onChange={choice => onSettings(languageModePatch(key, choice as LanguageMode))}>
         {languageModes.map(([value, name]) => <option value={value} key={value}>{name}</option>)}
-      </select>
+      </Dropdown>
     </SettingRow>
   );
   const changeLyricSize = (lyric_size: number) => onSettings({ lyric_size });
@@ -78,14 +79,13 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           help="Moving artwork, still artwork, the cover or the artist's header photo, one colour from the cover, or nothing behind the lyrics."
           keywords="background ambience dynamic static colour color"
         >
-          <select
+          <Dropdown
             className="settings-select"
             aria-label="Lyrics background"
             value={settings.lyrics_background ?? "animated"}
-            onChange={(event) =>
+            onChange={choice =>
               onSettings({
-                lyrics_background: event.target
-                  .value as Settings["lyrics_background"],
+                lyrics_background: choice as Settings["lyrics_background"],
               })
             }
           >
@@ -95,7 +95,7 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
             <option value="artist">Artist header</option>
             <option value="color">Cover colour</option>
             <option value="none">None</option>
-          </select>
+          </Dropdown>
         </SettingRow>,
         range(
           "lyrics_background_blur",
@@ -112,21 +112,20 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           help="Keep source and community credits visible. Writers pin when the lyrics fit. Full pins writers for every song."
           keywords="pinned footer written by writers credits source community"
         >
-          <select
+          <Dropdown
             className="settings-select"
             aria-label="Pinned Lyrics Footer"
             value={settings.lyrics_pinned_footer ?? defaults.lyrics_pinned_footer}
-            onChange={(event) =>
+            onChange={choice =>
               onSettings({
-                lyrics_pinned_footer: event.target
-                  .value as Settings["lyrics_pinned_footer"],
+                lyrics_pinned_footer: choice as Settings["lyrics_pinned_footer"],
               })
             }
           >
             <option value="off">Off</option>
             <option value="no_writers">No Writers</option>
             <option value="full">Full</option>
-          </select>
+          </Dropdown>
         </SettingRow>,
         <SettingRow
           key="year"
@@ -134,21 +133,20 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           help="Show the year before or after the artists beside the lyrics, or leave it out."
           keywords="year date metadata release hide"
         >
-          <select
+          <Dropdown
             className="settings-select"
             aria-label="Release year position"
             value={settings.lyrics_year_position ?? "left"}
-            onChange={(event) =>
+            onChange={choice =>
               onSettings({
-                lyrics_year_position: event.target
-                  .value as Settings["lyrics_year_position"],
+                lyrics_year_position: choice as Settings["lyrics_year_position"],
               })
             }
           >
             <option value="off">Off</option>
             <option value="left">Left</option>
             <option value="right">Right</option>
-          </select>
+          </Dropdown>
         </SettingRow>,
 ], Display: [
         flag(
@@ -180,17 +178,17 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
         <SettingRow key="experimental_word_sync" label="Experimental word sync"
           help="Estimate timing for line-synced or plain lyrics. Syllables uses TTML Creator's split guide for Spotify, LRCLIB, Apple Music and lrc.red."
           keywords="word timing estimate split syllables">
-          <select className="settings-select" aria-label="Experimental word sync"
+          <Dropdown className="settings-select" aria-label="Experimental word sync"
             value={!settings.experimental_word_sync ? "off" : settings.estimate_syllables ? "syllables" : "words"}
-            onChange={event => {
-              const mode = event.currentTarget.value;
+            onChange={choice => {
+              const mode = choice;
               onSettings(mode === "off" ? { experimental_word_sync: false }
                 : { experimental_word_sync: true, estimate_syllables: mode === "syllables" });
             }}>
             <option value="off">Off</option>
             <option value="words">Words</option>
             <option value="syllables">Syllables</option>
-          </select>
+          </Dropdown>
         </SettingRow>,
         (settings.experimental_word_sync && settings.estimate_syllables || searching) ? flag(
           "split_existing_words",
@@ -292,12 +290,12 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           help='"Only colors" hides headings and names. Choose custom singer colors in TTML Creator by opening a section heading.'
           keywords="song sections singers artists chorus verse glow colors"
         >
-          <select className="settings-select section-display-select" aria-label="Sections and singers" value={settings.lyrics_section_display}
-            onChange={(event) => onSettings({ lyrics_section_display: event.currentTarget.value as Settings["lyrics_section_display"] })}>
+          <Dropdown className="settings-select section-display-select" aria-label="Sections and singers" value={settings.lyrics_section_display}
+            onChange={choice => onSettings({ lyrics_section_display: choice as Settings["lyrics_section_display"] })}>
             <option value="off">Off</option>
             <option value="colors">Only colors</option>
             <option value="on">On</option>
-          </select>
+          </Dropdown>
         </SettingRow>,
         flag(
           "lyrics_skeleton",
@@ -386,19 +384,18 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           help="Show every lyric word in lower case or upper case, or respell lyrics as gibberish the way they sound."
           keywords="word filter lowercase uppercase case meme gibberish wenomechainsama"
         >
-          <select
+          <Dropdown
             className="settings-select"
             aria-label="Unique word filters"
             value={settings.lyrics_word_filter ?? "off"}
-            onChange={(event) =>
+            onChange={choice =>
               onSettings({
-                lyrics_word_filter: event.target
-                  .value as Settings["lyrics_word_filter"],
+                lyrics_word_filter: choice as Settings["lyrics_word_filter"],
               })
             }
           >
             {WORD_FILTER_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
+          </Dropdown>
         </SettingRow>,
         flag(
           "canvas_lyrics",
@@ -408,13 +405,13 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
         ),
         <SettingRow key="animated_covers" label="Animated Artwork"
           keywords="motion artwork animated album cover video apple music canvas">
-          <select className="settings-select" aria-label="Animated Artwork"
+          <Dropdown className="settings-select" aria-label="Animated Artwork"
             value={settings.apple_animated_artwork}
-            onChange={(event) => onSettings({ apple_animated_artwork: event.target.value as Settings["apple_animated_artwork"] })}>
+            onChange={choice => onSettings({ apple_animated_artwork: choice as Settings["apple_animated_artwork"] })}>
             <option value="off">Off</option>
             <option value="canvas">Canvas</option>
             <option value="cover">Cover</option>
-          </select>
+          </Dropdown>
         </SettingRow>,
         flag(
           "npv_ambience",
@@ -465,19 +462,19 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           help="Where the lyrics toolbar sits outside full screen."
           keywords="toolbar view controls top bottom position"
         >
-          <select
+          <Dropdown
             className="settings-select"
             aria-label="View controls position"
             value={settings.lyrics_toolbar_bottom ? "bottom" : "top"}
-            onChange={(event) =>
+            onChange={choice =>
               onSettings({
-                lyrics_toolbar_bottom: event.target.value === "bottom",
+                lyrics_toolbar_bottom: choice === "bottom",
               })
             }
           >
             <option value="top">Top</option>
             <option value="bottom">Bottom</option>
-          </select>
+          </Dropdown>
         </SettingRow>,
         <SettingRow
           key="always-show"
@@ -485,14 +482,13 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           help="Keep the playback controls, the time, or both on screen instead of hiding them when the mouse rests."
           keywords="fullscreen full screen controls time seek hide idle"
         >
-          <select
+          <Dropdown
             className="settings-select"
             aria-label="Always show in full screen"
             value={settings.fullscreen_always_show ?? "none"}
-            onChange={(event) =>
+            onChange={choice =>
               onSettings({
-                fullscreen_always_show: event.target
-                  .value as Settings["fullscreen_always_show"],
+                fullscreen_always_show: choice as Settings["fullscreen_always_show"],
               })
             }
           >
@@ -500,7 +496,7 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
             <option value="controls">Controls</option>
             <option value="time">Time</option>
             <option value="both">Both</option>
-          </select>
+          </Dropdown>
         </SettingRow>,
         <SettingRow
           key="fullscreen-volume"
@@ -508,14 +504,13 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           help="Add a volume slider to the full screen controls."
           keywords="fullscreen full screen volume slider sound"
         >
-          <select
+          <Dropdown
             className="settings-select"
             aria-label="Full screen volume slider"
             value={settings.fullscreen_volume ?? "off"}
-            onChange={(event) =>
+            onChange={choice =>
               onSettings({
-                fullscreen_volume: event.target
-                  .value as Settings["fullscreen_volume"],
+                fullscreen_volume: choice as Settings["fullscreen_volume"],
               })
             }
           >
@@ -523,7 +518,7 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
             <option value="left">Left</option>
             <option value="right">Right</option>
             <option value="below">Below</option>
-          </select>
+          </Dropdown>
         </SettingRow>,
         <SettingRow
           key="escape"
@@ -531,19 +526,19 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           help="What Escape does on the lyrics page: leave full screen only, or leave the lyrics too."
           keywords="escape key esc exit fullscreen full screen lyrics close"
         >
-          <select
+          <Dropdown
             className="settings-select"
             aria-label="Escape key function"
             value={settings.lyrics_escape_exits ? "fully" : "fullscreen"}
-            onChange={(event) =>
+            onChange={choice =>
               onSettings({
-                lyrics_escape_exits: event.target.value === "fully",
+                lyrics_escape_exits: choice === "fully",
               })
             }
           >
             <option value="fullscreen">Exit full screen</option>
             <option value="fully">Exit fully</option>
-          </select>
+          </Dropdown>
         </SettingRow>,
         flag(
           "fullscreen_animate_close",
@@ -583,17 +578,17 @@ function MarkerColourRow({
       keywords="highlighter marker colour color ink custom cover"
     >
       <span className="marker-colour">
-        <select
+        <Dropdown
           className="settings-select"
           aria-label="Marker colour"
           value={preset}
-          onChange={(event) =>
+          onChange={choice =>
             onChange(
-              event.target.value === "custom"
+              choice === "custom"
                 ? value === "cover"
                   ? DEFAULT_MARKER
                   : value
-                : event.target.value,
+                : choice,
             )
           }
         >
@@ -604,7 +599,7 @@ function MarkerColourRow({
           ))}
           <option value="cover">Cover colour</option>
           <option value="custom">Custom</option>
-        </select>
+        </Dropdown>
         <input
           type="color"
           aria-label="Custom marker colour"

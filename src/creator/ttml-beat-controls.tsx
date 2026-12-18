@@ -1,3 +1,4 @@
+import { Dropdown } from "../dropdown";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AudioLines, Timer, X } from "lucide-react";
 import { useAnchoredPopover } from "../anchored-popover";
@@ -102,9 +103,9 @@ export function BeatControls({ uri, duration, beat, onBeat, onPreview, playing, 
         onCommit={bpm => apply({ bpm, offsetMs: shown?.offsetMs ?? (here ? read() : 0) })} />
       <NumberField label="Beat at (ms)" value={shown && Math.round(shown.offsetMs)} step={1} min={-maximumBeatOffset} max={maximumBeatOffset}
         onCommit={offsetMs => { if (shown) apply({ ...shown, offsetMs }); }} />
-      <label>Grid step<select value={divide} onChange={event => onDivide(Number(event.target.value))}>
+      <label>Grid step<Dropdown aria-label="Grid step" value={divide} onChange={choice => onDivide(Number(choice))}>
         <option value={1}>Beat</option><option value={2}>Half beat</option><option value={3}>Triplet</option><option value={4}>Quarter beat</option>
-      </select></label>
+      </Dropdown></label>
     </div>
     <div className="ttml-beat-actions">
       <button type="button" disabled={!shown || !here} onClick={() => { if (shown) apply({ ...shown, offsetMs: read() }); }}>Beat here</button>

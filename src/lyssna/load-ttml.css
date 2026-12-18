@@ -107,7 +107,7 @@
 }
 .load-ttml-reviewer :is(strong, small) { display: block; }
 .load-ttml-reviewer small { margin-top: 3px; color: light-dark(#4c4c4c, #b3b3b3); }
-.load-ttml-reviewer select { flex: 0 1 auto; }
+.load-ttml-reviewer .lyssna-dropdown { flex: 0 1 auto; }
 .load-ttml-match {
   display: grid;
   gap: 10px;

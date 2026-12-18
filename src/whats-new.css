@@ -6,16 +6,7 @@
   grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;
 }
-.sync-queue select {
-  color-scheme: dark;
-  min-width: 0;
-  padding: 8px;
-  border: 1px solid #ffffff30;
-  border-radius: 6px;
-  background: #282828;
-  color: inherit;
-  font: inherit;
-}
+.sync-queue .lyssna-dropdown { width: 100%; }
 .sync-queue summary {
   cursor: pointer;
 }

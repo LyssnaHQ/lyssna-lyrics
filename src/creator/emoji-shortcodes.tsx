@@ -28,7 +28,7 @@ export function useEmojiShortcodes(change: (value: string) => void, send?: () =>
   const field = useRef<Field | null>(null);
   const panel = useRef<HTMLUListElement>(null);
   const [match, setMatch] = useState<Match>();
-  useAnchoredPopover(window, !!match, field, panel, { matchWidth: true });
+  useAnchoredPopover(window, !!match, field, panel, { matchWidth: true, joined: true });
   useLayoutEffect(() => {
     if (match) panel.current?.children[match.active]?.scrollIntoView({ block: "nearest" });
   }, [match]);

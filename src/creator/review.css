@@ -255,60 +255,9 @@
   gap: 6px;
   max-width: 100%;
 }
-.review-version-picker {
-  position: relative;
+.review-version-actions .lyssna-dropdown {
   width: 152px;
-  max-width: 100%;
-  height: 32px;
-}
-.review-version-surface {
-  position: absolute;
-  inset: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--review-hover);
-  box-shadow: inset 0 0 0 1px #ffffff14;
-}
-.review-version-picker[data-open] .review-version-surface {
-  z-index: 2;
-  background: #282828;
-  box-shadow: 0 8px 24px #0005, 0 0 0 1px #ffffff21;
-}
-.review-version-picker[data-above] .review-version-surface {
-  inset-block: auto 0;
-  flex-direction: column-reverse;
-}
-.review-version-surface button {
-  display: flex;
-  width: 100%;
-  justify-content: space-between;
-  padding-inline: 10px;
-  background: transparent;
-  border-radius: 0;
   font-weight: 600;
-  text-align: left;
-}
-.review-version-surface button span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.review-version-surface button svg { flex: none; }
-.review-panel .review-version-surface button:is([aria-expanded="true"], :hover, :focus-visible):not(:disabled) {
-  background: #ffffff21;
-}
-.review-version-surface button[aria-expanded="true"] svg {
-  transform: rotate(180deg);
-}
-.review-version-surface button:focus-visible {
-  outline: none;
-}
-.review-version-options {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 .review-versions {
   display: grid;
@@ -319,19 +268,7 @@
 .review-versions > button {
   justify-self: start;
 }
-.review-versions select {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  color-scheme: dark;
-  background: #282828;
-  color: inherit;
-  border: 1px solid #ffffff30;
-  border-radius: 6px;
-  padding: 7px;
-  font: inherit;
-  font-size: 13px;
-}
+.review-versions .lyssna-dropdown { width: 100%; }
 .review-versions .review-diff li {
   padding: 0;
   border: 0;
@@ -471,7 +408,7 @@
   position: fixed;
   inset: auto;
   margin: 0;
-  padding: 4px;
+  padding: 0;
   box-sizing: border-box;
   max-height: var(--popover-available-height);
   overflow: auto;
@@ -485,7 +422,6 @@
 .review-emoji li {
   list-style: none;
   padding: 5px 8px;
-  border-radius: 6px;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
@@ -497,7 +433,7 @@
   margin-inline-end: 8px;
 }
 .review-emoji li:is(:hover, [aria-selected="true"]) {
-  background: #ffffff18;
+  background: #ffffff21;
 }
 .review-reply {
   display: flex;
@@ -668,7 +604,7 @@
   max-width: calc(100vw - 16px);
   max-height: calc(100vh - 16px);
   margin: 0;
-  padding: 4px;
+  padding: 0;
   border: 1px solid #ffffff24;
   border-radius: 8px;
   color: inherit;
@@ -679,8 +615,13 @@
   display: grid;
 }
 .review-options button {
+  border-radius: 0;
   background: transparent;
   text-align: left;
+}
+.review-options button:focus-visible {
+  outline: none;
+  background: #ffffff21;
 }
 .review-song {
   display: grid;

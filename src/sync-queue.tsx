@@ -1,3 +1,4 @@
+import { Dropdown } from "./dropdown";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Play, RefreshCw } from "lucide-react";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
@@ -82,11 +83,11 @@ export function SyncQueue({ onPlay, acting, resetScroll }: {
     onClick={() => void change("claims/" + encodeURIComponent(claim.id), "DELETE")}>Release</button>;
   return <section className="whats-new-pane sync-queue">
     <div className="whats-new-controls">
-      <select value={filter} aria-label="Sync queue category" onChange={event => {
-        setFilter(Number(event.target.value)); setOffset(0);
+      <Dropdown value={filter} aria-label="Sync queue category" onChange={choice => {
+        setFilter(Number(choice)); setOffset(0);
       }}>
         {pools.map((name, i) => (i !== 4 || me?.can_mark || filter === 4) && <option key={i} value={i}>{name}</option>)}
-      </select>
+      </Dropdown>
       <button aria-label="Refresh sync queue" onClick={refresh}><RefreshCw size={15} /></button>
     </div>
     {acting ? <p>Switch back to your own account to manage claims.</p> : !signed ?
