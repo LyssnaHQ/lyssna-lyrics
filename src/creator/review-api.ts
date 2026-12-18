@@ -176,24 +176,6 @@ export const addReviewComment = (id: string, body: string) =>
   post<ReviewComment>(`/v1/submissions/${segment(id)}/comments`, { body });
 export const revisionTtml = async (id: string) =>
   (await request(`/v1/revisions/${segment(id)}/ttml`)).text();
-type ComparisonScore = {
-  matched: number; total: number; percent: number; offset_ms: number; counts: boolean;
-  basis: "words" | "words_and_timing"; text_matched?: number; text_total?: number;
-};
-export type ReviewComparison = ComparisonScore & {
-  ttml: string; timing: string; apple_id?: string; median_ms?: number | null; length_fits?: boolean | null;
-};
-export async function compareReview(submission: ReviewSubmission, source?: { apple_id: string } | { revision_id: string } | { ttml: string }) {
-  if (!source) {
-    const result = await get<{ apple: ReviewComparison | null }>(`/v1/submissions/${segment(submission.id)}/apple`);
-    if (!result.apple) throw new Error("No cached Apple lyrics. Enter an Apple Music song ID or choose a TTML file.");
-    return result.apple;
-  }
-  const result = await post<{
-    b: { ttml: string; timing: string }; a_in_b: ComparisonScore; length_fits: boolean | null; median_ms: number | null;
-  }>("/v1/ttml-compare", { a: { revision_id: submission.head_revision_id }, b: source });
-  return { ...result.b, ...result.a_in_b, length_fits: result.length_fits, median_ms: result.median_ms };
-}
 export const decideReview = (
   id: string,
   action: ReviewAction,

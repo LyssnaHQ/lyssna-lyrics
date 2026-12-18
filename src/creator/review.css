@@ -248,9 +248,27 @@
   margin: 0;
   font-size: 13px;
 }
-.review-preview-actions {
+.review-version-actions {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  column-gap: 10px;
+  gap: 6px;
+  max-width: 100%;
+}
+.review-version-actions select {
+  box-sizing: border-box;
+  height: 32px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 13px;
+  color-scheme: dark;
+  color: inherit;
+  background: #242424;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
 }
 .review-versions {
   display: grid;
@@ -261,8 +279,7 @@
 .review-versions > button {
   justify-self: start;
 }
-.review-versions select,
-.review-versions input {
+.review-versions select {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;

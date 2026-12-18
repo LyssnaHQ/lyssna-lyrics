@@ -878,7 +878,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     review ? reviewEditor?.subscribe ?? noReviewSubscription : noReviewSubscription,
     reviewEditor?.draft ?? noReviewDraft,
   );
-  const currentReviewDraft = review && editorDraft?.uri === review.uri &&
+  const currentReviewDraft = review && !review.exact && editorDraft?.uri === review.uri &&
     editorDraft.submission.id === review.submission.id && editorDraft.submission.revision === review.submission.revision
     ? editorDraft : undefined;
   const editedReviewLines = currentReviewDraft?.submission.changed ? currentReviewDraft.lines : undefined;
@@ -1531,15 +1531,16 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
           <button type="button" className="ttml-draft-close" aria-label="Close lyrics preview" title="Close preview" onClick={dismissPreview}>
             <X size={15} aria-hidden="true" />
           </button>
-          <span role="status">{showingOriginal ? submittedLyrics ? "Showing submitted lyrics" : "Showing original lyrics"
+          <span role="status">{review?.historical ? `Displaying: Version ${review.lyrics.historicalVersion}` :
+            showingOriginal ? submittedLyrics ? "Showing submitted lyrics" : "Showing original lyrics"
             : submittedLyrics ? "Showing the review preview" : "Showing your TTML draft"}</span>
-          {(review || preferences.ttml_creator) && openCreator && <button type="button" onClick={() => {
+          {!review?.historical && (review || preferences.ttml_creator) && openCreator && <button type="button" onClick={() => {
             if (fullscreen && !externalCinema) leaveFullscreen();
             openCreator();
           }}>{review && !currentReviewDraft ? "Open in Creator" : "Back to Creator"}</button>}
-          <button type="button" aria-pressed={showingOriginal} onClick={() => setShowingOriginal(value => !value)}>
+          {!review?.exact && <button type="button" aria-pressed={showingOriginal} onClick={() => setShowingOriginal(value => !value)}>
             {submittedLyrics ? "Submitted Lyrics" : "Original lyrics"}
-          </button>
+          </button>}
           <button type="button" aria-pressed={draftReviewer} onClick={() => setReviewerOverride(!draftReviewer)}>Reviewer mode</button>
         </div>}
       </> : <div className="lyrics-message"><Music2 /><h2>Play something you love</h2><p>Your lyrics will appear here.</p></div>)}
@@ -2055,8 +2056,9 @@ function startPlugin(host: Host, options: BuildOptions) {
       active={sidebar?.kind === "review"} preview={reviewPreview} onClose={() => closeSidebar()}
       notificationSubmission={sidebar?.notificationSubmission} onBackToFeedback={() => openSidebar("whats-new", "feedback")}
       onReviewed={acknowledgeReviewed}
-      onRefresh={() => reviewButton?.refresh()} onOpen={openSubmissionDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, preview, positionMs) => {
-        void playFeedbackTrack(uri, positionMs).catch(error => host.notifyError(String(error)));
+      onRefresh={() => reviewButton?.refresh()} onOpen={openSubmissionDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, preview, positionMs, switchingVersion) => {
+        if (!switchingVersion || spotifySongUri(host.track()?.id ?? "") !== uri)
+          void playFeedbackTrack(uri, positionMs).catch(error => host.notifyError(String(error)));
         if (positionMs !== undefined && !preview) return;
         if (preview) {
           reviewPreview = preview;
@@ -2074,7 +2076,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   }
 
   function openSubmissionDraft(request: ReviewOpen) {
-    if (!matchesReview(reviewPreview?.submission, request.submission)) dismissReviewPreview();
+    if (reviewPreview?.exact || !matchesReview(reviewPreview?.submission, request.submission)) dismissReviewPreview();
     reviewEditor.open(request);
     if (openingSubmission) return;
     openingSubmission = true;
@@ -2088,6 +2090,10 @@ function startPlugin(host: Host, options: BuildOptions) {
 
   function openPreviewInCreator() {
     if (sidebar?.kind !== "review" || !reviewPreview || spotifySongUri(host.track()?.id ?? "") !== reviewPreview.uri) return false;
+    if (!reviewPreview.edit) {
+      host.notifyError("Select the current version before opening Creator.");
+      return true;
+    }
     openSubmissionDraft({ ...reviewPreview.edit, resumeDraft: true });
     return true;
   }

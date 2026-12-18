@@ -39,6 +39,8 @@ function CreditPerson({ role, person, usernames }: { role: string; person: Contr
 
 export function LyricProviderCredit({ lyrics }: { lyrics: Lyrics }) {
   const open = useContext(SongSheetContext);
+  if (lyrics.historicalVersion != null)
+    return <div><span className="rainbow-text">Displaying: Version {lyrics.historicalVersion}</span></div>;
   const source = lyrics.source;
   const credit = lyrics.credit?.replace(/^Lyrics provided by\b:?\s*/i, "") || source;
   const via = /\s+(\(via [^()]+\))$/i.exec(credit);

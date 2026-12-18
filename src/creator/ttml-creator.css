@@ -694,8 +694,17 @@
   font-weight: 700;
   line-height: 1.15;
   vertical-align: middle;
-  background: #76bfff24;
-  color: #a4d4ff;
+}
+.ttml-format-beta {
+  padding: 3px 6px;
+  border-radius: 999px;
+  color: #1ed760;
+  background: #1ed7601f;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-transform: uppercase;
+  text-box: trim-both cap alphabetic;
 }
 .ttml-format-count {
   background: #ff797927;

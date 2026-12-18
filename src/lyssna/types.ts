@@ -53,6 +53,7 @@ export interface AppleOriginal {
 }
 type SourceTiming = "word" | "line" | "text" | "none" | null;
 export interface Lyrics {
+  historicalVersion?: number;
   appleOriginal?: AppleOriginal;
   available?: { lyssna?: SourceTiming; apple_music?: SourceTiming };
   lyssna?: { songId: string; revisionId?: string; pending?: boolean; contributors: LyssnaContributor[]; reviewers: LyssnaReviewer[] };

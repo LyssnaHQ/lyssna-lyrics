@@ -14,8 +14,7 @@ import {
   SquarePen,
   X,
 } from "lucide-react";
-import { ReviewVersions } from "./review-versions";
-import { ReviewCompare } from "./review-compare";
+import { RestoreLines } from "./review-versions";
 import { appFontStyles } from "../font-settings";
 import type { Host } from "../host";
 import { cachedLyssnaProfile, lyssnaNeedsStaffAccess, subscribeLyssnaAccount } from "../lyssna-account";
@@ -667,7 +666,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
   active: boolean;
   preview?: ReviewPreview;
   notificationSubmission?: ReviewSubmission;
-  onPlay(uri: string, preview?: ReviewPreview, positionMs?: number): void;
+  onPlay(uri: string, preview?: ReviewPreview, positionMs?: number, switchingVersion?: boolean): void;
   onOpen(open: ReviewOpen): void;
   onRefresh(): void;
   onClose(): void;
@@ -786,6 +785,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
       {picked && (
         <ReviewDetail key={`${picked.id}:${picked.head_revision_id}:${picked.status}`}
           account={account} host={host} editor={editor} active={active} submission={picked}
+          displayed={matchesReview(preview?.submission, picked) ? preview : undefined}
           playingUri={playing ? trackUri : undefined}
           draft={draft}
           lock={lock}
@@ -847,7 +847,7 @@ function ReviewLockBar({ view }: { view: ReviewLockView }) {
   );
 }
 
-function ReviewDetail({ account, host, editor, active, submission, playingUri, draft, lock, onDeciding, opening, onPlay, onOpen,
+function ReviewDetail({ account, host, editor, active, submission, displayed, playingUri, draft, lock, onDeciding, opening, onPlay, onOpen,
   onRevision, onSubmissionChanged, onActivity, onReviewed, onDecided, onRefresh, onBack, backLabel, onClose }: {
   account?: string;
   host: Host;
@@ -855,11 +855,12 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
   active: boolean;
   submission: ReviewSubmission;
   playingUri?: string;
+  displayed?: ReviewPreview;
   draft?: ReviewDraft;
   lock?: ReviewLockView;
   onDeciding(deciding: boolean): void;
   opening: boolean;
-  onPlay(uri: string, preview?: ReviewPreview, positionMs?: number): void;
+  onPlay(uri: string, preview?: ReviewPreview, positionMs?: number, switchingVersion?: boolean): void;
   onOpen(open: ReviewOpen): void;
   onRevision(submission: ReviewSubmission): void;
   onSubmissionChanged(submission: ReviewSubmission): void;
@@ -926,7 +927,8 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
   }, [uri, ttml, preview, displayedSongDraft, editorDraft, savedDraft, hasSavedDraft]);
   const hasEdits = (!!editorDraft?.ready && editorDraft.submission.changed) || !!savedReview || !!songDraftEdit;
   const hasSongDraft = !!savedDraft?.lines.length && !savedDraft.review;
-  const [showPreview, setShowPreview] = useState(false);
+  const [loadingVersion, setLoadingVersion] = useState<string>();
+  const historical = displayed?.historical;
   const [diff, setDiff] = useState<DiffRow[] | null>();
   const [kinds, setKinds] = useState<{ kind: EditKind; lines: number }[]>([]);
   const [comments, setComments] = useState<ReviewComment[]>();
@@ -957,8 +959,8 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
   const [uploads, setUploads] = useState<ReturnType<typeof reviewVersions>>([]);
   const [decisionError, setDecisionError] = useState("");
   // another reviewer's lock keeps the decisions shut
-  const reviewBlocked = (!!lock && !lock.free) ||
-    (!!uploads.length && uploads[0].revision_id !== submission.head_revision_id);
+  const stale = !!uploads.length && uploads[0].revision_id !== submission.head_revision_id;
+  const reviewBlocked = (!!lock && !lock.free) || stale || !!historical || !!loadingVersion;
   const canQuote = submission.status === "pending" && !busy && !reviewBlocked;
   const quotingAllowed = useRef(canQuote);
   quotingAllowed.current = canQuote;
@@ -1026,10 +1028,41 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
     };
   }, [ttml, submission]);
   const playingIt = !!uri && playingUri === uri;
+  const version = uploads.find(v => v.revision_id === loadingVersion)?.version ??
+    (loadingVersion && loadingVersion === submission.base_revision_id ? 0 : undefined);
+  useEffect(() => {
+    if (!loadingVersion) return;
+    if (!uri || !active || stale || version === undefined || !submission.head_revision_id) {
+      setLoadingVersion(undefined);
+      return;
+    }
+    let live = true;
+    const revision = submission.head_revision_id;
+    void revisionTtml(loadingVersion).then(text => {
+      if (!live) return;
+      const lyrics = parseLocalTtml(text);
+      setLoadingVersion(undefined);
+      onPlay(uri, { uri, submission: { id, revision }, exact: true,
+        historical: { revision: loadingVersion, ttml: text },
+        lyrics: { ...lyrics, historicalVersion: version } }, undefined, true);
+    }).catch(error => {
+      if (!live) return;
+      setLoadingVersion(undefined);
+      host.notifyError(String(error));
+    });
+    return () => { live = false; };
+  }, [active, loadingVersion, version, stale, uri, submission.head_revision_id, id, host, onPlay]);
+  const selectVersion = (next: string) => {
+    if (!uri || !preview || !ttml || !submission.head_revision_id) return;
+    setLoadingVersion(next || undefined);
+    if (!next) onPlay(uri, { uri, submission: { id, revision: submission.head_revision_id },
+      lyrics: preview, edit: { submission, uri, ttml }, exact: true }, undefined, true);
+  };
   const instrumental = !!submission.instrumental;
   const canDecide = instrumental || !!ttml;
   const playSubmission = (positionMs?: number) => {
     if (!uri) return;
+    if (displayed?.exact) return onPlay(uri, displayed, positionMs);
     const revision = submission.head_revision_id;
     const submissionPreview = preview && revision && ttml && (positionMs === undefined || !editorOpen)
       ? { uri, submission: { id, revision }, lyrics: preview, edit: { submission, uri, ttml } }
@@ -1045,7 +1078,8 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
       ? { songId: published.song_id, revision: published.head_revision_id }
       : undefined);
   };
-  const restoreBlocked = !lock?.ours || !account ? "Take the review lock to restore lines."
+  const restoreBlocked = stale || loadingVersion ? "Wait for the latest version."
+    : !lock?.ours || !account ? "Take the review lock to restore lines."
     : editorOpen || hasEdits || hasSavedDraft || opening ? "Finish your Creator draft before restoring lines." : undefined;
   const showRevision = (updated: ReviewSubmission) => {
     const nextKey = reviewDraftKeys(account, updated).decisionKey;
@@ -1241,46 +1275,49 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
           <Play size={14} /> {playingIt ? "Playing" : "Play song"}
         </button>
         {!instrumental && <button
-          disabled={!uri || !ttml || editorOpen || opening || busy}
+          disabled={!uri || !ttml || editorOpen || opening || busy || !!historical || !!loadingVersion}
           onClick={() => uri && ttml && onOpen({ submission, uri, ttml, resumeDraft: true })}
         >
           <SquarePen size={14} />{" "}
           {opening ? "Opening…" : editorOpen ? "Opened in editor" : hasSavedDraft ? "Resume saved draft" : "Open in editor"}
         </button>}
         {hasSongDraft && !songDraftEdit && !instrumental && <button
-          disabled={!uri || !ttml || opening || busy}
+          disabled={!uri || !ttml || opening || busy || !!historical || !!loadingVersion}
           title="Apply matching lyric, section and vocal edits using the submitted timing"
           onClick={() => uri && ttml && onOpen({ submission, uri, ttml, useSongDraft: true })}
         >
           <SquarePen size={14} /> Use saved song draft
         </button>}
-        <a href={`https://lyssna.org/submission?id=${encodeURIComponent(id)}`} target="_blank" rel="noopener noreferrer">
-          <ExternalLink size={14} /> Open on site
-        </a>
+        <div className="review-version-actions">
+          <a href={`https://lyssna.org/submission?id=${encodeURIComponent(id)}`} target="_blank" rel="noopener noreferrer">
+            <ExternalLink size={14} /> Open on site
+          </a>
+          {!instrumental && !stale && !!uploads.length && <select aria-label="Submission version"
+            disabled={!uri || !ttml || !preview || busy || opening} aria-busy={!!loadingVersion}
+            value={loadingVersion ?? historical?.revision ?? ""} onChange={event => selectVersion(event.target.value)}>
+            {uploads.map(event => {
+              const current = event.revision_id === submission.head_revision_id;
+              return <option key={event.revision_id} value={current ? "" : event.revision_id}
+                title={`${event.actor_name || "Deleted user"} - ${new Date(event.at).toLocaleString()}${event.restored_version != null ? " - restored from v" + event.restored_version : ""}`}>
+                Version {event.version}{current ? " (current)" : ""}
+              </option>;
+            })}
+            {submission.base_revision_id && <option value={submission.base_revision_id}>Version 0 (original)</option>}
+          </select>}
+        </div>
       </div>
       {instrumental && <p className="review-instrumental">
         This submission marks the song as instrumental. Listen to confirm before approving.
       </p>}
-      {(preview || changesRequested) && (
-        <section className="review-section">
-          <div className="review-buttons review-preview-actions">
-            {preview && <button aria-expanded={showPreview} onClick={() => setShowPreview(!showPreview)}>
-              {showPreview ? "Hide submitted lyrics" : "Show submitted lyrics"}
-            </button>}
-            {changesRequested && <span className="review-decision-label" data-decision={submission.status}
-              title={decisionDetails || undefined}>{decision}</span>}
-          </div>
-          {preview && showPreview && <ol className="review-diff">
-            {preview.lines.map((line, index) => (
-              <li key={index} {...quoteDrag(line.text, preview.synced ? line.start_ms : undefined)}>{line.text}</li>
-            ))}
-          </ol>}
-        </section>
-      )}
-      {ttml && <ReviewVersions submission={submission} ttml={ttml} events={uploads} busy={busy}
-        blocked={restoreBlocked} restore={restore} />}
-      {preview && submission.head_revision_id && !instrumental &&
-        <ReviewCompare submission={submission} preview={preview} versions={uploads} />}
+      {changesRequested && <span className="review-decision-label" data-decision={submission.status}
+        title={decisionDetails || undefined}>{decision}</span>}
+      {stale && <p role="alert">A newer version is available. Reopen this submission before reviewing.</p>}
+      {loadingVersion && <p className="review-meta" role="status">Loading version {version}...</p>}
+      {historical && !loadingVersion && ttml && submission.status === "pending" && <>
+        <p className="review-meta">Select the current version to edit or decide this submission.</p>
+        <RestoreLines key={historical.revision} source={historical.revision} previous={historical.ttml}
+          ttml={ttml} busy={busy} blocked={restoreBlocked} restore={restore} />
+      </>}
       {submission.kind === "edit" && !instrumental && (
         <section className="review-section">
           <h4>Changes</h4>
