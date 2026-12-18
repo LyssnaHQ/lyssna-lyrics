@@ -45,7 +45,7 @@ import {
   X,
 } from "lucide-react";
 import { readHiddenShortcuts, shortcutKey, type Shortcut } from "./creator-shortcuts";
-import { IS_MAC, MODIFIER, useCreatorClock, useCreatorEnvironment, useCreatorTick } from "./environment";
+import { IS_MAC, MODIFIER, useCreatorClock, useCreatorEnvironment, useCreatorMenuDismiss, useCreatorTick } from "./environment";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logCreatorTiming, type DiagnosticFields } from "../diagnostics";
 import type { CreatorState } from "./types";
@@ -871,6 +871,8 @@ export function TtmlCreator({
   const redo = useCallback(() => restoreHistory("future", "past"), [restoreHistory]);
 
   const [geniusOpen, setGeniusOpen] = useState(false);
+  const geniusMenu = useRef<HTMLSpanElement>(null);
+  useCreatorMenuDismiss(geniusOpen, () => setGeniusOpen(false), geniusMenu);
   const [fetchingGenius, setFetchingGenius] = useState(false);
   const [geniusReview, setGeniusReview] = useState<{
     uri: string;
@@ -936,13 +938,12 @@ export function TtmlCreator({
     } catch {
       if (current.current.uri !== uri || lockText.current) return;
       notify("Couldn’t get lyrics from Genius. Open Genius and paste the lyrics or section names.", true);
-      setGeniusOpen(true);
     } finally {
       setFetchingGenius(false);
     }
   };
   const geniusButton = (
-    <span className="ttml-export ttml-genius">
+    <span ref={geniusMenu} className="ttml-export ttml-genius">
       <button disabled={!track || fetchingGenius || textLocked} onClick={() => setGeniusOpen(!geniusOpen)}
         title="Lyrics, lyric fixes, or sections from Genius" aria-label="Genius" aria-expanded={geniusOpen} aria-busy={fetchingGenius}>
         <Globe size={15} />
@@ -2368,6 +2369,7 @@ export function TtmlCreator({
       }
       if (target.closest(shortcutOverlays)) return;
       if (root.querySelector(".ttml-menu, .ttml-dialog")) return;
+      if (event.key === "Escape" && root.querySelector(".ttml-meta-menu")) return;
       if (target?.closest(".ttml-bar button, .ttml-spectrum button, .ttml-spectrum-footer button") && event.key === "Enter") return;
       if (
         (IS_MAC ? event.metaKey : event.ctrlKey) &&
@@ -2999,6 +3001,8 @@ export function TtmlCreator({
   };
 
   const [exporting, setExporting] = useState(false);
+  const exportMenu = useRef<HTMLSpanElement>(null);
+  useCreatorMenuDismiss(exporting, () => setExporting(false), exportMenu);
   const download = (format: ExportFormat | "ttml" = "ttml") => {
     if (!track) return;
     setExporting(false);
@@ -3399,7 +3403,7 @@ export function TtmlCreator({
             <span className="ttml-label">Import</span>
           </button>}
           {importInput}
-          {showShortcut("export") && <span className="ttml-export">
+          {showShortcut("export") && <span ref={exportMenu} className="ttml-export">
             <button
               onClick={() => setExporting(!exporting)}
               disabled={!done}

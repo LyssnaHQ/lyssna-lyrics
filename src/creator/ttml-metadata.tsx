@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useCreatorMenuDismiss } from "./environment";
 import { ChevronDown, Plus, RotateCcw, Tags, Trash2, X } from "lucide-react";
 import {
   type MetaEntry,
@@ -80,6 +81,9 @@ export function MetadataDialog({
   onClose: () => void;
 }) {
   const [adding, setAdding] = useState(false);
+  const picker = useRef<HTMLDivElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  useCreatorMenuDismiss(adding, () => setAdding(false), picker, addButton);
   const setValues = (index: number, values: string[]) =>
     onChange(
       entries
@@ -199,15 +203,7 @@ export function MetadataDialog({
         className="ttml-dialog ttml-metadata"
         role="dialog"
         aria-label="Song metadata"
-        onClick={(event) => {
-          event.stopPropagation();
-          if (
-            !(event.target as Element).closest(
-              ".ttml-meta-add, .ttml-meta-picker",
-            )
-          )
-            setAdding(false);
-        }}
+        onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.key === "Escape" && onClose()}
       >
         <header>
@@ -248,6 +244,7 @@ export function MetadataDialog({
         </div>
         {adding && (
           <div
+            ref={picker}
             className="ttml-meta-picker"
             role="menu"
             aria-label="Add a field"
@@ -285,6 +282,7 @@ export function MetadataDialog({
           <span className="ttml-meta-add">
             <button
               className="primary"
+              ref={addButton}
               aria-expanded={adding}
               onClick={() => setAdding(!adding)}
             >

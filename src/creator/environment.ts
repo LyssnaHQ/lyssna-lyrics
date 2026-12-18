@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { frameDue } from "../lyssna/frame-cap";
 import type { RecordingFormat } from "./recording-export";
 import type { SpotifyCapture } from "./spotify-capture";
@@ -53,6 +53,39 @@ export type CreatorEnvironmentValue = {
 
 export const CreatorEnvironment = createContext<CreatorEnvironmentValue>(null!);
 export const useCreatorEnvironment = () => useContext(CreatorEnvironment);
+
+export function useCreatorMenuDismiss(open: boolean, close: () => void,
+  menu: RefObject<HTMLElement | null>, trigger?: RefObject<HTMLElement | null>) {
+  const { view } = useCreatorEnvironment();
+  const latest = useRef(close);
+  latest.current = close;
+  useLayoutEffect(() => {
+    if (!open) return;
+    const dismiss = () => latest.current();
+    const outside = (event: Event) => {
+      // Capture across Spotify, the editor shadow root and playbar portals.
+      const path = event.composedPath();
+      if (menu.current && path.includes(menu.current)) return;
+      if (trigger?.current && path.includes(trigger.current)) return;
+      dismiss();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopImmediatePropagation();
+      dismiss();
+    };
+    view.addEventListener("pointerdown", outside, true);
+    view.addEventListener("click", outside, true);
+    view.addEventListener("keydown", escape, true);
+    view.addEventListener("blur", dismiss);
+    return () => {
+      view.removeEventListener("pointerdown", outside, true);
+      view.removeEventListener("click", outside, true);
+      view.removeEventListener("keydown", escape, true);
+      view.removeEventListener("blur", dismiss);
+    };
+  }, [open, view, menu, trigger]);
+}
 
 export const IS_MAC = /Mac/i.test(navigator.platform);
 export const MODIFIER = IS_MAC ? "Cmd" : "Ctrl";

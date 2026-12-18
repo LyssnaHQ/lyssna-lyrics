@@ -1,4 +1,4 @@
-import { useCreatorEnvironment } from "./environment";
+import { useCreatorEnvironment, useCreatorMenuDismiss } from "./environment";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, Info } from "lucide-react";
 import { type LearnedSplits, learnedKey, learnFrom, suggestSplit } from "./ttml-syllables";
@@ -35,52 +35,34 @@ export function WordMenu({
       top: Math.max(8, Math.min(y, window.innerHeight - box.height - 8)),
     });
   }, [window, x, y]);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.stopPropagation();
-      onClose();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose, window]);
+  useCreatorMenuDismiss(true, onClose, element);
   return (
-    <>
-      <div
-        className="popover-dismiss"
-        onClick={onClose}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          onClose();
-        }}
-      />
-      <div
-        ref={element}
-        className="song-menu popover ttml-menu"
-        role="menu"
-        aria-label={label}
-        style={place}
-      >
-        {groups.map((group, index) => (
-          <div key={index} className="ttml-menu-group">
-            {group.map((action) => (
-              <button
-                key={action.label}
-                role="menuitem"
-                disabled={action.disabled}
-                onClick={() => {
-                  onClose();
-                  action.run();
-                }}
-              >
-                {action.label}
-                {action.checked && <Check size={14} className="menu-chevron" />}
-              </button>
-            ))}
-          </div>
-        ))}
-      </div>
-    </>
+    <div
+      ref={element}
+      className="song-menu popover ttml-menu"
+      role="menu"
+      aria-label={label}
+      style={place}
+    >
+      {groups.map((group, index) => (
+        <div key={index} className="ttml-menu-group">
+          {group.map((action) => (
+            <button
+              key={action.label}
+              role="menuitem"
+              disabled={action.disabled}
+              onClick={() => {
+                onClose();
+                action.run();
+              }}
+            >
+              {action.label}
+              {action.checked && <Check size={14} className="menu-chevron" />}
+            </button>
+          ))}
+        </div>
+      ))}
+    </div>
   );
 }
 
