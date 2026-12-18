@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-8266d6c
+
+### ✨ Highlights
+
+- **Submit** and **Resend** check formatting without opening a window. Only a fully clean result skips review. Warnings, errors, disputed findings, skipped checks and required song version choices open the review window.
+
 ## v1.6.0-067c930
 
 ### ✨ Highlights
