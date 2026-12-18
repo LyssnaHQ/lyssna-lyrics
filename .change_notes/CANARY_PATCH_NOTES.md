@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-cc6785b
+
+### ✨ Highlights
+
+- The word highlight and singer glow now fade back in together when you move off an active lyric, reducing flashes mid-word.
+
 ## v1.6.0-c37a7da
 
 ### ✨ Highlights
