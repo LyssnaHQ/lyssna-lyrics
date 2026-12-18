@@ -1574,7 +1574,7 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 }
 
 .lyssna-lyrics-view .lyssna-contributor-avatar + .lyssna-contributor-avatar {
-  margin-inline-start: -0.95em;
+  margin-inline-start: -0.55em;
 }
 
 .lyssna-lyrics-view .lyssna-contributor-avatar svg {
