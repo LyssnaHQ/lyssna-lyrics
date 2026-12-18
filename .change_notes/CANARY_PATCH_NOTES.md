@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-9f7215c
+
+### 🛠️ Fixes
+
+- The lyrics source dropdown now has a subtle border and shadow to separate it from the background.
+
 ## v1.6.0-f464340
 
 ### 🛠️ Fixes
