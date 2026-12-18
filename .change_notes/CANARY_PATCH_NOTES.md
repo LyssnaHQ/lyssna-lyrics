@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-eaaa7f0
+
+### ✨ Highlights
+
+- **TTML Creator** now opens the color picker below the singer list. Choose a preset, adjust the shade and hue, or paste a hex code. The pipette still opens your system color picker.
+
 ## v1.6.0-a0a61c5
 
 ### ✨ Highlights
