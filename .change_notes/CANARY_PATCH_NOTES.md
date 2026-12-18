@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-15b3998
+
+### ✨ Highlights
+
+- Syllable suggestions in TTML Creator and automatic lyric splitting now preserve more compound word boundaries, including **with/out**, **with/in**, **week/end** and **heart/ache**.
+
 ## v1.6.0-edf2ad6
 
 ### ✨ Highlights
