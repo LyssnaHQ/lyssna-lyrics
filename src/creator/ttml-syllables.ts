@@ -136,7 +136,7 @@ export function suggestSplit(text: string, learned: LearnedSplits, timing?: Timi
   const { start, end, word } = core(text);
   if (!word) return [];
   const remembered = learned[learnedKey(text)];
-  const inner = remembered
+  const inner = Array.isArray(remembered)
     ? remembered.filter((at) => at > 0 && at < end - start)
     : HYPHENATED.test(word)
       ? hyphenSplit(word)

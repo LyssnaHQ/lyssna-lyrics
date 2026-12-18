@@ -258,6 +258,7 @@ const MAX_SPEED = 1.5;
 const clampSpeed = (value: number) =>
   Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.round(value * 20) / 20));
 const SPLITS_KEY = "lyssna.ttml-splits";
+const AUTO_SPLIT_KEY = "lyssna.ttml-auto-split-new-drafts";
 const SPECTROGRAM_KEY = "lyssna.ttml-spectrogram";
 const SYNC_ROMAN_KEY = "lyssna.ttml-sync-roman";
 const GLIDE_MS = 550;
@@ -490,6 +491,17 @@ export function TtmlCreator({
   const commentOnQuote = useReviewComments(reviewEditor, track?.uri, activeReview);
   const reviewing = !!activeReview || !!pendingReview;
   const [suggestDuet, setSuggestDuet] = useState(() => readStorage(SUGGEST_DUET_KEY) !== "0");
+  const [autoSplit, setAutoSplit] = useState(() => readStorage(AUTO_SPLIT_KEY) !== "0");
+  const [learned, setLearned] = useState<LearnedSplits>(() => {
+    try {
+      return JSON.parse(readStorage(SPLITS_KEY) ?? "{}") as LearnedSplits;
+    } catch {
+      return {};
+    }
+  });
+  const splitSyllables = useCallback((draft: CreatorLine[]) =>
+    splitAllWords(draft, unit => cutAt(unit.text, suggestSplit(unit.text, learned, unit))),
+  [learned]);
   const geniusRequest = useRef<{ uri: string; text: Promise<string> }>(undefined);
   const fetchGenius = useCallback((song: Track) => {
     const cached = geniusRequest.current;
@@ -533,6 +545,15 @@ export function TtmlCreator({
   }, []);
   const [text, setText] = useState("");
   const [textMode, setTextMode] = useState(false);
+  // Only run at the point lyrics first enter a new draft. Restores, reviews,
+  // subsequent text edits and resetting to the original source stay exact.
+  const prepareNewDraft = useCallback((input: CreatorLine[]) => {
+    const draft = joinHyphenated(input);
+    const initial = initialDraft.current;
+    if (!autoSplit || reviewing || draftPreview || !initial || initial.stored ||
+        initial.uri !== track?.uri || initial.lines.length || linesRef.current.length) return draft;
+    return splitSyllables(draft);
+  }, [autoSplit, reviewing, draftPreview, track?.uri, splitSyllables]);
   const [romanizationMode, setRomanizationMode] = useState<LanguageMode>(() => {
     const mode = readStorage(creatorRomanizationKey);
     return mode === "inline" || mode === "replace" ? mode : "off";
@@ -739,6 +760,7 @@ export function TtmlCreator({
     if (
       !track ||
       !here ||
+      draftPreview ||
       reviewing ||
       editedFor.current === track.uri ||
       state.lyrics_uri !== track.uri ||
@@ -747,7 +769,7 @@ export function TtmlCreator({
     )
       return;
     if (lines.length || text.trim() || loadDraft(track.uri)) return;
-    const seeded = joinHyphenated(fromLyrics(lyrics));
+    const seeded = prepareNewDraft(fromLyrics(lyrics));
     if (!seeded.length) return;
     const seededText = toText(seeded);
     initialDraft.current = { uri: track.uri, lines: seeded, stored: false };
@@ -761,6 +783,8 @@ export function TtmlCreator({
   }, [
     track,
     here,
+    draftPreview,
+    prepareNewDraft,
     reviewing,
     sourceLyrics,
     state.lyrics_uri,
@@ -1137,8 +1161,8 @@ export function TtmlCreator({
     const geniusDraft = geniusTextDraft.current;
     const imported = geniusDraft?.uri === track?.uri ? geniusDraft : undefined;
     const previous = imported?.lines ?? lines;
-    const parsed = imported?.text === text ? imported.lines
-      : keepTimings(previous, parseText(text, { bareSections: text !== toText(previous) }));
+    const parsed = prepareNewDraft(imported?.text === text ? imported.lines
+      : keepTimings(previous, parseText(text, { bareSections: text !== toText(previous) })));
     geniusTextDraft.current = undefined;
     const unknown = [...new Set(unknownSections(text))];
     if (unknown.length) notify(`Unrecognized section names left out: ${unknown.slice(0, 3).join(", ")}`, true);
@@ -1182,13 +1206,6 @@ export function TtmlCreator({
     setCursor((cursor) => clampCursor(next, cursor));
   };
 
-  const [learned, setLearned] = useState<LearnedSplits>(() => {
-    try {
-      return JSON.parse(readStorage(SPLITS_KEY) ?? "{}") as LearnedSplits;
-    } catch {
-      return {};
-    }
-  });
   const [menu, setMenu] = useState<{
     x: number;
     y: number;
@@ -1378,9 +1395,7 @@ export function TtmlCreator({
     setCursor((cursor) => clampCursor(next, cursor));
   };
   const splitDraft = (japanese = false) => {
-    const next = japanese ? splitJapanese(lines) : splitAllWords(lines, (unit) =>
-      cutAt(unit.text, suggestSplit(unit.text, learned, unit)),
-    );
+    const next = japanese ? splitJapanese(lines) : splitSyllables(lines);
     if (next === lines) {
       notify(japanese ? "No Japanese words to split per symbol." : "No words to split into syllables.");
       return;
@@ -1842,7 +1857,7 @@ export function TtmlCreator({
       : state.lyrics_pending ? "Looking up lyrics…" : "No lyrics found from Creator sources";
   const startFromLyrics = () => {
     if (!track || !seedable || lockText.current) return;
-    const seeded = fromLyrics(sourceLyrics);
+    const seeded = prepareNewDraft(fromLyrics(sourceLyrics));
     setDraftReview(undefined);
     setAppleOriginal(sourceLyrics.appleOriginal);
     setLines(seeded, undefined, voicePalette(seeded));
@@ -3037,7 +3052,7 @@ export function TtmlCreator({
       if (current.current !== previous) return notify("The draft changed while the file was loading. Import it again.", true);
       if (!parsed.length)
         return notify(`No lyrics found in ${file.name}.`, true);
-      const next = joinHyphenated(parsed);
+      const next = prepareNewDraft(parsed);
       history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), {
         lines: previous.lines, draft: { text: previous.text, metadata: previous.metadata, appleOriginal: previous.appleOriginal },
       }];
@@ -4580,6 +4595,11 @@ export function TtmlCreator({
           }}
           predictAfterPause={predictAfterPause}
           suggestDuet={suggestDuet}
+          autoSplit={autoSplit}
+          onAutoSplit={on => {
+            setAutoSplit(on);
+            writeStorage(AUTO_SPLIT_KEY, on ? null : "0");
+          }}
           onSuggestDuet={(on) => {
             setSuggestDuet(on);
             writeStorage(SUGGEST_DUET_KEY, on ? null : "0");

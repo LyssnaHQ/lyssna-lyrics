@@ -214,6 +214,8 @@ export function CreatorSettingsDialog({
   predictAfterPause,
   suggestDuet,
   onSuggestDuet,
+  autoSplit,
+  onAutoSplit,
   onPredictAfterPause,
   replayOnDoubleClick,
   onReplayOnDoubleClick,
@@ -238,6 +240,8 @@ export function CreatorSettingsDialog({
   predictAfterPause: boolean;
   suggestDuet: boolean;
   onSuggestDuet: (on: boolean) => void;
+  autoSplit: boolean;
+  onAutoSplit: (on: boolean) => void;
   onPredictAfterPause: (on: boolean) => void;
   replayOnDoubleClick: boolean;
   onReplayOnDoubleClick: (on: boolean) => void;
@@ -314,6 +318,10 @@ export function CreatorSettingsDialog({
       </SettingRow>,
     ]],
     ["Settings", "Timing", Timer, [
+      <SettingRow key="creator-auto-split" label="Auto-split new drafts" keywords="syllables automatic segment words"
+        help="Split words into syllables when starting a new draft. Very fast words stay whole. Saved drafts and existing splits are preserved.">
+        <Toggle label="Auto-split new drafts" checked={autoSplit} onChange={onAutoSplit} />
+      </SettingRow>,
       <SettingRow key="auto-detect-bpm" label={autoDetectBpmLabel}
         help="Show a beat grid when Creator finds a tempo for the song.">
         <Toggle label={autoDetectBpmLabel} checked={autoDetectBpm} onChange={onAutoDetectBpm} />

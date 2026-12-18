@@ -9,6 +9,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   ...Object.fromEntries(shortcutGroups.flatMap(([, group]) => group.map(([id]) => [shortcutBadge(id), { revision: 1 }]))),
   "creator-pin-reset": { revision: 1 },
   "creator-suggest-duet": { revision: 2, label: "Updated" },
+  "creator-auto-split": { revision: 1 },
   lyrics_sections: { revision: 1, label: "Updated" },
   "diagnostic-log": { revision: 1, label: "Updated" },
   size: { revision: 4, label: "Updated" },
