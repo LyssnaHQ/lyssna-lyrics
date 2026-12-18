@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-50cb554
+
+### ✨ Highlights
+
+- The **Review** version picker uses grey highlights across the full row for selection, hover and keyboard navigation.
+
 ## v1.6.0-6e0755d
 
 ### ✨ Highlights
