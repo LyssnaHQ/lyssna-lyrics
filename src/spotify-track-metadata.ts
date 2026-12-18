@@ -13,7 +13,7 @@ export function normalizeIsrc(value?: string) {
 
 type NativeTrack = {
   name?: string;
-  artist?: { name: string }[];
+  artist?: { name: string; gid?: string }[];
   number?: number;
   disc_number?: number;
   duration?: number;
@@ -77,7 +77,9 @@ function fromProtobuf(bytes: Uint8Array): NativeTrack {
     if (number === 2) track.name = fieldText(field);
     if (number === 4 && field instanceof Uint8Array) {
       const artist = new Map(fields(field));
-      track.artist!.push({ name: fieldText(artist.get(2)) });
+      const gid = artist.get(1);
+      track.artist!.push({ name: fieldText(artist.get(2)), gid: gid instanceof Uint8Array && gid.length === 16
+        ? Array.from(gid, byte => byte.toString(16).padStart(2, "0")).join("") : undefined });
     }
     if (number === 5) track.number = signed(field);
     if (number === 6) track.disc_number = signed(field);
@@ -97,6 +99,13 @@ function fromProtobuf(bytes: Uint8Array): NativeTrack {
   return track;
 }
 
+function artistMetadata({ name, gid }: NonNullable<NativeTrack["artist"]>[number]) {
+  if (!gid || !/^[a-f0-9]{32}$/i.test(gid)) return { name };
+  let id = "";
+  for (let value = BigInt("0x" + gid); value > 0n; value /= 62n) id = alphabet[Number(value % 62n)] + id;
+  return { name, uri: "spotify:artist:" + id.padStart(22, "0") };
+}
+
 function normalize(raw: NativeTrack, id: string): TrackMetadata {
   const album = raw.album;
   const date = album?.date;
@@ -112,7 +121,7 @@ function normalize(raw: NativeTrack, id: string): TrackMetadata {
   const primary = codes([raw]);
   const isrcs = [...new Set([...primary, ...codes(raw.alternative ?? [])])];
   return {
-    uri: `spotify:track:${id}`, name: raw.name, artists: raw.artist?.filter(({ name }) => !!name),
+    uri: `spotify:track:${id}`, name: raw.name, artists: raw.artist?.filter(({ name }) => !!name).map(artistMetadata),
     duration_ms: raw.duration,
     track_number: raw.number, disc_number: raw.disc_number, explicit: raw.explicit,
     external_ids: { isrc: primary[0] }, isrcs,

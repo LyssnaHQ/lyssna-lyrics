@@ -1,4 +1,4 @@
-import type { Host } from "../host";
+import type { Host, TtmlTrack } from "../host";
 import { hasLyssnaSession, lyssnaAccountRequest } from "../lyssna-account";
 import { lyssnaResponseError } from "../lyssna-api";
 import type { Line, Lyrics } from "./types";
@@ -219,7 +219,7 @@ async function reviewTrack(submission: ReviewTrackSource) {
 }
 
 export type ReviewTrackSource = Partial<Pick<ReviewSubmission, "id" | "song_id" | "proposed_links">>;
-export type ReviewTrack = { uri?: string; cover?: string; artists?: string };
+export type ReviewTrack = { uri?: string; cover?: string; artists?: string; artistLinks?: TtmlTrack["artists"] };
 const reviewTracks = new Map<string, Promise<ReviewTrack>>();
 
 export function reviewTrackInfo(submission: ReviewTrackSource, host: Host) {
@@ -233,13 +233,16 @@ export function reviewTrackInfo(submission: ReviewTrackSource, host: Host) {
     if (!id) return { artists, cover };
     const uri = `spotify:track:${id}`;
     const playing = host.track();
-    if (playing?.id === id && playing.cover) return { uri, cover: playing.cover, artists: playing.artists };
+    if (playing?.id === id && playing.cover) return {
+      uri, cover: playing.cover, artists: playing.artists,
+      artistLinks: playing.artistLinks?.length ? playing.artistLinks : [{ name: playing.artists, uri: playing.artistUri }],
+    };
     if (cover && artists) return { uri, cover, artists };
     const track = await host.lookupTrack(id).catch(() => undefined);
     const image = track?.album?.images?.findLast(image => image.url)?.url;
     const fallback = image ? undefined : await song?.();
     const fallbackCover = fallback?.cover_url?.startsWith("https://") ? fallback.cover_url : undefined;
-    return { uri, cover: image ?? cover ?? fallbackCover,
+    return { uri, cover: image ?? cover ?? fallbackCover, artistLinks: track?.artists,
       artists: track?.artists?.map(artist => artist.name).join(", ") || artists || fallback?.artists?.join(", ") };
   });
   reviewTracks.set(key, info);

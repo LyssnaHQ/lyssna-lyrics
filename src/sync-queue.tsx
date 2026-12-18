@@ -1,10 +1,11 @@
 import { Dropdown } from "./dropdown";
-import { useEffect, useMemo, useRef, useState, type ReactNode, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, useSyncExternalStore } from "react";
 import { BookmarkCheck, BookmarkPlus, ChevronDown, ChevronLeft, ChevronRight, Disc3, Play, RefreshCw, Star } from "lucide-react";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { lyssnaRequest } from "./lyssna-api";
 import { watchLyssnaEvents } from "./creator/review-lock";
-import type { Host } from "./host";
+import { cataloguePath, type Host, type TtmlTrack } from "./host";
+import { reviewTrackInfo } from "./creator/review-api";
 import { TrackArtwork } from "./spotify-artwork";
 import { CatalogueLink } from "./track-metadata";
 import { useReviewTrack } from "./creator/use-review-track";
@@ -21,6 +22,12 @@ type Queue = {
 const pools = ["Requested", "No Apple timing", "Apple line sync", "Apple word sync", "Marked high quality"];
 const pageSize = 30;
 
+function artistPath(links: TtmlTrack["artists"] | undefined, name: string, index: number) {
+  const matches = (artist: TtmlTrack["artists"][number]) => artist.name.trim().toLowerCase() === name.trim().toLowerCase();
+  const artist = links?.[index] && matches(links[index]) ? links[index] : links?.find(matches);
+  return cataloguePath(artist?.uri ?? (artist?.id && "spotify:artist:" + artist.id));
+}
+
 function WantedRow({ host, item, children, onPlay }: {
   host: Host; item: Item; children: ReactNode; onPlay(uri: string): void;
 }) {
@@ -29,12 +36,12 @@ function WantedRow({ host, item, children, onPlay }: {
   const uri = id && "spotify:track:" + id;
   const cover = item.cover_url?.startsWith("https://") ? item.cover_url : undefined;
   const [failed, setFailed] = useState<string>();
-  const source = useMemo(() => id && (!cover || failed === cover)
-    ? { proposed_links: [{ platform: "spotify", external_id: id }] } : undefined, [id, cover, failed]);
-  const fallback = useReviewTrack(host, source, row);
+  const source = useMemo(() => id
+    ? { proposed_links: [{ platform: "spotify", external_id: id }] } : undefined, [id]);
+  const fallback = useReviewTrack(host, !cover || failed === cover ? source : undefined, row);
   const artwork = <TrackArtwork src={cover === failed ? fallback?.cover : cover} loading="lazy"
     onUnavailable={() => setFailed(cover)} />;
-  const artists = item.artists?.join(", ") || fallback?.artists;
+  const artists = item.artists?.length ? item.artists : fallback?.artistLinks?.map(artist => artist.name);
   const claim = item.claim;
   const status = [
     item.reserved && `Reserved. ${item.reserved.reason}`,
@@ -48,7 +55,18 @@ function WantedRow({ host, item, children, onPlay }: {
     <div className="whats-new-release-text">
       {uri ? <CatalogueLink host={host} uri={uri} className="whats-new-title">{item.title}</CatalogueLink>
         : <span className="whats-new-title">{item.title}</span>}
-      {artists && <span title={artists}>{artists}</span>}
+      {!!artists?.length && <span title={artists.join(", ")}>{artists.map((name, index) => {
+        const path = artistPath(fallback?.artistLinks, name, index);
+        const search = "/search/" + encodeURIComponent(name) + "/artists";
+        return <Fragment key={index}>{index > 0 && ", "}
+          <a href={path ?? search} onClick={async event => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            const track = !path && source && !fallback ? await reviewTrackInfo(source, host).catch(() => undefined) : fallback;
+            if (row.current) host.navigate(path ?? artistPath(track?.artistLinks, name, index) ?? search);
+          }}>{name}</a>
+        </Fragment>;
+      })}</span>}
       <small>{item.requests > 0 && `${item.requests} request${item.requests === 1 ? "" : "s"} · `}
         {item.listeners} listener{item.listeners === 1 ? "" : "s"}</small>
       {status && <small className="wanted-status">{status}</small>}
