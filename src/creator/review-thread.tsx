@@ -39,8 +39,8 @@ function threadMessages(comments: ReviewComment[] | undefined, notes: ReviewTime
     result.push({
       key: `upload:${event.revision_id}`, at: event.at,
       authorId: event.actor_id, author: event.actor_name, avatar: event.avatar_url ?? null,
-      upload: `${action} version ${event.version}`,
-      body: from == null ? "" : `Restored ${count ? count + " " : ""}${count === 1 ? "line" : "lines"} from ${from === 0 ? "the original lyrics" : "version " + from}.`,
+      upload: `${action} Version ${event.version}`,
+      body: from == null ? "" : `Restored ${count ? count + " " : ""}${count === 1 ? "line" : "lines"} from ${from === 0 ? "the original lyrics" : "Version " + from}.`,
     });
   }
   for (const comment of comments ?? []) result.push({
