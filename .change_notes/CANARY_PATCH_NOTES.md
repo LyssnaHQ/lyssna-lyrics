@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-5029c8f
+
+### ✨ Highlights
+
+- A small green speech bubble in **Review > Priority** and **Backlog** shows when a reviewer has already commented or made a decision on a submission.
+
 ## v1.6.0-10ff3dd
 
 ### ✨ Highlights
