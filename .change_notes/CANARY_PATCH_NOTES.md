@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-1060cc7
+
+### ✨ Highlights
+
+- **TTML Creator** now splits words into syllables automatically in new drafts. Very fast words stay whole. Turn off **Auto-split new drafts** under **Settings > Timing** to split manually. Existing drafts stay unchanged.
+
 ## v1.6.0-bf9ec17
 
 ### ✨ Highlights
