@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-957d5a3
+
+### ✨ Highlights
+
+- TTML Creator retries temporary Genius failures once and keeps timing edits made while sections load. New drafts started by pasting untimed lyrics can also receive Genius sections automatically.
+
 ## v1.6.0-8266d6c
 
 ### ✨ Highlights
