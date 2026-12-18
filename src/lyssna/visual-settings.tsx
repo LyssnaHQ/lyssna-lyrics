@@ -178,7 +178,7 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           "translation translate language",
         ),
         <SettingRow key="experimental_word_sync" label="Experimental word sync"
-          help="Estimate timing for line-synced or plain lyrics. Syllables uses TTML Creator's split guide. Fast words stay whole."
+          help="Estimate timing for line-synced or plain lyrics. Syllables uses TTML Creator's split guide on non-community sources only."
           keywords="word timing estimate split syllables">
           <select className="settings-select" aria-label="Experimental word sync"
             value={!settings.experimental_word_sync ? "off" : settings.estimate_syllables ? "syllables" : "words"}
@@ -195,7 +195,7 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
         (settings.experimental_word_sync && settings.estimate_syllables || searching) ? flag(
           "split_existing_words",
           "Auto split syllables on existing word syncs",
-          "In Syllables mode, split whole words during playback while keeping their original start and end times.",
+          "Only split Apple Music and lrc.red word syncs during playback. Lyssna and Unison syncs keep their original syllables.",
           "experimental word sync syllables",
         ) : null,
         flag(

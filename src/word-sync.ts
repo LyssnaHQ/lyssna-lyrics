@@ -120,7 +120,11 @@ export function displayLyrics(lyrics: Lyrics | undefined, wordSync: boolean, dur
           lyrics.lines.reduce((sum, line) => sum + line.words.length, 0) };
     }
   }
-  if (lyrics.synced && !lyrics.instrumental && (syllables === "all" || (syllables === "estimated" && lyrics.estimated_words)))
+  // Apple Music can carry Lyssna attribution. Opt providers in by source so
+  // community syncs, local drafts and new providers keep their own boundaries.
+  const eligible = apple || brackets || (lyrics.source === "Spotify" && lyrics.estimated_words);
+  if (eligible && lyrics.synced && !lyrics.instrumental &&
+      (syllables === "all" || (syllables === "estimated" && lyrics.estimated_words)))
     return splitPlaybackWords(lyrics);
   return lyrics;
 }
