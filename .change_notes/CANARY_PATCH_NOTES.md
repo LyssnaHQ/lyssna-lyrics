@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-1e0866a
+
+### ✨ Highlights
+
+- **Fix splits** in TTML Creator uses your saved splits and the shared dictionary to correct existing syllable breaks. It can also rejoin sounds like **woah** and **brr** when their pieces are untimed or timed continuously.
+- Automatic suggestions now handle more compounds, plurals and stretched sounds. Words like **hap/pe/ning** get fewer splits when sung quickly.
+- The **Lyssna** animator eases words and letters back into place while keeping finished words steady.
+
 ## v1.6.0-baa7293
 
 ### ✨ Highlights
