@@ -193,7 +193,7 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
         (settings.experimental_word_sync && settings.estimate_syllables || searching) ? flag(
           "split_existing_words",
           "Auto split syllables on existing word syncs",
-          "Split Apple Music, lrc.red and LRCLIB word syncs during playback. Lyssna and Unison syncs keep their original syllables.",
+          "Split whole words and correct misplaced syllable breaks during playback for Apple Music, lrc.red and LRCLIB. Lyssna and Unison syncs keep their original syllables.",
           "experimental word sync syllables",
         ) : null,
         flag(

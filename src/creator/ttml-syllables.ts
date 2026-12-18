@@ -136,8 +136,14 @@ export function correctedSplit(parts: string[], learned: LearnedSplits): string[
   if (!Array.isArray(rule)) return speechCorrection(text, word, start, parts);
   if (rule.some((at, i) => !Number.isInteger(at) || at <= (rule[i - 1] ?? 0) || at >= end - start)) return parts;
   const cuts = rule.map(at => start + at);
+  return recutSplit(parts, cuts);
+}
+
+/** Align an existing performance to suggested cuts without inventing beats. */
+export function recutSplit(parts: string[], cuts: number[]): string[] {
   const current = boundariesFromParts(parts);
   if (cuts.length < current.length || current.every(at => cuts.includes(at))) return parts;
+  const text = parts.join("");
   if (cuts.length === current.length) return cutAt(text, cuts);
 
   // A fast word can use a subset of the cuts. Keep valid boundaries and

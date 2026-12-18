@@ -21,7 +21,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   "submission-playlist-minor": { revision: 1 },
   "submission-playlist-schedule": { revision: 1 },
   experimental_word_sync: { revision: 5, label: "Updated" },
-  split_existing_words: { revision: 4, label: "Updated" },
+  split_existing_words: { revision: 5, label: "Updated" },
   lyrics_sections: { revision: 1, label: "Updated" },
   "diagnostic-log": { revision: 1, label: "Updated" },
   size: { revision: 4, label: "Updated" },

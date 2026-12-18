@@ -1,7 +1,8 @@
 import { ConvertLineLyricsToExperimentalWordSync, ConvertStaticLyricsToExperimentalWordSync, ExtractBracketBackgroundVocals, RepairAppleMusicWordSync, type AudioAnalysisData } from "./experimental-word-sync";
 import type { Line, Lyrics, Word } from "./lyssna/types";
-import { cutAt, fitSplitToTiming, readLearnedSplits, suggestSplit } from "./creator/ttml-syllables";
+import { correctedSplit, cutAt, fitSplitToTiming, readLearnedSplits, recutSplit, suggestSplit } from "./creator/ttml-syllables";
 import { syllableGuide } from "./creator/syllable-guide";
+import { wordGroups } from "./lyssna/lyric-motion";
 
 type Syllable = { Text: string; StartTime: number; EndTime: number; IsPartOfWord: boolean; TransliteratedText?: string; estimated?: boolean; sung_by?: Word["sung_by"] };
 type Vocal = { StartTime: number; EndTime: number; Syllables: Syllable[]; TranslatedText?: string; original?: Line };
@@ -39,21 +40,34 @@ function splitPlaybackWords(lyrics: Lyrics): Lyrics {
   const minimum = syllableGuide().min_split_ms;
   const learned = readLearnedSplits();
   const cache = new Map<string, number[]>();
-  function split(word: Word, index: number, words: Word[]): Word | Word[] {
-    const { start_ms: start, end_ms: end } = word;
-    if (word.romanization || !(end - start >= minimum) || !/[a-z]/i.test(word.text)) return word;
-    // Spaces can belong to either neighbour. Leave already joined syllables intact.
-    if (index && !/\s$/.test(words[index - 1].text) && !/^\s/.test(word.text)) return word;
-    if (index + 1 < words.length && !/\s$/.test(word.text) && !/^\s/.test(words[index + 1].text)) return word;
-    const text = word.text.trim();
+  function split(group: Word[]): Word[] {
+    const word = group[0];
+    const start = word.start_ms, end = group.at(-1)!.end_ms;
+    if (!(end - start >= minimum) || group.some((part, i) => part.romanization || part.sung_by !== word.sung_by ||
+      part.end_ms < part.start_ms || (i > 0 && part.start_ms !== group[i - 1].end_ms))) return group;
+    const raw = group.length === 1 ? word.text : group.map(part => part.text).join("");
+    const text = raw.trim();
+    if (!/[a-z]/i.test(text)) return group;
     let cuts = cache.get(text);
     if (!cuts) {
       cuts = suggestSplit(text, learned);
       cache.set(text, cuts);
     }
-    if (!cuts.length) return word;
+    if (group.length > 1) {
+      // Apple can place a consonant on the wrong beat. Move the text only,
+      // retaining real timestamps even when the beats have unequal lengths.
+      if (!/^[\p{P}\p{S}]*[a-z]+(?:['’][a-z]+)*[\p{P}\p{S}]*$/iu.test(text)) return group;
+      const current = group.map(part => part.text.trim());
+      if (current.some(part => !part)) return group;
+      const parts = cuts.length ? recutSplit(current, cuts) : correctedSplit(current, learned);
+      if (!parts || parts === current) return group;
+      if (parts.length === 1) return [{ ...word, text: raw, end_ms: end }];
+      if (parts.length !== group.length) return group;
+      return group.map((part, i) => ({ ...part, text: part.text.replace(/\S+/u, () => parts[i]) }));
+    }
+    if (!cuts.length) return group;
     const parts = cutAt(text, fitSplitToTiming(text, cuts, { start, end }));
-    if (parts.length < 2) return word;
+    if (parts.length < 2) return group;
     const offset = word.text.indexOf(text);
     parts[0] = word.text.slice(0, offset) + parts[0];
     parts[parts.length - 1] += word.text.slice(offset + text.length);
@@ -65,10 +79,11 @@ function splitPlaybackWords(lyrics: Lyrics): Lyrics {
   let changed = false;
   const lines = lyrics.lines.map(line => {
     if (!line.words.length || line.romanization_words?.length) return line;
-    const words = line.words.flatMap(split);
-    if (words.length === line.words.length) return line;
+    const groups = wordGroups(line.words);
+    const result = groups.map(split);
+    if (result.every((group, i) => group === groups[i])) return line;
     changed = true;
-    return { ...line, words };
+    return { ...line, words: result.flat() };
   });
   return changed ? { ...lyrics, lines, syllable_splits: !lyrics.estimated_words } : lyrics;
 }
