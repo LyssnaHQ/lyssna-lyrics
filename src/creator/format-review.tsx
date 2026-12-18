@@ -97,7 +97,7 @@ export function FormatReview({ ttml, lines, context, options, initial, onChecked
         <button autoFocus aria-label="Close formatting review" onClick={onClose}><X size={16} /></button>
       </header>
       <div className="ttml-format-tools">
-        <label>Recording <select disabled={busy} value={options.content_version ?? ""} onChange={event => {
+        <label className="ttml-format-recording">Recording <select className="settings-select" disabled={busy} value={options.content_version ?? ""} onChange={event => {
           const next = { ...options, content_version: (event.target.value || undefined) as FormatOptions["content_version"] };
           onOptions(next);
           setRequest(next);
