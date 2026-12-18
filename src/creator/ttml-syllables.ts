@@ -91,12 +91,22 @@ function dictionarySplit(word: string): string[] | null {
 }
 
 export type LearnedSplits = Record<string, number[]>;
+export const SPLITS_KEY = "lyssna.ttml-splits";
+
+export function readLearnedSplits(): LearnedSplits {
+  try {
+    return JSON.parse(localStorage.getItem(SPLITS_KEY) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
 
 export const learnedKey = (text: string) =>
   core(text).word.normalize("NFC").toLowerCase();
 
 type Timing = { start?: number; end?: number };
 const MIN_PIECE_MS = 120;
+export const MIN_SPLIT_MS = MIN_PIECE_MS * 2;
 function pieceLimit(timing?: Timing) {
   if (timing?.start === undefined || timing.end === undefined) return Infinity;
   return Math.floor((timing.end - timing.start) / MIN_PIECE_MS);

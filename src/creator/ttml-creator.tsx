@@ -226,7 +226,7 @@ import {
   savedLabel,
   writeDraft,
 } from "./ttml-saves";
-import { type LearnedSplits, cutAt, fitSplitToTiming, suggestSplit } from "./ttml-syllables";
+import { SPLITS_KEY, cutAt, fitSplitToTiming, readLearnedSplits, suggestSplit } from "./ttml-syllables";
 import {
   type MenuAction,
   type SplitChoice,
@@ -257,7 +257,6 @@ async function getGeniusText(title: string, artist: string) {
 const MAX_SPEED = 1.5;
 const clampSpeed = (value: number) =>
   Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.round(value * 20) / 20));
-const SPLITS_KEY = "lyssna.ttml-splits";
 const AUTO_SPLIT_KEY = "lyssna.ttml-auto-split-new-drafts";
 const SPECTROGRAM_KEY = "lyssna.ttml-spectrogram";
 const SYNC_ROMAN_KEY = "lyssna.ttml-sync-roman";
@@ -492,13 +491,7 @@ export function TtmlCreator({
   const reviewing = !!activeReview || !!pendingReview;
   const [suggestDuet, setSuggestDuet] = useState(() => readStorage(SUGGEST_DUET_KEY) !== "0");
   const [autoSplit, setAutoSplit] = useState(() => readStorage(AUTO_SPLIT_KEY) !== "0");
-  const [learned, setLearned] = useState<LearnedSplits>(() => {
-    try {
-      return JSON.parse(readStorage(SPLITS_KEY) ?? "{}") as LearnedSplits;
-    } catch {
-      return {};
-    }
-  });
+  const [learned, setLearned] = useState(readLearnedSplits);
   const splitSyllables = useCallback((draft: CreatorLine[]) =>
     splitAllWords(draft, unit => cutAt(unit.text, suggestSplit(unit.text, learned, unit))),
   [learned]);

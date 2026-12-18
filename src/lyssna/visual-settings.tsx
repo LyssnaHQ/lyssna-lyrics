@@ -180,8 +180,8 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
         flag(
           "experimental_word_sync",
           "Experimental word sync",
-          "Estimate word timing for line-synced or plain lyrics. Timing may be off.",
-          "word timing estimate",
+          "Estimate word and syllable timing for line-synced or plain lyrics. Fast words stay whole. Timing may be off.",
+          "word timing estimate split syllables",
         ),
         flag(
           "lyrics_simple",

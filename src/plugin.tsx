@@ -300,8 +300,8 @@ function useRenderedLyrics(lyrics: Lyrics | undefined, trackId: string | undefin
   }, [host, trackId, analyse]);
   const analysisForTrack = analysis?.trackId === trackId ? analysis?.data : undefined;
   const translated = useTranslatedLyrics(lyrics, settings.lyrics_translations, submittedLyrics);
-  const timedLyrics = useMemo(() => displayLyrics(translated, estimateTiming, duration, analysisForTrack),
-    [translated, estimateTiming, duration, analysisForTrack]);
+  const timedLyrics = useMemo(() => displayLyrics(translated, estimateTiming, duration, analysisForTrack, settings.experimental_word_sync),
+    [translated, estimateTiming, duration, analysisForTrack, settings.experimental_word_sync]);
   return filterWords(useLyricLanguageDisplay(timedLyrics, settings, romanizationBelow),
     settings.lyrics_word_filter);
 }
