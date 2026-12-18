@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-82f8238
+
+### ✨ Highlights
+
+- The **Recording** dropdown in **Check formatting** now matches the other TTML Creator controls.
+
 ## v1.6.0-ebdbabe
 
 ### ✨ Highlights
