@@ -2,8 +2,8 @@ import { dismissOnBackdrop } from "../backdrop";
 import { useCreatorEnvironment, useCreatorMenuDismiss } from "./environment";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, Info } from "lucide-react";
-import { type LearnedSplits, learnedKey, learnFrom, suggestSplit } from "./ttml-syllables";
-import { type GeniusChanges, romajiSyllables } from "./ttml-creator-model";
+import { type LearnedSplits, fitSplitToTiming, learnedKey, learnFrom, suggestSplit } from "./ttml-syllables";
+import { type CreatorUnit, type GeniusChanges, romajiSyllables } from "./ttml-creator-model";
 
 export interface MenuAction {
   label: string;
@@ -98,6 +98,7 @@ function saveChoices(key: string, choices: Record<string, boolean>) {
 
 export interface SplitChoice {
   offsets: number[];
+  automatic?: number[];
   applyAll: boolean;
   ignoreCase: boolean;
   learned?: { key: string; offsets: number[] };
@@ -195,22 +196,24 @@ export function ReplaceDialog({
 }
 
 export function SplitDialog({
-  word,
+  unit,
   learned,
   onForget,
   onConfirm,
   onClose,
 }: {
-  word: string;
+  unit: CreatorUnit;
   learned: LearnedSplits;
   onForget: (key: string) => void;
   onConfirm: (choice: SplitChoice) => void;
   onClose: () => void;
 }) {
   const { view: window } = useCreatorEnvironment();
+  const word = unit.text;
   const chars = Array.from(word);
   const key = learnedKey(word);
-  const [suggestion, setSuggestion] = useState(() => suggestSplit(word, learned));
+  const [full, setFull] = useState(() => suggestSplit(word, learned));
+  const suggestion = fitSplitToTiming(word, full, unit);
   const [offsets, setOffsets] = useState<Set<number>>(
     () => new Set(suggestion),
   );
@@ -237,9 +240,10 @@ export function SplitDialog({
     saveChoices(SPLIT_KEY, options);
     onConfirm({
       offsets: list,
+      automatic: suggested ? full : undefined,
       applyAll: options.applyAll,
       ignoreCase: options.ignoreCase,
-      learned: options.remember ? learnFrom(word, list) : undefined,
+      learned: options.remember ? learnFrom(word, suggested ? full : list) : undefined,
     });
   };
   useEffect(() => {
@@ -264,8 +268,11 @@ export function SplitDialog({
         <h3>Split word</h3>
         <p className="ttml-dialog-note">
           <Info size={16} />
-          After splitting, the new syllables evenly divide the original word's
-          start and end time.
+          {suggestion.length < full.length
+            ? suggestion.length
+              ? "Fewer splits are suggested to fit this word's timing. You can adjust the split points."
+              : "This word is too quick for an automatic split. You can still split it manually."
+            : "After splitting, the new syllables evenly divide the original word's start and end time."}
         </p>
         <div className="ttml-splitter" dir="auto" aria-label="Split points">
           {chars.map((char, index) => (
@@ -289,7 +296,7 @@ export function SplitDialog({
             title={
               suggestion.length
                 ? "Fill in the suggested syllable splits"
-                : "No syllable split found for this word"
+                : full.length ? "Too fast for an automatic split" : "No syllable split found for this word"
             }
           >
             Syllable split
@@ -301,8 +308,8 @@ export function SplitDialog({
               onClick={() => {
                 onForget(key);
                 const fresh = suggestSplit(word, {});
-                setSuggestion(fresh);
-                setOffsets(new Set(fresh));
+                setFull(fresh);
+                setOffsets(new Set(fitSplitToTiming(word, fresh, unit)));
               }}
             >
               Forget split
@@ -315,7 +322,7 @@ export function SplitDialog({
             checked={options.applyAll}
             onChange={(event) => update({ applyAll: event.target.checked })}
           />
-          Apply this split to all identical words
+          {suggested ? "Split all identical words using each word's timing" : "Apply this split to all identical words"}
         </label>
         <label className="ttml-check">
           <input
@@ -323,7 +330,7 @@ export function SplitDialog({
             checked={options.remember}
             onChange={(event) => update({ remember: event.target.checked })}
           />
-          Remember this split
+          {suggested && suggestion.length < full.length ? "Remember the full split for slower words" : "Remember this split"}
         </label>
         <label className={`ttml-check${options.applyAll ? "" : " off"}`}>
           <input

@@ -226,7 +226,7 @@ import {
   savedLabel,
   writeDraft,
 } from "./ttml-saves";
-import { type LearnedSplits, cutAt, suggestSplit } from "./ttml-syllables";
+import { type LearnedSplits, cutAt, fitSplitToTiming, suggestSplit } from "./ttml-syllables";
 import {
   type MenuAction,
   type SplitChoice,
@@ -1378,8 +1378,8 @@ export function TtmlCreator({
     setCursor((cursor) => clampCursor(next, cursor));
   };
   const splitDraft = (japanese = false) => {
-    const next = japanese ? splitJapanese(lines) : splitAllWords(lines, (text) =>
-      cutAt(text, suggestSplit(text, learned)),
+    const next = japanese ? splitJapanese(lines) : splitAllWords(lines, (unit) =>
+      cutAt(unit.text, suggestSplit(unit.text, learned, unit)),
     );
     if (next === lines) {
       notify(japanese ? "No Japanese words to split per symbol." : "No words to split into syllables.");
@@ -1400,7 +1400,7 @@ export function TtmlCreator({
   };
   const japanese = useMemo(() => hasJapanese(lines), [lines]);
   const splitButtons = <>
-    {showShortcut("split") && <button onClick={() => splitDraft()} title="Split whole words using the syllable dictionary and your saved splits">
+    {showShortcut("split") && <button onClick={() => splitDraft()} title="Split whole words using their timing, the syllable dictionary and your saved splits. Very fast words stay whole.">
       <Wand2 size={15} /> Split all syllables
     </button>}
     {showShortcut("japanese") && japanese && <button onClick={() => splitDraft(true)} title="Split Japanese by symbol while preserving small kana, long vowels, and word readings">
@@ -1709,7 +1709,7 @@ export function TtmlCreator({
       { label: "Play from this word", disabled: unit.start === undefined, run: () => playUnit(at) },
       { label: "Clear word timing", run: () => setLines(clearTiming(lines, at)) },
     ]];
-    const suggestion = suggestSplit(unit.text, learned);
+    const suggestion = suggestSplit(unit.text, learned, unit);
     const chosen =
       group.length > 1 &&
       group.some((each) => each.line === at.line && each.unit === at.unit);
@@ -1827,13 +1827,9 @@ export function TtmlCreator({
         ? splitMatching(
             lines,
             unit.text,
-            (text) =>
-              cutAt(
-                text,
-                text === unit.text
-                  ? choice.offsets
-                  : choice.offsets.filter((at) => at < Array.from(text).length),
-              ),
+            (match) => cutAt(match.text, choice.automatic
+              ? fitSplitToTiming(match.text, choice.automatic, match)
+              : choice.offsets),
             choice.ignoreCase,
           )
         : splitUnit(lines, at, cutAt(unit.text, choice.offsets)),
@@ -4528,7 +4524,7 @@ export function TtmlCreator({
       </div>}
       {splitting && lines[splitting.line]?.units[splitting.unit] && (
         <SplitDialog
-          word={lines[splitting.line].units[splitting.unit].text}
+          unit={lines[splitting.line].units[splitting.unit]}
           learned={learned}
           onForget={(key) => {
             const { [key]: _forgotten, ...next } = learned;
