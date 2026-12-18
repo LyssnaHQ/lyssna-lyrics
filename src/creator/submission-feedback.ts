@@ -175,8 +175,8 @@ export async function resendTrackSync(links: ReviewLink[], ttml: string, account
   const submitterId = actingAs?.id ?? accountId;
   const path = "/v1/me/submissions?limit=200";
   const submissions: ReviewSubmission[] = await (await feedbackRequest(actingAs ? withActAs(path, actingAs) : path, { accountId })).json();
-  const candidates = submissions.filter(submission => submission.submitter_id === submitterId &&
-    submission.status === "changes_requested" && canReviseSubmission(submission));
+  const candidates = submissions.filter(submission =>
+    submission.submitter_id === submitterId && canReviseSubmission(submission));
   const sameRecording = (other?: ReviewLink[] | null) => other?.some(link => links.some(candidate =>
     candidate.platform === link.platform && candidate.external_id === link.external_id));
   const matches = (await Promise.all(candidates.map(async submission => {
@@ -190,16 +190,17 @@ export async function resendTrackSync(links: ReviewLink[], ttml: string, account
   if (matches.length > 1) throw new Error("More than one submission matches this song. Open the right one from Sync feedback.");
   const [match] = matches;
   if (!match?.head_revision_id) return;
-  return updateSync({ id: match.id, revision: match.head_revision_id, submitterId }, ttml, { accountId, actingAs, changesRequested: true });
+  return updateSync({ id: match.id, revision: match.head_revision_id, submitterId }, ttml,
+    { accountId, actingAs, expectedStatus: match.status });
 }
 
 async function updateSync({ id, revision, submitterId }: ReviewRevision, ttml: string,
-  { accountId, actingAs, changesRequested }: { accountId: string; actingAs?: ActAs; changesRequested?: boolean }) {
+  { accountId, actingAs, expectedStatus }: { accountId: string; actingAs?: ActAs; expectedStatus?: string }) {
   const path = idPath(id);
   const asAccount = (path: string) => actingAs ? withActAs(path, actingAs) : path;
   const head: ReviewSubmission = await (await feedbackRequest(asAccount(path), { accountId })).json();
   if (head.submitter_id !== submitterId || head.head_revision_id !== revision || !canReviseSubmission(head) ||
-      (changesRequested && head.status !== "changes_requested")) {
+      (expectedStatus !== undefined && head.status !== expectedStatus)) {
     throw new Error("This submission changed. Reopen it from Sync feedback. Your draft is still saved.");
   }
   if (readActAs()?.id !== actingAs?.id) throw new Error("The acting account changed. Your draft is still saved.");
