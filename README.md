@@ -73,7 +73,7 @@ On supported clients, share Spotify audio to capture a spectrogram and replay re
 
 ### Choose singer colors
 
-Click a section heading in **TTML Creator**, select the color swatch beside a singer or group, then choose **Save section**. The color applies throughout that song. Use the reset arrow beside a custom color to restore automatic coloring. Set **Sections and singers** to **On** or **Only colors** to see the colors during playback.
+Click a section heading in **TTML Creator** and select the color swatch beside a singer or group. Choose a preset, adjust the color, or enter a hex code. The pipette opens the system color picker. Use the reset arrow to restore automatic coloring. Choose **Save section** to apply the color throughout that song. Set **Sections and singers** to **On** or **Only colors** to see the colors during playback.
 
 ### Lyssna TTML extension for singer colors
 
