@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-3b789c5
+
+### ✨ Highlights
+
+- Singer colors now fade smoothly back to normal playback as you move off an active line, reducing sudden brightness changes in the lettering.
+
 ## v1.6.0-cc6785b
 
 ### ✨ Highlights
