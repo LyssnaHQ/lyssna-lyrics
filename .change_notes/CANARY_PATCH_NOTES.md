@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-56cd8fa
+
+### ✨ Highlights
+
+- Hovering over an active lyric now gives each letter a softer, more even singer color. The glow fades quickly outside the lettering.
+
 ## v1.6.0-23af6d0
 
 ### ✨ Highlights
