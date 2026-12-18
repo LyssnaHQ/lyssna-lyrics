@@ -1,6 +1,6 @@
 # Lyssna Lyrics patch notes
 
-## v1.6.0-95937d1
+## v1.6.0-c2ecba2
 
 ### ✨ Highlights
 
