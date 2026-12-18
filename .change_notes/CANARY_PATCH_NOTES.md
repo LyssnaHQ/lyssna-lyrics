@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-8112755
+
+### ✨ Highlights
+
+- **Sync queue** is now **Wanted** in **What's New**. Browse compact rows with cover art, artists, request counts and listeners, styled like Spotify releases.
+- Click a linked title or cover to open the track, use **Play** to listen, or select the bookmark to claim it for 24 hours. Select the green bookmark to release your claim.
+
 ## v1.6.0-4819f56
 
 ### ✨ Highlights
