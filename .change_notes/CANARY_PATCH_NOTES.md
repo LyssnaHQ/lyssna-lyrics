@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-caee870
+
+### ✨ Highlights
+
+- Create **My Lyssna Submissions** under **Settings > Account** using approved contributions linked to Spotify. **Refresh** updates the playlist linked on this device and keeps unrelated tracks you added.
+- Sort by approval date, contribution share, title, artist or Lyssna plays. Turn on **Include minor contributions** to include shares below 10%. Original submissions always qualify.
+- Preview a cover with the Lyssna logo, your username and your choices. The plugin generates it locally and uploads it to Spotify when you create the playlist or refresh with different options.
+
 ## v1.6.0-957d5a3
 
 ### ✨ Highlights
