@@ -797,7 +797,7 @@
   .lyric-main :is(.lyric-syllable:not(.emphasis), .lyric-letter) {
   --voice-glow: calc(clamp(0, calc((var(--gradient-ratio, var(--line-gradient)) + 0.15) / 0.55), 1) * var(--voice-presence));
   filter: drop-shadow(var(--glow, 0 0 0 transparent))
-    drop-shadow(0 0 11px rgb(var(--voice-rgb) / calc(var(--voice-glow) * 0.52)));
+    drop-shadow(0 0 11px rgb(var(--voice-rgb) / calc(var(--voice-glow) * var(--lyssna-playback-glow, 1) * 0.52)));
 }
 .lyric-line[data-voice-glow] .lyric-main .lyric-paint {
   --sung-color: color-mix(in srgb, rgb(var(--voice-rgb) / var(--sung-alpha)) calc(var(--voice-presence) * 25%),
@@ -866,8 +866,19 @@
   :is(.lyric-syllable:not(.emphasis), .lyric-letter) {
   filter: none !important;
 }
-/* On exit the animator's filters resume immediately. A lingering shadow
-   would be amplified by those filters. Keep the transition on entry. */
+/* Fade the playback shadows back together. Transitioning filter itself
+   would restart on each animation frame. Re-entry cancels the fade. */
+@media (prefers-reduced-motion: no-preference) {
+  .lyrics-display:not(.reduce-motion, [data-rainbow-lyrics]) .lyric-line[data-voice-color] .lyric-main {
+    --lyssna-playback-glow: 1;
+    transition: --lyssna-playback-glow 200ms ease-in-out;
+  }
+  .lyrics-display:not(.reduce-motion, [data-rainbow-lyrics]) .lyric-line[data-voice-color]:is(.active, .past[data-voice-glow]):hover .lyric-main {
+    --lyssna-playback-glow: 0;
+    transition-duration: 0s;
+  }
+}
+/* End the hover shadow before the playback filters can amplify it. */
 .lyrics-display:not([data-rainbow-lyrics]) .lyric-line[data-voice-color]:not(.active:hover)
   .lyric-main :is(.lyric-syllable:not(.emphasis), .lyric-letter) {
   transition-property: none;

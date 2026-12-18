@@ -102,13 +102,19 @@ function sweep(target: Piece, ratio: number) {
 
 function shadow(target: Piece, radius: string, opacity: number) {
   if (target.paint) {
-    let filter = opacity < 0.05 ? "" : `drop-shadow(0 0 ${radius} rgb(255 255 255 / ${opacity.toFixed(1)}%))`;
+    let filter = "";
+    if (opacity >= 0.05) {
+      const alpha = target.voice
+        ? `calc(var(--lyssna-playback-glow, 1) * ${opacity.toFixed(1)}%)`
+        : `${opacity.toFixed(1)}%`;
+      filter = `drop-shadow(0 0 ${radius} rgb(255 255 255 / ${alpha}))`;
+    }
     if (target.voice) {
       // Same curve as lyrics.css. Keep the singer's color and row fade live
       // even after this glyph has finished and stops receiving frame updates.
       const amount = Math.min(1, Math.max(0, ((target.ratio ?? -0.2) + 0.15) / 0.55)) * 0.52;
       if (amount > 0)
-        filter += ` drop-shadow(0 0 11px rgb(var(--voice-rgb) / calc(var(--voice-presence, 0) * ${amount.toFixed(4)})))`;
+        filter += ` drop-shadow(0 0 11px rgb(var(--voice-rgb) / calc(var(--voice-presence, 0) * var(--lyssna-playback-glow, 1) * ${amount.toFixed(4)})))`;
       else if (!filter) filter = "none";
     }
     write(target, "filter", filter);

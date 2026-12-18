@@ -56,6 +56,22 @@ const BROWSE_COOLDOWN_MS = 750;
 const SEEK_JUMP_MS = 1_500;
 const LINE_SEEK_SETTLE_MS = 750;
 const VOICE_FADE_MS = 500;
+// Register in the owning document so the transition also works in Spotify's
+// shadow root and in the separate lyrics popout.
+const glowDocuments = new WeakSet<Document>();
+function registerPlaybackGlow(doc: Document) {
+  if (glowDocuments.has(doc)) return;
+  const css = doc.defaultView?.CSS;
+  if (!css?.registerProperty) return;
+  try {
+    css.registerProperty({ name: "--lyssna-playback-glow", syntax: "<number>", inherits: true, initialValue: "1" });
+  } catch (error) {
+    // Reloading the plugin can leave the property registered.
+    if ((error as Error).name !== "InvalidModificationError") throw error;
+  }
+  glowDocuments.add(doc);
+}
+
 // Line classes and scroll targets only change at vocal boundaries. Keep
 // the continuous clock for the animator, highlighter, dots and voice fades.
 function lineClock(boundaries: number[], time: number) {
@@ -296,6 +312,7 @@ export function LyricsDisplay({
   const appleStyle = preset === "AppleStyle" && lyrics.synced && !settings.lyrics_simple;
   useLayoutEffect(() => {
     tuneMotion(JSON.parse(tuning));
+    if (songVoices && scroll.current) registerPlaybackGlow(scroll.current.ownerDocument);
     const instance = new LyricAnimator(
       lyrics,
       (index) => lines.current[index] ?? null,
