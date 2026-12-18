@@ -303,6 +303,7 @@
 }
 .ttml-lines {
   --ttml-line-gap: 6px;
+  container: creator-lines / inline-size;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -590,6 +591,16 @@
 .ttml-line-tools {
   display: flex;
   gap: 4px;
+}
+@container creator-lines (width < 700px) {
+  .ttml-line-tools {
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-auto-flow: column;
+    grid-template-rows: auto auto;
+    justify-items: center;
+    gap: 2px;
+  }
 }
 .ttml-creator .ttml-line-tools button {
   min-height: 26px;

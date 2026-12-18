@@ -162,7 +162,7 @@ function steps(keys: KeyMap): Step[] {
       body: (
         <>
           <K>Enter</K> adds a line below. Type into <em>Type word here</em> to
-          add words. BG marks a background vocal, v2 the second singer, and{" "}
+          add words. Background marks a backing vocal, Duet switches sides, and{" "}
           <K>{MODIFIER}</K> or <K>Shift</K> + click picks several lines or
           words.
         </>

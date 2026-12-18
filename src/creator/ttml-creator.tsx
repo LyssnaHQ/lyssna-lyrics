@@ -261,6 +261,7 @@ const GLIDE_MS = 550;
 const OFFSET_KEY = "lyssna.ttml-offset";
 const CLASSIC_KEY = "lyssna.ttml-classic-tabs";
 const PREDICT_AFTER_PAUSE_KEY = "lyssna.ttml-predict-after-pause";
+const SUGGEST_DUET_KEY = "lyssna.ttml-suggest-duet";
 const REPLAY_ON_DOUBLE_CLICK_KEY = "lyssna.ttml-replay-on-double-click";
 const WORD_ROMAN_KEY = "lyssna.ttml-word-roman";
 const SHOW_FIX_ING_SPLITS_KEY = "lyssna.ttml-show-fix-ing-splits";
@@ -485,6 +486,7 @@ export function TtmlCreator({
   const revisionToResend = draftReview?.submitterId ? draftReview : undefined;
   const commentOnQuote = useReviewComments(reviewEditor, track?.uri, activeReview);
   const reviewing = !!activeReview || !!pendingReview;
+  const [suggestDuet, setSuggestDuet] = useState(() => readStorage(SUGGEST_DUET_KEY) !== "0");
   const geniusRequest = useRef<{ uri: string; text: Promise<string> }>(undefined);
   const fetchGenius = useCallback((song: Track) => {
     const cached = geniusRequest.current;
@@ -791,7 +793,7 @@ export function TtmlCreator({
       sectionSeed.current = undefined;
       const sections = applySections(lines, found);
       if (!sections) return;
-      const tagged = duetsFromSingers(sections, track.artists[0]?.name ?? "");
+      const tagged = duetsFromSingers(sections, track.artists, suggestDuet);
       const taggedText = toText(tagged);
       if (seed.automatic && saved.current.content === contentOf(lines, text, draft.metadata)) {
         saved.current.content = contentOf(tagged, taggedText, draft.metadata);
@@ -800,7 +802,7 @@ export function TtmlCreator({
       setText(taggedText);
     }).catch(() => {});
     return () => { active = false; };
-  }, [track, draftPreview, reviewing, lines, text, fetchGenius, reviewEditor, replaceLines, root]);
+  }, [track, draftPreview, reviewing, lines, text, fetchGenius, reviewEditor, replaceLines, root, suggestDuet]);
 
   const lastPosition = useRef<{ track: Track | undefined; position: number; seek: number }>(undefined);
   useEffect(() => {
@@ -899,7 +901,6 @@ export function TtmlCreator({
   const fromGenius = async (kind?: GeniusKind) => {
     if (!track || fetchingGenius || lockText.current) return;
     const uri = track.uri;
-    const artist = track.artists[0]?.name ?? "";
     const previousText = current.current.text;
     const fresh = !linesRef.current.length && !previousText.trim();
     setGeniusOpen(false);
@@ -915,7 +916,7 @@ export function TtmlCreator({
           notify("Genius has no sections that match these lines.", true);
           return;
         }
-        const applied = changed ? joinHyphenated(kind === "sections" ? duetsFromSingers(changed, artist) : changed) : before;
+        const applied = changed ? joinHyphenated(kind === "sections" ? duetsFromSingers(changed, track.artists, suggestDuet) : changed) : before;
         if (changed) setLines(applied);
         setGeniusReview({ uri, before, applied, text: found, kind });
       } else {
@@ -925,7 +926,8 @@ export function TtmlCreator({
         }
         editedFor.current = uri;
         setAppleOriginal(undefined);
-        const drafted = fresh ? linesFromGenius(found, artist) : [];
+        const imported = linesFromGenius(found, track.artists, suggestDuet);
+        const drafted = fresh ? imported : keepTimings(linesRef.current, imported, "imported");
         const nextText = drafted.length ? toText(drafted) : geniusBackgrounds(found.replace(/[\uE000-\uE003]/g, ""));
         geniusTextDraft.current = drafted.length ? { uri, text: nextText, lines: drafted } : undefined;
         setText(nextText);
@@ -950,6 +952,12 @@ export function TtmlCreator({
         <button role="menuitem" onClick={() => void fromGenius()}>Lyrics from Genius</button>
         <button role="menuitem" disabled={!lines.length} onClick={() => void fromGenius("lyrics")}>Fix lyrics from Genius</button>
         <button role="menuitem" disabled={!lines.length} onClick={() => void fromGenius("sections")}>Sections from Genius</button>
+        <button role="menuitem" disabled={!track || textMode || !lines.some(line => line.singer || line.sungBy)}
+          title="Update singer names and Duet sides using the current sections and Spotify credits"
+          onClick={() => {
+            setGeniusOpen(false);
+            if (track) setLines(duetsFromSingers(lines, track.artists, true));
+          }}>Apply suggested Duet</button>
         <button role="menuitem" onClick={() => { setGeniusOpen(false); openGenius(); }}>Open Genius in browser</button>
       </div>}
     </span>
@@ -1309,7 +1317,7 @@ export function TtmlCreator({
           )
         }
       >
-        Second singer
+        Duet
       </button>
       <label className="ttml-offset">
         Shift
@@ -1658,7 +1666,7 @@ export function TtmlCreator({
           run: () => flagLine(index, "background"),
         },
         ...(!sectionVoices(lines, index).length ? [{
-          label: "Second singer",
+          label: "Duet",
           checked: line.opposite,
           run: () => flagLine(index, "opposite"),
         }] : []),
@@ -4388,15 +4396,15 @@ export function TtmlCreator({
                       title="Background vocal"
                       onClick={() => flagLine(lineIndex, "background")}
                     >
-                      BG
+                      Background
                     </button>
                     <button
                       className={line.opposite ? "active" : ""}
                       aria-pressed={line.opposite}
-                      title="Second singer"
+                      title="Duet"
                       onClick={() => flagLine(lineIndex, "opposite")}
                     >
-                      v2
+                      Duet
                     </button>
                     <button
                       title="Delete line"
@@ -4549,6 +4557,11 @@ export function TtmlCreator({
             writeStorage(autoDetectBpmKey, on ? null : "0");
           }}
           predictAfterPause={predictAfterPause}
+          suggestDuet={suggestDuet}
+          onSuggestDuet={(on) => {
+            setSuggestDuet(on);
+            writeStorage(SUGGEST_DUET_KEY, on ? null : "0");
+          }}
           onPredictAfterPause={(on) => {
             setPredictAfterPause(on);
             writeStorage(PREDICT_AFTER_PAUSE_KEY, on ? "1" : null);

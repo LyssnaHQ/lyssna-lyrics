@@ -8,6 +8,7 @@ const badgeLifetime = 24 * 60 * 60 * 1000;
 const revisions: Record<string, { revision: number; label?: "Updated"; parents?: readonly string[] }> = {
   ...Object.fromEntries(shortcutGroups.flatMap(([, group]) => group.map(([id]) => [shortcutBadge(id), { revision: 1 }]))),
   "creator-pin-reset": { revision: 1 },
+  "creator-suggest-duet": { revision: 1 },
   "diagnostic-log": { revision: 1, label: "Updated" },
   size: { revision: 4, label: "Updated" },
   ttml_creator: { revision: 1, label: "Updated" },

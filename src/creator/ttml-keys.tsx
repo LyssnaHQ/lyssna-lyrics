@@ -212,6 +212,8 @@ export function CreatorSettingsDialog({
   autoDetectBpm,
   onAutoDetectBpm,
   predictAfterPause,
+  suggestDuet,
+  onSuggestDuet,
   onPredictAfterPause,
   replayOnDoubleClick,
   onReplayOnDoubleClick,
@@ -234,6 +236,8 @@ export function CreatorSettingsDialog({
   autoDetectBpm: boolean;
   onAutoDetectBpm: (on: boolean) => void;
   predictAfterPause: boolean;
+  suggestDuet: boolean;
+  onSuggestDuet: (on: boolean) => void;
   onPredictAfterPause: (on: boolean) => void;
   replayOnDoubleClick: boolean;
   onReplayOnDoubleClick: (on: boolean) => void;
@@ -301,6 +305,12 @@ export function CreatorSettingsDialog({
       <SettingRow key="creator-romanization-view" label="Romanization display" keywords="latin reading preview transliteration"
         help="Show readings under the words or in their place. Lyric text is locked while this is on.">
         <CreatorRomanizationSelect mode={romanizationMode} onChange={onRomanizationMode} disabled={romanizationDisabled} />
+      </SettingRow>,
+    ]],
+    ["Settings", "Vocals", Languages, [
+      <SettingRow key="creator-suggest-duet" label="Use suggested Duet" keywords="singers Genius Spotify artists"
+        help="When importing Genius sections, keep the first Spotify artist on the main side and alternate sides for the remaining artists.">
+        <Toggle label="Use suggested Duet" checked={suggestDuet} onChange={onSuggestDuet} />
       </SettingRow>,
     ]],
     ["Settings", "Timing", Timer, [

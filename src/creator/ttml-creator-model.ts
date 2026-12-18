@@ -2,6 +2,7 @@ import type { Line, Lyrics, Word } from "./types";
 import { ttmlLinesInSourceOrder } from "../local-lyrics";
 import { repeatedPieces, symbolPieces } from "./ttml-syllables";
 import {
+  artistNames,
   bareSongPart,
   normalizeSongPart,
   sectionLabel,
@@ -1425,6 +1426,7 @@ const shape = (line: CreatorLine) =>
 export function keepTimings(
   previous: CreatorLine[],
   next: CreatorLine[],
+  vocals: "previous" | "imported" = "previous",
 ): CreatorLine[] {
   const pool = new Map<string, CreatorLine[]>();
   for (const line of previous) {
@@ -1440,7 +1442,7 @@ export function keepTimings(
           translation: match.translation,
           romanization: match.romanization,
           ...(match.lineTiming && { lineTiming: match.lineTiming }),
-          ...(match.sungBy && { sungBy: match.sungBy }),
+          ...(vocals === "previous" && match.sungBy && { sungBy: match.sungBy }),
           units: line.units.map((unit, index) => ({
             ...unit,
             start: match.units[index].start,
@@ -1448,7 +1450,7 @@ export function keepTimings(
             ...(match.units[index].roman && {
               roman: match.units[index].roman,
             }),
-            ...(match.units[index].sungBy && {
+            ...(vocals === "previous" && match.units[index].sungBy && {
               sungBy: match.units[index].sungBy,
             }),
           })),
@@ -3849,22 +3851,80 @@ export function sectionVoices(lines: CreatorLine[], index: number): string[] {
   return [];
 }
 
-export function duetsFromSingers(lines: CreatorLine[], mainArtist: string): CreatorLine[] {
-  const main = mainArtist.trim().toLowerCase();
-  if (!main) return lines;
-  let voices: string[] = [];
-  return lines.map((line) => {
-    if (line.part !== undefined) voices = line.singer ? voicesOf(line.singer) : [];
-    const singer = line.sungBy ?? voices[0];
-    if (!singer) return line;
-    const opposite = singer.trim().toLowerCase() !== main;
-    return opposite === line.opposite ? line : { ...line, opposite };
+const singerKey = (name: string) => plain(name.normalize("NFKD").replace(/\p{M}/gu, ""));
+// Nicknames that can't be recovered from spelling alone. Only match credited artists.
+const singerAliases = new Map([["numi", "nihmune"]]);
+
+export function duetsFromSingers(lines: CreatorLine[], artists: readonly { name: string }[], suggest: boolean): CreatorLine[] {
+  if (!artists.length) return lines;
+  const credits = artists.map(({ name }, rank) => ({
+    name, rank, key: singerKey(name), parts: name.split(/[^\p{L}\p{N}]+/u).map(singerKey),
+  }));
+  const match = (name: string) => {
+    const key = singerKey(name);
+    if (!key) return;
+    const exact = credits.find(artist => artist.name.toLowerCase() === name.toLowerCase());
+    if (exact) return exact;
+    const normalized = credits.filter(artist => artist.key === key);
+    if (normalized.length) return normalized.length === 1 ? normalized[0] : undefined;
+    const alias = singerAliases.get(key);
+    if (alias) {
+      const credited = credits.find(artist => artist.key === alias);
+      if (credited) return credited;
+    }
+    // Require a unique complete name fragment, e.g. Bao or Neuro, never "Ann" in "Joanne".
+    if (key.length < 3 || ["the", "all", "both", "and"].includes(key)) return;
+    const candidates = credits.filter(artist => artist.parts.includes(key));
+    return candidates.length === 1 ? candidates[0] : undefined;
+  };
+  type Voice = { name: string; rank: number };
+  const resolved = new Map<string, Voice>();
+  const resolve = (raw: string) => {
+    const cached = resolved.get(raw);
+    if (cached) return cached;
+    const members = artistNames(raw).map(name => match(name) ?? { name, rank: Infinity });
+    if (suggest) members.sort((a, b) => a.rank - b.rank);
+    const voice = {
+      name: [...new Set(members.map(member => member.name))].join(" & ") || raw,
+      rank: members[0]?.rank ?? Infinity,
+    };
+    resolved.set(raw, voice);
+    return voice;
+  };
+  let originalLead: Voice | undefined;
+  let lead: Voice | undefined;
+  return lines.map(line => {
+    let singer = line.singer;
+    if (line.part) {
+      const voices = voicesOf(singer ?? "").map(resolve);
+      originalLead = voices[0];
+      if (suggest) voices.sort((a, b) => a.rank - b.rank);
+      lead = voices[0];
+      const names = [...new Set(voices.map(voice => voice.name))];
+      if (names.length) {
+        // Commas delimit voices when a single vocal is shared by several artists.
+        const grouped = names.some(name => name.includes(" & "));
+        singer = names.join(grouped ? ", " : " & ") + (grouped && names.length === 1 ? "," : "");
+      }
+    }
+    // Genius styling refers to the original order. Keep implicit vocals attached
+    // to their singer even if Spotify orders the voices differently.
+    const voice = line.sungBy ? resolve(line.sungBy) : originalLead;
+    const sungBy = !line.sungBy && voice?.name === lead?.name ? undefined : voice?.name;
+    const opposite = suggest && voice && Number.isFinite(voice.rank) ? voice.rank % 2 === 1 : line.opposite;
+    const units = line.units.some(unit => unit.sungBy) ? line.units.map(unit => {
+      if (!unit.sungBy) return unit;
+      const name = resolve(unit.sungBy).name;
+      return name === unit.sungBy ? unit : { ...unit, sungBy: name };
+    }) : line.units;
+    return singer === line.singer && sungBy === line.sungBy && opposite === line.opposite && units === line.units
+      ? line : { ...line, singer, sungBy, opposite, units };
   });
 }
 
-export function linesFromGenius(styled: string, mainArtist: string): CreatorLine[] {
+export function linesFromGenius(styled: string, artists: readonly { name: string }[], suggest: boolean): CreatorLine[] {
   const parsed = parseText(geniusBackgrounds(unmark(namedVerses(styled))));
-  return duetsFromSingers(applySections(parsed, styled) ?? parsed, mainArtist);
+  return duetsFromSingers(applySections(parsed, styled) ?? parsed, artists, suggest);
 }
 
 /** Which voice sings a line, by its place in the section's list (0 is the first). */
