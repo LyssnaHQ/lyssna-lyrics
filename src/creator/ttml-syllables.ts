@@ -155,12 +155,40 @@ export function suggestSplit(text: string, learned: LearnedSplits, timing?: Timi
   return timing ? fitSplitToTiming(text, offsets, timing) : offsets;
 }
 
-const HYPHENATED = /^[\p{L}’']+(?:-[\p{L}’']+)+$/u;
+const HYPHENATED = /^[\p{L}\d’']+(?:-[\p{L}\d’']+)+$/u;
+
+// Keep punctuation and plural endings with the preceding letter (O./G.'s).
+// Capitals alone are ambiguous in lyrics, so only infer undotted initials
+// for consonant clusters. Use the dictionary for OG, VIP, DNA, etc.
+function initialCuts(word: string): number[] | undefined {
+  const base = word.replace(/(?:\.?['’][sS]|(?<=[A-Z\d])s)$/, "");
+  if (/^[a-z](?:\.[a-z])+$/i.test(base))
+    return Array.from({ length: (base.length - 1) / 2 }, (_, i) => 2 * (i + 1));
+
+  if (!/^[a-z\d]+$/i.test(base)) return;
+  const letters = base.replace(/\d+/g, "");
+  if (!/^[a-z]{1,8}$/i.test(letters)) return;
+  if (letters.length > 1) {
+    const known = dictionarySplit(letters);
+    if (known) {
+      if (known.length !== letters.length) return;
+    } else if (!/^[B-DF-HJ-NP-TV-XZ]{2,6}$/.test(letters) || /^(?:SH+|HM+|MM+|PS+T|ZZ+)$/.test(letters)) {
+      return;
+    }
+  }
+  // One number group per beat, e.g. 24/K, M/P/3 and B/2/B.
+  return boundariesFromParts(base.match(/\d+|[a-z]/gi) ?? []);
+}
 
 function syllableSplit(word: string) {
-  return /^[\p{L}’']+$/u.test(word) && /[a-z]/i.test(word)
-    ? boundariesFromParts(dictionarySplit(word) ?? speechSplit(word))
-    : [];
+  if (!/[a-z]/i.test(word)) return [];
+  const known = dictionarySplit(word);
+  if (known) return boundariesFromParts(known);
+  if (/[A-Z\d.]/.test(word)) {
+    const initials = initialCuts(word);
+    if (initials) return initials;
+  }
+  return /^[\p{L}’']+$/u.test(word) ? boundariesFromParts(speechSplit(word)) : [];
 }
 
 /** After each hyphen, then within each part, so "twen-ty-one" falls out. */
