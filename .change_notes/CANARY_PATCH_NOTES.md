@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-9424c55
+
+### ✨ Highlights
+
+- Submission playlists now use your Lyssna username. The next refresh renames **My Lyssna Submissions** and keeps custom playlist names.
+
 ## v1.6.0-d382c9e
 
 ### ✨ Highlights
