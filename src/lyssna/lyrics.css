@@ -649,6 +649,12 @@
   ) {
   transform-origin: right 75%;
 }
+/* Clear focus blur immediately while browsing. Resume the usual filter
+   transition when playback takes over the scroll position again. */
+.lyrics-display[data-following="false"] > .lyric-scroll > :is(.lyric-line, .lyric-section) {
+  --blur: 0px !important;
+  transition-property: opacity;
+}
 /* Keep natural line heights and final styles for scrolling and seeking.
    Distant rows don't need compositor transitions when the focus moves. */
 .lyrics-display .lyric-scroll > :is(.lyric-line, .lyric-section):not([data-lyric-near]) {
