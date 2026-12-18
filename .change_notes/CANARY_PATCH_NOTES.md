@@ -1,5 +1,23 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-85489fa
+
+### ✨ Highlights
+
+- Open **What's New > Sync queue** to browse requested songs, play linked Spotify tracks and claim a song for 24 hours. Manage your claims under **My claims**.
+- In **TTML Creator > Genius**, choose **Fill missing English translations** to fill matching lines while keeping existing translations.
+
+### ✍️ TTML Creator
+
+- Signed-in users can fetch lyrics and romanizations through Lyssna. **Fix lyrics from Genius** sends draft lines to Lyssna for alignment.
+- Uploading a new version of an open submission now refreshes **Sync feedback** and confirms when the submission was updated.
+
+### 🔍 Reviewing
+
+- Use **Compare TTML** to check a submission against Apple Music, an earlier version or a TTML file. See timing offsets, match percentages and line changes.
+- Reviewers can mark high-quality Apple word syncs in the sync queue and undo marks in **Marked high quality**.
+- Review warns you if Lyssna records a decision on a different revision.
+
 ## v1.6.0-9e5ed26
 
 ### ✨ Highlights
