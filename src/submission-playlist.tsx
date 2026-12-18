@@ -8,12 +8,9 @@ import { readActAs, subscribeActAs } from "./lyssna-act-as";
 import type { LyssnaNotifications } from "./lyssna-notifications";
 import { syncFeedbackChanged } from "./creator/submission-feedback";
 import { SettingRow, Toggle } from "./lyssna/setting-row";
-import { submissionCover } from "./submission-cover";
+import { playlistTitles as kinds, submissionCover } from "./submission-cover";
 import { canReview, type ReviewLink, type ReviewSubmission } from "./creator/review-api";
 
-const kinds = {
-  submissions: "Submissions", contributions: "Contributions", reviewed: "Reviewed", combined: "Contributions & Reviews",
-};
 type Kind = keyof typeof kinds;
 const withReviews = (kind: Kind) => kind === "reviewed" || kind === "combined";
 const descriptions: Record<Kind, string> = {
@@ -267,10 +264,10 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
     }
   }
   const avatarUrl = cachedLyssnaProfile()?.avatarUrl;
-  const cover = JSON.stringify([username, prefs.order, filter, avatarUrl]);
+  const cover = JSON.stringify([kind, username, prefs.order, filter, avatarUrl]);
   if (cover !== prefs.cover) {
     try {
-      const { file, missingAvatar } = await submissionCover(username, orders[prefs.order], filter, kinds[kind], avatarUrl);
+      const { file, missingAvatar } = await submissionCover(username, orders[prefs.order], filter, kind, avatarUrl);
       if (missingAvatar && prefs.cover)
         return { tone: "warning", message: "Tracks synced. Couldn't load your profile picture. Previous cover kept. Refresh to retry." + details };
       guard();

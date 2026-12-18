@@ -15,7 +15,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   "creator-forget-splits": { revision: 1 },
   "fix-ing-splits": { revision: 2, label: "Updated" },
   "submission-playlist-kind": { revision: 1 },
-  "submission-playlist": { revision: 7, label: "Updated" },
+  "submission-playlist": { revision: 8, label: "Updated" },
   "submission-playlist-order": { revision: 1 },
   "submission-playlist-minor": { revision: 1 },
   "submission-playlist-schedule": { revision: 1 },
