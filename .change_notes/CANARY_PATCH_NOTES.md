@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-5e1ac15
+
+### ✨ Highlights
+
+- Use **TTML Creator > Settings > Timing > Forget all splits** to restore default syllable suggestions on this device. Existing drafts stay unchanged.
+- Creator and playback now keep "meow" whole by default.
+
 ## v1.6.0-34e52f5
 
 ### ✨ Highlights
