@@ -99,7 +99,8 @@ export function useSettingsAccount(visible: boolean) {
   return details;
 }
 
-export function AccountSettings({ ready, host, track, signedIn, profile, profileError, consumeSignInRequest }: AccountDetails & {
+export function AccountSettings({ ready, host, track, signedIn, profile, profileError, consumeSignInRequest, playlistNotice }: AccountDetails & {
+  playlistNotice: (feedback?: Feedback) => void;
   ready: boolean; host: Host; track?: Track; consumeSignInRequest?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -146,7 +147,7 @@ export function AccountSettings({ ready, host, track, signedIn, profile, profile
   {signedIn && profileError && <FeedbackNotice tone="error">{profileError}</FeedbackNotice>}
   {admin && isrcStatus && <FeedbackNotice tone={isrcStatus.tone}>{isrcStatus.message}</FeedbackNotice>}
   {account?.id && (spotify
-    ? <SubmissionPlaylist key={`${account.id}:${spotify}`} host={host} account={account.id} username={account.username} spotify={spotify} />
+    ? <SubmissionPlaylist key={`${account.id}:${spotify}`} host={host} account={account.id} username={account.username} spotify={spotify} setFeedback={playlistNotice} />
     : <SettingRow label="My Lyssna Submissions" help="Spotify account unavailable. Reload Spotify to manage your playlist." />)}
   {admin && <ActAsSettings />}
   {admin && account?.id && <WinterGimmickSetting key={`${account.id}:${track?.id ?? ""}`} host={host} track={track} accountId={account.id} />}</>;

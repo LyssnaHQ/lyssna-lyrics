@@ -161,7 +161,15 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const [resetQueued, setResetQueued] = useState(false);
   const [resetError, setResetError] = useState(false);
   const [exportingLog, setExportingLog] = useState(false);
-  const [notice, setNotice] = useState<Feedback>();
+  const [notice, setNotice] = useState<Feedback & { temporary?: boolean }>();
+  const playlistNotice = useCallback((feedback?: Feedback) => {
+    setNotice(feedback ? { ...feedback, temporary: true } : undefined);
+  }, []);
+  useEffect(() => {
+    if (!notice?.temporary) return;
+    const timer = window.setTimeout(() => setNotice(current => current === notice ? undefined : current), 3000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const [marker, setMarker] = useState<{ left: number; width: number }>();
   const modal = useRef<HTMLDialogElement>(null);
   const resetDialog = useRef<HTMLDialogElement>(null);
@@ -799,7 +807,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
               </SettingRow>
             </SettingsSection>}
             {!searching && tab === "Account" && <SettingsSection category="Settings" title="Account" icon={UserRound}>
-              <AccountSettings ready={options.lyssnaSignIn === true} host={host} track={track}
+              <AccountSettings ready={options.lyssnaSignIn === true} host={host} track={track} playlistNotice={playlistNotice}
                 consumeSignInRequest={signInRequested ? consumeSignInRequest : undefined} {...account} />
             </SettingsSection>}
             {sections.filter(([key]) => searching || key === tab).map(([key, title, icon, rows, columns]) => (

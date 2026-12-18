@@ -258,14 +258,14 @@ export function startSubmissionPlaylist(host: Host, notifications: LyssnaNotific
   };
 }
 
-export function SubmissionPlaylist({ host, account, spotify, username }: {
+export function SubmissionPlaylist({ host, account, spotify, username, setFeedback }: {
+  setFeedback: (feedback?: Feedback) => void;
   host: Host; account: string; spotify: string; username: string;
 }) {
   const key = playlistKey(account, spotify);
   const [prefs, setPrefs] = useState(() => {
     try { return read(key); } catch { return undefined; }
   });
-  const [feedback, setFeedback] = useState<Feedback>();
   const [task, setTask] = useState(() => running.get(key));
   const [forget, setForget] = useState(false);
   useEffect(() => {
@@ -280,7 +280,7 @@ export function SubmissionPlaylist({ host, account, spotify, username }: {
     changes.addEventListener("start", started);
     started();
     return () => changes.removeEventListener("start", started);
-  }, [key]);
+  }, [key, setFeedback]);
   useEffect(() => {
     if (!task) return;
     let live = true;
@@ -291,7 +291,7 @@ export function SubmissionPlaylist({ host, account, spotify, username }: {
       setTask(undefined);
     });
     return () => { live = false; };
-  }, [key, task]);
+  }, [key, task, setFeedback]);
   if (!prefs) return <FeedbackNotice tone="error">Couldn't read the saved Lyssna playlist. Check Spotify's local storage.</FeedbackNotice>;
 
   function save(next: Preferences) {
@@ -353,6 +353,5 @@ export function SubmissionPlaylist({ host, account, spotify, username }: {
         </button>
       </div>
     </SettingRow>}
-    {feedback && <FeedbackNotice tone={feedback.tone} onDismiss={() => setFeedback(undefined)}>{feedback.message}</FeedbackNotice>}
   </>;
 }
