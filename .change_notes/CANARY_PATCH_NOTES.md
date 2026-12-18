@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-8708a85
+
+### ✨ Highlights
+
+- TTML Creator's formatting panel follows **Liquid Glass** and opens centred under **Check** when space allows. The scrollbar stays inside the panel while the header and submission controls stay visible.
+
 ## v1.6.0-62a3aca
 
 ### ✨ Highlights
