@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-7216368
+
+### ✨ Highlights
+
+- Type `:sob:` to insert 😭 in review comments, decision notes and **Sync Feedback** replies. Type a colon and two letters to see suggestions, then use the arrow keys and Enter or Tab to choose one.
+
 ## v1.6.0-8b3c122
 
 ### ✨ Highlights
