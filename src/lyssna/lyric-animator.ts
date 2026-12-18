@@ -43,8 +43,6 @@ interface Piece {
   lastLift?: number;
   lastGlow?: number;
   springs: SyllableSprings;
-  /** Share of the motion shown: text under the main lyric moves less. */
-  calm: number;
   /** Last value written per style property, to skip redundant writes. */
   written: Map<string, string>;
 }
@@ -66,7 +64,6 @@ const piece = (element: HTMLElement, letter = false, direct = false, voice = fal
   voice,
   paint: direct && element.firstElementChild?.classList.contains("lyric-paint")
     ? element.firstElementChild as HTMLElement : undefined,
-  calm: element.closest(".lyric-romanization, .lyric-translation") ? 0.35 : 1,
   springs: letter
     ? new SyllableSprings(MOTION.letterScale(0), MOTION.letterLift(0))
     : new SyllableSprings(),
@@ -135,7 +132,7 @@ function smoothRamp(value: number) {
 function paintAppleHighlight(target: Piece, progress: number, glow: number) {
   sweep(target, progress <= 0 ? -0.36 : progress >= 1 ? 1 : 1.36 * progress - 0.36);
   const halo = glow && progress > 0 && progress < 1
-    ? glow * target.calm * smoothRamp(progress * 3) * smoothRamp((1 - progress) * 3)
+    ? glow * smoothRamp(progress * 3) * smoothRamp((1 - progress) * 3)
     : 0;
   shadow(target, ".14em", halo * 100);
 }
@@ -156,7 +153,7 @@ function animateAppleStyle(syllable: Syllable, time: number, reduceMotion: boole
     if (reduceMotion) continue;
     const distance = Math.abs(elapsed - (index + 0.5) * letterMs);
     const wave = 1 - smoothRamp(distance / Math.max(110, letterMs * 0.8));
-    const lift = wave * wordEnvelope * letter.calm * 0.016;
+    const lift = wave * wordEnvelope * 0.016;
     write(letter, "translate", lift > 0 ? `0 ${(-lift).toFixed(4)}em` : "");
   }
 }
@@ -335,7 +332,6 @@ export class LyricAnimator {
     const motion = target.springs;
     motion.step(goal, seconds * this.motionStrength, finished, !!glow);
     target.finished = finished && motion.asleep;
-    const calm = target.calm * this.motionStrength;
     // Only coalesce the tail after the fill ends. Compare against the last
     // painted value so small deltas accumulate, and always paint the endpoint.
     const tail = finished && !target.finished;
@@ -343,8 +339,8 @@ export class LyricAnimator {
     // the glow finishes, even if the final delta is below the paint cutoff.
     const scaleDone = finished && motion.scale.asleep;
     const liftDone = finished && motion.lift.asleep;
-    const scale = 1 + ((scaleDone ? goal.scale : motion.scale.position) - 1) * calm;
-    const lift = (liftDone ? goal.lift : motion.lift.position) * calm;
+    const scale = 1 + ((scaleDone ? goal.scale : motion.scale.position) - 1) * this.motionStrength;
+    const lift = (liftDone ? goal.lift : motion.lift.position) * this.motionStrength;
     if (target.lastScale === undefined || (scale !== target.lastScale &&
       (!tail || scaleDone || Math.abs(scale - target.lastScale) >= 0.0005))) {
       target.lastScale = scale;
@@ -356,7 +352,7 @@ export class LyricAnimator {
       write(target, "translate", `0 ${lift.toFixed(4)}em`);
     }
     if (!glow) return;
-    const strength = motion.glow.position * calm;
+    const strength = motion.glow.position * this.motionStrength;
     if (tail && !voiceChanged && target.lastGlow !== undefined && Math.abs(strength - target.lastGlow) * glow.opacity < 0.3)
       return;
     target.lastGlow = strength;

@@ -618,21 +618,21 @@
   .lyric-word
   > .lyric-syllable:not(
     :only-child,
-    .lyric-main > .lyric-word-group:last-child .lyric-syllable:last-child,
+    :is(.lyric-main, .lyric-romanization, .lyric-translation) > .lyric-word-group:last-child .lyric-syllable:last-child,
     .space-gravity *
   ),
 :is(.lyrics-display, .gravity-lyrics):not([data-animator="Legacy"])
   .lyric-word
   > .lyric-syllable:not(
     :only-child,
-    .lyric-main > .lyric-word-group:last-child .lyric-syllable:last-child,
+    :is(.lyric-main, .lyric-romanization, .lyric-translation) > .lyric-word-group:last-child .lyric-syllable:last-child,
     .space-gravity *
   )
   .lyric-letter {
   scale: none !important;
 }
 .lyric-line:not(.opposite)
-  .lyric-main
+  :is(.lyric-main, .lyric-romanization, .lyric-translation)
   > .lyric-word-group:first-child
   :is(
     .lyric-syllable:first-child:not(.joined-start),
@@ -641,7 +641,7 @@
   transform-origin: left 75%;
 }
 .lyric-line.opposite
-  .lyric-main
+  :is(.lyric-main, .lyric-romanization, .lyric-translation)
   > .lyric-word-group:last-child
   :is(
     .lyric-syllable:last-child:not(.joined-end),
@@ -668,9 +668,9 @@
    layers word by word can round each resting baseline to a different pixel.
    Joined scripts move as one box. Letter layers stay local to a wave. */
 @media (prefers-reduced-motion: no-preference) {
-  .lyrics-display .lyric-line[data-lyric-near] .lyric-main [data-lyric-wave] > .lyric-letter,
+  .lyrics-display .lyric-line[data-lyric-near] :is(.lyric-main, .lyric-romanization, .lyric-translation) [data-lyric-wave] > .lyric-letter,
   .lyrics-display:not(.wrapped-captions *)
-    .lyric-line[data-lyric-near][data-lyric-animating] .lyric-main
+    .lyric-line[data-lyric-near][data-lyric-animating] :is(.lyric-main, .lyric-romanization, .lyric-translation)
     :is(.lyric-word[data-joined-script], .lyric-word:not([data-joined-script]) > .lyric-syllable) {
     will-change: transform;
   }

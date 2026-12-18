@@ -1076,7 +1076,6 @@ const LyricRow = memo(function LyricRow({
         )}
       </span>
       {line.reading && (
-        // Sung like the line above it, with calmer motion.
         <span className="lyric-romanization sung" dir="auto">
           {distantHeight !== undefined ? line.reading.text : <LyricWords line={line.reading} appleStyle={appleStyle} />}
         </span>
