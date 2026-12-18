@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-ccd3fe3
+
+### ✨ Highlights
+
+- With the **Lyssna** animator, finished words now settle at their normal height and size without bouncing while the rest of the line plays.
+
 ## v1.6.0-3b789c5
 
 ### ✨ Highlights
