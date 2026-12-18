@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-d0db1d6
+
+### ✨ Highlights
+
+- **Summary** replaces Conversation in Review. See who submitted each version and when, alongside comments, review notes and line restorations.
+- Current submissions and edited review previews now credit **Lyssna Reviews**, just like older versions.
+
 ## v1.6.0-d2482a3
 
 ### ✨ Highlights
