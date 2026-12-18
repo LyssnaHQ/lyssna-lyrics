@@ -73,7 +73,7 @@ function splitPlaybackWords(lyrics: Lyrics): Lyrics {
 
 function normalizedOutput(result: TimingResult) {
   const estimated = !!result.experimentalWordSync;
-  function lineFrom(vocal: Vocal, opposite: boolean, background: boolean): Line {
+  function lineFrom(vocal: Vocal, opposite: boolean, background: boolean, standalone = false): Line {
     const units = vocal.Syllables;
     const words: Word[] = units.map((word, index) => {
       const space = index > 0 && !units[index - 1].IsPartOfWord ? " " : "";
@@ -90,11 +90,12 @@ function normalizedOutput(result: TimingResult) {
       start_ms: start, end_ms: Math.round(vocal.EndTime * 1_000),
       section: original?.section, section_singer: original?.section_singer, voiceColors: original?.voiceColors,
       sung_by: original?.sung_by, ttmlIndex: original?.ttmlIndex,
+      standaloneBackground: standalone || original?.standaloneBackground,
       translation, ...(translation === original?.translation && original.translation_words && { translation_words: original.translation_words }),
       romanization: hasWordReading ? words.map((word) => word.romanization ?? word.text).join("") : text === original?.text ? original.romanization : "" };
   }
   return result.Content?.flatMap((group) => [
-    lineFrom(group.Lead, !!group.OppositeAligned, group.BackgroundOnly || group.Lead.original?.background === true),
+    lineFrom(group.Lead, !!group.OppositeAligned, group.BackgroundOnly || group.Lead.original?.background === true, group.BackgroundOnly),
     ...(group.Background?.map((vocal) => lineFrom(vocal, !!group.OppositeAligned, true)) ?? []),
   ]).filter((line) => line.text) ?? [];
 }

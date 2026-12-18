@@ -163,14 +163,25 @@ export class CountdownSprings {
   }
 }
 
+const gapCache = new WeakMap<Line[], VocalGap[]>();
+
 export function vocalGaps(lines: Line[]): VocalGap[] {
-  const intervals = lines
-    .map((line, index) => ({
-      start: line.start_ms,
-      end: vocalEnd(line),
-      index,
-    }))
-    .sort((a, b) => a.start - b.start);
+  const cached = gapCache.get(lines);
+  if (cached) return cached;
+  // Group in display order before sorting by time. An attached vocal can
+  // start before its lead or answer it several seconds later.
+  const intervals: { start: number; end: number; index: number; after: number }[] = [];
+  lines.forEach((line, index) => {
+    const phrase = intervals.at(-1);
+    if (phrase && line.background && !line.standaloneBackground && !line.section) {
+      phrase.start = Math.min(phrase.start, line.start_ms);
+      phrase.end = Math.max(phrase.end, vocalEnd(line));
+      phrase.after = index;
+    } else {
+      intervals.push({ start: line.start_ms, end: vocalEnd(line), index, after: index });
+    }
+  });
+  intervals.sort((a, b) => a.start - b.start);
   const gaps: VocalGap[] = [];
   let end = 0,
     after = -1;
@@ -184,36 +195,21 @@ export function vocalGaps(lines: Line[]): VocalGap[] {
       });
     if (interval.start > end) {
       end = interval.end;
-      after = interval.index;
+      after = interval.after;
     } else {
       end = Math.max(end, interval.end);
-      after = Math.max(after, interval.index);
+      after = Math.max(after, interval.after);
     }
   }
+  gapCache.set(lines, gaps);
   return gaps;
 }
 
-export function vocalGap(lines: Line[], time: number, ends?: readonly number[]) {
-  let opposite: boolean | undefined;
-  let start = 0,
-    end = Infinity,
-    after = -1;
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index];
-    const endMs = ends?.[index] ?? vocalEnd(line);
-    if (time >= line.start_ms && time < endMs) return undefined;
-    if (endMs <= time && endMs >= start) {
-      start = endMs;
-      after = index;
-    }
-    if (line.start_ms > time && line.start_ms < end) {
-      end = line.start_ms;
-      opposite = line.opposite;
-    }
+export function vocalGap(lines: Line[], time: number) {
+  for (const gap of vocalGaps(lines)) {
+    if (time < gap.start) break;
+    if (time < gap.end) return gap;
   }
-  return Number.isFinite(end) && end - start >= 2500
-    ? { start, end, after, opposite }
-    : undefined;
 }
 
 /** After a restart or long seek, lyrics slide to the new line over this long

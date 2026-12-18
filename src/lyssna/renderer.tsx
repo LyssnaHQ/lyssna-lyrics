@@ -265,7 +265,7 @@ export function LyricsDisplay({
   const scrollBoundary = lineClock(boundaries, scrollTime);
   const followBoundary = lineClock(boundaries, followPosition);
   const gap = useMemo(() => lyrics.synced && selected === undefined
-    ? vocalGap(lyrics.lines, followBoundary, ends) : undefined, [lyrics, selected, followBoundary, ends]);
+    ? vocalGap(lyrics.lines, followBoundary) : undefined, [lyrics, selected, followBoundary]);
   const scrollGap = !placingCue && gap && lyrics.lines.some((line) => !line.background && line.start_ms === gap.end) ? gap : undefined;
   const { gapsAfterLine, gapsBelowHeading } = useMemo(() => {
     const sectionStarts = new Map<number, number>();

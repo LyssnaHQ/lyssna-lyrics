@@ -313,6 +313,7 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
         timestamp(vocal.getAttribute("end")) ?? end, true, opposite, useWordTiming, voiceOf, attribute(vocal, "agent") ?? agent,
         element.getAttributeNS(lyssnaNamespace, "voice")));
     const result = [main, ...background].filter(({ line }) => line.text);
+    if (result[0]?.line.background) result[0].line.standaloneBackground = true;
     for (const { line } of result) line.ttmlIndex = ttmlIndex++;
     const part = section && (attribute(section, "songPart") ?? attribute(section, "song-part"));
     if (result.length && section !== previousSection) {

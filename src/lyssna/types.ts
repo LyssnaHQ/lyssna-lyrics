@@ -21,6 +21,8 @@ export interface Line {
   translatedLine?: Line;
   words: Word[];
   background: boolean;
+  /** A background-only group starts its own phrase. */
+  standaloneBackground?: boolean;
   opposite: boolean;
   sung_by?: Exclude<Word["sung_by"], "first">;
   section?: string;
