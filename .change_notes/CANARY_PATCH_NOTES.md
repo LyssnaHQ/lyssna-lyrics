@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-f08e1b3
+
+### ✨ Highlights
+
+- In **Review**, the version picker expands into a single rounded control. The selected version stays in place while the other versions appear directly below or above it.
+
 ## v1.6.0-59afa28
 
 ### ✨ Highlights
