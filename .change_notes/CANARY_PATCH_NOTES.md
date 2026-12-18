@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-baa7293
+
+### ✨ Highlights
+
+- Open dropdowns now have a faint outer border with no divider between the selected value and the options.
+- Review summaries now capitalise **Version** consistently, including **Submitted Version 2**.
+
 ## v1.6.0-35088d4
 
 ### ✨ Highlights
