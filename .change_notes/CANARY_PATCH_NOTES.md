@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-5215043
+
+### ✨ Highlights
+
+- **TTML Creator** now suggests fewer syllable splits for shorter words and keeps words under 240 ms whole. You can still split them manually.
+- **Split all syllables** considers each word's timing, even when the same word appears at different speeds.
+- Updated 289 default splits, including **ac/ross** and **eve/ry/thing**, and added **a/gain** to the dictionary.
+
 ## v1.6.0-c2ecba2
 
 ### ✨ Highlights
