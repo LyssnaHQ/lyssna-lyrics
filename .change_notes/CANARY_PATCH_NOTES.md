@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-8312ed9
+
+### ✨ Highlights
+
+- Lyrics and section headings stay sharp while you scroll through a song. Blur returns when the view follows the active line again.
+
 ## v1.6.0-15b3998
 
 ### ✨ Highlights
