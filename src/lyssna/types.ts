@@ -76,6 +76,8 @@ export interface Lyrics {
   estimated_words?: boolean;
   /** Merged Apple Music words were split by experimental word sync. */
   split_words?: boolean;
+  /** Playback added syllables within existing word timings. */
+  syllable_splits?: boolean;
   /** Line boundaries were estimated from static text and track duration. */
   estimated_lines?: boolean;
 }

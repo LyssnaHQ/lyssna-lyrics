@@ -44,7 +44,7 @@ export function LyricProviderCredit({ lyrics }: { lyrics: Lyrics }) {
   const via = /\s+(\(via [^()]+\))$/i.exec(credit);
   const provider = via ? credit.slice(0, via.index) : credit;
   const timing = lyrics.estimated_words ? (lyrics.estimated_lines ? "(+ estimated line and word timing)" : "(+ estimated word timing)")
-    : lyrics.split_words ? "(+ extra splits)" : "";
+    : lyrics.syllable_splits ? "(+ syllable splits)" : lyrics.split_words ? "(+ extra splits)" : "";
   const unison = lyrics.unison;
   const providerUrl = source === "lrc.red" ? "https://lrc.red/" : undefined;
   return <>

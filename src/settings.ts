@@ -58,6 +58,8 @@ export const defaults = {
   diagnostic_logging: undefined as boolean | undefined,
   ttml_reviewer: "off" as "off" | "temporary" | "always",
   experimental_word_sync: false,
+  estimate_syllables: true,
+  split_existing_words: false,
   lyrics_animator: {} as AnimatorSettings,
   lyrics_background: "animated" as "animated" | "static" | "cover" | "artist" | "color" | "none",
   lyrics_background_brightness: 100,

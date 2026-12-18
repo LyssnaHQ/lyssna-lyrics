@@ -457,7 +457,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         <SettingsRange key={trackId} label="This song's offset" value={offset} min={-10_000} max={10_000} unit=" ms" signed
           disabled={!trackId} canReset={offset !== 0} onChange={changeSongOffset} onReset={() => changeSongOffset(0)} />
       </SettingRow>,
-      ...rowsFor("experimental_word_sync", "lyrics_early_scroll", "lyrics_early_scroll_ms", "lyrics_smooth_scroll", "lyrics_follow_button"),
+      ...rowsFor("experimental_word_sync", "split_existing_words", "lyrics_early_scroll", "lyrics_early_scroll_ms", "lyrics_smooth_scroll", "lyrics_follow_button"),
     ]],
     ["Lyrics", "Line layout", LayoutTemplate, rowsFor("lyrics_right_align", "lyrics_flip_duet", "lyrics_wide_duet", "lyrics_line_hover", "lyrics_sections"), true],
     ["Lyrics", "Loading and missing lyrics", ListFilter, rowsFor("lyrics_skeleton", "lyrics_no_lyrics_notice"), true],

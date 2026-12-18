@@ -177,12 +177,27 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           "Inline shows translations below the lyrics. Replace shows the translation as the main line. Online lyrics can use Google Translate.",
           "translation translate language",
         ),
-        flag(
-          "experimental_word_sync",
-          "Experimental word sync",
-          "Estimate word and syllable timing for line-synced or plain lyrics. Fast words stay whole. Timing may be off.",
-          "word timing estimate split syllables",
-        ),
+        <SettingRow key="experimental_word_sync" label="Experimental word sync"
+          help="Estimate timing for line-synced or plain lyrics. Syllables uses TTML Creator's split guide. Fast words stay whole."
+          keywords="word timing estimate split syllables">
+          <select className="settings-select" aria-label="Experimental word sync"
+            value={!settings.experimental_word_sync ? "off" : settings.estimate_syllables ? "syllables" : "words"}
+            onChange={event => {
+              const mode = event.currentTarget.value;
+              onSettings(mode === "off" ? { experimental_word_sync: false }
+                : { experimental_word_sync: true, estimate_syllables: mode === "syllables" });
+            }}>
+            <option value="off">Off</option>
+            <option value="words">Words</option>
+            <option value="syllables">Syllables</option>
+          </select>
+        </SettingRow>,
+        (settings.experimental_word_sync && settings.estimate_syllables || searching) ? flag(
+          "split_existing_words",
+          "Auto split syllables on existing word syncs",
+          "In Syllables mode, split whole words during playback while keeping their original start and end times.",
+          "experimental word sync syllables",
+        ) : null,
         flag(
           "lyrics_simple",
           "Simple lyrics mode",

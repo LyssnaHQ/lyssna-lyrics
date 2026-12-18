@@ -34,12 +34,16 @@ function wordTimedInput(lyrics: Lyrics) {
 }
 
 // Reuse suggestions across repeated choruses, but fit each occurrence to its own timing.
-function estimatedSplitter() {
+function splitPlaybackWords(lyrics: Lyrics): Lyrics {
   const learned = readLearnedSplits();
   const cache = new Map<string, number[]>();
-  return (word: Word, text: string, space: string): Word | Word[] => {
+  function split(word: Word, index: number, words: Word[]): Word | Word[] {
     const { start_ms: start, end_ms: end } = word;
-    if (end - start < MIN_SPLIT_MS || !/[a-z]/i.test(text)) return word;
+    if (word.romanization || !(end - start >= MIN_SPLIT_MS) || !/[a-z]/i.test(word.text)) return word;
+    // Spaces can belong to either neighbour. Leave already joined syllables intact.
+    if (index && !/\s$/.test(words[index - 1].text) && !/^\s/.test(word.text)) return word;
+    if (index + 1 < words.length && !/\s$/.test(word.text) && !/^\s/.test(words[index + 1].text)) return word;
+    const text = word.text.trim();
     let cuts = cache.get(text);
     if (!cuts) {
       cuts = suggestSplit(text, learned);
@@ -47,26 +51,35 @@ function estimatedSplitter() {
     }
     if (!cuts.length) return word;
     const parts = cutAt(text, fitSplitToTiming(text, cuts, { start, end }));
+    if (parts.length < 2) return word;
+    const offset = word.text.indexOf(text);
+    parts[0] = word.text.slice(0, offset) + parts[0];
+    parts[parts.length - 1] += word.text.slice(offset + text.length);
     const boundary = (i: number) => start + Math.round((end - start) * i / parts.length);
     return parts.map((part, i) => ({
-      ...word, text: i ? part : space + part, start_ms: boundary(i), end_ms: boundary(i + 1),
+      ...word, text: part, start_ms: boundary(i), end_ms: boundary(i + 1),
     }));
-  };
+  }
+  let changed = false;
+  const lines = lyrics.lines.map(line => {
+    if (!line.words.length || line.romanization_words?.length) return line;
+    const words = line.words.flatMap(split);
+    if (words.length === line.words.length) return line;
+    changed = true;
+    return { ...line, words };
+  });
+  return changed ? { ...lyrics, lines, syllable_splits: !lyrics.estimated_words } : lyrics;
 }
 
-function normalizedOutput(result: TimingResult, splitEstimated: boolean) {
+function normalizedOutput(result: TimingResult) {
   const estimated = !!result.experimentalWordSync;
-  const split = estimated && splitEstimated && !result.lineTimingOnly ? estimatedSplitter() : undefined;
   function lineFrom(vocal: Vocal, opposite: boolean, background: boolean): Line {
     const units = vocal.Syllables;
-    const words: Word[] = units.flatMap((word, index) => {
+    const words: Word[] = units.map((word, index) => {
       const space = index > 0 && !units[index - 1].IsPartOfWord ? " " : "";
-      const timed = { text: space + word.Text, start_ms: Math.round(word.StartTime * 1_000), end_ms: Math.round(word.EndTime * 1_000),
+      return { text: space + word.Text, start_ms: Math.round(word.StartTime * 1_000), end_ms: Math.round(word.EndTime * 1_000),
         romanization: word.TransliteratedText ? space + word.TransliteratedText : undefined, estimated: estimated || word.estimated,
         sung_by: word.sung_by };
-      // Preserve aligned readings and tokens already segmented by the timing engine.
-      return split && !timed.romanization && !word.IsPartOfWord && !units[index - 1]?.IsPartOfWord
-        ? split(timed, word.Text, space) : timed;
     });
     const start = Math.round(vocal.StartTime * 1_000);
     const text = words.map((word) => word.text).join("");
@@ -86,7 +99,8 @@ function normalizedOutput(result: TimingResult, splitEstimated: boolean) {
   ]).filter((line) => line.text) ?? [];
 }
 
-export function displayLyrics(lyrics: Lyrics | undefined, wordSync: boolean, duration: number, analysis?: AudioAnalysisData, splitEstimated = false) {
+export function displayLyrics(lyrics: Lyrics | undefined, wordSync: boolean, duration: number, analysis?: AudioAnalysisData,
+  syllables: "off" | "estimated" | "all" = "off") {
   if (!lyrics) return;
   const estimate = wordSync && needsWordSync(lyrics, duration);
   const apple = lyrics.source.startsWith("Apple Music");
@@ -100,11 +114,13 @@ export function displayLyrics(lyrics: Lyrics | undefined, wordSync: boolean, dur
       : apple && wordTimed ? RepairAppleMusicWordSync(input)
         : brackets && wordTimed ? ExtractBracketBackgroundVocals(input, true) : input;
     if (result !== input && result.Type === "Syllable") {
-      const lines = normalizedOutput(result, splitEstimated);
+      const lines = normalizedOutput(result);
       if (lines.length) lyrics = { ...lyrics, lines, synced: true, estimated_words: !!result.experimentalWordSync,
         estimated_lines: !lyrics.synced, split_words: apple && !estimate && lines.reduce((sum, line) => sum + line.words.length, 0) >
           lyrics.lines.reduce((sum, line) => sum + line.words.length, 0) };
     }
   }
+  if (lyrics.synced && !lyrics.instrumental && (syllables === "all" || (syllables === "estimated" && lyrics.estimated_words)))
+    return splitPlaybackWords(lyrics);
   return lyrics;
 }
