@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-2f29cd8
+
+### ✍️ TTML Creator
+
+- Admins and moderators with staff access can right-click an English word and choose **Split word > Shared dictionary** to add or update a split for everyone. Choose **Keep whole** to prevent splitting.
+- The shared editor shows the full word, even when you start from a single syllable. Saving leaves your draft and personal splits unchanged.
+
 ## v1.6.0-b2915a4
 
 ### 🎤 Lyrics
