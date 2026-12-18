@@ -958,6 +958,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     settings: {
       lyric_offset_ms: settings.lyric_offset_ms + (track ? settings.lyric_song_offsets[track.id] ?? 0 : 0),
       reduce_motion: settings.reduce_motion,
+      liquid_glass: settings.liquid_glass,
       romaji_as_written: settings.romaji_as_written,
     },
     playback: { item: current, is_playing: isPlaying, volume: volume * 100 },
