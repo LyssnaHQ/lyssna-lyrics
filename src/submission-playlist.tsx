@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ListMusic, RefreshCw } from "lucide-react";
 import { Dropdown } from "./dropdown";
 import { FeedbackNotice, type Feedback } from "./feedback-notice";
 import { spicetify, spotikit, type Host } from "./host";
 import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaSessionIdentity } from "./lyssna-account";
 import { SettingRow, Toggle } from "./lyssna/setting-row";
-import { drawSubmissionCover, submissionCover } from "./submission-cover";
+import { submissionCover } from "./submission-cover";
 
 const orders = {
   newest: "Newest approved", oldest: "Oldest approved", share: "Largest contribution",
@@ -142,15 +142,20 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
   if (final.length !== tracks.length || final.some((row, i) => row.uri !== tracks[i]))
     throw new Error("Spotify hasn't confirmed the new order. Refresh again to finish syncing.");
   localStorage.setItem(key, JSON.stringify({ ...prefs, uri, managed: tracks }));
-  const cover = JSON.stringify([username, prefs.order, prefs.includeMinor]);
+  const avatarUrl = cachedLyssnaProfile()?.avatarUrl;
+  const cover = JSON.stringify([username, prefs.order, prefs.includeMinor, avatarUrl]);
   if (cover !== prefs.cover) {
     try {
-      const file = await submissionCover(username, orders[prefs.order], prefs.includeMinor);
+      const { file, missingAvatar } = await submissionCover(username, orders[prefs.order], prefs.includeMinor, avatarUrl);
+      if (missingAvatar && prefs.cover)
+        return { tone: "warning", message: "Tracks synced. Couldn't load your profile picture. Previous cover kept. Refresh to retry." + details };
       guard();
       const imageUploadToken = await api.uploadImage(file);
       guard();
       if (!imageUploadToken) throw new Error("Missing cover upload token.");
       await api.updateDetails(uri, { imageUploadToken });
+      if (missingAvatar)
+        return { tone: "warning", message: "Tracks synced. Cover created without your profile picture. Refresh to retry." + details };
       localStorage.setItem(key, JSON.stringify({ ...prefs, uri, managed: tracks, cover }));
     } catch {
       return { tone: "warning", message: `${tracks.length} tracks synced. Cover update failed. Refresh to retry.` + details };
@@ -169,10 +174,6 @@ export function SubmissionPlaylist({ host, account, spotify, username }: {
   const [feedback, setFeedback] = useState<Feedback>();
   const [task, setTask] = useState(() => running.get(key));
   const [forget, setForget] = useState(false);
-  const preview = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    if (preview.current && prefs) drawSubmissionCover(preview.current, username, orders[prefs.order], prefs.includeMinor);
-  }, [username, prefs]);
   useEffect(() => {
     if (!task) return;
     let live = true;
@@ -208,11 +209,6 @@ export function SubmissionPlaylist({ host, account, spotify, username }: {
   }
   const uri = prefs.uri;
   return <>
-    <SettingRow settingId="submission-playlist" label="My Lyssna Submissions"
-      help="Build a Spotify playlist from approved contributions. Refresh updates the same playlist on this device. Your cover is drawn locally and uploaded to Spotify.">
-      <canvas ref={preview} width={256} height={256} aria-label="Playlist cover preview"
-        style={{ width: 104, height: 104, borderRadius: 6, flexShrink: 0 }} />
-    </SettingRow>
     <SettingRow settingId="submission-playlist-order" label="Playlist order">
       <Dropdown className="settings-select" aria-label="Playlist order" disabled={!!task} value={prefs.order}
         onChange={order => save({ ...prefs, order: order as Preferences["order"] })}>
@@ -224,7 +220,8 @@ export function SubmissionPlaylist({ host, account, spotify, username }: {
       <Toggle label="Include minor contributions" disabled={!!task} checked={prefs.includeMinor}
         onChange={includeMinor => save({ ...prefs, includeMinor })} />
     </SettingRow>
-    <SettingRow label="Spotify playlist" help={uri ? "Refresh to apply changes to tracks and artwork." : "Create your playlist with the options above."}>
+    <SettingRow settingId="submission-playlist" label="My Lyssna Submissions"
+      help={uri ? "Refresh to update tracks and artwork." : "Create a Spotify playlist from your approved contributions."}>
       <div className="settings-actions lyssna-account-actions">
         {uri && <button type="button" className="pill outline" onClick={() => host.navigate(`/playlist/${uri.split(":")[2]}`)}>Open playlist</button>}
         <button type="button" className="pill outline" disabled={!!task} aria-busy={!!task} onClick={refresh}>
