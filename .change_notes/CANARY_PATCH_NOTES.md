@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-8b3c122
+
+### ✨ Highlights
+
+- **Remember custom splits** in TTML Creator now saves only your changes. Accepting a suggested split keeps the word eligible for future dictionary updates.
+
 ## v1.6.0-5e1ac15
 
 ### ✨ Highlights
