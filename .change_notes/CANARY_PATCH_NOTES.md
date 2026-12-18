@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-3f215c3
+
+### ✨ Highlights
+
+- Click outside an open **TTML Creator** menu to close it and use the next control in one click. This works with Genius, Export, Add field and the word, line and section menus.
+
 ## v1.6.0-2daf73d
 
 ### ✨ Highlights
