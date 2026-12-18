@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-62a3aca
+
+### ✨ Highlights
+
+- **Check (Beta)** opens a compact glass panel in TTML Creator. Expand issues by category to see flagged lyrics, timing ranges, fixes and links to editor lines.
+- Choose **Explicit** or **Clean** with one click and see the capitalisation style Lyssna uses. Moderators can change the style for songs led by that artist.
+- Live checks run one at a time and skip outdated edits while you work.
+
 ## v1.6.0-82f8238
 
 ### ✨ Highlights
