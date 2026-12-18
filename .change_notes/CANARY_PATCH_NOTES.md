@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-901990b
+
+### ✨ Highlights
+
+- TTML Creator and playback now suggest more natural compound splits such as **slip/stream**, **main/stream**, **back/street** and **book/shelf**.
+
 ## v1.6.0-867328b
 
 ### ✨ Highlights
