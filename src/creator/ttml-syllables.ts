@@ -2,13 +2,7 @@
 // (AGPL-3.0): its dictionary, a speech-based fallback, and remembered splits.
 import nlp from "compromise/tokenize";
 import nlpSpeech from "compromise-speech";
-import dictionaryData from "./ttml-syllable-dict.json";
-
-type Entry = number | number[];
-
-const dictionary = new Map<string, Entry>(
-  Object.entries(dictionaryData as Record<string, Entry>),
-);
+import { syllableGuide } from "./syllable-guide";
 const speech = nlp.extend(nlpSpeech as never);
 const EDGE = /^[\p{P}\p{S}]$/u;
 
@@ -70,17 +64,18 @@ function speechSplit(word: string): string[] {
   return merged;
 }
 
-// Stretched ad-libs are one sound even in all caps, where consonants
-// would otherwise look like initials. Hyphens still mark separate beats.
-const SINGLE_SOUND = /^(?:wh*o+a+h*|wh*o{2,}h*|wo+h+|wo+w+|[bg]r{2,}|sk+r+t+|ts{2,}|tch+|tsk+|ps+t+|pf+t+|sh+|hm+|m{2,}|z{2,}|mia+o+w+|me+o+w+|o+h+|oo+|[au]+h+|u+gh+|ew+|ye+a+h*|whe+w+|phe+w+)$/i;
-
 function dictionarySplit(word: string): string[] | null {
   const key = word.toLowerCase();
-  if (SINGLE_SOUND.test(key)) return [word];
-  const entry =
-    dictionary.get(key) ??
-    (key.endsWith("ings") ? dictionary.get(key.slice(0, -1)) : undefined) ??
-    (key.endsWith("in") ? dictionary.get(`${key}g`) : undefined);
+  const { dictionary, single_sound, fallbacks } = syllableGuide();
+  if (single_sound.test(key)) return [word];
+  let entry = dictionary[key];
+  if (entry === undefined) {
+    for (const { suffix, replace } of fallbacks) {
+      if (!key.endsWith(suffix)) continue;
+      entry = dictionary[key.slice(0, -suffix.length) + replace];
+      if (entry !== undefined) break;
+    }
+  }
   if (entry === undefined) return null;
   const lengths = typeof entry === "number" ? [entry] : entry;
   const chars = Array.from(word);
@@ -135,7 +130,7 @@ export function correctedSplit(parts: string[], learned: LearnedSplits): string[
   const text = parts.join("");
   const { word, start, end } = core(text);
   const saved = learned[learnedKey(text)];
-  if (!Array.isArray(saved) && SINGLE_SOUND.test(word)) return [text];
+  if (!Array.isArray(saved) && syllableGuide().single_sound.test(word)) return [text];
   const known = Array.isArray(saved) ? undefined : dictionarySplit(word);
   const rule = known ? boundariesFromParts(known) : saved;
   if (!Array.isArray(rule)) return speechCorrection(text, word, start, parts);
@@ -158,11 +153,11 @@ export function correctedSplit(parts: string[], learned: LearnedSplits): string[
 }
 
 type Timing = { start?: number; end?: number };
-const MIN_PIECE_MS = 120;
-export const MIN_SPLIT_MS = MIN_PIECE_MS * 2;
 function pieceLimit(timing?: Timing) {
   if (timing?.start === undefined || timing.end === undefined) return Infinity;
-  return Math.floor((timing.end - timing.start) / MIN_PIECE_MS);
+  const duration = timing.end - timing.start;
+  const guide = syllableGuide();
+  return duration < guide.min_split_ms ? 1 : Math.floor(duration / guide.min_piece_ms);
 }
 
 /** Choose existing boundaries near evenly spaced positions, ignoring
@@ -173,6 +168,7 @@ export function fitSplitToTiming(text: string, offsets: number[], timing: Timing
   if (pieces > offsets.length) return offsets;
   const { start, end, chars } = core(text);
   const kept: number[] = [];
+  const bonus = syllableGuide().hyphen_bonus;
   let next = 0;
   for (let i = 1; i < pieces; i++) {
     const target = start + (end - start) * i / pieces;
@@ -181,7 +177,7 @@ export function fitSplitToTiming(text: string, offsets: number[], timing: Timing
     let score = Infinity;
     for (let j = next; j <= limit; j++) {
       const at = offsets[j];
-      const distance = Math.abs(at - target) - (chars[at - 1] === "-" ? 2 : 0);
+      const distance = Math.abs(at - target) - (chars[at - 1] === "-" ? bonus : 0);
       if (distance < score) {
         best = j;
         score = distance;
@@ -220,12 +216,13 @@ function initialCuts(word: string): number[] | undefined {
 
   if (!/^[a-z\d]+$/i.test(base)) return;
   const letters = base.replace(/\d+/g, "");
-  if (!/^[a-z]{1,8}$/i.test(letters)) return;
+  const guide = syllableGuide();
+  if (!letters.length || letters.length > guide.initials_max_letters) return;
   if (letters.length > 1) {
     const known = dictionarySplit(letters);
     if (known) {
       if (known.length !== letters.length) return;
-    } else if (!/^[B-DF-HJ-NP-TV-XZ]{2,6}$/.test(letters) || /^(?:SH+|HM+|MM+|PS+T|ZZ+)$/.test(letters)) {
+    } else if (!guide.consonant_initials.test(letters) || guide.not_initials.test(letters)) {
       return;
     }
   }

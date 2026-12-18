@@ -1,4 +1,5 @@
 import { observeReviewLinkPolicy } from "./review-link-policy";
+import { observeSyllables } from "./creator/syllable-guide";
 import { diagnosticLoggingEnabled, logDiagnostic } from "./diagnostics";
 
 const lyssnaApiOrigin = "https://api.lyssna.org";
@@ -127,6 +128,10 @@ async function send(path: string, { body, method, etag, installation, accessToke
   });
   if (installation && !signal?.aborted) observePresence(response);
   if (!signal?.aborted) observeReviewLinkPolicy(response.headers.get("Lyssna-Link-Policy"));
+  if (!signal?.aborted && url.pathname !== "/v1/syllables/en") {
+    observeSyllables(response.headers.get("Lyssna-Syllables"), etag =>
+      lyssnaRequest("/v1/syllables/en", { etag, revalidate: true, waitForInstall: true }));
+  }
   const source = url.searchParams.get("source");
   // Lyssna's apps get no Retry-After on a busy motion artwork lookup, but it is still worth asking again later.
   const limited = response.status === 429 ||

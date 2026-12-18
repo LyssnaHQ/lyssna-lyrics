@@ -1,6 +1,7 @@
 import { ConvertLineLyricsToExperimentalWordSync, ConvertStaticLyricsToExperimentalWordSync, ExtractBracketBackgroundVocals, RepairAppleMusicWordSync, type AudioAnalysisData } from "./experimental-word-sync";
 import type { Line, Lyrics, Word } from "./lyssna/types";
-import { cutAt, fitSplitToTiming, MIN_SPLIT_MS, readLearnedSplits, suggestSplit } from "./creator/ttml-syllables";
+import { cutAt, fitSplitToTiming, readLearnedSplits, suggestSplit } from "./creator/ttml-syllables";
+import { syllableGuide } from "./creator/syllable-guide";
 
 type Syllable = { Text: string; StartTime: number; EndTime: number; IsPartOfWord: boolean; TransliteratedText?: string; estimated?: boolean; sung_by?: Word["sung_by"] };
 type Vocal = { StartTime: number; EndTime: number; Syllables: Syllable[]; TranslatedText?: string; original?: Line };
@@ -35,11 +36,12 @@ function wordTimedInput(lyrics: Lyrics) {
 
 // Reuse suggestions across repeated choruses, but fit each occurrence to its own timing.
 function splitPlaybackWords(lyrics: Lyrics): Lyrics {
+  const minimum = syllableGuide().min_split_ms;
   const learned = readLearnedSplits();
   const cache = new Map<string, number[]>();
   function split(word: Word, index: number, words: Word[]): Word | Word[] {
     const { start_ms: start, end_ms: end } = word;
-    if (word.romanization || !(end - start >= MIN_SPLIT_MS) || !/[a-z]/i.test(word.text)) return word;
+    if (word.romanization || !(end - start >= minimum) || !/[a-z]/i.test(word.text)) return word;
     // Spaces can belong to either neighbour. Leave already joined syllables intact.
     if (index && !/\s$/.test(words[index - 1].text) && !/^\s/.test(word.text)) return word;
     if (index + 1 < words.length && !/\s$/.test(word.text) && !/^\s/.test(words[index + 1].text)) return word;

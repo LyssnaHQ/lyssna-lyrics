@@ -3,6 +3,7 @@ import { LYSSNA_NS, voiceKey, voicePalette, type VoiceColors } from "./voice-pal
 export { LYSSNA_NS } from "./voice-palette";
 import { ttmlLinesInSourceOrder } from "../local-lyrics";
 import { correctedSplit, repeatedPieces, symbolPieces, type LearnedSplits } from "./ttml-syllables";
+import { syllableGuide } from "./syllable-guide";
 import {
   artistNames,
   bareSongPart,
@@ -2434,7 +2435,7 @@ export function fixSplits(lines: CreatorLine[], learned: LearnedSplits) {
 
       const index = end - 1;
       const suffix = line.units[index];
-      if (!/^in(?:gs?|['’])\p{P}*$/iu.test(suffix.text)) continue;
+      if (!syllableGuide().ing_suffix.test(suffix.text)) continue;
 
       const previous = line.units[index - 1];
       // Y at the end of an English stem usually carries the vowel sound.

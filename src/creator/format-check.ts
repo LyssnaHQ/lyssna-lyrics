@@ -14,6 +14,7 @@ export type FormatIssue = {
   id: string; severity: "warning" | "error"; message: string; category: string;
   line: number | null; start: number; end: number; text: string; background: boolean;
   suggestion: string | null; alternatives?: string[]; disputable: boolean; disputed: boolean;
+  split?: { action: "recut" | "merge"; current: string[]; suggested: string[]; source: string } | null;
 };
 export type FormatReport = {
   passed: boolean; enforced: boolean; needs_version: boolean;
@@ -64,6 +65,30 @@ export async function checkFormatting(ttml: string, context: { title?: string; a
   return await response.json() as FormatReport;
 }
 
+// The API addresses exported spans. Never recut across a unit omitted from
+// a partial export or apply a stale correction to a different occurrence.
+function splitReplacement(line: CreatorLine, issue: FormatIssue, pieces: { i: number; start: number; end: number }[], baseSpan: number) {
+  if (issue.rule !== "syllable_split" || !issue.split || !issue.spans) return;
+  const { action, current, suggested } = issue.split;
+  const [start, end] = issue.spans;
+  if (!Array.isArray(current) || !Array.isArray(suggested) || current.length < 2 ||
+      !Number.isInteger(start) || !Number.isInteger(end) || start < baseSpan || end - start + 1 !== current.length ||
+      !suggested.every(part => typeof part === "string" && part.trim()) || current.join("") !== suggested.join("")) return;
+  const first = pieces[start - baseSpan];
+  const last = pieces[end - baseSpan];
+  if (!first || !last || last.i - first.i !== end - start || first.start > issue.start || last.end < issue.end) return;
+  const word = line.units.slice(first.i, last.i + 1);
+  if (word.some((unit, i) => unit.text !== current[i] || unit.sungBy !== word[0].sungBy || (i && !unit.joined))) return;
+  const units = line.units.slice();
+  if (action === "recut" && suggested.length === word.length) {
+    word.forEach((unit, i) => { units[first.i + i] = { ...unit, text: suggested[i] }; });
+  } else if (action === "merge" && suggested.length === 1) {
+    if (word.some((unit, i) => unit.roman || !timed(unit) || (i && unit.start !== word[i - 1].end))) return;
+    units.splice(first.i, word.length, { ...word[0], text: suggested[0], end: word.at(-1)!.end });
+  } else return;
+  return { ...line, units };
+}
+
 // Resolve the API's paragraph offsets once per report. A paragraph can contain
 // multiple background rows, and partially timed exports omit untimed units.
 export function formatTargets(lines: CreatorLine[], report: FormatReport, untimed: boolean) {
@@ -83,6 +108,7 @@ export function formatTargets(lines: CreatorLine[], report: FormatReport, untime
     const timedOnly = !untimed && !lineTimingOnly(line);
     const preceding = timedOnly && issue.background ? [paragraph.lead, ...paragraph.backgrounds.slice(0, bg)] : [];
     let span = preceding.reduce((sum, row) => sum + (row && !lineTimingOnly(row) ? row.units.filter(timed).length : 0), 0);
+    const baseSpan = span;
     const base = issue.background ? source.background[bg].start : 0;
     let at = base;
     const pieces = line.units.flatMap((unit, i) => {
@@ -133,7 +159,9 @@ export function formatTargets(lines: CreatorLine[], report: FormatReport, untime
       if (cursor !== to) return;
       return { ...row, units };
     };
-    return { text, index, unitIndex: first?.i, replace };
+    const split = timedOnly && issue.split && text.slice(issue.start, issue.end) === issue.text
+      ? splitReplacement(line, issue, pieces, baseSpan) : undefined;
+    return { text, index, unitIndex: first?.i, replace, split };
   });
 }
 

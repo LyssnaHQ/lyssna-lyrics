@@ -223,10 +223,11 @@ export function FormatReview({ run, invalidate, artist, songId, anchor, ttml, li
             <h4>{category === "content_version" ? "Song version" : category.replaceAll("_", " ")} <span>{indices.length}</span></h4>
             {indices.map(i => {
               const issue = report.issues[i];
-              const { index, text, unitIndex = 0, replace } = targets[i];
+              const { index, text, unitIndex = 0, replace, split } = targets[i];
               const dispute = disputes.find(d => d.issue_id === issue.id);
               const fix = (value: string) => !locked && !pending ? replace?.(value) : undefined;
               return <FormatIssueRow key={issue.id} issue={issue} text={text} row={index} note={dispute?.note ?? (dispute ? "" : undefined)}
+                onSplit={split && index !== undefined && !locked && !pending ? () => onGo(index, unitIndex, split) : undefined}
                 fixable={value => !!fix(value)} onFix={value => { const row = fix(value); if (index !== undefined && row) onGo(index, unitIndex, row); }}
                 onJump={() => { if (index !== undefined) onGo(index, unitIndex); }}
                 canDispute={!pending && (!!dispute || disputes.length < 200)}
@@ -261,6 +262,7 @@ function FormatIssueRow({
   fixable,
   row,
   onFix,
+  onSplit,
   onJump,
   onDispute,
 }: {
@@ -271,6 +273,7 @@ function FormatIssueRow({
   fixable(value: string): boolean;
   row?: number;
   onFix: (replacement: string) => void;
+  onSplit?: () => void;
   onJump: () => void;
   onDispute: (note: string | null) => void;
 }) {
@@ -312,6 +315,9 @@ function FormatIssueRow({
           </p>
         )}
         <div className="format-fixes">
+          {onSplit && issue.split && <button onClick={onSplit}>
+            {issue.split.action === "merge" ? "Merge" : "Use"} <q>{issue.split.suggested.join("/")}</q>
+          </button>}
           {fixes.map((fix) => (
             <button
               key={fix}
