@@ -4,7 +4,9 @@ import { dismissOnBackdrop } from "../backdrop";
 import { checkFormatting, formatTargets, type FormatOptions, type FormatReport } from "./format-check";
 import type { CreatorLine } from "./ttml-creator-model";
 
-export function FormatReview({ ttml, lines, context, options, initial, onOptions, onClose, onGo, locked, coverage }: {
+export function FormatReview({ ttml, lines, context, options, initial, onOptions, onClose, onGo, locked, coverage, onConfirm, action }: {
+  onConfirm?: () => void;
+  action: "submit" | "resend";
   coverage: "untimed" | "partial" | "complete";
   ttml: string;
   lines: CreatorLine[];
@@ -18,7 +20,7 @@ export function FormatReview({ ttml, lines, context, options, initial, onOptions
 }) {
   const [report, setReport] = useState(initial);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(!initial);
   const [filter, setFilter] = useState("all");
   const [request, setRequest] = useState<FormatOptions | undefined>(() => initial ? undefined : options);
   const [checked, setChecked] = useState(options);
@@ -45,7 +47,7 @@ export function FormatReview({ ttml, lines, context, options, initial, onOptions
   return <div className="ttml-dialog-backdrop" {...dismissOnBackdrop(onClose)}>
     <section className="ttml-dialog ttml-format" role="dialog" aria-modal="true" aria-label="Check formatting"
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
-      <header><h3>Check formatting <small>Beta</small></h3>
+      <header><h3>{onConfirm ? "Review before submitting" : "Check formatting"} <small>Beta</small></h3>
         <button autoFocus aria-label="Close formatting review" onClick={onClose}><X size={16} /></button>
       </header>
       <div className="ttml-format-tools">
@@ -57,7 +59,7 @@ export function FormatReview({ ttml, lines, context, options, initial, onOptions
           <option value="">Auto{report?.content_version.detected ? ` (${report.content_version.detected})` : ""}</option>
           <option value="clean">Clean</option><option value="explicit">Explicit</option>
         </select></label>
-        <button disabled={busy} onClick={() => setRequest({ ...options })}>{busy ? "Checking..." : "Recheck"}</button>
+        {(!dirty || !onConfirm || busy) && <button disabled={busy} onClick={() => setRequest({ ...options })}>{busy ? "Checking..." : "Recheck"}</button>}
       </div>
       {error && <div role="alert">{error}</div>}
       {report && <>
@@ -109,7 +111,13 @@ export function FormatReview({ ttml, lines, context, options, initial, onOptions
       <footer><span>{coverage === "untimed" ? "Checking untimed lyrics. Recheck after timing." :
         coverage === "partial" ? "Only exported lyrics are checked. Untimed words are omitted." : "Uses Lyssna's formatting rules."}
         {disputes.length > 0 && " Editing the lyrics clears disputes."}</span>
-        <button className="primary" onClick={onClose}>Done</button></footer>
+        {onConfirm ? <div className="ttml-format-tools">
+          <button onClick={onClose}>Back to editor</button>
+          {dirty ? <button className="primary" disabled={busy} onClick={() => setRequest({ ...options })}>
+            Recheck changes
+          </button> : <button className="primary" disabled={busy || !!error || !report || (report.enforced && !report.passed)}
+            onClick={onConfirm}>Acknowledge and {action}</button>}
+        </div> : <button className="primary" onClick={onClose}>Done</button>}</footer>
     </section>
   </div>;
 }

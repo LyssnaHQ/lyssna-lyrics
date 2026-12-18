@@ -2904,7 +2904,7 @@ export function TtmlCreator({
       !!box.closest(".ttml-creator")
     );
   };
-  const [formatDialog, setFormatDialog] = useState<{ uri: string; lines: CreatorLine[]; ttml: string; report?: FormatReport }>();
+  const [formatDialog, setFormatDialog] = useState<{ uri: string; lines: CreatorLine[]; ttml: string; report?: FormatReport; forSubmit?: boolean }>();
   const [formatChoice, setFormatChoice] = useState<{ uri: string; revision?: string; lines: CreatorLine[]; options: FormatOptions }>();
   const formatRevision = activeReview?.revision ?? revisionToResend?.revision;
   const formatOptions = useMemo(() => {
@@ -3205,14 +3205,25 @@ export function TtmlCreator({
   const submittable = !!track?.id && (!track.is_local || !!(here ? localIsrc : track.spotify?.isrc));
   const submitLabel = revisionToResend ? "Resend for review" : "Submit to Lyssna";
   const unchangedRevision = !!revisionToResend && !!activeReview && reviewTtml === activeReview.baseline;
+  const submissionTtml = () => revisionToResend ? saveReviewTtml() || ttml() : ttml();
+  const checkSubmission = () => {
+    if (!track || submitting || formatDialog) return;
+    setFormatDialog({ uri: track.uri, lines, ttml: submissionTtml(), forSubmit: true });
+  };
   const submit = async () => {
-    if (!track || submitting) return;
+    if (!track || submitting || !formatDialog?.forSubmit || formatDialog.uri !== track.uri ||
+        formatDialog.lines !== linesRef.current) return;
+    const upload = formatDialog.ttml;
+    if (submissionTtml() !== upload) {
+      setFormatDialog(undefined);
+      notify("The draft changed. Click Submit again to check the latest version.", true);
+      return;
+    }
+    setFormatDialog(undefined);
     flushDraft();
     const submitted = current.current;
-    let upload = "";
     setSubmitting(true);
     try {
-      upload = revisionToResend ? saveReviewTtml() || ttml() : ttml();
       const feedback = revisionToResend
         ? await resendSync(revisionToResend, upload, formatOptions)
         : await onSubmit(track, upload, appleOriginal, formatOptions);
@@ -3225,7 +3236,7 @@ export function TtmlCreator({
       onSubmitted(feedback, root.isConnected && dismissed && sameSong);
     } catch (error) {
       if (error instanceof FormatFailure && current.current.uri === track.uri && linesRef.current === lines) {
-        setFormatDialog({ uri: track.uri, lines, ttml: upload, report: error.check });
+        setFormatDialog({ uri: track.uri, lines, ttml: upload, report: error.check, forSubmit: true });
         return;
       }
       onSubmitted({ message: error instanceof Error ? error.message : String(error), approved: false, error: true });
@@ -3542,14 +3553,14 @@ export function TtmlCreator({
             <ListChecks size={16} /><span className="ttml-label">Check formatting</span>
           </button>}
           <button
-            onClick={() => void submit()}
+            onClick={checkSubmission}
             disabled={!done || (!revisionToResend && !submittable) || submitting || resettingSource ||
-              unchangedRevision || (!!revisionToResend && textMode)}
+              unchangedRevision || textMode}
             aria-label={submitLabel}
             aria-busy={submitting}
             title={
-              revisionToResend ? "Send changes back to the reviewer" : submittable
-                ? "Send these lyrics to Lyssna so everyone gets them"
+              textMode ? "Finish editing text before submitting" : revisionToResend ? "Check formatting before resending to the reviewer" : submittable
+                ? "Check formatting and confirm before submitting to Lyssna"
                 : track.is_local ? "A local file needs an ISRC match before it can be submitted" : "Play a Spotify song to submit lyrics"
             }
           >
@@ -4567,11 +4578,13 @@ export function TtmlCreator({
         />
       )}
       {formatDialog?.uri === track.uri && formatDialog.lines === lines && <FormatReview
+        onConfirm={formatDialog.forSubmit ? () => void submit() : undefined}
+        action={revisionToResend ? "resend" : "submit"}
         ttml={formatDialog.ttml} lines={lines} initial={formatDialog.report} locked={textLocked || textMode}
         coverage={!done ? "untimed" : done < total ? "partial" : "complete"}
         context={{ spotify: track.is_local ? undefined : track.id,
           isrc: track.is_local && here ? localIsrc : track.spotify?.isrc ?? appleOriginal?.isrc,
-          submission: activeReview?.id ?? revisionToResend?.id }}
+          submission: formatDialog.forSubmit ? revisionToResend?.id : activeReview?.id ?? revisionToResend?.id }}
         options={formatOptions ?? {}}
         onOptions={options => setFormatChoice({ uri: track.uri, revision: formatRevision, lines, options })}
         onClose={() => setFormatDialog(undefined)}
