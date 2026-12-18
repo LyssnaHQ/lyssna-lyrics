@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, LogOut } from "lucide-react";
+import { ExternalLink, ListMusic, LogOut, Shield, UserRound } from "lucide-react";
 import { FeedbackNotice, type Feedback, type ReportFeedback } from "./feedback-notice";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, lyssnaNeedsStaffAccess, lyssnaSignOut, readLyssnaProfile, subscribeLyssnaAccount, type LyssnaProfile } from "./lyssna-account";
 import { canReview } from "./creator/review-api";
 import { ActAsSettings } from "./lyssna-act-as-settings";
 import { LyssnaSignIn } from "./lyssna-sign-in";
 import { WinterGimmickSetting } from "./gimmick-settings";
-import { SettingRow } from "./lyssna/setting-row";
+import { SettingRow, SettingsSection } from "./lyssna/setting-row";
 import { SubmissionPlaylist } from "./submission-playlist";
 import type { Host, Track } from "./host";
 
@@ -131,24 +131,36 @@ export function AccountSettings({ ready, host, track, signedIn, profile, profile
   const help = signedIn ? (account ? details || "Signed in to Lyssna."
     : profile === null ? "Signed in. Couldn’t load account details." : "Checking…")
     : ready ? "Connect your Lyssna account to Spotify." : "Sign-in is awaiting setup on Lyssna.org.";
-  return <><SettingRow label={account ? `Lyssna Account · ${account.username}` : "Lyssna account"} help={help}
-    keywords={`lyssna account profile login sign in sign out reputation tier email staff reviewer moderator${admin ? " add isrc links catalogue backfill" : ""}`}>
-    {signedIn ? <div className="settings-actions lyssna-account-actions">
-      {admin && !connectStaff && <IsrcBackfill key={account?.username} host={host}
-        setStatus={(message, tone = "info") => setIsrcStatus(message ? { message, tone } : undefined)} />}
-      {account && <a className="pill outline" href={`https://lyssna.org/u/${encodeURIComponent(account.username)}`}
-        target="_blank" rel="noopener noreferrer">Profile <ExternalLink size={13} /></a>}
-      {account?.id && connectStaff && <LyssnaSignIn staff={{ id: account.id, moderate }} />}
-      <button type="button" className="pill outline" disabled={busy}
-        onClick={() => void run(lyssnaSignOut)}><LogOut size={14} /> Sign out</button>
-    </div> : ready && <LyssnaSignIn consumeSignInRequest={consumeSignInRequest} />}
-  </SettingRow>
-  {error && <FeedbackNotice tone="error">{error}</FeedbackNotice>}
-  {signedIn && profileError && <FeedbackNotice tone="error">{profileError}</FeedbackNotice>}
-  {admin && isrcStatus && <FeedbackNotice tone={isrcStatus.tone}>{isrcStatus.message}</FeedbackNotice>}
-  {account?.id && (spotify
-    ? <SubmissionPlaylist key={`${account.id}:${spotify}`} host={host} account={account.id} username={account.username} spotify={spotify} setFeedback={playlistNotice} />
-    : <SettingRow label="My Lyssna Submissions" help="Spotify account unavailable. Reload Spotify to manage your playlist." />)}
-  {admin && <ActAsSettings />}
-  {admin && account?.id && <WinterGimmickSetting key={`${account.id}:${track?.id ?? ""}`} host={host} track={track} accountId={account.id} />}</>;
+  return <>
+    <SettingsSection category="Settings" title="Account" icon={UserRound}>
+      <SettingRow label={account ? `Lyssna Account · ${account.username}` : "Lyssna account"} help={help}
+        keywords="lyssna account profile login sign in sign out reputation tier email staff reviewer moderator">
+        {signedIn ? <div className="settings-actions lyssna-account-actions">
+          {account && <a className="pill outline" href={`https://lyssna.org/u/${encodeURIComponent(account.username)}`}
+            target="_blank" rel="noopener noreferrer">Profile <ExternalLink size={13} /></a>}
+          {account?.id && connectStaff && <LyssnaSignIn staff={{ id: account.id, moderate }} />}
+          <button type="button" className="pill outline" disabled={busy}
+            onClick={() => void run(lyssnaSignOut)}><LogOut size={14} /> Sign out</button>
+        </div> : ready && <LyssnaSignIn consumeSignInRequest={consumeSignInRequest} />}
+      </SettingRow>
+      {error && <FeedbackNotice tone="error">{error}</FeedbackNotice>}
+      {signedIn && profileError && <FeedbackNotice tone="error">{profileError}</FeedbackNotice>}
+    </SettingsSection>
+    {admin && <SettingsSection category="Account" title="Admin" icon={Shield}>
+      {!connectStaff && <SettingRow label="Catalogue" help="Find missing ISRCs for songs with Spotify links.">
+        <div className="settings-actions lyssna-account-actions">
+          <IsrcBackfill key={account?.username} host={host}
+            setStatus={(message, tone = "info") => setIsrcStatus(message ? { message, tone } : undefined)} />
+        </div>
+      </SettingRow>}
+      {isrcStatus && <FeedbackNotice tone={isrcStatus.tone}>{isrcStatus.message}</FeedbackNotice>}
+      <ActAsSettings />
+      {account?.id && <WinterGimmickSetting key={`${account.id}:${track?.id ?? ""}`} host={host} track={track} accountId={account.id} />}
+    </SettingsSection>}
+    {account?.id && <SettingsSection category="Account" title="Playlist" icon={ListMusic}>
+      {spotify
+        ? <SubmissionPlaylist key={`${account.id}:${spotify}`} host={host} account={account.id} username={account.username} spotify={spotify} setFeedback={playlistNotice} />
+        : <SettingRow label="My Lyssna Submissions" help="Spotify account unavailable. Reload Spotify to manage your playlist." />}
+    </SettingsSection>}
+  </>;
 }

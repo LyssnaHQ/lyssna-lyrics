@@ -86,7 +86,9 @@ async function contributions(account: string, prefs: Preferences) {
   eligible.sort((a, b) => compare(a, b) || a.title.localeCompare(b.title) || a.song_id.localeCompare(b.song_id));
   const linked = eligible.filter(song => /^[a-zA-Z0-9]{22}$/.test(song.spotify_id ?? ""));
   const tracks = [...new Set(linked.map(song => `spotify:track:${song.spotify_id}`))];
-  return { tracks, missing: eligible.length - linked.length, excluded: songs.length - eligible.length };
+  const filter = linked.every(song => song.original) ? "Originals only" :
+    prefs.includeMinor ? "All contributions" : "Minor contributions excluded";
+  return { tracks, filter, missing: eligible.length - linked.length, excluded: songs.length - eligible.length };
 }
 
 async function playlistRows(api: PlaylistPlatform["PlaylistAPI"], uri: string) {
@@ -109,7 +111,7 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
   };
   guard();
   const prefs = read(key);
-  const { tracks, missing, excluded } = await contributions(account, prefs);
+  const { tracks, filter, missing, excluded } = await contributions(account, prefs);
   const details = (excluded ? ` ${excluded} small contributions excluded.` : "") +
     (missing ? ` ${missing} without Spotify links skipped.` : "");
   if (!tracks.length) return { tone: "warning", message: "No matching tracks. No changes made." + details };
@@ -157,10 +159,10 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
     throw new Error("Spotify hasn't confirmed the new order. Refresh again to finish syncing.");
   localStorage.setItem(key, JSON.stringify({ ...prefs, uri, managed: tracks }));
   const avatarUrl = cachedLyssnaProfile()?.avatarUrl;
-  const cover = JSON.stringify([username, prefs.order, prefs.includeMinor, avatarUrl]);
+  const cover = JSON.stringify([username, prefs.order, filter, avatarUrl]);
   if (cover !== prefs.cover) {
     try {
-      const { file, missingAvatar } = await submissionCover(username, orders[prefs.order], prefs.includeMinor, avatarUrl);
+      const { file, missingAvatar } = await submissionCover(username, orders[prefs.order], filter, avatarUrl);
       if (missingAvatar && prefs.cover)
         return { tone: "warning", message: "Tracks synced. Couldn't load your profile picture. Previous cover kept. Refresh to retry." + details };
       guard();

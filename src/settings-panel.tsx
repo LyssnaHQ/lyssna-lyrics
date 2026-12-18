@@ -806,10 +806,9 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
                 <button type="button" className="pill outline" onClick={() => select("Account")}>Open account</button>
               </SettingRow>
             </SettingsSection>}
-            {!searching && tab === "Account" && <SettingsSection category="Settings" title="Account" icon={UserRound}>
+            {!searching && tab === "Account" &&
               <AccountSettings ready={options.lyssnaSignIn === true} host={host} track={track} playlistNotice={playlistNotice}
-                consumeSignInRequest={signInRequested ? consumeSignInRequest : undefined} {...account} />
-            </SettingsSection>}
+                consumeSignInRequest={signInRequested ? consumeSignInRequest : undefined} {...account} />}
             {sections.filter(([key]) => searching || key === tab).map(([key, title, icon, rows, columns]) => (
               <SettingsSection key={`${key}-${title}`} category={key} title={title} icon={icon} columns={columns}>{rows}</SettingsSection>
             ))}
