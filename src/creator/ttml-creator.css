@@ -686,6 +686,25 @@
   margin: 0;
   font-size: 20px;
 }
+.ttml-format-beta, .ttml-format-count {
+  display: inline-block;
+  border-radius: 6px;
+  padding: 2px 5px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.15;
+  vertical-align: middle;
+  background: #76bfff24;
+  color: #a4d4ff;
+}
+.ttml-format-count {
+  background: #ff797927;
+  color: #ff9a9a;
+}
+@keyframes ttml-format-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .ttml-format-spin { animation: ttml-format-spin 1s linear infinite; }
+}
 .ttml-dialog.ttml-format {
   box-sizing: border-box;
   width: min(660px, calc(100% - 32px));

@@ -55,7 +55,7 @@ import { readCreatorSongwriters } from "./current-lyrics";
 import { creatorSpotifyTrack, creatorTrackMeta, readCreatorTrackMetadata } from "./track-metadata";
 import { parseLocalTtml } from "../local-lyrics";
 import type { SubmissionFeedback } from "../lyssna-submission";
-import { FormatReview } from "./format-review";
+import { FormatReview, useLiveFormatting } from "./format-review";
 import { FormatFailure, type FormatOptions, type FormatReport } from "./format-check";
 import { applySongDraftToReview, matchesReview, resumeReviewLines, reviewMetadata, reviewTtmlWithEdits, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
 import { matchingReviewLines, matchingWordQuote, type ReviewQuoteWord } from "./review-quotes";
@@ -3206,6 +3206,17 @@ export function TtmlCreator({
   const submitLabel = revisionToResend ? "Resend for review" : "Submit to Lyssna";
   const unchangedRevision = !!revisionToResend && !!activeReview && reviewTtml === activeReview.baseline;
   const submissionTtml = () => revisionToResend ? saveReviewTtml() || ttml() : ttml();
+  const formatContext = {
+    spotify: track?.is_local ? undefined : track?.id,
+    isrc: track?.is_local && here ? localIsrc : track?.spotify?.isrc ?? appleOriginal?.isrc,
+    submission: formatDialog?.forSubmit ? revisionToResend?.id : activeReview?.id ?? revisionToResend?.id,
+  };
+  const liveEnabled = !!done && !draftPreview && !textMode && !reviewing && !resettingSource &&
+    initialDraft.current?.uri === trackUri && lines === linesRef.current;
+  const liveTtml = useMemo(() => liveEnabled && songMetadata ? toTtml(lines, songMetadata, entries) : "",
+    [liveEnabled, lines, songMetadata, entries]);
+  const liveFormat = useLiveFormatting(trackUri, formatRevision, liveTtml, formatContext, formatOptions,
+    !!formatDialog || submitting);
   const checkSubmission = () => {
     if (!track || submitting || formatDialog) return;
     setFormatDialog({ uri: track.uri, lines, ttml: submissionTtml(), forSubmit: true });
@@ -3546,11 +3557,13 @@ export function TtmlCreator({
           </span>}
           {showShortcut("formatCheck") && <button disabled={!lines.length || textMode || submitting || resettingSource}
             title={textMode ? "Finish editing text before checking formatting"
-              : "Check formatting (beta). Sends draft lyrics to Lyssna for formatting review."}
-            aria-label="Check formatting (beta)" onClick={() => setFormatDialog({
-              uri: track.uri, lines, ttml: !done ? untimedFormatTtml(lines) : activeReview ? saveReviewTtml() || ttml() : ttml(),
+              : [liveFormat.status, "Check formatting (beta). Sends draft lyrics to Lyssna for formatting review."].filter(Boolean).join("\n")}
+            aria-label={`Check formatting (beta) ${liveFormat.status}`} onClick={() => setFormatDialog({
+              uri: track.uri, lines, ttml: liveTtml || (!done ? untimedFormatTtml(lines) : saveReviewTtml() || ttml()),
+              report: liveFormat.report,
             })}>
-            <ListChecks size={16} /><span className="ttml-label">Check formatting</span>
+            <ListChecks size={16} /><span className="ttml-label">Check</span>
+            <span className="ttml-format-beta">Beta</span>{liveFormat.indicator}
           </button>}
           <button
             onClick={checkSubmission}
@@ -4582,9 +4595,7 @@ export function TtmlCreator({
         action={revisionToResend ? "resend" : "submit"}
         ttml={formatDialog.ttml} lines={lines} initial={formatDialog.report} locked={textLocked || textMode}
         coverage={!done ? "untimed" : done < total ? "partial" : "complete"}
-        context={{ spotify: track.is_local ? undefined : track.id,
-          isrc: track.is_local && here ? localIsrc : track.spotify?.isrc ?? appleOriginal?.isrc,
-          submission: formatDialog.forSubmit ? revisionToResend?.id : activeReview?.id ?? revisionToResend?.id }}
+        context={formatContext} onChecked={liveFormat.onChecked}
         options={formatOptions ?? {}}
         onOptions={options => setFormatChoice({ uri: track.uri, revision: formatRevision, lines, options })}
         onClose={() => setFormatDialog(undefined)}

@@ -1,16 +1,56 @@
-import { useEffect, useMemo, useState } from "react";
-import { X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, Check, LoaderCircle, X } from "lucide-react";
 import { dismissOnBackdrop } from "../backdrop";
 import { checkFormatting, formatTargets, type FormatOptions, type FormatReport } from "./format-check";
 import type { CreatorLine } from "./ttml-creator-model";
 
-export function FormatReview({ ttml, lines, context, options, initial, onOptions, onClose, onGo, locked, coverage, onConfirm, action }: {
+type Context = Parameters<typeof checkFormatting>[1];
+
+export function useLiveFormatting(uri: string | undefined, revision: string | undefined, ttml: string,
+  { spotify, isrc, submission }: Context, options: FormatOptions | undefined, paused: boolean) {
+  const content_version = options?.content_version;
+  const disputes = options?.disputes;
+  const draft = useMemo(() => ttml && uri ? {
+    uri, revision, ttml, context: { spotify, isrc, submission }, options: { content_version, disputes },
+  } : undefined, [uri, revision, ttml, spotify, isrc, submission, content_version, disputes]);
+  const [result, setResult] = useState<{ draft: typeof draft; report?: FormatReport; error?: string }>();
+  const current = draft && result?.draft === draft ? result : undefined;
+  useEffect(() => {
+    if (!draft || paused || current) return;
+    let live = true;
+    const timer = window.setTimeout(() => {
+      void checkFormatting(draft.ttml, draft.context, draft.options).then(
+        report => { if (live) setResult({ draft, report }); },
+        error => { if (live) setResult({ draft, error: String(error) }); },
+      );
+    }, 900);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [draft, paused, current]);
+  // Reuse a manual check only for the same export and recording choices.
+  const onChecked = useCallback((xml: string, checked: FormatOptions, report: FormatReport) => {
+    if (draft && draft.ttml === xml && checked.content_version === content_version && checked.disputes === disputes)
+      setResult({ draft, report });
+  }, [draft, content_version, disputes]);
+  const report = current?.report;
+  const count = useMemo(() => report?.issues.filter(issue => issue.severity === "error" && !issue.disputed).length ?? 0, [report]);
+  const warning = current?.error || report?.needs_version || report?.issues.length;
+  const status = !draft ? "" : current?.error || (!report ? "Checking formatting..." :
+    count ? `${count} formatting error${count === 1 ? "" : "s"}` : report.needs_version ? "Choose Clean or Explicit" :
+    report.issues.length ? `No unresolved errors. ${report.issues.length} findings to review.` : "No formatting issues found");
+  const indicator = !draft ? null : !current ? <LoaderCircle size={14} className="ttml-format-spin" /> :
+    count ? <span className="ttml-format-count">{count}</span> :
+    warning ? <AlertTriangle size={14} color="#ffbf68" /> : <Check size={15} color="#60df91" />;
+  return { report, status, indicator, onChecked };
+}
+
+export function FormatReview({ ttml, lines, context, options, initial, onChecked, onOptions, onClose, onGo, locked, coverage, onConfirm, action }: {
+  onChecked(ttml: string, options: FormatOptions, report: FormatReport): void;
   onConfirm?: () => void;
   action: "submit" | "resend";
   coverage: "untimed" | "partial" | "complete";
   ttml: string;
   lines: CreatorLine[];
-  context: Parameters<typeof checkFormatting>[1];
+  context: Context;
   options: FormatOptions;
   initial?: FormatReport;
   onOptions(value: FormatOptions): void;
@@ -35,11 +75,17 @@ export function FormatReview({ ttml, lines, context, options, initial, onOptions
       if (!live) return;
       setChecked(request);
       setReport(result);
+      onChecked(ttml, request, result);
     }).catch(err => {
       if (live) setError(err instanceof Error ? err.message : String(err));
-    }).finally(() => { if (live) setBusy(false); });
+    }).finally(() => {
+      if (live) {
+        setRequest(undefined);
+        setBusy(false);
+      }
+    });
     return () => { live = false; };
-  }, [request, ttml, spotify, isrc, submission]);
+  }, [request, ttml, spotify, isrc, submission, onChecked]);
   const disputes = options.disputes ?? [];
   const errors = report?.issues.filter(i => i.severity === "error" && !disputes.some(d => d.issue_id === i.id)).length ?? 0;
   const warnings = report?.issues.filter(i => i.severity === "warning").length ?? 0;
@@ -47,7 +93,7 @@ export function FormatReview({ ttml, lines, context, options, initial, onOptions
   return <div className="ttml-dialog-backdrop" {...dismissOnBackdrop(onClose)}>
     <section className="ttml-dialog ttml-format" role="dialog" aria-modal="true" aria-label="Check formatting"
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
-      <header><h3>{onConfirm ? "Review before submitting" : "Check formatting"} <small>Beta</small></h3>
+      <header><h3>{onConfirm ? "Review before submitting" : "Check formatting"} <span className="ttml-format-beta">Beta</span></h3>
         <button autoFocus aria-label="Close formatting review" onClick={onClose}><X size={16} /></button>
       </header>
       <div className="ttml-format-tools">
