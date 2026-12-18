@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-2d28e85
+
+### ✨ Highlights
+
+- Click **Add singer** in **TTML Creator** to see available singers. Suggestions narrow as you type and stay open for the next singer. The separate arrow is gone.
+
 ## v1.6.0-943e55a
 
 ### ✨ Highlights
