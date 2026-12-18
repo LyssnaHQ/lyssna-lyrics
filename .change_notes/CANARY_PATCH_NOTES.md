@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-ff095d4
+
+### ✨ Highlights
+
+- **My Lyssna Submissions** now refreshes on uploads and approvals by default. In **Account**, choose every 6, 12, or 24 hours, every 3 or 7 days, or manual refresh only.
+- The playlist ID now uses a gray badge. Sync messages appear below the playlist controls.
+- Playlist covers now load your profile picture separately to avoid a cached image blocking artwork updates. Click **Refresh** to retry a previous failure.
+
 ## v1.6.0-0783bc7
 
 ### ✨ Highlights
