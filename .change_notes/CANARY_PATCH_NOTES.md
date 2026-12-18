@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-c37a7da
+
+### ✨ Highlights
+
+- Fixed a burst of intense singer color when you move the pointer off an active lyric or keep it there as the line ends.
+
 ## v1.6.0-2a243d3
 
 ### ✨ Highlights
