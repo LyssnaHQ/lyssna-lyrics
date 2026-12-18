@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-3a274e8
+
+### ✨ Highlights
+
+- **TTML Creator** skips undo steps for unchanged timings. Undo and redo also return you to the word or reading you timed.
+- Click a word in the only selected line to deselect that line. Multi-line selections stay intact.
+- Seek on the song waveform, spectrogram or ruler to clear selected lines, words, spaces and text.
+
 ## v1.6.0
 
 ### Lyssna Lyrics 1.6.0 is out 🎉
