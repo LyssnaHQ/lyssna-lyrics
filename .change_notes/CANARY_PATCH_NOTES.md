@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-d2482a3
+
+### ✨ Highlights
+
+- Dropdowns across Lyssna Lyrics now open flush against the selected value, with full-width grey highlights for mouse and keyboard navigation. Font, section and singer suggestions keep their search fields.
+- Historical review previews now credit **Lyssna Reviews** in the lyrics footer. The preview bar still shows the version number.
+
 ## v1.6.0-50cb554
 
 ### ✨ Highlights
