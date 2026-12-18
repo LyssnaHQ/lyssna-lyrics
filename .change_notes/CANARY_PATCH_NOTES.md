@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-a2aba07
+
+### ✨ Highlights
+
+- Choose **Account > Playlist > Playlist type** to create a separate **Contributions** playlist for credited edits to other people's songs.
+- Reviewers can also create **Reviewed** or **Contributions & Reviews** playlists. These include other people's syncs you approved and refresh manually.
+- Each playlist has its own artwork, sort order, and Spotify link. Your existing **Submissions** playlist stays linked.
+
 ## v1.6.0-f3e7ed9
 
 ### 🎤 Lyrics
