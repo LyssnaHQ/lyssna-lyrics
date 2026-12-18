@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-a0a61c5
+
+### ✨ Highlights
+
+- Click a section heading in **TTML Creator** and choose a color beside any singer or group. **Save section** applies that color throughout the song. Use the reset arrow to restore automatic colors.
+- TTML exports carry custom colors as optional metadata. Lyssna reads them on import, and other players can ignore them.
+
 ## v1.6.0-c885d18
 
 ### ✨ Highlights
