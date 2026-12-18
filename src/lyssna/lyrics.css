@@ -868,20 +868,19 @@
 }
 /* Fade the playback shadows back together. Transitioning filter itself
    would restart on each animation frame. Re-entry cancels the fade. */
+.lyrics-display:not([data-rainbow-lyrics]) .lyric-line[data-voice-color]:is(.active, .past[data-voice-glow]):hover .lyric-main {
+  --lyssna-playback-glow: 0;
+  transition-duration: 0s;
+}
 @media (prefers-reduced-motion: no-preference) {
   .lyrics-display:not(.reduce-motion, [data-rainbow-lyrics]) .lyric-line[data-voice-color] .lyric-main {
-    --lyssna-playback-glow: 1;
     transition: --lyssna-playback-glow 200ms ease-in-out;
   }
-  .lyrics-display:not(.reduce-motion, [data-rainbow-lyrics]) .lyric-line[data-voice-color]:is(.active, .past[data-voice-glow]):hover .lyric-main {
-    --lyssna-playback-glow: 0;
-    transition-duration: 0s;
+  /* Finish the narrow shadow while the returning filters are still faint. */
+  .lyrics-display:not(.reduce-motion, [data-rainbow-lyrics]) .lyric-line[data-voice-color]:not(.active:hover)
+    .lyric-main :is(.lyric-syllable:not(.emphasis), .lyric-letter, .lyric-plain) {
+    transition: text-shadow 60ms ease-out;
   }
-}
-/* End the hover shadow before the playback filters can amplify it. */
-.lyrics-display:not([data-rainbow-lyrics]) .lyric-line[data-voice-color]:not(.active:hover)
-  .lyric-main :is(.lyric-syllable:not(.emphasis), .lyric-letter) {
-  transition-property: none;
 }
 :where(.lyrics-display:not([data-rainbow-lyrics])) .lyric-line.active:hover
   :is(.lyric-syllable:not(.emphasis), .lyric-letter, .lyric-plain) {
@@ -904,15 +903,15 @@
   .lyric-main :is(.lyric-syllable:not(.emphasis), .lyric-letter, .lyric-plain) {
   text-shadow: 0 0 clamp(1px, 0.055em, 4px) rgb(var(--voice-rgb) / calc(0.45 * var(--voice-presence, 0)));
 }
-.lyrics-display:not([data-rainbow-lyrics]) .lyric-line.active[data-voice-color]:hover
+.lyrics-display:not([data-rainbow-lyrics]) .lyric-line[data-voice-color]:is(.active, [data-voice-glow])
   .lyric-main :is(.lyric-paint, .lyric-plain) {
-  --hover-ink: color-mix(in srgb, rgb(var(--voice-rgb)) 25%, white);
-  /* Native text fill follows the font ink even beyond the gradient box.
-     The sweep behind it adds only the opacity needed to reach sung-alpha. */
-  -webkit-text-fill-color: color-mix(in srgb, var(--hover-ink) calc(var(--unsung-alpha) * 100%), transparent);
-  --hover-sweep-alpha: calc((var(--sung-alpha) - var(--unsung-alpha)) / (1 - var(--unsung-alpha)));
-  --sung-color: color-mix(in srgb, var(--hover-ink) calc(var(--hover-sweep-alpha) * 100%), transparent);
-  --unsung-color: transparent;
+  /* Transfer opacity from native glyph fill to the sweep on the same clock
+     as the shadows. For a fill A over a gradient B, total = A + (1-A)B. */
+  --ink: color-mix(in srgb, rgb(var(--voice-rgb)) calc(25% * var(--voice-presence, 1)), white);
+  --fill-alpha: calc(var(--unsung-alpha) * (1 - var(--lyssna-playback-glow, 1)));
+  -webkit-text-fill-color: color-mix(in srgb, var(--ink) calc(100% * var(--fill-alpha)), transparent);
+  --sung-color: color-mix(in srgb, var(--ink) calc(100% * (var(--sung-alpha) - var(--fill-alpha)) / (1 - var(--fill-alpha))), transparent);
+  --unsung-color: rgb(255 255 255 / calc((var(--unsung-alpha) - var(--fill-alpha)) / (1 - var(--fill-alpha))));
 }
 .lyrics-display[data-apple-style] .lyric-line:not(.background-vocal) {
   --sung-alpha: 1;
