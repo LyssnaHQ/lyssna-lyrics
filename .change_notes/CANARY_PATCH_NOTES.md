@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-9917074
+
+### ✨ Highlights
+
+- **Syllables** now preserves community syncs, including Lyssna and Unison. Automatic splitting of existing word syncs only applies to Apple Music and lrc.red.
+
 ## v1.6.0-b008380
 
 ### ✨ Highlights
