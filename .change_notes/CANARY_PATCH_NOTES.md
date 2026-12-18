@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-6ace016
+
+### ✨ Highlights
+
+- **TTML Creator** keeps line and word singer assignments when you drag lyrics between sections. Missing singers join the end of the destination's singer list.
+
 ## v1.6.0-3a274e8
 
 ### ✨ Highlights
