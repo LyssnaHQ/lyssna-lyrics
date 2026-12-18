@@ -1,5 +1,17 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-9e5ed26
+
+### ✨ Highlights
+
+- **Approve with edits** now saves your corrections on the same submission before approval, with credit for your edits.
+- Open **Version history** in Review to see who uploaded each version and when. While holding the review lock, you can replace, insert or remove a line and save a new version for review.
+
+### 🔍 Reviewing
+
+- The queue's activity icon now includes reviewer edits and line restorations. Submission details show which app sent the lyrics when available.
+- Hover over the reviewer avatar in lyric credits to see how many times they approved, requested changes or rejected submissions for the song in total.
+
 ## v1.6.0-78cc01f
 
 ### ✨ Highlights
