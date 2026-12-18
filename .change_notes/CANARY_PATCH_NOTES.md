@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-856b584
+
+### ✨ Highlights
+
+- In **TTML Creator**, click a word in any line to clear selected lines, words and spaces. The clicked word stays active for timing. This also works with split readings and spectrogram words.
+
 ## v1.6.0-3f215c3
 
 ### ✨ Highlights
