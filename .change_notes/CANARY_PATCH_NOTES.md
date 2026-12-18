@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-cd52f49
+
+### ✨ Highlights
+
+- Right-click a word, line or section in **TTML Creator** to see action icons matching the Lyssna app.
+
 ## v1.6.0-8efd307
 
 ### ✨ Highlights
