@@ -81,7 +81,7 @@ export function SongSourcePicker({ id, track, trigger, close, onApplied, onError
   const sources = sourceIds.filter(source => !track.local || source !== "spotify");
   const preferred = songLyricSource(track);
   const selected = preferred && sources.includes(preferred) ? preferred : undefined;
-  useAnchoredPopover(view, true, trigger, panel, { joined: true });
+  useAnchoredPopover(view, true, trigger, panel);
   useLayoutEffect(() => {
     panel.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
   }, []);
