@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-503c2d2
+
+### ✨ Highlights
+
+- **Experimental word sync** now highlights syllables in line-synced and plain lyrics using TTML Creator's split guide and your saved splits. Fast words stay whole, and songs with existing word timing keep it.
+
 ## v1.6.0-1060cc7
 
 ### ✨ Highlights
