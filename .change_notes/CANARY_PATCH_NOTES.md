@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-0783bc7
+
+### ✨ Highlights
+
+- **Playlist link** now shows the selectable Spotify playlist ID. **Open playlist** sits beside **Unlink**.
+
 ## v1.6.0-5e4a06b
 
 ### ✨ Highlights
