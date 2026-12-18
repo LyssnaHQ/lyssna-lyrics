@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-412bc31
+
+### ✨ Highlights
+
+- **Submit to Lyssna** and **Resend for review** now check formatting first. Review the results and confirm before uploading, even when the check finds no issues.
+
 ## v1.6.0-140a21d
 
 ### ✨ Highlights
