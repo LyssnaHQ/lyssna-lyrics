@@ -7,7 +7,7 @@ import { ActAsSettings } from "./lyssna-act-as-settings";
 import { LyssnaSignIn } from "./lyssna-sign-in";
 import { WinterGimmickSetting } from "./gimmick-settings";
 import { SettingRow, SettingsSection } from "./lyssna/setting-row";
-import { SubmissionPlaylist } from "./submission-playlist";
+import { SubmissionPlaylist, submissionPlaylistName } from "./submission-playlist";
 import type { Host, Track } from "./host";
 
 async function accountPages<T>(path: string) {
@@ -160,7 +160,7 @@ export function AccountSettings({ ready, host, track, signedIn, profile, profile
     {account?.id && <SettingsSection category="Account" title="Playlist" icon={ListMusic}>
       {spotify
         ? <SubmissionPlaylist key={`${account.id}:${spotify}`} host={host} account={account.id} username={account.username} spotify={spotify} setFeedback={playlistNotice} />
-        : <SettingRow label="My Lyssna Submissions" help="Spotify account unavailable. Reload Spotify to manage your playlist." />}
+        : <SettingRow label={submissionPlaylistName(account.username)} help="Spotify account unavailable. Reload Spotify to manage your playlist." />}
     </SettingsSection>}
   </>;
 }

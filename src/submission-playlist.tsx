@@ -20,7 +20,7 @@ const schedules = [
 ] as const;
 type Preferences = {
   order: keyof typeof orders; includeMinor: boolean; uri?: string; managed?: string[]; cover?: string;
-  schedule: typeof schedules[number][0]; lastRun?: number;
+  schedule: typeof schedules[number][0]; lastRun?: number; managedName?: string | null;
 };
 type Contribution = {
   song_id: string; spotify_id?: string; title: string; artists: string[];
@@ -34,10 +34,12 @@ type PlaylistPlatform = {
     add(uri: string, tracks: string[], position: { before: "start" } | { after: "end" }, options: { silent: boolean }): Promise<void>;
     remove(uri: string, rows: Row[]): Promise<void>;
     uploadImage(file: File): Promise<string>;
-    updateDetails(uri: string, details: { imageUploadToken: string }): Promise<void>;
+    getMetadata(uri: string): Promise<{ name: string }>;
+    updateDetails(uri: string, details: { imageUploadToken: string } | { name: string }): Promise<void>;
   };
 };
 
+export const submissionPlaylistName = (username: string) => `${username.replace(/^@/, "")}'s Lyssna Submissions`;
 const validPlaylist = /^spotify:playlist:[a-zA-Z0-9]{22}$/;
 const running = new Map<string, Promise<Feedback>>();
 const changes = new EventTarget();
@@ -122,8 +124,10 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
   const managed = new Set([...(prefs.managed ?? []), ...tracks]);
   // Reserve storage for the link before asking Spotify to create anything.
   if (!prefs.uri) localStorage.setItem(key, JSON.stringify({ ...prefs, managed: tracks }));
-  const uri = prefs.uri ?? await platform.RootlistAPI.createPlaylist("My Lyssna Submissions", { before: "start" });
+  const name = submissionPlaylistName(username);
+  const uri = prefs.uri ?? await platform.RootlistAPI.createPlaylist(name, { before: "start" });
   if (!uri || !validPlaylist.test(uri)) throw new Error("Spotify couldn't create the playlist.");
+  if (!prefs.uri) prefs.managedName = name;
   // Save before the first write so an interrupted refresh resumes on the same playlist.
   localStorage.setItem(key, JSON.stringify({ ...prefs, uri, managed: [...managed] }));
   const existing = prefs.uri ? (await playlistRows(api, uri)).filter(row => managed.has(row.uri)) : [];
@@ -157,6 +161,18 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
   if (final.length !== tracks.length || final.some((row, i) => row.uri !== tracks[i]))
     throw new Error("Spotify hasn't confirmed the new order. Refresh again to finish syncing.");
   localStorage.setItem(key, JSON.stringify({ ...prefs, uri, managed: tracks }));
+  // Check Spotify only during migration or after a Lyssna username change.
+  // A custom name permanently opts the linked playlist out of renaming.
+  if (prefs.managedName !== null && prefs.managedName !== name) {
+    const previous = prefs.managedName ?? "My Lyssna Submissions";
+    const metadata = await api.getMetadata(uri);
+    guard();
+    if (metadata?.name === previous) await api.updateDetails(uri, { name });
+    if (metadata?.name) {
+      prefs.managedName = metadata.name === previous || metadata.name === name ? name : null;
+      localStorage.setItem(key, JSON.stringify({ ...prefs, uri, managed: tracks }));
+    }
+  }
   const avatarUrl = cachedLyssnaProfile()?.avatarUrl;
   const cover = JSON.stringify([username, prefs.order, filter, avatarUrl]);
   if (cover !== prefs.cover) {
@@ -333,7 +349,7 @@ export function SubmissionPlaylist({ host, account, spotify, username, setFeedba
         {schedules.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </Dropdown>
     </SettingRow>
-    <SettingRow settingId="submission-playlist" label="My Lyssna Submissions"
+    <SettingRow settingId="submission-playlist" label={submissionPlaylistName(username)}
       help={uri ? "Refresh to update tracks and artwork." : "Create a Spotify playlist from your approved contributions."}>
       <div className="settings-actions lyssna-account-actions">
         <button type="button" className="pill outline" disabled={!!task} aria-busy={!!task} onClick={refresh}>
