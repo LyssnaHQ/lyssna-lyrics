@@ -13,6 +13,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   "creator-suggest-duet": { revision: 2, label: "Updated" },
   "creator-auto-split": { revision: 1 },
   "creator-forget-splits": { revision: 1 },
+  "fix-ing-splits": { revision: 1, label: "Updated" },
   experimental_word_sync: { revision: 4, label: "Updated" },
   split_existing_words: { revision: 3, label: "Updated" },
   lyrics_sections: { revision: 1, label: "Updated" },

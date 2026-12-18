@@ -147,7 +147,7 @@ import {
   removeSpaces,
   setLineText,
   hasJapanese,
-  fixIngSplits,
+  fixSplits,
   splitAllWords,
   splitJapanese,
   splitMatching,
@@ -217,7 +217,7 @@ import {
   CreatorRomanizationSelect,
   CreatorSettingsDialog,
   actionFor,
-  fixIngSplitsLabel,
+  fixSplitsLabel,
   loadKeys,
   saveKeys,
 } from "./ttml-keys";
@@ -302,7 +302,7 @@ const PREDICT_AFTER_PAUSE_KEY = "lyssna.ttml-predict-after-pause";
 const SUGGEST_DUET_KEY = "lyssna.ttml-suggest-duet";
 const REPLAY_ON_DOUBLE_CLICK_KEY = "lyssna.ttml-replay-on-double-click";
 const WORD_ROMAN_KEY = "lyssna.ttml-word-roman";
-const SHOW_FIX_ING_SPLITS_KEY = "lyssna.ttml-show-fix-ing-splits";
+const SHOW_FIX_SPLITS_KEY = "lyssna.ttml-show-fix-ing-splits";
 type Tab = "write" | "sync" | "preview";
 const HISTORY_LIMIT = 200;
 const WINDOWED_DRAFT_LINES = 24;
@@ -1467,15 +1467,15 @@ export function TtmlCreator({
     restructure(next);
     notify(japanese ? "Split Japanese words per symbol." : "Split words into syllables.");
   };
-  const [showFixIngSplits, setShowFixIngSplits] = useState(() => readStorage(SHOW_FIX_ING_SPLITS_KEY) === "1");
-  const fixDraftIngSplits = () => {
-    const { lines: fixed, count } = fixIngSplits(lines);
+  const [showFixSplits, setShowFixSplits] = useState(() => readStorage(SHOW_FIX_SPLITS_KEY) === "1");
+  const fixDraftSplits = () => {
+    const { lines: fixed, count } = fixSplits(lines, learned);
     if (!count) {
-      notify("No “ing” splits to fix.");
+      notify("No splits to fix.");
       return;
     }
     setLines(fixed);
-    notify(`Fixed ${count} “ing” ${count === 1 ? "split" : "splits"}.`);
+    notify(`Fixed splits in ${count} ${count === 1 ? "word" : "words"}.`);
   };
   const japanese = useMemo(() => hasJapanese(lines), [lines]);
   const splitButtons = <>
@@ -1485,9 +1485,9 @@ export function TtmlCreator({
     {showShortcut("japanese") && japanese && <button onClick={() => splitDraft(true)} title="Split Japanese by symbol while preserving small kana, long vowels, and word readings">
       <Languages size={15} /> Split Japanese per symbol
     </button>}
-    {showFixIngSplits && <button type="button" disabled={!lines.length} onClick={fixDraftIngSplits}
-      title="Move the consonant into an existing “ing” or “in’” split and shift its timing earlier">
-      <Scissors size={15} /> {fixIngSplitsLabel}
+    {showFixSplits && <button type="button" disabled={!lines.length} onClick={fixDraftSplits}
+      title="Correct existing splits using your saved splits and the syllable dictionary. Whole words stay intact.">
+      <Scissors size={15} /> {fixSplitsLabel}
     </button>}
   </>;
   const [romanNote, setRomanNote] = useState("");
@@ -4756,10 +4756,10 @@ export function TtmlCreator({
           }}
           timingAssistance={timingAssistance}
           onTimingAssistance={changeTimingAssistance}
-          showFixIngSplits={showFixIngSplits}
-          onShowFixIngSplits={on => {
-            setShowFixIngSplits(on);
-            writeStorage(SHOW_FIX_ING_SPLITS_KEY, on ? "1" : null);
+          showFixSplits={showFixSplits}
+          onShowFixSplits={on => {
+            setShowFixSplits(on);
+            writeStorage(SHOW_FIX_SPLITS_KEY, on ? "1" : null);
           }}
           keys={keys}
           onChange={changeKeys}
