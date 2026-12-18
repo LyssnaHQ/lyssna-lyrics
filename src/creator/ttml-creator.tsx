@@ -67,7 +67,8 @@ import {
 import { TOUR_KEY, TtmlTour } from "./ttml-tour";
 import { OffsetCalibration } from "./ttml-offset-calibration";
 import { normalizeSongPart, songPartKey, voicesOf } from "./song-parts";
-import { SectionSingers, type SingerBox } from "./section-singers";
+import { boxColor, SectionSingers, type SingerBox } from "./section-singers";
+import { applyVoicePalette, voiceKey, voicePalette } from "./voice-palette";
 import { dismissOnBackdrop } from "../backdrop";
 import { SuggestionInput } from "../suggestion-input";
 import {
@@ -623,7 +624,8 @@ export function TtmlCreator({
   }, [lines]);
   const singerColors = useMemo(() => resolveSongVoices(lines.map((line, index) => {
     const voice = sectionSingers[index].indexOf(line.sungBy ?? "");
-    return { section: line.part, section_singer: line.singer, sung_by: voice > 0 ? `voice-${voice + 1}` : undefined };
+    return { section: line.part, section_singer: line.singer, voiceColors: line.voiceColors,
+      sung_by: voice > 0 ? `voice-${voice + 1}` : undefined };
   })), [lines, sectionSingers]);
   const read = useCallback((at?: number, timing?: DiagnosticFields) => readTime(at, timing) + heard, [readTime, heard]);
   const rate = state.playback_rate;
@@ -830,11 +832,17 @@ export function TtmlCreator({
   });
 
   const setLines = useCallback(
-    (next: CreatorLine[] | ((previous: CreatorLine[]) => CreatorLine[]), timingCursor?: Cursor) => {
+    (next: CreatorLine[] | ((previous: CreatorLine[]) => CreatorLine[]), timingCursor?: Cursor,
+      colors?: ReadonlyMap<string, string>) => {
       const previous = linesRef.current;
       const updated = typeof next === "function" ? next(previous) : next;
       if (lockText.current && !sameCreatorText(previous, updated)) return;
-      const value = lockText.current ? updated : joinHyphenated(updated);
+      let value = lockText.current ? updated : joinHyphenated(updated);
+      // Reattach colors when text editing, dragging or Genius replaces a heading.
+      if (colors || previous.length !== value.length || value.some((line, i) =>
+        line !== previous[i] && (line.singer !== previous[i].singer || line.voiceColors !== previous[i].voiceColors))) {
+        value = applyVoicePalette(value, colors ?? voicePalette(previous));
+      }
       // Repeated snaps and clearing an empty timing can produce fresh but identical lines.
       if (sameDraftLines(previous, value, true)) return;
       history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), { lines: previous, timingCursor }];
@@ -1189,12 +1197,15 @@ export function TtmlCreator({
   } | null>(null);
   const [splitting, setSplitting] = useState<Cursor | null>(null);
   const [splittingReading, setSplittingReading] = useState<Cursor | null>(null);
-  const [sectionEdit, setSectionEdit] = useState<{ line: number; part: string; singers: SingerBox[] }>();
+  const [sectionEdit, setSectionEdit] = useState<{
+    line: number; part: string; singers: SingerBox[]; colors: Map<string, string>;
+  }>();
   const sectionName = useId();
   const editSection = (line: number) => {
     if (!lockText.current) setSectionEdit({
       line,
       part: normalizeSongPart(lines[line]?.part ?? ""),
+      colors: voicePalette(lines),
       singers: voicesOf(lines[sectionStart(lines, line)]?.singer ?? "")
         .map((name, id) => ({ id, name, original: name })),
     });
@@ -1838,7 +1849,7 @@ export function TtmlCreator({
     const seeded = fromLyrics(sourceLyrics);
     setDraftReview(undefined);
     setAppleOriginal(sourceLyrics.appleOriginal);
-    setLines(seeded);
+    setLines(seeded, undefined, voicePalette(seeded));
     const normalized = linesRef.current;
     const seededText = toText(normalized);
     sectionSeed.current = { uri: track.uri, lines: normalized, text: seededText, automatic: false };
@@ -3152,7 +3163,7 @@ export function TtmlCreator({
     setReviewEdit(undefined);
     setDraftReview(undefined);
     setAppleOriginal(version.appleOriginal);
-    setLines(version.lines);
+    setLines(version.lines, undefined, voicePalette(version.lines));
     setText(version.text);
     if (version.metadata) setMetadata(version.metadata);
     setCursor({ line: 0, unit: 0 });
@@ -4490,7 +4501,15 @@ export function TtmlCreator({
           event.preventDefault();
           const pending = new FormData(event.currentTarget).get("newSinger");
           const singers = [...sectionEdit.singers, ...voicesOf(String(pending ?? "")).map(name => ({ name }))];
-          setLines(setSectionSinger(setSection(lines, sectionEdit.line, sectionEdit.part), sectionEdit.line, singers));
+          const colors = new Map(sectionEdit.colors);
+          for (const box of sectionEdit.singers) {
+            const key = voiceKey(box.name);
+            const color = boxColor(box, sectionEdit.colors);
+            if (color) colors.set(key, color);
+            else if (color === null) colors.delete(key);
+          }
+          const next = setSectionSinger(setSection(lines, sectionEdit.line, sectionEdit.part), sectionEdit.line, singers);
+          setLines(next, undefined, colors);
           setSectionEdit(undefined);
         }}>
           <h3>{lines[sectionEdit.line]?.part ? "Edit section" : "Start section here"}</h3>
@@ -4500,7 +4519,8 @@ export function TtmlCreator({
               options={SECTION_NAMES} optionKey={songPartKey}
               onChange={part => setSectionEdit({ ...sectionEdit, part })} />
           </div>
-          <SectionSingers boxes={sectionEdit.singers} lines={lines} artists={track.artists}
+          <SectionSingers boxes={sectionEdit.singers} lines={lines} sectionIndex={sectionEdit.line} artists={track.artists}
+            colors={sectionEdit.colors}
             onChange={singers => setSectionEdit({ ...sectionEdit, singers })} />
           <div className="ttml-dialog-row end"><button type="button" onClick={() => setSectionEdit(undefined)}>Cancel</button>
             <button type="submit" className="primary">Save section</button></div>

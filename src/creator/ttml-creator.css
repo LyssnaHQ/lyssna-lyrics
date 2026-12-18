@@ -737,6 +737,19 @@
   background: transparent;
   font-size: 13px;
 }
+.ttml-field .ttml-singer-box input[type="color"] {
+  flex: 0 0 24px;
+  width: 24px;
+  min-height: 24px;
+  height: 24px;
+  margin-inline-end: 4px;
+  cursor: pointer;
+}
+.ttml-singer-box input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.ttml-singer-box input[type="color"]::-webkit-color-swatch {
+  border: 1px solid #ffffff55;
+  border-radius: 50%;
+}
 .ttml-singer-add {
   flex: 1 1 175px;
   min-width: 0;

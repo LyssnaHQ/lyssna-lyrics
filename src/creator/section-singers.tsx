@@ -1,24 +1,48 @@
 import { useMemo, useRef, useState, type DragEvent } from "react";
-import { GripVertical, X } from "lucide-react";
+import { GripVertical, RotateCcw, X } from "lucide-react";
 import { SuggestionInput } from "../suggestion-input";
 import { useCreatorEnvironment } from "./environment";
-import { artistNames, singerSeparator, voicesOf } from "./song-parts";
+import { artistNames, singerList, singerSeparator, voicesOf } from "./song-parts";
+import { voiceKey } from "./voice-palette";
+import { resolveSongVoices } from "../lyssna/voice-colors";
 import type { CreatorLine } from "./ttml-creator-model";
 
 export interface SingerBox {
   id: number;
   original?: string;
   name: string;
+  /** Null explicitly restores the automatic color. */
+  color?: string | null;
 }
 
-export function SectionSingers({ boxes, lines, artists, onChange }: {
+export function boxColor(box: SingerBox, colors: ReadonlyMap<string, string>) {
+  if (box.color !== undefined) return box.color;
+  return colors.get(voiceKey(box.name)) ?? (box.original && colors.get(voiceKey(box.original)));
+}
+
+export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, onChange }: {
   boxes: SingerBox[];
   lines: CreatorLine[];
+  sectionIndex: number;
   artists: readonly { name: string }[];
+  colors: ReadonlyMap<string, string>;
   onChange: (boxes: SingerBox[]) => void;
 }) {
   const { view } = useCreatorEnvironment();
   const [query, setQuery] = useState("");
+  const names = singerList(boxes.map(box => box.name.trim()).filter(Boolean));
+  const automatic = useMemo(() => {
+    const sections = lines.flatMap((line, index) => index === sectionIndex
+      ? [{ section: line.part || "New", section_singer: names }]
+      : line.part ? [{ section: line.part, section_singer: line.singer }] : []);
+    const palette = new Map<string, string>();
+    for (const line of resolveSongVoices(sections)) {
+      for (const { name, rgb } of line.headingVoices ?? []) {
+        palette.set(voiceKey(name), "#" + rgb.split(" ").map(n => Number(n).toString(16).padStart(2, "0")).join(""));
+      }
+    }
+    return palette;
+  }, [lines, names, sectionIndex]);
   const options = useMemo(() => {
     const seen = new Set(boxes.map(box => box.name.trim().toLowerCase()));
     const names: string[] = [];
@@ -80,7 +104,11 @@ export function SectionSingers({ boxes, lines, artists, onChange }: {
         move(drag, drop ?? boxes.length);
         end();
       }}>
-      {boxes.map(({ id, name }, index) => (
+      {boxes.map((box, index) => {
+        const { id, name } = box;
+        const color = boxColor(box, colors);
+        const setColor = (value: string | null) => onChange(boxes.map(item => item === box ? { ...item, color: value } : item));
+        return (
         <div key={id} className="ttml-singer-item" onDragOver={event => {
           if (drag !== undefined) setDrop(boundary(event, index));
         }}>
@@ -101,13 +129,19 @@ export function SectionSingers({ boxes, lines, artists, onChange }: {
                 event.preventDefault();
                 move(index, event.key === "ArrowLeft" ? Math.max(0, index - 1) : index + 2);
               }}><GripVertical size={14} /></button>
+            <input type="color" aria-label={`Color for ${name}`} title={`Choose a color for ${name} throughout this song`}
+              disabled={!name.trim()} value={color || automatic.get(voiceKey(name)) || "#ffffff"}
+              onChange={event => setColor(event.currentTarget.value)} />
             <input aria-label={`Singer ${index + 1}`} dir="auto" value={name}
               style={{ width: `${Math.max(3, name.length + 1)}ch` }}
               onChange={event => onChange(boxes.map(box => box.id === id ? { ...box, name: event.target.value } : box))} />
+            {color && <button type="button" title="Restore automatic color" aria-label={`Restore automatic color for ${name}`}
+              onClick={() => setColor(null)}><RotateCcw size={13} /></button>}
             <button type="button" aria-label={`Remove ${name}`} onClick={() => remove(id)}><X size={13} /></button>
           </div>
         </div>
-      ))}
+        );
+      })}
       <div className="ttml-singer-add" onDragOver={() => { if (drag !== undefined) setDrop(boxes.length); }}>
         <SuggestionInput view={view} name="newSinger" label="Add singer" placeholder="Add singer"
           openOnFocus value={query} options={options} onChange={setQuery}
@@ -121,5 +155,6 @@ export function SectionSingers({ boxes, lines, artists, onChange }: {
       </div>
     </div>
     <small>Press Enter to add a singer. Drag to reorder. Names in one box sing together.</small>
+    <small>Choose a color for each singer or group across this song.</small>
   </div>;
 }

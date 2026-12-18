@@ -71,6 +71,23 @@ Build the project, then copy [the packaged extension](#build-and-maintain) from 
 
 On supported clients, share Spotify audio to capture a spectrogram and replay recorded sections at a different speed. You can also open a local audio file for timing. See how much space saved audio, spectrograms, and animated covers use under **Advanced › Manage Stored Data**.
 
+### Choose singer colors
+
+Click a section heading in **TTML Creator**, select the color swatch beside a singer or group, then choose **Save section**. The color applies throughout that song. Use the reset arrow beside a custom color to restore automatic coloring. Set **Sections and singers** to **On** or **Only colors** to see the colors during playback.
+
+### Lyssna TTML extension for singer colors
+
+Lyssna exports one optional `lyssna:voiceColor` element per customized voice under `tt/head/metadata`. This uses the [TTML2 extension mechanism for metadata](https://www.w3.org/TR/ttml2/#metadata-vocabulary-metadata). A player can ignore these elements without losing lyric text, timing, or duet assignments.
+
+```xml
+<metadata xmlns:lyssna="https://lyssna.org/ns/ttml">
+  <lyssna:voiceColor name="Bao The Whale" color="#58c7ff"/>
+  <lyssna:voiceColor name="Shylily &amp; Neuro-sama" color="#e397ff"/>
+</metadata>
+```
+
+The `name` identifies a voice in `lyssna:singer`. Matching ignores case and the order of members in a group. A group has its own color, independent of each member's solo color. The `color` value is an opaque sRGB color in `#RRGGBB` form. Readers ignore missing names and invalid colors. If a name occurs more than once, the last valid entry wins. Unlisted voices use the player's automatic colors.
+
 ### Submit a song’s lyrics to Lyssna
 
 1. Open **Settings › Advanced › Lyssna Account** and choose **Sign in**. Approve the connection in your browser, then paste the sign-in result into Spotify and choose **Connect**. Confirm your email on Lyssna before submitting.

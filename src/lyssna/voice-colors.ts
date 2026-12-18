@@ -1,4 +1,5 @@
 import { artistNames, singerSeparator, voicesOf, voiceStyleIndex } from "../creator/song-parts";
+import { voiceKey, voicePalette } from "../creator/voice-palette";
 import type { Line, Word } from "./types";
 
 const SOLO_SEEDS = [
@@ -111,13 +112,6 @@ export interface LineVoice {
   headingVoices?: readonly HeadingVoice[];
 }
 
-function voiceKey(voice: string): string {
-  const names = artistNames(voice)
-    .map((name) => name.toLowerCase())
-    .sort();
-  return names.length ? names.join(" & ") : voice.trim().toLowerCase();
-}
-
 function headingParts(singer: string): { name: string; before: string }[] {
   const voices = voicesOf(singer);
   return voices.map((name, index) => ({
@@ -136,7 +130,8 @@ export function wordVoiceRgb(
 }
 
 /** Assigns a consistent RGB colour per distinct singer/group across the song. */
-export function resolveSongVoices(lines: readonly (Pick<Line, "section" | "section_singer"> & { sung_by?: string })[]): LineVoice[] {
+export function resolveSongVoices(lines: readonly (Pick<Line, "section" | "section_singer" | "voiceColors"> & { sung_by?: string })[]): LineVoice[] {
+  const overrides = voicePalette(lines);
   const palette = new Map<string, string>();
   let soloIndex = 0;
   let groupIndex = 0;
@@ -147,6 +142,8 @@ export function resolveSongVoices(lines: readonly (Pick<Line, "section" | "secti
     if (!rgb) {
       const isGroup = artistNames(voice).length > 1;
       rgb = isGroup ? groupColorAt(groupIndex++) : soloColorAt(soloIndex++);
+      const custom = overrides.get(key);
+      if (custom) rgb = custom.slice(1).match(/../g)!.map(channel => parseInt(channel, 16)).join(" ");
       palette.set(key, rgb);
     }
     return rgb;

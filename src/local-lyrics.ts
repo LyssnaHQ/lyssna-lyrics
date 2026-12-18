@@ -2,6 +2,7 @@ import type { Line, Lyrics, Word } from "./lyssna/types";
 import type { TransferLyrics } from "./lyssna/transfer-format";
 import { fromLrc } from "./lrc";
 import { normalizeSongPart, voicesOf, voiceStyle } from "./creator/song-parts";
+import { colorsForSection, LYSSNA_NS as lyssnaNamespace, validVoiceColor, voiceKey } from "./creator/voice-palette";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
 
 export const lyricsChanged = "lyssna-lyrics:lyrics";
@@ -56,7 +57,6 @@ function timestamp(value: string | null): number | undefined {
 
 const attribute = (element: Element, name: string) => Array.from(element.attributes).find((attribute) => attribute.localName === name)?.value;
 const role = (element: Element) => attribute(element, "role") ?? "";
-const lyssnaNamespace = "https://lyssna.org/ns/ttml";
 
 export function replaceLocalTtmlWords(text: string, edits: { start: number; end: number; before: string; after: string }[]) {
   const xml = new DOMParser().parseFromString(text, "application/xml");
@@ -251,6 +251,13 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
     throw new Error("Choose a valid TTML lyrics file.");
   }
   const paragraphs = Array.from(body.getElementsByTagNameNS("*", "p"));
+  const palette = new Map<string, string>();
+  const metadata = xml.getElementsByTagNameNS("*", "head")[0]?.getElementsByTagNameNS("*", "metadata")[0];
+  for (const entry of Array.from(metadata?.getElementsByTagNameNS(lyssnaNamespace, "voiceColor") ?? [])) {
+    const name = entry.getAttribute("name")?.trim();
+    const color = entry.getAttribute("color")?.trim();
+    if (name && color && validVoiceColor(color)) palette.set(voiceKey(name), color.toLowerCase());
+  }
   const declaredTiming = attribute(xml.documentElement, "timing")?.trim().toLowerCase();
   const useWordTiming = declaredTiming !== "line" && declaredTiming !== "none";
   const agents = Array.from(xml.getElementsByTagNameNS("*", "agent"));
@@ -313,6 +320,7 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
       if (part) {
         result[0].line.section = normalizeSongPart(part);
         if (singer) result[0].line.section_singer = singer;
+        if (palette.size) result[0].line.voiceColors = colorsForSection(voices, palette);
       }
     }
     const timed = result.filter(({ line }) => line.words.length);

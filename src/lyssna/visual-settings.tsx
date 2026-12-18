@@ -274,7 +274,7 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           "hover highlight",
         ),
         <SettingRow key="lyrics_sections" label="Sections and singers"
-          help='"Only colors" hides headings and names.'
+          help='"Only colors" hides headings and names. Choose custom singer colors in TTML Creator by opening a section heading.'
           keywords="song sections singers artists chorus verse glow colors"
         >
           <select className="settings-select section-display-select" aria-label="Sections and singers" value={settings.lyrics_section_display}

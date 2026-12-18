@@ -25,6 +25,7 @@ export interface Line {
   sung_by?: Exclude<Word["sung_by"], "first">;
   section?: string;
   section_singer?: string;
+  voiceColors?: Record<string, string>;
   /** Position in the source TTML, before sorting by playback time. */
   ttmlIndex?: number;
 }

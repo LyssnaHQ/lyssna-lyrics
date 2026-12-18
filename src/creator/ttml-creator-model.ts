@@ -1,4 +1,6 @@
 import type { Line, Lyrics, Word } from "./types";
+import { LYSSNA_NS, voiceKey, voicePalette, type VoiceColors } from "./voice-palette";
+export { LYSSNA_NS } from "./voice-palette";
 import { ttmlLinesInSourceOrder } from "../local-lyrics";
 import { repeatedPieces, symbolPieces } from "./ttml-syllables";
 import {
@@ -64,6 +66,7 @@ export interface CreatorLine {
   part?: string;
   /** Who sings that section, when the song has more than one artist. */
   singer?: string;
+  voiceColors?: VoiceColors;
   /** Which of the section's voices sings this line; the first when unset. */
   sungBy?: string;
 }
@@ -1543,6 +1546,7 @@ export function fromLyrics(lyrics: Lyrics, {
           !perWord && { romanization: line.romanization }),
         ...(line.section && { part: line.section }),
         ...(line.section && line.section_singer && { singer: line.section_singer }),
+        ...(line.section && line.voiceColors && { voiceColors: line.voiceColors }),
         ...(voiceFor(line.sung_by) && { sungBy: voiceFor(line.sung_by) }),
       };
       return lineTiming || preserveSpans ? [lead] : splitBrackets(lead, lineIndex === firstLine).map(attachTrailingPunctuation);
@@ -3242,6 +3246,8 @@ export function lyricsDifferForPreview(before: CreatorLine[], after: CreatorLine
     if (original.part) beforeSinger = voicesOf(original.singer ?? "")[0];
     if (line.part) afterSinger = voicesOf(line.singer ?? "")[0];
     if (original === line) return false;
+    if (original.voiceColors !== line.voiceColors &&
+        JSON.stringify(original.voiceColors) !== JSON.stringify(line.voiceColors)) return true;
     if (original.background !== line.background || original.translation !== line.translation ||
         original.romanization !== line.romanization || original.units.length !== line.units.length) return true;
     if (original.lineTiming?.start !== line.lineTiming?.start || original.lineTiming?.end !== line.lineTiming?.end) return true;
@@ -3317,7 +3323,7 @@ export function toLyrics(lines: CreatorLine[]): Lyrics {
       background: line.background,
       opposite: line.background ? leadOpposite : line.opposite,
       ...(voice && voice !== "first" && { sung_by: voice }),
-      ...(line.part && { section: normalizeSongPart(line.part), section_singer: line.singer }),
+      ...(line.part && { section: normalizeSongPart(line.part), section_singer: line.singer, voiceColors: line.voiceColors }),
     });
   }
   return {
@@ -3411,9 +3417,6 @@ function extras(line: CreatorLine): string {
     .filter(Boolean)
     .join("");
 }
-
-/** Lyssna's own TTML attributes, such as who sings a section. */
-export const LYSSNA_NS = "https://lyssna.org/ns/ttml";
 
 /** Apple-style TTML with line timing or authored word spans. */
 export function toTtml(
@@ -3530,6 +3533,19 @@ export function toTtml(
       .filter((entry) => entry.key.trim() === "songwriters")
       .flatMap((entry) => entry.values),
   );
+  const palette = voicePalette(lines);
+  const colorEntries: string[] = [];
+  for (const { section } of sections) {
+    if (!palette.size) break;
+    if (!section?.singer) continue;
+    for (const voice of voicesOf(section.singer)) {
+      const key = voiceKey(voice);
+      const color = palette.get(key);
+      if (!color) continue;
+      colorEntries.push(`<lyssna:voiceColor name="${escape(voice)}" color="${color}"/>`);
+      palette.delete(key);
+    }
+  }
   const metadata = [
     ...[...used, ...(opposite ? ["v2"] : [])]
       .filter((agent, index, all) => all.indexOf(agent) === index)
@@ -3538,6 +3554,7 @@ export function toTtml(
         (agent) =>
           `<ttm:agent type="${agent === "v1" ? "person" : "other"}" xml:id="${agent}"></ttm:agent>`,
       ),
+    ...colorEntries,
     ...[
       ...entries.filter((entry) => !RESERVED_META_KEYS.includes(entry.key.trim())),
       { key: "album", values: meta.album ? [meta.album] : [] },
