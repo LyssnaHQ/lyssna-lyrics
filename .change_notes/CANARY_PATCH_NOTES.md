@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-0152a9b
+
+### ✨ Highlights
+
+- Finished words now settle into their final position as movement ends, reducing the small jump several words later while the glow fades.
+
 ## v1.6.0-ccd3fe3
 
 ### ✨ Highlights
