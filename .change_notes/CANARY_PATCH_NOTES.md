@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-2a243d3
+
+### ✨ Highlights
+
+- When you hover over an active line, the singer color now follows each letter's shape, including strokes that extend beyond the usual text area.
+
 ## v1.6.0-56cd8fa
 
 ### ✨ Highlights
