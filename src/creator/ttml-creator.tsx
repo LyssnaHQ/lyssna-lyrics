@@ -1216,20 +1216,20 @@ export function TtmlCreator({
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const pickedRef = useRef(picked);
   pickedRef.current = picked;
-  const releaseSingleLine = useCallback((at: Cursor) => {
-    const selection = pickedRef.current;
-    if (selection.size === 1 && selection.has(at.line)) setPicked(new Set());
-  }, []);
-  const clickWord = useCallback((event: ReactMouseEvent, at: Cursor) => {
-    if (pickedRef.current.size) {
-      releaseSingleLine(at);
-      return false;
-    }
-    if (pickModifiedWord(event, at)) return true;
+  const clearPicks = useCallback(() => {
+    setPicked(previous => previous.size ? new Set() : previous);
     setGroup(previous => previous.length ? [] : previous);
     setSpaces(previous => previous.length ? [] : previous);
+    shiftClickSelection.current = undefined;
+  }, []);
+  const clickWord = useCallback((event: ReactMouseEvent, at: Cursor) => {
+    if (pickModifiedWord(event, at)) {
+      if (pickedRef.current.size) setPicked(new Set());
+      return true;
+    }
+    clearPicks();
     return false;
-  }, [pickModifiedWord, releaseSingleLine]);
+  }, [clearPicks, pickModifiedWord]);
   const copiedLines = useRef<{ text: string; lines: CreatorLine[] }>(undefined);
   const insertCopiedLines = useCallback((after: number, copies: CreatorLine[], unit = 0, keepSections = true) => {
     const next = insertLineCopies(linesRef.current, after, copies, keepSections);
@@ -1973,10 +1973,7 @@ export function TtmlCreator({
     [onPlayer],
   );
   const clearTimelineSelection = useCallback(() => {
-    setPicked(previous => previous.size ? new Set() : previous);
-    setGroup(previous => previous.length ? [] : previous);
-    setSpaces(previous => previous.length ? [] : previous);
-    shiftClickSelection.current = undefined;
+    clearPicks();
     manualTimingCursor.current = undefined;
     const tree = root.getRootNode() as Document | ShadowRoot;
     const active = tree.activeElement;
@@ -1985,7 +1982,7 @@ export function TtmlCreator({
     }
     const selection = (tree as { getSelection?(): Selection | null }).getSelection?.() ?? window.getSelection();
     if (selection?.anchorNode && root.contains(selection.anchorNode)) selection.removeAllRanges();
-  }, [root, window]);
+  }, [clearPicks, root, window]);
   const seekTimeline = useCallback((ms: number) => {
     clearTimelineSelection();
     seek(ms);
@@ -4258,7 +4255,7 @@ export function TtmlCreator({
                               (selected && (cursor.part ?? 0) === index);
                             return <span key={index} className={active ? "active" : undefined} onClick={(event) => {
                               event.stopPropagation();
-                              releaseSingleLine(at);
+                              if (clickWord(event, at)) return;
                               selectTimingWord({ ...at, part: index });
                             }}>{part}</span>;
                           })}
