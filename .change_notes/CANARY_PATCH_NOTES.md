@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-0a7083e
+
+### ✨ Highlights
+
+- Playlist sync messages now appear above the settings footer and disappear after three seconds.
+
 ## v1.6.0-ff095d4
 
 ### ✨ Highlights
