@@ -237,13 +237,27 @@ export function SplitDialog({
     });
   const confirm = () => {
     const list = [...offsets].sort((a, b) => a - b);
+    let custom: SplitChoice["learned"];
+    if (options.remember) {
+      // Compare full rules so a short word's timing never becomes a saved override.
+      const saved = learned[key];
+      const defaults = Array.isArray(saved) ? suggestSplit(word, {}) : full;
+      const choice = learnFrom(word, suggested ? full : list);
+      const matches = (cuts: number[]) => cuts.length === choice.offsets.length &&
+        cuts.every((cut, index) => cut === choice.offsets[index]);
+      if (matches(learnFrom(word, defaults).offsets)) {
+        if (Array.isArray(saved)) onForget(key);
+      } else if (!Array.isArray(saved) || !matches(saved)) {
+        custom = choice;
+      }
+    }
     saveChoices(SPLIT_KEY, options);
     onConfirm({
       offsets: list,
       automatic: suggested ? full : undefined,
       applyAll: options.applyAll,
       ignoreCase: options.ignoreCase,
-      learned: options.remember ? learnFrom(word, suggested ? full : list) : undefined,
+      learned: custom,
     });
   };
   useEffect(() => {
@@ -330,7 +344,7 @@ export function SplitDialog({
             checked={options.remember}
             onChange={(event) => update({ remember: event.target.checked })}
           />
-          {suggested && suggestion.length < full.length ? "Remember the full split for slower words" : "Remember this split"}
+          Remember custom splits
         </label>
         <label className={`ttml-check${options.applyAll ? "" : " off"}`}>
           <input
