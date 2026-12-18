@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-10ff3dd
+
+### ✨ Highlights
+
+- **Written by** now shows songwriter credits from your **TTML Creator** draft in previews and after you close the editor.
+
 ## v1.6.0-92fa027
 
 ### ✨ Highlights
