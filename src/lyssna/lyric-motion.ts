@@ -259,12 +259,16 @@ export class Spring {
   ) {
     this.position = this.goal = position;
   }
-  step(seconds: number, restTolerance = 0): number {
-    const d = this.damping,
-      f = this.frequency * 2 * Math.PI,
-      offset = this.position - this.goal,
-      v = this.velocity;
+  step(seconds: number, restTolerance = 0, settle = false): number {
+    const offset = this.position - this.goal;
+    let v = this.velocity;
     if (!offset && !v) return this.position;
+    // A critically damped return can still cross the goal if the incoming
+    // velocity is too high. Bound it so offset + (v + f * offset) * t
+    // keeps its sign. Double the frequency to keep the original return brisk.
+    const d = settle ? 1 : this.damping;
+    const f = this.frequency * 2 * Math.PI * (settle ? 2 : 1);
+    if (settle && offset * (v + f * offset) <= 0) v = -f * offset;
     // With a fixed goal, the undamped amplitude bounds the remaining travel.
     // Checking velocity too keeps a fast crossing from ending a bounce early.
     if (restTolerance && f > 0 && d >= 0 &&
@@ -353,6 +357,7 @@ export function naturalSpline(points: readonly (readonly [number, number])[]) {
  * them. Lift is a share of the font size. `tuneMotion` rebuilds them for the
  * chosen animator preset. */
 export const MOTION = {
+  settleWords: true,
   scale: naturalSpline([
     [0, 1],
     [0.7, 1.075],
@@ -404,7 +409,8 @@ export const MOTION = {
  * keeps upstream's literal curves; other presets put their idle and peak
  * scales into the curves and multiply lift, glow and blur. */
 export function tuneMotion(settings: AnimatorSettings = {}) {
-  const upstream = presetOf(settings) === "Legacy",
+  const preset = presetOf(settings),
+    upstream = preset === "Legacy",
     tuning = animatorValues(settings),
     idle = idleScale(settings);
   lyricEngine?.tuneMotion(
@@ -412,6 +418,7 @@ export function tuneMotion(settings: AnimatorSettings = {}) {
     tuning.glowStrength, tuning.scaleFrequency, tuning.scaleDamping, tuning.verticalFrequency,
     tuning.verticalDamping, tuning.glowFrequency, tuning.glowDamping, tuning.blurStrength,
   );
+  MOTION.settleWords = preset === "Lyssna";
   MOTION.idleScale = idle;
   MOTION.scale = naturalSpline([
     [0, idle],
@@ -537,6 +544,7 @@ export function letterGoals(
  * where text outside the active line rests, and ease into the active line's
  * resting shape. */
 export class SyllableSprings {
+  private readonly settleWords = MOTION.settleWords;
   scale: Spring;
   lift: Spring;
   glow: Spring;
@@ -553,8 +561,9 @@ export class SyllableSprings {
     this.lift.goal = goal.lift;
     // Keep full precision through the sung portion, including letter waves.
     // At rest allow 0.1% scale, 0.001em lift and under 0.6% glow opacity.
-    this.scale.step(seconds, finished ? 0.001 : 0);
-    this.lift.step(seconds, finished ? 0.001 : 0);
+    const settle = finished && this.settleWords;
+    this.scale.step(seconds, finished ? 0.001 : 0, settle);
+    this.lift.step(seconds, finished ? 0.001 : 0, settle);
     if (paintGlow) {
       this.glow.goal = goal.glow;
       this.glow.step(seconds, finished ? 0.003 : 0);
