@@ -373,6 +373,38 @@
   -webkit-user-select: text;
   user-select: text;
 }
+.review-emoji {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px;
+  box-sizing: border-box;
+  max-height: var(--popover-available-height);
+  overflow: auto;
+  border: 1px solid #ffffff24;
+  border-radius: 10px;
+  background: var(--review-hover);
+  color: inherit;
+  box-shadow: 0 6px 20px #0006;
+  font-size: 13px;
+}
+.review-emoji li {
+  list-style: none;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.review-emoji li span {
+  font-size: 18px;
+  vertical-align: middle;
+  margin-inline-end: 8px;
+}
+.review-emoji li:is(:hover, [aria-selected="true"]) {
+  background: #ffffff18;
+}
 .review-reply {
   display: flex;
   gap: 6px;

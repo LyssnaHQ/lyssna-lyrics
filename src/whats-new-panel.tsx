@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, ExternalLink, FilePenLine, Play, RefreshCw, UserRound, X } from "lucide-react";
 import type { Host } from "./host";
+import { useEmojiShortcodes } from "./creator/emoji-shortcodes";
 import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs, subscribeActAs, type ActAs } from "./lyssna-act-as";
 import { lyssnaProfileUrl, SongSheetContext, SongSheetScope } from "./song-sheet";
@@ -76,6 +77,7 @@ function FeedbackReply({ submission, onSent }: { submission: ReviewSubmission; o
   const inFlight = useRef(false);
   const text = draft.trim();
   const tooLong = new TextEncoder().encode(text).length > 4000;
+  const emoji = useEmojiShortcodes(value => { setDraft(value); setError(undefined); });
 
   async function send() {
     if (!text || tooLong || inFlight.current) return;
@@ -97,7 +99,8 @@ function FeedbackReply({ submission, onSent }: { submission: ReviewSubmission; o
   return <div className="whats-new-feedback-reply">
     <form className="review-reply" onSubmit={event => { event.preventDefault(); void send(); }}>
       <textarea aria-label="Reply to the reviewer" placeholder="Reply to the reviewer…" maxLength={4000} rows={2}
-        value={draft} readOnly={sending} onChange={event => { setDraft(event.target.value); setError(undefined); }} />
+        value={draft} readOnly={sending} {...emoji.props} />
+      {emoji.menu}
       <button type="submit" disabled={sending || !text || tooLong}>{sending ? "Sending…" : "Send reply"}</button>
     </form>
     {(error || tooLong) && <p className="review-notice" role="alert">{error ?? "This reply is too long. Shorten it and try again."}</p>}

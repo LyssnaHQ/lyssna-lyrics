@@ -48,6 +48,7 @@ import { readReviewActivity, readReviewHistory, saveReviewActivity, saveReviewHi
 import { formatReviewQuote, type ReviewQuote } from "./review-quotes";
 import { ReviewThread } from "./review-thread";
 import { useReviewTrack } from "./use-review-track";
+import { useEmojiShortcodes } from "./emoji-shortcodes";
 import {
   GRADES,
   REJECT_REASONS,
@@ -1139,6 +1140,8 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
       setSending(false);
     }
   };
+  const replyEmoji = useEmojiShortcodes(updateReply, () => void send());
+  const noteEmoji = useEmojiShortcodes(note => { updateDecision({ note }); setQuoteTooLong(false); });
   const changed = diff?.filter((row) => row.kind !== "same" || row.retimed);
 
   const appendQuote = useCallback((quote: string, beginComment = false) => {
@@ -1299,9 +1302,9 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
             placeholder="Comment to the submitter"
             aria-label="Comment"
             maxLength={reviewNoteLimit}
-            onChange={(event) => updateReply(event.target.value)}
-            onKeyDown={(event) => event.key === "Enter" && void send()}
+            {...replyEmoji.props}
           />
+          {replyEmoji.menu}
           <button onClick={() => void send()} disabled={!reply.trim() || sending || (comments === undefined && !commentError)}>
             Send
           </button>
@@ -1406,7 +1409,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
           aria-label="Decision note"
           maxLength={reviewNoteLimit}
           disabled={busy}
-          onChange={(event) => { updateDecision({ note: event.target.value }); setQuoteTooLong(false); }}
+          {...noteEmoji.props}
           onDragOver={(event) => {
             if (!event.dataTransfer.types.includes(reviewQuoteType)) return;
             event.preventDefault();
@@ -1416,6 +1419,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
           onDragLeave={(event) => { delete event.currentTarget.dataset.quoteOver; }}
           onDrop={dropQuote}
         />
+        {noteEmoji.menu}
         {quoteTooLong && <p className="review-empty" role="alert">This quote would exceed the 2,000-character note limit.</p>}
         <div className="review-buttons">
           {outcome === "approve" ? (
