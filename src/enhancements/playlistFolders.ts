@@ -103,7 +103,7 @@ type MenuIndex = {
   names: Map<string, string | null>;
   covers: Map<string, string | undefined>;
 };
-let menuIndex: { expires: number; value: Promise<MenuIndex> } | undefined;
+let menuIndex: { expires: number; value: Promise<MenuIndex | undefined> } | undefined;
 let lastMenuIndex: MenuIndex | undefined;
 
 async function readMenuIndex(): Promise<MenuIndex> {
