@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-f3e7ed9
+
+### 🎤 Lyrics
+
+- Contributor pictures in lyric credits now overlap less, matching Lyssna App.
+
 ## v1.6.0-5aa95c3
 
 ### 🔍 Reviewing
