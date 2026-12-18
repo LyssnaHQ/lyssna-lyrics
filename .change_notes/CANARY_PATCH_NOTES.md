@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-5aa95c3
+
+### 🔍 Reviewing
+
+- Click usernames in the review queue, submission details, or **Summary** to open Lyssna profiles inside Spotify.
+
 ## v1.6.0-3bb1564
 
 ### 🎤 Lyrics
