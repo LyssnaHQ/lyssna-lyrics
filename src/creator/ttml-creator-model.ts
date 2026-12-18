@@ -3265,7 +3265,13 @@ export function lyricsDifferForPreview(before: CreatorLine[], after: CreatorLine
   });
 }
 
-export function toLyrics(lines: CreatorLine[]): Lyrics {
+export function songwriterNames(entries: MetaEntry[]) {
+  const writers = entries.filter(entry => entry.key.trim() === "songwriters");
+  // An explicitly cleared field must not pick up provider credits again.
+  return writers.length ? filled(writers.flatMap(entry => entry.values)) : undefined;
+}
+
+export function toLyrics(lines: CreatorLine[], songwriters?: string[]): Lyrics {
   const shown: Line[] = [];
   // Background vocals sit with the singer before them, as in the TTML file.
   let leadOpposite = lines.find(line => !line.background && line.units.length)?.opposite ?? false;
@@ -3330,6 +3336,7 @@ export function toLyrics(lines: CreatorLine[]): Lyrics {
   }
   return {
     lines: shown,
+    songwriters,
     source: "TTML Creator",
     instrumental: false,
     synced: true,
@@ -3530,11 +3537,7 @@ export function toTtml(
         )
         .join("")
     : `<div begin="${formatTime(0)}" end="${formatTime(0)}"></div>`;
-  const songwriters = filled(
-    entries
-      .filter((entry) => entry.key.trim() === "songwriters")
-      .flatMap((entry) => entry.values),
-  );
+  const songwriters = songwriterNames(entries) ?? [];
   const palette = voicePalette(lines);
   const colorEntries: string[] = [];
   for (const { section } of sections) {

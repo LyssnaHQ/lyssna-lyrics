@@ -80,6 +80,7 @@ import {
   AUTHOR_KEYS,
   defaultMetadata,
   withTrackMetadata,
+  songwriterNames,
   applyGeniusLyrics,
   applySections,
   type GeniusKind,
@@ -1019,10 +1020,26 @@ export function TtmlCreator({
   const [wordRoman, setWordRoman] = useState(
     () => readStorage(WORD_ROMAN_KEY) === "1",
   );
+  const songMetadata = useMemo(() => track ? {
+    ...creatorTrackMeta(track), ...(!reviewing && catalogueMetadata?.uri === track.uri ? catalogueMetadata.fields : {}),
+  } : undefined, [track, catalogueMetadata, reviewing]);
+  const entries = useMemo(
+    () =>
+      songMetadata
+        ? metadata
+          ? withTrackMetadata(metadata, songMetadata)
+          : defaultMetadata(songMetadata, loadAuthor())
+        : (metadata ?? []),
+    [metadata, songMetadata],
+  );
+  const sourceWriters = reviewing ? activeReview?.lyrics?.songwriters
+    : state.lyrics_uri === track?.uri ? state.lyrics?.songwriters : undefined;
+  const previewWriters = useMemo(() => songwriterNames(entries) ??
+    (sourceWriters?.length ? sourceWriters : undefined), [entries, sourceWriters]);
   const previewing = classic && tab === "preview";
   const preview = useMemo(
-    () => (previewing ? toLyrics(lines) : null),
-    [previewing, lines],
+    () => (previewing ? toLyrics(lines, previewWriters) : null),
+    [previewing, lines, previewWriters],
   );
   // Word starts picked with Ctrl or Shift, dragged as one bunch.
   const [group, setGroup] = useState<Cursor[]>([]);
@@ -1873,6 +1890,7 @@ export function TtmlCreator({
     const edited = lyricsDifferForPreview(initial.lines, lines);
     const matchesSource = !!previewSourceLines && !lyricsDifferForPreview(previewSourceLines, lines);
     showLive(track.uri, {
+      songwriters: previewWriters,
       lines,
       matchesSource,
       edited,
@@ -1881,7 +1899,7 @@ export function TtmlCreator({
       previewOnClose: (edited || (initial.stored && (!!activeReview || !state.lyrics_pending))) &&
         !matchesSource,
     });
-  }, [lines, track, previewSourceLines, state.lyrics_pending, draftReview, reviewing, activeReview]);
+  }, [lines, track, previewWriters, previewSourceLines, state.lyrics_pending, draftReview, reviewing, activeReview]);
   const checked = checkedSource?.uri === track?.uri && checkedSource?.basedOn === sourceLyrics ? checkedSource : undefined;
   const comparedSourceLines = activeReview?.lines ?? checked?.lines ?? (availableSource ? sourceLines : undefined);
   const sourceName = activeReview ? "Submitted Lyrics" : checked?.name ?? availableSource?.source;
@@ -2880,18 +2898,6 @@ export function TtmlCreator({
 
   const issues = useMemo(() => problems(lines), [lines]);
   const { done, total, lineTimed } = useMemo(() => progress(lines), [lines]);
-  const songMetadata = useMemo(() => track ? {
-    ...creatorTrackMeta(track), ...(!reviewing && catalogueMetadata?.uri === track.uri ? catalogueMetadata.fields : {}),
-  } : undefined, [track, catalogueMetadata, reviewing]);
-  const entries = useMemo(
-    () =>
-      songMetadata
-        ? metadata
-          ? withTrackMetadata(metadata, songMetadata)
-          : defaultMetadata(songMetadata, loadAuthor())
-        : (metadata ?? []),
-    [metadata, songMetadata],
-  );
   const ttml = () => (songMetadata ? toTtml(lines, songMetadata, entries) : "");
   const reviewPlayback = useRef({ onPlayer, uri: playing?.uri });
   reviewPlayback.current = { onPlayer, uri: playing?.uri };
@@ -2988,6 +2994,7 @@ export function TtmlCreator({
     }
     reviewEditor.publish({
       uri: track.uri,
+      songwriters: previewWriters,
       lines,
       open: !draftPreview,
       ready: done > 0 && !!songMetadata && !textMode,
@@ -3001,7 +3008,7 @@ export function TtmlCreator({
         return saveReviewTtml();
       },
     });
-  }, [reviewEditor, activeReview, pendingReview, reviewTtml, songMetadata, textMode, flushDraft, lines, track, done, draftPreview, root, saveReviewTtml]);
+  }, [reviewEditor, activeReview, pendingReview, reviewTtml, songMetadata, previewWriters, textMode, flushDraft, lines, track, done, draftPreview, root, saveReviewTtml]);
   useLayoutEffect(() => () => reviewEditor.closeDraft(), [reviewEditor]);
   const [editingMeta, setEditingMeta] = useState(false);
   const changeMetadata = (next: MetaEntry[]) => {

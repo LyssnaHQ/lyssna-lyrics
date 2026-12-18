@@ -24,6 +24,7 @@ export function matchesReview(revision: ReviewRevision | undefined, submission: 
 
 export type ReviewDraft = {
   uri: string;
+  songwriters?: string[];
   lines: CreatorLine[];
   open: boolean;
   ready: boolean;
