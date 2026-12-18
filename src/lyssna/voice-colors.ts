@@ -1,4 +1,4 @@
-import { artistNames, voicesOf } from "../creator/song-parts";
+import { artistNames, singerSeparator, voicesOf, voiceStyleIndex } from "../creator/song-parts";
 import type { Line, Word } from "./types";
 
 const SOLO_SEEDS = [
@@ -28,17 +28,6 @@ const GROUP_TIERS: readonly [number, number][] = [
   [0.85, 0.115],
   [0.77, 0.16],
 ];
-
-function voiceStyleIndex(sungBy?: string): number | undefined {
-  if (!sungBy) return undefined;
-  if (sungBy === "first") return 0;
-  if (sungBy === "second") return 1;
-  if (sungBy === "third") return 2;
-  const match = /^voice-(\d+)$/.exec(sungBy);
-  if (!match) return undefined;
-  const parsed = Number(match[1]);
-  return parsed >= 1 ? parsed - 1 : undefined;
-}
 
 function oklchToLinearRgb(l: number, c: number, hueDeg: number): [number, number, number] {
   const rad = (hueDeg * Math.PI) / 180;
@@ -130,23 +119,10 @@ function voiceKey(voice: string): string {
 }
 
 function headingParts(singer: string): { name: string; before: string }[] {
-  const trimmed = singer.trim();
-  if (!trimmed) return [];
-  if (trimmed.includes(",")) {
-    return voicesOf(trimmed).map((name, index) => ({
-      name,
-      before: index === 0 ? "" : ", ",
-    }));
-  }
-  const voices = voicesOf(trimmed);
-  if (voices.length <= 1) return [{ name: trimmed, before: "" }];
-  const separators: string[] = [];
-  for (const match of trimmed.matchAll(/\s*(?:&|\band\b)\s*/gi)) {
-    separators.push(match[0]);
-  }
+  const voices = voicesOf(singer);
   return voices.map((name, index) => ({
     name,
-    before: index === 0 ? "" : (separators[index - 1] ?? " & "),
+    before: singerSeparator(index, voices.length),
   }));
 }
 

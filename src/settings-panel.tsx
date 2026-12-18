@@ -1,3 +1,4 @@
+import { dismissOnBackdrop } from "./backdrop";
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactElement, type ReactNode, type RefObject, type UIEventHandler } from "react";
 import {
   Activity, AlignLeft, AppWindow, Archive, AudioLines, BadgeInfo, ChevronLeft, ChevronUp, FileText, Film,
@@ -687,7 +688,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
 
   const backdropClass = `modal-backdrop lyrics-settings-backdrop${settings.liquid_glass ? " liquid-glass" : ""}${settings.reduce_motion ? " reduce-motion" : ""}${tuning ? " lyssna-animator-backdrop" : ""}`;
   const content = <div className={backdropClass} style={fonts}
-    onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
+    {...dismissOnBackdrop(close)}>
     {!tuning && view === window && view.document.querySelector(".body-drag-top") &&
       <div className="lyssna-settings-window-grab" aria-hidden="true" />}
     {tuning ? <AnimatorPanel view={view} animator={settings.lyrics_animator} onChange={(lyrics_animator) => change({ lyrics_animator })}

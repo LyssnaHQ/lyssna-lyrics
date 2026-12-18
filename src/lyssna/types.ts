@@ -5,7 +5,7 @@ export interface Word {
   text: string;
   /** Timing estimated by experimental word sync, not authored. */
   estimated?: boolean;
-  sung_by?: "first" | "second" | "third";
+  sung_by?: "first" | "second" | "third" | `voice-${number}`;
 }
 export interface Line {
   start_ms: number;
@@ -22,7 +22,7 @@ export interface Line {
   words: Word[];
   background: boolean;
   opposite: boolean;
-  sung_by?: "second" | "third";
+  sung_by?: Exclude<Word["sung_by"], "first">;
   section?: string;
   section_singer?: string;
   /** Position in the source TTML, before sorting by playback time. */

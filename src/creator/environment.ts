@@ -63,6 +63,8 @@ export function useCreatorMenuDismiss(open: boolean, close: () => void,
     if (!open) return;
     const dismiss = () => latest.current();
     const outside = (event: Event) => {
+      // Pointer clicks were handled at press time, before a possible text selection.
+      if (event instanceof view.MouseEvent && event.type === "click" && event.detail > 0) return;
       // Capture across Spotify, the editor shadow root and playbar portals.
       const path = event.composedPath();
       if (menu.current && path.includes(menu.current)) return;

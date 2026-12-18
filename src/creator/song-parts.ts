@@ -598,15 +598,39 @@ export const artistNames = (singer: string) => [
   ),
 ];
 
-/**
- * The voices a section names, in order, each as it reads: Genius styles them
- * plain, italic, bold. Commas separate voices when one is a group ("Kanye
- * West, Kanye West & JAY-Z, JAY-Z"); otherwise each artist is one ("A & B").
- */
-export const voicesOf = (singer: string): string[] =>
-  singer.includes(",")
-    ? singer
-        .split(",")
-        .map((voice) => artistNames(voice).join(" & "))
-        .filter(Boolean)
-    : artistNames(singer);
+// In "A & B, C, D & E" only the last ampersand separates voices.
+// A trailing comma closes an explicit group, including a lone shared voice.
+export function voicesOf(singer: string): string[] {
+  if (!singer.includes(",")) return artistNames(singer);
+  const parts = singer.split(",");
+  const last = parts.pop()!;
+  const names = parts.map(part => artistNames(part).join(" & ")).filter(Boolean);
+  const final = artistNames(last);
+  if (final.length > 1) names.push(final.slice(0, -1).join(" & "));
+  if (final.length) names.push(final[final.length - 1]);
+  return names;
+}
+
+export function singerList(voices: readonly string[]): string {
+  if (voices.length === 2 && voices.every(name => !name.includes(" & "))) return voices.join(" & ");
+  return voices.join(", ") + (voices.at(-1)?.includes(" & ") ? "," : "");
+}
+
+export const singerSeparator = (index: number, count: number) =>
+  index === 0 ? "" : index === count - 1 ? " & " : ", ";
+
+export function voiceStyle(index: number) {
+  if (index < 0) return;
+  return index < 3 ? (["first", "second", "third"] as const)[index] : `voice-${index + 1}` as const;
+}
+
+export function voiceStyleIndex(sungBy?: string): number | undefined {
+  if (!sungBy) return undefined;
+  if (sungBy === "first") return 0;
+  if (sungBy === "second") return 1;
+  if (sungBy === "third") return 2;
+  const match = /^voice-(\d+)$/.exec(sungBy);
+  if (!match) return undefined;
+  const parsed = Number(match[1]);
+  return parsed >= 1 ? parsed - 1 : undefined;
+}

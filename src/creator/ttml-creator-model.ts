@@ -6,8 +6,11 @@ import {
   bareSongPart,
   normalizeSongPart,
   sectionLabel,
+  singerList,
   songSection,
   voicesOf,
+  voiceStyle,
+  voiceStyleIndex,
   type SongSection,
 } from "./song-parts";
 
@@ -467,11 +470,14 @@ function namedVerses(text: string) {
     /^([\uE000-\uE003]*)\[([^\]\n]+)\]([\uE000-\uE003]*)[ \t]*$/gm,
     (line, open: string, header: string, close: string) => {
       const name = unmark(header).replace(/\s+/g, " ").trim();
-      return sectionOf(`[${name}]`) ||
-        !/\p{L}/u.test(name) ||
-        /[:?]/.test(name)
-        ? line
-        : `${open}[Verse: ${header.trim()}]${close}`;
+      const section = sectionOf(`[${name}]`);
+      if (!section && (!/\p{L}/u.test(name) || /[:?]/.test(name))) return line;
+      const result = section ? line : `${open}[Verse: ${header.trim()}]${close}`;
+      const last = (section?.singer ?? (section ? "" : name)).split(",").at(-1)?.trim();
+      if (!last?.includes("&")) return result;
+      // Genius can explicitly style the entire final pair as one vocal.
+      const styled = headerStyles(header, [last]);
+      return styled.italic || styled.bold ? result.replace("]", ",]") : result;
     },
   );
 }
@@ -1463,8 +1469,6 @@ export function canSeed(lyrics: Lyrics) {
   return !lyrics.unison && ["Imported TTML", "Imported LRC", "Lyssna", "Apple Music", "lrc.red", "LRCLIB", "Spotify"].includes(lyrics.source);
 }
 
-const STYLE_INDEX = { first: 0, second: 1, third: 2 } as const;
-
 function attachTrailingPunctuation(line: CreatorLine): CreatorLine {
   const units: CreatorUnit[] = [];
   for (const unit of line.units) {
@@ -1490,8 +1494,8 @@ export function fromLyrics(lyrics: Lyrics, {
   return sourceLines
     .flatMap((line, lineIndex): CreatorLine[] => {
       if (line.section) voices = voicesOf(line.section_singer ?? "");
-      const voiceFor = (style?: keyof typeof STYLE_INDEX) =>
-        style && voices.length > 1 ? voices[STYLE_INDEX[style]] : undefined;
+      const voiceFor = (style?: Word["sung_by"]) =>
+        style && voices.length > 1 ? voices[voiceStyleIndex(style) ?? -1] : undefined;
       const authored =
         lyrics.synced &&
         (lyrics.timing_kind !== "line" || lyrics.estimated_words) &&
@@ -2816,9 +2820,7 @@ export function moveLines(lines: CreatorLine[], selected: ReadonlySet<number>, b
       next[at] = { ...next[at], units };
     }
     if (voices.length !== count) {
-      // Commas keep a group such as "A & B" together as one voice.
-      const names = voices.join(", ") + (voices.length === 1 && voices[0].includes(" & ") ? "," : "");
-      next[headingAt] = { ...next[headingAt], singer: names };
+      next[headingAt] = { ...next[headingAt], singer: singerList(voices) };
     }
   }
   if (next.every((line, index) => line === lines[index])) return;
@@ -3263,7 +3265,7 @@ export function toLyrics(lines: CreatorLine[]): Lyrics {
   for (const line of lines) {
     if (line.part) voices = voicesOf(line.singer ?? "");
     const voiceOf = (name?: string): Word["sung_by"] =>
-      name ? (["first", "second", "third"] as const)[voices.indexOf(name)] : undefined;
+      name ? voiceStyle(voices.indexOf(name)) : undefined;
     const voice = voiceOf(line.sungBy);
     if (!line.background && line.units.length) leadOpposite = line.opposite;
     const lineTiming = lineTimingOnly(line);
@@ -3823,20 +3825,41 @@ export function setSection(
   );
 }
 
-/** Sets who sings the section starting at a line; blank clears it. */
+/** Keep implicit lead vocals and explicit word overrides attached to their boxes. */
 export function setSectionSinger(
   lines: CreatorLine[],
   index: number,
-  singer: string,
+  entries: readonly { original?: string; name: string }[],
 ): CreatorLine[] {
   const line = lines[index];
   if (!line?.part) return lines;
-  const name = singer.trim();
-  if ((line.singer ?? "") === name) return lines;
-  const { singer: _singer, ...rest } = line;
-  return lines.map((each, at) =>
-    at === index ? (name ? { ...rest, singer: name } : rest) : each,
-  );
+  const previous = voicesOf(line.singer ?? "");
+  const renamed = new Map<string, string>();
+  const names: string[] = [];
+  for (const entry of entries) {
+    const name = artistNames(entry.name).join(" & ");
+    if (!name) continue;
+    if (entry.original) renamed.set(entry.original, name);
+    if (!names.includes(name)) names.push(name);
+  }
+  if (names.length === previous.length && previous.every((name, i) => name === names[i] && renamed.get(name) === name))
+    return lines;
+  const singer = singerList(names) || undefined;
+  const resolve = (name: string) => renamed.get(name) ?? (names.includes(name) ? name : undefined);
+  const next = lines.slice();
+  const end = sectionEnd(lines, index);
+  for (let at = index; at < end; at++) {
+    const current = lines[at];
+    const voice = resolve(current.sungBy ?? previous[0]) ?? names[0];
+    const sungBy = voice === names[0] ? undefined : voice;
+    const units = current.units.map(unit => {
+      if (!unit.sungBy) return unit;
+      const own = resolve(unit.sungBy);
+      return { ...unit, sungBy: own === voice ? undefined : own };
+    });
+    next[at] = { ...current, ...(at === index && { singer }), sungBy, units };
+  }
+  return next;
 }
 
 /** The voices the section around a line names; empty when it names fewer than two. */
@@ -3901,11 +3924,7 @@ export function duetsFromSingers(lines: CreatorLine[], artists: readonly { name:
       if (suggest) voices.sort((a, b) => a.rank - b.rank);
       lead = voices[0];
       const names = [...new Set(voices.map(voice => voice.name))];
-      if (names.length) {
-        // Commas delimit voices when a single vocal is shared by several artists.
-        const grouped = names.some(name => name.includes(" & "));
-        singer = names.join(grouped ? ", " : " & ") + (grouped && names.length === 1 ? "," : "");
-      }
+      if (names.length) singer = singerList(names);
     }
     // Genius styling refers to the original order. Keep implicit vocals attached
     // to their singer even if Spotify orders the voices differently.

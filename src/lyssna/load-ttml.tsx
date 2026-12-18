@@ -1,3 +1,4 @@
+import { dismissOnBackdrop } from "../backdrop";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { BulkTtml } from "./bulk-ttml";
 import type { Host, Track, TtmlTrack } from "../host";
@@ -232,7 +233,7 @@ export function LoadTtml({
     }
   };
   return (
-    <div className={`modal-backdrop load-ttml-backdrop${glass ? " liquid-glass" : ""}`} style={style} onClick={onClose}>
+    <div className={`modal-backdrop load-ttml-backdrop${glass ? " liquid-glass" : ""}`} style={style} {...dismissOnBackdrop(onClose)}>
       <section
         className="dialog load-ttml"
         role="dialog"

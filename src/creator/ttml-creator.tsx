@@ -66,7 +66,9 @@ import {
 } from "./ttml-working";
 import { TOUR_KEY, TtmlTour } from "./ttml-tour";
 import { OffsetCalibration } from "./ttml-offset-calibration";
-import { normalizeSongPart, songPartKey } from "./song-parts";
+import { normalizeSongPart, songPartKey, voicesOf } from "./song-parts";
+import { SectionSingers, type SingerBox } from "./section-singers";
+import { dismissOnBackdrop } from "../backdrop";
 import { SuggestionInput } from "../suggestion-input";
 import {
   type CreatorLine,
@@ -1187,13 +1189,14 @@ export function TtmlCreator({
   } | null>(null);
   const [splitting, setSplitting] = useState<Cursor | null>(null);
   const [splittingReading, setSplittingReading] = useState<Cursor | null>(null);
-  const [sectionEdit, setSectionEdit] = useState<{ line: number; part: string; singer: string }>();
+  const [sectionEdit, setSectionEdit] = useState<{ line: number; part: string; singers: SingerBox[] }>();
   const sectionName = useId();
   const editSection = (line: number) => {
     if (!lockText.current) setSectionEdit({
       line,
       part: normalizeSongPart(lines[line]?.part ?? ""),
-      singer: lines[sectionStart(lines, line)]?.singer ?? "",
+      singers: voicesOf(lines[sectionStart(lines, line)]?.singer ?? "")
+        .map((name, id) => ({ id, name, original: name })),
     });
   };
   const [replacing, setReplacing] = useState<Cursor | null>(null);
@@ -3173,7 +3176,7 @@ export function TtmlCreator({
     );
   };
   const savesDialog = saves && (
-    <div className="ttml-dialog-backdrop" onClick={() => setSaves(null)}>
+    <div className="ttml-dialog-backdrop" {...dismissOnBackdrop(() => setSaves(null))}>
       <div
         className="ttml-dialog ttml-saves"
         role="dialog"
@@ -4482,10 +4485,12 @@ export function TtmlCreator({
           setSplittingReading(null);
         }}
       />}
-      {sectionEdit && <div className="ttml-dialog-backdrop" onClick={() => setSectionEdit(undefined)}>
-        <form className="ttml-dialog" aria-label="Edit song section" onClick={(event) => event.stopPropagation()} onSubmit={(event) => {
+      {sectionEdit && <div className="ttml-dialog-backdrop" {...dismissOnBackdrop(() => setSectionEdit(undefined))}>
+        <form className="ttml-dialog ttml-section-edit" aria-label="Edit song section" onClick={(event) => event.stopPropagation()} onSubmit={(event) => {
           event.preventDefault();
-          setLines(setSectionSinger(setSection(lines, sectionEdit.line, sectionEdit.part), sectionEdit.line, sectionEdit.singer));
+          const pending = new FormData(event.currentTarget).get("newSinger");
+          const singers = [...sectionEdit.singers, ...voicesOf(String(pending ?? "")).map(name => ({ name }))];
+          setLines(setSectionSinger(setSection(lines, sectionEdit.line, sectionEdit.part), sectionEdit.line, singers));
           setSectionEdit(undefined);
         }}>
           <h3>{lines[sectionEdit.line]?.part ? "Edit section" : "Start section here"}</h3>
@@ -4495,8 +4500,7 @@ export function TtmlCreator({
               options={SECTION_NAMES} optionKey={songPartKey}
               onChange={part => setSectionEdit({ ...sectionEdit, part })} />
           </div>
-          <label className="ttml-field">Singers<input value={sectionEdit.singer}
-            onChange={(event) => setSectionEdit({ ...sectionEdit, singer: event.currentTarget.value })} /></label>
+          <SectionSingers boxes={sectionEdit.singers} onChange={singers => setSectionEdit({ ...sectionEdit, singers })} />
           <div className="ttml-dialog-row end"><button type="button" onClick={() => setSectionEdit(undefined)}>Cancel</button>
             <button type="submit" className="primary">Save section</button></div>
         </form>

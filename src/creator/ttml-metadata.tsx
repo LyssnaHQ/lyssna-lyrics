@@ -1,3 +1,4 @@
+import { dismissOnBackdrop } from "../backdrop";
 import { useRef, useState } from "react";
 import { useCreatorMenuDismiss } from "./environment";
 import { ChevronDown, Plus, RotateCcw, Tags, Trash2, X } from "lucide-react";
@@ -198,7 +199,7 @@ export function MetadataDialog({
     );
   };
   return (
-    <div className="ttml-dialog-backdrop" onClick={onClose}>
+    <div className="ttml-dialog-backdrop" {...dismissOnBackdrop(onClose)}>
       <div
         className="ttml-dialog ttml-metadata"
         role="dialog"

@@ -1,3 +1,4 @@
+import { dismissOnBackdrop } from "./backdrop";
 import { createContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Award, ExternalLink, Music2, Play, UserRound, X } from "lucide-react";
 import { getHost } from "./host";
@@ -116,7 +117,7 @@ function UnisonProfileSheet({ profile, onClose }: { profile: UnisonProfile; onCl
 
   return <dialog ref={dialog} className="lyssna-song-sheet lyssna-unison-profile-sheet" aria-labelledby={title}
     onCancel={(event) => { event.preventDefault(); onClose(); }}
-    onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    {...dismissOnBackdrop(onClose)}
     onKeyDown={(event) => {
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); }
       else if (event.key === "F11") event.stopPropagation();

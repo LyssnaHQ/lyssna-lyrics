@@ -1,7 +1,7 @@
 import type { Line, Lyrics, Word } from "./lyssna/types";
 import type { TransferLyrics } from "./lyssna/transfer-format";
 import { fromLrc } from "./lrc";
-import { normalizeSongPart, voicesOf } from "./creator/song-parts";
+import { normalizeSongPart, voicesOf, voiceStyle } from "./creator/song-parts";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
 
 export const lyricsChanged = "lyssna-lyrics:lyrics";
@@ -287,7 +287,7 @@ export function parseLocalTtml(text: string, recordingDuration?: number): Lyrics
       if (voices.length < 2) return;
       const index = !name && id === "v1000" ? voices.findIndex(voice => voice.includes(" & "))
         : voices.findIndex(voice => voice.toLowerCase() === (name ?? names.get(id))?.toLowerCase());
-      return (["first", "second", "third"] as const)[index];
+      return voiceStyle(index);
     };
     const main = lyricLine(element, start, end, role(element) === "x-bg", opposite, useWordTiming, voiceOf, agent);
     const data = annotations.get(attribute(element, "key") ?? "");

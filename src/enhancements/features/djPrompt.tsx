@@ -1,3 +1,4 @@
+import { dismissOnBackdrop } from "../../backdrop";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
 import { logDiagnostic } from "../../diagnostics";
@@ -99,7 +100,7 @@ function DJPrompt({ host, target, close, submit }: {
   return <dialog ref={dialog} className="lyssna-dj-prompt" aria-labelledby={title} aria-describedby={help}
     onClose={() => { voiceCapture.current?.abort(); close(); }}
     onKeyDown={(event) => event.stopPropagation()}
-    onClick={(event) => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
+    {...dismissOnBackdrop(() => dialog.current?.close())}>
     <form onSubmit={(event) => { event.preventDefault(); send(text); }}>
       <header>
         <img src={DJ_COVER} alt="" width={44} height={44} />
