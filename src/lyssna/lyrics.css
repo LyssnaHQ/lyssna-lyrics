@@ -925,12 +925,23 @@
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
-/* Slanted glyphs can extend beyond the inline gradient even with room in
-   the marquee. Extend its paint area without moving the text or colors. */
+/* Reserve the title's overhang at its own font size, not the smaller
+   marquee font. Keep it inside the measured width for scrolling. */
+[data-rainbow-lyrics] .lyrics-title .marquee-content {
+  padding-inline: 0;
+}
+[data-rainbow-lyrics] .lyrics-title .song-title {
+  padding-inline: 0.5em;
+}
+/* Give the gradient a full paint box on both axes. Repeat vertically
+   through the bleed while keeping the hue anchored to the text. */
 [data-rainbow-lyrics] :is(.lyrics-title, .lyrics-artist-names, .lyrics-year) .rainbow-text {
-  padding-inline: 0.35em;
-  margin-inline: -0.35em;
+  display: inline-block;
+  white-space: pre;
+  padding: 0.25em 0.5em;
+  margin: -0.25em -0.5em;
   background-origin: content-box;
+  background-repeat: repeat;
   pointer-events: none;
 }
 [data-rainbow-lyrics] .lyric-section-voice {
