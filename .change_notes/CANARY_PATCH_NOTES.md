@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-6fb451a
+
+### ✨ Highlights
+
+- Hovering over an actively sung line now gives it a steady glow without white patches following individual letters. Word timing and movement continue during hover.
+
 ## v1.6.0-71c70d8
 
 ### ✨ Highlights
