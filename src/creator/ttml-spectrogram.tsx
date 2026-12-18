@@ -239,6 +239,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   picked,
   selectedWords,
   onSeek,
+  onTimelineSelect,
   onLines,
   onCursor,
   onPickWord,
@@ -268,6 +269,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   picked: ReadonlySet<number>;
   selectedWords: readonly Cursor[];
   onSeek: (ms: number) => void;
+  onTimelineSelect: () => void;
   onLines: (lines: CreatorLine[]) => void;
   onCursor: (at: Cursor) => void;
   onPickWord: (event: React.MouseEvent, at: Cursor) => boolean;
@@ -696,7 +698,9 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     event.preventDefault();
     const up = (done: PointerEvent) => {
       window.removeEventListener("pointerup", up);
-      onSeek(timeAt(done.clientX) - offset);
+      const position = timeAt(done.clientX) - offset;
+      onTimelineSelect();
+      onSeek(position);
     };
     window.addEventListener("pointerup", up);
   };
@@ -732,6 +736,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     rulerDrag.current = undefined;
     if (rulerTip.current) rulerTip.current.hidden = true;
     const position = event.type === "pointerup" ? Math.max(0, timeAt(event.clientX) - offset) : undefined;
+    if (position !== undefined) onTimelineSelect();
     if (active.audio) active.audio.finish(position);
     else if (position !== undefined) onSeek(position);
   };

@@ -286,6 +286,7 @@ const SECTION_NAMES = ["Intro", "Verse", "Pre-Chorus", "Chorus", "Post-Chorus", 
 
 type DraftHistory = {
   lines: CreatorLine[];
+  timingCursor?: Cursor;
   draft?: { text: string; metadata?: MetaEntry[]; appleOriginal?: Lyrics["appleOriginal"] };
 };
 
@@ -341,9 +342,11 @@ function serializedLine(line: CreatorLine) {
   return text;
 }
 
-function sameDraftLines(left: CreatorLine[], right: CreatorLine[]) {
+function sameDraftLines(left: CreatorLine[], right: CreatorLine[], includeDirection = false) {
   return left === right || (left.length === right.length &&
-    left.every((line, index) => line === right[index] || serializedLine(line) === serializedLine(right[index])));
+    left.every((line, index) => line === right[index] ||
+      ((!includeDirection || line.direction === right[index].direction) &&
+        serializedLine(line) === serializedLine(right[index]))));
 }
 
 function readRowTiming(line: CreatorLine) {
@@ -536,6 +539,10 @@ export function TtmlCreator({
   const geniusTextDraft = useRef<{ uri: string; text: string; lines: CreatorLine[] }>(undefined);
   const [cursor, setCursor] = useState<Cursor>({ line: 0, unit: 0 });
   const manualTimingCursor = useRef<Cursor | undefined>(undefined);
+  const stateRef = useRef({ lines, cursor });
+  stateRef.current = { lines, cursor };
+  const scrolledAt = useRef(0);
+  const timingScrollFromLine = useRef<number | undefined>(undefined);
   const previewReturn = useRef<"position" | "centering" | undefined>("position");
   const history = useRef<{ past: DraftHistory[]; future: DraftHistory[] }>({
     past: [],
@@ -819,13 +826,14 @@ export function TtmlCreator({
   });
 
   const setLines = useCallback(
-    (next: CreatorLine[] | ((previous: CreatorLine[]) => CreatorLine[])) => {
+    (next: CreatorLine[] | ((previous: CreatorLine[]) => CreatorLine[]), timingCursor?: Cursor) => {
       const previous = linesRef.current;
       const updated = typeof next === "function" ? next(previous) : next;
       if (lockText.current && !sameCreatorText(previous, updated)) return;
       const value = lockText.current ? updated : joinHyphenated(updated);
-      if (value === previous) return;
-      history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), { lines: previous }];
+      // Repeated snaps and clearing an empty timing can produce fresh but identical lines.
+      if (sameDraftLines(previous, value, true)) return;
+      history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), { lines: previous, timingCursor }];
       history.current.future = [];
       replaceLines(value);
     },
@@ -836,9 +844,21 @@ export function TtmlCreator({
     if (!entry || (lockText.current && (entry.draft || !sameCreatorText(linesRef.current, entry.lines)))) return;
     history.current[from].pop();
     const { text, metadata, appleOriginal } = current.current;
-    history.current[to].push({ lines: linesRef.current, draft: entry.draft && { text, metadata, appleOriginal } });
+    const at = stateRef.current.cursor;
+    history.current[to].push({
+      lines: linesRef.current,
+      timingCursor: entry.timingCursor && at,
+      draft: entry.draft && { text, metadata, appleOriginal },
+    });
     replaceLines(entry.lines);
-    setCursor(at => clampCursor(entry.lines, at));
+    const restored = entry.timingCursor ?? clampCursor(entry.lines, at);
+    if (entry.timingCursor) {
+      scrolledAt.current = Date.now();
+      timingScrollFromLine.current ??= at.line;
+      manualTimingCursor.current = restored;
+    }
+    stateRef.current.cursor = restored;
+    setCursor(restored);
     if (entry.draft) {
       setText(entry.draft.text);
       setMetadata(entry.draft.metadata);
@@ -1187,6 +1207,20 @@ export function TtmlCreator({
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const pickedRef = useRef(picked);
   pickedRef.current = picked;
+  const releaseSingleLine = useCallback((at: Cursor) => {
+    const selection = pickedRef.current;
+    if (selection.size === 1 && selection.has(at.line)) setPicked(new Set());
+  }, []);
+  const clickWord = useCallback((event: ReactMouseEvent, at: Cursor) => {
+    if (pickedRef.current.size) {
+      releaseSingleLine(at);
+      return false;
+    }
+    if (pickModifiedWord(event, at)) return true;
+    setGroup(previous => previous.length ? [] : previous);
+    setSpaces(previous => previous.length ? [] : previous);
+    return false;
+  }, [pickModifiedWord, releaseSingleLine]);
   const copiedLines = useRef<{ text: string; lines: CreatorLine[] }>(undefined);
   const insertCopiedLines = useCallback((after: number, copies: CreatorLine[], unit = 0, keepSections = true) => {
     const next = insertLineCopies(linesRef.current, after, copies, keepSections);
@@ -1929,7 +1963,28 @@ export function TtmlCreator({
       onPlayer({ command: "seek", positionMs: Math.max(0, Math.round(ms)) }),
     [onPlayer],
   );
-  const playFrom = useCallback((positionMs: number) => onPlayer({ command: "playFrom", positionMs }), [onPlayer]);
+  const clearTimelineSelection = useCallback(() => {
+    setPicked(previous => previous.size ? new Set() : previous);
+    setGroup(previous => previous.length ? [] : previous);
+    setSpaces(previous => previous.length ? [] : previous);
+    shiftClickSelection.current = undefined;
+    manualTimingCursor.current = undefined;
+    const tree = root.getRootNode() as Document | ShadowRoot;
+    const active = tree.activeElement;
+    if (active instanceof window.HTMLElement && root.contains(active) && active.matches(shortcutFields)) {
+      active.blur();
+    }
+    const selection = (tree as { getSelection?(): Selection | null }).getSelection?.() ?? window.getSelection();
+    if (selection?.anchorNode && root.contains(selection.anchorNode)) selection.removeAllRanges();
+  }, [root, window]);
+  const seekTimeline = useCallback((ms: number) => {
+    clearTimelineSelection();
+    seek(ms);
+  }, [clearTimelineSelection, seek]);
+  const playFrom = useCallback((positionMs: number) => {
+    clearTimelineSelection();
+    onPlayer({ command: "playFrom", positionMs });
+  }, [clearTimelineSelection, onPlayer]);
   const playUnit = useCallback(
     (at: Cursor) => {
       const unit = lines[at.line]?.units[at.unit];
@@ -1989,9 +2044,6 @@ export function TtmlCreator({
     snapshot(true);
     setSavedAt(Date.now());
   };
-  const stateRef = useRef({ lines, cursor });
-  stateRef.current = { lines, cursor };
-
   const selectTimingWord = useCallback((at: Cursor) => {
     manualTimingCursor.current = at;
     stateRef.current.cursor = at;
@@ -2019,8 +2071,6 @@ export function TtmlCreator({
   }, [group, inGroup, lines, notify, selectTimingWord, setLines]);
   const wordField = useRef<HTMLInputElement>(null);
   const textRedoField = useRef<HTMLInputElement>(undefined);
-  const scrolledAt = useRef(0);
-  const timingScrollFromLine = useRef<number | undefined>(undefined);
   const editable = !draftPreview && !textMode && lines.length > 0 && !previewing;
   const position = useCreatorClock(isPlaying, heard, { enabled: editable, boundaries: rowTiming.boundaries, tapOffset: offset });
   useEffect(() => {
@@ -2471,7 +2521,7 @@ export function TtmlCreator({
               scrolledAt.current = Date.now();
               timingScrollFromLine.current ??= cursor.line;
             }
-            setLines(timed);
+            setLines(timed, at);
             if (at !== cursor) {
               stateRef.current.cursor = at;
               setCursor(at);
@@ -2489,7 +2539,7 @@ export function TtmlCreator({
               scrolledAt.current = Date.now();
               timingScrollFromLine.current ??= cursor.line;
             }
-            setLines(result.lines);
+            setLines(result.lines, at);
             if (manual) manualTimingCursor.current = result.cursor;
             stateRef.current.cursor = result.cursor;
             setCursor(result.cursor);
@@ -2502,7 +2552,7 @@ export function TtmlCreator({
             (before && lineSpan(before)?.end) ??
             read();
           seek(from - 2000);
-        } else if (action === "clear") setLines(clearTiming(lines, cursor));
+        } else if (action === "clear") setLines(clearTiming(lines, cursor), cursor);
         else handled = false;
       }
 
@@ -4086,11 +4136,7 @@ export function TtmlCreator({
                                     }}
                                     onClick={(event) => {
                                       event.currentTarget.focus({ preventScroll: true });
-                                      if (!picked.size) {
-                                        if (pickModifiedWord(event, at)) return;
-                                        setGroup([]);
-                                        setSpaces([]);
-                                      }
+                                      if (clickWord(event, at)) return;
                                       setCursor(at);
                                     }}
                                     onDoubleClick={(event) => {
@@ -4200,6 +4246,7 @@ export function TtmlCreator({
                               (selected && (cursor.part ?? 0) === index);
                             return <span key={index} className={active ? "active" : undefined} onClick={(event) => {
                               event.stopPropagation();
+                              releaseSingleLine(at);
                               selectTimingWord({ ...at, part: index });
                             }}>{part}</span>;
                           })}
@@ -4283,11 +4330,7 @@ export function TtmlCreator({
                               event.currentTarget.focus({ preventScroll: true });
                               if (lineIndex !== cursor.line)
                                 clickedLine.current = lineIndex;
-                              if (!picked.size) {
-                                if (pickModifiedWord(event, at)) return;
-                                setGroup([]);
-                                setSpaces([]);
-                              }
+                              if (clickWord(event, at)) return;
                               selectTimingWord(at);
                             }}
                             onDoubleClick={(event) => {
@@ -4557,9 +4600,10 @@ export function TtmlCreator({
           picked={picked}
           selectedWords={group}
           onSeek={seek}
+          onTimelineSelect={clearTimelineSelection}
           onLines={setLines}
           onCursor={setCursor}
-          onPickWord={pickModifiedWord}
+          onPickWord={clickWord}
           onMergeWords={mergeSelectedWords}
           onPlayFrom={playFrom}
           onWordContextMenu={(event, at) => {
@@ -4572,7 +4616,7 @@ export function TtmlCreator({
       ) : <CreatorAudioFooter showShortcut={showShortcut} uri={here && track.duration_ms > 0 ? track.uri : undefined} canLoadAudio={here} transport={playbar?.transport} />)}
       {barSlot && createPortal(
         <TtmlBar playing={isPlaying} duration={track.duration_ms}
-          peaks={waveformPeaks} spans={barSpans} onSeek={seek}
+          peaks={waveformPeaks} spans={barSpans} onSeek={seekTimeline}
           track={playing?.uri === track.uri ? playing : track} recording={here ? recording : undefined}
           speedControl={speedControl} />, barSlot)}
       {playbar?.play && here && state.speedEnabled && createPortal(
