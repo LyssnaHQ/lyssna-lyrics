@@ -838,7 +838,7 @@
   background-image: linear-gradient(
     var(--lyric-sweep-direction, 90deg),
     var(--sung-color, rgb(var(--lyric-rgb, 255 255 255) / var(--sung-alpha))) var(--sweep-start-stop),
-    rgb(var(--lyric-rgb, 255 255 255) / var(--unsung-alpha)) var(--sweep-end-stop)
+    var(--unsung-color, rgb(var(--lyric-rgb, 255 255 255) / var(--unsung-alpha))) var(--sweep-end-stop)
   );
   background-clip: text;
   -webkit-background-clip: text;
@@ -870,10 +870,20 @@
   :is(.lyric-syllable:not(.emphasis), .lyric-letter, .lyric-plain) {
   text-shadow:
     0 0 clamp(3px, 0.09em, 7px) color-mix(in srgb, var(--voice-hover-glow, white) 18%, transparent),
-    0 0 clamp(10px, 0.25em, 20px) color-mix(in srgb, var(--voice-hover-glow, white) 64%, transparent);
+    0 0 var(--hover-glow-radius, clamp(10px, 0.25em, 20px)) color-mix(in srgb, var(--voice-hover-glow, white) 64%, transparent);
+}
+.lyric-line.active[data-voice-color]:hover .lyric-main {
+  --hover-glow-radius: clamp(13px, 0.34em, 26px);
 }
 .lyric-line.active:hover .lyric-main :is(.lyric-syllable:not(.emphasis), .lyric-letter, .lyric-plain) {
   --voice-hover-glow: rgb(var(--voice-rgb, 255 255 255) / 0.92);
+}
+/* Cover the whole glyph, including the part ahead of the sweep. Keep
+   timing in the two alpha values and resolve singer overrides per word. */
+.lyrics-display:not([data-rainbow-lyrics]) .lyric-line.active[data-voice-color]:hover
+  .lyric-main :is(.lyric-paint, .lyric-plain) {
+  --sung-color: color-mix(in srgb, rgb(var(--voice-rgb) / var(--sung-alpha)) 42%, rgb(255 255 255 / var(--sung-alpha)));
+  --unsung-color: color-mix(in srgb, rgb(var(--voice-rgb) / var(--unsung-alpha)) 42%, rgb(255 255 255 / var(--unsung-alpha)));
 }
 .lyrics-display[data-apple-style] .lyric-line:not(.background-vocal) {
   --sung-alpha: 1;

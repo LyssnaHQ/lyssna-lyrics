@@ -1030,6 +1030,7 @@ const LyricRow = memo(function LyricRow({
       dir="auto"
       className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}`}
       data-voice-glow={voiceGlow !== undefined || undefined}
+      data-voice-color={voiceRgb ? "" : undefined}
       data-lyric-distant={distantHeight !== undefined || undefined}
       style={{
         height: distantHeight || undefined,
