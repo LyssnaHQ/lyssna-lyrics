@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-e7f5d67
+
+### ✨ Highlights
+
+- The **Account** tab now groups settings under **Account**, **Admin**, and **Playlist**. Only admins see **Admin**.
+- Refresh your playlist to update its cover. It now says **Originals only** when every synced song is an original submission.
+
 ## v1.6.0-0a7083e
 
 ### ✨ Highlights
