@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-4819f56
+
+### ✨ Highlights
+
+- **Word sung by** and **Line sung by** now open compact singer lists in TTML Creator. Hover or click to choose a singer for one or more words or lines.
+
 ## v1.6.0-cd52f49
 
 ### ✨ Highlights
