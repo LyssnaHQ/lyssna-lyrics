@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-867328b
+
+### ✨ Highlights
+
+- **Open Genius in browser** now keeps your current TTML Creator view open and skips the prompt to paste lyrics.
+
 ## v1.6.0-7216368
 
 ### ✨ Highlights
