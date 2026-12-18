@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-4169eb6
+
+### ✨ Highlights
+
+- Click any artist in **Wanted** to open their Spotify profile. If the profile is unavailable, Spotify searches for that artist.
+
 ## v1.6.0-9f7215c
 
 ### 🛠️ Fixes
