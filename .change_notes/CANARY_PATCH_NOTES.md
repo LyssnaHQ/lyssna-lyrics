@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-c885d18
+
+### ✨ Highlights
+
+- **Use suggested Duet** now switches sides when the lead singer changes. The first Spotify artist always takes the main side. Background vocals stay with their lead, even when someone else sings them.
+- To update a saved draft, choose **Genius > Apply suggested Duet**.
+
 ## v1.6.0-91b6dbb
 
 ### ✨ Highlights
