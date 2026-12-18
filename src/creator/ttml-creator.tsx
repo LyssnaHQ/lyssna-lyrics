@@ -4596,6 +4596,11 @@ export function TtmlCreator({
           predictAfterPause={predictAfterPause}
           suggestDuet={suggestDuet}
           autoSplit={autoSplit}
+          learnedCount={Object.keys(learned).length}
+          onForgetSplits={() => {
+            writeStorage(SPLITS_KEY, null);
+            setLearned({});
+          }}
           onAutoSplit={on => {
             setAutoSplit(on);
             writeStorage(AUTO_SPLIT_KEY, on ? null : "0");
