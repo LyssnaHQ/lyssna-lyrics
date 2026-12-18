@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-95937d1
+
+### ✨ Highlights
+
+- **Spotify Tweaks > Playlists > Playlist cover art** now preloads covers when Spotify starts so they appear faster the first time you open **Add to playlist**.
+
 ## v1.6.0-3c8bf50
 
 ### ✨ Highlights
