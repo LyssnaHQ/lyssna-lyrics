@@ -65,6 +65,11 @@
   vertical-align: 1px;
   white-space: nowrap;
 }
+.setting-badge.playlist-id {
+  background: light-dark(#e7e7e7, #383838);
+  color: light-dark(#494949, #dedede);
+  user-select: all;
+}
 button.setting-badge {
   cursor: pointer;
 }

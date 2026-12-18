@@ -632,7 +632,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     if (current) current.push(...unread);
     else unreadByCategory.set(category, unread);
   }
-  if (profile?.id) addCategoryBadges("Account", ["submission-playlist", "submission-playlist-order", "submission-playlist-minor"]);
+  if (profile?.id) addCategoryBadges("Account", ["submission-playlist", "submission-playlist-order", "submission-playlist-minor", "submission-playlist-schedule"]);
   if (!creatorSections) {
     addCategoryBadges("Sources", sourceIds.map(id => `source:${id}`));
     addCategoryBadges("Spotify Tweaks", [performanceSettingsEntry, ...submenuBadgeIds(performanceSettingsEntry)]);

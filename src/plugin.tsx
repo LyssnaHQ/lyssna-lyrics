@@ -80,6 +80,7 @@ import { startWrapped } from "./wrapped-view";
 import { currentWrappedCue, subscribeWrappedCue, type WrappedCue } from "./wrapped-playback";
 import { preparedWrappedLyrics, wrappedTrackDuration, type WrappedLyricCache } from "./wrapped-lyrics";
 import { startLyssnaNotifications } from "./lyssna-notifications";
+import { startSubmissionPlaylist } from "./submission-playlist";
 import { cachedLyssnaProfile, lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs } from "./lyssna-act-as";
 import { isReviewerNotification } from "./creator/submission-feedback";
@@ -1663,6 +1664,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   initializeSettingsBadges(options.hiddenVersion ?? options.channels[options.channel]);
   const capture = createSpotifyCapture(host);
   const notifications = startLyssnaNotifications();
+  const stopSubmissionPlaylist = startSubmissionPlaylist(host, notifications);
   importPluginPreferences();
   const stylesheet = document.createElement("style");
   stylesheet.textContent = `${fontCss}\n${desktopCss}\n${settingsCss}\n${ttmlCss}\n${meterCss}\n${viewCss}\n${scrollbars}\n${windowDragCss}\n${dropdownCss}`;
@@ -2526,6 +2528,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       button?.remove();
       reviewButton?.dispose();
       whatsNewButton?.dispose();
+      stopSubmissionPlaylist();
       notifications.dispose();
       feedbackSeek?.abort();
       disposeSidebarPanel("review");

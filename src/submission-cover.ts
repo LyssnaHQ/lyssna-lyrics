@@ -1,7 +1,11 @@
 import { lyssnaLogo } from "./host";
 
 async function loadAvatar(url: string) {
-  const response = await fetch(url, { credentials: "omit", signal: AbortSignal.timeout(6000) });
+  // The account header caches a plain <img> response without CORS headers.
+  // Keep the canvas-readable response separate, including across restarts.
+  const source = new URL(url);
+  if (source.origin === "https://api.lyssna.org") source.searchParams.set("cover", "1");
+  const response = await fetch(source, { mode: "cors", credentials: "omit", signal: AbortSignal.timeout(8000) });
   if (!response.ok) throw new Error("Avatar unavailable.");
   return createImageBitmap(await response.blob());
 }
