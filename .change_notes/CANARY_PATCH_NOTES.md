@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-8efd307
+
+### ✨ Highlights
+
+- **Fix splits** now checks speech suggestions for words missing from the dictionary. It can correct **an/oth/er** and **an/o/ther** to **a/no/ther** while keeping the original timings. Your saved splits still take priority.
+
 ## v1.6.0-9424c55
 
 ### ✨ Highlights
