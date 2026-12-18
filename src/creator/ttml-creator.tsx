@@ -3453,6 +3453,7 @@ export function TtmlCreator({
 
   return (
     <section className={`ttml-creator${playbar?.wave ? " with-playbar" : ""}`} aria-label="TTML Creator"
+      data-liquid-glass={state.settings.liquid_glass || undefined}
       data-scaled={editorScale < 1 || undefined}
       style={{ zoom: editorScale, "--ttml-overlay-zoom": 1 / editorScale } as CSSProperties}>
       <header className="ttml-head">

@@ -892,45 +892,59 @@
   justify-content: flex-end;
   gap: 6px;
 }
-.ttml-creator .format-panel {
-  border: 0;
-  border-radius: 18px;
-  background: #1e1e23bf;
-  -webkit-backdrop-filter: blur(40px) saturate(180%);
-  backdrop-filter: blur(40px) saturate(180%);
-  box-shadow:
-    inset 0 0 0 1px #ffffff1f,
-    inset 0 1px 0 #ffffff33,
-    0 12px 40px #0008;
-}
-.ttml-creator :is(.format-version, .format-issue) {
-  border-radius: 12px;
-  background: #ffffff0f;
-  box-shadow:
-    inset 0 0 0 1px #ffffff12,
-    inset 0 1px 0 #ffffff1a;
-}
-.ttml-creator .format-version-pick {
-  border-radius: 10px;
-  background: #0000002e;
-}
-.ttml-creator .format-context {
-  border-radius: 8px;
-  background: #00000038;
+@media not (prefers-reduced-transparency: reduce) {
+  .ttml-creator[data-liquid-glass] .format-panel {
+    border: 0;
+    border-radius: 18px;
+    background: #1e1e23bf;
+    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    backdrop-filter: blur(40px) saturate(180%);
+    box-shadow:
+      inset 0 0 0 1px #ffffff1f,
+      inset 0 1px 0 #ffffff33,
+      0 12px 40px #0008;
+  }
+  .ttml-creator[data-liquid-glass] :is(.format-version, .format-issue) {
+    border-radius: 12px;
+    background: #ffffff0f;
+    box-shadow:
+      inset 0 0 0 1px #ffffff12,
+      inset 0 1px 0 #ffffff1a;
+  }
+  .ttml-creator[data-liquid-glass] .format-version-pick {
+    border-radius: 10px;
+    background: #0000002e;
+  }
+  .ttml-creator[data-liquid-glass] .format-context {
+    border-radius: 8px;
+    background: #00000038;
+  }
 }
 .format-panel {
+  --panel-width: min(460px, 90vw);
   box-sizing: border-box;
-  align-content: start;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 10px;
-  width: min(460px, 90vw);
+  width: var(--panel-width);
   max-height: min(70vh, 640px);
   padding: 14px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   overflow-wrap: anywhere;
   font-size: 13px;
   text-align: left;
 }
+.format-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  margin-inline-end: -6px;
+  padding-inline-end: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.format-results > * { flex: none; }
 .format-panel-head button:first-of-type { margin-left: auto; }
 .ttml-dialog-backdrop.format-popover { background: transparent; }
 .format-popover .format-panel { position: absolute; }
