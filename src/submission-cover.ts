@@ -10,7 +10,7 @@ async function loadAvatar(url: string) {
   return createImageBitmap(await response.blob());
 }
 
-function drawSubmissionCover(canvas: HTMLCanvasElement, username: string, order: string, filter: string, avatar?: ImageBitmap) {
+function drawSubmissionCover(canvas: HTMLCanvasElement, username: string, order: string, filter: string, title: string, avatar?: ImageBitmap) {
   const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) throw new Error("Canvas unavailable.");
   ctx.setTransform(canvas.width / 1024, 0, 0, canvas.height / 1024, 0, 0);
@@ -63,7 +63,7 @@ function drawSubmissionCover(canvas: HTMLCanvasElement, username: string, order:
     ctx.fillText(text, x, y, available);
   };
   label("Lyssna", 176, 139, 68, 750, "#ffffff");
-  label("Submissions", 70, 591, 148, 800, "#ffffff");
+  label(title, 70, 591, 148, 800, "#ffffff");
   if (avatar) {
     const side = Math.min(avatar.width, avatar.height);
     ctx.save();
@@ -82,12 +82,12 @@ function drawSubmissionCover(canvas: HTMLCanvasElement, username: string, order:
   if (filter) label(filter, 76, 948, 45, 500, "#b9d5cd");
 }
 
-export async function submissionCover(username: string, order: string, filter: string, avatarUrl?: string) {
+export async function submissionCover(username: string, order: string, filter: string, title: string, avatarUrl?: string) {
   const avatar = avatarUrl ? await loadAvatar(avatarUrl).catch(() => undefined) : undefined;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1024;
   try {
-    drawSubmissionCover(canvas, username, order, filter, avatar);
+    drawSubmissionCover(canvas, username, order, filter, title, avatar);
     const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", 0.92));
     if (!blob) throw new Error("Couldn't encode playlist artwork.");
     return { file: new File([blob], "lyssna.jpg", { type: "image/jpeg" }), missingAvatar: !!avatarUrl && !avatar };

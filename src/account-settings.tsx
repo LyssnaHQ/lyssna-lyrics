@@ -159,7 +159,7 @@ export function AccountSettings({ ready, host, track, signedIn, profile, profile
     </SettingsSection>}
     {account?.id && <SettingsSection category="Account" title="Playlist" icon={ListMusic}>
       {spotify
-        ? <SubmissionPlaylist key={`${account.id}:${spotify}`} host={host} account={account.id} username={account.username} spotify={spotify} setFeedback={playlistNotice} />
+        ? <SubmissionPlaylist key={`${account.id}:${spotify}`} host={host} account={account.id} username={account.username} spotify={spotify} reviewer={canReview(role)} setFeedback={playlistNotice} />
         : <SettingRow label={submissionPlaylistName(account.username)} help="Spotify account unavailable. Reload Spotify to manage your playlist." />}
     </SettingsSection>}
   </>;
