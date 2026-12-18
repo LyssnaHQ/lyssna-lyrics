@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-5e4a06b
+
+### ✨ Highlights
+
+- Playlist covers now show your Lyssna profile picture beside your @username. Select **Refresh** to update an existing cover. The cover preview is gone from Account settings.
+
 ## v1.6.0-caee870
 
 ### ✨ Highlights
