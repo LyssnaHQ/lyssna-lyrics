@@ -6,7 +6,8 @@ import {
 } from "../config";
 import { encoreMenu, getEncoreSubmenuTrigger, isElementVisible } from "../dom";
 import { observeMenus } from "../observeMenus";
-import { lookupPlaylistUriByName } from "../playlistFolders";
+import { lookupPlaylistUriByName, playlistMenuEntries } from "../playlistFolders";
+import { getPlaylistImageFromGraphQL } from "../playlist-artwork";
 import {
   addPlaylistImage,
   cleanupDetachedStates,
@@ -29,6 +30,40 @@ import { getPlaylistUriFromRow } from "./playlistMenu/nativeMenu";
 
 let observer: MutationObserver | null = null;
 let hasAppliedCleanup = false;
+let coverWarmup: AbortController | undefined;
+
+async function preloadCovers(signal: AbortSignal) {
+  // The controller can start before Spotify finishes loading the library.
+  let covers = await playlistMenuEntries();
+  for (const delay of [1200, 3000]) {
+    if (signal.aborted || covers?.size) break;
+    await new Promise(resolve => window.setTimeout(resolve, delay));
+    if (signal.aborted) return;
+    covers = await playlistMenuEntries();
+  }
+  if (!covers?.size || signal.aborted) return;
+
+  // Share the iterator across workers. Leave the image bytes in Chromium's
+  // cache instead of retaining a decoded image for every playlist.
+  const entries = covers.entries();
+  const seen = new Set<string>();
+  async function worker() {
+    for (const [uri, source] of entries) {
+      if (signal.aborted) return;
+      const url = source ?? await getPlaylistImageFromGraphQL(uri);
+      if (signal.aborted) return;
+      if (!url || seen.has(url)) continue;
+      seen.add(url);
+      await new Promise<void>(resolve => {
+        const image = new Image();
+        image.fetchPriority = "low";
+        image.onload = image.onerror = () => resolve();
+        image.src = url;
+      });
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, covers.size) }, worker));
+}
 
 function getSelectedFolders() {
   const settings = getSettings();
@@ -153,6 +188,13 @@ function resetPlaylistMenuCleanup() {
 
 function refreshPlaylistMenuController() {
   const settings = getSettings();
+  if (settings.showPlaylistMenuCoverArt && !coverWarmup) {
+    coverWarmup = new AbortController();
+    void preloadCovers(coverWarmup.signal);
+  } else if (!settings.showPlaylistMenuCoverArt) {
+    coverWarmup?.abort();
+    coverWarmup = undefined;
+  }
   const active =
     settings.showPlaylistMenuCoverArt ||
     (settings.overridePlaylistFolderBehavior &&

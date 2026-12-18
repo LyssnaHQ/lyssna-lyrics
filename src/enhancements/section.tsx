@@ -132,7 +132,7 @@ export default function EnhancementsSection({ notice, managePerformance }: { not
           {!folders.length && <SettingRow label="No folders cached" help="Scan your library to find playlist folders." keywords={folderKeywords} />}
         </div>
       </div>}
-      <SettingRow label="Playlist cover art" help="Show covers in the Add to playlist menu.">
+      <SettingRow settingId="showPlaylistMenuCoverArt" label="Playlist cover art" help="Preload covers when Spotify starts for the Add to playlist menu.">
         <Toggle label="Playlist cover art" checked={settings.showPlaylistMenuCoverArt} onChange={value => change("showPlaylistMenuCoverArt", value)} />
       </SettingRow>
     </SettingsSection>

@@ -1,5 +1,6 @@
 import { Spicetify } from "./compat";
 import { normalizeText } from "./dom";
+import { wrappedImage } from "../wrapped-data";
 import {
   setCachedPlaylistFolders,
   type PlaylistFolderEntry,
@@ -98,32 +99,62 @@ function collectDirectPlaylistCandidates(
   return target;
 }
 
-let playlistNames: { expires: number; value: Promise<Map<string, string | null>> } | undefined;
+type MenuIndex = {
+  names: Map<string, string | null>;
+  covers: Map<string, string | undefined>;
+};
+let menuIndex: { expires: number; value: Promise<MenuIndex> } | undefined;
+let lastMenuIndex: MenuIndex | undefined;
+
+async function readMenuIndex(): Promise<MenuIndex> {
+  const names = new Map<string, string | null>();
+  const covers = new Map<string, string | undefined>();
+  const root = Spicetify.Platform?.RootlistAPI;
+  const data = await (root?.getContents?.() ?? root?.getRootContents?.());
+  function visit(value: unknown) {
+    if (!value || typeof value !== "object") return;
+    const node = value as Record<string, unknown>;
+    const uri = readString(node.uri);
+    if (/^spotify:playlist:[A-Za-z0-9]+$/.test(uri)) {
+      const label = normalizeText(extractName(node));
+      if (label) names.set(label, names.has(label) && names.get(label) !== uri ? null : uri);
+      if (node.canAdd !== false && !covers.has(uri)) {
+        const images = Array.isArray(node.images) ? node.images : [];
+        const source = images.map(image => wrappedImage(image?.url ?? image)).find(Boolean);
+        covers.set(uri, source);
+      }
+    }
+    for (const child of collectChildren(node)) visit(child);
+  }
+  visit(data);
+  return { names, covers };
+}
+
+function getMenuIndex() {
+  if (menuIndex && menuIndex.expires > Date.now()) return menuIndex.value;
+  const value = readMenuIndex().catch(() => undefined);
+  menuIndex = { expires: Date.now() + 30_000, value };
+  void value.then(index => {
+    if (menuIndex?.value !== value) return;
+    if (index) lastMenuIndex = index;
+    if (!index?.covers.size) menuIndex.expires = Date.now() + 1000;
+  });
+  return value;
+}
 
 export async function lookupPlaylistUriByName(name: string) {
-  if (!playlistNames || playlistNames.expires <= Date.now()) {
-    playlistNames = {
-      expires: Date.now() + 30_000,
-      value: (async () => {
-        const names = new Map<string, string | null>();
-        const root = Spicetify.Platform?.RootlistAPI;
-        const data = await (root?.getContents?.() ?? root?.getRootContents?.());
-        function visit(value: unknown) {
-          if (!value || typeof value !== "object") return;
-          const node = value as Record<string, unknown>;
-          for (const { name, uri } of collectDirectPlaylistCandidates(node)) {
-            if (!/^spotify:playlist:[A-Za-z0-9]+$/.test(uri)) continue;
-            const label = normalizeText(name);
-            names.set(label, names.has(label) && names.get(label) !== uri ? null : uri);
-          }
-          for (const child of collectChildren(node)) visit(child);
-        }
-        visit(data);
-        return names;
-      })().catch(() => new Map<string, string | null>()),
-    };
-  }
-  return (await playlistNames.value).get(normalizeText(name)) ?? null;
+  const label = normalizeText(name);
+  // Refresh stale library data without delaying the first frame of the menu.
+  const pending = getMenuIndex();
+  return lastMenuIndex?.names.get(label) ?? (await pending)?.names.get(label) ?? null;
+}
+
+export function playlistMenuCover(uri: string) {
+  return lastMenuIndex?.covers.get(uri);
+}
+
+export async function playlistMenuEntries() {
+  return (await getMenuIndex())?.covers;
 }
 
 async function filterAddablePlaylists(candidates: PlaylistCandidate[]) {
@@ -315,7 +346,8 @@ function scanPlaylistFoldersFromSidebar(): PlaylistFolderEntry[] {
 }
 
 export async function refreshPlaylistFolderCache() {
-  playlistNames = undefined;
+  menuIndex = undefined;
+  lastMenuIndex = undefined;
   const apiFolders = await scanPlaylistFoldersFromApi();
   const folders = apiFolders.length > 0 ? apiFolders : scanPlaylistFoldersFromSidebar();
   setCachedPlaylistFolders(folders);

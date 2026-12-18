@@ -1,4 +1,5 @@
 import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "../../playlist-artwork";
+import { playlistMenuCover } from "../../playlistFolders";
 import { Spicetify } from "../../compat";
 import { getSetting, type PlaylistFolderEntry } from "../../config";
 import { encoreMenu, encoreMenuRow, useVisibleEncoreMenuOrder } from "../../dom";
@@ -160,7 +161,7 @@ function clearCustomContainer(state: CustomMenuState) {
   state.customContainer.replaceChildren();
 }
 
-function insertPlaylistImage(row: HTMLElement, source: string) {
+function insertPlaylistImage(row: HTMLElement, source: string, fallbackUri?: string) {
   if (!row.isConnected || row.querySelector(".spotify-plus-playlist-menu-image")) return;
 
   const button = getMenuItemButton(row);
@@ -175,6 +176,12 @@ function insertPlaylistImage(row: HTMLElement, source: string) {
   if (!encore) imageSlot.classList.add("djsDgqLgMea1jkvv2gAS");
   const image = document.createElement("img");
   image.className = "spotify-plus-playlist-menu-image";
+  if (fallbackUri) image.onerror = async () => {
+    image.onerror = null;
+    if (!image.isConnected) return;
+    const fallback = await getPlaylistImageFromGraphQL(fallbackUri) ?? getPlaylistImageSource(fallbackUri);
+    if (fallback && fallback !== source && image.isConnected) image.src = fallback;
+  };
   image.src = source;
   image.alt = "";
   image.setAttribute("aria-hidden", "true");
@@ -186,12 +193,14 @@ function insertPlaylistImage(row: HTMLElement, source: string) {
 export function addPlaylistImage(row: HTMLElement, uri: string | null) {
   if (!getSetting("showPlaylistMenuCoverArt") || !uri) return;
 
-  void getPlaylistImageFromGraphQL(uri).then((image) => {
+  const cached = playlistMenuCover(uri);
+  // Custom rows are attached after creation, so insert on the next microtask.
+  void (cached ? Promise.resolve(cached) : getPlaylistImageFromGraphQL(uri)).then((image) => {
     if (!getSetting("showPlaylistMenuCoverArt")) return;
 
     const source = image ?? getPlaylistImageSource(uri);
     if (source) {
-      insertPlaylistImage(row, source);
+      insertPlaylistImage(row, source, cached ? uri : undefined);
     }
   });
 }
