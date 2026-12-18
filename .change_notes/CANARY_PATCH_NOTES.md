@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-ebdbabe
+
+### ✨ Highlights
+
+- **Check (Beta)** in TTML Creator automatically sends timed draft lyrics to Lyssna for a formatting check 900 ms after you stop editing. See the error count or status on the toolbar and open Check to review suggestions.
+
 ## v1.6.0-412bc31
 
 ### ✨ Highlights
