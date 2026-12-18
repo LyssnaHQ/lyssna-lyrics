@@ -33,6 +33,7 @@ import {
   RotateCcw,
   Save,
   Scissors,
+  LoaderCircle,
   Send,
   Settings,
   Tags,
@@ -3203,7 +3204,8 @@ export function TtmlCreator({
   };
   const [submitting, setSubmitting] = useState(false);
   const submittable = !!track?.id && (!track.is_local || !!(here ? localIsrc : track.spotify?.isrc));
-  const submitLabel = revisionToResend ? "Resend for review" : "Submit to Lyssna";
+  const checkingSubmission = !!formatDialog?.forSubmit;
+  const submitLabel = checkingSubmission ? "Cancel formatting check" : revisionToResend ? "Resend for review" : "Submit to Lyssna";
   const unchangedRevision = !!revisionToResend && !!activeReview && reviewTtml === activeReview.baseline;
   const submissionTtml = () => revisionToResend ? saveReviewTtml() || ttml() : ttml();
   const formatContext = {
@@ -3556,7 +3558,7 @@ export function TtmlCreator({
               </div>
             )}
           </span>}
-          {showShortcut("formatCheck") && <button disabled={!lines.length || textMode || submitting || resettingSource}
+          {showShortcut("formatCheck") && <button disabled={!lines.length || textMode || submitting || checkingSubmission || resettingSource}
             title={textMode ? "Finish editing text before checking formatting"
               : [liveFormat.status, "Check formatting (beta). Sends draft lyrics to Lyssna for formatting review."].filter(Boolean).join("\n")}
             aria-label={`Check formatting (beta) ${liveFormat.status}`} onClick={event => setFormatDialog({
@@ -3568,18 +3570,18 @@ export function TtmlCreator({
             <span className="ttml-format-beta">Beta</span>{liveFormat.indicator}
           </button>}
           <button
-            onClick={checkSubmission}
+            onClick={checkingSubmission ? () => setFormatDialog(undefined) : checkSubmission}
             disabled={!done || (!revisionToResend && !submittable) || submitting || resettingSource ||
               unchangedRevision || textMode}
             aria-label={submitLabel}
-            aria-busy={submitting}
+            aria-busy={submitting || checkingSubmission}
             title={
-              textMode ? "Finish editing text before submitting" : revisionToResend ? "Check formatting before resending to the reviewer" : submittable
+              checkingSubmission ? submitLabel : textMode ? "Finish editing text before submitting" : revisionToResend ? "Check formatting before resending to the reviewer" : submittable
                 ? "Check formatting and submit to Lyssna"
                 : track.is_local ? "A local file needs an ISRC match before it can be submitted" : "Play a Spotify song to submit lyrics"
             }
           >
-            <Send size={15} />
+            {checkingSubmission ? <LoaderCircle size={15} className="ttml-format-spin" /> : <Send size={15} />}
             <span className="ttml-label">{submitLabel}</span>
           </button>
           <button
