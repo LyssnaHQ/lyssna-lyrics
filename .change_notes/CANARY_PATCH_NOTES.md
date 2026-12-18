@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-c6fda96
+
+### ✨ Highlights
+
+- **Rainbow** now paints farther around tall and slanted characters. Song titles reserve extra room at both ends as the font size increases.
+
 ## v1.6.0-f4f6280
 
 ### ✨ Highlights
