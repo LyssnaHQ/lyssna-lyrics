@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-663833c
+
+### ✍️ TTML Creator
+
+- The editor and estimated playback now share Lyssna's English syllable guide. Once the API update rolls out, dictionary corrections will arrive automatically. Offline splitting and personal splits still work.
+- **Check formatting** can apply syllable corrections when the API suggests them. Moving a split keeps the timings. Merging pieces preserves the word's start and end.
+
 ## v1.6.0-89fec8c
 
 ### ✨ Highlights
