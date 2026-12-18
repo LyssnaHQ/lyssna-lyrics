@@ -17,6 +17,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
+  ArrowLeft, ArrowLeftRight, ArrowRight, BetweenHorizontalEnd, BetweenHorizontalStart, BookmarkPlus,
+  CornerDownLeft, Eraser, Layers, Link2, Merge, MessageSquare, Pencil, Replace, Space, TextSelect, TimerOff, Users,
   ChevronDown,
   ListChecks,
   Copy,
@@ -1716,7 +1718,7 @@ export function TtmlCreator({
     const currentVoice = lineVoice(lines, index);
     const targets = picked.has(index) ? picked : [index];
     return [voices.map((voice, at) => ({
-      label: `Line sung by ${voice}`,
+      icon: Users, label: `Line sung by ${voice}`,
       checked: at === currentVoice,
       run: () => setLines(setLineVoice(lines, targets, voice)),
     }))];
@@ -1727,7 +1729,7 @@ export function TtmlCreator({
     const own = unitVoice(lines, at);
     const currentVoice = own >= 0 ? own : lineVoice(lines, at.line);
     return [voices.map((voice, index) => ({
-      label: `${targets.length > 1 ? "Words" : "Word"} sung by ${voice}`,
+      icon: Users, label: `${targets.length > 1 ? "Words" : "Word"} sung by ${voice}`,
       checked: index === currentVoice,
       run: () => setLines(setUnitVoice(lines, targets, voice)),
     }))];
@@ -1738,7 +1740,7 @@ export function TtmlCreator({
     if (!commentOnQuote || !text?.trim()) return [];
     const matches = matchingReviewLines(lines, line, textOf);
     const actions: MenuAction[] = [{
-      label: "Comment on line...",
+      icon: MessageSquare, label: "Comment on line...",
       run: () => commentOnQuote({ text, startsMs: matches.map(match => lineSpan(match)?.start) }),
     }];
     if (unit !== undefined && line.units[unit]) {
@@ -1758,7 +1760,7 @@ export function TtmlCreator({
       };
       const wordIndex = line.units.slice(1, unit + 1).filter(part => !part.joined).length;
       const quote = matchingWordQuote(matches, wordsOf(line), wordIndex, wordsOf);
-      if (quote) actions.push({ label: "Comment on word...", run: () => commentOnQuote(quote) });
+      if (quote) actions.push({ icon: MessageSquare, label: "Comment on word...", run: () => commentOnQuote(quote) });
     }
     return [actions];
   };
@@ -1767,14 +1769,15 @@ export function TtmlCreator({
     if (!line) return [];
     const span = lineSpan(line);
     const timing: MenuAction[] = [
-      { label: "Play from this line", disabled: !span, run: () => span && seek(span.start) },
-      { label: "Clear line timing", disabled: !span, run: () => setLines(clearLines(lines, new Set([index]))) },
+      { icon: Play, label: "Play from this line", disabled: !span, run: () => span && seek(span.start) },
+      { icon: TimerOff, label: "Clear line timing", disabled: !span, run: () => setLines(clearLines(lines, new Set([index]))) },
     ];
     const directions: MenuAction[] = ([
       [undefined, "Auto direction"],
       ["ltr", "Left to right"],
       ["rtl", "Right to left"],
     ] as const).map(([direction, label]) => ({
+      icon: direction === "rtl" ? ArrowLeft : direction === "ltr" ? ArrowRight : ArrowLeftRight,
       label,
       checked: line.direction === direction,
       run: () => {
@@ -1791,21 +1794,21 @@ export function TtmlCreator({
     return [
       ...commentActions(index),
       [
-        { label: "Insert line above", run: () => addAt(index - 1) },
-        { label: "Insert line below", run: () => addAt(index) },
+        { icon: BetweenHorizontalStart, label: "Insert line above", run: () => addAt(index - 1) },
+        { icon: BetweenHorizontalEnd, label: "Insert line below", run: () => addAt(index) },
         {
-          label: "Duplicate line",
+          icon: Copy, label: "Duplicate line",
           run: () => setLines(duplicateLine(lines, index)),
         },
       ],
       [
         {
-          label: "Background vocal",
+          icon: Layers, label: "Background vocal",
           checked: line.background,
           run: () => flagLine(index, "background"),
         },
         ...(!sectionVoices(lines, index).length ? [{
-          label: "Duet",
+          icon: Users, label: "Duet",
           checked: line.opposite,
           run: () => flagLine(index, "opposite"),
         }] : []),
@@ -1813,13 +1816,13 @@ export function TtmlCreator({
       ...voiceGroup(index),
       directions,
       [{
-        label: line.part ? "Edit section" : "Start section here",
+        icon: BookmarkPlus, label: line.part ? "Edit section" : "Start section here",
         run: () => editSection(index),
-      }, ...(line.part ? [{ label: "Remove section", run: () => setLines(setSection(lines, index)) }] : [])],
+      }, ...(line.part ? [{ icon: Eraser, label: "Remove section", run: () => setLines(setSection(lines, index)) }] : [])],
       timing,
       [
         {
-          label: "Delete line",
+          icon: Trash2, label: "Delete line",
           run: () => restructure(removeLine(lines, index)),
         },
       ],
@@ -1830,8 +1833,8 @@ export function TtmlCreator({
     const unit = line?.units[at.unit];
     if (!line || !unit) return [];
     if (textLocked) return [...commentActions(at.line, at.unit), [
-      { label: "Play from this word", disabled: unit.start === undefined, run: () => playUnit(at) },
-      { label: "Clear word timing", run: () => setLines(clearTiming(lines, at)) },
+      { icon: Play, label: "Play from this word", disabled: unit.start === undefined, run: () => playUnit(at) },
+      { icon: TimerOff, label: "Clear word timing", run: () => setLines(clearTiming(lines, at)) },
     ]];
     const suggestion = suggestSplit(unit.text, learned, unit);
     const chosen =
@@ -1844,26 +1847,26 @@ export function TtmlCreator({
     return [
       ...commentActions(at.line, at.unit),
       [
-        { label: "Split word…", run: () => syncRoman && unit.roman ? setSplittingReading(at) : setSplitting(at) },
-        ...(!syncRoman && unit.roman ? [{ label: "Split reading…", run: () => setSplittingReading(at) }] : []),
+        { icon: Scissors, label: "Split word…", run: () => syncRoman && unit.roman ? setSplittingReading(at) : setSplitting(at) },
+        ...(!syncRoman && unit.roman ? [{ icon: Scissors, label: "Split reading…", run: () => setSplittingReading(at) }] : []),
         {
-          label: "Auto-segment word",
+          icon: Wand2, label: "Auto-segment word",
           disabled: !suggestion.length,
           run: () =>
             restructure(splitUnit(lines, at, cutAt(unit.text, suggestion))),
         },
         {
-          label: "Replace word…",
+          icon: Replace, label: "Replace word…",
           run: () => setReplacing(at),
         },
         ...(gaps.length ? [{
-          label: "Remove spaces",
+          icon: Link2, label: "Remove spaces",
           run: () => setLines(previous => removeSpaces(previous, gaps)),
         }] : []),
         ...(at.unit > 0
           ? [
               {
-                label: unit.joined
+                icon: unit.joined ? Space : Link2, label: unit.joined
                   ? "Space before this syllable"
                   : "Join to the word before",
                 run: () => setLines(toggleJoin(lines, at)),
@@ -1871,19 +1874,19 @@ export function TtmlCreator({
             ]
           : []),
         ...(line.units[at.unit + 1] ? [{
-          label: line.units[at.unit + 1].joined ? "Merge with next syllable" : "Merge with next word",
+          icon: Merge, label: line.units[at.unit + 1].joined ? "Merge with next syllable" : "Merge with next word",
           run: () => restructure(mergeNext(lines, at)),
         }] : []),
-        { label: "Delete word", run: () => commitWord(at, "") },
+        { icon: Trash2, label: "Delete word", run: () => commitWord(at, "") },
       ],
       [
         {
-          label: "Move following words to new line",
+          icon: CornerDownLeft, label: "Move following words to new line",
           disabled: (chosen ? firstChosen : at.unit) === 0,
           run: () => restructure(breakLine(lines, at, false, group)),
         },
         {
-          label: chosen
+          icon: CornerDownLeft, label: chosen
             ? "Move selected words to new line"
             : "Move this word to new line",
           disabled: !chosen && line.units.length < 2,
@@ -1892,12 +1895,12 @@ export function TtmlCreator({
       ],
       [
         {
-          label: "Background line",
+          icon: Layers, label: "Background line",
           checked: line.background,
           run: () => setLines(toggleLine(lines, at.line, "background")),
         },
         ...(!sectionVoices(lines, at.line).length ? [{
-          label: "Duet line",
+          icon: Users, label: "Duet line",
           checked: line.opposite,
           run: () => setLines(toggleLine(lines, at.line, "opposite")),
         }] : []),
@@ -1906,23 +1909,23 @@ export function TtmlCreator({
       ...voiceGroup(at.line),
       [
         {
-          label: "Insert new line before",
+          icon: BetweenHorizontalStart, label: "Insert new line before",
           run: () => {
             addBlankLine(at.line - 1);
           },
         },
         {
-          label: "Insert new line after",
+          icon: BetweenHorizontalEnd, label: "Insert new line after",
           run: () => {
             addBlankLine(at.line);
           },
         },
         {
-          label: "Duplicate line",
+          icon: Copy, label: "Duplicate line",
           run: () => restructure(duplicateLine(lines, at.line)),
         },
         {
-          label: "Delete line",
+          icon: Trash2, label: "Delete line",
           run: () => restructure(removeLine(lines, at.line)),
         },
       ],
@@ -4662,10 +4665,10 @@ export function TtmlCreator({
           x={menu.x}
           y={menu.y}
           groups={menu.kind === "section" ? [[
-            { label: "Select section", run: () => selectSection(menu.at.line) },
+            { icon: TextSelect, label: "Select section", run: () => selectSection(menu.at.line) },
             ...(!textLocked ? [
-              { label: "Edit section", run: () => editSection(menu.at.line) },
-              { label: "Remove section", run: () => setLines(setSection(lines, menu.at.line)) },
+              { icon: Pencil, label: "Edit section", run: () => editSection(menu.at.line) },
+              { icon: Eraser, label: "Remove section", run: () => setLines(setSection(lines, menu.at.line)) },
             ] : []),
           ]] : menu.kind === "line" ? lineMenuGroups(menu.at.line) : menuGroups(menu.at)}
           label={menu.kind === "section" ? "Section actions" : menu.kind === "line" ? "Line actions" : "Word actions"}

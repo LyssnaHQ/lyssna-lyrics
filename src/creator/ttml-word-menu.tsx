@@ -1,11 +1,12 @@
 import { dismissOnBackdrop } from "../backdrop";
 import { useCreatorEnvironment, useCreatorMenuDismiss } from "./environment";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, Info } from "lucide-react";
+import { Check, Info, type LucideIcon } from "lucide-react";
 import { type LearnedSplits, fitSplitToTiming, learnedKey, learnFrom, suggestSplit } from "./ttml-syllables";
 import { type CreatorUnit, type GeniusChanges, romajiSyllables } from "./ttml-creator-model";
 
 export interface MenuAction {
+  icon: LucideIcon;
   label: string;
   run: () => void;
   disabled?: boolean;
@@ -57,7 +58,8 @@ export function WordMenu({
                 action.run();
               }}
             >
-              {action.label}
+              <action.icon size={15} className="ttml-menu-icon" aria-hidden="true" />
+              <span className="ttml-menu-label">{action.label}</span>
               {action.checked && <Check size={14} className="menu-chevron" />}
             </button>
           ))}
