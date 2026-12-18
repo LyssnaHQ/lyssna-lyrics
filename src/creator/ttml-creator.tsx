@@ -4764,7 +4764,8 @@ export function TtmlCreator({
       </div>}
       {splitting && lines[splitting.line]?.units[splitting.unit] && (
         <SplitDialog
-          unit={lines[splitting.line].units[splitting.unit]}
+          units={lines[splitting.line].units}
+          index={splitting.unit}
           learned={learned}
           onForget={(key) => {
             const { [key]: _forgotten, ...next } = learned;

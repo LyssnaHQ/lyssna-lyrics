@@ -1,9 +1,12 @@
 import { dismissOnBackdrop } from "../backdrop";
 import { useCreatorEnvironment, useCreatorMenuDismiss } from "./environment";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, ChevronRight, Info, type LucideIcon } from "lucide-react";
-import { type LearnedSplits, fitSplitToTiming, learnedKey, learnFrom, suggestSplit } from "./ttml-syllables";
-import { type CreatorUnit, type GeniusChanges, romajiSyllables } from "./ttml-creator-model";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { BookOpen, Check, ChevronRight, Info, type LucideIcon } from "lucide-react";
+import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaNeedsStaffAccess, subscribeLyssnaAccount } from "../lyssna-account";
+import { readActAs, subscribeActAs } from "../lyssna-act-as";
+import { syllableGuide } from "./syllable-guide";
+import { type LearnedSplits, cutAt, fitSplitToTiming, learnedKey, learnFrom, suggestSplit } from "./ttml-syllables";
+import { type CreatorUnit, type GeniusChanges, romajiSyllables, wordBounds } from "./ttml-creator-model";
 
 type SingerChoice = { label: string; checked: boolean; run: () => void };
 export type MenuAction = {
@@ -239,22 +242,111 @@ export function ReplaceDialog({
   );
 }
 
+function dictionaryModerator() {
+  const profile = cachedLyssnaProfile();
+  return (profile?.role === "moderator" || profile?.role === "admin") && !lyssnaNeedsStaffAccess(true)
+    ? profile.id : undefined;
+}
+
+function SplitPoints({ word, cuts, onChange, disabled }: {
+  word: string; cuts: Set<number>; onChange(cuts: Set<number>): void; disabled?: boolean;
+}) {
+  return <div className="ttml-splitter" dir="auto" aria-label="Split points">
+    {Array.from(word, (char, i) => <span className="ttml-split-char" key={i}>
+      {i > 0 && <button type="button" className={`ttml-split-gap${cuts.has(i) ? " on" : ""}`}
+        disabled={disabled} aria-label={`Split before letter ${i + 1}`} aria-pressed={cuts.has(i)}
+        onClick={() => {
+          const next = new Set(cuts);
+          if (!next.delete(i)) next.add(i);
+          onChange(next);
+        }} />}
+      {char}
+    </span>)}
+  </div>;
+}
+
+function SharedSplit({ account, word, initial, onBack, onSaved }: {
+  account: string; word: string; initial: number[]; onBack(): void; onSaved(): void;
+}) {
+  const [cuts, setCuts] = useState(() => new Set(initial));
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const parts = cutAt(word, [...cuts]);
+  const entry = syllableGuide().dictionary[word];
+  let at = 0;
+  const current = entry === undefined ? undefined : cutAt(word, (Array.isArray(entry) ? entry : [entry]).map(n => at += n));
+  const save = async () => {
+    if (saving || saved || dictionaryModerator() !== account || readActAs()) return;
+    setSaving(true);
+    setError("");
+    try {
+      const response = await lyssnaAccountRequest(`/v1/admin/syllables/words/${word}`,
+        { parts, note: note.trim() || undefined }, "PUT", account, true);
+      if (!response?.ok) {
+        const problem = await response?.json().catch(() => undefined);
+        throw new Error(problem?.message || "Couldn't save the shared split. Check your staff access.");
+      }
+      // Use the acknowledged edit while the next guide version propagates.
+      // Only a full guide response replaces the persistent cache and ETag.
+      const lengths = parts.slice(0, -1).map(part => part.length);
+      syllableGuide().dictionary[word] = lengths.length > 1 ? lengths : lengths[0] ?? 0;
+      setSaved(true);
+      onSaved();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Couldn't save the shared split.");
+    } finally { setSaving(false); }
+  };
+  return <>
+    <h3>Shared syllable dictionary</h3>
+    <p className="ttml-dialog-note"><Info size={16} />
+      Changes apply to everyone using Lyssna. This does not edit your draft or personal splits.</p>
+    <SplitPoints word={word} cuts={cuts} onChange={setCuts} disabled={saving || saved} />
+    {saved ? <p role="status">Saved <strong>{parts.join("/")}</strong> for everyone.</p> : <>
+      <div className="ttml-dialog-row">
+        <span>{current ? `Current split: ${current.join("/")}` : "No shared entry"}</span>
+        <button type="button" disabled={saving || !cuts.size} onClick={() => setCuts(new Set())}>Keep whole</button>
+      </div>
+      <label className="ttml-field">Reason (optional)
+        <input value={note} maxLength={300} disabled={saving} onChange={event => setNote(event.target.value)} />
+      </label>
+      {error && <p role="alert">{error}</p>}
+    </>}
+    <div className="ttml-dialog-row end">
+      <button type="button" disabled={saving} onClick={onBack}>Back to split</button>
+      {!saved && <button className="primary" type="button" disabled={saving || current?.join("/") === parts.join("/")} onClick={save}>
+        {saving ? "Saving..." : `${current ? "Update" : "Add"} ${parts.join("/")} for everyone`}
+      </button>}
+    </div>
+  </>;
+}
+
 export function SplitDialog({
-  unit,
+  units,
+  index,
   learned,
   onForget,
   onConfirm,
   onClose,
 }: {
-  unit: CreatorUnit;
+  units: CreatorUnit[];
+  index: number;
   learned: LearnedSplits;
   onForget: (key: string) => void;
   onConfirm: (choice: SplitChoice) => void;
   onClose: () => void;
 }) {
   const { view: window } = useCreatorEnvironment();
+  const moderator = useSyncExternalStore(subscribeLyssnaAccount, dictionaryModerator);
+  const acting = useSyncExternalStore(subscribeActAs, () => !!readActAs());
+  const [shared, setShared] = useState<{ account: string; cuts: number[] }>();
+  const { start, end } = wordBounds(units, index);
+  const whole = units.slice(start, end).map(unit => unit.text).join("");
+  const sharedKey = learnedKey(whole);
+  const canShare = moderator && !acting && /^[a-z]{1,40}$/.test(sharedKey);
+  const unit = units[index];
   const word = unit.text;
-  const chars = Array.from(word);
   const key = learnedKey(word);
   const [full, setFull] = useState(() => suggestSplit(word, learned));
   const suggestion = fitSplitToTiming(word, full, unit);
@@ -273,19 +365,13 @@ export function SplitDialog({
     suggestion.every((at) => offsets.has(at));
   const update = (patch: Partial<typeof options>) =>
     setOptions((current) => ({ ...current, ...patch }));
-  const toggle = (at: number) =>
-    setOffsets((current) => {
-      const next = new Set(current);
-      if (!next.delete(at)) next.add(at);
-      return next;
-    });
   const confirm = () => {
     const list = [...offsets].sort((a, b) => a - b);
     let custom: SplitChoice["learned"];
     if (options.remember) {
       // Compare full rules so a short word's timing never becomes a saved override.
       const saved = learned[key];
-      const defaults = Array.isArray(saved) ? suggestSplit(word, {}) : full;
+      const defaults = suggestSplit(word, {});
       const choice = learnFrom(word, suggested ? full : list);
       const matches = (cuts: number[]) => cuts.length === choice.offsets.length &&
         cuts.every((cut, index) => cut === choice.offsets[index]);
@@ -318,11 +404,18 @@ export function SplitDialog({
   return (
     <div className="ttml-dialog-backdrop" {...dismissOnBackdrop(onClose)}>
       <div
-        className="ttml-dialog"
+        className="ttml-dialog ttml-word-split"
         role="dialog"
-        aria-label="Split word"
+        aria-label={canShare && shared ? "Shared syllable dictionary" : "Split word"}
         onClick={(event) => event.stopPropagation()}
       >
+        {canShare && shared?.account === moderator ? <SharedSplit account={moderator} word={sharedKey} initial={shared.cuts}
+          onBack={() => setShared(undefined)} onSaved={() => {
+            if (end - start !== 1 || Array.isArray(learned[key])) return;
+            const next = suggestSplit(word, {});
+            setFull(next);
+            setOffsets(new Set(fitSplitToTiming(word, next, unit)));
+          }} /> : <>
         <h3>Split word</h3>
         <p className="ttml-dialog-note">
           <Info size={16} />
@@ -332,22 +425,14 @@ export function SplitDialog({
               : "This word is too quick for an automatic split. You can still split it manually."
             : "After splitting, the new syllables evenly divide the original word's start and end time."}
         </p>
-        <div className="ttml-splitter" dir="auto" aria-label="Split points">
-          {chars.map((char, index) => (
-            <span key={index} className="ttml-split-char">
-              {index > 0 && (
-                <button
-                  className={`ttml-split-gap${offsets.has(index) ? " on" : ""}`}
-                  aria-label={`Split before letter ${index + 1}`}
-                  aria-pressed={offsets.has(index)}
-                  onClick={() => toggle(index)}
-                />
-              )}
-              {char}
-            </span>
-          ))}
-        </div>
+        <SplitPoints word={word} cuts={offsets} onChange={setOffsets} />
         <div className="ttml-dialog-row end">
+          {canShare && <button type="button" onClick={() => {
+            let at = 0;
+            const cuts = end - start === 1 ? suggested ? full : [...offsets]
+              : units.slice(start, end - 1).map(part => at += Array.from(part.text).length);
+            setShared({ account: moderator, cuts: learnFrom(whole, cuts).offsets });
+          }}><BookOpen size={15} /> Shared dictionary</button>}
           <button
             disabled={!suggestion.length || suggested}
             onClick={() => setOffsets(new Set(suggestion))}
@@ -409,6 +494,7 @@ export function SplitDialog({
             Confirm
           </button>
         </div>
+        </>}
       </div>
     </div>
   );
