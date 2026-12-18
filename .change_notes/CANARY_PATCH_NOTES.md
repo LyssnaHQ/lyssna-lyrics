@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-d382c9e
+
+### ✨ Highlights
+
+- With **Spotify Tweaks > Refined share menu** enabled, playlist menus now show **Copy Clean URL** in place of **Share**. Copy a playlist link in one click without tracking parameters.
+
 ## v1.6.0-da39dda
 
 ### ✨ Highlights
