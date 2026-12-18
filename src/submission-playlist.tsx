@@ -208,6 +208,7 @@ export function SubmissionPlaylist({ host, account, spotify, username }: {
     setTask(job);
   }
   const uri = prefs.uri;
+  const playlistId = uri?.split(":")[2];
   return <>
     <SettingRow settingId="submission-playlist-order" label="Playlist order">
       <Dropdown className="settings-select" aria-label="Playlist order" disabled={!!task} value={prefs.order}
@@ -223,7 +224,6 @@ export function SubmissionPlaylist({ host, account, spotify, username }: {
     <SettingRow settingId="submission-playlist" label="My Lyssna Submissions"
       help={uri ? "Refresh to update tracks and artwork." : "Create a Spotify playlist from your approved contributions."}>
       <div className="settings-actions lyssna-account-actions">
-        {uri && <button type="button" className="pill outline" onClick={() => host.navigate(`/playlist/${uri.split(":")[2]}`)}>Open playlist</button>}
         <button type="button" className="pill outline" disabled={!!task} aria-busy={!!task} onClick={refresh}>
           {uri ? <RefreshCw size={14} /> : <ListMusic size={14} />}
           {task ? "Syncing..." : uri ? "Refresh" : "Create playlist"}
@@ -231,8 +231,11 @@ export function SubmissionPlaylist({ host, account, spotify, username }: {
       </div>
     </SettingRow>
     {feedback && <FeedbackNotice tone={feedback.tone} onDismiss={() => setFeedback(undefined)}>{feedback.message}</FeedbackNotice>}
-    {uri && <SettingRow label="Playlist link" help="Forget the link if you deleted the playlist or want to start over. This keeps the playlist in Spotify.">
-      <div className="settings-actions">
+    {playlistId && <SettingRow label="Playlist link"
+      labelAction={<span className="setting-badge" title="Spotify playlist ID" style={{ userSelect: "all" }}>{playlistId}</span>}
+      help="Unlink to start over. The playlist stays in Spotify.">
+      <div className="settings-actions lyssna-account-actions">
+        {!forget && <button type="button" className="pill outline" onClick={() => host.navigate(`/playlist/${playlistId}`)}>Open playlist</button>}
         {forget && <button type="button" className="pill outline" onClick={() => setForget(false)}>Cancel</button>}
         <button type="button" className="pill outline" disabled={!!task}
           onClick={() => forget ? save({ order: prefs.order, includeMinor: prefs.includeMinor }) : setForget(true)}>
