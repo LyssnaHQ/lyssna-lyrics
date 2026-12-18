@@ -2726,13 +2726,24 @@ export function moveSectionHeading(lines: CreatorLine[], from: number, before: n
   return { lines: moved, positions, headingIndex };
 }
 
+function registerSinger(voices: string[], name: string) {
+  const existing = voices.find(voice => voice.toLowerCase() === name.toLowerCase());
+  if (existing) return existing;
+  voices.push(name);
+  return name;
+}
+
 /** `before` refers to the original list. Only headings in `sections` travel with the selection. */
 export function moveLines(lines: CreatorLine[], selected: ReadonlySet<number>, before: number,
   joinSection: boolean, sections: ReadonlySet<number>) {
   const moving: number[] = [];
   const remaining: number[] = [];
+  const sourceSections: number[] = [];
+  let source = -1;
   let start = 0;
-  lines.forEach((_, index) => {
+  lines.forEach((line, index) => {
+    if (line.part) source = index;
+    sourceSections.push(source);
     if (selected.has(index)) moving.push(index);
     else {
       if (index < before) start++;
@@ -2744,38 +2755,70 @@ export function moveLines(lines: CreatorLine[], selected: ReadonlySet<number>, b
   const target = joinSection ? lines[before] : undefined;
   if (joinSection && (!target?.part || sections.size)) return;
   const destination = joinSection ? before : sectionStart(lines, before - 1);
-  const headings = new Map<number, Pick<CreatorLine, "part" | "singer">>();
+  // Track heading identity even when a different line becomes its first lyric.
+  const headings = new Map<number, number>();
   for (const index of moving) {
-    const { part, singer } = lines[index];
-    if (!part || sections.has(index)) continue;
-    headings.set(index, {});
+    if (!lines[index].part || sections.has(index)) continue;
+    headings.set(index, -1);
     // A partial move leaves the heading on the next line in its original section.
     if (joinSection && index === before) continue;
     const end = sectionEnd(lines, index);
     let next = index + 1;
     while (next < end && selected.has(next)) next++;
     if (destination === index && before <= next && !sections.has(moving[0])) {
-      headings.set(moving[0], { part, singer });
-    } else if (next < end) headings.set(next, { part, singer });
+      headings.set(moving[0], index);
+    } else if (next < end) headings.set(next, index);
   }
   if (target?.part) {
-    headings.set(before, {});
-    headings.set(moving[0], { part: target.part, singer: target.singer });
+    headings.set(before, -1);
+    headings.set(moving[0], before);
   }
 
   const order = [...remaining.slice(0, start), ...moving, ...remaining.slice(start)];
   const secondSinger = target?.singer ? voicesOf(target.singer)[1] : undefined;
-  const firstSection = secondSinger ? lines.findIndex(line => line.part) : -1;
-  const next = order.map(index => {
+  let section = -1;
+  let headingAt = -1;
+  let voices: string[] = [];
+  const next: CreatorLine[] = [];
+  for (const index of order) {
     const line = lines[index];
-    const heading = headings.get(index) ?? line;
-    const { part, singer } = heading;
-    // An unsectioned v2 line has a duet side but no named singer yet.
-    const sungBy = secondSinger && index < firstSection && selected.has(index) && line.opposite && !line.sungBy
-      ? secondSinger : line.sungBy;
-    return part === line.part && singer === line.singer && sungBy === line.sungBy
-      ? line : { ...line, part, singer, sungBy };
-  });
+    const heading = headings.get(index) ?? index;
+    const { part, singer } = lines[heading] ?? {};
+    if (part) {
+      section = heading;
+      headingAt = next.length;
+      voices = voicesOf(singer ?? "");
+    }
+    const at = next.length;
+    next.push(part === line.part && singer === line.singer ? line : { ...line, part, singer });
+    const origin = sourceSections[index];
+    if (!selected.has(index) || origin === section) continue;
+
+    // Resolve an inherited lead before the line starts using its new section.
+    // Unsectioned v2 lines only have a duet side until they join a named duet.
+    let sungBy = line.sungBy;
+    if (!sungBy && line.units.length) {
+      sungBy = origin >= 0 ? voicesOf(lines[origin].singer ?? "")[0]
+        : line.opposite ? secondSinger : undefined;
+    }
+    const count = voices.length;
+    if (sungBy && headingAt >= 0) sungBy = registerSinger(voices, sungBy);
+    if (sungBy !== line.sungBy) next[at] = { ...next[at], sungBy };
+    if (headingAt < 0) continue;
+    if (line.units.some(unit => unit.sungBy)) {
+      const units = line.units.map(unit => {
+        if (!unit.sungBy) return unit;
+        const voice = registerSinger(voices, unit.sungBy);
+        return voice === unit.sungBy ? unit : { ...unit, sungBy: voice };
+      });
+      next[at] = { ...next[at], units };
+    }
+    if (voices.length !== count) {
+      // Commas keep a group such as "A & B" together as one voice.
+      const names = voices.join(", ") + (voices.length === 1 && voices[0].includes(" & ") ? "," : "");
+      next[headingAt] = { ...next[headingAt], singer: names };
+    }
+  }
   if (next.every((line, index) => line === lines[index])) return;
   return { lines: next, order, start, count: moving.length };
 }
