@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-35088d4
+
+### ✨ Highlights
+
+- Single-line **Summary** entries now sit vertically centred beside profile pictures. Longer messages keep their original alignment.
+
 ## v1.6.0-d0db1d6
 
 ### ✨ Highlights
