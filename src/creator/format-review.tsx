@@ -1,0 +1,115 @@
+import { useEffect, useMemo, useState } from "react";
+import { X } from "lucide-react";
+import { dismissOnBackdrop } from "../backdrop";
+import { checkFormatting, formatTargets, type FormatOptions, type FormatReport } from "./format-check";
+import type { CreatorLine } from "./ttml-creator-model";
+
+export function FormatReview({ ttml, lines, context, options, initial, onOptions, onClose, onGo, locked, coverage }: {
+  coverage: "untimed" | "partial" | "complete";
+  ttml: string;
+  lines: CreatorLine[];
+  context: Parameters<typeof checkFormatting>[1];
+  options: FormatOptions;
+  initial?: FormatReport;
+  onOptions(value: FormatOptions): void;
+  onClose(): void;
+  onGo(line: number, unit: number, replacement?: string): void;
+  locked: boolean;
+}) {
+  const [report, setReport] = useState(initial);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState("all");
+  const [request, setRequest] = useState<FormatOptions | undefined>(() => initial ? undefined : options);
+  const [checked, setChecked] = useState(options);
+  const targets = useMemo(() => report ? formatTargets(lines, report, coverage === "untimed") : [], [report, lines, coverage]);
+  const { spotify, isrc, submission } = context;
+  useEffect(() => {
+    if (!request) return;
+    let live = true;
+    setError("");
+    setBusy(true);
+    void checkFormatting(ttml, { spotify, isrc, submission }, request).then(result => {
+      if (!live) return;
+      setChecked(request);
+      setReport(result);
+    }).catch(err => {
+      if (live) setError(err instanceof Error ? err.message : String(err));
+    }).finally(() => { if (live) setBusy(false); });
+    return () => { live = false; };
+  }, [request, ttml, spotify, isrc, submission]);
+  const disputes = options.disputes ?? [];
+  const errors = report?.issues.filter(i => i.severity === "error" && !disputes.some(d => d.issue_id === i.id)).length ?? 0;
+  const warnings = report?.issues.filter(i => i.severity === "warning").length ?? 0;
+  const dirty = checked.content_version !== options.content_version || checked.disputes !== options.disputes;
+  return <div className="ttml-dialog-backdrop" {...dismissOnBackdrop(onClose)}>
+    <section className="ttml-dialog ttml-format" role="dialog" aria-modal="true" aria-label="Check formatting"
+      onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
+      <header><h3>Check formatting <small>Beta</small></h3>
+        <button autoFocus aria-label="Close formatting review" onClick={onClose}><X size={16} /></button>
+      </header>
+      <div className="ttml-format-tools">
+        <label>Recording <select disabled={busy} value={options.content_version ?? ""} onChange={event => {
+          const next = { ...options, content_version: (event.target.value || undefined) as FormatOptions["content_version"] };
+          onOptions(next);
+          setRequest(next);
+        }}>
+          <option value="">Auto{report?.content_version.detected ? ` (${report.content_version.detected})` : ""}</option>
+          <option value="clean">Clean</option><option value="explicit">Explicit</option>
+        </select></label>
+        <button disabled={busy} onClick={() => setRequest({ ...options })}>{busy ? "Checking..." : "Recheck"}</button>
+      </div>
+      {error && <div role="alert">{error}</div>}
+      {report && <>
+        <div role="status">
+          {dirty ? "Recheck to confirm changes." : !report.enforced ? "Advisory only. Uploads are allowed." :
+            report.passed ? "Formatting passed." : "Resolve blocking errors before submitting."}
+          {report.needs_version && " Choose Clean or Explicit."}
+          {report.skipped.map(item => <div key={item.rule}>Skipped {item.rule} ({item.reason.replaceAll("_", " ")}).</div>)}
+        </div>
+        <div className="ttml-format-tools">
+          {Object.entries({ all: `All (${report.issues.length})`, error: `Errors (${errors})`, warning: `Warnings (${warnings})` })
+            .map(([key, label]) => <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}
+        </div>
+        <div className="ttml-format-results">
+          {!report.issues.length && <strong>No issues found in the exported lyrics.</strong>}
+          {report.issues.map((issue, i) => {
+            const dispute = disputes.find(d => d.issue_id === issue.id);
+            if (filter !== "all" && (filter !== issue.severity || dispute)) return null;
+            const { index, text, unitIndex = 0, replace } = targets[i];
+            const rest = disputes.filter(d => d.issue_id !== issue.id);
+            return <article key={issue.id} data-level={dispute ? "disputed" : issue.severity}>
+              <header>
+                <strong>{dispute ? "Disputed" : issue.severity === "error" ? "Error" : "Warning"} - {issue.category.replaceAll("_", " ")}</strong>
+                {index !== undefined && <button onClick={() => onGo(index, unitIndex)}>Go to line {index + 1}</button>}
+              </header>
+              {text && <div dir="auto">{text.slice(0, issue.start)}<mark>{text.slice(issue.start, issue.end) || "|"}</mark>{text.slice(issue.end)}</div>}
+              <div>{issue.message}</div>
+              {issue.suggestion != null && <div className="ttml-format-tools">Suggested
+                {[...new Set([issue.suggestion, ...(issue.alternatives ?? [])])].map(value => {
+                  const fixed = replace?.(value);
+                  const label = value || "Delete flagged text";
+                  return index !== undefined && fixed && !locked && !/\s/.test(fixed) && fixed !== lines[index].units[unitIndex].text
+                    ? <button key={value} title="Apply this fix and return to the line" onClick={() => onGo(index, unitIndex, fixed)}>Apply {label}</button>
+                    : <span key={value}>{label}</span>;
+                })}
+              </div>}
+              {issue.disputable && issue.severity === "error" && report.enforced && <>
+                <label><input type="checkbox" checked={!!dispute} disabled={busy || (!dispute && disputes.length >= 200)}
+                  onChange={() => onOptions({ ...options, disputes: dispute ? rest : [...rest, { issue_id: issue.id }] })} />
+                  Correct as written, send for review</label>
+                {dispute && <input placeholder="Optional note for the reviewer" aria-label="Dispute note" maxLength={300}
+                  value={dispute.note ?? ""} onChange={event => onOptions({ ...options,
+                    disputes: [...rest, { ...dispute, note: event.target.value }] })} />}
+              </>}
+            </article>;
+          })}
+        </div>
+      </>}
+      <footer><span>{coverage === "untimed" ? "Checking untimed lyrics. Recheck after timing." :
+        coverage === "partial" ? "Only exported lyrics are checked. Untimed words are omitted." : "Uses Lyssna's formatting rules."}
+        {disputes.length > 0 && " Editing the lyrics clears disputes."}</span>
+        <button className="primary" onClick={onClose}>Done</button></footer>
+    </section>
+  </div>;
+}

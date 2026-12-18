@@ -1,5 +1,6 @@
 import type { Host, Track } from "./host";
 import { syncFeedbackChanged } from "./creator/submission-feedback";
+import { FormatFailure, type FormatOptions, type FormatReport } from "./creator/format-check";
 import { readActAs, withActAs } from "./lyssna-act-as";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile } from "./lyssna-account";
 import { lyssnaCooldownDiagnostic, lyssnaRetryAt, retryAfterMs } from "./lyssna-api";
@@ -43,7 +44,7 @@ function uploadLimited(stage: "history" | "submission", response?: Response) {
   return true;
 }
 
-export async function submitLyssnaTtml(file: File, track: Track, host: Host, confirmFirstUpload: () => Promise<boolean>, appleOriginal?: AppleOriginal) {
+export async function submitLyssnaTtml(file: File, track: Track, host: Host, confirmFirstUpload: () => Promise<boolean>, appleOriginal?: AppleOriginal, format?: FormatOptions) {
   if (!hasLyssnaSession()) throw new Error(submissionErrors.unauthorized);
   const actingAs = readActAs();
   const local = !!localSongTags(track.id);
@@ -80,7 +81,7 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
   const path = actingAs ? withActAs("/v1/submissions", actingAs) : "/v1/submissions";
   const accountId = (cachedLyssnaProfile() ?? await readLyssnaProfile().catch(() => undefined))?.id;
   const body = {
-    ttml, links, title: track.title,
+    ttml, links, title: track.title, ...format,
     ...(extraIsrcs.length && { extra_isrcs: extraIsrcs }),
     artists: artists?.length ? artists : [track.artists || track.artist].filter(Boolean),
     album: track.album || undefined,
@@ -95,7 +96,7 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
     ? { ...body, apple_original: { apple_id: original.apple_id, sha256: original.sha256 } }
     : body);
   const rejection = async (response?: Response) => await response?.json().catch(() => null) as
-    { error?: string; message?: string } | null | undefined;
+    { error?: string; message?: string; check?: FormatReport } | null | undefined;
   let problem = response?.ok ? undefined : await rejection(response);
   // Lyssna rejects line-synced Apple attribution before saving the submission.
   if (original && problem?.error === "apple_not_word_synced") {
@@ -103,6 +104,7 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
     problem = response?.ok ? undefined : await rejection(response);
   }
   if (!response?.ok) {
+    if (problem?.error === "format_check_failed" && problem.check) throw new FormatFailure(problem.check);
     const known = problem?.error && Object.hasOwn(submissionErrors, problem.error) && submissionErrors[problem.error];
     if (known) throw new Error(known);
     if (uploadLimited("submission", response)) throw new Error("Lyssna is rate limiting uploads. Try again later.");

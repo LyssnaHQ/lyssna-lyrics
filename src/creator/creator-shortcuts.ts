@@ -7,7 +7,7 @@ export const shortcutGroups = [
   ]],
   ["Files", [
     ["saves", "Saves"], ["metadata", "Metadata"], ["copy", "Copy TTML"],
-    ["genius", "Genius"], ["import", "Import lyrics"], ["export", "Export lyrics"],
+    ["genius", "Genius"], ["formatCheck", "Check formatting (beta)"], ["import", "Import lyrics"], ["export", "Export lyrics"],
   ]],
   ["Timing", [
     ["romanization", "Romanization display"], ["wordRoman", "Word romanization (classic tabs)"],

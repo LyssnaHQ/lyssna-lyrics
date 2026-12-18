@@ -1095,7 +1095,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
         (editor.draft() !== draft && (editorDraft || matchesReview(editor.draft()?.submission, submission)))
       )) throw new Error("Your review draft changed. Check the latest edits before approving.");
       if (edit && approvedDraft) {
-        saved = await submitReviewEdit(id, edit, reviewer);
+        saved = await submitReviewEdit(id, edit, reviewer, reviewDraft?.format);
         const versions = reviewVersions(await reviewTimeline(id));
         if (saved.status !== "pending" || !saved.head_revision_id || versions[0]?.actor_id !== reviewer ||
             versions[0].revision_id !== saved.head_revision_id || versions[1]?.revision_id !== latest.head_revision_id) {

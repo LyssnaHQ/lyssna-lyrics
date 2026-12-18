@@ -5,6 +5,7 @@ import type { LyssnaNotification } from "../lyssna-notifications";
 import { isReviewDecision, isSelfApprovedSubmission, reviewDecisionLabel, timelineComments,
   type ReviewComment, type ReviewSubmission, type ReviewTimelineEvent } from "./review-api";
 import type { ReviewRevision } from "./review-editor";
+import { FormatFailure, type FormatOptions, type FormatReport } from "./format-check";
 
 export const syncFeedbackChanged = "lyssna-lyrics:sync-feedback-changed";
 
@@ -15,14 +16,15 @@ export type FeedbackReviewer = { username: string; avatar?: string };
 
 const idPath = (id: string) => `/v1/submissions/${encodeURIComponent(id)}`;
 
-async function feedbackRequest(path: string, { accountId, ttml, reply }: { accountId?: string; ttml?: string; reply?: string } = {}) {
-  const body = ttml !== undefined ? { ttml } : reply !== undefined ? { body: reply } : undefined;
+async function feedbackRequest(path: string, { accountId, ttml, reply, format }: { accountId?: string; ttml?: string; reply?: string; format?: FormatOptions } = {}) {
+  const body = ttml !== undefined ? { ttml, ...format } : reply !== undefined ? { body: reply } : undefined;
   const response = await lyssnaAccountRequest(path, body, ttml === undefined ? undefined : "PUT", accountId);
   if (response?.ok) return response;
   if (!hasLyssnaSession() || response?.status === 401) throw new Error("Sign in to Lyssna in Settings to see feedback.");
   if (response?.status === 403) throw new Error("Sign in to Lyssna again from Settings to access feedback.");
   if (response?.status === 404) throw new Error("This submission is no longer available.");
-  const problem = await response?.json().catch(() => undefined) as { error?: string; message?: string } | undefined;
+  const problem = await response?.json().catch(() => undefined) as { error?: string; message?: string; check?: FormatReport } | undefined;
+  if (problem?.error === "format_check_failed" && problem.check) throw new FormatFailure(problem.check);
   if (problem?.error === "no_changes") throw new Error("Make a change to the submitted lyrics before resending them.");
   if (ttml !== undefined && response?.status === 409) throw new Error("This submission closed. Your draft is still saved.");
   throw new Error(problem?.message || (ttml !== undefined ? "Couldn’t resend the lyrics. Your draft is still saved."
@@ -161,18 +163,18 @@ export async function replyToSyncFeedback(submission: ReviewSubmission, reply: s
   return (await feedbackRequest(`${idPath(submission.id)}/comments`, { reply, accountId: account.id })).json();
 }
 
-export async function resendSync({ id, revision, submitterId }: ReviewRevision, ttml: string) {
+export async function resendSync({ id, revision, submitterId }: ReviewRevision, ttml: string, format?: FormatOptions) {
   const account = await readLyssnaProfile();
   const actingAs = readActAs();
   const accountId = actingAs ? actingAdmin(actingAs) : account?.id;
   if (!submitterId || !accountId || (actingAs?.id ?? accountId) !== submitterId) {
     throw new Error("Switch to the Lyssna account that submitted these lyrics. Your draft is still saved.");
   }
-  return updateSync({ id, revision, submitterId }, ttml, { accountId, actingAs });
+  return updateSync({ id, revision, submitterId }, ttml, { accountId, actingAs }, format);
 }
 
 async function updateSync({ id, revision, submitterId }: ReviewRevision, ttml: string,
-  { accountId, actingAs }: { accountId: string; actingAs?: ActAs }) {
+  { accountId, actingAs }: { accountId: string; actingAs?: ActAs }, format?: FormatOptions) {
   const path = idPath(id);
   const asAccount = (path: string) => actingAs ? withActAs(path, actingAs) : path;
   const head: ReviewSubmission = await (await feedbackRequest(asAccount(path), { accountId })).json();
@@ -180,7 +182,7 @@ async function updateSync({ id, revision, submitterId }: ReviewRevision, ttml: s
     throw new Error("This submission changed. Reopen it from Sync feedback. Your draft is still saved.");
   }
   if (readActAs()?.id !== actingAs?.id) throw new Error("The acting account changed. Your draft is still saved.");
-  const response = await feedbackRequest(asAccount(`${path}/ttml`), { ttml, accountId }).catch((error: unknown) => {
+  const response = await feedbackRequest(asAccount(`${path}/ttml`), { ttml, accountId, format }).catch((error: unknown) => {
     if (error instanceof TypeError) throw new Error("Couldn’t confirm the update. Refresh Sync feedback before trying again.");
     throw error;
   });

@@ -23,6 +23,7 @@ export function matchesReview(revision: ReviewRevision | undefined, submission: 
 }
 
 export type ReviewDraft = {
+  format?: import("./format-check").FormatOptions;
   uri: string;
   songwriters?: string[];
   lines: CreatorLine[];

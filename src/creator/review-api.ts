@@ -118,6 +118,7 @@ async function request(path: string, body?: object, accountId?: string, method?:
     throw new Error("Open Account beside the Lyssna Settings search and choose Connect staff access to use the review queue.");
   }
   if (problem?.error === "takeover_banned") throw new Error("An admin has barred your account from taking over reviews.");
+  if (problem?.error === "format_check_failed") throw new Error("Open Check formatting in TTML Creator to resolve or dispute the flagged lyrics before approval.");
   if (response?.status === 403 && (!problem?.error || problem.error === "forbidden")) {
     throw new Error("Your Lyssna account can’t review this submission (HTTP 403).");
   }
@@ -201,8 +202,8 @@ export const decideReview = (
 ) => request(`/v1/submissions/${segment(id)}/${action}`, decision, accountId)
   .then(response => response.json() as Promise<ReviewSubmission>);
 
-export async function submitReviewEdit(id: string, ttml: string, accountId: string): Promise<ReviewSubmission> {
-  return (await request(`/v1/submissions/${segment(id)}/ttml`, { ttml }, accountId, "PUT")).json();
+export async function submitReviewEdit(id: string, ttml: string, accountId: string, format?: import("./format-check").FormatOptions): Promise<ReviewSubmission> {
+  return (await request(`/v1/submissions/${segment(id)}/ttml`, { ttml, ...format }, accountId, "PUT")).json();
 }
 
 export type RestoreLine = { op: "replace"; line: number; from: number }

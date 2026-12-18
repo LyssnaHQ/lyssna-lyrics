@@ -18,6 +18,7 @@ import {
 } from "react";
 import {
   ChevronDown,
+  ListChecks,
   Copy,
   Download,
   Eye,
@@ -54,6 +55,8 @@ import { readCreatorSongwriters } from "./current-lyrics";
 import { creatorSpotifyTrack, creatorTrackMeta, readCreatorTrackMetadata } from "./track-metadata";
 import { parseLocalTtml } from "../local-lyrics";
 import type { SubmissionFeedback } from "../lyssna-submission";
+import { FormatReview } from "./format-review";
+import { FormatFailure, type FormatOptions, type FormatReport } from "./format-check";
 import { applySongDraftToReview, matchesReview, resumeReviewLines, reviewMetadata, reviewTtmlWithEdits, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
 import { matchingReviewLines, matchingWordQuote, type ReviewQuoteWord } from "./review-quotes";
 import { resendSync } from "./submission-feedback";
@@ -98,6 +101,7 @@ import {
   duplicateLine,
   duetsFromSingers,
   editUnit,
+  untimedFormatTtml,
   appendWords,
   fileName,
   formatTime,
@@ -456,7 +460,7 @@ export function TtmlCreator({
   onToggle: () => void;
   onSpeed: (rate: number) => Promise<void>;
   onApply: (track: Track, filename: string, ttml: string) => Promise<boolean>;
-  onSubmit: (track: Track, ttml: string, appleOriginal?: Lyrics["appleOriginal"]) => Promise<SubmissionFeedback | undefined>;
+  onSubmit: (track: Track, ttml: string, appleOriginal?: Lyrics["appleOriginal"], format?: FormatOptions) => Promise<SubmissionFeedback | undefined>;
   onSubmitted: (feedback: SubmissionFeedback, closeEditor?: boolean) => void;
   onResetToSource: (track: Track) => Promise<Lyrics | undefined>;
   onParse: (
@@ -2900,6 +2904,24 @@ export function TtmlCreator({
       !!box.closest(".ttml-creator")
     );
   };
+  const [formatDialog, setFormatDialog] = useState<{ uri: string; lines: CreatorLine[]; ttml: string; report?: FormatReport }>();
+  const [formatChoice, setFormatChoice] = useState<{ uri: string; revision?: string; lines: CreatorLine[]; options: FormatOptions }>();
+  const formatRevision = activeReview?.revision ?? revisionToResend?.revision;
+  const formatOptions = useMemo(() => {
+    if (!formatChoice || formatChoice.uri !== trackUri || formatChoice.revision !== formatRevision) return;
+    return formatChoice.lines === lines ? formatChoice.options : { content_version: formatChoice.options.content_version };
+  }, [formatChoice, trackUri, formatRevision, lines]);
+  useEffect(() => {
+    setFormatDialog(undefined);
+    setFormatChoice(undefined);
+  }, [trackUri, formatRevision]);
+  useEffect(() => {
+    if (formatDialog && formatDialog.lines !== lines) setFormatDialog(undefined);
+    if (formatChoice?.options.disputes?.length && formatChoice.lines !== lines &&
+        formatChoice.uri === trackUri && formatChoice.revision === formatRevision) {
+      setFormatChoice({ ...formatChoice, lines, options: { content_version: formatChoice.options.content_version } });
+    }
+  }, [lines, formatDialog, formatChoice, trackUri, formatRevision]);
   // Playback doesn't pull the list away from words being worked on.
   const working =
     inline !== null ||
@@ -2908,6 +2930,7 @@ export function TtmlCreator({
     splittingReading !== null ||
     !!sectionEdit ||
     !!reviewingGenius ||
+    !!formatDialog ||
     replacing !== null ||
     picked.size > 0 ||
     group.length > 0 ||
@@ -3044,6 +3067,7 @@ export function TtmlCreator({
     }
     reviewEditor.publish({
       uri: track.uri,
+      format: formatOptions,
       songwriters: previewWriters,
       lines,
       open: !draftPreview,
@@ -3058,7 +3082,7 @@ export function TtmlCreator({
         return saveReviewTtml();
       },
     });
-  }, [reviewEditor, activeReview, pendingReview, reviewTtml, songMetadata, previewWriters, textMode, flushDraft, lines, track, done, draftPreview, root, saveReviewTtml]);
+  }, [reviewEditor, activeReview, pendingReview, reviewTtml, songMetadata, previewWriters, textMode, flushDraft, lines, track, done, draftPreview, root, saveReviewTtml, formatOptions]);
   useLayoutEffect(() => () => reviewEditor.closeDraft(), [reviewEditor]);
   const [editingMeta, setEditingMeta] = useState(false);
   const changeMetadata = (next: MetaEntry[]) => {
@@ -3185,11 +3209,13 @@ export function TtmlCreator({
     if (!track || submitting) return;
     flushDraft();
     const submitted = current.current;
+    let upload = "";
     setSubmitting(true);
     try {
+      upload = revisionToResend ? saveReviewTtml() || ttml() : ttml();
       const feedback = revisionToResend
-        ? await resendSync(revisionToResend, saveReviewTtml() || ttml())
-        : await onSubmit(track, ttml(), appleOriginal);
+        ? await resendSync(revisionToResend, upload, formatOptions)
+        : await onSubmit(track, upload, appleOriginal, formatOptions);
       if (!feedback) return;
       const latest = current.current;
       const sameSong = latest.uri === track.uri;
@@ -3198,6 +3224,10 @@ export function TtmlCreator({
       const dismissed = (!sameSong || unchanged) && dismissSubmittedDraft(track.uri, submitted.lines);
       onSubmitted(feedback, root.isConnected && dismissed && sameSong);
     } catch (error) {
+      if (error instanceof FormatFailure && current.current.uri === track.uri && linesRef.current === lines) {
+        setFormatDialog({ uri: track.uri, lines, ttml: upload, report: error.check });
+        return;
+      }
       onSubmitted({ message: error instanceof Error ? error.message : String(error), approved: false, error: true });
     } finally {
       setSubmitting(false);
@@ -3503,6 +3533,14 @@ export function TtmlCreator({
               </div>
             )}
           </span>}
+          {showShortcut("formatCheck") && <button disabled={!lines.length || textMode || submitting || resettingSource}
+            title={textMode ? "Finish editing text before checking formatting"
+              : "Check formatting (beta). Sends draft lyrics to Lyssna for formatting review."}
+            aria-label="Check formatting (beta)" onClick={() => setFormatDialog({
+              uri: track.uri, lines, ttml: !done ? untimedFormatTtml(lines) : activeReview ? saveReviewTtml() || ttml() : ttml(),
+            })}>
+            <ListChecks size={16} /><span className="ttml-label">Check formatting</span>
+          </button>}
           <button
             onClick={() => void submit()}
             disabled={!done || (!revisionToResend && !submittable) || submitting || resettingSource ||
@@ -4528,6 +4566,27 @@ export function TtmlCreator({
           onClose={() => setMenu(null)}
         />
       )}
+      {formatDialog?.uri === track.uri && formatDialog.lines === lines && <FormatReview
+        ttml={formatDialog.ttml} lines={lines} initial={formatDialog.report} locked={textLocked || textMode}
+        coverage={!done ? "untimed" : done < total ? "partial" : "complete"}
+        context={{ spotify: track.is_local ? undefined : track.id,
+          isrc: track.is_local && here ? localIsrc : track.spotify?.isrc ?? appleOriginal?.isrc,
+          submission: activeReview?.id ?? revisionToResend?.id }}
+        options={formatOptions ?? {}}
+        onOptions={options => setFormatChoice({ uri: track.uri, revision: formatRevision, lines, options })}
+        onClose={() => setFormatDialog(undefined)}
+        onGo={(line, unit, replacement) => {
+          setFormatDialog(undefined);
+          clearTimelineSelection();
+          setTab("write");
+          if (replacement !== undefined) {
+            setLines(lines.map((row, i) => i !== line ? row : { ...row, units: row.units.map((word, j) =>
+              j === unit ? { ...word, text: replacement } : word) }));
+          }
+          setCursor({ line, unit });
+          scrolledAt.current = Date.now();
+          window.requestAnimationFrame(() => centre(line, true, true));
+        }} />}
       {reviewingGenius && reviewedChanges && <GeniusReview
         changes={{ ...reviewedChanges, differs: reviewedChanges.differs.filter(item => !ignoredGenius.includes(ignoreKey(item))) }}
         onIgnore={(item) => {

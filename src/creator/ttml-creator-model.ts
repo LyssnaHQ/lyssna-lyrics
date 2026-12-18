@@ -3450,12 +3450,15 @@ function extras(line: CreatorLine): string {
     .join("");
 }
 
-/** Apple-style TTML with line timing or authored word spans. */
-export function toTtml(
-  lines: CreatorLine[],
-  meta: SongMeta,
-  entries: MetaEntry[] = defaultMetadata(meta),
-): string {
+export function untimedFormatTtml(lines: CreatorLine[]) {
+  const body = lines.map(line => {
+    const text = escape(textOf(line));
+    return `<p>${line.background ? `<span ttm:role="x-bg">${text}</span>` : text}</p>`;
+  }).join("");
+  return `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><body><div>${body}</div></body></tt>`;
+}
+
+export function ttmlParagraphs(lines: CreatorLine[]) {
   type Paragraph = {
     lead?: CreatorLine;
     backgrounds: CreatorLine[];
@@ -3477,6 +3480,16 @@ export function toTtml(
     else paragraphs.push({ lead: line, backgrounds: [], section });
     section = undefined;
   }
+  return { paragraphs, wordTimed };
+}
+
+/** Apple-style TTML with line timing or authored word spans. */
+export function toTtml(
+  lines: CreatorLine[],
+  meta: SongMeta,
+  entries: MetaEntry[] = defaultMetadata(meta),
+): string {
+  const { paragraphs, wordTimed } = ttmlParagraphs(lines);
   // Each artist the sections name gets a voice of their own, in order;
   // voices that are groups ("A & B") share v1000, Apple's group voice.
   const used = new Set<string>(["v1"]);

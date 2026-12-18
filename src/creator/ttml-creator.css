@@ -686,6 +686,63 @@
   margin: 0;
   font-size: 20px;
 }
+.ttml-dialog.ttml-format {
+  box-sizing: border-box;
+  width: min(660px, calc(100% - 32px));
+  max-height: min(82vh, calc(100% - 32px));
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  font-size: 14px;
+}
+.ttml-format header, .ttml-format footer, .ttml-format-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.ttml-format-tools {
+  justify-content: flex-start;
+}
+.ttml-format small, .ttml-format footer span {
+  color: #bcbcbc;
+  font-size: 12px;
+}
+.ttml-format button[aria-pressed="true"] {
+  background: #1ed76028;
+  color: #8ce7ae;
+}
+.ttml-format-results {
+  display: grid;
+  gap: 8px;
+  min-height: 36px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ttml-format-results article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  border-left: 3px solid #e7b355;
+  background: #ffffff08;
+}
+.ttml-format [data-level="error"] { border-color: #ff7979; }
+.ttml-format [data-level="disputed"] { border-color: #76bfff; }
+.ttml-format mark {
+  color: inherit;
+  background: #f5bf514a;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ttml-format-results label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .ttml-section-edit {
   grid-template-columns: minmax(0, 1fr);
   max-height: calc(100vh - 32px);
