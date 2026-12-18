@@ -489,6 +489,7 @@ button.setting-badge:focus-visible {
 .lyrics-settings-tabs button svg {
   flex-shrink: 0;
 }
+.lyrics-settings-account[data-unread-settings] > span,
 .lyrics-settings-tabs button[data-unread-settings] svg {
   color: var(--settings-badge-color);
 }

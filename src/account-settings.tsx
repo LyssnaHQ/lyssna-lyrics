@@ -7,6 +7,7 @@ import { ActAsSettings } from "./lyssna-act-as-settings";
 import { LyssnaSignIn } from "./lyssna-sign-in";
 import { WinterGimmickSetting } from "./gimmick-settings";
 import { SettingRow } from "./lyssna/setting-row";
+import { SubmissionPlaylist } from "./submission-playlist";
 import type { Host, Track } from "./host";
 
 async function accountPages<T>(path: string) {
@@ -115,6 +116,7 @@ export function AccountSettings({ ready, host, track, signedIn, profile, profile
   }
 
   const account = signedIn ? profile : undefined;
+  const spotify = host.spotifyUsername();
   const role = account?.role;
   const admin = role === "admin";
   const moderate = admin || role === "moderator";
@@ -143,6 +145,9 @@ export function AccountSettings({ ready, host, track, signedIn, profile, profile
   {error && <FeedbackNotice tone="error">{error}</FeedbackNotice>}
   {signedIn && profileError && <FeedbackNotice tone="error">{profileError}</FeedbackNotice>}
   {admin && isrcStatus && <FeedbackNotice tone={isrcStatus.tone}>{isrcStatus.message}</FeedbackNotice>}
+  {account?.id && (spotify
+    ? <SubmissionPlaylist key={`${account.id}:${spotify}`} host={host} account={account.id} username={account.username} spotify={spotify} />
+    : <SettingRow label="My Lyssna Submissions" help="Spotify account unavailable. Reload Spotify to manage your playlist." />)}
   {admin && <ActAsSettings />}
   {admin && account?.id && <WinterGimmickSetting key={`${account.id}:${track?.id ?? ""}`} host={host} track={track} accountId={account.id} />}</>;
 }

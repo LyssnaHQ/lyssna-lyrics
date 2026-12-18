@@ -617,6 +617,14 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   ];
   const hiddenRows = new Map<string, ReactElement<ComponentProps<typeof SettingRow>>>();
   const unreadByCategory = new Map<Tab, string[]>();
+  const badgeMenuFor = (category: Tab) => unreadByCategory.has(category) ? (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const trigger = event.currentTarget;
+    const { left, bottom } = trigger.getBoundingClientRect();
+    const hasPointer = event.clientX !== 0 || event.clientY !== 0;
+    setBadgeMenu({ category, trigger, x: hasPointer ? event.clientX : left, y: hasPointer ? event.clientY : bottom });
+  } : undefined;
   function addCategoryBadges(category: Tab, ids: readonly string[]) {
     const unread = ids.filter(id => badges.has(id));
     if (!unread.length) return;
@@ -624,6 +632,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     if (current) current.push(...unread);
     else unreadByCategory.set(category, unread);
   }
+  if (profile?.id) addCategoryBadges("Account", ["submission-playlist", "submission-playlist-order", "submission-playlist-minor"]);
   if (!creatorSections) {
     addCategoryBadges("Sources", sourceIds.map(id => `source:${id}`));
     addCategoryBadges("Spotify Tweaks", [performanceSettingsEntry, ...submenuBadgeIds(performanceSettingsEntry)]);
@@ -703,6 +712,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         {!submenu && <div className="lyrics-settings-head-actions">
           {tab === "Controls" && controlsAction}
           <button id={tabId("Account")} type="button" className="lyrics-settings-account"
+            data-unread-settings={unreadByCategory.has("Account") || undefined}
+            onContextMenu={badgeMenuFor("Account")}
             aria-label={profile ? `Account settings for ${profile.username}` : account.signedIn ? "Account settings" : "Sign in to Lyssna"}
             aria-pressed={tab === "Account" && !searching} aria-controls={contentId}
             onClick={() => select("Account", !account.signedIn && options.lyssnaSignIn === true)}>
@@ -725,14 +736,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           data-unread-settings={unreadByCategory.has(label) || undefined}
           id={tabId(label)} aria-controls={contentId}
           tabIndex={(!searching && tab === label) || ((searching || tab === "Account") && index === 0) ? 0 : -1}
-          onContextMenu={unreadByCategory.has(label) ? (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            const trigger = event.currentTarget;
-            const { left, bottom } = trigger.getBoundingClientRect();
-            const hasPointer = event.clientX !== 0 || event.clientY !== 0;
-            setBadgeMenu({ category: label, trigger, x: hasPointer ? event.clientX : left, y: hasPointer ? event.clientY : bottom });
-          } : undefined}
+          onContextMenu={badgeMenuFor(label)}
           onClick={() => select(label)} onKeyDown={(event) => {
             let next: number;
             if (event.key === "Home") next = 0;
@@ -790,7 +794,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
             role={searching ? "region" : "tabpanel"}
             aria-label={searching ? "Search results" : undefined} aria-labelledby={searching ? undefined : tabId(tab)}>
             {searching && <SettingsSection category="Settings" title="Account" icon={UserRound}>
-              <SettingRow label="Lyssna account" keywords="profile sign in login sign out reviewer moderator admin staff access">
+              <SettingRow label="Lyssna account" keywords="profile sign in login sign out reviewer moderator admin staff access submissions playlist cover order sort refresh minor contributions">
                 <button type="button" className="pill outline" onClick={() => select("Account")}>Open account</button>
               </SettingRow>
             </SettingsSection>}
