@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-23af6d0
+
+### ✨ Highlights
+
+- Hovering over an active line now shows a wider singer-colored glow. The color fills each letter while the timing sweep stays visible.
+
 ## v1.6.0-c6fda96
 
 ### ✨ Highlights
