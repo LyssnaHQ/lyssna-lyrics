@@ -3575,7 +3575,7 @@ export function TtmlCreator({
             aria-busy={submitting}
             title={
               textMode ? "Finish editing text before submitting" : revisionToResend ? "Check formatting before resending to the reviewer" : submittable
-                ? "Check formatting and confirm before submitting to Lyssna"
+                ? "Check formatting and submit to Lyssna"
                 : track.is_local ? "A local file needs an ISRC match before it can be submitted" : "Play a Spotify song to submit lyrics"
             }
           >

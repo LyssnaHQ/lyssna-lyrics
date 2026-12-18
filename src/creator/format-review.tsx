@@ -102,7 +102,7 @@ export function FormatReview({ run, invalidate, artist, anchor, ttml, lines, con
     return () => { live = false; };
   }, [request, ttml, spotify, isrc, submission, onChecked, run]);
   const disputes = options.disputes ?? [];
-  const errors = report?.issues.filter(i => i.severity === "error" && !disputes.some(d => d.issue_id === i.id)).length ?? 0;
+  const errors = report?.issues.filter(i => i.severity === "error" && !i.disputed && !disputes.some(d => d.issue_id === i.id)).length ?? 0;
   const warnings = report?.issues.filter(i => i.severity === "warning").length ?? 0;
   const dirty = checked.content_version !== options.content_version || checked.disputes !== options.disputes;
   const [saving, setSaving] = useState<CapitalisationStyle>();
@@ -114,6 +114,16 @@ export function FormatReview({ run, invalidate, artist, anchor, ttml, lines, con
   const primary = capital?.artist || artist;
   const version = report?.content_version;
   const pending = busy || !!request || !!saving;
+  // Only the first check started by Submit can continue automatically.
+  // Rechecks, manual reviews and reports returned by a rejected upload cannot.
+  const firstSubmit = useRef(!!onConfirm && !initial);
+  const proceed = firstSubmit.current && !!report && !error && !dirty && !errors &&
+    !report.needs_version && (!report.enforced || report.passed);
+  useEffect(() => {
+    if (pending || !firstSubmit.current) return;
+    firstSubmit.current = false;
+    if (proceed) onConfirm?.();
+  }, [pending, proceed, onConfirm]);
   const recheck = (next: FormatOptions) => {
     onOptions(next);
     setRequest(next);
@@ -143,6 +153,18 @@ export function FormatReview({ run, invalidate, artist, anchor, ttml, lines, con
     const rank = (key: string) => order.includes(key) ? order.indexOf(key) : order.length;
     return [...result].sort(([a], [b]) => rank(a) - rank(b));
   }, [report, filter, options.disputes]);
+  if (firstSubmit.current && (pending || proceed)) return <div className="ttml-dialog-backdrop" {...dismissOnBackdrop(onClose)}>
+    <section className="ttml-dialog" role="dialog" aria-modal="true" aria-label="Checking formatting"
+      style={{ width: "fit-content" }} onKeyDown={event => {
+        if (event.key === "Escape") { event.stopPropagation(); onClose(); }
+      }}>
+      <div className="format-panel-head">
+        <LoaderCircle size={16} className="ttml-format-spin" />
+        <span role="status">Checking formatting...</span>
+        <button autoFocus onClick={onClose}>Cancel</button>
+      </div>
+    </section>
+  </div>;
   return <div className={`ttml-dialog-backdrop${anchor ? " format-popover" : ""}`} {...dismissOnBackdrop(onClose)}>
     <section className="ttml-dialog format-panel" role="dialog" aria-modal="true" aria-label="Check formatting"
       style={anchor ? { top: `clamp(8px, ${anchor.bottom + 6}px, 30vh - 8px)`,
@@ -222,7 +244,7 @@ export function FormatReview({ run, invalidate, artist, anchor, ttml, lines, con
         {onConfirm && <>
           <button onClick={onClose}>Back to editor</button>
           <button className="primary" disabled={pending || dirty || !!error || !report || (report.enforced && !report.passed)}
-            onClick={onConfirm}>Acknowledge and {action}</button>
+            onClick={onConfirm}>{errors ? `Acknowledge and ${action}` : action === "submit" ? "Submit" : "Resend"}</button>
         </>}
       </footer>
     </section>
