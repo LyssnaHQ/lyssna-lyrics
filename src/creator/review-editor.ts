@@ -18,7 +18,7 @@ export type ReviewOpen = {
 export type ReviewRevision = { id: string; revision: string; submitterId?: string };
 export type ReviewPreview = { uri: string; submission: ReviewRevision; lyrics: Lyrics } & (
   | { edit: ReviewOpen; historical?: never; exact?: boolean }
-  | { edit?: never; historical: { revision: string; ttml: string }; exact: true }
+  | { edit?: never; historical: { revision: string; version: number; ttml: string }; exact: true }
 );
 
 export function matchesReview(revision: ReviewRevision | undefined, submission: ReviewSubmission) {

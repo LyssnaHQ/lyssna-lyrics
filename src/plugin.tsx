@@ -925,7 +925,9 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const cinemaFullscreen = fullscreenMode === "cinema" && !displayFullscreen;
   const resumeDisplay = !externalCinema && fullscreenMode === "display" && !displayFullscreen && preferences.fullscreen_remember_state;
   const immersive = fullscreen || externalCinema;
-  const displayedPreview = showingOriginal ? submittedLyrics : draft;
+  const previewLyrics = showingOriginal ? submittedLyrics : draft;
+  const displayedPreview = useMemo(() => previewLyrics && submittedLyrics
+    ? { ...previewLyrics, credit: "Lyssna Reviews" } : previewLyrics, [previewLyrics, submittedLyrics]);
   const foundLyrics = useTrackLyrics(track, duration, view, preferences, host, {
     seasonal: preferences.lyrics_snowfall && !showCreator,
     paused: !!displayedPreview,
@@ -1534,7 +1536,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
           <button type="button" className="ttml-draft-close" aria-label="Close lyrics preview" title="Close preview" onClick={dismissPreview}>
             <X size={15} aria-hidden="true" />
           </button>
-          <span role="status">{review?.historical ? `Displaying: Version ${review.lyrics.historicalVersion}` :
+          <span role="status">{review?.historical ? `Displaying: Version ${review.historical.version}` :
             showingOriginal ? submittedLyrics ? "Showing submitted lyrics" : "Showing original lyrics"
             : submittedLyrics ? "Showing the review preview" : "Showing your TTML draft"}</span>
           {!review?.historical && (review || preferences.ttml_creator) && openCreator && <button type="button" onClick={() => {

@@ -997,6 +997,7 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
       if (events) setReviewNotes(events.filter(event => isReviewDecision(event) && event.note?.trim()));
       const list = events ? timelineComments(events) : await reviewComments(id);
       if (!live) return;
+      setCommentError(!events);
       setComments(list);
       if (submission.status === "changes_requested") {
         const latest = (events?.map(event => event.at) ?? list.map(comment => comment.created_at))
@@ -1045,8 +1046,7 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
       const lyrics = parseLocalTtml(text);
       setLoadingVersion(undefined);
       onPlay(uri, { uri, submission: { id, revision }, exact: true,
-        historical: { revision: loadingVersion, ttml: text },
-        lyrics: { ...lyrics, historicalVersion: version } }, undefined, true);
+        historical: { revision: loadingVersion, version, ttml: text }, lyrics }, undefined, true);
     }).catch(error => {
       if (!live) return;
       setLoadingVersion(undefined);
@@ -1365,8 +1365,8 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
         </section>
       )}
       <section className="review-section">
-        <h4>Conversation</h4>
-        <ReviewThread comments={comments} notes={reviewNotes} submission={submission} failed={commentError}
+        <h4>Summary</h4>
+        <ReviewThread comments={comments} notes={reviewNotes} uploads={uploads} submission={submission} failed={commentError}
           sentId={sentId} seek={seek} />
         <div className="review-reply">
           <input

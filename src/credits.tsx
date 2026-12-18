@@ -40,8 +40,7 @@ function CreditPerson({ role, person, usernames }: { role: string; person: Contr
 export function LyricProviderCredit({ lyrics }: { lyrics: Lyrics }) {
   const open = useContext(SongSheetContext);
   const source = lyrics.source;
-  const credit = lyrics.historicalVersion != null ? "Lyssna Reviews" :
-    lyrics.credit?.replace(/^Lyrics provided by\b:?\s*/i, "") || source;
+  const credit = lyrics.credit?.replace(/^Lyrics provided by\b:?\s*/i, "") || source;
   const via = /\s+(\(via [^()]+\))$/i.exec(credit);
   const provider = via ? credit.slice(0, via.index) : credit;
   const timing = lyrics.estimated_words ? (lyrics.estimated_lines ? "(+ estimated line and word timing)" : "(+ estimated word timing)")
