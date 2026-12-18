@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-71c70d8
+
+### ✨ Highlights
+
+- Hovering over an active lyric now lights up the whole line more evenly, including line-synced lyrics. Bright singer colors have a slightly softer glow.
+
 ## v1.6.0-2d28e85
 
 ### ✨ Highlights
