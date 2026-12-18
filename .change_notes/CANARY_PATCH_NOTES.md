@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-067c930
+
+### ✨ Highlights
+
+- **Submit** and **Resend** continue automatically when the formatting check finds no unresolved errors and no song version needs choosing. Warnings alone no longer require acknowledgement.
+- Instrumental dots no longer appear between a lead line and its attached background vocals.
+
 ## v1.6.0-1e0866a
 
 ### ✨ Highlights
