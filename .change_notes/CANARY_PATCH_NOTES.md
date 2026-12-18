@@ -1,5 +1,14 @@
 # Lyssna Lyrics patch notes
 
+## v1.6.0-2daf73d
+
+### ✨ Highlights
+
+- **TTML Creator** now matches shortened Genius singer names to full Spotify credits when importing sections, including on first open.
+- **Use suggested Duet** is on by default under **Settings > Vocals**. The first Spotify artist stays on the main side and the remaining artists alternate sides in credit order.
+- For saved drafts, choose **Genius > Apply suggested Duet** to update singers and sides without replacing your lyrics or timings. You can undo the change.
+- The **BG** and **v2** buttons now read **Background** and **Duet**.
+
 ## v1.6.0-6ace016
 
 ### ✨ Highlights
