@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  MessageCircle,
   MessageSquareWarning,
   Play,
   RefreshCw,
@@ -574,11 +575,50 @@ function HolderFace({ holder }: { holder: LockHolder }) {
   );
 }
 
+// The queue only includes current locks. Remember confirmed interactions, never
+// thread contents. Recheck unmarked submissions when the queue is refreshed.
+const reviewerActivity = new Set<string>();
+function rememberReviewerActivity(id: string) {
+  reviewerActivity.add(id);
+  if (reviewerActivity.size > 500) reviewerActivity.delete(reviewerActivity.values().next().value!);
+}
+
+function useReviewerActivity(row: RefObject<HTMLElement | null>, submission?: ReviewSubmission) {
+  const [marked, setMarked] = useState<string>();
+  useEffect(() => {
+    const target = row.current;
+    if (!target || !submission || reviewerActivity.has(submission.id)) return;
+    let active = true;
+    let timer: number | undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      window.clearTimeout(timer);
+      if (!active || !entry?.isIntersecting || !entry.intersectionRatio) return;
+      timer = window.setTimeout(() => {
+        observer.disconnect();
+        void reviewTimeline(submission.id).then(events => {
+          if (!events.some(event => event.actor_id && event.actor_id !== submission.submitter_id &&
+            (event.kind === "comment" || isReviewDecision(event)))) return;
+          rememberReviewerActivity(submission.id);
+          if (active) setMarked(submission.id);
+        }).catch(() => {});
+      }, 250);
+    }, { root: target.closest(".review-panel") });
+    observer.observe(target);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, [row, submission]);
+  return submission && (marked === submission.id || reviewerActivity.has(submission.id));
+}
+
 function ReviewSongRow({ host, submission, ignored, showDecision, activity, lock }: {
   host: Host; submission: ReviewSubmission; ignored?: string; showDecision: boolean; activity: number; lock?: ReviewLock;
 }) {
   const row = useRef<HTMLSpanElement>(null);
   const track = useReviewTrack(host, submission, showDecision ? row : undefined);
+  const interacted = useReviewerActivity(row, showDecision ? undefined : submission);
   const decision = showDecision ? reviewDecisionLabel(submission.status) : undefined;
   return (
     <>
@@ -605,6 +645,10 @@ function ReviewSongRow({ host, submission, ignored, showDecision, activity, lock
         )}
         {ignored && <small>{ignored === "Ignored" ? ignored : `Ignored: ${ignored}`}</small>}
       </span>
+      {interacted && <span className="review-interaction" role="img"
+        title="A reviewer commented or made a decision" aria-label="Prior reviewer activity">
+        <MessageCircle size={14} aria-hidden="true" />
+      </span>}
     </>
   );
 }
@@ -1080,6 +1124,7 @@ function ReviewDetail({ account, host, editor, active, submission, playingUri, d
     setSending(true);
     try {
       const comment = await addReviewComment(id, body);
+      if (comment.author_id && comment.author_id !== submission.submitter_id) rememberReviewerActivity(id);
       setComments((list) => [...(list ?? []), comment]);
       if (submission.status === "changes_requested") onActivity([[id, Date.parse(comment.created_at)]]);
       setSentId(comment.id);

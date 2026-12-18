@@ -470,6 +470,13 @@
 .review-list .review-pick[aria-busy="true"] {
   background: var(--review-hover);
 }
+.review-list .review-interaction {
+  display: flex;
+  flex: none;
+  align-self: center;
+  margin-inline-start: auto;
+  color: var(--review-accent);
+}
 .review-list .review-more {
   flex: none;
   width: 32px;
