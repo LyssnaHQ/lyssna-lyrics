@@ -353,6 +353,9 @@
 .review-thread-message + .review-thread-message {
   border-top: 1px solid #ffffff12;
 }
+.review-thread-content {
+  align-self: center;
+}
 .review-thread-avatar {
   position: relative;
   display: grid;
