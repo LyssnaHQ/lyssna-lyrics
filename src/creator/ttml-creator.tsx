@@ -925,8 +925,6 @@ export function TtmlCreator({
     const url = geniusLookup(track.name, track.artists[0]?.name ?? "");
     url.searchParams.set("open", "1");
     window.open(url.href, "_blank", "noopener,noreferrer");
-    setTextMode(true);
-    notify("Copy the plain lyrics from Genius and paste them into the editor.");
   };
   const fromGenius = async (kind?: GeniusKind) => {
     if (!track || fetchingGenius || lockText.current) return;
