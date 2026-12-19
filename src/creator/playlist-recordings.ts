@@ -62,9 +62,15 @@ export function startPlaylistRecordings(host: Host) {
     const column = document.createElement("div");
     column.className = "lyssna-recorded-header";
     column.setAttribute("role", "columnheader");
+    column.setAttribute("aria-sort", "none");
     const sort = document.createElement("button");
     sort.type = "button";
-    sort.textContent = "Recorded";
+    sort.className = "main-trackList-column main-trackList-sortable";
+    const label = document.createElement("span");
+    label.className = "encore-text-body-small";
+    label.setAttribute("data-encore-id", "text");
+    label.textContent = "Recorded";
+    sort.append(label);
     sort.title = "Sort by recording progress";
     column.append(sort);
     let grid: HTMLElement | null = null;

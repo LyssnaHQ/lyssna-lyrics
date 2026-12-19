@@ -69,6 +69,33 @@ function sortControl(trigger: HTMLElement, playlist: string) {
   }
 }
 
+// Spotify keeps a native field selected underneath custom sorting. Mirror
+// its Encore indicator without moving a node owned by Spotify's React tree.
+function syncRecordedArrow(column: HTMLElement, button: HTMLButtonElement, direction: Sort["lyssnaRecorded"]) {
+  const order = direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none";
+  if (column.getAttribute("aria-sort") !== order) column.setAttribute("aria-sort", order);
+  const existing = button.querySelector("svg");
+  if (!direction) { existing?.remove(); return; }
+  const native = column.parentElement?.querySelector(
+    ':scope > [aria-sort]:not([aria-sort="none"], .lyssna-recorded-header) .main-trackList-sortable > svg:not(:first-child)',
+  );
+  const sourceOrder = native?.closest("[aria-sort]")?.getAttribute("aria-sort") ?? "descending";
+  if (existing?.dataset.sourceOrder === sourceOrder && existing.dataset.native === String(!!native)) return;
+  const arrow = native ? native.cloneNode(true) as SVGSVGElement : document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  if (!native) {
+    // The active field can be hidden in a narrow playlist.
+    arrow.setAttribute("viewBox", "0 0 16 16");
+    arrow.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(arrow.namespaceURI, "path");
+    path.setAttribute("d", "M2 6h12l-6 6Z");
+    arrow.append(path);
+  }
+  arrow.dataset.sourceOrder = sourceOrder;
+  arrow.dataset.native = String(!!native);
+  existing?.remove();
+  button.append(arrow);
+}
+
 function styleSortOption(option: HTMLButtonElement, name: string, sample: Element, selected: boolean, viewChoice?: Element) {
   option.dataset.sortLabel = name;
   option.className = (selected ? viewChoice ?? sample : sample).className;
@@ -315,10 +342,9 @@ export function startRandomPlaylistSort(host: Host) {
     }
     const column = recordingEnabled && view?.querySelector<HTMLElement>(".lyssna-recorded-header");
     if (column) {
-      const direction = state?.lyssnaRecorded;
-      column.setAttribute("aria-sort", direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none");
       const button = column.querySelector("button");
       if (button) {
+        syncRecordedArrow(column, button, state?.lyssnaRecorded);
         button.disabled = !sort;
         button.onclick = event => {
           event.stopPropagation();
