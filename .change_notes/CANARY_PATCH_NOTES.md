@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-b1c5904
+
+### ⚙️ Settings
+
+- **Manage Stored Data** now supports sorting, continuous scrolling and multi-select. Deleting saved items asks for confirmation.
+
 ## v1.7.0-3f2c1ab
 
 ### 🎤 Lyrics
