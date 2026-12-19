@@ -3262,7 +3262,7 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   --instrumental-details-bottom: 22px;
 }
 
-.lyssna-lyrics-view .lyrics-instrumental-backdrop {
+.lyssna-lyrics-view .lyrics-canvas-backdrop {
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -3270,17 +3270,32 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   pointer-events: none;
 }
 
-.lyssna-lyrics-view .lyrics-instrumental-backdrop > :is(img, canvas) {
+.lyssna-lyrics-view .lyrics-canvas-backdrop > :is(img, canvas) {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
 
-.lyssna-lyrics-view .lyrics-instrumental-backdrop > img {
+.lyssna-lyrics-view .lyrics-canvas-backdrop > img {
   object-fit: cover;
   transform: scale(1.3);
   filter: blur(36px) saturate(2.5) brightness(var(--canvas-backdrop-brightness));
+}
+
+.lyssna-lyrics-view .lyrics-canvas-backdrop > canvas:not([data-painted]),
+.lyssna-lyrics-view .lyrics-canvas-backdrop:has(canvas[data-painted]) > img {
+  visibility: hidden;
+}
+
+/* On macOS blur the enlarged surface in CSS, with room to sample past each edge. */
+.lyssna-lyrics-view .lyrics-canvas-backdrop > canvas[data-css-blur] {
+  --canvas-blur: clamp(16px, 5cqw, 80px);
+  --canvas-bleed: calc(3 * var(--canvas-blur));
+  inset: calc(-1 * var(--canvas-bleed));
+  width: calc(100% + 2 * var(--canvas-bleed));
+  height: calc(100% + 2 * var(--canvas-bleed));
+  filter: blur(var(--canvas-blur)) saturate(2.5) brightness(var(--canvas-backdrop-brightness));
 }
 
 .lyssna-lyrics-view .instrumental-canvas.toolbar-bottom {

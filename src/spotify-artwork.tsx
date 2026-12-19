@@ -5,6 +5,7 @@ import type { ReadyMotionCover } from "./motion-artwork";
 import { LyricsVisualiser } from "./lyssna/lyrics-visualiser";
 import { spectrumBars, VISUALISER_BARS, type VisualiserFrame } from "./lyssna/visualiser-frame";
 import { playCanvasMedia } from "./canvas-media";
+import { IS_MAC } from "./creator/environment";
 import { recordedAudioSaved, type SpotifyCapture } from "./creator/spotify-capture";
 import { recordedTileBounds, savedAudioCleared, type RecordingUpdate } from "./creator/captured-replay";
 import { readRecordedSpectrumTile } from "./creator/recorded-spectrum";
@@ -164,16 +165,15 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
     aria-label={apple ? "Apple Music animated artwork" : "Spotify Canvas"} /></div>;
 }
 
-export function InstrumentalCanvasBackdrop({ video, cover, brightness, animate }: {
+export function CanvasBackdrop({ video, cover, brightness, animate }: {
   video: HTMLVideoElement | null; cover?: string; brightness: number; animate: boolean;
 }) {
   const surface = useRef<HTMLCanvasElement>(null);
-  const light = 0.65 * brightness / 100;
+  const light = Math.min(1, (166 / 255) * brightness / 100);
   useEffect(() => {
     const canvas = surface.current;
-    const frame = canvas?.parentElement;
-    if (!video || !canvas || !frame) return;
-    const context = canvas.getContext("2d", { alpha: false });
+    if (!video || !canvas) return;
+    const context = canvas.getContext("2d", { alpha: false, willReadFrequently: IS_MAC });
     if (!context) return;
     const page = video.ownerDocument;
     const view = page.defaultView ?? window;
@@ -189,10 +189,11 @@ export function InstrumentalCanvasBackdrop({ video, cover, brightness, animate }
       const scale = 1.3 * Math.max(width / video.videoWidth, height / video.videoHeight);
       const drawnWidth = video.videoWidth * scale;
       const drawnHeight = video.videoHeight * scale;
-      context.filter = filter;
-      context.globalAlpha = canvas.hidden ? 1 : 0.3;
+      if (!IS_MAC) context.filter = filter;
+      const primed = canvas.hasAttribute("data-painted");
+      context.globalAlpha = primed ? 0.3 : 1;
       context.drawImage(video, (width - drawnWidth) / 2, (height - drawnHeight) / 2, drawnWidth, drawnHeight);
-      canvas.hidden = false;
+      if (!primed) canvas.dataset.painted = "";
       lastDraw = now;
     };
     const stop = () => {
@@ -213,21 +214,21 @@ export function InstrumentalCanvasBackdrop({ video, cover, brightness, animate }
       schedule();
     };
     const resize = () => {
-      const height = Math.max(1, Math.round(frameWidth * frame.clientHeight / Math.max(1, frame.clientWidth)));
+      const height = Math.max(1, Math.round(frameWidth * canvas.clientHeight / Math.max(1, canvas.clientWidth)));
       if (canvas.width !== frameWidth || canvas.height !== height) {
         canvas.width = frameWidth;
         canvas.height = height;
-        canvas.hidden = true;
+        delete canvas.dataset.painted;
       }
       refresh();
     };
     const reset = () => {
       stop();
-      canvas.hidden = true;
+      delete canvas.dataset.painted;
     };
     const observer = new ResizeObserver(resize);
     const videoEvents = ["loadeddata", "playing", "pause", "seeked"];
-    observer.observe(frame);
+    observer.observe(canvas);
     for (const event of videoEvents) video.addEventListener(event, refresh);
     video.addEventListener("emptied", reset);
     page.addEventListener("visibilitychange", refresh);
@@ -242,10 +243,10 @@ export function InstrumentalCanvasBackdrop({ video, cover, brightness, animate }
     };
   }, [animate, light, video]);
 
-  return <div className="lyrics-instrumental-backdrop" aria-hidden="true"
+  return <div className="lyrics-canvas-backdrop" aria-hidden="true"
     style={{ "--canvas-backdrop-brightness": light } as CSSProperties}>
     {cover && <img src={cover} alt="" />}
-    <canvas ref={surface} hidden />
+    <canvas ref={surface} data-css-blur={IS_MAC || undefined} />
   </div>;
 }
 

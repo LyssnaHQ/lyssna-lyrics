@@ -414,8 +414,8 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
         flag(
           "canvas_lyrics",
           "Canvas in lyrics",
-          "Play Spotify Canvas or use Apple Music animated artwork in the Canvas layout.",
-          "video background",
+          "Show Spotify Canvas or Apple Music animated artwork. Choose Animated artwork as the background to blur the video around the edges.",
+          "video background ambient blur",
         ),
         <SettingRow key="animated_covers" label="Animated Artwork"
           keywords="motion artwork animated album cover video apple music canvas">

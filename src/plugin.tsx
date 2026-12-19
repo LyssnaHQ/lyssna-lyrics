@@ -35,7 +35,7 @@ import {
 } from "./lyric-sources";
 import { LyricCredits } from "./credits";
 import { SongSheetScope } from "./song-sheet";
-import { CanvasArtwork, InstrumentalCanvasBackdrop, placeholderArtwork, SpotifyVisualiser, TrackArtwork, useCanvas } from "./spotify-artwork";
+import { CanvasArtwork, CanvasBackdrop, placeholderArtwork, SpotifyVisualiser, TrackArtwork, useCanvas } from "./spotify-artwork";
 import { SeasonalEffects } from "./seasonal-effects";
 import type { SongGimmicks } from "./lyssna-gimmicks";
 import { startLyssnaPresence } from "./lyssna-presence";
@@ -1403,6 +1403,8 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     requestDisplayFullscreen(parent);
   }
 
+  const canvasBackdrop = displayedCanvas && !narrating &&
+    (background === "animated" || (instrumental && background === "static"));
   const hasAmbience = artwork && (background === "animated" || background === "static");
   const banner = background === "artist" && artistHeader?.uri === artistUri ? artistHeader?.url : undefined;
   const backgroundImage = background === "cover" || background === "artist" ? banner || artwork : undefined;
@@ -1503,11 +1505,11 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     removeRecording: capture.recordings.remove,
   };
   return <>
-    {!showCreator && hasAmbience && (instrumentalCanvas && !narrating
-      ? <InstrumentalCanvasBackdrop video={canvasVideo} cover={artwork} brightness={settings.lyrics_background_brightness}
-        animate={background === "animated"} />
-      : <Ambience image={artwork} animate={playing && background === "animated"} reduceMotion={settings.reduce_motion}
-        brightness={settings.lyrics_background_brightness} followCanvas={canvas ? "window" : false}
+    {!showCreator && (canvasBackdrop
+      ? <CanvasBackdrop video={canvasVideo} cover={artwork} brightness={settings.lyrics_background_brightness}
+        animate={background === "animated" && !settings.reduce_motion} />
+      : hasAmbience && <Ambience image={artwork} animate={playing && background === "animated"} reduceMotion={settings.reduce_motion}
+        brightness={settings.lyrics_background_brightness}
         followMotion={background === "animated" && appleCover && motion.state === "ready"} />)}
     {!showCreator && backgroundImage && <img className="lyrics-background" src={backgroundImage}
       style={{ "--artwork-blur": `${settings.lyrics_background_blur}px` } as CSSProperties}

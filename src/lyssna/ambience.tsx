@@ -34,11 +34,8 @@ export const Ambience = memo(function Ambience({
   /** Kawarp colour boost. 3, its maximum, stands in for Spicy Lyrics'
    * `saturate(2.5)` filter on top of 1.5 without a full-panel filter pass. */
   saturation?: number;
-  /** Warp the panel's playing Canvas video instead of the artwork, as Spicy
-   * Lyrics' Now Playing background does; "window" follows whichever Canvas
-   * the window shows, the lyrics page's first. A function selects a native
-   * Canvas outside this ambience layer. */
-  followCanvas?: boolean | "window" | (() => HTMLVideoElement | undefined);
+  /** Follow the panel's Canvas or a native video selected by the caller. */
+  followCanvas?: boolean | (() => HTMLVideoElement | undefined);
   followMotion?: boolean;
 }) {
   const source = image ?? "",
@@ -221,18 +218,10 @@ export const Ambience = memo(function Ambience({
     // this ambience's panel is searched, so the lyrics page's Canvas never
     // tints Now Playing.
     const panel = surface.current?.parentElement?.parentElement;
-    const root = panel?.getRootNode() as Document | ShadowRoot | undefined;
     const look = () => {
       const canvasVideo = typeof followCanvas === "function"
         ? followCanvas()
-        : followCanvas === "window"
-          ? (root?.querySelector<HTMLVideoElement>(
-              ".lyrics-page video[data-canvas-video]",
-            ) ??
-            panel?.ownerDocument.querySelector<HTMLVideoElement>(
-              ".now-playing video[data-canvas-video]",
-            ))
-          : followCanvas ? panel?.querySelector<HTMLVideoElement>("video[data-canvas-video]") : undefined;
+        : followCanvas ? panel?.querySelector<HTMLVideoElement>("video[data-canvas-video]") : undefined;
       const motionVideo = followMotion ? panel?.querySelector<HTMLVideoElement>("video[data-motion-cover]") : undefined;
       const video = [canvasVideo, motionVideo].find(candidate => candidate && !failed.has(candidate) &&
         (candidate === following.current || (!candidate.seeking && candidate.readyState >= candidate.HAVE_CURRENT_DATA)));
