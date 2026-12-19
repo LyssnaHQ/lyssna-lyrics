@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-3cc5005
+
+### ✨ Highlights
+
+- In **TTML Creator > Settings > Vocals**, adjust **Minimum lead share for primary artist**. When Spotify's first artist sings fewer than 40% of named lead lines by default, suggested Duet puts the most frequent lead on the main side. Background vocals do not count.
+- Set the slider to **0%** for the previous behavior. To update an existing draft, choose **Genius > Apply suggested Duet**.
+
 ## v1.7.0-dc60088
 
 ### ✨ Highlights
