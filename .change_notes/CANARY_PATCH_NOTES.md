@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-616b973
+
+### ⚙️ Settings
+
+- Search **Saved audio** by song, artist or album in **Manage Stored Data**. Open **Playlist** beside the search bar to narrow results to a Spotify playlist.
+
 ## v1.7.0-93c8a6c
 
 ### ⚙️ Settings
