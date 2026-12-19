@@ -55,6 +55,7 @@ export const defaults = {
   show_recording_prompt: true,
   recording_prompt_seen: false,
   saved_audio_gain_db: 0,
+  recording_output: "",
   playlist_recording_progress: false,
   diagnostic_logging: undefined as boolean | undefined,
   ttml_reviewer: "off" as "off" | "temporary" | "always",

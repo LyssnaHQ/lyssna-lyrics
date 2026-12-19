@@ -379,8 +379,8 @@ export function getHost() {
   const customApps = new Set(["marketplace", "lyrics-plus", ...customAppRoutes(spice?.Config), ...customAppRoutes(kit?.Config)]);
   const spotifyWeb = kit?.Http ?? spice?.CosmosAsync;
   const nativeWindow = (kit?.Platform.NativeAPI ?? spice?.Platform?.NativeAPI) as NativeWindowAPI | undefined;
-  const writeVolume = async (level: number, expectedLock?: number) => {
-    if (await checkLocalPlayback() && lockedVolume === expectedLock) {
+  const writeVolume = async (level: number, expectedLock?: number, valid?: () => boolean) => {
+    if (await checkLocalPlayback() && lockedVolume === expectedLock && (!valid || valid())) {
       return kit ? kit.Player.setVolume(level) : spice?.Player.setVolume?.(level);
     }
   };
@@ -795,9 +795,9 @@ export function getHost() {
       if (lockedVolume === undefined) writeVolume(level);
     },
     lockedVolume: () => lockedVolume,
-    lockVolume(level: number): Removal | undefined {
+    lockVolume(level: number, previousLevel?: number, valid?: () => boolean): (() => Promise<void>) | undefined {
       if (lockedVolume !== undefined || typeof (kit?.Player.setVolume ?? spice?.Player.setVolume) !== "function") return;
-      volumeBeforeLock ??= this.volume();
+      volumeBeforeLock ??= previousLevel ?? this.volume();
       lockedVolume = level;
       const disabledBars = new Map<HTMLElement, { children: Set<HTMLElement>; restore(): void }>();
       const disable = (bar: HTMLElement) => {
@@ -859,7 +859,7 @@ export function getHost() {
       const atTarget = (current: number) => Math.abs(current - level) <= 0.0001;
       const enforceVolume = () => {
         volumeWrite = volumeWrite.then(async () => {
-          if (lockedVolume === level && !atTarget(this.volume())) await writeVolume(level, level);
+          if (lockedVolume === level && !atTarget(this.volume())) await writeVolume(level, level, valid);
         }).catch(() => {});
       };
       enforceVolume();
@@ -875,11 +875,18 @@ export function getHost() {
           if (lockedVolume !== undefined) return;
           const previous = volumeBeforeLock;
           try {
-            if (previous !== undefined && previous >= 0 && previous <= 1 && previous !== this.volume()) await writeVolume(previous);
+            if (previous !== undefined && previous >= 0 && previous <= 1 && (valid || previous !== this.volume())) {
+              await writeVolume(previous);
+              if (valid) {
+                for (let i = 0; i < 30 && Math.abs(previous - this.volume()) > 0.001; i++)
+                  await new Promise(resolve => setTimeout(resolve, 50));
+              }
+            }
           } finally {
             if (lockedVolume === undefined) volumeBeforeLock = undefined;
           }
         }).catch(() => {});
+        return volumeWrite;
       };
     },
     repeat: () => kit ? kit.Player.repeat : repeatModes[spice?.Player.getRepeat?.() ?? 0] ?? "off",

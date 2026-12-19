@@ -17,6 +17,7 @@ export type RecordingPass = {
 };
 
 export type ReplayPacket = {
+  version?: 2 | 3;
   uri: string;
   duration: number;
   startFrame: number;
@@ -36,8 +37,8 @@ type TileTiming = Pick<Tile, "index" | "ranges">;
 type CompactionCandidate = { tile: Tile; bitrate: number };
 export type RecordedSongInfo = { uri: string; title: string; artists: string; album?: string; cover?: string; duration?: number };
 type TrackRecording = { track?: RecordedSongInfo; uri: string; frames: number; sampleRate?: number; bytes?: number; savedAt?: number; duration?: number;
-  sealed?: boolean; sealVersion?: number; version?: 2 };
-export type RecordingVersion = 1 | 2;
+  sealed?: boolean; sealVersion?: number; version?: 2 | 3 };
+export type RecordingVersion = 1 | 2 | 3;
 export type RecordingCoverage = { uri: string; frames: number; sampleRate: number; sealed?: boolean };
 export type RecordingUpdate = RecordingCoverage & { seconds: number[]; duration?: number };
 
@@ -425,7 +426,7 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
         track: previous?.track ?? compact?.track,
         duration: duration || previous?.duration || compact?.duration,
         // Filling gaps in a v1 recording keeps the track in its original generation.
-        version: previous?.version ?? compact?.version ?? (previous?.frames || compactFrames ? undefined : 2),
+        version: previous?.version ?? compact?.version ?? (previous?.frames || compactFrames ? undefined : packets[0].version ?? 2),
       };
       await Promise.all([...changes].map(async ([index, writes]) => {
         if (compactFrames && await result(tiles.getKey([encodedUri, index]))) return;
@@ -618,8 +619,12 @@ async function trackRecords() {
   return result<TrackRecording[]>(db.transaction("tracks").objectStore("tracks").getAll());
 }
 
-function v2RecordingUris(records: TrackRecording[]) {
-  return new Set(records.filter((record) => record.version === 2).map((record) => recordingUri(record.uri)));
+function recordingVersions(records: TrackRecording[]) {
+  const versions = new Map<string, RecordingVersion>();
+  for (const record of records) {
+    if (record.version) versions.set(recordingUri(record.uri), record.version);
+  }
+  return versions;
 }
 
 // Add searchable labels without touching audio tiles or the recording date.
@@ -643,7 +648,7 @@ export async function listRecordedTracks() {
   const tracks = new Map<string, { key: string; bytes?: number; savedAt: number; version: RecordingVersion;
     track?: RecordedSongInfo; duration?: number; coverage: RecordingCoverage }>();
   const records = await trackRecords();
-  const v2 = v2RecordingUris(records);
+  const versions = recordingVersions(records);
   for (const record of records) {
     if (!record.frames) continue;
     const key = recordingUri(record.uri);
@@ -657,7 +662,7 @@ export async function listRecordedTracks() {
       duration: record.duration || previous?.duration || record.track?.duration,
       coverage: { uri: key, frames: record.frames + (previous?.coverage.frames ?? 0),
         sampleRate: record.sampleRate ?? legacySampleRate, sealed: hasVerifiedSeal(record) || !!previous?.coverage.sealed },
-      version: v2.has(key) ? 2 : 1,
+      version: versions.get(key) ?? 1,
     });
   }
   return [...tracks.values()].sort((a, b) => b.savedAt - a.savedAt);
@@ -713,9 +718,9 @@ export async function clearV1RecordedAudio() {
   const request = transaction.objectStore("tracks").getAll() as IDBRequest<TrackRecording[]>;
   request.onsuccess = () => {
     const records = request.result;
-    const v2 = v2RecordingUris(records);
+    const versions = recordingVersions(records);
     const uris = new Set(records.map((record) => recordingUri(record.uri)));
-    old = [...uris].filter((uri) => !v2.has(uri));
+    old = [...uris].filter((uri) => !versions.has(uri));
     for (const uri of old) deleteRecordingEntries(transaction, uri);
   };
   await done;

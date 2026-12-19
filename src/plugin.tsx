@@ -740,7 +740,7 @@ function FullscreenControls({ host, capture, playing, settings, view, trackId, n
   const likeLabel = liked ? "Remove from Liked Songs" : "Save to Liked Songs";
   const [volume, setVolume] = useState(host.volume);
   const volumeLocked = useSyncExternalStore(capture.subscribe, () => !!capture.state().volumeLocked);
-  const displayedVolume = volumeLocked ? recordingVolume : volume;
+  const displayedVolume = volumeLocked ? host.lockedVolume() ?? recordingVolume : volume;
   const audible = useRef(volume || 0.5);
   const volumeWrite = useRef<{ timer?: number; level?: number; lastWrite: number }>({ lastWrite: -Infinity });
   function flushVolume() {
@@ -777,7 +777,7 @@ function FullscreenControls({ host, capture, playing, settings, view, trackId, n
   const volumeSlider = settings.fullscreen_volume !== "off" && (
     <div className={`lyrics-fullscreen-volume ${renderCover ? settings.fullscreen_volume : "below"}`}>
       <div className="lyrics-volume-pill" data-level={displayedVolume <= 0 ? "muted" : displayedVolume < 0.5 ? "low" : "high"}
-        data-recording-locked={volumeLocked || undefined} title={volumeLocked ? "Volume is locked at 50% while recording" : undefined}
+        data-recording-locked={volumeLocked || undefined} title={volumeLocked ? `Volume is locked at ${Math.round(displayedVolume * 100)}% while recording` : undefined}
         style={{ "--range": `${displayedVolume * 100}%` } as CSSProperties}>
         <span className="lyrics-volume-fill" aria-hidden="true" />
         <input aria-label="Volume" type="range" min={0} max={1} step={0.01} {...rangeFocus}

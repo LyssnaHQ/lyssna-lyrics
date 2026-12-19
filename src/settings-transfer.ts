@@ -7,10 +7,11 @@ import { spotifySongKey, spotifySongUri } from "./spotify-song";
 
 export async function exportSettings(settings: Settings) {
   const offsets = Object.fromEntries(Object.entries(settings.lyric_song_offsets).map(([id, offset]) => [spotifySongUri(id), offset]));
+  const { recording_output: _device, ...portable } = settings;
   const file: SettingsTransfer = {
     format: "lyssna-settings", version: 1, source: "standalone", exportedAt: new Date().toISOString(),
     standalone: { settings: {
-      ...settings, lyric_song_offsets: offsets,
+      ...portable, lyric_song_offsets: offsets,
       lyrics_sections: settings.lyrics_section_display !== "off",
       animated_covers: settings.apple_animated_artwork !== "off",
       lyrics_prefer_apple_word_sync: settings.lyrics_apple_sync_preference === "apple",
@@ -36,6 +37,7 @@ const choices = {
 export function validatePreferences(input: Record<string, unknown>) {
   const patch: Record<string, unknown> = {};
   for (const [key, fallback] of Object.entries(defaults)) {
+    if (key === "recording_output") continue;
     const value = key === "lyrics_apple_sync_preference"
       ? normalizeAppleSyncPreference(input[key], input.lyrics_prefer_apple_word_sync)
       : key === "apple_animated_artwork" ? normalizeAppleAnimatedArtwork(input[key], input.animated_covers)

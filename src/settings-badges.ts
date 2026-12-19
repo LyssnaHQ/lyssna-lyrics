@@ -29,6 +29,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   "diagnostic-log": { revision: 1, label: "Updated" },
   size: { revision: 4, label: "Updated" },
   ttml_creator: { revision: 1, label: "Updated" },
+  recording_output: { revision: 1 },
   auto_record: { revision: 3, label: "Updated" },
   reset: { revision: 1, label: "Updated" },
   "creator-romanization-view": { revision: 1 },

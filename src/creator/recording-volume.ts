@@ -4,7 +4,7 @@ import { noticeSurface } from "../notice-surface";
 
 export const recordingVolume = 0.5;
 
-export function confirmRecordingVolume(view: Window, desktop: boolean, canRemember: boolean,
+export function confirmRecordingVolume(view: Window, desktop: boolean, canRemember: boolean, output: string | undefined,
   finish: (confirmed: boolean, remember: boolean) => void) {
   const document = view.document;
   const windowsMixer = desktop && /^win/i.test(view.navigator.platform);
@@ -21,9 +21,10 @@ export function confirmRecordingVolume(view: Window, desktop: boolean, canRememb
     </header>
     <div id="lyssna-recording-volume-description">
       <div class="release-content" style="--release-step: 1">
-        <p>Recording locks Spotify's volume at <strong>50%</strong> and can make playback louder. Your previous volume returns when the track is fully recorded or recording stops.</p>
+        ${output ? '<p>Spotify will play at <strong>100% volume</strong> through <strong data-device></strong> while recording. This can be very loud. Your previous volume and output return afterward.</p>' :
+          `<p>Recording locks Spotify's volume at <strong>50%</strong> and can make playback louder. Your previous volume returns when the track is fully recorded or recording stops.</p>`}
       </div>
-      ${windowsMixer ? '<div class="release-content release-recording-mixer"><p>For consistent capture, set Spotify to <strong>100%</strong> in Windows Volume Mixer.</p></div>' : ""}
+      ${windowsMixer && !output ? '<div class="release-content release-recording-mixer"><p>For consistent capture, set Spotify to <strong>100%</strong> in Windows Volume Mixer.</p></div>' : ""}
     </div>
     <section class="release-content release-recording-guide" style="--release-step: 2" aria-labelledby="lyssna-recording-share-title">
       <h3 id="lyssna-recording-share-title">How to share</h3>
@@ -47,6 +48,7 @@ export function confirmRecordingVolume(view: Window, desktop: boolean, canRememb
         <button type="button" class="release-primary" data-continue>Continue</button>
       </div>
     </footer>`;
+  if (output) dialog.querySelector<HTMLElement>("[data-device]")!.textContent = output;
   const close = (confirmed = false) => {
     if (!dialog.isConnected) return;
     const remember = confirmed && dialog.querySelector<HTMLInputElement>("[data-remember]")?.checked === true;

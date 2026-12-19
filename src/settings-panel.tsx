@@ -25,6 +25,7 @@ import { pictureInPicture } from "./popout";
 import { quickEffects } from "./quick-effects";
 import { AccountSettings, useSettingsAccount } from "./account-settings";
 import { StoredDataSettings } from "./creator/stored-data-settings";
+import { recordingOutputs, watchRecordingOutputs } from "./creator/recording-output";
 import { usesMeasuredSpotifyVolume } from "./creator/spotify-volume-curve";
 import { activeHiddenBuildKey, forgetHiddenBuild, readSavedHiddenBuilds, rememberHiddenBuild } from "./hidden-builds";
 import { OverlayScrollbar } from "./overlay-scrollbar";
@@ -144,6 +145,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const trackId = track?.id;
   const [initial] = useState<Place>(() => creatorSections ? { tab: "Settings", scroll: 0 }
     : initialSubmenu ? { tab: "Tools", scroll: 0, submenu: initialSubmenu } : readPlace(rememberPlace));
+  const [outputs, setOutputs] = useState(recordingOutputs);
+  useEffect(() => watchRecordingOutputs(() => setOutputs(recordingOutputs())), []);
   const [tab, setTab] = useState(initial.tab);
   const [submenu, setSubmenu] = useState(initial.submenu);
   const [query, setQuery] = useState("");
@@ -558,6 +561,20 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           <option value="prompt">Prompt</option>
         </Dropdown>
       </SettingRow>,
+      (settings.ttml_creator || searching) && (!!outputs.length || !!settings.recording_output) &&
+        <SettingRow key="recording_output" label="Recording output"
+          help="Choose a device for 100% Spotify volume during recording. Your usual output and volume return afterward. Applies next time you share."
+          keywords="audio speakers headphones device capture volume" unavailable={settings.ttml_creator ? undefined : "Turn on TTML Creator first."}>
+          <Dropdown className="settings-select" aria-label="Recording output" disabled={!settings.ttml_creator}
+            value={settings.recording_output} onChange={recording_output => change({ recording_output })}>
+            <option value="">Current output (50%)</option>
+            {settings.recording_output && !outputs.some(device => device.id === settings.recording_output) &&
+              <option value={settings.recording_output} disabled>Device unavailable</option>}
+            {outputs.map(device => <option key={device.id} value={device.id}>
+              {device.description}{device.interface ? " (" + device.interface + ")" : ""}
+            </option>)}
+          </Dropdown>
+        </SettingRow>,
       (settings.ttml_creator || searching) && !usesMeasuredSpotifyVolume(view) &&
         <SettingRow key="saved_audio_gain_db" label="Saved audio gain"
           help="Raise saved Spotify recordings above 50% volume to match Spotify playback."
