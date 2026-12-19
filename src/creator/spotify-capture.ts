@@ -32,6 +32,7 @@ type ReplayWindow = {
 };
 const signalFloor = 10 ** (-120 / 20);
 const silentPlaybackLimitMs = 8000;
+const dropoutMessage = "Possible audio dropout. Use Skip to missing to record the gap again.";
 const visualiserInterval = 20;
 const pcm24Scale = 0x800000;
 const limiterRange = 2;
@@ -44,8 +45,60 @@ const pauseBufferMs = 400;
 const minimumVideo = { width: { max: 16 }, height: { max: 16 }, frameRate: { max: 1 } };
 
 function encodeCapture(samples: Float32Array) {
-  return Int32Array.from(samples, (sample) =>
-    Math.max(-pcm24Scale, Math.min(pcm24Scale - 1, Math.round(sample * pcm24Scale))));
+  const pcm = new Int32Array(samples.length);
+  for (let i = 0; i < samples.length; i++) {
+    pcm[i] = Math.max(-pcm24Scale, Math.min(pcm24Scale - 1, Math.round(samples[i] * pcm24Scale)));
+  }
+  return pcm;
+}
+
+// A shared stream can deliver exact stereo zeros without a timestamp gap.
+// Ignore only abrupt, short dropouts. Keep fades, rests and the song edges.
+// The worklet sends 100 ms batches, so one adjacent batch covers a split run.
+function queueCaptureBatch(pending: ReplayBatch[], batch: ReplayBatch, sampleRate: number) {
+  const { samples, firstFrame, id } = batch;
+  const previous = pending.at(-1);
+  const prior = previous && previous.firstFrame + previous.samples.length / 2 === firstFrame
+    ? previous.samples : undefined;
+  const limit = Math.round(sampleRate * 0.060) * 2;
+  const minimum = Math.round(sampleRate * 0.008) * 2;
+  const edge = 4096 / pcm24Scale;
+  let keep = 0;
+  let detected = false;
+  let i = 0;
+  if (prior) {
+    while (i > -prior.length && i >= -limit &&
+      prior[prior.length + i - 2] === 0 && prior[prior.length + i - 1] === 0) i -= 2;
+  }
+  while (i < samples.length) {
+    if (i >= 0 && (samples[i] !== 0 || samples[i + 1] !== 0)) { i += 2; continue; }
+    const start = i;
+    i = Math.max(i, 0);
+    while (i < samples.length && samples[i] === 0 && samples[i + 1] === 0) i += 2;
+    if (i === samples.length || i - start < minimum || i - start > limit) continue;
+    // Restrict the heuristic to capture-sized blocks. A deliberate musical
+    // rest with a different length should not keep the song incomplete.
+    const frames = (i - start) / 2;
+    if (frames % 64 !== 0 && frames % Math.round(sampleRate / 100) !== 0) continue;
+    const left = start > 0 ? samples : prior;
+    if (!left) continue;
+    const before = (start > 0 ? start : left.length + start) - 2;
+    if (before < 0 || Math.max(Math.abs(left[before]), Math.abs(left[before + 1])) < edge ||
+      Math.max(Math.abs(samples[i]), Math.abs(samples[i + 1])) < edge) continue;
+
+    // Split the batch without moving later samples. The hole remains eligible
+    // for Skip to missing and prevents sealing or compacting the affected tile.
+    if (start < 0 && previous) previous.samples = previous.samples.subarray(0, start);
+    if (start > keep) pending.push({ id, firstFrame: firstFrame + keep / 2, samples: samples.subarray(keep, start) });
+    keep = i;
+    detected = true;
+    logDiagnostic("creator", "capture-zero-gap", {
+      firstFrame: firstFrame + start / 2, frames, sampleRate,
+    });
+  }
+  if (!keep) pending.push(batch);
+  else pending.push({ id, firstFrame: firstFrame + keep / 2, samples: samples.subarray(keep) });
+  return detected;
 }
 
 // The preceding gain node maps input ±2 onto this curve. Normal peaks retain
@@ -143,6 +196,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       }
     }
     const duration = canRecord && uri && uri !== deletedTrack?.uri ? host.duration() : 0;
+    if (state.message === dropoutMessage && (!duration || recordingTrack?.uri !== uri)) setMessage("");
     if (uri && duration > 0) {
       if (recordingTrack?.uri === uri && recordingTrack.duration === duration) {
         skipSavedTrack(recordingTrack);
@@ -192,6 +246,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     (summary) => {
       if (recordingTrack?.uri === summary.uri && (summary.sealed || recordingTrack.complete === undefined)) {
         recordingTrack.complete = !!summary.sealed;
+        if (summary.sealed && state.message === dropoutMessage) setMessage("");
         syncVolumeLock();
       }
       view.dispatchEvent(new CustomEvent(recordedAudioSaved, { detail: summary }));
@@ -417,7 +472,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         // Keep the newest packets in memory until a late pause update can no
         // longer move their end back. Already saved audio is protected from overwrites.
         const readyThrough = closing || window.until !== undefined ? Infinity : toFrame(audioContext.currentTime * 1000 - pauseBufferMs);
-        while (window.pending.length) {
+        // Retain one batch for gaps crossing a boundary, even if the UI thread stalled.
+        while (window.pending.length > (closing ? 0 : 1)) {
           const batch = window.pending[0];
           const start = Math.max(batch.firstFrame, first);
           const last = Math.min(batch.firstFrame + batch.samples.length / 2, end);
@@ -653,7 +709,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             if (clock && data.id === replay?.id) inspectAudio(data.samples);
             const window = replayWindows.get(data.id);
             if (!window || window.uri === deletedTrack?.uri || (recordingTrack?.uri === window.uri && recordingTrack.complete)) return;
-            window.pending.push(data);
+            const dropout = queueCaptureBatch(window.pending, data, sampleRate);
+            if (dropout && window === replay && window.heard && !state.message) setMessage(dropoutMessage);
             writeReplay(window);
             return;
           }
