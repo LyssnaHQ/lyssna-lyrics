@@ -261,7 +261,10 @@ export function LyricsDisplay({
   }, [lyrics, followPosition, followTime]);
   const { ends, boundaries, lastEnd, hasDuet } = useMemo(() => {
     const ends = lyrics.lines.map(vocalEnd);
-    const boundaries = lyrics.lines.flatMap((line, i) => [line.start_ms, line.end_ms, ends[i]]).sort((a, b) => a - b);
+    // The intro countdown starts at zero, before the first vocal boundary.
+    const boundaries = lyrics.lines.flatMap((line, i) => [line.start_ms, line.end_ms, ends[i]]);
+    boundaries.push(0);
+    boundaries.sort((a, b) => a - b);
     return { ends, boundaries, lastEnd: Math.max(...ends), hasDuet: lyrics.lines.some(line => line.opposite) };
   }, [lyrics.lines]);
   const scrollBoundary = lineClock(boundaries, scrollTime);
