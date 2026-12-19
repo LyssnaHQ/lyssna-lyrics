@@ -46,7 +46,7 @@ export function playlistColumnOrder(grid: HTMLElement, header: HTMLElement) {
     const row = "[data-lyssna-column-order] .main-trackList-trackListRowGrid:has(> :is(.lyssna-recorded-header,.lyssna-recorded-ring))";
     const css = ordered.every((e, i) => e.index === i + 1) ? "" :
       row + " {grid-template-columns:" + ordered.map(e => e.track).join(" ") + " !important;}" +
-      ordered.map((e, i) => row + ' > [aria-colindex="' + e.index + '"] {grid-column:' + (i + 1) + ' !important;}').join("");
+      ordered.map((e, i) => row + ' > [aria-colindex="' + e.index + '"] {grid-row:1 !important;grid-column:' + (i + 1) + ' !important;}').join("");
     if (rules.textContent !== css) rules.textContent = css;
   }
   grid.setAttribute("data-lyssna-column-order", "");

@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { PlaylistExportMenu } from "./playlist-export-menu";
 import { playlistColumnOrder } from "./playlist-column-order";
+import { getSettings, SETTINGS_CHANGED_EVENT } from "../enhancements/config";
 import type { Host } from "../host";
 import { Spicetify } from "../enhancements/compat";
 import { rowSelector, spotifyTrackRow } from "../enhancements/features/unavailableTrackMenu";
@@ -219,7 +220,11 @@ export function startPlaylistRecordings(host: Host) {
         const count = headings.querySelectorAll(":scope > [role=columnheader]").length;
         if (column.getAttribute("aria-colindex") !== String(count)) column.setAttribute("aria-colindex", String(count));
         if (grid.getAttribute("aria-colcount") === String(count - 1)) grid.setAttribute("aria-colcount", String(count));
-        stopOrdering ??= playlistColumnOrder(grid, headings);
+        if (getSettings().dragPlaylistColumns) stopOrdering ??= playlistColumnOrder(grid, headings);
+        else if (stopOrdering) {
+          stopOrdering();
+          stopOrdering = undefined;
+        }
       }
       stale.forEach(marker => { marker.remove(); markers.delete(marker); });
     }
@@ -243,6 +248,7 @@ export function startPlaylistRecordings(host: Host) {
       if (wasFull !== !!coverage.sealed) update();
       else schedule();
     }, { signal });
+    window.addEventListener(SETTINGS_CHANGED_EVENT, schedule, { signal });
     observer.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ["href", "data-uri", "aria-rowindex"] });
     update();
     // Older tracks may predate the seal. Inspect timing only near 100%.

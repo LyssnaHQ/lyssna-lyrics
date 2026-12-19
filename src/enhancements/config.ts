@@ -37,6 +37,7 @@ const defaults = {
   restoreOldShareMenu: true,
   showTrackCopyMenu: true,
   randomPlaylistSort: true,
+  dragPlaylistColumns: false,
   overridePlaylistFolderBehavior: false,
   showPlaylistMenuCoverArt: false,
   playlistOverrideFolderIds: [] as string[],
