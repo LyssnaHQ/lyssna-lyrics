@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-3efc1a4
+
+### 🎤 Lyrics
+
+- **Sentence case** now preserves existing sentence casing and keeps words like "'til" and "'cause" lowercase mid-sentence.
+
 ## v1.7.0-861d22f
 
 ### ⚙️ Settings
