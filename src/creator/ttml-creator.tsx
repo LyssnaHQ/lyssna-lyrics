@@ -221,6 +221,7 @@ import {
   CreatorSettingsDialog,
   actionFor,
   fixSplitsLabel,
+  defaultPrimaryShare,
   loadKeys,
   saveKeys,
 } from "./ttml-keys";
@@ -316,6 +317,7 @@ const OFFSET_KEY = "lyssna.ttml-offset";
 const CLASSIC_KEY = "lyssna.ttml-classic-tabs";
 const PREDICT_AFTER_PAUSE_KEY = "lyssna.ttml-predict-after-pause";
 const SUGGEST_DUET_KEY = "lyssna.ttml-suggest-duet";
+const PRIMARY_SHARE_KEY = "lyssna.ttml-duet-primary-share";
 const REPLAY_ON_DOUBLE_CLICK_KEY = "lyssna.ttml-replay-on-double-click";
 const WORD_ROMAN_KEY = "lyssna.ttml-word-roman";
 const SHOW_FIX_SPLITS_KEY = "lyssna.ttml-show-fix-ing-splits";
@@ -542,6 +544,10 @@ export function TtmlCreator({
   const commentOnQuote = useReviewComments(reviewEditor, track?.uri, activeReview);
   const reviewing = !!activeReview || !!pendingReview;
   const [suggestDuet, setSuggestDuet] = useState(() => readStorage(SUGGEST_DUET_KEY) !== "0");
+  const [primaryShare, setPrimaryShare] = useState(() => {
+    const value = Number(readStorage(PRIMARY_SHARE_KEY) ?? defaultPrimaryShare);
+    return Number.isInteger(value) && value >= 0 && value <= 100 ? value : defaultPrimaryShare;
+  });
   const [autoSplit, setAutoSplit] = useState(() => readStorage(AUTO_SPLIT_KEY) !== "0");
   const [learned, setLearned] = useState(readLearnedSplits);
   const splitSyllables = useCallback((draft: CreatorLine[]) =>
@@ -873,7 +879,7 @@ export function TtmlCreator({
       if (!matchesSectionSeed(seed.lines, lines)) return;
       const sections = applySections(lines, found);
       if (!sections) return;
-      const tagged = duetsFromSingers(sections, track.artists, suggestDuet);
+      const tagged = duetsFromSingers(sections, track.artists, suggestDuet, primaryShare);
       const taggedText = toText(tagged);
       if (seed.automatic && saved.current.content === contentOf(lines, text, draft.metadata)) {
         saved.current.content = contentOf(tagged, taggedText, draft.metadata);
@@ -906,7 +912,7 @@ export function TtmlCreator({
     if (delay > 0) retry = window.setTimeout(() => { if (ready()) load(); }, delay);
     else load();
     return () => { active = false; window.clearTimeout(retry); };
-  }, [track, draftPreview, reviewing, textMode, lines, text, fetchGenius, reviewEditor, replaceLines, root, suggestDuet, window, notify]);
+  }, [track, draftPreview, reviewing, textMode, lines, text, fetchGenius, reviewEditor, replaceLines, root, suggestDuet, primaryShare, window, notify]);
 
   const lastPosition = useRef<{ track: Track | undefined; position: number; seek: number }>(undefined);
   useEffect(() => {
@@ -1044,7 +1050,7 @@ export function TtmlCreator({
           notify("Genius has no sections that match these lines.", true);
           return;
         }
-        const applied = changed ? joinHyphenated(kind === "sections" ? duetsFromSingers(changed, track.artists, suggestDuet) : changed) : before;
+        const applied = changed ? joinHyphenated(kind === "sections" ? duetsFromSingers(changed, track.artists, suggestDuet, primaryShare) : changed) : before;
         if (changed) setLines(applied);
         setGeniusReview({ uri, before, applied, text: found, kind });
       } else {
@@ -1054,7 +1060,7 @@ export function TtmlCreator({
         }
         editedFor.current = uri;
         setAppleOriginal(undefined);
-        const imported = linesFromGenius(found, track.artists, suggestDuet);
+        const imported = linesFromGenius(found, track.artists, suggestDuet, primaryShare);
         const drafted = fresh ? imported : keepTimings(linesRef.current, imported, "imported");
         const nextText = drafted.length ? toText(drafted) : geniusBackgrounds(found.replace(/[\uE000-\uE003]/g, ""));
         geniusTextDraft.current = drafted.length ? { uri, text: nextText, lines: drafted } : undefined;
@@ -1087,7 +1093,7 @@ export function TtmlCreator({
           title="Update singer names and Duet sides using the current sections and Spotify credits"
           onClick={() => {
             setGeniusOpen(false);
-            if (track) setLines(duetsFromSingers(lines, track.artists, true));
+            if (track) setLines(duetsFromSingers(lines, track.artists, true, primaryShare));
           }}>Apply suggested Duet</button>
         <button role="menuitem" onClick={() => { setGeniusOpen(false); openGenius(); }}>Open Genius in browser</button>
       </div>}
@@ -4835,6 +4841,11 @@ export function TtmlCreator({
           }}
           predictAfterPause={predictAfterPause}
           suggestDuet={suggestDuet}
+          primaryShare={primaryShare}
+          onPrimaryShare={value => {
+            setPrimaryShare(value);
+            writeStorage(PRIMARY_SHARE_KEY, value === defaultPrimaryShare ? null : String(value));
+          }}
           autoSplit={autoSplit}
           learnedCount={Object.keys(learned).length}
           onForgetSplits={() => {

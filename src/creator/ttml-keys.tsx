@@ -64,6 +64,7 @@ const RESERVED = new Set([
   "meta",
 ]);
 
+export const defaultPrimaryShare = 40;
 const KEYS_STORAGE = "lyssna.ttml-keys";
 
 export function loadKeys(): KeyMap {
@@ -215,6 +216,8 @@ export function CreatorSettingsDialog({
   predictAfterPause,
   suggestDuet,
   onSuggestDuet,
+  primaryShare,
+  onPrimaryShare,
   autoSplit,
   onAutoSplit,
   learnedCount,
@@ -243,6 +246,8 @@ export function CreatorSettingsDialog({
   predictAfterPause: boolean;
   suggestDuet: boolean;
   onSuggestDuet: (on: boolean) => void;
+  primaryShare: number;
+  onPrimaryShare: (share: number) => void;
   autoSplit: boolean;
   onAutoSplit: (on: boolean) => void;
   learnedCount: number;
@@ -319,8 +324,13 @@ export function CreatorSettingsDialog({
     ]],
     ["Settings", "Vocals", Languages, [
       <SettingRow key="creator-suggest-duet" label="Use suggested Duet" keywords="singers Genius Spotify artists"
-        help="Switch sides when the lead singer changes. The first Spotify artist always stays on the main side. Background vocals follow the lead.">
+        help="Switch sides when the lead singer changes. Background vocals follow the lead.">
         <Toggle label="Use suggested Duet" checked={suggestDuet} onChange={onSuggestDuet} />
+      </SettingRow>,
+      <SettingRow key="creator-duet-primary-share" label="Minimum lead share for primary artist" keywords="singers Genius Spotify duet threshold"
+        help="If the first Spotify artist sings less than this share of named lead lines, the most frequent lead takes the main side. Set to 0% to always favor the first artist.">
+        <SettingsRange label="Minimum lead share for primary artist" min={0} max={100} unit="%" value={primaryShare}
+          canReset={primaryShare !== defaultPrimaryShare} onChange={onPrimaryShare} onReset={() => onPrimaryShare(defaultPrimaryShare)} />
       </SettingRow>,
     ]],
     ["Settings", "Timing", Timer, [

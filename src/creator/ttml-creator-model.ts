@@ -3969,7 +3969,7 @@ const singerKey = (name: string) => plain(name.normalize("NFKD").replace(/\p{M}/
 // Nicknames that can't be recovered from spelling alone. Only match credited artists.
 const singerAliases = new Map([["numi", "nihmune"]]);
 
-export function duetsFromSingers(lines: CreatorLine[], artists: readonly { name: string }[], suggest: boolean): CreatorLine[] {
+export function duetsFromSingers(lines: CreatorLine[], artists: readonly { name: string }[], suggest: boolean, primaryShare: number): CreatorLine[] {
   if (!artists.length) return lines;
   const credits = artists.map(({ name }, rank) => ({
     name, rank, key: singerKey(name), parts: name.split(/[^\p{L}\p{N}]+/u).map(singerKey),
@@ -4035,8 +4035,17 @@ export function duetsFromSingers(lines: CreatorLine[], artists: readonly { name:
   });
   if (!leads.length) return tagged;
 
-  // Work outward from the first primary vocal so guest intros alternate into it.
-  // Without a primary vocal, start the first named lead on the main side.
+  // Count named lead lines only. When the first credit has a small part,
+  // anchor the most frequent singer instead. Ties follow first appearance.
+  const primaryLines = leads.filter(lead => lead.primary).length;
+  if (primaryLines * 100 < primaryShare * leads.length) {
+    const counts = new Map<string, number>();
+    for (const { name } of leads) counts.set(name, (counts.get(name) ?? 0) + 1);
+    let main = leads[0].name;
+    for (const [name, count] of counts) if (count > counts.get(main)!) main = name;
+    for (const lead of leads) lead.primary = lead.name === main;
+  }
+  // Work outward from the main singer so guest intros alternate into it.
   const anchor = Math.max(0, leads.findIndex(lead => lead.primary));
   for (const step of [-1, 1]) {
     for (let i = anchor + step; i >= 0 && i < leads.length; i += step) {
@@ -4058,9 +4067,9 @@ export function duetsFromSingers(lines: CreatorLine[], artists: readonly { name:
   });
 }
 
-export function linesFromGenius(styled: string, artists: readonly { name: string }[], suggest: boolean): CreatorLine[] {
+export function linesFromGenius(styled: string, artists: readonly { name: string }[], suggest: boolean, primaryShare: number): CreatorLine[] {
   const parsed = parseText(geniusBackgrounds(unmark(namedVerses(styled))));
-  return duetsFromSingers(applySections(parsed, styled) ?? parsed, artists, suggest);
+  return duetsFromSingers(applySections(parsed, styled) ?? parsed, artists, suggest, primaryShare);
 }
 
 /** Which voice sings a line, by its place in the section's list (0 is the first). */
