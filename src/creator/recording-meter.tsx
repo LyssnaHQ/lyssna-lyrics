@@ -75,7 +75,7 @@ export function RecordingTrack({ cover, page, name, artists }: { cover?: string;
 
 export function RecordingProgress({ id, percent, v2Percent }: { id: string; percent: number; v2Percent?: number }) {
   const complete = percent === 100;
-  return <div className="ttml-recording-status" data-complete={complete || undefined}>
+  return <div className="ttml-recording-status">
     <span id={id}>{v2Percent !== undefined ? "Recording V3 / Saved V2" : complete ? "Full song saved on this device" : "Saved on this device"}</span>
     <span>{recordingLabel(percent, v2Percent)}</span>
     <progress value={percent} max={100} aria-labelledby={id} />
