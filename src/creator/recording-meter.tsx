@@ -8,10 +8,7 @@ import type { RecordingStatus } from "./environment";
 import { recordingExportEnabled, recordingFormats, type RecordingFormat } from "./recording-export";
 import type { SpotifyCapture } from "./spotify-capture";
 
-export function RecordingMeter({ view, percent, label, unit = "recorded", children }: {
-  view: Window; percent: number; label: string; unit?: string;
-  children: (controls: { id: string; close: () => void; trigger: HTMLButtonElement | null }) => ReactNode;
-}) {
+export function useRecordingPopover(view: Window, alignRight?: boolean) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -28,25 +25,34 @@ export function RecordingMeter({ view, percent, label, unit = "recorded", childr
       button.popoverTargetElement = null;
     };
   }, []);
-  useAnchoredPopover(view, open, trigger, panel);
+  useAnchoredPopover(view, open, trigger, panel, { alignRightTo: alignRight || undefined });
 
+  return { trigger, panel, id, open, close: () => setOpen(false) };
+}
+
+export function RecordingMeter({ view, percent, label, unit = "recorded", alignRight, children }: {
+  view: Window; percent: number; label: string; unit?: string; alignRight?: boolean;
+  children: (controls: { id: string; close: () => void; trigger: HTMLButtonElement | null }) => ReactNode;
+}) {
+  const { trigger, panel, id, open, close } = useRecordingPopover(view, alignRight);
   return <div className="ttml-recording">
     <button type="button" className="ttml-recording-trigger" ref={trigger}
       aria-label={`${label}, ${percent}% ${unit}`} aria-expanded={open} aria-controls={id}
       title={`${label}, ${percent}% ${unit}`}>
-      <span className="ttml-recording-ring" aria-hidden="true" style={{ "--recorded": `${percent}%` } as CSSProperties} />
+      <span className="ttml-recording-ring" aria-hidden="true" data-complete={percent >= 100 || undefined} style={{ "--recorded": `${percent}%` } as CSSProperties} />
       <span>{percent}%</span>
     </button>
     <div className="ttml-recording-popover" ref={panel} id={id} popover="auto" role="dialog" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`}>{label}</h2>
-      {open && children({ id, close: () => setOpen(false), trigger: trigger.current })}
+      {open && children({ id, close, trigger: trigger.current })}
     </div>
   </div>;
 }
 
-export function RecordingTrack({ cover, page, name, artists }: { cover?: string; page: Document; name: string; artists: string }) {
+export function RecordingTrack({ cover, page, name, artists }: { cover?: string; page?: Document; name: string; artists: string }) {
   const [failed, setFailed] = useState<string[]>([]);
   const [playbarCover] = useState(() => {
+    if (!page) return;
     const image = findPlaybarCover(page)?.querySelector<HTMLImageElement>(":scope > img");
     return image?.currentSrc || image?.getAttribute("src");
   });

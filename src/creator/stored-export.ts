@@ -1,7 +1,7 @@
-import { exportProgress } from "./export-progress";
+import { exportProgress, type ExportTrack } from "./export-progress";
 import ExportWorker from "./stored-export-worker?worker&inline";
 import type { ExportRequest } from "./stored-export-worker";
-import type { Host } from "../host";
+import type { Host, TtmlTrack } from "../host";
 import { localSongTags, spotifySongKey } from "../spotify-song";
 import { readStoredMotionArtwork } from "../motion-artwork-storage";
 import { couldBeComplete, type RecordingCoverage, type SavedRecording } from "./captured-replay";
@@ -14,7 +14,7 @@ export type PlaylistSong = {
   addedAt: string | number | null; addedBy?: string; position: number;
 };
 export type RecordedPlaylist = { uri: string; name: string; tracks: PlaylistSong[] };
-type Item = { key: string; savedAt?: number; duration?: number; coverage?: RecordingCoverage; track?: { title?: string } };
+type Item = { key: string; savedAt?: number; duration?: number; coverage?: RecordingCoverage; track?: Partial<ExportTrack> };
 
 function clean(text: string) {
   return text.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").trim().slice(0, 100);
@@ -46,7 +46,8 @@ export async function readExportAudio(key: string, duration?: number) {
   finally { worker.terminate(); }
 }
 
-async function prepare(host: Host, item: Item, format: RecordingFormat | "cover", worker: () => Worker, signal?: AbortSignal, song?: PlaylistSong) {
+async function prepare(host: Host, item: Item, format: RecordingFormat | "cover", worker: () => Worker,
+  onSong: (track: TtmlTrack) => void, signal: AbortSignal, song?: PlaylistSong) {
   if (format === "cover") {
     const blob = await readStoredMotionArtwork(item.key, { touch: false });
     if (!blob) return;
@@ -57,6 +58,7 @@ async function prepare(host: Host, item: Item, format: RecordingFormat | "cover"
   const local = localSongTags(id);
   const knownDuration = song?.duration || item.duration || local?.duration;
   const track = !local && (!knownDuration || !song) ? await within(host.lookupTrack(id), 4000) : undefined;
+  if (track) onSong(track);
   const duration = knownDuration || track?.duration_ms;
   if (song && !duration) return;
   if (song && duration && item.coverage && !couldBeComplete(item.coverage.frames, duration, item.coverage.sampleRate)) return;
@@ -68,7 +70,7 @@ async function prepare(host: Host, item: Item, format: RecordingFormat | "cover"
     artists: song?.artists || track?.artists.map(a => a.name).join(", ") || local?.artist || "",
     album: song?.album || track?.album?.name || local?.album, albumUri: track?.album?.uri,
     cover: track?.album?.images?.[0]?.url ?? "",
-  }, undefined, track);
+  }, undefined, track, onSong);
   signal?.throwIfAborted();
   const name = ["TITLE", "ARTIST"].map(tag => metadata.tags.find(t => t.name === tag)?.value).filter(Boolean).join(" - ");
   return { blob: await encodeRecording(audio.blob, format, metadata),
@@ -98,8 +100,22 @@ export async function exportStored(host: Host, items: Item[], format: RecordingF
       if (!recordingExportEnabled()) throw new Error("Export disabled.");
       const song = songs.get(item.key);
       if (playlist && !song) continue;
-      progress.update(song?.title || item.track?.title || item.key, index, items.length);
-      const file = await prepare(host, item, format, worker, signal, song).catch(error => {
+      const local = localSongTags(spotifySongKey(item.key) ?? "");
+      const preview = {
+        title: song?.title || item.track?.title || local?.title || "Loading track...",
+        artists: song?.artists || item.track?.artists || local?.artist,
+        cover: item.track?.cover,
+      };
+      progress.update(preview, index, items.length);
+      // Reuse the export's lookup. Only the open popover loads a thumbnail.
+      const onSong = (track: TtmlTrack) => {
+        if (!signal.aborted) progress.update({
+          title: track.name || preview.title,
+          artists: track.artists.map(a => a.name).join(", ") || preview.artists,
+          cover: track.album?.images?.at(-1)?.url || preview.cover,
+        }, index, items.length);
+      };
+      const file = await prepare(host, item, format, worker, onSong, signal, song).catch(error => {
         if (error instanceof WorkerFailure) throw error;
         failed++;
         return undefined;
@@ -122,7 +138,7 @@ export async function exportStored(host: Host, items: Item[], format: RecordingF
       await add("playlist.m3u8", new Blob([lines.join("\n") + "\n"]));
       await add("playlist.json", new Blob([JSON.stringify({ ...playlist, order: "custom", tracks }, null, 2)]));
     }
-    progress.update("Finishing archive...", items.length, items.length);
+    progress.update(null, items.length, items.length);
     const archive = await request<Blob>(worker(), { action: "finish" }, signal);
     signal?.throwIfAborted();
     downloadStoredFile(archive, playlist?.name || (format === "cover" ? "Animated covers" : "Saved audio"), "zip");

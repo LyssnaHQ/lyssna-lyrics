@@ -57,7 +57,7 @@ function matchesPlaylistItem(row: HTMLElement, playlist: string, uid: string) {
 function sortControl(trigger: HTMLElement, playlist: string) {
   let controller: SortControl | undefined;
   let matchesPlaylist = false;
-  for (const props of rowProps(trigger, 75)) {
+  for (const props of rowProps(trigger, 75, true)) {
     const value = props.value as (SortControl & { list?: { uri?: string }; playlist?: { metadata?: { uri?: string } } }) | undefined;
     const uri = value?.list?.uri ?? value?.playlist?.metadata?.uri ?? props.uri;
     if (typeof uri === "string" && playlistUri.test(uri)) {
@@ -406,7 +406,14 @@ export function startRandomPlaylistSort(host: Host) {
     if (frame) return;
     frame = requestAnimationFrame(() => { frame = 0; sync(); });
   }
-  const selector = triggerSelector + ', .lyssna-recorded-header, [role="menu"][id^="sortboxlist-"]';
+  // Switching to the native field behind Recorded may leave its field,
+  // direction and toolbar text unchanged. Reconcile even on that click.
+  document.addEventListener("click", event => {
+    if (!trigger?.hasAttribute(randomActive) || !(event.target instanceof Element)) return;
+    const native = event.target.closest('.main-trackList-trackListHeaderRow [role="columnheader"]:not(.lyssna-recorded-header) .main-trackList-sortable');
+    if (native && host.mainView()?.contains(native)) schedule();
+  }, true);
+  const selector = triggerSelector + ', .main-trackList-trackListHeaderRow, [role="menu"][id^="sortboxlist-"]';
   const observer = new MutationObserver(records => {
     if (!playlistPath.test(host.viewLocation() ?? "") && !trigger) return;
     const loadingPlaylist = freshPlaylist ? host.mainView() : null;
@@ -418,7 +425,7 @@ export function startRandomPlaylistSort(host: Host) {
       record.target instanceof Element && record.target.closest(watched) ||
       [...record.addedNodes, ...record.removedNodes].some(node => node instanceof Element && (node.matches(watched) || node.querySelector(watched))))) schedule();
   });
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-expanded", "aria-rowindex", "href"] });
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-expanded", "aria-sort", "aria-rowindex", "href"] });
   host.watchControls(() => {
     const context = host.playbackContextUri();
     if (!activeRow && !randomPlaybackContext.test(context ?? "")) {

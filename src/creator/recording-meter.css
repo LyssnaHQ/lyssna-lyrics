@@ -3,6 +3,26 @@
 .ttml-recording {
   flex: none;
 }
+.lyssna-playlist-recordings,
+.lyssna-playlist-export {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lyssna-playlist-export {
+  padding: 8px 12px;
+  border: 1px solid #ffffff20;
+  border-radius: var(--lyssna-button-radius, 7px);
+  background: #ffffff12;
+  color: inherit;
+  cursor: pointer;
+}
+.lyssna-playlist-export:is(:hover, [aria-expanded="true"]) { background: #ffffff24; }
+.lyssna-playlist-export:disabled { opacity: .55; cursor: default; }
+.lyssna-playlist-recordings .ttml-recording-popover { white-space: normal; }
 .ttml-recording-trigger {
   display: flex;
   align-items: center;
@@ -69,6 +89,9 @@
   border-radius: 50%;
   background: conic-gradient(var(--spice-button, #1ed760) var(--recorded), #ffffff30 0);
   mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+}
+.ttml-recording-ring[data-complete] {
+  background: var(--spice-button, #1ed760);
 }
 .ttml-recording-popover:popover-open {
   position: fixed;

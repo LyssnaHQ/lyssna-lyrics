@@ -38,9 +38,11 @@ async function fetchCover(url: string): Promise<Cover | undefined> {
   }
 }
 
-export async function readRecordingMetadata(host: Host, track: Track, writers?: string[], knownSong?: TtmlTrack): Promise<RecordingMetadata> {
+export async function readRecordingMetadata(host: Host, track: Track, writers?: string[], knownSong?: TtmlTrack,
+  onSong?: (song: TtmlTrack) => void): Promise<RecordingMetadata> {
   const albumRequest = track.albumUri ? within(host.lookupAlbum(track.albumUri), 4000) : undefined;
   const song = knownSong ?? await within(host.lookupTrack(track.id), 4000);
+  if (song && !knownSong) onSong?.(song);
   const albumUri = song?.album?.uri ?? track.albumUri;
   const album = await (albumRequest ?? (albumUri ? within(host.lookupAlbum(albumUri), 4000) : undefined));
   const date = album?.release_date || song?.album?.release_date || track.year ||

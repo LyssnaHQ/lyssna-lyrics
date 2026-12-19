@@ -1,15 +1,23 @@
 import { isElementVisible, rootMenuSelector } from "../dom";
 
 type CopyAction = { label: string; copy(uri: string): void; enabled(uri: string): boolean };
-type Fiber = { memoizedProps?: Record<string, unknown>; return?: Fiber };
+type Fiber = { memoizedProps?: Record<string, unknown>; return?: Fiber; alternate?: Fiber; stateNode?: { current?: Fiber } };
 export const rowSelector = ".main-trackList-trackListRow, [data-testid='tracklist-row']";
 const unavailableSelector = "[aria-disabled='true'], [data-disabled], .main-trackList-trackListRow--disabled, .uWhqNrxEmH2qfzeRF1d2";
 const trackUri = /^spotify:track:[A-Za-z0-9]{22}$/;
 
-export function* rowProps(element: Element, limit: number) {
+export function* rowProps(element: Element, limit: number, committed = false) {
   const fields = element as unknown as Record<string, unknown>;
   const fiberKey = Object.keys(fields).find(key => key.startsWith("__reactFiber$"));
-  for (let fiber = fiberKey ? fields[fiberKey] as Fiber : undefined; fiber && limit > 0; fiber = fiber.return, limit--) {
+  let fiber = fiberKey ? fields[fiberKey] as Fiber : undefined;
+  // Persistent sort controls can still point at the previous React tree
+  // immediately after a header click. Avoid this walk for scrolling rows.
+  if (committed && fiber?.alternate) {
+    let root = fiber;
+    while (root.return) root = root.return;
+    if (root.alternate && root.stateNode?.current === root.alternate) fiber = fiber.alternate;
+  }
+  for (; fiber && limit > 0; fiber = fiber.return, limit--) {
     if (fiber.memoizedProps) yield fiber.memoizedProps;
   }
 }

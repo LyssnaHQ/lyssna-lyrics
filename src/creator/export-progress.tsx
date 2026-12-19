@@ -1,6 +1,8 @@
 import type { Host } from "../host";
 import { whatsNewBell } from "../whats-new-topbar";
-import { RecordingMeter } from "./recording-meter";
+import { RecordingMeter, RecordingTrack } from "./recording-meter";
+
+export type ExportTrack = { title: string; artists?: string; cover?: string };
 
 export function exportProgress(host: Host, controller: AbortController) {
   const slot = document.createElement("div");
@@ -19,14 +21,19 @@ export function exportProgress(host: Host, controller: AbortController) {
   }
   place();
   return {
-    update(title: string, done: number, total: number) {
+    update(track: ExportTrack | null, done: number, total: number) {
       if (!slot.isConnected) place();
       const percent = Math.floor(100 * done / Math.max(1, total));
-      root.render(<RecordingMeter view={window} percent={percent} label="Exporting" unit="processed">
-        {() => <>
-          <strong style={{ overflowWrap: "anywhere" }}>{title}</strong>
-          <p>{done} of {total} processed ({percent}%)</p>
-          <button type="button" style={{ color: "inherit", cursor: "pointer", justifySelf: "start" }}
+      root.render(<RecordingMeter view={window} percent={percent} label="Exporting" unit="processed" alignRight>
+        {({ id }) => <>
+          {track ? <RecordingTrack key={done} name={track.title} artists={track.artists ?? ""} cover={track.cover} />
+            : <strong>Finishing archive...</strong>}
+          <div className="ttml-recording-status">
+            <span id={id}>{done} of {total} processed</span>
+            <span>{percent}%</span>
+            <progress value={done} max={total} aria-labelledby={id} />
+          </div>
+          <button type="button" style={{ justifySelf: "start" }}
             onClick={() => controller.abort()}>Cancel export</button>
         </>}
       </RecordingMeter>);

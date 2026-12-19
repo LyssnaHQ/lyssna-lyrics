@@ -1,10 +1,12 @@
+import { createElement } from "react";
+import { PlaylistExportMenu } from "./playlist-export-menu";
 import type { Host } from "../host";
 import { Spicetify } from "../enhancements/compat";
 import { rowSelector, spotifyTrackRow } from "../enhancements/features/unavailableTrackMenu";
 import { couldBeComplete, isRecordingComplete, listRecordedTracks, recordingPercent, savedAudioCleared,
   savedAudioUpdated, type RecordingCoverage } from "./captured-replay";
 import { exportStored, type RecordedPlaylist } from "./stored-export";
-import { recordingExportEnabled } from "./recording-export";
+import { recordingExportEnabled, type RecordingFormat } from "./recording-export";
 
 type Row = { uri?: string; uid?: string; name?: string; artists?: { name?: string }[]; album?: { name?: string };
   duration?: { milliseconds?: number } | number; duration_ms?: number; addedAt?: string | number; added_at?: string;
@@ -50,9 +52,8 @@ export function startPlaylistRecordings(host: Host) {
     const { signal } = abort;
     let frame = 0;
     const header = document.createElement("div");
-    header.style.cssText = "display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;white-space:nowrap";
-    const status = document.createElement("span");
-    header.append(status);
+    header.className = "lyssna-playlist-recordings";
+    const menu = recordingExportEnabled() ? host.mount(header) : undefined;
     const observer = new MutationObserver(records => {
       if (records.some(record => record.type === "attributes" ||
         [...record.addedNodes, ...record.removedNodes].some(node =>
@@ -85,6 +86,7 @@ export function startPlaylistRecordings(host: Host) {
       abort.abort();
       cancelAnimationFrame(frame);
       observer.disconnect();
+      menu?.unmount();
       header.remove();
       detachColumn();
       markers.forEach(marker => marker.remove());
@@ -106,9 +108,8 @@ export function startPlaylistRecordings(host: Host) {
       complete.clear();
       for (const [key, entry] of saved) if (entry.sealed) complete.add(key);
       const count = songs.filter(t => complete.has(t.uri)).length;
-      const label = count + "/" + songs.length + " recorded";
-      if (status.textContent !== label) status.textContent = label;
-      status.title = "Full songs saved on this device. Partial recordings are shown on each row.";
+      if (menu) menu.render(createElement(PlaylistExportMenu, { count, total: songs.length, start: startExport }));
+      else header.textContent = count + "/" + songs.length + " recorded";
       schedule();
     }
     function schedule() {
@@ -150,6 +151,7 @@ export function startPlaylistRecordings(host: Host) {
           ring.title = label;
           ring.setAttribute("aria-label", label);
           ring.style.setProperty("--recorded", percent + "%");
+          ring.firstElementChild!.toggleAttribute("data-complete", percent >= 100);
           ring.lastElementChild!.textContent = percent + "%";
         }
       }
@@ -164,33 +166,12 @@ export function startPlaylistRecordings(host: Host) {
       }
       stale.forEach(marker => { marker.remove(); markers.delete(marker); });
     }
-    if (recordingExportEnabled()) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.style.cssText = "color:inherit;background:none;border:1px solid #8888;border-radius:18px;padding:6px 12px;font:inherit;cursor:pointer";
-      button.textContent = "Export playlist";
-      button.title = "Export full recordings as FLAC with M3U8 and JSON playlists";
-      let job: AbortController | undefined;
-      button.onclick = async () => {
-        if (job) return;
-        job = new AbortController();
-        button.disabled = true;
-        button.style.opacity = "0.5";
-        try {
-          const latest = await readRecordedPlaylist(id, job.signal);
-          const files = playlistFiles(latest, new Map((await listRecordedTracks()).map(item => [item.key, item])));
-          const result = await exportStored(host, files, "flac", job, latest);
-          button.textContent = result.count + " exported" + (result.failed ? ", " + result.failed + " failed" : "");
-        } catch (error) {
-          button.textContent = job.signal.aborted ? "Cancelled" : error instanceof Error ? error.message : "Export failed";
-        } finally {
-          button.disabled = false;
-          button.style.opacity = "";
-          job = undefined;
-          window.setTimeout(() => { if (!job) button.textContent = "Export playlist"; }, 3000);
-        }
-      };
-      header.append(button);
+    async function startExport(format: RecordingFormat) {
+      if (!recordingExportEnabled()) throw new Error("Export disabled.");
+      const job = new AbortController();
+      const latest = await readRecordedPlaylist(id, job.signal);
+      const files = playlistFiles(latest, new Map((await listRecordedTracks()).map(item => [item.key, item])));
+      return exportStored(host, files, format, job, latest);
     }
     window.addEventListener(savedAudioCleared, event => {
       if (event instanceof CustomEvent && event.detail) saved.delete(event.detail);
