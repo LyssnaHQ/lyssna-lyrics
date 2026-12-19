@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-7ccfec3
+
+### ✨ Highlights
+
+- With **Animated artwork** selected, Canvas now shows more of the video and fades its top and side edges into the blurred background.
+
 ## v1.7.0-b2891c5
 
 ### ✨ Highlights
