@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-861d22f
+
+### ⚙️ Settings
+
+- Recording now uses **100% Spotify volume**. Confirm before each share and choose an output on supported desktops.
+- **Skip if V3 is 100%** lets older recordings upgrade. The previous copy stays available until V3 is complete.
+
 ## v1.7.0-4024a12
 
 ### ⚙️ Settings
