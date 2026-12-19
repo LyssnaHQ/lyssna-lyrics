@@ -38,7 +38,7 @@ export function externalEnhancementOwner() {
 }
 
 // Keep only one set of Spotify interface controllers for the life of the page.
-export function startEnhancements(host: Host) {
+export function startEnhancements(host: Host, removeRecording: (uri: string) => Promise<void>) {
   function activate() {
     if (runtime.__LYSSNA_REWRITE_ENHANCEMENTS__) return stop();
     if (externalEnhancementOwner()) return;
@@ -62,7 +62,7 @@ export function startEnhancements(host: Host) {
     syncVisibility();
     for (const start of [startProfileMenuController, startPlaylistMenuController, startDisablePeekController,
       () => startDevicePickerController(host), () => startShareMenuController(host), () => startDJPromptController(host),
-      () => startRandomPlaylistSort(host), () => startPlaylistListens(host), () => startRecordingExportMenu(host)]) {
+      () => startRandomPlaylistSort(host), () => startPlaylistListens(host), () => startRecordingExportMenu(host, removeRecording)]) {
       try { start(); } catch (error) { console.warn("[Lyssna Lyrics] Enhancement unavailable:", error); }
     }
   }

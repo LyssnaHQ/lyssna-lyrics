@@ -1,4 +1,5 @@
 import type { Host } from "../../host";
+import { noticeSurface } from "../../notice-surface";
 import { spotifySongKey } from "../../spotify-song";
 import { couldBeComplete, isRecordingComplete, listRecordedTracks, savedAudioCleared, savedAudioUpdated,
   type RecordingUpdate } from "../../creator/captured-replay";
@@ -8,9 +9,38 @@ import { createContextMenuItem, createContextMenuSubMenu } from "./contextMenu";
 
 const downloadIcon = '<path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M8 1v9m-4-4 4 4 4-4M2 10v4h12v-4"/>';
 
-export function startRecordingExportMenu(host: Host) {
+const trashIcon = '<path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M2 4h12M6 4V1.5h4V4M3.5 4l1 10.5h7L12.5 4M6.5 7v4.5M9.5 7v4.5"/>';
+
+function confirmDeletion(title: string | undefined, remove: () => void) {
+  const { mount, container } = noticeSurface();
+  mount.toggleAttribute("data-liquid-glass", document.documentElement.hasAttribute("data-lyssna-liquid-glass"));
+  const dialog = document.createElement("dialog");
+  dialog.className = "release-dialog";
+  dialog.setAttribute("aria-labelledby", "delete-recording-title");
+  dialog.setAttribute("aria-describedby", "delete-recording-description");
+  dialog.innerHTML = `
+    <header><h2 id="delete-recording-title">Delete saved audio?</h2></header>
+    <section class="release-content"><p id="delete-recording-description"></p></section>
+    <form method="dialog" class="release-actions"><div class="release-actions-main">
+      <button class="release-quiet" value="cancel" autofocus>Cancel</button>
+      <button class="release-primary" value="delete">Delete saved audio</button>
+    </div></form>`;
+  dialog.querySelector("p")!.textContent =
+    `This permanently deletes all saved recordings of ${title ? `"${title}"` : "this song"} from this device.`;
+  dialog.onkeydown = event => event.stopPropagation();
+  dialog.onclose = () => {
+    mount.remove();
+    if (dialog.returnValue === "delete") remove();
+  };
+  container.append(dialog);
+  (document.fullscreenElement ?? document.body).append(mount);
+  dialog.showModal();
+}
+
+export function startRecordingExportMenu(host: Host, removeRecording: (uri: string) => Promise<void>) {
   if (!recordingExportEnabled()) return;
-  // Spotify builds menus synchronously. Keep only verified track IDs and durations.
+  // Spotify builds menus synchronously. Partial recordings can also be deleted.
+  const saved = new Map<string, string | undefined>();
   const complete = new Map<string, number | undefined>();
   const visible = (uris: string[]) => uris.length === 1 && complete.has(uris[0]) && recordingExportEnabled();
   const formats = (Object.keys(recordingFormats) as RecordingFormat[]).map(format =>
@@ -21,14 +51,25 @@ export function startRecordingExportMenu(host: Host) {
         host.notifyError(error instanceof Error ? error.message : "Could not export recording."));
     }, visible));
   createContextMenuSubMenu("Export audio", formats, visible, downloadIcon).register();
+  const canDelete = (uris: string[]) => uris.length === 1 && saved.has(uris[0]) && recordingExportEnabled();
+  createContextMenuItem("Delete saved audio", uris => {
+    if (!canDelete(uris)) return;
+    const uri = uris[0];
+    confirmDeletion(saved.get(uri), () => {
+      if (saved.has(uri) && recordingExportEnabled())
+        void removeRecording(uri).catch(() => host.notifyError("Could not delete saved audio."));
+    });
+  }, canDelete, trashIcon).register();
 
   let deleted: Set<string> | undefined = new Set();
   let cleared = false;
   async function load() {
     const tracks = await listRecordedTracks();
     if (cleared) return;
-    for (const { key, duration, coverage } of tracks) {
-      if (coverage.sealed && !deleted?.has(key) && spotifySongKey(key)) complete.set(key, duration);
+    for (const { key, duration, coverage, track } of tracks) {
+      if (deleted?.has(key) || !spotifySongKey(key)) continue;
+      saved.set(key, track?.title);
+      if (coverage.sealed) complete.set(key, duration);
     }
     // Some older recordings predate the verified completion flag.
     for (const { key, duration, coverage } of tracks) {
@@ -40,14 +81,18 @@ export function startRecordingExportMenu(host: Host) {
   }
   window.addEventListener(savedAudioUpdated, event => {
     const { uri, sealed, duration } = (event as CustomEvent<RecordingUpdate>).detail;
-    if (sealed && spotifySongKey(uri)) complete.set(uri, duration);
+    if (!spotifySongKey(uri)) return;
+    if (!saved.has(uri)) saved.set(uri, undefined);
+    if (sealed) complete.set(uri, duration);
   });
   window.addEventListener(savedAudioCleared, event => {
     if (event instanceof CustomEvent && event.detail) {
+      saved.delete(event.detail);
       complete.delete(event.detail);
       deleted?.add(event.detail);
     } else {
       cleared = true;
+      saved.clear();
       complete.clear();
     }
   });

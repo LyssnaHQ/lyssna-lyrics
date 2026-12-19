@@ -2355,7 +2355,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   try { if (localStorage.getItem(sidebarStorage["whats-new"]) === "1") openSidebar("whats-new", "restore"); }
   catch { /* Storage may be unavailable. */ }
   const stopReleaseNotices = startReleaseNotices(host, options, notifications);
-  const stopEnhancementStartup = startEnhancements(host);
+  const stopEnhancementStartup = startEnhancements(host, capture.recordings.remove);
   void recoverExports(host).catch(() => host.notifyError("Could not check interrupted exports."));
   const stopLocalPlaylistPlayback = startLocalPlaylistPlayback(host);
   const stopPerformanceAdviser = startPerformanceAdviser(host);
