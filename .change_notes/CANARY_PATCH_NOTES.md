@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-e40da85
+
+### 🎤 Lyrics
+
+- Songs with all-lowercase lyrics now use lowercase section labels in playback, TTML Creator and updated TTML files.
+
 ## v1.7.0-6ed5ea0
 
 ### ✍️ TTML Creator
