@@ -76,9 +76,11 @@ function StoredMotionThumbnail({ entryKey, reduceMotion }: { entryKey: string; r
   </span>;
 }
 
+type SelectionModifiers = { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean };
+
 function StoredDataItem({ host, cache, entry, busy, exportBusy, format, reduceMotion, changeFormat, remove, runExport, play, checked, check }: {
   host: Host; cache: Cache; entry: Entry; busy: boolean; exportBusy: boolean; format: RecordingFormat; reduceMotion: boolean;
-  checked: boolean; check(): void;
+  checked: boolean; check(event: SelectionModifiers): void;
   changeFormat(format: RecordingFormat): void; remove(title: string): void; runExport(job: () => Promise<void>): void; play(uri: string): void;
 }) {
   const [details, setDetails] = useState<{ title: string; artists?: string; cover?: string; track?: TtmlTrack;
@@ -126,8 +128,11 @@ function StoredDataItem({ host, cache, entry, busy, exportBusy, format, reduceMo
       track: { title: cache.id === "cover" ? filename : title, artists: details?.artists || local?.artist, cover },
     }, cache.id === "cover" ? "cover" : format, "saved");
   }
-  return <li className="stored-data-item" data-checked={checked || undefined}>
-    <input type="checkbox" checked={checked} disabled={busy} aria-label={`Select ${title}`} onChange={check} />
+  return <li className="stored-data-item" data-checked={checked || undefined}
+    onClick={event => {
+      if (busy || (event.target as Element).closest("button, .stored-data-actions")) return;
+      check(event);
+    }}>
     <span className="load-ttml-art stored-data-art">
       <span className="stored-data-poster" aria-hidden="true">
         {cover && failedCover !== cover ? <img src={cover} alt="" loading="lazy" decoding="async" onError={() => setFailedCover(cover)} />
@@ -137,7 +142,14 @@ function StoredDataItem({ host, cache, entry, busy, exportBusy, format, reduceMo
       {playUri && <button type="button" className="stored-data-play" disabled={busy} aria-label={playLabel}
         title={playLabel} onClick={() => play(playUri)}><Play size={17} fill="currentColor" aria-hidden="true" /></button>}
     </span>
-    <div className="stored-data-track">
+    <div className="stored-data-track" role="button" tabIndex={busy ? -1 : 0}
+      aria-pressed={checked} aria-disabled={busy} aria-label={`Select ${title}`}
+      onKeyDown={event => {
+        if (busy || (event.key !== " " && event.key !== "Enter")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) check(event);
+      }}>
       <div className="stored-data-title">
         <strong title={title}>{title}</strong>
         {entry.version && <span className="stored-data-version">v{entry.version}</span>}
@@ -184,6 +196,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
   const confirm = useRef<HTMLDialogElement>(null);
   const [deletion, setDeletion] = useState<Deletion>();
   const [checked, setChecked] = useState(new Set<string>());
+  const anchor = useRef<string | undefined>(undefined);
   const [sort, setSort] = useState("recent");
   const sentinel = useRef<HTMLDivElement>(null);
   const exporting = useRef<AbortController | undefined>(undefined);
@@ -219,6 +232,24 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
     });
   }, [sort, entries, positions, playlist, playlistDurations, durations]);
   const chosen = sorted.filter(item => checked.has(item.key));
+  function selectAll(all: boolean) {
+    anchor.current = all ? sorted[0]?.key : undefined;
+    setChecked(new Set(all ? sorted.map(item => item.key) : []));
+  }
+  function selectRow(index: number, { shiftKey, ctrlKey, metaKey }: SelectionModifiers) {
+    const toggle = ctrlKey || metaKey;
+    const key = sorted[index].key;
+    // Resolve the anchor in the current sort order, including rows still offscreen.
+    const start = shiftKey ? sorted.findIndex(item => item.key === anchor.current) : -1;
+    if (start === -1) anchor.current = key;
+    setChecked(previous => {
+      const next = new Set(toggle ? previous : []);
+      if (start !== -1) {
+        for (let i = Math.min(start, index); i <= Math.max(start, index); i++) next.add(sorted[i].key);
+      } else if (!toggle || !next.delete(key)) next.add(key);
+      return next;
+    });
+  }
   useEffect(() => {
     if (!entries || selected?.id !== "audio" || (sort !== "complete" && sort !== "partial")) return;
     let active = true;
@@ -301,7 +332,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
   function resetPlaylist() {
     lookup.current?.abort();
     setLoading(false);
-    setChecked(new Set());
+    selectAll(false);
     setPlaylist(undefined);
     setLimit(pageSize);
     setSort("recent");
@@ -357,7 +388,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
         if (row.id === "audio") await stopCreatorCaptures();
         if (v1) await clearV1RecordedAudio();
         else await row.clear();
-        if (selected === row) setChecked(new Set());
+        if (selected === row) selectAll(false);
         notice(v1 ? "v1 recordings cleared." : `${row.label} cleared.`, "success");
       }
     } catch {
@@ -402,7 +433,14 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
       }} />
     </SettingRow>
     </div>
-    {selected && <section className="stored-data-items" aria-label={selected.label}>
+    {selected && <section className="stored-data-items" aria-label={selected.label}
+      onKeyDown={event => {
+        if (busy || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "a" ||
+            (event.target as Element).closest("input, [role=combobox]")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        selectAll(true);
+      }}>
       <div className="stored-data-heading">
         <h3>{selected.label}{entries && ` (${sorted.length})`}</h3>
         <Dropdown className="settings-select" aria-label="Sort saved items" value={sort} disabled={!!busy}
@@ -429,11 +467,11 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
           {playlist && <strong>{playlist.name} · {sorted.length} saved tracks including partial recordings</strong>}
         </div>}
         <div className="stored-data-toolbar stored-data-selection">
-          <label><input type="checkbox" disabled={!!busy || !sorted.length}
-            ref={node => { if (node) node.indeterminate = chosen.length > 0 && chosen.length < sorted.length; }}
-            checked={!!sorted.length && chosen.length === sorted.length}
-            onChange={event => setChecked(new Set(event.target.checked ? sorted.map(item => item.key) : []))} />
-            {chosen.length ? chosen.length + " selected" : "Select all"}</label>
+          <button type="button" className="pill outline" disabled={!!busy || !sorted.length}
+            onClick={() => selectAll(true)}>Select all</button>
+          {!!chosen.length && <button type="button" className="pill outline" disabled={!!busy}
+            onClick={() => selectAll(false)}>Clear selection</button>}
+          <span className="stored-data-count" role="status">{chosen.length ? chosen.length + " selected" : ""}</span>
           {recordingExportEnabled() && <>
             {selected.id === "audio" && <Dropdown className="settings-select" aria-label="Batch export format"
               value={format} disabled={!!busy} onChange={choice => setFormat(choice as RecordingFormat)}>
@@ -447,12 +485,8 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
             onClick={() => setDeletion({ row: selected, items: chosen })}>Delete selected</button>}
           {busy === "export" && exporting.current && <button type="button" className="pill outline" onClick={() => exporting.current?.abort()}>Cancel export</button>}
         </div>
-        {!!sorted.length && <ul>{sorted.slice(0, limit).map((entry) => <StoredDataItem key={entry.key} host={host}
-          checked={checked.has(entry.key)} check={() => setChecked(previous => {
-            const next = new Set(previous);
-            if (!next.delete(entry.key)) next.add(entry.key);
-            return next;
-          })}
+        {!!sorted.length && <ul>{sorted.slice(0, limit).map((entry, index) => <StoredDataItem key={entry.key} host={host}
+          checked={checked.has(entry.key)} check={event => selectRow(index, event)}
           cache={selected} entry={entry} busy={!!busy} exportBusy={singleBusy || (!!busy && busy !== "export")} format={format} reduceMotion={reduceMotion} changeFormat={setFormat}
           remove={title => setDeletion({ row: selected, items: [entry], title })} runExport={(job) => void runExport(job, true)} play={play} />)}</ul>}
         {!sorted.length && <p>No saved recordings in this playlist.</p>}
