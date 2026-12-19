@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-388f44a
+
+### ⚙️ Playlists
+
+- **Reviewed** and **Combined** playlists can now refresh automatically after you approve a sync.
+- Improved playlist progress indicators, sorting and responsiveness when working with saved data.
+
 ## v1.7.0-b1c5904
 
 ### ⚙️ Settings
