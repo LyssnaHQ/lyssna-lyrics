@@ -6,6 +6,12 @@
 
 - Fixed duplicate sort arrows in the playlist progress column.
 
+## v1.7.0-84a513d
+
+### 🛠️ Fixes
+
+- Restored the duration clock and separated the playlist sort arrow from Spotify's column chooser.
+
 ## v1.7.0-8b292d8
 
 ### 🎤 Lyrics
