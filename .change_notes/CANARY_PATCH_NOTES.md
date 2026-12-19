@@ -1,5 +1,16 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-dcc7ab4
+
+### ✨ Highlights
+
+- Turn on **Spotify Tweaks > Playlists > Reorder playlist columns** to drag headings when the Recorded column is visible. This is off by default.
+
+### 🛠️ Fixes
+
+- Reordered playlist headings and song details stay on one row.
+- Replaying a song can now repair multiple short recording gaps, including gaps more than 30 seconds from either end.
+
 ## v1.7.0-8cd449c
 
 ### ✨ Highlights
