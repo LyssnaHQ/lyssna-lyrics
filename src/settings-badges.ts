@@ -6,6 +6,11 @@ const badgeLifetime = 24 * 60 * 60 * 1000;
 
 // Use the SettingRow key or source:<id>. For submenu rows, list their entry rows as parents.
 const revisions: Record<string, { revision: number; label?: "Updated"; parents?: readonly string[] }> = {
+  space_gravity: { revision: 1, label: "Updated" },
+  gravity_max_rotation: { revision: 1 },
+  gravity_rotation_speed: { revision: 1 },
+  gravity_bounce: { revision: 1 },
+  gravity_current_line: { revision: 1 },
   "word-filter": { revision: 3, label: "Updated" },
   "manage-storage": { revision: 3, label: "Updated" },
   playlist_recording_progress: { revision: 6, label: "Updated", parents: ["manage-storage"] },

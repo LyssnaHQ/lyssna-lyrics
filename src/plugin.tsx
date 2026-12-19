@@ -500,6 +500,10 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
           rainbow={settings.lyrics_rainbow}
           tuning={settings.lyrics_animator} visualiser={visualiser} onSeek={(ms) => seek(ms - (playing && settings.lyrics_seek_compensation ? 300 : 0))}
           wordDensity={settings.gravity_word_density}
+          maxRotation={settings.gravity_max_rotation}
+          rotationSpeed={settings.gravity_rotation_speed / 100}
+          bounceWords={settings.gravity_bounce}
+          currentLineOnly={settings.gravity_current_line}
           highlighter={settings.lyrics_highlighter ? markerColour(settings.lyrics_highlighter_color) : undefined}
           linkWidth={settings.gravity_links ? settings.gravity_link_width / 100 : 0}
           credits={<div className={upNext ? "lyric-credits-row" : undefined}>

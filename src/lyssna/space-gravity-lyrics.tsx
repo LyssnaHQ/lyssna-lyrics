@@ -25,6 +25,8 @@ import { alignRainbowText, rainbowMode } from "./rainbow-text";
 import { LyricCountdown } from "./lyric-countdown";
 import { activeLines } from "./renderer";
 import {
+  adjustRotation,
+  bounceWordsApart,
   createBody,
   GRAVITY,
   gravityPieces,
@@ -207,7 +209,16 @@ export function visibleGravity(
   prepared: ReturnType<typeof prepareGravity>,
   time: number,
   count: number,
+  currentLineOnly = false,
 ) {
+  if (currentLineOnly) {
+    // Keep simultaneous lead vocals and let longer backing phrases finish.
+    return prepared.entities.filter(entity => {
+      const lead = prepared.leads[entity.lead];
+      return (lead.start <= time + GRAVITY.presenceFadeMs && time < lead.end) ||
+        (entity.background && entity.phraseStart <= time && time < entity.phraseEnd);
+    });
+  }
   const anchor = gravityAnchor(prepared, time);
   const range = wordWindow(anchor.word, prepared.total, count);
   const lines = new Set<number>();
@@ -326,7 +337,7 @@ function measureField(stage: HTMLElement, visualiser?: HTMLCanvasElement): Gravi
   };
 }
 
-type GravityBody = Body & { spawned: boolean; entryFrame?: number };
+type GravityBody = Body & { spawned: boolean; entryFrame?: number; previousAngle?: number };
 
 let kept: { signature: string; bodies: Map<string, GravityBody> } | undefined;
 
@@ -611,6 +622,10 @@ export function SpaceGravityLyrics({
   credits,
   highlighter,
   wordDensity,
+  maxRotation,
+  rotationSpeed,
+  bounceWords,
+  currentLineOnly,
   linkWidth = 1,
   visualiser,
 }: {
@@ -619,6 +634,10 @@ export function SpaceGravityLyrics({
   reduceMotion: boolean;
   rainbow: boolean;
   wordDensity: number;
+  maxRotation: number;
+  rotationSpeed: number;
+  bounceWords: boolean;
+  currentLineOnly: boolean;
   /** The Highlighter's ink colour: each word gets its pen instead of the
    *  usual sweep. */
   highlighter?: string;
@@ -649,7 +668,7 @@ export function SpaceGravityLyrics({
   // Lead words that fit the free play area; measured by the frame loop.
   const [baselineCount, setBaselineCount] = useState<number>(GRAVITY.minVisibleWords);
   const count = Math.round(baselineCount * wordDensity / 100);
-  const visible = visibleGravity(prepared, time, count);
+  const visible = visibleGravity(prepared, time, count, currentLineOnly);
   const visibleKeys = visible.map((entity) => entity.key).join("|");
   // Each departing batch keeps its own fade, even when more words leave.
   const [leaving, setLeaving] = useState(() => new Map<Entity, number>());
@@ -693,9 +712,13 @@ export function SpaceGravityLyrics({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prepared, visibleKeys]);
   const anchorLine = gravityAnchor(prepared, time).line;
-  const shown = previous.current?.prepared === prepared
-    ? [...visible, ...Array.from(leaving.keys()).filter((entity) => !visible.includes(entity))]
-    : visible;
+  // Keep departing nodes mounted until the fade timer takes ownership.
+  const shown = [...visible];
+  if (previous.current?.prepared === prepared) {
+    for (const entity of leaving.keys()) if (!visible.includes(entity)) shown.push(entity);
+    if (currentLineOnly) for (const entity of previous.current.visible)
+      if (!leaving.has(entity) && !visible.includes(entity)) shown.push(entity);
+  }
 
   const elements = useRef(new Map<string, HTMLElement>());
   const stageView = useRef<ReturnType<typeof trackGravityStage>>(undefined);
@@ -709,6 +732,7 @@ export function SpaceGravityLyrics({
   const bodies = useRef(restored);
   const fieldOf = useRef(signature);
   const live = useRef({
+    maxRotation, rotationSpeed, bounceWords,
     visible,
     prepared,
     reduceMotion,
@@ -718,6 +742,7 @@ export function SpaceGravityLyrics({
     visualiser,
   });
   live.current = {
+    maxRotation, rotationSpeed, bounceWords,
     visible,
     prepared,
     reduceMotion,
@@ -919,12 +944,18 @@ export function SpaceGravityLyrics({
           (frameWindow === window ? windowPosition() : undefined) ?? { x: frameWindow.screenX, y: frameWindow.screenY },
           dt,
         );
+        const { maxRotation, rotationSpeed, bounceWords } = live.current;
+        const adjust = maxRotation !== 180 || rotationSpeed !== 1;
+        if (adjust) for (const body of active) body.previousAngle = body.angle;
         step(active, dt, field, motion, exiting);
+        if (adjust) for (const body of active)
+          adjustRotation(body, body.previousAngle!, maxRotation, rotationSpeed);
         if (visualiser && field.bars) {
           for (const body of active) {
             if (body.entryFrame !== renderFrame) collideWithVisualiser(body, visualiser, field.bars);
           }
         }
+        if (bounceWords) bounceWordsApart(active, field);
       }
       // Words that left the screen start fresh when they return.
       for (const key of bodies.current.keys())
@@ -1029,7 +1060,7 @@ export function SpaceGravityLyrics({
               data-line={index}
               style={
                 {
-                  "--blur": `${reduceMotion ? 0 : lineBlur(distance)}px`,
+                  "--blur": `${reduceMotion || currentLineOnly ? 0 : lineBlur(distance)}px`,
                 } as CSSProperties
               }
             >

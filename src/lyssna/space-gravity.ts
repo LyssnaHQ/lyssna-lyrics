@@ -552,7 +552,7 @@ export function step(
 }
 
 /** How deep two rotated word boxes overlap, by separating axes. */
-export function spawnOverlap(body: Body, other: Body) {
+export function spawnOverlap(body: Body, other: Body, normal?: { x: number; y: number }) {
   const a = (body.angle * Math.PI) / 180,
     b = (other.angle * Math.PI) / 180;
   const aCos = Math.cos(a),
@@ -567,21 +567,71 @@ export function spawnOverlap(body: Body, other: Body) {
   const dx = body.x - other.x,
     dy = body.y - other.y;
   let least = Infinity;
-  for (const [x, y] of [
-    [aCos, aSin],
-    [-aSin, aCos],
-    [bCos, bSin],
-    [-bSin, bCos],
-  ]) {
+  for (let axis = 0; axis < 4; axis++) {
+    const cos = axis < 2 ? aCos : bCos, sin = axis < 2 ? aSin : bSin;
+    const x = axis % 2 ? -sin : cos, y = axis % 2 ? cos : sin;
     const reachA =
       aw * Math.abs(aCos * x + aSin * y) + ah * Math.abs(-aSin * x + aCos * y);
     const reachB =
       bw * Math.abs(bCos * x + bSin * y) + bh * Math.abs(-bSin * x + bCos * y);
     const overlap = reachA + reachB - Math.abs(dx * x + dy * y);
     if (overlap <= 0) return 0;
-    least = Math.min(least, overlap);
+    if (overlap < least) {
+      least = overlap;
+      if (normal) {
+        const sign = dx * x + dy * y < 0 ? -1 : 1;
+        normal.x = x * sign;
+        normal.y = y * sign;
+      }
+    }
   }
   return least;
+}
+
+/** Keep the engine's damping and visualiser impulses. Scale only the angular
+ * displacement this frame, unwrapping the engine's +/-180 degree boundary. */
+export function adjustRotation(body: Body, before: number, limit: number, speed: number) {
+  if (!Number.isFinite(before)) return;
+  const delta = (body.angle - before + 540) % 360 - 180;
+  const next = Math.max(-limit, Math.min(limit, before)) + delta * speed;
+  if (limit >= 180) body.angle = (next + 540) % 360 - 180;
+  else if (Math.abs(next) > limit) {
+    body.angle = Math.sign(next) * limit;
+    body.spin *= -1;
+  } else body.angle = next;
+}
+
+/** Resolve contact along the shallowest axis of the rotated text boxes.
+ * Reject distant pairs before computing rotations. */
+export function bounceWordsApart(bodies: Body[], field: Field) {
+  const normal = { x: 0, y: 0 };
+  for (let i = 1; i < bodies.length; i++) {
+    const a = bodies[i];
+    const reachA = (a.width + a.height) * a.scale / 2;
+    for (let j = 0; j < i; j++) {
+      const b = bodies[j];
+      const reach = reachA + (b.width + b.height) * b.scale / 2 + 2 * GRAVITY.spawnClearance;
+      if (Math.abs(a.x - b.x) > reach || Math.abs(a.y - b.y) > reach) continue;
+      const overlap = spawnOverlap(a, b, normal);
+      if (!overlap) continue;
+      const { x, y } = normal;
+      const shift = overlap / 2;
+      a.x += shift * x;
+      a.y += shift * y;
+      b.x -= shift * x;
+      b.y -= shift * y;
+      const closing = (b.vx - a.vx) * x + (b.vy - a.vy) * y;
+      if (closing > 0) {
+        const impulse = closing * (1 + GRAVITY.restitution) / 2;
+        a.vx += impulse * x;
+        a.vy += impulse * y;
+        b.vx -= impulse * x;
+        b.vy -= impulse * y;
+      }
+      constrain(a, field);
+      constrain(b, field);
+    }
+  }
 }
 
 /** Places a new word near its spot in the line, searching a golden-angle

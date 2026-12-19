@@ -87,6 +87,10 @@ export const defaults = {
   lyrics_discord_usernames: false,
   lyrics_word_filter: "off" as WordFilter,
   space_gravity: false,
+  gravity_max_rotation: 180,
+  gravity_rotation_speed: 100,
+  gravity_bounce: false,
+  gravity_current_line: false,
   gravity_word_density: 100,
   lyrics_highlighter: false,
   lyrics_rainbow: false,
@@ -196,6 +200,11 @@ export function readSettings(): Settings {
     settings.lyrics_background_brightness = Number.isFinite(brightness)
       ? Math.max(0, Math.min(maxBackgroundBrightness, Math.round(brightness))) : defaults.lyrics_background_brightness;
     const density = settings.gravity_word_density;
+    for (const key of ["gravity_max_rotation", "gravity_rotation_speed"] as const) {
+      const limit = key === "gravity_max_rotation" ? 180 : 300;
+      settings[key] = Number.isFinite(settings[key])
+        ? Math.max(0, Math.min(limit, settings[key])) : defaults[key];
+    }
     const [min, max, step] = gravityDensityRange;
     settings.gravity_word_density = Number.isFinite(density)
       ? Math.max(min, Math.min(max, Math.round(density / step) * step)) : defaults.gravity_word_density;

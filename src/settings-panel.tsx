@@ -479,7 +479,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ["Effects", "Animation and text effects", Sparkles, rowsFor("animator", "lyrics_rainbow")],
     ["Effects", "Lyric modes", AlignLeft, rowsFor("lyrics_simple", "lyrics_minimal", "lyrics_keep_overlaps"), true],
     ["Effects", "Space Gravity", Orbit, [
-      ...rowsFor("space_gravity", "gravity_word_density"),
+      ...rowsFor("space_gravity", "gravity_max_rotation", "gravity_rotation_speed",
+        "gravity_bounce", "gravity_current_line", "gravity_word_density"),
       (settings.space_gravity || includeDependentRows) && visualRowsByKey.get("lyrics_seek_compensation"),
     ]],
     ["Effects", "Highlighter", Highlighter, rowsFor("lyrics_highlighter", "highlighter-colour", "gravity_links", "gravity_link_width")],
