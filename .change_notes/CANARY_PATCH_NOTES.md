@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-6ed5ea0
+
+### ✍️ TTML Creator
+
+- Automatic formatting no longer interrupts Genius section imports.
+- **Fix capitalisation** now handles lead and backing vocals together.
+
 ## v1.7.0-d482f38
 
 ### ⚙️ Playlists
