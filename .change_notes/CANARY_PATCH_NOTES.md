@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-d5f9771
+
+### ⚙️ Playlists
+
+- Fixed duplicate sort arrows in the playlist progress column.
+
 ## v1.7.0-e40da85
 
 ### 🎤 Lyrics
