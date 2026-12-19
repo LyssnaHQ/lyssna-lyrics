@@ -147,9 +147,10 @@ export function startPlaylistRecordings(host: Host) {
         stale.delete(ring);
         markers.add(ring);
         const v2 = previousPercent(entry, durations.get(uri) || 0);
-        const label = v2 === undefined ? percent + "% recorded" : "V3 " + percent + "% / V2 " + v2 + "% recorded";
+        const label = v2 === undefined ? (entry?.version === 2 ? "V2 " : "") + percent + "% recorded" : "V3 " + percent + "% / V2 " + v2 + "% recorded";
         if (ring.title !== label) {
           ring.title = label;
+          ring.toggleAttribute("data-v2", entry?.version === 2);
           ring.setAttribute("aria-label", label);
           ring.style.setProperty("--recorded", percent + "%");
           ring.firstElementChild!.toggleAttribute("data-complete", percent >= 100);

@@ -1005,7 +1005,8 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
         watchPosition, capture, waveform, spectrogram, findTempos, playbackRate: audioForSong ? rate : 1,
         transportPlaying, playbackVolume: volume,
         recording: current ? {
-          percent: recordedPercent ?? 0, v2Percent: previousPercent(saved, duration), deleting: deletingRecording, remove: removeRecording, exportAudio,
+          percent: recordedPercent ?? 0, isV2: saved?.version === 2, v2Percent: previousPercent(saved, duration),
+          deleting: deletingRecording, remove: removeRecording, exportAudio,
           message: captureState.message || undefined,
           start: !recordingAudio && !audioForSong && (saved?.version !== 3 || recordedPercent !== 100) ? () => void capture.start(current.uri) : undefined,
           stop: recordingAudio ? () => void capture.stop() : undefined,

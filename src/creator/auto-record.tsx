@@ -106,7 +106,8 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
     await exportSection(host, track, recording, format);
   }
 
-  const meter = <RecordingDetails view={window} capture={capture} percent={percent} v2Percent={previousPercent(saved, duration)} deleting={deleting}
+  const meter = <RecordingDetails view={window} capture={capture} percent={percent}
+    isV2={saved?.version === 2} v2Percent={previousPercent(saved, duration)} deleting={deleting}
     track={uri && track ? { uri, name: track.title, artists: track.artists, cover: track.cover } : undefined}
     message={removeError || message || (stop && (narrating ? "Waiting for the DJ to finish…" : "Sharing Spotify audio.")) || undefined}
     start={start && uri ? () => start(uri) : undefined} stop={stop}

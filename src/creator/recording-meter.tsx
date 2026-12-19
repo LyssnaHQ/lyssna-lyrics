@@ -31,14 +31,14 @@ export function useRecordingPopover(view: Window, alignRight?: boolean) {
   return { trigger, panel, id, open, close: () => setOpen(false) };
 }
 
-export function RecordingMeter({ view, percent, v2Percent, label, unit = "recorded", alignRight, children }: {
-  view: Window; percent: number; v2Percent?: number; label: string; unit?: string; alignRight?: boolean;
+export function RecordingMeter({ view, percent, isV2, v2Percent, label, unit = "recorded", alignRight, children }: {
+  view: Window; percent: number; isV2?: boolean; v2Percent?: number; label: string; unit?: string; alignRight?: boolean;
   children: (controls: { id: string; close: () => void; trigger: HTMLButtonElement | null }) => ReactNode;
 }) {
   const { trigger, panel, id, open, close } = useRecordingPopover(view, alignRight);
   const description = v2Percent === undefined ? `${label}, ${percent}% ${unit}`
     : `${label}, V3 ${percent}% / V2 ${v2Percent}%`;
-  return <div className="ttml-recording">
+  return <div className="ttml-recording" data-v2={isV2 || undefined}>
     <button type="button" className="ttml-recording-trigger" ref={trigger}
       aria-label={description} aria-expanded={open} aria-controls={id} title={description}>
       <span className="ttml-recording-ring" aria-hidden="true" data-complete={percent >= 100 || undefined}
@@ -82,7 +82,7 @@ export function RecordingProgress({ id, percent, v2Percent }: { id: string; perc
   </div>;
 }
 
-export function RecordingDetails({ view, track, capture, percent, v2Percent, deleting, returnToSpotify, remove, exportAudio,
+export function RecordingDetails({ view, track, capture, percent, isV2, v2Percent, deleting, returnToSpotify, remove, exportAudio,
   manageStoredData, message, start, stop, skipToMissing }: RecordingStatus & {
   view: Window; capture: SpotifyCapture; track?: { name: string; artists: string; cover?: string; uri: string };
   manageStoredData(trigger: HTMLElement | null): void;
@@ -101,7 +101,7 @@ export function RecordingDetails({ view, track, capture, percent, v2Percent, del
     finally { setExporting(false); }
   }
 
-  return <RecordingMeter view={view} percent={percent} v2Percent={v2Percent} label="Saved audio">
+  return <RecordingMeter view={view} percent={percent} isV2={isV2} v2Percent={v2Percent} label={isV2 ? "Saved audio (V2)" : "Saved audio"}>
     {({ id, close, trigger }) => <>
       {track && <>
         <RecordingTrack key={track.uri} {...track} page={view.document} />
