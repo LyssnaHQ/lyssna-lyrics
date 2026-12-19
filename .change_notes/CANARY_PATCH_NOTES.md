@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-4204107
+
+### 🛠️ Fixes
+
+- Existing V2 recordings now have yellow progress rings. Percentage text stays neutral, including at 100%.
+
 ## v1.7.0-3dce2a3
 
 ### ✨ Highlights
