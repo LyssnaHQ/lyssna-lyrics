@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-d482f38
+
+### ⚙️ Playlists
+
+- Optional playlist progress now has its own column. Click the header to sort or reverse the order.
+
 ## v1.7.0-78fecaa
 
 ### 🎤 Lyrics
