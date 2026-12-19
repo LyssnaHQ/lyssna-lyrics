@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-8cd449c
+
+### ✨ Highlights
+
+- **Spotify Tweaks > Playlists** now scans your library for playlist folders at startup and every 6 hours. You can still choose **Scan library** to refresh them anytime.
+
 ## v1.7.0-9580d13
 
 ### ✨ Highlights
