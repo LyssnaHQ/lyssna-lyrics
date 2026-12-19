@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-bae1162
+
+### 🛠️ Fixes
+
+- Playlist sort arrows now follow the selected column immediately.
+- Progress rings now close fully at 100%.
+- Tidied up playlist controls and added track details to the progress popup.
+
 ## v1.7.0-d5f9771
 
 ### ⚙️ Playlists
