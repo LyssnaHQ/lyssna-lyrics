@@ -76,8 +76,9 @@ function syncRecordedArrow(column: HTMLElement, button: HTMLButtonElement, direc
   if (column.getAttribute("aria-sort") !== order) column.setAttribute("aria-sort", order);
   const existing = button.querySelector("svg");
   if (!direction) { existing?.remove(); return; }
+  // Duration puts the arrow before the clock. Text columns put it last.
   const native = column.parentElement?.querySelector(
-    ':scope > [aria-sort]:not([aria-sort="none"], .lyssna-recorded-header) .main-trackList-sortable > svg:not(:first-child)',
+    ':scope > [aria-sort]:not([aria-sort="none"], .lyssna-recorded-header) .main-trackList-sortable > svg[style*="--text-bright-accent"]',
   );
   const sourceOrder = native?.closest("[aria-sort]")?.getAttribute("aria-sort") ?? "descending";
   if (existing?.dataset.sourceOrder === sourceOrder && existing.dataset.native === String(!!native)) return;

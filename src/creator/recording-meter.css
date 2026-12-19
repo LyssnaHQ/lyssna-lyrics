@@ -25,6 +25,9 @@
    Keep Spotify's own responsive grid template and native controls intact. */
 .main-trackList-trackListRowGrid:has(> :is(.lyssna-recorded-header, .lyssna-recorded-ring)) {
   grid-auto-columns: 92px;
+  /* Spotify overlays its 32px column chooser at the header's inline end.
+     Leave the same gutter on rows to keep percentages centered. */
+  padding-inline-end: 40px;
   --first-min-width: 110px;
   --var1-min-width: 80px;
   --var2-min-width: 80px;
@@ -57,7 +60,7 @@
   scale: 1 -1;
 }
 .main-trackList-trackListHeaderRow:has(> .lyssna-recorded-header:not([aria-sort="none"]))
-  > [aria-sort]:not(.lyssna-recorded-header, [aria-sort="none"]) .main-trackList-sortable > svg:not(:first-child) {
+  > [aria-sort]:not(.lyssna-recorded-header, [aria-sort="none"]) .main-trackList-sortable > svg[style*="--text-bright-accent"] {
   display: none;
 }
 .ttml-recording-ring {
