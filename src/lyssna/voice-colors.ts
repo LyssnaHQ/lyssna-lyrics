@@ -168,6 +168,9 @@ export function resolveSongVoices(lines: readonly (Pick<Line, "section" | "secti
     for (const voice of voicesOf(line.section_singer)) colorOf(voice);
   }
 
+  // A single named singer needs no automatic tint. Keep the heading and
+  // explicit TTML colors, but skip line color fades for ordinary solo songs.
+  const solo = soloIndex === 1 && groupIndex === 0 && !overrides.has(palette.keys().next().value!);
   let currentRgbs: readonly string[] | undefined;
 
   return lines.map((line) => {
@@ -178,10 +181,10 @@ export function resolveSongVoices(lines: readonly (Pick<Line, "section" | "secti
       if (parts.length) {
         headingVoices = parts.map((part) => ({
           name: part.name,
-          rgb: colorOf(part.name),
+          rgb: solo ? "255 255 255" : colorOf(part.name),
           before: part.before,
         }));
-        currentRgbs = headingVoices.map((voice) => voice.rgb);
+        currentRgbs = solo ? undefined : headingVoices.map((voice) => voice.rgb);
       } else {
         currentRgbs = undefined;
       }
