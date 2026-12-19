@@ -1,12 +1,14 @@
+import { forgetExport, pendingExports, savedFile, saveExport, saveFile } from "./export-recovery";
+import { Spicetify } from "../enhancements/compat";
 import { exportProgress, type ExportTrack } from "./export-progress";
 import ExportWorker from "./stored-export-worker?worker&inline";
 import type { ExportRequest } from "./stored-export-worker";
-import type { Host, TtmlTrack } from "../host";
+import type { Host, Track, TtmlTrack } from "../host";
 import { localSongTags, spotifySongKey } from "../spotify-song";
 import { readStoredMotionArtwork } from "../motion-artwork-storage";
 import { couldBeComplete, type RecordingCoverage, type SavedRecording } from "./captured-replay";
 import { downloadStoredFile, encodeRecording, recordingExportEnabled, type RecordingFormat } from "./recording-export";
-import { readRecordingMetadata } from "./recording-metadata";
+import { exportSavedAudio, readRecordingMetadata } from "./recording-metadata";
 import { within } from "./current-lyrics";
 
 export type PlaylistSong = {
@@ -40,12 +42,6 @@ async function request<T>(worker: Worker, data: ExportRequest, signal?: AbortSig
   }
 }
 
-export async function readExportAudio(key: string, duration?: number) {
-  const worker = new ExportWorker();
-  try { return await request<SavedRecording | undefined>(worker, { action: "read", key, duration }); }
-  finally { worker.terminate(); }
-}
-
 async function prepare(host: Host, item: Item, format: RecordingFormat | "cover", worker: () => Worker,
   { song, fullOnly = !!song, signal, onSong }: {
     song?: PlaylistSong; fullOnly?: boolean; signal?: AbortSignal; onSong?: (track: TtmlTrack) => void;
@@ -68,10 +64,10 @@ async function prepare(host: Host, item: Item, format: RecordingFormat | "cover"
   if (!audio || (fullOnly && !audio.full)) return;
   signal?.throwIfAborted();
   const metadata = await readRecordingMetadata(host, {
-    id, title: song?.title || track?.name || local?.title || id,
-    artists: song?.artists || track?.artists.map(a => a.name).join(", ") || local?.artist || "",
+    id, title: song?.title || track?.name || local?.title || item.track?.title || id,
+    artists: song?.artists || track?.artists.map(a => a.name).join(", ") || local?.artist || item.track?.artists || "",
     album: song?.album || track?.album?.name || local?.album, albumUri: track?.album?.uri,
-    cover: track?.album?.images?.[0]?.url ?? "",
+    cover: track?.album?.images?.[0]?.url ?? item.track?.cover ?? "",
   }, undefined, track, onSong);
   signal?.throwIfAborted();
   const name = ["TITLE", "ARTIST"].map(tag => metadata.tags.find(t => t.name === tag)?.value).filter(Boolean).join(" - ");
@@ -79,31 +75,101 @@ async function prepare(host: Host, item: Item, format: RecordingFormat | "cover"
     name: clean(name || id) + (audio.full ? "" : " [partial]") + "." + format };
 }
 
-let exporting = false;
+export type ExportJob = {
+  id: string; account?: string; created: number; items: Item[]; format: RecordingFormat | "cover";
+  playlist?: RecordedPlaylist; single?: "complete" | "saved" | { track: Track; recording: SavedRecording; writers?: string[] };
+};
 
-export async function exportCompleteTrack(host: Host, key: string, duration: number | undefined, format: RecordingFormat) {
+type Result = { count: number; skipped: number; failed: number };
+
+function checkJob(host: Host, job: ExportJob, signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (!recordingExportEnabled()) throw new Error("Export disabled.");
+  if (job.account && host.spotifyUsername() !== job.account) throw new Error("Spotify account changed.");
+}
+
+// Independent lanes keep a single download responsive during a long archive.
+// Hold the job lock while queued too, so another Spotify window cannot resume it.
+async function runJob(host: Host, job: ExportJob, controller: AbortController, resume = false): Promise<Result> {
+  const { signal } = controller;
+  checkJob(host, job, signal);
+  let persistent = !!job.account;
+  if (!resume && persistent) {
+    await saveExport(job).catch(() => { persistent = false; });
+  }
+  if (!persistent) host.notifyError("Export recovery unavailable. Keep Spotify open until the download starts.");
+  const execute = async () => {
+    checkJob(host, job, signal);
+    if (resume) Spicetify.showNotification?.("Resuming export: " + (job.playlist?.name || job.format.toUpperCase()));
+    if (!job.single) return archive(host, job, controller, persistent, resume);
+    if (typeof job.single === "object" && job.format !== "cover") {
+      const { track, recording, writers } = job.single;
+      await exportSavedAudio(host, track, recording, job.format, writers);
+      return { count: 1, skipped: 0, failed: 0 };
+    }
+    const worker = new ExportWorker();
+    try {
+      const file = await prepare(host, job.items[0], job.format, () => worker, { fullOnly: job.single === "complete", signal });
+      checkJob(host, job, signal);
+      if (!file) throw new Error("Recording unavailable.");
+      const dot = file.name.lastIndexOf(".");
+      downloadStoredFile(file.blob, file.name.slice(0, dot), file.name.slice(dot + 1));
+      return { count: 1, skipped: 0, failed: 0 };
+    } finally { worker.terminate(); }
+  };
+  const run = async () => {
+    try {
+      const lane = job.single ? "song" : "archive";
+      return await (navigator.locks ? navigator.locks.request("lyssna-export-" + lane, { signal }, execute) : execute());
+    } finally {
+      if (persistent) await forgetExport(job.id).catch(() => host.notifyError("Could not clear export recovery data."));
+    }
+  };
+  if (!navigator.locks) return run();
+  return navigator.locks.request("lyssna-export-" + job.id, { ifAvailable: true }, async lock => {
+    if (!lock) return { count: 0, skipped: 0, failed: 0 };
+    return run();
+  });
+}
+
+export async function recoverExports(host: Host) {
   if (!recordingExportEnabled()) return;
-  if (exporting) throw new Error("Another export is in progress.");
-  const worker = new ExportWorker();
-  exporting = true;
-  try {
-    const file = await prepare(host, { key, duration }, format, () => worker, { fullOnly: true });
-    if (!file) throw new Error("No complete recording available.");
-    if (recordingExportEnabled()) downloadStoredFile(file.blob, file.name.slice(0, -format.length - 1), format);
-  } finally {
-    worker.terminate();
-    exporting = false;
+  const jobs = await pendingExports();
+  if (!jobs.length) return;
+  for (let i = 0; !host.spotifyUsername() && i < 30; i++) await new Promise(resolve => setTimeout(resolve, 1000));
+  for (const job of jobs.sort((a, b) => a.created - b.created)) {
+    if (Date.now() - job.created > 7 * 86400000) {
+      await forgetExport(job.id);
+      continue;
+    }
+    if (!job.account || job.account !== host.spotifyUsername()) continue;
+    void runJob(host, job, new AbortController(), true).catch(error => {
+      if (error?.name !== "AbortError") host.notifyError(error.message || "Could not resume export.");
+    });
   }
 }
 
-// One encoder at a time. The ZIP stores already encoded files without recompressing them.
-export async function exportStored(host: Host, items: Item[], format: RecordingFormat | "cover",
+export function exportSection(host: Host, track: Track, recording: SavedRecording, format: RecordingFormat, writers?: string[]) {
+  return runJob(host, { id: crypto.randomUUID(), account: host.spotifyUsername(), created: Date.now(),
+    items: [], format, single: { track, recording, writers } }, new AbortController());
+}
+
+export function exportSingle(host: Host, item: Item, format: ExportJob["format"], single: "complete" | "saved") {
+  return runJob(host, { id: crypto.randomUUID(), account: host.spotifyUsername(), created: Date.now(),
+    items: [item], format, single }, new AbortController());
+}
+
+export function exportStored(host: Host, items: Item[], format: ExportJob["format"],
   controller: AbortController, playlist?: RecordedPlaylist) {
-  if (!recordingExportEnabled()) throw new Error("Export disabled.");
+  return runJob(host, { id: crypto.randomUUID(), account: host.spotifyUsername(), created: Date.now(),
+    items, format, playlist }, controller);
+}
+
+async function archive(host: Host, job: ExportJob, controller: AbortController, persistent: boolean, resume: boolean) {
+  const { items, format, playlist } = job;
   const { signal } = controller;
-  if (exporting) throw new Error("Another export is in progress.");
   const progress = exportProgress(host, controller);
-  exporting = true;
+  let cache = persistent;
   let instance: Worker | undefined;
   const worker = () => instance ??= new ExportWorker();
   const add = (path: string, blob: Blob, savedAt?: number) => request<void>(worker(), { action: "add", path, blob, savedAt }, signal);
@@ -113,8 +179,7 @@ export async function exportStored(host: Host, items: Item[], format: RecordingF
     const paths = new Map<string, string>();
     let failed = 0;
     for (const [index, item] of items.entries()) {
-      signal?.throwIfAborted();
-      if (!recordingExportEnabled()) throw new Error("Export disabled.");
+      checkJob(host, job, signal);
       const song = songs.get(item.key);
       if (playlist && !song) continue;
       const local = localSongTags(spotifySongKey(item.key) ?? "");
@@ -123,7 +188,8 @@ export async function exportStored(host: Host, items: Item[], format: RecordingF
         artists: song?.artists || item.track?.artists || local?.artist,
         cover: item.track?.cover,
       };
-      progress.update(preview, index, items.length);
+      const cached = resume ? await savedFile(job.id, index).catch(() => undefined) : undefined;
+      progress.update(cached ? { title: cached.name, artists: "Restoring from saved export" } : preview, index, items.length);
       // Reuse the export's lookup. Only the open popover loads a thumbnail.
       const onSong = (track: TtmlTrack) => {
         if (!signal.aborted) progress.update({
@@ -132,13 +198,19 @@ export async function exportStored(host: Host, items: Item[], format: RecordingF
           cover: track.album?.images?.at(-1)?.url || preview.cover,
         }, index, items.length);
       };
-      const file = await prepare(host, item, format, worker, { onSong, signal, song }).catch(error => {
+      const file = cached ?? await prepare(host, item, format, worker, { onSong, signal, song }).catch(error => {
         if (error instanceof WorkerFailure) throw error;
         failed++;
         return undefined;
       });
       signal?.throwIfAborted();
       if (!file) continue;
+      if (!cached && cache) {
+        await saveFile(job.id, index, file).catch(() => {
+          cache = false;
+          host.notifyError("Recovery storage full. Remaining files will be rebuilt if Spotify restarts.");
+        });
+      }
       const path = String(song?.position ?? index + 1).padStart(4, "0") + " - " + file.name;
       await add(path, file.blob, item.savedAt);
       paths.set(item.key, path);
@@ -157,8 +229,8 @@ export async function exportStored(host: Host, items: Item[], format: RecordingF
     }
     progress.update(null, items.length, items.length);
     const archive = await request<Blob>(worker(), { action: "finish" }, signal);
-    signal?.throwIfAborted();
+    checkJob(host, job, signal);
     downloadStoredFile(archive, playlist?.name || (format === "cover" ? "Animated covers" : "Saved audio"), "zip");
     return { count: paths.size, skipped: items.length - paths.size, failed };
-  } finally { exporting = false; instance?.terminate(); progress.close(); }
+  } finally { instance?.terminate(); progress.close(); }
 }

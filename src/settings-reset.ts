@@ -57,7 +57,7 @@ const preferenceKeys = new Set([
 const loaderKeys = new Set(["lyssna-lyrics.v1.channel", "lyssna-lyrics.v1.hidden-build"]);
 const databases = [
   "lyssna-lyrics-account", "lyssna-lyrics-local", "lyssna-motion-artwork", "lyssna-review", "lyssna-wrapped",
-  "lyssna-ttml-recorded-audio", "lyssna-ttml-saves", "lyssna-ttml-live-spectrum",
+  "lyssna-export-recovery", "lyssna-ttml-recorded-audio", "lyssna-ttml-saves", "lyssna-ttml-live-spectrum",
   "lyssna-ttml-live-spectrum-hd", "lyssna-ttml-live-spectrum-detail",
 ];
 

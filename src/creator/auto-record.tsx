@@ -8,7 +8,7 @@ import { usePlayback } from "../playback";
 import { recordedAudioSaved, type SpotifyCapture } from "./spotify-capture";
 import { couldBeComplete, isRecordingComplete, recordedCoverage, recordingPercent, savedAudioCleared, type RecordingCoverage } from "./captured-replay";
 import { RecordingDetails } from "./recording-meter";
-import { exportSavedAudio } from "./recording-metadata";
+import { exportSection } from "./stored-export";
 import type { RecordingFormat } from "./recording-export";
 import type { CreatorPlayback } from "./surface";
 
@@ -100,7 +100,7 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
     if (!uri || !track) return;
     const recording = await capture.recordings.read(uri, local?.read() ?? host.position(), duration);
     if (!recording) throw new Error("There’s no saved section to export.");
-    await exportSavedAudio(host, track, recording, format);
+    await exportSection(host, track, recording, format);
   }
 
   const meter = <RecordingDetails view={window} capture={capture} percent={percent} deleting={deleting}

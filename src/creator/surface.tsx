@@ -25,7 +25,7 @@ import { IS_MAC, CreatorEnvironment, type CreatorEnvironmentValue, type CreatorS
 import { couldBeComplete, readRecordedClip, recordedCoverage, recordingPercent, savedAudioCleared, type RecordingCoverage, type SavedRecording } from "./captured-replay";
 import { recordedAudioSaved, type SpotifyCapture } from "./spotify-capture";
 import { recordingExportEnabled, type RecordingFormat } from "./recording-export";
-import { exportSavedAudio } from "./recording-metadata";
+import { exportSection } from "./stored-export";
 import { creatorSongEdge, useCreatorPlaybar } from "./playbar";
 import { useCreatorPlaybackTransitions } from "./playback-transitions";
 import { createCreatorPlaybackClock } from "./playback-clock";
@@ -899,7 +899,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     const recording = fullRecording ?? await captured.read(current.uri, read(), duration);
     if (!recording) throw new Error("There’s no saved section to export.");
     const writers = seed?.uri === current.uri ? seed.lyrics?.songwriters : undefined;
-    await exportSavedAudio(host, track, recording, format, writers);
+    await exportSection(host, track, recording, format, writers);
   }
 
   const waveform = useCallback((uri: string, buckets: number) => creatorWaveform(host, uri, buckets,

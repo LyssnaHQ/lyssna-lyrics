@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Download, ImageDown, Music2, Play, Trash2 } from "lucide-react";
 import { SettingRow, Toggle } from "../lyssna/setting-row";
 import { playlistId, readRecordedPlaylist } from "./playlist-recordings";
-import { exportStored, readExportAudio, type RecordedPlaylist } from "./stored-export";
+import { exportStored, exportSingle, type RecordedPlaylist } from "./stored-export";
 import { recordingPercent, savedAudioUpdated, type RecordingCoverage } from "./captured-replay";
 import type { Host, TtmlTrack } from "../host";
 import { localSongTags, spotifySongKey } from "../spotify-song";
@@ -11,8 +11,7 @@ import { clearMotionArtworkCache, removeMotionArtworkCache } from "../motion-art
 import { cachedMotionArtworkBytes, listStoredMotionArtwork, motionArtworkBudget, readStoredMotionArtwork, type MotionArtworkTrack } from "../motion-artwork-storage";
 import { stopCreatorCaptures } from "./capture-sessions";
 import { clearRecordedAudio, clearV1RecordedAudio, listRecordedTracks, savedAudioBytes, type RecordingVersion } from "./captured-replay";
-import { downloadRecording, downloadStoredFile, recordingExportEnabled, recordingFormats, type RecordingFormat } from "./recording-export";
-import { readRecordingMetadata } from "./recording-metadata";
+import { downloadStoredFile, recordingExportEnabled, recordingFormats, type RecordingFormat } from "./recording-export";
 import { exportSpectrogram } from "./spectrogram-export";
 import { within } from "./current-lyrics";
 import { FeedbackNotice, type ReportFeedback } from "../feedback-notice";
@@ -77,8 +76,8 @@ function StoredMotionThumbnail({ entryKey, reduceMotion }: { entryKey: string; r
   </span>;
 }
 
-function StoredDataItem({ host, cache, entry, busy, format, reduceMotion, changeFormat, remove, runExport, play, checked, check }: {
-  host: Host; cache: Cache; entry: Entry; busy: boolean; format: RecordingFormat; reduceMotion: boolean;
+function StoredDataItem({ host, cache, entry, busy, exportBusy, format, reduceMotion, changeFormat, remove, runExport, play, checked, check }: {
+  host: Host; cache: Cache; entry: Entry; busy: boolean; exportBusy: boolean; format: RecordingFormat; reduceMotion: boolean;
   checked: boolean; check(): void;
   changeFormat(format: RecordingFormat): void; remove(title: string): void; runExport(job: () => Promise<void>): void; play(uri: string): void;
 }) {
@@ -122,23 +121,10 @@ function StoredDataItem({ host, cache, entry, busy, format, reduceMotion, change
   }
   async function exportItem() {
     if (!recordingExportEnabled()) return;
-    if (cache.id === "cover") {
-      const art = await readStoredMotionArtwork(entry.key, { touch: false });
-      if (!art) throw new Error("This cover is no longer saved.");
-      downloadStoredFile(art, filename, extension === "webm" ? "webm" : "mp4");
-    } else {
-      const track = details?.track ?? (trackId && !local ? await within(host.lookupTrack(trackId), 4000) : undefined);
-      const audio = await readExportAudio(entry.key, track?.duration_ms ?? local?.duration ?? entry.duration);
-      if (!audio) throw new Error("This audio is no longer saved.");
-      const firstPartyTrack = host.track();
-      const metadata = await readRecordingMetadata(host, firstPartyTrack && firstPartyTrack.id === trackId ? firstPartyTrack : {
-        id: trackId ?? entry.key, title: track?.name ?? title, artists: track?.artists.map(({ name }) => name).join(", ") ?? artists ?? "",
-        cover: track?.album?.images?.[0]?.url ?? "", album: track?.album?.name ?? local?.album, albumUri: track?.album?.uri,
-      }, undefined, track);
-      const name = [metadata.tags.find(({ name }) => name === "TITLE")?.value, metadata.tags.find(({ name }) => name === "ARTIST")?.value]
-        .filter(Boolean).join(" - ");
-      await downloadRecording(audio.blob, name || filename, format, metadata);
-    }
+    await exportSingle(host, {
+      key: entry.key, duration: details?.track?.duration_ms ?? local?.duration ?? entry.duration,
+      track: { title: cache.id === "cover" ? filename : title, artists: details?.artists || local?.artist, cover },
+    }, cache.id === "cover" ? "cover" : format, "saved");
   }
   return <li className="stored-data-item" data-checked={checked || undefined}>
     <input type="checkbox" checked={checked} disabled={busy} aria-label={`Select ${title}`} onChange={check} />
@@ -166,13 +152,13 @@ function StoredDataItem({ host, cache, entry, busy, format, reduceMotion, change
     </div>
     <div className="load-ttml-row-actions stored-data-actions">
       {recordingExportEnabled() && <>
-        {cache.id === "audio" && <Dropdown className="settings-select" aria-label={`Export format for ${title}`} value={format} disabled={busy}
+        {cache.id === "audio" && <Dropdown className="settings-select" aria-label={`Export format for ${title}`} value={format} disabled={exportBusy}
           onChange={choice => changeFormat(choice as RecordingFormat)}>
           {Object.entries(recordingFormats).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </Dropdown>}
-        <button type="button" disabled={busy} title={cache.id === "audio" ? "Export audio" : "Export cover"}
+        <button type="button" disabled={exportBusy} title={cache.id === "audio" ? "Export audio" : "Export cover"}
           aria-label={`Export ${title}`} onClick={() => runExport(exportItem)}><Download size={15} aria-hidden="true" /></button>
-        {cache.id === "audio" && <button type="button" disabled={busy} title="Export spectrogram"
+        {cache.id === "audio" && <button type="button" disabled={busy || exportBusy} title="Export spectrogram"
           aria-label={`Export spectrogram for ${title}`} onClick={() => runExport(exportSpectrum)}><ImageDown size={15} aria-hidden="true" /></button>}
       </>}
       <button type="button" className="stored-data-delete" disabled={busy} title="Delete" aria-label={`Delete ${title}`}
@@ -186,6 +172,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
   host: Host; notice: ReportFeedback; reduceMotion: boolean; removeRecording(uri: string): Promise<void>;
 }) {
   const [busy, setBusy] = useState<string>();
+  const [singleBusy, setSingleBusy] = useState(false);
   const [sizes, setSizes] = useState<Partial<Record<CacheId, number | null>>>({});
   const [revision, refresh] = useState(0);
   const [recordingRevision, refreshAudio] = useState(0);
@@ -381,12 +368,13 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
     }
   }
 
-  async function runExport(job: () => Promise<void>) {
-    setBusy("export");
+  async function runExport(job: () => Promise<void>, single = false) {
+    if (single) setSingleBusy(true);
+    else setBusy("export");
     notice("");
     try { await job(); }
     catch (error) { notice(error instanceof Error ? error.message : "Couldn’t export the saved item.", "error"); }
-    finally { setBusy(undefined); }
+    finally { if (single) setSingleBusy(false); else setBusy(undefined); }
   }
 
   async function play(uri: string) {
@@ -465,8 +453,8 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
             if (!next.delete(entry.key)) next.add(entry.key);
             return next;
           })}
-          cache={selected} entry={entry} busy={!!busy} format={format} reduceMotion={reduceMotion} changeFormat={setFormat}
-          remove={title => setDeletion({ row: selected, items: [entry], title })} runExport={(job) => void runExport(job)} play={play} />)}</ul>}
+          cache={selected} entry={entry} busy={!!busy} exportBusy={singleBusy || (!!busy && busy !== "export")} format={format} reduceMotion={reduceMotion} changeFormat={setFormat}
+          remove={title => setDeletion({ row: selected, items: [entry], title })} runExport={(job) => void runExport(job, true)} play={play} />)}</ul>}
         {!sorted.length && <p>No saved recordings in this playlist.</p>}
         {sorted.length > limit && <div ref={sentinel} role="status">Loading more...</div>}
       </> : entries === null ? <FeedbackNotice tone="error">Couldn’t list saved items.</FeedbackNotice>

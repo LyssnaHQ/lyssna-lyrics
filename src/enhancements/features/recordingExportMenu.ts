@@ -3,7 +3,7 @@ import { spotifySongKey } from "../../spotify-song";
 import { couldBeComplete, isRecordingComplete, listRecordedTracks, savedAudioCleared, savedAudioUpdated,
   type RecordingUpdate } from "../../creator/captured-replay";
 import { recordingExportEnabled, recordingFormats, type RecordingFormat } from "../../creator/recording-export";
-import { exportCompleteTrack } from "../../creator/stored-export";
+import { exportSingle } from "../../creator/stored-export";
 import { createContextMenuItem, createContextMenuSubMenu } from "./contextMenu";
 
 const downloadIcon = '<path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" d="M8 1v9m-4-4 4 4 4-4M2 10v4h12v-4"/>';
@@ -17,7 +17,7 @@ export function startRecordingExportMenu(host: Host) {
     createContextMenuItem(recordingFormats[format], uris => {
       if (!visible(uris)) return;
       const uri = uris[0];
-      void exportCompleteTrack(host, uri, complete.get(uri), format).catch(error =>
+      void exportSingle(host, { key: uri, duration: complete.get(uri) }, format, "complete").catch(error =>
         host.notifyError(error instanceof Error ? error.message : "Could not export recording."));
     }, visible));
   createContextMenuSubMenu("Export audio", formats, visible, downloadIcon).register();

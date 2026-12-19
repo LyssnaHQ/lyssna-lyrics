@@ -44,6 +44,7 @@ import { TrackMetadata } from "./track-metadata";
 import { clock, usePlayback, usePlaybackControls, usePosition } from "./playback";
 import { LyricsPopout, pictureInPicture } from "./popout";
 import { startEnhancements } from "./enhancements";
+import { recoverExports } from "./creator/stored-export";
 import { startPlaylistRecordings } from "./creator/playlist-recordings";
 import { startLocalPlaylistPlayback } from "./enhancements/features/localPlaylistPlayback";
 import { closeSpotifyRightSidebar } from "./enhancements/features/disablePeek";
@@ -2351,6 +2352,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   catch { /* Storage may be unavailable. */ }
   const stopReleaseNotices = startReleaseNotices(host, options, notifications);
   const stopEnhancementStartup = startEnhancements(host);
+  void recoverExports(host).catch(() => host.notifyError("Could not check interrupted exports."));
   const stopLocalPlaylistPlayback = startLocalPlaylistPlayback(host);
   const stopPerformanceAdviser = startPerformanceAdviser(host);
   const stopVolumeDrag = startVolumeDragController(host);
