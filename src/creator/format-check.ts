@@ -95,7 +95,7 @@ export function formatTargets(lines: CreatorLine[], report: FormatReport, untime
   const { paragraphs } = ttmlParagraphs(lines);
   const indices = new Map(lines.map((line, i) => [line, i]));
   const texts = new Map(report.lines.map(line => [line.index, line]));
-  return report.issues.map(issue => {
+  function resolve(issue: FormatIssue) {
     if (issue.line == null) return {};
     const paragraph = paragraphs[issue.line];
     const source = texts.get(issue.line);
@@ -162,6 +162,47 @@ export function formatTargets(lines: CreatorLine[], report: FormatReport, untime
     const split = timedOnly && issue.split && text.slice(issue.start, issue.end) === issue.text
       ? splitReplacement(line, issue, pieces, baseSpan) : undefined;
     return { text, index, unitIndex: first?.i, replace, split };
+  }
+
+  return report.issues.map(issue => {
+    const target = resolve(issue);
+    const source = issue.line == null ? undefined : texts.get(issue.line);
+    const backgrounds = source?.background ?? [];
+    const replace = (value: string, rows = lines): Map<number, CreatorLine> | undefined => {
+      if (!source || target.index === undefined) return;
+      const changes = new Map<number, CreatorLine>();
+      // A single API case suggestion can cover the lead and every backing
+      // vocal in the paragraph. Apply all changed ranges or none of them.
+      if (!untimed && !issue.background && issue.category === "capitalisation" &&
+          backgrounds.some(range => range.start < issue.end && range.end > issue.start)) {
+        const { text } = source;
+        if (value.length !== issue.end - issue.start || text.slice(issue.start, issue.end) !== issue.text) return;
+        const ranges = [{ start: 0, end: backgrounds[0].start }, ...backgrounds];
+        let cursor = issue.start;
+        for (const [i, range] of ranges.entries()) {
+          const start = Math.max(range.start, issue.start);
+          const end = Math.min(range.end, issue.end);
+          if (end <= start) continue;
+          if (start < cursor || text.slice(cursor, start) !== value.slice(cursor - issue.start, start - issue.start)) return;
+          cursor = end;
+          const original = text.slice(start, end);
+          const suggestion = value.slice(start - issue.start, end - issue.start);
+          if (original === suggestion) continue;
+          const part = resolve({ ...issue, start, end, text: original, background: i > 0 });
+          if (part.index === undefined) return;
+          const row = part.replace?.(suggestion, rows[part.index]);
+          if (!row) return;
+          changes.set(part.index, row);
+        }
+        if (!changes.size || text.slice(cursor, issue.end) !== value.slice(cursor - issue.start)) return;
+      } else {
+        const row = target.replace?.(value, rows[target.index]);
+        if (!row) return;
+        changes.set(target.index, row);
+      }
+      return changes;
+    };
+    return { ...target, replace };
   });
 }
 
@@ -180,10 +221,12 @@ export function autoFix(lines: CreatorLine[], report: FormatReport, untimed: boo
   for (const { issue, i } of candidates) {
     const { index, replace } = targets[i];
     if (index === undefined || issue.end > (limits.get(index) ?? Infinity)) continue;
-    const row = replace?.(issue.suggestion!, next[index]);
-    if (!row) continue;
-    next[index] = row;
-    limits.set(index, issue.start);
+    const changes = replace(issue.suggestion!, next);
+    if (!changes || [...changes.keys()].some(i => issue.end > (limits.get(i) ?? Infinity))) continue;
+    for (const [i, row] of changes) {
+      next[i] = row;
+      limits.set(i, issue.start);
+    }
     fixed++;
   }
   return fixed ? { lines: next, fixed } : undefined;

@@ -71,7 +71,7 @@ export function FormatReview({ run, invalidate, artist, songId, anchor, ttml, li
   initial?: FormatReport;
   onOptions(value: FormatOptions): void;
   onClose(): void;
-  onGo(line: number, unit: number, replacement?: CreatorLine): void;
+  onGo(line: number, unit: number, replacement?: ReadonlyMap<number, CreatorLine>): void;
   locked: boolean;
 }) {
   const [report, setReport] = useState(initial);
@@ -227,8 +227,8 @@ export function FormatReview({ run, invalidate, artist, songId, anchor, ttml, li
               const dispute = disputes.find(d => d.issue_id === issue.id);
               const fix = (value: string) => !locked && !pending ? replace?.(value) : undefined;
               return <FormatIssueRow key={issue.id} issue={issue} text={text} row={index} note={dispute?.note ?? (dispute ? "" : undefined)}
-                onSplit={split && index !== undefined && !locked && !pending ? () => onGo(index, unitIndex, split) : undefined}
-                fixable={value => !!fix(value)} onFix={value => { const row = fix(value); if (index !== undefined && row) onGo(index, unitIndex, row); }}
+                onSplit={split && index !== undefined && !locked && !pending ? () => onGo(index, unitIndex, new Map([[index, split]])) : undefined}
+                fixable={value => !!fix(value)} onFix={value => { const changes = fix(value); if (index !== undefined && changes) onGo(index, unitIndex, changes); }}
                 onJump={() => { if (index !== undefined) onGo(index, unitIndex); }}
                 canDispute={!pending && (!!dispute || disputes.length < 200)}
                 onDispute={note => {
@@ -329,10 +329,10 @@ function FormatIssueRow({
                 <>
                   Remove <q>{shown(issue.text)}</q>
                 </>
+              ) : issue.category === "capitalisation" && fixes.length === 1 ? (
+                "Fix capitalisation"
               ) : (
-                <>
-                  Use <q>{shown(fix)}</q>
-                </>
+                <>Use <q>{shown(fix)}</q></>
               )}
             </button>
           ))}

@@ -257,6 +257,15 @@ function geniusLookup(title: string, artist: string) {
   return url;
 }
 
+function matchesSectionSeed(before: CreatorLine[], after: CreatorLine[]) {
+  return before === after || (sameCreatorText(before, after) && after.every((line, i) => {
+    const original = before[i];
+    return line.background === original.background && line.opposite === original.opposite &&
+      line.sungBy === original.sungBy && line.voiceColors === original.voiceColors &&
+      line.units.every((unit, j) => unit.sungBy === original.units[j].sungBy);
+  }));
+}
+
 class TemporaryGeniusError extends Error {}
 
 async function getGeniusText(title: string, artist: string, romanized = false) {
@@ -860,12 +869,7 @@ export function TtmlCreator({
       sectionSeed.current = undefined;
       // Timing taps replace the array while Genius is loading. Align against
       // the latest timings, but never replace edited lyrics or vocal roles.
-      if (lines !== seed.lines && (!sameCreatorText(seed.lines, lines) || lines.some((line, i) => {
-        const original = seed.lines[i];
-        return line.background !== original.background || line.opposite !== original.opposite ||
-          line.sungBy !== original.sungBy || line.voiceColors !== original.voiceColors ||
-          line.units.some((unit, j) => unit.sungBy !== original.units[j].sungBy);
-      }))) return;
+      if (!matchesSectionSeed(seed.lines, lines)) return;
       const sections = applySections(lines, found);
       if (!sections) return;
       const tagged = duetsFromSingers(sections, track.artists, suggestDuet);
@@ -873,7 +877,7 @@ export function TtmlCreator({
       if (seed.automatic && saved.current.content === contentOf(lines, text, draft.metadata)) {
         saved.current.content = contentOf(tagged, taggedText, draft.metadata);
       }
-      if (lines !== seed.lines) {
+      if (!seed.automatic || lines !== seed.lines) {
         history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), {
           lines, draft: { text, metadata: draft.metadata, appleOriginal: draft.appleOriginal },
         }];
@@ -2087,6 +2091,9 @@ export function TtmlCreator({
       history.current.future = [];
       editedFor.current = track.uri;
       if (!activeReview) setDraftReview(undefined);
+      if (!activeReview && !seeded.some(line => line.part)) {
+        sectionSeed.current = { uri: track.uri, lines: seeded, text: toText(seeded), automatic: false };
+      }
       replaceLines(seeded);
       setText(toText(seeded));
       setMetadata(activeReview?.entries);
@@ -3286,6 +3293,12 @@ export function TtmlCreator({
       corrected.current.add(lines);
       setLines(fixes.lines);
       if (linesRef.current !== lines) {
+        // Automatic formatting can finish before Genius. Advance only an
+        // untouched seed so user edits still invalidate late section results.
+        const seed = sectionSeed.current;
+        if (seed?.uri === track.uri && seed.text === text && matchesSectionSeed(seed.lines, lines)) {
+          sectionSeed.current = { ...seed, lines: linesRef.current, automatic: false };
+        }
         correctionPasses.current.set(linesRef.current, passes + 1);
         notify(`Fixed ${fixes.fixed} formatting ${fixes.fixed === 1 ? "problem" : "problems"}. ${MODIFIER}+Z to undo.`);
       }
@@ -4697,7 +4710,7 @@ export function TtmlCreator({
           setFormatDialog(undefined);
           clearTimelineSelection();
           setTab("write");
-          if (replacement) setLines(lines.map((row, i) => i === line ? replacement : row));
+          if (replacement) setLines(lines.map((row, i) => replacement.get(i) ?? row));
           setCursor({ line, unit });
           clickedLine.current = undefined;
           scrolledAt.current = Date.now() + 7000;
