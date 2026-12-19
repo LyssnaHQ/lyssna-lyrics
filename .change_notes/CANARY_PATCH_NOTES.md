@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-3083fd5
+
+### ✨ Highlights
+
+- Added a right-click shortcut for eligible songs.
+
 ## v1.7.0-bae1162
 
 ### 🛠️ Fixes
