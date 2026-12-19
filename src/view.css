@@ -4057,3 +4057,10 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 @media (prefers-reduced-motion: reduce) {
   .lyssna-wrapped-trigger, .lyssna-wrapped-trigger span { transition: none; }
 }
+
+/* Spotify can retain data-invisible after a hidden playlist becomes visible.
+   Keep populated stats in the flex row alongside the creator. */
+[data-testid="playlist-page"] .main-entityHeader-metaData
+  > [data-invisible]:has(> .main-entityHeader-metaDataTextSubdued:not(:empty)) {
+  position: relative;
+}

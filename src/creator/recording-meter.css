@@ -45,7 +45,7 @@
 /* Append an implicit track after Spotify's named [last] duration column.
    Keep Spotify's own responsive grid template and native controls intact. */
 .main-trackList-trackListRowGrid:has(> :is(.lyssna-recorded-header, .lyssna-recorded-ring)) {
-  grid-auto-columns: 112px;
+  grid-auto-columns: var(--lyssna-recorded-width, 112px);
   /* Spotify overlays its 32px column chooser at the header's inline end.
      Leave the same gutter on rows to keep percentages centered. */
   padding-inline-end: 40px;
@@ -64,6 +64,17 @@
 }
 .lyssna-recorded-ring.ttml-recording-trigger {
   pointer-events: none;
+}
+.lyssna-recorded-header {
+  position: relative;
+  height: 100%;
+  align-items: center;
+}
+.lyssna-recorded-header > .main-trackList-rowSeperator {
+  position: absolute;
+  inset-inline-start: -12px;
+  touch-action: none;
+  user-select: none;
 }
 .lyssna-recorded-header button {
   padding: 0;

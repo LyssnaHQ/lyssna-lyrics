@@ -45,6 +45,9 @@ export function playlistFiles(playlist: RecordedPlaylist, saved: Map<string, Sav
 }
 
 export function startPlaylistRecordings(host: Host) {
+  const widthKey = "lyssna:recorded-column-width";
+  const clampWidth = (width: number) => Math.max(96, Math.min(240, Math.round(width)));
+  let width = clampWidth(Number(localStorage.getItem(widthKey)) || 112);
   let route: string | undefined;
   let cleanup: (() => void) | undefined;
   async function watch(id: string) {
@@ -75,7 +78,45 @@ export function startPlaylistRecordings(host: Host) {
     sort.title = "Sort by recording progress";
     column.append(sort);
     let grid: HTMLElement | null = null;
+    const divider = document.createElement("div");
+    divider.className = "main-trackList-rowSeperator";
+    divider.tabIndex = 0;
+    divider.setAttribute("role", "separator");
+    divider.setAttribute("aria-label", "Resize Recorded column");
+    divider.setAttribute("aria-orientation", "vertical");
+    divider.setAttribute("aria-valuemin", "96");
+    divider.setAttribute("aria-valuemax", "240");
+    divider.dataset.skipInKeyboardNav = "true";
+    column.prepend(divider);
+    function resize(next: number, persist = false) {
+      width = clampWidth(next);
+      grid?.style.setProperty("--lyssna-recorded-width", width + "px");
+      divider.setAttribute("aria-valuenow", String(width));
+      if (persist) localStorage.setItem(widthKey, String(width));
+    }
+    const direction = () => getComputedStyle(column).direction === "rtl" ? 1 : -1;
+    divider.onpointerdown = event => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      event.stopPropagation();
+      divider.setPointerCapture(event.pointerId);
+      const start = width, sign = direction();
+      divider.onpointermove = move => {
+        if (move.pointerId === event.pointerId) resize(start + sign * (move.clientX - event.clientX));
+      };
+    };
+    divider.onlostpointercapture = () => {
+      divider.onpointermove = null;
+      resize(width, true);
+    };
+    divider.ondblclick = () => resize(112, true);
+    divider.onkeydown = event => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      event.stopPropagation();
+      resize(width + direction() * (event.key === "ArrowLeft" ? -8 : 8), true);
+    };
     function detachColumn() {
+      grid?.style.removeProperty("--lyssna-recorded-width");
       column.remove();
       const count = column.getAttribute("aria-colindex");
       if (grid && count && grid.getAttribute("aria-colcount") === count)
@@ -159,8 +200,11 @@ export function startPlaylistRecordings(host: Host) {
           ring.lastElementChild!.textContent = recordingLabel(percent, v2);
         }
       }
-      if (grid !== activeGrid) detachColumn();
-      grid = activeGrid;
+      if (grid !== activeGrid) {
+        detachColumn();
+        grid = activeGrid;
+        if (grid) resize(width);
+      }
       const headings = grid?.querySelector(".main-trackList-trackListHeaderRow");
       if (grid && headings) {
         if (column.parentElement !== headings) headings.append(column);
