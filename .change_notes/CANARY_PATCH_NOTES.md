@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-3dce2a3
+
+### ✨ Highlights
+
+- Recording upgrades show **V3 / V2** percentages together. Green shows new progress and yellow shows remaining V2 coverage.
+
 ## v1.7.0-3efc1a4
 
 ### 🎤 Lyrics
