@@ -1,5 +1,15 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-1bf93d3
+
+### ✨ Highlights
+
+- **Sentence case** now recognizes thousands of names, brands, places and acronyms. Dictionary corrections arrive automatically and work offline after syncing.
+
+### 🛠️ Improvements
+
+- Individual downloads can run alongside bulk jobs. Interrupted jobs resume when Spotify reopens on the same account.
+
 ## v1.7.0-3083fd5
 
 ### ✨ Highlights
