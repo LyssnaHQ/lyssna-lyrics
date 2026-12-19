@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-4a88a39
+
+### 🛠️ Fixes
+
+- Short audio dropouts can now be flagged as missing so you can revisit them with **Skip to missing**.
+
 ## v1.7.0-4204107
 
 ### 🛠️ Fixes
