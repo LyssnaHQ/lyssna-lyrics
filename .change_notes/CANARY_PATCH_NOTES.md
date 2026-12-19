@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-dc60088
+
+### ✨ Highlights
+
+- Instrumental countdown dots appear again before the first lyric when the intro lasts at least 2.5 seconds.
+
 ## v1.7.0-dcc7ab4
 
 ### ✨ Highlights
