@@ -1,4 +1,4 @@
-import { useContext, useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useContext, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Gauge, ListMusic, Menu, PanelsTopLeft, Share2, type LucideIcon } from "lucide-react";
 import { getSettings, getCachedPlaylistFolders, hasStandalonePerformanceAdviser, setSetting, subscribeSettings,
   type EnhancementKey, type PerformanceKey, type PlaylistFolderEntry } from "./config";
@@ -61,6 +61,7 @@ export function PerformanceSettings() {
 export default function EnhancementsSection({ notice, managePerformance }: { notice: ReportFeedback; managePerformance: ReactNode }) {
   const settings = useSyncExternalStore(subscribeSettings, getSettings);
   const [folders, setFolders] = useState<PlaylistFolderEntry[]>(getCachedPlaylistFolders);
+  useEffect(() => subscribeSettings(() => setFolders(getCachedPlaylistFolders())), []);
   const [scanning, setScanning] = useState(false);
   const [foldersOpen, setFoldersOpen] = useState(false);
   const folderPanelId = useId();
@@ -79,7 +80,6 @@ export default function EnhancementsSection({ notice, managePerformance }: { not
     setScanning(true);
     try {
       const found = await refreshPlaylistFolderCache();
-      setFolders(found);
       if (!found.length) notice("No playlist folders found.");
     } catch { notice("Couldn’t load playlist folders. Try again.", "error"); }
     finally { setScanning(false); }
@@ -112,7 +112,7 @@ export default function EnhancementsSection({ notice, managePerformance }: { not
         <Toggle label="Custom playlist folders" checked={settings.overridePlaylistFolderBehavior}
           onChange={value => change("overridePlaylistFolderBehavior", value)} />
       </SettingRow>
-      <SettingRow label="Playlist folders" help={`${settings.playlistOverrideFolderIds.length} selected`}
+      <SettingRow settingId="playlistOverrideFolderIds" label="Playlist folders" help={`${settings.playlistOverrideFolderIds.length} selected. Scans at startup and every 6 hours.`}
         keywords={`${folderKeywords} ${folderNames.join(" ")}`}>
         <button className="pill outline" type="button" aria-expanded={showFolders} aria-controls={showFolders ? folderPanelId : undefined}
           onClick={() => setFoldersOpen(!foldersOpen)}>{showFolders ? "Close folders" : "Choose folders"}</button>

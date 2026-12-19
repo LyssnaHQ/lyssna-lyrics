@@ -249,9 +249,9 @@ async function traverseFolderNodes(
   }
 }
 
-async function scanPlaylistFoldersFromApi(): Promise<PlaylistFolderEntry[]> {
+async function scanPlaylistFoldersFromApi(): Promise<PlaylistFolderEntry[] | null> {
   const rootlistApi = Spicetify.Platform?.RootlistAPI;
-  if (!rootlistApi) return [];
+  if (!rootlistApi) return null;
 
   const candidateCalls = [
     () => rootlistApi.getContents?.(),
@@ -259,20 +259,22 @@ async function scanPlaylistFoldersFromApi(): Promise<PlaylistFolderEntry[]> {
     () => rootlistApi.getContents?.({}),
   ];
 
+  let receivedLibrary = false;
   for (const getData of candidateCalls) {
     try {
       const data = await getData();
-      if (!data) continue;
+      if (!data || typeof data !== "object" || !collectChildren(data as Record<string, unknown>).length) continue;
 
       const folders = new Map<string, PlaylistFolderEntry>();
       await traverseFolderNodes(data, folders);
-      if (folders.size > 0) return Array.from(folders.values());
+      if (folders.size) return Array.from(folders.values());
+      receivedLibrary = true;
     } catch {
       continue;
     }
   }
 
-  return [];
+  return receivedLibrary ? [] : null;
 }
 
 function getTextFromRow(row: HTMLElement) {
@@ -345,11 +347,37 @@ function scanPlaylistFoldersFromSidebar(): PlaylistFolderEntry[] {
   return Array.from(uniqueFolders.values());
 }
 
-export async function refreshPlaylistFolderCache() {
+let folderScan: Promise<PlaylistFolderEntry[] | null> | undefined;
+
+function refreshFromLibrary() {
+  if (folderScan) return folderScan;
   menuIndex = undefined;
   lastMenuIndex = undefined;
-  const apiFolders = await scanPlaylistFoldersFromApi();
-  const folders = apiFolders.length > 0 ? apiFolders : scanPlaylistFoldersFromSidebar();
-  setCachedPlaylistFolders(folders);
+  playlistMetadataCache.clear();
+  folderScan = scanPlaylistFoldersFromApi().then(folders => {
+    if (folders) setCachedPlaylistFolders(folders);
+    return folders;
+  }).finally(() => { folderScan = undefined; });
+  return folderScan;
+}
+
+export async function refreshPlaylistFolderCache() {
+  const apiFolders = await refreshFromLibrary();
+  if (apiFolders?.length) return apiFolders;
+  const folders = scanPlaylistFoldersFromSidebar();
+  if (folders.length || !apiFolders) setCachedPlaylistFolders(folders);
   return folders;
+}
+
+export function startPlaylistFolderScans() {
+  async function scan(retries = 2) {
+    try {
+      if (await refreshFromLibrary()) return;
+    } catch (error) {
+      console.warn("[Lyssna Lyrics] Could not refresh playlist folders", error);
+    }
+    if (retries > 0) window.setTimeout(() => void scan(retries - 1), 15_000);
+  }
+  void scan();
+  window.setInterval(() => void scan(), 6 * 60 * 60 * 1000);
 }
