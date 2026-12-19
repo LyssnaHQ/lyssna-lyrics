@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-3f2c1ab
+
+### 🎤 Lyrics
+
+- Fixed cases where a cached miss could make **lrc.red** or another fallback win over an available **Apple Music** sync.
+- Keep the current Lyssna or Apple Music sync during temporary lookup failures and retry sooner without a manual refresh.
+- Diagnostic exports now show source order, timing quality and which source won, without recording lyric text or song IDs in these events.
+
 ## v1.7.0
 
 ### Lyssna Lyrics 1.7.0 is out 🎉
