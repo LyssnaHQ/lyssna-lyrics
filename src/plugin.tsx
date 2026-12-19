@@ -44,6 +44,7 @@ import { TrackMetadata } from "./track-metadata";
 import { clock, usePlayback, usePlaybackControls, usePosition } from "./playback";
 import { LyricsPopout, pictureInPicture } from "./popout";
 import { startEnhancements } from "./enhancements";
+import { startPlaylistRecordings } from "./creator/playlist-recordings";
 import { startLocalPlaylistPlayback } from "./enhancements/features/localPlaylistPlayback";
 import { closeSpotifyRightSidebar } from "./enhancements/features/disablePeek";
 import { closeDevicePicker } from "./enhancements/features/devicePicker";
@@ -1767,8 +1768,14 @@ function startPlugin(host: Host, options: BuildOptions) {
   }
   type DetachedMode = "popout" | "cinema";
   let detached: { mode: DetachedMode; view: Window; dismiss(): void; renderPreview(): void } | undefined;
+  let stopPlaylistRecordings: (() => void) | undefined;
   function applyRuntimeSettings() {
     const settings = readSettings();
+    if (settings.playlist_recording_progress) stopPlaylistRecordings ??= startPlaylistRecordings(host);
+    else {
+      stopPlaylistRecordings?.();
+      stopPlaylistRecordings = undefined;
+    }
     const diagnosticsByDefault = !options.hiddenVersion && (options.channel === "beta" || options.channel === "canary");
     setDiagnosticLogging(typeof settings.diagnostic_logging === "boolean" ? settings.diagnostic_logging : diagnosticsByDefault);
     document.documentElement.toggleAttribute(popupGlassAttribute, !!settings.liquid_glass);
@@ -1794,6 +1801,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   void clearLegacySpectrogramsOnUpgrade().catch(() => logDiagnostic("creator", "legacy-spectrogram-cleanup-failed"));
   window.addEventListener(settingsEvent, applyRuntimeSettings);
   function disposeRuntimeSettings() {
+    stopPlaylistRecordings?.();
     window.removeEventListener(settingsEvent, applyRuntimeSettings);
     document.documentElement.removeAttribute(popupGlassAttribute);
     recorder?.root.unmount();

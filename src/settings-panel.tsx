@@ -161,14 +161,16 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const [resetQueued, setResetQueued] = useState(false);
   const [resetError, setResetError] = useState(false);
   const [exportingLog, setExportingLog] = useState(false);
-  const [notice, setNotice] = useState<Feedback & { temporary?: boolean }>();
+  const [notice, setNotice] = useState<Feedback>();
+  const [fading, setFading] = useState<Feedback>();
   const playlistNotice = useCallback((feedback?: Feedback) => {
-    setNotice(feedback ? { ...feedback, temporary: true } : undefined);
+    setNotice(feedback);
   }, []);
   useEffect(() => {
-    if (!notice?.temporary) return;
+    if (!notice) return;
+    const fade = window.setTimeout(() => setFading(notice), 2800);
     const timer = window.setTimeout(() => setNotice(current => current === notice ? undefined : current), 3000);
-    return () => window.clearTimeout(timer);
+    return () => { window.clearTimeout(fade); window.clearTimeout(timer); };
   }, [notice]);
   const [marker, setMarker] = useState<{ left: number; width: number }>();
   const modal = useRef<HTMLDialogElement>(null);
@@ -569,7 +571,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ]],
     ["Tools", "Storage", HardDrive, [
       <SettingRow key="manage-storage" label="Manage Stored Data" help="Manage recordings and cached animated cover art."
-        keywords="clear cache storage disk audio cover art delete export spectral waveform">
+        keywords="clear cache storage disk audio cover art delete export spectral waveform playlist recording progress">
         {submenuButton("storage", "Manage")}
       </SettingRow>,
     ]],
@@ -785,7 +787,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         }
       }}>
         {submenu === "library" && <LyricsLibrary notice={report} />}
-        {submenu === "storage" && <StoredDataSettings host={host} notice={report} reduceMotion={settings.reduce_motion} removeRecording={removeRecording} />}
+        {submenu === "storage" && <StoredDataSettings host={host} notice={report} reduceMotion={settings.reduce_motion} removeRecording={removeRecording}
+          playlistProgress={settings.playlist_recording_progress} setPlaylistProgress={playlist_recording_progress => change({ playlist_recording_progress })} />}
         {submenu === "performance" && <PerformanceSettings />}
         {submenu === "hidden" && (hiddenSettings.length ? <div className="lyrics-settings-group">{hiddenSettings}</div>
           : <p className="settings-submenu-empty">No hidden settings.</p>)}
@@ -818,7 +821,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           </div>
         </SettingsQuery.Provider></HiddenSettings.Provider>}
       </SettingsScrollArea></UnreadSettings.Provider>
-      {notice && <FeedbackNotice className="settings-feedback" tone={notice.tone} onDismiss={() => setNotice(undefined)}>
+      {notice && <FeedbackNotice className={notice === fading ? "settings-feedback fading" : "settings-feedback"} tone={notice.tone} onDismiss={() => setNotice(undefined)}>
         {notice.message}
       </FeedbackNotice>}
       {!submenu && <footer className="lyrics-settings-footer">

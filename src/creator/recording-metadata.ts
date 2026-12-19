@@ -1,4 +1,4 @@
-import type { Host, Track } from "../host";
+import type { Host, Track, TtmlTrack } from "../host";
 import { spotifySongUri } from "../spotify-song";
 import { within } from "./current-lyrics";
 import type { SavedRecording } from "./captured-replay";
@@ -38,9 +38,9 @@ async function fetchCover(url: string): Promise<Cover | undefined> {
   }
 }
 
-export async function readRecordingMetadata(host: Host, track: Track, writers?: string[]): Promise<RecordingMetadata> {
+export async function readRecordingMetadata(host: Host, track: Track, writers?: string[], knownSong?: TtmlTrack): Promise<RecordingMetadata> {
   const albumRequest = track.albumUri ? within(host.lookupAlbum(track.albumUri), 4000) : undefined;
-  const song = await within(host.lookupTrack(track.id), 4000);
+  const song = knownSong ?? await within(host.lookupTrack(track.id), 4000);
   const albumUri = song?.album?.uri ?? track.albumUri;
   const album = await (albumRequest ?? (albumUri ? within(host.lookupAlbum(albumUri), 4000) : undefined));
   const date = album?.release_date || song?.album?.release_date || track.year ||

@@ -31,8 +31,12 @@ function encode(wav: Blob, format: Exclude<RecordingFormat, "wav">, metadata: Re
   });
 }
 
+export async function encodeRecording(wav: Blob, format: RecordingFormat, metadata: RecordingMetadata) {
+  return format === "wav" ? tagWav(wav, metadata) : encode(wav, format, metadata);
+}
+
 export async function downloadRecording(wav: Blob, name: string, format: RecordingFormat, metadata: RecordingMetadata) {
-  const blob = format === "wav" ? tagWav(wav, metadata) : await encode(wav, format, metadata);
+  const blob = await encodeRecording(wav, format, metadata);
   downloadStoredFile(blob, name, format);
 }
 

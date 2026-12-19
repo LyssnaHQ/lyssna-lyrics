@@ -76,7 +76,7 @@ export async function listStoredMotionArtwork() {
   const request = transaction.objectStore(storeName).getAll();
   await done;
   return (request.result as Entry[]).sort((a, b) => b.usedAt - a.usedAt)
-    .map(({ key, blob, track }) => ({ key, bytes: blob.size, track }));
+    .map(({ key, blob, track, usedAt }) => ({ key, bytes: blob.size, track, usedAt }));
 }
 
 export async function deleteStoredMotionArtwork(key: string) {
