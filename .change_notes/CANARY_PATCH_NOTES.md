@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-bc185ca
+
+### ✨ Highlights
+
+- Turn on **Effects > Space Gravity** to adjust maximum rotation and spin speed, or make words bounce off each other.
+- Enable **Current line only** to fade between sung lines with their backing vocals.
+
 ## v1.7.0-dffaedd
 
 ### ✨ Highlights
