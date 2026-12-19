@@ -1,3 +1,4 @@
+import { cachedGuide } from "../cached-guide";
 // Offline snapshot of the API's format 1 guide (lyssna-lyrics-api 0b0e2d8).
 // Dictionary derived from amll-dev/amll-editor via spicylyrics/ttml-tool (AGPL-3.0).
 // Make corrections on the API. The snapshot only bootstraps an empty cache.
@@ -43,44 +44,4 @@ function compile(guide: Guide, etag?: string) {
     ing_suffix: pattern(rules.ing_suffix) };
 }
 
-let active: ReturnType<typeof compile> | undefined;
-export function syllableGuide() {
-  if (!active) {
-    try {
-      const saved = localStorage.getItem(key);
-      if (saved) {
-        const { guide, etag } = JSON.parse(saved);
-        active = compile(guide, etag);
-      }
-    } catch { /* Storage unavailable or incompatible. */ }
-    active ??= compile(JSON.parse(bootstrap));
-  }
-  return active;
-}
-
-let wanted: string | undefined;
-let pending = false;
-let retryAt = 0;
-
-// Called only on API responses. Never schedule work from the splitting hot path.
-export function observeSyllables(version: string | null, request: (etag?: string) => Promise<Response | undefined>) {
-  if (!version) return;
-  wanted = version;
-  if (pending || Date.now() < retryAt || syllableGuide().version === version) return;
-  pending = true;
-  void request(syllableGuide().etag).then(async response => {
-    if (!response?.ok) return; // Includes 304. Keep the last usable guide.
-    const guide: Guide = await response.json();
-    if (wanted !== version && guide.version !== wanted) return;
-    const etag = response.headers.get("ETag") ?? undefined;
-    active = compile(guide, etag);
-    try { localStorage.setItem(key, JSON.stringify({ guide, etag })); } catch { /* Session only. */ }
-  }).catch(() => {}).finally(() => {
-    pending = false;
-    retryAt = syllableGuide().version === wanted ? 0 : Date.now() + 60_000;
-    if (wanted && wanted !== version && wanted !== syllableGuide().version) {
-      retryAt = 0;
-      observeSyllables(wanted, request);
-    }
-  });
-}
+export const { get: syllableGuide, observe: observeSyllables } = cachedGuide(key, bootstrap, compile);
