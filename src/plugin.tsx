@@ -1528,6 +1528,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       }} />
     </div>}
     {!showCreator && <section ref={lyricsPage} className={className} aria-label="Lyssna Lyrics" style={pageStyle}
+      data-ambient-canvas={canvasBackdrop && background === "animated" ? "" : undefined}
       data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}
       data-always-show={immersive && settings.fullscreen_always_show !== "none" ? settings.fullscreen_always_show : undefined}
       onClickCapture={resumeFullscreenOnClick}

@@ -832,9 +832,36 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   object-fit: cover;
 }
 
-.lyssna-lyrics-view .canvas-lyrics:not(.narrow) .lyrics-canvas-cover > video:not([data-motion-cover]) {
+.lyssna-lyrics-view .canvas-lyrics:not(.narrow, [data-ambient-canvas]) .lyrics-canvas-cover > video:not([data-motion-cover]) {
   /* Crop thin borders in Spotify Canvas videos. */
   transform: scale(1.18);
+}
+
+/* Wait for the blurred frame before blending the foreground into it. */
+.lyssna-lyrics-view .lyrics-canvas-backdrop:has(> canvas[data-painted])
+  ~ [data-ambient-canvas]:not(.narrow) .lyrics-canvas-cover {
+  opacity: 0.75;
+}
+
+.lyssna-lyrics-view .lyrics-canvas-backdrop:has(> canvas[data-painted])
+  ~ .canvas-lyrics[data-ambient-canvas]:not(.narrow) .lyrics-album > .lyrics-canvas-cover {
+  mask-image: linear-gradient(var(--canvas-direction),
+    #000 68%, #000d 77%, #0006 88%, #0002 94%, transparent);
+}
+
+/* The visible top is 9 / 118 of the way down the oversized video.
+   Keep this fade separate from the side mask so right-side artwork mirrors. */
+.lyssna-lyrics-view .lyrics-canvas-backdrop:has(> canvas[data-painted])
+  ~ [data-ambient-canvas]:not(.narrow) .lyrics-canvas-cover > video {
+  mask-image: linear-gradient(
+    transparent 7.63%,
+    #0005 calc(7.63% + var(--canvas-top-fade, 18.64%) / 2),
+    #000 calc(7.63% + var(--canvas-top-fade, 18.64%))
+  );
+}
+
+.lyssna-lyrics-view.immersive [data-ambient-canvas] {
+  --canvas-top-fade: 15.25%;
 }
 
 .lyssna-lyrics-view :is(.canvas-lyrics, .instrumental-canvas):not(.narrow) .lyrics-canvas-cover::after {
