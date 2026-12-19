@@ -4,7 +4,7 @@ import { Download, ImageDown, Music2, Play, Trash2, Search, ListMusic, X } from 
 import { SettingRow, Toggle } from "../lyssna/setting-row";
 import { playlistId, readRecordedPlaylist } from "./playlist-recordings";
 import { exportStored, exportSingle, type RecordedPlaylist } from "./stored-export";
-import { cacheRecordedSongs, type RecordedSongInfo, recordingPercent, savedAudioUpdated, type RecordingCoverage } from "./captured-replay";
+import { cacheRecordedSongs, type RecordedSongInfo, previousPercent, recordingLabel, recordingPercent, savedAudioUpdated, type RecordingCoverage } from "./captured-replay";
 import type { Host } from "../host";
 import { localSongTags, spotifySongKey } from "../spotify-song";
 import { clearMotionArtworkCache, removeMotionArtworkCache } from "../motion-artwork";
@@ -110,7 +110,7 @@ function StoredDataItem({ host, cache, entry, busy, exportBusy, format, reduceMo
   const playUri = trackId ? entry.key : entry.track?.uri || details?.playUri || albumUri;
   const playLabel = playUri === albumUri ? `Play album ${album ?? title} on Spotify` : `Play ${title} on Spotify`;
   const percent = entry.coverage?.sealed ? 100 : recordingPercent(entry.coverage, entry.duration || local?.duration || 0, false);
-  const fileDetails = [cache.id === "cover" ? extension?.toUpperCase() : undefined, percent && percent + "%",
+  const fileDetails = [cache.id === "cover" ? extension?.toUpperCase() : undefined, percent && recordingLabel(percent, previousPercent(entry.coverage, entry.duration || local?.duration || 0)),
     entry.bytes !== undefined ? formatBytes(entry.bytes) : undefined].filter(Boolean).join(" · ");
   const filename = [title === "Unknown album" ? albumId : title, artists].filter(Boolean).join(" - ");
   async function exportSpectrum() {

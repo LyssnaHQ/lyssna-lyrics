@@ -35,6 +35,7 @@
   font: inherit;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   cursor: pointer;
 }
 .ttml-recording-trigger:is(:hover, [aria-expanded="true"]) {
@@ -44,7 +45,7 @@
 /* Append an implicit track after Spotify's named [last] duration column.
    Keep Spotify's own responsive grid template and native controls intact. */
 .main-trackList-trackListRowGrid:has(> :is(.lyssna-recorded-header, .lyssna-recorded-ring)) {
-  grid-auto-columns: 92px;
+  grid-auto-columns: 112px;
   /* Spotify overlays its 32px column chooser at the header's inline end.
      Leave the same gutter on rows to keep percentages centered. */
   padding-inline-end: 40px;
@@ -84,10 +85,12 @@
   display: none;
 }
 .ttml-recording-ring {
+  flex: none;
   width: 15px;
   height: 15px;
   border-radius: 50%;
-  background: conic-gradient(var(--spice-button, #1ed760) var(--recorded), #ffffff30 0);
+  background: conic-gradient(var(--spice-button, #1ed760) var(--recorded),
+    #ffd45a 0 var(--v2-recorded, 0%), #ffffff30 0);
   mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
 }
 .ttml-recording-ring[data-complete] {

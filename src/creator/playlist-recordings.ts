@@ -3,7 +3,7 @@ import { PlaylistExportMenu } from "./playlist-export-menu";
 import type { Host } from "../host";
 import { Spicetify } from "../enhancements/compat";
 import { rowSelector, spotifyTrackRow } from "../enhancements/features/unavailableTrackMenu";
-import { couldBeComplete, isRecordingComplete, listRecordedTracks, recordingPercent, savedAudioCleared,
+import { couldBeComplete, isRecordingComplete, listRecordedTracks, previousPercent, recordingLabel, recordingPercent, savedAudioCleared,
   savedAudioUpdated, type RecordingCoverage } from "./captured-replay";
 import { exportStored, type RecordedPlaylist } from "./stored-export";
 import { recordingExportEnabled, type RecordingFormat } from "./recording-export";
@@ -146,13 +146,16 @@ export function startPlaylistRecordings(host: Host) {
         if (ring.getAttribute("aria-colindex") !== index) ring.setAttribute("aria-colindex", index);
         stale.delete(ring);
         markers.add(ring);
-        const label = percent + "% recorded";
+        const v2 = previousPercent(entry, durations.get(uri) || 0);
+        const label = v2 === undefined ? percent + "% recorded" : "V3 " + percent + "% / V2 " + v2 + "% recorded";
         if (ring.title !== label) {
           ring.title = label;
           ring.setAttribute("aria-label", label);
           ring.style.setProperty("--recorded", percent + "%");
           ring.firstElementChild!.toggleAttribute("data-complete", percent >= 100);
-          ring.lastElementChild!.textContent = percent + "%";
+          if (v2 === undefined) ring.style.removeProperty("--v2-recorded");
+          else ring.style.setProperty("--v2-recorded", v2 + "%");
+          ring.lastElementChild!.textContent = recordingLabel(percent, v2);
         }
       }
       if (grid !== activeGrid) detachColumn();

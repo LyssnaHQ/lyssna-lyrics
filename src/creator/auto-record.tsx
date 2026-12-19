@@ -6,7 +6,7 @@ import { spotifySongUri } from "../spotify-song";
 import { useLocalDevice } from "../spotify-connect";
 import { usePlayback } from "../playback";
 import { recordedAudioSaved, type SpotifyCapture } from "./spotify-capture";
-import { couldBeComplete, isRecordingComplete, recordedCoverage, recordingPercent, savedAudioCleared, type RecordingCoverage } from "./captured-replay";
+import { couldBeComplete, isRecordingComplete, recordedCoverage, previousPercent, recordingPercent, savedAudioCleared, type RecordingCoverage } from "./captured-replay";
 import { RecordingDetails } from "./recording-meter";
 import { exportSection } from "./stored-export";
 import type { RecordingFormat } from "./recording-export";
@@ -106,7 +106,7 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
     await exportSection(host, track, recording, format);
   }
 
-  const meter = <RecordingDetails view={window} capture={capture} percent={percent} deleting={deleting}
+  const meter = <RecordingDetails view={window} capture={capture} percent={percent} v2Percent={previousPercent(saved, duration)} deleting={deleting}
     track={uri && track ? { uri, name: track.title, artists: track.artists, cover: track.cover } : undefined}
     message={removeError || message || (stop && (narrating ? "Waiting for the DJ to finish…" : "Sharing Spotify audio.")) || undefined}
     start={start && uri ? () => start(uri) : undefined} stop={stop}

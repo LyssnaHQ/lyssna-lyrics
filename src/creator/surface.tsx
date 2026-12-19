@@ -22,7 +22,7 @@ import { submitLyssnaTtml, type SubmissionFeedback } from "../lyssna-submission"
 import { lyssnaInstallReady } from "../lyssna-api";
 import { pageZoom, useDisplayScale } from "../display-scale";
 import { IS_MAC, CreatorEnvironment, type CreatorEnvironmentValue, type CreatorScrub } from "./environment";
-import { couldBeComplete, readRecordedClip, recordedCoverage, recordingPercent, savedAudioCleared, type RecordingCoverage, type SavedRecording } from "./captured-replay";
+import { couldBeComplete, readRecordedClip, recordedCoverage, previousPercent, recordingPercent, savedAudioCleared, type RecordingCoverage, type SavedRecording } from "./captured-replay";
 import { recordedAudioSaved, type SpotifyCapture } from "./spotify-capture";
 import { recordingExportEnabled, type RecordingFormat } from "./recording-export";
 import { exportSection } from "./stored-export";
@@ -298,6 +298,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   const captured = capture.recordings;
   const saved = recorded?.uri === current?.uri ? recorded : undefined;
   const fullRecording = completeAudio?.uri === current?.uri && completeAudio?.duration === duration ? completeAudio.recording : undefined;
+  const playable = saved?.v2 ?? saved;
   const recordedPercent = recordingPercent(saved, duration, saved?.version !== 3 && !!fullRecording);
 
   useLayoutEffect(() => {
@@ -323,23 +324,23 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
       }
     };
     view.addEventListener(recordedAudioSaved, onSaved);
-    void recordedCoverage(uri).then((summary) => {
+    void recordedCoverage(uri, true).then(summary => summary ?? recordedCoverage(uri)).then((summary) => {
       if (live && summary && generation === audioCacheGeneration.current) {
-        setRecorded((previous) => previous?.uri === uri && (previous.version === 3 && summary.version !== 3 || previous.frames >= summary.frames) ? previous : summary);
+        setRecorded((previous) => previous?.uri === uri && (previous.version === 3 && summary.version !== 3 || previous.version === summary.version && previous.frames >= summary.frames) ? previous : summary);
       }
     }).catch(() => {});
     return () => { live = false; view.removeEventListener(recordedAudioSaved, onSaved); };
   }, [current?.uri, view]);
   useEffect(() => {
     const uri = current?.uri;
-    if (!uri || fullRecording || deletingRecording || !saved || (saved.version === 3 && !saved.sealed) || !couldBeComplete(saved.frames, duration, saved.sampleRate)) return;
+    if (!uri || fullRecording || deletingRecording || !playable || (playable.version === 3 && !playable.sealed) || !couldBeComplete(playable.frames, duration, playable.sampleRate)) return;
     let live = true;
     const generation = audioCacheGeneration.current;
     void captured.read(uri, 0, duration, true).then((recording) => {
       if (live && recording && generation === audioCacheGeneration.current) setCompleteAudio({ uri, duration, recording });
     }).catch(() => { if (live) notify("Couldn’t open the saved recording.", true); });
     return () => { live = false; };
-  }, [captured, current?.uri, deletingRecording, duration, fullRecording, notify, saved?.frames, saved?.sampleRate, saved?.version, saved?.sealed]);
+  }, [captured, current?.uri, deletingRecording, duration, fullRecording, notify, playable?.frames, playable?.sampleRate, playable?.version, playable?.sealed]);
 
   useCreatorPlaybackTransitions(host, !previewing);
 
@@ -1004,7 +1005,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
         watchPosition, capture, waveform, spectrogram, findTempos, playbackRate: audioForSong ? rate : 1,
         transportPlaying, playbackVolume: volume,
         recording: current ? {
-          percent: recordedPercent ?? 0, deleting: deletingRecording, remove: removeRecording, exportAudio,
+          percent: recordedPercent ?? 0, v2Percent: previousPercent(saved, duration), deleting: deletingRecording, remove: removeRecording, exportAudio,
           message: captureState.message || undefined,
           start: !recordingAudio && !audioForSong && (saved?.version !== 3 || recordedPercent !== 100) ? () => void capture.start(current.uri) : undefined,
           stop: recordingAudio ? () => void capture.stop() : undefined,
@@ -1012,9 +1013,9 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
             ? () => capture.skipToMissing(current.uri) : undefined,
           returnToSpotify: audioForSong?.replay ? releaseAudio : undefined,
         } : undefined,
-        replayAvailable: !deletingRecording && !!saved && saved.frames >= saved.sampleRate / 2, replayCaptured,
+        replayAvailable: !deletingRecording && !!playable && playable.frames >= playable.sampleRate / 2, replayCaptured,
         spectrumKey: audio?.buffer ? audio.url : "spotify", spectrumAudioUri: audio?.buffer ? audio.uri : undefined,
-        recordedAudioMs: saved && !deletingRecording ? saved.frames * 1000 / saved.sampleRate : 0,
+        recordedAudioMs: playable && !deletingRecording ? playable.frames * 1000 / playable.sampleRate : 0,
         openAudio, playClip, beginScrub, manageStoredData }}>
         <TtmlCreator host={host} state={state} onPlayer={player} onToggle={toggle} draftPreview={previewing || spotifyPreview}
           onSpeed={setSpeed} notify={notify} barSlot={previewing ? undefined : playbar?.wave ?? bar} playbar={playbar}

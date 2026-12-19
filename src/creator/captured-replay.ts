@@ -38,7 +38,7 @@ export type RecordedSongInfo = { uri: string; title: string; artists: string; al
 type TrackRecording = { track?: RecordedSongInfo; uri: string; frames: number; sampleRate?: number; bytes?: number; savedAt?: number; duration?: number;
   sealed?: boolean; sealVersion?: number; version?: 2 | 3 };
 export type RecordingVersion = 1 | 2 | 3;
-export type RecordingCoverage = { version?: RecordingVersion; uri: string; frames: number; sampleRate: number; sealed?: boolean };
+export type RecordingCoverage = { v2?: RecordingCoverage; version?: RecordingVersion; uri: string; frames: number; sampleRate: number; sealed?: boolean };
 export type RecordingUpdate = RecordingCoverage & { seconds: number[]; duration?: number };
 
 // Serialize writes for the same song across Spotify windows.
@@ -54,6 +54,15 @@ export function couldBeComplete(frames: number, duration: number, sampleRate: nu
 export function recordingPercent(saved: RecordingCoverage | undefined, duration: number, full: boolean) {
   if (!saved?.frames || duration <= 0) return;
   return full || saved.sealed ? 100 : Math.max(1, Math.min(99, Math.round(100 * saved.frames / (duration * saved.sampleRate / 1000))));
+}
+
+export function previousPercent(saved: RecordingCoverage | undefined, duration: number) {
+  if (!saved?.v2 || saved.sealed) return;
+  return saved.v2.sealed ? 100 : recordingPercent(saved.v2, duration, false);
+}
+
+export function recordingLabel(percent: number, v2?: number) {
+  return v2 === undefined ? percent + "%" : percent + "% / " + v2 + "%";
 }
 
 let database: Promise<IDBDatabase> | undefined;
@@ -96,21 +105,33 @@ const publicUri = (uri: string) => recordingUri(uri).replace(/^v3:/, "");
 
 // A legacy recording stays playable while a separate V3 timeline fills. The final
 // seal and removal of the old timeline commit together, without copying audio.
-async function storageKey(store: IDBObjectStore, uri: string, latest = false) {
-  if (uri.startsWith("v3:")) return uri;
+async function recordingLocation(store: IDBObjectStore, uri: string, latest: boolean): Promise<{ key: string; v2?: RecordingCoverage }> {
+  if (uri.startsWith("v3:")) return { key: uri };
   const [raw, compact, upgrade] = await Promise.all([
     result<TrackRecording | undefined>(store.get(uri)),
     result<TrackRecording | undefined>(store.get(opusUri(uri))),
     result(store.getKey(upgradeUri(uri))),
   ]);
-  if (raw?.version === 3 || compact?.version === 3) return uri;
-  if (raw || compact) return latest ? upgradeUri(uri) : uri;
-  return upgrade ? upgradeUri(uri) : uri;
+  const version = raw?.version ?? compact?.version;
+  if (raw || compact) {
+    if (!latest || version === 3) return { key: uri };
+    const v2 = version === 2 ? {
+      uri, version, frames: (raw?.frames ?? 0) + (compact?.frames ?? 0),
+      sampleRate: compact?.sampleRate ?? raw?.sampleRate ?? legacySampleRate,
+      sealed: hasVerifiedSeal(raw) || hasVerifiedSeal(compact),
+    } : undefined;
+    return { key: upgradeUri(uri), v2 };
+  }
+  return { key: upgrade ? upgradeUri(uri) : uri };
 }
 
-async function latestKey(uri: string) {
+async function storageKey(store: IDBObjectStore, uri: string, latest = false) {
+  return (await recordingLocation(store, uri, latest)).key;
+}
+
+async function latestLocation(uri: string) {
   const db = await openRecording();
-  return storageKey(db.transaction("tracks").objectStore("tracks"), uri, true);
+  return recordingLocation(db.transaction("tracks").objectStore("tracks"), uri, true);
 }
 const coverage = (ranges: Range[]) => ranges.reduce((sum, { start, end }) => sum + end - start, 0);
 const tileBytes = (tile: Tile) => tile.samples.byteLength +
@@ -543,9 +564,10 @@ async function compactTile(db: IDBDatabase, tile: Tile, { bytes, ...opus }: Opus
 export async function recordedCoverage(uri: string, latest = false): Promise<RecordingCoverage | undefined> {
   const db = await openRecording();
   const store = db.transaction("tracks").objectStore("tracks");
-  uri = await storageKey(store, uri, latest);
+  const { key, v2 } = await recordingLocation(store, uri, latest);
+  uri = key;
   const [raw, compact]: (TrackRecording | undefined)[] = await Promise.all([result(store.get(uri)), result(store.get(opusUri(uri)))]);
-  if (raw || compact) return { uri: publicUri(uri), version: raw?.version ?? compact?.version ?? 1, frames: (raw?.frames ?? 0) + (compact?.frames ?? 0),
+  if (raw || compact) return { v2, uri: publicUri(uri), version: raw?.version ?? compact?.version ?? 1, frames: (raw?.frames ?? 0) + (compact?.frames ?? 0),
     sampleRate: compact?.sampleRate ?? raw?.sampleRate ?? legacySampleRate, sealed: hasVerifiedSeal(raw) || hasVerifiedSeal(compact) };
 }
 
@@ -683,6 +705,7 @@ export async function listRecordedTracks() {
     const previous = tracks.get(key);
     const version = versions.get(recordingUri(record.uri)) ?? 1;
     const same = previous?.version === version ? previous : undefined;
+    const v2 = version === 3 && previous?.version === 2 ? previous.coverage : same?.coverage.v2;
     tracks.set(key, {
       key,
       bytes: record.bytes === undefined || (previous && previous.bytes === undefined)
@@ -690,7 +713,7 @@ export async function listRecordedTracks() {
       savedAt: Math.max(record.savedAt ?? 0, previous?.savedAt ?? 0),
       track: record.track ?? previous?.track,
       duration: record.duration || previous?.duration || record.track?.duration,
-      coverage: { uri: key, version, frames: record.frames + (same?.coverage.frames ?? 0),
+      coverage: { uri: key, version, v2, frames: record.frames + (same?.coverage.frames ?? 0),
         sampleRate: record.sampleRate ?? legacySampleRate, sealed: hasVerifiedSeal(record) || !!same?.coverage.sealed },
       version,
     });
@@ -781,9 +804,12 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
           try {
             const saved = await withRecordingWrite(uri, async () => {
               if (removing.has(uri)) return;
-              const key = await latestKey(uri);
+              const { key, v2 } = await latestLocation(uri);
               await alignReplayPasses(key, packets, onAligned);
-              if (!removing.has(uri)) return savePackets(key, packets);
+              if (removing.has(uri)) return;
+              const saved = await savePackets(key, packets);
+              if (saved.summary && !saved.summary.sealed) saved.summary.v2 = v2;
+              return saved;
             });
             if (!saved || removing.has(uri)) continue;
             const { summary, candidates } = saved;

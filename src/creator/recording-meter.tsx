@@ -1,3 +1,4 @@
+import { recordingLabel } from "./captured-replay";
 import { Dropdown } from "../dropdown";
 import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { AudioLines, ChevronRight, Download, HardDrive, RotateCcw, SkipForward, Square, Trash2 } from "lucide-react";
@@ -30,17 +31,19 @@ export function useRecordingPopover(view: Window, alignRight?: boolean) {
   return { trigger, panel, id, open, close: () => setOpen(false) };
 }
 
-export function RecordingMeter({ view, percent, label, unit = "recorded", alignRight, children }: {
-  view: Window; percent: number; label: string; unit?: string; alignRight?: boolean;
+export function RecordingMeter({ view, percent, v2Percent, label, unit = "recorded", alignRight, children }: {
+  view: Window; percent: number; v2Percent?: number; label: string; unit?: string; alignRight?: boolean;
   children: (controls: { id: string; close: () => void; trigger: HTMLButtonElement | null }) => ReactNode;
 }) {
   const { trigger, panel, id, open, close } = useRecordingPopover(view, alignRight);
+  const description = v2Percent === undefined ? `${label}, ${percent}% ${unit}`
+    : `${label}, V3 ${percent}% / V2 ${v2Percent}%`;
   return <div className="ttml-recording">
     <button type="button" className="ttml-recording-trigger" ref={trigger}
-      aria-label={`${label}, ${percent}% ${unit}`} aria-expanded={open} aria-controls={id}
-      title={`${label}, ${percent}% ${unit}`}>
-      <span className="ttml-recording-ring" aria-hidden="true" data-complete={percent >= 100 || undefined} style={{ "--recorded": `${percent}%` } as CSSProperties} />
-      <span>{percent}%</span>
+      aria-label={description} aria-expanded={open} aria-controls={id} title={description}>
+      <span className="ttml-recording-ring" aria-hidden="true" data-complete={percent >= 100 || undefined}
+        style={{ "--recorded": percent + "%", "--v2-recorded": v2Percent === undefined ? undefined : v2Percent + "%" } as CSSProperties} />
+      <span>{recordingLabel(percent, v2Percent)}</span>
     </button>
     <div className="ttml-recording-popover" ref={panel} id={id} popover="auto" role="dialog" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`}>{label}</h2>
@@ -70,16 +73,16 @@ export function RecordingTrack({ cover, page, name, artists }: { cover?: string;
   </div>;
 }
 
-export function RecordingProgress({ id, percent }: { id: string; percent: number }) {
+export function RecordingProgress({ id, percent, v2Percent }: { id: string; percent: number; v2Percent?: number }) {
   const complete = percent === 100;
   return <div className="ttml-recording-status" data-complete={complete || undefined}>
-    <span id={id}>{complete ? "Full song saved on this device" : "Saved on this device"}</span>
-    <span aria-hidden="true">{percent}%</span>
+    <span id={id}>{v2Percent !== undefined ? "Recording V3 / Saved V2" : complete ? "Full song saved on this device" : "Saved on this device"}</span>
+    <span>{recordingLabel(percent, v2Percent)}</span>
     <progress value={percent} max={100} aria-labelledby={id} />
   </div>;
 }
 
-export function RecordingDetails({ view, track, capture, percent, deleting, returnToSpotify, remove, exportAudio,
+export function RecordingDetails({ view, track, capture, percent, v2Percent, deleting, returnToSpotify, remove, exportAudio,
   manageStoredData, message, start, stop, skipToMissing }: RecordingStatus & {
   view: Window; capture: SpotifyCapture; track?: { name: string; artists: string; cover?: string; uri: string };
   manageStoredData(trigger: HTMLElement | null): void;
@@ -98,11 +101,11 @@ export function RecordingDetails({ view, track, capture, percent, deleting, retu
     finally { setExporting(false); }
   }
 
-  return <RecordingMeter view={view} percent={percent} label="Saved audio">
+  return <RecordingMeter view={view} percent={percent} v2Percent={v2Percent} label="Saved audio">
     {({ id, close, trigger }) => <>
       {track && <>
         <RecordingTrack key={track.uri} {...track} page={view.document} />
-        <RecordingProgress id={`${id}-progress`} percent={percent} />
+        <RecordingProgress id={`${id}-progress`} percent={percent} v2Percent={v2Percent} />
       </>}
       {message && <p role="status">{message}</p>}
       <div className="ttml-recording-actions">
