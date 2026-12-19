@@ -176,13 +176,19 @@ export const addReviewComment = (id: string, body: string) =>
   post<ReviewComment>(`/v1/submissions/${segment(id)}/comments`, { body });
 export const revisionTtml = async (id: string) =>
   (await request(`/v1/revisions/${segment(id)}/ttml`)).text();
+export const reviewApproved = "lyssna:review-approved";
 export const decideReview = (
   id: string,
   action: ReviewAction,
   decision: { grade?: number; reason?: RejectReason; note?: string },
   accountId: string,
 ) => request(`/v1/submissions/${segment(id)}/${action}`, decision, accountId)
-  .then(response => response.json() as Promise<ReviewSubmission>);
+  .then(response => response.json() as Promise<ReviewSubmission>)
+  .then(result => {
+    if (action === "approve" && !result.instrumental && result.submitter_id !== accountId)
+      window.dispatchEvent(new CustomEvent(reviewApproved, { detail: accountId }));
+    return result;
+  });
 
 export async function submitReviewEdit(id: string, ttml: string, accountId: string, format?: import("./format-check").FormatOptions): Promise<ReviewSubmission> {
   return (await request(`/v1/submissions/${segment(id)}/ttml`, { ttml, ...format }, accountId, "PUT")).json();

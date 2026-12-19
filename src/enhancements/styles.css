@@ -3,7 +3,7 @@ html.ll-enhancements-hideFriendActivityButton [data-restore-focus-key="buddy_fee
 html.ll-enhancements-hideMiniplayerButton :is(button[data-testid="pip-toggle-button"], [data-restore-focus-key="miniplayer"], button[aria-label*="miniplayer" i]) { display: none !important; }
 
 [data-lyssna-random-sort] > [data-sortbox-label] { display: none; }
-[data-lyssna-random-sort]::before { content: "Random"; }
+[data-lyssna-random-sort]::before { content: attr(data-lyssna-random-sort); }
 [data-lyssna-random-sort][data-action-bar-sort-label-visible="true"] { font-size: 0; }
 [data-lyssna-random-sort][data-action-bar-sort-label-visible="true"]::before { font-size: 0.875rem; }
 

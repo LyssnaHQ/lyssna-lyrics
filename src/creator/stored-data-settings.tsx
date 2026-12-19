@@ -3,14 +3,14 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Download, ImageDown, Music2, Play, Trash2 } from "lucide-react";
 import { SettingRow, Toggle } from "../lyssna/setting-row";
 import { playlistId, readRecordedPlaylist } from "./playlist-recordings";
-import { exportStored, type RecordedPlaylist } from "./stored-export";
+import { exportStored, readExportAudio, type RecordedPlaylist } from "./stored-export";
 import { recordingPercent, savedAudioUpdated, type RecordingCoverage } from "./captured-replay";
 import type { Host, TtmlTrack } from "../host";
 import { localSongTags, spotifySongKey } from "../spotify-song";
 import { clearMotionArtworkCache, removeMotionArtworkCache } from "../motion-artwork";
 import { cachedMotionArtworkBytes, listStoredMotionArtwork, motionArtworkBudget, readStoredMotionArtwork, type MotionArtworkTrack } from "../motion-artwork-storage";
 import { stopCreatorCaptures } from "./capture-sessions";
-import { clearRecordedAudio, clearV1RecordedAudio, listRecordedTracks, readStoredRecording, savedAudioBytes, type RecordingVersion } from "./captured-replay";
+import { clearRecordedAudio, clearV1RecordedAudio, listRecordedTracks, savedAudioBytes, type RecordingVersion } from "./captured-replay";
 import { downloadRecording, downloadStoredFile, recordingExportEnabled, recordingFormats, type RecordingFormat } from "./recording-export";
 import { readRecordingMetadata } from "./recording-metadata";
 import { exportSpectrogram } from "./spectrogram-export";
@@ -128,7 +128,7 @@ function StoredDataItem({ host, cache, entry, busy, format, reduceMotion, change
       downloadStoredFile(art, filename, extension === "webm" ? "webm" : "mp4");
     } else {
       const track = details?.track ?? (trackId && !local ? await within(host.lookupTrack(trackId), 4000) : undefined);
-      const audio = await readStoredRecording(entry.key, track?.duration_ms ?? local?.duration ?? entry.duration);
+      const audio = await readExportAudio(entry.key, track?.duration_ms ?? local?.duration ?? entry.duration);
       if (!audio) throw new Error("This audio is no longer saved.");
       const firstPartyTrack = host.track();
       const metadata = await readRecordingMetadata(host, firstPartyTrack && firstPartyTrack.id === trackId ? firstPartyTrack : {
@@ -199,13 +199,12 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
   const [checked, setChecked] = useState(new Set<string>());
   const [sort, setSort] = useState("recent");
   const sentinel = useRef<HTMLDivElement>(null);
-  const [progress, setProgress] = useState("");
   const exporting = useRef<AbortController | undefined>(undefined);
   const [link, setLink] = useState(() => playlistId(host.viewLocation() ?? "") ?? "");
   const [playlist, setPlaylist] = useState<RecordedPlaylist>();
   const [loading, setLoading] = useState(false);
   const lookup = useRef<AbortController | undefined>(undefined);
-  useEffect(() => () => { lookup.current?.abort(); exporting.current?.abort(); }, []);
+  useEffect(() => () => { lookup.current?.abort(); }, []);
   const positions = useMemo(() => {
     const order = new Map<string, number>();
     for (const t of playlist?.tracks ?? []) if (!order.has(t.uri)) order.set(t.uri, t.position);
@@ -342,12 +341,12 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
     const controller = exporting.current = new AbortController();
     await runExport(async () => {
       try {
-        const result = await exportStored(host, items, selected?.id === "cover" ? "cover" : format, setProgress, list, controller.signal);
+        const result = await exportStored(host, items, selected?.id === "cover" ? "cover" : format, controller, list);
         notice(`${result.count} exported. ${result.skipped} skipped.`, result.skipped ? "warning" : "success");
       } catch (error) {
         if (!controller.signal.aborted) throw error;
         notice("Export cancelled.");
-      } finally { setProgress(""); }
+      } finally { exporting.current = undefined; }
     });
   }
 
@@ -408,7 +407,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
       </div>
     </SettingRow>)}
     <SettingRow key="playlist_recording_progress" settingId="playlist_recording_progress" label="Playlist recording progress"
-      help="Show a progress ring beside each song and a count of complete recordings on Spotify playlists.">
+      help="Show progress beside song durations, count complete recordings and sort playlists by Recorded.">
       <Toggle label="Playlist recording progress" checked={playlistProgress} disabled={!!busy} onChange={value => {
         if (!value) resetPlaylist();
         setPlaylistProgress(value);
@@ -458,7 +457,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
           </>}
           {!!chosen.length && <button type="button" className="pill outline" disabled={!!busy}
             onClick={() => setDeletion({ row: selected, items: chosen })}>Delete selected</button>}
-          {progress && <button type="button" className="pill outline" onClick={() => exporting.current?.abort()}>{progress} · Cancel</button>}
+          {busy === "export" && exporting.current && <button type="button" className="pill outline" onClick={() => exporting.current?.abort()}>Cancel export</button>}
         </div>
         {!!sorted.length && <ul>{sorted.slice(0, limit).map((entry) => <StoredDataItem key={entry.key} host={host}
           checked={checked.has(entry.key)} check={() => setChecked(previous => {

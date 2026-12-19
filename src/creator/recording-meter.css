@@ -21,6 +21,16 @@
   color: #fff;
   background: #ffffff14;
 }
+.lyssna-recorded-ring.ttml-recording-trigger {
+  --muted: var(--text-subdued, #b3b3b3);
+  flex: none;
+  min-width: 62px;
+  pointer-events: none;
+}
+.main-trackList-rowSectionEnd:has(.lyssna-recorded-ring) {
+  min-width: max-content;
+  justify-self: end;
+}
 .ttml-recording-ring {
   width: 15px;
   height: 15px;

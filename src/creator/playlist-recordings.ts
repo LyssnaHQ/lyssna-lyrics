@@ -53,7 +53,11 @@ export function startPlaylistRecordings(host: Host) {
     header.style.cssText = "display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;white-space:nowrap";
     const status = document.createElement("span");
     header.append(status);
-    const observer = new MutationObserver(schedule);
+    const observer = new MutationObserver(records => {
+      if (records.some(record => record.type === "attributes" ||
+        [...record.addedNodes, ...record.removedNodes].some(node =>
+          node instanceof Element && node !== header && !node.classList.contains("lyssna-recorded-ring")))) schedule();
+    });
     const markers = new Set<HTMLElement>();
     cleanup = () => {
       abort.abort();
@@ -96,17 +100,23 @@ export function startPlaylistRecordings(host: Host) {
         const track = spotifyTrackRow(row);
         const uri = track?.uri ?? row.dataset.uri;
         if (!uri || !durations.has(uri) || (track?.context && track.context !== playlist.uri)) continue;
-        const parent = row.querySelector(".main-trackList-rowSectionStart a[href^='/artist/'], a[href^='/artist/']")?.parentElement
-          ?? row.querySelector(".main-trackList-rowSectionStart");
-        if (!parent) continue;
+        const end = row.querySelector(".main-trackList-rowSectionEnd") ?? row;
+        const duration = end.querySelector(".main-trackList-duration, [data-testid='track-duration']")
+          ?? [...end.querySelectorAll("div,span,time")].find(el =>
+            !el.childElementCount && /^(?:\d+:)?\d{1,3}:\d{2}$/.test(el.textContent?.trim() ?? ""));
+        if (!duration) continue;
         const entry = saved.get(uri);
         const percent = complete.has(uri) ? 100 : recordingPercent(entry, durations.get(uri) || 0, false) ?? 0;
-        let ring = parent.querySelector<HTMLElement>(":scope > .lyssna-recorded-ring");
-        if (!ring) {
-          ring = document.createElement("span");
-          ring.className = "lyssna-recorded-ring";
-          ring.style.cssText = "display:inline-block;flex:none;width:14px;height:14px;margin-inline-end:6px;vertical-align:middle;mask:radial-gradient(closest-side,transparent 65%,black 70%)";
-          parent.prepend(ring);
+        let ring = duration.nextElementSibling as HTMLElement | null;
+        if (!(ring instanceof HTMLElement) || !ring.classList.contains("lyssna-recorded-ring")) {
+          const marker = document.createElement("span");
+          marker.className = "lyssna-recorded-ring ttml-recording-trigger";
+          const circle = document.createElement("span");
+          circle.className = "ttml-recording-ring";
+          circle.setAttribute("aria-hidden", "true");
+          marker.append(circle, document.createElement("span"));
+          duration.after(marker);
+          ring = marker;
         }
         stale.delete(ring);
         markers.add(ring);
@@ -114,7 +124,8 @@ export function startPlaylistRecordings(host: Host) {
         if (ring.title !== label) {
           ring.title = label;
           ring.setAttribute("aria-label", label);
-          ring.style.background = "conic-gradient(var(--text-positive,#1ed760) " + percent + "%, #8886 0)";
+          ring.style.setProperty("--recorded", percent + "%");
+          ring.lastElementChild!.textContent = percent + "%";
         }
       }
       stale.forEach(marker => { marker.remove(); markers.delete(marker); });
@@ -127,20 +138,20 @@ export function startPlaylistRecordings(host: Host) {
       button.title = "Export full recordings as FLAC with M3U8 and JSON playlists";
       let job: AbortController | undefined;
       button.onclick = async () => {
-        if (job) { job.abort(); return; }
+        if (job) return;
         job = new AbortController();
-        const stop = () => job?.abort();
-        signal.addEventListener("abort", stop, { once: true });
+        button.disabled = true;
+        button.style.opacity = "0.5";
         try {
-          button.textContent = "Preparing...";
           const latest = await readRecordedPlaylist(id, job.signal);
           const files = playlistFiles(latest, new Map((await listRecordedTracks()).map(item => [item.key, item])));
-          const result = await exportStored(host, files, "flac", text => { button.textContent = text + " (cancel)"; }, latest, job.signal);
+          const result = await exportStored(host, files, "flac", job, latest);
           button.textContent = result.count + " exported" + (result.failed ? ", " + result.failed + " failed" : "");
         } catch (error) {
           button.textContent = job.signal.aborted ? "Cancelled" : error instanceof Error ? error.message : "Export failed";
         } finally {
-          signal.removeEventListener("abort", stop);
+          button.disabled = false;
+          button.style.opacity = "";
           job = undefined;
           window.setTimeout(() => { if (!job) button.textContent = "Export playlist"; }, 3000);
         }

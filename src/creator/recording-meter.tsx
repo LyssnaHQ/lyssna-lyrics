@@ -8,8 +8,8 @@ import type { RecordingStatus } from "./environment";
 import { recordingExportEnabled, recordingFormats, type RecordingFormat } from "./recording-export";
 import type { SpotifyCapture } from "./spotify-capture";
 
-export function RecordingMeter({ view, percent, label, children }: {
-  view: Window; percent: number; label: string;
+export function RecordingMeter({ view, percent, label, unit = "recorded", children }: {
+  view: Window; percent: number; label: string; unit?: string;
   children: (controls: { id: string; close: () => void; trigger: HTMLButtonElement | null }) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -32,8 +32,8 @@ export function RecordingMeter({ view, percent, label, children }: {
 
   return <div className="ttml-recording">
     <button type="button" className="ttml-recording-trigger" ref={trigger}
-      aria-label={`${label}, ${percent}% recorded`} aria-expanded={open} aria-controls={id}
-      title={`${label}, ${percent}% recorded`}>
+      aria-label={`${label}, ${percent}% ${unit}`} aria-expanded={open} aria-controls={id}
+      title={`${label}, ${percent}% ${unit}`}>
       <span className="ttml-recording-ring" aria-hidden="true" style={{ "--recorded": `${percent}%` } as CSSProperties} />
       <span>{percent}%</span>
     </button>

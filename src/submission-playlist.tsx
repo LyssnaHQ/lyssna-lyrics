@@ -9,7 +9,7 @@ import type { LyssnaNotifications } from "./lyssna-notifications";
 import { syncFeedbackChanged } from "./creator/submission-feedback";
 import { SettingRow, Toggle } from "./lyssna/setting-row";
 import { playlistTitles as kinds, submissionCover } from "./submission-cover";
-import { canReview, type ReviewLink, type ReviewSubmission } from "./creator/review-api";
+import { canReview, reviewApproved, type ReviewLink, type ReviewSubmission } from "./creator/review-api";
 
 type Kind = keyof typeof kinds;
 const withReviews = (kind: Kind) => kind === "reviewed" || kind === "combined";
@@ -30,7 +30,7 @@ const schedules = [
 ] as const;
 type Preferences = {
   order: keyof typeof orders; includeMinor: boolean; uri?: string; managed?: string[]; cover?: string;
-  schedule: typeof schedules[number][0]; lastRun?: number; managedName?: string | null;
+  reviewScheduleActive?: boolean; schedule: typeof schedules[number][0]; lastRun?: number; managedName?: string | null;
 };
 type Contribution = {
   song_id: string; spotify_id?: string; title: string; artists: string[];
@@ -292,7 +292,7 @@ function refreshPlaylist(host: Host, account: string, spotify: string, username:
   const job = (async () => {
     // Persist the start, including failed attempts, so a broken link cannot
     // trigger a tight retry loop. Uploads during the job remain newer.
-    localStorage.setItem(key, JSON.stringify({ ...read(key), lastRun: Date.now() }));
+    localStorage.setItem(key, JSON.stringify({ ...read(key), reviewScheduleActive: withReviews(kind), lastRun: Date.now() }));
     return sync(host, account, spotify, key, username, kind);
   })().catch((error): Feedback => ({
     tone: "error", message: error instanceof Error ? error.message : "Couldn't update the playlist. Try refreshing again.",
@@ -306,18 +306,17 @@ function refreshPlaylist(host: Host, account: string, spotify: string, username:
 }
 
 export function startSubmissionPlaylist(host: Host, notifications: LyssnaNotifications) {
-  const stopSubmissions = startSchedule(host, notifications, "submissions");
-  const stopContributions = startSchedule(host, notifications, "contributions");
-  return () => { stopSubmissions(); stopContributions(); };
+  const stops = (Object.keys(kinds) as Kind[]).map(kind => startSchedule(host, notifications, kind));
+  return () => stops.forEach(stop => stop());
 }
 
-function startSchedule(host: Host, notifications: LyssnaNotifications, kind: "submissions" | "contributions") {
+function startSchedule(host: Host, notifications: LyssnaNotifications, kind: Kind) {
   let timer: number | undefined;
   function schedule(upload = false) {
     window.clearTimeout(timer);
     const profile = cachedLyssnaProfile();
     const spotify = host.spotifyUsername();
-    if (!profile?.id || !spotify || readActAs()) return;
+    if (!profile?.id || !spotify || readActAs() || (withReviews(kind) && !canReview(profile.role))) return;
     const key = playlistKey(profile.id, spotify, kind);
     try {
       const prefs = read(key);
@@ -331,8 +330,11 @@ function startSchedule(host: Host, notifications: LyssnaNotifications, kind: "su
       let due: number;
       if (prefs.schedule === "upload") {
         const stamp = key + ".upload";
+        // Existing review links missed approvals while their scheduler was disabled.
+        const catchUp = withReviews(kind) && !prefs.reviewScheduleActive;
         let latest = upload ? now : Number(localStorage.getItem(stamp));
-        for (const entry of notifications.snapshot().entries) {
+        if (catchUp && latest <= prefs.lastRun) latest = Math.max(now, prefs.lastRun + 1);
+        for (const entry of kind === "reviewed" ? [] : notifications.snapshot().entries) {
           if (entry.kind === "submission.approved") {
             const approved = Date.parse(entry.created_at);
             if (approved > latest && approved <= now) latest = approved;
@@ -349,7 +351,11 @@ function startSchedule(host: Host, notifications: LyssnaNotifications, kind: "su
       else void refreshPlaylist(host, profile.id, spotify, profile.username, kind);
     } catch { /* Invalid or inaccessible settings never create a playlist. */ }
   }
-  const uploaded = () => schedule(true);
+  const uploaded = () => { if (kind !== "reviewed") schedule(true); };
+  const approved = (event: Event) => {
+    if (withReviews(kind) && (event as CustomEvent).detail === cachedLyssnaProfile()?.id) schedule(true);
+  };
+  window.addEventListener(reviewApproved, approved);
   const update = () => schedule();
   const stopAccount = subscribeLyssnaAccount(update);
   const stopNotifications = notifications.subscribe(update);
@@ -365,6 +371,7 @@ function startSchedule(host: Host, notifications: LyssnaNotifications, kind: "su
     stopNotifications();
     stopActAs();
     changes.removeEventListener("schedule", update);
+    window.removeEventListener(reviewApproved, approved);
     window.removeEventListener(syncFeedbackChanged, uploaded);
     window.removeEventListener("online", update);
     document.removeEventListener("visibilitychange", update);
@@ -381,7 +388,7 @@ export function SubmissionPlaylist({ reviewer, ...props }: PlaylistProps & { rev
   const kind = !reviewer && withReviews(selected) ? "submissions" : selected;
   return <>
     <SettingRow settingId="submission-playlist-kind" label="Playlist type"
-      help={descriptions[kind] + (withReviews(kind) ? " Refresh manually to check review history." : " Each type has its own playlist.")}>
+      help={descriptions[kind] + " Each type has its own playlist."}>
       <Dropdown className="settings-select" aria-label="Playlist type" value={kind}
         onChange={value => { props.setFeedback(undefined); setSelected(value as Kind); }}>
         {(Object.keys(kinds) as Kind[]).filter(key => reviewer || !withReviews(key)).map(key =>
@@ -457,14 +464,16 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
       <Toggle label="Include minor contributions" disabled={!!task} checked={prefs.includeMinor}
         onChange={includeMinor => save({ ...prefs, includeMinor })} />
     </SettingRow>}
-    {!withReviews(kind) && <SettingRow settingId="submission-playlist-schedule" label="Automatic refresh"
-      help={prefs.schedule === "upload" ? "Refresh after uploads and approvals. Pending songs appear once approved." :
+    <SettingRow settingId="submission-playlist-schedule" label="Automatic refresh"
+      help={prefs.schedule === "upload" && kind === "reviewed" ? "Refresh when you approve another person's sync in Spotify." :
+        prefs.schedule === "upload" ? "Refresh after uploads and approvals. Pending songs appear once approved." :
         prefs.schedule === "manual" ? "Only refresh when you click Refresh." : "Missed refreshes run once when Spotify reopens."}>
       <Dropdown className="settings-select" aria-label="Automatic refresh" disabled={!!task} value={prefs.schedule}
         onChange={schedule => save({ ...prefs, schedule: schedule as Preferences["schedule"], lastRun: Date.now() })}>
-        {schedules.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        {schedules.map(([value, label]) => <option key={value} value={value}>{value === "upload" && withReviews(kind)
+          ? kind === "reviewed" ? "On approval" : "On upload or approval" : label}</option>)}
       </Dropdown>
-    </SettingRow>}
+    </SettingRow>
     <SettingRow settingId="submission-playlist" label={submissionPlaylistName(username, kind)}
       help={uri ? "Refresh to update tracks and artwork." : "Create a separate Spotify playlist for this selection."}>
       <div className="settings-actions lyssna-account-actions">

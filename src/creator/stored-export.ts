@@ -1,8 +1,10 @@
-import { BlobReader, BlobWriter, ZipWriter } from "@zip.js/zip.js/lib/zip-core-native.js";
+import { exportProgress } from "./export-progress";
+import ExportWorker from "./stored-export-worker?worker&inline";
+import type { ExportRequest } from "./stored-export-worker";
 import type { Host } from "../host";
 import { localSongTags, spotifySongKey } from "../spotify-song";
 import { readStoredMotionArtwork } from "../motion-artwork-storage";
-import { couldBeComplete, readStoredRecording, type RecordingCoverage } from "./captured-replay";
+import { couldBeComplete, type RecordingCoverage, type SavedRecording } from "./captured-replay";
 import { downloadStoredFile, encodeRecording, recordingExportEnabled, type RecordingFormat } from "./recording-export";
 import { readRecordingMetadata } from "./recording-metadata";
 import { within } from "./current-lyrics";
@@ -18,7 +20,33 @@ function clean(text: string) {
   return text.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").trim().slice(0, 100);
 }
 
-async function prepare(host: Host, item: Item, format: RecordingFormat | "cover", song?: PlaylistSong) {
+// Requests are sequential so a large playlist never queues multiple decoded songs.
+class WorkerFailure extends Error {}
+async function request<T>(worker: Worker, data: ExportRequest, signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted();
+  let abort: (() => void) | undefined;
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      abort = () => reject(signal?.reason);
+      signal?.addEventListener("abort", abort, { once: true });
+      worker.onerror = () => reject(new WorkerFailure("Export worker stopped."));
+      worker.onmessageerror = () => reject(new WorkerFailure("Could not read the export result."));
+      worker.onmessage = event => event.data.error ? reject(new Error(event.data.error)) : resolve(event.data.value);
+      worker.postMessage(data);
+    });
+  } finally {
+    if (abort) signal?.removeEventListener("abort", abort);
+    worker.onerror = worker.onmessageerror = worker.onmessage = null;
+  }
+}
+
+export async function readExportAudio(key: string, duration?: number) {
+  const worker = new ExportWorker();
+  try { return await request<SavedRecording | undefined>(worker, { action: "read", key, duration }); }
+  finally { worker.terminate(); }
+}
+
+async function prepare(host: Host, item: Item, format: RecordingFormat | "cover", worker: () => Worker, signal?: AbortSignal, song?: PlaylistSong) {
   if (format === "cover") {
     const blob = await readStoredMotionArtwork(item.key, { touch: false });
     if (!blob) return;
@@ -32,25 +60,34 @@ async function prepare(host: Host, item: Item, format: RecordingFormat | "cover"
   const duration = knownDuration || track?.duration_ms;
   if (song && !duration) return;
   if (song && duration && item.coverage && !couldBeComplete(item.coverage.frames, duration, item.coverage.sampleRate)) return;
-  const audio = await readStoredRecording(item.key, duration);
+  const audio = await request<SavedRecording | undefined>(worker(), { action: "read", key: item.key, duration }, signal);
   if (!audio || (song && !audio.full)) return;
+  signal?.throwIfAborted();
   const metadata = await readRecordingMetadata(host, {
     id, title: song?.title || track?.name || local?.title || id,
     artists: song?.artists || track?.artists.map(a => a.name).join(", ") || local?.artist || "",
     album: song?.album || track?.album?.name || local?.album, albumUri: track?.album?.uri,
     cover: track?.album?.images?.[0]?.url ?? "",
   }, undefined, track);
+  signal?.throwIfAborted();
   const name = ["TITLE", "ARTIST"].map(tag => metadata.tags.find(t => t.name === tag)?.value).filter(Boolean).join(" - ");
   return { blob: await encodeRecording(audio.blob, format, metadata),
     name: clean(name || id) + (audio.full ? "" : " [partial]") + "." + format };
 }
 
+let exporting = false;
+
 // One encoder at a time. The ZIP stores already encoded files without recompressing them.
 export async function exportStored(host: Host, items: Item[], format: RecordingFormat | "cover",
-  progress: (text: string) => void, playlist?: RecordedPlaylist, signal?: AbortSignal) {
+  controller: AbortController, playlist?: RecordedPlaylist) {
   if (!recordingExportEnabled()) throw new Error("Export disabled.");
-  const writer = new BlobWriter("application/zip");
-  const zip = new ZipWriter(writer, { level: 0, useWebWorkers: false, zip64: true });
+  const { signal } = controller;
+  if (exporting) throw new Error("Another export is in progress.");
+  const progress = exportProgress(host, controller);
+  exporting = true;
+  let instance: Worker | undefined;
+  const worker = () => instance ??= new ExportWorker();
+  const add = (path: string, blob: Blob, savedAt?: number) => request<void>(worker(), { action: "add", path, blob, savedAt }, signal);
   try {
     const songs = new Map<string, PlaylistSong>();
     for (const song of playlist?.tracks ?? []) if (!songs.has(song.uri)) songs.set(song.uri, song);
@@ -59,14 +96,18 @@ export async function exportStored(host: Host, items: Item[], format: RecordingF
     for (const [index, item] of items.entries()) {
       signal?.throwIfAborted();
       if (!recordingExportEnabled()) throw new Error("Export disabled.");
-      progress("Exporting " + (index + 1) + " of " + items.length);
       const song = songs.get(item.key);
       if (playlist && !song) continue;
-      const file = await prepare(host, item, format, song).catch(() => { failed++; return undefined; });
-      if (!file) continue;
+      progress.update(song?.title || item.track?.title || item.key, index, items.length);
+      const file = await prepare(host, item, format, worker, signal, song).catch(error => {
+        if (error instanceof WorkerFailure) throw error;
+        failed++;
+        return undefined;
+      });
       signal?.throwIfAborted();
+      if (!file) continue;
       const path = String(song?.position ?? index + 1).padStart(4, "0") + " - " + file.name;
-      await zip.add(path, new BlobReader(file.blob), { lastModDate: item.savedAt ? new Date(item.savedAt) : undefined, signal });
+      await add(path, file.blob, item.savedAt);
       paths.set(item.key, path);
     }
     if (!paths.size) throw new Error(failed ? "Could not export the selected files." : "No complete recordings available.");
@@ -78,15 +119,13 @@ export async function exportStored(host: Host, items: Item[], format: RecordingF
         const label = [song.artists, song.title].filter(Boolean).join(" - ").replace(/[\r\n]/g, " ");
         lines.push("#EXTINF:" + (song.duration ? Math.round(song.duration / 1000) : -1) + "," + label, song.file);
       }
-      await zip.add("playlist.m3u8", new BlobReader(new Blob([lines.join("\n") + "\n"])));
-      await zip.add("playlist.json", new BlobReader(new Blob([JSON.stringify({ ...playlist, order: "custom", tracks }, null, 2)])));
+      await add("playlist.m3u8", new Blob([lines.join("\n") + "\n"]));
+      await add("playlist.json", new Blob([JSON.stringify({ ...playlist, order: "custom", tracks }, null, 2)]));
     }
-    const archive = await zip.close();
+    progress.update("Finishing archive...", items.length, items.length);
+    const archive = await request<Blob>(worker(), { action: "finish" }, signal);
     signal?.throwIfAborted();
     downloadStoredFile(archive, playlist?.name || (format === "cover" ? "Animated covers" : "Saved audio"), "zip");
     return { count: paths.size, skipped: items.length - paths.size, failed };
-  } catch (error) {
-    await writer.writable.abort(error).catch(() => {});
-    throw error;
-  }
+  } finally { exporting = false; instance?.terminate(); progress.close(); }
 }
