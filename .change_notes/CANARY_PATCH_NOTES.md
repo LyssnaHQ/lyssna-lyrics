@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-78fecaa
+
+### 🎤 Lyrics
+
+- Songs with one singer across all section headers now stay white by default. Custom singer colors still apply.
+
 ## v1.7.0-388f44a
 
 ### ⚙️ Playlists
