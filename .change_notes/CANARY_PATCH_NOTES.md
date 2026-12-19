@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-aece094
+
+### 🛠️ Fixes
+
+- Playlist counts and durations stay clear of the owner's name and avatar.
+- Drag the divider beside **Recorded** to resize the column. Double-click to reset.
+
 ## v1.7.0-4a88a39
 
 ### 🛠️ Fixes
