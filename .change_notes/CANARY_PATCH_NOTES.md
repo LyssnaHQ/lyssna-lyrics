@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-b2891c5
+
+### ✨ Highlights
+
+- **Canvas in lyrics** now blends the video's colours into a soft blur behind the lyrics. Choose **Animated artwork** under **Background** to see it with Spotify Canvas or Apple Music animated artwork in the Canvas layout.
+
 ## v1.7.0-3cc5005
 
 ### ✨ Highlights
