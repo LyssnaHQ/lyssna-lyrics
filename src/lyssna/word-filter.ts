@@ -1,6 +1,6 @@
 import type { Line, Lyrics } from "./types";
 import { gibberishLine, gibberishSyllables } from "./gibberish";
-import { sentenceCaseLine } from "./sentence-case";
+import { needsSentenceCase, sentenceCaseLine } from "./sentence-case";
 
 /** Display styling leaves translations, readings and source lyrics alone. */
 export type WordFilter = "off" | "sentence" | "gibberish" | "lower" | "upper";
@@ -42,6 +42,10 @@ export function filterWords<T extends Lyrics | null | undefined>(
   const cache = filtered[filter];
   let result = cache.get(lyrics);
   if (!result) {
+    if (filter === "sentence" && !needsSentenceCase(lyrics.lines)) {
+      cache.set(lyrics, lyrics);
+      return lyrics;
+    }
     const change = (text: string) =>
       filter === "lower" ? text.toLocaleLowerCase() : text.toLocaleUpperCase();
     result = {

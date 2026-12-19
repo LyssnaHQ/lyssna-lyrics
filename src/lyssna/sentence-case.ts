@@ -1,21 +1,53 @@
 import type { Line } from "./types";
 import { capitalGuide } from "./capital-guide";
 
+// Judge the sync as a whole. A quiet backing vocal or an all-caps hook
+// shouldn't cause us to restyle a songwriter's existing capitalization.
+export function needsSentenceCase(lines: Line[]) {
+  let startsUpper = 0;
+  let startsLower = 0;
+  let hasLower = false;
+  let titleLines = 0;
+  const main = lines.filter(line => !line.background || line.standaloneBackground);
+  for (const line of main.length ? main : lines) {
+    const first = line.text.match(/[\p{Lu}\p{Lt}\p{Ll}]/u)?.[0];
+    if (!first) continue;
+    hasLower ||= /\p{Ll}/u.test(line.text);
+    if (/\p{Ll}/u.test(first)) {
+      startsLower++;
+      continue;
+    }
+    startsUpper++;
+    const words = [...line.text.matchAll(capitalGuide().pattern)];
+    if (words.length > 3 && words.every(word => /^\p{Lu}/u.test(word[0]))) titleLines++;
+  }
+  const total = startsUpper + startsLower;
+  return total > 0 && (!hasLower || startsLower > startsUpper || titleLines > total / 2);
+}
+
+function isTitleCase(words: RegExpMatchArray[]) {
+  return words.length > 3 && words.filter(w => /^\p{Lu}/u.test(w[0])).length > words.length * .6;
+}
+
 function sentenceCase(text: string) {
   const guide = capitalGuide();
   const words = [...text.matchAll(guide.pattern)];
   const keys = words.map(word => guide.fold(word[0]));
   const shouting = !/\p{Ll}/u.test(text) && /[A-Z]{2}/.test(text);
-  const titleCase = words.length > 3 && words.filter(w => /^\p{Lu}/u.test(w[0])).length > words.length * .6;
+  const titleCase = isTitleCase(words);
   let result = "";
   let at = 0;
   for (let i = 0; i < words.length; i++) {
     const start = words[i].index;
     const gap = text.slice(at, start);
-    // A straight quote after a word closes speech. Only open a new
-    // quotation after whitespace or introducing punctuation.
     const afterTitle = gap.startsWith(".") && /^(mr|mrs|ms|dr|prof|st|jr|sr)$/i.test(words[i - 1]?.[0] ?? "");
-    const begins = !i || /[!?…“‘]|[\s:,(\[]["']/u.test(gap) || (!afterTitle && /\.(?=\s|["'”’])/u.test(gap));
+    // Leading apostrophes in 'til, 'cause, 'em, etc. aren't opening quotes.
+    // A matching closing quote must also be outside a word (e.g. "don't").
+    const elision = /^(?:til|till|cause|cuz|cos|em|bout|round|fore|cept|tis|twas|tween|neath|gainst|nuff|scuse|sup|n)$/u.test(keys[i]);
+    const singleQuote = !elision && /[\s:,(\[]['‘]$/u.test(gap) &&
+      /['’](?![\p{L}\p{M}\p{N}])/u.test(text.slice(start + words[i][0].length));
+    const begins = !i || singleQuote || /[!?…“]|[\s:,(\[]"/u.test(gap) ||
+      (!afterTitle && /\.(?=\s|["'”’])/u.test(gap));
     const end = start + words[i][0].length;
     let run = 1;
     while (run < guide.maxWords && i + run < words.length) {
@@ -41,6 +73,7 @@ function sentenceCase(text: string) {
       }
       if (name) break;
     }
+    if (!begins && elision && /['‘’]$/u.test(gap)) name = undefined;
     const parts = name?.split(" ");
     if (parts?.length === run && run > 0) {
       for (const part of parts) {

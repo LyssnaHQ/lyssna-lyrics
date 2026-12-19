@@ -381,7 +381,7 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
         <SettingRow
           key="word-filter"
           label="Lyric styling"
-          help="Change how lyrics appear during playback. Sentence case capitalizes English lines, quotes and familiar names."
+          help="Change how lyrics appear during playback. Sentence case preserves existing sentence casing and styles lowercase lyrics, quotes and familiar names."
           keywords="unique word filters lowercase uppercase sentence case proper nouns brands meme gibberish wenomechainsama"
         >
           <Dropdown
