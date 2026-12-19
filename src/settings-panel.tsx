@@ -563,11 +563,11 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       </SettingRow>,
       (settings.ttml_creator || searching) && (!!outputs.length || !!settings.recording_output) &&
         <SettingRow key="recording_output" label="Recording output"
-          help="Choose a device for 100% Spotify volume during recording. Your usual output and volume return afterward. Applies next time you share."
+          help="Choose the default output for recording at 100% Spotify volume. You can change it each time you share."
           keywords="audio speakers headphones device capture volume" unavailable={settings.ttml_creator ? undefined : "Turn on TTML Creator first."}>
           <Dropdown className="settings-select" aria-label="Recording output" disabled={!settings.ttml_creator}
             value={settings.recording_output} onChange={recording_output => change({ recording_output })}>
-            <option value="">Current output (50%)</option>
+            <option value="">Current Spotify output</option>
             {settings.recording_output && !outputs.some(device => device.id === settings.recording_output) &&
               <option value={settings.recording_output} disabled>Device unavailable</option>}
             {outputs.map(device => <option key={device.id} value={device.id}>

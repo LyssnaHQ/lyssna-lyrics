@@ -193,7 +193,7 @@ export function startPlaylistRecordings(host: Host) {
       if (signal.aborted) break;
       const duration = durations.get(item.key) || item.duration;
       const { sealed, frames, sampleRate } = item.coverage;
-      if (!saved.has(item.key) || sealed || !duration || !couldBeComplete(frames, duration, sampleRate)) continue;
+      if (!saved.has(item.key) || item.version === 3 || sealed || !duration || !couldBeComplete(frames, duration, sampleRate)) continue;
       if (await isRecordingComplete(item.key, duration).catch(() => false) && saved.get(item.key) === item.coverage) {
         item.coverage.sealed = true;
         update();

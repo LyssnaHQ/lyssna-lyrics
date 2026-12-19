@@ -1,6 +1,8 @@
 import type { Host } from "../host";
 import { checkLocalPlayback } from "../spotify-connect";
 
+export const recordingVolume = 1;
+
 type Device = { id: string; description: string; interface?: string; present: boolean };
 type Selector = {
   audioDevices(): Device[];
@@ -27,12 +29,13 @@ export function watchRecordingOutputs(refresh: () => void) {
 
 const unavailable = "Recording output unavailable. Check Recording output in Tools before sharing again.";
 
-export function recordingRoute(host: Host, id: string, fail: (message: string) => void, changed: () => void) {
+export function recordingRoute(host: Host, id: string | undefined, fail: (message: string) => void, changed: () => void) {
   const selected = selector();
-  if (!selected?.setSelectedAudioOutputDevice || !selected.getSelectedAudioOutputDevice || !selected.selectedAudioDevice)
+  if (id && (!selected?.setSelectedAudioOutputDevice || !selected.getSelectedAudioOutputDevice || !selected.selectedAudioDevice))
     throw new Error(unavailable);
-  const api = selected;
-  const present = () => recordingOutputs().some(device => device.id === id);
+  const api = id ? selected : undefined;
+  const currentOutput = selected?.selectedAudioDevice?.();
+  const present = () => !id || recordingOutputs().some(device => device.id === id);
   let wanted = false;
   let locked = false;
   let stopped = false;
@@ -42,7 +45,7 @@ export function recordingRoute(host: Host, id: string, fail: (message: string) =
   async function acquire() {
     if (!wanted || stopped || release) return;
     if (!present() || !await checkLocalPlayback()) throw new Error(unavailable);
-    const original = await api.getSelectedAudioOutputDevice() ?? "";
+    const original = await api?.getSelectedAudioOutputDevice() ?? "";
     const volume = host.volume();
     if (!wanted || stopped) return;
     if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new Error(unavailable);
@@ -61,20 +64,20 @@ export function recordingRoute(host: Host, id: string, fail: (message: string) =
       // Never redirect a still-loud stream to the previous speakers.
       if (unlock && volume < 1 && !(Math.abs(host.volume() - volume) <= 0.001))
         throw new Error("Check Spotify volume before switching outputs. Volume restoration failed.");
-      if (original !== id && await api.getSelectedAudioOutputDevice() === id)
+      if (api && original !== id && await api.getSelectedAudioOutputDevice() === id)
         await api.setSelectedAudioOutputDevice(original, false);
     };
     if (!present()) throw new Error(unavailable);
-    if (original !== id) await api.setSelectedAudioOutputDevice(id, false);
+    if (api && id && original !== id) await api.setSelectedAudioOutputDevice(id, false);
     if (!wanted || stopped) return;
-    const valid = () => present() && api.selectedAudioDevice() === id;
-    if (await api.getSelectedAudioOutputDevice() !== id || !await checkLocalPlayback() || !valid())
+    const valid = () => api ? present() && api.selectedAudioDevice() === id : selected?.selectedAudioDevice?.() === currentOutput;
+    if (await api?.getSelectedAudioOutputDevice() !== id || !await checkLocalPlayback() || !valid())
       throw new Error(unavailable);
     if (!wanted || stopped) return;
     const verify = () => { if (!valid()) fail("Recording stopped because the output changed or disconnected."); };
     unwatch = watchRecordingOutputs(verify);
-    unselect = api.getEvents().addListener("selectedDeviceChanged", verify);
-    unlock = host.lockVolume(1, volume, () => wanted && !stopped && valid());
+    unselect = selected?.getEvents?.().addListener("selectedDeviceChanged", verify);
+    unlock = host.lockVolume(recordingVolume, volume, () => wanted && !stopped && valid());
     if (!unlock) throw new Error("Couldn't lock recording volume.");
     locked = true;
     changed();

@@ -26,7 +26,7 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
   const revision = useRef(0);
   const [slot, setSlot] = useState<HTMLElement>();
   const saved = coverage?.uri === uri ? coverage : undefined;
-  const full = !!complete && complete.uri === uri && complete.duration === duration;
+  const full = saved?.version !== 3 && !!complete && complete.uri === uri && complete.duration === duration;
   const percent = recordingPercent(saved, duration, full) ?? 0;
   const local = playback?.trackId === track?.id ? playback : undefined;
 
@@ -36,7 +36,10 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
     const attempt = revision.current;
     const update = (event: Event) => {
       const summary = (event as CustomEvent<RecordingCoverage>).detail;
-      if (summary.uri === uri) setCoverage(summary);
+      if (summary.uri === uri) {
+        revision.current++;
+        setCoverage(summary);
+      }
     };
     const cleared = (event: Event) => {
       const removed = (event as CustomEvent<string | undefined>).detail;
@@ -48,9 +51,9 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
     setRemoveError("");
     window.addEventListener(recordedAudioSaved, update);
     window.addEventListener(savedAudioCleared, cleared);
-    void recordedCoverage(uri).then((summary) => {
+    void recordedCoverage(uri, true).then(summary => summary ?? recordedCoverage(uri)).then((summary) => {
       if (current && attempt === revision.current && summary) {
-        setCoverage((previous) => previous?.uri === uri && previous.frames >= summary.frames ? previous : summary);
+        setCoverage(summary);
       }
     }).catch(() => {});
     return () => {
@@ -61,14 +64,14 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
   }, [uri]);
 
   useEffect(() => {
-    if (!uri || !saved || saved.sealed || full || !couldBeComplete(saved.frames, duration, saved.sampleRate)) return;
+    if (!uri || !saved || saved.version === 3 || saved.sealed || full || !couldBeComplete(saved.frames, duration, saved.sampleRate)) return;
     let current = true;
     const attempt = revision.current;
     void isRecordingComplete(uri, duration).then((complete) => {
       if (current && attempt === revision.current && complete) setComplete({ uri, duration });
     }).catch(() => {});
     return () => { current = false; };
-  }, [uri, saved?.frames, saved?.sampleRate, saved?.sealed, duration, full]);
+  }, [uri, saved?.version, saved?.frames, saved?.sampleRate, saved?.sealed, duration, full]);
 
   useLayoutEffect(() => {
     const container = document.createElement("div");

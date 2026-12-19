@@ -298,7 +298,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   const captured = capture.recordings;
   const saved = recorded?.uri === current?.uri ? recorded : undefined;
   const fullRecording = completeAudio?.uri === current?.uri && completeAudio?.duration === duration ? completeAudio.recording : undefined;
-  const recordedPercent = recordingPercent(saved, duration, !!fullRecording);
+  const recordedPercent = recordingPercent(saved, duration, saved?.version !== 3 && !!fullRecording);
 
   useLayoutEffect(() => {
     activeUri.current = current?.uri;
@@ -317,26 +317,29 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     const generation = audioCacheGeneration.current;
     const onSaved = (event: Event) => {
       const summary = (event as CustomEvent<RecordingCoverage>).detail;
-      if (summary.uri === uri) setRecorded(summary);
+      if (summary.uri === uri) {
+        if (summary.version === 3 && summary.sealed) setCompleteAudio(undefined);
+        setRecorded(summary);
+      }
     };
     view.addEventListener(recordedAudioSaved, onSaved);
     void recordedCoverage(uri).then((summary) => {
       if (live && summary && generation === audioCacheGeneration.current) {
-        setRecorded((previous) => previous?.uri === uri && previous.frames >= summary.frames ? previous : summary);
+        setRecorded((previous) => previous?.uri === uri && (previous.version === 3 && summary.version !== 3 || previous.frames >= summary.frames) ? previous : summary);
       }
     }).catch(() => {});
     return () => { live = false; view.removeEventListener(recordedAudioSaved, onSaved); };
   }, [current?.uri, view]);
   useEffect(() => {
     const uri = current?.uri;
-    if (!uri || fullRecording || deletingRecording || !saved || !couldBeComplete(saved.frames, duration, saved.sampleRate)) return;
+    if (!uri || fullRecording || deletingRecording || !saved || (saved.version === 3 && !saved.sealed) || !couldBeComplete(saved.frames, duration, saved.sampleRate)) return;
     let live = true;
     const generation = audioCacheGeneration.current;
     void captured.read(uri, 0, duration, true).then((recording) => {
       if (live && recording && generation === audioCacheGeneration.current) setCompleteAudio({ uri, duration, recording });
     }).catch(() => { if (live) notify("Couldn’t open the saved recording.", true); });
     return () => { live = false; };
-  }, [captured, current?.uri, deletingRecording, duration, fullRecording, notify, saved?.frames, saved?.sampleRate]);
+  }, [captured, current?.uri, deletingRecording, duration, fullRecording, notify, saved?.frames, saved?.sampleRate, saved?.version, saved?.sealed]);
 
   useCreatorPlaybackTransitions(host, !previewing);
 
@@ -852,12 +855,12 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
 
   useEffect(() => {
     const uri = current?.uri;
-    if (previewing || spotifyPreview || !uri || !fullRecording || spotifyOnly === uri || loadedAudio || deletingRecording ||
+    if ((recordingAudio && !(saved?.version === 3 && saved.sealed)) || previewing || spotifyPreview || !uri || !fullRecording || spotifyOnly === uri || loadedAudio || deletingRecording ||
       activeUri.current !== uri || current.id !== host.track()?.id) return;
     const position = read();
     const resume = host.playing() && position < fullRecording.endMs - 100;
     activateRecording(uri, fullRecording, 1, resume, position);
-  }, [activateRecording, loadedAudio, current?.uri, deletingRecording, fullRecording, host, previewing, read, spotifyOnly, spotifyPreview]);
+  }, [activateRecording, loadedAudio, recordingAudio, saved?.version, saved?.sealed, current?.uri, deletingRecording, fullRecording, host, previewing, read, spotifyOnly, spotifyPreview]);
 
   async function replayCaptured(speed: number) {
     if (previewActive.current || !current || current.id !== host.track()?.id) return;
@@ -1003,7 +1006,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
         recording: current ? {
           percent: recordedPercent ?? 0, deleting: deletingRecording, remove: removeRecording, exportAudio,
           message: captureState.message || undefined,
-          start: !recordingAudio && !audioForSong && recordedPercent !== 100 ? () => void capture.start(current.uri) : undefined,
+          start: !recordingAudio && !audioForSong && (saved?.version !== 3 || recordedPercent !== 100) ? () => void capture.start(current.uri) : undefined,
           stop: recordingAudio ? () => void capture.stop() : undefined,
           skipToMissing: !audioForSong && recordedPercent && recordedPercent < 100
             ? () => capture.skipToMissing(current.uri) : undefined,

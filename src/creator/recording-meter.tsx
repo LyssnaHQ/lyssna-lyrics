@@ -117,9 +117,9 @@ export function RecordingDetails({ view, track, capture, percent, deleting, retu
           } catch (why) { setError(why instanceof Error ? why.message : "Couldn’t find missing audio."); }
           finally { setSeeking(false); }
         }}><SkipForward size={15} aria-hidden="true" />{seeking ? "Finding missing audio…" : "Skip to missing"}</button>}
-        <label className="ttml-recording-toggle" title="Skip fully saved tracks during this share while Auto Record runs outside the editor.">
-          <span>Skip if 100%</span>
-          <Toggle label="Skip if 100%" checked={skipComplete} disabled={status !== "live"} onChange={capture.setSkipComplete} />
+        <label className="ttml-recording-toggle" title="Skip only complete V3 recordings during Auto Record. Older recordings will be upgraded.">
+          <span>Skip if V3 is 100%</span>
+          <Toggle label="Skip if V3 is 100%" checked={skipComplete} disabled={status !== "live"} onChange={capture.setSkipComplete} />
         </label>
         {returnToSpotify && <button type="button" className="ttml-recording-return" onClick={() => {
           returnToSpotify(); trigger?.focus(); close();

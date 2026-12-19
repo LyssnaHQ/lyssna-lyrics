@@ -17,7 +17,6 @@ export type RecordingPass = {
 };
 
 export type ReplayPacket = {
-  version?: 2 | 3;
   uri: string;
   duration: number;
   startFrame: number;
@@ -39,7 +38,7 @@ export type RecordedSongInfo = { uri: string; title: string; artists: string; al
 type TrackRecording = { track?: RecordedSongInfo; uri: string; frames: number; sampleRate?: number; bytes?: number; savedAt?: number; duration?: number;
   sealed?: boolean; sealVersion?: number; version?: 2 | 3 };
 export type RecordingVersion = 1 | 2 | 3;
-export type RecordingCoverage = { uri: string; frames: number; sampleRate: number; sealed?: boolean };
+export type RecordingCoverage = { version?: RecordingVersion; uri: string; frames: number; sampleRate: number; sealed?: boolean };
 export type RecordingUpdate = RecordingCoverage & { seconds: number[]; duration?: number };
 
 // Serialize writes for the same song across Spotify windows.
@@ -92,6 +91,27 @@ const tileRange = (uri: string, first = 0, last = Number.MAX_SAFE_INTEGER) => ID
 // Older builds only read bare Spotify URIs, so they never treat compressed bytes as PCM.
 const opusUri = (uri: string) => `opus:${uri}`;
 const recordingUri = (uri: string) => uri.replace(/^opus:/, "");
+const upgradeUri = (uri: string) => "v3:" + uri;
+const publicUri = (uri: string) => recordingUri(uri).replace(/^v3:/, "");
+
+// A legacy recording stays playable while a separate V3 timeline fills. The final
+// seal and removal of the old timeline commit together, without copying audio.
+async function storageKey(store: IDBObjectStore, uri: string, latest = false) {
+  if (uri.startsWith("v3:")) return uri;
+  const [raw, compact, upgrade] = await Promise.all([
+    result<TrackRecording | undefined>(store.get(uri)),
+    result<TrackRecording | undefined>(store.get(opusUri(uri))),
+    result(store.getKey(upgradeUri(uri))),
+  ]);
+  if (raw?.version === 3 || compact?.version === 3) return uri;
+  if (raw || compact) return latest ? upgradeUri(uri) : uri;
+  return upgrade ? upgradeUri(uri) : uri;
+}
+
+async function latestKey(uri: string) {
+  const db = await openRecording();
+  return storageKey(db.transaction("tracks").objectStore("tracks"), uri, true);
+}
 const coverage = (ranges: Range[]) => ranges.reduce((sum, { start, end }) => sum + end - start, 0);
 const tileBytes = (tile: Tile) => tile.samples.byteLength +
   (tile.opus ? tile.opus.packetSizes.byteLength + tile.opus.description.byteLength : 0);
@@ -423,10 +443,10 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
       const seconds: number[] = [];
       const next: TrackRecording = {
         uri, sampleRate, frames: previous?.frames ?? 0, bytes: previous ? previous.bytes : 0, savedAt: Date.now(),
-        track: previous?.track ?? compact?.track,
+        track: previous?.track ?? compact?.track ?? (uri.startsWith("v3:") && !previous
+          ? (await result<TrackRecording | undefined>(tracks.get(publicUri(uri))))?.track : undefined),
         duration: duration || previous?.duration || compact?.duration,
-        // Filling gaps in a v1 recording keeps the track in its original generation.
-        version: previous?.version ?? compact?.version ?? (previous?.frames || compactFrames ? undefined : packets[0].version ?? 2),
+        version: 3,
       };
       await Promise.all([...changes].map(async ([index, writes]) => {
         if (compactFrames && await result(tiles.getKey([encodedUri, index]))) return;
@@ -457,6 +477,7 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
       if (seconds.length) {
         tracks.put(next);
         const sealed = await sealRecording(tracks, tiles, next, compact, uri, duration);
+        if (sealed && uri.startsWith("v3:")) deleteRecordingEntries(transaction, publicUri(uri));
         summary = { uri, sampleRate, frames: next.frames + compactFrames, sealed, seconds, duration };
       }
     }
@@ -466,7 +487,7 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
     throw error;
   }
   await done;
-  return { summary, candidates };
+  return { summary: summary && { ...summary, uri: publicUri(uri), version: 3 as const }, candidates };
 }
 
 async function compactRecordings(candidates: CompactionCandidate[]) {
@@ -519,11 +540,12 @@ async function compactTile(db: IDBDatabase, tile: Tile, { bytes, ...opus }: Opus
   await done;
 }
 
-export async function recordedCoverage(uri: string): Promise<RecordingCoverage | undefined> {
+export async function recordedCoverage(uri: string, latest = false): Promise<RecordingCoverage | undefined> {
   const db = await openRecording();
   const store = db.transaction("tracks").objectStore("tracks");
+  uri = await storageKey(store, uri, latest);
   const [raw, compact]: (TrackRecording | undefined)[] = await Promise.all([result(store.get(uri)), result(store.get(opusUri(uri)))]);
-  if (raw || compact) return { uri, frames: (raw?.frames ?? 0) + (compact?.frames ?? 0),
+  if (raw || compact) return { uri: publicUri(uri), version: raw?.version ?? compact?.version ?? 1, frames: (raw?.frames ?? 0) + (compact?.frames ?? 0),
     sampleRate: compact?.sampleRate ?? raw?.sampleRate ?? legacySampleRate, sealed: hasVerifiedSeal(raw) || hasVerifiedSeal(compact) };
 }
 
@@ -532,6 +554,7 @@ export async function readRecordedTiles(uri: string, first: number, last: number
   const transaction = db.transaction(["tracks", "tiles"]);
   const tracks = transaction.objectStore("tracks");
   const tiles = transaction.objectStore("tiles");
+  uri = await storageKey(tracks, uri);
   const compactUri = opusUri(uri);
   const [raw, compact, rawTiles, compactTiles] = await Promise.all([
     result<TrackRecording | undefined>(tracks.get(uri)),
@@ -583,7 +606,9 @@ export async function readRecordedClip(context: AudioContext, uri: string, fromM
 
 export async function recordedTileBounds(uri: string) {
   const db = await openRecording();
-  const tiles = db.transaction("tiles").objectStore("tiles");
+  const tx = db.transaction(["tracks", "tiles"]);
+  uri = await storageKey(tx.objectStore("tracks"), uri);
+  const tiles = tx.objectStore("tiles");
   const ranges = [tileRange(uri), tileRange(opusUri(uri))];
   const edges = await Promise.all(ranges.flatMap((range) => [
     result(tiles.openKeyCursor(range)),
@@ -599,6 +624,7 @@ async function deleteRecording(uri: string) {
     const transaction = db.transaction(["tiles", "tracks"], "readwrite");
     const done = complete(transaction);
     deleteRecordingEntries(transaction, uri);
+    deleteRecordingEntries(transaction, upgradeUri(uri));
     await done;
   });
   window.dispatchEvent(new CustomEvent(savedAudioCleared, { detail: uri }));
@@ -633,7 +659,7 @@ export async function cacheRecordedSongs(songs: RecordedSongInfo[]) {
   const tx = db.transaction("tracks", "readwrite");
   const store = tx.objectStore("tracks");
   for (const track of songs) {
-    for (const key of [track.uri, opusUri(track.uri)]) {
+    for (const key of [track.uri, opusUri(track.uri), upgradeUri(track.uri), opusUri(upgradeUri(track.uri))]) {
       const read = store.get(key);
       read.onsuccess = () => {
         const record: TrackRecording | undefined = read.result;
@@ -649,10 +675,14 @@ export async function listRecordedTracks() {
     track?: RecordedSongInfo; duration?: number; coverage: RecordingCoverage }>();
   const records = await trackRecords();
   const versions = recordingVersions(records);
+  // Sum storage across generations, but show progress only for the newest timeline.
+  records.sort((a, b) => (a.version ?? 1) - (b.version ?? 1));
   for (const record of records) {
     if (!record.frames) continue;
-    const key = recordingUri(record.uri);
+    const key = publicUri(record.uri);
     const previous = tracks.get(key);
+    const version = versions.get(recordingUri(record.uri)) ?? 1;
+    const same = previous?.version === version ? previous : undefined;
     tracks.set(key, {
       key,
       bytes: record.bytes === undefined || (previous && previous.bytes === undefined)
@@ -660,9 +690,9 @@ export async function listRecordedTracks() {
       savedAt: Math.max(record.savedAt ?? 0, previous?.savedAt ?? 0),
       track: record.track ?? previous?.track,
       duration: record.duration || previous?.duration || record.track?.duration,
-      coverage: { uri: key, frames: record.frames + (previous?.coverage.frames ?? 0),
-        sampleRate: record.sampleRate ?? legacySampleRate, sealed: hasVerifiedSeal(record) || !!previous?.coverage.sealed },
-      version: versions.get(key) ?? 1,
+      coverage: { uri: key, version, frames: record.frames + (same?.coverage.frames ?? 0),
+        sampleRate: record.sampleRate ?? legacySampleRate, sealed: hasVerifiedSeal(record) || !!same?.coverage.sealed },
+      version,
     });
   }
   return [...tracks.values()].sort((a, b) => b.savedAt - a.savedAt);
@@ -751,8 +781,9 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
           try {
             const saved = await withRecordingWrite(uri, async () => {
               if (removing.has(uri)) return;
-              await alignReplayPasses(uri, packets, onAligned);
-              if (!removing.has(uri)) return savePackets(uri, packets);
+              const key = await latestKey(uri);
+              await alignReplayPasses(key, packets, onAligned);
+              if (!removing.has(uri)) return savePackets(key, packets);
             });
             if (!saved || removing.has(uri)) continue;
             const { summary, candidates } = saved;
@@ -810,6 +841,7 @@ async function readRecordingLayout(uri: string, duration: number) {
   const transaction = db.transaction(["tiles", "tracks"]);
   const tileStore = transaction.objectStore("tiles");
   const tracks = transaction.objectStore("tracks");
+  uri = await storageKey(tracks, uri);
   const [rawTiles, encodedTiles, track]: [Tile[], Tile[], TrackRecording | undefined] = await Promise.all([
     result(tileStore.getAll(tileRange(uri))), result(tileStore.getAll(tileRange(opusUri(uri)))), result(tracks.get(uri)),
   ]);
@@ -841,7 +873,7 @@ function readTileTimings(store: IDBObjectStore, uri: string) {
   });
 }
 
-async function readRecordingTiming(uri: string, duration: number, signal?: AbortSignal) {
+async function readRecordingTiming(uri: string, duration: number, signal?: AbortSignal, latest = false) {
   const db = await openRecording();
   signal?.throwIfAborted();
   const transaction = db.transaction(["tiles", "tracks"]);
@@ -852,6 +884,7 @@ async function readRecordingTiming(uri: string, duration: number, signal?: Abort
   try {
     const tileStore = transaction.objectStore("tiles");
     const tracks = transaction.objectStore("tracks");
+    uri = await storageKey(tracks, uri, latest);
     const compactUri = opusUri(uri);
     const [raw, compact] = await Promise.all([
       result<TrackRecording | undefined>(tracks.get(uri)), result<TrackRecording | undefined>(tracks.get(compactUri)),
@@ -874,7 +907,7 @@ async function readRecordingTiming(uri: string, duration: number, signal?: Abort
 }
 
 async function nextMissingRecordingPosition(uri: string, duration: number, positionMs: number, signal: AbortSignal) {
-  const layout = await readRecordingTiming(uri, duration, signal);
+  const layout = await readRecordingTiming(uri, duration, signal, true);
   if (!layout || layout.full) return;
   const { timeline, total, sampleRate } = layout;
   const gaps = unrecordedRanges(timeline, 0, total);
@@ -887,11 +920,12 @@ async function nextMissingRecordingPosition(uri: string, duration: number, posit
   return next && Math.max(0, next.start * 1000 / sampleRate - 1000);
 }
 
-export async function isRecordingComplete(uri: string, duration: number) {
-  const coverage = await recordedCoverage(uri);
+export async function isRecordingComplete(uri: string, duration: number, latest = false) {
+  const coverage = await recordedCoverage(uri, latest);
   if (coverage?.sealed) return true;
+  if (latest) return false;
   if (!coverage || !couldBeComplete(coverage.frames, duration, coverage.sampleRate)) return false;
-  return (await readRecordingTiming(uri, duration))?.full ?? false;
+  return (await readRecordingTiming(uri, duration, undefined, latest))?.full ?? false;
 }
 
 async function readRecording(uri: string, positionMs: number, duration: number, completeOnly: boolean, includeGaps = false): Promise<SavedRecording | undefined> {
