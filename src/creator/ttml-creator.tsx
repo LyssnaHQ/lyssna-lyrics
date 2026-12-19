@@ -72,7 +72,7 @@ import {
 } from "./ttml-working";
 import { TOUR_KEY, TtmlTour } from "./ttml-tour";
 import { OffsetCalibration } from "./ttml-offset-calibration";
-import { normalizeSongPart, songPartKey, voicesOf } from "./song-parts";
+import { lowercaseSections, normalizeSongPart, songPartKey, voicesOf } from "./song-parts";
 import { boxColor, SectionSingers, type SingerBox } from "./section-singers";
 import { applyVoicePalette, voiceKey, voicePalette } from "./voice-palette";
 import { dismissOnBackdrop } from "../backdrop";
@@ -688,6 +688,7 @@ export function TtmlCreator({
       return voices;
     });
   }, [lines]);
+  const lowerSections = useMemo(() => lowercaseSections(lines), [lines]);
   const singerColors = useMemo(() => resolveSongVoices(lines.map((line, index) => {
     const voice = sectionSingers[index].indexOf(line.sungBy ?? "");
     return { section: line.part, section_singer: line.singer, voiceColors: line.voiceColors,
@@ -4113,7 +4114,7 @@ export function TtmlCreator({
                     event.preventDefault();
                     setMenu({ x: event.clientX, y: event.clientY, at: { line: lineIndex, unit: 0 }, kind: "section" });
                   }}>
-                  {normalizeSongPart(line.part)}
+                  {lowerSections ? <span style={{ textTransform: "lowercase" }}>{normalizeSongPart(line.part)}</span> : normalizeSongPart(line.part)}
                   {line.singer && <> - {colors.headingVoices?.length ? colors.headingVoices.map(({ name, before, rgb }, index) => (
                     <Fragment key={index}>{before}<span className="ttml-voice" style={voiceColorStyle(rgb)}>{name}</span></Fragment>
                   )) : line.singer}</>}

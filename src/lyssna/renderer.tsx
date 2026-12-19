@@ -14,6 +14,7 @@ import type { Line, Lyrics, Word } from "./types";
 import { defaults, type Settings } from "../settings";
 import { LyricCredits } from "../credits";
 import type { PositionFrame } from "../playback";
+import { lowercaseSections } from "../creator/song-parts";
 import { resolveSongVoices, singerInkWeight, type HeadingVoice } from "./voice-colors";
 
 export function activeLines(
@@ -125,6 +126,7 @@ export function LyricsDisplay({
     settings.lyric_size, settings.lyric_font, settings.lyrics_font_enabled, settings.lyrics_right_align,
     settings.lyrics_flip_duet, settings.lyrics_wide_duet, settings.lyrics_section_display, settings.lyrics_pinned_footer]);
   const showSections = settings.lyrics_section_display === "on" && !captions;
+  const lowerSections = useMemo(() => showSections && lowercaseSections(lyrics.lines), [showSections, lyrics.lines]);
   const showSingerColors = settings.lyrics_section_display !== "off" && !captions;
   const songVoices = useMemo(() => showSingerColors && lyrics.lines.some(line => line.section)
     ? resolveSongVoices(lyrics.lines) : undefined, [lyrics.lines, showSingerColors]);
@@ -737,7 +739,7 @@ export function LyricsDisplay({
         const blur = !lyrics.synced || captions || playing ? 0 : lineBlur(distance) * (compact ? 0.625 : 1);
         return (
           <Fragment key={`${line.start_ms}-${index}`}>
-            {showSections && line.section && <SectionHeading line={line} blur={blur} voices={voice?.headingVoices} />}
+            {showSections && line.section && <SectionHeading line={line} label={lowerSections ? line.section.toLowerCase() : line.section} blur={blur} voices={voice?.headingVoices} />}
             {waitingDots(gapsBelowHeading.get(index))}
             <LyricRow
               line={line}
@@ -776,7 +778,7 @@ export function LyricsDisplay({
       })}
     </>;
   }, [lyrics, distant, provisional, ends, rowTime, scrollBoundary, active, primary, gapStart, gapsAfterLine, gapsBelowHeading,
-    settings.reduce_motion, songVoices, voiceLead, voiceTime, fading, captions, compact, showSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts, tuning]);
+    settings.reduce_motion, songVoices, voiceLead, voiceTime, fading, captions, compact, showSections, lowerSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts, tuning]);
   if (lyrics.instrumental)
     return (
       <div className="lyrics-message" data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}>
@@ -985,12 +987,12 @@ function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyri
   return !enabled ? undefined : snapshot?.layout === layout ? snapshot.heights : null;
 }
 
-const SectionHeading = memo(function SectionHeading({ line, blur, voices }: {
-  line: Line; blur: number; voices?: readonly HeadingVoice[];
+const SectionHeading = memo(function SectionHeading({ line, label, blur, voices }: {
+  line: Line; label: string; blur: number; voices?: readonly HeadingVoice[];
 }) {
   return <div className={`lyric-section${line.opposite ? " opposite" : ""}`}
     dir="auto" style={{ "--blur": `${blur}px` } as CSSProperties}>
-    <span className="rainbow-text">{line.section}{voices?.length ? " · " : ""}</span>
+    <span className="rainbow-text">{label}{voices?.length ? " · " : ""}</span>
     {voices?.length ? voices.map(({ before, name, rgb }, index) => <Fragment key={index}>
       {before && <span className="rainbow-text">{before}</span>}
       <span className="lyric-section-voice rainbow-text" style={{ "--voice-rgb": rgb } as CSSProperties}>{name}</span>
