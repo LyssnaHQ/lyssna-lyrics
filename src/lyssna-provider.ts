@@ -1,4 +1,5 @@
 import type { Host, Track } from "./host";
+import { logDiagnostic } from "./diagnostics";
 import { lyricsChanged, parseLocalTtml } from "./local-lyrics";
 import { hasLyssnaSession, lyssnaAccess, lyssnaAccountRequest, lyssnaSessionIdentity } from "./lyssna-account";
 import { lyssnaRequest, retryAfterMs } from "./lyssna-api";
@@ -33,7 +34,7 @@ type CacheEntry = {
   freshUntil: number;
   maxAge: number;
 };
-type LookupResult = { value?: LyricsView | null; gimmicks?: SongGimmicks; available?: Lyrics["available"] };
+type LookupResult = { value?: LyricsView | null; gimmicks?: SongGimmicks; available?: Lyrics["available"]; checkedAt?: number };
 type ApprovedUpload = { songId: string; revision: string };
 type RecentApproval = ApprovedUpload & { expires: number; fallback?: { value: LyricsView; freshUntil: number } };
 
@@ -281,8 +282,8 @@ export function revalidateLyssnaSong(trackId: string, isrc?: string, approved?: 
   }
 }
 
-function coolDown(path: string) {
-  cooling.set(path, Date.now() + 15_000);
+function coolDown(path: string, retryAfter?: number) {
+  cooling.set(path, Date.now() + Math.max(15_000, retryAfter ?? 0));
   if (cooling.size > cacheLimit) cooling.delete(cooling.keys().next().value!);
 }
 
@@ -313,7 +314,9 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
   // Older cached TTML can still match the server's ETag after reviewer credits are added.
   const refreshReviewers = !!cached?.value?.song && cached.value.source !== "apple_music" &&
     !cached.reviewersChecked && !Array.isArray(cached.value.reviewers);
-  if (!revalidate && !refreshReviewers && cached && Date.now() < cached.freshUntil) return cached;
+  if (!revalidate && !refreshReviewers && cached && Date.now() < cached.freshUntil) {
+    return { ...cached, checkedAt: cached.freshUntil - cached.maxAge * 1_000 };
+  }
   const stale = cached && { value: cached.value ?? undefined, available: cached.available, gimmicks: cached.gimmicks };
   if (isAppleOnlyLookup(path) && Date.now() < appleAllowanceResetsAt) return stale;
   if (Date.now() < (cooling.get(path) ?? 0)) return stale;
@@ -347,7 +350,8 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
         if (body?.error === "daily_cap" && retry && /^\d+$/.test(retry))
           appleAllowanceResetsAt = Date.now() + Math.min(86_401, Number(retry)) * 1_000;
       }
-      coolDown(path);
+      coolDown(path, retryAfterMs(response?.headers.get("Retry-After")));
+      logDiagnostic("lyrics", "lookup-unavailable", { appleOnly: isAppleOnlyLookup(path), status: response?.status, stale: !!stale?.value });
       return gimmicks ? { ...stale, gimmicks } : stale;
     }
     if (response.status !== 304 && response.status !== 404 && !response.ok) {
@@ -366,7 +370,7 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
     if (!/\bno-store\b/i.test(policy)) {
       saveCache(path, { value, available, gimmicks, maxAge, freshUntil: Date.now() + Math.max(0, maxAge - age) * 1_000, etag, reviewersChecked: true });
     }
-    return { value, available, gimmicks };
+    return { value, available, gimmicks, checkedAt: Date.now() - age * 1_000 };
   } catch {
     if (!current()) return;
     coolDown(path);
@@ -537,12 +541,15 @@ function readNewYearCalendar() {
   }
 }
 
+type AppleHint = { isrc: string; timing: NonNullable<Lyrics["available"]>["apple_music"]; checkedAt?: number };
+
 async function readAppleLyrics(track: Track, isrc: string | undefined, duration: number, onGimmicks?: ReportGimmicks,
-  missedIsrc?: string) {
+  hint?: AppleHint) {
   // A known recording and duration are enough for the first lookup. Only
   // wait for Spotify's alternate recording IDs if the primary one misses.
   let length = duration;
-  if (isrc && duration > 0 && isrc !== missedIsrc) {
+  let missedIsrc: string | undefined;
+  if (isrc && duration > 0) {
     const lyrics = await byId("isrc", isrc);
     if (lyrics !== null) return lyrics;
     missedIsrc = isrc;
@@ -562,7 +569,30 @@ async function readAppleLyrics(track: Track, isrc: string | undefined, duration:
     }
   }
   async function byId(platform: "isrc" | "apple_music", id: string) {
-    const answer = await readTrackPath(track.id, withLength(`/v1/lyrics/${platform}/${id}?source=apple_music`, length));
+    const path = withLength(`/v1/lyrics/${platform}/${id}?source=apple_music`, length);
+    // The combined route and the Apple file have independent cache lifetimes.
+    // A negative hint must not hide a fresh file or an in-flight lookup.
+    if (platform === "isrc" && hint?.isrc === id && hint.timing && !pending.has(path) && !refreshes.has(path)) {
+      const active = lyssnaSessionIdentity();
+      const generation = cacheGeneration;
+      const current = () => generation === cacheGeneration && active === lyssnaSessionIdentity();
+      const cached = await readCache(path, current);
+      if (!current()) return;
+      if (!pending.has(path) && !refreshes.has(path)) {
+        if (hint.timing === "none" && (!cached?.value || cached.freshUntil <= Date.now())) {
+          logDiagnostic("lyrics", "apple-hint-miss");
+          return null;
+        }
+        if (cached && hint.checkedAt && hint.checkedAt > cached.freshUntil - cached.maxAge * 1_000 &&
+          hint.timing !== "none" && (!cached.value ||
+          (hint.timing === "word" && cached.value.timing_kind !== "word") ||
+          (hint.timing === "line" && cached.value.timing_kind === "static"))) {
+          logDiagnostic("lyrics", "apple-cache-conflict", { advertised: hint.timing, cached: cached.value?.timing_kind ?? "none" });
+          refreshes.add(path);
+        }
+      }
+    }
+    const answer = await readTrackPath(track.id, path);
     if (answer?.gimmicks) onGimmicks?.(answer.gimmicks);
     const value = answer?.value;
     if (value?.source === "apple_music") return parseLyrics(value, platform === "isrc" ? id : undefined, length);
@@ -581,8 +611,8 @@ async function readAppleLyrics(track: Track, isrc: string | undefined, duration:
 
 // A definitive miss is null. An unavailable lookup is undefined.
 export async function readLyssnaLyrics(track: Track, lookupIsrc: Host["lookupIsrc"], source: Source = "lyssna", duration = 0,
-  { onGimmicks, uncurated = false, missedAppleIsrc }: {
-    onGimmicks?: ReportGimmicks; uncurated?: boolean; missedAppleIsrc?: string;
+  { onGimmicks, uncurated = false, appleHint }: {
+    onGimmicks?: ReportGimmicks; uncurated?: boolean; appleHint?: AppleHint;
   } = {}): Promise<Lyrics | null | undefined> {
   if (!track.local && !/^[A-Za-z0-9]{22}$/.test(track.id)) return;
   const isrc = await trackCode(track, lookupIsrc);
@@ -590,7 +620,7 @@ export async function readLyssnaLyrics(track: Track, lookupIsrc: Host["lookupIsr
     if (onGimmicks) void readNewYearCalendar().then(calendar => { if (calendar) onGimmicks(calendar); });
     return null;
   }
-  if (source === "apple_music") return readAppleLyrics(track, isrc, duration, onGimmicks, missedAppleIsrc);
+  if (source === "apple_music") return readAppleLyrics(track, isrc, duration, onGimmicks, appleHint);
   const length = await trackLength(track, duration);
   const answer = await readTrackPath(track.id, trackLyricsPath(track.id, isrc, uncurated, length));
   if (answer?.gimmicks) onGimmicks?.(answer.gimmicks);
@@ -622,7 +652,7 @@ export async function preloadLyssnaTrack(track: LookupTrack, lookupIsrc: Host["l
 
 export async function readLyssnaTrack(track: Track, lookupIsrc: Host["lookupIsrc"], duration: number,
   onGimmicks?: ReportGimmicks):
-  Promise<{ community?: Lyrics | null; apple?: Lyrics; missedAppleIsrc?: string }> {
+  Promise<{ community?: Lyrics | null; apple?: Lyrics; appleHint?: AppleHint }> {
   if (!track.local && !/^[A-Za-z0-9]{22}$/.test(track.id)) return {};
   const isrc = await trackCode(track, lookupIsrc);
   if (track.local && !isrc) {
@@ -636,11 +666,10 @@ export async function readLyssnaTrack(track: Track, lookupIsrc: Host["lookupIsrc
   if (value === undefined) return {};
   if (!value || value.source !== "apple_music") return {
     community: value ? await parseLyrics(value) : null,
-    missedAppleIsrc: answer?.available?.apple_music === "none" ? isrc : undefined,
+    appleHint: isrc ? { isrc, timing: answer?.available?.apple_music, checkedAt: answer?.checkedAt } : undefined,
   };
   const apple = await parseLyrics(value, isrc, length);
-  return { community: null,
-    apple: apple ?? undefined, missedAppleIsrc: apple ? undefined : isrc };
+  return { community: null, apple: apple ?? undefined };
 }
 
 async function parseLyrics(value: LyricsView, isrc?: string, duration?: number): Promise<Lyrics | null> {
@@ -668,7 +697,10 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
   }
   let lyrics: Lyrics;
   try { lyrics = parseLocalTtml(value.ttml, duration); }
-  catch { return null; }
+  catch {
+    logDiagnostic("lyrics", "source-parse-rejected", { apple, timing: value.timing_kind });
+    return null;
+  }
   if (!lyrics.lines.length) return null;
   const hash = apple && value.timing_kind === "word" && value.apple_id && isrc
     ? await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value.ttml))

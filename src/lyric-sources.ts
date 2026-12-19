@@ -1,4 +1,5 @@
 import type { Host, Track } from "./host";
+import { diagnosticLoggingEnabled, logDiagnostic } from "./diagnostics";
 import { clearTemporaryLyrics, hasActiveLyricImport, readLocalLyrics, lyricsChanged } from "./local-lyrics";
 import type { Lyrics } from "./lyssna/types";
 import { clearUnisonCache, parseSpotifyLyrics, readLrcLib, readLrcRed, readUnison, within } from "./remote-lyrics";
@@ -177,7 +178,7 @@ function timingRank(lyrics: Lyrics) {
   return hasWordTiming(lyrics) && !lyrics.estimated_words ? 3 : 2;
 }
 
-type ReadOptions = { preferred?: LyricSource; onAppleUnavailable?: () => void; appleSyncPreference?: AppleSyncPreference;
+type ReadOptions = { preferred?: LyricSource; onUnavailable?: () => void; previousLyrics?: Lyrics; appleSyncPreference?: AppleSyncPreference;
   forCaptions?: boolean; timedOnly?: boolean; forCreator?: boolean; allowLrcRedAi?: boolean };
 export type SyncVersions = { apple: Lyrics; lyssna: Lyrics };
 type LyricsSelection = { lyrics?: Lyrics; syncVersions?: SyncVersions };
@@ -187,12 +188,22 @@ export async function readLyrics(track: Track, duration: number, sources: LyricS
 }
 
 export async function readLyricsSelection(track: Track, duration: number, sources: LyricSource[], host: Host, {
-  preferred, onAppleUnavailable, appleSyncPreference, forCaptions, timedOnly = forCaptions, forCreator, allowLrcRedAi = false,
+  preferred, onUnavailable, previousLyrics, appleSyncPreference, forCaptions, timedOnly = forCaptions, forCreator, allowLrcRedAi = false,
   displayUncurated, onProvisionalLyrics, onGimmicks, isCurrent = () => true,
 }: ReadOptions & { displayUncurated?: boolean; onProvisionalLyrics?: (lyrics: Lyrics) => void;
   onGimmicks?: (gimmicks: SongGimmicks) => void; isCurrent?: () => boolean } = {}): Promise<LyricsSelection> {
   const available = (id: LyricSource) => (!track.local || id !== "spotify") && (!forCreator || id !== "unison");
   sources = sources.filter(available);
+  const trace = diagnosticLoggingEnabled() && !!onUnavailable;
+  if (trace) logDiagnostic("lyrics", "source-order", { order: sources.join(","), preferred, appleSyncPreference, allowLrcRedAi });
+  // Reuse a displayed sync only on a transient failure. A confirmed miss
+  // (null) must still remove it, and superior candidates can still win.
+  function unavailable(id: "apple" | "lyssna") {
+    onUnavailable?.();
+    const keep = previousLyrics?.source === (id === "apple" ? lyssnaAppleSource : "Lyssna");
+    if (trace) logDiagnostic("lyrics", "source-unavailable", { id, keep });
+    return keep ? previousLyrics : undefined;
+  }
   let isrcLookup: Promise<string | undefined> | undefined;
   const lookupIsrc: Host["lookupIsrc"] = (id, known) => isrcLookup ??= track.local
     ? localTrackIsrc(track, duration, host) : host.lookupIsrc(id, known);
@@ -217,7 +228,8 @@ export async function readLyricsSelection(track: Track, duration: number, source
     const uncurated = displayUncurated && readLyssnaLyrics(track, lookupIsrc, "lyssna", duration, {
       onGimmicks: onGimmicks && (gimmicks => { overrides = gimmicks; }), uncurated: true,
     }).catch(() => undefined);
-    const { community } = await readTrack();
+    const { community: result } = await readTrack();
+    const community = result === undefined ? unavailable("lyssna") : result;
     if (!uncurated) return community?.lyssna?.pending ? null : community;
     if (community?.lyssna?.pending) return community;
     if (community && !preferred && !forCaptions) preview(community);
@@ -227,15 +239,14 @@ export async function readLyricsSelection(track: Track, duration: number, source
   })();
   let appleLookup: Promise<Lyrics | null | undefined> | undefined;
   const readApple = () => appleLookup ??= (async () => {
-    const { apple, missedAppleIsrc } = await readTrack();
+    const { apple, appleHint } = await readTrack();
     if (apple) return apple;
     // Availability describes the other sync. Fetch its file only when needed.
     const lyrics = await readLyssnaLyrics(track, lookupIsrc, "apple_music", duration, {
-      missedAppleIsrc,
+      appleHint,
       onGimmicks: onGimmicks && (gimmicks => { appleGimmicks = gimmicks; }),
     }).catch(() => undefined);
-    if (lyrics === undefined) onAppleUnavailable?.();
-    return lyrics;
+    return lyrics === undefined ? unavailable("apple") : lyrics;
   })();
   async function fromSource(id: LyricSource): Promise<Lyrics | undefined> {
     if (id === "local") {
@@ -283,6 +294,14 @@ export async function readLyricsSelection(track: Track, duration: number, source
     if (!pending) {
       inFlight++;
       pending = fromSource(id).catch(() => undefined).finally(() => { inFlight--; });
+      if (trace) {
+        const since = performance.now();
+        void pending.then(lyrics => {
+          if (isCurrent() && !done) logDiagnostic("lyrics", "source-result", {
+            id, rank: lyrics ? timingRank(lyrics) : -1, elapsedMs: Math.round(performance.now() - since),
+          });
+        });
+      }
       started.set(id, pending);
     }
     return pending;
