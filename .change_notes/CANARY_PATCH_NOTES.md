@@ -1,5 +1,15 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-9580d13
+
+### ✨ Highlights
+
+- When recording controls are available, right-click a song and choose **Delete saved audio** to remove its partial and complete recordings from this device.
+
+### 🛠️ Fixes
+
+- Recordings stuck at 99% can now recover from short capture stalls when a previous recording or replay confirms the music is continuous.
+
 ## v1.7.0-bc185ca
 
 ### ✨ Highlights
