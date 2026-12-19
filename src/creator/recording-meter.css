@@ -81,6 +81,20 @@
   font: inherit;
   cursor: pointer;
 }
+[data-lyssna-column-order] .main-trackList-trackListHeaderRow {
+  user-select: none;
+}
+[data-lyssna-column-order] [data-lyssna-dragging] {
+  opacity: .55;
+}
+[data-lyssna-column-order] [data-lyssna-drop] {
+  --drop-edge: 2px;
+  box-shadow: inset var(--drop-edge) 0 var(--text-bright-accent, #1ed760);
+}
+[data-lyssna-column-order] [data-lyssna-drop="after"]:dir(ltr),
+[data-lyssna-column-order] [data-lyssna-drop="before"]:dir(rtl) {
+  --drop-edge: -2px;
+}
 .lyssna-recorded-header button svg {
   width: 16px;
   height: 16px;

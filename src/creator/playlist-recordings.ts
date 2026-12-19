@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import { PlaylistExportMenu } from "./playlist-export-menu";
+import { playlistColumnOrder } from "./playlist-column-order";
 import type { Host } from "../host";
 import { Spicetify } from "../enhancements/compat";
 import { rowSelector, spotifyTrackRow } from "../enhancements/features/unavailableTrackMenu";
@@ -78,6 +79,7 @@ export function startPlaylistRecordings(host: Host) {
     sort.title = "Sort by recording progress";
     column.append(sort);
     let grid: HTMLElement | null = null;
+    let stopOrdering: (() => void) | undefined;
     const divider = document.createElement("div");
     divider.className = "main-trackList-rowSeperator";
     divider.tabIndex = 0;
@@ -116,6 +118,8 @@ export function startPlaylistRecordings(host: Host) {
       resize(width + direction() * (event.key === "ArrowLeft" ? -8 : 8), true);
     };
     function detachColumn() {
+      stopOrdering?.();
+      stopOrdering = undefined;
       grid?.style.removeProperty("--lyssna-recorded-width");
       column.remove();
       const count = column.getAttribute("aria-colindex");
@@ -205,12 +209,17 @@ export function startPlaylistRecordings(host: Host) {
         grid = activeGrid;
         if (grid) resize(width);
       }
-      const headings = grid?.querySelector(".main-trackList-trackListHeaderRow");
+      const headings = grid?.querySelector<HTMLElement>(".main-trackList-trackListHeaderRow");
       if (grid && headings) {
-        if (column.parentElement !== headings) headings.append(column);
+        if (column.parentElement !== headings) {
+          stopOrdering?.();
+          stopOrdering = undefined;
+          headings.append(column);
+        }
         const count = headings.querySelectorAll(":scope > [role=columnheader]").length;
         if (column.getAttribute("aria-colindex") !== String(count)) column.setAttribute("aria-colindex", String(count));
         if (grid.getAttribute("aria-colcount") === String(count - 1)) grid.setAttribute("aria-colcount", String(count));
+        stopOrdering ??= playlistColumnOrder(grid, headings);
       }
       stale.forEach(marker => { marker.remove(); markers.delete(marker); });
     }
