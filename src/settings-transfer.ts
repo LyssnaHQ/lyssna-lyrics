@@ -28,7 +28,7 @@ const choices = {
   lyrics_year_position: ["off", "left", "right"],
   fullscreen_always_show: ["none", "controls", "time", "both"],
   fullscreen_volume: ["off", "left", "right", "below"],
-  lyrics_word_filter: ["off", "gibberish", "lower", "upper"],
+  lyrics_word_filter: ["off", "sentence", "gibberish", "lower", "upper"],
   lyrics_cache_action: ["song", "reload", "all"],
   apple_animated_artwork: ["off", "canvas", "cover"],
 };

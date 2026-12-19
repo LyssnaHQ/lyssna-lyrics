@@ -105,7 +105,7 @@ const CHOICES = [
   ["viewControlsPosition", "lyrics_toolbar_bottom", { Top: false, Bottom: true }],
   ["hideHidingIcon", "settings_hide_buttons", { true: false, false: true }],
   ["escapeKeyFunction", "lyrics_escape_exits", { "Exit Fullscreen": false, "Exit Fully": true }],
-  ["memeFormat", "lyrics_word_filter", { Off: "off", Gibberish: "gibberish", "all lowercase": "lower", "ALL UPPERCASE": "upper" }],
+  ["memeFormat", "lyrics_word_filter", { Off: "off", "Sentence case": "sentence", Gibberish: "gibberish", "all lowercase": "lower", "ALL UPPERCASE": "upper" }],
   ["pinnedFooterMode", "lyrics_pinned_footer", { Off: "off", "No Writers": "no_writers", Full: "full" }],
   ["alwaysShowInFullscreen", "fullscreen_always_show", { None: "none", Controls: "controls", Time: "time", Both: "both" }],
   ["showVolumeSliderFullscreen", "fullscreen_volume", { Off: "off", Left: "left", Right: "right", Below: "below" }],

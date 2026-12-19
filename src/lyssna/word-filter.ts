@@ -1,19 +1,20 @@
 import type { Line, Lyrics } from "./types";
 import { gibberishLine, gibberishSyllables } from "./gibberish";
+import { sentenceCaseLine } from "./sentence-case";
 
-/** Unique Word Filters from Spicy Lyrics' Effects: every lyric word in
- *  lower or upper case, or respelled as gibberish (see gibberish.ts).
- *  Translations and readings are left alone. */
-export type WordFilter = "off" | "gibberish" | "lower" | "upper";
+/** Display styling leaves translations, readings and source lyrics alone. */
+export type WordFilter = "off" | "sentence" | "gibberish" | "lower" | "upper";
 
 export const WORD_FILTER_OPTIONS = [
   ["off", "Off"],
+  ["sentence", "Sentence case"],
   ["gibberish", "Gibberish"],
   ["lower", "all lowercase"],
   ["upper", "ALL UPPERCASE"],
 ] as const satisfies readonly (readonly [WordFilter, string])[];
 
 const filtered = {
+  sentence: new WeakMap<Lyrics, Lyrics>(),
   gibberish: new WeakMap<Lyrics, Lyrics>(),
   lower: new WeakMap<Lyrics, Lyrics>(),
   upper: new WeakMap<Lyrics, Lyrics>(),
@@ -45,7 +46,7 @@ export function filterWords<T extends Lyrics | null | undefined>(
       filter === "lower" ? text.toLocaleLowerCase() : text.toLocaleUpperCase();
     result = {
       ...lyrics,
-      lines: lyrics.lines.map((line) =>
+      lines: filter === "sentence" ? lyrics.lines.map(sentenceCaseLine) : lyrics.lines.map((line) =>
         filter === "gibberish"
           ? gibberish(line)
           : {

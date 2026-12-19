@@ -380,13 +380,13 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
         </SettingRow>,
         <SettingRow
           key="word-filter"
-          label="Unique word filters"
-          help="Show every lyric word in lower case or upper case, or respell lyrics as gibberish the way they sound."
-          keywords="word filter lowercase uppercase case meme gibberish wenomechainsama"
+          label="Lyric styling"
+          help="Change how lyrics appear during playback. Sentence case capitalizes English lines, quotes and familiar names."
+          keywords="unique word filters lowercase uppercase sentence case proper nouns brands meme gibberish wenomechainsama"
         >
           <Dropdown
             className="settings-select"
-            aria-label="Unique word filters"
+            aria-label="Lyric styling"
             value={settings.lyrics_word_filter ?? "off"}
             onChange={choice =>
               onSettings({

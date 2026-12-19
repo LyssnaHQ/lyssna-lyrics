@@ -46,7 +46,7 @@ export const quickEffects = [
   { id: "lyrics_highlighter", kind: "toggle", label: "Highlighter", Icon: HighlighterIcon },
   { id: "lyrics_visualiser", kind: "toggle", label: "Visualiser", Icon: () => <ChartNoAxesColumn size={18} strokeWidth={1.8} aria-hidden="true" /> },
   { id: "animator", kind: "picker", label: "Animator Presets", Icon: AnimatorIcon },
-  { id: "word-filter", kind: "picker", label: "Unique word filters", Icon: () => <CaseSensitive size={18} strokeWidth={1.8} aria-hidden="true" /> },
+  { id: "word-filter", kind: "picker", label: "Lyric styling", Icon: () => <CaseSensitive size={18} strokeWidth={1.8} aria-hidden="true" /> },
   { id: "lyric-font", kind: "picker", label: "Lyrics font", Icon: () => <Type size={18} strokeWidth={1.8} aria-hidden="true" /> },
   { id: "romanized", kind: "picker", label: "Romanization", Icon: RomanizationIcon },
   { id: "lyrics_translations", kind: "picker", label: "Translations", Icon: TranslationIcon },
@@ -56,7 +56,7 @@ export type QuickEffectChoice = Extract<(typeof quickEffects)[number], { kind: "
 
 const choiceIcons = {
   Lyssna: Sparkles, AppleStyle: Sun, Legacy: History, Bouncy: ArrowUpDown, Custom: SlidersHorizontal,
-  off: Ban, gibberish: Shuffle, lower: CaseLower, upper: CaseUpper,
+  off: Ban, sentence: CaseSensitive, gibberish: Shuffle, lower: CaseLower, upper: CaseUpper,
   inline: Rows2, replace: Replace,
 };
 

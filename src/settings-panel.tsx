@@ -449,7 +449,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       range("animation_fps_cap", "Animation frame rate", "The most frames per second animations draw while the limit is on.",
         "fps frame rate", [15, 240, 1], " fps", !settings.animation_fps_cap_enabled),
     ]],
-    ["Lyrics", "Language", Languages, rowsFor("romanized", "lyrics_translations", "romaji_as_written")],
+    ["Lyrics", "Language", Languages, rowsFor("word-filter", "romanized", "lyrics_translations", "romaji_as_written")],
     ["Lyrics", "Credits", BadgeInfo, [
       ...rowsFor("pinned-footer", "lyrics_credits_follow"),
       <SettingRow key="lyrics_discord_usernames" label="Discord display name in credits"
@@ -473,7 +473,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ]],
     ["Lyrics", "Line layout", LayoutTemplate, rowsFor("lyrics_right_align", "lyrics_flip_duet", "lyrics_wide_duet", "lyrics_line_hover", "lyrics_sections"), true],
     ["Lyrics", "Loading and missing lyrics", ListFilter, rowsFor("lyrics_skeleton", "lyrics_no_lyrics_notice"), true],
-    ["Effects", "Animation and text effects", Sparkles, rowsFor("animator", "word-filter", "lyrics_rainbow")],
+    ["Effects", "Animation and text effects", Sparkles, rowsFor("animator", "lyrics_rainbow")],
     ["Effects", "Lyric modes", AlignLeft, rowsFor("lyrics_simple", "lyrics_minimal", "lyrics_keep_overlaps"), true],
     ["Effects", "Space Gravity", Orbit, [
       ...rowsFor("space_gravity", "gravity_word_density"),
