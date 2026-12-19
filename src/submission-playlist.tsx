@@ -13,6 +13,7 @@ import { canReview, reviewApproved, type ReviewLink, type ReviewSubmission } fro
 
 type Kind = keyof typeof kinds;
 const withReviews = (kind: Kind) => kind === "reviewed" || kind === "combined";
+const minimumShare = (kind: Kind) => kind === "submissions" ? 30 : 10;
 const descriptions: Record<Kind, string> = {
   submissions: "Your originals and credited edits.",
   contributions: "Your credited edits to other people's songs.",
@@ -155,14 +156,17 @@ async function contributions(account: string, prefs: Preferences, kind: Kind, gu
     }
   };
   const eligible: Contribution[] = [];
+  const minor = (song: Contribution) => song.share < minimumShare(kind);
+  const excludedTracks = new Set<string>();
   let excluded = 0;
   const reviews = withReviews(kind)
     ? new Map(await sharedRead(reviewReads, account, () => reviewedSongs(account, guard)))
     : new Map<string, Contribution>();
   for (const song of songs) {
     if (kind !== "submissions" && song.original) continue;
-    if (!song.original && !prefs.includeMinor && song.share < 10) {
+    if (!prefs.includeMinor && minor(song)) {
       if (!reviews.has(song.song_id)) excluded++;
+      if (song.spotify_id) excludedTracks.add("spotify:track:" + song.spotify_id);
       continue;
     }
     const review = reviews.get(song.song_id);
@@ -172,12 +176,14 @@ async function contributions(account: string, prefs: Preferences, kind: Kind, gu
       reviews.delete(song.song_id);
     } else eligible.push(song);
   }
-  const filter = eligible.some(song => song.spotify_id && !song.original && song.share < 10) ? "Includes minor contributions" : "";
+  const filter = eligible.some(song => song.spotify_id && minor(song)) ? "Includes minor contributions" : "";
   for (const review of reviews.values()) eligible.push(review);
   eligible.sort((a, b) => compare(a, b) || a.title.localeCompare(b.title) || a.song_id.localeCompare(b.song_id));
   const linked = eligible.filter(song => /^[a-zA-Z0-9]{22}$/.test(song.spotify_id ?? ""));
   const tracks = [...new Set(linked.map(song => `spotify:track:${song.spotify_id}`))];
-  return { tracks, filter, missing: eligible.length - linked.length, excluded };
+  const allFiltered = kind === "submissions" && prefs.managed?.length &&
+    prefs.managed.every(uri => excludedTracks.has(uri));
+  return { tracks, filter, missing: eligible.length - linked.length, excluded, allFiltered };
 }
 
 async function playlistRows(api: PlaylistPlatform["PlaylistAPI"], uri: string) {
@@ -202,10 +208,12 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
   };
   guard();
   const prefs = read(key);
-  const { tracks, filter, missing, excluded } = await contributions(account, prefs, kind, guard);
+  const { tracks, filter, missing, excluded, allFiltered } = await contributions(account, prefs, kind, guard);
   const details = (excluded ? ` ${excluded} small contributions excluded.` : "") +
     (missing ? ` ${missing} without Spotify links skipped.` : "");
-  if (!tracks.length) return { tone: "warning", message: "No matching tracks. No changes made." + details };
+  // Only clear the last managed rows when every one is explicitly below the cutoff.
+  if (!tracks.length && !(prefs.uri && allFiltered))
+    return { tone: "warning", message: "No matching tracks. No changes made." + details };
   const platform = (spotikit()?.Platform ?? spicetify()?.Platform) as unknown as PlaylistPlatform | undefined;
   const api = platform?.PlaylistAPI;
   if (!api?.getContents || !api.add || !api.remove || !platform?.RootlistAPI?.createPlaylist)
@@ -459,8 +467,7 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
       </Dropdown>
     </SettingRow>
     {kind !== "reviewed" && <SettingRow settingId="submission-playlist-minor" label="Include minor contributions"
-      help={kind === "submissions" ? "Include songs where your share is below 10%. Your original submissions always qualify."
-        : "Include edits where your share is below 10%."}>
+      help={`Include ${kind === "submissions" ? "songs" : "edits"} where your share is below ${minimumShare(kind)}%.`}>
       <Toggle label="Include minor contributions" disabled={!!task} checked={prefs.includeMinor}
         onChange={includeMinor => save({ ...prefs, includeMinor })} />
     </SettingRow>}
