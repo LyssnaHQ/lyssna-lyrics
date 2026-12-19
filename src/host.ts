@@ -698,6 +698,12 @@ export function getHost() {
       throw new Error("This album has too many tracks to match at once. Enter a track link instead.");
     },
     lookupTrack,
+    async lookupTracks(ids: string[]) {
+      if (!spotifyWeb || !ids.length || ids.length > 50 || ids.some(id => !/^[A-Za-z0-9]{22}$/.test(id))) return;
+      const result = await spotifyWeb.get("https://api.spotify.com/v1/tracks?ids=" + ids.join(",")) as { tracks?: unknown[] };
+      if (Array.isArray(result?.tracks) && result.tracks.length === ids.length)
+        return result.tracks.map(track => isTtmlTrack(track) ? track : undefined);
+    },
     async lookupSongwriters(id: string, role?: "lyricist") {
       if (!/^[A-Za-z0-9]{22}$/.test(id)) return;
       let cached = trackCredits.get(id);
