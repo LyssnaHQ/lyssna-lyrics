@@ -407,7 +407,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
       </div>
     </SettingRow>)}
     <SettingRow key="playlist_recording_progress" settingId="playlist_recording_progress" label="Playlist recording progress"
-      help="Show progress beside song durations, count complete recordings and sort playlists by Recorded.">
+      help="Show a sortable Recorded column and a count of complete recordings on Spotify playlists.">
       <Toggle label="Playlist recording progress" checked={playlistProgress} disabled={!!busy} onChange={value => {
         if (!value) resetPlaylist();
         setPlaylistProgress(value);

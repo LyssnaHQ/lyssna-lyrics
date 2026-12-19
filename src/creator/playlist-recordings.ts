@@ -59,11 +59,28 @@ export function startPlaylistRecordings(host: Host) {
           node instanceof Element && node !== header && !node.classList.contains("lyssna-recorded-ring")))) schedule();
     });
     const markers = new Set<HTMLElement>();
+    const column = document.createElement("div");
+    column.className = "lyssna-recorded-header";
+    column.setAttribute("role", "columnheader");
+    const sort = document.createElement("button");
+    sort.type = "button";
+    sort.textContent = "Recorded";
+    sort.title = "Sort by recording progress";
+    column.append(sort);
+    let grid: HTMLElement | null = null;
+    function detachColumn() {
+      column.remove();
+      const count = column.getAttribute("aria-colindex");
+      if (grid && count && grid.getAttribute("aria-colcount") === count)
+        grid.setAttribute("aria-colcount", String(Number(count) - 1));
+      grid = null;
+    }
     cleanup = () => {
       abort.abort();
       cancelAnimationFrame(frame);
       observer.disconnect();
       header.remove();
+      detachColumn();
       markers.forEach(marker => marker.remove());
     };
     const [playlist, records] = await Promise.all([readRecordedPlaylist(id, signal), listRecordedTracks()]);
@@ -96,28 +113,30 @@ export function startPlaylistRecordings(host: Host) {
       const actions = main?.querySelector('[data-testid="action-bar-row"]');
       if (actions && header.parentElement !== actions) actions.append(header);
       const stale = new Set(markers);
+      let activeGrid: HTMLElement | null = null;
       for (const row of main!.querySelectorAll<HTMLElement>(rowSelector)) {
         const track = spotifyTrackRow(row);
         const uri = track?.uri ?? row.dataset.uri;
         if (!uri || !durations.has(uri) || (track?.context && track.context !== playlist.uri)) continue;
-        const end = row.querySelector(".main-trackList-rowSectionEnd") ?? row;
-        const duration = end.querySelector(".main-trackList-duration, [data-testid='track-duration']")
-          ?? [...end.querySelectorAll("div,span,time")].find(el =>
-            !el.childElementCount && /^(?:\d+:)?\d{1,3}:\d{2}$/.test(el.textContent?.trim() ?? ""));
-        if (!duration) continue;
+        const list = row.closest<HTMLElement>('[role="grid"]');
+        if (!list || (activeGrid && list !== activeGrid)) continue;
+        activeGrid = list;
         const entry = saved.get(uri);
         const percent = complete.has(uri) ? 100 : recordingPercent(entry, durations.get(uri) || 0, false) ?? 0;
-        let ring = duration.nextElementSibling as HTMLElement | null;
-        if (!(ring instanceof HTMLElement) || !ring.classList.contains("lyssna-recorded-ring")) {
+        let ring = row.querySelector<HTMLElement>(":scope > .lyssna-recorded-ring");
+        if (!ring) {
           const marker = document.createElement("span");
           marker.className = "lyssna-recorded-ring ttml-recording-trigger";
           const circle = document.createElement("span");
           circle.className = "ttml-recording-ring";
           circle.setAttribute("aria-hidden", "true");
           marker.append(circle, document.createElement("span"));
-          duration.after(marker);
+          marker.setAttribute("role", "gridcell");
+          row.append(marker);
           ring = marker;
         }
+        const index = String(row.querySelectorAll(":scope > [role=gridcell]").length);
+        if (ring.getAttribute("aria-colindex") !== index) ring.setAttribute("aria-colindex", index);
         stale.delete(ring);
         markers.add(ring);
         const label = percent + "% recorded";
@@ -127,6 +146,15 @@ export function startPlaylistRecordings(host: Host) {
           ring.style.setProperty("--recorded", percent + "%");
           ring.lastElementChild!.textContent = percent + "%";
         }
+      }
+      if (grid !== activeGrid) detachColumn();
+      grid = activeGrid;
+      const headings = grid?.querySelector(".main-trackList-trackListHeaderRow");
+      if (grid && headings) {
+        if (column.parentElement !== headings) headings.append(column);
+        const count = headings.querySelectorAll(":scope > [role=columnheader]").length;
+        if (column.getAttribute("aria-colindex") !== String(count)) column.setAttribute("aria-colindex", String(count));
+        if (grid.getAttribute("aria-colcount") === String(count - 1)) grid.setAttribute("aria-colcount", String(count));
       }
       stale.forEach(marker => { marker.remove(); markers.delete(marker); });
     }

@@ -21,16 +21,44 @@
   color: #fff;
   background: #ffffff14;
 }
+/* Append an implicit track after Spotify's named [last] duration column.
+   Keep Spotify's own responsive grid template and native controls intact. */
+.main-trackList-trackListRowGrid:has(> :is(.lyssna-recorded-header, .lyssna-recorded-ring)) {
+  grid-auto-columns: 80px;
+  --first-min-width: 110px;
+  --var1-min-width: 80px;
+  --var2-min-width: 80px;
+}
+.lyssna-recorded-header,
 .lyssna-recorded-ring.ttml-recording-trigger {
+  grid-column: -1;
+  grid-row: 1;
+  display: flex;
+  align-self: center;
+  justify-content: center;
   --muted: var(--text-subdued, #b3b3b3);
-  flex: none;
-  min-width: 62px;
+}
+.lyssna-recorded-ring.ttml-recording-trigger {
   pointer-events: none;
 }
-.main-trackList-rowSectionEnd:has(.lyssna-recorded-ring) {
-  min-width: max-content;
-  justify-self: end;
+.lyssna-recorded-header button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
 }
+.lyssna-recorded-header button:hover { color: var(--text-base, #fff); }
+.lyssna-recorded-header:is([aria-sort="ascending"], [aria-sort="descending"]) button {
+  color: var(--text-positive, #1ed760);
+}
+.lyssna-recorded-header[aria-sort="ascending"] button::after { content: "\25B4"; }
+.lyssna-recorded-header[aria-sort="descending"] button::after { content: "\25BE"; }
 .ttml-recording-ring {
   width: 15px;
   height: 15px;

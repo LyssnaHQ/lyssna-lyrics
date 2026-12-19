@@ -272,6 +272,20 @@ export function startRandomPlaylistSort(host: Host) {
     activeButton.setAttribute("aria-label", playing ? "Pause" : "Play");
   }
 
+  function chooseSort(current: HTMLButtonElement, uri: string, recording: boolean, fromMenu: boolean) {
+    const controller = sortControl(current, uri);
+    if (!(recording ? recordingEnabled : enabled()) || !current.isConnected || !controller) return;
+    const present = controller.sortState;
+    if (fromMenu) current.click();
+    scores = undefined;
+    snapshots.clear();
+    const base = { field: present?.field ?? "TITLE", order: present?.order ?? "ASC" };
+    controller.setSortState(recording
+      ? { ...base, lyssnaRecorded: present?.lyssnaRecorded === "desc" ? "asc" : "desc" }
+      : { ...base, lyssnaRandomSeed: randomNumber() });
+    schedule();
+  }
+
   function sync() {
     const playlist = playlistPath.exec(host.viewLocation() ?? "");
     const view = playlist ? host.mainView() : undefined;
@@ -298,6 +312,19 @@ export function startRandomPlaylistSort(host: Host) {
     } else {
       clearLabel();
       if (selected && state && !available) sort?.setSortState({ field: state.field, order: state.order });
+    }
+    const column = recordingEnabled && view?.querySelector<HTMLElement>(".lyssna-recorded-header");
+    if (column) {
+      const direction = state?.lyssnaRecorded;
+      column.setAttribute("aria-sort", direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none");
+      const button = column.querySelector("button");
+      if (button) {
+        button.disabled = !sort;
+        button.onclick = event => {
+          event.stopPropagation();
+          chooseSort(current, uri, true, false);
+        };
+      }
     }
     const menu = document.getElementById(current.getAttribute("aria-controls") ?? "");
     if (!menu || menu.getAttribute("role") !== "menu") return;
@@ -340,19 +367,7 @@ export function startRandomPlaylistSort(host: Host) {
       option.setAttribute("data-encore-id", "menuRow");
       option.setAttribute("data-row-size", sample.getAttribute("data-row-size") ?? "small");
       styleSortOption(option, label, sample, checked, viewChoice);
-      option.addEventListener("click", () => {
-        const controller = sortControl(current, uri);
-        if (!(recording ? recordingEnabled : enabled()) || !current.isConnected || !controller) return;
-        const present = controller.sortState;
-        current.click();
-        scores = undefined;
-        snapshots.clear();
-        const base = { field: present?.field ?? "TITLE", order: present?.order ?? "ASC" };
-        controller.setSortState(recording
-          ? { ...base, lyssnaRecorded: present?.lyssnaRecorded === "desc" ? "asc" : "desc" }
-          : { ...base, lyssnaRandomSeed: randomNumber() });
-        schedule();
-      });
+      option.addEventListener("click", () => chooseSort(current, uri, recording, true));
       useVisibleEncoreMenuOrder(menu, () => !!menu.querySelector("[" + randomRow + "]"));
       menu.insertBefore(option, sectionEnd ?? null);
       if (checked && menu.contains(document.activeElement) && document.activeElement?.hasAttribute(inactiveSort))
@@ -364,7 +379,7 @@ export function startRandomPlaylistSort(host: Host) {
     if (frame) return;
     frame = requestAnimationFrame(() => { frame = 0; sync(); });
   }
-  const selector = triggerSelector + ', [role="menu"][id^="sortboxlist-"]';
+  const selector = triggerSelector + ', .lyssna-recorded-header, [role="menu"][id^="sortboxlist-"]';
   const observer = new MutationObserver(records => {
     if (!playlistPath.test(host.viewLocation() ?? "") && !trigger) return;
     const loadingPlaylist = freshPlaylist ? host.mainView() : null;
