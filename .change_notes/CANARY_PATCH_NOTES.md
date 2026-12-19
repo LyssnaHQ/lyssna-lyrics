@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-dffaedd
+
+### ✨ Highlights
+
+- With **Recorded** enabled, drag playlist headings sideways to rearrange columns. Your order is saved on this device.
+
 ## v1.7.0-aece094
 
 ### 🛠️ Fixes
