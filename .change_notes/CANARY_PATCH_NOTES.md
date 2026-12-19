@@ -6,6 +6,12 @@
 
 - Fixed duplicate sort arrows in the playlist progress column.
 
+## v1.7.0-8b292d8
+
+### 🎤 Lyrics
+
+- **Word filters** is now **Lyric styling** under **Lyrics > Language**. Choose **Sentence case** to capitalize lines, quotes and familiar names during playback without changing saved lyrics.
+
 ## v1.7.0-e40da85
 
 ### 🎤 Lyrics
