@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-444e2ff
+
+### 🛠️ Fixes
+
+- **Submissions** playlists now require at least a 30% share unless **Include minor contributions** is enabled. Refresh to apply the cutoff to existing tracks.
+
 ## v1.7.0-1bf93d3
 
 ### ✨ Highlights
