@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-4024a12
+
+### ⚙️ Settings
+
+- On supported desktop clients, choose **Tools > Recording output** to use a specific device at 100% Spotify volume during recording. The default stays at 50% on your current output.
+
 ## v1.7.0-616b973
 
 ### ⚙️ Settings
