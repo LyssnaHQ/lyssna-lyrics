@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-93c8a6c
+
+### ⚙️ Settings
+
+- **Manage Stored Data** now supports **Select all**, Shift-click for ranges, and Ctrl-click or Cmd-click to toggle individual rows.
+
 ## v1.7.0-444e2ff
 
 ### 🛠️ Fixes
