@@ -47,7 +47,9 @@ export async function readExportAudio(key: string, duration?: number) {
 }
 
 async function prepare(host: Host, item: Item, format: RecordingFormat | "cover", worker: () => Worker,
-  onSong: (track: TtmlTrack) => void, signal: AbortSignal, song?: PlaylistSong) {
+  { song, fullOnly = !!song, signal, onSong }: {
+    song?: PlaylistSong; fullOnly?: boolean; signal?: AbortSignal; onSong?: (track: TtmlTrack) => void;
+  }) {
   if (format === "cover") {
     const blob = await readStoredMotionArtwork(item.key, { touch: false });
     if (!blob) return;
@@ -58,12 +60,12 @@ async function prepare(host: Host, item: Item, format: RecordingFormat | "cover"
   const local = localSongTags(id);
   const knownDuration = song?.duration || item.duration || local?.duration;
   const track = !local && (!knownDuration || !song) ? await within(host.lookupTrack(id), 4000) : undefined;
-  if (track) onSong(track);
+  if (track) onSong?.(track);
   const duration = knownDuration || track?.duration_ms;
-  if (song && !duration) return;
-  if (song && duration && item.coverage && !couldBeComplete(item.coverage.frames, duration, item.coverage.sampleRate)) return;
+  if (fullOnly && !duration) return;
+  if (fullOnly && duration && item.coverage && !couldBeComplete(item.coverage.frames, duration, item.coverage.sampleRate)) return;
   const audio = await request<SavedRecording | undefined>(worker(), { action: "read", key: item.key, duration }, signal);
-  if (!audio || (song && !audio.full)) return;
+  if (!audio || (fullOnly && !audio.full)) return;
   signal?.throwIfAborted();
   const metadata = await readRecordingMetadata(host, {
     id, title: song?.title || track?.name || local?.title || id,
@@ -78,6 +80,21 @@ async function prepare(host: Host, item: Item, format: RecordingFormat | "cover"
 }
 
 let exporting = false;
+
+export async function exportCompleteTrack(host: Host, key: string, duration: number | undefined, format: RecordingFormat) {
+  if (!recordingExportEnabled()) return;
+  if (exporting) throw new Error("Another export is in progress.");
+  const worker = new ExportWorker();
+  exporting = true;
+  try {
+    const file = await prepare(host, { key, duration }, format, () => worker, { fullOnly: true });
+    if (!file) throw new Error("No complete recording available.");
+    if (recordingExportEnabled()) downloadStoredFile(file.blob, file.name.slice(0, -format.length - 1), format);
+  } finally {
+    worker.terminate();
+    exporting = false;
+  }
+}
 
 // One encoder at a time. The ZIP stores already encoded files without recompressing them.
 export async function exportStored(host: Host, items: Item[], format: RecordingFormat | "cover",
@@ -115,7 +132,7 @@ export async function exportStored(host: Host, items: Item[], format: RecordingF
           cover: track.album?.images?.at(-1)?.url || preview.cover,
         }, index, items.length);
       };
-      const file = await prepare(host, item, format, worker, onSong, signal, song).catch(error => {
+      const file = await prepare(host, item, format, worker, { onSong, signal, song }).catch(error => {
         if (error instanceof WorkerFailure) throw error;
         failed++;
         return undefined;

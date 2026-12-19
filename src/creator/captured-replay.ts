@@ -38,7 +38,7 @@ type TrackRecording = { uri: string; frames: number; sampleRate?: number; bytes?
   sealed?: boolean; sealVersion?: number; version?: 2 };
 export type RecordingVersion = 1 | 2;
 export type RecordingCoverage = { uri: string; frames: number; sampleRate: number; sealed?: boolean };
-export type RecordingUpdate = RecordingCoverage & { seconds: number[] };
+export type RecordingUpdate = RecordingCoverage & { seconds: number[]; duration?: number };
 
 // Serialize writes for the same song across Spotify windows.
 function withRecordingWrite<T>(uri: string, write: () => Promise<T>): Promise<T> {
@@ -454,7 +454,7 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
       if (seconds.length) {
         tracks.put(next);
         const sealed = await sealRecording(tracks, tiles, next, compact, uri, duration);
-        summary = { uri, sampleRate, frames: next.frames + compactFrames, sealed, seconds };
+        summary = { uri, sampleRate, frames: next.frames + compactFrames, sealed, seconds, duration };
       }
     }
   } catch (error) {
