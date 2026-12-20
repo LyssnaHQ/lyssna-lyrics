@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-5d262be
+
+### ✨ Highlights
+
+- Playlists sorted by **Recorded** now reorder automatically as recordings progress, upgrade to V3 or get deleted. Your chosen sort direction stays the same.
+
 ## v1.7.0-97dad69
 
 ### ✨ Highlights
