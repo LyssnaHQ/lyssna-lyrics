@@ -934,6 +934,7 @@ export function getHost() {
     djNarrating: () => isDJNarration(playerState()),
     playbackId: () => playerState()?.playbackId,
     playbackContextUri: () => playerState()?.context?.uri,
+    playbackItemUri: () => currentTrack()?.uri,
     playbackItemUid: () => playerState()?.item?.uid,
     creatorPlaybackContext,
     async restoreCreatorPlaybackContext(snapshot: CreatorPlaybackContext, position: number, playing: boolean) {

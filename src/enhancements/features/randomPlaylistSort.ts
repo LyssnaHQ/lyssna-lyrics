@@ -163,21 +163,46 @@ export function startRandomPlaylistSort(host: Host) {
     return (item.coverage.version ?? 1) * 101 + percent;
   }
   let refreshTimer: number | undefined;
-  function recordingChanged(event: Event) {
+  // The progress rings listen directly to saves. Keep the sort snapshot
+  // unchanged during capture, even if Spotify requests another page.
+  let deferred: { coverage: RecordingUpdate; snapshot: NonNullable<typeof scores> } | undefined;
+  function flushRecording() {
+    if (!deferred || deferred.coverage.uri === host.playbackItemUri()) return;
+    const { coverage, snapshot } = deferred;
+    deferred = undefined;
+    if (snapshot === scores) recordingChanged(coverage);
+  }
+  host.watch(flushRecording);
+  window.addEventListener(savedAudioUpdated, event => {
+    if (!scores || !recordingEnabled) return;
+    flushRecording();
+    const coverage = (event as CustomEvent<RecordingUpdate>).detail;
+    if (!coverage.sealed && coverage.uri === host.playbackItemUri()) {
+      deferred = { coverage, snapshot: scores };
+      return;
+    }
+    if (deferred?.coverage.uri === coverage.uri) deferred = undefined;
+    recordingChanged(coverage);
+  });
+  window.addEventListener(savedAudioCleared, event => {
+    const uri = event instanceof CustomEvent ? event.detail : undefined;
+    if (!uri || deferred?.coverage.uri === uri) deferred = undefined;
+    recordingChanged(undefined, uri);
+  });
+  function recordingChanged(coverage?: RecordingUpdate, clearedUri?: string) {
     const pending = scores;
     if (!pending || !recordingEnabled) return;
     void pending.then(records => {
       if (scores !== pending) return;
-      if (event.type === savedAudioUpdated) {
-        const coverage = (event as CustomEvent<RecordingUpdate>).detail;
+      if (coverage) {
         const old = records.get(coverage.uri);
         const duration = coverage.duration || old?.duration;
         const track = { uri: coverage.uri, duration };
         const before = recordingOrder(records, track);
         records.set(coverage.uri, { coverage, duration });
         if (duration && before === recordingOrder(records, track)) return;
-      } else if (event instanceof CustomEvent && event.detail) {
-        if (!records.delete(event.detail)) return;
+      } else if (clearedUri) {
+        if (!records.delete(clearedUri)) return;
       } else records.clear();
       if (refreshTimer !== undefined) return;
       refreshTimer = window.setTimeout(() => {
@@ -193,8 +218,6 @@ export function startRandomPlaylistSort(host: Host) {
       }, 350);
     }, () => {});
   }
-  window.addEventListener(savedAudioUpdated, recordingChanged);
-  window.addEventListener(savedAudioCleared, recordingChanged);
   const nativeQuery = (query?: Query) => ({ ...query, sort: undefined });
 
   async function sortedPage<K extends "items" | "data", P extends Rows & Record<K, PlaylistEntry[]>>(
