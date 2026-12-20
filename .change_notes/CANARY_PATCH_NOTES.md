@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-e4d425e
+
+### ✨ Highlights
+
+- When sorting by **Recorded**, progress updates live while the song stays in place. The list reorders when the song changes or recording reaches 100%.
+
 ## v1.7.0-6e9f5bd
 
 ### 🛠️ Fixes
