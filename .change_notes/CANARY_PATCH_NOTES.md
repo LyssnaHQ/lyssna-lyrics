@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-6e9f5bd
+
+### 🛠️ Fixes
+
+- Reopening a playlist sorted by **Recorded** now reapplies your saved direction so the rows match the arrow without two extra clicks.
+
 ## v1.7.0-5d262be
 
 ### ✨ Highlights
