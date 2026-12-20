@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-97dad69
+
+### ✨ Highlights
+
+- Sort playlists by **Recorded** to see unrecorded tracks first, then V2, then V3. Click again to reverse the order. Tracks within each version sort by recording progress.
+
 ## v1.7.0-938bf34
 
 ### ✨ Highlights
