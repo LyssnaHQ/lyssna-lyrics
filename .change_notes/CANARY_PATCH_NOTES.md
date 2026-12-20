@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-938bf34
+
+### ✨ Highlights
+
+- **Unison** is now off by default on new installs and when you reset lyric sources. Your saved source choices stay the same.
+
 ## v1.7.0-7ccfec3
 
 ### ✨ Highlights
