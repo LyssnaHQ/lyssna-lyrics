@@ -1,12 +1,12 @@
 import { readSettings, settingsEvent } from "../../settings";
-import { listRecordedTracks, recordingPercent } from "../../creator/captured-replay";
+import { listRecordedTracks, recordingPercent, savedAudioCleared, savedAudioUpdated, type RecordingUpdate } from "../../creator/captured-replay";
 import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
 import { spicetify, spotikit, type Host } from "../../host";
 import { getSetting, subscribeSettings } from "../config";
 import { useVisibleEncoreMenuOrder } from "../dom";
 import { rowProps, rowSelector } from "./unavailableTrackMenu";
 
-type Sort = { field: string; order: string; lyssnaRandomSeed?: number; lyssnaRecorded?: "asc" | "desc" };
+type Sort = { field: string; order: string; lyssnaRandomSeed?: number; lyssnaRecorded?: "asc" | "desc"; lyssnaRecordingRevision?: number };
 type Query = { sort?: Sort; offset?: number; limit?: number; [key: string]: unknown };
 type Track = { duration?: number | { milliseconds?: number }; duration_ms?: number; uri?: string; uid?: string; isPlayable?: boolean; isBanned?: boolean; is19PlusOnly?: boolean; metadata?: Record<string, string> };
 type Rows = Record<string, unknown> & { totalLength: number };
@@ -132,7 +132,7 @@ export function startRandomPlaylistSort(host: Host) {
   const readPlaylist = playlists.getPlaylist.bind(playlists);
   const play = player.play.bind(player);
   const launchSeed = randomNumber();
-  const snapshots = new Map<string, { expires: number; pending: Promise<Rows> }>();
+  const snapshots = new Map<string, { expires: number; pending: Promise<Rows>; moved?: () => boolean }>();
   let frame = 0;
   let trigger: HTMLButtonElement | undefined;
   let triggerLabel: string | null = null;
@@ -146,8 +146,7 @@ export function startRandomPlaylistSort(host: Host) {
   let recordingEnabled = readSettings().playlist_recording_progress;
   const custom = (uri: string, query?: Query) => playlistUri.test(uri) &&
     ((recordingEnabled && !!query?.sort?.lyssnaRecorded) || (enabled() && Number.isSafeInteger(query?.sort?.lyssnaRandomSeed)));
-  // Freeze percentages across pages and playback until the sort is selected again.
-  type Entry = Awaited<ReturnType<typeof listRecordedTracks>>[number];
+  type Entry = Pick<Awaited<ReturnType<typeof listRecordedTracks>>[number], "coverage" | "duration">;
   let scores: Promise<Map<string, Entry>> | undefined;
   function recordingScores() {
     return scores ??= listRecordedTracks().then(records => new Map(records.map(item => [item.key, item] as const)))
@@ -160,8 +159,41 @@ export function startRandomPlaylistSort(host: Host) {
     const duration = typeof track.duration === "number" ? track.duration : track.duration?.milliseconds ?? track.duration_ms;
     const percent = item.coverage.sealed ? 100 : recordingPercent(item.coverage, duration || item.duration || 0, false) ?? 0;
     // Reserve zero for unrecorded tracks. Each version has its own 0-100 range.
-    return item.version * 101 + percent;
+    return (item.coverage.version ?? 1) * 101 + percent;
   }
+  let refreshTimer: number | undefined;
+  function recordingChanged(event: Event) {
+    const pending = scores;
+    if (!pending || !recordingEnabled) return;
+    void pending.then(records => {
+      if (scores !== pending) return;
+      if (event.type === savedAudioUpdated) {
+        const coverage = (event as CustomEvent<RecordingUpdate>).detail;
+        const old = records.get(coverage.uri);
+        const duration = coverage.duration || old?.duration;
+        const track = { uri: coverage.uri, duration };
+        const before = recordingOrder(records, track);
+        records.set(coverage.uri, { coverage, duration });
+        if (duration && before === recordingOrder(records, track)) return;
+      } else if (event instanceof CustomEvent && event.detail) {
+        if (!records.delete(event.detail)) return;
+      } else records.clear();
+      if (refreshTimer !== undefined) return;
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = undefined;
+        if (![...snapshots.values()].some(snapshot => snapshot.moved?.())) return;
+        snapshots.clear();
+        const id = playlistPath.exec(host.viewLocation() ?? "")?.[1];
+        if (!id || !trigger?.isConnected || !recordingEnabled) return;
+        const control = sortControl(trigger, "spotify:playlist:" + id);
+        const state = control?.sortState;
+        if (control && state?.lyssnaRecorded)
+          control.setSortState({ ...state, lyssnaRecordingRevision: randomNumber() });
+      }, 350);
+    }, () => {});
+  }
+  window.addEventListener(savedAudioUpdated, recordingChanged);
+  window.addEventListener(savedAudioCleared, recordingChanged);
   const nativeQuery = (query?: Query) => ({ ...query, sort: undefined });
 
   async function sortedPage<K extends "items" | "data", P extends Rows & Record<K, PlaylistEntry[]>>(
@@ -176,13 +208,26 @@ export function startRandomPlaylistSort(host: Host) {
     if (!entry || entry.expires <= Date.now()) {
       const pending = Promise.all([reader(uri, options), direction ? recordingScores() : undefined]).then(([result, progress]) => {
         if (result[key].length !== result.totalLength) throw new Error("Spotify returned an incomplete playlist.");
-        const sorted = result[key].map((item, index) => ({ item, index, order: progress
-          ? (direction === "desc" ? -1 : 1) * recordingOrder(progress, item)
+        const sign = direction === "desc" ? -1 : 1;
+        const ranked = result[key].map((item, index) => ({ item, index, order: progress
+          ? sign * recordingOrder(progress, item)
           : orderKey(seed, item, index) }))
-          .sort((a, b) => a.order - b.order || a.index - b.index).map(({ item }) => item);
+          .sort((a, b) => a.order - b.order || a.index - b.index);
         const cached = snapshots.get(cacheKey);
-        if (cached?.pending === pending) cached.expires = Date.now() + 5000;
-        return { ...result, [key]: sorted };
+        if (cached?.pending === pending) {
+          cached.expires = Date.now() + 5000;
+          // Keep pagination stable until a row crosses a neighbour, including ties.
+          if (progress) cached.moved = () => {
+            let previous = -Infinity;
+            return ranked.some(({ item, index }, i) => {
+              const order = sign * recordingOrder(progress, item);
+              const moved = order < previous || (order === previous && index < ranked[i - 1].index);
+              previous = order;
+              return moved;
+            });
+          };
+        }
+        return { ...result, [key]: ranked.map(({ item }) => item) };
       }).catch(error => {
         if (snapshots.get(cacheKey)?.pending === pending) snapshots.delete(cacheKey);
         throw error;
