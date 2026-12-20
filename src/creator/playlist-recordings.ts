@@ -77,7 +77,7 @@ export function startPlaylistRecordings(host: Host) {
     label.setAttribute("data-encore-id", "text");
     label.textContent = "Recorded";
     sort.append(label);
-    sort.title = "Sort by recording progress";
+    sort.title = "Sort by recording version, then progress";
     column.append(sort);
     let grid: HTMLElement | null = null;
     let stopOrdering: (() => void) | undefined;

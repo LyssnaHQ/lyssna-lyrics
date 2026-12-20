@@ -153,12 +153,14 @@ export function startRandomPlaylistSort(host: Host) {
     return scores ??= listRecordedTracks().then(records => new Map(records.map(item => [item.key, item] as const)))
       .catch(error => { scores = undefined; throw error; });
   }
-  function progressOf(records: Map<string, Entry>, track: PlaylistEntry) {
+  function recordingOrder(records: Map<string, Entry>, track: PlaylistEntry) {
     if (!track?.uri) return 0;
     const item = records.get(track.uri);
     if (!item) return 0;
     const duration = typeof track.duration === "number" ? track.duration : track.duration?.milliseconds ?? track.duration_ms;
-    return item.coverage.sealed ? 100 : recordingPercent(item.coverage, duration || item.duration || 0, false) ?? 0;
+    const percent = item.coverage.sealed ? 100 : recordingPercent(item.coverage, duration || item.duration || 0, false) ?? 0;
+    // Reserve zero for unrecorded tracks. Each version has its own 0-100 range.
+    return item.version * 101 + percent;
   }
   const nativeQuery = (query?: Query) => ({ ...query, sort: undefined });
 
@@ -175,7 +177,7 @@ export function startRandomPlaylistSort(host: Host) {
       const pending = Promise.all([reader(uri, options), direction ? recordingScores() : undefined]).then(([result, progress]) => {
         if (result[key].length !== result.totalLength) throw new Error("Spotify returned an incomplete playlist.");
         const sorted = result[key].map((item, index) => ({ item, index, order: progress
-          ? (direction === "desc" ? -1 : 1) * progressOf(progress, item)
+          ? (direction === "desc" ? -1 : 1) * recordingOrder(progress, item)
           : orderKey(seed, item, index) }))
           .sort((a, b) => a.order - b.order || a.index - b.index).map(({ item }) => item);
         const cached = snapshots.get(cacheKey);
