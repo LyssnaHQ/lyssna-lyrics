@@ -138,6 +138,7 @@ export function startRandomPlaylistSort(host: Host) {
   let triggerLabel: string | null = null;
   let lastLocation = host.viewLocation();
   let freshPlaylist: string | undefined;
+  let restoreRecorded = true;
   let activeRow: HTMLElement | undefined;
   let activeButton: HTMLButtonElement | undefined;
   let lastPlayback: { context?: string; uid?: string; playing: boolean } | undefined;
@@ -352,6 +353,7 @@ export function startRandomPlaylistSort(host: Host) {
     if (!(recording ? recordingEnabled : enabled()) || !current.isConnected || !controller) return;
     const present = controller.sortState;
     if (fromMenu) current.click();
+    restoreRecorded = false;
     scores = undefined;
     snapshots.clear();
     const base = { field: present?.field ?? "TITLE", order: present?.order ?? "ASC" };
@@ -375,6 +377,14 @@ export function startRandomPlaylistSort(host: Host) {
     const state = sort?.sortState;
     const selected = state?.lyssnaRecorded ? "Recorded" : Number.isSafeInteger(state?.lyssnaRandomSeed) ? "Random" : undefined;
     const available = selected === "Recorded" ? recordingEnabled : enabled();
+    // Spotify can preload rows using the underlying native field before
+    // our playlist readers attach. Request a fresh page in the saved direction.
+    if (restoreRecorded && sort && state?.lyssnaRecorded && recordingEnabled) {
+      restoreRecorded = false;
+      scores = undefined;
+      snapshots.clear();
+      sort.setSortState({ ...state, lyssnaRecordingRevision: randomNumber() });
+    }
     if (sort && freshPlaylist === playlist[1]) {
       freshPlaylist = undefined;
       if (selected === "Random" && state && available) sort.setSortState({ ...state, lyssnaRandomSeed: randomNumber() });
@@ -494,7 +504,11 @@ export function startRandomPlaylistSort(host: Host) {
     if ((action === "PUSH" || action === "REPLACE") && (playlist !== previous || location === lastLocation)) {
       freshPlaylist = playlist;
     }
-    if (playlist !== previous) { scores = undefined; snapshots.clear(); }
+    if (playlist !== previous || location === lastLocation) {
+      restoreRecorded = true;
+      scores = undefined;
+      snapshots.clear();
+    }
     lastLocation = location;
     schedule();
   });
