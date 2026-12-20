@@ -42,7 +42,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   romanized: { revision: 2, label: "Updated" },
   lyrics_translations: { revision: 2, label: "Updated" },
   romaji_as_written: { revision: 1, label: "Updated" },
-  "source:unison": { revision: 1 },
+  "source:unison": { revision: 2, label: "Updated" },
   performanceIdleLayers: { revision: 1, parents: ["enhanceSpotifyPerformance"] },
   disablePeek: { revision: 1, label: "Updated" },
   showPlaylistMenuCoverArt: { revision: 1, label: "Updated" },
