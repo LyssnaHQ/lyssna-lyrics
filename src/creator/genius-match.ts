@@ -1,5 +1,7 @@
+import { readActAs } from "../lyssna-act-as";
+import { canReview } from "./review-api";
 import type { Track } from "./types";
-import { hasLyssnaSession, lyssnaAccountRequest } from "../lyssna-account";
+import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, lyssnaSessionIdentity } from "../lyssna-account";
 import { learnVoiceColors, type VoiceColorAnswer } from "./voice-suggestions";
 
 type Query = { title: string; artist: string };
@@ -10,8 +12,26 @@ type Mode = "lyrics" | "translation" | "romanized";
 export class TemporaryGeniusError extends Error {}
 export class GeniusLookupError extends Error {}
 
-const slug = (value: string) => value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
-  .replace(/['’]/g, "").replace(/&/g, " and ").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+type SharedMatch = { genius_id: number | null; url: string | null; title: string | null;
+  artist: string | null; source: "user" | "reviewer" | "search" };
+export type GeniusLink = {
+  value: string; saved: boolean; shared: boolean; localOnly: boolean; locked: boolean; description: string;
+  session: ReturnType<typeof lyssnaSessionIdentity>;
+};
+const noPage = "This recording is marked as having no Genius page.";
+async function checkResponse(response?: Response) {
+  if (response?.ok) return;
+  if (response?.status === 403) {
+    const body = await response.json().catch(() => undefined);
+    throw new GeniusLookupError(body?.error === "match_locked" || body?.code === "match_locked"
+      ? "Only reviewers can change this Genius match." : "Your account needs permission to submit Genius matches.");
+  }
+  if (response?.status === 401) throw new GeniusLookupError("Sign in to Lyssna again.");
+  if (response?.status === 429 || response?.status === 503) throw new GeniusLookupError("Genius is busy. Try again later.");
+  if (response?.status === 404) throw new GeniusLookupError("Genius couldn't find lyrics for that page.");
+  if (response?.status === 400 || response?.status === 422) throw new GeniusLookupError("Check the Genius song link or ID.");
+  throw new TemporaryGeniusError("Could not reach Lyssna for this Genius match.");
+}
 
 function page(input: string) {
   try {
@@ -22,28 +42,16 @@ function page(input: string) {
   } catch { return; }
 }
 
-function queries(track: Track, link?: string): Query[] {
+function queries(track: Track): Query[] {
   // Only remove trailing soundtrack credits. Parenthetical subtitles identify the song.
   const suffix = /\s*(?:[([]|[-–—]\s*)\s*from\s+(?:(?:the\s+)?(?:series|film|movie|show|soundtrack|motion picture)\b|["“])[^)\]]*[)\]]?\s*$/i;
   const title = track.name.replace(suffix, "").trim() || track.name;
   const credit = track.name.slice(title.length).toLowerCase();
   const artists = [...new Set(track.artists.map(a => a.name.trim()).filter(Boolean))];
   if (!artists.length) artists.push("");
-  const path = link ? slug(decodeURIComponent(new URL(link).pathname).replace(/-lyrics$/i, "")) : "";
-  const rank = (name: string) => path.startsWith(slug(name) + "-") ? -1 : credit.includes(name.toLowerCase()) ? 1 : 0;
+  const rank = (name: string) => Number(credit.includes(name.toLowerCase()));
   artists.sort((a, b) => rank(a) - rank(b));
   const choices = artists.map(artist => ({ title, artist }));
-  // A pasted link can have a different title on Genius. Prefer its spelling when
-  // the artist prefix is unambiguous, then verify the returned page before use.
-  if (path && path.endsWith("-" + slug(title))) {
-    const credit = path.slice(0, -slug(title).length - 1);
-    if (!artists.some(name => credit.startsWith(slug(name)))) {
-      choices.unshift({ title, artist: credit.split("-and-")[0].replaceAll("-", " ") });
-    }
-  } else if (path) {
-    const artist = artists.find(name => path.startsWith(slug(name) + "-"));
-    if (artist) choices.unshift({ artist, title: path.slice(slug(artist).length + 1).replaceAll("-", " ") });
-  }
   if (title !== track.name) choices.push(...artists.map(artist => ({ title: track.name, artist })));
   return choices;
 }
@@ -65,7 +73,7 @@ export function geniusMatch(track: Track, isrc?: string) {
     if (match) localStorage.setItem(key, JSON.stringify(match));
     else localStorage.removeItem(key);
   }
-  function link(input: string) {
+  function parseLink(input: string) {
     const value = input.trim();
     const id = /^(?:https?:\/\/(?:www\.)?genius\.com\/songs\/)?([1-9]\d{0,14})\/?$/i.exec(value)?.[1];
     const url = page(value);
@@ -73,10 +81,57 @@ export function geniusMatch(track: Track, isrc?: string) {
     if (url) {
       try { decodeURIComponent(url); } catch { throw new Error("Invalid Genius URL."); }
     }
-    save({ manual: true, url, id: id ? Number(id) : undefined });
+    return id ? { id: Number(id) } : { url };
   }
-  function browserUrl() {
+
+  const path = isrc && "/v1/genius/matches/" + encodeURIComponent(isrc);
+  let revision = 0;
+  async function stored(): Promise<SharedMatch | undefined> {
+    if (!path) return;
+    const response = await lyssnaAccountRequest(path);
+    if (response?.status === 404) return;
+    await checkResponse(response);
+    return (await response!.json()).match;
+  }
+
+  async function inspect(): Promise<GeniusLink> {
+    const shared = !!path && hasLyssnaSession();
     const saved = read();
+    const match = shared ? await stored() : undefined;
+    const session = lyssnaSessionIdentity();
+    const locked = shared && (!!readActAs() || (match?.source === "reviewer" && !canReview(cachedLyssnaProfile()?.role)));
+    const description = match
+      ? [{ search: "Automatic match", user: "User match", reviewer: "Reviewer match" }[match.source],
+          match.genius_id === null ? "No Genius page" : [match.artist, match.title].filter(Boolean).join(" - ")].join(". ")
+      : shared ? saved?.manual ? "Local link only. Save to share it." : "No shared match yet."
+        : "Saved on this device. Linked imports require Lyssna sign-in.";
+    const localOnly = shared && !match && !!saved?.manual;
+    return { session, shared, localOnly, locked, description,
+      value: match ? match.url ?? String(match.genius_id ?? "") : saved?.url ?? String(saved?.id ?? ""),
+      saved: shared ? !!match || localOnly : !!saved };
+  }
+
+  async function update(editor: GeniusLink, value: string | null | undefined) {
+    if (editor.session !== lyssnaSessionIdentity() || editor.shared !== (!!path && hasLyssnaSession()))
+      throw new GeniusLookupError("Account changed. Reopen the Genius menu.");
+    const input = typeof value === "string" ? parseLink(value) : undefined;
+    if (editor.shared && path && !(editor.localOnly && value === undefined)) {
+      if (editor.locked || readActAs()) throw new GeniusLookupError("This Genius match is locked.");
+      const response = value === undefined ? await lyssnaAccountRequest(path, undefined, "DELETE")
+        : await lyssnaAccountRequest(path, input ?? { none: true }, "PUT");
+      await checkResponse(response);
+      try { save(); } catch { /* The server has the correction. */ }
+    } else {
+      save(input && { manual: true, ...input });
+    }
+    revision++;
+  }
+
+  async function browserUrl() {
+    const shared = path && hasLyssnaSession();
+    const match = shared ? await stored() : undefined;
+    if (match?.genius_id === null) throw new GeniusLookupError(noPage);
+    const saved: Match | undefined = match ? { url: match.url ?? undefined, id: match.genius_id ?? undefined } : read();
     const url = saved?.url && page(saved.url);
     if (url) return url;
     if (saved?.id) return "https://genius.com/songs/" + saved.id;
@@ -86,17 +141,14 @@ export function geniusMatch(track: Track, isrc?: string) {
   }
 
   async function lookup(mode: Mode): Promise<Answer> {
-    const saved = read();
+    const start = revision;
     const signed = hasLyssnaSession();
+    const shared = !!isrc && signed;
+    // Never send a device cache's ID ahead of a shared correction.
+    const local = read();
+    const saved = !shared || (local?.manual && !await stored()) ? local : undefined;
     if ((saved?.manual || mode === "translation") && !signed) throw new GeniusLookupError("Sign in to Lyssna to use this Genius link.");
-    const manual = saved?.manual;
-    const expected = manual && saved.url ? page(saved.url) : undefined;
-    if (expected && !saved?.id && mode !== "lyrics") {
-      await lookup("lyrics");
-      if (!read()?.id) throw new GeniusLookupError("Could not verify the linked Genius song.");
-      return lookup(mode);
-    }
-    const candidates = queries(track, expected);
+    const candidates = queries(track);
     if (saved?.title && saved.artist) candidates.unshift({ title: saved.title, artist: saved.artist });
     const tried = new Set<string>();
     const publicQueries = new Set<string>();
@@ -106,16 +158,31 @@ export function geniusMatch(track: Track, isrc?: string) {
     const deadline = Date.now() + 15000;
     let temporary = false;
     let failures = 0;
-    const attempts = saved?.id && signed ? [{ id: saved.id }, ...(manual ? [] : candidates)] : candidates;
+    const localLink = signed && saved?.manual ? saved : undefined;
+    const direct = localLink?.id ? { id: String(localLink.id) } : localLink?.url ? { url: localLink.url } : undefined;
+    const attempts: (Query | { id: string } | { url: string })[] = direct ? [direct] : candidates;
+    let checkedMiss = false;
     for (const attempt of attempts) {
-      const query = new URLSearchParams("id" in attempt ? { id: String(attempt.id) } : attempt);
+      const query = new URLSearchParams(attempt);
+      if (shared && !direct) query.set("isrc", isrc);
       if (romanized) query.set("romanized", "1");
       if (tried.has(query.toString())) continue;
       if (Date.now() >= deadline) throw new TemporaryGeniusError("Genius lookup timed out.");
       tried.add(query.toString());
       let response = signed ? await lyssnaAccountRequest(`/v1/genius/${endpoint}?${query}`).catch(() => undefined) : undefined;
       if (response?.status === 429 || response?.status === 503) throw new GeniusLookupError("Genius is busy. Try again later.");
-      if (!response?.ok && !manual && !translation && "title" in attempt) {
+      if (shared && !direct && response?.status === 404) {
+        // A missing search result and an explicit "no page" share a 404.
+        if (!checkedMiss) {
+          const match = await stored();
+          if (match?.genius_id === null) throw new GeniusLookupError(noPage);
+          if (match) break;
+          checkedMiss = true;
+        }
+        continue;
+      }
+      if (shared || direct) await checkResponse(response);
+      if (!response?.ok && !translation && "title" in attempt) {
         const url = publicLookup(attempt, romanized);
         if (publicQueries.has(url.href)) continue;
         publicQueries.add(url.href);
@@ -130,27 +197,21 @@ export function geniusMatch(track: Track, isrc?: string) {
           if (++failures < 2) continue;
           break;
         }
-        if (response?.status === 404 || response?.status === 400 || "id" in attempt) continue;
+        if (response?.status === 404 || response?.status === 400) continue;
         break;
       }
       const answer: Answer = await response.json();
       if (!translation && !answer.text?.trim()) continue;
-      const url = answer.song?.url && page(answer.song.url);
-      if (expected && !romanized && url?.toLowerCase() !== expected.toLowerCase()) continue;
-      // A late lookup must never apply lyrics from a link that was replaced.
-      const latest = read();
-      if ((manual || latest?.manual) && JSON.stringify(latest) !== JSON.stringify(saved))
-        throw new GeniusLookupError("Genius link changed. Try again.");
-      if (!romanized && (answer.song?.id || !saved?.id) && JSON.stringify(latest) === JSON.stringify(saved)) {
-        const match = { ...("title" in attempt ? attempt : saved), id: answer.song?.id, url, manual };
-        try { save(match); } catch { /* The current import can still proceed. */ }
+      if (start !== revision) throw new GeniusLookupError("Genius link changed. Try again.");
+      if (!shared && !romanized && !direct && "title" in attempt) {
+        try { save({ ...attempt, id: answer.song?.id, url: answer.song?.url }); }
+        catch { /* The current import can still proceed. */ }
       }
       learnVoiceColors(answer.voice_colors);
       return answer;
     }
     if (temporary) throw new TemporaryGeniusError("Genius lyrics unavailable");
-    if (manual) throw new GeniusLookupError("Could not verify the linked page. Try its Genius song ID.");
     throw new Error("Genius lyrics missing");
   }
-  return { read, link, clear: () => save(), browserUrl, lookup };
+  return { inspect, update, browserUrl, lookup };
 }

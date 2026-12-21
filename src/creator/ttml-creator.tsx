@@ -55,7 +55,7 @@ import { diagnosticLoggingEnabled, logCreatorTiming, type DiagnosticFields } fro
 import type { CreatorState } from "./types";
 import type { Lyrics, PlayerRequest, Track } from "./types";
 import { readCreatorSongwriters } from "./current-lyrics";
-import { geniusMatch, GeniusLookupError, TemporaryGeniusError } from "./genius-match";
+import { type GeniusLink, geniusMatch, GeniusLookupError, TemporaryGeniusError } from "./genius-match";
 import { normalizeIsrc } from "../spotify-track-metadata";
 import { within } from "../remote-lyrics";
 import { creatorSpotifyTrack, creatorTrackMeta, readCreatorTrackMetadata } from "./track-metadata";
@@ -544,27 +544,27 @@ export function TtmlCreator({
   const splitSyllables = useCallback((draft: CreatorLine[]) =>
     splitAllWords(draft, unit => cutAt(unit.text, suggestSplit(unit.text, learned, unit))),
   [learned]);
-  const matchRef = useRef<{ uri: string; match: Promise<ReturnType<typeof geniusMatch>> }>(undefined);
+  const matchRef = useRef<{ uri: string; code?: string; match: Promise<ReturnType<typeof geniusMatch>> }>(undefined);
   const matchFor = useCallback((song: Track) => {
-    if (matchRef.current?.uri === song.uri) return matchRef.current.match;
+    const code = normalizeIsrc(song.spotify?.isrc) ?? (song.is_local && song.uri === playing?.uri ? normalizeIsrc(localIsrc) : undefined);
+    if (matchRef.current?.uri === song.uri && matchRef.current.code === code) return matchRef.current.match;
     const match = (async () => {
-      const isrc = normalizeIsrc(song.spotify?.isrc) ?? (song.is_local
-        ? normalizeIsrc(song.uri === playing?.uri ? localIsrc : undefined)
-        : await within(host.lookupIsrc(song.id), 2000));
+      const isrc = code ?? (song.is_local ? undefined : await within(host.lookupIsrc(song.id), 4500));
       return geniusMatch(song, isrc);
     })();
-    matchRef.current = { uri: song.uri, match };
+    matchRef.current = { uri: song.uri, code, match };
     return match;
   }, [host, localIsrc, playing?.uri]);
-  const geniusRequest = useRef<{ uri: string; text: Promise<string> }>(undefined);
+  const geniusRequest = useRef<{ match: Promise<ReturnType<typeof geniusMatch>>; text: Promise<string> }>(undefined);
   const fetchGenius = useCallback((song: Track) => {
     const cached = geniusRequest.current;
-    if (cached?.uri === song.uri) return cached.text;
-    const request = matchFor(song).then(match => match.lookup("lyrics")).then(answer => answer.text!).catch((error) => {
+    const matchPromise = matchFor(song);
+    if (cached?.match === matchPromise) return cached.text;
+    // Share in-flight work, but let the next pull see corrections made elsewhere.
+    const request = matchPromise.then(match => match.lookup("lyrics")).then(answer => answer.text!).finally(() => {
       if (geniusRequest.current?.text === request) geniusRequest.current = undefined;
-      throw error;
     });
-    geniusRequest.current = { uri: song.uri, text: request };
+    geniusRequest.current = { match: matchPromise, text: request };
     return request;
   }, [matchFor]);
   useEffect(() => {
@@ -1028,33 +1028,43 @@ export function TtmlCreator({
     geniusChanges(reviewingGenius.before, lines, reviewingGenius.text, reviewingGenius.kind),
   [lines, reviewingGenius]);
   const ignoreKey = (difference: GeniusChanges["differs"][number]) => JSON.stringify([track?.uri, difference.text, difference.genius]);
-  const [linkEditor, setLinkEditor] = useState<{ uri: string; value: string; saved: boolean }>();
+  const [linkEditor, setLinkEditor] = useState<GeniusLink & { uri: string; match: ReturnType<typeof geniusMatch> }>();
+  const [linkBusy, setLinkBusy] = useState(false);
   const editLink = async () => {
-    if (!track) return;
-    const match = await matchFor(track);
-    if (current.current.uri !== track.uri) return;
-    const saved = match.read();
-    setLinkEditor({ uri: track.uri, value: saved?.url ?? String(saved?.id ?? ""), saved: !!saved });
-  };
-  const changeLink = async (value?: string) => {
-    if (!track) return;
-    const match = await matchFor(track);
-    if (current.current.uri !== track.uri) return;
+    if (!track || linkBusy) return;
+    setLinkBusy(true);
     try {
-      if (value === undefined) match.clear();
-      else match.link(value);
+      const match = await matchFor(track);
+      const details = await match.inspect();
+      if (current.current.uri === track.uri) setLinkEditor({ ...details, uri: track.uri, match });
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Could not load the Genius match.", true);
+    } finally { setLinkBusy(false); }
+  };
+  const changeLink = async (value?: string | null) => {
+    if (!linkEditor || linkBusy || linkEditor.locked || current.current.uri !== linkEditor.uri) return;
+    setLinkBusy(true);
+    try {
+      await linkEditor.match.update(linkEditor, value);
       geniusRequest.current = undefined;
+      if (current.current.uri !== linkEditor.uri) return;
       setLinkEditor(undefined);
       setGeniusOpen(false);
-      notify(value === undefined ? "Genius match cleared." : "Genius link saved locally. Choose a Genius action to use it.");
+      notify(value === undefined ? "Genius match cleared. The next lookup will search again."
+        : value === null ? "Marked this recording as having no Genius page."
+        : linkEditor.shared ? "Shared Genius match saved." : "Genius link saved locally.");
     } catch (error) {
       notify(error instanceof Error ? error.message : "Could not save the Genius link.", true);
-    }
+    } finally { setLinkBusy(false); }
   };
   const openGenius = async () => {
     if (!track || lockText.current) return;
-    const match = await matchFor(track);
-    if (current.current.uri === track.uri) window.open(match.browserUrl(), "_blank", "noopener,noreferrer");
+    try {
+      const url = await (await matchFor(track)).browserUrl();
+      if (current.current.uri === track.uri) window.open(url, "_blank", "noopener,noreferrer");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Could not load the Genius match.", true);
+    }
   };
   const fromGenius = async (kind?: GeniusKind | "translation") => {
     if (!track || fetchingGenius || lockText.current) return;
@@ -1125,16 +1135,25 @@ export function TtmlCreator({
       {geniusOpen && linkEditor && linkEditor.uri === track?.uri ? (
         <div className="ttml-meta-menu ttml-genius-link" role="group" aria-label="Link Genius song">
           <label>Genius lyrics URL or song ID
-            <input autoFocus value={linkEditor.value} placeholder="https://genius.com/..."
+            <input autoFocus disabled={linkBusy || linkEditor.locked} value={linkEditor.value} placeholder="https://genius.com/..."
               onChange={event => setLinkEditor({ ...linkEditor, value: event.target.value })}
               onKeyDown={event => {
                 if (event.key === "Enter") { event.preventDefault(); void changeLink(linkEditor.value); }
               }} />
           </label>
-          <small>Saved on this device. Linked imports require Lyssna sign-in.</small>
-          <button disabled={!linkEditor.value.trim()} onClick={() => void changeLink(linkEditor.value)}>Save link</button>
-          {linkEditor.saved && <button onClick={() => void changeLink()}>Clear match</button>}
-          <button onClick={() => setLinkEditor(undefined)}>Back</button>
+          <small>{linkEditor.description}</small>
+          {linkEditor.shared && <small>{linkEditor.locked ? "This shared match is locked."
+            : "Shared changes apply to everyone with this recording."}</small>}
+          {!linkEditor.locked && <>
+            <button disabled={linkBusy || !linkEditor.value.trim()} onClick={() => void changeLink(linkEditor.value)}>
+              {linkEditor.shared ? "Save shared match" : "Save link"}
+            </button>
+            {linkEditor.shared && <button disabled={linkBusy} onClick={() => void changeLink(null)}>Mark as no Genius page</button>}
+            {linkEditor.saved && <button disabled={linkBusy} onClick={() => void changeLink()}>
+              {linkEditor.localOnly ? "Clear local link" : linkEditor.shared ? "Clear shared match" : "Clear match"}
+            </button>}
+          </>}
+          <button disabled={linkBusy} onClick={() => setLinkEditor(undefined)}>Back</button>
         </div>
       ) : geniusOpen && <div className="ttml-meta-menu" role="menu">
         <button role="menuitem" onClick={() => void fromGenius()}>Lyrics from Genius</button>
@@ -1149,7 +1168,7 @@ export function TtmlCreator({
             setGeniusOpen(false);
             if (track) setLines(duetsFromSingers(lines, track.artists, true, primaryShare));
           }}>Apply suggested Duet</button>
-        <button role="menuitem" onClick={() => void editLink()}>Link Genius song...</button>
+        <button role="menuitem" disabled={linkBusy} onClick={() => void editLink()}>Link Genius song...</button>
         <button role="menuitem" onClick={() => { setGeniusOpen(false); void openGenius(); }}>Open Genius in browser</button>
       </div>}
     </span>
