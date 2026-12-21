@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-067e048
+
+### ✨ Highlights
+
+- **TTML Creator** now checks Genius for missing singers when a song already has sections. It matches singers to lines and words while keeping your headings, credits and timing.
+- Open **TTML Creator > Settings > Automation** to manage Genius sections and singers, starting lyrics, formatting, explicit version selection, hyphen spacing and pausing on repeat. Duet suggestions, auto-splitting, BPM detection and predictive timing are here too.
+
 ## v1.7.0-c0dc870
 
 ### ✨ Highlights
