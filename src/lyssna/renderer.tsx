@@ -193,6 +193,8 @@ export function LyricsDisplay({
           if (lyrics.synced && onSeek) {
             lineSeekUntil.current = performance.now() + LINE_SEEK_SETTLE_MS;
             const target = onSeek(line.start_ms);
+            const row = lines.current[index];
+            if (row) animator.current?.revealWords(line.start_ms, row);
             if (!playing) setPausedLine({ line, index, from: positionMs, target });
             setFollowing(true);
           }

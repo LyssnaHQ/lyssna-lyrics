@@ -184,26 +184,45 @@ export class LyricAnimator {
   }
 
   syncWordVisibility(time: number) {
-    if (this.missing.size) {
-      const rewind = time < this.time - 80;
-      for (const [word, { start, end }] of this.missing) {
-        const remaining = start - time;
-        if ((start > this.time && remaining <= wordRevealMs) || (rewind && time <= end) || !word.isConnected) {
-          word.removeAttribute("data-lyric-launched");
-          this.missing.delete(word);
-          // Reveal the wrapper only. The syllables keep their normal timing and transforms.
-          if (remaining > 0 && word.isConnected && !this.reduceMotion &&
-              !this.view.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-            const rtl = word.matches(":dir(rtl)");
-            word.animate([
-              { opacity: 0, clipPath: rtl ? "inset(-50% 0 -50% 100%)" : "inset(-50% 100% -50% 0)" },
-              { opacity: 1, clipPath: "inset(-50% -25%)" },
-            ], { duration: Math.min(wordRevealMs, remaining), easing: "ease-out" });
-          }
-        }
-      }
-    }
+    if (this.missing.size) this.revealWords(time);
     this.time = time;
+  }
+
+  // A click can replay the active line without a detectable clock jump.
+  // Leave later words hidden until their own lead-in, even after a rewind.
+  revealWords(time: number, clickedLine?: HTMLElement) {
+    const rewind = time < this.time - 80;
+    const due: { word: HTMLElement; start: number }[] = [];
+    for (const [word, { start, end }] of this.missing) {
+      if (!word.isConnected) {
+        word.removeAttribute("data-lyric-launched");
+        this.missing.delete(word);
+        continue;
+      }
+      if (start - time > wordRevealMs) continue;
+      if (clickedLine ? !clickedLine.contains(word) : start <= this.time && !(rewind && time <= end)) continue;
+      due.push({ word, start });
+      this.missing.delete(word);
+    }
+    if (!due.length) return;
+    const animate = !this.reduceMotion && !this.view.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Launch order is random. Use lyric order for shared timestamps and
+    // compress the stagger when a seek crosses many cues in one frame.
+    due.sort((a, b) => a.start - b.start ||
+      (a.word.compareDocumentPosition(b.word) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    const step = Math.min(55, 180 / Math.max(1, due.length - 1));
+    due.forEach(({ word, start }, index) => {
+      word.removeAttribute("data-lyric-launched");
+      if (!animate) return;
+      const delay = index * step;
+      const duration = Math.max(130, Math.min(wordRevealMs, start - time - delay));
+      const rtl = word.matches(":dir(rtl)");
+      // Keep the wrapper invisible during the delay without delaying syllables.
+      word.animate([
+        { opacity: 0, clipPath: rtl ? "inset(-50% 0 -50% 100%)" : "inset(-50% 100% -50% 0)" },
+        { opacity: 1, clipPath: "inset(-50% -25%)" },
+      ], { delay, duration, fill: "backwards", easing: "ease-out" });
+    });
   }
 
   attachClock(root: Element | null) {

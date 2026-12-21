@@ -18,7 +18,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   lyrics_snow_frost: { revision: 2, label: "Updated", parents: ["seasonal"] },
   lyrics_snow_glow: { revision: 1, parents: ["seasonal"] },
   lyrics_new_year_countdown: { revision: 2, label: "Updated", parents: ["seasonal"] },
-  lyrics_new_year_fireworks: { revision: 2, label: "Updated", parents: ["seasonal"] },
+  lyrics_new_year_fireworks: { revision: 3, label: "Updated", parents: ["seasonal"] },
   lyrics_new_year_firework_volume: { revision: 2, label: "Updated", parents: ["seasonal"] },
   lyrics_new_year_every_midnight: { revision: 1, parents: ["seasonal"] },
   space_gravity: { revision: 1, label: "Updated" },
