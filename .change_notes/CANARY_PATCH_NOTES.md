@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-dc753f1
+
+### ✨ Highlights
+
+- Instrumental dots now appear above the next section heading during mid-song breaks, just like at the start of a song.
+
 ## v1.7.0-2e1dc58
 
 ### ✨ Highlights
