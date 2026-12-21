@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-02ebcb6
+
+### 🛠️ Fixes
+
+- Playback and **TTML Creator** now use the shared dictionary for "se/mi". Fresh installs also include the latest dictionary corrections offline.
+
 ## v1.7.0-79bfbe1
 
 ### 🛠️ Fixes
