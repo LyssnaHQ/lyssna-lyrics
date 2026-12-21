@@ -1,3 +1,4 @@
+import { assistHints } from "./assist";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type RefObject } from "react";
 import {
   ArrowLeft,
@@ -894,7 +895,7 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
   );
   const savedDraft = useMemo(() => parseDraft(snapshot), [snapshot]);
   const hasSavedDraft = !!savedDraft?.lines.length && !savedDraft.review?.submitterId && matchesReview(savedDraft.review, submission);
-  const { savedReview, resumeRequired, songDraftEdit, songDraftUnmatched } = useMemo(() => {
+  const { savedReview, resumeRequired, songDraftEdit, editedLines: songDraftLines, songDraftUnmatched } = useMemo(() => {
     if (!uri || !ttml || editorDraft) return {};
     if (hasSavedDraft && savedDraft?.review) {
       const { song, review } = savedDraft;
@@ -910,6 +911,7 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
         const rewritten = toTtml(edited, meta, editedEntries);
         if (rewritten === toTtml(lines, meta, entries)) return {};
         const savedReview: ReviewDraft = {
+          assist: savedDraft.assist,
           uri, lines: edited, ready: true, open: false, submission: { ...review, changed: true },
           save: () => reviewTtmlWithEdits({ ttml, lines, entries }, edited, editedEntries, rewritten),
         };
@@ -927,7 +929,7 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
     const draftTtml = toTtml(editedLines, song, entries);
     if (draftTtml === toTtml(lines, song, entries)) return {};
     const songDraftEdit = reviewTtmlWithEdits({ ttml, lines, entries }, editedLines, entries, draftTtml);
-    return { songDraftEdit };
+    return { songDraftEdit, editedLines };
   }, [uri, ttml, preview, displayedSongDraft, editorDraft, savedDraft, hasSavedDraft]);
   const hasEdits = (!!editorDraft?.ready && editorDraft.submission.changed) || !!savedReview || !!songDraftEdit;
   const hasSongDraft = !!savedDraft?.lines.length && !savedDraft.review;
@@ -1133,7 +1135,8 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
         (editor.draft() !== draft && (editorDraft || matchesReview(editor.draft()?.submission, submission)))
       )) throw new Error("Your review draft changed. Check the latest edits before approving.");
       if (edit && approvedDraft) {
-        saved = await submitReviewEdit(id, edit, reviewer, reviewDraft?.format);
+        saved = await submitReviewEdit(id, edit, reviewer, reviewDraft?.format,
+          assistHints(reviewDraft ? reviewDraft.assist : displayedSongDraft?.assist, reviewDraft?.lines ?? songDraftLines ?? [], edit));
         const versions = reviewVersions(await reviewTimeline(id));
         if (saved.status !== "pending" || !saved.head_revision_id || versions[0]?.actor_id !== reviewer ||
             versions[0].revision_id !== saved.head_revision_id || versions[1]?.revision_id !== latest.head_revision_id) {

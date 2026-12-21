@@ -27,6 +27,7 @@ export function matchesReview(revision: ReviewRevision | undefined, submission: 
 }
 
 export type ReviewDraft = {
+  assist?: import("./assist").DraftAssist;
   format?: import("./format-check").FormatOptions;
   uri: string;
   songwriters?: string[];
@@ -37,7 +38,7 @@ export type ReviewDraft = {
   save(): string;
 };
 
-export type SongDraftPreview = { song: Track; lines: CreatorLine[] };
+export type SongDraftPreview = { assist?: import("./assist").DraftAssist; song: Track; lines: CreatorLine[] };
 
 export function resumeReviewLines(loaded: CreatorLine[], saved: CreatorLine[]) {
   return joinHyphenated(saved.map((line, index) => {

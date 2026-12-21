@@ -1,4 +1,5 @@
-import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile } from "../lyssna-account";
+import { assistRequest } from "../assist-request";
+import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile } from "../lyssna-account";
 import { readActAs, withActAs, type ActAs } from "../lyssna-act-as";
 import { lyssnaRequest } from "../lyssna-api";
 import type { LyssnaNotification } from "../lyssna-notifications";
@@ -16,9 +17,9 @@ export type FeedbackReviewer = { username: string; avatar?: string };
 
 const idPath = (id: string) => `/v1/submissions/${encodeURIComponent(id)}`;
 
-async function feedbackRequest(path: string, { accountId, ttml, reply, format }: { accountId?: string; ttml?: string; reply?: string; format?: FormatOptions } = {}) {
+async function feedbackRequest(path: string, { accountId, ttml, reply, format }: { accountId?: string; ttml?: string; reply?: string; format?: FormatOptions & { assist?: import("./assist").AssistHints } } = {}) {
   const body = ttml !== undefined ? { ttml, ...format } : reply !== undefined ? { body: reply } : undefined;
-  const response = await lyssnaAccountRequest(path, body, ttml === undefined ? undefined : "PUT", accountId);
+  const response = await assistRequest(path, body, ttml === undefined ? undefined : "PUT", accountId);
   if (response?.ok) return response;
   if (!hasLyssnaSession() || response?.status === 401) throw new Error("Sign in to Lyssna in Settings to see feedback.");
   if (response?.status === 403) throw new Error("Sign in to Lyssna again from Settings to access feedback.");
@@ -163,18 +164,18 @@ export async function replyToSyncFeedback(submission: ReviewSubmission, reply: s
   return (await feedbackRequest(`${idPath(submission.id)}/comments`, { reply, accountId: account.id })).json();
 }
 
-export async function resendSync({ id, revision, submitterId }: ReviewRevision, ttml: string, format?: FormatOptions) {
+export async function resendSync({ id, revision, submitterId }: ReviewRevision, ttml: string, format?: FormatOptions, assist?: import("./assist").AssistHints) {
   const account = await readLyssnaProfile();
   const actingAs = readActAs();
   const accountId = actingAs ? actingAdmin(actingAs) : account?.id;
   if (!submitterId || !accountId || (actingAs?.id ?? accountId) !== submitterId) {
     throw new Error("Switch to the Lyssna account that submitted these lyrics. Your draft is still saved.");
   }
-  return updateSync({ id, revision, submitterId }, ttml, { accountId, actingAs }, format);
+  return updateSync({ id, revision, submitterId }, ttml, { accountId, actingAs }, format, assist);
 }
 
 async function updateSync({ id, revision, submitterId }: ReviewRevision, ttml: string,
-  { accountId, actingAs }: { accountId: string; actingAs?: ActAs }, format?: FormatOptions) {
+  { accountId, actingAs }: { accountId: string; actingAs?: ActAs }, format?: FormatOptions, assist?: import("./assist").AssistHints) {
   const path = idPath(id);
   const asAccount = (path: string) => actingAs ? withActAs(path, actingAs) : path;
   const head: ReviewSubmission = await (await feedbackRequest(asAccount(path), { accountId })).json();
@@ -182,7 +183,7 @@ async function updateSync({ id, revision, submitterId }: ReviewRevision, ttml: s
     throw new Error("This submission changed. Reopen it from Sync feedback. Your draft is still saved.");
   }
   if (readActAs()?.id !== actingAs?.id) throw new Error("The acting account changed. Your draft is still saved.");
-  const response = await feedbackRequest(asAccount(`${path}/ttml`), { ttml, accountId, format }).catch((error: unknown) => {
+  const response = await feedbackRequest(asAccount(`${path}/ttml`), { ttml, accountId, format: { ...format, assist } }).catch((error: unknown) => {
     if (error instanceof TypeError) throw new Error("Couldn’t confirm the update. Refresh Sync feedback before trying again.");
     throw error;
   });

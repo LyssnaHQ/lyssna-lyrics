@@ -55,7 +55,8 @@ export function useLiveFormatting(uri: string | undefined, revision: string | un
   return { report, status, indicator, onChecked, run, invalidate };
 }
 
-export function FormatReview({ syncComparison, run, invalidate, artist, songId, anchor, ttml, lines, context, options, initial, onChecked, onOptions, onClose, onGo, locked, coverage, onConfirm, action }: {
+export function FormatReview({ credit, syncComparison, run, invalidate, artist, songId, anchor, ttml, lines, context, options, initial, onChecked, onOptions, onClose, onGo, locked, coverage, onConfirm, action }: {
+  credit?: React.ReactNode;
   syncComparison?: SyncComparison;
   invalidate(): void;
   run: ReturnType<typeof useLiveFormatting>["run"];
@@ -124,14 +125,7 @@ export function FormatReview({ syncComparison, run, invalidate, artist, songId, 
   const pending = busy || !!request || !!saving;
   // Only the first check started by Submit can continue automatically.
   // Rechecks, manual reviews and reports returned by a rejected upload cannot.
-  const firstSubmit = useRef(!!onConfirm && !initial);
   const clean = report?.passed && !report.needs_version && !report.issues.length && !report.skipped.length;
-  const proceed = firstSubmit.current && !syncComparison && !error && !dirty && clean;
-  useEffect(() => {
-    if (pending || syncComparison === "loading" || !firstSubmit.current) return;
-    firstSubmit.current = false;
-    if (proceed) onConfirm?.();
-  }, [pending, proceed, onConfirm, syncComparison]);
   const recheck = (next: FormatOptions) => {
     onOptions(next);
     setRequest(next);
@@ -161,9 +155,8 @@ export function FormatReview({ syncComparison, run, invalidate, artist, songId, 
     const rank = (key: string) => order.includes(key) ? order.indexOf(key) : order.length;
     return [...result].sort(([a], [b]) => rank(a) - rank(b));
   }, [report, filter, options.disputes]);
-  if (firstSubmit.current && (pending || proceed)) return null;
   return <div className={`ttml-dialog-backdrop${anchor ? " format-popover" : ""}`} {...dismissOnBackdrop(onClose)}>
-    <section className="ttml-dialog format-panel" data-sync-review={!!syncComparison || undefined} role="dialog" aria-modal="true" aria-label="Check formatting"
+    <section className="ttml-dialog format-panel" data-sync-review={!!credit || !!syncComparison || undefined} role="dialog" aria-modal="true" aria-label="Check formatting"
       style={anchor ? { top: `clamp(8px, ${anchor.bottom + 6}px, 30vh - 8px)`,
         left: `clamp(8px, ${anchor.left + anchor.width / 2}px - var(--panel-width) / 2, 100% - var(--panel-width) - 8px)` } : undefined}
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
@@ -174,6 +167,7 @@ export function FormatReview({ syncComparison, run, invalidate, artist, songId, 
         <button autoFocus aria-label="Close formatting review" onClick={onClose}><X size={16} /></button>
       </header>
       <div className="format-results">
+        {credit}
         {syncComparison && <SyncDiff comparison={syncComparison} />}
         {(error || styleError) && <div role="alert">{error || styleError}</div>}
         {report && <>

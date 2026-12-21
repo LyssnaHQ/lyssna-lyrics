@@ -1053,11 +1053,11 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
               return true;
             } catch (why) { notify(String(why), true); return false; }
           }}
-          onSubmit={async (song, text, appleOriginal, format) => {
+          onSubmit={async (song, text, appleOriginal, format, assist) => {
             const spotify: SpotifyTrack = song.spotify ?? { id: song.id, local: song.is_local ? true : undefined, title: song.name, cover: song.album.images[0]?.url ?? "",
               album: song.album.name, artists: song.artists.map(({ name }) => name).join(", "), artistLinks: song.artists };
             const target = song.is_local && current?.uri === song.uri ? { ...spotify, isrc: localIsrc } : spotify;
-            const result = await submitLyssnaTtml(new File([text], "lyrics.ttml"), target, host, confirmFirstUpload, appleOriginal, format);
+            const result = await submitLyssnaTtml(new File([text], "lyrics.ttml"), target, host, confirmFirstUpload, appleOriginal, format, assist);
             if (!result) return;
             if (result.approved) refreshPublishedLyrics(target, result.isrc, result.published);
             return result;

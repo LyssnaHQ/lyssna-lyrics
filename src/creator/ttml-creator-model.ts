@@ -1540,6 +1540,7 @@ export function keepTimings(
             end: match.units[index].end,
             ...(match.units[index].roman && {
               roman: match.units[index].roman,
+              romanAuto: match.units[index].romanAuto,
             }),
             ...(vocals === "previous" && match.units[index].sungBy && {
               sungBy: match.units[index].sungBy,
@@ -3232,7 +3233,7 @@ export function setUnitRoman(
               ? {
                   ...each,
                   roman,
-                  romanAuto: undefined,
+                  romanAuto: roman ? undefined : false,
                   // Taps for pieces that changed no longer fit.
                   romanStarts:
                     roman?.split("|").length === unit.roman?.split("|").length

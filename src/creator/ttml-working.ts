@@ -52,7 +52,7 @@ export function showLive(uri: string, draft: LiveDraft) {
   if (previous?.lines === draft.lines && previous.displayLines === draft.displayLines &&
       previous.edited === draft.edited && previous.previewOnClose === draft.previewOnClose &&
       previous.matchesSource === draft.matchesSource && previous.songwriters === draft.songwriters &&
-      previous.songDraft?.song === draft.songDraft?.song && previous.submittedLyrics === draft.submittedLyrics) return;
+      previous.songDraft?.song === draft.songDraft?.song && previous.songDraft?.assist === draft.songDraft?.assist && previous.submittedLyrics === draft.submittedLyrics) return;
   live.set(uri, draft);
   window.dispatchEvent(new CustomEvent(liveDraftChanged, { detail: uri }));
 }

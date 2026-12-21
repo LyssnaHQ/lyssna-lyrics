@@ -15,6 +15,7 @@ export interface Draft {
   text: string;
   metadata?: MetaEntry[];
   appleOriginal?: AppleOriginal;
+  assist?: import("./assist").DraftAssist;
   review?: ReviewRevision;
   automationPaused?: boolean;
   savedAt?: number;
@@ -34,6 +35,7 @@ export interface DraftVersion {
   text: string;
   metadata?: MetaEntry[];
   appleOriginal?: AppleOriginal;
+  assist?: import("./assist").DraftAssist;
 }
 
 function readStorage(key: string): string | null {

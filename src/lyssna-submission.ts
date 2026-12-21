@@ -1,3 +1,5 @@
+import { assistRequest } from "./assist-request";
+import type { AssistHints } from "./creator/assist";
 import type { Host, Track } from "./host";
 import { syncFeedbackChanged } from "./creator/submission-feedback";
 import { FormatFailure, type FormatOptions, type FormatReport } from "./creator/format-check";
@@ -44,7 +46,35 @@ function uploadLimited(stage: "history" | "submission", response?: Response) {
   return true;
 }
 
-export async function submitLyssnaTtml(file: File, track: Track, host: Host, confirmFirstUpload: () => Promise<boolean>, appleOriginal?: AppleOriginal, format?: FormatOptions) {
+export async function submissionBody(ttml: string, track: Track, host: Host, appleOriginal?: AppleOriginal,
+  format?: FormatOptions, assist?: AssistHints) {
+  const local = !!localSongTags(track.id);
+  const localIsrc = local ? normalizeIsrc(track.isrc) : undefined;
+  const validIsrc = localIsrc ?? appleOriginal?.isrc ?? await host.lookupIsrc(track.id, track.isrc).catch(() => undefined);
+  let original = local && appleOriginal?.isrc !== localIsrc ? undefined : appleOriginal;
+  if (original && original.timing_kind !== "word") {
+    // Older drafts kept the source reference without its timing kind.
+    const source = await readLyssnaLyrics({ ...track, isrc: original.isrc }, host.lookupIsrc, "apple_music").catch(() => undefined);
+    if (source === undefined) throw new Error("Couldn’t check the original Apple Music sync. Your draft is still saved. Try again later.");
+    const verified = source?.appleOriginal;
+    original = verified?.apple_id === original.apple_id && verified.sha256 === original.sha256 ? verified : undefined;
+  }
+  const links = validIsrc ? [{ platform: "isrc", external_id: validIsrc }] : [];
+  const metadata = local ? undefined : await spotifyTrackMetadata(track.id).catch(() => undefined);
+  const extraIsrcs = [...new Set([validIsrc, ...(metadata?.isrcs ?? [])].filter((value): value is string => !!value))];
+  if (!local) links.push({ platform: "spotify", external_id: track.id });
+  const artists = track.artistLinks?.map(({ name }) => name).filter(Boolean);
+  const body = {
+    ttml, assist, links, title: track.title, ...format,
+    ...(extraIsrcs.length && { extra_isrcs: extraIsrcs }),
+    artists: artists?.length ? artists : [track.artists || track.artist].filter(Boolean),
+    album: track.album || undefined,
+  };
+  const payload = original ? { ...body, apple_original: { apple_id: original.apple_id, sha256: original.sha256 } } : body;
+  return { payload, body, original, validIsrc };
+}
+
+export async function submitLyssnaTtml(file: File, track: Track, host: Host, confirmFirstUpload: () => Promise<boolean>, appleOriginal?: AppleOriginal, format?: FormatOptions, assist?: AssistHints) {
   if (!hasLyssnaSession()) throw new Error(submissionErrors.unauthorized);
   const actingAs = readActAs();
   const local = !!localSongTags(track.id);
@@ -64,37 +94,16 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
   if (!Array.isArray(submissions)) throw new Error("Couldn’t check your Lyssna upload history. Try again later.");
   if (submissions.length === 0 && !await confirmFirstUpload()) return;
 
-  const validIsrc = localIsrc ?? appleOriginal?.isrc ?? await host.lookupIsrc(track.id, track.isrc).catch(() => undefined);
-  let original = local && appleOriginal?.isrc !== localIsrc ? undefined : appleOriginal;
-  if (original && original.timing_kind !== "word") {
-    // Older drafts kept the source reference without its timing kind.
-    const source = await readLyssnaLyrics({ ...track, isrc: original.isrc }, host.lookupIsrc, "apple_music").catch(() => undefined);
-    if (source === undefined) throw new Error("Couldn’t check the original Apple Music sync. Your draft is still saved. Try again later.");
-    const verified = source?.appleOriginal;
-    original = verified?.apple_id === original.apple_id && verified.sha256 === original.sha256 ? verified : undefined;
-  }
-  const links = validIsrc ? [{ platform: "isrc", external_id: validIsrc }] : [];
-  const metadata = local ? undefined : await spotifyTrackMetadata(track.id).catch(() => undefined);
-  const extraIsrcs = [...new Set([validIsrc, ...(metadata?.isrcs ?? [])].filter((value): value is string => !!value))];
-  if (!local) links.push({ platform: "spotify", external_id: track.id });
-  const artists = track.artistLinks?.map(({ name }) => name).filter(Boolean);
   const path = actingAs ? withActAs("/v1/submissions", actingAs) : "/v1/submissions";
   const accountId = (cachedLyssnaProfile() ?? await readLyssnaProfile().catch(() => undefined))?.id;
-  const body = {
-    ttml, links, title: track.title, ...format,
-    ...(extraIsrcs.length && { extra_isrcs: extraIsrcs }),
-    artists: artists?.length ? artists : [track.artists || track.artist].filter(Boolean),
-    album: track.album || undefined,
-  };
+  const { payload, body, original, validIsrc } = await submissionBody(ttml, track, host, appleOriginal, format, assist);
   const send = (payload: object) => {
     if (readActAs()?.id !== actingAs?.id) throw new Error("The acting account changed. Your draft is still saved.");
-    return lyssnaAccountRequest(path, payload, undefined, accountId).catch(() => {
+    return assistRequest(path, payload, undefined, accountId).catch(() => {
       throw new Error("Couldn’t confirm the upload. Check your submissions on Lyssna before trying again.");
     });
   };
-  let response = await send(original
-    ? { ...body, apple_original: { apple_id: original.apple_id, sha256: original.sha256 } }
-    : body);
+  let response = await send(payload);
   const rejection = async (response?: Response) => await response?.json().catch(() => null) as
     { error?: string; message?: string; check?: FormatReport } | null | undefined;
   let problem = response?.ok ? undefined : await rejection(response);

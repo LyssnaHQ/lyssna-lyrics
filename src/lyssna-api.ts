@@ -103,7 +103,7 @@ function observePresence(response: Response) {
 }
 
 function limitEndpoint(pathname: string) {
-  if (pathname === "/v1/me/submissions") return pathname;
+  if (pathname === "/v1/me/submissions" || pathname === "/v1/credit-preview") return pathname;
   const group = /^\/v1\/(auth|external|gimmicks|lyrics|me|motion-artwork|oauth|queue|revisions|songs|submissions|tracks|users)(?:\/|$)/.exec(pathname)?.[1];
   return group ? `/v1/${group}` : "other";
 }
@@ -119,11 +119,13 @@ async function send(path: string, { body, method, etag, installation, accessToke
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
   if (body) headers.set("Content-Type", body instanceof Blob ? body.type : "application/json");
   const wrapped = url.pathname === spotifyWrappedPath;
-  const timeout = AbortSignal.timeout(wrapped || url.pathname === "/v1/auth/token" ? 20_000 : 8_000);
+  const credit = url.pathname === "/v1/credit-preview";
+  const writingLyrics = !!body && (url.pathname === "/v1/submissions" || url.pathname.endsWith("/ttml"));
+  const timeout = AbortSignal.timeout(credit ? 15_000 : writingLyrics || wrapped || url.pathname === "/v1/auth/token" ? 20_000 : 8_000);
   const requestMethod = methodFor({ method, body });
   const response = await fetch(url, {
     headers, method: requestMethod, body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,
-    cache: wrapped ? "no-store" : revalidate ? "no-cache" : undefined,
+    cache: credit || wrapped ? "no-store" : revalidate ? "no-cache" : undefined,
     credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", keepalive,
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
@@ -160,7 +162,7 @@ async function send(path: string, { body, method, etag, installation, accessToke
     const wait = retryAfterMs(response.headers.get("Retry-After"), now);
     const last = waits.get(key);
     const delay = last?.delay ?? 30_000;
-    const nextRetry = now + Math.max(wait ?? 0, delay);
+    const nextRetry = now + (credit ? (wait ?? 5000) : Math.max(wait ?? 0, delay));
     const extended = nextRetry > (last?.until ?? 0);
     const until = extended ? nextRetry : last!.until;
     waits.set(key, { until, delay: Math.min(delay * 2, 15 * 60_000), status: response.status, endpoint });

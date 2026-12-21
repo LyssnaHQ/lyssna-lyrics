@@ -1,5 +1,6 @@
+import { assistRequest } from "../assist-request";
 import type { Host, TtmlTrack } from "../host";
-import { hasLyssnaSession, lyssnaAccountRequest } from "../lyssna-account";
+import { hasLyssnaSession } from "../lyssna-account";
 import { lyssnaResponseError } from "../lyssna-api";
 import type { Line, Lyrics } from "./types";
 
@@ -108,7 +109,7 @@ interface ReviewSong {
 }
 
 async function request(path: string, body?: object, accountId?: string, method?: "DELETE" | "PUT") {
-  const response = await lyssnaAccountRequest(path, body, method, accountId, true);
+  const response = await assistRequest(path, body, method, accountId, true);
   if (response?.ok) return response;
   const problem = await response?.json().catch(() => undefined) as { error?: string; message?: string } | undefined;
   if (!hasLyssnaSession() || response?.status === 401) {
@@ -190,8 +191,8 @@ export const decideReview = (
     return result;
   });
 
-export async function submitReviewEdit(id: string, ttml: string, accountId: string, format?: import("./format-check").FormatOptions): Promise<ReviewSubmission> {
-  return (await request(`/v1/submissions/${segment(id)}/ttml`, { ttml, ...format }, accountId, "PUT")).json();
+export async function submitReviewEdit(id: string, ttml: string, accountId: string, format?: import("./format-check").FormatOptions, assist?: import("./assist").AssistHints): Promise<ReviewSubmission> {
+  return (await request(`/v1/submissions/${segment(id)}/ttml`, { ttml, assist, ...format }, accountId, "PUT")).json();
 }
 
 export type RestoreLine = { op: "replace"; line: number; from: number }
