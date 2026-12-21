@@ -423,6 +423,9 @@ export function getHost() {
   async function toggleIf(needed: () => boolean) {
     if (await checkLocalPlayback() && needed()) return kit ? kit.Player.toggle() : spice?.Player.togglePlay();
   }
+  async function nextIf(needed: () => boolean) {
+    if (await checkLocalPlayback() && needed()) return kit ? kit.Player.next() : spice?.Player.next?.();
+  }
   function djPromptSession(state = playerState()) {
     if (isDJContext(state?.context)) return state?.sessionId || state?.context?.uri;
   }
@@ -604,7 +607,9 @@ export function getHost() {
         cover: albumArtwork(track),
       };
     },
-    async seek(ms: number) { if (await checkLocalPlayback()) return kit ? kit.Player.seek(ms) : spice?.Player.seek(ms); },
+    async seek(ms: number, needed = () => true) {
+      if (await checkLocalPlayback() && needed()) return kit ? kit.Player.seek(ms) : spice?.Player.seek(ms);
+    },
     async playTrack(uri: string) {
       await requireLocalPlayback();
       const player = kit?.Player ?? spice?.Player;
@@ -780,7 +785,8 @@ export function getHost() {
     toggle: () => toggleIf(() => true),
     toggleIf,
     async previous() { if (await checkLocalPlayback()) return kit ? kit.Player.previous() : spice?.Player.back?.(); },
-    async next() { if (await checkLocalPlayback()) return kit ? kit.Player.next() : spice?.Player.next?.(); },
+    next: () => nextIf(() => true),
+    nextIf,
     volume: () => kit ? kit.Player.volume : spice?.Player.getVolume?.() ?? 0,
     captureBitrate() {
       // The current playback quality, which can differ from the user's selected target.
@@ -894,8 +900,8 @@ export function getHost() {
       const restrictions = playerState()?.restrictions;
       return restrictions?.canToggleRepeatTrack === false || !!restrictions?.disallowTogglingRepeatTrackReasons?.length;
     },
-    async setRepeat(mode: RepeatMode) {
-      if (!await checkLocalPlayback()) return;
+    async setRepeat(mode: RepeatMode, needed = () => true) {
+      if (!await checkLocalPlayback() || !needed()) return;
       if (kit) return kit.Player.setRepeat?.(mode);
       const player = spice?.Player.origin;
       const index = repeatModes.indexOf(mode);

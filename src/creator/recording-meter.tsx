@@ -120,7 +120,7 @@ export function RecordingDetails({ view, track, capture, percent, isV2, v2Percen
           } catch (why) { setError(why instanceof Error ? why.message : "Couldn’t find missing audio."); }
           finally { setSeeking(false); }
         }}><SkipForward size={15} aria-hidden="true" />{seeking ? "Finding missing audio…" : "Skip to missing"}</button>}
-        <label className="ttml-recording-toggle" title="Skip only complete V3 recordings during Auto Record. Older recordings will be upgraded.">
+        <label className="ttml-recording-toggle" title="Auto Record jumps to missing audio and skips to the next song as soon as V3 reaches 100%. Older recordings are upgraded.">
           <span>Skip if V3 is 100%</span>
           <Toggle label="Skip if V3 is 100%" checked={skipComplete} disabled={status !== "live"} onChange={capture.setSkipComplete} />
         </label>

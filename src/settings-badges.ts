@@ -42,7 +42,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   size: { revision: 4, label: "Updated" },
   ttml_creator: { revision: 1, label: "Updated" },
   recording_output: { revision: 2, label: "Updated" },
-  auto_record: { revision: 4, label: "Updated" },
+  auto_record: { revision: 5, label: "Updated" },
   reset: { revision: 1, label: "Updated" },
   "creator-romanization-view": { revision: 1 },
   romanized: { revision: 2, label: "Updated" },

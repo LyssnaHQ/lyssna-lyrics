@@ -1015,7 +1015,7 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
       await flush();
       return readRecording(uri, positionMs, duration, completeOnly);
     },
-    nextMissing: nextMissingRecordingPosition,
+    missing: missingRecordingRanges,
     remove(uri: string) {
       const existing = removing.get(uri);
       if (existing) return existing;
@@ -1101,18 +1101,22 @@ async function readRecordingTiming(uri: string, duration: number, signal?: Abort
   }
 }
 
-async function nextMissingRecordingPosition(uri: string, duration: number, positionMs: number, signal: AbortSignal) {
+export type RecordingGap = { start: number; end: number; seek: number };
+
+async function missingRecordingRanges(uri: string, duration: number, signal: AbortSignal): Promise<RecordingGap[]> {
   const layout = await readRecordingTiming(uri, duration, signal, true);
-  if (!layout || layout.full) return;
+  if (!layout || layout.full) return [];
   const { timeline, total, sampleRate } = layout;
   const gaps = unrecordedRanges(timeline, 0, total);
   const edgeTolerance = Math.round(sampleRate * recordingEdgeToleranceMs / 1000);
   const significant = gaps.filter(({ start, end }) => (start > 0 && end < total) || end - start > edgeTolerance);
   const candidates = significant.length ? significant : gaps;
-  const position = positionMs * sampleRate / 1000;
-  const next = candidates.find((gap) => gap.end > position) ?? candidates[0];
-  // Give capture time to settle after the seek before the gap begins.
-  return next && Math.max(0, next.start * 1000 / sampleRate - 1000);
+  return candidates.map(({ start, end }) => {
+    const startMs = start * 1000 / sampleRate;
+    // At the end Spotify can advance before capture has settled and aligned.
+    const leadIn = total - end <= edgeTolerance ? 3000 : 1000;
+    return { start: startMs, end: end * 1000 / sampleRate, seek: Math.max(0, startMs - leadIn) };
+  });
 }
 
 export async function isRecordingComplete(uri: string, duration: number, latest = false) {

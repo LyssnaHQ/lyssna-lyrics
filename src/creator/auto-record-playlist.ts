@@ -1,0 +1,122 @@
+import { isDJPlaylist, type Host } from "../host";
+import { playbackIsLocal } from "../spotify-connect";
+import { spotifySongKey, spotifySongUri } from "../spotify-song";
+import { logDiagnostic } from "../diagnostics";
+import { listRecordedTracks } from "./captured-replay";
+import { readRecordedPlaylist } from "./playlist-recordings";
+
+type Run = {
+  uri: string;
+  id: string;
+  controller: AbortController;
+  songs: Set<string>;
+  missing: Set<string>;
+  checking: boolean;
+  savedDuringCheck: Set<string>;
+  finished: boolean;
+  previous?: "track" | "off";
+};
+
+export function autoRecordPlaylist(host: Host, sync: () => void) {
+  let run: Run | undefined;
+  let repeatChange = Promise.resolve();
+  const current = (target: Run) => run === target && host.playbackContextUri() === target.uri && playbackIsLocal();
+
+  function restore(target: Run) {
+    const previous = target.previous;
+    if (!previous) return;
+    target.previous = undefined;
+    repeatChange = repeatChange.then(async () => { await host.setRepeat(previous, () => host.repeat() === "context"); })
+      .catch(() => logDiagnostic("creator", "playlist-repeat-restore-failed"));
+  }
+
+  function stop() {
+    if (!run) return;
+    run.controller.abort();
+    restore(run);
+    run = undefined;
+  }
+
+  async function check(target: Run) {
+    target.checking = true;
+    target.savedDuringCheck.clear();
+    try {
+      const playlist = await readRecordedPlaylist(target.id, target.controller.signal);
+      const songs = new Set(playlist.tracks.map(track => track.uri).filter(uri => spotifySongKey(uri)));
+      const recordings = await listRecordedTracks();
+      if (run !== target) return;
+      target.songs = songs;
+      target.missing = new Set(songs);
+      for (const { key, version, coverage } of recordings) {
+        if (version === 3 && coverage.sealed) target.missing.delete(key);
+      }
+      if (!songs.size) {
+        target.finished = true;
+        restore(target);
+      }
+      else if (target.missing.size && !target.previous) {
+        repeatChange = repeatChange.then(async () => {
+          if (!current(target) || target.finished) return;
+          const previous = host.repeat();
+          if (previous === "context") return;
+          target.previous = previous;
+          await host.setRepeat("context", () => current(target) && !target.finished);
+        }).catch(() => logDiagnostic("creator", "playlist-repeat-failed"));
+        await repeatChange;
+      }
+      for (const uri of target.savedDuringCheck) target.missing.delete(uri);
+    } catch {
+      // Never pause on a partial playlist response.
+      if (run === target) {
+        target.finished = true;
+        target.songs.clear();
+        restore(target);
+        logDiagnostic("creator", "recording-playlist-unavailable");
+      }
+    } finally {
+      target.checking = false;
+      if (run === target) sync();
+    }
+  }
+
+  return {
+    stop,
+    sealed(uri: string) {
+      if (!run || run.finished) return;
+      if (run.checking) {
+        run.savedDuringCheck.add(uri);
+        return;
+      }
+      if (!run.missing.delete(uri)) return;
+      // Re-read before pausing in case the playlist changed during recording.
+      if (!run.missing.size) void check(run);
+    },
+    // Hold automatic advances while checking whether the playlist should stop.
+    hold(song: string) {
+      const uri = host.playbackContextUri();
+      if (run && run.uri !== uri) stop();
+      if (!uri || !uri.startsWith("spotify:playlist:") || isDJPlaylist(uri)) return false;
+      if (!run) {
+        const id = /^spotify:playlist:([A-Za-z0-9]{22})$/.exec(uri)?.[1];
+        if (!id || !host.playing() || host.djNarrating()) return false;
+        run = { uri, id, controller: new AbortController(), songs: new Set(), missing: new Set(),
+          checking: false, savedDuringCheck: new Set(), finished: false };
+        void check(run);
+      }
+      const target = run;
+      if (target.checking) return true;
+      if (!target.songs.has(song) || target.missing.size) return false;
+      if (!target.finished && host.playing() && !host.djNarrating()) {
+        target.finished = true;
+        void repeatChange.then(() => host.toggleIf(() => {
+          const track = host.track();
+          return current(target) && !!track && target.songs.has(spotifySongUri(track.id)) &&
+            host.playing() && !host.paused() && !host.djNarrating();
+        }))
+          .catch(() => logDiagnostic("creator", "recording-playlist-pause-failed"))
+          .finally(() => restore(target));
+      }
+      return true;
+    },
+  };
+}

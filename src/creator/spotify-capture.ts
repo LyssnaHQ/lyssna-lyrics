@@ -6,7 +6,9 @@ import { spotifySongUri } from "../spotify-song";
 import { spectrumBars, VISUALISER_BARS } from "../lyssna/visualiser-frame";
 import { createSpectrumAnalyser, spectrumLevel, SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis.js";
 import analyserSource from "./spectrum-analysis.js?raw";
-import { createCapturedReplay, isRecordingComplete, recordedCoverage, savedAudioCleared, type RecordingPass, type ReplayPacket } from "./captured-replay";
+import { createCapturedReplay, recordedCoverage, savedAudioCleared, type RecordingGap, type RecordingPass, type ReplayPacket } from "./captured-replay";
+import { autoRecordPlaylist } from "./auto-record-playlist";
+import { waitForPlayer } from "../playback";
 import { trackCapture } from "./capture-sessions";
 import { recordingRoute } from "./recording-output";
 import { confirmRecordingVolume, recordingVolume } from "./recording-volume";
@@ -116,7 +118,8 @@ function captureError(error: unknown) {
 }
 
 type CaptureState = { status: CaptureStatus; message: string; skipComplete: boolean; scope?: string; volumeLocked?: boolean };
-type RecordingTrack = { uri: string; duration: number; complete?: boolean; completeOnArrival?: boolean };
+type GapPlan = { controller: AbortController; gaps?: RecordingGap[]; index: number; seeking: boolean };
+type RecordingTrack = { uri: string; duration: number; complete?: boolean; hasAudio?: boolean; plan?: GapPlan; advancing?: boolean };
 type DeletedTrack = { uri: string; position: number; paused: boolean; restartRequestedUntil?: number };
 
 export function createSpotifyCapture(host: Host, view: Window & typeof globalThis = window) {
@@ -128,7 +131,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   let stoppingSession: Promise<void> | undefined;
   let transportRevision = 0;
   let recordingAllowed = false;
-  let allowSkipComplete = false;
+  let autoRecording = false;
   let skipContext: string | undefined;
   const skippedRecordings = new Set<string>();
   let recordingRevision = 0;
@@ -152,7 +155,65 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
   function setStatus(status: CaptureStatus) { publish({ ...state, status }); }
   function setMessage(message: string) { if (message !== state.message) publish({ ...state, message }); }
-  const shouldSkipComplete = () => allowSkipComplete && state.skipComplete;
+  const shouldSkipComplete = () => autoRecording && state.skipComplete;
+  const playlist = autoRecordPlaylist(host, syncRecordingTrack);
+
+  function cancelPlan() {
+    if (!recordingTrack?.plan) return;
+    recordingTrack.plan.controller.abort();
+    recordingTrack.plan = undefined;
+  }
+
+  function canAdvance(track: RecordingTrack) {
+    if (!shouldSkipComplete() || recordingTrack !== track || state.status !== "live" || !playbackIsLocal()) return false;
+    const song = host.track();
+    return !usingLocalAudio && !!song && spotifySongUri(song.id) === track.uri && host.duration() === track.duration &&
+      host.playing() && !host.paused() && !host.djNarrating() && host.repeat() !== "track";
+  }
+
+  function skipRecordedAudio(track: RecordingTrack) {
+    if (!track.plan) {
+      // Read the V3 timeline once per pass. New recordings play continuously.
+      const plan: GapPlan = { controller: new AbortController(), index: 0, seeking: false };
+      track.plan = plan;
+      if (!track.hasAudio) return;
+      const timer = view.setTimeout(() => plan.controller.abort(), 8000);
+      void recordings.missing(track.uri, track.duration, plan.controller.signal).then(gaps => {
+        if (track.plan !== plan || plan.controller.signal.aborted) return;
+        plan.gaps = gaps;
+        syncRecordingTrack();
+      }).catch(() => {
+        if (!plan.controller.signal.aborted) logDiagnostic("creator", "auto-record-gap-lookup-failed");
+      }).finally(() => view.clearTimeout(timer));
+      return;
+    }
+    const plan = track.plan;
+    const gaps = plan.gaps;
+    if (!gaps || plan.seeking || plan.index >= gaps.length || !route?.locked()) return;
+    const position = host.position();
+    if (!Number.isFinite(position)) return;
+    // Leave a recorded shoulder after each gap for alignment. Nearby gaps
+    // share one continuous pass instead of seeking back over the same audio.
+    if (plan.index && position < gaps[plan.index - 1].end + 750) return;
+    const gap = gaps[plan.index];
+    if (position >= gap.seek - 250 && (position <= gap.start + songStartMs || plan.index > 0)) {
+      plan.index++;
+      return;
+    }
+    const valid = () => track.plan === plan && !track.complete && canAdvance(track);
+    plan.seeking = true;
+    void host.seek(gap.seek, () => {
+      if (!valid()) return false;
+      plan.index++;
+      transportRevision++;
+      return true;
+    }).then(() => waitForPlayer(host, () => !valid() || Math.abs(host.position() - gap.seek) < 1000, 2000))
+      .catch(() => {
+        plan.gaps = [];
+        logDiagnostic("creator", "auto-record-seek-failed");
+      })
+      .finally(() => { plan.seeking = false; });
+  }
 
   function syncVolumeLock() {
     const shouldLock = playbackIsLocal() && recordingTrack?.complete === false;
@@ -160,25 +221,30 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     if (!recordingTrack || recordingTrack.complete !== undefined) route?.setActive(shouldLock);
   }
 
-  function skipSavedTrack(track: RecordingTrack) {
-    if (!shouldSkipComplete() || !track.completeOnArrival || !host.playing() ||
-      host.djNarrating() || host.repeat() === "track") return;
+  function syncAutoRecording(track: RecordingTrack) {
+    if (autoRecording && playlist.hold(track.uri)) return;
+    if (track.complete === undefined || !canAdvance(track)) return;
+    if (!track.complete) return skipRecordedAudio(track);
     const context = host.playbackContextUri();
     if (context !== skipContext) {
       skipContext = context;
       skippedRecordings.clear();
     }
     // Let playback continue if shuffle or repeat returns to a song in the same run of saved tracks.
-    if (skippedRecordings.has(track.uri)) return;
-    skippedRecordings.add(track.uri);
-    transportRevision++;
-    void Promise.resolve().then(() => {
-      if (shouldSkipComplete() && recordingTrack === track) return host.next();
-    }).catch(() => logDiagnostic("creator", "skip-saved-track-failed"));
+    if (track.advancing || skippedRecordings.has(track.uri)) return;
+    track.advancing = true;
+    void host.nextIf(() => {
+      if (!canAdvance(track) || !track.complete || host.playbackContextUri() !== context || playlist.hold(track.uri)) return false;
+      skippedRecordings.add(track.uri);
+      transportRevision++;
+      return true;
+    }).catch(() => logDiagnostic("creator", "skip-saved-track-failed"))
+      .finally(() => { track.advancing = false; });
   }
 
   function syncRecordingTrack() {
     const canRecord = recordingAllowed && !usingLocalAudio;
+    if (!syncProcessing || !canRecord || !autoRecording) playlist.stop();
     const track = syncProcessing && (canRecord || deletedTrack) ? host.track() : undefined;
     const uri = track && spotifySongUri(track.id);
     if (uri && uri !== deletedTrack?.uri) deletedTrack = undefined;
@@ -199,23 +265,28 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     if (state.message === dropoutMessage && (!duration || recordingTrack?.uri !== uri)) setMessage("");
     if (uri && duration > 0) {
       if (recordingTrack?.uri === uri && recordingTrack.duration === duration) {
-        skipSavedTrack(recordingTrack);
+        syncAutoRecording(recordingTrack);
         return;
       }
+      cancelPlan();
       const target: RecordingTrack = { uri, duration };
       recordingTrack = target;
-      void isRecordingComplete(uri, duration, true).then((complete) => {
-        if (recordingTrack !== target || (target.complete && !complete)) return;
+      void recordedCoverage(uri, true).then(saved => {
+        if (recordingTrack !== target || target.complete) return;
+        const complete = !!saved?.sealed;
         target.complete = complete;
-        target.completeOnArrival = complete;
+        target.hasAudio = !!saved?.frames;
         logDiagnostic("creator", "capture-track-coverage", { complete });
         if (!complete) skippedRecordings.clear();
         syncVolumeLock();
-        if (complete && shouldSkipComplete()) syncRecordingTrack();
+        if (autoRecording) syncRecordingTrack();
       }).catch(() => {
         if (route && recordingTrack === target) void session?.stop("Couldn't check saved recording progress.");
       });
-    } else recordingTrack = undefined;
+    } else {
+      cancelPlan();
+      recordingTrack = undefined;
+    }
     syncVolumeLock();
   }
 
@@ -244,12 +315,15 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
   const recordings = createCapturedReplay(
     (summary) => {
+      if (summary.sealed) playlist.sealed(summary.uri);
+      if (recordingTrack?.uri === summary.uri) recordingTrack.hasAudio = true;
       if (recordingTrack?.uri === summary.uri && (summary.sealed || recordingTrack.complete === undefined)) {
         recordingTrack.complete = !!summary.sealed;
         if (summary.sealed && state.message === dropoutMessage) setMessage("");
         syncVolumeLock();
       }
       view.dispatchEvent(new CustomEvent(recordedAudioSaved, { detail: summary }));
+      if (summary.sealed && shouldSkipComplete()) syncRecordingTrack();
     },
     () => {
       logDiagnostic("creator", "capture-write-failed");
@@ -278,6 +352,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     let stopping: Promise<void> | undefined;
     let untrack: (() => void) | undefined;
     const recordingCleared = (event: Event) => {
+      playlist.stop();
       const uri = (event as CustomEvent<string | undefined>).detail;
       const track = host.track();
       if (uri && track && spotifySongUri(track.id) === uri) {
@@ -288,6 +363,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         skippedRecordings.delete(uri);
       }
       if (uri && uri !== recordingTrack?.uri) return;
+      cancelPlan();
       recordingTrack = undefined;
       syncRecordingTrack();
     };
@@ -309,6 +385,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       syncProcessing = undefined;
       resetTrackCapture = undefined;
       flushReceivedAudio?.();
+      playlist.stop();
+      cancelPlan();
       recordingTrack = undefined;
       deletedTrack = undefined;
       skippedRecordings.clear();
@@ -594,6 +672,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         suspendedSince = 0;
         const playback = { uri, ms, transportRevision };
         const switched = !!lastUri && lastUri !== uri;
+        // A one-song playlist can loop without ever changing its URI.
+        if (previousClock?.uri === uri && previousClock.transportRevision === transportRevision &&
+            previousClock.ms > duration - 2000 && ms < 1000 && previousClock.ms - ms > 1000) cancelPlan();
         const recordingResumed = recordedRevision !== recordingRevision;
         lastUri = uri;
         recordedRevision = recordingRevision;
@@ -798,13 +879,15 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         }, 8000);
       });
       const skip = async () => {
-        const position = await recordings.nextMissing(uri, duration, host.position(), controller.signal);
+        const gaps = await recordings.missing(uri, duration, controller.signal);
+        const current = host.position();
+        const position = (gaps.find(gap => gap.end > current) ?? gaps[0])?.seek;
         controller.signal.throwIfAborted();
         if (!canSeek()) throw new Error("Playback changed while looking for missing audio.");
         if (position === undefined) return false;
         phase = "seek";
         transportRevision++;
-        await host.seek(position);
+        await host.seek(position, () => !controller.signal.aborted && canSeek());
         return true;
       };
       try { return await Promise.race([skip(), deadline]); }
@@ -819,6 +902,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     },
     setSkipComplete(skipComplete: boolean) {
       if (state.status !== "live" || state.skipComplete === skipComplete) return;
+      cancelPlan();
       skippedRecordings.clear();
       publish({ ...state, skipComplete });
       if (shouldSkipComplete()) syncProcessing?.();
@@ -826,10 +910,14 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     setRecordingMode(editorOpen: boolean, autoRecord: boolean) {
       const allowed = editorOpen || autoRecord;
       const wasSkipping = shouldSkipComplete();
-      allowSkipComplete = autoRecord && !editorOpen;
+      autoRecording = autoRecord && !editorOpen;
       const skip = shouldSkipComplete();
       const skipChanged = wasSkipping !== skip;
-      if (skipChanged) skippedRecordings.clear();
+      if (skipChanged) {
+        cancelPlan();
+        skippedRecordings.clear();
+      }
+      if (!autoRecording) playlist.stop();
       if (recordingAllowed === allowed) {
         if (skipChanged && skip) syncProcessing?.();
         return;
