@@ -126,6 +126,20 @@ export function FormatReview({ credit, syncComparison, run, invalidate, artist, 
   // Only the first check started by Submit can continue automatically.
   // Rechecks, manual reviews and reports returned by a rejected upload cannot.
   const clean = report?.passed && !report.needs_version && !report.issues.length && !report.skipped.length;
+  const firstSubmit = useRef(!!onConfirm && !initial);
+  const checking = firstSubmit.current && !credit && (!syncComparison || syncComparison === "loading") &&
+    !dirty && !error && (!report || clean);
+  useEffect(() => {
+    if (!firstSubmit.current) return;
+    if (!checking) {
+      firstSubmit.current = false;
+      return;
+    }
+    if (!pending && clean && !syncComparison && onConfirm) {
+      firstSubmit.current = false;
+      onConfirm();
+    }
+  }, [checking, pending, clean, syncComparison, onConfirm]);
   const recheck = (next: FormatOptions) => {
     onOptions(next);
     setRequest(next);
@@ -155,6 +169,8 @@ export function FormatReview({ credit, syncComparison, run, invalidate, artist, 
     const rank = (key: string) => order.includes(key) ? order.indexOf(key) : order.length;
     return [...result].sort(([a], [b]) => rank(a) - rank(b));
   }, [report, filter, options.disputes]);
+  // The editor's submit button shows progress and can cancel the check.
+  if (checking) return null;
   return <div className={`ttml-dialog-backdrop${anchor ? " format-popover" : ""}`} {...dismissOnBackdrop(onClose)}>
     <section className="ttml-dialog format-panel" data-sync-review={!!credit || !!syncComparison || undefined} role="dialog" aria-modal="true" aria-label="Check formatting"
       style={anchor ? { top: `clamp(8px, ${anchor.bottom + 6}px, 30vh - 8px)`,

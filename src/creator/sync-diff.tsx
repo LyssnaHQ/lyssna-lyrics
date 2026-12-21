@@ -115,14 +115,22 @@ export async function submissionBaseline(host: Host, track: Track, source: Lyric
       lyrics.appleOriginal.sha256 === original.sha256 ? lyrics : undefined;
     const target = { ...creatorSpotifyTrack(track), isrc: original.isrc };
     const lyrics = matches(source) ?? matches(await within(readLyssnaLyrics(target, host.lookupIsrc, "apple_music", track.duration_ms), 6000));
-    return { kind: "Apple Music", lyrics };
+    // Older drafts also saved Apple references for line syncs.
+    if (original.timing_kind === "word" || lyrics?.appleOriginal?.timing_kind === "word")
+      return { kind: "Apple Music", lyrics };
   }
-  if (source?.source === "Lyssna" && source.lines.length) return { kind: "community sync", lyrics: source };
+  const community = (lyrics: Lyrics): Baseline | undefined =>
+    lyrics.synced && !lyrics.estimated_words && lyrics.lines.length &&
+    (lyrics.timing_kind === "word" || (!lyrics.timing_kind && lyrics.lines.some(line => line.words.length)))
+      ? { kind: "community sync", lyrics } : undefined;
+  if (source?.source === "Lyssna") return community(source);
+  const available = source?.available?.lyssna;
+  if (available !== "word" && (available != null || source?.timing_kind === "line" || source?.estimated_words)) return;
   const target = creatorSpotifyTrack(track);
   const lyrics = await within(readLyssnaLyrics(track.is_local && localIsrc ? { ...target, isrc: localIsrc } : target,
     host.lookupIsrc, "lyssna", track.duration_ms), 6000);
-  if (lyrics?.lines.length) return { kind: "community sync", lyrics };
-  if (source?.available?.lyssna) return { kind: "community sync" };
+  if (lyrics) return community(lyrics);
+  if (available === "word") return { kind: "community sync" };
 }
 
 type Request = ReturnType<typeof submissionBaseline>;
@@ -135,7 +143,7 @@ export function useSyncComparison(request: Request | undefined, xml: string) {
     void request.then(base => { if (live) setLoaded({ request, base }); });
     return () => { live = false; };
   }, [request]);
-  return useMemo(() => {
+  const comparison = useMemo(() => {
     if (!request) return;
     if (loaded?.request !== request) return "loading" as const;
     const base = loaded.base;
@@ -146,9 +154,11 @@ export function useSyncComparison(request: Request | undefined, xml: string) {
       return diff && { ...diff, kind: base.kind };
     } catch { return "unavailable" as const; }
   }, [loaded, request, xml]);
+  const kind = loaded?.request === request ? loaded?.base?.kind : undefined;
+  return { comparison, estimate: kind === "Apple Music" || kind === "community sync" };
 }
 
-export type SyncComparison = ReturnType<typeof useSyncComparison>;
+export type SyncComparison = ReturnType<typeof useSyncComparison>["comparison"];
 
 function Side({ line, row, label }: { line: Line; row: Row; label: string }) {
   const groups = words(line);
