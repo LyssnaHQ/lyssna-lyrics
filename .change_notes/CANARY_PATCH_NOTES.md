@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-c0dc870
+
+### ✨ Highlights
+
+- In **Wanted**, paste a Spotify song link and choose **Claim** to reserve it for 24 hours without requesting it first. Choose **Ask** to request lyrics instead.
+
 ## v1.7.0-e4d425e
 
 ### ✨ Highlights
