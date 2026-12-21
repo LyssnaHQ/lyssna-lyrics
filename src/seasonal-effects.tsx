@@ -114,7 +114,8 @@ export function SeasonalEffects({ snowfall, countdown, fireworks, fireworkVolume
   const current = schedule.find(city => city.time <= now && now < city.time + 10_000);
   const showClock = countdown && !!midnight && (!!next || !!current || spotlight);
   const clockRef = useCountdownPlacement(showClock && !spotlight, snow.trackId, exiting, spotlight, !reduceMotion);
-  if (!midnight) return snowfall ? <LyricsSnowfall key={snow.trackId} {...snow} /> : null;
+  const flakes = snowfall ? <LyricsSnowfall key={snow.trackId} {...snow} /> : null;
+  if (!midnight) return flakes;
 
   const finale = now >= finaleAt && now < finaleAt + 30_000;
   const celebrating = spotlight ? now >= finaleAt : !next && now >= midnight;
@@ -132,6 +133,7 @@ export function SeasonalEffects({ snowfall, countdown, fireworks, fireworkVolume
   const cityEnd = next && next.time < hourEnd ? next.time : undefined;
   const cityStart = Math.max(hourEnd - hour, schedule[nextIndex - 1]?.time ?? 0);
   return <>
+    {flakes}
     {showClock &&
       <div ref={clockRef} className="lyrics-new-year-countdown" role="timer" data-spotlight={spotlight || undefined}
         data-countdown-exit={exiting || undefined}

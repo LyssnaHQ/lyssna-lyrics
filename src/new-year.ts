@@ -46,12 +46,29 @@ export function previewNewYear(mode: boolean | "hour" | "half" | "midnight" = tr
   return preview ? "Simulated midnight at " + new Date(preview.midnight).toLocaleString() : "Using API calendar";
 }
 
-export function useWinter(view: Window, enabled: boolean, allSongs: boolean, song?: SongGimmicks["winter"]) {
+const winterListeners = new Set<(trackId: string, fits: boolean | null) => void>();
+
+export function applyWinterStatus(trackId: string, fits: boolean | null) {
+  winterListeners.forEach(listener => listener(trackId, fits));
+}
+
+export function useWinter(view: Window, enabled: boolean, allSongs: boolean, trackId?: string, song?: SongGimmicks["winter"]) {
   const simulated = useSyncExternalStore(subscribe, () => preview);
-  const calendar = useSeasonalCalendar(view, enabled && !simulated && allSongs && !song);
+  // Keep the confirmed change for this play even if a lyrics cache still has the old flag.
+  const [saved, setSaved] = useState<{ trackId: string; fits: boolean }>();
+  useEffect(() => {
+    setSaved(undefined);
+    const update = (id: string, fits: boolean | null) => {
+      if (id === trackId) setSaved(fits === null ? undefined : { trackId: id, fits });
+    };
+    winterListeners.add(update);
+    return () => { winterListeners.delete(update); };
+  }, [trackId]);
+  const fits = saved && saved.trackId === trackId ? saved.fits : song?.fits;
+  const calendar = useSeasonalCalendar(view, enabled && (allSongs || !!fits) && !song);
   const [revision, refresh] = useState(0);
-  const winter = song ?? (allSongs ? calendar?.winter : undefined);
-  const applies = enabled && !simulated && winter && (allSongs || winter.fits);
+  const winter = song ?? calendar?.winter;
+  const applies = enabled && winter && (allSongs || fits);
   const start = applies ? localGimmickTime(winter.starts) : NaN;
   const end = applies ? localGimmickTime(winter.ends) : NaN;
   const now = Date.now();

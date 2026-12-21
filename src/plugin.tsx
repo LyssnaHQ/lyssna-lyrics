@@ -548,7 +548,7 @@ function NowPlayingCard({ host, panel, open, expand }: {
     (settings.lyrics_snow_frost || settings.lyrics_snow_glow);
   const data = useTrackLyrics(settings.lyrics_hide_npv ? null : track, duration, window, settings, host,
     { seasonal: winterEnabled && !settings.lyrics_snow_all });
-  const winter = useWinter(window, winterEnabled, settings.lyrics_snow_all, data.gimmicks?.winter);
+  const winter = useWinter(window, winterEnabled, settings.lyrics_snow_all, track?.id, data.gimmicks?.winter);
   const hasLyrics = !!data.lyrics?.lines.length && !data.lyrics.instrumental;
   const replaceNative = !settings.lyrics_hide_npv && (hasLyrics || data.waiting);
   useLayoutEffect(() => {
@@ -965,7 +965,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   });
   const lyrics = displayedPreview ?? foundLyrics.lyrics;
   const winter = useWinter(view, !!track && !narrating && !showCreator && settings.lyrics_snowfall,
-    settings.lyrics_snow_all, foundLyrics.gimmicks?.winter);
+    settings.lyrics_snow_all, track?.id, foundLyrics.gimmicks?.winter);
   const waiting = !displayedPreview && foundLyrics.waiting;
   const missing = !lyrics && !waiting;
   const instrumental = !!lyrics?.instrumental;

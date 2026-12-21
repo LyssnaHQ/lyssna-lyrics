@@ -7,6 +7,7 @@ import { lyricsChanged } from "./local-lyrics";
 import { lyssnaAccountRequest } from "./lyssna-account";
 import { lyssnaRequest } from "./lyssna-api";
 import { revalidateLyssnaSong } from "./lyssna-provider";
+import { applyWinterStatus } from "./new-year";
 import { matchesSetting, SettingRow, SettingsQuery } from "./lyssna/setting-row";
 import { normalizeIsrc } from "./spotify-track-metadata";
 
@@ -94,6 +95,7 @@ export function WinterGimmickSetting({ host, track, accountId }: { host: Host; t
       if (!response.ok) throw new Error("Couldn’t save the Winter status. Try again.");
       const result = await response.json() as { songs?: { fits: boolean }[]; isrcs?: { fits: boolean }[] };
       const applies = (target.songId ? result.songs?.[0]?.fits : result.isrcs?.[0]?.fits) ?? fits;
+      applyWinterStatus(track.id, applies);
       setTarget({ ...target, decision: { decided: fits !== null, fits: applies === true } });
       setMessage({ text: "Winter status saved." });
       refreshWinter(track.id, target.isrc);
