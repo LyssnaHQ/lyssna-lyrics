@@ -547,7 +547,7 @@ export function TtmlCreator({
   const joinWords = useCallback((input: CreatorLine[]) => joinEnabled.current ? joinHyphenated(input) : input, []);
   const [learned, setLearned] = useState(readLearnedSplits);
   const splitSyllables = useCallback((draft: CreatorLine[]) =>
-    splitAllWords(draft, unit => cutAt(unit.text, suggestSplit(unit.text, learned, unit))),
+    splitAllWords(draft, learned),
   [learned]);
   const matchRef = useRef<{ uri: string; code?: string; match: Promise<ReturnType<typeof geniusMatch>> }>(undefined);
   const matchFor = useCallback((song: Track) => {

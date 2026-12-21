@@ -2,7 +2,7 @@ import type { Line, Lyrics, Word } from "./types";
 import { LYSSNA_NS, voiceKey, voicePalette, type VoiceColors } from "./voice-palette";
 export { LYSSNA_NS } from "./voice-palette";
 import { ttmlLinesInSourceOrder } from "../local-lyrics";
-import { correctedSplit, repeatedPieces, symbolPieces, type LearnedSplits } from "./ttml-syllables";
+import { correctedSplit, cutAt, learnedKey, repeatedPieces, suggestSplit, symbolPieces, type LearnedSplits } from "./ttml-syllables";
 import { syllableGuide } from "./syllable-guide";
 import {
   artistNames,
@@ -2435,22 +2435,26 @@ export function splitMatching(
   }));
 }
 
-/**
- * Cuts whole words and intact parts of hyphenated words. Existing syllable
- * boundaries within each part stay intact.
- */
+/** Refine each timed piece independently, keeping all existing boundaries. */
 export function splitAllWords(
   lines: CreatorLine[],
-  cut: (unit: CreatorUnit) => string[],
+  learned: LearnedSplits,
 ): CreatorLine[] {
   let changed = false;
   const next = lines.map((line) => {
     let lineChanged = false;
+    let keepWord = false;
     const units = line.units.flatMap((unit, index) => {
-      if (unit.roman) return [unit];
-      if (unit.joined && (index === 0 || !runsOn(line.units[index - 1].text))) return [unit];
-      if (line.units[index + 1]?.joined && !runsOn(unit.text)) return [unit];
-      const parts = cut(unit).filter(Boolean);
+      if (!index || !unit.joined) {
+        let end = index + 1;
+        while (line.units[end]?.joined) end++;
+        // Don't subdivide a remembered custom split using guesses for its fragments.
+        keepWord = end > index + 1 && Array.isArray(learned[learnedKey(
+          line.units.slice(index, end).map(piece => piece.text).join("")
+        )]);
+      }
+      if (unit.roman || keepWord) return [unit];
+      const parts = cutAt(unit.text, suggestSplit(unit.text, learned, unit)).filter(Boolean);
       if (parts.length < 2) return [unit];
       lineChanged = true;
       return divided(unit, parts);
