@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-cca805c
+
+### ✨ Highlights
+
+- **TTML Creator** now freezes the playhead as soon as Spotify signals a pause, including when Spotify handles Space before the editor. This helps prevent the timer from running ahead and snapping back.
+
 ## v1.7.0-9b269e8
 
 ### ✨ Highlights
