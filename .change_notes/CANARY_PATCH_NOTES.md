@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-4cecee4
+
+### ✨ Highlights
+
+- **TTML Creator** now pauses before submitting edits that keep Apple Music timing. See whether only section headers changed or how many lines have different syllable splits.
+- Expand **Review changes by line** to compare the original sync with your submission. Purple highlights show changed splits, with dots between syllables.
+
 ## v1.7.0-475a559
 
 ### ✨ Highlights
