@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useCountdownPlacement } from "./countdown-placement";
 import { NewYearFireworks } from "./new-year-fireworks";
 import { localGimmickTime, type SongGimmicks } from "./lyssna-gimmicks";
 import { LyricsSnowfall } from "./lyrics-snowfall";
@@ -54,6 +55,9 @@ export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMoti
     };
   }, [start, end, view, midnight, first, countdown]);
 
+  const spotlight = now >= midnight - 10_000 && now < midnight + 7000;
+  const showClock = countdown && !!midnight && now < midnight + 30_000;
+  const clockRef = useCountdownPlacement(showClock && !spotlight, snow.trackId);
   if (!midnight) return !reduceMotion && start <= now && now < end
     ? <LyricsSnowfall key={snow.trackId} {...snow} /> : null;
 
@@ -61,13 +65,12 @@ export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMoti
   const seconds = Math.max(0, Math.ceil((midnight - now) / 1000));
   const year = previewing ? new Date(midnight - 1).getFullYear() + 1 : new Date(midnight).getFullYear();
   const showEnd = celebrating ? midnight + 30_000 : now - (now - first) % hour + 10_000;
-  const spotlight = seconds <= 10 && now < midnight + 7000;
   const clock = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map(part => String(part).padStart(2, "0")).join(":");
   const progress = celebrating ? 1 : spotlight ? seconds / 10 : (seconds % 60 || 60) / 60;
   return <>
-    {countdown && (seconds > 0 || celebrating) &&
-      <div className="lyrics-new-year-countdown" role="timer" data-spotlight={spotlight || undefined}
+    {showClock &&
+      <div ref={clockRef} className="lyrics-new-year-countdown" role="timer" data-spotlight={spotlight || undefined}
         data-motion={!reduceMotion || undefined} data-midnight={celebrating || undefined}>
         <svg className="new-year-dial" viewBox="-60 -60 120 120" aria-hidden="true">
           <circle r="57" fill="none" stroke="currentColor" strokeWidth=".4" opacity=".5" />
