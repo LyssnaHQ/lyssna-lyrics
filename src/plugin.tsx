@@ -37,6 +37,7 @@ import { LyricCredits } from "./credits";
 import { SongSheetScope } from "./song-sheet";
 import { CanvasArtwork, CanvasBackdrop, placeholderArtwork, SpotifyVisualiser, TrackArtwork, useCanvas } from "./spotify-artwork";
 import { SeasonalEffects } from "./seasonal-effects";
+import { previewNewYear } from "./new-year";
 import type { SongGimmicks } from "./lyssna-gimmicks";
 import { startLyssnaPresence } from "./lyssna-presence";
 import { findNowPlaying, findNowPlayingCover, findPlaybarCover, nowPlayingArtistCard, nowPlayingArtwork, nowPlayingCanvas, nowPlayingPeek, placeNowPlayingPreview } from "./now-playing";
@@ -1577,7 +1578,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       {track && showVisualiser && <SpotifyVisualiser key={track.id} host={host} trackId={track.id}
         opacity={settings.lyrics_visualiser_opacity} lyrics={lyrics} playing={playing} capture={capture} motion={visualiser} read={localPlayback?.read} />}
       {track && !narrating && (settings.lyrics_snowfall || settings.lyrics_new_year_countdown || settings.lyrics_new_year_fireworks) &&
-        <SeasonalEffects winter={settings.lyrics_snowfall ? foundLyrics.gimmicks?.winter : undefined}
+        <SeasonalEffects snowfall={settings.lyrics_snowfall} winter={foundLyrics.gimmicks?.winter}
           everyMidnight={settings.lyrics_new_year_every_midnight}
           fireworkVolume={settings.lyrics_new_year_firework_volume}
           countdown={settings.lyrics_new_year_countdown} fireworks={settings.lyrics_new_year_fireworks} view={view} reduceMotion={settings.reduce_motion}
@@ -2546,6 +2547,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   return {
     dispose() {
       disposed = true;
+      previewNewYear(false);
       stopBeatSaberLyrics();
       stopPresence();
       stopDeviceWatch();

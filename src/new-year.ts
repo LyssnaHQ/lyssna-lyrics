@@ -1,28 +1,49 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { localGimmickTime } from "./lyssna-gimmicks";
+import { cachedLyssnaProfile, lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account";
 import { readNewYearCalendar, newYearRefreshTime } from "./lyssna-provider";
 
 const listeners = new Set<() => void>();
-let preview = 0;
-let previewUtc = 0;
+type Preview = "snow" | "countdown" | "hour" | "half" | "midnight" | "fireworks";
+let preview: { mode: Preview; midnight: number; utc?: number } | undefined;
+let stopWatching: (() => void) | undefined;
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
 
-export function previewNewYear(mode: boolean | "hour" | "half" | "midnight" = true) {
+function setPreview(mode?: Preview, lead = 12_000) {
+  stopWatching?.();
+  stopWatching = undefined;
   const now = new Date();
-  if (mode === false) preview = 0;
-  else if (mode === true) preview = now.setHours(24, 0, 0, 0);
+  if (!mode) preview = undefined;
+  else if (mode === "snow") preview = { mode, midnight: 0 };
+  else if (mode === "countdown") preview = { mode, midnight: now.setHours(24, 0, 0, 0) };
   else if (mode === "hour" || mode === "half") {
-    // Preview Tokyo or Adelaide five seconds before their midnight.
-    preview = now.getTime() + 5000 + (mode === "hour" ? 9 : 10.5) * 3_600_000;
-  } else if (mode === "midnight") preview = now.getTime() + 12_000;
-  else throw new Error('Use true, "hour", "half", "midnight" or false.');
-  previewUtc = mode === "hour" || mode === "half" ? preview : 0;
+    // Simulate a UTC listener just before Tokyo or Adelaide reaches midnight.
+    const utc = now.getTime() + lead + (mode === "hour" ? 9 : 10.5) * 3_600_000;
+    preview = { mode, midnight: utc, utc };
+  } else preview = { mode, midnight: now.getTime() + (mode === "midnight" ? lead : 0) };
   listeners.forEach(listener => listener());
-  return preview ? "Simulated midnight at " + new Date(preview).toLocaleString() : "Using API calendar";
+}
+
+export function previewSeason(mode?: Preview) {
+  const session = lyssnaSessionIdentity();
+  if (!session || cachedLyssnaProfile()?.role !== "admin") return;
+  setPreview(mode);
+  if (mode) stopWatching = subscribeLyssnaAccount(() => {
+    if (lyssnaSessionIdentity() !== session || cachedLyssnaProfile()?.role !== "admin") setPreview();
+  });
+}
+
+export function previewNewYear(mode: boolean | "hour" | "half" | "midnight" = true) {
+  if (mode === true) setPreview("countdown");
+  else if (mode === false) setPreview();
+  else if (mode === "hour" || mode === "half") setPreview(mode, 5000);
+  else if (mode === "midnight") setPreview(mode);
+  else throw new Error('Use true, "hour", "half", "midnight" or false.');
+  return preview ? "Simulated midnight at " + new Date(preview.midnight).toLocaleString() : "Using API calendar";
 }
 
 export function useNewYear(view: Window, enabled = true) {
@@ -49,8 +70,8 @@ export function useNewYear(view: Window, enabled = true) {
       view.document.removeEventListener("visibilitychange", refresh);
     };
   }, [view, enabled, simulated]);
-  const target = simulated || (enabled ? midnight : 0);
-  const year = simulated ? new Date(simulated - 1).getFullYear() + 1 : new Date(target).getFullYear();
-  const utc = previewUtc || (target ? target - new Date(year, 0, 1).getTimezoneOffset() * 60_000 : 0);
-  return { midnight: target, year, utc };
+  const target = simulated?.midnight ?? (enabled ? midnight : 0);
+  const year = simulated ? new Date(target - 1).getFullYear() + 1 : new Date(target).getFullYear();
+  const utc = simulated?.utc ?? (target ? target - new Date(year, 0, 1).getTimezoneOffset() * 60_000 : 0);
+  return { midnight: target, year, utc, preview: simulated?.mode };
 }

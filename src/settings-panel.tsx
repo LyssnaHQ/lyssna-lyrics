@@ -1,4 +1,4 @@
-import { useNewYear } from "./new-year";
+import { previewSeason, useNewYear } from "./new-year";
 import { Dropdown } from "./dropdown";
 import { dismissOnBackdrop } from "./backdrop";
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactElement, type ReactNode, type RefObject, type UIEventHandler } from "react";
@@ -160,10 +160,9 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const [tab, setTab] = useState(initial.tab);
   const [submenu, setSubmenu] = useState(initial.submenu);
   const [query, setQuery] = useState("");
-  const { midnight: newYear } = useNewYear(view, !creatorSections);
+  const { midnight: newYear, preview } = useNewYear(view, !creatorSections);
   const SeasonalIcon = newYear ? Firework : Snowflake;
   const pendingBadges = useSyncExternalStore(subscribeSettingsBadges, readSettingsBadges);
-  const badges = newYear ? pendingBadges : new Set([...pendingBadges].filter(id => !id.startsWith("lyrics_new_year_")));
   const [badgeMenu, setBadgeMenu] = useState<{ category: Tab; x: number; y: number; trigger: HTMLButtonElement }>();
   const badgePopover = useRef<HTMLDivElement>(null);
   const [tuning, setTuning] = useState(false);
@@ -211,6 +210,16 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const headerSelected = tab === "Account" || tab === "Seasonal effects";
   const account = useSettingsAccount(!tuning);
   const profile = account.signedIn ? account.profile : undefined;
+  const admin = profile?.role === "admin";
+  const badges = newYear || admin ? pendingBadges : new Set([...pendingBadges].filter(id => !id.startsWith("lyrics_new_year_")));
+  const canSnow = settings.lyrics_snowfall && !settings.reduce_motion;
+  const canBurst = settings.lyrics_new_year_fireworks && !settings.reduce_motion;
+  const canCelebrate = settings.lyrics_new_year_countdown || canBurst;
+  const previews = [
+    ["snow", "Snowfall", canSnow], ["countdown", "Countdown", settings.lyrics_new_year_countdown],
+    ["midnight", "Local midnight", canCelebrate], ["hour", "Full hour", canCelebrate],
+    ["half", "Half hour", canCelebrate], ["fireworks", "Fireworks", canBurst],
+  ] as const;
   const [failedAvatar, setFailedAvatar] = useState<string>();
   const avatar = profile?.avatarUrl;
   const includeDependentRows = searching || submenu === "hidden";
@@ -507,10 +516,23 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ]],
     ["Effects", "Highlighter", Highlighter, rowsFor("lyrics_highlighter", "highlighter-colour", "gravity_links", "gravity_link_width")],
     ["Effects", "Music effects", AudioLines, rowsFor("lyrics_visualiser", "lyrics_visualiser_opacity")],
+    ["Seasonal effects", "Admin", FlaskConical, admin ? [
+      <SettingRow key="seasonal-preview" stacked label="Preview seasonal events"
+        help={preview ? `${previews.find(([mode]) => mode === preview)?.[1]} is running on this Spotify instance only.`
+          : "Start a preview on this Spotify instance only. Enable the effects below first. Midnight previews start 12 seconds before the event."}
+        keywords="test snow countdown fireworks local midnight hour half stop">
+        <div className="settings-actions">
+          {previews.map(([mode, label, enabled]) =>
+            <button key={mode} type="button" className="pill outline" aria-pressed={preview === mode} disabled={!enabled}
+              onClick={() => { previewSeason(mode); close(); }}>{label}</button>)}
+          <button type="button" className="pill outline" disabled={!preview} onClick={() => previewSeason()}>Stop preview</button>
+        </div>
+      </SettingRow>,
+    ] : []],
     ["Seasonal effects", "Winter", Snowflake, [
       flag("lyrics_snowfall", "Snowfall", "Show falling snow on winter songs.", "snow snowflake winter christmas seasonal"),
     ]],
-    ["Seasonal effects", "New Year", Firework, newYear ? [
+    ["Seasonal effects", "New Year", Firework, newYear || admin ? [
       flag("lyrics_new_year_countdown", "New Year countdown", "Count down to local midnight and follow the next cities until every time zone reaches New Year.", "seasonal clock"),
       flag("lyrics_new_year_fireworks", "New Year fireworks", "Celebrate midnight in each time zone, including half-hour and quarter-hour offsets. Reduce motion turns off fireworks.", "seasonal"),
       range("lyrics_new_year_firework_volume", "Firework sound volume",
@@ -705,7 +727,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       const setting = row as ReactElement<ComponentProps<typeof SettingRow>>;
       const id = String(row.key);
       addCategoryBadges(category, [id, ...submenuBadgeIds(id)]);
-      if (!canHide) return cloneElement(setting, { settingId: id });
+      if (!canHide || id === "seasonal-preview") return cloneElement(setting, { settingId: id });
       const effect = quickEffects.find((option) => option.id === id);
       if (!effect) {
         if (hidden.has(id)) hiddenRows.set(id, setting);

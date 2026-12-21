@@ -67,12 +67,12 @@ function CountdownRing({ kind, end, now, duration, motion }: {
   </svg>;
 }
 
-export function SeasonalEffects({ winter, countdown, fireworks, fireworkVolume, everyMidnight, view, reduceMotion, ...snow }:
+export function SeasonalEffects({ winter, snowfall, countdown, fireworks, fireworkVolume, everyMidnight, view, reduceMotion, ...snow }:
   Pick<Parameters<typeof LyricsSnowfall>[0], "host" | "trackId" | "capture" | "playing" | "lyrics" | "read"> & {
-    winter?: SongGimmicks["winter"]; countdown: boolean; fireworks: boolean; fireworkVolume: number;
+    winter?: SongGimmicks["winter"]; snowfall: boolean; countdown: boolean; fireworks: boolean; fireworkVolume: number;
     everyMidnight: boolean; view: Window; reduceMotion: boolean;
   }) {
-  const { midnight, year, utc } = useNewYear(view, countdown || fireworks);
+  const { midnight, year, utc, preview } = useNewYear(view, countdown || fireworks);
   const schedule = useMemo(() => worldMidnights(year, utc), [year, utc]);
   const last = schedule.at(-1)?.time ?? 0;
   const [now, setNow] = useState(Date.now);
@@ -121,7 +121,7 @@ export function SeasonalEffects({ winter, countdown, fireworks, fireworkVolume, 
   const current = schedule.find(city => city.time <= now && now < city.time + 10_000);
   const showClock = countdown && !!midnight && (!!next || !!current || spotlight);
   const clockRef = useCountdownPlacement(showClock && !spotlight, snow.trackId, exiting, spotlight, !reduceMotion);
-  if (!midnight) return !reduceMotion && start <= now && now < end
+  if (!midnight) return snowfall && !reduceMotion && (preview === "snow" || (start <= now && now < end))
     ? <LyricsSnowfall key={snow.trackId} {...snow} /> : null;
 
   const finale = now >= finaleAt && now < finaleAt + 30_000;
