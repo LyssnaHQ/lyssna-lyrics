@@ -68,8 +68,6 @@ function dictionarySplit(word: string): string[] | null {
   const key = word.toLowerCase();
   const { dictionary, single_sound, fallbacks } = syllableGuide();
   if (single_sound.test(key)) return [word];
-  // Keep the consonants with the next vowel in the final three syllables.
-  if (key === "revolutionaries") return cutAt(word, [2, 4, 6, 9, 11]);
   let entry = dictionary[key];
   if (entry === undefined) {
     for (const { suffix, replace } of fallbacks) {
