@@ -281,7 +281,8 @@ export function LyricsDisplay({
     const gapsBelowHeading = new Map<number, VocalGap>();
     for (const item of vocalGaps(lyrics.lines)) {
       const heading = sectionStarts.get(item.end);
-      if (heading === undefined) gapsAfterLine.set(item.after, item);
+      // The opening countdown sits above the first section heading.
+      if (item.after === -1 || heading === undefined) gapsAfterLine.set(item.after, item);
       else gapsBelowHeading.set(heading, item);
     }
     return { gapsAfterLine, gapsBelowHeading };
