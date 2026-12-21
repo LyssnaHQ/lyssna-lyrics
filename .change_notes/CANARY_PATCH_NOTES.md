@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-01fef7c
+
+### 🛠️ Fixes
+
+- **Split all syllables** can now split longer pieces of partially split words while keeping existing timing boundaries.
+
 ## v1.7.0-d96266c
 
 ### ✨ Highlights
