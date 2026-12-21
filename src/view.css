@@ -1011,22 +1011,24 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 9px 20px 9px 10px;
-  border: 1px solid #63ffa370;
-  border-radius: 48px;
-  background: radial-gradient(circle at 18% 45%, #0c8b5373, transparent 42%),
-    linear-gradient(125deg, #073424f5, #041712ef);
-  box-shadow: inset 0 1px #fff2, 0 5px 24px #0004, 0 0 28px #1ed76020;
   color: #79ffad;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   user-select: none;
 }
 
+.lyssna-lyrics-view .lyrics-new-year-countdown:not([data-spotlight]) {
+  display: grid;
+  grid-template-columns: 46px 158px;
+  justify-content: center;
+  gap: 8px 10px;
+  width: 258px;
+  filter: drop-shadow(0 1px 2px #000d) drop-shadow(0 2px 7px #0009);
+}
+
 .lyssna-lyrics-view .lyrics-new-year-countdown[data-dock]:not([data-spotlight]) {
   left: var(--clock-x);
   top: var(--clock-y);
-  width: max-content;
   transform-origin: top left;
   transform: scale(var(--clock-scale));
 }
@@ -1055,23 +1057,42 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 }
 
 .lyssna-lyrics-view .new-year-cities {
-  width: 158px;
-  text-align: center;
+  grid-column: 1 / -1;
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
   font-size: 11px;
   font-weight: 600;
   line-height: 1.3;
+  color: #f5fff9;
+  transform: scale(var(--city-scale, 1));
+}
+
+.lyssna-lyrics-view .new-year-cities > span {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
 }
 
 .lyssna-lyrics-view .new-year-cities > :first-child {
-  font: 600 10px/1.4 ui-monospace, monospace;
+  font-size: 9px;
+  font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: .06em;
+  letter-spacing: .08em;
+  color: #79ffad;
 }
 
-.lyssna-lyrics-view .new-year-cities > :last-child {
-  color: #eafff2;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.lyssna-lyrics-view .new-year-cities svg {
+  width: 15px;
+  height: 10px;
+  border-radius: 1.5px;
+}
+
+.lyssna-lyrics-view .new-year-cities time {
+  font: 600 10px/1 ui-monospace, monospace;
+  color: #abffcd;
 }
 
 .lyssna-lyrics-view .new-year-face > span {

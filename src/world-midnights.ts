@@ -1,36 +1,39 @@
+import { AE, AF, AS, AU, BD, BR, CA, CN, CV, DE, EG, FJ, FR, GB, GL, GR, ID, IN, IR, JP, KI, KR, MM, MX, NP, NU, NZ, PF, PK, PT, RU, SG, TH, TR, US, VE } from "country-flag-icons/react/3x2";
+
+type Place = { name: string; Flag?: typeof US };
 const hour = 3_600_000;
 
 // Resolve the offset on New Year's Day so southern summer time is included.
-const cities: [string, string][] = [
-  ["Pacific/Kiritimati", "Kiritimati"], ["Pacific/Chatham", "Chatham Islands"],
-  ["Pacific/Auckland", "Auckland"], ["Pacific/Fiji", "Suva"],
-  ["Australia/Sydney", "Sydney"], ["Australia/Melbourne", "Melbourne"],
-  ["Australia/Adelaide", "Adelaide"], ["Australia/Brisbane", "Brisbane"],
-  ["Australia/Darwin", "Darwin"], ["Asia/Tokyo", "Tokyo"], ["Asia/Seoul", "Seoul"],
-  ["Australia/Eucla", "Eucla"], ["Asia/Shanghai", "Shanghai"], ["Asia/Singapore", "Singapore"],
-  ["Asia/Bangkok", "Bangkok"], ["Asia/Jakarta", "Jakarta"], ["Asia/Yangon", "Yangon"],
-  ["Asia/Dhaka", "Dhaka"], ["Asia/Kathmandu", "Kathmandu"], ["Asia/Kolkata", "Mumbai, Delhi"],
-  ["Asia/Karachi", "Karachi"], ["Asia/Kabul", "Kabul"], ["Asia/Dubai", "Dubai"],
-  ["Asia/Tehran", "Tehran"], ["Europe/Moscow", "Moscow"], ["Europe/Istanbul", "Istanbul"],
-  ["Africa/Cairo", "Cairo"], ["Europe/Athens", "Athens"], ["Europe/Paris", "Paris"],
-  ["Europe/Berlin", "Berlin"], ["Europe/London", "London"], ["Europe/Lisbon", "Lisbon"],
-  ["Atlantic/Azores", "Ponta Delgada"], ["Atlantic/Cape_Verde", "Praia"],
-  ["America/Nuuk", "Nuuk"], ["America/Noronha", "Fernando de Noronha"],
-  ["America/Sao_Paulo", "São Paulo, Rio"], ["America/St_Johns", "St. John's"],
-  ["America/Caracas", "Caracas"], ["America/Halifax", "Halifax"],
-  ["America/New_York", "New York"], ["America/Toronto", "Toronto"],
-  ["America/Chicago", "Chicago"], ["America/Mexico_City", "Mexico City"],
-  ["America/Denver", "Denver"], ["America/Phoenix", "Phoenix"],
-  ["America/Los_Angeles", "Los Angeles"], ["America/Vancouver", "Vancouver"],
-  ["America/Anchorage", "Anchorage"], ["Pacific/Marquesas", "Taiohae"],
-  ["Pacific/Honolulu", "Honolulu"], ["Pacific/Pago_Pago", "Pago Pago"],
-  ["Pacific/Niue", "Alofi"], ["Etc/GMT+12", "Baker, Howland"],
+const cities: [string, string, typeof US][] = [
+  ["Pacific/Kiritimati", "Kiritimati", KI], ["Pacific/Chatham", "Chatham Islands", NZ],
+  ["Pacific/Auckland", "Auckland", NZ], ["Pacific/Fiji", "Suva", FJ],
+  ["Australia/Sydney", "Sydney", AU], ["Australia/Melbourne", "Melbourne", AU],
+  ["Australia/Adelaide", "Adelaide", AU], ["Australia/Brisbane", "Brisbane", AU],
+  ["Australia/Darwin", "Darwin", AU], ["Asia/Tokyo", "Tokyo", JP], ["Asia/Seoul", "Seoul", KR],
+  ["Australia/Eucla", "Eucla", AU], ["Asia/Shanghai", "Shanghai", CN], ["Asia/Singapore", "Singapore", SG],
+  ["Asia/Bangkok", "Bangkok", TH], ["Asia/Jakarta", "Jakarta", ID], ["Asia/Yangon", "Yangon", MM],
+  ["Asia/Dhaka", "Dhaka", BD], ["Asia/Kathmandu", "Kathmandu", NP], ["Asia/Kolkata", "Mumbai, Delhi", IN],
+  ["Asia/Karachi", "Karachi", PK], ["Asia/Kabul", "Kabul", AF], ["Asia/Dubai", "Dubai", AE],
+  ["Asia/Tehran", "Tehran", IR], ["Europe/Moscow", "Moscow", RU], ["Europe/Istanbul", "Istanbul", TR],
+  ["Africa/Cairo", "Cairo", EG], ["Europe/Athens", "Athens", GR], ["Europe/Paris", "Paris", FR],
+  ["Europe/Berlin", "Berlin", DE], ["Europe/London", "London", GB], ["Europe/Lisbon", "Lisbon", PT],
+  ["Atlantic/Azores", "Ponta Delgada", PT], ["Atlantic/Cape_Verde", "Praia", CV],
+  ["America/Nuuk", "Nuuk", GL], ["America/Noronha", "Fernando de Noronha", BR],
+  ["America/Sao_Paulo", "São Paulo, Rio", BR], ["America/St_Johns", "St. John's", CA],
+  ["America/Caracas", "Caracas", VE], ["America/Halifax", "Halifax", CA],
+  ["America/New_York", "New York", US], ["America/Toronto", "Toronto", CA],
+  ["America/Chicago", "Chicago", US], ["America/Mexico_City", "Mexico City", MX],
+  ["America/Denver", "Denver", US], ["America/Phoenix", "Phoenix", US],
+  ["America/Los_Angeles", "Los Angeles", US], ["America/Vancouver", "Vancouver", CA],
+  ["America/Anchorage", "Anchorage", US], ["Pacific/Marquesas", "Taiohae", PF],
+  ["Pacific/Honolulu", "Honolulu", US], ["Pacific/Pago_Pago", "Pago Pago", AS],
+  ["Pacific/Niue", "Alofi", NU], ["Etc/GMT+12", "Baker, Howland", US],
 ];
 
 export function worldMidnights(year: number, utc: number) {
   if (!utc) return [];
-  const groups = new Map<number, string[]>();
-  for (const [timeZone, name] of cities) {
+  const groups = new Map<number, Place[]>();
+  for (const [timeZone, name, Flag] of cities) {
     try {
       const parts = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
         .formatToParts(Date.UTC(year, 0, 1));
@@ -39,9 +42,11 @@ export function worldMidnights(year: number, utc: number) {
       const instant = Date.parse(year + "-01-01T00:00:00" + (offset.slice(3) || "Z"));
       if (!Number.isFinite(instant)) continue;
       const time = utc + (instant - Date.UTC(year, 0, 1));
-      const names = groups.get(time) ?? [];
-      names.push(name);
-      groups.set(time, names);
+      const places = groups.get(time) ?? [];
+      const country = places.find(place => place.Flag === Flag);
+      if (country) country.name += ", " + name;
+      else places.push({ name, Flag });
+      groups.set(time, places);
     } catch {
       // Older Spotify runtimes may lack an individual IANA zone.
     }
@@ -49,7 +54,7 @@ export function worldMidnights(year: number, utc: number) {
   // Preserve hourly celebrations even if the runtime lacks a zone.
   for (let offset = 14; offset >= -12; offset--) {
     const time = utc - offset * hour;
-    if (!groups.has(time)) groups.set(time, ["UTC" + (offset >= 0 ? "+" : "") + offset]);
+    if (!groups.has(time)) groups.set(time, [{ name: "UTC" + (offset >= 0 ? "+" : "") + offset }]);
   }
-  return [...groups].sort(([a], [b]) => a - b).map(([time, names]) => ({ time, cities: names.join(", ") }));
+  return [...groups].sort(([a], [b]) => a - b).map(([time, places]) => ({ time, places }));
 }

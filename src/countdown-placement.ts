@@ -6,6 +6,7 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
     const clock = ref.current;
     const page = clock?.closest<HTMLElement>(".lyrics-page");
     if (!clock || !page || !docked) return;
+    const cities = clock.querySelector<HTMLElement>(".new-year-cities");
 
     function place() {
       if (!clock || !page) return;
@@ -13,6 +14,9 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
       const details = album?.querySelector<HTMLElement>(".lyrics-details");
       const width = clock.offsetWidth;
       const height = clock.offsetHeight;
+      if (cities?.offsetWidth) {
+        cities.style.setProperty("--city-scale", String(Math.min(1, width / cities.offsetWidth)));
+      }
       if (!album || !width || !height || page.matches(".narrow, .no-artwork") || !album.offsetWidth) {
         delete clock.dataset.dock;
         return;
@@ -59,6 +63,7 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
       resize.disconnect();
       resize.observe(page);
       resize.observe(clock);
+      if (cities) resize.observe(cities);
       page.querySelectorAll(".lyrics-album, .lyrics-body, .lyrics-details, .lyrics-title, .lyrics-artists")
         .forEach(node => resize.observe(node));
       place();

@@ -86,11 +86,14 @@ export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMoti
           <span>{celebrating ? "Happy New Year!" : local ? `New Year ${year}` : "World countdown"}</span>
           <strong key={spotlight ? seconds : "clock"}>{celebrating ? year : spotlight ? seconds :
             Array.from(clock, (digit, index) => <span key={index}>{digit}</span>)}</strong>
-          {!spotlight && city && <div className="new-year-cities">
-            <div>{local ? "Next " + cityTime : next ? "Up next" : "Now celebrating"}</div>
-            <div>{city.cities}</div>
-          </div>}
         </div>
+        {!spotlight && city && <div className="new-year-cities">
+          <span>{next ? "Up next" : "Now celebrating"}</span>
+          {city.places.map(({ name, Flag }) => <span key={name}>
+            {Flag && <Flag aria-hidden="true" />}{name}
+          </span>)}
+          {cityTime && <time>{cityTime}</time>}
+        </div>}
       </div>}
     {fireworks && !reduceMotion && showEnd > now && <NewYearFireworks finale={localShow} ends={showEnd} />}
   </>;
