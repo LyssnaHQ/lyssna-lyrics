@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-155a327
+
+### ✨ Highlights
+
+- **TTML Creator** turns off Spotify's **Crossfade** as soon as you open the editor and keeps it off through draft preview. Your previous setting returns when you exit preview or close the editor without a preview, unless **Auto Record** is still running.
+
 ## v1.7.0-60e73a7
 
 ### ✨ Highlights
