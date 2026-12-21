@@ -12,14 +12,14 @@ function clockText(seconds: number) {
 }
 
 const hour = 3_600_000;
-const ringWidths = { hour: 4.5, minute: 5.4, city: 6.6, finale: 1.5 };
+const ringRadii = { hour: 46, minute: 38, city: 30, finale: 46 };
 
 function CountdownRing({ kind, end, now, duration, motion }: {
-  kind: keyof typeof ringWidths; end: number; now: number; duration: number; motion: boolean;
+  kind: keyof typeof ringRadii; end: number; now: number; duration: number; motion: boolean;
 }) {
-  const ring = useRef<SVGSVGElement>(null);
+  const ring = useRef<SVGGElement>(null);
   const arc = useRef<SVGCircleElement>(null);
-  const strokeWidth = ringWidths[kind];
+  const radius = ringRadii[kind];
   useLayoutEffect(() => {
     const element = ring.current;
     const page = element?.ownerDocument;
@@ -58,12 +58,11 @@ function CountdownRing({ kind, end, now, duration, motion }: {
     };
   }, [end, duration, motion, kind]);
   const elapsed = 100 * Math.max(0, 1 - (end - now) / duration);
-  return <svg className="new-year-ring" data-ring={kind} ref={ring}
-    viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth={strokeWidth}>
-    <circle cx="50" cy="50" r="46" opacity=".19" />
-    <circle ref={arc} cx="50" cy="50" r="46" transform="rotate(-90 50 50)"
+  return <g data-ring={kind} ref={ring} stroke="currentColor" strokeWidth={kind === "finale" ? 1.5 : 4.5}>
+    <circle cx="50" cy="50" r={radius} opacity=".19" />
+    <circle ref={arc} cx="50" cy="50" r={radius} transform="rotate(-90 50 50)"
       pathLength="100" strokeDasharray="100 101" strokeDashoffset={elapsed} strokeLinecap="round" />
-  </svg>;
+  </g>;
 }
 
 export function SeasonalEffects({ snowfall, countdown, fireworks, fireworkVolume, everyMidnight, view, reduceMotion, ...snow }:
@@ -138,13 +137,15 @@ export function SeasonalEffects({ snowfall, countdown, fireworks, fireworkVolume
         data-countdown-exit={exiting || undefined}
         data-motion={!reduceMotion || undefined} data-midnight={celebrating || undefined}>
         <div className="new-year-dial" aria-hidden="true">
-          {spotlight ? <CountdownRing kind="finale" end={finaleAt} now={celebrating ? finaleAt - 10_000 : now}
-            duration={10_000} motion={!reduceMotion && !celebrating} /> : <>
-            <CountdownRing kind="hour" end={hourEnd} now={now} duration={hour} motion={!reduceMotion} />
-            <CountdownRing kind="minute" end={minuteEnd} now={now} duration={60_000} motion={!reduceMotion} />
-            {cityEnd && <CountdownRing kind="city" end={cityEnd} now={now} duration={cityEnd - cityStart} motion={!reduceMotion} />}
-            <MicVocal strokeWidth={1.8} />
-          </>}
+          <svg className="new-year-ring" viewBox="0 0 100 100" fill="none">
+            {spotlight ? <CountdownRing kind="finale" end={finaleAt} now={celebrating ? finaleAt - 10_000 : now}
+              duration={10_000} motion={!reduceMotion && !celebrating} /> : <>
+              <CountdownRing kind="hour" end={hourEnd} now={now} duration={hour} motion={!reduceMotion} />
+              <CountdownRing kind="minute" end={minuteEnd} now={now} duration={60_000} motion={!reduceMotion} />
+              {cityEnd && <CountdownRing kind="city" end={cityEnd} now={now} duration={cityEnd - cityStart} motion={!reduceMotion} />}
+            </>}
+          </svg>
+          {!spotlight && <MicVocal strokeWidth={1.8} />}
         </div>
         <div className="new-year-face">
           <span>{celebrating ? "Happy New Year!" : local || spotlight ? `New Year ${year}` : "World countdown"}</span>

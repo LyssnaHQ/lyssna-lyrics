@@ -1185,19 +1185,20 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   contain: paint;
 }
 
-.lyssna-lyrics-view .new-year-ring[data-ring="hour"] {
+.lyssna-lyrics-view .new-year-ring > g {
+  transform-box: view-box;
+  transform-origin: center;
+}
+
+.lyssna-lyrics-view .new-year-ring [data-ring="hour"] {
   color: #abffcb;
 }
 
-.lyssna-lyrics-view .new-year-ring[data-ring="minute"] {
-  width: 82%;
-  height: 82%;
+.lyssna-lyrics-view .new-year-ring [data-ring="minute"] {
   color: #47ec86;
 }
 
-.lyssna-lyrics-view .new-year-ring[data-ring="city"] {
-  width: 64%;
-  height: 64%;
+.lyssna-lyrics-view .new-year-ring [data-ring="city"] {
   color: #46e8c5;
 }
 
