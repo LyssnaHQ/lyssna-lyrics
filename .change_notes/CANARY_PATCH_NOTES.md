@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-ff78e58
+
+### ✨ Highlights
+
+- **Reset to source** in TTML Creator now pauses automatic changes for that draft, even after you reopen it.
+- Use **Auto fetch** beside the reset button to run your enabled automations on the current draft and resume automatic lookups.
+
 ## v1.7.0-575dd5e
 
 ### ✨ Highlights
