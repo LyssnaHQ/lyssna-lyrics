@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-78c4f7c
+
+### ✨ Highlights
+
+- **TTML Creator** moves Starry Night's playback controls and progress bar to the bottom and swaps the spinning record for a small, still cover while editing.
+- The **Auto fetch** prompt now marks running automation as **Recommended**. You can still skip it and load lyrics.
+
 ## v1.7.0-61e9d13
 
 ### ✨ Highlights
