@@ -1131,10 +1131,15 @@
 }
 
 .static-lyrics .lyric-line {
+  zoom: 0.75;
   --blur: 0px;
   --line-fill: 100%;
   --line-gradient: 1;
   opacity: 1;
+}
+.static-lyrics .lyric-line:not([data-review-line]),
+.static-lyrics .lyric-line:not([data-review-line]) * {
+  pointer-events: none;
 }
 .reduce-motion .lyric-line {
   --blur: 0px !important;
