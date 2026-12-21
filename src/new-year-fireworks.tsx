@@ -74,15 +74,16 @@ function renderWord(page: Document, word: NonNullable<ReturnType<typeof randomWo
 function rocket(time: number, index: number, canvas: HTMLCanvasElement, finale: boolean) {
   const { width, height } = canvas;
   const word = randomWord(canvas);
-  const side = index % 2 ? 1 : -1;
-  let x = width * (0.5 + side * (0.17 + Math.random() * 0.17));
-  let y = height * (0.18 + Math.random() * 0.36);
-  if (word) {
-    y = Math.min(height * (0.12 + Math.random() * 0.16), word.y * 0.32);
-    const direction = word.x < width * 0.35 ? 1 : word.x > width * 0.65 ? -1 : side;
-    const drift = Math.min(width * 0.6, word.y - y) * (0.35 + Math.random() * 0.65);
-    x = Math.max(width * 0.12, Math.min(width * 0.88, word.x + direction * drift));
-  }
+  // Aim three of each five bursts left, independent of the lyrics column.
+  const side = [-1, 1, -1, 1, -1][index % 5];
+  const x = width * (0.5 + side * (0.06 + Math.random() * 0.32));
+  const band = index % 3;
+  const burstY = height * (0.13 + band * 0.15 + Math.random() * 0.11);
+  const y = word ? Math.min(burstY, word.y * 0.72) : burstY;
+  const leftward = word && word.x - x > width * 0.16;
+  const clearance = word ? height - word.y - word.height / 2 - 12 : 0;
+  const dip = leftward && clearance > height * 0.04 && Math.random() < 0.55
+    ? Math.min(clearance, height * (0.07 + Math.random() * 0.07)) : 0;
   if (index || word) time += flightMs;
   const radius = Math.min(width * 0.29, height * 0.39, 290) * (0.68 + Math.random() * 0.32);
   const colours = palettes[index % palettes.length];
@@ -102,7 +103,7 @@ function rocket(time: number, index: number, canvas: HTMLCanvasElement, finale: 
       spin: (Math.random() - 0.5) * 9, life: 1.1 + Math.random() * 0.85 };
   }) : [];
   const image = word && renderWord(canvas.ownerDocument, word, colours[0]);
-  return { time, x, y, side, radius, sparks, colours, word, letters, image };
+  return { time, x, y, side, dip, radius, sparks, colours, word, letters, image };
 }
 
 function glow(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, colour: string) {
@@ -115,7 +116,7 @@ function glow(ctx: CanvasRenderingContext2D, x: number, y: number, size: number,
 }
 
 function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, time: number, height: number) {
-  const { x, y, radius, side, colours, sparks } = shell;
+  const { x, y, radius, side, dip, colours, sparks } = shell;
   const age = (time - shell.time) / 1000;
   if (age < 0 && shell.word) {
     const word = shell.word;
@@ -128,9 +129,18 @@ function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, t
     for (let i = 16; i >= 0; i--) {
       const t = Math.max(0, progress - i * 0.021);
       const travel = t * (2 - t);
-      // Start nearly vertical and drift sideways as the rocket slows.
-      px = word.x + (x - word.x) * t * t * (3 - 2 * t);
-      py = word.y + (y - word.y) * travel;
+      if (dip) {
+        // Carry the word left through the low point, then sweep upward.
+        // Both curves have zero vertical speed where they meet.
+        const turn = 0.28;
+        const rise = Math.max(0, (t - turn) / (1 - turn));
+        px = word.x + (x - word.x) * travel;
+        py = t < turn ? word.y + dip * (1 - (1 - t / turn) ** 2)
+          : word.y + dip + (y - word.y - dip) * rise * rise * (3 - 2 * rise);
+      } else {
+        px = word.x + (x - word.x) * t * t * (3 - 2 * t);
+        py = word.y + (y - word.y) * travel;
+      }
       ctx.globalAlpha = (1 - i / 16) ** 2;
       ctx.lineWidth = 1 + 3 * ctx.globalAlpha;
       if (i < 16) {
@@ -141,7 +151,8 @@ function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, t
       ctx.moveTo(px, py);
     }
     ctx.translate(px, py);
-    ctx.rotate(side * Math.sin(progress * Math.PI) * 0.26);
+    ctx.rotate(dip ? -Math.sin(progress * 2 * Math.PI) * 0.32
+      : Math.sign(x - word.x) * Math.sin(progress * Math.PI) * 0.26);
     const scale = 1 - 0.65 * progress ** 2;
     ctx.scale(scale, scale);
     const image = shell.image;
