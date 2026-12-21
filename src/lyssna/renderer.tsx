@@ -288,16 +288,26 @@ export function LyricsDisplay({
     return { gapsAfterLine, gapsBeforeHeading };
   }, [lyrics.lines, showSections]);
   const active = useMemo(() => activeLines(lyrics.lines, scrollBoundary), [lyrics.lines, scrollBoundary]);
-  // Keep the latest lead centered through its end and any overlapping backing vocals.
+  // Keep the lead as the visual focus even when scrolling towards a backing vocal.
   const leadBoundary = lineClock(boundaries, followTime);
   const latestLead = useMemo(() => lyrics.lines.reduce<number | undefined>((latest, line, index) => {
     if (line.background || line.start_ms > leadBoundary) return latest;
     return latest === undefined || line.start_ms >= lyrics.lines[latest].start_ms ? index : latest;
   }, undefined), [lyrics.lines, leadBoundary]);
   const cueLineIndex = placingCue ? active.findLast(index => !lyrics.lines[index].background) ?? active.at(-1) : undefined;
+  const followActive = useMemo(() => holdScroll ? activeLines(lyrics.lines, leadBoundary) : active,
+    [holdScroll, lyrics.lines, leadBoundary, active]);
   const primary = selected ?? cueLineIndex ?? latestLead
-    ?? (captions ? (holdScroll ? activeLines(lyrics.lines, followTime) : active).at(-1) : undefined)
+    ?? (captions ? followActive.at(-1) : undefined)
     ?? Math.max(0, lyrics.lines.findIndex((line) => !line.background));
+  const backing = useMemo(() => {
+    const indices = followActive.filter(index => index > primary && lyrics.lines[index].background);
+    return indices.length ? indices : undefined;
+  }, [followActive, primary, lyrics.lines]);
+  const firstLead = followActive.find(index => !lyrics.lines[index].background);
+  // Hold the furthest backing position until the lead catches up. A finished
+  // harmony must not pull the view back to the previous singer.
+  const backingFloor = useRef<number>(undefined);
   useBlurDiagnostics(scroll, lines, { lyrics, settings, primary, positionMs, playing, following, compact, captions });
   useEffect(() => {
     setFollowing(true);
@@ -372,6 +382,11 @@ export function LyricsDisplay({
     };
     const container = scroll.current,
       line = (scrollGap && waiting.current) || lines.current[primary];
+    const allowBacking = following && selected === undefined && !placingCue && !scrollGap && lyrics.synced;
+    if (!allowBacking || jumped.current || before.lyrics !== lyrics || !container || !line)
+      backingFloor.current = undefined;
+    const harmonies = allowBacking && backing ? backing.map(index => lines.current[index]) : [];
+    const protectedLead = firstLead === undefined ? null : lines.current[firstLead];
     if (!container || !line || !lyrics.synced) {
       spring.current.velocity = 0;
       scrollBounds.current = undefined;
@@ -466,6 +481,25 @@ export function LyricsDisplay({
       if (captions) setAtEnd(container.scrollTop >= end - 24);
       const lineTop = line.offsetTop;
       spring.current.target = Math.max(0, Math.min(end, lineTop + (centred ? line.offsetHeight / 2 : 0) - focus));
+      let leadLimit = end;
+      if (allowBacking && (harmonies.length || backingFloor.current !== undefined)) {
+        const base = spring.current.target;
+        // Keep the entire lead below the top fade. A short sidebar may
+        // have no room to move until the lead finishes.
+        leadLimit = protectedLead
+          ? Math.max(base, protectedLead.offsetTop - height * 0.10)
+          : end;
+        let target = Math.max(base, Math.min(leadLimit, backingFloor.current ?? base));
+        for (const harmony of harmonies) {
+          if (!harmony?.offsetHeight) continue;
+          const desired = harmony.offsetTop + (centred ? harmony.offsetHeight / 2 : 0) - focus;
+          const candidate = Math.min(end, leadLimit, desired);
+          if (!protectedLead || harmony.offsetTop + harmony.offsetHeight <= candidate + height * 0.88)
+            target = Math.max(target, candidate);
+        }
+        spring.current.target = target;
+        backingFloor.current = target > base ? target : undefined;
+      }
       // Credits in view stay whole: when a pause's dots open near the end,
       // the lyrics move up rather than the credits being pushed off the
       // bottom. The current line still stays in view.
@@ -486,7 +520,7 @@ export function LyricsDisplay({
       if (holding)
         spring.current.target = Math.max(
           spring.current.target,
-          Math.min(end, lineTop - (card ? focus : 0)),
+          Math.min(end, leadLimit, lineTop - (card ? focus : 0)),
         );
       // The dots grow over half a second; a spring chasing them would let
       // the credits dip out of view first. Shifting in the same frame keeps
@@ -581,6 +615,7 @@ export function LyricsDisplay({
       if (shift) {
         container.scrollTop += shift;
         spring.current.position += shift;
+        if (backingFloor.current !== undefined) backingFloor.current += shift;
         if (glide.current) glide.current.from += shift;
       }
       retarget();
@@ -600,6 +635,8 @@ export function LyricsDisplay({
     });
     observer.observe(container);
     observer.observe(line);
+    for (const harmony of harmonies) if (harmony) observer.observe(harmony);
+    if (protectedLead && protectedLead !== line) observer.observe(protectedLead);
     container
       .querySelectorAll(".lyric-wait, :scope > .lyric-end-credits")
       .forEach((row) => observer.observe(row));
@@ -616,6 +653,10 @@ export function LyricsDisplay({
     };
   }, [
     primary,
+    backing,
+    firstLead,
+    selected,
+    positionJumped,
     following,
     lyrics,
     settings.reduce_motion,
