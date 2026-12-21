@@ -14,7 +14,7 @@ import { useReviewTrack } from "./creator/use-review-track";
 type Claim = { id: string; title: string; user: { id: string; username: string }; expires_at: string };
 type Item = {
   key: string; cover_url?: string; title: string; artists: string[]; spotify_id?: string; requests: number; listeners: number;
-  claim?: Claim; submission?: { status: string }; reserved?: { reason: string }; high_quality: boolean;
+  claim?: Claim; submission?: { id: string; status: string }; reserved?: { reason: string }; high_quality: boolean;
 };
 type Queue = {
   pools: { pool: number; items: Item[]; total: number }[];
@@ -49,8 +49,8 @@ function artistPath(links: TtmlTrack["artists"] | undefined, name: string, index
   return cataloguePath(artist?.uri ?? (artist?.id && "spotify:artist:" + artist.id));
 }
 
-function WantedRow({ host, item, children, onPlay }: {
-  host: Host; item: Item; children: ReactNode; onPlay(uri: string): void;
+function WantedRow({ host, item, children, onPlay, pending }: {
+  host: Host; item: Item; children?: ReactNode; onPlay(uri: string): void; pending?: boolean;
 }) {
   const row = useRef<HTMLLIElement>(null);
   const id = /^[a-zA-Z0-9]{22}$/.test(item.spotify_id ?? "") ? item.spotify_id : undefined;
@@ -88,9 +88,9 @@ function WantedRow({ host, item, children, onPlay }: {
           }}>{name}</a>
         </Fragment>;
       })}</span>}
-      <small>{item.requests > 0 && `${item.requests} request${item.requests === 1 ? "" : "s"} · `}
-        {item.listeners} listener{item.listeners === 1 ? "" : "s"}</small>
-      {status && <small className="wanted-status">{status}</small>}
+      {!pending && <small>{item.requests > 0 && `${item.requests} request${item.requests === 1 ? "" : "s"} · `}
+        {item.listeners} listener{item.listeners === 1 ? "" : "s"}</small>}
+      {pending ? <small>Awaiting review</small> : status && <small className="wanted-status">{status}</small>}
     </div>
     <div className="wanted-actions">
       {children}
@@ -98,6 +98,54 @@ function WantedRow({ host, item, children, onPlay }: {
         onClick={() => onPlay(uri)}><Play size={16} fill="currentColor" /></button>}
     </div>
   </li>;
+}
+
+export function PublicReviewQueue({ host, onPlay }: { host: Host; onPlay(uri: string): Promise<void> }) {
+  const [items, setItems] = useState<Item[]>();
+  const [generation, refresh] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoading(true);
+    setError("");
+    // Wanted exposes public submission status across four overlapping pools.
+    // Never use the staff queue or an account session for this view.
+    void lyssnaRequest("/v1/sync-queue?limit=300", { signal, waitForInstall: true, revalidate: true })
+      .then(async response => {
+        if (!response?.ok) throw new Error();
+        const data: Queue = await response.json();
+        const unique = new Map<string, Item>();
+        for (const pool of data.pools) {
+          for (const item of pool.items) {
+            if (item.submission?.status !== "pending") continue;
+            const key = item.submission.id || item.key;
+            if (!unique.has(key)) unique.set(key, item);
+          }
+        }
+        if (!signal.aborted) setItems([...unique.values()].sort((a, b) => a.title.localeCompare(b.title)));
+      })
+      .catch(() => { if (!signal.aborted) setError("Could not load pending songs. Try refreshing."); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [generation]);
+
+  return <section className="whats-new-pane sync-queue" aria-label="In queue">
+    <div className="whats-new-controls">
+      <h4>Awaiting review{items && ` (${items.length})`}</h4>
+      <button type="button" className="review-icon" title="Refresh queue" aria-label="Refresh queue"
+        disabled={loading} onClick={() => refresh(n => n + 1)}><RefreshCw size={15} /></button>
+    </div>
+    <p className="review-empty">Only pending songs from Wanted are shown, in alphabetical order.</p>
+    {error && <p role="alert">{error}</p>}
+    {loading && !items && <p role="status">Loading songs...</p>}
+    {items?.length === 0 && <p className="review-empty">No songs from Wanted are awaiting review.</p>}
+    {!!items?.length && <ul className="review-list">
+      {items.map(item => <WantedRow key={item.submission?.id || item.key} host={host} item={item} pending
+        onPlay={uri => void onPlay(uri).catch(() => setError("Could not play this track."))} />)}
+    </ul>}
+  </section>;
 }
 
 export function SyncQueue({ host, onPlay, acting, resetScroll }: {

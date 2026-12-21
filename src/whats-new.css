@@ -1,4 +1,6 @@
 .whats-new-panel > .review-lanes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   flex: none;
   margin-inline: 16px;
 }

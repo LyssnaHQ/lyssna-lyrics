@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, ExternalLink, FilePenLine, Play, RefreshCw, UserRound, X } from "lucide-react";
 import type { Host } from "./host";
-import { SyncQueue } from "./sync-queue";
+import { PublicReviewQueue, SyncQueue } from "./sync-queue";
 import { useEmojiShortcodes } from "./creator/emoji-shortcodes";
 import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs, subscribeActAs, type ActAs } from "./lyssna-act-as";
@@ -466,7 +466,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
 }
 
 const whatsNewTabKey = "lyssna-lyrics.whats-new-tab";
-type WhatsNewTab = "releases" | "feedback" | "queue";
+type WhatsNewTab = "releases" | "feedback" | "queue" | "pending";
 
 export function WhatsNewPanel({ host, active, onClose, openNative, releaseBadge, notifications, onEdit, onReview, onPlay }: {
   host: Host; active: boolean; onClose(): void; openNative(): void; notifications: LyssnaNotifications;
@@ -477,7 +477,7 @@ export function WhatsNewPanel({ host, active, onClose, openNative, releaseBadge,
   const [tab, setTab] = useState<WhatsNewTab>(() => {
     try {
       const saved = localStorage.getItem(whatsNewTabKey);
-      if (saved === "feedback" || saved === "queue") return saved;
+      if (saved === "feedback" || saved === "queue" || saved === "pending") return saved;
     }
     catch { /* Use the default tab. */ }
     return "releases";
@@ -503,7 +503,10 @@ export function WhatsNewPanel({ host, active, onClose, openNative, releaseBadge,
         onClick={() => selectTab("feedback")}>Sync feedback{unread > 0 && ` (${unread > 99 ? "99+" : unread})`}</button>
       <button type="button" className={tab === "queue" ? "active" : ""} aria-pressed={tab === "queue"}
         onClick={() => selectTab("queue")}>Wanted</button>
+      <button type="button" className={tab === "pending" ? "active" : ""} aria-pressed={tab === "pending"}
+        onClick={() => selectTab("pending")}>In queue</button>
     </div>
+    {active && tab === "pending" && <PublicReviewQueue host={host} onPlay={onPlay} />}
     {active && tab === "queue" && <SyncQueue host={host} onPlay={onPlay} acting={!!actingAs} resetScroll={resetScroll} />}
     <WhatsNewReleases host={host} active={active && tab === "releases"} scroll={scroll} openNative={openNative} releaseBadge={releaseBadge} />
     <SyncFeedback key={actingAs?.id ?? "self"} host={host} active={active && tab === "feedback"} actingAs={actingAs}
