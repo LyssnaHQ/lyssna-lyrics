@@ -2408,7 +2408,6 @@
 }
 .ttml-spectrum-word {
   position: absolute;
-  top: calc(var(--lane, 0) * var(--row, 26px));
   /* Hovering or selecting a sustained word must not cover later rows. */
   z-index: var(--lane, 0);
   bottom: 0;

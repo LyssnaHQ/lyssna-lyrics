@@ -50,7 +50,7 @@ export function noteName(hz: number) {
 }
 
 export type VocalKind = "main" | "overlap" | "background";
-type VocalLayout = { lane: number; kind: VocalKind; unitLanes?: number[] };
+type VocalLayout = { lane: number; kind: VocalKind; unitLanes?: number[]; rows: number };
 
 /**
  * Header rows for each line's words: lead vocals share the top row, a lead
@@ -77,7 +77,7 @@ export function vocalLanes(
     words[a].some((one) =>
       words[b].some((two) => one.start < two.end && two.start < one.end),
     );
-  const lanes = lines.map<VocalLayout>(() => ({ lane: 0, kind: "main" }));
+  const lanes = lines.map<VocalLayout>(() => ({ lane: 0, kind: "main", rows: 1 }));
   const order = (background: boolean) =>
     lines
       .map((line, index) => index)
@@ -96,13 +96,13 @@ export function vocalLanes(
   const leadRows: number[][] = [];
   for (const index of leads) {
     const lane = place(leadRows, index, 0);
-    lanes[index] = { lane, kind: lane ? "overlap" : "main" };
+    lanes[index] = { lane, kind: lane ? "overlap" : "main", rows: 1 };
   }
   const backing = order(true).flatMap(index => {
     const under = leads
       .filter((other) => clash(index, other))
       .reduce((deepest, other) => Math.max(deepest, lanes[other].lane), 0);
-    lanes[index] = { lane: under + 1, kind: "background", unitLanes: [] };
+    lanes[index] = { lane: under + 1, kind: "background", unitLanes: [], rows: 1 };
     return words[index].map(word => ({ ...word, line: index }));
   }).sort((a, b) => a.start - b.start || a.line - b.line || a.index - b.index);
   // Work across the entire song so scrolling past an older word's start
@@ -124,6 +124,32 @@ export function vocalLanes(
     active.set(lane, word.end);
     if (word.index < 0) row.lane = lane;
     else (row.unitLanes ??= [])[word.index] = lane;
+  }
+  // Size each overlapping passage independently. Keep the whole vocal line
+  // at the same height even when its first or last word scrolls off screen.
+  const spans = words.flatMap((timed, index) => timed.length ? [{
+    index,
+    start: Math.min(...timed.map(word => word.start)),
+    end: Math.max(...timed.map(word => word.end)),
+  }] : []).sort((a, b) => a.start - b.start);
+  for (let first = 0; first < spans.length;) {
+    let end = spans[first].end;
+    let next = first;
+    const occupied = new Set<number>();
+    while (next < spans.length && spans[next].start < end) {
+      const span = spans[next++];
+      end = Math.max(end, span.end);
+      const layout = lanes[span.index];
+      if (layout.unitLanes?.length) layout.unitLanes.forEach(lane => occupied.add(lane));
+      else occupied.add(layout.lane);
+    }
+    const order = [...occupied].sort((a, b) => a - b);
+    for (; first < next; first++) {
+      const layout = lanes[spans[first].index];
+      layout.rows = order.length;
+      layout.lane = Math.max(0, order.indexOf(layout.lane));
+      if (layout.unitLanes) layout.unitLanes = layout.unitLanes.map(lane => order.indexOf(lane));
+    }
   }
   return lanes;
 }
@@ -912,8 +938,6 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     );
   });
 
-  const rowsUsed = segments.reduce((rows, segment) => Math.max(rows, segment.lane + 1), 1);
-  const compact = hasReadings && rowsUsed * 40 > plotHeight;
   const resize = (event: React.PointerEvent) => {
     event.preventDefault();
     const startY = event.clientY;
@@ -1094,7 +1118,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                       left: ms(segment.start),
                       width: Math.max(1, ms(segment.end) - ms(segment.start)),
                       "--lane": segment.lane,
-                      "--row": hasReadings && !compact ? "40px" : "26px",
+                      top: `${100 * segment.lane / segment.rows}%`,
                     } as React.CSSProperties
                   }
                   title={`${segment.text} ${formatTime(segment.start)} – ${formatTime(segment.end)}${segment.whole ? "" : "\nHold Shift while dragging to snap."}`}
@@ -1116,9 +1140,9 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                   }}
                 >
                   <div className="ttml-spectrum-head">
-                    {!compact && romanizationMode === "off" && segment.roman && <small dir="auto">{segment.roman}</small>}
+                    {segment.rows * 40 <= plotHeight && romanizationMode === "off" && segment.roman && <small dir="auto">{segment.roman}</small>}
                     <span dir="auto">{segment.text}</span>
-                    {!compact && romanizationMode === "inline" && segment.roman && <small dir="auto">{segment.roman}</small>}
+                    {segment.rows * 40 <= plotHeight && romanizationMode === "inline" && segment.roman && <small dir="auto">{segment.roman}</small>}
                   </div>
                   {!segment.whole && (
                     <>
