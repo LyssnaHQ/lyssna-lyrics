@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-91de669
+
+### ✨ Highlights
+
+- The **New Year countdown** now appears up to three times larger. In Canvas it sits beside the song details or above them when space is tight. With cover art it sits below the song details.
+
 ## v1.7.0-fe0bd8c
 
 ### ✨ Highlights
