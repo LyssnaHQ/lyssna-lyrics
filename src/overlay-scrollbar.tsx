@@ -157,7 +157,16 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
       rail.removeAttribute("data-dragging");
       position();
     };
-    const resize = new ResizeObserver(measure);
+    // The lyrics rail is hidden until approached. Avoid forcing another layout
+    // for its thumb on every intermediate window size. Pointer entry still
+    // measures immediately, so dragging always uses the current bounds.
+    const lyrics = node.classList.contains("lyric-scroll");
+    let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+    const resize = new ResizeObserver(() => {
+      if (!lyrics || drag) return measure();
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(measure, 180);
+    });
     const observe = () => {
       resize.disconnect();
       resize.observe(node);
@@ -179,6 +188,7 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
     measure();
     return () => {
       resize.disconnect();
+      clearTimeout(resizeTimer);
       children?.disconnect();
       node.removeEventListener("scroll", position);
       rail.removeEventListener("pointerenter", measure);

@@ -213,14 +213,14 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
       draw(view.performance.now());
       schedule();
     };
-    const resize = () => {
-      const height = Math.max(1, Math.round(frameWidth * canvas.clientHeight / Math.max(1, canvas.clientWidth)));
+    const resize = ([{ contentRect }]: ResizeObserverEntry[]) => {
+      const height = Math.max(1, Math.round(frameWidth * contentRect.height / Math.max(1, contentRect.width)));
       if (canvas.width !== frameWidth || canvas.height !== height) {
         canvas.width = frameWidth;
         canvas.height = height;
         delete canvas.dataset.painted;
+        refresh();
       }
-      refresh();
     };
     const reset = () => {
       stop();
@@ -232,7 +232,6 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
     for (const event of videoEvents) video.addEventListener(event, refresh);
     video.addEventListener("emptied", reset);
     page.addEventListener("visibilitychange", refresh);
-    resize();
     return () => {
       reset();
       observer.disconnect();

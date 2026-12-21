@@ -454,13 +454,11 @@ export function LyricsDisplay({
         : container.clientHeight / 2;
       const centred = !card;
       // Minimal lyrics in full screen begin lower, as in Spicy Lyrics.
-      const opening =
-        settings.lyrics_minimal && !compact && container.closest(".immersive")
-          ? 0.4
-          : 0.28;
-      const leadTop = `${card ? 8 : captions || (!compact && stacked)
-        ? Math.max(0, focus - (lines.current[0]?.offsetHeight ?? 0) / 2)
-        : container.clientHeight * opening}px`;
+      // Let the spacer follow the viewport without rewriting an inherited
+      // property on every resize and flushing styles for every syllable.
+      const leadTop = card ? "8px" : captions || (!compact && stacked)
+        ? `${Math.max(0, focus - (lines.current[0]?.offsetHeight ?? 0) / 2)}px`
+        : settings.lyrics_minimal && !compact && container.closest(".immersive") ? "40%" : "28%";
       if (container.style.getPropertyValue("--lead-top") !== leadTop)
         container.style.setProperty("--lead-top", leadTop);
       const height = container.clientHeight;
@@ -587,7 +585,19 @@ export function LyricsDisplay({
       }
       retarget();
     };
-    const observer = new ResizeObserver(() => retarget());
+    let resizeFrame = 0;
+    const observer = new ResizeObserver(entries => {
+      if (entries.some(entry => entry.target.classList.contains("lyric-wait"))) {
+        view.cancelAnimationFrame(resizeFrame);
+        resizeFrame = 0;
+        retarget();
+        return;
+      }
+      if (!resizeFrame) resizeFrame = view.requestAnimationFrame(() => {
+        resizeFrame = 0;
+        retarget();
+      });
+    });
     observer.observe(container);
     observer.observe(line);
     container
@@ -601,6 +611,7 @@ export function LyricsDisplay({
       reflow.current = undefined;
       view.cancelAnimationFrame(frame);
       view.cancelAnimationFrame(placementFrame);
+      view.cancelAnimationFrame(resizeFrame);
       observer.disconnect();
     };
   }, [
@@ -945,6 +956,13 @@ function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyri
       refresh(value => value + 1);
     };
     let width: number | undefined;
+    let resizeTimer = 0;
+    const settle = () => {
+      // Keep offscreen placeholders during a drag. Rebuilding both observers
+      // on every width change repeatedly expands the same distant lyrics.
+      view.clearTimeout(resizeTimer);
+      resizeTimer = view.setTimeout(invalidate, 220);
+    };
     const measure = new view.ResizeObserver(entries => {
       if (!live) return;
       let changed = false;
@@ -953,7 +971,7 @@ function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyri
       for (const entry of entries) {
         const row = entry.target;
         if (row === container) {
-          if (width !== undefined && width !== entry.contentRect.width) return invalidate();
+          if (width !== undefined && width !== entry.contentRect.width) settle();
           width = entry.contentRect.width;
           continue;
         }
@@ -963,8 +981,8 @@ function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyri
         const height = entry.borderBoxSize[0]?.blockSize;
         if (!height || height === heights.get(row)) continue;
         const previous = heights.get(row);
-        if (row === rows[0] && previous) return invalidate();
-        if (previous) {
+        if (row === rows[0] && previous) settle();
+        if (previous && !resizeTimer) {
           resized = true;
           if ((row as HTMLElement).offsetTop + height <= container.scrollTop) shift += height - previous;
         }
@@ -972,7 +990,7 @@ function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyri
         changed ||= distant.has(row);
       }
       if (changed) publish();
-      if (resized) reflow.current?.(shift);
+      if (resized && !resizeTimer) reflow.current?.(shift);
     });
     measure.observe(container);
     rows.forEach((row, i) => {
@@ -983,6 +1001,7 @@ function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyri
     container.ownerDocument.fonts.addEventListener("loadingdone", invalidate);
     return () => {
       live = false;
+      view.clearTimeout(resizeTimer);
       container.ownerDocument.fonts.removeEventListener("loadingdone", invalidate);
       measure.disconnect();
       visibility.disconnect();
