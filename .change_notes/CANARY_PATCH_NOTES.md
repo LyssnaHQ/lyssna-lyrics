@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-ed2e240
+
+### ✨ Highlights
+
+- **TTML Creator** sends rapid pause and resume commands without waiting for the previous playback update when Spotify can confirm local playback immediately.
+
 ## v1.8.0-775f179
 
 ### ✨ Highlights
