@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-ca3f925
+
+### ✨ Highlights
+
+- Update prompts stay in the bottom-right corner when Starry Night puts Spotify's player in the sidebar.
+
 ## v1.7.0-78c4f7c
 
 ### ✨ Highlights
