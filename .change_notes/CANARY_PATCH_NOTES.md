@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-3645150
+
+### ✨ Highlights
+
+- The **New Year countdown** now uses your lyrics font, with solid white digits, green separators and a simple progress ring around the Lyssna microphone.
+
 ## v1.7.0-063819c
 
 ### ✨ Highlights
