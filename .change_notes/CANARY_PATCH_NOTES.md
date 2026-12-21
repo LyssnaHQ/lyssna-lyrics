@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-3b17842
+
+### ✨ Highlights
+
+- **TTML Creator** keeps the playhead steady when you pause during a seek. Resuming now smooths out small differences between the marker and Spotify's position.
+- **Diagnostic logging** includes seeks and resume timing to help identify remaining jumps.
+
 ## v1.7.0-cca805c
 
 ### ✨ Highlights
