@@ -4017,6 +4017,15 @@ export function TtmlCreator({
                 <RotateCcw size={15} />
                 <span className="ttml-label">Clear timings</span>
               </button>}
+              {showShortcut("source") && !reviewing && <button
+                onClick={autoFetch}
+                disabled={textLocked || textMode || !here || resettingSource || submitting || fetchingGenius}
+                aria-label="Auto fetch"
+                title="Run enabled automations on this draft and resume automatic lookups"
+              >
+                <Download size={15} />
+                <span className="ttml-label">Auto fetch</span>
+              </button>}
               {showShortcut("source") && (!reviewing || activeReview) && <button
                 onClick={() => void resetToSource()}
                 disabled={textLocked || !here || resettingSource || submitting}
@@ -4026,15 +4035,6 @@ export function TtmlCreator({
               >
                 <FileInput size={15} />
                 <span className="ttml-label">{resetLabel}</span>
-              </button>}
-              {showShortcut("source") && !reviewing && <button
-                onClick={autoFetch}
-                disabled={textLocked || textMode || !here || resettingSource || submitting || fetchingGenius}
-                aria-label="Auto fetch"
-                title="Run enabled automations on this draft and resume automatic lookups"
-              >
-                <Download size={15} />
-                <span className="ttml-label">Auto fetch</span>
               </button>}
             </div>
           )}
