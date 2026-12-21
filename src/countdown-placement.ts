@@ -18,6 +18,7 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
         return;
       }
       const gap = 24;
+      const maxScale = 2.2;
       let x: number, y: number, scale: number;
       if (page.classList.contains("canvas-lyrics") && details?.offsetWidth) {
         // Use layout offsets so the fullscreen controls' animated lift is applied only once.
@@ -29,10 +30,8 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
           : page.clientWidth / 2;
         const available = boundary - edge - gap;
         const text = Math.max(0, ...Array.from(details.children, row => (row as HTMLElement).offsetWidth));
-        scale = Math.min(3, available / width, page.clientHeight * 0.32 / height);
-        const sideScale = (available - text - gap) / width;
-        const beside = sideScale >= Math.min(scale, 2.6);
-        if (beside) scale = Math.min(scale, sideScale);
+        scale = Math.min(maxScale, available / width, page.clientHeight * 0.32 / height);
+        const beside = text + gap + width * scale <= available;
         const distance = beside ? edge + text + gap + (available - text - gap - width * scale) / 2 : edge;
         x = right ? page.clientWidth - distance - width * scale : distance;
         y = details.offsetTop + (beside ? details.offsetHeight : -gap) - height * scale;
@@ -40,7 +39,7 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
       } else {
         const bottom = album.offsetTop + album.offsetHeight;
         const room = page.clientHeight - bottom;
-        scale = Math.min(3, (album.offsetWidth - gap) / width, (room - gap) / height);
+        scale = Math.min(maxScale, (album.offsetWidth - gap) / width, (room - gap) / height);
         if (scale < 0.65) {
           delete clock.dataset.dock;
           return;
