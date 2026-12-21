@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-eb0f15b
+
+### ✨ Highlights
+
+- The **queue clock** appears to the right of the bell only while you're signed in to Lyssna.
+
 ## v1.8.0-34c87ce
 
 ### ✨ Highlights
