@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-8e7848f
+
+### ✨ Highlights
+
+- Approving lyrics now clears the uncurated notice immediately. With **Display uncurated lyrics** enabled, a stale copy of the same revision no longer hides reviewer credits.
+
 ## v1.7.0-dc753f1
 
 ### ✨ Highlights
