@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-775f179
+
+### ✨ Highlights
+
+- **LRCLIB** and **Unison** retry without the track length when the first lookup finds no match. This can recover lyrics when Spotify lists a different duration.
+
 ## v1.8.0-1c5e8d4
 
 ### ✨ Highlights
