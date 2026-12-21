@@ -67,9 +67,10 @@ function CountdownRing({ kind, end, now, duration, motion }: {
   </svg>;
 }
 
-export function SeasonalEffects({ winter, countdown, fireworks, everyMidnight, view, reduceMotion, ...snow }:
+export function SeasonalEffects({ winter, countdown, fireworks, fireworkVolume, everyMidnight, view, reduceMotion, ...snow }:
   Pick<Parameters<typeof LyricsSnowfall>[0], "host" | "trackId" | "capture" | "playing" | "lyrics" | "read"> & {
-    winter?: SongGimmicks["winter"]; countdown: boolean; fireworks: boolean; everyMidnight: boolean; view: Window; reduceMotion: boolean;
+    winter?: SongGimmicks["winter"]; countdown: boolean; fireworks: boolean; fireworkVolume: number;
+    everyMidnight: boolean; view: Window; reduceMotion: boolean;
   }) {
   const { midnight, year, utc } = useNewYear(view, countdown || fireworks);
   const schedule = useMemo(() => worldMidnights(year, utc), [year, utc]);
@@ -164,6 +165,7 @@ export function SeasonalEffects({ winter, countdown, fireworks, everyMidnight, v
           {cityTime && <time data-off-hour={cityEnd ? true : undefined}>{digits(cityTime)}</time>}
         </div>}
       </div>}
-    {fireworks && !reduceMotion && showEnd > now && <NewYearFireworks finale={finale} ends={showEnd} />}
+    {fireworks && !reduceMotion && showEnd > now && <NewYearFireworks finale={finale} ends={showEnd}
+      host={snow.host} capture={snow.capture} volume={fireworkVolume} />}
   </>;
 }

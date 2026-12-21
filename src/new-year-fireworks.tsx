@@ -1,4 +1,7 @@
 import { useEffect, useRef } from "react";
+import { fireworkAudio } from "./firework-audio";
+import type { SpotifyCapture } from "./creator/spotify-capture";
+import type { Host } from "./host";
 import { frameDue } from "./lyssna/frame-cap";
 import { LyricAnimator } from "./lyssna/lyric-animator";
 
@@ -203,8 +206,16 @@ function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, t
   ctx.restore();
 }
 
-export function NewYearFireworks({ finale, ends }: { finale: boolean; ends: number }) {
+export function NewYearFireworks({ finale, ends, volume, host, capture }: {
+  finale: boolean; ends: number; volume: number; host: Host; capture: SpotifyCapture;
+}) {
   const surface = useRef<HTMLCanvasElement>(null);
+  const sound = useRef<ReturnType<typeof fireworkAudio>>(undefined);
+  const level = useRef(volume);
+  useEffect(() => {
+    level.current = volume;
+    sound.current?.setVolume(volume);
+  }, [volume]);
   useEffect(() => {
     const canvas = surface.current;
     const view = canvas?.ownerDocument.defaultView;
@@ -225,7 +236,15 @@ export function NewYearFireworks({ finale, ends }: { finale: boolean; ends: numb
       const remaining = ends - Date.now();
       if (remaining < 900) canvas.style.opacity = String(Math.max(0, remaining / 900));
       if (time >= next && remaining > 1700) {
-        shells.push(rocket(time, index++, canvas, finale));
+        const shell = rocket(time, index++, canvas, finale);
+        shells.push(shell);
+        if (level.current > 0) {
+          if (!sound.current) {
+            sound.current = fireworkAudio(view, host, capture);
+            sound.current?.setVolume(level.current);
+          }
+          sound.current?.rocket(shell.time - time, shell.x / width);
+        }
         // Launch in pairs at midnight, then build to a faster closing volley.
         const interval = remaining < 5300 ? 320 : index % 2 ? 230 : 840;
         next = time + (finale ? interval : 950);
@@ -245,6 +264,8 @@ export function NewYearFireworks({ finale, ends }: { finale: boolean; ends: numb
     };
     const restart = () => {
       view.cancelAnimationFrame(frame);
+      sound.current?.close();
+      sound.current = undefined;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       shells = [];
       activeFont = "";
@@ -264,11 +285,13 @@ export function NewYearFireworks({ finale, ends }: { finale: boolean; ends: numb
     page.addEventListener("visibilitychange", restart);
     reduced.addEventListener("change", restart);
     return () => {
+      sound.current?.close();
+      sound.current = undefined;
       size.disconnect();
       page.removeEventListener("visibilitychange", restart);
       reduced.removeEventListener("change", restart);
       view.cancelAnimationFrame(frame);
     };
-  }, [finale, ends]);
+  }, [finale, ends, host, capture]);
   return <canvas ref={surface} className="lyrics-new-year-fireworks" aria-hidden="true" />;
 }

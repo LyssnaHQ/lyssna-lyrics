@@ -1579,6 +1579,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       {track && !narrating && (settings.lyrics_snowfall || settings.lyrics_new_year_countdown || settings.lyrics_new_year_fireworks) &&
         <SeasonalEffects winter={settings.lyrics_snowfall ? foundLyrics.gimmicks?.winter : undefined}
           everyMidnight={settings.lyrics_new_year_every_midnight}
+          fireworkVolume={settings.lyrics_new_year_firework_volume}
           countdown={settings.lyrics_new_year_countdown} fireworks={settings.lyrics_new_year_fireworks} view={view} reduceMotion={settings.reduce_motion}
           host={host} trackId={track.id} playing={playing} capture={capture} lyrics={lyrics} read={localPlayback?.read} />}
       {!toolbarOnCover && toolbar}

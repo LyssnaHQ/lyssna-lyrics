@@ -513,6 +513,9 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ["Seasonal effects", "New Year", Firework, newYear ? [
       flag("lyrics_new_year_countdown", "New Year countdown", "Count down to local midnight and follow the next cities until every time zone reaches New Year.", "seasonal clock"),
       flag("lyrics_new_year_fireworks", "New Year fireworks", "Celebrate midnight in each time zone, including half-hour and quarter-hour offsets. Reduce motion turns off fireworks.", "seasonal"),
+      range("lyrics_new_year_firework_volume", "Firework sound volume",
+        "Add whistles, booms and crackles to fireworks. Set to 0% for silence. Muted during Lyssna recording.",
+        "seasonal new year fireworks audio sound effects", [0, 100, 1], "%", !settings.lyrics_new_year_fireworks),
       flag("lyrics_new_year_every_midnight", "Full celebration in every time zone",
         "Show the big ten-second countdown, New Year greeting and 30-second fireworks finale at every midnight. Uses your countdown and fireworks settings.", "seasonal stream friends world"),
     ] : []],
