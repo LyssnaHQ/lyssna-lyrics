@@ -7,7 +7,7 @@ const badgeLifetime = 24 * 60 * 60 * 1000;
 
 // Use the SettingRow key or source:<id>. For submenu rows, list their entry rows as parents.
 const revisions: Record<string, { revision: number; label?: "Updated"; parents?: readonly string[] }> = {
-  seasonal: { revision: 1 },
+  seasonal: { revision: 2, label: "Updated" },
   lyrics_snowfall: { revision: 1, label: "Updated", parents: ["seasonal"] },
   lyrics_new_year_countdown: { revision: 2, label: "Updated", parents: ["seasonal"] },
   lyrics_new_year_fireworks: { revision: 2, label: "Updated", parents: ["seasonal"] },
