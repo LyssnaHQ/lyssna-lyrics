@@ -146,7 +146,7 @@ export function refreshPublishedLyrics(track: Pick<Track, "id" | "isrc">, isrc?:
   window.dispatchEvent(new CustomEvent(lyricsChanged, { detail: [track.id] }));
 }
 
-function readCached(trackId: string, id: string, reader: () => Promise<Lyrics | undefined>, missMs: number, hitMs = 60_000) {
+function readCached(trackId: string, id: string, reader: () => Promise<Lyrics | null | undefined>, missMs: number, hitMs = 60_000) {
   let entries = cache.get(trackId);
   if (!entries) {
     entries = new Map();
@@ -158,9 +158,10 @@ function readCached(trackId: string, id: string, reader: () => Promise<Lyrics | 
   const entry: Cached = {
     expires: Infinity,
     value: reader().catch(() => undefined).then((lyrics) => {
-      entry.expires = Date.now() + (lyrics ? hitMs : missMs);
+      // Only a confirmed miss (Unison 404) gets the longer negative cache.
+      entry.expires = Date.now() + (lyrics === null ? 5 * 60_000 : lyrics ? hitMs : missMs);
       if (cache.get(trackId)?.get(id) === entry) scheduleExpiry(entry.expires);
-      return lyrics;
+      return lyrics ?? undefined;
     }),
   };
   entries.set(id, entry);

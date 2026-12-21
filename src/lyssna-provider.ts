@@ -384,8 +384,6 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
       new URL(path, "https://api.lyssna.org").searchParams.get("channel") === "uncurated";
     if (uncuratedMiss) {
       logDiagnostic("lyrics", "uncurated-miss", { level: "info", status: response.status });
-      // Revalidating the same missing revision should stay quiet.
-      if (cached?.value !== null) console.info("[Lyssna Lyrics] No uncurated lyrics found. Continuing with the other sources.");
     }
     const value = same ? cached!.value
       : response.status === 404 || body?.source === null || uncuratedMiss ? null : body;

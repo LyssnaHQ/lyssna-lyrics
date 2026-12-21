@@ -17,7 +17,7 @@ import { requireLocalPlayback } from "./spotify-connect";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
 import { isListeningPlaceStory, storyDuration, wrappedHero, wrappedStoryAudioClip, wrappedStoryHolds, wrappedStorySong, wrappedStorySoundtrack, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
 import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory, type WrappedEntry } from "./wrapped-layout";
-import { loadSpotifyWrapped, spotifyWrappedAvailability, wrappedPlaylistCover } from "./wrapped-spotify";
+import { loadSpotifyWrapped, wrappedPlaylistCover } from "./wrapped-spotify";
 import { createWrappedPlayback } from "./wrapped-playback";
 import { observeWrappedFooter } from "./wrapped-footer";
 import { LEAD_MS, SaveButton, StoryContent, StoryDownload, summaryContext } from "./wrapped-story";
@@ -106,10 +106,11 @@ function rememberedListeningAge(account: string | undefined, stories: WrappedSto
   return { key, recap, answer };
 }
 
-function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended, onStart, suspend, close }: {
+function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended, onStart, onAvailability, suspend, close }: {
   host: Host; account?: string; renderCaptions: RenderCaptions;
   nowPlayingOpen: boolean; suspended: boolean;
   onStart: () => void;
+  onAvailability: (available: boolean) => void;
   suspend: () => void;
   close: () => void;
 }) {
@@ -273,6 +274,12 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       return loadSpotifyWrapped(signal);
     }).then(wrapped => {
       if (controller.signal.aborted) return;
+      onAvailability(!!wrapped);
+      if (!wrapped) {
+        setError("Spotify has no Wrapped stories for this account.");
+        setLoading(false);
+        return;
+      }
       setRecap(wrapped);
     }, reason => {
       if (controller.signal.aborted) return;
@@ -280,7 +287,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       setLoading(false);
     });
     return () => controller.abort();
-  }, [loading]);
+  }, [loading, onAvailability]);
 
   useEffect(() => {
     if (suspended) return;
@@ -782,33 +789,27 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
   let resumePlaybar: Element | null = null;
   const resumeSize = new ResizeObserver(placeResume);
   const nowPlayingSize = new ResizeObserver(syncNowPlayingVisibility);
-  let availability: { account?: string; checked?: boolean; eligible?: boolean; request?: AbortController; timer?: number } | undefined;
+  let unavailable: { account?: string; timer: number } | undefined;
 
   function syncTrigger() {
     const search = document.querySelector(".main-globalNav-searchContainer > .main-globalNav-searchInputSection");
-    if (!search || !availability?.checked || availability.eligible === false) slot.remove();
+    if (!search || (unavailable && !view)) slot.remove();
     else if (search.nextElementSibling !== slot) search.after(slot);
   }
 
-  function checkAvailability() {
-    const state = availability;
-    if (!state) return;
-    const request = new AbortController();
-    state.request = request;
-    void spotifyWrappedAvailability(request.signal).catch(() => undefined).then(eligible => {
-      if (request.signal.aborted || availability !== state) return;
-      state.request = undefined;
-      state.checked = true;
-      if (eligible !== undefined) state.eligible = eligible;
+  // Get Started already checks eligibility through Lyssna. Only a confirmed
+  // absence hides the button, and expiry restores it without polling Spotify.
+  function onAvailability(available: boolean) {
+    clearAvailability();
+    if (!available) unavailable = { account: view?.account, timer: window.setTimeout(() => {
+      unavailable = undefined;
       syncTrigger();
-      state.timer = window.setTimeout(checkAvailability, availabilityIntervalMs);
-    });
+    }, availabilityIntervalMs) };
   }
 
   function clearAvailability() {
-    availability?.request?.abort();
-    window.clearTimeout(availability?.timer);
-    availability = undefined;
+    window.clearTimeout(unavailable?.timer);
+    unavailable = undefined;
   }
 
   function spinLogo() {
@@ -872,7 +873,8 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
     current.element.remove();
     hideResume();
     trigger.setAttribute("aria-expanded", "false");
-    if (refocus) trigger.focus();
+    if (unavailable) slot.remove();
+    else if (refocus) trigger.focus();
   }
 
   function suspend() {
@@ -935,7 +937,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
       render(): void {
         root.render(<SongSheetScope container={element.ownerDocument.body}>
           <WrappedView host={host} account={account} renderCaptions={renderCaptions} nowPlayingOpen={session.nowPlayingOpen}
-            suspended={session.suspended} onStart={() => { session.started = true; }} suspend={suspend} close={close} />
+            suspended={session.suspended} onStart={() => { session.started = true; }} onAvailability={onAvailability} suspend={suspend} close={close} />
         </SongSheetScope>);
       },
     };
@@ -966,11 +968,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
       const main = host.mainView();
       const account = host.spotifyUsername();
       if (view && view.account !== account) close(false);
-      if (!availability || availability.account !== account) {
-        clearAvailability();
-        availability = { account };
-        checkAvailability();
-      }
+      if (unavailable && unavailable.account !== account) clearAvailability();
       syncTrigger();
       if (view?.suspended) syncResumePosition();
       else if (view && main) attachView(main, view.element);

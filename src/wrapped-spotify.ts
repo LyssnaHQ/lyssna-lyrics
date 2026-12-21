@@ -1,5 +1,5 @@
 import { lyssnaRequest, lyssnaResponseError, retryAfterMs, spotifyWrappedPath } from "./lyssna-api";
-import { fetchSpotifyMedia, spotifyAccessToken } from "./spotify-media";
+import { spotifyAccessToken } from "./spotify-media";
 import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "./enhancements/playlist-artwork";
 import { Spicetify } from "./enhancements/compat";
 import type { Host } from "./host";
@@ -32,16 +32,7 @@ function wrappedRateLimit() {
   return new Error(`Wrapped lookups are paused after HTTP 429 (WRAPPED_BACKOFF). Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`);
 }
 
-export async function spotifyWrappedAvailability(signal: AbortSignal): Promise<boolean | undefined> {
-  const response = await fetchSpotifyMedia("/campaigns-service/v1/campaigns/wrapped/consumer/eligible",
-    AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
-  if (response.status === 404 || response.status === 410) return false;
-  if (!response.ok) return;
-  const data = await response.json() as { is_eligible?: unknown } | null;
-  if (typeof data?.is_eligible === "boolean") return data.is_eligible;
-}
-
-export async function loadSpotifyWrapped(signal: AbortSignal): Promise<Wrapped> {
+export async function loadSpotifyWrapped(signal: AbortSignal): Promise<Wrapped | null> {
   signal.throwIfAborted();
   if (Date.now() < wrappedRetryAt) throw wrappedRateLimit();
   const token = await spotifyAccessToken().catch(() => undefined);
@@ -72,7 +63,7 @@ export async function loadSpotifyWrapped(signal: AbortSignal): Promise<Wrapped> 
     if (refreshed && refreshed !== token) result = await request(refreshed);
   }
   if (result.wrapped) return result.wrapped;
-  if (result.error === "wrapped_unavailable") throw new Error("Spotify has no Wrapped stories for this account.");
+  if (result.error === "wrapped_unavailable") return null;
   if (result.error === "spotify_token_rejected" || result.error === "bad_spotify_token") {
     throw new Error("Spotify couldn’t verify your session. Sign in again and try loading Wrapped.");
   }

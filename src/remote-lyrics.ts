@@ -38,7 +38,7 @@ export function clearUnisonCache() {
   unisonCache.clear();
 }
 
-export async function readUnison(track: Track, duration: number, signal: AbortSignal): Promise<Lyrics | undefined> {
+export async function readUnison(track: Track, duration: number, signal: AbortSignal): Promise<Lyrics | null | undefined> {
   const url = new URL("https://unison.betterlyrics.org/lyrics");
   const isrc = normalizeIsrc(track.isrc);
   const spotifyId = !track.local && /^[a-z\d]{22}$/i.test(track.id) ? track.id : undefined;
@@ -61,6 +61,7 @@ export async function readUnison(track: Track, duration: number, signal: AbortSi
   });
   if (response.status === 304) return previous;
   unisonCache.delete(key);
+  if (response.status === 404) return null;
   if (!response.ok) return;
   const result = await response.json() as { success?: boolean; data?: {
     lyrics?: unknown; format?: unknown; videoId?: unknown;
