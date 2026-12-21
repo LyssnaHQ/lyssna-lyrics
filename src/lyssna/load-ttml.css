@@ -608,6 +608,7 @@
   color: inherit;
 }
 
+.dialog.load-ttml.creator-start:not(.liquid-glass) { background: light-dark(#e6e6e6, #191919); }
 .creator-start::backdrop { background: #05050866; }
 .creator-start .load-ttml-head > svg { color: var(--spice-button, #1ed760); }
 .dialog.creator-start p {

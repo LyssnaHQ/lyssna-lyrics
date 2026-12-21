@@ -135,7 +135,7 @@ function AutomationPrompt({ glass, choose }: { glass: boolean; choose: (allowed:
       <button className="icon-button" aria-label="Skip this time" onClick={() => choose(false)}><X size={19} /></button>
     </header>
     <div className="load-ttml-body">
-      <p id="creator-start-copy">TTML Creator can load lyrics, split syllables, detect tempo and look up sections and singers on Genius.
+      <p id="creator-start-copy">You can skip Auto fetch and still load lyrics. Auto fetch can split syllables, detect tempo and look up sections and singers on Genius.
         It also sends draft lyrics to Lyssna for formatting checks and can apply fixes.</p>
       <p>Choose which tasks run in <strong>Creator Settings &gt; Automation</strong>.</p>
       <footer className="load-ttml-actions">
@@ -158,9 +158,12 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
-  const [seed, setSeed] = useState<{ uri: string; lyrics?: Lyrics }>();
+  const [source, setSource] = useState<{ uri: string; lyrics?: Lyrics }>();
+  const [prepared, setPrepared] = useState<{ source: NonNullable<typeof source>; lyrics: Lyrics }>();
   const [manualSong, setManualSong] = useState<string>();
   const automate = allowed || (!!current && manualSong === current.uri);
+  const seed = !automate || !source?.lyrics ? source : prepared?.source === source
+    ? { uri: source.uri, lyrics: prepared.lyrics } : undefined;
   useEffect(() => { setManualSong(undefined); }, [current?.uri]);
   const [notice, setNotice] = useState<{ message: string; error: boolean }>();
   const [audio, setAudio] = useState<EditorAudio>();
@@ -407,7 +410,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   const appleSyncPreference = settings.lyrics_apple_sync_preference;
   const allowLrcRedAi = settings.lrcred_allow_ai_syncs;
   useEffect(() => {
-    if (!track || !automate) { setSeed(undefined); return; }
+    if (!track) { setSource(undefined); return; }
     let generation = 0;
     async function load(event?: Event) {
       if (!track || (event instanceof CustomEvent && Array.isArray(event.detail) && !event.detail.includes(track.id))) return;
@@ -415,11 +418,9 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       const sources = sourceKey ? sourceKey.split(",") as LyricSource[] : [];
       const lyrics = await currentCreatorLyrics(host, track, duration, sources, appleSyncPreference, allowLrcRedAi).catch(() => undefined);
       if (request !== generation) return;
-      const skeleton = lyrics && await seedTimings(host, lyrics, duration, track.id).catch(() => lyrics);
-      if (request !== generation) return;
-      setSeed({ uri: spotifySongUri(track.id), lyrics: skeleton });
+      setSource({ uri: spotifySongUri(track.id), lyrics });
     }
-    setSeed(undefined);
+    setSource(undefined);
     const reload = (event: Event) => { void load(event); };
     window.addEventListener(lyricsChanged, reload);
     window.addEventListener(lyssnaInstallReady, reload);
@@ -429,7 +430,17 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       window.removeEventListener(lyricsChanged, reload);
       window.removeEventListener(lyssnaInstallReady, reload);
     };
-  }, [track, duration, sourceKey, appleSyncPreference, allowLrcRedAi, host, automate]);
+  }, [track, duration, sourceKey, appleSyncPreference, allowLrcRedAi, host]);
+
+  useEffect(() => {
+    const lyrics = source?.lyrics;
+    if (!automate || !source || !lyrics || source.uri !== current?.uri) return;
+    let cancelled = false;
+    void seedTimings(host, lyrics, duration, current.id).catch(() => lyrics).then(result => {
+      if (!cancelled) setPrepared({ source, lyrics: result });
+    });
+    return () => { cancelled = true; };
+  }, [automate, source, current?.uri, current?.id, host, duration]);
 
   useLayoutEffect(() => {
     const element = audioElement.current;
@@ -1043,7 +1054,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     playback: { item: current, is_playing: isPlaying, volume: volume * 100 },
     playback_rate: audioForSong ? rate : 1, speedEnabled: !!audioForSong,
     lyrics: seed?.uri === current?.uri ? seed?.lyrics : undefined, lyrics_uri: seed?.uri,
-    lyrics_pending: automate && !!current && seed?.uri !== current.uri,
+    lyrics_pending: !!current && seed?.uri !== current.uri,
   };
 
   return <div className={`lyssna-creator-surface${settings.reduce_motion ? " reduce-motion" : ""}`} ref={setRoot}>

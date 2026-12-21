@@ -1,5 +1,5 @@
 export const creatorAutomations = [
-  ["lyrics", "Start with available lyrics", "Fill an empty draft with the song's current lyrics when you open Creator."],
+  ["lyrics", "Start with available lyrics", "Fill an empty draft with the song's current lyrics even if you skip Auto fetch."],
   ["sections", "Add Genius sections", "Look up section headings for lyrics without sections."],
   ["singers", "Fill singers from Genius", "Match artists to sections, lines and words. Keep existing credits and section names."],
   ["colors", "Suggest singer colors", "Use Lyssna artist colors and blend groups in previews and exports. Colors you pick for this song take priority."],

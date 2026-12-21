@@ -38,6 +38,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   "creator-automation": { revision: 1 },
   "creator-automation-start": { revision: 2, label: "Updated", parents: ["creator-automation"] },
   ...Object.fromEntries(creatorAutomations.map(([key]) => [automationBadge(key), { revision: 1, parents: ["creator-automation"] }])),
+  [automationBadge("lyrics")]: { revision: 2, label: "Updated", parents: ["creator-automation"] },
   [automationBadge("sections")]: { revision: 3, label: "Updated", parents: ["creator-automation"] },
   [automationBadge("singers")]: { revision: 3, label: "Updated", parents: ["creator-automation"] },
   "creator-suggest-duet": { revision: 4, label: "Updated", parents: ["creator-automation"] },

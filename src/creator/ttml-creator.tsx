@@ -872,18 +872,18 @@ export function TtmlCreator({
       draftPreview ||
       reviewing ||
       editedFor.current === track.uri ||
-      resettingSource || automationPaused || !automation.lyrics ||
+      resettingSource || waiting || draftPaused || !automation.lyrics ||
       state.lyrics_uri !== track.uri ||
       !lyrics?.lines.length ||
       lyrics.instrumental
     )
       return;
     if (lines.length || text.trim() || loadDraft(track.uri)) return;
-    const seeded = prepareNewDraft(fromLyrics(lyrics));
+    const seeded = automate ? prepareNewDraft(fromLyrics(lyrics)) : fromLyrics(lyrics, { preserveSpans: true });
     if (!seeded.length) return;
     const seededText = toText(seeded);
     initialDraft.current = { uri: track.uri, lines: seeded, stored: false };
-    sectionSeed.current = { uri: track.uri, lines: seeded, text: seededText, automatic: true };
+    sectionSeed.current = automate ? { uri: track.uri, lines: seeded, text: seededText, automatic: true } : undefined;
     replaceLines(seeded);
     setAppleOriginal(lyrics.appleOriginal);
     setCursor(cursorAt(seeded, read()));
@@ -895,7 +895,7 @@ export function TtmlCreator({
     here,
     draftPreview,
     prepareNewDraft,
-    resettingSource, automationPaused, automation.lyrics,
+    resettingSource, waiting, draftPaused, automate, automation.lyrics,
     reviewing,
     sourceLyrics,
     state.lyrics_uri,
@@ -3964,7 +3964,9 @@ export function TtmlCreator({
           </p>
           <textarea
             dir="auto" aria-label="Lyrics text"
-            value={text}
+            readOnly={waiting}
+            value={waiting && automation.lyrics && seedable && !text && !initialDraft.current?.stored
+              ? sourceLyrics?.lines.map(line => line.text).join("\n") ?? "" : text}
             spellCheck={false}
             placeholder={
               "[Verse 1]\nFirst line of the song\n(background vocal)\nv2: a line the other singer takes"
