@@ -18,6 +18,16 @@ export async function readLrcRed(track: Track, _duration: number, signal: AbortS
   return { ...lyrics, source: "lrc.red" };
 }
 
+// Only a confirmed miss (null) warrants a broader lookup. Keep the original
+// timeout and song length for parsing, even when dropping the query parameter.
+async function matchDuration(url: URL, duration: number, signal: AbortSignal,
+  read: (url: URL, duration: number, signal: AbortSignal) => Promise<Lyrics | null | undefined>) {
+  const result = await read(url, duration, signal);
+  if (result !== null || !url.searchParams.has("duration") || signal.aborted) return result;
+  url.searchParams.delete("duration");
+  return read(url, duration, signal);
+}
+
 export async function readLrcLib(track: Track, duration: number, signal: AbortSignal) {
   if (!track.title || !track.artist) return;
   const url = new URL("https://lrclib.net/api/get");
@@ -25,8 +35,13 @@ export async function readLrcLib(track: Track, duration: number, signal: AbortSi
   url.searchParams.set("artist_name", track.artist);
   if (track.album) url.searchParams.set("album_name", track.album);
   if (duration > 0) url.searchParams.set("duration", String(Math.floor(duration / 1000)));
-  const response = await request(url, signal);
-  if (!response) return;
+  return (await matchDuration(url, duration, signal, fetchLrcLib)) ?? undefined;
+}
+
+async function fetchLrcLib(url: URL, duration: number, signal: AbortSignal): Promise<Lyrics | null | undefined> {
+  const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal });
+  if (response.status === 404) return null;
+  if (!response.ok) return;
   const result = await response.json() as { instrumental?: boolean; syncedLyrics?: string; plainLyrics?: string };
   if (result.instrumental === true) return { source: "LRCLIB", lines: [], synced: false, instrumental: true };
   return fromLrc("LRCLIB", result.syncedLyrics ?? "", result.plainLyrics ?? "", duration);
@@ -50,7 +65,10 @@ export async function readUnison(track: Track, duration: number, signal: AbortSi
     url.searchParams.set("artist", artist);
     if (duration > 0) url.searchParams.set("duration", String(Math.round(duration / 1000)));
   } else if (!isrc && !spotifyId) return;
+  return matchDuration(url, duration, signal, fetchUnison);
+}
 
+async function fetchUnison(url: URL, duration: number, signal: AbortSignal): Promise<Lyrics | null | undefined> {
   const key = url.href;
   const cached = unisonCache.get(key);
   // Hold the song through revalidation so a 304 always has a live body.
