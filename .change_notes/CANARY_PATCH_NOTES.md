@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-9b269e8
+
+### ✨ Highlights
+
+- **TTML Creator** shows available lyrics behind the **Auto fetch** prompt. With **Start with available lyrics** enabled, you can skip automation and still open the original lyrics in an empty draft.
+- The **Auto fetch** prompt now matches the grey Settings background.
+
 ## v1.7.0-55a624d
 
 ### ✨ Highlights
