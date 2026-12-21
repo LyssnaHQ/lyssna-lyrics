@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-36530ae
+
+### ✨ Highlights
+
+- The **Recorded** playlist column and sort option are now called **Progress**. Your saved sort order stays the same.
+
 ## v1.7.0-0a167ca
 
 ### ✨ Highlights
