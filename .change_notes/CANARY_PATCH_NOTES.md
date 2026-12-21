@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-c299b58
+
+### ✨ Highlights
+
+- The **New Year countdown** stays the same size and its label stays centered as the seconds tick down, even with custom fonts.
+
 ## v1.7.0-f9f98fc
 
 ### ✨ Highlights
