@@ -2793,6 +2793,12 @@
 .ttml-tour {
   position: fixed;
   inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: auto;
+  height: auto;
+  background: transparent;
   z-index: 70;
   pointer-events: none;
 }
@@ -2912,6 +2918,8 @@
 .ttml-tour-dots {
   display: flex;
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
   gap: 4px;
 }
 .ttml-tour-dots i {

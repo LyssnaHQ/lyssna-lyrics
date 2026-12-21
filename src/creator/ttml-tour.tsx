@@ -18,6 +18,7 @@ interface Step {
   body: ReactNode;
   target?: string;
   abovePlaybar?: boolean;
+  previewSpectrum?: boolean;
   // Steps with a try-it check move on by themselves once it passes.
   tryIt?: ReactNode;
   passes?: (event: Event) => boolean;
@@ -169,20 +170,22 @@ function steps(keys: KeyMap): Step[] {
       ),
     },
     {
-      title: "Waveform",
-      target: ".ttml-bar-wave, .ttml-spectrum",
+      title: "Waveform and spectrogram",
+      target: ".ttml-spectrum",
+      previewSpectrum: true,
       abovePlaybar: true,
       body: (
         <>
-          Click or drag to seek. The current line is shaded. The arrow beside
-          the editor button opens the spectrogram, where right-clicking a word plays only
-          that word.
+          For the clearest waveform and spectrogram, choose <strong>Share Spotify audio</strong>{" "}
+          and play the song through to record it. Click or drag to seek.
+          Right-click a word in the spectrogram to hear it on its own.
         </>
       ),
     },
     {
       title: "Playback speed",
       target: '.lyssna-editor-speed',
+      abovePlaybar: true,
       body: (
         <>
           Share Spotify audio or open a local audio file to enable slower playback. {key("slower")} and {key("faster")}{" "}
@@ -221,8 +224,7 @@ const GAP = 12;
 
 interface TourLayout {
   index: number;
-  width: number;
-  height: number;
+  frame: DOMRect;
   rect: DOMRect | null;
   cardBottom?: number;
 }
@@ -248,10 +250,12 @@ const keepFocus = (event: { preventDefault: () => void }) =>
 export function TtmlTour({
   keys,
   barSlot,
+  onSpectrumPreview,
   onClose,
 }: {
   keys: KeyMap;
   barSlot?: HTMLElement | null;
+  onSpectrumPreview: (open: boolean) => void;
   onClose: () => void;
 }) {
   const { root, portal, view: window } = useCreatorEnvironment();
@@ -261,8 +265,22 @@ export function TtmlTour({
   const [layout, setLayout] = useState<TourLayout | null>(null);
   const [height, setHeight] = useState(200);
   const card = useRef<HTMLDivElement>(null);
+  const overlay = useRef<HTMLDivElement>(null);
   const step = all[index];
   const last = index === all.length - 1;
+
+  useLayoutEffect(() => {
+    // Keep the spotlight in viewport coordinates even across Spotify's sidebars.
+    const layer = overlay.current!;
+    layer.showPopover();
+    return () => layer.hidePopover();
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!step.previewSpectrum || !barSlot) return;
+    onSpectrumPreview(true);
+    return () => onSpectrumPreview(false);
+  }, [step.previewSpectrum, barSlot, onSpectrumPreview]);
 
   useLayoutEffect(() => {
     setDone(false);
@@ -280,7 +298,8 @@ export function TtmlTour({
     let shown = "";
     const update = () => {
       const { innerWidth: width, innerHeight: height } = window;
-      const rect = visible(find(), width, height) ?? (step.abovePlaybar
+      const frame = visible(root, width, height) ?? new DOMRect(0, 0, width, height);
+      const rect = visible(find(), width, height) ?? (step.previewSpectrum
         ? visible(barSlot?.querySelector(".ttml-bar-wave") ?? null, width, height)
         : null);
       let cardBottom: number | undefined;
@@ -294,10 +313,10 @@ export function TtmlTour({
           visible(controls ?? null, width, height)?.top ?? height,
         ) - GAP;
       }
-      const key = `${width}:${height}:${cardBottom}:${rect?.left}:${rect?.top}:${rect?.width}:${rect?.height}`;
+      const key = `${frame.x}:${frame.y}:${frame.width}:${frame.height}:${cardBottom}:${rect?.left}:${rect?.top}:${rect?.width}:${rect?.height}`;
       if (key === shown) return;
       shown = key;
-      setLayout({ index, width, height, rect, cardBottom });
+      setLayout({ index, frame, rect, cardBottom });
     };
     update();
     // Targets move as lines centre and the song plays.
@@ -334,31 +353,33 @@ export function TtmlTour({
   }, [done, last, onClose]);
 
   const currentLayout = layout?.index === index ? layout : null;
-  const { width: viewportWidth, height: viewportHeight, rect } = currentLayout ?? {
-    width: window.innerWidth,
-    height: window.innerHeight,
+  const { frame, rect } = currentLayout ?? {
+    frame: new DOMRect(0, 0, window.innerWidth, window.innerHeight),
     rect: null,
   };
-  const cardBottom = currentLayout?.cardBottom;
-  const width = Math.min(CARD, viewportWidth - 2 * MARGIN);
-  const bottom = cardBottom ?? viewportHeight - MARGIN;
-  const maxHeight = Math.max(0, bottom - MARGIN);
+  const width = Math.min(CARD, Math.max(0, frame.width - 2 * MARGIN));
+  const limit = frame.bottom - MARGIN;
+  const cardBottom = currentLayout?.cardBottom ?? limit;
+  // A tall spectrogram can leave too little room for the instructions above it.
+  const cramped = cardBottom - frame.top < 160;
+  const bottom = cramped ? limit : Math.min(cardBottom, limit);
+  const maxHeight = Math.max(0, bottom - frame.top - MARGIN);
   const left = rect
-    ? Math.min(Math.max(MARGIN, rect.left), viewportWidth - width - MARGIN)
-    : (viewportWidth - width) / 2;
-  let top = (viewportHeight - height) / 2;
-  if (rect) {
+    ? Math.min(Math.max(frame.left + MARGIN, rect.left), frame.right - width - MARGIN)
+    : frame.left + (frame.width - width) / 2;
+  let top = frame.top + (frame.height - height) / 2;
+  if (step.abovePlaybar) {
+    top = cramped ? frame.top + MARGIN : bottom - height;
+  } else if (rect) {
     const above = rect.top - SPOT_PADDING - GAP - height;
     const below = rect.bottom + SPOT_PADDING + GAP;
-    top = below + height <= bottom ? below : above >= MARGIN ? above : bottom - height;
+    top = below + height <= bottom ? below : above >= frame.top + MARGIN ? above : bottom - height;
   }
   const style = {
     left,
     width,
     maxHeight,
-    ...(cardBottom === undefined
-      ? { top: Math.max(MARGIN, top) }
-      : { bottom: viewportHeight - cardBottom }),
+    top: Math.max(frame.top + MARGIN, top),
   };
 
   useLayoutEffect(() => {
@@ -366,7 +387,7 @@ export function TtmlTour({
   }, [index, width, maxHeight, done]);
 
   return createPortal(
-    <div className="ttml-tour">
+    <div className="ttml-tour" ref={overlay} popover="manual">
       {rect ? (
         <div
           className="ttml-tour-spot"

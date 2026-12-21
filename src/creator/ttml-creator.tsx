@@ -3076,7 +3076,10 @@ export function TtmlCreator({
     () => readStorage(SPECTROGRAM_KEY) === "1",
   );
   const spectrogramId = useId();
+  const [tourSpectrum, setTourSpectrum] = useState(false);
+  const spectrumOpen = spectrogram || tourSpectrum;
   const showSpectrogram = (on: boolean) => {
+    setTourSpectrum(false);
     setSpectrogram(on);
     writeStorage(SPECTROGRAM_KEY, on ? "1" : null);
   };
@@ -4975,7 +4978,7 @@ export function TtmlCreator({
         />
       )}
       {savesDialog}
-      {touring && editable && <TtmlTour keys={keys} barSlot={barSlot} onClose={endTour} />}
+      {touring && editable && <TtmlTour keys={keys} barSlot={barSlot} onSpectrumPreview={setTourSpectrum} onClose={endTour} />}
       {calibrating && editable && showSync && !touring && <OffsetCalibration
         nextKey={keys.next}
         onStart={() => onPlayer({ command: "pause" })}
@@ -5065,7 +5068,7 @@ export function TtmlCreator({
           onClose={() => setEditingMeta(false)}
         />
       )}
-      {barSlot && (spectrogram ? (
+      {barSlot && (spectrumOpen ? (
         <TtmlSpectrogram
           showShortcut={showShortcut}
           key={track.uri}
@@ -5109,8 +5112,8 @@ export function TtmlCreator({
       {playbar?.play && here && state.speedEnabled && createPortal(
         <CreatorPlay playing={isPlaying} onToggle={onToggle} />, playbar.play)}
       {barSlot && createPortal(
-        <CreatorSpectrogramToggle open={spectrogram} id={spectrogramId}
-          onToggle={() => showSpectrogram(!spectrogram)} />, playbar?.spectrogram ?? barSlot)}
+        <CreatorSpectrogramToggle open={spectrumOpen} id={spectrogramId}
+          onToggle={() => showSpectrogram(!spectrumOpen)} />, playbar?.spectrogram ?? barSlot)}
     </section>
   );
 }
