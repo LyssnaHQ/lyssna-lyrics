@@ -373,8 +373,16 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
       return gimmicks ? { gimmicks } : undefined;
     }
     if (response.status === 304 && !cached) return;
+    const uncuratedMiss = body?.error === "not_found" && body.available &&
+      (response.status === 404 || response.status === 200) &&
+      new URL(path, "https://api.lyssna.org").searchParams.get("channel") === "uncurated";
+    if (uncuratedMiss) {
+      logDiagnostic("lyrics", "uncurated-miss", { level: "info", status: response.status });
+      // Revalidating the same missing revision should stay quiet.
+      if (cached?.value !== null) console.info("[Lyssna Lyrics] No uncurated lyrics found. Continuing with the other sources.");
+    }
     const value = same ? cached!.value
-      : response.status === 404 ? null : body;
+      : response.status === 404 || uncuratedMiss ? null : body;
     if (value === undefined || (value && !validAnswer(value))) return gimmicks ? { gimmicks } : undefined;
     const available = same ? cached?.available ?? cached?.value?.available : body?.available;
     const policy = response.headers.get("Cache-Control") ?? "";
