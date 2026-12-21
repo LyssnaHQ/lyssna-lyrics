@@ -625,6 +625,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       </SettingRow>,
     ]],
     ["Advanced", "Preferences", Settings2, [
+      flag("connection_status", "Connection status", "Show Lyssna API ping in Spotify's top bar. Click it to check services and copy diagnostics.", "network health latency status ping"),
       flag("settings_remember_place", "Remember settings location", "Reopen Settings on the tab and at the place it was closed.", "tab location remember reopen"),
       flag("fullscreen_remember_state", "Remember fullscreen state", "Restore your last fullscreen mode. Display fullscreen may need a click in the lyrics after Spotify reopens.", "remember fullscreen full screen restore reopen cinema"),
       flag("fullscreen_f_shortcut", "Press F for fullscreen", "Press F in Spotify to open or toggle fullscreen lyrics.", "fullscreen full screen keyboard shortcut"),

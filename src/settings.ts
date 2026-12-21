@@ -120,6 +120,7 @@ export const defaults = {
   lyrics_display_uncurated: false,
   lyrics_apple_sync_preference: "off" as AppleSyncPreference,
   settings_remember_place: true,
+  connection_status: false,
   fullscreen_remember_state: false,
   fullscreen_f_shortcut: false,
   settings_allow_hiding: false,

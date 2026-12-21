@@ -3,7 +3,7 @@ import { observeCapitals } from "./lyssna/capital-guide";
 import { observeSyllables } from "./creator/syllable-guide";
 import { diagnosticLoggingEnabled, logDiagnostic } from "./diagnostics";
 
-const lyssnaApiOrigin = "https://api.lyssna.org";
+export const lyssnaApiOrigin = "https://api.lyssna.org";
 const projectKey = "lk_pub_0eaYf5RZnJ-pj2NfP2k2QWVlOZDFTdPK";
 const installKey = "lyssna-lyrics.api.install";
 const retryKey = "lyssna-lyrics.api.install-retry";

@@ -4106,3 +4106,72 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   > [data-invisible]:has(> .main-entityHeader-metaDataTextSubdued:not(:empty)) {
   position: relative;
 }
+
+.lyssna-connection, .lyssna-connection-panel {
+  color: #fafafa;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  -webkit-app-region: no-drag;
+}
+.lyssna-connection, .lyssna-connection-panel button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 24px;
+  background: #ffffff12;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lyssna-connection:hover, .lyssna-connection[aria-expanded=true], .lyssna-connection-panel button:hover {
+  background: #ffffff24;
+}
+.lyssna-connection i, .lyssna-connection-panel i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lyssna-status, #aaa);
+}
+:is(.lyssna-connection, .lyssna-connection-panel *)[data-health=ok] { --lyssna-status: #45da8a; }
+:is(.lyssna-connection, .lyssna-connection-panel *)[data-health=degraded] { --lyssna-status: #ffd175; }
+:is(.lyssna-connection, .lyssna-connection-panel *)[data-health=down] { --lyssna-status: #ff8585; }
+.lyssna-connection-panel {
+  position: fixed;
+  z-index: 100000;
+  width: min(340px, calc(100vw - 20px));
+  max-height: calc(100vh - 86px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 16px;
+  background: #202020;
+  border: 1px solid #ffffff18;
+  border-radius: 15px;
+  box-shadow: 0 12px 48px #0009;
+}
+.lyssna-connection-panel :is(header, footer, li) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lyssna-connection-panel :is(header, footer, li) > div { flex: 1; }
+.lyssna-connection-panel strong { font-size: 16px; }
+.lyssna-connection-panel small { display: block; color: #bbb; font-size: 11px; font-weight: 450; }
+.lyssna-connection-panel button { font-size: 12px; color: inherit; }
+.lyssna-connection-panel button:disabled { opacity: .45; cursor: default; }
+.lyssna-connection-panel h4 { margin: 16px 0 6px; color: #bbb; font-size: 12px; }
+.lyssna-connection-panel ul, .lyssna-connection-panel footer {
+  margin: 0;
+  background: #ffffff09;
+  border-radius: 10px;
+  padding: 2px 12px;
+}
+.lyssna-connection-panel li, .lyssna-connection-panel footer { padding-block: 9px; }
+.lyssna-connection-panel li + li { border-top: 1px solid #ffffff10; }
+.lyssna-connection-panel b { border-radius: 6px; padding: 3px 7px; font-size: 11px; background: #0003; }
+.lyssna-connection-panel [data-speed=fast] { color: #68e3a2; }
+.lyssna-connection-panel [data-speed=slow] { color: #ffd175; }
+.lyssna-connection-panel [data-speed=high] { color: #ff8585; }

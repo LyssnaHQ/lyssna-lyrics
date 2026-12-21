@@ -78,6 +78,7 @@ import { placeReviewSidebar, resizeReviewSidebar, reviewPanelKind, watchNativeSi
 import { reviewTopbar } from "./creator/review-topbar";
 import { WhatsNewPanel } from "./whats-new-panel";
 import { whatsNewTopbar } from "./whats-new-topbar";
+import { connectionTopbar } from "./connection-status";
 import { startWrapped } from "./wrapped-view";
 import { currentWrappedCue, subscribeWrappedCue, type WrappedCue } from "./wrapped-playback";
 import { preparedWrappedLyrics, wrappedTrackDuration, type WrappedLyricCache } from "./wrapped-lyrics";
@@ -1777,8 +1778,14 @@ function startPlugin(host: Host, options: BuildOptions) {
   type DetachedMode = "popout" | "cinema";
   let detached: { mode: DetachedMode; view: Window; dismiss(): void; renderPreview(): void } | undefined;
   let stopPlaylistRecordings: (() => void) | undefined;
+  let connection: ReturnType<typeof connectionTopbar> | undefined;
   function applyRuntimeSettings() {
     const settings = readSettings();
+    if (settings.connection_status) connection ??= connectionTopbar(host, options);
+    else {
+      connection?.dispose();
+      connection = undefined;
+    }
     if (settings.playlist_recording_progress) stopPlaylistRecordings ??= startPlaylistRecordings(host);
     else {
       stopPlaylistRecordings?.();
@@ -2483,6 +2490,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     wrapped.sync();
     syncPlaybar();
     uploadAs.sync();
+    connection?.sync();
     reviewButton?.sync(sidebar?.kind === "review");
     whatsNewButton?.sync(sidebar?.kind === "whats-new");
     syncSidebar();
@@ -2555,6 +2563,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       closeProfileSettings?.();
       stopProfileSettings();
       uploadAs.dispose();
+      connection?.dispose();
       button?.remove();
       reviewButton?.dispose();
       whatsNewButton?.dispose();
