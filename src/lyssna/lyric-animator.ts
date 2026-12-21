@@ -158,10 +158,24 @@ function animateAppleStyle(syllable: Syllable, time: number, reduceMotion: boole
   }
 }
 
+const playbackClocks = new WeakMap<Element, LyricAnimator>();
+
 /** Drives syllable springs on rendered lyric lines. Lines being sung, and
  * lines whose springs are still settling, are stepped every frame and written
  * straight to the DOM. Other lines rest on static styles. */
 export class LyricAnimator {
+  static timeAt(root: Element) {
+    return playbackClocks.get(root)?.time;
+  }
+
+  attachClock(root: Element | null) {
+    if (root) playbackClocks.set(root, this);
+    return () => {
+      if (root) playbackClocks.delete(root);
+      this.dispose();
+    };
+  }
+
   // apply() copies the values into the springs synchronously.
   private goal: SyllableGoal = { scale: 1, lift: 0, glow: 0, gradient: 0 };
   private waveGoals: SyllableGoal[] = [];

@@ -1,15 +1,54 @@
 import { useEffect, useRef } from "react";
 import { cappedFps } from "./lyssna/frame-cap";
+import { LyricAnimator } from "./lyssna/lyric-animator";
 
 const palettes = [
-  ["#ff9b24", "#ffe8a5"], ["#ff397f", "#ffd4b5"], ["#389fff", "#e2dcff"],
-  ["#23f5c3", "#fff4b0"], ["#b663ff", "#ffc9ef"],
+  ["#1ed760", "#caffdb"], ["#23f5bd", "#a4ffda"], ["#96ef38", "#f3ffbe"],
+  ["#38ec84", "#d9fff0"], ["#19dbaa", "#93ffb2"],
 ];
 
-function rocket(time: number, index: number, width: number, height: number, finale: boolean) {
+// Sample once per launch. The original word keeps its place and normal highlighting.
+function activeWord(canvas: HTMLCanvasElement) {
+  const root = canvas.closest(".lyrics-page")?.querySelector(".lyrics-body :is(.lyric-scroll, .gravity-stage)");
+  const time = root && LyricAnimator.timeAt(root);
+  if (!root || typeof time !== "number") return;
+  const bounds = canvas.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return;
+  const sx = canvas.width / bounds.width;
+  const sy = canvas.height / bounds.height;
+  const candidates = root.querySelectorAll<HTMLElement>(
+    ".lyric-line.active .lyric-main .lyric-syllable[data-start], .gravity-word.current .lyric-syllable[data-start]",
+  );
+  for (const part of candidates) {
+    if (!(Number(part.dataset.start) <= time && time < Number(part.dataset.end))) continue;
+    const word = part.closest<HTMLElement>(".lyric-word, .highlighter-word");
+    const text = word?.textContent?.trim();
+    if (!word || !text) continue;
+    const box = word.getBoundingClientRect();
+    const x = (box.left + box.width / 2 - bounds.left) * sx;
+    const y = (box.top + box.height / 2 - bounds.top) * sy;
+    if (!box.width || !box.height || x < 0 || y < 0 || x > canvas.width || y > canvas.height) continue;
+    const style = canvas.ownerDocument.defaultView!.getComputedStyle(part);
+    const font = `${style.fontStyle} ${style.fontWeight} ${parseFloat(style.fontSize) * sy}px ${style.fontFamily}`;
+    return { text, x, y, font, width: Math.min(box.width * sx, canvas.width * 0.36) };
+  }
+}
+
+function rocket(time: number, index: number, canvas: HTMLCanvasElement, finale: boolean) {
+  const { width, height } = canvas;
+  const word = activeWord(canvas);
   const side = index % 2 ? 1 : -1;
-  const x = width * (0.5 + side * (0.17 + Math.random() * 0.17));
-  const y = height * (0.18 + Math.random() * 0.36);
+  let x = width * (0.5 + side * (0.17 + Math.random() * 0.17));
+  let y = height * (0.18 + Math.random() * 0.36);
+  if (word) {
+    // Pick an on-screen destination far enough away to leave a visible trail.
+    for (let i = 0; i < 8; i++) {
+      x = width * (0.16 + Math.random() * 0.68);
+      y = height * (0.16 + Math.random() * 0.65);
+      if (Math.hypot(x - word.x, y - word.y) > Math.min(width, height) * 0.32) break;
+    }
+  }
+  if (index || word) time += 850;
   const radius = Math.min(width * 0.29, height * 0.39, 290) * (0.68 + Math.random() * 0.32);
   const colours = palettes[index % palettes.length];
   const count = finale ? 94 : 68;
@@ -20,12 +59,12 @@ function rocket(time: number, index: number, width: number, height: number, fina
     return { dx: Math.cos(angle) * speed, dy: Math.sin(angle) * speed,
       life: 1.25 + Math.random() * 0.9, colour: colours[Number(inner)], phase: Math.random() * 6 };
   });
-  return { time, x, y, side, radius, sparks, colours };
+  return { time, x, y, side, radius, sparks, colours, word };
 }
 
 function glow(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, colour: string) {
   const light = ctx.createRadialGradient(x, y, 0, x, y, size);
-  light.addColorStop(0, "#fffbe8");
+  light.addColorStop(0, "#edfff4");
   light.addColorStop(0.2, colour);
   light.addColorStop(1, colour + "00");
   ctx.fillStyle = light;
@@ -35,6 +74,43 @@ function glow(ctx: CanvasRenderingContext2D, x: number, y: number, size: number,
 function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, time: number, height: number) {
   const { x, y, radius, side, colours, sparks } = shell;
   const age = (time - shell.time) / 1000;
+  if (age < 0 && shell.word) {
+    const word = shell.word;
+    const progress = Math.max(0, 1 + age / 0.85);
+    const arc = Math.min(radius * 0.55, Math.min(y, word.y) * 0.7);
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.strokeStyle = colours[0];
+    ctx.beginPath();
+    let px = word.x, py = word.y;
+    for (let i = 16; i >= 0; i--) {
+      const t = Math.max(0, progress - i * 0.021);
+      const travel = t * (2 - t);
+      px = word.x + (x - word.x) * travel;
+      py = word.y + (y - word.y) * travel - Math.sin(t * Math.PI) * arc;
+      ctx.globalAlpha = (1 - i / 16) ** 2;
+      ctx.lineWidth = 1 + 3 * ctx.globalAlpha;
+      if (i < 16) {
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        ctx.beginPath();
+      }
+      ctx.moveTo(px, py);
+    }
+    ctx.translate(px, py);
+    ctx.rotate(side * Math.sin(progress * Math.PI) * 0.26);
+    const scale = 1 - 0.65 * progress ** 2;
+    ctx.scale(scale, scale);
+    ctx.font = word.font;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.shadowBlur = 14;
+    ctx.shadowColor = colours[0];
+    ctx.fillStyle = "#e1ffed";
+    ctx.fillText(word.text, 0, 0, word.width);
+    ctx.restore();
+    return;
+  }
   if (age < 0) {
     const rise = -age / 0.85;
     for (let i = 0; i < 14; i++) {
@@ -49,7 +125,7 @@ function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, t
     glow(ctx, x, y, radius * (0.32 + age), colours[0]);
   }
   // Air resistance shortens trails as gravity bends the falling embers.
-  ctx.fillStyle = "#fff6da";
+  ctx.fillStyle = "#eafff2";
   const tail = Math.max(0, age - 0.065);
   const distance = 1 - Math.exp(-age * 2.25);
   const previous = 1 - Math.exp(-tail * 2.25);
@@ -89,7 +165,7 @@ export function NewYearFireworks({ finale, ends }: { finale: boolean; ends: numb
       const remaining = ends - Date.now();
       canvas.style.opacity = String(Math.max(0, Math.min(1, remaining / 900)));
       if (time >= next && remaining > 1700) {
-        shells.push(rocket(time + (index ? 850 : 0), index++, width, height, finale));
+        shells.push(rocket(time, index++, canvas, finale));
         // Launch in pairs at midnight, then build to a faster closing volley.
         const interval = remaining < 5300 ? 320 : index % 2 ? 230 : 840;
         next = time + (finale ? interval : 950);

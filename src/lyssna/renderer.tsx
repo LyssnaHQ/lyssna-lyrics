@@ -340,7 +340,7 @@ export function LyricsDisplay({
       appleStyle,
     );
     animator.current = instance;
-    return () => instance.dispose();
+    return instance.attachClock(scroll.current);
   }, [lyrics, settings.reduce_motion, settings.lyrics_simple, settings.lyrics_highlighter, settings.lyrics_rainbow, songVoices, tuning, appleStyle]);
   useLayoutEffect(() => {
     if (!lyrics.synced) return;

@@ -1012,12 +1012,12 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   align-items: center;
   gap: 12px;
   padding: 9px 20px 9px 10px;
-  border: 1px solid #ffda8a70;
+  border: 1px solid #63ffa370;
   border-radius: 48px;
-  background: radial-gradient(circle at 18% 45%, #75471973, transparent 42%),
-    linear-gradient(125deg, #21192af5, #090d1bef);
-  box-shadow: inset 0 1px #fff2, 0 5px 24px #0004, 0 0 28px #ffb34720;
-  color: #ffdc94;
+  background: radial-gradient(circle at 18% 45%, #0c8b5373, transparent 42%),
+    linear-gradient(125deg, #073424f5, #041712ef);
+  box-shadow: inset 0 1px #fff2, 0 5px 24px #0004, 0 0 28px #1ed76020;
+  color: #79ffad;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   user-select: none;
@@ -1043,7 +1043,7 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 .lyssna-lyrics-view .new-year-dial {
   width: 46px;
   height: 46px;
-  filter: drop-shadow(0 0 5px #ffc46565);
+  filter: drop-shadow(0 0 5px #37ff8765);
 }
 
 .lyssna-lyrics-view .new-year-face {
@@ -1069,7 +1069,7 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 }
 
 .lyssna-lyrics-view .new-year-cities > :last-child {
-  color: #fff8e8;
+  color: #eafff2;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1085,10 +1085,10 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   font-size: 25px;
   font-weight: 800;
   letter-spacing: .025em;
-  background: linear-gradient(#fff, #fff8d6 45%, #ffca6b 80%, #ffecc2);
+  background: linear-gradient(#fff, #cfffe2 45%, #45ec88 80%, #9bffcb);
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 1px 6px #ffb33d42);
+  filter: drop-shadow(0 1px 6px #1ed76042);
 }
 
 /* Custom fonts can have proportional digits even with tabular-nums enabled. */
@@ -1109,8 +1109,8 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   justify-content: center;
   border-radius: 50%;
   border: none;
-  background: radial-gradient(circle at 50% 65%, #522947f7, #141124fa 52%, #100f1de6 67%, transparent 71%);
-  box-shadow: 0 0 48px #ffb44645, 0 0 100px #160e28bc;
+  background: radial-gradient(circle closest-side, #104f35, #082a20 72%, #041c13);
+  box-shadow: 0 0 48px #1ed76045, 0 0 100px #001f16bc;
 }
 
 .lyssna-lyrics-view .artwork-right .lyrics-new-year-countdown[data-spotlight] { left: 76%; }
@@ -1158,12 +1158,12 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 }
 
 @keyframes lyssna-count-in {
-  from { opacity: .35; transform: translateY(8%) scale(.72); }
-  to { opacity: 1; transform: none; }
+  from { transform: translateY(8%) scale(.72); }
+  to { transform: none; }
 }
 
 @keyframes lyssna-midnight-glow {
-  to { box-shadow: 0 0 80px #ffbf6999, 0 0 150px #ff82cb60; }
+  to { box-shadow: 0 0 80px #32fa7999, 0 0 150px #39ffbf60; }
 }
 
 .lyssna-lyrics-view.lyssna-npv {
