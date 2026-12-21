@@ -2315,7 +2315,7 @@
 .ttml-spectrum-playhead {
   left: 0;
   will-change: transform;
-  z-index: 3;
+  z-index: 100;
   background: #ff5f8f;
   box-shadow: 0 0 6px 1px #ff5f8fa6;
 }
@@ -2408,14 +2408,16 @@
 }
 .ttml-spectrum-word {
   position: absolute;
-  top: 0;
+  top: calc(var(--lane, 0) * var(--row, 26px));
+  /* Hovering or selecting a sustained word must not cover later rows. */
+  z-index: var(--lane, 0);
   bottom: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
   min-width: 1px;
-  padding: 5px 4px 0;
+  padding: 4px 4px 0;
   color: #fff;
   font-size: 15px;
   font-weight: 600;
@@ -2424,18 +2426,6 @@
   box-shadow:
     inset 2px 0 0 #ffffffb3,
     inset -1px 0 0 #ffffff73;
-}
-/* Each vocal's header takes its own row; the word still spans the height. */
-/* A word starts at its own row, and lower rows stack on top, so a press
-   on a row's label always reaches that row's word. */
-.ttml-spectrum-word {
-  --row: 26px;
-  top: calc(var(--lane, 0) * var(--row));
-  z-index: var(--lane, 0);
-  padding-top: 4px;
-}
-.ttml-spectrum-word:has(small) {
-  --row: 38px;
 }
 .ttml-spectrum-head {
   display: flex;
@@ -2503,14 +2493,12 @@
   font-size: 11px;
 }
 .ttml-spectrum-word:hover {
-  z-index: 2;
   background: #ffffff0f;
 }
 .ttml-spectrum-word.selected {
   background: #1ed76026;
 }
 .ttml-spectrum-word.current {
-  z-index: 1;
   background: #1ed76033;
   box-shadow:
     inset 0 1px 0 #1ed760,
