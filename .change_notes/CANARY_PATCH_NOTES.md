@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-2deb3e3
+
+### ✨ Highlights
+
+- **TTML Creator** explains its automated tasks before running them. Choose **Yes** or **No** for this session, or save your choice with **Yes, every time** or **Disable automated tasks**.
+- Change the default under **Creator Settings > Automation > When Creator opens**. You can still load **Current lyrics** manually or use **Auto fetch** for one song.
+- **Auto fetch** shows a spinner while tasks run and a checkmark when they finish, including when Creator starts them automatically.
+
 ## v1.7.0-e4bd792
 
 ### ✨ Highlights
