@@ -1,5 +1,5 @@
 import { Dropdown } from "../dropdown";
-import { automationBadge, creatorAutomations, type Automation } from "./automations";
+import { automationBadge, creatorAutomations, readAutomationStart, saveAutomationStart, type Automation, type AutomationStart } from "./automations";
 import { shortcutBadge, shortcutGroups, type ShortcutPins } from "./creator-shortcuts";
 import { useCreatorEnvironment } from "./environment";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
@@ -269,6 +269,7 @@ export function CreatorSettingsDialog({
   onClose: () => void;
 }) {
   const { view: window } = useCreatorEnvironment();
+  const [start, setStart] = useState(readAutomationStart);
   const [listening, setListening] = useState<KeyAction | null>(null);
   const [confirmForget, setConfirmForget] = useState(false);
   useEffect(() => {
@@ -328,6 +329,15 @@ export function CreatorSettingsDialog({
       </SettingRow>,
     ]],
     ["Settings", "Automation", Gauge, [
+      <SettingRow key="creator-automation-start" label="When Creator opens" keywords="prompt automatic tasks auto fetch"
+        help="Applies next time you open Creator. Auto fetch can still run enabled tasks for the current song.">
+        <Dropdown className="settings-select" aria-label="When Creator opens" value={start}
+          onChange={value => { setStart(value as AutomationStart); saveAutomationStart(value as AutomationStart); }}>
+          <option value="ask">Ask each time</option>
+          <option value="always">Run enabled tasks</option>
+          <option value="off">Disable automated tasks</option>
+        </Dropdown>
+      </SettingRow>,
       ...creatorAutomations.map(([key, label, help]) => (
         <SettingRow key={automationBadge(key)} label={label} help={help} keywords="automatic automation">
           <Toggle label={label} checked={automation[key]} onChange={on => onAutomation(key, on)} />

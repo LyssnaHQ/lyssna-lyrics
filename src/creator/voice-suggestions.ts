@@ -134,7 +134,7 @@ export function useStoredVoiceColors(uri?: string) {
 }
 
 /** Asks for the colours of a song's artists once a run of edits settles. */
-export function useVoiceColorFetch(voices: readonly string[]) {
+export function useVoiceColorFetch(voices: readonly string[], beginTask?: () => () => void) {
   const names = useMemo(() => {
     if (new Set(voices.map(voiceKey).filter(Boolean)).size < 2) return "";
     return JSON.stringify(
@@ -149,12 +149,13 @@ export function useVoiceColorFetch(voices: readonly string[]) {
   }, [voices]);
   useEffect(() => {
     if (!names) return;
+    const finish = beginTask?.();
     const timer = window.setTimeout(
-      () => void fetchVoiceColors(new Map(JSON.parse(names))),
+      () => void fetchVoiceColors(new Map(JSON.parse(names))).finally(finish),
       400,
     );
-    return () => window.clearTimeout(timer);
-  }, [names]);
+    return () => { window.clearTimeout(timer); finish?.(); };
+  }, [names, beginTask]);
 }
 
 export const headingVoices = (

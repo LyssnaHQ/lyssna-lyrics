@@ -52,7 +52,7 @@ export function useLiveFormatting(uri: string | undefined, revision: string | un
     count ? <span className="ttml-format-count">{count}</span> :
     warning ? <AlertTriangle size={14} color="#ffbf68" /> : <Check size={15} color="#60df91" />;
   const invalidate = useCallback(() => setResult(last => last?.draft === draft ? undefined : last), [draft]);
-  return { report, status, indicator, onChecked, run, invalidate };
+  return { report, status, indicator, onChecked, run, invalidate, pending: !!draft && !paused && !current };
 }
 
 export function FormatReview({ credit, syncComparison, run, invalidate, artist, songId, anchor, ttml, lines, context, options, initial, onChecked, onOptions, onClose, onGo, locked, coverage, onConfirm, action }: {

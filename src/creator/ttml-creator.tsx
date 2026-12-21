@@ -22,7 +22,7 @@ import {
   ArrowLeft, ArrowLeftRight, ArrowRight, BetweenHorizontalEnd, BetweenHorizontalStart, BookmarkPlus,
   CornerDownLeft, Eraser, Layers, Link2, Merge, MessageSquare, Pencil, Replace, Space, TextSelect, TimerOff, Users,
   ChevronDown,
-  ListChecks,
+  ListChecks, Check,
   Copy,
   Download,
   Eye,
@@ -440,6 +440,9 @@ function CreatorPreview({ lyrics, playing, offset, tapOffset, track, render }: {
 }
 
 export function TtmlCreator({
+  automationAllowed,
+  manualSong,
+  onAutoFetch,
   host,
   state,
   onPlayer,
@@ -461,6 +464,9 @@ export function TtmlCreator({
   localIsrc,
   draftPreview = false,
 }: {
+  automationAllowed: boolean;
+  manualSong?: string;
+  onAutoFetch: () => void;
   host: Host;
   state: CreatorState;
   onPlayer: (request: PlayerRequest) => void;
@@ -499,6 +505,7 @@ export function TtmlCreator({
   const pendingReview = useSyncExternalStore(reviewEditor.subscribe, reviewEditor.request);
   const [track, setTrack] = useState<Track | undefined>(playing);
   const trackUri = track?.uri;
+  const automate = automationAllowed || (!!manualSong && manualSong === trackUri);
   const trackId = track?.id;
   const trackDuration = track?.duration_ms ?? 0;
   const [autoDetectBpm, setAutoDetectBpm] = useState(() => readStorage(autoDetectBpmKey) !== "0");
@@ -543,7 +550,19 @@ export function TtmlCreator({
   // Reset belongs to this draft. Keep the user's automation preferences intact.
   const [resettingSource, setResettingSource] = useState(false);
   const [draftAutomation, setDraftAutomation] = useState<{ uri: string; paused: boolean }>();
-  const automationPaused = !draftAutomation || draftAutomation.uri !== trackUri || draftAutomation.paused;
+  // A one-session choice must never become a saved pause on the draft.
+  const draftPaused = !draftAutomation || draftAutomation.uri !== trackUri || draftAutomation.paused;
+  const automationPaused = !automate || draftPaused;
+  const [pendingTasks, setPendingTasks] = useState(0);
+  const beginTask = useCallback(() => {
+    setPendingTasks(count => count + 1);
+    let pending = true;
+    return () => {
+      if (!pending) return;
+      pending = false;
+      setPendingTasks(count => count - 1);
+    };
+  }, []);
   // Keep the draft loader stable when preferences change during an edit.
   const joinEnabled = useRef(automation.hyphens);
   joinEnabled.current = !automationPaused && automation.hyphens;
@@ -590,12 +609,14 @@ export function TtmlCreator({
       if (!active) return;
       setCatalogueMetadata(previous => ({ uri, fields: { ...(previous?.uri === uri ? previous.fields : {}), ...fields } }));
     };
-    void readCreatorTrackMetadata(host, track).then(save).catch(() => {});
-    void readCreatorSongwriters(host, creatorSpotifyTrack(track), track.duration_ms).then(songwriters => {
+    const finish = beginTask();
+    const metadata = readCreatorTrackMetadata(host, track).then(save);
+    const writers = readCreatorSongwriters(host, creatorSpotifyTrack(track), track.duration_ms).then(songwriters => {
       if (songwriters?.length) save({ songwriters });
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [host, track, draftPreview, reviewing, automationPaused]);
+    });
+    void Promise.allSettled([metadata, writers]).then(finish);
+    return () => { active = false; finish(); };
+  }, [host, track, draftPreview, reviewing, automationPaused, beginTask]);
 
   const [lines, setLinesRaw] = useState<CreatorLine[]>([]);
   const initialDraft = useRef<{ uri: string; lines: CreatorLine[]; stored: boolean }>(undefined);
@@ -676,9 +697,10 @@ export function TtmlCreator({
         audioSource: audioBeat ? tempoAudioSource : undefined,
       });
     };
-    void detect().catch(() => {});
-    return () => controller.abort();
-  }, [automationPaused, audioBeatApplied, autoDetectBpm, beatEdited, draftPreview, findTempos, here, host, recordedTempoStep, savedBeat,
+    const finish = beginTask();
+    void detect().then(finish, finish);
+    return () => { controller.abort(); finish(); };
+  }, [automationPaused, beginTask, audioBeatApplied, autoDetectBpm, beatEdited, draftPreview, findTempos, here, host, recordedTempoStep, savedBeat,
     tempoAudioSource, trackDuration, trackId, trackUri]);
   const heard = state.settings.lyric_offset_ms;
   const timingByLine = useRef(new WeakMap<CreatorLine, ReturnType<typeof readRowTiming>>());
@@ -710,7 +732,7 @@ export function TtmlCreator({
   const lowerSections = useMemo(() => lowercaseSections(lines), [lines]);
   const suggestColors = !automationPaused && automation.colors && !reviewing && !draftReview;
   const voices = useMemo(() => suggestColors ? headingVoices(lines) : [], [lines, suggestColors]);
-  useVoiceColorFetch(voices);
+  useVoiceColorFetch(voices, beginTask);
   const { stored, dismissed } = useStoredVoiceColors(trackUri);
   const withColors = useCallback((draft: CreatorLine[]) => !suggestColors ? draft : applyVoicePalette(draft,
     shownVoicePalette(headingVoices(draft), voicePalette(draft), stored, dismissed)), [suggestColors, stored, dismissed]);
@@ -780,7 +802,7 @@ export function TtmlCreator({
     const paused = !!draft?.automationPaused;
     setDraftAutomation({ uri: track.uri, paused });
     const raw = draft?.lines ?? [];
-    const loaded = !paused && automation.hyphens ? joinHyphenated(raw) : raw;
+    const loaded = automate && !paused && automation.hyphens ? joinHyphenated(raw) : raw;
     previewReturn.current = "position";
     setDraftReview(draft?.review);
     setReviewEdit(undefined);
@@ -883,7 +905,7 @@ export function TtmlCreator({
 
   useEffect(() => {
     if (!track) return;
-    current.current = { uri: track.uri, lines, text, metadata, assist, appleOriginal, review: draftReview, automationPaused };
+    current.current = { uri: track.uri, lines, text, metadata, assist, appleOriginal, review: draftReview, automationPaused: draftPaused };
     // The load above ran in this same commit; these are the previous song's.
     if (saved.current.loading) {
       saved.current.loading = false;
@@ -894,7 +916,7 @@ export function TtmlCreator({
     pendingSave.current = { song: track, timer: window.setTimeout(() => {
       if (flushDraft()) snapshot(false);
     }, 180) };
-  }, [track, lines, text, metadata, assist, appleOriginal, draftReview, automationPaused, window, flushDraft, snapshot]);
+  }, [track, lines, text, metadata, assist, appleOriginal, draftReview, draftPaused, window, flushDraft, snapshot]);
 
   useEffect(() => {
     const seed = sectionSeed.current;
@@ -903,7 +925,13 @@ export function TtmlCreator({
     const existing = lines.some(line => line.part);
     if (existing ? !automation.singers || !lines.some(line => line.part && !line.singer) : !automation.sections) return;
     let active = true;
+    const finish = beginTask();
     let retry: number | undefined;
+    const retryLoad = () => {
+      retry = undefined;
+      if (ready()) load();
+      else finish();
+    };
     const ready = () => active && root.isConnected && sectionSeed.current === seed &&
       current.current.uri === seed.uri && current.current.text === seed.text &&
       linesRef.current === lines && !reviewEditor.request();
@@ -937,7 +965,7 @@ export function TtmlCreator({
       const temporary = error instanceof TemporaryGeniusError || error instanceof TypeError || error?.name === "TimeoutError";
       if (temporary && !seed.retryAt) {
         seed.retryAt = Date.now() + 1500;
-        retry = window.setTimeout(() => { if (ready()) load(); }, 1500);
+        retry = window.setTimeout(retryLoad, 1500);
         return;
       }
       sectionSeed.current = undefined;
@@ -946,13 +974,13 @@ export function TtmlCreator({
     }).catch(() => {
       if (active && current.current.uri === seed.uri)
         notify("Couldn't apply Genius sections. Your draft is unchanged.", true);
-    });
+    }).finally(() => { if (retry === undefined) finish(); });
     // Timing edits restart this effect. Keep one retry deadline per draft.
     const delay = (seed.retryAt ?? 0) - Date.now();
-    if (delay > 0) retry = window.setTimeout(() => { if (ready()) load(); }, delay);
+    if (delay > 0) retry = window.setTimeout(retryLoad, delay);
     else load();
-    return () => { active = false; window.clearTimeout(retry); };
-  }, [resettingSource, draftAutomation, automationPaused, track, draftPreview, reviewing, textMode, lines, text, fetchGenius, reviewEditor, replaceLines, root,
+    return () => { active = false; window.clearTimeout(retry); finish(); };
+  }, [resettingSource, draftAutomation, automationPaused, beginTask, track, draftPreview, reviewing, textMode, lines, text, fetchGenius, reviewEditor, replaceLines, root,
     automation.sections, automation.singers, suggestDuet, primaryShare, window, notify]);
 
   const lastPosition = useRef<{ track: Track | undefined; position: number; seek: number }>(undefined);
@@ -973,7 +1001,7 @@ export function TtmlCreator({
       previous.position > duration - 2500 &&
       position < 2000;
     lastPosition.current = { track, position, seek };
-    if (!wrapped || !automation.pause) return;
+    if (!wrapped || !automate || !automation.pause) return;
     onPlayer({ command: "pause" });
     onPlayer({ command: "seek", positionMs: 0 });
   });
@@ -2087,11 +2115,13 @@ export function TtmlCreator({
     );
   };
   const seedable = !reviewing && here && state.lyrics_uri === track?.uri && !!sourceLyrics?.lines.length;
-  const seedHint = reviewing ? "Review uses the submitted lyrics" : seedable
+  const manualSource = !automate && !reviewing && here && !resettingSource;
+  const seedHint = reviewing ? "Review uses the submitted lyrics" : resettingSource ? "Looking up lyrics..." : manualSource ? "Load lyrics without running automated tasks" : seedable
     ? sourceLyrics.estimated_words ? "Estimated word timings you can edit" : `Use the lyrics from ${sourceLyrics.source}`
     : !here ? "Play this song to look up its lyrics"
       : state.lyrics_pending ? "Looking up lyrics…" : "No lyrics found from Creator sources";
   const startFromLyrics = () => {
+    if (manualSource) return void resetToSource(true);
     if (!track || !seedable || lockText.current) return;
     setAssist(undefined);
     const seeded = prepareNewDraft(fromLyrics(sourceLyrics));
@@ -2178,11 +2208,13 @@ export function TtmlCreator({
   </>;
   const autoFetch = () => {
     if (!track || !here || reviewing || textMode || lockText.current || resettingSource || submitting) return;
+    onAutoFetch();
     setDraftAutomation({ uri: track.uri, paused: false });
     // Only seed empty drafts. Existing edits and timings are the starting point.
     const seed = !lines.length && !text.trim() && automation.lyrics && seedable ? sourceLyrics : undefined;
     const input = seed ? fromLyrics(seed) : lines;
     if (!input.length) {
+      if (!automate && automation.lyrics && !text.trim()) return;
       notify("No draft lyrics available for Auto fetch.");
       return;
     }
@@ -2200,7 +2232,7 @@ export function TtmlCreator({
     sectionSeed.current = { uri: track.uri, lines: next, text: nextText, automatic: false };
     notify("Running enabled automations on this draft.");
   };
-  const resetToSource = async () => {
+  const resetToSource = async (manualStart = false) => {
     if (!track || !here || resettingSource || lockText.current) return;
     const draft = current.current;
     // Invalidate an in-flight Genius response immediately, even before React commits.
@@ -2226,12 +2258,12 @@ export function TtmlCreator({
         return;
       }
       sectionSeed.current = undefined;
-      setDraftAutomation({ uri: track.uri, paused: true });
+      if (!manualStart) setDraftAutomation({ uri: track.uri, paused: true });
       if (!activeReview) setCheckedSource({ uri: draft.uri, basedOn: sourceLyrics, lines: seeded, name });
       if (sameDraftLines(draft.lines, seeded) && (!textMode || draft.text === toText(seeded)) &&
         (!activeReview || matchesSource)) {
         setAppleOriginal(lyrics.appleOriginal);
-        notify(`Current source: ${name}. Auto fetch paused.`);
+        notify(manualStart ? `Loaded lyrics from ${name}.` : `Current source: ${name}. Auto fetch paused.`);
         return;
       }
       history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), {
@@ -2249,7 +2281,7 @@ export function TtmlCreator({
       setGroup([]);
       setSpaces([]);
       setPicked(new Set());
-      notify(`Reset to ${name}. Auto fetch paused. ${MODIFIER}+Z restores the previous draft.`);
+      notify(manualStart ? `Loaded lyrics from ${name}.` : `Reset to ${name}. Auto fetch paused. ${MODIFIER}+Z restores the previous draft.`);
     } catch {
       if (root.isConnected && current.current.uri === draft.uri) notify("Couldn’t load source lyrics. Try again.", true);
     } finally {
@@ -3689,6 +3721,23 @@ export function TtmlCreator({
     Romanization <CreatorRomanizationSelect mode={romanizationMode} onChange={changeRomanizationMode} />
   </label>;
 
+  const autoRunning = automate && !reviewing && !draftPreview && here && !draftAutomation?.paused;
+  const [finishedRun, setFinishedRun] = useState<typeof draftAutomation>();
+  // Later formatting checks follow each timing edit and have their own indicator.
+  const loadingTasks = pendingTasks > 0 || state.lyrics_pending || draftPaused ||
+    (finishedRun !== draftAutomation && liveFormat.pending);
+  useEffect(() => {
+    setFinishedRun(undefined);
+    if (!autoRunning || loadingTasks) return;
+    // Give follow-up work such as section matching time to start after seeding.
+    const timer = window.setTimeout(() => setFinishedRun(draftAutomation), 300);
+    return () => window.clearTimeout(timer);
+  }, [autoRunning, loadingTasks, draftAutomation, window]);
+  const fetching = autoRunning && (loadingTasks || finishedRun !== draftAutomation);
+  const fetchStatus = fetching ? "Running automated tasks..." : autoRunning ? "Automated tasks finished" : undefined;
+  const fetchIcon = fetching ? <LoaderCircle size={15} className="ttml-format-spin" />
+    : autoRunning ? <Check size={15} color="#60df91" /> : <Download size={15} />;
+
   if (draftPreview) return null;
 
   if (pendingReview && (!matchesReview(activeReview, pendingReview.submission) || activeReview?.submitterId !== pendingReview.submitterId)) return (
@@ -3887,8 +3936,8 @@ export function TtmlCreator({
         <div className="ttml-write">
           {!lines.length && !text.trim() && (
             <div className="ttml-sources" role="group" aria-label="Start from">
-              <button onClick={startFromLyrics} disabled={!seedable}>
-                <Wand2 size={20} />
+              <button onClick={startFromLyrics} disabled={!seedable && !manualSource} aria-busy={fetching}>
+                {autoRunning ? fetchIcon : <Wand2 size={20} />}
                 <strong>Current lyrics</strong>
                 <small>
                   {seedHint}
@@ -3929,7 +3978,7 @@ export function TtmlCreator({
               <>
                 {showShortcut("seed") && <button
                   onClick={startFromLyrics}
-                  disabled={!seedable}
+                  disabled={!seedable && !manualSource}
                   title={seedHint}
                 >
                   <Wand2 size={15} />
@@ -4057,11 +4106,12 @@ export function TtmlCreator({
               </button>}
               {showShortcut("source") && !reviewing && <button
                 onClick={autoFetch}
-                disabled={textLocked || textMode || !here || resettingSource || submitting || fetchingGenius}
-                aria-label="Auto fetch"
-                title="Run enabled automations on this draft and resume automatic lookups"
+                disabled={textLocked || textMode || !here || resettingSource || submitting || fetchingGenius || fetching}
+                aria-label={fetchStatus ? `Auto fetch, ${fetchStatus}` : "Auto fetch"}
+                aria-busy={fetching}
+                title={fetching ? fetchStatus : autoRunning ? "Automated tasks finished. Run again for this song." : "Run enabled tasks for this song"}
               >
-                <Download size={15} />
+                {fetchIcon}
                 <span className="ttml-label">Auto fetch</span>
               </button>}
               {showShortcut("source") && (!reviewing || activeReview) && <button
@@ -4083,7 +4133,7 @@ export function TtmlCreator({
                 {!textLocked && <>
                 {showShortcut("seed") && <button
                   onClick={startFromLyrics}
-                  disabled={!seedable}
+                  disabled={!seedable && !manualSource}
                   title={seedHint}
                 >
                   <Wand2 size={15} />
@@ -4204,7 +4254,7 @@ export function TtmlCreator({
                 {draftActions}
                 {showShortcut("seed") && <button
                   onClick={startFromLyrics}
-                  disabled={!seedable}
+                  disabled={!seedable && !manualSource}
                   title={seedHint}
                 >
                   <Wand2 size={15} />

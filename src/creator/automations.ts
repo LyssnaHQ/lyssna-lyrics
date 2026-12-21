@@ -12,3 +12,21 @@ export type Automation = typeof creatorAutomations[number][0];
 
 export const automationKey = (key: Automation) => "lyssna.ttml-auto-" + key;
 export const automationBadge = (key: Automation) => "creator-auto-" + key;
+
+export const automationStartKey = "lyssna.ttml-automation-start";
+export type AutomationStart = "ask" | "always" | "off";
+
+export function readAutomationStart(): AutomationStart {
+  try {
+    const value = localStorage.getItem(automationStartKey);
+    if (value === "always" || value === "off") return value;
+  } catch { /* Ask when preferences are inaccessible. */ }
+  return "ask";
+}
+
+export function saveAutomationStart(value: AutomationStart) {
+  try {
+    if (value === "ask") localStorage.removeItem(automationStartKey);
+    else localStorage.setItem(automationStartKey, value);
+  } catch { /* The current opening still honors the choice. */ }
+}

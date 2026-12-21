@@ -695,6 +695,17 @@
   margin: 0;
   font-size: 20px;
 }
+.ttml-creator.ttml-start {
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ttml-start .ttml-dialog { max-width: 100%; line-height: 1.5; }
+.ttml-start p { margin: 0; color: var(--muted); }
+.ttml-start .ttml-dialog > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.ttml-start strong { color: #eee; flex-basis: 100%; }
+.ttml-start .ttml-dialog button { flex: 1 1 170px; justify-content: center; }
 .ttml-format-beta, .ttml-format-count {
   display: inline-block;
   border-radius: 6px;

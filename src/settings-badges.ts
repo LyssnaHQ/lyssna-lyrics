@@ -36,6 +36,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   liquid_glass: { revision: 1, label: "Updated" },
   "creator-pin-reset": { revision: 1 },
   "creator-automation": { revision: 1 },
+  "creator-automation-start": { revision: 1, parents: ["creator-automation"] },
   ...Object.fromEntries(creatorAutomations.map(([key]) => [automationBadge(key), { revision: 1, parents: ["creator-automation"] }])),
   [automationBadge("sections")]: { revision: 3, label: "Updated", parents: ["creator-automation"] },
   [automationBadge("singers")]: { revision: 3, label: "Updated", parents: ["creator-automation"] },

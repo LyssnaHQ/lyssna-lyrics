@@ -28,6 +28,7 @@ import { recordingExportEnabled, type RecordingFormat } from "./recording-export
 import { exportSection } from "./stored-export";
 import { creatorSongEdge, useCreatorPlaybar } from "./playbar";
 import { useCreatorPlaybackTransitions } from "./playback-transitions";
+import { readAutomationStart, saveAutomationStart } from "./automations";
 import { createCreatorPlaybackClock } from "./playback-clock";
 import { createEditorAudioVolume, importedAudioBoostDb } from "./editor-audio-volume";
 import { scheduleEditorAudioClip, type EditorAudioClip } from "./editor-audio-clip";
@@ -88,7 +89,7 @@ function creatorScale(view: Window) {
   return (1 + fullCompensation) / 2;
 }
 
-export function CreatorSurface({ host, view: owner, settings, close, reviewEditor, previewing, onLocalPlayback, onSubmitted, manageStoredData, capture, confirmFirstUpload, renderSettings }: {
+type SurfaceProps = {
   host: Host; view: Window; settings: Settings; close: () => void; previewing: boolean;
   capture: SpotifyCapture;
   renderSettings: RenderCreatorSettings;
@@ -96,7 +97,43 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   onLocalPlayback(playback: CreatorPlayback | undefined): void; manageStoredData(trigger: HTMLElement | null): void;
   onSubmitted(feedback: SubmissionFeedback, closeEditor?: boolean): void;
   confirmFirstUpload: () => Promise<boolean>;
-}) {
+};
+
+export function CreatorSurface(props: SurfaceProps) {
+  const [allowed, setAllowed] = useState(() => {
+    const start = readAutomationStart();
+    return start === "ask" ? undefined : start === "always";
+  });
+  if (allowed !== undefined) return <CreatorSession {...props} allowed={allowed} />;
+  const remember = (on: boolean) => {
+    saveAutomationStart(on ? "always" : "off");
+    setAllowed(on);
+  };
+  return <div className="lyssna-creator-surface">
+    <style>{css}</style>
+    <div className="ttml-creator ttml-start">
+      <section className="ttml-dialog" role="dialog" aria-labelledby="ttml-start-title"
+        onKeyDown={event => {
+          if (event.key === "Escape") { event.stopPropagation(); setAllowed(false); }
+        }}>
+        <h3 id="ttml-start-title">Run automated tasks in TTML Creator?</h3>
+        <p>Creator can load lyrics, split syllables, look up sections and singers on Genius,
+          detect tempo and send draft lyrics to Lyssna for formatting checks and fixes.</p>
+        <p>Only enabled tasks run. Change your choice in <strong>Creator Settings &gt; Automation</strong>.</p>
+        <div><strong>Until you close Creator</strong>
+          <button className="primary" onClick={() => setAllowed(true)}>Yes</button>
+          <button autoFocus onClick={() => setAllowed(false)}>No</button>
+        </div>
+        <div><strong>Remember my choice</strong>
+          <button onClick={() => remember(true)}>Yes, every time</button>
+          <button onClick={() => remember(false)}>Disable automated tasks</button>
+        </div>
+      </section>
+    </div>
+  </div>;
+}
+
+function CreatorSession({ host, view: owner, settings, close, reviewEditor, previewing, onLocalPlayback, onSubmitted, manageStoredData, capture, confirmFirstUpload, renderSettings, allowed }: SurfaceProps & { allowed: boolean }) {
   const view = owner as Window & typeof globalThis;
   const editorScale = useDisplayScale(view, creatorScale);
   const { track, playing } = usePlayback(host);
@@ -107,6 +144,9 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const [seed, setSeed] = useState<{ uri: string; lyrics?: Lyrics }>();
+  const [manualSong, setManualSong] = useState<string>();
+  const automate = allowed || (!!current && manualSong === current.uri);
+  useEffect(() => { setManualSong(undefined); }, [current?.uri]);
   const [notice, setNotice] = useState<{ message: string; error: boolean }>();
   const [audio, setAudio] = useState<EditorAudio>();
   // Keep the editor hidden until the new source has been positioned.
@@ -348,7 +388,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
   const appleSyncPreference = settings.lyrics_apple_sync_preference;
   const allowLrcRedAi = settings.lrcred_allow_ai_syncs;
   useEffect(() => {
-    if (!track) return;
+    if (!track || !automate) { setSeed(undefined); return; }
     let generation = 0;
     async function load(event?: Event) {
       if (!track || (event instanceof CustomEvent && Array.isArray(event.detail) && !event.detail.includes(track.id))) return;
@@ -370,7 +410,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
       window.removeEventListener(lyricsChanged, reload);
       window.removeEventListener(lyssnaInstallReady, reload);
     };
-  }, [track, duration, sourceKey, appleSyncPreference, allowLrcRedAi, host]);
+  }, [track, duration, sourceKey, appleSyncPreference, allowLrcRedAi, host, automate]);
 
   useLayoutEffect(() => {
     const element = audioElement.current;
@@ -968,7 +1008,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
     playback: { item: current, is_playing: isPlaying, volume: volume * 100 },
     playback_rate: audioForSong ? rate : 1, speedEnabled: !!audioForSong,
     lyrics: seed?.uri === current?.uri ? seed?.lyrics : undefined, lyrics_uri: seed?.uri,
-    lyrics_pending: !!current && seed?.uri !== current.uri,
+    lyrics_pending: automate && !!current && seed?.uri !== current.uri,
   };
 
   return <div className={`lyssna-creator-surface${settings.reduce_motion ? " reduce-motion" : ""}`} ref={setRoot}>
@@ -1019,6 +1059,7 @@ export function CreatorSurface({ host, view: owner, settings, close, reviewEdito
         recordedAudioMs: playable && !deletingRecording ? playable.frames * 1000 / playable.sampleRate : 0,
         openAudio, playClip, beginScrub, manageStoredData }}>
         <TtmlCreator host={host} state={state} onPlayer={player} onToggle={toggle} draftPreview={previewing || spotifyPreview}
+          automationAllowed={allowed} manualSong={manualSong} onAutoFetch={() => setManualSong(current?.uri)}
           onSpeed={setSpeed} notify={notify} barSlot={previewing ? undefined : playbar?.wave ?? bar} playbar={playbar}
           onClose={close} renderSettings={renderSettings}
           onSubmitted={onSubmitted}
