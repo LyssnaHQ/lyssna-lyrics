@@ -10,7 +10,7 @@ import { createCapturedReplay, recordedCoverage, savedAudioCleared, type Recordi
 import { autoRecordPlaylist } from "./auto-record-playlist";
 import { waitForPlayer } from "../playback";
 import { trackCapture } from "./capture-sessions";
-import { recordingRoute } from "./recording-output";
+import { recordingRoute, recoverRecordingOutput } from "./recording-output";
 import { confirmRecordingVolume, recordingVolume } from "./recording-volume";
 import processorSource from "./live-spectrum-processor.js?raw";
 import { LIVE_ROWS } from "./spectrum-storage";
@@ -155,6 +155,11 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
   function setStatus(status: CaptureStatus) { publish({ ...state, status }); }
   function setMessage(message: string) { if (message !== state.message) publish({ ...state, message }); }
+  if (desktop) {
+    stoppingSession = recoverRecordingOutput(host)
+      .catch(() => setMessage("Check Spotify's output and volume. Recording recovery failed."))
+      .finally(() => { stoppingSession = undefined; });
+  }
   const shouldSkipComplete = () => autoRecording && state.skipComplete;
   const playlist = autoRecordPlaylist(host, syncRecordingTrack);
 
@@ -422,6 +427,13 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         await stop(localPlaybackMessage);
         return;
       }
+      // Capture Spotify's normal output before the share picker can change it.
+      route = recordingRoute(host, outputId, message => {
+        if (session === active) void stop(message);
+        else if (!session) setMessage(message);
+      }, () => {
+        if (session === active) publish({ ...state, volumeLocked: route?.locked() });
+      });
       context = new view.AudioContext();
       void context.resume().catch(() => {});
       const options: DisplayOptions = {
@@ -476,12 +488,6 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         }
       }
 
-      route = recordingRoute(host, outputId, message => {
-        if (session === active) void stop(message);
-        else if (!session) setMessage(message);
-      }, () => {
-        if (session === active) publish({ ...state, volumeLocked: route?.locked() });
-      });
       const stopped = () => stop("Spotify audio sharing ended.");
       video.addEventListener("ended", stopped, { once: true });
       audio.addEventListener("ended", stopped, { once: true });

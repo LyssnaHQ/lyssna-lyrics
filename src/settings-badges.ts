@@ -41,7 +41,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   connection_status: { revision: 2, label: "Updated" },
   size: { revision: 4, label: "Updated" },
   ttml_creator: { revision: 1, label: "Updated" },
-  recording_output: { revision: 2, label: "Updated" },
+  recording_output: { revision: 3, label: "Updated" },
   auto_record: { revision: 7, label: "Updated" },
   reset: { revision: 1, label: "Updated" },
   "creator-romanization-view": { revision: 1 },

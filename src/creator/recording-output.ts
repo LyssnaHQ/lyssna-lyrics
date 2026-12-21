@@ -28,6 +28,70 @@ export function watchRecordingOutputs(refresh: () => void) {
 }
 
 const unavailable = "Recording output unavailable. Check Recording output in Tools before sharing again.";
+const outputId = (device?: string) => device && device !== "default" ? device : "";
+const recoveryKey = "lyssna-lyrics.v1.recording-output";
+
+function rememberOutput(recording: string, original: string, volume: number) {
+  const token = JSON.stringify({ recording, original, volume, session: crypto.randomUUID() });
+  try { sessionStorage.setItem(recoveryKey, token); }
+  catch { /* Normal cleanup still works without session storage. */ }
+  return token;
+}
+
+function forgetOutput(token: string) {
+  try {
+    if (sessionStorage.getItem(recoveryKey) === token) sessionStorage.removeItem(recoveryKey);
+  } catch { /* Storage may be unavailable during shutdown. */ }
+}
+
+async function ensureSafeVolume(host: Host, volume: number) {
+  if (host.volume() <= volume + 0.001) return;
+  // A concurrent Connect check can supersede the volume write on unlock.
+  host.setVolume(volume);
+  for (let i = 0; i < 30; i++) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+    if (host.volume() <= volume + 0.001) return;
+  }
+  throw new Error("Check Spotify volume before switching outputs. Volume restoration failed.");
+}
+
+// A reload can terminate pagehide cleanup before Spotify finishes switching.
+export async function recoverRecordingOutput(host: Host) {
+  const api = selector();
+  if (!api) return;
+  let token: string | null;
+  try { token = sessionStorage.getItem(recoveryKey); } catch { return; }
+  if (!token) return;
+  const { recording, original, volume } = JSON.parse(token);
+  if (!recording || typeof recording !== "string" || typeof original !== "string" ||
+      !Number.isFinite(volume) || volume < 0 || volume > 1) return forgetOutput(token);
+  if (await api.getSelectedAudioOutputDevice() !== recording) return forgetOutput(token);
+  if (!await checkLocalPlayback() || sessionStorage.getItem(recoveryKey) !== token) return;
+  await ensureSafeVolume(host, volume);
+  await restoreOutput(api, recording, original, () => sessionStorage.getItem(recoveryKey) === token && host.volume() <= volume + 0.001);
+  forgetOutput(token);
+}
+
+async function restoreOutput(api: Selector, recording: string, original: string, safeVolume: () => boolean) {
+  // Spotify's native output can lag behind its selected-device event.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const current = outputId(await api.getSelectedAudioOutputDevice());
+      if (current === original) return;
+      // Keep a different output chosen manually during the recording.
+      if (current !== recording && current === outputId(api.selectedAudioDevice())) return;
+      if (current === recording && safeVolume()) {
+        await api.setSelectedAudioOutputDevice(original, false);
+      }
+      await new Promise(resolve => setTimeout(resolve, 150 * (attempt + 1)));
+      if (outputId(await api.getSelectedAudioOutputDevice()) === original) return;
+    } catch {
+      // A device switch can briefly leave Spotify's output service unavailable.
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
+  }
+  throw new Error("Spotify couldn't restore your previous output. Check the output device and volume.");
+}
 
 export function recordingRoute(host: Host, id: string | undefined, fail: (message: string) => void, changed: () => void) {
   const selected = selector();
@@ -35,6 +99,7 @@ export function recordingRoute(host: Host, id: string | undefined, fail: (messag
     throw new Error(unavailable);
   const api = id ? selected : undefined;
   const currentOutput = selected?.selectedAudioDevice?.();
+  let original = outputId(currentOutput);
   const present = () => !id || recordingOutputs().some(device => device.id === id);
   let wanted = false;
   let locked = false;
@@ -45,7 +110,10 @@ export function recordingRoute(host: Host, id: string | undefined, fail: (messag
   async function acquire() {
     if (!wanted || stopped || release) return;
     if (!present() || !await checkLocalPlayback()) throw new Error(unavailable);
-    const original = await api?.getSelectedAudioOutputDevice() ?? "";
+    const active = outputId(await api?.getSelectedAudioOutputDevice());
+    // A new track can start while Spotify still reports the recording device.
+    // Never replace the return destination with that temporary device.
+    if (active !== id && active === outputId(api?.selectedAudioDevice())) original = active;
     const volume = host.volume();
     if (!wanted || stopped) return;
     if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new Error(unavailable);
@@ -53,6 +121,7 @@ export function recordingRoute(host: Host, id: string | undefined, fail: (messag
     let unwatch: (() => void) | undefined;
     let unselect: (() => void) | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let recovery: string | undefined;
     release = async () => {
       clearTimeout(timer);
       unwatch?.();
@@ -62,13 +131,13 @@ export function recordingRoute(host: Host, id: string | undefined, fail: (messag
       changed();
       await restored;
       // Never redirect a still-loud stream to the previous speakers.
-      if (unlock && volume < 1 && !(Math.abs(host.volume() - volume) <= 0.001))
-        throw new Error("Check Spotify volume before switching outputs. Volume restoration failed.");
-      if (api && original !== id && await api.getSelectedAudioOutputDevice() === id)
-        await api.setSelectedAudioOutputDevice(original, false);
+      if (unlock) await ensureSafeVolume(host, volume);
+      if (api && id && original !== id) await restoreOutput(api, id, original, () => host.volume() <= volume + 0.001);
+      if (recovery) forgetOutput(recovery);
     };
     if (!present()) throw new Error(unavailable);
-    if (api && id && original !== id) await api.setSelectedAudioOutputDevice(id, false);
+    if (api && id && original !== id) recovery = rememberOutput(id, original, volume);
+    if (api && id && active !== id) await api.setSelectedAudioOutputDevice(id, false);
     if (!wanted || stopped) return;
     const valid = () => api ? present() && api.selectedAudioDevice() === id : selected?.selectedAudioDevice?.() === currentOutput;
     if (await api?.getSelectedAudioOutputDevice() !== id || !await checkLocalPlayback() || !valid())
