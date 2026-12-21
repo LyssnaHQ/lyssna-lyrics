@@ -2,7 +2,6 @@ import { MicVocal } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCountdownPlacement } from "./countdown-placement";
 import { NewYearFireworks } from "./new-year-fireworks";
-import { localGimmickTime, type SongGimmicks } from "./lyssna-gimmicks";
 import { LyricsSnowfall } from "./lyrics-snowfall";
 import { useNewYear } from "./new-year";
 import { worldMidnights } from "./world-midnights";
@@ -67,17 +66,15 @@ function CountdownRing({ kind, end, now, duration, motion }: {
   </svg>;
 }
 
-export function SeasonalEffects({ winter, snowfall, countdown, fireworks, fireworkVolume, everyMidnight, view, reduceMotion, ...snow }:
-  Pick<Parameters<typeof LyricsSnowfall>[0], "host" | "trackId" | "capture" | "playing" | "lyrics" | "read"> & {
-    winter?: SongGimmicks["winter"]; snowfall: boolean; countdown: boolean; fireworks: boolean; fireworkVolume: number;
+export function SeasonalEffects({ snowfall, countdown, fireworks, fireworkVolume, everyMidnight, view, reduceMotion, ...snow }:
+  Parameters<typeof LyricsSnowfall>[0] & {
+    snowfall: boolean; countdown: boolean; fireworks: boolean; fireworkVolume: number;
     everyMidnight: boolean; view: Window; reduceMotion: boolean;
   }) {
-  const { midnight, year, utc, preview } = useNewYear(view, countdown || fireworks);
+  const { midnight, year, utc } = useNewYear(view, countdown || fireworks);
   const schedule = useMemo(() => worldMidnights(year, utc), [year, utc]);
   const last = schedule.at(-1)?.time ?? 0;
   const [now, setNow] = useState(Date.now);
-  const start = winter?.fits ? localGimmickTime(winter.starts) : NaN;
-  const end = winter?.fits ? localGimmickTime(winter.ends) : NaN;
   useEffect(() => {
     let timer = 0;
     function update() {
@@ -97,9 +94,6 @@ export function SeasonalEffects({ winter, snowfall, countdown, fireworks, firewo
           }
         }
       }
-      for (const edge of [start, end]) {
-        if (edge > time) delay = Math.min(delay, edge - time);
-      }
       if (Number.isFinite(delay)) timer = view.setTimeout(update, Math.min(delay, 60_000));
     }
     update();
@@ -108,7 +102,7 @@ export function SeasonalEffects({ winter, snowfall, countdown, fireworks, firewo
       view.clearTimeout(timer);
       view.document.removeEventListener("visibilitychange", update);
     };
-  }, [start, end, view, midnight, schedule, last, countdown, everyMidnight]);
+  }, [view, midnight, schedule, last, countdown, everyMidnight]);
 
   // Keep the same midnight through the greeting and finale even as the next city changes.
   const finaleAt = everyMidnight
@@ -121,8 +115,7 @@ export function SeasonalEffects({ winter, snowfall, countdown, fireworks, firewo
   const current = schedule.find(city => city.time <= now && now < city.time + 10_000);
   const showClock = countdown && !!midnight && (!!next || !!current || spotlight);
   const clockRef = useCountdownPlacement(showClock && !spotlight, snow.trackId, exiting, spotlight, !reduceMotion);
-  if (!midnight) return snowfall && !reduceMotion && (preview === "snow" || (start <= now && now < end))
-    ? <LyricsSnowfall key={snow.trackId} {...snow} /> : null;
+  if (!midnight) return snowfall ? <LyricsSnowfall key={snow.trackId} {...snow} /> : null;
 
   const finale = now >= finaleAt && now < finaleAt + 30_000;
   const celebrating = spotlight ? now >= finaleAt : !next && now >= midnight;

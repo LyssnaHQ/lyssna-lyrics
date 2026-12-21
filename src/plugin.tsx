@@ -37,7 +37,7 @@ import { LyricCredits } from "./credits";
 import { SongSheetScope } from "./song-sheet";
 import { CanvasArtwork, CanvasBackdrop, placeholderArtwork, SpotifyVisualiser, TrackArtwork, useCanvas } from "./spotify-artwork";
 import { SeasonalEffects } from "./seasonal-effects";
-import { previewNewYear } from "./new-year";
+import { previewNewYear, useWinter } from "./new-year";
 import type { SongGimmicks } from "./lyssna-gimmicks";
 import { startLyssnaPresence } from "./lyssna-presence";
 import { findNowPlaying, findNowPlayingCover, findPlaybarCover, nowPlayingArtistCard, nowPlayingArtwork, nowPlayingCanvas, nowPlayingPeek, placeNowPlayingPreview } from "./now-playing";
@@ -542,7 +542,11 @@ function NowPlayingCard({ host, panel, open, expand }: {
   const { track, playing } = usePlayback(host);
   const { settings } = useReviewerSettings(useLiveSettings(), track?.id);
   const duration = host.duration();
-  const data = useTrackLyrics(settings.lyrics_hide_npv ? null : track, duration, window, settings, host);
+  const winterEnabled = !!track && !settings.lyrics_hide_npv && settings.lyrics_snowfall &&
+    (settings.lyrics_snow_frost || settings.lyrics_snow_glow);
+  const data = useTrackLyrics(settings.lyrics_hide_npv ? null : track, duration, window, settings, host,
+    { seasonal: winterEnabled && !settings.lyrics_snow_all });
+  const winter = useWinter(window, winterEnabled, settings.lyrics_snow_all, data.gimmicks?.winter);
   const hasLyrics = !!data.lyrics?.lines.length && !data.lyrics.instrumental;
   const replaceNative = !settings.lyrics_hide_npv && (hasLyrics || data.waiting);
   useLayoutEffect(() => {
@@ -551,12 +555,12 @@ function NowPlayingCard({ host, panel, open, expand }: {
 
   if (!track || settings.lyrics_hide_npv || data.lyrics?.instrumental || (!hasLyrics && settings.lyrics_hide_npv_empty)) return null;
   return <NowPlayingLyrics key={track.id} track={track} playing={playing} settings={settings} host={host} open={open} expand={expand}
-    duration={duration} lyrics={data.lyrics} waiting={data.waiting} hasLyrics={hasLyrics} />;
+    duration={duration} lyrics={data.lyrics} waiting={data.waiting} hasLyrics={hasLyrics} winter={winter} />;
 }
 
-function NowPlayingLyrics({ track, playing, settings, host, open, expand, duration, lyrics, waiting, hasLyrics }: {
+function NowPlayingLyrics({ track, playing, settings, host, open, expand, duration, lyrics, waiting, hasLyrics, winter }: {
   track: Track; playing: boolean; settings: Settings; host: Host; open: () => void; expand: (expanded: boolean) => void;
-  duration: number; lyrics?: Lyrics; waiting: boolean; hasLyrics: boolean;
+  duration: number; lyrics?: Lyrics; waiting: boolean; hasLyrics: boolean; winter: boolean;
 }) {
   const fonts = appFontStyles(settings);
   const lyricSizeStyles = useLyricSizeStyles(window, settings.lyric_size, true);
@@ -583,6 +587,8 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand, durati
   const collapseLabel = collapsed ? "Show lyrics" : "Collapse lyrics";
   return <aside className={`lyssna-now-playing-card lyric-preview${expanded ? " expanded" : ""}${collapsed ? " collapsed" : ""}${settings.reduce_motion ? " reduce-motion" : ""}`}
     aria-label="Lyssna Lyrics preview" data-has-lyrics={hasLyrics || undefined}
+    data-frost={winter && settings.lyrics_snow_frost || undefined}
+    data-icy-glow={winter && settings.lyrics_snow_glow || undefined}
     style={{ ...fonts, ...lyricSizeStyles } as CSSProperties}>
     <header>
       <h2>Lyrics</h2>
@@ -956,6 +962,8 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     paused: !!displayedPreview,
   });
   const lyrics = displayedPreview ?? foundLyrics.lyrics;
+  const winter = useWinter(view, !!track && !narrating && !showCreator && settings.lyrics_snowfall,
+    settings.lyrics_snow_all, foundLyrics.gimmicks?.winter);
   const waiting = !displayedPreview && foundLyrics.waiting;
   const missing = !lyrics && !waiting;
   const instrumental = !!lyrics?.instrumental;
@@ -1531,6 +1539,8 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       }} />
     </div>}
     {!showCreator && <section ref={lyricsPage} className={className} aria-label="Lyssna Lyrics" style={pageStyle}
+      data-frost={winter && settings.lyrics_snow_frost || undefined}
+      data-icy-glow={winter && settings.lyrics_snow_glow || undefined}
       data-ambient-canvas={canvasBackdrop && background === "animated" ? "" : undefined}
       data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}
       data-always-show={immersive && settings.fullscreen_always_show !== "none" ? settings.fullscreen_always_show : undefined}
@@ -1578,7 +1588,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       {track && showVisualiser && <SpotifyVisualiser key={track.id} host={host} trackId={track.id}
         opacity={settings.lyrics_visualiser_opacity} lyrics={lyrics} playing={playing} capture={capture} motion={visualiser} read={localPlayback?.read} />}
       {track && !narrating && (settings.lyrics_snowfall || settings.lyrics_new_year_countdown || settings.lyrics_new_year_fireworks) &&
-        <SeasonalEffects snowfall={settings.lyrics_snowfall} winter={foundLyrics.gimmicks?.winter}
+        <SeasonalEffects snowfall={winter} settings={settings}
           everyMidnight={settings.lyrics_new_year_every_midnight}
           fireworkVolume={settings.lyrics_new_year_firework_volume}
           countdown={settings.lyrics_new_year_countdown} fireworks={settings.lyrics_new_year_fireworks} view={view} reduceMotion={settings.reduce_motion}

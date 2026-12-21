@@ -102,7 +102,7 @@ function shadow(target: Piece, radius: string, opacity: number) {
       const alpha = target.voice
         ? `calc(var(--lyssna-playback-glow, 1) * ${opacity.toFixed(1)}%)`
         : `${opacity.toFixed(1)}%`;
-      filter = `drop-shadow(0 0 ${radius} rgb(255 255 255 / ${alpha}))`;
+      filter = `drop-shadow(0 0 ${radius} rgb(var(--lyric-glow-rgb, 255 255 255) / ${alpha}))`;
     }
     if (target.voice) {
       // Same curve as lyrics.css. Keep the singer's color and row fade live

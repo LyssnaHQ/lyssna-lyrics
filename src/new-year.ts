@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { localGimmickTime } from "./lyssna-gimmicks";
+import { localGimmickTime, type SongGimmicks } from "./lyssna-gimmicks";
 import { cachedLyssnaProfile, lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account";
-import { readNewYearCalendar, newYearRefreshTime } from "./lyssna-provider";
+import { readSeasonalCalendar, seasonalRefreshTime } from "./lyssna-provider";
 
 const listeners = new Set<() => void>();
 type Preview = "snow" | "countdown" | "hour" | "half" | "midnight" | "fireworks";
@@ -46,21 +46,38 @@ export function previewNewYear(mode: boolean | "hour" | "half" | "midnight" = tr
   return preview ? "Simulated midnight at " + new Date(preview.midnight).toLocaleString() : "Using API calendar";
 }
 
-export function useNewYear(view: Window, enabled = true) {
+export function useWinter(view: Window, enabled: boolean, allSongs: boolean, song?: SongGimmicks["winter"]) {
   const simulated = useSyncExternalStore(subscribe, () => preview);
-  const [midnight, setMidnight] = useState(0);
+  const calendar = useSeasonalCalendar(view, enabled && !simulated && allSongs && !song);
+  const [revision, refresh] = useState(0);
+  const winter = song ?? (allSongs ? calendar?.winter : undefined);
+  const applies = enabled && !simulated && winter && (allSongs || winter.fits);
+  const start = applies ? localGimmickTime(winter.starts) : NaN;
+  const end = applies ? localGimmickTime(winter.ends) : NaN;
+  const now = Date.now();
+  const edge = now < start ? start : now < end ? end : undefined;
   useEffect(() => {
-    if (!enabled || simulated) return;
+    if (!edge) return;
+    const timer = view.setTimeout(() => refresh(n => n + 1), Math.max(0, Math.min(86_400_000, edge - Date.now())));
+    return () => view.clearTimeout(timer);
+  }, [view, edge, revision]);
+  return enabled && (simulated?.mode === "snow" || (start <= now && now < end));
+}
+
+function useSeasonalCalendar(view: Window, enabled: boolean) {
+  const [calendar, setCalendar] = useState<SongGimmicks>();
+  useEffect(() => {
+    if (!enabled) return;
     let timer = 0;
     let disposed = false;
     async function refresh() {
       view.clearTimeout(timer);
       if (view.document.hidden) return;
-      const event = (await readNewYearCalendar())?.new_year;
+      const events = await readSeasonalCalendar();
       if (disposed || view.document.hidden) return;
-      setMidnight(event?.active && event.fits && event.countdown_to ? localGimmickTime(event.countdown_to) : 0);
+      setCalendar(events);
       view.clearTimeout(timer);
-      timer = view.setTimeout(refresh, Math.max(1000, newYearRefreshTime() - Date.now()));
+      timer = view.setTimeout(refresh, Math.max(1000, seasonalRefreshTime() - Date.now()));
     }
     void refresh();
     view.document.addEventListener("visibilitychange", refresh);
@@ -69,8 +86,14 @@ export function useNewYear(view: Window, enabled = true) {
       view.clearTimeout(timer);
       view.document.removeEventListener("visibilitychange", refresh);
     };
-  }, [view, enabled, simulated]);
-  const target = simulated?.midnight ?? (enabled ? midnight : 0);
+  }, [view, enabled]);
+  return enabled ? calendar : undefined;
+}
+
+export function useNewYear(view: Window, enabled = true) {
+  const simulated = useSyncExternalStore(subscribe, () => preview);
+  const event = useSeasonalCalendar(view, enabled && !simulated)?.new_year;
+  const target = simulated?.midnight ?? (event?.active && event.fits && event.countdown_to ? localGimmickTime(event.countdown_to) : 0);
   const year = simulated ? new Date(target - 1).getFullYear() + 1 : new Date(target).getFullYear();
   const utc = simulated?.utc ?? (target ? target - new Date(year, 0, 1).getTimezoneOffset() * 60_000 : 0);
   return { midnight: target, year, utc, preview: simulated?.mode };

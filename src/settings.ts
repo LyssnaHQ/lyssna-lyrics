@@ -39,6 +39,14 @@ export const defaults = {
   canvas_lyrics: true,
   apple_animated_artwork: "canvas" as AppleAnimatedArtwork,
   lyrics_snowfall: true,
+  lyrics_snow_all: false,
+  lyrics_snow_density: 100,
+  lyrics_snow_size: 100,
+  lyrics_snow_speed: 100,
+  lyrics_snow_wind: 0,
+  lyrics_snow_music: true,
+  lyrics_snow_frost: false,
+  lyrics_snow_glow: false,
   lyrics_new_year_countdown: true,
   lyrics_new_year_fireworks: true,
   lyrics_new_year_firework_volume: 30,
@@ -179,6 +187,11 @@ export function readSettings(): Settings {
     // Snowfall used to control all seasonal effects.
     settings.lyrics_new_year_countdown = saved.lyrics_new_year_countdown ?? settings.lyrics_snowfall;
     settings.lyrics_new_year_fireworks = saved.lyrics_new_year_fireworks ?? settings.lyrics_snowfall;
+    for (const key of ["lyrics_snow_density", "lyrics_snow_size", "lyrics_snow_speed", "lyrics_snow_wind"] as const) {
+      const min = key === "lyrics_snow_wind" ? -100 : key === "lyrics_snow_size" ? 50 : 25;
+      const max = key === "lyrics_snow_wind" ? 100 : 200;
+      settings[key] = Number.isFinite(settings[key]) ? Math.max(min, Math.min(max, settings[key])) : defaults[key];
+    }
     // Older builds persisted an empty toolbar by default. Respect later unpins.
     if (!Array.isArray(saved.pinned_lyric_effects) ||
         (!romanization_pin_default_applied && !saved.pinned_lyric_effects.length)) {

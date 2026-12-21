@@ -547,17 +547,17 @@ async function trackCode(track: LookupTrack, lookupIsrc: Host["lookupIsrc"]) {
 
 type ReportGimmicks = (gimmicks: SongGimmicks) => void;
 
-let newYearCalendar: { result: Promise<SongGimmicks | undefined>; expires: number } | undefined;
+let seasonalCalendar: { result: Promise<SongGimmicks | undefined>; expires: number } | undefined;
 
-export function newYearRefreshTime() {
-  return newYearCalendar?.expires ?? 0;
+export function seasonalRefreshTime() {
+  return seasonalCalendar?.expires ?? 0;
 }
 
-export function readNewYearCalendar() {
-  if (newYearCalendar && newYearCalendar.expires > Date.now()) return newYearCalendar.result;
+export function readSeasonalCalendar() {
+  if (seasonalCalendar && seasonalCalendar.expires > Date.now()) return seasonalCalendar.result;
   // Share one request across lyrics windows, local files and settings.
   const entry = { expires: Infinity, result: load() };
-  newYearCalendar = entry;
+  seasonalCalendar = entry;
   return entry.result;
 
   async function load() {
@@ -567,7 +567,8 @@ export function readNewYearCalendar() {
       if (!response?.ok) return;
       const body = await response.json() as { gimmicks?: { name?: string; per_song?: boolean }[] };
       const state = Array.isArray(body.gimmicks) ? body.gimmicks.find(item => item?.name === "new_year" && item.per_song === false) : undefined;
-      const calendar = parseSongGimmicks({ new_year: state });
+      const winter = Array.isArray(body.gimmicks) ? body.gimmicks.find(item => item?.name === "winter") : undefined;
+      const calendar = parseSongGimmicks({ new_year: state, winter });
       const event = calendar?.new_year;
       if (event) {
         const now = Date.now();
@@ -661,7 +662,7 @@ export async function readLyssnaLyrics(track: Track, lookupIsrc: Host["lookupIsr
   if (!track.local && !/^[A-Za-z0-9]{22}$/.test(track.id)) return;
   const isrc = await trackCode(track, lookupIsrc);
   if (track.local && !isrc) {
-    if (onGimmicks) void readNewYearCalendar().then(calendar => { if (calendar) onGimmicks(calendar); });
+    if (onGimmicks) void readSeasonalCalendar().then(calendar => { if (calendar) onGimmicks(calendar); });
     return null;
   }
   if (source === "apple_music") return readAppleLyrics(track, isrc, duration, onGimmicks, appleHint, allowSearch);
@@ -700,7 +701,7 @@ export async function readLyssnaTrack(track: Track, lookupIsrc: Host["lookupIsrc
   if (!track.local && !/^[A-Za-z0-9]{22}$/.test(track.id)) return {};
   const isrc = await trackCode(track, lookupIsrc);
   if (track.local && !isrc) {
-    if (onGimmicks) void readNewYearCalendar().then(calendar => { if (calendar) onGimmicks(calendar); });
+    if (onGimmicks) void readSeasonalCalendar().then(calendar => { if (calendar) onGimmicks(calendar); });
     return { community: null };
   }
   const length = await trackLength(track, duration);

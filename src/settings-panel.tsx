@@ -212,7 +212,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const profile = account.signedIn ? account.profile : undefined;
   const admin = profile?.role === "admin";
   const badges = newYear || admin ? pendingBadges : new Set([...pendingBadges].filter(id => !id.startsWith("lyrics_new_year_")));
-  const canSnow = settings.lyrics_snowfall && !settings.reduce_motion;
+  const canSnow = settings.lyrics_snowfall;
   const canBurst = settings.lyrics_new_year_fireworks && !settings.reduce_motion;
   const canCelebrate = settings.lyrics_new_year_countdown || canBurst;
   const previews = [
@@ -530,7 +530,21 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       </SettingRow>,
     ] : []],
     ["Seasonal effects", "Winter", Snowflake, [
-      flag("lyrics_snowfall", "Snowfall", "Show falling snow on winter songs.", "snow snowflake winter christmas seasonal"),
+      <SettingRow key="lyrics_snowfall" label="Snowfall" help="Choose which songs get winter effects during the winter event. Reduce motion keeps the snow still."
+        keywords="snow snowflake winter christmas seasonal all songs off">
+        <Dropdown className="settings-select" aria-label="Snowfall"
+          value={!canSnow ? "off" : settings.lyrics_snow_all ? "all" : "winter"}
+          onChange={choice => change({ lyrics_snowfall: choice !== "off", lyrics_snow_all: choice === "all" })}>
+          <option value="winter">Winter songs</option><option value="all">All songs</option><option value="off">Off</option>
+        </Dropdown>
+      </SettingRow>,
+      range("lyrics_snow_density", "Snow density", "Adjust how many flakes appear.", "winter snowfall amount", [25, 200, 5], "%"),
+      range("lyrics_snow_size", "Flake size", "Choose fine snow or larger crystals.", "winter snowfall", [50, 200, 5], "%"),
+      range("lyrics_snow_speed", "Fall speed", "Set how quickly snow falls.", "winter snowfall", [25, 200, 5], "%"),
+      range("lyrics_snow_wind", "Wind", "Negative values blow flakes left. Positive values blow them right.", "winter snowfall drift", [-100, 100, 5], "%"),
+      flag("lyrics_snow_music", "React to music", "Let snow brighten, drift and fall faster with the beat.", "winter snowfall bass"),
+      flag("lyrics_snow_frost", "Frosted edges", "Add frost around the lyrics view and Now Playing lyrics card.", "winter snowfall ice"),
+      flag("lyrics_snow_glow", "Icy lyric glow", "Give the words being sung a cool blue glow.", "winter snowfall frost"),
     ]],
     ["Seasonal effects", "New Year", Firework, newYear || admin ? [
       flag("lyrics_new_year_countdown", "New Year countdown", "Count down to local midnight and follow the next cities until every time zone reaches New Year.", "seasonal clock"),
