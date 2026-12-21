@@ -1,5 +1,15 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-52bc90b
+
+### ✨ Highlights
+
+- Click a synced lyric on your computer to jump to that line on your phone or another active **Spotify Connect** device.
+
+### 🛠️ Fixes
+
+- Lyssna now logs missing uncurated lyrics as information. Spotify's developer console can still show the server's HTTP 404 separately.
+
 ## v1.7.0-456cb8a
 
 ### ✨ Highlights
