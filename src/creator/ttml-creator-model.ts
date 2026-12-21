@@ -2382,6 +2382,7 @@ function divided(unit: CreatorUnit, parts: string[]): CreatorUnit[] {
   let before = 0;
   return parts.map((text, index) => {
     const piece: CreatorUnit = { text, joined: index ? true : unit.joined, sungBy: unit.sungBy };
+    if (!index && unit.explicitSpace) piece.explicitSpace = true;
     if (start !== undefined && end !== undefined) {
       piece.start = Math.round(start + ((end - start) * before) / total);
       before += 1;
@@ -2435,8 +2436,8 @@ export function splitMatching(
 }
 
 /**
- * Cuts every whole word with `cut`. Words already split into syllables keep
- * the split they have. Returns `lines` itself when nothing changed.
+ * Cuts whole words and intact parts of hyphenated words. Existing syllable
+ * boundaries within each part stay intact.
  */
 export function splitAllWords(
   lines: CreatorLine[],
@@ -2446,7 +2447,9 @@ export function splitAllWords(
   const next = lines.map((line) => {
     let lineChanged = false;
     const units = line.units.flatMap((unit, index) => {
-      if (unit.roman || unit.joined || line.units[index + 1]?.joined) return [unit];
+      if (unit.roman) return [unit];
+      if (unit.joined && (index === 0 || !runsOn(line.units[index - 1].text))) return [unit];
+      if (line.units[index + 1]?.joined && !runsOn(unit.text)) return [unit];
       const parts = cut(unit).filter(Boolean);
       if (parts.length < 2) return [unit];
       lineChanged = true;

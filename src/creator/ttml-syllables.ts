@@ -240,6 +240,7 @@ function syllableSplit(word: string) {
   if (!/[a-z]/i.test(word)) return [];
   const known = dictionarySplit(word);
   if (known) return boundariesFromParts(known);
+  if (/^semi$/i.test(word)) return [2];
   if (/[A-Z\d.]/.test(word)) {
     const initials = initialCuts(word);
     if (initials) return initials;
