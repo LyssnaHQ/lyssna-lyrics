@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-e4bd792
+
+### ✨ Highlights
+
+- **TTML Creator** now uploads line syncs and new drafts automatically when you click **Submit** and all checks pass. Credit estimates appear only for existing Apple Music or community word syncs.
+- You can still review warnings, skipped checks and changes to previous submissions before uploading.
+
 ## v1.7.0-721ad6a
 
 ### ✨ Highlights
