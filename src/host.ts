@@ -1,5 +1,5 @@
 import type { ComponentType, ReactElement, ReactNode } from "react";
-import { checkLocalPlayback, requireLocalPlayback } from "./spotify-connect";
+import { checkLocalPlayback, getConnectDevicesApi, isLocalDevice, requireLocalPlayback } from "./spotify-connect";
 import { hosts } from "./host-react";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 import { localSongTags, spotifySongKey } from "./spotify-song";
@@ -116,6 +116,8 @@ type PlayerState = {
 };
 type PlayerAction = { data?: { action?: string }; defaultPrevented?: boolean };
 type PlayerAPI = {
+  pause?(): Promise<void>;
+  resume?(): Promise<void>;
   _state?: PlayerState | null;
   addToQueue?(items: { uri: string }[]): Promise<void>;
   sendSignal?(signal: string, parameters?: string): unknown;
@@ -830,6 +832,22 @@ export function getHost() {
     },
     toggle: () => toggleIf(() => true),
     toggleIf,
+    // Desktop Spotify exposes a synchronous Connect snapshot. Only use
+    // explicit commands when we can verify the local target in this turn.
+    immediateLocalPlayback() {
+      const player = playerAPI();
+      if (!player?.pause || !player.resume) return;
+      try {
+        const active = getConnectDevicesApi()?.getActiveDevice?.();
+        if (!active) return;
+        if ("then" in active) {
+          void active.catch(() => {});
+          return;
+        }
+        if (!active.id || !isLocalDevice(active)) return;
+        return async (play: boolean) => play ? player.resume!() : player.pause!();
+      } catch { return; }
+    },
     async previous() { if (await checkLocalPlayback()) return kit ? kit.Player.previous() : spice?.Player.back?.(); },
     next: () => nextIf(() => true),
     nextIf,

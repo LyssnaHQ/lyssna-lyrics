@@ -242,31 +242,37 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   const requestSpotifyPlayback = useCallback((wanted: boolean) => {
     if (!playbackIsLocal()) return;
     const pending = spotifyCommand.current;
-    if (pending) {
-      // Spotify exposes a toggle. Wait for its acknowledgement before
-      // sending another one so rapid presses cannot both act on stale state.
+    if (pending?.wanted === wanted || (!pending && host.playing() === wanted)) return;
+    const direct = host.immediateLocalPlayback();
+    if (pending && (!direct || !pending.issued)) {
+      // Toggle-only hosts need the previous state acknowledgement. Coalesce
+      // inputs while an asynchronous device check is still outstanding.
       pending.wanted = wanted;
       setSpotifyIntent(wanted);
       return;
     }
-    if (host.playing() === wanted) return;
+    if (pending) view.clearTimeout(pending.timeout);
     const command = { sent: wanted, wanted, issued: false, timeout: view.setTimeout(clearSpotifyCommand, 1500) };
     spotifyCommand.current = command;
-    setSpotifyIntent(wanted);
-    // The device check is asynchronous. A second key press or Spotify's own
-    // shortcut can change the desired or actual state before the toggle runs.
-    void host.toggleIf(() => {
+    const dispatch = () => {
       if (spotifyCommand.current !== command) return false;
-      if (host.playing() === command.wanted) {
+      if (!direct && host.playing() === command.wanted) {
         clearSpotifyCommand();
         return false;
       }
       command.sent = command.wanted;
       command.issued = true;
       if (command.sent) playbackClock.noteResume(view.performance.now());
-      logCreatorTiming(view, command.sent ? "resume-dispatch" : "pause-dispatch", {});
+      logCreatorTiming(view, command.sent ? "resume-dispatch" : "pause-dispatch", {
+        direct: !!direct, reversedPending: !!pending,
+      });
       return true;
-    }).catch(error => {
+    };
+    // Pause/resume are explicit, so a second press can reverse an in-flight
+    // command even when Spotify still reports the old playing state.
+    const result = direct && dispatch() ? direct(wanted) : host.toggleIf(dispatch);
+    if (spotifyCommand.current === command) setSpotifyIntent(wanted);
+    void result.catch(error => {
       if (spotifyCommand.current !== command) return;
       clearSpotifyCommand();
       notify(String(error), true);
