@@ -18,21 +18,20 @@ const ringWidths = { hour: 4.5, minute: 5.4, city: 6.6, finale: 1.5 };
 function CountdownRing({ kind, end, now, duration, motion }: {
   kind: keyof typeof ringWidths; end: number; now: number; duration: number; motion: boolean;
 }) {
-  const ring = useRef<HTMLDivElement>(null);
+  const ring = useRef<SVGSVGElement>(null);
+  const arc = useRef<SVGCircleElement>(null);
   const strokeWidth = ringWidths[kind];
   useLayoutEffect(() => {
     const element = ring.current;
     const page = element?.ownerDocument;
-    if (!element || !page?.defaultView || !motion) return;
+    const progress = arc.current;
+    if (!element || !progress || !page?.defaultView || !motion) return;
     const reduced = page.defaultView.matchMedia("(prefers-reduced-motion: reduce)");
-    const halves = element.querySelectorAll(".new-year-sweep svg");
     const sweeps: Animation[] = [];
     const cancel = () => sweeps.splice(0).forEach(sweep => sweep.cancel());
     const sync = () => {
       cancel();
       if (page.hidden || reduced.matches) return;
-      // Rotate a static arc inside each clip. Only the transform changes
-      // between ticks, and the right half waits for the left to empty.
       const left = end - Date.now();
       const elapsed = duration - left;
       if (kind !== "finale" && left > 0) {
@@ -45,12 +44,10 @@ function CountdownRing({ kind, end, now, duration, motion }: {
           { opacity: 0, transform: "scale(.86)" },
         ], { duration: left, fill: "both" }));
       }
-      halves.forEach((half, i) => {
-        sweeps.push(half.animate(
-          [{ transform: "rotate(0deg)" }, { transform: "rotate(-180deg)" }],
-          { duration: duration / 2, delay: i * duration / 2 - elapsed, easing: "linear", fill: "both" },
-        ));
-      });
+      sweeps.push(progress.animate(
+        [{ strokeDashoffset: "0px" }, { strokeDashoffset: "100px" }],
+        { duration, delay: -elapsed, easing: "linear", fill: "both" },
+      ));
     };
     sync();
     page.addEventListener("visibilitychange", sync);
@@ -61,20 +58,13 @@ function CountdownRing({ kind, end, now, duration, motion }: {
       reduced.removeEventListener("change", sync);
     };
   }, [end, duration, motion, kind]);
-  const elapsed = 360 * Math.max(0, 1 - (end - now) / duration);
-  return <div className="new-year-ring" data-ring={kind} ref={ring}>
-    <svg viewBox="0 0 100 100" fill="none" strokeWidth={strokeWidth}>
-      <circle cx="50" cy="50" r="46" stroke="currentColor" opacity=".19" />
-    </svg>
-    <div className="new-year-sweep">
-      {[0, 1].map(side => <div key={side}>
-        <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth={strokeWidth}
-          style={{ transform: `rotate(${-Math.min(180, Math.max(0, elapsed - side * 180))}deg)` }}>
-          <path d={side ? "M50 4a46 46 0 0 1 0 92" : "M50 96a46 46 0 0 1 0 -92"} />
-        </svg>
-      </div>)}
-    </div>
-  </div>;
+  const elapsed = 100 * Math.max(0, 1 - (end - now) / duration);
+  return <svg className="new-year-ring" data-ring={kind} ref={ring}
+    viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth={strokeWidth}>
+    <circle cx="50" cy="50" r="46" opacity=".19" />
+    <circle ref={arc} cx="50" cy="50" r="46" transform="rotate(-90 50 50)"
+      pathLength="100" strokeDasharray="100 101" strokeDashoffset={elapsed} strokeLinecap="round" />
+  </svg>;
 }
 
 export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMotion, ...snow }:

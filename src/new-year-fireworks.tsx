@@ -57,9 +57,10 @@ function rocket(time: number, index: number, canvas: HTMLCanvasElement, finale: 
   let x = width * (0.5 + side * (0.17 + Math.random() * 0.17));
   let y = height * (0.18 + Math.random() * 0.36);
   if (word) {
-    y = Math.min(y, word.y * 0.55);
-    const drift = (word.y - y) * 0.65;
-    x = Math.max(width * 0.16, Math.min(width * 0.84, word.x + (Math.random() * 2 - 1) * drift));
+    y = Math.min(height * (0.12 + Math.random() * 0.16), word.y * 0.32);
+    const direction = word.x < width * 0.35 ? 1 : word.x > width * 0.65 ? -1 : side;
+    const drift = Math.min(width * 0.6, word.y - y) * (0.35 + Math.random() * 0.65);
+    x = Math.max(width * 0.12, Math.min(width * 0.88, word.x + direction * drift));
   }
   if (index || word) time += 850;
   const radius = Math.min(width * 0.29, height * 0.39, 290) * (0.68 + Math.random() * 0.32);
@@ -106,7 +107,7 @@ function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, t
       const t = Math.max(0, progress - i * 0.021);
       const travel = t * (2 - t);
       // Start nearly vertical and drift sideways as the rocket slows.
-      px = word.x + (x - word.x) * t * (0.4 + 0.6 * t);
+      px = word.x + (x - word.x) * t * t * (3 - 2 * t);
       py = word.y + (y - word.y) * travel;
       ctx.globalAlpha = (1 - i / 16) ** 2;
       ctx.lineWidth = 1 + 3 * ctx.globalAlpha;
