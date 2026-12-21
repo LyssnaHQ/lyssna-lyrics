@@ -25,6 +25,9 @@ type LyricsView = {
   contributors?: LyssnaContributor[];
   reviewers?: LyssnaReviewer[];
 };
+type LyricsResponse = (LyricsView | { source: null; available?: Lyrics["available"] }) & {
+  gimmicks?: unknown; error?: string; message?: string;
+};
 type CacheEntry = {
   value: LyricsView | null;
   available?: Lyrics["available"];
@@ -355,7 +358,7 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
     const etag = response?.headers.get("ETag") ?? (response?.status === 304 ? cached?.etag : undefined);
     const same = response?.status === 304 || (response?.ok && etag && validator === etag);
     const body = response && !same
-      ? await response.json().catch(() => undefined) as (LyricsView & { gimmicks?: unknown; error?: string; message?: string }) | undefined : undefined;
+      ? await response.json().catch(() => undefined) as LyricsResponse | undefined : undefined;
     if (!current()) return;
     const gimmicks = parseSongGimmicks(body?.gimmicks) ?? cached?.gimmicks;
     if (!response || response.status === 429 || response.status >= 500) {
@@ -373,8 +376,11 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
       return gimmicks ? { gimmicks } : undefined;
     }
     if (response.status === 304 && !cached) return;
-    const uncuratedMiss = body?.error === "not_found" && body.available &&
-      (response.status === 404 || response.status === 200) &&
+    // A 200 with an explicit null source is a cacheable miss. A missing
+    // source field alone is not enough to identify one.
+    const legacyMiss = body?.error === "not_found" && body.available &&
+      (response.status === 404 || response.status === 200);
+    const uncuratedMiss = (body?.source === null || legacyMiss) &&
       new URL(path, "https://api.lyssna.org").searchParams.get("channel") === "uncurated";
     if (uncuratedMiss) {
       logDiagnostic("lyrics", "uncurated-miss", { level: "info", status: response.status });
@@ -382,7 +388,7 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
       if (cached?.value !== null) console.info("[Lyssna Lyrics] No uncurated lyrics found. Continuing with the other sources.");
     }
     const value = same ? cached!.value
-      : response.status === 404 || uncuratedMiss ? null : body;
+      : response.status === 404 || body?.source === null || uncuratedMiss ? null : body;
     if (value === undefined || (value && !validAnswer(value))) return gimmicks ? { gimmicks } : undefined;
     const available = same ? cached?.available ?? cached?.value?.available : body?.available;
     const policy = response.headers.get("Cache-Control") ?? "";
