@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-bc1bd5e
+
+### ✨ Highlights
+
+- **New Year fireworks** burst at different heights and more often on the left. Some lyrics swoop down before climbing into the burst.
+
 ## v1.7.0-a8b7130
 
 ### ✨ Highlights
