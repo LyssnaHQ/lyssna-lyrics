@@ -733,7 +733,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     if (starryNight) addCategoryBadges("Spotify Tweaks", ["starryNightBottomBar"]);
     addCategoryBadges("Seasonal effects", ["seasonal"]);
     addCategoryBadges("Sources", sourceIds.map(id => `source:${id}`));
-    addCategoryBadges("Spotify Tweaks", ["restoreOldShareMenu", performanceSettingsEntry, ...submenuBadgeIds(performanceSettingsEntry)]);
+    addCategoryBadges("Spotify Tweaks", ["hideAccountMenuItem", "restoreOldShareMenu", performanceSettingsEntry, ...submenuBadgeIds(performanceSettingsEntry)]);
   }
   for (const section of sections) {
     const [category] = section;

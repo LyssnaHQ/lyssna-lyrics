@@ -74,6 +74,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   playlistOverrideFolderIds: { revision: 1, label: "Updated" },
   dragPlaylistColumns: { revision: 2, label: "Updated" },
   canvas_lyrics: { revision: 1, label: "Updated" },
+  hideAccountMenuItem: { revision: 1, label: "Updated" },
   restoreOldShareMenu: { revision: 1, label: "Updated" },
   starryNightBottomBar: { revision: 1 },
   deferMarketplaceCatalog: { revision: 4, label: "Updated", parents: ["enhanceSpotifyPerformance"] },

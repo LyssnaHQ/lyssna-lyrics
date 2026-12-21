@@ -23,7 +23,7 @@ const defaults = {
   ...performanceDefaults,
   hideYourUpdatesSection: true,
   hideHomeConfigMenuItem: true,
-  hideAccountMenuItem: true,
+  hideAccountMenuItem: false,
   hideProfileMenuItem: false,
   hideRecentsMenuItem: true,
   hideSupportMenuItem: true,
