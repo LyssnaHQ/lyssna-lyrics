@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-cec0d1c
+
+### ✨ Highlights
+
+- **Auto Record** repeats the playlist until every song has a complete V3 recording, then pauses playback and restores your previous repeat mode.
+- Turn on **Skip if V3 is 100%** in the recording meter to jump between missing sections and advance as soon as the song reaches 100%.
+- When audio is missing at the end, automatic jumps and **Skip to missing** start three seconds before the gap.
+
 ## v1.7.0-bd5d207
 
 ### ✨ Highlights
