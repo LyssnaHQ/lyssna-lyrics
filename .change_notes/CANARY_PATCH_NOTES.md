@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-f6fc03b
+
+### ✨ Highlights
+
+- Opening a submission now claims the review only after Spotify confirms you can play the song. Blocked songs stay available to other reviewers.
+
 ## v1.8.0-bc81c14
 
 ### ✨ Highlights
