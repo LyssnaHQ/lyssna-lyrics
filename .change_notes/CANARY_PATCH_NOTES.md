@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-a23510c
+
+### ✨ Highlights
+
+- **Spotify Tweaks** now leaves **Account** visible in the profile menu by default. Saved preferences stay unchanged.
+
 ## v1.7.0-f58d31f
 
 ### ✨ Highlights
