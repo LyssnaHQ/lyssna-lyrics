@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-2dab848
+
+### ✨ Highlights
+
+- **New Year fireworks** return to their original rhythm and softer glow, with slightly larger bursts and richer colors.
+
 ## v1.7.0-5e18b88
 
 ### ✨ Highlights
