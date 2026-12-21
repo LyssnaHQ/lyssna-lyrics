@@ -41,6 +41,7 @@ export const defaults = {
   lyrics_snowfall: true,
   lyrics_new_year_countdown: true,
   lyrics_new_year_fireworks: true,
+  lyrics_new_year_every_midnight: false,
   lyrics_visualiser: false,
   lyrics_visualiser_opacity: 40,
   animation_fps_cap_enabled: false,

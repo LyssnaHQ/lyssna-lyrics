@@ -67,9 +67,9 @@ function CountdownRing({ kind, end, now, duration, motion }: {
   </svg>;
 }
 
-export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMotion, ...snow }:
+export function SeasonalEffects({ winter, countdown, fireworks, everyMidnight, view, reduceMotion, ...snow }:
   Pick<Parameters<typeof LyricsSnowfall>[0], "host" | "trackId" | "capture" | "playing" | "lyrics" | "read"> & {
-    winter?: SongGimmicks["winter"]; countdown: boolean; fireworks: boolean; view: Window; reduceMotion: boolean;
+    winter?: SongGimmicks["winter"]; countdown: boolean; fireworks: boolean; everyMidnight: boolean; view: Window; reduceMotion: boolean;
   }) {
   const { midnight, year, utc } = useNewYear(view, countdown || fireworks);
   const schedule = useMemo(() => worldMidnights(year, utc), [year, utc]);
@@ -88,8 +88,9 @@ export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMoti
       if (midnight && time < last + 30_000) {
         if (countdown) delay = ((last - time) % 1000 + 1000) % 1000 || 1000;
         else {
-          const next = schedule.find(city => city.time + 10_000 > time);
-          if (next) delay = (next.time > time ? next.time : next.time + 10_000) - time;
+          const duration = everyMidnight ? 30_000 : 10_000;
+          const next = schedule.find(city => city.time + duration > time);
+          if (next) delay = (next.time > time ? next.time : next.time + duration) - time;
           for (const edge of [midnight, midnight + 30_000]) {
             if (edge > time) delay = Math.min(delay, edge - time);
           }
@@ -106,10 +107,14 @@ export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMoti
       view.clearTimeout(timer);
       view.document.removeEventListener("visibilitychange", update);
     };
-  }, [start, end, view, midnight, schedule, last, countdown]);
+  }, [start, end, view, midnight, schedule, last, countdown, everyMidnight]);
 
-  const spotlight = now >= midnight - 10_000 && now < midnight + 7000;
-  const exiting = now >= midnight - 11_000 && now < midnight - 10_000;
+  // Keep the same midnight through the greeting and finale even as the next city changes.
+  const finaleAt = everyMidnight
+    ? schedule.find(city => now >= city.time - 11_000 && now < city.time + 30_000)?.time ?? midnight
+    : midnight;
+  const spotlight = now >= finaleAt - 10_000 && now < finaleAt + 7000;
+  const exiting = now >= finaleAt - 11_000 && now < finaleAt - 10_000;
   const nextIndex = schedule.findIndex(city => city.time > now);
   const next = schedule[nextIndex];
   const current = schedule.find(city => city.time <= now && now < city.time + 10_000);
@@ -118,12 +123,12 @@ export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMoti
   if (!midnight) return !reduceMotion && start <= now && now < end
     ? <LyricsSnowfall key={snow.trackId} {...snow} /> : null;
 
-  const localShow = now >= midnight && now < midnight + 30_000;
-  const celebrating = now >= midnight && (spotlight || !next);
+  const finale = now >= finaleAt && now < finaleAt + 30_000;
+  const celebrating = spotlight ? now >= finaleAt : !next && now >= midnight;
   const local = now < midnight;
-  const target = local ? midnight : next?.time ?? now;
+  const target = spotlight ? finaleAt : local ? midnight : next?.time ?? now;
   const seconds = Math.max(0, Math.ceil((target - now) / 1000));
-  const showEnd = localShow ? midnight + 30_000 : current ? current.time + 10_000 : 0;
+  const showEnd = finale ? finaleAt + 30_000 : current ? current.time + 10_000 : 0;
   const digits = (text: string) => Array.from(text, (digit, index) =>
     <span key={index} className={digit === ":" ? "new-year-separator" : undefined}>{digit}</span>);
   const city = next ?? current;
@@ -139,7 +144,7 @@ export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMoti
         data-countdown-exit={exiting || undefined}
         data-motion={!reduceMotion || undefined} data-midnight={celebrating || undefined}>
         <div className="new-year-dial" aria-hidden="true">
-          {spotlight ? <CountdownRing kind="finale" end={midnight} now={celebrating ? midnight - 10_000 : now}
+          {spotlight ? <CountdownRing kind="finale" end={finaleAt} now={celebrating ? finaleAt - 10_000 : now}
             duration={10_000} motion={!reduceMotion && !celebrating} /> : <>
             <CountdownRing kind="hour" end={hourEnd} now={now} duration={hour} motion={!reduceMotion} />
             <CountdownRing kind="minute" end={minuteEnd} now={now} duration={60_000} motion={!reduceMotion} />
@@ -148,7 +153,7 @@ export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMoti
           </>}
         </div>
         <div className="new-year-face">
-          <span>{celebrating ? "Happy New Year!" : local ? `New Year ${year}` : "World countdown"}</span>
+          <span>{celebrating ? "Happy New Year!" : local || spotlight ? `New Year ${year}` : "World countdown"}</span>
           <strong key={spotlight ? seconds : "clock"}>{celebrating ? year : spotlight ? seconds : digits(clockText(seconds))}</strong>
         </div>
         {!spotlight && city && <div className="new-year-cities">
@@ -159,6 +164,6 @@ export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMoti
           {cityTime && <time data-off-hour={cityEnd ? true : undefined}>{digits(cityTime)}</time>}
         </div>}
       </div>}
-    {fireworks && !reduceMotion && showEnd > now && <NewYearFireworks finale={localShow} ends={showEnd} />}
+    {fireworks && !reduceMotion && showEnd > now && <NewYearFireworks finale={finale} ends={showEnd} />}
   </>;
 }

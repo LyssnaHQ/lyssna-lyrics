@@ -513,6 +513,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ["Seasonal effects", "New Year", Firework, newYear ? [
       flag("lyrics_new_year_countdown", "New Year countdown", "Count down to local midnight and follow the next cities until every time zone reaches New Year.", "seasonal clock"),
       flag("lyrics_new_year_fireworks", "New Year fireworks", "Celebrate midnight in each time zone, including half-hour and quarter-hour offsets. Reduce motion turns off fireworks.", "seasonal"),
+      flag("lyrics_new_year_every_midnight", "Full celebration in every time zone",
+        "Show the big ten-second countdown, New Year greeting and 30-second fireworks finale at every midnight. Uses your countdown and fireworks settings.", "seasonal stream friends world"),
     ] : []],
     ["Views", "Artwork and layout", LayoutTemplate, rowsFor("lyrics_compact", "lyrics_hide_artwork", "lyrics_artwork_right", "lyrics_up_next"), true],
     ["Views", "Controls and details", SlidersHorizontal, rowsFor("toolbar-position", "year")],
