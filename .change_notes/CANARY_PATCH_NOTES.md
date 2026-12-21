@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-46aeab9
+
+### ✨ Highlights
+
+- **TTML Creator** smooths forward jumps when you pause and resume several times in a row. Timing keys follow Spotify's playback position while the marker catches up.
+- **Diagnostic logging** now records large steps in the spectrogram playhead.
+
 ## v1.7.0-3b17842
 
 ### ✨ Highlights
