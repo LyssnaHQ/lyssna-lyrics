@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-83aedb6
+
+### ✨ Highlights
+
+- The **New Year countdown** floats over the artwork. See country flags and the next cities celebrating on one line below the clock.
+
 ## v1.7.0-9d72142
 
 ### ✨ Highlights
