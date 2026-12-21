@@ -2,7 +2,7 @@ import type { Line, Lyrics, Word } from "./types";
 import { LYSSNA_NS, voiceKey, voicePalette, type VoiceColors } from "./voice-palette";
 export { LYSSNA_NS } from "./voice-palette";
 import { ttmlLinesInSourceOrder } from "../local-lyrics";
-import { correctIng, correctedSplit, cutAt, learnedKey, repeatedPieces, suggestSplit, symbolPieces, type LearnedSplits } from "./ttml-syllables";
+import { correctIng, correctedSplit, cutAt, learnedKey, refineBeats, repeatedPieces, suggestSplit, symbolPieces, type LearnedSplits } from "./ttml-syllables";
 import {
   artistNames,
   bareSongPart,
@@ -2442,22 +2442,28 @@ export function splitAllWords(
   let changed = false;
   const next = lines.map((line) => {
     let lineChanged = false;
-    let keepWord = false;
-    const units = line.units.flatMap((unit, index) => {
-      if (!index || !unit.joined) {
-        let end = index + 1;
-        while (line.units[end]?.joined) end++;
-        // Don't subdivide a remembered custom split using guesses for its fragments.
-        keepWord = end > index + 1 && Array.isArray(learned[learnedKey(
-          line.units.slice(index, end).map(piece => piece.text).join("")
-        )]);
-      }
-      if (unit.roman || keepWord) return [unit];
-      const parts = cutAt(unit.text, suggestSplit(unit.text, learned, unit)).filter(Boolean);
-      if (parts.length < 2) return [unit];
-      lineChanged = true;
-      return divided(unit, parts);
-    });
+    const units: CreatorUnit[] = [];
+    for (let first = 0, end; first < line.units.length; first = end) {
+      end = first + 1;
+      while (line.units[end]?.joined) end++;
+      const word = line.units.slice(first, end);
+      const text = word.map(unit => unit.text).join("");
+      const joined = word.length > 1;
+      const keepWord = joined && Array.isArray(learned[learnedKey(text)]);
+      const beats = joined && word.every(unit => unit.text && !unit.roman && unit.sungBy === word[0].sungBy)
+        ? refineBeats(word.map(unit => unit.text), suggestSplit(text, learned), word) : undefined;
+      word.forEach((unit, i) => {
+        const parts = beats?.[i] ?? (unit.roman || keepWord ? [unit.text]
+          : cutAt(unit.text, suggestSplit(unit.text, learned, unit)).filter(Boolean));
+        if (parts.length > 1) {
+          units.push(...divided(unit, parts));
+          lineChanged = true;
+        } else if (parts.length && parts[0] !== unit.text) {
+          units.push({ ...unit, text: parts[0] });
+          lineChanged = true;
+        } else units.push(unit);
+      });
+    }
     if (!lineChanged) return line;
     changed = true;
     return { ...line, units };

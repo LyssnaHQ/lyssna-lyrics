@@ -1,6 +1,6 @@
 import { ConvertLineLyricsToExperimentalWordSync, ConvertStaticLyricsToExperimentalWordSync, ExtractBracketBackgroundVocals, RepairAppleMusicWordSync, type AudioAnalysisData } from "./experimental-word-sync";
 import type { Line, Lyrics, Word } from "./lyssna/types";
-import { correctIng, correctedSplit, cutAt, fitSplitToTiming, learnedKey, readLearnedSplits, recutSplit, suggestSplit } from "./creator/ttml-syllables";
+import { correctIng, correctedSplit, cutAt, fitSplitToTiming, learnedKey, readLearnedSplits, recutSplit, refineBeats, suggestSplit } from "./creator/ttml-syllables";
 import { syllableGuide } from "./creator/syllable-guide";
 import { wordGroups } from "./lyssna/lyric-motion";
 
@@ -40,6 +40,17 @@ function splitPlaybackWords(lyrics: Lyrics): Lyrics {
   const minimum = syllableGuide().min_split_ms;
   const learned = readLearnedSplits();
   const cache = new Map<string, number[]>();
+  function divide(word: Word, parts: string[]): Word[] {
+    const { start_ms: start, end_ms: end } = word;
+    const text = word.text.trim();
+    const offset = word.text.indexOf(text);
+    parts[0] = word.text.slice(0, offset) + parts[0];
+    parts[parts.length - 1] += word.text.slice(offset + text.length);
+    const boundary = (i: number) => start + Math.round((end - start) * i / parts.length);
+    return parts.map((part, i) => ({
+      ...word, text: part, start_ms: boundary(i), end_ms: boundary(i + 1),
+    }));
+  }
   function split(group: Word[]): Word[] {
     const word = group[0];
     const start = word.start_ms, end = group.at(-1)!.end_ms;
@@ -58,6 +69,9 @@ function splitPlaybackWords(lyrics: Lyrics): Lyrics {
       if (current.some(part => !part)) return group;
       const corrected = correctedSplit(current, learned);
       if (corrected?.length === 1) return [{ ...word, text: raw, end_ms: end }];
+
+      const beats = refineBeats(current, cuts, group.map(part => ({ start: part.start_ms, end: part.end_ms })));
+      if (beats) return group.flatMap((part, i) => divide(part, beats[i]));
 
       // Fit new cuts inside each beat without overwriting custom splits.
       if (!Array.isArray(learned[learnedKey(text)])) {
@@ -82,13 +96,7 @@ function splitPlaybackWords(lyrics: Lyrics): Lyrics {
     if (!cuts.length) return group;
     const parts = cutAt(text, fitSplitToTiming(text, cuts, { start, end }));
     if (parts.length < 2) return group;
-    const offset = word.text.indexOf(text);
-    parts[0] = word.text.slice(0, offset) + parts[0];
-    parts[parts.length - 1] += word.text.slice(offset + text.length);
-    const boundary = (i: number) => start + Math.round((end - start) * i / parts.length);
-    return parts.map((part, i) => ({
-      ...word, text: part, start_ms: boundary(i), end_ms: boundary(i + 1),
-    }));
+    return divide(word, parts);
   }
   let changed = false;
   const lines = lyrics.lines.map(line => {

@@ -68,6 +68,8 @@ function dictionarySplit(word: string): string[] | null {
   const key = word.toLowerCase();
   const { dictionary, single_sound, fallbacks } = syllableGuide();
   if (single_sound.test(key)) return [word];
+  // Keep the consonants with the next vowel in the final three syllables.
+  if (key === "revolutionaries") return cutAt(word, [2, 4, 6, 9, 11]);
   let entry = dictionary[key];
   if (entry === undefined) {
     for (const { suffix, replace } of fallbacks) {
@@ -224,6 +226,33 @@ export function suggestSplit(text: string, learned: LearnedSplits, timing?: Timi
       : syllableSplit(word);
   const offsets = inner.map((at) => at + start);
   return timing ? fitSplitToTiming(text, offsets, timing) : offsets;
+}
+
+/** Assign whole-word syllables to existing beats before subdividing each beat.
+ * Keep the original timing when a letter moves across a beat boundary. */
+export function refineBeats(parts: string[], cuts: number[], timing: Timing[]): string[][] | undefined {
+  if (cuts.length < parts.length - 1) return;
+  const current = boundariesFromParts(parts);
+  if (cuts.length === current.length)
+    return current.every((edge, i) => edge === cuts[i]) ? parts.map(part => [part]) : undefined;
+  // Reserve at least one syllable for each later beat. In Revolution/ar/ies
+  // the first edge is equally near tio and na, but na needs its own beat.
+  const edges: number[] = [];
+  let next = 0;
+  for (const [i, edge] of current.entries()) {
+    const limit = cuts.length - (current.length - i);
+    while (next < limit && Math.abs(cuts[next + 1] - edge) < Math.abs(cuts[next] - edge)) next++;
+    if (Math.abs(cuts[next] - edge) > 1) return;
+    edges.push(cuts[next++]);
+  }
+  const aligned = cutAt(parts.join(""), edges);
+  const result = aligned.map((text, i) => {
+    const start = edges[i - 1] ?? 0;
+    const end = edges[i] ?? Infinity;
+    const inner = cuts.filter(at => at > start && at < end).map(at => at - start);
+    return cutAt(text, fitSplitToTiming(text, inner, timing[i]));
+  });
+  return result.some(group => group.length > 1) ? result : undefined;
 }
 
 const HYPHENATED = /^[\p{L}\d’']+(?:-[\p{L}\d’']+)+$/u;
