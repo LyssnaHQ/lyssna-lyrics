@@ -283,20 +283,22 @@ export function diffLines(base: DiffLine[], head: DiffLine[]): DiffRow[] {
   const key = (line: DiffLine) => line.text.trim().toLowerCase();
   const rows = base.length;
   const cols = head.length;
+  const left = base.map(key);
+  const right = head.map(key);
   const lengths = Array.from({ length: rows + 1 }, () =>
-    new Array<number>(cols + 1).fill(0),
+    new Uint32Array(cols + 1),
   );
   for (let row = rows - 1; row >= 0; row--)
     for (let col = cols - 1; col >= 0; col--)
       lengths[row][col] =
-        key(base[row]) === key(head[col])
+        left[row] === right[col]
           ? lengths[row + 1][col + 1] + 1
           : Math.max(lengths[row + 1][col], lengths[row][col + 1]);
   const out: DiffRow[] = [];
   let row = 0;
   let col = 0;
   while (row < rows && col < cols) {
-    if (key(base[row]) === key(head[col])) {
+    if (left[row] === right[col]) {
       const before = base[row].startMs;
       const after = head[col].startMs;
       out.push({

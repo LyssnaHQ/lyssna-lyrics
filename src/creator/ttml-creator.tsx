@@ -62,6 +62,7 @@ import { creatorSpotifyTrack, creatorTrackMeta, readCreatorTrackMetadata } from 
 import { parseLocalTtml } from "../local-lyrics";
 import type { SubmissionFeedback } from "../lyssna-submission";
 import { FormatReview, useLiveFormatting } from "./format-review";
+import { useAppleComparison } from "./apple-diff";
 import { autoFix, FormatFailure, type FormatOptions, type FormatReport } from "./format-check";
 import { applySongDraftToReview, matchesReview, resumeReviewLines, reviewMetadata, reviewTtmlWithEdits, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
 import { matchingReviewLines, matchingWordQuote, type ReviewQuoteWord } from "./review-quotes";
@@ -3346,6 +3347,9 @@ export function TtmlCreator({
   const [submitting, setSubmitting] = useState(false);
   const submittable = !!track?.id && (!track.is_local || !!(here ? localIsrc : track.spotify?.isrc));
   const checkingSubmission = !!formatDialog?.forSubmit;
+  const appleComparison = useAppleComparison(host, track,
+    checkingSubmission && formatDialog.uri === track?.uri && !revisionToResend ? appleOriginal : undefined,
+    state.lyrics_uri === track?.uri ? sourceLyrics : undefined, formatDialog?.ttml ?? "");
   const submitLabel = checkingSubmission ? "Cancel formatting check" : revisionToResend ? "Resend for review" : "Submit to Lyssna";
   const unchangedRevision = !!revisionToResend && !!activeReview && reviewTtml === activeReview.baseline;
   const submissionTtml = () => revisionToResend ? saveReviewTtml() || ttml() : ttml();
@@ -4777,6 +4781,7 @@ export function TtmlCreator({
         />
       )}
       {formatDialog?.uri === track.uri && formatDialog.lines === lines && <FormatReview
+        appleComparison={appleComparison}
         key={formatDialog.pass ?? 0}
         songId={activeReview?.songId ?? (state.lyrics_uri === track.uri ? state.lyrics?.lyssna?.songId : undefined)}
         run={liveFormat.run} invalidate={liveFormat.invalidate} artist={track.artists[0]?.name} anchor={formatDialog.anchor}

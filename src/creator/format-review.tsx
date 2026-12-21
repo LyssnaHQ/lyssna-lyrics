@@ -5,6 +5,7 @@ import { checkFormatting, formatTargets, saveFormatStyle, type StyleOverride, ty
 import { cachedLyssnaProfile, lyssnaNeedsStaffAccess } from "../lyssna-account";
 import { readActAs } from "../lyssna-act-as";
 import { formatTime, type CreatorLine } from "./ttml-creator-model";
+import { AppleDiff, type AppleComparison } from "./apple-diff";
 
 type Context = Parameters<typeof checkFormatting>[1];
 
@@ -54,7 +55,8 @@ export function useLiveFormatting(uri: string | undefined, revision: string | un
   return { report, status, indicator, onChecked, run, invalidate };
 }
 
-export function FormatReview({ run, invalidate, artist, songId, anchor, ttml, lines, context, options, initial, onChecked, onOptions, onClose, onGo, locked, coverage, onConfirm, action }: {
+export function FormatReview({ appleComparison, run, invalidate, artist, songId, anchor, ttml, lines, context, options, initial, onChecked, onOptions, onClose, onGo, locked, coverage, onConfirm, action }: {
+  appleComparison?: AppleComparison;
   invalidate(): void;
   run: ReturnType<typeof useLiveFormatting>["run"];
   artist?: string;
@@ -124,12 +126,12 @@ export function FormatReview({ run, invalidate, artist, songId, anchor, ttml, li
   // Rechecks, manual reviews and reports returned by a rejected upload cannot.
   const firstSubmit = useRef(!!onConfirm && !initial);
   const clean = report?.passed && !report.needs_version && !report.issues.length && !report.skipped.length;
-  const proceed = firstSubmit.current && !error && !dirty && clean;
+  const proceed = firstSubmit.current && !appleComparison && !error && !dirty && clean;
   useEffect(() => {
-    if (pending || !firstSubmit.current) return;
+    if (pending || appleComparison === "loading" || !firstSubmit.current) return;
     firstSubmit.current = false;
     if (proceed) onConfirm?.();
-  }, [pending, proceed, onConfirm]);
+  }, [pending, proceed, onConfirm, appleComparison]);
   const recheck = (next: FormatOptions) => {
     onOptions(next);
     setRequest(next);
@@ -161,7 +163,7 @@ export function FormatReview({ run, invalidate, artist, songId, anchor, ttml, li
   }, [report, filter, options.disputes]);
   if (firstSubmit.current && (pending || proceed)) return null;
   return <div className={`ttml-dialog-backdrop${anchor ? " format-popover" : ""}`} {...dismissOnBackdrop(onClose)}>
-    <section className="ttml-dialog format-panel" role="dialog" aria-modal="true" aria-label="Check formatting"
+    <section className="ttml-dialog format-panel" data-apple-review={!!appleComparison || undefined} role="dialog" aria-modal="true" aria-label="Check formatting"
       style={anchor ? { top: `clamp(8px, ${anchor.bottom + 6}px, 30vh - 8px)`,
         left: `clamp(8px, ${anchor.left + anchor.width / 2}px - var(--panel-width) / 2, 100% - var(--panel-width) - 8px)` } : undefined}
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
@@ -172,6 +174,7 @@ export function FormatReview({ run, invalidate, artist, songId, anchor, ttml, li
         <button autoFocus aria-label="Close formatting review" onClick={onClose}><X size={16} /></button>
       </header>
       <div className="format-results">
+        {appleComparison && <AppleDiff comparison={appleComparison} />}
         {(error || styleError) && <div role="alert">{error || styleError}</div>}
         {report && <>
           <p className="format-status" role="status">
@@ -245,7 +248,7 @@ export function FormatReview({ run, invalidate, artist, songId, anchor, ttml, li
           {disputes.length > 0 && " Editing the lyrics clears disputes."}</small>
         {onConfirm && <>
           <button onClick={onClose}>Back to editor</button>
-          <button className="primary" disabled={pending || dirty || !!error || !report || (report.enforced && !report.passed)}
+          <button className="primary" disabled={pending || appleComparison === "loading" || dirty || !!error || !report || (report.enforced && !report.passed)}
             onClick={onConfirm}>{!clean ? `Acknowledge and ${action}` : action === "submit" ? "Submit" : "Resend"}</button>
         </>}
       </footer>

@@ -1,0 +1,187 @@
+import { useEffect, useMemo, useState } from "react";
+import type { Host } from "../host";
+import { parseLocalTtml } from "../local-lyrics";
+import { readLyssnaLyrics, withoutLinkOffset } from "../lyssna-provider";
+import { within } from "../remote-lyrics";
+import { creatorSpotifyTrack } from "./track-metadata";
+import { diffLines } from "./review-api";
+import { formatTime } from "./ttml-creator-model";
+import type { Line, Lyrics, Track, Word } from "./types";
+
+type Original = NonNullable<Lyrics["appleOriginal"]>;
+type Change = "Sections" | "Syllables" | "Timing" | "Lyrics" | "Singers" | "Background vocals" | "Translations" | "Romanization";
+type Row = { before?: Line; after?: Line; changes: Change[]; splits: Set<number>; times: Set<number> };
+const heading = (line: Line) => [line.section, line.section_singer].filter(Boolean).join(" - ");
+const moved = (a: number, b: number) => Math.abs(a - b) > 1;
+
+// TTML spaces separate words. Adjacent timed spans within one word are syllables.
+function words(line: Line) {
+  const groups: Word[][] = [];
+  let space = true;
+  for (const part of line.words) {
+    if (!part.text.trim()) {
+      space ||= /\s/u.test(part.text);
+      continue;
+    }
+    if (space || /^\s/u.test(part.text)) groups.push([]);
+    groups[groups.length - 1].push(part);
+    space = /\s$/u.test(part.text);
+  }
+  return groups;
+}
+const cuts = (parts: Word[]) => parts.slice(0, -1).map(part => part.text.trim().length).join(",");
+const voice = (line: Line, part: Word) => part.sung_by ?? line.sung_by ?? "first";
+function vocals(line: Line) {
+  const runs: { singer: string; start: number }[] = [];
+  let offset = 0;
+  for (const part of line.words) {
+    const length = part.text.replace(/[\p{P}\s]/gu, "").length;
+    if (!length) continue;
+    const singer = voice(line, part);
+    if (runs.at(-1)?.singer !== singer) runs.push({ singer, start: offset });
+    offset += length;
+  }
+  return JSON.stringify([line.opposite, line.voiceColors, runs]);
+}
+
+function compare(base: Lyrics, xml: string) {
+  const before = base.lines;
+  const after = parseLocalTtml(xml).lines;
+  if (before.length * after.length > 4_000_000) throw new Error("Too many lines to compare.");
+  const key = (line: Line) => ({ text: line.text.replace(/[\p{P}\s]/gu, "") || line.text });
+  const alignment = diffLines(before.map(key), after.map(key));
+  let i = 0, j = 0;
+  const rows: Row[] = alignment.map(op => ({
+    before: op.kind === "added" ? undefined : before[i++],
+    after: op.kind === "removed" ? undefined : after[j++],
+    changes: [], splits: new Set(), times: new Set(),
+  }));
+  const deltas = rows.flatMap(({ before: a, after: b }) => a && b ? [b.start_ms - a.start_ms] : []).sort((a, b) => a - b);
+  const median = deltas[Math.floor(deltas.length / 2)];
+  const shift = deltas.length >= 4 && moved(median, 0) &&
+    deltas.filter(d => !moved(d, median)).length >= deltas.length * 0.8 ? median : 0;
+  const counts = new Map<Change, number>();
+  let retained = false;
+  let matched = 0;
+  for (const row of rows) {
+    const { before: a, after: b, changes, splits, times } = row;
+    if (!a || !b) {
+      changes.push((a ?? b)?.background ? "Background vocals" : "Lyrics");
+      if ((a ?? b)?.section) changes.push("Sections");
+    } else {
+      matched++;
+      if (a.text !== b.text) changes.push(a.background && b.background ? "Background vocals" : "Lyrics");
+      if (heading(a) !== heading(b)) changes.push("Sections");
+      if (a.background !== b.background) changes.push("Background vocals");
+      if (vocals(a) !== vocals(b)) changes.push("Singers");
+      if (a.translation !== b.translation) changes.push("Translations");
+      if (a.romanization !== b.romanization) changes.push("Romanization");
+      const old = words(a), next = words(b);
+      const startMoved = moved(a.start_ms + shift, b.start_ms);
+      retained ||= Math.abs(a.start_ms + shift - b.start_ms) <= 50;
+      for (let k = 0; k < Math.max(old.length, next.length); k++) {
+        const left = old[k], right = next[k];
+        if (!left || !right) { times.add(k); continue; }
+        const split = cuts(left) !== cuts(right);
+        if (split) splits.add(k);
+        const changed = moved(left[0].start_ms + shift, right[0].start_ms);
+        retained ||= Math.abs(left[0].start_ms + shift - right[0].start_ms) <= 50;
+        // Ignore new internal edges when only the syllable count changed.
+        if (changed || moved(left.at(-1)!.end_ms + shift, right.at(-1)!.end_ms) ||
+          (!split && left.some((part, n) => moved(part.start_ms + shift, right[n].start_ms) ||
+            moved(part.end_ms + shift, right[n].end_ms)))) times.add(k);
+      }
+      if (splits.size) changes.push("Syllables");
+      if (times.size || startMoved || moved(a.end_ms + shift, b.end_ms)) changes.push("Timing");
+    }
+    for (const change of changes) counts.set(change, (counts.get(change) ?? 0) + 1);
+  }
+  // Skip a complete retime. A uniform shift still uses the Apple sync.
+  if (matched && !retained) return;
+  return { rows, counts, shift };
+}
+
+export function useAppleComparison(host: Host, track: Track | undefined, original: Original | undefined,
+  source: Lyrics | undefined, xml: string) {
+  const [loaded, setLoaded] = useState<{ original: Original; lyrics?: Lyrics }>();
+  const matches = (lyrics?: Lyrics | null) => original && lyrics?.appleOriginal?.apple_id === original.apple_id &&
+    lyrics.appleOriginal.sha256 === original.sha256 ? lyrics : undefined;
+  const current = matches(source);
+  useEffect(() => {
+    if (!track || !original || current) return;
+    let live = true;
+    const target = { ...creatorSpotifyTrack(track), isrc: original.isrc };
+    void within(readLyssnaLyrics(target, host.lookupIsrc, "apple_music", track.duration_ms), 6000)
+      .then(lyrics => { if (live) setLoaded({ original, lyrics: matches(lyrics) }); });
+    return () => { live = false; };
+  }, [host, track, original, current]);
+  const base = current ?? (loaded?.original === original ? loaded?.lyrics : undefined);
+  return useMemo(() => {
+    if (!original || !track) return;
+    if (!base) return loaded?.original === original ? "unavailable" : "loading";
+    try { return compare(withoutLinkOffset(base), xml); }
+    catch { return "unavailable"; }
+  }, [base, loaded, original, track, xml]);
+}
+
+export type AppleComparison = ReturnType<typeof useAppleComparison>;
+
+function Side({ line, row, label }: { line: Line; row: Row; label: string }) {
+  const groups = words(line);
+  return <div className="apple-diff-side">
+    <small>{label}</small>
+    <div>
+      {heading(line) && <strong>{heading(line)}</strong>}
+      {row.changes.includes("Timing") && <time>{formatTime(line.start_ms)} - {formatTime(line.end_ms)}</time>}
+      {row.changes.includes("Singers") && <small>{line.opposite ? "Right" : "Left"} · {[...new Set(line.words.map(part => voice(line, part)))].join(", ")}
+        {line.voiceColors && Object.entries(line.voiceColors).map(([name, color]) => <span key={name} style={{ color }}> {name}</span>)}</small>}
+      {line.background && <small>Background </small>}
+      {groups.length ? groups.map((group, i) => {
+        const split = row.splits.has(i);
+        const timed = row.times.has(i);
+        const text = group.map(p => p.text.trim()).join(split ? "·" : "");
+        return <span key={i}>{i > 0 && " "}{split || timed
+          ? <mark data-split={split} title={group.map(p => p.text.trim() + " " + formatTime(p.start_ms) + " - " + formatTime(p.end_ms)).join("\n")}>{text}</mark>
+          : text}</span>;
+      }) : line.text}
+      {row.changes.includes("Translations") && <small>{line.translation || "No translation"}</small>}
+      {row.changes.includes("Romanization") && <small>{line.romanization || "No romanization"}</small>}
+    </div>
+  </div>;
+}
+
+export function AppleDiff({ comparison }: { comparison: NonNullable<AppleComparison> }) {
+  if (typeof comparison === "string") return <p className="format-note">{comparison === "loading"
+    ? "Comparing with Apple Music..." : "The original Apple Music sync could not be verified. Review your draft before submitting."}</p>;
+  const { counts, rows, shift } = comparison;
+  const changes = rows.filter(row => row.changes.length);
+  const splits = counts.get("Syllables");
+  return <section className="apple-diff">
+    <strong>Changes from Apple Music</strong>
+    {!!shift && <p>Common timing shift of {shift > 0 ? "+" : ""}{shift} ms.</p>}
+    {changes.length ? <>
+      <p>{!shift && counts.size === 1 && counts.has("Sections") ? "Only section headers changed." :
+        counts.has("Lyrics") ? "Lyric text changed." : "No lead lyric text changed."}
+        {splits && ` ${splits} ${splits === 1 ? "line has" : "lines have"} different syllable splits.`}</p>
+      <div className="apple-diff-counts">{[...counts].map(([kind, count]) =>
+        <span key={kind} data-kind={kind}>{kind} <b>{count}</b></span>)}</div>
+      <details>
+        <summary>Review changes by line</summary>
+        {rows.map((row, i) => {
+          if (!row.changes.length) {
+            if (i && !rows[i - 1].changes.length) return null;
+            let end = i + 1;
+            while (end < rows.length && !rows[end].changes.length) end++;
+            return <details key={i}><summary>{end - i} unchanged {end - i === 1 ? "line" : "lines"}</summary>
+              {rows.slice(i, end).map(({ after }, j) => <div key={j}>{after!.text}</div>)}</details>;
+          }
+          return <div className="apple-diff-row" key={i}>
+            <small>{formatTime((row.after ?? row.before)!.start_ms)} · {row.changes.join(", ")}</small>
+            {row.before && <Side line={row.before} row={row} label={row.after ? "Apple" : "Removed"} />}
+            {row.after && <Side line={row.after} row={row} label={row.before ? "Yours" : "Added"} />}
+          </div>;
+        })}
+      </details>
+    </> : <p>{shift ? "No other lyric changes detected." : "No lyric or timing changes detected."}</p>}
+  </section>;
+}
