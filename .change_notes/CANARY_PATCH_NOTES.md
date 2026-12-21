@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-55a624d
+
+### ✨ Highlights
+
+- **TTML Creator** holds the playhead where you press Space while Spotify confirms a pause. Tap calibration no longer shifts the spectrogram marker when you pause.
+- **Diagnostic logging** now records pause timing and playhead updates to help track down lingering delays.
+
 ## v1.7.0-13b15bf
 
 ### ✨ Highlights
