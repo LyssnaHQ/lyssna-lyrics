@@ -997,6 +997,11 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   pointer-events: none;
 }
 
+.lyssna-lyrics-view [data-lyric-launched] {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
 .lyssna-lyrics-view .lyrics-new-year-fireworks {
   z-index: 3;
   mix-blend-mode: screen;

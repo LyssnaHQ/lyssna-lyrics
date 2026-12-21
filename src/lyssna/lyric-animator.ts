@@ -164,8 +164,35 @@ const playbackClocks = new WeakMap<Element, LyricAnimator>();
  * lines whose springs are still settling, are stepped every frame and written
  * straight to the DOM. Other lines rest on static styles. */
 export class LyricAnimator {
-  static timeAt(root: Element) {
-    return playbackClocks.get(root)?.time;
+  static forRoot(root: Element) {
+    return playbackClocks.get(root);
+  }
+
+  private launched = new WeakSet<HTMLElement>();
+  private missing = new Map<HTMLElement, { restoreAt: number; end: number }>();
+
+  launchWord(word: HTMLElement, start: number, end: number) {
+    if (this.launched.has(word)) return false;
+    const upcoming = start > this.time;
+    // Leave enough time for the word to fly away before it is needed.
+    if (upcoming && start - this.time < 1100) return false;
+    this.launched.add(word);
+    this.missing.set(word, { restoreAt: upcoming ? start - 200 : Infinity, end });
+    word.setAttribute("data-lyric-launched", "");
+    return true;
+  }
+
+  syncWordVisibility(time: number) {
+    if (this.missing.size) {
+      const rewind = time < this.time - 80;
+      for (const [word, { restoreAt, end }] of this.missing) {
+        if (time >= restoreAt || (rewind && time <= end) || !word.isConnected) {
+          word.removeAttribute("data-lyric-launched");
+          this.missing.delete(word);
+        }
+      }
+    }
+    this.time = time;
   }
 
   attachClock(root: Element | null) {
@@ -201,7 +228,7 @@ export class LyricAnimator {
   /** Sets song time and steps. Keeps stepping on its own while springs
    * settle, such as after a pause or a seek. */
   update(time: number, playing = false) {
-    this.time = time;
+    this.syncWordVisibility(time);
     this.playing = playing;
     if (!this.frame) this.run();
   }
@@ -230,6 +257,8 @@ export class LyricAnimator {
   }
 
   dispose() {
+    for (const word of this.missing.keys()) word.removeAttribute("data-lyric-launched");
+    this.missing.clear();
     this.reset();
   }
   private run = () => {

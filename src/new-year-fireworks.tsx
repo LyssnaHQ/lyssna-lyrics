@@ -7,36 +7,49 @@ const palettes = [
   ["#38ec84", "#d9fff0"], ["#19dbaa", "#93ffb2"],
 ];
 
-// Sample once per launch. The original word keeps its place and normal highlighting.
-function activeWord(canvas: HTMLCanvasElement) {
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function randomWord(canvas: HTMLCanvasElement) {
   const root = canvas.closest(".lyrics-page")?.querySelector(".lyrics-body :is(.lyric-scroll, .gravity-stage)");
-  const time = root && LyricAnimator.timeAt(root);
-  if (!root || typeof time !== "number") return;
+  if (!root) return;
+  const animator = LyricAnimator.forRoot(root);
   const bounds = canvas.getBoundingClientRect();
-  if (!bounds.width || !bounds.height) return;
+  if (!animator || !bounds.width || !bounds.height) return;
+  const clip = root.getBoundingClientRect();
   const sx = canvas.width / bounds.width;
   const sy = canvas.height / bounds.height;
-  const candidates = root.querySelectorAll<HTMLElement>(
-    ".lyric-line.active .lyric-main .lyric-syllable[data-start], .gravity-word.current .lyric-syllable[data-start]",
-  );
-  for (const part of candidates) {
-    if (!(Number(part.dataset.start) <= time && time < Number(part.dataset.end))) continue;
-    const word = part.closest<HTMLElement>(".lyric-word, .highlighter-word");
-    const text = word?.textContent?.trim();
-    if (!word || !text) continue;
+  const candidates = Array.from(root.querySelectorAll<HTMLElement>(
+    ".lyric-main :is(.lyric-word, .highlighter-word, .lyric-plain > span), " +
+    ".gravity-word:not(.exiting) :is(.lyric-word, .highlighter-word)",
+  ));
+  // Sample without replacement until a visible word has enough time to fly.
+  while (candidates.length) {
+    const pick = Math.floor(Math.random() * candidates.length);
+    const word = candidates[pick];
+    candidates[pick] = candidates[candidates.length - 1];
+    candidates.pop();
+    if (word.hasAttribute("data-lyric-launched")) continue;
+    const text = word.textContent?.trim();
+    if (!text) continue;
     const box = word.getBoundingClientRect();
+    if (!box.width || !box.height || box.bottom > Math.min(bounds.bottom, clip.bottom) ||
+        box.top < Math.max(bounds.top, clip.top) || box.left < bounds.left || box.right > bounds.right) continue;
+    const parts = word.querySelectorAll<HTMLElement>(".lyric-syllable");
+    const row = word.closest<HTMLElement>(".lyric-line");
+    const start = Number(parts[0]?.dataset.start ?? row?.dataset.lineStart ?? 0);
+    const end = Number(parts[parts.length - 1]?.dataset.end ?? row?.dataset.lineEnd ?? Infinity);
+    const style = canvas.ownerDocument.defaultView!.getComputedStyle(parts[0] ?? word);
+    if (style.visibility !== "visible" || !animator.launchWord(word, start, end)) continue;
     const x = (box.left + box.width / 2 - bounds.left) * sx;
     const y = (box.top + box.height / 2 - bounds.top) * sy;
-    if (!box.width || !box.height || x < 0 || y < 0 || x > canvas.width || y > canvas.height) continue;
-    const style = canvas.ownerDocument.defaultView!.getComputedStyle(part);
     const font = `${style.fontStyle} ${style.fontWeight} ${parseFloat(style.fontSize) * sy}px ${style.fontFamily}`;
-    return { text, x, y, font, width: Math.min(box.width * sx, canvas.width * 0.36) };
+    return { text, x, y, font, width: box.width * sx };
   }
 }
 
 function rocket(time: number, index: number, canvas: HTMLCanvasElement, finale: boolean) {
   const { width, height } = canvas;
-  const word = activeWord(canvas);
+  const word = randomWord(canvas);
   const side = index % 2 ? 1 : -1;
   let x = width * (0.5 + side * (0.17 + Math.random() * 0.17));
   let y = height * (0.18 + Math.random() * 0.36);
@@ -59,7 +72,14 @@ function rocket(time: number, index: number, canvas: HTMLCanvasElement, finale: 
     return { dx: Math.cos(angle) * speed, dy: Math.sin(angle) * speed,
       life: 1.25 + Math.random() * 0.9, colour: colours[Number(inner)], phase: Math.random() * 6 };
   });
-  return { time, x, y, side, radius, sparks, colours, word };
+  const rotation = Math.random() * Math.PI * 2;
+  const letters = word ? Array.from(graphemes.segment(word.text), ({ segment }, i) => {
+    const angle = rotation + i * 2.39996;
+    const speed = radius * (0.8 + Math.random() * 0.8);
+    return { segment, dx: Math.cos(angle) * speed, dy: Math.sin(angle) * speed,
+      spin: (Math.random() - 0.5) * 9, life: 1.1 + Math.random() * 0.85 };
+  }) : [];
+  return { time, x, y, side, radius, sparks, colours, word, letters };
 }
 
 function glow(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, colour: string) {
@@ -142,6 +162,25 @@ function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, t
     ctx.stroke();
     ctx.fillRect(px - 1, py - 1, 2, 2);
   }
+  if (!shell.word) return;
+  ctx.save();
+  ctx.font = shell.word.font;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = colours[1];
+  for (const letter of shell.letters) {
+    if (age >= letter.life) continue;
+    const progress = age / letter.life;
+    ctx.save();
+    ctx.translate(x + letter.dx * distance, y + letter.dy * distance + gravity * age * age * 1.8);
+    ctx.rotate(letter.spin * age);
+    const size = 0.35 * (1 - progress) + 0.5 * Math.sin(Math.PI * progress);
+    ctx.scale(size, size);
+    ctx.globalAlpha = 1 - progress ** 2;
+    ctx.fillText(letter.segment, 0, 0);
+    ctx.restore();
+  }
+  ctx.restore();
 }
 
 export function NewYearFireworks({ finale, ends }: { finale: boolean; ends: number }) {

@@ -343,7 +343,7 @@ export function LyricsDisplay({
     return instance.attachClock(scroll.current);
   }, [lyrics, settings.reduce_motion, settings.lyrics_simple, settings.lyrics_highlighter, settings.lyrics_rainbow, songVoices, tuning, appleStyle]);
   useLayoutEffect(() => {
-    if (!lyrics.synced) return;
+    if (!lyrics.synced) return animator.current?.syncWordVisibility(lyricTime);
     if (positionJumped || cueLine) animator.current?.reset();
     animator.current?.update(lyricTime, playing);
   }, [lyricTime, playing, cueLine, lyrics, settings.reduce_motion, settings.lyrics_simple, settings.lyrics_highlighter, settings.lyrics_rainbow, songVoices, tuning, appleStyle]);
@@ -1128,6 +1128,8 @@ const LyricRow = memo(function LyricRow({
       onClick={readOnly ? undefined : action.click}
       disabled={readOnly ? undefined : !synced && reviewIndex === undefined}
       aria-disabled={readOnly ? undefined : !synced || undefined}
+      data-line-start={synced ? line.start_ms : undefined}
+      data-line-end={synced ? line.end_ms : undefined}
       data-review-line={reviewIndex}
       // Clicking seeks without taking focus, so Space stays with play and
       // pause.
@@ -1163,10 +1165,8 @@ const LyricWords = memo(function LyricWords({ line, appleStyle, reviewQuotes, vo
 }) {
   const groups = useMemo(() => wordGroups(line.words), [line]);
   if (!line.words.length)
-    return <span className="lyric-plain">{reviewQuotes
-      ? line.text.split(/(\s+)/u).map((part, index) => part.trim()
-        ? <span className="review-plain-word" key={index}>{part}</span> : part)
-      : line.text}</span>;
+    return <span className="lyric-plain">{line.text.split(/(\s+)/u).map((part, index) => part.trim()
+      ? <span className={reviewQuotes ? "review-plain-word" : undefined} key={index}>{part}</span> : part)}</span>;
   return (
     <>
       {groups.flatMap((group, index) => {
