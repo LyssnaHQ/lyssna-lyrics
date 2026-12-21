@@ -997,32 +997,130 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   pointer-events: none;
 }
 
+.lyssna-lyrics-view .lyrics-new-year-fireworks {
+  z-index: 3;
+  mix-blend-mode: screen;
+  mask-image: radial-gradient(ellipse, #0005, #000 72%);
+}
+
 .lyssna-lyrics-view .lyrics-new-year-countdown {
   position: absolute;
-  inset-block-start: 18px;
-  inset-inline-end: 18px;
+  top: 18px;
+  left: 22px;
   z-index: 4;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 6px 12px;
-  border: 1px solid #ffdc942e;
-  border-radius: 20px;
-  background: linear-gradient(110deg, #251c10de, #111420de);
-  box-shadow: 0 3px 14px #0002;
-  color: #fff;
-  font-size: 0.875rem;
-  font-weight: 600;
+  gap: 12px;
+  padding: 9px 20px 9px 10px;
+  border: 1px solid #ffda8a70;
+  border-radius: 48px;
+  background: radial-gradient(circle at 18% 45%, #75471973, transparent 42%),
+    linear-gradient(125deg, #21192af5, #090d1bef);
+  box-shadow: inset 0 1px #fff2, 0 5px 24px #0004, 0 0 28px #ffb34720;
+  color: #ffdc94;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
+  user-select: none;
 }
 
-.lyssna-lyrics-view .lyrics-new-year-countdown span:first-child {
-  color: #ffdc94;
-  letter-spacing: 0.03em;
+.lyssna-lyrics-view .new-year-dial {
+  width: 46px;
+  height: 46px;
+  filter: drop-shadow(0 0 5px #ffc46565);
 }
 
-.lyssna-lyrics-view .narrow .lyrics-new-year-countdown { inset-inline-end: 68px; }
+.lyssna-lyrics-view .new-year-face {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.lyssna-lyrics-view .new-year-face span {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .18em;
+}
+
+.lyssna-lyrics-view .new-year-face strong {
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: .025em;
+  background: linear-gradient(#fff, #fff8d6 45%, #ffca6b 80%, #ffecc2);
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 6px #ffb33d42);
+}
+
+.lyssna-lyrics-view .lyrics-new-year-countdown[data-spotlight] {
+  --dial: min(34cqw, 46vh, 420px);
+  top: 45%;
+  left: 24%;
+  transform: translate(-50%, -50%);
+  width: var(--dial);
+  height: var(--dial);
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  border: none;
+  background: radial-gradient(circle at 50% 65%, #522947f7, #141124fa 52%, #100f1de6 67%, transparent 71%);
+  box-shadow: 0 0 48px #ffb44645, 0 0 100px #160e28bc;
+}
+
+.lyssna-lyrics-view .artwork-right .lyrics-new-year-countdown[data-spotlight] { left: 76%; }
+
+.lyssna-lyrics-view .lyrics-new-year-countdown[data-spotlight] .new-year-dial {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+
+.lyssna-lyrics-view .lyrics-new-year-countdown[data-spotlight] .new-year-face {
+  gap: calc(var(--dial) * .03);
+  padding-top: 4%;
+}
+
+.lyssna-lyrics-view .lyrics-new-year-countdown[data-spotlight] span { font-size: calc(var(--dial) * .042); }
+.lyssna-lyrics-view .lyrics-new-year-countdown[data-spotlight] strong { font-size: calc(var(--dial) * .38); }
+.lyssna-lyrics-view .lyrics-new-year-countdown[data-spotlight][data-midnight] strong {
+  font-size: calc(var(--dial) * .217);
+  letter-spacing: -.04em;
+}
+
+.lyssna-lyrics-view :is(.narrow, .no-artwork, .no-lyrics) .lyrics-new-year-countdown[data-spotlight] {
+  --dial: min(58cqw, 30vh, 250px);
+  left: 50%;
+  top: 24%;
+}
+
+@container lyssna-view (max-width: 620px) {
+  .lyssna-lyrics-view .lyrics-new-year-countdown:not([data-spotlight]) {
+    top: 64px;
+    left: 50%;
+    transform: translateX(-50%) scale(.82);
+    transform-origin: top;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lyssna-lyrics-view .lyrics-new-year-countdown[data-motion][data-spotlight] strong {
+    animation: lyssna-count-in .55s cubic-bezier(.18,.86,.3,1.2);
+  }
+  .lyssna-lyrics-view .lyrics-new-year-countdown[data-motion][data-midnight][data-spotlight] {
+    animation: lyssna-midnight-glow 2s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes lyssna-count-in {
+  from { opacity: .35; transform: translateY(8%) scale(.72); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes lyssna-midnight-glow {
+  to { box-shadow: 0 0 80px #ffbf6999, 0 0 150px #ff82cb60; }
+}
 
 .lyssna-lyrics-view.lyssna-npv {
   position: relative;
