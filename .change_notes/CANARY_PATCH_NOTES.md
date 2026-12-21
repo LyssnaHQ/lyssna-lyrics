@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-e286d95
+
+### ✨ Highlights
+
+- **What's New** fits all four tabs on one row. Narrow sidebars keep the selected tab's name and show icons for the others.
+
 ## v1.8.0-b9a58fb
 
 ### ✨ Highlights
