@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-0a167ca
+
+### ✨ Highlights
+
+- **Auto Record** now turns on playlist repeat while recordings are missing and pauses when all tracks have complete V3 recordings, even when sorted by **Recorded** or **Random**.
+- Fullscreen instrumentals with a Canvas now center the toolbar and Play button, fade the visualizer around the video, and move song details above the controls as they appear.
+- The **Connection status** indicator now lines up with Spotify's controls and sits to the right of **Update Spotify** when it appears.
+
 ## v1.7.0-91f1c7b
 
 ### ✨ Highlights
