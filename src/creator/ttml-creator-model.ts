@@ -2,8 +2,7 @@ import type { Line, Lyrics, Word } from "./types";
 import { LYSSNA_NS, voiceKey, voicePalette, type VoiceColors } from "./voice-palette";
 export { LYSSNA_NS } from "./voice-palette";
 import { ttmlLinesInSourceOrder } from "../local-lyrics";
-import { correctedSplit, cutAt, learnedKey, repeatedPieces, suggestSplit, symbolPieces, type LearnedSplits } from "./ttml-syllables";
-import { syllableGuide } from "./syllable-guide";
+import { correctIng, correctedSplit, cutAt, learnedKey, repeatedPieces, suggestSplit, symbolPieces, type LearnedSplits } from "./ttml-syllables";
 import {
   artistNames,
   bareSongPart,
@@ -2501,18 +2500,10 @@ export function fixSplits(lines: CreatorLine[], learned: LearnedSplits) {
 
       const index = end - 1;
       const suffix = line.units[index];
-      if (!syllableGuide().ing_suffix.test(suffix.text)) continue;
-
       const previous = line.units[index - 1];
-      // Y at the end of an English stem usually carries the vowel sound.
-      const consonant = /[b-df-hj-np-tv-xz]$/i.exec(previous.text)?.[0];
-      const stem = previous.text.slice(0, -1);
-      if (!consonant || !/[\p{L}\p{N}]/u.test(stem)) continue;
-
-      // Move both existing edges by the same amount, keeping the preceding syllable timed.
-      const earliest = Math.max(0, (previous.start ?? -1) + 1);
-      const firstEdge = Math.min(previous.end ?? Infinity, suffix.start ?? Infinity);
-      const shift = Math.max(0, Math.min(50, firstEdge - earliest));
+      const fix = correctIng(previous, suffix);
+      if (!fix) continue;
+      const { stem, shift, consonant } = fix;
       units ??= [...line.units];
       units[index - 1] = {
         ...previous,

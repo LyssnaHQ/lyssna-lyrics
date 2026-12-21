@@ -159,6 +159,22 @@ export function recutSplit(parts: string[], cuts: number[]): string[] {
 }
 
 type Timing = { start?: number; end?: number };
+
+export function correctIng(previous: Timing & { text: string }, suffix: Timing & { text: string }) {
+  if (!syllableGuide().ing_suffix.test(suffix.text)) return;
+
+  // Y at the end of an English stem usually carries the vowel sound.
+  const consonant = /[b-df-hj-np-tv-xz]$/i.exec(previous.text)?.[0];
+  const stem = previous.text.slice(0, -1);
+  if (!consonant || !/[\p{L}\p{N}]/u.test(stem)) return;
+
+  // Move both existing edges by the same amount, keeping the preceding syllable timed.
+  const earliest = Math.max(0, (previous.start ?? -1) + 1);
+  const firstEdge = Math.min(previous.end ?? Infinity, suffix.start ?? Infinity);
+  const shift = Math.max(0, Math.min(50, firstEdge - earliest));
+  return { stem, shift, consonant };
+}
+
 function pieceLimit(timing?: Timing) {
   if (timing?.start === undefined || timing.end === undefined) return Infinity;
   const duration = timing.end - timing.start;

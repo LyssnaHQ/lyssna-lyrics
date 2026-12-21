@@ -1,6 +1,6 @@
 import { ConvertLineLyricsToExperimentalWordSync, ConvertStaticLyricsToExperimentalWordSync, ExtractBracketBackgroundVocals, RepairAppleMusicWordSync, type AudioAnalysisData } from "./experimental-word-sync";
 import type { Line, Lyrics, Word } from "./lyssna/types";
-import { correctedSplit, cutAt, fitSplitToTiming, readLearnedSplits, recutSplit, suggestSplit } from "./creator/ttml-syllables";
+import { correctIng, correctedSplit, cutAt, fitSplitToTiming, learnedKey, readLearnedSplits, recutSplit, suggestSplit } from "./creator/ttml-syllables";
 import { syllableGuide } from "./creator/syllable-guide";
 import { wordGroups } from "./lyssna/lyric-motion";
 
@@ -54,16 +54,30 @@ function splitPlaybackWords(lyrics: Lyrics): Lyrics {
       cache.set(text, cuts);
     }
     if (group.length > 1) {
-      // Apple can place a consonant on the wrong beat. Move the text only,
-      // retaining real timestamps even when the beats have unequal lengths.
-      if (!/^[\p{P}\p{S}]*[a-z]+(?:['’][a-z]+)*[\p{P}\p{S}]*$/iu.test(text)) return group;
       const current = group.map(part => part.text.trim());
       if (current.some(part => !part)) return group;
-      const parts = cuts.length ? recutSplit(current, cuts) : correctedSplit(current, learned);
-      if (!parts || parts === current) return group;
-      if (parts.length === 1) return [{ ...word, text: raw, end_ms: end }];
-      if (parts.length !== group.length) return group;
-      return group.map((part, i) => ({ ...part, text: part.text.replace(/\S+/u, () => parts[i]) }));
+      const corrected = correctedSplit(current, learned);
+      if (corrected?.length === 1) return [{ ...word, text: raw, end_ms: end }];
+
+      // Fit new cuts inside each beat without overwriting custom splits.
+      if (!Array.isArray(learned[learnedKey(text)])) {
+        const refined = group.flatMap(part => split([part]));
+        if (refined.length > group.length) return refined;
+      }
+
+      if (!/^[\p{P}\p{S}]*[a-z]+(?:['’][a-z]+)*[\p{P}\p{S}]*$/iu.test(text)) return group;
+      const replace = (part: Word, value: string) => part.text.replace(/\S+/u, () => value);
+      if (!corrected) {
+        const prev = group.at(-2)!, last = group.at(-1)!;
+        const fix = correctIng({ text: prev.text.trim(), start: prev.start_ms, end: prev.end_ms },
+          { text: last.text.trim(), start: last.start_ms });
+        if (fix) return [...group.slice(0, -2),
+          { ...prev, text: replace(prev, fix.stem), end_ms: prev.end_ms - fix.shift },
+          { ...last, text: replace(last, fix.consonant + last.text.trim()), start_ms: last.start_ms - fix.shift }];
+      }
+      const parts = corrected ?? recutSplit(current, cuts);
+      if (parts === current || parts.length !== group.length) return group;
+      return group.map((part, i) => ({ ...part, text: replace(part, parts[i]) }));
     }
     if (!cuts.length) return group;
     const parts = cutAt(text, fitSplitToTiming(text, cuts, { start, end }));
