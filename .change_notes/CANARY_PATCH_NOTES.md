@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-91f1c7b
+
+### ✨ Highlights
+
+- **Skip to missing** and **Auto Record** now start up to 10 seconds before gaps near the end of a song, giving the recorder time to pick up audio before a quiet fade.
+- **Auto Record** temporarily disables Spotify's Crossfade and AutoMix to keep transitions from cutting off endings. Your previous settings return when recording and editing stop.
+
 ## v1.7.0-cec0d1c
 
 ### ✨ Highlights
