@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-8057d54
+
+### ✨ Highlights
+
+- When signed in, **TTML Creator** now uses shared Genius matches for recordings with the same ISRC. Lyrics, sections, singer credits, translations and romanization follow the shared match.
+- Open **Genius > Link Genius song...** to correct a match by URL or song ID, mark a recording as having no Genius page, or clear the match. Only reviewers can change a reviewer's choice.
+- Existing local links stay private until you choose **Save shared match**.
+
 ## v1.7.0-8e7848f
 
 ### ✨ Highlights
