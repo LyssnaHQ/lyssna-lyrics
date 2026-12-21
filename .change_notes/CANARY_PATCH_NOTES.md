@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-ed5f7b7
+
+### ✨ Highlights
+
+- **TTML Creator** keeps the playhead from jumping backward when Spotify reports a pause late. Timing keys still use Spotify's position during the visual correction.
+
 ## v1.7.0-2ecfb02
 
 ### ✨ Highlights
