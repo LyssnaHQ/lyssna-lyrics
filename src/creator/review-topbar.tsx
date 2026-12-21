@@ -34,6 +34,7 @@ export function pendingTopbar(host: Host, toggle: () => void, close: () => void)
   root.render(<History size={20} aria-hidden="true" />);
   let session = lyssnaSessionIdentity();
   function sync(open: boolean) {
+    if (!session) return button.remove();
     if (button.getAttribute("aria-pressed") !== String(open)) button.setAttribute("aria-pressed", String(open));
     const bell = document.querySelector(controlsSelector)?.querySelector(whatsNewBell)
       ?? document.getElementById("global-nav-bar")?.querySelector(whatsNewBell);
