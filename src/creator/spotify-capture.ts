@@ -196,7 +196,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     // share one continuous pass instead of seeking back over the same audio.
     if (plan.index && position < gaps[plan.index - 1].end + 750) return;
     const gap = gaps[plan.index];
-    if (position >= gap.seek - 250 && (position <= gap.start + songStartMs || plan.index > 0)) {
+    // If automatic skipping was enabled during the fade, back up to the
+    // audible lead-in. Later gaps can use the pass already in progress.
+    const latestStart = gap.ending ? gap.seek + 250 : gap.start + songStartMs;
+    if (position >= gap.seek - 250 && (position <= latestStart || plan.index > 0)) {
       plan.index++;
       return;
     }

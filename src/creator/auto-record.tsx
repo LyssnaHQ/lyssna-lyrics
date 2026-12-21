@@ -4,6 +4,7 @@ import { AudioLines, Square, X } from "lucide-react";
 import type { Host } from "../host";
 import { spotifySongUri } from "../spotify-song";
 import { useLocalDevice } from "../spotify-connect";
+import { useCreatorPlaybackTransitions } from "./playback-transitions";
 import { usePlayback } from "../playback";
 import { recordedAudioSaved, type SpotifyCapture } from "./spotify-capture";
 import { couldBeComplete, isRecordingComplete, recordedCoverage, previousPercent, recordingPercent, savedAudioCleared, type RecordingCoverage } from "./captured-replay";
@@ -121,6 +122,7 @@ export function PlaybarRecorder({ capture, host, editorOpen, prompt, playback, m
   playback?: CreatorPlayback; manageStoredData(trigger: HTMLElement | null): void;
 }) {
   const state = useSyncExternalStore(capture.subscribe, capture.state);
+  useCreatorPlaybackTransitions(host, state.status === "live");
   const [skipped, setSkipped] = useState(false);
   const here = useLocalDevice();
   useEffect(() => {

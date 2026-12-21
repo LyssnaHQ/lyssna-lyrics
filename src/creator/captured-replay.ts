@@ -1101,7 +1101,8 @@ async function readRecordingTiming(uri: string, duration: number, signal?: Abort
   }
 }
 
-export type RecordingGap = { start: number; end: number; seek: number };
+const endingLeadInMs = 10_000;
+export type RecordingGap = { start: number; end: number; seek: number; ending: boolean };
 
 async function missingRecordingRanges(uri: string, duration: number, signal: AbortSignal): Promise<RecordingGap[]> {
   const layout = await readRecordingTiming(uri, duration, signal, true);
@@ -1113,9 +1114,11 @@ async function missingRecordingRanges(uri: string, duration: number, signal: Abo
   const candidates = significant.length ? significant : gaps;
   return candidates.map(({ start, end }) => {
     const startMs = start * 1000 / sampleRate;
-    // At the end Spotify can advance before capture has settled and aligned.
-    const leadIn = total - end <= edgeTolerance ? 3000 : 1000;
-    return { start: startMs, end: end * 1000 / sampleRate, seek: Math.max(0, startMs - leadIn) };
+    // Start before the fade even if a short saved fragment follows the gap.
+    // A new capture pass needs audible samples before it can save silence.
+    const endMs = end * 1000 / sampleRate;
+    const ending = duration - endMs <= endingLeadInMs;
+    return { start: startMs, end: endMs, ending, seek: Math.max(0, startMs - (ending ? endingLeadInMs : 1000)) };
   });
 }
 

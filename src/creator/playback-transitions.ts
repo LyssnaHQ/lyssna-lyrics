@@ -5,6 +5,8 @@ import type { Host } from "../host";
 const names = ["audioCrossfade", "autoMix"] as const;
 const recoveryKey = (name: typeof names[number]) => `lyssna-lyrics.creator-playback.${name}`;
 let pending = Promise.resolve();
+// Creator and Auto Record can both be using the same Spotify player.
+const sessions = new WeakMap<Host, { users: number; changed: Set<typeof names[number]> }>();
 
 function saved(key: string) {
   try { return sessionStorage.getItem(key) === "true"; } catch { return false; }
@@ -28,34 +30,36 @@ async function restoreTransition(control: NonNullable<ReturnType<Host["playbackT
 export function useCreatorPlaybackTransitions(host: Host, enabled: boolean) {
   const here = useLocalDevice();
   useEffect(() => {
+    if (!enabled || !here) return;
+    const session = sessions.get(host) ?? { users: 0, changed: new Set<typeof names[number]>() };
+    sessions.set(host, session);
     let closed = false;
-    const changed = new Set<typeof names[number]>();
     function apply(active: boolean) {
       pending = pending.then(async () => {
-        if (active && closed) return;
         for (const name of names) {
+          if (active !== (session.users > 0)) return;
           const control = host.playbackTransition(name);
           if (!control) continue;
           const key = recoveryKey(name);
           try {
             if (active) {
-              if (!await control.getValue() || !await checkLocalPlayback() || closed) continue;
-              changed.add(name);
+              if (!await control.getValue() || !await checkLocalPlayback() || !session.users) continue;
+              session.changed.add(name);
               remember(key, true);
               await control.setValue(false);
-            } else if (changed.has(name) || saved(key)) {
+            } else if (session.changed.has(name) || saved(key)) {
               await restoreTransition(control, key);
+              session.changed.delete(name);
             }
           } catch { /* Keep the recovery marker if Spotify could not restore the setting. */ }
         }
       });
     }
-    if (!enabled || !here) return;
-    apply(true);
+    if (++session.users === 1) apply(true);
     const restore = () => {
       if (closed) return;
       closed = true;
-      apply(false);
+      if (--session.users === 0) apply(false);
     };
     window.addEventListener("pagehide", restore, { once: true });
     return () => {
@@ -67,6 +71,7 @@ export function useCreatorPlaybackTransitions(host: Host, enabled: boolean) {
 
 export function restoreCreatorPlaybackTransitions(host: Host) {
   pending = pending.then(async () => {
+    if (sessions.get(host)?.users) return;
     for (const name of names) {
       const key = recoveryKey(name);
       if (!saved(key)) continue;
