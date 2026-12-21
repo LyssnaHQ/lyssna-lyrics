@@ -1,5 +1,17 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-61e9d13
+
+### ✨ Highlights
+
+- Use **Fix all** in TTML Creator's **Formatting check** to apply clear suggestions in one undoable edit.
+- Static lyrics now appear at 75% size without hover effects.
+
+### ✍️ TTML Creator
+
+- Automatic fixes now recognize song-wide lowercase and uppercase suggestions and retry checks deferred while typing.
+- The playhead moves more smoothly when Spotify takes time to resume. Creator also listens for media keys when Spotify passes them through.
+
 ## v1.7.0-ed5f7b7
 
 ### ✨ Highlights
