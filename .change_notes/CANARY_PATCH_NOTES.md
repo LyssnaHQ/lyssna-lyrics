@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-d96266c
+
+### ✨ Highlights
+
+- **Auto fetch** now appears before **Reset to source** in TTML Creator.
+
 ## v1.7.0-ff78e58
 
 ### ✨ Highlights
