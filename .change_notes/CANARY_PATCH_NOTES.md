@@ -1,5 +1,61 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0
+
+### Lyssna Lyrics 1.8.0 is out 🎉
+
+Look for the update notice in Spotify, or [install Lyssna Lyrics](https://github.com/LyssnaHQ/lyssna-lyrics#install).
+
+### ✨ Highlights
+
+- Click a synced lyric on your computer to jump to that line on your phone or another active **Spotify Connect** device.
+- Open **Seasonal effects** from the snowflake beside your account. Choose **Winter songs**, **All songs** or **Off**, then customize the snow, frosted edges and icy lyric glow.
+- Choose what **Auto fetch** does when TTML Creator opens. Preview your draft first, run or skip automation, and use **Remember my choice** to save your preference.
+- Sort playlists by **Progress** to find missing recordings. **Auto Record** can fill the gaps and pause when every track is complete.
+
+### 🎤 Lyrics
+
+- **Word filters** is now **Lyric styling** under **Lyrics > Language**. Choose **Sentence case** to tidy up capitalization during playback while keeping saved lyrics untouched.
+- **Animated artwork** blends colors from Spotify Canvas or Apple Music artwork into the background. **Space Gravity** adds controls for rotation, bounce and showing only the current line with its backing vocals.
+- Scrolling follows active backing vocals without jumping back to the lead. Instrumental countdown dots now sit above the next section heading.
+- Static lyrics appear at 75% size without hover effects. **Unison** starts off on new installs and after a source reset. Saved source choices stay unchanged.
+
+### ✍️ TTML Creator
+
+- Manage starting lyrics, Genius lookups, syllable splits, tempo detection and formatting in **Creator Settings > Automation**. **Reset to source** pauses automation for that draft until you run **Auto fetch** again.
+- Signed in? Use **Genius > Link Genius song...** to correct a match by URL or song ID. Releases with the same recording ID can share a match. Existing local links stay private until you share them.
+- **Suggested Duet** can put the most frequent lead on the main side when Spotify's first artist sings fewer than 40% of named lead lines. Adjust the threshold under **Settings > Vocals**. Suggested singer colors blend for group vocals.
+- Overlapping background vocals get separate rows on the spectrogram, making newer words easier to select. **Voice view** starts on unless you've saved a preference.
+- **Split all syllables** handles hyphenated and partially split words while preserving existing timing boundaries.
+- Spotify's **Crossfade** turns off during editing and draft preview. Your previous setting returns when you finish, unless Auto Record is still running.
+
+### ✅ Formatting and submissions
+
+- Use **Fix all** in **Formatting check** to apply clear suggestions in one undoable edit. Automatic fixes now follow song-wide lowercase and uppercase styles.
+- Before submitting edits to an Apple Music or community word sync, compare lyrics, sections, timing and syllable breaks line by line. See your estimated credit and how automatic and manual edits affect it.
+- **Resend for review** shows what changed since your previous submission. New drafts and line syncs can go straight through when all checks pass.
+
+### 🎧 Recording and storage
+
+- Recording now uses **100% Spotify volume**. Confirm before sharing and choose a recording output on supported desktops. Lyssna restores your previous output when sharing ends.
+- Green shows V3 recording progress and yellow shows older V2 coverage. Your previous recording stays available until the upgrade finishes.
+- **Skip to missing** gives quiet endings more lead time. **Auto Record** temporarily disables Crossfade and AutoMix and restores your previous repeat mode when the playlist is complete.
+- In **Manage Stored Data**, search saved audio by song, artist or album, filter by playlist and select multiple recordings. You can also right-click a track and choose **Delete saved audio**.
+
+### ⚙️ Playlists and Spotify Tweaks
+
+- Resize the **Progress** column or enable **Spotify Tweaks > Playlists > Reorder playlist columns** to drag headings into place.
+- **Submissions** playlists now require a 30% credit share unless you enable **Include minor contributions**. Refresh an existing playlist to apply the change.
+- Paste a Spotify song link into **Wanted** and choose **Claim** to reserve it for 24 hours, or **Ask** to request lyrics.
+- Starry Night users can keep the playbar at the bottom under **Spotify Tweaks > Spotify buttons and panels**. TTML Creator uses this layout automatically.
+- **Account** stays visible in Spotify's profile menu by default. Enable **Settings > Advanced > Connection status** to check Lyssna services from Spotify's top bar.
+
+### 🛠️ Fixes
+
+- Lyssna keeps the current sync during temporary lookup failures and finds available Apple Music syncs more reliably.
+- TTML Creator's playhead moves more smoothly when pausing, seeking and resuming. Timing keys still follow Spotify's playback position.
+- Replaying a song can repair short recording gaps that previously left progress stuck at 99%.
+
 ## v1.7.0-a23510c
 
 ### ✨ Highlights
