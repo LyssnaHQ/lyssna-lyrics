@@ -1,5 +1,5 @@
 import { cachedGuide } from "../cached-guide";
-// Offline snapshot of the API's format 1 guide (lyssna-lyrics-api 0b0e2d8).
+// Offline snapshot of the API's format 1 guide. The JSON includes its version.
 // Dictionary derived from amll-dev/amll-editor via spicylyrics/ttml-tool (AGPL-3.0).
 // Make corrections on the API. The snapshot only bootstraps an empty cache.
 import bootstrap from "./syllable-guide.en.json?raw";
@@ -12,6 +12,7 @@ type Guide = {
   rules: {
     single_sound: Pattern; consonant_initials: Pattern; not_initials: Pattern; ing_suffix: Pattern;
     initials_max_letters: number; min_piece_ms: number; min_split_ms: number; hyphen_bonus: number;
+    ing_shift_ms?: number; alignment_tolerance_chars?: number;
     fallbacks: { suffix: string; replace: string }[];
   };
 };
@@ -25,8 +26,11 @@ function pattern({ source, flags }: Pattern) {
 
 function compile(guide: Guide, etag?: string) {
   const { rules, dictionary, version, speech, count } = guide;
+  // Guides cached before these fields shipped use the original limits.
+  const { ing_shift_ms = 50, alignment_tolerance_chars = 1 } = rules;
   if (guide.format !== 1 || guide.language !== "en" || !version || typeof version !== "string" ||
       speech.engine !== "compromise-speech" || speech.version !== "0.2.0" ||
+      ![ing_shift_ms, alignment_tolerance_chars].every(n => Number.isSafeInteger(n) && n >= 0) ||
       ![rules.min_piece_ms, rules.min_split_ms, rules.initials_max_letters].every(n => Number.isSafeInteger(n) && n > 0) ||
       !Number.isFinite(rules.hyphen_bonus) || !Array.isArray(rules.fallbacks) ||
       !rules.fallbacks.every(f => typeof f.suffix === "string" && f.suffix && typeof f.replace === "string") ||
@@ -39,7 +43,8 @@ function compile(guide: Guide, etag?: string) {
         value.reduce((a, b) => a + b, 0) >= word.length) throw new Error("Invalid syllable entry");
   }
   Object.setPrototypeOf(dictionary, null);
-  return { version, etag, dictionary, ...rules, single_sound: pattern(rules.single_sound),
+  return { version, etag, dictionary, ...rules, ing_shift_ms, alignment_tolerance_chars,
+    single_sound: pattern(rules.single_sound),
     consonant_initials: pattern(rules.consonant_initials), not_initials: pattern(rules.not_initials),
     ing_suffix: pattern(rules.ing_suffix) };
 }

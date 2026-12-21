@@ -171,7 +171,7 @@ export function correctIng(previous: Timing & { text: string }, suffix: Timing &
   // Move both existing edges by the same amount, keeping the preceding syllable timed.
   const earliest = Math.max(0, (previous.start ?? -1) + 1);
   const firstEdge = Math.min(previous.end ?? Infinity, suffix.start ?? Infinity);
-  const shift = Math.max(0, Math.min(50, firstEdge - earliest));
+  const shift = Math.max(0, Math.min(syllableGuide().ing_shift_ms, firstEdge - earliest));
   return { stem, shift, consonant };
 }
 
@@ -236,11 +236,12 @@ export function refineBeats(parts: string[], cuts: number[], timing: Timing[]): 
   // Reserve at least one syllable for each later beat. In Revolution/ar/ies
   // the first edge is equally near tio and na, but na needs its own beat.
   const edges: number[] = [];
+  const tolerance = syllableGuide().alignment_tolerance_chars;
   let next = 0;
   for (const [i, edge] of current.entries()) {
     const limit = cuts.length - (current.length - i);
     while (next < limit && Math.abs(cuts[next + 1] - edge) < Math.abs(cuts[next] - edge)) next++;
-    if (Math.abs(cuts[next] - edge) > 1) return;
+    if (Math.abs(cuts[next] - edge) > tolerance) return;
     edges.push(cuts[next++]);
   }
   const aligned = cutAt(parts.join(""), edges);
@@ -283,7 +284,6 @@ function syllableSplit(word: string) {
   if (!/[a-z]/i.test(word)) return [];
   const known = dictionarySplit(word);
   if (known) return boundariesFromParts(known);
-  if (/^semi$/i.test(word)) return [2];
   if (/[A-Z\d.]/.test(word)) {
     const initials = initialCuts(word);
     if (initials) return initials;
