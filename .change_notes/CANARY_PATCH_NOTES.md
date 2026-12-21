@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-1febc86
+
+### ✨ Highlights
+
+- **TTML Creator** opens behind the **Auto fetch** prompt so you can see your draft before choosing. Turn on **Remember my choice** to always run or skip automated tasks.
+
 ## v1.7.0-8292a09
 
 ### ✨ Highlights
