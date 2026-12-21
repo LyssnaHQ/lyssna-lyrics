@@ -6,6 +6,7 @@ import type { Lyrics } from "./types";
 const working = new Map<string, LiveDraft>();
 type LiveDraft = {
   lines: CreatorLine[];
+  displayLines: CreatorLine[];
   songwriters?: string[];
   edited: boolean;
   previewOnClose: boolean;
@@ -48,7 +49,8 @@ let shown = showsPreview();
 // Detached previews follow the open editor, including its initial lyrics.
 export function showLive(uri: string, draft: LiveDraft) {
   const previous = live.get(uri);
-  if (previous?.lines === draft.lines && previous.edited === draft.edited && previous.previewOnClose === draft.previewOnClose &&
+  if (previous?.lines === draft.lines && previous.displayLines === draft.displayLines &&
+      previous.edited === draft.edited && previous.previewOnClose === draft.previewOnClose &&
       previous.matchesSource === draft.matchesSource && previous.songwriters === draft.songwriters &&
       previous.songDraft?.song === draft.songDraft?.song && previous.submittedLyrics === draft.submittedLyrics) return;
   live.set(uri, draft);
@@ -99,7 +101,7 @@ export function useDraftPreview(uri: string | undefined, detached = false) {
   const preview = useSyncExternalStore(subscribeDraft, () => draftPreview(uri, detached));
   return useMemo(() => {
     if (!preview) return null;
-    const lyrics = toLyrics(preview.lines, preview.songwriters);
+    const lyrics = toLyrics(preview.displayLines, preview.songwriters);
     return lyrics.lines.length ? { lyrics, songDraft: preview.songDraft, submittedLyrics: preview.submittedLyrics } : null;
   }, [preview]);
 }

@@ -2,6 +2,7 @@ export const creatorAutomations = [
   ["lyrics", "Start with available lyrics", "Fill an empty draft with the song's current lyrics when you open Creator."],
   ["sections", "Add Genius sections", "Look up section headings for lyrics without sections."],
   ["singers", "Fill singers from Genius", "Match artists to sections, lines and words. Keep existing credits and section names."],
+  ["colors", "Suggest singer colors", "Use Lyssna artist colors and blend groups in previews and exports. Colors you pick for this song take priority."],
   ["hyphens", "Join hyphenated words", "Remove extra spaces after hyphens when loading or editing lyrics."],
   ["format", "Fix formatting", "Apply suggested formatting fixes automatically. Checks still run when this is off."],
   ["explicit", "Select explicit version", "Use Spotify's explicit label when a formatting check asks for the song version."],

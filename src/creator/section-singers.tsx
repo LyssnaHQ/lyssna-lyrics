@@ -1,10 +1,14 @@
-import { useMemo, useRef, useState, type DragEvent } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
+import { cachedLyssnaProfile, subscribeLyssnaAccount } from "../lyssna-account";
+import { readActAs, subscribeActAs } from "../lyssna-act-as";
+import { canReview } from "./review-api";
 import { GripVertical, X } from "lucide-react";
 import { SingerColor } from "./singer-color";
 import { SuggestionInput } from "../suggestion-input";
 import { useCreatorEnvironment } from "./environment";
 import { artistNames, singerList, singerSeparator, voicesOf } from "./song-parts";
-import { voiceKey } from "./voice-palette";
+import { artistKey, suggestVoiceColors, voiceKey } from "./voice-palette";
+import { headingVoices, useStoredVoiceColors, useVoiceColorFetch } from "./voice-suggestions";
 import { resolveSongVoices } from "../lyssna/voice-colors";
 import type { CreatorLine } from "./ttml-creator-model";
 
@@ -14,6 +18,7 @@ export interface SingerBox {
   name: string;
   /** Null explicitly restores the automatic color. */
   color?: string | null;
+  automatic?: boolean;
 }
 
 export function boxColor(box: SingerBox, colors: ReadonlyMap<string, string>) {
@@ -21,7 +26,10 @@ export function boxColor(box: SingerBox, colors: ReadonlyMap<string, string>) {
   return colors.get(voiceKey(box.name)) ?? (box.original && colors.get(voiceKey(box.original)));
 }
 
-export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, onChange }: {
+export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, uri, applySuggestions, notify, onChange }: {
+  uri: string;
+  applySuggestions: boolean;
+  notify(message: string, error?: boolean): void;
   boxes: SingerBox[];
   lines: CreatorLine[];
   sectionIndex: number;
@@ -33,6 +41,29 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, on
   const [query, setQuery] = useState("");
   const [editingColor, setEditingColor] = useState<number>();
   const active = boxes.find(box => box.id === editingColor);
+  const reviewer = useSyncExternalStore(subscribeLyssnaAccount, () => canReview(cachedLyssnaProfile()?.role));
+  const acting = useSyncExternalStore(subscribeActAs, () => !!readActAs());
+  const voices = useMemo(() => [...headingVoices(lines.filter((_, i) => i !== sectionIndex)),
+    ...boxes.map(box => box.name.trim()).filter(Boolean)], [lines, sectionIndex, boxes]);
+  useVoiceColorFetch(voices);
+  const { stored, dismissed } = useStoredVoiceColors(uri);
+  const suggestions = useMemo(() => {
+    const picked = new Map(colors);
+    const down = new Set(dismissed);
+    for (const box of boxes) {
+      const key = voiceKey(box.name);
+      const color = boxColor(box, colors);
+      if (color) picked.set(key, color);
+      else picked.delete(key);
+      if (box.automatic) down.add(key);
+      else if (box.automatic === false) down.delete(key);
+    }
+    return suggestVoiceColors(voices, picked, stored, down);
+  }, [voices, boxes, colors, stored, dismissed]);
+  const suggested = (box: SingerBox) => applySuggestions && !boxColor(box, colors) &&
+    !(box.automatic ?? dismissed.has(voiceKey(box.name))) && suggestions.has(voiceKey(box.name));
+  const members = active ? artistNames(active.name) : [];
+  const artist = reviewer && !acting && members.length === 1 && new Set(voices.map(voiceKey)).size > 1 ? members[0] : undefined;
   const names = singerList(boxes.map(box => box.name.trim()).filter(Boolean));
   const automatic = useMemo(() => {
     const sections = lines.flatMap((line, index) => index === sectionIndex
@@ -132,8 +163,9 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, on
               }}><GripVertical size={14} /></button>
             <button type="button" className="ttml-singer-swatch" aria-label={`Color for ${name}`}
               title={`Choose a color for ${name} throughout this song`} aria-expanded={editingColor === id}
-              disabled={!name.trim()} onClick={() => setEditingColor(editingColor === id ? undefined : id)}>
-              <i style={{ backgroundColor: color || automatic.get(voiceKey(name)) || "#ffffff" }} />
+              disabled={!name.trim()} onClick={() => setEditingColor(editingColor === id ? undefined : id)}
+              data-suggested={suggested(box) || undefined}>
+              <i style={{ backgroundColor: color || (suggested(box) && suggestions.get(voiceKey(name))?.color) || automatic.get(voiceKey(name)) || "#ffffff" }} />
             </button>
             <input aria-label={`Singer ${index + 1}`} dir="auto" value={name}
               style={{ width: `${Math.max(3, name.length + 1)}ch` }}
@@ -159,7 +191,10 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, on
     </div>
     {active && <SingerColor key={active.id} name={active.name} color={boxColor(active, colors)}
       automatic={automatic.get(voiceKey(active.name)) || "#ffffff"}
-      onChange={color => onChange(boxes.map(box => box === active ? { ...box, color } : box))}
+      suggestion={suggestions.get(voiceKey(active.name))} suggested={suggested(active)}
+      artist={artist ? { name: artist, stored: stored.get(artistKey(artist)) } : undefined} notify={notify}
+      onChange={color => onChange(boxes.map(box => box === active ? { ...box, color, automatic: false } : box))}
+      onReset={() => onChange(boxes.map(box => box === active ? { ...box, color: null, automatic: !boxColor(box, colors) } : box))}
       onClose={() => setEditingColor(undefined)} />}
     <small>{active ? "This color applies throughout the song." : "Press Enter to add a singer. Drag to reorder. Click a color to edit it."}</small>
   </div>;

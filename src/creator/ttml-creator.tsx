@@ -75,6 +75,7 @@ import { OffsetCalibration } from "./ttml-offset-calibration";
 import { lowercaseSections, normalizeSongPart, songPartKey, voicesOf } from "./song-parts";
 import { boxColor, SectionSingers, type SingerBox } from "./section-singers";
 import { applyVoicePalette, voiceKey, voicePalette } from "./voice-palette";
+import { dismissSuggestions, headingVoices, learnVoiceColors, shownVoicePalette, useStoredVoiceColors, useVoiceColorFetch, type VoiceColorAnswer } from "./voice-suggestions";
 import { dismissOnBackdrop } from "../backdrop";
 import { SuggestionInput } from "../suggestion-input";
 import {
@@ -281,7 +282,8 @@ async function getGeniusText(title: string, artist: string, romanized = false) {
   if (response.status === 429) throw new Error("Genius rate limit reached.");
   if (response.status >= 500) throw new TemporaryGeniusError("Genius lyrics unavailable");
   if (!response.ok) throw new Error("Genius lyrics unavailable");
-  const { text } = await response.json() as { text?: unknown };
+  const { text, voice_colors } = await response.json() as { text?: unknown; voice_colors?: VoiceColorAnswer };
+  learnVoiceColors(voice_colors);
   if (typeof text !== "string" || !text.trim()) throw new Error("Genius lyrics missing");
   return text;
 }
@@ -297,7 +299,8 @@ async function alignGeniusLyrics(lines: CreatorLine[], genius: string) {
   if (!response?.ok) return applyGeniusLyrics(lines, genius);
   type Unit = CreatorLine["units"][number] & { sung_by?: string; explicit_space?: boolean };
   type Line = Omit<CreatorLine, "units"> & { units: Unit[]; sung_by?: string; line_timing?: CreatorLine["lineTiming"] };
-  const proposal: { changed: boolean; lines: Line[] } = await response.json();
+  const proposal: { changed: boolean; lines: Line[]; voice_colors?: VoiceColorAnswer } = await response.json();
+  learnVoiceColors(proposal.voice_colors);
   if (!proposal.changed) return;
   const original = lines.flatMap(line => line.units);
   const proposed = proposal.lines.flatMap(line => line.units);
@@ -700,11 +703,18 @@ export function TtmlCreator({
     });
   }, [lines]);
   const lowerSections = useMemo(() => lowercaseSections(lines), [lines]);
-  const singerColors = useMemo(() => resolveSongVoices(lines.map((line, index) => {
+  const suggestColors = automation.colors && !reviewing && !draftReview;
+  const voices = useMemo(() => suggestColors ? headingVoices(lines) : [], [lines, suggestColors]);
+  useVoiceColorFetch(voices);
+  const { stored, dismissed } = useStoredVoiceColors(trackUri);
+  const withColors = useCallback((draft: CreatorLine[]) => !suggestColors ? draft : applyVoicePalette(draft,
+    shownVoicePalette(headingVoices(draft), voicePalette(draft), stored, dismissed)), [suggestColors, stored, dismissed]);
+  const colored = useMemo(() => withColors(lines), [lines, withColors]);
+  const singerColors = useMemo(() => resolveSongVoices(colored.map((line, index) => {
     const voice = sectionSingers[index].indexOf(line.sungBy ?? "");
     return { section: line.part, section_singer: line.singer, voiceColors: line.voiceColors,
       sung_by: voice > 0 ? `voice-${voice + 1}` : undefined };
-  })), [lines, sectionSingers]);
+  })), [colored, sectionSingers]);
   const read = useCallback((at?: number, timing?: DiagnosticFields) => readTime(at, timing) + heard, [readTime, heard]);
   const rate = state.playback_rate;
 
@@ -1164,8 +1174,8 @@ export function TtmlCreator({
     (sourceWriters?.length ? sourceWriters : undefined), [entries, sourceWriters]);
   const previewing = classic && tab === "preview";
   const preview = useMemo(
-    () => (previewing ? toLyrics(lines, previewWriters) : null),
-    [previewing, lines, previewWriters],
+    () => (previewing ? toLyrics(colored, previewWriters) : null),
+    [previewing, colored, previewWriters],
   );
   // Word starts picked with Ctrl or Shift, dragged as one bunch.
   const [group, setGroup] = useState<Cursor[]>([]);
@@ -2025,6 +2035,7 @@ export function TtmlCreator({
     showLive(track.uri, {
       songwriters: previewWriters,
       lines,
+      displayLines: colored,
       matchesSource,
       edited,
       songDraft: draftReview || reviewing ? undefined : { song: track, lines },
@@ -2032,7 +2043,7 @@ export function TtmlCreator({
       previewOnClose: (edited || (initial.stored && (!!activeReview || !state.lyrics_pending))) &&
         !matchesSource,
     });
-  }, [lines, track, previewWriters, previewSourceLines, state.lyrics_pending, draftReview, reviewing, activeReview]);
+  }, [lines, colored, track, previewWriters, previewSourceLines, state.lyrics_pending, draftReview, reviewing, activeReview]);
   const checked = checkedSource?.uri === track?.uri && checkedSource?.basedOn === sourceLyrics ? checkedSource : undefined;
   const comparedSourceLines = activeReview?.lines ?? checked?.lines ?? (availableSource ? sourceLines : undefined);
   const sourceName = activeReview ? "Submitted Lyrics" : checked?.name ?? availableSource?.source;
@@ -3053,7 +3064,7 @@ export function TtmlCreator({
 
   const issues = useMemo(() => problems(lines), [lines]);
   const { done, total, lineTimed } = useMemo(() => progress(lines), [lines]);
-  const ttml = () => (songMetadata ? toTtml(lines, songMetadata, entries) : "");
+  const ttml = () => (songMetadata ? toTtml(colored, songMetadata, entries) : "");
   const reviewPlayback = useRef({ onPlayer, uri: playing?.uri });
   reviewPlayback.current = { onPlayer, uri: playing?.uri };
   useEffect(() => {
@@ -3302,8 +3313,8 @@ export function TtmlCreator({
   };
   const liveEnabled = !!done && !draftPreview && !textMode && !reviewing && !resettingSource &&
     initialDraft.current?.uri === trackUri && lines === linesRef.current;
-  const liveTtml = useMemo(() => liveEnabled && songMetadata ? toTtml(lines, songMetadata, entries) : "",
-    [liveEnabled, lines, songMetadata, entries]);
+  const liveTtml = useMemo(() => liveEnabled && songMetadata ? toTtml(colored, songMetadata, entries) : "",
+    [liveEnabled, colored, songMetadata, entries]);
   const liveFormat = useLiveFormatting(trackUri, formatRevision, liveTtml, formatContext, formatOptions,
     !!formatDialog || submitting);
   const explicit = songMetadata?.spotifyFields?.some(field => field.key === "explicit" && field.values.includes("true"));
@@ -3336,7 +3347,7 @@ export function TtmlCreator({
       options: { ...options, content_version: "explicit" } });
     if (!formatDialog || (!pick && next === lines)) return;
     // Check the exact corrected export again before allowing submission.
-    const xml = next === lines ? formatDialog.ttml : !done ? untimedFormatTtml(next) : toTtml(next, songMetadata, entries);
+    const xml = next === lines ? formatDialog.ttml : !done ? untimedFormatTtml(next) : toTtml(withColors(next), songMetadata, entries);
     setFormatDialog({ ...formatDialog, lines: next, ttml: next !== lines && activeReview
       ? reviewTtmlWithEdits(activeReview, next, entries, xml) : xml, report: undefined, pass: (formatDialog.pass ?? 0) + 1 });
   };
@@ -4779,14 +4790,17 @@ export function TtmlCreator({
           const pending = new FormData(event.currentTarget).get("newSinger");
           const singers = [...sectionEdit.singers, ...voicesOf(String(pending ?? "")).map(name => ({ name }))];
           const colors = new Map(sectionEdit.colors);
+          const turnedDown = new Map<string, boolean>();
           for (const box of sectionEdit.singers) {
             const key = voiceKey(box.name);
             const color = boxColor(box, sectionEdit.colors);
             if (color) colors.set(key, color);
             else if (color === null) colors.delete(key);
+            if (box.automatic !== undefined) turnedDown.set(key, box.automatic);
           }
           const next = setSectionSinger(setSection(lines, sectionEdit.line, sectionEdit.part), sectionEdit.line, singers);
           setLines(next, undefined, colors);
+          dismissSuggestions(track.uri, turnedDown);
           setSectionEdit(undefined);
         }}>
           <h3>{lines[sectionEdit.line]?.part ? "Edit section" : "Start section here"}</h3>
@@ -4798,6 +4812,7 @@ export function TtmlCreator({
           </div>
           <SectionSingers boxes={sectionEdit.singers} lines={lines} sectionIndex={sectionEdit.line} artists={track.artists}
             colors={sectionEdit.colors}
+            uri={track.uri} applySuggestions={suggestColors} notify={notify}
             onChange={singers => setSectionEdit({ ...sectionEdit, singers })} />
           <div className="ttml-dialog-row end"><button type="button" onClick={() => setSectionEdit(undefined)}>Cancel</button>
             <button type="submit" className="primary">Save section</button></div>

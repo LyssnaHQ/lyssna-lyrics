@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Check, Pipette, RotateCcw, X } from "lucide-react";
 import { useCreatorEnvironment } from "./environment";
-import { validVoiceColor } from "./voice-palette";
+import { validVoiceColor, type StoredVoiceColor, type VoiceSuggestion } from "./voice-palette";
+import { saveVoiceColor, clearVoiceColor } from "./voice-suggestions";
 
 const presets = ["#ff808b", "#ffa567", "#ffda68", "#87e39a", "#54ded6", "#68baff", "#b59bff", "#ff95d3"];
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
@@ -22,7 +23,12 @@ function toHex({ h, s, v }: ReturnType<typeof fromHex>) {
   }).join("");
 }
 
-export function SingerColor({ name, color, automatic, onChange, onClose }: {
+export function SingerColor({ name, color, automatic, suggestion, suggested, artist, notify, onReset, onChange, onClose }: {
+  suggestion?: VoiceSuggestion;
+  suggested: boolean;
+  artist?: { name: string; stored?: StoredVoiceColor };
+  notify(message: string, error?: boolean): void;
+  onReset(): void;
   name: string;
   color?: string | null;
   automatic: string;
@@ -32,9 +38,23 @@ export function SingerColor({ name, color, automatic, onChange, onClose }: {
   const { view } = useCreatorEnvironment();
   const panel = useRef<HTMLDivElement>(null);
   const system = useRef<HTMLInputElement>(null);
-  const hex = color || automatic;
+  const hex = color || (suggested && suggestion?.color) || automatic;
+  const [saving, setSaving] = useState(false);
+  const changeDefault = async (name: string, pick?: string) => {
+    setSaving(true);
+    try {
+      if (pick) await saveVoiceColor(name, pick);
+      else await clearVoiceColor(name);
+      notify(`${pick ? "Saved" : "Cleared"} ${name}'s default color.`);
+    } catch (error) { notify(String(error), true); }
+    finally { setSaving(false); }
+  };
+  const resetLabel = color && suggestion ? "Restore suggested color" : "Restore automatic color";
   const [hsv, setHsv] = useState(() => fromHex(hex));
   const [draft, setDraft] = useState<string>();
+  useLayoutEffect(() => {
+    if (!color) setHsv(fromHex(hex));
+  }, [hex, color]);
   const close = useRef(onClose);
   close.current = onClose;
   useLayoutEffect(() => {
@@ -92,8 +112,8 @@ export function SingerColor({ name, color, automatic, onChange, onClose }: {
     <div className="ttml-color-controls">
       <div className="ttml-color-row">
         <strong title={name}>{name}</strong>
-        <button type="button" title="Restore automatic color" aria-label="Restore automatic color"
-          disabled={!color} onClick={() => choose(null)}><RotateCcw size={14} /></button>
+        <button type="button" title={resetLabel} aria-label={resetLabel}
+          disabled={!color && !suggested} onClick={() => { setDraft(undefined); onReset(); }}><RotateCcw size={14} /></button>
         <button type="button" aria-label="Close color picker" onClick={onClose}><X size={16} /></button>
       </div>
       <div className="ttml-color-row ttml-color-presets">
@@ -125,5 +145,18 @@ export function SingerColor({ name, color, automatic, onChange, onClose }: {
         <input ref={system} type="color" hidden value={hex} onChange={event => choose(event.currentTarget.value)} />
       </div>
     </div>
+    {!color && suggestion && <div className="ttml-color-suggestion">
+      <i className="ttml-color-preview" style={{ backgroundColor: suggestion.color }} />
+      <span>{suggestion.from.length > 1 ? "Blended from " + suggestion.from.join(" & ") : "Suggested for " + suggestion.from[0]}</span>
+      <button type="button" title="Keep this color for this song" onClick={() => choose(suggestion.color)}>{suggested ? "Keep" : "Use"}</button>
+      {suggested && <button type="button" onClick={onReset}>Reset</button>}
+    </div>}
+    {artist && (artist.stored || color) && <div className="ttml-color-suggestion">
+      {color && color !== artist.stored?.color && <button type="button" disabled={saving}
+        title="Suggest this color across Lyssna for every song by this artist"
+        onClick={() => void changeDefault(artist.name, color)}>Save as {artist.name}'s default</button>}
+      {artist.stored && <button type="button" disabled={saving}
+        onClick={() => void changeDefault(artist.name)}>Clear {artist.name}'s default</button>}
+    </div>}
   </div>;
 }
