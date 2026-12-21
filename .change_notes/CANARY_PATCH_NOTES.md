@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-54eae10
+
+### ✨ Highlights
+
+- The **New Year countdown** now has separate rings for the hour and minute. A teal ring fades in when the next city celebrates before the hour and fades out at midnight there.
+
 ## v1.7.0-c228704
 
 ### ✨ Highlights
