@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-575dd5e
+
+### ✨ Highlights
+
+- **TTML Creator** now previews changes to existing community syncs before you submit. Check section headers, syllable splits, timing and lyrics line by line.
+- **Resend for review** shows what changed since your previous submission.
+
 ## v1.7.0-4cecee4
 
 ### ✨ Highlights
