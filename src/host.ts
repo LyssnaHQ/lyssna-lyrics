@@ -4,6 +4,7 @@ import { hosts } from "./host-react";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 import { localSongTags, spotifySongKey } from "./spotify-song";
 import { attachSpotifyTooltip } from "./spotify-tooltip";
+import { retryAfterMs } from "./lyssna-api";
 
 type Removal = () => void;
 type RepeatMode = "off" | "context" | "track";
@@ -367,6 +368,9 @@ function npvArtistVariables(artistUri: string, trackId: string) {
   };
 }
 
+const webTracks = new Map<string, { expires: number; result: Promise<TtmlTrack | undefined> }>();
+let trackRetryAt = 0;
+
 export function getHost() {
   const kit = spotikit();
   const spice = spicetify();
@@ -402,10 +406,37 @@ export function getHost() {
   const canvases = new Map<string, Promise<CanvasInfo | null | undefined>>();
   const analyses = new Map<string, Promise<AudioAnalysis | null>>();
   const currentTrack = () => kit?.Player.state?.item ?? kit?.Player.track ?? spice?.Player.data?.item;
+  async function requestTracks(path: string) {
+    if (!spotifyWeb || Date.now() < trackRetryAt) return;
+    // The host can reject with an HTTP error or resolve with Spotify's error body.
+    type Failure = { status?: number; headers?: Headers & Record<string, string> };
+    const result = await spotifyWeb.get("https://api.spotify.com/v1/tracks" + path).catch(error => error) as
+      (Failure & { error?: Failure; response?: Failure; message?: string; tracks?: unknown[] }) | undefined;
+    const status = Number(result?.error?.status ?? result?.status ?? result?.response?.status);
+    if (status === 429 || /\b429\b|too many requests/i.test(result?.message ?? String(result))) {
+      const headers = result?.headers ?? result?.response?.headers;
+      const retry = headers?.get?.("Retry-After") ?? headers?.["retry-after"] ?? headers?.["Retry-After"];
+      const wait = retryAfterMs(String(retry ?? "")) ?? 0;
+      trackRetryAt = Math.max(trackRetryAt, Date.now() + Math.max(60_000, wait));
+      return;
+    }
+    if (isTtmlTrack(result) || Array.isArray(result?.tracks)) return result;
+    // Some host versions discard the HTTP status entirely.
+    if (!status) trackRetryAt = Math.max(trackRetryAt, Date.now() + 15_000);
+  }
   async function lookupWebTrack(id: string) {
     if (!/^[A-Za-z0-9]{22}$/.test(id)) return;
-    const track = await spotifyWeb?.get(`https://api.spotify.com/v1/tracks/${id}`).catch(() => undefined);
-    return isTtmlTrack(track) ? track : undefined;
+    const cached = webTracks.get(id);
+    if (cached && cached.expires > Date.now()) return cached.result;
+    if (Date.now() < trackRetryAt) return;
+    const entry = { expires: Infinity, result: requestTracks("/" + id).then(track => {
+      const valid = isTtmlTrack(track);
+      entry.expires = Date.now() + (valid ? 30 : 5) * 60_000;
+      return valid ? track : undefined;
+    }) };
+    webTracks.set(id, entry);
+    if (webTracks.size > 128) webTracks.delete(webTracks.keys().next().value!);
+    return entry.result;
   }
   async function lookupTrack(id: string) {
     const track = await lookupWebTrack(id);
@@ -707,7 +738,7 @@ export function getHost() {
     lookupTrack,
     async lookupTracks(ids: string[]) {
       if (!spotifyWeb || !ids.length || ids.length > 50 || ids.some(id => !/^[A-Za-z0-9]{22}$/.test(id))) return;
-      const result = await spotifyWeb.get("https://api.spotify.com/v1/tracks?ids=" + ids.join(",")) as { tracks?: unknown[] };
+      const result = await requestTracks("?ids=" + ids.join(",")) as { tracks?: unknown[] } | undefined;
       if (Array.isArray(result?.tracks) && result.tracks.length === ids.length)
         return result.tracks.map(track => isTtmlTrack(track) ? track : undefined);
     },

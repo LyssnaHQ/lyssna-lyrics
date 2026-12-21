@@ -73,7 +73,7 @@ export async function readMissingSongwriters(track: Track, duration: number, lyr
     if (writers.length) return writers;
   }
   if (appleEnabled && !lyrics.source.startsWith("Apple Music")) {
-    const apple = await readLyrics(track, duration, ["apple"], host);
+    const apple = await readLyrics(track, duration, ["apple"], host, { creditsOnly: true });
     if (apple?.songwriters?.length) return apple.songwriters;
   }
   return host.lookupSongwriters(track.id);
@@ -179,7 +179,7 @@ function timingRank(lyrics: Lyrics) {
 }
 
 type ReadOptions = { preferred?: LyricSource; onUnavailable?: () => void; previousLyrics?: Lyrics; appleSyncPreference?: AppleSyncPreference;
-  forCaptions?: boolean; timedOnly?: boolean; forCreator?: boolean; allowLrcRedAi?: boolean };
+  forCaptions?: boolean; timedOnly?: boolean; forCreator?: boolean; allowLrcRedAi?: boolean; creditsOnly?: boolean };
 export type SyncVersions = { apple: Lyrics; lyssna: Lyrics };
 type LyricsSelection = { lyrics?: Lyrics; syncVersions?: SyncVersions };
 
@@ -189,7 +189,7 @@ export async function readLyrics(track: Track, duration: number, sources: LyricS
 
 export async function readLyricsSelection(track: Track, duration: number, sources: LyricSource[], host: Host, {
   preferred, onUnavailable, previousLyrics, appleSyncPreference, forCaptions, timedOnly = forCaptions, forCreator, allowLrcRedAi = false,
-  displayUncurated, onProvisionalLyrics, onGimmicks, isCurrent = () => true,
+  displayUncurated, onProvisionalLyrics, onGimmicks, isCurrent = () => true, creditsOnly,
 }: ReadOptions & { displayUncurated?: boolean; onProvisionalLyrics?: (lyrics: Lyrics) => void;
   onGimmicks?: (gimmicks: SongGimmicks) => void; isCurrent?: () => boolean } = {}): Promise<LyricsSelection> {
   const available = (id: LyricSource) => (!track.local || id !== "spotify") && (!forCreator || id !== "unison");
@@ -248,10 +248,11 @@ export async function readLyricsSelection(track: Track, duration: number, source
   let appleLookup: Promise<Lyrics | null | undefined> | undefined;
   const readApple = () => appleLookup ??= (async () => {
     const { apple, appleHint } = await readTrack();
-    if (apple) return apple;
+    if (apple || !isCurrent()) return apple;
     // Availability describes the other sync. Fetch its file only when needed.
     const lyrics = await readLyssnaLyrics(track, lookupIsrc, "apple_music", duration, {
       appleHint,
+      allowSearch: () => !creditsOnly && isCurrent(),
       onGimmicks: onGimmicks && (gimmicks => { appleGimmicks = gimmicks; }),
     }).catch(() => undefined);
     return lyrics === undefined ? unavailable("apple") : lyrics;
@@ -265,7 +266,7 @@ export async function readLyricsSelection(track: Track, duration: number, source
       return (await readApple()) ?? undefined;
     } else if (id === "spotify") {
       return readCached(track.id, "spotify", async () =>
-        parseSpotifyLyrics(await within(host.spotifyLyrics(track.id), 7000), duration), 30_000);
+        parseSpotifyLyrics(await within(host.spotifyLyrics(track.id), 7000), duration), 5 * 60_000, 5 * 60_000);
     } else {
       const sourceTrack = id === "lrcred" && !track.isrc
         ? { ...track, isrc: await lookupIsrc(track.id, track.isrc).catch(() => undefined) } : track;

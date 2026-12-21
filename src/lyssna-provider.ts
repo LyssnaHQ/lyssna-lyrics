@@ -54,7 +54,8 @@ const songPaths = new Map<string, Set<string>>();
 // long as its response also pins its words, readings and derived views.
 const parsed = new WeakMap<LyricsView, { isrc?: string; duration?: number; lyrics: WeakRef<Lyrics> }>();
 const appleCredits = new Map<string, Promise<boolean | undefined>>();
-const appleSearches = new Map<string, { expires: number; result: Promise<number | null | undefined> }>();
+type AppleSong = { trackId: number; trackName: string; artistName: string; trackTimeMillis: number };
+const appleSearches = new Map<string, { expires: number; result: Promise<AppleSong[] | undefined> }>();
 const pendingAuthors = new Map<string, Promise<LyssnaContributor | undefined>>();
 const songwriters = new Map<string, { expires: number; value: Promise<string[]> }>();
 let disk: Promise<Cache | undefined> | undefined;
@@ -483,38 +484,41 @@ async function searchAppleSong(track: Track, duration: number) {
   if (!title || !artist || !(duration > 0)) return null;
   const url = new URL("https://itunes.apple.com/search");
   url.search = new URLSearchParams({ term: `${track.title} ${artistName}`, media: "music", entity: "song", limit: "10" }).toString();
-  const key = `${url.href}:${Math.round(duration / 10)}`;
-  const cached = appleSearches.get(key);
-  if (cached && cached.expires > Date.now()) return cached.result;
-  if (Date.now() < appleSearchRetryAt) return;
-  const entry = { expires: Infinity, result: load().then(result => {
-    entry.expires = Date.now() + (result === undefined ? 60_000 : 5 * 60_000);
-    return result;
-  }) };
-  appleSearches.set(key, entry);
-  if (appleSearches.size > cacheLimit) appleSearches.delete(appleSearches.keys().next().value!);
-  return entry.result;
+  // Duration affects matching, not the search. Share the same response across
+  // player, captions and creator even when their reported lengths differ.
+  let entry = appleSearches.get(url.href);
+  if (!entry || entry.expires <= Date.now()) {
+    if (Date.now() < appleSearchRetryAt) return;
+    appleSearchRetryAt = Date.now() + 4_000;
+    const request = { expires: Infinity, result: load().then(result => {
+      request.expires = Date.now() + (result ? 30 : 10) * 60_000;
+      return result;
+    }) };
+    appleSearches.set(url.href, request);
+    if (appleSearches.size > cacheLimit) appleSearches.delete(appleSearches.keys().next().value!);
+    entry = request;
+  }
+  const results = await entry.result;
+  if (!results) return;
+  return results
+    .filter(song => Number.isSafeInteger(song?.trackId) && song.trackId > 0 &&
+      normalized(song.trackName) === title && ` ${normalized(song.artistName)} `.includes(` ${artist} `) &&
+      Math.abs(song.trackTimeMillis - duration) <= 2_000)
+    .sort((a, b) => Math.abs(a.trackTimeMillis - duration) - Math.abs(b.trackTimeMillis - duration))[0]?.trackId ?? null;
 
   async function load() {
     try {
       const response = await fetch(url, { credentials: "omit", signal: AbortSignal.timeout(4_000) });
       if (response.status === 429 || response.status === 503) {
-        const wait = retryAfterMs(response.headers.get("Retry-After")) ?? 60_000;
-        appleSearchRetryAt = Math.max(appleSearchRetryAt, Date.now() + Math.max(1_000, wait));
+        const wait = retryAfterMs(response.headers.get("Retry-After")) ?? 0;
+        appleSearchRetryAt = Date.now() + Math.max(5 * 60_000, wait);
       }
       if (!response.ok) return;
-      const { results } = await response.json() as {
-        results?: { trackId: number; trackName: string; artistName: string; trackTimeMillis: number }[];
-      };
-      if (!Array.isArray(results)) return;
-      return results
-        .filter(song => Number.isSafeInteger(song.trackId) && song.trackId > 0 &&
-          normalized(song.trackName) === title && ` ${normalized(song.artistName)} `.includes(` ${artist} `) &&
-          Math.abs(song.trackTimeMillis - duration) <= 2_000)
-        .sort((a, b) => Math.abs(a.trackTimeMillis - duration) - Math.abs(b.trackTimeMillis - duration))[0]?.trackId ?? null;
+      const { results } = await response.json() as { results?: AppleSong[] };
+      if (Array.isArray(results)) return results;
     } catch {
       // A rate-limit page without CORS headers reaches the plugin as a fetch failure.
-      appleSearchRetryAt = Math.max(appleSearchRetryAt, Date.now() + 60_000);
+      appleSearchRetryAt = Math.max(appleSearchRetryAt, Date.now() + 5 * 60_000);
     }
   }
 }
@@ -572,7 +576,7 @@ export function readNewYearCalendar() {
 type AppleHint = { isrc: string; timing: NonNullable<Lyrics["available"]>["apple_music"]; checkedAt?: number };
 
 async function readAppleLyrics(track: Track, isrc: string | undefined, duration: number, onGimmicks?: ReportGimmicks,
-  hint?: AppleHint) {
+  hint?: AppleHint, allowSearch?: () => boolean) {
   // A known recording and duration are enough for the first lookup. Only
   // wait for Spotify's alternate recording IDs if the primary one misses.
   let length = duration;
@@ -631,7 +635,7 @@ async function readAppleLyrics(track: Track, isrc: string | undefined, duration:
     const lyrics = await byId("isrc", code);
     if (lyrics !== null) return lyrics;
   }
-  if (track.local) return null;
+  if (track.local || allowSearch?.() === false) return null;
   const appleId = await searchAppleSong(track, length);
   if (appleId == null) return appleId;
   return byId("apple_music", String(appleId));
@@ -639,8 +643,8 @@ async function readAppleLyrics(track: Track, isrc: string | undefined, duration:
 
 // A definitive miss is null. An unavailable lookup is undefined.
 export async function readLyssnaLyrics(track: Track, lookupIsrc: Host["lookupIsrc"], source: Source = "lyssna", duration = 0,
-  { onGimmicks, uncurated = false, appleHint }: {
-    onGimmicks?: ReportGimmicks; uncurated?: boolean; appleHint?: AppleHint;
+  { onGimmicks, uncurated = false, appleHint, allowSearch }: {
+    onGimmicks?: ReportGimmicks; uncurated?: boolean; appleHint?: AppleHint; allowSearch?: () => boolean;
   } = {}): Promise<Lyrics | null | undefined> {
   if (!track.local && !/^[A-Za-z0-9]{22}$/.test(track.id)) return;
   const isrc = await trackCode(track, lookupIsrc);
@@ -648,7 +652,7 @@ export async function readLyssnaLyrics(track: Track, lookupIsrc: Host["lookupIsr
     if (onGimmicks) void readNewYearCalendar().then(calendar => { if (calendar) onGimmicks(calendar); });
     return null;
   }
-  if (source === "apple_music") return readAppleLyrics(track, isrc, duration, onGimmicks, appleHint);
+  if (source === "apple_music") return readAppleLyrics(track, isrc, duration, onGimmicks, appleHint, allowSearch);
   const length = await trackLength(track, duration);
   const answer = await readTrackPath(track.id, trackLyricsPath(track.id, isrc, uncurated, length));
   if (answer?.gimmicks) onGimmicks?.(answer.gimmicks);

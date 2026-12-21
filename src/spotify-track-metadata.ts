@@ -149,7 +149,10 @@ export function spotifyTrackMetadata(id: string) {
         : fromProtobuf(new Uint8Array(await response.arrayBuffer()));
       return normalize(raw, id);
     }).catch(() => undefined).then((result) => {
-      if (!result && cache.get(id) === pending) cache.delete(id);
+      // ISRC, duration and alternate recording lookups can all miss in one pass.
+      if (!result) window.setTimeout(() => {
+        if (cache.get(id) === pending) cache.delete(id);
+      }, 60_000);
       return result;
     });
   cache.set(id, pending);
