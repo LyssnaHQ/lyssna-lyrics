@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-fe0bd8c
+
+### ✨ Highlights
+
+- During the **New Year** event, a gold countdown dial expands for the final ten seconds and reveals the new year at midnight.
+- Hourly fireworks now feature rising rockets and trails of falling sparks. Local midnight gets a longer show with paired bursts and a faster finale.
+
 ## v1.7.0-bd129fc
 
 ### ✨ Highlights
