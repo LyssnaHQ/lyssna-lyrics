@@ -1,4 +1,5 @@
 import { Dropdown } from "../dropdown";
+import { diagnosticLoggingEnabled, logCreatorTiming } from "../diagnostics";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowRightToLine, Crosshair, Eye, EyeOff, MicVocal, Music2, SlidersHorizontal, Plus, Settings2, Trash2, ZoomIn, ZoomOut } from "lucide-react";
 import { IS_MAC, useCreatorEnvironment, useCreatorTick, type CreatorScrub } from "./environment";
@@ -354,7 +355,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const rulerDrag = useRef<RulerDrag>(undefined);
   const rulerTip = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
-  const painted = useRef<{ x: number; readout: number }>(undefined);
+  const painted = useRef<{ x: number; readout: number; position: number; time: number; revision: number }>(undefined);
   const hoverLine = useRef<HTMLDivElement>(null);
   const hoverTip = useRef<HTMLDivElement>(null);
   const hoverPoint = useRef<{ x: number; y: number }>(undefined);
@@ -477,7 +478,16 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     const readout = !playing || rulerDrag.current || !previous || Math.abs(position - previous.readout) >= 100
       ? position : previous.readout;
     if (previous?.readout !== readout) ruler.current?.setAttribute("aria-valuenow", String(readout));
-    painted.current = { x, readout };
+    const time = window.performance.now();
+    const revision = seekRevision();
+    if (previous && previous.revision === revision && !rulerDrag.current &&
+        Math.abs(position - previous.position) > 100 && diagnosticLoggingEnabled()) {
+      logCreatorTiming(window, "spectrogram-step", {
+        previousMs: previous.position, positionMs: position, elapsedMs: time - previous.time,
+        playing, seekRevision: revision,
+      });
+    }
+    painted.current = { x, readout, position, time, revision };
   };
   useCreatorTick(playing, true, raw => {
     const shown = rulerDrag.current?.position ?? displayPosition(raw);

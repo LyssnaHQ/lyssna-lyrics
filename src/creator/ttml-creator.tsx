@@ -2292,7 +2292,7 @@ export function TtmlCreator({
   };
 
   const tap = useCallback(
-    (at?: number, timing?: DiagnosticFields) => Math.round(read(at, timing) + offset),
+    (at?: number, timing?: DiagnosticFields) => Math.round(read(at, timing, "tap") + offset),
     [read, offset],
   );
   const seek = useCallback(

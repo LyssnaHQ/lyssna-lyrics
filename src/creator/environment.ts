@@ -30,7 +30,7 @@ export type CreatorEnvironmentValue = {
   portal: HTMLElement;
   view: Window & typeof globalThis;
   editorScale: number;
-  read: (at?: number, timing?: DiagnosticFields) => number;
+  read: (at?: number, timing?: DiagnosticFields, purpose?: "tap") => number;
   isAuditioning: () => boolean;
   seekRevision: () => number;
   watchPosition(listener: () => void): () => void;

@@ -9,28 +9,35 @@ export function createCreatorPlaybackClock() {
   let settleUntil = 0;
   let seek: { source: string | undefined; position: number; time: number; expected: number; sampled: number; rate?: number } | undefined;
   let seekRevision = 0;
-  let pause: { source: string; position: number; confirmed?: number; nativeUntil?: number } | undefined;
+  let pause: { source: string; position: number; raw: number; confirmed?: number; nativeUntil?: number } | undefined;
+  let resuming = false;
 
   const clock = {
     seekRevision: () => seekRevision,
+    smoothingResume: () => resuming && !seek && !pause,
     holdPause(source: string, position: number, nativeUntil?: number) {
-      pause = { source, position, nativeUntil };
+      // The marker can still be catching up from the previous resume. Compare
+      // Spotify samples to each other when deciding whether the user sought.
+      const raw = last?.source === source && seek?.source !== source ? last.raw : position;
+      pause = { source, position, raw, nativeUntil };
     },
     cancelNativePause() {
       if (pause?.nativeUntil !== undefined && pause.confirmed === undefined) pause = undefined;
     },
     seek(source: string | undefined, position: number, time: number) {
       pause = undefined;
+      resuming = false;
       seekRevision++;
       seek = { source, position, time, expected: position, sampled: time };
     },
     read(source: string | undefined, raw: number, now: number, rate: number, paused: boolean, at = now, pausing = false) {
       let previous = last?.source === source ? last : undefined;
+      if (!previous || paused) resuming = false;
       if (!Number.isFinite(raw)) raw = previous?.raw ?? 0;
       const pending = seek?.source === source ? seek : undefined;
       // Keep the editor at the input time through Spotify's pause acknowledgement.
       if (pause) {
-        const advance = raw - pause.position;
+        const advance = raw - (pause.confirmed ?? pause.raw);
         const nativePending = pause.nativeUntil !== undefined && now < pause.nativeUntil;
         const settlingSeek = pending && now - pending.time < seekTimeoutMs;
         const nearAnchor = advance >= -seekToleranceMs && advance <= settleMs;
@@ -48,10 +55,9 @@ export function createCreatorPlaybackClock() {
           last = { source, position: pause.position, raw, time: now, rate: 0 };
           return pause.position;
         }
+        resuming = !paused && pause.source === source && !!previous && Math.abs(advance) <= 300;
         pause = undefined;
-        // Let the existing rate-change smoothing reconcile the first live
-        // sample with the frozen marker. Only snap for a real discontinuity.
-        if (paused || Math.abs(advance) > 300) previous = undefined;
+        if (!resuming) previous = undefined;
       }
       let position = raw;
       if (pending) {
@@ -76,17 +82,23 @@ export function createCreatorPlaybackClock() {
         } else if (!rate) {
           if (now >= settleUntil && Math.abs(rawDelta) > 35) position = raw;
         } else if ((now >= settleUntil && Math.abs(rawDelta - elapsed * rate) > 300 && Math.abs(rawDelta) > 250) ||
-          (elapsed > 250 && Math.abs(raw - position) > 250)) {
+          (elapsed > (resuming ? seekTimeoutMs : settleMs) && Math.abs(raw - position) > 250)) {
           position = raw;
+          resuming = false;
         } else {
-          const step = elapsed * previous.rate;
+          // A delayed first paint should not consume the entire resume gap.
+          const step = (resuming ? Math.min(elapsed, 40) : elapsed) * previous.rate;
           const predicted = position + step;
           const correction = (raw - predicted) * Math.min(1, elapsed / 65);
-          const adjustment = Math.max(-step * 0.45, Math.min(step * 0.45, correction));
+          // Repeated short play/pause cycles can add more lag than a fixed
+          // correction can recover. Ease larger gaps down across frames.
+          const catchUp = resuming ? Math.min(1.5, Math.max(0.45, (raw - predicted) / 350)) : 0.45;
+          const adjustment = Math.max(-step * 0.45, Math.min(step * catchUp, correction));
           // If the player has started progressing from an older anchor, let
           // the playhead move with it while the timing error closes.
           const limit = Math.max(raw + 65, position + Math.max(0, Math.min(rawDelta, step)) * 0.55);
           position = Math.max(position, Math.min(limit, predicted + adjustment));
+          if (Math.abs(raw - position) < 1) resuming = false;
         }
       } else {
         // The old surface can read while React is switching to the new source.

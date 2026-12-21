@@ -518,7 +518,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   }, [audioForSong, auditioning, host, stopExactClip, updatePosition]);
 
   const lastSample = useRef<{ uri: string; paused: boolean; position: number; now: number }>(undefined);
-  const read: CreatorEnvironmentValue["read"] = useCallback((at, timing) => {
+  const read: CreatorEnvironmentValue["read"] = useCallback((at, timing, purpose) => {
     const now = view.performance.now();
     const audition = exactClip.current;
     if (audition && audition.uri === current?.uri) {
@@ -532,9 +532,12 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     const paused = !audioForSong && host.paused();
     const rate = !element && !paused && host.playing() && spotifyCommand.current?.wanted !== false ? 1 : 0;
     const spotifyPosition = audioForSong?.positionMs ?? host.position();
-    const position = element ? playbackClock.readMedia(element, replay?.startMs ?? 0, now, at)
+    const marker = element ? playbackClock.readMedia(element, replay?.startMs ?? 0, now, at)
       : playbackClock.read(audioForSong?.url ?? current?.uri, spotifyPosition, now, rate, paused, at,
         !audioForSong && spotifyCommand.current?.wanted === false);
+    // A visual correction after resume must not shift a user's timing key.
+    const position = purpose === "tap" && rate && playbackClock.smoothingResume() && Number.isFinite(spotifyPosition)
+      ? spotifyPosition + ((at ?? now) - now) * rate : marker;
     if (!audioForSong && current && diagnosticLoggingEnabled() && at === undefined) {
       const previous = lastSample.current;
       if (previous?.uri === current.uri && previous.paused !== paused) {
