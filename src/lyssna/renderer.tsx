@@ -272,20 +272,20 @@ export function LyricsDisplay({
   const gap = useMemo(() => lyrics.synced && selected === undefined
     ? vocalGap(lyrics.lines, followBoundary) : undefined, [lyrics, selected, followBoundary]);
   const scrollGap = !placingCue && gap && lyrics.lines.some((line) => !line.background && line.start_ms === gap.end) ? gap : undefined;
-  const { gapsAfterLine, gapsBelowHeading } = useMemo(() => {
+  const { gapsAfterLine, gapsBeforeHeading } = useMemo(() => {
     const sectionStarts = new Map<number, number>();
     if (showSections) lyrics.lines.forEach((line, index) => {
       if (line.section && !sectionStarts.has(line.start_ms)) sectionStarts.set(line.start_ms, index);
     });
     const gapsAfterLine = new Map<number, VocalGap>();
-    const gapsBelowHeading = new Map<number, VocalGap>();
+    const gapsBeforeHeading = new Map<number, VocalGap>();
     for (const item of vocalGaps(lyrics.lines)) {
       const heading = sectionStarts.get(item.end);
       // The opening countdown sits above the first section heading.
       if (item.after === -1 || heading === undefined) gapsAfterLine.set(item.after, item);
-      else gapsBelowHeading.set(heading, item);
+      else gapsBeforeHeading.set(heading, item);
     }
-    return { gapsAfterLine, gapsBelowHeading };
+    return { gapsAfterLine, gapsBeforeHeading };
   }, [lyrics.lines, showSections]);
   const active = useMemo(() => activeLines(lyrics.lines, scrollBoundary), [lyrics.lines, scrollBoundary]);
   // Keep the latest lead centered through its end and any overlapping backing vocals.
@@ -683,7 +683,7 @@ export function LyricsDisplay({
   // The active countdown installs its clock in a child layout effect.
   useLayoutEffect(() => {
     if (gap) countdown.current?.(followPosition);
-  }, [gap, followPosition, settings.reduce_motion, gapsAfterLine, gapsBelowHeading]);
+  }, [gap, followPosition, settings.reduce_motion, gapsAfterLine, gapsBeforeHeading]);
   // Keep a periodic React tick for the queue, credits and transport.
   useLayoutEffect(() => {
     if (!frameConsumer || !playing || !lyrics.synced || !following ||
@@ -743,8 +743,8 @@ export function LyricsDisplay({
         const blur = !lyrics.synced || captions || playing ? 0 : lineBlur(distance) * (compact ? 0.625 : 1);
         return (
           <Fragment key={`${line.start_ms}-${index}`}>
+            {waitingDots(gapsBeforeHeading.get(index))}
             {showSections && line.section && <SectionHeading line={line} label={lowerSections ? line.section.toLowerCase() : line.section} blur={blur} voices={voice?.headingVoices} />}
-            {waitingDots(gapsBelowHeading.get(index))}
             <LyricRow
               line={line}
               distantHeight={!playing && !sung && distance > 2 && !voiceGlow ? distantHeight : undefined}
@@ -781,7 +781,7 @@ export function LyricsDisplay({
         );
       })}
     </>;
-  }, [lyrics, distant, provisional, ends, rowTime, scrollBoundary, active, primary, gapStart, gapsAfterLine, gapsBelowHeading,
+  }, [lyrics, distant, provisional, ends, rowTime, scrollBoundary, active, primary, gapStart, gapsAfterLine, gapsBeforeHeading,
     settings.reduce_motion, songVoices, voiceLead, voiceTime, fading, captions, compact, showSections, lowerSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts, tuning]);
   if (lyrics.instrumental)
     return (
