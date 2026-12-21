@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-60e73a7
+
+### ✨ Highlights
+
+- **TTML Creator** stacks overlapping background words in separate spectrogram rows, even on the same line. Earlier words sit above later ones so you can see each start time and drag the right word.
+
 ## v1.7.0-46aeab9
 
 ### ✨ Highlights
