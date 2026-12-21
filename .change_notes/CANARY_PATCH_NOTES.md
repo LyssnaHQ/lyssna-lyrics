@@ -1,5 +1,16 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-8016c13
+
+### ✨ Highlights
+
+- **Voice view** starts on in the TTML Creator spectrogram unless you've saved a preference.
+- The walkthrough opens the spectrogram for the waveform step and explains how to record Spotify audio for a clearer view.
+
+### 🛠️ Fixes
+
+- Walkthrough cards stay inside the editor so Spotify's sidebar won't cover the instructions or navigation buttons.
+
 ## v1.7.0-c91c771
 
 ### ✨ Highlights
