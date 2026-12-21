@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-7bbec67
+
+### ✨ Highlights
+
+- Streaming with friends? Turn on **Full celebration in every time zone** in **Seasonal effects** to share the big countdown, greeting and 30-second fireworks finale at each midnight.
+
 ## v1.7.0-f1ec482
 
 ### ✨ Highlights
