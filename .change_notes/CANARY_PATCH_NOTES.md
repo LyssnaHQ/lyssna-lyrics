@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-bd5d207
+
+### ✨ Highlights
+
+- **TTML Creator** suggests shared artist colors and blends them for group vocals. Song-specific colors take priority. Turn off **Suggest singer colors** under **Settings > Automation**.
+- Reviewers can save or clear an artist's shared default from the singer color picker.
+- Enable **Settings > Advanced > Connection status** to see Lyssna API ping in Spotify's top bar. Click it to check services and copy diagnostics.
+
 ## v1.7.0-067e048
 
 ### ✨ Highlights
