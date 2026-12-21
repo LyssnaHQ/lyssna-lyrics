@@ -1,5 +1,16 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-fcb8f17
+
+### ✨ Highlights
+
+- In **Canvas**, the song details sit above the New Year countdown. The wider of the clock and **Up next** rows sits at the bottom.
+- At local midnight, the small dial glides into the final ten-second countdown as the other text fades away.
+
+### 🛠️ Fixes
+
+- Lyssna reuses Spotify and iTunes results and pauses lookups after rate limits. Missing songwriter credits no longer trigger an iTunes search.
+
 ## v1.7.0-24b2ecf
 
 ### ✨ Highlights
