@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-79bfbe1
+
+### 🛠️ Fixes
+
+- "Revolutionaries" now follows your remembered splits, the shared dictionary and the usual syllable suggestions in playback and TTML Creator.
+
 ## v1.7.0-3f95961
 
 ### 🛠️ Fixes
