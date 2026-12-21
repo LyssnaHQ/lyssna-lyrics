@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-721ad6a
+
+### ✨ Highlights
+
+- **TTML Creator** waits for complete line timing before applying automatic case fixes to partially timed lines. Moving a word to the front no longer lets a line-start correction capitalize a later word or syllable.
+
 ## v1.7.0-8016c13
 
 ### ✨ Highlights
