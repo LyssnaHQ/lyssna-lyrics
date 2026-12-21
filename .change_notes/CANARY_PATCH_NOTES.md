@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-8f04a98
+
+### ✨ Highlights
+
+- Turn up **Firework sound volume** in **Seasonal effects** to hear whistles, booms and crackles follow New Year fireworks across the screen. Sound starts at 0% and stays muted during Lyssna recording.
+
 ## v1.7.0-52bc90b
 
 ### ✨ Highlights
