@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-456cb8a
+
+### ✨ Highlights
+
+- **Canvas** now sorts the title, artist, clock and **Up next** rows together from shortest to widest. Long song titles can sit below the countdown.
+
 ## v1.7.0-7bbec67
 
 ### ✨ Highlights
