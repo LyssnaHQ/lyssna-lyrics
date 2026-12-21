@@ -889,7 +889,7 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   max-width: 100%;
   width: auto;
   margin: 0;
-  translate: none;
+  translate: 0 var(--canvas-row-shift, 0px);
   text-align: left;
 }
 
@@ -950,7 +950,7 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 }
 
 .lyssna-lyrics-view .canvas-lyrics:not(.narrow) .lyrics-details {
-  margin-bottom: calc(var(--canvas-toolbar-offset, 0px) + var(--canvas-countdown-space, 0px));
+  margin-bottom: var(--canvas-toolbar-offset, 0px);
 }
 
 .lyssna-lyrics-view.immersive .canvas-lyrics:not(.narrow) .lyrics-details {
@@ -1053,8 +1053,8 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   transform-origin: left;
 }
 
-.lyssna-lyrics-view [data-dock="canvas"][data-cities-first] .new-year-cities {
-  order: -1;
+.lyssna-lyrics-view [data-dock="canvas"] > :is(.new-year-dial, .new-year-face, .new-year-cities) {
+  translate: 0 var(--canvas-row-shift, 0px);
 }
 
 .lyssna-lyrics-view .artwork-right .lyrics-new-year-countdown[data-dock="canvas"]:not([data-spotlight]) {
@@ -1257,7 +1257,7 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 }
 
 @keyframes lyssna-countdown-exit {
-  to { opacity: 0; translate: 0 5px; }
+  to { opacity: 0; }
 }
 
 @keyframes lyssna-midnight-glow {

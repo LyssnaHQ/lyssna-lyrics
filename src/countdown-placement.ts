@@ -1,8 +1,39 @@
 import { useLayoutEffect, useRef } from "react";
 
+// Both containers share a bottom edge. Measure untransformed layout boxes so
+// moving one row cannot change its position in the next width comparison.
+function stackCanvasRows(details: HTMLElement, clock: HTMLElement, dial: HTMLElement, face: HTMLElement,
+  cities: HTMLElement | null, scale: number) {
+  const rows = Array.from(details.querySelectorAll<HTMLElement>(".lyrics-title, .lyrics-artists"), node => ({
+    node, width: node.offsetWidth, height: node.offsetHeight, factor: 1,
+  }));
+  const metadata = new Set(rows.map(row => row.node));
+  rows.push({
+    node: dial, width: (face.offsetLeft + face.offsetWidth - dial.offsetLeft) * scale,
+    height: Math.max(dial.offsetHeight, face.offsetHeight) * scale, factor: scale,
+  });
+  if (cities?.offsetWidth) {
+    const fit = Math.min(1, clock.offsetWidth / cities.offsetWidth);
+    rows.push({ node: cities, width: cities.offsetWidth * scale * fit, height: cities.offsetHeight * scale * fit, factor: scale });
+  }
+  rows.sort((a, b) => b.width - a.width);
+  let bottom = 0;
+  let previous: HTMLElement | undefined;
+  for (const { node, height, factor } of rows) {
+    if (previous) bottom += metadata.has(node) && metadata.has(previous) ? 4 : 9 * scale;
+    const parent = metadata.has(node) ? details : clock;
+    const center = parent.offsetHeight - node.offsetTop - node.offsetHeight / 2;
+    const shift = center - (bottom + height / 2) / factor;
+    node.style.setProperty("--canvas-row-shift", shift + "px");
+    if (node === dial) face.style.setProperty("--canvas-row-shift", shift + "px");
+    bottom += height;
+    previous = node;
+  }
+}
+
 export function useCountdownPlacement(docked: boolean, trackId: string, exiting: boolean, spotlight: boolean, motion: boolean) {
   const ref = useRef<HTMLDivElement>(null);
-  const origin = useRef<{ dial: DOMRect; details?: HTMLElement; top?: number } | null>(null);
+  const origin = useRef<{ dial: DOMRect; rows: { node: HTMLElement; top: number }[] } | null>(null);
   useLayoutEffect(() => {
     const clock = ref.current;
     const page = clock?.closest<HTMLElement>(".lyrics-page");
@@ -12,8 +43,9 @@ export function useCountdownPlacement(docked: boolean, trackId: string, exiting:
     const face = clock.querySelector<HTMLElement>(".new-year-face");
 
     function clearCanvas() {
-      page?.style.removeProperty("--canvas-countdown-space");
-      clock?.removeAttribute("data-cities-first");
+      page?.querySelectorAll<HTMLElement>(".lyrics-album .lyrics-details > *")
+        .forEach(node => node.style.removeProperty("--canvas-row-shift"));
+      for (const node of [dial, face, cities]) node?.style.removeProperty("--canvas-row-shift");
     }
 
     function place() {
@@ -34,18 +66,15 @@ export function useCountdownPlacement(docked: boolean, trackId: string, exiting:
       const maxScale = 2.2;
       let x: number, y: number, scale: number;
       const canvas = album.querySelector<HTMLElement>(":scope > .lyrics-canvas-cover");
-      if (page.classList.contains("canvas-lyrics") && canvas?.offsetWidth && details?.offsetWidth) {
-        // Compare the two rows before scaling long city lists to fit.
-        const rowWidth = dial && face ? face.offsetLeft + face.offsetWidth - dial.offsetLeft : 0;
-        clock.toggleAttribute("data-cities-first", !!cities && cities.offsetWidth <= rowWidth);
+      if (page.classList.contains("canvas-lyrics") && canvas?.offsetWidth && details?.offsetWidth && dial && face) {
         const right = page.classList.contains("artwork-right");
         const edge = details.offsetLeft + (right ? details.offsetWidth : 0);
         const room = right ? edge - canvas.offsetLeft : canvas.offsetLeft + canvas.offsetWidth - edge;
         scale = Math.min(maxScale, (room - gap) / width, page.clientHeight * 0.32 / height);
         x = right ? edge - width * scale : edge;
         y = 0;
-        page.style.setProperty("--canvas-countdown-space", height * scale + gap + "px");
         clock.dataset.dock = "canvas";
+        stackCanvasRows(details, clock, dial, face, cities, scale);
       } else {
         clearCanvas();
         const bottom = album.offsetTop + album.offsetHeight;
@@ -72,7 +101,7 @@ export function useCountdownPlacement(docked: boolean, trackId: string, exiting:
       resize.observe(clock);
       if (cities) resize.observe(cities);
       if (face) resize.observe(face);
-      page.querySelectorAll(".lyrics-album, .lyrics-canvas-cover, .lyrics-details")
+      page.querySelectorAll(".lyrics-album, .lyrics-canvas-cover, .lyrics-details, .lyrics-details > *")
         .forEach(node => resize.observe(node));
       place();
     }
@@ -99,11 +128,13 @@ export function useCountdownPlacement(docked: boolean, trackId: string, exiting:
       const details = clock.dataset.dock === "canvas"
         ? clock.closest(".lyrics-page")?.querySelector<HTMLElement>(".lyrics-album .lyrics-details") ?? undefined
         : undefined;
-      if (dial?.width) origin.current = { dial, details, top: details?.getBoundingClientRect().top };
+      const rows = Array.from(details?.querySelectorAll<HTMLElement>(".lyrics-title, .lyrics-artists") ?? [],
+        node => ({ node, top: node.getBoundingClientRect().top }));
+      if (dial?.width) origin.current = { dial, rows };
       return;
     }
     if (!previous || !spotlight) return;
-    const { dial, details, top } = previous;
+    const { dial, rows } = previous;
     const target = clock.getBoundingClientRect();
     if (!target.width) return;
     const dx = dial.left + dial.width / 2 - target.left - target.width / 2;
@@ -113,13 +144,13 @@ export function useCountdownPlacement(docked: boolean, trackId: string, exiting:
       { transform: `translate(-50%, -50%) translate(${dx}px, ${dy}px) scale(${dial.width / target.width})` },
       { transform: "translate(-50%, -50%) translate(0px, 0px) scale(1)" },
     ], timing);
-    const settle = details?.isConnected && top !== undefined ? details.animate([
-      { transform: `translateY(${top - details.getBoundingClientRect().top}px)` },
+    const settle = rows.filter(({ node }) => node.isConnected).map(({ node, top }) => node.animate([
+      { transform: `translateY(${top - node.getBoundingClientRect().top}px)` },
       { transform: "translateY(0px)" },
-    ], timing) : undefined;
+    ], timing));
     return () => {
       slide.cancel();
-      settle?.cancel();
+      settle.forEach(animation => animation.cancel());
     };
   }, [exiting, spotlight, motion]);
   return ref;
