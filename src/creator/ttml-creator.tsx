@@ -90,6 +90,7 @@ import {
   applyGeniusLyrics,
   fillGeniusTranslations,
   applySections,
+  fillSectionSingers,
   type GeniusKind,
   addMissing,
   bracketsToBackground,
@@ -225,6 +226,7 @@ import {
   loadKeys,
   saveKeys,
 } from "./ttml-keys";
+import { automationKey, creatorAutomations, type Automation } from "./automations";
 import {
   type DraftVersion,
   type SavedSong,
@@ -549,6 +551,12 @@ export function TtmlCreator({
     return Number.isInteger(value) && value >= 0 && value <= 100 ? value : defaultPrimaryShare;
   });
   const [autoSplit, setAutoSplit] = useState(() => readStorage(AUTO_SPLIT_KEY) !== "0");
+  const [automation, setAutomation] = useState(() => Object.fromEntries(creatorAutomations.map(([key]) =>
+    [key, readStorage(automationKey(key)) !== "0"])) as Record<Automation, boolean>);
+  // Keep the draft loader stable when preferences change during an edit.
+  const joinEnabled = useRef(automation.hyphens);
+  joinEnabled.current = automation.hyphens;
+  const joinWords = useCallback((input: CreatorLine[]) => joinEnabled.current ? joinHyphenated(input) : input, []);
   const [learned, setLearned] = useState(readLearnedSplits);
   const splitSyllables = useCallback((draft: CreatorLine[]) =>
     splitAllWords(draft, unit => cutAt(unit.text, suggestSplit(unit.text, learned, unit))),
@@ -564,9 +572,6 @@ export function TtmlCreator({
     geniusRequest.current = { uri: song.uri, text: request };
     return request;
   }, []);
-  useEffect(() => {
-    if (track && !draftPreview && !reviewing) void fetchGenius(track).catch(() => {});
-  }, [track, draftPreview, reviewing, fetchGenius]);
   useEffect(() => {
     if (!track && playing) setTrack(playing);
   }, [track, playing]);
@@ -599,12 +604,12 @@ export function TtmlCreator({
   // Only run at the point lyrics first enter a new draft. Restores, reviews,
   // subsequent text edits and resetting to the original source stay exact.
   const prepareNewDraft = useCallback((input: CreatorLine[]) => {
-    const draft = joinHyphenated(input);
+    const draft = joinWords(input);
     const initial = initialDraft.current;
     if (!autoSplit || reviewing || draftPreview || !initial || initial.stored ||
         initial.uri !== track?.uri || initial.lines.length || linesRef.current.length) return draft;
     return splitSyllables(draft);
-  }, [autoSplit, reviewing, draftPreview, track?.uri, splitSyllables]);
+  }, [autoSplit, reviewing, draftPreview, track?.uri, splitSyllables, joinWords]);
   const [romanizationMode, setRomanizationMode] = useState<LanguageMode>(() => {
     const mode = readStorage(creatorRomanizationKey);
     return mode === "inline" || mode === "replace" ? mode : "off";
@@ -755,13 +760,14 @@ export function TtmlCreator({
   useEffect(() => {
     if (!track) return;
     const draft = loadDraft(track.uri);
-    const loaded = joinHyphenated(draft?.lines ?? []);
+    const loaded = joinWords(draft?.lines ?? []);
     previewReturn.current = "position";
     setDraftReview(draft?.review);
     setReviewEdit(undefined);
     geniusTextDraft.current = undefined;
     initialDraft.current = { uri: track.uri, lines: loaded, stored: !!draft };
-    sectionSeed.current = undefined;
+    sectionSeed.current = draft && !draft.review && loaded.some(line => line.part && !line.singer)
+      ? { uri: track.uri, lines: loaded, text: draft.text, automatic: false } : undefined;
     replaceLines(loaded);
     setText(draft?.text ?? "");
     setMetadata(draft?.metadata);
@@ -785,7 +791,7 @@ export function TtmlCreator({
     history.current = { past: [], future: [] };
     setTextMode(false);
     return () => { flushDraft(false); snapshot(true); };
-  }, [track, flushDraft, snapshot, replaceLines]);
+  }, [track, flushDraft, snapshot, replaceLines, joinWords]);
 
   useEffect(() => {
     const leave = () => { flushDraft(false); snapshot(true); };
@@ -802,6 +808,11 @@ export function TtmlCreator({
         !draft?.stored || draft.uri !== track.uri || draft.lines !== lines || linesRef.current !== lines) return;
     const restored = restoreGeneratedBackgroundOrder(lines, lyrics);
     if (restored === lines) return;
+    const seed = sectionSeed.current;
+    if (seed?.lines === lines) {
+      seed.lines = restored;
+      if (seed.text === toText(lines)) seed.text = toText(restored);
+    }
     draft.lines = restored;
     replaceLines(restored);
     setText(previous => previous === toText(lines) ? toText(restored) : previous);
@@ -815,6 +826,7 @@ export function TtmlCreator({
       draftPreview ||
       reviewing ||
       editedFor.current === track.uri ||
+      !automation.lyrics ||
       state.lyrics_uri !== track.uri ||
       !lyrics?.lines.length ||
       lyrics.instrumental
@@ -837,6 +849,7 @@ export function TtmlCreator({
     here,
     draftPreview,
     prepareNewDraft,
+    automation.lyrics,
     reviewing,
     sourceLyrics,
     state.lyrics_uri,
@@ -864,7 +877,9 @@ export function TtmlCreator({
   useEffect(() => {
     const seed = sectionSeed.current;
     if (!track || draftPreview || reviewing || textMode || !seed || seed.uri !== track.uri ||
-        seed.text !== text || !lines.length || lines.some(line => line.part)) return;
+        seed.text !== text || !lines.length || linesRef.current !== lines) return;
+    const existing = lines.some(line => line.part);
+    if (existing ? !automation.singers || !lines.some(line => line.part && !line.singer) : !automation.sections) return;
     let active = true;
     let retry: number | undefined;
     const ready = () => active && root.isConnected && sectionSeed.current === seed &&
@@ -877,10 +892,12 @@ export function TtmlCreator({
       // Timing taps replace the array while Genius is loading. Align against
       // the latest timings, but never replace edited lyrics or vocal roles.
       if (!matchesSectionSeed(seed.lines, lines)) return;
-      const sections = applySections(lines, found);
-      if (!sections) return;
-      const tagged = duetsFromSingers(sections, track.artists, suggestDuet, primaryShare);
-      const taggedText = toText(tagged);
+      let tagged = existing ? fillSectionSingers(lines, found, track.artists, suggestDuet, primaryShare)
+        : applySections(lines, found, automation.singers);
+      if (!tagged) return;
+      if (!existing && automation.singers) tagged = duetsFromSingers(tagged, track.artists, suggestDuet, primaryShare);
+      // A saved draft may also contain unfinished edits in the text pane.
+      const taggedText = existing && text !== toText(lines) ? text : toText(tagged);
       if (seed.automatic && saved.current.content === contentOf(lines, text, draft.metadata)) {
         saved.current.content = contentOf(tagged, taggedText, draft.metadata);
       }
@@ -912,7 +929,8 @@ export function TtmlCreator({
     if (delay > 0) retry = window.setTimeout(() => { if (ready()) load(); }, delay);
     else load();
     return () => { active = false; window.clearTimeout(retry); };
-  }, [track, draftPreview, reviewing, textMode, lines, text, fetchGenius, reviewEditor, replaceLines, root, suggestDuet, primaryShare, window, notify]);
+  }, [track, draftPreview, reviewing, textMode, lines, text, fetchGenius, reviewEditor, replaceLines, root,
+    automation.sections, automation.singers, suggestDuet, primaryShare, window, notify]);
 
   const lastPosition = useRef<{ track: Track | undefined; position: number; seek: number }>(undefined);
   useEffect(() => {
@@ -932,7 +950,7 @@ export function TtmlCreator({
       previous.position > duration - 2500 &&
       position < 2000;
     lastPosition.current = { track, position, seek };
-    if (!wrapped) return;
+    if (!wrapped || !automation.pause) return;
     onPlayer({ command: "pause" });
     onPlayer({ command: "seek", positionMs: 0 });
   });
@@ -943,7 +961,7 @@ export function TtmlCreator({
       const previous = linesRef.current;
       const updated = typeof next === "function" ? next(previous) : next;
       if (lockText.current && !sameCreatorText(previous, updated)) return;
-      let value = lockText.current ? updated : joinHyphenated(updated);
+      let value = lockText.current ? updated : joinWords(updated);
       // Reattach colors when text editing, dragging or Genius replaces a heading.
       if (colors || previous.length !== value.length || value.some((line, i) =>
         line !== previous[i] && (line.singer !== previous[i].singer || line.voiceColors !== previous[i].voiceColors))) {
@@ -955,7 +973,7 @@ export function TtmlCreator({
       history.current.future = [];
       replaceLines(value);
     },
-    [replaceLines],
+    [replaceLines, joinWords],
   );
   const restoreHistory = useCallback((from: "past" | "future", to: "past" | "future") => {
     const entry = history.current[from].at(-1);
@@ -1050,7 +1068,7 @@ export function TtmlCreator({
           notify("Genius has no sections that match these lines.", true);
           return;
         }
-        const applied = changed ? joinHyphenated(kind === "sections" ? duetsFromSingers(changed, track.artists, suggestDuet, primaryShare) : changed) : before;
+        const applied = changed ? joinWords(kind === "sections" ? duetsFromSingers(changed, track.artists, suggestDuet, primaryShare) : changed) : before;
         if (changed) setLines(applied);
         setGeniusReview({ uri, before, applied, text: found, kind });
       } else {
@@ -1286,7 +1304,7 @@ export function TtmlCreator({
     if (unknown.length) notify(`Unrecognized section names left out: ${unknown.slice(0, 3).join(", ")}`, true);
     setLines(parsed);
     if (track && !imported && !lines.length && !initialDraft.current?.stored && parsed.length &&
-        !parsed.some(line => line.part || line.opposite)) {
+        (parsed.some(line => line.part) || !parsed.some(line => line.opposite))) {
       sectionSeed.current = { uri: track.uri, lines: linesRef.current, text, automatic: false };
     }
     // Timing picks up at the first word still waiting for a tap.
@@ -1997,7 +2015,7 @@ export function TtmlCreator({
   const availableSource = state.lyrics_uri === track?.uri && sourceLyrics?.lines.length &&
     sourceLyrics.source !== "Imported TTML" && sourceLyrics.source !== "Imported LRC" ? sourceLyrics : undefined;
   const sourceLines = useMemo(() => state.lyrics_uri === track?.uri && sourceLyrics?.lines.length
-    ? joinHyphenated(fromLyrics(sourceLyrics)) : undefined, [state.lyrics_uri, sourceLyrics, track?.uri]);
+    ? joinWords(fromLyrics(sourceLyrics)) : undefined, [state.lyrics_uri, sourceLyrics, track?.uri, joinWords, automation.hyphens]);
   const previewSourceLines = activeReview?.lines ?? sourceLines;
   useLayoutEffect(() => {
     const initial = initialDraft.current;
@@ -2080,7 +2098,7 @@ export function TtmlCreator({
         return;
       }
       const name = activeReview ? "Submitted Lyrics" : lyrics.source;
-      const seeded = activeReview?.lines ?? joinHyphenated(fromLyrics(lyrics));
+      const seeded = activeReview?.lines ?? joinWords(fromLyrics(lyrics));
       if (!seeded.length) {
         notify("The source has no editable lyric lines.", true);
         return;
@@ -2098,7 +2116,7 @@ export function TtmlCreator({
       history.current.future = [];
       editedFor.current = track.uri;
       if (!activeReview) setDraftReview(undefined);
-      if (!activeReview && !seeded.some(line => line.part)) {
+      if (!activeReview) {
         sectionSeed.current = { uri: track.uri, lines: seeded, text: toText(seeded), automatic: false };
       }
       replaceLines(seeded);
@@ -3069,7 +3087,7 @@ export function TtmlCreator({
     let live = true;
     void (async () => {
       const lyrics = parseLocalTtml(submittedTtml);
-      const loaded = joinHyphenated(fromLyrics(lyrics, { preserveSpans: true }));
+      const loaded = joinWords(fromLyrics(lyrics, { preserveSpans: true }));
       if (!loaded.length) throw new Error("No lyric lines found.");
       if (!submission.head_revision_id) throw new Error("The submission has no lyric revision.");
       const song = creatorTrackMeta(track);
@@ -3191,6 +3209,9 @@ export function TtmlCreator({
       if (!parsed.length)
         return notify(`No lyrics found in ${file.name}.`, true);
       const next = prepareNewDraft(parsed);
+      if (track && !activeReview && next.some(line => line.part && !line.singer)) {
+        sectionSeed.current = { uri: track.uri, lines: next, text: toText(next), automatic: false };
+      }
       history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), {
         lines: previous.lines, draft: { text: previous.text, metadata: previous.metadata, appleOriginal: previous.appleOriginal },
       }];
@@ -3292,9 +3313,9 @@ export function TtmlCreator({
   const correctionPasses = useRef(new WeakMap<CreatorLine[], number>());
   const applyFormatting = (report: FormatReport, options: FormatOptions) => {
     if (!track || !songMetadata || lines !== linesRef.current || submitting || draftPreview || resettingSource) return;
-    const pick = report.needs_version && explicit && !options.content_version && !formatChoice;
+    const pick = automation.explicit && report.needs_version && explicit && !options.content_version && !formatChoice;
     const passes = correctionPasses.current.get(lines) ?? 0;
-    const fixes = passes < 3 && !textMode && !textLocked && !options.disputes?.length && !corrected.current.has(lines)
+    const fixes = automation.format && passes < 3 && !textMode && !textLocked && !options.disputes?.length && !corrected.current.has(lines)
       ? autoFix(lines, report, !done) : undefined;
     if (fixes) {
       corrected.current.add(lines);
@@ -3322,7 +3343,7 @@ export function TtmlCreator({
   useEffect(() => {
     if (liveFormat.report && !working && !formatDialog && !typingInCreator())
       applyFormatting(liveFormat.report, formatOptions ?? {});
-  }, [liveFormat.report, working, formatDialog, formatOptions, explicit, lines, textLocked]);
+  }, [liveFormat.report, working, formatDialog, formatOptions, explicit, lines, textLocked, automation.format, automation.explicit]);
   const checkSubmission = () => {
     if (!track || submitting || formatDialog) return;
     setFormatDialog({ uri: track.uri, lines, ttml: submissionTtml(), forSubmit: true });
@@ -4835,6 +4856,11 @@ export function TtmlCreator({
             writeStorage(CLASSIC_KEY, on ? "1" : null);
           }}
           autoDetectBpm={autoDetectBpm}
+          automation={automation}
+          onAutomation={(key, on) => {
+            setAutomation(previous => ({ ...previous, [key]: on }));
+            writeStorage(automationKey(key), on ? null : "0");
+          }}
           onAutoDetectBpm={(on) => {
             setAutoDetectBpm(on);
             writeStorage(autoDetectBpmKey, on ? null : "0");

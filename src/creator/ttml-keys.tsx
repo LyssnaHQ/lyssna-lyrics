@@ -1,4 +1,5 @@
 import { Dropdown } from "../dropdown";
+import { automationBadge, creatorAutomations, type Automation } from "./automations";
 import { shortcutBadge, shortcutGroups, type ShortcutPins } from "./creator-shortcuts";
 import { useCreatorEnvironment } from "./environment";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
@@ -203,6 +204,8 @@ export function CreatorRomanizationSelect({ mode, onChange, disabled }: {
 }
 
 export function CreatorSettingsDialog({
+  automation,
+  onAutomation,
   renderSettings,
   pins,
   onTour,
@@ -234,6 +237,8 @@ export function CreatorSettingsDialog({
   onClose,
 }: {
   pins: ShortcutPins;
+  automation: Record<Automation, boolean>;
+  onAutomation: (key: Automation, on: boolean) => void;
   renderSettings: RenderCreatorSettings;
   onTour: () => void;
   classic: boolean;
@@ -322,7 +327,12 @@ export function CreatorSettingsDialog({
         <CreatorRomanizationSelect mode={romanizationMode} onChange={onRomanizationMode} disabled={romanizationDisabled} />
       </SettingRow>,
     ]],
-    ["Settings", "Vocals", Languages, [
+    ["Settings", "Automation", Gauge, [
+      ...creatorAutomations.map(([key, label, help]) => (
+        <SettingRow key={automationBadge(key)} label={label} help={help} keywords="automatic automation">
+          <Toggle label={label} checked={automation[key]} onChange={on => onAutomation(key, on)} />
+        </SettingRow>
+      )),
       <SettingRow key="creator-suggest-duet" label="Use suggested Duet" keywords="singers Genius Spotify artists"
         help="Switch sides when the lead singer changes. Background vocals follow the lead.">
         <Toggle label="Use suggested Duet" checked={suggestDuet} onChange={onSuggestDuet} />
@@ -332,12 +342,20 @@ export function CreatorSettingsDialog({
         <SettingsRange label="Minimum lead share for primary artist" min={0} max={100} unit="%" value={primaryShare}
           canReset={primaryShare !== defaultPrimaryShare} onChange={onPrimaryShare} onReset={() => onPrimaryShare(defaultPrimaryShare)} />
       </SettingRow>,
-    ]],
-    ["Settings", "Timing", Timer, [
       <SettingRow key="creator-auto-split" label="Auto-split new drafts" keywords="syllables automatic segment words"
         help="Split words into syllables when starting a new draft. Very fast words stay whole. Saved drafts and existing splits are preserved.">
         <Toggle label="Auto-split new drafts" checked={autoSplit} onChange={onAutoSplit} />
       </SettingRow>,
+      <SettingRow key="auto-detect-bpm" label={autoDetectBpmLabel}
+        help="Show a beat grid when Creator finds a tempo for the song.">
+        <Toggle label={autoDetectBpmLabel} checked={autoDetectBpm} onChange={onAutoDetectBpm} />
+      </SettingRow>,
+      <SettingRow key="predictive" label={predictiveWordLabel}
+        help="Start word begins up to 50 ms before your tap when there is a gap in the lead or background vocals you are timing.">
+        <Toggle label={predictiveWordLabel} checked={predictAfterPause} onChange={onPredictAfterPause} />
+      </SettingRow>,
+    ], false, "automation"],
+    ["Settings", "Timing", Timer, [
       <SettingRow key="creator-forget-splits" label="Remembered splits" keywords="forget all splits clear reset saved syllables dictionary"
         help={confirmForget
           ? `Forget saved splits for all ${learnedCount} words on this device? This cannot be undone. Existing drafts stay unchanged.`
@@ -350,14 +368,6 @@ export function CreatorSettingsDialog({
           }}>Confirm</button>
         </> : <button type="button" className="pill outline" disabled={!learnedCount}
           onClick={() => setConfirmForget(true)}>Forget all splits</button>}
-      </SettingRow>,
-      <SettingRow key="auto-detect-bpm" label={autoDetectBpmLabel}
-        help="Show a beat grid when Creator finds a tempo for the song.">
-        <Toggle label={autoDetectBpmLabel} checked={autoDetectBpm} onChange={onAutoDetectBpm} />
-      </SettingRow>,
-      <SettingRow key="predictive" label={predictiveWordLabel}
-        help="Start word begins up to 50 ms before your tap when there is a gap in the lead or background vocals you are timing.">
-        <Toggle label={predictiveWordLabel} checked={predictAfterPause} onChange={onPredictAfterPause} />
       </SettingRow>,
       <SettingRow key="replay-on-double-click" label={replayOnDoubleClickLabel}
         help="While audio is playing, double-click a timed word to replay from one second before it. Turn this off to edit the word while audio keeps playing.">

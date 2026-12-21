@@ -1,5 +1,6 @@
 import { resetEnhancementPreferences } from "./enhancements/config";
 import { shortcutKey } from "./creator/creator-shortcuts";
+import { automationKey, creatorAutomations } from "./creator/automations";
 import { pitchScaleKey, volumeScaleKey } from "./creator/spectrum-display";
 import { timingAssistanceKey } from "./creator/timing-assistance";
 import { autoDetectBpmKey } from "./creator/ttml-timing-view";
@@ -19,6 +20,10 @@ const preferenceKeys = new Set([
   "lyssna-lyrics.whats-new-sidebar-open",
   "lyssna-lyrics.whats-new-tab",
   "lyssna.ttml-author",
+  ...creatorAutomations.map(([key]) => automationKey(key)),
+  "lyssna.ttml-auto-split-new-drafts",
+  "lyssna.ttml-suggest-duet",
+  "lyssna.ttml-duet-primary-share",
   autoDetectBpmKey,
   creatorRomanizationKey,
   shortcutKey,

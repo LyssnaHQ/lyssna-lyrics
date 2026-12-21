@@ -56,11 +56,12 @@ const mainTabs = [
 const creatorTabs = [["Settings", Settings2], ["Shortcuts", Pin], ["Controls", Keyboard]] as const;
 type CreatorTab = (typeof creatorTabs)[number][0];
 type Tab = (typeof mainTabs)[number][0] | CreatorTab | "Account";
-type Section<T extends Tab = Tab> = [tab: T, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean | 3];
+type Section<T extends Tab = Tab> = [tab: T, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean | 3, menu?: "automation"];
 export type CreatorSettingsSection = Section<CreatorTab>;
 export type RenderCreatorSettings = (sections: CreatorSettingsSection[], close: () => void, controlsAction: ReactNode) => ReactNode;
 const placeKey = "lyssna-lyrics.settings-place";
 const submenus = {
+  automation: "Automation",
   library: "TTML Database",
   storage: "Manage Stored Data",
   performance: "Spotify Performance",
@@ -419,7 +420,15 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const visualRowsByKey = new Map([...visuals.Look, ...visuals.Display, ...visuals.Effects, ...visuals.Layout]
     .map((row) => [visualRowKey(row), row]));
   const rowsFor = (...keys: string[]) => keys.map((key) => visualRowsByKey.get(key));
-  const sections: Section[] = creatorSections ?? [
+  const sections: Section[] = creatorSections?.map((section): Section => {
+    if (!section[5] || searching || submenu === section[5]) return section;
+    return ["Settings", "Editor", section[2], [
+      <SettingRow key="creator-automation" label="Automation"
+        help="Choose what Creator fills in or adjusts automatically.">
+        {submenuButton("automation", "Manage")}
+      </SettingRow>,
+    ]];
+  }) ?? [
     ["Appearance", "Fonts", Type, [
       <SettingRow key="lyric-font" label="Lyrics font" help="Choose a font or type an installed family name."
         keywords="font typeface spotify mix installed">
@@ -817,7 +826,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           <SettingRow label="Kawarp" help="Artwork ambience by Better Lyrics. MIT." />
           <SettingRow label="Lucide" help="Interface icons by the Lucide contributors. ISC and MIT." />
         </div>}
-        {!submenu && <HiddenSettings.Provider value={hiding}><SettingsQuery.Provider value={query}>
+        {(!submenu || submenu === "automation") && <HiddenSettings.Provider value={hiding}><SettingsQuery.Provider value={query}>
           <div id={contentId} className={`lyrics-settings-content${tab === "Controls" && !searching ? " ttml-controls-grid" : ""}`}
             data-searching={searching || undefined}
             role={searching ? "region" : "tabpanel"}
@@ -830,7 +839,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
             {!searching && tab === "Account" &&
               <AccountSettings ready={options.lyssnaSignIn === true} host={host} track={track} playlistNotice={playlistNotice}
                 consumeSignInRequest={signInRequested ? consumeSignInRequest : undefined} {...account} />}
-            {sections.filter(([key]) => searching || key === tab).map(([key, title, icon, rows, columns]) => (
+            {sections.filter(section => submenu ? section[5] === submenu : searching || section[0] === tab).map(([key, title, icon, rows, columns]) => (
               <SettingsSection key={`${key}-${title}`} category={key} title={title} icon={icon} columns={columns}>{rows}</SettingsSection>
             ))}
             {!creatorSections && (searching || tab === "Spotify Tweaks") && <EnhancementsSection notice={report}

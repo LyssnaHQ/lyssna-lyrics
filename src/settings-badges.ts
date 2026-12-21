@@ -1,4 +1,5 @@
 import { shortcutBadge, shortcutGroups } from "./creator/creator-shortcuts";
+import { automationBadge, creatorAutomations } from "./creator/automations";
 
 export const lastPublicBuildKey = "lyssna-lyrics.v1.last-public-build";
 const storageKey = "lyssna-lyrics.v1.settings-badges";
@@ -19,9 +20,13 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   [shortcutBadge("split")]: { revision: 2, label: "Updated" },
   liquid_glass: { revision: 1, label: "Updated" },
   "creator-pin-reset": { revision: 1 },
-  "creator-suggest-duet": { revision: 3, label: "Updated" },
-  "creator-duet-primary-share": { revision: 1 },
-  "creator-auto-split": { revision: 2, label: "Updated" },
+  "creator-automation": { revision: 1 },
+  ...Object.fromEntries(creatorAutomations.map(([key]) => [automationBadge(key), { revision: 1, parents: ["creator-automation"] }])),
+  "creator-suggest-duet": { revision: 4, label: "Updated", parents: ["creator-automation"] },
+  "creator-duet-primary-share": { revision: 2, label: "Updated", parents: ["creator-automation"] },
+  "creator-auto-split": { revision: 3, label: "Updated", parents: ["creator-automation"] },
+  "auto-detect-bpm": { revision: 1, label: "Updated", parents: ["creator-automation"] },
+  "predictive": { revision: 1, label: "Updated", parents: ["creator-automation"] },
   "creator-forget-splits": { revision: 1 },
   "fix-ing-splits": { revision: 3, label: "Updated" },
   "submission-playlist-kind": { revision: 1 },

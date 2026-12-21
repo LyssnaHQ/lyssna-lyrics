@@ -370,6 +370,7 @@ function headerStyles(raw: string, voices: string[]) {
 export function applySections(
   lines: CreatorLine[],
   genius: string,
+  includeSingers = true,
 ): CreatorLine[] | undefined {
   const text = namedVerses(genius);
   const ours: string[] = [];
@@ -445,9 +446,61 @@ export function applySections(
   const tagged = lines.map((line, index) => {
     const { part: _, singer: __, ...rest } = line;
     const section = parts.get(index);
-    return section ? { ...rest, ...section } : rest;
+    return section ? { ...rest, ...(includeSingers ? section : { part: section.part }) } : rest;
   });
-  return geniusVoices(tagged, text, headers, "sections");
+  return includeSingers ? geniusVoices(tagged, text, headers, "sections") : tagged;
+}
+
+/** Keep authored boundaries. Multiple Genius parts can share one draft section. */
+export function fillSectionSingers(lines: CreatorLine[], genius: string,
+  artists: readonly { name: string }[], suggest: boolean, primaryShare: number) {
+  const text = namedVerses(genius);
+  const { tokensOf, match } = alignGenius(lines, text, styledHeaders(text));
+  const merged = [...lines];
+  const filled = new Set<number>();
+  for (let start = 0; start < lines.length;) {
+    let end = start + 1;
+    while (end < lines.length && !lines[end].part) end++;
+    if (!lines[start].part || lines[start].singer) {
+      start = end;
+      continue;
+    }
+    // Only count words matched inside this section. A missing Genius verse
+    // must not inherit the singer of the previous one.
+    const names = new Set<string>();
+    for (let i = start; i < end; i++) {
+      const line = lines[i];
+      let lead = line.sungBy;
+      const units = new Map<number, string>();
+      for (const token of tokensOf[i]) {
+        const word = match.get(token);
+        if (!word?.voices.length) continue;
+        for (const name of word.voices) names.add(name);
+        const voice = word.voice ?? word.voices[0];
+        lead ??= voice;
+        for (const at of token.units) if (!units.has(at)) units.set(at, voice);
+      }
+      if (!units.size || line.sungBy) continue;
+      merged[i] = {
+        ...line,
+        ...(lead !== names.values().next().value && { sungBy: lead }),
+        units: line.units.map((unit, at) => {
+          const voice = units.get(at);
+          return voice && voice !== lead && !unit.sungBy ? { ...unit, sungBy: voice } : unit;
+        }),
+      };
+    }
+    if (names.size) {
+      merged[start] = { ...merged[start], singer: singerList([...names]) };
+      for (let i = start; i < end; i++) filled.add(i);
+    }
+    start = end;
+  }
+  if (!filled.size) return;
+  const tagged = duetsFromSingers(merged, artists, suggest, primaryShare);
+  const keepSides = lines.some(line => line.opposite);
+  return lines.map((line, i) => !filled.has(i) ? line
+    : keepSides ? { ...tagged[i], opposite: line.opposite } : tagged[i]);
 }
 
 /**
@@ -578,6 +631,7 @@ const unitChars = (line: CreatorLine) =>
 type GeniusWord = {
   sourceLine: number;
   word: string;
+  voices: string[];
   voice?: string;
   group: number;
   /** Starts its Genius line with a capital. */
@@ -685,6 +739,7 @@ function alignGenius(
       theirs.push({
         sourceLine,
         word: token.word,
+        voices,
         voice: styleVoice(token.style, voices, styled),
         group: token.group,
         capital: at === 0 && /^\p{Lu}/u.test(token.text),
