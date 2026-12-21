@@ -1,40 +1,26 @@
 import type { SpotifyCapture } from "./creator/spotify-capture";
 import type { Host } from "./host";
+import recordings from "./fireworks.ogg?inline";
 
-// Build two short mono samples once per show. Reuse them at slightly different
-// pitches so a volley doesn't require a new noise generator for every spark.
+// CC0 Freesound recordings, trimmed and mixed to mono in one bundled clip.
+// https://freesound.org/people/Rudmer_Rotteveel/sounds/336008/ (whistle and pop)
+// https://freesound.org/people/johnnyguitar01/sounds/422079/ (aerial burst)
+// https://freesound.org/people/LukaCafuka/sounds/750682/ (crackle)
+const clips = {
+  whistle: [0, 0.8], burst: [1, 1.96], pop: [3, 0.83], crackle: [4, 1.42],
+} as const;
+
+let decoded: Promise<AudioBuffer> | undefined;
 function samples(audio: AudioContext) {
-  const rate = 24_000;
-  const launch = audio.createBuffer(1, rate * 0.72, rate);
-  const burst = audio.createBuffer(1, rate * 1.5, rate);
-  const rise = launch.getChannelData(0);
-  const boom = burst.getChannelData(0);
-  let phase = 0, rumble = 0, crackle = 0;
-  for (let i = 0; i < boom.length; i++) {
-    const t = i / rate;
-    const noise = Math.random() * 2 - 1;
-    if (i < rise.length) {
-      const p = i / rise.length;
-      phase += 2 * Math.PI * (480 + 950 * p + 18 * Math.sin(t * 45)) / rate;
-      rise[i] = Math.sin(Math.PI * p) * (0.06 * Math.sin(phase) + 0.1 * noise * (1 - p));
-    }
-    rumble += 0.045 * (noise - rumble);
-    if (t > 0.09 && Math.random() < 0.0018) crackle = Math.random() * 0.35;
-    crackle *= 0.992;
-    const thump = Math.sin(2 * Math.PI * (56 * t + 4 * (1 - Math.exp(-22 * t))));
-    boom[i] = Math.min(1, t * 600, (1.5 - t) * 12) * (
-      noise * 0.65 * Math.exp(-45 * t) + thump * 0.46 * Math.exp(-9 * t) +
-      rumble * 1.5 * Math.exp(-3.8 * t) + noise * crackle * Math.exp(-1.8 * t)
-    );
-  }
-  return { launch, burst };
+  const raw = atob(recordings.slice(recordings.indexOf(",") + 1));
+  return audio.decodeAudioData(Uint8Array.from(raw, c => c.charCodeAt(0)).buffer);
 }
 
 export function fireworkAudio(view: Window & typeof globalThis, host: Host, capture: SpotifyCapture) {
   let audio: AudioContext;
   try { audio = new view.AudioContext(); }
   catch { return; }
-  const { launch, burst } = samples(audio);
+  let closed = false;
   const master = audio.createGain();
   master.gain.value = 0;
   master.connect(audio.destination);
@@ -50,15 +36,17 @@ export function fireworkAudio(view: Window & typeof globalThis, host: Host, capt
   view.addEventListener("pointerdown", resume);
   view.addEventListener("keydown", resume);
 
-  function play(buffer: AudioBuffer, at: number, pan: number, pitch: number) {
+  function play(buffer: AudioBuffer, clip: keyof typeof clips, at: number, pan: number, pitch: number, level = 1) {
     const source = audio.createBufferSource();
     const stereo = audio.createStereoPanner();
+    const gain = audio.createGain();
+    gain.gain.value = level;
     source.buffer = buffer;
     source.playbackRate.value = pitch;
     stereo.pan.value = pan;
-    source.connect(stereo).connect(master);
-    source.onended = () => { source.disconnect(); stereo.disconnect(); };
-    source.start(at);
+    source.connect(gain).connect(stereo).connect(master);
+    source.onended = () => { source.disconnect(); gain.disconnect(); stereo.disconnect(); };
+    source.start(at, ...clips[clip]);
   }
   return {
     setVolume(percent: number) {
@@ -69,19 +57,26 @@ export function fireworkAudio(view: Window & typeof globalThis, host: Host, capt
       if (!master.gain.value) return;
       const started = view.performance.now();
       const pan = (x - 0.5) * 1.3;
-      function schedule() {
-        if (audio.state !== "running" || !master.gain.value) return;
+      function schedule(buffer: AudioBuffer) {
+        if (closed || audio.state !== "running" || !master.gain.value) return;
         // Context startup can take a frame. Never replay old bursts after autoplay unlocks.
         const elapsed = view.performance.now() - started;
         if (elapsed > delayMs + 80) return;
         const at = audio.currentTime;
-        if (delayMs > 0 && elapsed < 60) play(launch, at, pan, 0.9 + Math.random() * 0.25);
-        play(burst, at + Math.max(0, delayMs - elapsed) / 1000, pan, 0.8 + Math.random() * 0.4);
+        if (delayMs > 0 && elapsed < 60 && Math.random() < 0.45)
+          play(buffer, "whistle", at, pan, 1 + Math.random() * 0.16, 0.45);
+        const hit = at + Math.max(0, delayMs - elapsed) / 1000;
+        const large = Math.random() < 0.68;
+        play(buffer, large ? "burst" : "pop", hit, pan, 0.86 + Math.random() * 0.26);
+        if (Math.random() < (large ? 0.65 : 0.3))
+          play(buffer, "crackle", hit + 0.13 + Math.random() * 0.16, pan, 0.85 + Math.random() * 0.3, 0.48);
       }
-      if (audio.state === "suspended") void audio.resume().then(schedule).catch(() => {});
-      else schedule();
+      const ready = decoded ??= samples(audio);
+      void Promise.all([ready, audio.state === "suspended" && audio.resume()])
+        .then(([buffer]) => schedule(buffer)).catch(() => {});
     },
     close() {
+      closed = true;
       unwatch();
       unsubscribe();
       view.removeEventListener("pointerdown", resume);
