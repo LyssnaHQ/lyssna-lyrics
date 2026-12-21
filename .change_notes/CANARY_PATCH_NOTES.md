@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-19aa5e1
+
+### ✨ Highlights
+
+- **Manage Stored Data** now saves track details when recording starts. Older recordings remember details as you browse, with fewer repeat requests while scrolling.
+- Use **Recording details cache** to clear saved names and cover links without deleting audio. Deleting a recording also removes its cached details.
+
 ## v1.7.0-02ebcb6
 
 ### 🛠️ Fixes
