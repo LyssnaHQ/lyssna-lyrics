@@ -16,6 +16,9 @@ function randomWord(canvas: HTMLCanvasElement) {
   const bounds = canvas.getBoundingClientRect();
   if (!animator || !bounds.width || !bounds.height) return;
   const clip = root.getBoundingClientRect();
+  const bottom = Math.min(bounds.bottom, clip.bottom);
+  const top = Math.max(bounds.top, clip.top);
+  const launchLine = top + (bottom - top) * 2 / 3;
   const sx = canvas.width / bounds.width;
   const sy = canvas.height / bounds.height;
   const candidates = Array.from(root.querySelectorAll<HTMLElement>(
@@ -32,8 +35,8 @@ function randomWord(canvas: HTMLCanvasElement) {
     const text = word.textContent?.trim();
     if (!text) continue;
     const box = word.getBoundingClientRect();
-    if (!box.width || !box.height || box.bottom > Math.min(bounds.bottom, clip.bottom) ||
-        box.top < Math.max(bounds.top, clip.top) || box.left < bounds.left || box.right > bounds.right) continue;
+    if (!box.width || !box.height || box.bottom > bottom || box.top < top ||
+        box.top + box.height / 2 < launchLine || box.left < bounds.left || box.right > bounds.right) continue;
     const parts = word.querySelectorAll<HTMLElement>(".lyric-syllable");
     const row = word.closest<HTMLElement>(".lyric-line");
     const start = Number(parts[0]?.dataset.start ?? row?.dataset.lineStart ?? 0);
@@ -54,12 +57,9 @@ function rocket(time: number, index: number, canvas: HTMLCanvasElement, finale: 
   let x = width * (0.5 + side * (0.17 + Math.random() * 0.17));
   let y = height * (0.18 + Math.random() * 0.36);
   if (word) {
-    // Pick an on-screen destination far enough away to leave a visible trail.
-    for (let i = 0; i < 8; i++) {
-      x = width * (0.16 + Math.random() * 0.68);
-      y = height * (0.16 + Math.random() * 0.65);
-      if (Math.hypot(x - word.x, y - word.y) > Math.min(width, height) * 0.32) break;
-    }
+    y = Math.min(y, word.y * 0.55);
+    const drift = (word.y - y) * 0.65;
+    x = Math.max(width * 0.16, Math.min(width * 0.84, word.x + (Math.random() * 2 - 1) * drift));
   }
   if (index || word) time += 850;
   const radius = Math.min(width * 0.29, height * 0.39, 290) * (0.68 + Math.random() * 0.32);
@@ -97,7 +97,6 @@ function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, t
   if (age < 0 && shell.word) {
     const word = shell.word;
     const progress = Math.max(0, 1 + age / 0.85);
-    const arc = Math.min(radius * 0.55, Math.min(y, word.y) * 0.7);
     ctx.save();
     ctx.lineCap = "round";
     ctx.strokeStyle = colours[0];
@@ -106,8 +105,9 @@ function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, t
     for (let i = 16; i >= 0; i--) {
       const t = Math.max(0, progress - i * 0.021);
       const travel = t * (2 - t);
-      px = word.x + (x - word.x) * travel;
-      py = word.y + (y - word.y) * travel - Math.sin(t * Math.PI) * arc;
+      // Start nearly vertical and drift sideways as the rocket slows.
+      px = word.x + (x - word.x) * t * (0.4 + 0.6 * t);
+      py = word.y + (y - word.y) * travel;
       ctx.globalAlpha = (1 - i / 16) ** 2;
       ctx.lineWidth = 1 + 3 * ctx.globalAlpha;
       if (i < 16) {
