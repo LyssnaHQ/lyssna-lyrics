@@ -159,6 +159,7 @@ function animateAppleStyle(syllable: Syllable, time: number, reduceMotion: boole
 }
 
 const playbackClocks = new WeakMap<Element, LyricAnimator>();
+const wordRevealMs = 250;
 
 /** Drives syllable springs on rendered lyric lines. Lines being sung, and
  * lines whose springs are still settling, are stepped every frame and written
@@ -169,15 +170,15 @@ export class LyricAnimator {
   }
 
   private launched = new WeakSet<HTMLElement>();
-  private missing = new Map<HTMLElement, { restoreAt: number; end: number }>();
+  private missing = new Map<HTMLElement, { start: number; end: number }>();
 
-  launchWord(word: HTMLElement, start: number, end: number) {
+  launchWord(word: HTMLElement, start: number, end: number, flightMs: number) {
     if (this.launched.has(word)) return false;
     const upcoming = start > this.time;
     // Leave enough time for the word to fly away before it is needed.
-    if (upcoming && start - this.time < 1100) return false;
+    if (upcoming && start - this.time < flightMs + wordRevealMs) return false;
     this.launched.add(word);
-    this.missing.set(word, { restoreAt: upcoming ? start - 200 : Infinity, end });
+    this.missing.set(word, { start, end });
     word.setAttribute("data-lyric-launched", "");
     return true;
   }
@@ -185,10 +186,20 @@ export class LyricAnimator {
   syncWordVisibility(time: number) {
     if (this.missing.size) {
       const rewind = time < this.time - 80;
-      for (const [word, { restoreAt, end }] of this.missing) {
-        if (time >= restoreAt || (rewind && time <= end) || !word.isConnected) {
+      for (const [word, { start, end }] of this.missing) {
+        const remaining = start - time;
+        if ((start > this.time && remaining <= wordRevealMs) || (rewind && time <= end) || !word.isConnected) {
           word.removeAttribute("data-lyric-launched");
           this.missing.delete(word);
+          // Reveal the wrapper only. The syllables keep their normal timing and transforms.
+          if (remaining > 0 && word.isConnected && !this.reduceMotion &&
+              !this.view.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            const rtl = word.matches(":dir(rtl)");
+            word.animate([
+              { opacity: 0, clipPath: rtl ? "inset(-50% 0 -50% 100%)" : "inset(-50% 100% -50% 0)" },
+              { opacity: 1, clipPath: "inset(-50% -25%)" },
+            ], { duration: Math.min(wordRevealMs, remaining), easing: "ease-out" });
+          }
         }
       }
     }

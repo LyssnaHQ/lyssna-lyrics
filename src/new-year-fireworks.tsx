@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { cappedFps } from "./lyssna/frame-cap";
+import { frameDue } from "./lyssna/frame-cap";
 import { LyricAnimator } from "./lyssna/lyric-animator";
 
 const palettes = [
@@ -8,6 +8,7 @@ const palettes = [
 ];
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const flightMs = 850;
 
 function randomWord(canvas: HTMLCanvasElement) {
   const root = canvas.closest(".lyrics-page")?.querySelector(".lyrics-body :is(.lyric-scroll, .gravity-stage)");
@@ -42,12 +43,29 @@ function randomWord(canvas: HTMLCanvasElement) {
     const start = Number(parts[0]?.dataset.start ?? row?.dataset.lineStart ?? 0);
     const end = Number(parts[parts.length - 1]?.dataset.end ?? row?.dataset.lineEnd ?? Infinity);
     const style = canvas.ownerDocument.defaultView!.getComputedStyle(parts[0] ?? word);
-    if (style.visibility !== "visible" || !animator.launchWord(word, start, end)) continue;
+    if (style.visibility !== "visible" || !animator.launchWord(word, start, end, flightMs)) continue;
     const x = (box.left + box.width / 2 - bounds.left) * sx;
     const y = (box.top + box.height / 2 - bounds.top) * sy;
     const font = `${style.fontStyle} ${style.fontWeight} ${parseFloat(style.fontSize) * sy}px ${style.fontFamily}`;
-    return { text, x, y, font, width: box.width * sx };
+    return { text, x, y, font, width: box.width * sx, height: box.height * sy };
   }
+}
+
+// Rasterize the moving text and its glow once, before rotating and scaling it in flight.
+function renderWord(page: Document, word: NonNullable<ReturnType<typeof randomWord>>, colour: string) {
+  const image = page.createElement("canvas");
+  image.width = Math.ceil(word.width + 64);
+  image.height = Math.ceil(word.height + 64);
+  const ctx = image.getContext("2d");
+  if (!ctx) return;
+  ctx.font = word.font;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.shadowBlur = 14;
+  ctx.shadowColor = colour;
+  ctx.fillStyle = "#e1ffed";
+  ctx.fillText(word.text, image.width / 2, image.height / 2, word.width);
+  return image;
 }
 
 function rocket(time: number, index: number, canvas: HTMLCanvasElement, finale: boolean) {
@@ -62,7 +80,7 @@ function rocket(time: number, index: number, canvas: HTMLCanvasElement, finale: 
     const drift = Math.min(width * 0.6, word.y - y) * (0.35 + Math.random() * 0.65);
     x = Math.max(width * 0.12, Math.min(width * 0.88, word.x + direction * drift));
   }
-  if (index || word) time += 850;
+  if (index || word) time += flightMs;
   const radius = Math.min(width * 0.29, height * 0.39, 290) * (0.68 + Math.random() * 0.32);
   const colours = palettes[index % palettes.length];
   const count = finale ? 94 : 68;
@@ -80,7 +98,8 @@ function rocket(time: number, index: number, canvas: HTMLCanvasElement, finale: 
     return { segment, dx: Math.cos(angle) * speed, dy: Math.sin(angle) * speed,
       spin: (Math.random() - 0.5) * 9, life: 1.1 + Math.random() * 0.85 };
   }) : [];
-  return { time, x, y, side, radius, sparks, colours, word, letters };
+  const image = word && renderWord(canvas.ownerDocument, word, colours[0]);
+  return { time, x, y, side, radius, sparks, colours, word, letters, image };
 }
 
 function glow(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, colour: string) {
@@ -97,7 +116,7 @@ function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, t
   const age = (time - shell.time) / 1000;
   if (age < 0 && shell.word) {
     const word = shell.word;
-    const progress = Math.max(0, 1 + age / 0.85);
+    const progress = Math.max(0, 1 + (time - shell.time) / flightMs);
     ctx.save();
     ctx.lineCap = "round";
     ctx.strokeStyle = colours[0];
@@ -122,17 +141,19 @@ function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, t
     ctx.rotate(side * Math.sin(progress * Math.PI) * 0.26);
     const scale = 1 - 0.65 * progress ** 2;
     ctx.scale(scale, scale);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.shadowBlur = 14;
-    ctx.shadowColor = colours[0];
-    ctx.fillStyle = "#e1ffed";
-    ctx.fillText(word.text, 0, 0, word.width);
+    const image = shell.image;
+    if (image) ctx.drawImage(image, -image.width / 2, -image.height / 2);
+    else {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#e1ffed";
+      ctx.fillText(word.text, 0, 0, word.width);
+    }
     ctx.restore();
     return;
   }
   if (age < 0) {
-    const rise = -age / 0.85;
+    const rise = (shell.time - time) / flightMs;
     for (let i = 0; i < 14; i++) {
       const t = rise + i * 0.013;
       ctx.globalAlpha = (1 - i / 14) ** 2;
@@ -197,7 +218,7 @@ export function NewYearFireworks({ finale, ends }: { finale: boolean; ends: numb
     const tick = (time: number) => {
       if (page.hidden || reduced.matches) return;
       frame = view.requestAnimationFrame(tick);
-      if (time - last < 1000 / cappedFps(40) - 1) return;
+      if (!frameDue(last, time)) return;
       last = time;
       const { width, height } = canvas;
       ctx.clearRect(0, 0, width, height);
