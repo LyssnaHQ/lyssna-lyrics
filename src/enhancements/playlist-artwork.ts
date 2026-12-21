@@ -1,6 +1,40 @@
 import { Spicetify } from "./compat";
 
 const playlistImageCache = new Map<string, Promise<string | null>>();
+const readyCovers = new Map<string, { source?: string; image: HTMLCanvasElement }>();
+
+export function readyPlaylistCover(uri: string, source?: string) {
+  const ready = readyCovers.get(uri);
+  return ready && ready.source === source ? ready.image : undefined;
+}
+
+export function clearReadyCovers() {
+  readyCovers.clear();
+}
+
+export async function warmPlaylistCover(uri: string, source: string | undefined, signal: AbortSignal) {
+  if (readyCovers.size >= 512 && !readyCovers.has(uri)) return;
+  const image = new Image(40, 40);
+  image.fetchPriority = "low";
+  const load = async (url: string) => {
+    image.src = url;
+    try { await image.decode(); return true; }
+    catch { return false; }
+  };
+  if (!source || !await load(source)) {
+    if (signal.aborted) return;
+    const fallback = await getPlaylistImageFromGraphQL(uri) ?? getPlaylistImageSource(uri);
+    if (signal.aborted || !fallback || fallback === source || !await load(fallback)) return;
+  }
+  // Keep a bounded set of menu-sized thumbnails, not full-resolution mosaics.
+  if (signal.aborted) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 40;
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  context.drawImage(image, 0, 0, 40, 40);
+  readyCovers.set(uri, { source, image: canvas });
+}
 
 export function getPlaylistImageSource(uri: string | null) {
   if (!uri) return null;

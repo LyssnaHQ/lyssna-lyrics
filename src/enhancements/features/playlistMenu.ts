@@ -7,7 +7,7 @@ import {
 import { encoreMenu, getEncoreSubmenuTrigger, isElementVisible } from "../dom";
 import { observeMenus } from "../observeMenus";
 import { lookupPlaylistUriByName, playlistMenuEntries } from "../playlistFolders";
-import { getPlaylistImageFromGraphQL } from "../playlist-artwork";
+import { clearReadyCovers, readyPlaylistCover, warmPlaylistCover } from "../playlist-artwork";
 import {
   addPlaylistImage,
   cleanupDetachedStates,
@@ -33,36 +33,24 @@ let hasAppliedCleanup = false;
 let coverWarmup: AbortController | undefined;
 
 async function preloadCovers(signal: AbortSignal) {
-  // The controller can start before Spotify finishes loading the library.
-  let covers = await playlistMenuEntries();
-  for (const delay of [1200, 3000]) {
-    if (signal.aborted || covers?.size) break;
-    await new Promise(resolve => window.setTimeout(resolve, delay));
+  // Spotify may initially return a partial library. Check again after startup,
+  // including when only some of the playlist images were available.
+  for (const delay of [0, 1500, 3500]) {
+    if (delay) await new Promise(resolve => window.setTimeout(resolve, delay));
     if (signal.aborted) return;
-    covers = await playlistMenuEntries();
-  }
-  if (!covers?.size || signal.aborted) return;
-
-  // Share the iterator across workers. Leave the image bytes in Chromium's
-  // cache instead of retaining a decoded image for every playlist.
-  const entries = covers.entries();
-  const seen = new Set<string>();
-  async function worker() {
-    for (const [uri, source] of entries) {
-      if (signal.aborted) return;
-      const url = source ?? await getPlaylistImageFromGraphQL(uri);
-      if (signal.aborted) return;
-      if (!url || seen.has(url)) continue;
-      seen.add(url);
-      await new Promise<void>(resolve => {
-        const image = new Image();
-        image.fetchPriority = "low";
-        image.onload = image.onerror = () => resolve();
-        image.src = url;
-      });
+    const covers = await playlistMenuEntries();
+    if (!covers?.size) continue;
+    const entries = covers.entries();
+    async function worker() {
+      for (const [uri, source] of entries) {
+        if (signal.aborted) return;
+        if (readyPlaylistCover(uri, source)) continue;
+        await warmPlaylistCover(uri, source, signal).catch(() => {});
+      }
     }
+    await Promise.all(Array.from({ length: Math.min(4, covers.size) }, worker));
+    if (signal.aborted || (delay && [...covers].every(([uri, source]) => readyPlaylistCover(uri, source)))) return;
   }
-  await Promise.all(Array.from({ length: Math.min(4, covers.size) }, worker));
 }
 
 function getSelectedFolders() {
@@ -193,6 +181,7 @@ function refreshPlaylistMenuController() {
     void preloadCovers(coverWarmup.signal);
   } else if (!settings.showPlaylistMenuCoverArt) {
     coverWarmup?.abort();
+    clearReadyCovers();
     coverWarmup = undefined;
   }
   const active =

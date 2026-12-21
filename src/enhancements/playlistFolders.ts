@@ -154,6 +154,7 @@ export function playlistMenuCover(uri: string) {
 }
 
 export async function playlistMenuEntries() {
+  menuIndex = undefined;
   return (await getMenuIndex())?.covers;
 }
 

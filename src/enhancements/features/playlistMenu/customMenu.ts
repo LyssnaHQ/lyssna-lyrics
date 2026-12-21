@@ -1,4 +1,4 @@
-import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "../../playlist-artwork";
+import { getPlaylistImageFromGraphQL, getPlaylistImageSource, readyPlaylistCover } from "../../playlist-artwork";
 import { playlistMenuCover } from "../../playlistFolders";
 import { Spicetify } from "../../compat";
 import { getSetting, type PlaylistFolderEntry } from "../../config";
@@ -161,7 +161,7 @@ function clearCustomContainer(state: CustomMenuState) {
   state.customContainer.replaceChildren();
 }
 
-function insertPlaylistImage(row: HTMLElement, source: string, fallbackUri?: string) {
+function insertPlaylistImage(row: HTMLElement, source: string | HTMLCanvasElement, fallbackUri?: string) {
   if (!row.isConnected || row.querySelector(".spotify-plus-playlist-menu-image")) return;
 
   const button = getMenuItemButton(row);
@@ -174,16 +174,26 @@ function insertPlaylistImage(row: HTMLElement, source: string, fallbackUri?: str
   const imageSlot = document.createElement("div");
   imageSlot.className = "spotify-plus-playlist-menu-image-slot";
   if (!encore) imageSlot.classList.add("djsDgqLgMea1jkvv2gAS");
-  const image = document.createElement("img");
+  let image: HTMLImageElement | HTMLCanvasElement;
+  if (typeof source === "string") {
+    const img = document.createElement("img");
+    if (fallbackUri) img.onerror = async () => {
+      img.onerror = null;
+      if (!img.isConnected) return;
+      const fallback = await getPlaylistImageFromGraphQL(fallbackUri) ?? getPlaylistImageSource(fallbackUri);
+      if (fallback && fallback !== source && img.isConnected) img.src = fallback;
+    };
+    img.src = source;
+    img.alt = "";
+    image = img;
+  } else {
+    const copy = document.createElement("canvas");
+    copy.width = source.width;
+    copy.height = source.height;
+    copy.getContext("2d")?.drawImage(source, 0, 0);
+    image = copy;
+  }
   image.className = "spotify-plus-playlist-menu-image";
-  if (fallbackUri) image.onerror = async () => {
-    image.onerror = null;
-    if (!image.isConnected) return;
-    const fallback = await getPlaylistImageFromGraphQL(fallbackUri) ?? getPlaylistImageSource(fallbackUri);
-    if (fallback && fallback !== source && image.isConnected) image.src = fallback;
-  };
-  image.src = source;
-  image.alt = "";
   image.setAttribute("aria-hidden", "true");
   imageSlot.appendChild(image);
   if (leading) leading.appendChild(imageSlot);
@@ -194,11 +204,13 @@ export function addPlaylistImage(row: HTMLElement, uri: string | null) {
   if (!getSetting("showPlaylistMenuCoverArt") || !uri) return;
 
   const cached = playlistMenuCover(uri);
+  const ready = readyPlaylistCover(uri, cached);
+  if (ready && row.isConnected) return insertPlaylistImage(row, ready);
   // Custom rows are attached after creation, so insert on the next microtask.
   void (cached ? Promise.resolve(cached) : getPlaylistImageFromGraphQL(uri)).then((image) => {
     if (!getSetting("showPlaylistMenuCoverArt")) return;
 
-    const source = image ?? getPlaylistImageSource(uri);
+    const source = ready ?? image ?? getPlaylistImageSource(uri);
     if (source) {
       insertPlaylistImage(row, source, cached ? uri : undefined);
     }
@@ -210,6 +222,7 @@ function createRenderedRow(node: ActionMenuNode) {
     ? (node.template.cloneNode(true) as HTMLElement)
     : createFallbackMenuRow(node.displayLabel);
   scrubClonedNode(row);
+  row.querySelector(".spotify-plus-playlist-menu-image-slot")?.remove();
 
   const label = row.querySelector<HTMLElement>(
     ".main-contextMenu-menuItemLabel, [data-encore-id='text'], [data-encore-id='type']"
