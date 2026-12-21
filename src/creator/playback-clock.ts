@@ -10,8 +10,9 @@ export function createCreatorPlaybackClock() {
   let settleUntil = 0;
   let seek: { source: string | undefined; position: number; time: number; expected: number; sampled: number; rate?: number } | undefined;
   let seekRevision = 0;
-  let pause: { source: string; position: number; raw: number; confirmed?: number; nativeUntil?: number; inferred?: boolean } | undefined;
+  let pause: { source: string; position: number; raw: number; confirmed?: number; nativeUntil?: number; inferred?: boolean; resumeAt?: number } | undefined;
   let resuming = false;
+  let resumeFrame: number | undefined;
 
   const clock = {
     seekRevision: () => seekRevision,
@@ -26,6 +27,9 @@ export function createCreatorPlaybackClock() {
     cancelNativePause() {
       if (pause?.nativeUntil !== undefined && pause.confirmed === undefined) pause = undefined;
     },
+    noteResume(now: number) {
+      if (pause) pause.resumeAt = now;
+    },
     seek(source: string | undefined, position: number, time: number) {
       pause = undefined;
       resuming = false;
@@ -33,7 +37,7 @@ export function createCreatorPlaybackClock() {
       seek = { source, position, time, expected: position, sampled: time };
     },
     read(source: string | undefined, raw: number, now: number, rate: number, paused: boolean, at = now,
-      transport?: "spotify" | "pausing") {
+      transport?: "spotify" | "pausing", frame?: number) {
       let previous = last?.source === source ? last : undefined;
       if (!previous || paused) resuming = false;
       if (!Number.isFinite(raw)) raw = previous?.raw ?? 0;
@@ -68,8 +72,13 @@ export function createCreatorPlaybackClock() {
           last = { source, position: pause.position, raw, time: now, rate: 0 };
           return pause.position;
         }
+        // The first playing sample includes time spent waiting for Spotify
+        // to acknowledge resume. Only discount that time on forward moves.
+        const wait = pause.resumeAt === undefined ? 0 : Math.max(0, now - pause.resumeAt);
+        const played = wait <= seekTimeoutMs ? Math.min(wait, settleMs) : 0;
         resuming = !paused && pause.source === source && !!previous &&
-          (Math.abs(advance) <= 300 || (pause.inferred === true && Math.abs(raw - pause.position) <= seekToleranceMs));
+          ((advance >= -300 && advance <= 300 + played) ||
+           (pause.inferred === true && Math.abs(raw - pause.position) <= seekToleranceMs));
         pause = undefined;
         if (!resuming) previous = undefined;
       }
@@ -93,6 +102,7 @@ export function createCreatorPlaybackClock() {
         const rawDelta = raw - previous.raw;
         if (!!previous.rate !== !!rate) {
           if (transport === "spotify" && rate && Math.abs(rawDelta) <= maxPauseRollbackMs) resuming = true;
+          resumeFrame = resuming ? frame : undefined;
           settleUntil = now + settleMs;
         } else if (!rate) {
           if (now >= settleUntil && Math.abs(rawDelta) > 35) position = raw;
@@ -102,9 +112,14 @@ export function createCreatorPlaybackClock() {
           resuming = false;
         } else {
           // A delayed first paint should not consume the entire resume gap.
-          const step = (resuming ? Math.min(elapsed, 40) : elapsed) * previous.rate;
+          // Several components read the clock between paints. Give them a
+          // single shared movement budget during Spotify's first frames.
+          const startup = resuming && now < settleUntil && frame !== undefined && resumeFrame !== undefined;
+          const frameElapsed = startup ? Math.max(0, frame - resumeFrame!) : elapsed;
+          if (startup) resumeFrame = frame;
+          const step = (resuming ? Math.min(frameElapsed, 40) : elapsed) * previous.rate;
           const predicted = position + step;
-          const correction = (raw - predicted) * Math.min(1, elapsed / 65);
+          const correction = (raw - predicted) * Math.min(1, frameElapsed / 65);
           // Repeated short play/pause cycles can add more lag than a fixed
           // correction can recover. Ease larger gaps down across frames.
           const catchUp = resuming ? Math.min(1.5, Math.max(0.45, (raw - predicted) / 350)) : 0.45;
@@ -113,7 +128,7 @@ export function createCreatorPlaybackClock() {
           // the playhead move with it while the timing error closes.
           const limit = Math.max(raw + 65, position + Math.max(0, Math.min(rawDelta, step)) * 0.55);
           position = Math.max(position, Math.min(limit, predicted + adjustment));
-          if (Math.abs(raw - position) < 1) resuming = false;
+          if (!startup && Math.abs(raw - position) < 1) resuming = false;
         }
       } else {
         // The old surface can read while React is switching to the new source.

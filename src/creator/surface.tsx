@@ -263,6 +263,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       }
       command.sent = command.wanted;
       command.issued = true;
+      if (command.sent) playbackClock.noteResume(view.performance.now());
       logCreatorTiming(view, command.sent ? "resume-dispatch" : "pause-dispatch", {});
       return true;
     }).catch(error => {
@@ -270,7 +271,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       clearSpotifyCommand();
       notify(String(error), true);
     });
-  }, [clearSpotifyCommand, host, notify, view]);
+  }, [clearSpotifyCommand, host, notify, playbackClock, view]);
   const returnToSpotify = useCallback((unmounting = false) => {
     if (returningToSpotify.current) return;
     returningToSpotify.current = true;
@@ -533,9 +534,11 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     const paused = !audioForSong && host.paused();
     const rate = !element && !paused && host.playing() && spotifyCommand.current?.wanted !== false ? 1 : 0;
     const spotifyPosition = audioForSong?.positionMs ?? host.position();
+    const frame = !audioForSong && !view.document.hidden ? view.document.timeline.currentTime : null;
     const marker = element ? playbackClock.readMedia(element, replay?.startMs ?? 0, now, at)
       : playbackClock.read(audioForSong?.url ?? current?.uri, spotifyPosition, now, rate, paused, at,
-        audioForSong ? undefined : spotifyCommand.current?.wanted === false ? "pausing" : "spotify");
+        audioForSong ? undefined : spotifyCommand.current?.wanted === false ? "pausing" : "spotify",
+        typeof frame === "number" ? frame : undefined);
     // Visual holds and resume corrections must not shift a user's timing key.
     const visualCorrection = playbackClock.holdingLatePause() || (rate && playbackClock.smoothingResume());
     const position = purpose === "tap" && visualCorrection && Number.isFinite(spotifyPosition)
@@ -546,6 +549,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
         logCreatorTiming(view, paused ? "pause-clock" : "resume-clock", {
           rawMs: spotifyPosition, positionMs: position, previousMs: previous.position,
           heldLatePause: playbackClock.holdingLatePause(),
+          focused: view.document.hasFocus(), visible: !view.document.hidden,
           elapsedMs: now - previous.now, seekRevision: playbackClock.seekRevision(),
         });
       }
@@ -562,8 +566,9 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   // arrives before the paused state, while getProgress() is still advancing.
   useLayoutEffect(() => {
     if (!current || audioForSong || previewing || waiting) return;
-    const unwatch = host.watchPauseIntent(pause => {
+    const observe = (pause: boolean) => {
       if (!pause) {
+        playbackClock.noteResume(view.performance.now());
         logCreatorTiming(view, "resume-native", { seekRevision: playbackClock.seekRevision() });
         return playbackClock.cancelNativePause();
       }
@@ -573,8 +578,21 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       playbackClock.holdPause(current.uri, position, view.performance.now() + 800);
       logCreatorTiming(view, "pause-native", { positionMs: position });
       updatePosition();
-    });
-    return () => { unwatch(); playbackClock.cancelNativePause(); };
+    };
+    const unwatch = host.watchPauseIntent(observe);
+    // Observe hardware keys without consuming them or toggling Spotify twice.
+    const mediaKey = (event: KeyboardEvent) => {
+      if (event.repeat || event.defaultPrevented || !playbackIsLocal()) return;
+      if (event.key === "MediaPlayPause" || event.code === "MediaPlayPause") observe(host.playing());
+      else if (event.key === "MediaPause") observe(true);
+      else if (event.key === "MediaPlay") observe(false);
+    };
+    view.addEventListener("keydown", mediaKey, true);
+    return () => {
+      view.removeEventListener("keydown", mediaKey, true);
+      unwatch();
+      playbackClock.cancelNativePause();
+    };
   }, [audioForSong, current, host, isAuditioning, playbackClock, previewing, read, updatePosition, view, waiting]);
 
   const seekSpotify = useCallback((position: number) => {
