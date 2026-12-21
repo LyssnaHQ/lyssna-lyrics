@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-b9599cb
+
+### ✨ Highlights
+
+- **Snowfall** now stays visible alongside other seasonal effects and updates when the current song's winter status changes.
+
 ## v1.8.0-92a3cec
 
 ### ✨ Highlights
