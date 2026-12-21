@@ -570,19 +570,19 @@
   backdrop-filter: none;
 }
 .load-ttml-backdrop.liquid-glass .dialog.load-ttml,
-.dialog.load-ttml.lyssna-first-upload.liquid-glass {
+.dialog.load-ttml:is(.lyssna-first-upload, .creator-start).liquid-glass {
   background: light-dark(#e1e1dc80, #1e1e2380);
   -webkit-backdrop-filter: blur(40px) saturate(180%);
   backdrop-filter: blur(40px) saturate(180%);
   box-shadow: var(--glass-shadow);
   border: 1px solid light-dark(#0000001f, #ffffff1f);
 }
-:is(.load-ttml-backdrop, .lyssna-first-upload).liquid-glass .load-ttml-head {
+:is(.load-ttml-backdrop, .lyssna-first-upload, .creator-start).liquid-glass .load-ttml-head {
   border-bottom-color: light-dark(#0000001f, #ffffff1f);
 }
 @media (prefers-reduced-transparency: reduce) {
   .load-ttml-backdrop.liquid-glass .dialog.load-ttml,
-  .dialog.load-ttml.lyssna-first-upload.liquid-glass {
+  .dialog.load-ttml:is(.lyssna-first-upload, .creator-start).liquid-glass {
     background: var(--glass-fill-strong);
   }
 }
@@ -600,12 +600,49 @@
   .load-ttml-body { padding-inline: 14px; }
 }
 
-.dialog.load-ttml.lyssna-first-upload {
+.dialog.load-ttml:is(.lyssna-first-upload, .creator-start) {
   inset: 0;
   width: min(500px, calc(100% - 32px));
   max-height: min(85vh, calc(100% - 32px));
   margin: auto;
   color: inherit;
+}
+
+.creator-start::backdrop { background: #05050866; }
+.creator-start .load-ttml-head > svg { color: var(--spice-button, #1ed760); }
+.dialog.creator-start p {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.dialog.creator-start p + p { font-size: 13px; color: light-dark(#474747, #c5c5ca); }
+.creator-start .load-ttml-actions {
+  margin-top: 20px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  row-gap: 14px;
+}
+.creator-start .load-ttml-actions label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  font-size: 13px;
+  margin-inline-end: auto;
+}
+.creator-start .load-ttml-actions button {
+  height: 34px;
+  border-radius: var(--lyssna-button-radius, 7px);
+  font-weight: 600;
+}
+.creator-start .load-ttml-actions .creator-start-run {
+  background: var(--spice-button, #1ed760);
+  color: var(--spice-main, #101010);
+}
+.creator-start .creator-start-run:hover { filter: brightness(1.1); }
+@media (max-width: 520px) {
+  .creator-start .load-ttml-actions label { flex-basis: 100%; }
 }
 
 .lyssna-first-upload::backdrop {

@@ -441,6 +441,7 @@ function CreatorPreview({ lyrics, playing, offset, tapOffset, track, render }: {
 
 export function TtmlCreator({
   automationAllowed,
+  waiting,
   manualSong,
   onAutoFetch,
   host,
@@ -465,6 +466,7 @@ export function TtmlCreator({
   draftPreview = false,
 }: {
   automationAllowed: boolean;
+  waiting: boolean;
   manualSong?: string;
   onAutoFetch: () => void;
   host: Host;
@@ -835,7 +837,7 @@ export function TtmlCreator({
     history.current = { past: [], future: [] };
     setTextMode(false);
     return () => { flushDraft(false); snapshot(true); };
-  }, [track, flushDraft, snapshot, replaceLines, joinWords]);
+  }, [track, flushDraft, snapshot, replaceLines, joinWords, waiting]);
 
   useEffect(() => {
     const leave = () => { flushDraft(false); snapshot(true); };
@@ -904,7 +906,7 @@ export function TtmlCreator({
   ]);
 
   useEffect(() => {
-    if (!track) return;
+    if (!track || waiting) return;
     current.current = { uri: track.uri, lines, text, metadata, assist, appleOriginal, review: draftReview, automationPaused: draftPaused };
     // The load above ran in this same commit; these are the previous song's.
     if (saved.current.loading) {
@@ -916,7 +918,7 @@ export function TtmlCreator({
     pendingSave.current = { song: track, timer: window.setTimeout(() => {
       if (flushDraft()) snapshot(false);
     }, 180) };
-  }, [track, lines, text, metadata, assist, appleOriginal, draftReview, draftPaused, window, flushDraft, snapshot]);
+  }, [track, waiting, lines, text, metadata, assist, appleOriginal, draftReview, draftPaused, window, flushDraft, snapshot]);
 
   useEffect(() => {
     const seed = sectionSeed.current;
@@ -2406,7 +2408,7 @@ export function TtmlCreator({
   const editable = !draftPreview && !textMode && lines.length > 0 && !previewing;
   const position = useCreatorClock(isPlaying, heard, { enabled: editable, boundaries: rowTiming.boundaries, tapOffset: offset });
   useEffect(() => {
-    if (!editable) return;
+    if (!editable || waiting) return;
     let copiedOnPress = false;
     let pasteShortcut: "pressed" | "pasted" | "fallback" | undefined;
     const resetClipboardKeys = () => {
@@ -2516,7 +2518,7 @@ export function TtmlCreator({
       window.removeEventListener("pointerdown", resetPasteAfterClick, true);
       window.removeEventListener("blur", resetClipboardKeys);
     };
-  }, [editable, host, insertCopiedLines, notify, root, window]);
+  }, [editable, waiting, host, insertCopiedLines, notify, root, window]);
   useLayoutEffect(() => {
     const insertEmDash = (event: KeyboardEvent) => {
       const minus = event.key === "-" || (IS_MAC && event.key === "\u2013");
@@ -2543,7 +2545,7 @@ export function TtmlCreator({
     return () => window.removeEventListener("keydown", insertEmDash, true);
   }, [document, root, window]);
   useLayoutEffect(() => {
-    if (!track || draftPreview || textMode || previewing) return;
+    if (!track || draftPreview || textMode || previewing || waiting) return;
     const pressed = new Map<string, "draft" | "text" | "outside">();
     let lastTextHistory: { target: EventTarget; type: string; timestamp: number } | undefined;
     const isTextInput = (target: EventTarget | null): target is HTMLInputElement =>
@@ -2632,13 +2634,13 @@ export function TtmlCreator({
       window.removeEventListener("keyup", onEditShortcut, true);
       window.removeEventListener("blur", clearPressed);
     };
-  }, [track, draftPreview, textMode, previewing, root, window, document, undo, redo, selectAllLines]);
+  }, [track, draftPreview, textMode, previewing, waiting, root, window, document, undo, redo, selectAllLines]);
   useEffect(() => {
-    if (!editable || readStorage(TOUR_KEY)) return;
+    if (!editable || waiting || readStorage(TOUR_KEY)) return;
     // Seen once is enough, even if the walkthrough is never finished.
     writeStorage(TOUR_KEY, "1");
     setTouring(true);
-  }, [editable]);
+  }, [editable, waiting]);
   const endTour = useCallback(() => {
     setTouring(false);
     writeStorage(TOUR_KEY, "1");
@@ -2659,7 +2661,7 @@ export function TtmlCreator({
   };
   useEffect(() => {
     const pressed = timingPresses.current;
-    if (!editable) {
+    if (!editable || waiting) {
       pressed.clear();
       return;
     }
@@ -2907,6 +2909,7 @@ export function TtmlCreator({
     };
   }, [
     editable,
+    waiting,
     showSync,
     here,
     tap,
@@ -3214,7 +3217,7 @@ export function TtmlCreator({
   const reviewPlayback = useRef({ onPlayer, uri: playing?.uri });
   reviewPlayback.current = { onPlayer, uri: playing?.uri };
   useEffect(() => {
-    if (!pendingReview || draftPreview) return;
+    if (!pendingReview || draftPreview || waiting) return;
     if (reviewPlayback.current.uri !== pendingReview.uri) {
       reviewPlayback.current.onPlayer({ command: "play", uri: pendingReview.uri });
     }
@@ -3224,9 +3227,9 @@ export function TtmlCreator({
       notify("Couldn’t open the submission in Spotify. Try again.", true);
     }, 12_000);
     return () => window.clearTimeout(timeout);
-  }, [pendingReview, draftPreview, reviewEditor, notify, window]);
+  }, [pendingReview, waiting, draftPreview, reviewEditor, notify, window]);
   useEffect(() => {
-    if (!pendingReview || draftPreview || playing?.uri !== pendingReview.uri) return;
+    if (!pendingReview || waiting || draftPreview || playing?.uri !== pendingReview.uri) return;
     if (track?.uri !== pendingReview.uri) {
       setTrack(playing);
       return;
@@ -3290,7 +3293,7 @@ export function TtmlCreator({
       notify(`Couldn’t open the submission: ${String(error)}`, true);
     });
     return () => { live = false; };
-  }, [pendingReview, playing, track, draftPreview, activeReview, reviewEditor, replaceLines, notify, flushDraft, read, seek]);
+  }, [pendingReview, waiting, playing, track, draftPreview, activeReview, reviewEditor, replaceLines, notify, flushDraft, read, seek]);
   const reviewTtml = useMemo(
     () => activeReview && done && songMetadata ? toTtml(lines, songMetadata, entries) : "",
     [activeReview, done, songMetadata, lines, entries],
