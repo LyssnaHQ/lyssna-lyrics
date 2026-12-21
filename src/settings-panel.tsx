@@ -507,8 +507,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       flag("lyrics_snowfall", "Snowfall", "Show falling snow on winter songs.", "snow snowflake winter christmas seasonal"),
     ], false, "seasonal"],
     ["Effects", "New Year", Timer, newYear ? [
-      flag("lyrics_new_year_countdown", "New Year countdown", "Count down to midnight in your time zone.", "seasonal clock"),
-      flag("lyrics_new_year_fireworks", "New Year fireworks", "Celebrate each hour and your local midnight. Reduce motion turns off fireworks.", "seasonal"),
+      flag("lyrics_new_year_countdown", "New Year countdown", "Count down to local midnight and follow the next cities until every time zone reaches New Year.", "seasonal clock"),
+      flag("lyrics_new_year_fireworks", "New Year fireworks", "Celebrate midnight in each time zone, including half-hour and quarter-hour offsets. Reduce motion turns off fireworks.", "seasonal"),
     ] : [], false, "seasonal"],
     ["Views", "Artwork and layout", LayoutTemplate, rowsFor("lyrics_compact", "lyrics_hide_artwork", "lyrics_artwork_right", "lyrics_up_next"), true],
     ["Views", "Controls and details", SlidersHorizontal, rowsFor("toolbar-position", "year")],
