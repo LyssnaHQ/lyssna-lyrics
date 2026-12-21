@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-f1ec482
+
+### ✨ Highlights
+
+- **Seasonal effects** moved from **Effects** to the square button left of **Sign in** or your account name. The snowflake changes to a firework during the New Year event.
+
 ## v1.7.0-fcb8f17
 
 ### ✨ Highlights
