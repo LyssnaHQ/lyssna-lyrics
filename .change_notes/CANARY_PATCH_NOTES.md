@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-bc81c14
+
+### ✨ Highlights
+
+- **Reviews** now shows a warning above **Play song** when Spotify blocks playback, including when a recording is unavailable in your region.
+
 ## v1.8.0-b9599cb
 
 ### ✨ Highlights
