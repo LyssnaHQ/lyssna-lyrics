@@ -344,6 +344,10 @@ export function startReleaseNotices(host: Host, options: BuildOptions, notificat
   const interval = canary ? canaryCheckInterval : checkInterval;
   const publicTestChannel = options.channel !== "stable" && !options.hiddenVersion;
   const patchNotes = canary ? canaryNotesUrl : options.patchNotesUrl;
+  // Keep the in-app Markdown feed separate from the page opened in a browser.
+  const historyUrl = publicTestChannel
+    ? `https://github.com/LyssnaHQ/lyssna-lyrics/blob/master/.change_notes/${canary ? "CANARY_PATCH_NOTES.md" : "PATCH_NOTES.md"}`
+    : patchNotes;
   function notesFor(to: string): { url: string | undefined; mode: PatchNotesMode } {
     if (publicTestChannel && /^\d+\.\d+\.\d+$/.test(to)) return { url: canaryNotesUrl, mode: "release" };
     return { url: patchNotes, mode: canary ? "canary" : "range" };
@@ -452,7 +456,7 @@ export function startReleaseNotices(host: Host, options: BuildOptions, notificat
         <p>You were on <strong>{from}</strong>. You are now on <strong>{to}</strong>.</p>,
         ...(upgraded && url && notesFrom !== to ? [<PatchNotes url={url} from={notesFrom} to={to} mode={mode} />] : []),
       ],
-      primary: url ? { label: "See all patch notes", run: () => openExternal(url) } : { label: "Got it", run() {} },
+      primary: historyUrl ? { label: "See all patch notes", run: () => openExternal(historyUrl) } : { label: "Got it", run() {} },
       secondary: "Close",
     });
   }
@@ -477,7 +481,7 @@ export function startReleaseNotices(host: Host, options: BuildOptions, notificat
       content: [
         <p>You’re on <strong>{version}</strong>. Updating reloads Spotify, which takes a few seconds.</p>,
         ...(url ? [<PatchNotes key={to} url={url} from={version} to={to} mode={mode} />] : []),
-        ...(url && mode !== "release" ? [<p className="release-small">See what changed in the <a href={url} target="_blank" rel="noopener noreferrer">patch notes</a>.</p>] : []),
+        ...(historyUrl && mode !== "release" ? [<p className="release-small">See what changed in the <a href={historyUrl} target="_blank" rel="noopener noreferrer">patch notes</a>.</p>] : []),
       ],
       primary: { label: "Update and reload", run: apply },
       secondary: "Not now",
