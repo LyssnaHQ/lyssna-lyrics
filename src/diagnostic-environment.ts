@@ -1,3 +1,4 @@
+import { marketplaceIndex } from "./marketplace-index";
 import { spicetify, spotikit } from "./host";
 
 type PlatformData = {
@@ -38,32 +39,13 @@ function installedItems(value: unknown) {
   return [...new Set(names)].sort();
 }
 
-const marketplaceDatabase = "spicetify-marketplace";
 const marketplaceInstallKey = "marketplace:installed-extensions";
-
-async function marketplaceIndex(view: Window) {
-  const factory = view.indexedDB;
-  if (!(await factory?.databases?.())?.some(db => db.name === marketplaceDatabase)) return;
-  return new Promise<unknown>(resolve => {
-    const open = factory.open(marketplaceDatabase);
-    open.onupgradeneeded = () => open.transaction?.abort();
-    open.onerror = open.onblocked = () => resolve(undefined);
-    open.onsuccess = () => {
-      const db = open.result;
-      try {
-        const request = db.transaction("settings", "readonly").objectStore("settings").get(marketplaceInstallKey);
-        request.onsuccess = () => { db.close(); resolve(request.result?.value); };
-        request.onerror = () => { db.close(); resolve(undefined); };
-      } catch { db.close(); resolve(undefined); }
-    };
-  });
-}
 
 async function marketplaceExtensions(view: Window) {
   let timeout: number | undefined;
   try {
     const encoded = await Promise.race([
-      marketplaceIndex(view).catch(() => undefined),
+      marketplaceIndex(view, marketplaceInstallKey).catch(() => undefined),
       new Promise<undefined>(resolve => { timeout = view.setTimeout(resolve, 500); }),
     ]) ?? view.localStorage.getItem(marketplaceInstallKey);
     const list: unknown = typeof encoded === "string" ? JSON.parse(encoded) : undefined;

@@ -54,7 +54,7 @@ export function startEnhancements(host: Host, removeRecording: (uri: string) => 
     document.head.append(style);
     function syncVisibility() {
       const settings = getSettings();
-      for (const key of ["hideFriendActivityButton", "hideLyricsButton", "hideMiniplayerButton"] as const) {
+      for (const key of ["hideFriendActivityButton", "hideLyricsButton", "hideMiniplayerButton", "starryNightBottomBar"] as const) {
         document.documentElement.classList.toggle(`ll-enhancements-${key}`, settings[key]);
       }
     }

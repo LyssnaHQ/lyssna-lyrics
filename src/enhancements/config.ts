@@ -1,4 +1,5 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { marketplaceIndex } from "../marketplace-index";
 import { Spicetify, storage } from "./compat";
 
 export const SETTINGS_CHANGED_EVENT = "lyssna-rewrite:enhancements-changed";
@@ -31,6 +32,7 @@ const defaults = {
   hideFriendActivityButton: true,
   hideLyricsButton: true,
   hideMiniplayerButton: true,
+  starryNightBottomBar: false,
   disablePeek: true,
   djPrompting: true,
   restoreOldDevicePicker: true,
@@ -46,6 +48,27 @@ const defaults = {
 
 type EnhancementSettings = typeof defaults;
 export type EnhancementKey = keyof EnhancementSettings;
+
+export function useStarryNightInstalled() {
+  const [installed, setInstalled] = useState(false);
+  const active = !!document.querySelector(".starrynight-playbar, .starrynight-top-container");
+  useEffect(() => {
+    if (active) return;
+    let live = true;
+    const key = "marketplace:installed-themes";
+    void marketplaceIndex(window, key).catch(() => undefined).then(value => {
+      if (!live) return;
+      try {
+        const list = JSON.parse(typeof value === "string" ? value : localStorage.getItem(key) ?? "[]");
+        setInstalled(Array.isArray(list) && list.some(item =>
+          typeof item === "string" && /\/StarryNight\/user\.css$/i.test(item)));
+      } catch { setInstalled(false); }
+    });
+    return () => { live = false; };
+  }, [active]);
+  return active || installed;
+}
+
 export interface PlaylistFolderPlaylistEntry { name: string; uri: string | null }
 export interface PlaylistFolderEntry { id: string; label: string; path: string; playlists: PlaylistFolderPlaylistEntry[] }
 

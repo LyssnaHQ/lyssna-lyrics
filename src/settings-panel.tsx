@@ -9,7 +9,7 @@ import {
   SlidersHorizontal, Snowflake, Sparkles, Timer, Trash2, Type, UserRound, WandSparkles, Wrench, X, createLucideIcon, type LucideIcon,
 } from "lucide-react";
 import EnhancementsSection, { PerformanceSettings, performanceSettingsEntry } from "./enhancements/section";
-import { getSettings as readSpotifyTweaks } from "./enhancements/config";
+import { getSettings as readSpotifyTweaks, useStarryNightInstalled } from "./enhancements/config";
 import { diagnosticLoggingEnabled, exportDiagnosticLog, subscribeDiagnosticLogging } from "./diagnostics";
 import { AnimatorPanel } from "./lyssna/animator-settings";
 import { appFontStyles, FontControl } from "./font-settings";
@@ -146,6 +146,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   controlsAction?: ReactNode;
 }) {
   const tabs = creatorSections ? creatorTabs : mainTabs;
+  const starryNight = useStarryNightInstalled();
   const rememberPlace = !creatorSections && settings.settings_remember_place;
   const id = useId();
   const tabId = (label: Tab) => `${id}-${label.toLowerCase().replaceAll(" ", "-")}`;
@@ -729,6 +730,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   }
   if (profile?.id) addCategoryBadges("Account", ["submission-playlist", "submission-playlist-order", "submission-playlist-minor", "submission-playlist-schedule"]);
   if (!creatorSections) {
+    if (starryNight) addCategoryBadges("Spotify Tweaks", ["starryNightBottomBar"]);
     addCategoryBadges("Seasonal effects", ["seasonal"]);
     addCategoryBadges("Sources", sourceIds.map(id => `source:${id}`));
     addCategoryBadges("Spotify Tweaks", ["restoreOldShareMenu", performanceSettingsEntry, ...submenuBadgeIds(performanceSettingsEntry)]);
@@ -909,7 +911,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
             {sections.filter(section => section[3].length && (submenu ? section[5] === submenu : searching || (!section[5] && section[0] === tab))).map(([key, title, icon, rows, columns]) => (
               <SettingsSection key={`${key}-${title}`} category={key} title={title} icon={icon} columns={columns}>{rows}</SettingsSection>
             ))}
-            {!creatorSections && (searching || tab === "Spotify Tweaks") && <EnhancementsSection notice={report}
+            {!creatorSections && (searching || tab === "Spotify Tweaks") && <EnhancementsSection notice={report} starryNight={starryNight}
               managePerformance={submenuButton("performance", "Manage")} />}
             <p className="lyrics-settings-empty">No settings match.</p>
           </div>

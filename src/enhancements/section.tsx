@@ -31,6 +31,7 @@ const groups: { title: string; icon: LucideIcon; columns?: boolean; hide?: boole
     { key: "hideLogOutMenuItem", label: "Log Out" },
   ] },
   { title: "Spotify buttons and panels", icon: PanelsTopLeft, columns: true, settings: [
+    { key: "starryNightBottomBar", label: "Keep Starry Night's playbar at the bottom", description: "Use Spotify's bottom playback bar and small cover art outside TTML Creator too." },
     { key: "hideFriendActivityButton", label: "Hide Friend Activity button" },
     { key: "hideLyricsButton", label: "Hide Spotify lyrics button", description: "Keeps the Lyssna Lyrics button available." },
     { key: "hideMiniplayerButton", label: "Hide Miniplayer button" },
@@ -58,7 +59,7 @@ export function PerformanceSettings() {
   </div>;
 }
 
-export default function EnhancementsSection({ notice, managePerformance }: { notice: ReportFeedback; managePerformance: ReactNode }) {
+export default function EnhancementsSection({ notice, managePerformance, starryNight }: { notice: ReportFeedback; managePerformance: ReactNode; starryNight: boolean }) {
   const settings = useSyncExternalStore(subscribeSettings, getSettings);
   const [folders, setFolders] = useState<PlaylistFolderEntry[]>(getCachedPlaylistFolders);
   useEffect(() => subscribeSettings(() => setFolders(getCachedPlaylistFolders())), []);
@@ -98,6 +99,7 @@ export default function EnhancementsSection({ notice, managePerformance }: { not
     </SettingsSection>
     {groups.map(group => <SettingsSection key={group.title} category="Spotify Tweaks" title={group.title} icon={group.icon} columns={group.columns}>
       {group.settings.map(setting => {
+        if (setting.key === "starryNightBottomBar" && !starryNight) return null;
         const label = group.hide ? `Hide ${setting.label}` : setting.label;
         return <SettingRow key={setting.key} settingId={setting.key} label={setting.label} help={setting.description} keywords={`${label} ${group.title}`}>
           <Toggle label={label} checked={settings[setting.key] === true} onChange={value => change(setting.key, value)} />

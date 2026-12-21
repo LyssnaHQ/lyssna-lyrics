@@ -407,7 +407,8 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 .lyssna-editor-dock { display: flex; box-sizing: border-box; width: 100%; min-width: 0; padding: 4px 6px; }
 
 /* Starry Night stacks the player above the right sidebar and writes its
-   width inline. Restore Spotify's bottom row only while Creator owns it. */
+   width inline. Creator always uses the bottom row, even with the tweak off. */
+.ll-enhancements-starryNightBottomBar .starrynight-top-container,
 .starrynight-top-container:has(.lyssna-editor-dock) {
   grid-template:
     "top-banner top-banner top-banner" auto
@@ -416,6 +417,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
     "now-playing-bar now-playing-bar now-playing-bar" auto
     / auto 1fr auto !important;
 }
+.ll-enhancements-starryNightBottomBar .starrynight-playbar,
 .starrynight-playbar:has(.lyssna-editor-dock) {
   width: auto !important;
   min-width: 0;
@@ -426,7 +428,7 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
     flex-direction: row !important;
     height: var(--now-playing-bar-height, 72px) !important;
   }
-  & [data-testid="now-playing-bar"] > div > div {
+  &:has(.lyssna-editor-dock) [data-testid="now-playing-bar"] > div > div {
     width: auto !important;
     justify-content: flex-start !important;
   }
@@ -434,10 +436,22 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
     width: max-content;
     justify-content: flex-end !important;
   }
-  & [data-testid="player-controls"],
-  & [data-testid="player-controls"] > [data-testid="general-controls"],
-  & [data-testid="player-controls"] > .player-controls__buttons {
+  &:has(.lyssna-editor-dock) [data-testid="player-controls"],
+  &:has(.lyssna-editor-dock) [data-testid="player-controls"] > :is([data-testid="general-controls"], .player-controls__buttons) {
     width: max-content !important;
+  }
+  &:not(:has(.lyssna-editor-dock)) {
+    & [data-testid="now-playing-bar"] > div { gap: 0; }
+    & :is(.main-nowPlayingBar-left, .main-nowPlayingBar-right) {
+      width: 30% !important;
+      min-width: 180px !important;
+    }
+    & .main-nowPlayingBar-right { justify-content: flex-end !important; }
+    & .main-nowPlayingBar-center {
+      width: 40% !important;
+      max-width: 722px !important;
+    }
+    & [data-testid="player-controls"] { flex-direction: column !important; }
   }
   & [data-testid="now-playing-widget-v2"] {
     flex-wrap: nowrap !important;
