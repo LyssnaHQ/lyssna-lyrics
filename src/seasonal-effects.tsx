@@ -109,11 +109,12 @@ export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMoti
   }, [start, end, view, midnight, schedule, last, countdown]);
 
   const spotlight = now >= midnight - 10_000 && now < midnight + 7000;
+  const exiting = now >= midnight - 11_000 && now < midnight - 10_000;
   const nextIndex = schedule.findIndex(city => city.time > now);
   const next = schedule[nextIndex];
   const current = schedule.find(city => city.time <= now && now < city.time + 10_000);
   const showClock = countdown && !!midnight && (!!next || !!current || spotlight);
-  const clockRef = useCountdownPlacement(showClock && !spotlight, snow.trackId);
+  const clockRef = useCountdownPlacement(showClock && !spotlight, snow.trackId, exiting, spotlight, !reduceMotion);
   if (!midnight) return !reduceMotion && start <= now && now < end
     ? <LyricsSnowfall key={snow.trackId} {...snow} /> : null;
 
@@ -135,6 +136,7 @@ export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMoti
   return <>
     {showClock &&
       <div ref={clockRef} className="lyrics-new-year-countdown" role="timer" data-spotlight={spotlight || undefined}
+        data-countdown-exit={exiting || undefined}
         data-motion={!reduceMotion || undefined} data-midnight={celebrating || undefined}>
         <div className="new-year-dial" aria-hidden="true">
           {spotlight ? <CountdownRing kind="finale" end={midnight} now={celebrating ? midnight - 10_000 : now}

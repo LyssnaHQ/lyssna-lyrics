@@ -950,7 +950,7 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 }
 
 .lyssna-lyrics-view .canvas-lyrics:not(.narrow) .lyrics-details {
-  margin-bottom: var(--canvas-toolbar-offset, 0px);
+  margin-bottom: calc(var(--canvas-toolbar-offset, 0px) + var(--canvas-countdown-space, 0px));
 }
 
 .lyssna-lyrics-view.immersive .canvas-lyrics:not(.narrow) .lyrics-details {
@@ -1039,6 +1039,31 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   top: var(--clock-y);
   transform-origin: top left;
   transform: scale(var(--clock-scale));
+}
+
+.lyssna-lyrics-view .lyrics-new-year-countdown[data-dock="canvas"]:not([data-spotlight]) {
+  top: auto;
+  bottom: calc(34px + var(--canvas-toolbar-offset, 0px));
+  transform-origin: bottom left;
+  justify-content: start;
+}
+
+.lyssna-lyrics-view [data-dock="canvas"] .new-year-cities {
+  justify-self: start;
+  transform-origin: left;
+}
+
+.lyssna-lyrics-view [data-dock="canvas"][data-cities-first] .new-year-cities {
+  order: -1;
+}
+
+.lyssna-lyrics-view .artwork-right .lyrics-new-year-countdown[data-dock="canvas"]:not([data-spotlight]) {
+  justify-content: end;
+}
+
+.lyssna-lyrics-view .artwork-right [data-dock="canvas"] .new-year-cities {
+  justify-self: end;
+  transform-origin: right;
 }
 
 .lyssna-lyrics-view.immersive .lyrics-new-year-countdown[data-dock="canvas"] {
@@ -1215,6 +1240,9 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .lyssna-lyrics-view [data-motion][data-countdown-exit] :is(.new-year-face, .new-year-cities, .new-year-dial > svg:not(.new-year-ring)) {
+    animation: lyssna-countdown-exit 420ms ease-in 500ms forwards;
+  }
   .lyssna-lyrics-view .lyrics-new-year-countdown[data-motion][data-spotlight] strong {
     animation: lyssna-count-in .55s cubic-bezier(.18,.86,.3,1.2);
   }
@@ -1226,6 +1254,10 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 @keyframes lyssna-count-in {
   from { transform: translateY(8%) scale(.72); }
   to { transform: none; }
+}
+
+@keyframes lyssna-countdown-exit {
+  to { opacity: 0; translate: 0 5px; }
 }
 
 @keyframes lyssna-midnight-glow {

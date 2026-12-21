@@ -18,7 +18,7 @@ export function previewNewYear(mode: boolean | "hour" | "half" | "midnight" = tr
   else if (mode === "hour" || mode === "half") {
     // Preview Tokyo or Adelaide five seconds before their midnight.
     preview = now.getTime() + 5000 + (mode === "hour" ? 9 : 10.5) * 3_600_000;
-  } else if (mode === "midnight") preview = now.getTime() + 10_000;
+  } else if (mode === "midnight") preview = now.getTime() + 12_000;
   else throw new Error('Use true, "hour", "half", "midnight" or false.');
   previewUtc = mode === "hour" || mode === "half" ? preview : 0;
   listeners.forEach(listener => listener());
