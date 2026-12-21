@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-c596eb9
+
+### ✨ Highlights
+
+- Open the notification bell and choose **In queue** to see songs from **Wanted** awaiting review. Anyone can browse this partial list and play available tracks without signing in to Lyssna.
+
 ## v1.8.0-ed2e240
 
 ### ✨ Highlights
