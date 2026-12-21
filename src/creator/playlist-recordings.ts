@@ -75,7 +75,7 @@ export function startPlaylistRecordings(host: Host) {
     const label = document.createElement("span");
     label.className = "encore-text-body-small";
     label.setAttribute("data-encore-id", "text");
-    label.textContent = "Recorded";
+    label.textContent = "Progress";
     sort.append(label);
     sort.title = "Sort by recording version, then progress";
     column.append(sort);
@@ -85,7 +85,7 @@ export function startPlaylistRecordings(host: Host) {
     divider.className = "main-trackList-rowSeperator";
     divider.tabIndex = 0;
     divider.setAttribute("role", "separator");
-    divider.setAttribute("aria-label", "Resize Recorded column");
+    divider.setAttribute("aria-label", "Resize Progress column");
     divider.setAttribute("aria-orientation", "vertical");
     divider.setAttribute("aria-valuemin", "96");
     divider.setAttribute("aria-valuemax", "240");

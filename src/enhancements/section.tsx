@@ -105,7 +105,7 @@ export default function EnhancementsSection({ notice, managePerformance }: { not
       })}
     </SettingsSection>)}
     <SettingsSection category="Spotify Tweaks" title="Playlists" icon={ListMusic}>
-      <SettingRow settingId="dragPlaylistColumns" label="Reorder playlist columns" help="Drag column headings left or right when the Recorded column is visible.">
+      <SettingRow settingId="dragPlaylistColumns" label="Reorder playlist columns" help="Drag column headings left or right when the Progress column is visible.">
         <Toggle label="Reorder playlist columns" checked={settings.dragPlaylistColumns} onChange={value => change("dragPlaylistColumns", value)} />
       </SettingRow>
       <SettingRow label="Random playlist sort" help="Add Random to the playlist sort menu. Select it again to reshuffle.">

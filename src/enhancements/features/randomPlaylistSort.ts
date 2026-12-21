@@ -397,8 +397,8 @@ export function startRandomPlaylistSort(host: Host) {
     const uri = "spotify:playlist:" + playlist[1];
     const sort = sortControl(current, uri);
     const state = sort?.sortState;
-    const selected = state?.lyssnaRecorded ? "Recorded" : Number.isSafeInteger(state?.lyssnaRandomSeed) ? "Random" : undefined;
-    const available = selected === "Recorded" ? recordingEnabled : enabled();
+    const selected = state?.lyssnaRecorded ? "Progress" : Number.isSafeInteger(state?.lyssnaRandomSeed) ? "Random" : undefined;
+    const available = selected === "Progress" ? recordingEnabled : enabled();
     // Spotify can preload rows using the underlying native field before
     // our playlist readers attach. Request a fresh page in the saved direction.
     if (restoreRecorded && sort && state?.lyssnaRecorded && recordingEnabled) {
@@ -450,8 +450,8 @@ export function startRandomPlaylistSort(host: Host) {
     }
     const sample = sortOptions.find(row => row.getAttribute("aria-checked") === "false" && !row.hasAttribute(inactiveSort));
     const viewChoice = rows.slice(sectionIndex + 1).find(row => row.matches('[role="menuitemradio"][aria-checked="true"]'));
-    for (const name of ["Random", "Recorded"]) {
-      const recording = name === "Recorded";
+    for (const name of ["Random", "Progress"]) {
+      const recording = name === "Progress";
       const existing = menu.querySelector<HTMLButtonElement>(`[${randomRow}="${name}"]`);
       if (!sort || !(recording ? recordingEnabled : enabled())) {
         existing?.remove();
@@ -485,7 +485,7 @@ export function startRandomPlaylistSort(host: Host) {
     if (frame) return;
     frame = requestAnimationFrame(() => { frame = 0; sync(); });
   }
-  // Switching to the native field behind Recorded may leave its field,
+  // Switching to the native field behind Progress may leave its field,
   // direction and toolbar text unchanged. Reconcile even on that click.
   document.addEventListener("click", event => {
     if (!trigger?.hasAttribute(randomActive) || !(event.target instanceof Element)) return;
