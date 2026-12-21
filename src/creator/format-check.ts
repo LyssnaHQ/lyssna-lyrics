@@ -223,6 +223,15 @@ export function autoFix(lines: CreatorLine[], report: FormatReport, untimed: boo
     if (index === undefined || issue.end > (limits.get(index) ?? Infinity)) continue;
     const changes = replace(issue.suggestion!, next);
     if (!changes || [...changes.keys()].some(i => issue.end > (limits.get(i) ?? Infinity))) continue;
+    // Partially timed exports can omit the new first word after a drag.
+    // Check the full editor row for each lead and backing vocal.
+    if ((issue.rule === "line_capital" || issue.rule === "all_caps") && [...changes].some(([i, row]) => {
+      const before = next[i];
+      if (!untimed && !lineTimingOnly(before) && !before.units.every(timed)) return true;
+      if (issue.rule !== "line_capital") return false;
+      const opening = before.units.findIndex(unit => /\p{L}/u.test(unit.text));
+      return row.units.some((unit, at) => at !== opening && unit.text !== before.units[at].text);
+    })) continue;
     for (const [i, row] of changes) {
       next[i] = row;
       limits.set(i, issue.start);
