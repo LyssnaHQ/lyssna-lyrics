@@ -201,6 +201,9 @@ export function LyricsDisplay({
     [lyrics],
   );
   const spring = useRef<ScrollSpring>({ position: 0, velocity: 0, target: 0 });
+  // Consume only the next scroll event from a spring write. Reading scrollTop
+  // there can synchronously lay out the lyrics while their styles are dirty.
+  const writtenTop = useRef<number>(undefined);
   const reflow = useRef<((shift: number) => void) | undefined>(undefined);
   const heldEnd = useRef<{ top: number; gap: number } | null>(null);
   /** The credits are in view at the scroll's target, so they hold. */
@@ -211,14 +214,14 @@ export function LyricsDisplay({
   // the first frames of the dots opening are corrected too. A scroll event
   // notes it only when none is known, and a spot the scroll still sits on
   // is kept, or growth read before it is corrected would be taken as rest.
-  const noteHeldRest = (container: HTMLElement, settled: boolean) => {
+  const noteHeldRest = (container: HTMLElement, settled: boolean, measuredTop?: number) => {
     const bounds = scrollBounds.current;
     const above = bounds?.beforeCredits;
     if (!holdEnd.current || !above || !bounds) {
       heldEnd.current = null;
       return;
     }
-    const top = container.scrollTop;
+    const top = measuredTop ?? container.scrollTop;
     // Re-checked as the scroll moves: pinned credits left behind by a
     // scroll back up were drawn over the lines below them.
     const rest = heldEnd.current;
@@ -399,6 +402,7 @@ export function LyricsDisplay({
     let frame = 0,
       placementFrame = 0,
       last = performance.now();
+    writtenTop.current = undefined;
     spring.current.position = container.scrollTop;
     // Assigning scrollTop can flush pending lyric styles, even when the
     // spring has not moved far enough to reach another display pixel.
@@ -406,7 +410,10 @@ export function LyricsDisplay({
     let lastPixel: number | undefined;
     const scrollToPosition = (position: number, final = false) => {
       const pixel = Math.round(position * pixelRatio);
-      if (final || pixel !== lastPixel) container.scrollTop = position;
+      if (final || pixel !== lastPixel) {
+        container.scrollTop = position;
+        writtenTop.current = pixel / pixelRatio;
+      }
       lastPixel = pixel;
     };
     const tick = () => {
@@ -613,6 +620,7 @@ export function LyricsDisplay({
       // Expanding a previously unseen line may change its wrapping. Keep
       // the visible text anchored and recompute the exact scroll target.
       if (shift) {
+        writtenTop.current = undefined;
         container.scrollTop += shift;
         spring.current.position += shift;
         if (backingFloor.current !== undefined) backingFloor.current += shift;
@@ -873,21 +881,25 @@ export function LyricsDisplay({
           const node = event.currentTarget;
           const writersEnd = scrollingWriters.current;
           let end = scrollBounds.current?.end ?? node.scrollHeight - node.clientHeight;
+          const pending = writtenTop.current;
+          writtenTop.current = undefined;
+          let top = following && !holdEnd.current && pending !== undefined
+            ? Math.max(0, Math.min(end, pending)) : node.scrollTop;
           if (!following && writersEnd) {
             end = Math.min(end, Math.max(0, writersEnd.offsetTop + writersEnd.offsetHeight - node.clientHeight));
-            if (node.scrollTop > end + 1) node.scrollTop = end;
+            if (top > end + 1) node.scrollTop = top = end;
           }
           // Only the Now playing card fades its top by scroll distance. The
           // value stops changing once the fade is whole, so scrolling does
           // not restyle the lyrics on every frame.
-          const top = node.scrollTop;
           if (compact) {
             const scrolled = `${Math.min(80, Math.round(top))}px`;
             if (node.style.getPropertyValue("--scrolled") !== scrolled)
               node.style.setProperty("--scrolled", scrolled);
           }
-          setAtEnd(top >= end - 24);
-          noteHeldRest(node, false);
+          const nearEnd = top >= end - 24;
+          if (nearEnd !== atEnd) setAtEnd(nearEnd);
+          noteHeldRest(node, false, top);
           if (!following)
             setReturnDirection(
               top > spring.current.target ? "up" : "down",

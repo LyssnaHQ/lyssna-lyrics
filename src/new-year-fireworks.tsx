@@ -121,7 +121,6 @@ function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, t
     ctx.rotate(side * Math.sin(progress * Math.PI) * 0.26);
     const scale = 1 - 0.65 * progress ** 2;
     ctx.scale(scale, scale);
-    ctx.font = word.font;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.shadowBlur = 14;
@@ -164,7 +163,6 @@ function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, t
   }
   if (!shell.word) return;
   ctx.save();
-  ctx.font = shell.word.font;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = colours[1];
@@ -193,6 +191,7 @@ export function NewYearFireworks({ finale, ends }: { finale: boolean; ends: numb
     const page = canvas.ownerDocument;
     const reduced = view.matchMedia("(prefers-reduced-motion: reduce)");
     let shells: ReturnType<typeof rocket>[] = [];
+    let activeFont = "";
     let frame = 0, next = 0, last = -Infinity, index = 0;
     const tick = (time: number) => {
       if (page.hidden || reduced.matches) return;
@@ -202,7 +201,7 @@ export function NewYearFireworks({ finale, ends }: { finale: boolean; ends: numb
       const { width, height } = canvas;
       ctx.clearRect(0, 0, width, height);
       const remaining = ends - Date.now();
-      canvas.style.opacity = String(Math.max(0, Math.min(1, remaining / 900)));
+      if (remaining < 900) canvas.style.opacity = String(Math.max(0, remaining / 900));
       if (time >= next && remaining > 1700) {
         shells.push(rocket(time, index++, canvas, finale));
         // Launch in pairs at midnight, then build to a faster closing volley.
@@ -213,12 +212,21 @@ export function NewYearFireworks({ finale, ends }: { finale: boolean; ends: numb
       ctx.globalCompositeOperation = "lighter";
       ctx.lineWidth = 2.1;
       ctx.lineCap = "round";
-      for (const shell of shells) draw(ctx, shell, time, height);
+      for (const shell of shells) {
+        // Set the font outside draw's save/restore so it survives across frames.
+        if (shell.word && shell.word.font !== activeFont) {
+          activeFont = shell.word.font;
+          ctx.font = activeFont;
+        }
+        draw(ctx, shell, time, height);
+      }
     };
     const restart = () => {
       view.cancelAnimationFrame(frame);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       shells = [];
+      activeFont = "";
+      canvas.style.opacity = "";
       next = index = 0;
       if (!page.hidden && !reduced.matches && canvas.width && canvas.height)
         frame = view.requestAnimationFrame(tick);

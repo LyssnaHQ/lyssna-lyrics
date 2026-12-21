@@ -1031,7 +1031,7 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   justify-content: center;
   gap: 9px 10px;
   width: 258px;
-  filter: drop-shadow(0 1px 2px #0009);
+  text-shadow: 0 1px 2px #0009;
 }
 
 .lyssna-lyrics-view .lyrics-new-year-countdown[data-dock]:not([data-spotlight]) {
@@ -1066,7 +1066,32 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   height: 100%;
 }
 
-.lyssna-lyrics-view .new-year-dial > svg + svg {
+.lyssna-lyrics-view .new-year-ring {
+  grid-area: 1 / 1;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  contain: paint;
+}
+
+.lyssna-lyrics-view .new-year-ring > div {
+  width: 50%;
+  overflow: hidden;
+}
+
+.lyssna-lyrics-view .new-year-ring svg {
+  display: block;
+  width: 200%;
+  max-width: none;
+  height: 100%;
+  transform-origin: center;
+}
+
+.lyssna-lyrics-view .new-year-ring > div:last-child svg {
+  margin-left: -100%;
+}
+
+.lyssna-lyrics-view .new-year-dial > svg:last-child {
   width: 52%;
   height: 52%;
   color: white;

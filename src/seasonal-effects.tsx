@@ -15,36 +15,48 @@ function clockText(seconds: number) {
 function CountdownRing({ target, seconds, duration, motion }: {
   target: number; seconds: number; duration: number; motion: boolean;
 }) {
-  const ring = useRef<SVGCircleElement>(null);
-  // One continuous sweep per minute, then one for the final ten seconds.
+  const ring = useRef<HTMLDivElement>(null);
   const remaining = (seconds * 1000) % duration || duration;
   const end = target - seconds * 1000 + remaining;
   useLayoutEffect(() => {
-    const circle = ring.current;
-    const page = circle?.ownerDocument;
-    if (!circle || !page?.defaultView || !motion) return;
+    const element = ring.current;
+    const page = element?.ownerDocument;
+    if (!element || !page?.defaultView || !motion) return;
     const reduced = page.defaultView.matchMedia("(prefers-reduced-motion: reduce)");
-    let sweep: Animation | undefined;
+    const halves = element.querySelectorAll("svg");
+    const sweeps: Animation[] = [];
+    const cancel = () => sweeps.splice(0).forEach(sweep => sweep.cancel());
     const sync = () => {
-      sweep?.cancel();
-      const left = Math.min(duration, end - Date.now());
-      if (page.hidden || reduced.matches || left <= 0) return;
-      sweep = circle.animate(
-        [{ strokeDashoffset: `${100 * (1 - left / duration)}px` }, { strokeDashoffset: "100px" }],
-        { duration: left, easing: "linear", fill: "forwards" },
-      );
+      cancel();
+      if (page.hidden || reduced.matches) return;
+      // Rotate a static arc inside each clip. Only the transform changes
+      // between ticks, and the right half waits for the left to empty.
+      const elapsed = duration - (end - Date.now());
+      halves.forEach((half, i) => {
+        sweeps.push(half.animate(
+          [{ transform: "rotate(0deg)" }, { transform: "rotate(-180deg)" }],
+          { duration: duration / 2, delay: i * duration / 2 - elapsed, easing: "linear", fill: "both" },
+        ));
+      });
     };
     sync();
     page.addEventListener("visibilitychange", sync);
     reduced.addEventListener("change", sync);
     return () => {
-      sweep?.cancel();
+      cancel();
       page.removeEventListener("visibilitychange", sync);
       reduced.removeEventListener("change", sync);
     };
   }, [end, duration, motion]);
-  return <circle ref={ring} cx="50" cy="50" r="46" stroke="currentColor" strokeLinecap="round"
-    pathLength="100" strokeDasharray="100" strokeDashoffset={100 * (1 - remaining / duration)} transform="rotate(-90 50 50)" />;
+  const elapsed = 360 * (1 - remaining / duration);
+  return <div className="new-year-ring" ref={ring}>
+    {[0, 1].map(side => <div key={side}>
+      <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth={duration === 10_000 ? 1.5 : 5}
+        style={{ transform: `rotate(${-Math.min(180, Math.max(0, elapsed - side * 180))}deg)` }}>
+        <path d={side ? "M50 4a46 46 0 0 1 0 92" : "M50 96a46 46 0 0 1 0 -92"} />
+      </svg>
+    </div>)}
+  </div>;
 }
 
 export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMotion, ...snow }:
@@ -113,9 +125,9 @@ export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMoti
         <div className="new-year-dial" aria-hidden="true">
           <svg viewBox="0 0 100 100" fill="none" strokeWidth={spotlight ? 1.5 : 5}>
             <circle cx="50" cy="50" r="46" stroke="white" opacity=".22" />
-            <CountdownRing target={target} seconds={celebrating ? 0 : seconds} duration={spotlight ? 10_000 : 60_000}
-              motion={!reduceMotion && !celebrating} />
           </svg>
+          <CountdownRing target={target} seconds={celebrating ? 0 : seconds} duration={spotlight ? 10_000 : 60_000}
+            motion={!reduceMotion && !celebrating} />
           {!spotlight && <MicVocal strokeWidth={1.8} />}
         </div>
         <div className="new-year-face">
