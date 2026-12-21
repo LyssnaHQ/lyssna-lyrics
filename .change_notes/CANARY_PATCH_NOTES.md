@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-475a559
+
+### ✨ Highlights
+
+- **Split all syllables** now handles both halves of hyphenated words like **semi-automatic** while keeping existing syllable cuts and timing boundaries.
+- **Playlist cover art** prepares thumbnails and retries missing covers during startup so the **Add to playlist** menu can show them on first hover.
+- The lyrics view does less work while you resize Spotify. Offscreen lyrics and the scrollbar finish updating after the window settles.
+
 ## v1.7.0-8057d54
 
 ### ✨ Highlights
