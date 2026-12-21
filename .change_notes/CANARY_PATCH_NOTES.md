@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-a6c8cbe
+
+### ✨ Highlights
+
+- When you stop sharing audio, **Recording output** now checks that Spotify switched back to your previous device and retries if needed. Lyssna can also finish restoring the output after a reload.
+
 ## v1.7.0-36530ae
 
 ### ✨ Highlights
