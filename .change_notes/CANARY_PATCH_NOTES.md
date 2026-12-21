@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-c228704
+
+### ✨ Highlights
+
+- **TTML Creator** shows your current and estimated credit before you submit or resend a sync. Expand the breakdown to see how imported sections, automatic timing and manual edits affect your share.
+- Review every submission, even when formatting passes. You can submit while the estimate loads.
+- Drafts and saved versions now remember Genius imports, automatic splits, formatting fixes and automatic readings.
+
 ## v1.7.0-656e677
 
 ### ✨ Highlights
