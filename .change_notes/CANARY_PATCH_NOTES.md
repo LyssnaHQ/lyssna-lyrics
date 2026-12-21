@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-3a6c1de
+
+### 🛠️ Fixes
+
+- **Auto split syllables on existing word syncs** now splits longer pieces of partially split words and corrects misplaced "-ing" breaks during playback.
+
 ## v1.7.0-01fef7c
 
 ### 🛠️ Fixes
