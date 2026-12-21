@@ -12,6 +12,7 @@ const recordingSealVersion = 2;
 const stitchMs = 8;
 
 export type RecordingPass = {
+  track?: RecordedSongInfo;
   queuedAt?: number;
   check?: GapCheck | null;
   placement?: { offsetMs: number; correlation?: number };
@@ -633,7 +634,7 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
       const changes = writeTiles(seconds.length ? [] : aligned, sampleRate);
       const next: TrackRecording = {
         uri, sampleRate, frames: previous?.frames ?? 0, bytes: previous ? previous.bytes : 0, savedAt: Date.now(),
-        track: previous?.track ?? compact?.track ?? (uri.startsWith("v3:") && !previous
+        track: previous?.track ?? compact?.track ?? pass.track ?? (uri.startsWith("v3:") && !previous
           ? (await result<TrackRecording | undefined>(tracks.get(publicUri(uri))))?.track : undefined),
         duration: duration || previous?.duration || compact?.duration,
         version: 3,
@@ -677,6 +678,9 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
     throw error;
   }
   await done;
+  // Keep metadata on the recording itself. A later cache clear should also
+  // stick while this pass continues writing audio.
+  if (summary) for (const packet of packets) packet.pass.track = undefined;
   return { summary: summary && { ...summary, uri: publicUri(uri), version: 3 as const }, candidates };
 }
 
@@ -842,6 +846,25 @@ function recordingVersions(records: TrackRecording[]) {
     if (record.version) versions.set(recordingUri(record.uri), record.version);
   }
   return versions;
+}
+
+// Labels live on the same records as the audio, so deleting a recording
+// also removes its cache across PCM, Opus and upgraded timelines.
+export async function clearRecordedSongDetails() {
+  const db = await openRecording();
+  const tx = db.transaction("tracks", "readwrite");
+  const request = tx.objectStore("tracks").openCursor();
+  request.onsuccess = () => {
+    const cursor = request.result;
+    if (!cursor) return;
+    const record: TrackRecording = cursor.value;
+    if (record.track) {
+      delete record.track;
+      cursor.update(record);
+    }
+    cursor.continue();
+  };
+  await complete(tx);
 }
 
 // Add searchable labels without touching audio tiles or the recording date.

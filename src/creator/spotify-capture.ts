@@ -536,8 +536,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       function musicTrack() {
         if (!recordingAllowed || !volume || usingLocalAudio || host.djNarrating()) return;
         if (syncProcessing && (!route?.locked() || volume < recordingVolume - 0.0001)) return;
-        const track = host.track();
-        if (track) return spotifySongUri(track.id);
+        return host.track();
       }
 
       const sampleRate = audioContext.sampleRate;
@@ -626,7 +625,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       const captureClock = () => {
         if (session !== active) return;
         if (!validSource()) { stop("Spotify audio sharing ended when the source changed."); return; }
-        const uri = musicTrack();
+        const song = musicTrack();
+        const uri = song && spotifySongUri(song.id);
         const now = view.performance.now();
         const audioMs = audioContext.currentTime * 1000;
         const ms = host.position();
@@ -720,7 +720,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             const from = resumeAt !== undefined || (ms < songStartMs && !recordingResumed)
               ? Math.max(recordingFrom, audioMs - preroll) : captureFrom;
             replay = { id: ++nextReplayId, uri, duration, bitrate: host.captureBitrate(), from: toFrame(from), resumeAt,
-              pass: {}, offsets: [], sampledAt: -Infinity, pending: [], leading: [], heard: false };
+              pass: { track: song?.title && song.artists ? {
+                uri, title: song.title, artists: song.artists, album: song.album, cover: song.cover, duration,
+              } : undefined }, offsets: [], sampledAt: -Infinity, pending: [], leading: [], heard: false };
             replayWindows.set(replay.id, replay);
             worklet.port.postMessage({ id: replay.id, armed: false, resume: resumeAt !== undefined });
             armed = false;

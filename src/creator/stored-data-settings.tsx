@@ -4,7 +4,7 @@ import { Download, ImageDown, Music2, Play, Trash2, Search, ListMusic, X } from 
 import { SettingRow, Toggle } from "../lyssna/setting-row";
 import { playlistId, readRecordedPlaylist } from "./playlist-recordings";
 import { exportStored, exportSingle, type RecordedPlaylist } from "./stored-export";
-import { cacheRecordedSongs, type RecordedSongInfo, previousPercent, recordingLabel, recordingPercent, savedAudioUpdated, type RecordingCoverage } from "./captured-replay";
+import { cacheRecordedSongs, clearRecordedSongDetails, savedAudioCleared, type RecordedSongInfo, previousPercent, recordingLabel, recordingPercent, savedAudioUpdated, type RecordingCoverage } from "./captured-replay";
 import type { Host } from "../host";
 import { localSongTags, spotifySongKey } from "../spotify-song";
 import { clearMotionArtworkCache, removeMotionArtworkCache } from "../motion-artwork";
@@ -37,7 +37,7 @@ const pageSize = 24;
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const dateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const timestamp = (item: Entry) => item.savedAt ?? item.usedAt ?? 0;
-type Deletion = { row: Cache; items?: Entry[]; v1?: boolean; title?: string };
+type Deletion = { row: Cache; details?: boolean; items?: Entry[]; v1?: boolean; title?: string };
 
 function StoredMotionThumbnail({ entryKey, reduceMotion }: { entryKey: string; reduceMotion: boolean }) {
   const frame = useRef<HTMLSpanElement>(null);
@@ -175,6 +175,34 @@ function StoredDataItem({ host, cache, entry, busy, exportBusy, format, reduceMo
   </li>;
 }
 
+// Scrolling, filtering and reopening the panel can change the requested page
+// while Spotify is responding. Finish and persist that batch before starting another.
+type SongBatch = Map<string, RecordedSongInfo | undefined>;
+let detailsRequest: Promise<SongBatch> | undefined;
+let detailsGeneration = 0;
+let nextLookup = 0;
+let singlesUntil = 0;
+
+async function loadDetails(host: Host, keys: string[], generation: number): Promise<SongBatch> {
+  const found: SongBatch = new Map();
+  const ids = keys.map(key => spotifySongKey(key)!);
+  const tracks = Date.now() < singlesUntil ? undefined : await within(host.lookupTracks(ids), 5000);
+  if (generation !== detailsGeneration) return found;
+  const single = !tracks?.some(Boolean);
+  if (single && Date.now() >= singlesUntil) singlesUntil = Date.now() + 60_000;
+  for (let index = 0; index < (single ? 1 : keys.length); index++) {
+    const uri = keys[index];
+    const track = single ? await within(host.lookupTrack(ids[index]), 4000) : tracks?.[index];
+    if (!track && !single) continue;
+    found.set(uri, track && { uri, title: track.name, artists: track.artists.map(a => a.name).join(", "),
+      album: track.album?.name, cover: track.album?.images?.findLast(image => image.url)?.url, duration: track.duration_ms });
+  }
+  const labels = [...found.values()].filter((song): song is RecordedSongInfo => !!song);
+  nextLookup = Date.now() + (labels.length ? 500 : 5000);
+  if (labels.length && generation === detailsGeneration) await cacheRecordedSongs(labels).catch(() => {});
+  return found;
+}
+
 export function StoredDataSettings({ host, notice, reduceMotion, removeRecording, playlistProgress, setPlaylistProgress }: {
   playlistProgress: boolean; setPlaylistProgress(enabled: boolean): void;
   host: Host; notice: ReportFeedback; reduceMotion: boolean; removeRecording(uri: string): Promise<void>;
@@ -187,7 +215,6 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
   const [query, setQuery] = useState("");
   const [showPlaylist, setShowPlaylist] = useState(false);
   const [songs, setSongs] = useState(new Map<string, RecordedSongInfo | undefined>());
-  const singleLookups = useRef(false);
   const [selected, setSelected] = useState<Cache>();
   const [entries, setEntries] = useState<Entry[] | null>();
   const [limit, setLimit] = useState(pageSize);
@@ -270,31 +297,41 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
     (index < limit || searching || (needsDuration && !item.coverage?.sealed && !item.duration))) : [];
   const unavailable = searching && ordered.some(item => !item.track && !playlistSongs.has(item.key) &&
     songs.has(item.key) && !songs.get(item.key));
-  const batchKeys = pending.slice(0, singleLookups.current ? 4 : 50).map(item => item.key).join(",");
+  const batchKeys = pending.slice(0, 50).map(item => item.key).join(",");
   useEffect(() => {
-    if (!batchKeys) return;
+    if (!batchKeys || busy) return;
     let active = true;
-    async function collect() {
-      const keys = batchKeys.split(",");
-      const ids = keys.map(key => spotifySongKey(key)!);
-      const tracks = singleLookups.current ? undefined : await within(host.lookupTracks(ids), 5000);
-      if (!active) return;
-      if (!tracks?.some(Boolean)) singleLookups.current = true;
-      const found = new Map<string, RecordedSongInfo | undefined>();
-      await Promise.all(keys.slice(0, singleLookups.current ? 4 : keys.length).map(async (uri, index) => {
-        if (!tracks?.[index] && !singleLookups.current) return;
-        const track = tracks?.[index] ?? await within(host.lookupTrack(ids[index]), 4000);
-        found.set(uri, track && { uri, title: track.name, artists: track.artists.map(a => a.name).join(", "),
-          album: track.album?.name, cover: track.album?.images?.findLast(image => image.url)?.url, duration: track.duration_ms });
-      }));
-      if (!active) return;
-      setSongs(previous => new Map([...previous, ...found]));
-      const labels = [...found.values()].filter((song): song is RecordedSongInfo => !!song);
-      if (labels.length) void cacheRecordedSongs(labels).catch(() => {});
-    }
-    void collect();
-    return () => { active = false; };
-  }, [batchKeys, host]);
+    const generation = detailsGeneration;
+    const collect = () => {
+      const request: Promise<SongBatch> = detailsRequest ??= loadDetails(host, batchKeys.split(","), generation)
+        .catch(() => {
+          nextLookup = Date.now() + 5000;
+          return new Map([[batchKeys.split(",")[0], undefined]]);
+        })
+        .finally(() => { if (detailsRequest === request) detailsRequest = undefined; });
+      void request.then(found => {
+        if (active && generation === detailsGeneration) setSongs(previous => new Map([...previous, ...found]));
+      });
+    };
+    const timer = detailsRequest ? undefined : window.setTimeout(collect, Math.max(0, nextLookup - Date.now()));
+    if (detailsRequest) collect();
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [batchKeys, host, busy, songs]);
+  useEffect(() => {
+    const removed = (event: Event) => {
+      const uri = (event as CustomEvent<string>).detail;
+      setSongs(previous => {
+        if (!uri) return new Map();
+        if (!previous.has(uri)) return previous;
+        const next = new Map(previous);
+        next.delete(uri);
+        return next;
+      });
+      setEntries(previous => selected?.id === "audio" && previous ? previous.filter(item => uri && item.key !== uri) : previous);
+    };
+    window.addEventListener(savedAudioCleared, removed);
+    return () => window.removeEventListener(savedAudioCleared, removed);
+  }, [selected]);
   useEffect(() => {
     const element = sentinel.current;
     if (!element) return;
@@ -396,7 +433,21 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
     });
   }
 
-  async function updateStorage({ row, items, v1 }: Deletion) {
+  async function updateStorage({ row, items, v1, details }: Deletion) {
+    if (details) {
+      setBusy("details");
+      detailsGeneration++;
+      detailsRequest = undefined;
+      if (selected?.id === "audio") manage(selected);
+      setSongs(new Map());
+      try {
+        await clearRecordedSongDetails();
+        notice("Recording details cleared. Your audio is unchanged.", "success");
+      } catch {
+        notice("Couldn't clear recording details.", "error");
+      } finally { setBusy(undefined); }
+      return;
+    }
     setBusy(row.id);
     notice("");
     try {
@@ -453,6 +504,11 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
           onClick={() => setDeletion({ row })}>{busy === row.id ? "Deleting..." : "Clear"}</button>
       </div>
     </SettingRow>)}
+    <SettingRow key="recording_details_cache" settingId="recording_details_cache" label="Recording details cache"
+      help="Track names, artists, albums and cover links saved with recordings. Clearing these keeps your audio and reloads details when you browse saved audio.">
+      <button type="button" className="pill outline" disabled={!!busy} aria-label="Clear recording details cache"
+        onClick={() => setDeletion({ row: rows[0], details: true })}>{busy === "details" ? "Clearing..." : "Clear"}</button>
+    </SettingRow>
     <SettingRow key="playlist_recording_progress" settingId="playlist_recording_progress" label="Playlist recording progress"
       help="Show a sortable Progress column and a count of complete recordings on Spotify playlists.">
       <Toggle label="Playlist recording progress" checked={playlistProgress} disabled={!!busy} onChange={value => {
@@ -537,18 +593,19 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
     <dialog ref={confirm} className="dialog load-ttml settings-reset-dialog" onClose={() => setDeletion(undefined)}
       aria-labelledby={confirmTitle} aria-describedby={confirmDescription}
       onCancel={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-      <header className="load-ttml-head"><h2 id={confirmTitle}>{deletion?.items ? "Delete selected items?" :
+      <header className="load-ttml-head"><h2 id={confirmTitle}>{deletion?.details ? "Clear recording details?" : deletion?.items ? "Delete selected items?" :
         deletion?.v1 ? "Clear v1 recordings?" : `Clear all ${deletion?.row.label.toLowerCase()}?`}</h2></header>
       <div className="load-ttml-body">
+        {deletion?.details ? <p id={confirmDescription}>Your recordings stay on this device. Spotify will reload track details the next time you browse them.</p> :
         <p id={confirmDescription}>This permanently deletes {deletion?.items
           ? deletion.title ? `"${deletion.title}"` : `${deletion.items.length} selected items`
-          : deletion?.v1 ? "all v1 audio recordings" : `all ${deletion?.row.label.toLowerCase()}`} from this device.</p>
+          : deletion?.v1 ? "all v1 audio recordings" : `all ${deletion?.row.label.toLowerCase()}`} from this device.</p>}
         <div className="load-ttml-actions settings-reset-actions">
           <button type="button" autoFocus onClick={() => confirm.current?.close()}>Cancel</button>
           <button type="button" onClick={() => {
             confirm.current?.close();
             if (deletion) void updateStorage(deletion);
-          }}>{deletion?.items ? "Delete" : deletion?.v1 ? "Clear v1 recordings" : "Clear all"}</button>
+          }}>{deletion?.details ? "Clear details" : deletion?.items ? "Delete" : deletion?.v1 ? "Clear v1 recordings" : "Clear all"}</button>
         </div>
       </div>
     </dialog>
