@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-24b2ecf
+
+### ✨ Highlights
+
+- **New Year fireworks** follow your animation frame rate setting for smoother word flights.
+- Returning lyrics fade and wipe into view 250 ms before their cue, then highlight as usual.
+
 ## v1.7.0-e218149
 
 ### ✨ Highlights
