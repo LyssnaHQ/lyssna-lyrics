@@ -1,6 +1,7 @@
 const settleMs = 250;
 const seekTimeoutMs = 800;
 const seekToleranceMs = 75;
+const maxPauseRollbackMs = 350;
 
 // Player samples can briefly report an older position after a transport
 // change. Keep the editor on one timeline while that sample catches up.
@@ -9,12 +10,13 @@ export function createCreatorPlaybackClock() {
   let settleUntil = 0;
   let seek: { source: string | undefined; position: number; time: number; expected: number; sampled: number; rate?: number } | undefined;
   let seekRevision = 0;
-  let pause: { source: string; position: number; raw: number; confirmed?: number; nativeUntil?: number } | undefined;
+  let pause: { source: string; position: number; raw: number; confirmed?: number; nativeUntil?: number; inferred?: boolean } | undefined;
   let resuming = false;
 
   const clock = {
     seekRevision: () => seekRevision,
     smoothingResume: () => resuming && !seek && !pause,
+    holdingLatePause: () => !!pause?.inferred,
     holdPause(source: string, position: number, nativeUntil?: number) {
       // The marker can still be catching up from the previous resume. Compare
       // Spotify samples to each other when deciding whether the user sought.
@@ -30,18 +32,29 @@ export function createCreatorPlaybackClock() {
       seekRevision++;
       seek = { source, position, time, expected: position, sampled: time };
     },
-    read(source: string | undefined, raw: number, now: number, rate: number, paused: boolean, at = now, pausing = false) {
+    read(source: string | undefined, raw: number, now: number, rate: number, paused: boolean, at = now,
+      transport?: "spotify" | "pausing") {
       let previous = last?.source === source ? last : undefined;
       if (!previous || paused) resuming = false;
       if (!Number.isFinite(raw)) raw = previous?.raw ?? 0;
       const pending = seek?.source === source ? seek : undefined;
+      // Some Spotify pauses arrive only as state updates. The stored paused
+      // position can trail the last moving frame, then return to that frame
+      // on resume. Keep the marker still without changing Spotify's position.
+      if (transport === "spotify" && source && paused && !pause && !pending &&
+          previous?.rate && now - previous.time <= settleMs) {
+        const rollback = previous.position - raw;
+        if (rollback > 0 && rollback <= maxPauseRollbackMs) {
+          pause = { source, position: previous.position, raw: previous.raw, confirmed: raw, inferred: true };
+        }
+      }
       // Keep the editor at the input time through Spotify's pause acknowledgement.
       if (pause) {
         const advance = raw - (pause.confirmed ?? pause.raw);
         const nativePending = pause.nativeUntil !== undefined && now < pause.nativeUntil;
         const settlingSeek = pending && now - pending.time < seekTimeoutMs;
         const nearAnchor = advance >= -seekToleranceMs && advance <= settleMs;
-        if (pause.source === source && (paused || pausing || nativePending) &&
+        if (pause.source === source && (paused || transport === "pausing" || nativePending) &&
           (pause.confirmed === undefined ? !paused || nearAnchor || settlingSeek
             : paused && Math.abs(raw - pause.confirmed) < 1)) {
           if (paused && nearAnchor) {
@@ -55,7 +68,8 @@ export function createCreatorPlaybackClock() {
           last = { source, position: pause.position, raw, time: now, rate: 0 };
           return pause.position;
         }
-        resuming = !paused && pause.source === source && !!previous && Math.abs(advance) <= 300;
+        resuming = !paused && pause.source === source && !!previous &&
+          (Math.abs(advance) <= 300 || (pause.inferred && Math.abs(raw - pause.position) <= seekToleranceMs));
         pause = undefined;
         if (!resuming) previous = undefined;
       }
@@ -78,6 +92,7 @@ export function createCreatorPlaybackClock() {
         const elapsed = Math.max(0, now - previous.time);
         const rawDelta = raw - previous.raw;
         if (!!previous.rate !== !!rate) {
+          if (transport === "spotify" && rate && Math.abs(rawDelta) <= maxPauseRollbackMs) resuming = true;
           settleUntil = now + settleMs;
         } else if (!rate) {
           if (now >= settleUntil && Math.abs(rawDelta) > 35) position = raw;

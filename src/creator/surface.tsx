@@ -535,15 +535,17 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     const spotifyPosition = audioForSong?.positionMs ?? host.position();
     const marker = element ? playbackClock.readMedia(element, replay?.startMs ?? 0, now, at)
       : playbackClock.read(audioForSong?.url ?? current?.uri, spotifyPosition, now, rate, paused, at,
-        !audioForSong && spotifyCommand.current?.wanted === false);
-    // A visual correction after resume must not shift a user's timing key.
-    const position = purpose === "tap" && rate && playbackClock.smoothingResume() && Number.isFinite(spotifyPosition)
+        audioForSong ? undefined : spotifyCommand.current?.wanted === false ? "pausing" : "spotify");
+    // Visual holds and resume corrections must not shift a user's timing key.
+    const visualCorrection = playbackClock.holdingLatePause() || (rate && playbackClock.smoothingResume());
+    const position = purpose === "tap" && visualCorrection && Number.isFinite(spotifyPosition)
       ? spotifyPosition + ((at ?? now) - now) * rate : marker;
     if (!audioForSong && current && diagnosticLoggingEnabled() && at === undefined) {
       const previous = lastSample.current;
       if (previous?.uri === current.uri && previous.paused !== paused) {
         logCreatorTiming(view, paused ? "pause-clock" : "resume-clock", {
           rawMs: spotifyPosition, positionMs: position, previousMs: previous.position,
+          heldLatePause: playbackClock.holdingLatePause(),
           elapsedMs: now - previous.now, seekRevision: playbackClock.seekRevision(),
         });
       }
