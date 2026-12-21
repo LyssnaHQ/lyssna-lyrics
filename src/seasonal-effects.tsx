@@ -1,5 +1,5 @@
 import { MicVocal } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCountdownPlacement } from "./countdown-placement";
 import { NewYearFireworks } from "./new-year-fireworks";
 import { localGimmickTime, type SongGimmicks } from "./lyssna-gimmicks";
@@ -10,6 +10,41 @@ import { worldMidnights } from "./world-midnights";
 function clockText(seconds: number) {
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map(part => String(part).padStart(2, "0")).join(":");
+}
+
+function CountdownRing({ target, seconds, duration, motion }: {
+  target: number; seconds: number; duration: number; motion: boolean;
+}) {
+  const ring = useRef<SVGCircleElement>(null);
+  // One continuous sweep per minute, then one for the final ten seconds.
+  const remaining = (seconds * 1000) % duration || duration;
+  const end = target - seconds * 1000 + remaining;
+  useLayoutEffect(() => {
+    const circle = ring.current;
+    const page = circle?.ownerDocument;
+    if (!circle || !page?.defaultView || !motion) return;
+    const reduced = page.defaultView.matchMedia("(prefers-reduced-motion: reduce)");
+    let sweep: Animation | undefined;
+    const sync = () => {
+      sweep?.cancel();
+      const left = Math.min(duration, end - Date.now());
+      if (page.hidden || reduced.matches || left <= 0) return;
+      sweep = circle.animate(
+        [{ strokeDashoffset: `${100 * (1 - left / duration)}px` }, { strokeDashoffset: "100px" }],
+        { duration: left, easing: "linear", fill: "forwards" },
+      );
+    };
+    sync();
+    page.addEventListener("visibilitychange", sync);
+    reduced.addEventListener("change", sync);
+    return () => {
+      sweep?.cancel();
+      page.removeEventListener("visibilitychange", sync);
+      reduced.removeEventListener("change", sync);
+    };
+  }, [end, duration, motion]);
+  return <circle ref={ring} cx="50" cy="50" r="46" stroke="currentColor" strokeLinecap="round"
+    pathLength="100" strokeDasharray="100" strokeDashoffset={100 * (1 - remaining / duration)} transform="rotate(-90 50 50)" />;
 }
 
 export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMotion, ...snow }:
@@ -71,7 +106,6 @@ export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMoti
     <span key={index} className={digit === ":" ? "new-year-separator" : undefined}>{digit}</span>);
   const city = next ?? current;
   const cityTime = local && next ? clockText(Math.ceil((next.time - now) / 1000)) : "";
-  const progress = celebrating ? 1 : spotlight ? seconds / 10 : (seconds % 60 || 60) / 60;
   return <>
     {showClock &&
       <div ref={clockRef} className="lyrics-new-year-countdown" role="timer" data-spotlight={spotlight || undefined}
@@ -79,8 +113,8 @@ export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMoti
         <div className="new-year-dial" aria-hidden="true">
           <svg viewBox="0 0 100 100" fill="none" strokeWidth={spotlight ? 1.5 : 5}>
             <circle cx="50" cy="50" r="46" stroke="white" opacity=".22" />
-            <circle cx="50" cy="50" r="46" stroke="currentColor" strokeLinecap="round"
-              pathLength="100" strokeDasharray="100" strokeDashoffset={100 * (1 - progress)} transform="rotate(-90 50 50)" />
+            <CountdownRing target={target} seconds={celebrating ? 0 : seconds} duration={spotlight ? 10_000 : 60_000}
+              motion={!reduceMotion && !celebrating} />
           </svg>
           {!spotlight && <MicVocal strokeWidth={1.8} />}
         </div>
