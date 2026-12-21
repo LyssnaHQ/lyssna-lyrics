@@ -151,7 +151,7 @@ export function PendingQueuePanel({ host, onPlay, onClose }: { host: Host; onPla
       <button type="button" className="review-icon" aria-label="Close queue" onClick={onClose}><X size={17} /></button>
     </header>
     <section className="whats-new-pane sync-queue">
-      <p className="review-empty">Newest submissions first. Updates can take up to a minute.</p>
+      <p className="review-empty">Newest submissions first.</p>
       {page?.total === 0 && <p className="review-empty">No lyrics are awaiting review.</p>}
       {!!page?.items.length && <ul className="review-list">
         {page.items.map(item => <QueueRow key={item.id} host={host} item={item}

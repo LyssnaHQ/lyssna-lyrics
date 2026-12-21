@@ -2371,6 +2371,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     }
   }, notifications, host);
   pendingButton = pendingTopbar(host, () => {
+    if (!lyssnaSessionIdentity()) return host.notifyError("Sign in to Lyssna to see the queue.");
     if (sidebar?.kind === "pending") closeSidebar(true, "toolbar");
     else openSidebar("pending", "toolbar");
   }, () => {

@@ -26,7 +26,7 @@ function bellAnchor(bell: Element) {
 export function pendingTopbar(host: Host, toggle: () => void, close: () => void) {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "lyssna-review-topbar";
+  button.className = "lyssna-review-topbar lyssna-pending-topbar";
   button.title = "Lyrics awaiting review";
   button.setAttribute("aria-label", button.title);
   button.addEventListener("click", toggle);
@@ -35,12 +35,11 @@ export function pendingTopbar(host: Host, toggle: () => void, close: () => void)
   let session = lyssnaSessionIdentity();
   function sync(open: boolean) {
     if (button.getAttribute("aria-pressed") !== String(open)) button.setAttribute("aria-pressed", String(open));
-    if (!session) return button.remove();
     const bell = document.querySelector(controlsSelector)?.querySelector(whatsNewBell)
       ?? document.getElementById("global-nav-bar")?.querySelector(whatsNewBell);
     if (!bell) return button.remove();
     const anchor = bellAnchor(bell);
-    if (anchor.previousElementSibling !== button) anchor.before(button);
+    if (anchor.nextElementSibling !== button) anchor.after(button);
   }
   const unsubscribe = subscribeLyssnaAccount(() => {
     const next = lyssnaSessionIdentity();
@@ -110,7 +109,9 @@ export function reviewTopbar(host: Host, toggle: () => void, close: () => void, 
     const globalNav = document.getElementById("global-nav-bar");
     const bell = nav?.querySelector(whatsNewBell) ?? globalNav?.querySelector(whatsNewBell);
     if (bell) {
-      const anchor = bellAnchor(bell);
+      const wrapper = bellAnchor(bell);
+      const next = wrapper.nextElementSibling;
+      const anchor = next?.classList.contains("lyssna-pending-topbar") ? next : wrapper;
       if (anchor.nextElementSibling !== button) anchor.after(button);
       reportPlacement("after-bell");
       return;
