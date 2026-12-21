@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-e218149
+
+### ✨ Highlights
+
+- **New Year fireworks** carry words higher and farther across the screen before they burst.
+- **Countdown rings** have rounded ends and a continuous stroke without dots halfway around.
+
 ## v1.7.0-1540e82
 
 ### ✨ Highlights
