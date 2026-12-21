@@ -1005,7 +1005,8 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   z-index: 2;
   pointer-events: none;
   background:
-    url("./winter-frost.svg?inline") repeat 0 0 / 158px 136px,
+    url("./winter-frost.svg?inline") repeat 0 0 / 520px 360px,
+    url("./winter-frost.svg?inline") repeat 93px -71px / 347px 240px,
     radial-gradient(ellipse at center, transparent 60%, #ade3ff45);
   box-shadow: inset 0 0 6px #effcff59, inset 0 0 38px #82cfff55;
   mask-image:
