@@ -761,7 +761,7 @@ export async function markLyssnaInstrumental(track: Track, host: Host) {
   return "Marked instrumental on Lyssna.";
 }
 
-export async function requestLyssnaLyrics(track: Track) {
+export async function requestLyssnaLyrics(track: Pick<Track, "id">) {
   if (!/^[A-Za-z0-9]{22}$/.test(track.id)) throw new Error("Only Spotify songs can be requested.");
   const path = `/v1/tracks/spotify/${track.id}/request`;
   const response = hasLyssnaSession() ? await lyssnaAccountRequest(path, {})

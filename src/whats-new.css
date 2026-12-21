@@ -7,6 +7,23 @@
   overflow-wrap: anywhere;
 }
 .sync-queue .lyssna-dropdown { width: 100%; }
+.sync-queue .wanted-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+}
+.wanted-link input {
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid #ffffff38;
+  border-radius: var(--lyssna-button-radius, 7px);
+  background: #0002;
+  color: inherit;
+  font-size: 12px;
+}
+.wanted-link input:focus {
+  outline: 2px solid var(--text-bright-accent, #1ed760);
+}
 .sync-queue summary {
   display: flex;
   align-items: center;

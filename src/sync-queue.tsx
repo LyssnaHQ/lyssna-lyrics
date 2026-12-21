@@ -3,6 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, useSync
 import { BookmarkCheck, BookmarkPlus, ChevronDown, ChevronLeft, ChevronRight, Disc3, Play, RefreshCw, Star } from "lucide-react";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { lyssnaRequest } from "./lyssna-api";
+import { requestLyssnaLyrics } from "./lyssna-provider";
 import { watchLyssnaEvents } from "./creator/review-lock";
 import { cataloguePath, type Host, type TtmlTrack } from "./host";
 import { reviewTrackInfo } from "./creator/review-api";
@@ -21,6 +22,26 @@ type Queue = {
 };
 const pools = ["Requested", "No Apple timing", "Apple line sync", "Apple word sync", "Marked high quality"];
 const pageSize = 30;
+
+function wantedTrackId(text: string) {
+  const value = text.trim();
+  const direct = /^(?:spotify:track:)?([A-Za-z0-9]{22})$/.exec(value);
+  if (direct) return direct[1];
+  try {
+    const url = new URL(value);
+    if (url.hostname !== "open.spotify.com" && url.hostname !== "play.spotify.com") return;
+    return /\/track\/([A-Za-z0-9]{22})\/?$/.exec(url.pathname)?.[1];
+  } catch { return; }
+}
+
+async function updateWanted(account: string, route: string, method?: "PUT" | "DELETE", body?: object) {
+  const result = await lyssnaAccountRequest("/v1/sync-queue/" + route, body, method, account, true);
+  if (!result?.ok) {
+    const issue = await result?.json().catch(() => null);
+    throw new Error(issue?.message || "Could not update Wanted. Check your sign-in.");
+  }
+  return result;
+}
 
 function artistPath(links: TtmlTrack["artists"] | undefined, name: string, index: number) {
   const matches = (artist: TtmlTrack["artists"][number]) => artist.name.trim().toLowerCase() === name.trim().toLowerCase();
@@ -91,6 +112,8 @@ export function SyncQueue({ host, onPlay, acting, resetScroll }: {
   const [data, setData] = useState<Queue>();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [link, setLink] = useState("");
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const refresh = () => setGeneration(n => n + 1);
@@ -98,6 +121,7 @@ export function SyncQueue({ host, onPlay, acting, resetScroll }: {
   const path = `/v1/sync-queue?pool=${pool}&offset=${offset}&limit=${pageSize}${filter === 4 ? "&hidden=true" : ""}`;
   useEffect(() => {
     setData(undefined);
+    setNotice("");
     setError("");
     resetScroll();
   }, [account, signed, path, resetScroll]);
@@ -131,20 +155,38 @@ export function SyncQueue({ host, onPlay, acting, resetScroll }: {
     return () => { live = false; };
   }, [path, generation, account, signed]);
   const me = data?.me;
+  const limit = me && me.claim_limit >= 0 && me.claims.length >= me.claim_limit;
   const page = data?.pools.find(p => p.pool === pool);
-  const change = async (route: string, method?: "PUT" | "DELETE", body?: object) => {
-    if (busy || acting || !me || me.id !== account) return;
+  const run = async (action: () => Promise<unknown>) => {
+    if (busy || acting) return;
     setBusy(true);
     setError("");
-    try {
-      const result = await lyssnaAccountRequest("/v1/sync-queue/" + route, body, method, me.id, true);
-      if (!result?.ok) {
-        const issue = await result?.json().catch(() => null);
-        throw new Error(issue?.message || "Could not update Wanted. Check your sign-in.");
-      }
-    } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+    setNotice("");
+    try { await action(); }
+    catch (err) { setError(err instanceof Error ? err.message : String(err)); }
     finally { setBusy(false); refresh(); }
   };
+  const change = (route: string, method?: "PUT" | "DELETE", body?: object) => {
+    if (me && me.id === account) return run(() => updateWanted(me.id, route, method, body));
+  };
+  const submitLink = (action: "claim" | "ask") => run(async () => {
+    const id = wantedTrackId(link);
+    if (!id) throw new Error("Paste a Spotify song link, track URI or track ID.");
+    if (action === "ask") {
+      const requests = await requestLyssnaLyrics({ id });
+      setNotice(`Lyrics requested. ${requests} request${requests === 1 ? "" : "s"} for this song.`);
+    } else {
+      if (!signed || !me || me.id !== account || limit) return;
+      const response = await lyssnaRequest("/v1/tracks/spotify/" + id, { waitForInstall: true });
+      const track = await response?.json().catch(() => null);
+      const isrc = response?.ok ? track?.isrcs?.[0] : response?.status === 503 ? await host.lookupIsrc(id) : undefined;
+      if (!isrc) throw new Error(track?.message || "Could not find a recording code for this song.");
+      const result = await updateWanted(me.id, "claims", undefined, { isrc });
+      const claim: Claim = await result.json();
+      setNotice(`You claimed ${claim.title} until ${new Date(claim.expires_at).toLocaleString()}.`);
+    }
+    setLink("");
+  });
   const release = (claim: Claim) => <button className="review-icon saved" disabled={busy || acting}
     title="Release claim" aria-label={`Release claim on ${claim.title}`}
     onClick={() => void change("claims/" + encodeURIComponent(claim.id), "DELETE")}><BookmarkCheck size={17} /></button>;
@@ -157,6 +199,18 @@ export function SyncQueue({ host, onPlay, acting, resetScroll }: {
       </Dropdown>
       <button className="review-icon" title="Refresh Wanted" aria-label="Refresh Wanted" disabled={loading} onClick={refresh}><RefreshCw size={15} /></button>
     </div>
+    {!acting && <form className="wanted-link" onSubmit={event => {
+      event.preventDefault();
+      void submitLink("ask");
+    }}>
+      <input aria-label="Spotify song link" placeholder="Paste a Spotify song link" value={link} disabled={busy}
+        onChange={event => { setLink(event.target.value); setError(""); setNotice(""); }} />
+      <button type="button" disabled={busy || !link.trim() || !signed || !me || limit}
+        title={limit ? "Claim limit reached" : "Claim for 24 hours without requesting lyrics"}
+        onClick={() => void submitLink("claim")}>Claim</button>
+      <button type="submit" disabled={busy || !link.trim()} title="Request lyrics">Ask</button>
+    </form>}
+    {notice && <p role="status">{notice}</p>}
     {acting ? <p>Switch back to your own account to manage claims.</p> : !signed ?
       <p>Sign in to Lyssna to claim songs for 24 hours.</p> : me && <details>
         <summary><ChevronDown size={15} /> My claims ({me.claims.length}{me.claim_limit >= 0 && `/${me.claim_limit}`})</summary>
@@ -172,7 +226,6 @@ export function SyncQueue({ host, onPlay, acting, resetScroll }: {
     {!data && !loadError && <p className="review-empty" role="status">Loading Wanted...</p>}
     {page && page.items.length > 0 && <ul className="review-list">
       {page.items.map(item => {
-        const limit = me && me.claim_limit >= 0 && me.claims.length >= me.claim_limit;
         const quality = item.high_quality ? "Remove high quality mark" : "Mark high quality";
         return <WantedRow key={item.key} host={host} item={item}
           onPlay={uri => void onPlay(uri).catch(() => setError("Could not play this track."))}>
