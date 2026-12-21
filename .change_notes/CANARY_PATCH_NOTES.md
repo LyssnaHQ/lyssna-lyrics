@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-ea0eb51
+
+### ✨ Highlights
+
+- With **Display uncurated lyrics** on, Lyssna now remembers when no matching lyrics are available and reuses that result until it needs a refresh.
+
 ## v1.7.0-bc1bd5e
 
 ### ✨ Highlights
