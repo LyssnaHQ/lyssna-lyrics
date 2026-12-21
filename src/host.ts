@@ -640,6 +640,14 @@ export function getHost() {
         cover: albumArtwork(track),
       };
     },
+    // Only a deliberate lyric click may seek the active Spotify Connect session.
+    // Recording, repeat recovery and other automatic seeks stay local.
+    async seekLyric(trackId: string, ms: number) {
+      const state = playerState();
+      if (spotifySongKey((state?.item ?? currentTrack())?.uri) !== trackId) return;
+      if (state?.restrictions?.disallowSeekingReasons?.length) throw new Error("Seeking is unavailable.");
+      return kit ? kit.Player.seek(ms) : spice?.Player.seek(ms);
+    },
     async seek(ms: number, needed = () => true) {
       if (await checkLocalPlayback() && needed()) return kit ? kit.Player.seek(ms) : spice?.Player.seek(ms);
     },

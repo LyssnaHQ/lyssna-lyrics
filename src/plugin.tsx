@@ -431,7 +431,8 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
   const time = (pendingCue ? wrappedCue.positionMs : position) + offset;
   function seek(ms: number) {
     const target = Math.max(0, Math.min(duration || Infinity, Math.round(ms - offset)));
-    (localPlayback?.seek ?? host.seek)(target);
+    if (localPlayback) localPlayback.seek(target);
+    else void host.seekLyric(track.id, target).catch(() => host.notifyError("Spotify couldn't seek to this lyric on the active device."));
     return target + offset;
   }
   const [quoteTarget, setQuoteTarget] = useState<ReviewQuoteTarget>();
