@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-8292a09
+
+### ✨ Highlights
+
+- **Frosted edges** now mixes branching ice and scattered snow crystals for a softer, less repetitive border on the lyrics page and Now Playing card.
+
 ## v1.7.0-2deb3e3
 
 ### ✨ Highlights
