@@ -82,6 +82,7 @@ import {
   type ReviewLane,
   type LockHolder,
   type ReviewLock,
+  type ReviewTrack,
   type ReviewSubmission,
   type ReviewTimelineEvent,
 } from "./review-api";
@@ -691,10 +692,14 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
   const trackUri = track ? spotifySongUri(track.id) : undefined;
   // The lock is held while the submission is in front of the reviewer: in the panel, the editor or the preview.
   const deciding = useRef(false);
-  const lock = useReviewLock(picked, picked?.status === "pending" && (
+  const reviewing = !!picked && (
     active || (!!draft?.open && matchesReview(draft.submission, picked)) ||
     (preview?.uri === trackUri && matchesReview(preview?.submission, picked))
-  ), () => {
+  );
+  const reviewTrack = useReviewTrack(host, picked);
+  const playingIt = playing && !!trackUri && trackUri === reviewTrack?.uri;
+  const availability = useReviewAvailability(host, reviewing ? reviewTrack?.uri : undefined, playingIt);
+  const lock = useReviewLock(picked, reviewing && picked?.status === "pending" && availability?.playable === true, () => {
     if (deciding.current) return;
     setNotice("Someone else decided this submission, or it was withdrawn.");
     onRefresh();
@@ -790,7 +795,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
         <ReviewDetail key={`${picked.id}:${picked.head_revision_id}:${picked.status}`}
           account={account} host={host} editor={editor} active={active} submission={picked}
           displayed={matchesReview(preview?.submission, picked) ? preview : undefined}
-          playingUri={playing ? trackUri : undefined}
+          track={reviewTrack} playingIt={playingIt} availability={availability}
           draft={draft}
           lock={lock}
           onDeciding={(value) => { deciding.current = value; }}
@@ -853,14 +858,43 @@ function ReviewLockBar({ view }: { view: ReviewLockView }) {
 }
 
 
-function ReviewDetail({ account, host, editor, active, submission, displayed, playingUri, draft, lock, onDeciding, opening, onPlay, onOpen,
+type ReviewAvailability = { uri: string; playable?: boolean; restriction?: string };
+
+function useReviewAvailability(host: Host, uri: string | undefined, playing: boolean) {
+  const [result, setResult] = useState<ReviewAvailability>();
+  useEffect(() => {
+    setResult(undefined);
+    if (!uri) return;
+    let live = true;
+    void host.trackPlayability(uri).catch(() => undefined).then(status => {
+      if (!live) return;
+      const restriction = status?.playable !== false ? undefined
+        : status.reason === "COUNTRY_RESTRICTED"
+          ? "This recording is unavailable on Spotify in your region."
+          : status.reason === "EXPLICIT_CONTENT"
+            ? "Spotify's explicit content filter blocks this recording."
+            : "Spotify can't play this recording on your account.";
+      setResult(previous => previous?.playable ? previous : { uri, playable: status?.playable, restriction });
+    });
+    return () => { live = false; };
+  }, [host, uri]);
+  // Actual playback confirms access even if Spotify's catalogue lookup failed.
+  useEffect(() => {
+    if (uri && playing) setResult({ uri, playable: true });
+  }, [uri, playing]);
+  return result?.uri === uri ? result : undefined;
+}
+
+function ReviewDetail({ account, host, editor, active, submission, displayed, track, playingIt, availability, draft, lock, onDeciding, opening, onPlay, onOpen,
   onRevision, onSubmissionChanged, onActivity, onReviewed, onDecided, onRefresh, onBack, backLabel, onClose }: {
   account?: string;
   host: Host;
   editor: ReviewEditor;
   active: boolean;
   submission: ReviewSubmission;
-  playingUri?: string;
+  track?: ReviewTrack;
+  playingIt: boolean;
+  availability?: ReviewAvailability;
   displayed?: ReviewPreview;
   draft?: ReviewDraft;
   lock?: ReviewLockView;
@@ -878,7 +912,7 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
   backLabel: string;
   onClose(): void;
 }) {
-  const track = useReviewTrack(host, submission);
+  const restriction = availability?.restriction;
   const uri = track?.uri;
   const decision = reviewDecisionLabel(submission.status);
   const quality = GRADES.find(([value]) => value === submission.quality_grade)?.[1];
@@ -967,7 +1001,7 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
   const [decisionError, setDecisionError] = useState("");
   // another reviewer's lock keeps the decisions shut
   const stale = !!uploads.length && uploads[0].revision_id !== submission.head_revision_id;
-  const reviewBlocked = (!!lock && !lock.free) || stale || !!historical || !!loadingVersion;
+  const reviewBlocked = !lock?.free || stale || !!historical || !!loadingVersion;
   const canQuote = submission.status === "pending" && !busy && !reviewBlocked;
   const quotingAllowed = useRef(canQuote);
   quotingAllowed.current = canQuote;
@@ -1035,24 +1069,6 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
       live = false;
     };
   }, [ttml, submission]);
-  const playingIt = !!uri && playingUri === uri;
-  const [blocked, setBlocked] = useState<{ uri: string; message: string }>();
-  useEffect(() => {
-    setBlocked(undefined);
-    if (!active || !uri || playingIt) return;
-    let live = true;
-    void host.trackPlayability(uri).then(status => {
-      if (!live || status?.playable !== false) return;
-      const message = status.reason === "COUNTRY_RESTRICTED"
-        ? "This recording is unavailable on Spotify in your region."
-        : status.reason === "EXPLICIT_CONTENT"
-          ? "Spotify's explicit content filter blocks this recording."
-          : "Spotify can't play this recording on your account.";
-      setBlocked({ uri, message });
-    }).catch(() => { /* Keep playback available when Spotify cannot confirm a restriction. */ });
-    return () => { live = false; };
-  }, [active, host, uri, playingIt]);
-  const restriction = !playingIt && blocked?.uri === uri ? blocked?.message : undefined;
   const version = uploads.find(v => v.revision_id === loadingVersion)?.version ??
     (loadingVersion && loadingVersion === submission.base_revision_id ? 0 : undefined);
   useEffect(() => {
@@ -1291,6 +1307,10 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
           submission.client?.kind === "app" && submission.client.name ? ` via ${submission.client.name}` : ""}
       </p>
       {lock && <ReviewLockBar view={lock} />}
+      {submission.status === "pending" && availability && availability.playable === undefined &&
+        <FeedbackNotice>Spotify couldn't confirm availability. Play the song to claim this review.</FeedbackNotice>}
+      {submission.status === "pending" && track && !uri &&
+        <FeedbackNotice>This submission has no Spotify link. It hasn't been claimed.</FeedbackNotice>}
       {restriction && <FeedbackNotice tone="warning">{restriction}</FeedbackNotice>}
       <div className="review-buttons">
         <button
