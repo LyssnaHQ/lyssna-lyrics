@@ -1054,7 +1054,7 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   line-height: 1;
 }
 
-.lyssna-lyrics-view .new-year-face span {
+.lyssna-lyrics-view .new-year-face > span {
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
@@ -1069,6 +1069,13 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   background-clip: text;
   color: transparent;
   filter: drop-shadow(0 1px 6px #ffb33d42);
+}
+
+/* Custom fonts can have proportional digits even with tabular-nums enabled. */
+.lyssna-lyrics-view .lyrics-new-year-countdown:not([data-spotlight], [data-midnight]) .new-year-face strong {
+  display: grid;
+  grid-template-columns: repeat(2, .72em .72em .36em) .72em .72em;
+  justify-items: center;
 }
 
 .lyssna-lyrics-view .lyrics-new-year-countdown[data-spotlight] {

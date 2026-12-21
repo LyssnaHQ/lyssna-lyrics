@@ -82,7 +82,8 @@ export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMoti
         </svg>
         <div className="new-year-face">
           <span>{celebrating ? "Happy New Year!" : `New Year ${year}`}</span>
-          <strong key={spotlight ? seconds : "clock"}>{celebrating ? year : spotlight ? seconds : clock}</strong>
+          <strong key={spotlight ? seconds : "clock"}>{celebrating ? year : spotlight ? seconds :
+            Array.from(clock, (digit, index) => <span key={index}>{digit}</span>)}</strong>
         </div>
       </div>}
     {fireworks && !reduceMotion && (hourly || celebrating) && <NewYearFireworks finale={celebrating} ends={showEnd} />}
