@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-8e64e40
+
+### ✨ Highlights
+
+- In **Canvas**, the New Year countdown stays centered above the song details, even when the title is short.
+
 ## v1.7.0-fc19b0a
 
 ### ✨ Highlights
