@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-656e677
+
+### ✨ Highlights
+
+- Automatic lyric scrolling now skips redundant layout checks that could cause brief stutters.
+- The **New Year countdown** and lyric fireworks do less work between frames.
+
 ## v1.7.0-8e64e40
 
 ### ✨ Highlights
