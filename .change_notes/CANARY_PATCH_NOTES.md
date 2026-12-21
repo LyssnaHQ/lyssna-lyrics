@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-063819c
+
+### ✨ Highlights
+
+- **New Year fireworks** lift random words out of visible lyrics and scatter their letters into spinning sparks. Even words without animations can fly.
+- Upcoming words return just before they're sung. Rewind to bring back words you want to read again.
+
 ## v1.7.0-83aedb6
 
 ### ✨ Highlights
