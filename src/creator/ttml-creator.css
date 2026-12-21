@@ -1827,6 +1827,30 @@
   left: auto;
   min-width: 220px;
 }
+.ttml-genius .ttml-genius-link {
+  width: min(310px, 80vw);
+  padding: 12px;
+  gap: 6px;
+  white-space: normal;
+}
+.ttml-genius-link label {
+  display: grid;
+  gap: 6px;
+}
+.ttml-genius-link input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 8px;
+  background: #181818;
+  color: inherit;
+  border: 1px solid #ffffff40;
+  border-radius: 5px;
+}
+.ttml-genius-link small {
+  color: #ccc;
+  line-height: 1.4;
+}
 .ttml-creator .ttml-export > button[aria-expanded="true"] {
   background: #444;
   border-radius: 8px 8px 0 0;

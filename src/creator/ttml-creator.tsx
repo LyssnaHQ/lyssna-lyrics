@@ -55,6 +55,9 @@ import { diagnosticLoggingEnabled, logCreatorTiming, type DiagnosticFields } fro
 import type { CreatorState } from "./types";
 import type { Lyrics, PlayerRequest, Track } from "./types";
 import { readCreatorSongwriters } from "./current-lyrics";
+import { geniusMatch, GeniusLookupError, TemporaryGeniusError } from "./genius-match";
+import { normalizeIsrc } from "../spotify-track-metadata";
+import { within } from "../remote-lyrics";
 import { creatorSpotifyTrack, creatorTrackMeta, readCreatorTrackMetadata } from "./track-metadata";
 import { parseLocalTtml } from "../local-lyrics";
 import type { SubmissionFeedback } from "../lyssna-submission";
@@ -255,12 +258,6 @@ import {
 const MIN_SPEED = 0.25;
 const IGNORED_GENIUS = "lyssna.ttml-ignored-genius";
 
-function geniusLookup(title: string, artist: string) {
-  const url = new URL("https://lyssna.org/genius");
-  url.search = new URLSearchParams({ v: "3", title, artist }).toString();
-  return url;
-}
-
 function matchesSectionSeed(before: CreatorLine[], after: CreatorLine[]) {
   return before === after || (sameCreatorText(before, after) && after.every((line, i) => {
     const original = before[i];
@@ -270,23 +267,6 @@ function matchesSectionSeed(before: CreatorLine[], after: CreatorLine[]) {
   }));
 }
 
-class TemporaryGeniusError extends Error {}
-
-async function getGeniusText(title: string, artist: string, romanized = false) {
-  const query = new URLSearchParams({ title, artist, romanized: romanized ? "1" : "0" });
-  const signed = hasLyssnaSession() ? await lyssnaAccountRequest(`/v1/genius/lyrics?${query}`).catch(() => undefined) : undefined;
-  if (signed?.status === 429) throw new Error("Genius rate limit reached.");
-  const response = signed?.ok ? signed : await fetch(romanized
-    ? geniusLookup(`${title} (Romanized)`, "Genius Romanizations") : geniusLookup(title, artist),
-    { credentials: "omit", signal: AbortSignal.timeout(12_000) });
-  if (response.status === 429) throw new Error("Genius rate limit reached.");
-  if (response.status >= 500) throw new TemporaryGeniusError("Genius lyrics unavailable");
-  if (!response.ok) throw new Error("Genius lyrics unavailable");
-  const { text, voice_colors } = await response.json() as { text?: unknown; voice_colors?: VoiceColorAnswer };
-  learnVoiceColors(voice_colors);
-  if (typeof text !== "string" || !text.trim()) throw new Error("Genius lyrics missing");
-  return text;
-}
 async function alignGeniusLyrics(lines: CreatorLine[], genius: string) {
   if (!hasLyssnaSession()) return applyGeniusLyrics(lines, genius);
   const response = await lyssnaAccountRequest("/v1/genius/align", {
@@ -564,17 +544,29 @@ export function TtmlCreator({
   const splitSyllables = useCallback((draft: CreatorLine[]) =>
     splitAllWords(draft, unit => cutAt(unit.text, suggestSplit(unit.text, learned, unit))),
   [learned]);
+  const matchRef = useRef<{ uri: string; match: Promise<ReturnType<typeof geniusMatch>> }>(undefined);
+  const matchFor = useCallback((song: Track) => {
+    if (matchRef.current?.uri === song.uri) return matchRef.current.match;
+    const match = (async () => {
+      const isrc = normalizeIsrc(song.spotify?.isrc) ?? (song.is_local
+        ? normalizeIsrc(song.uri === playing?.uri ? localIsrc : undefined)
+        : await within(host.lookupIsrc(song.id), 2000));
+      return geniusMatch(song, isrc);
+    })();
+    matchRef.current = { uri: song.uri, match };
+    return match;
+  }, [host, localIsrc, playing?.uri]);
   const geniusRequest = useRef<{ uri: string; text: Promise<string> }>(undefined);
   const fetchGenius = useCallback((song: Track) => {
     const cached = geniusRequest.current;
     if (cached?.uri === song.uri) return cached.text;
-    const request = getGeniusText(song.name, song.artists[0]?.name ?? "").catch((error) => {
+    const request = matchFor(song).then(match => match.lookup("lyrics")).then(answer => answer.text!).catch((error) => {
       if (geniusRequest.current?.text === request) geniusRequest.current = undefined;
       throw error;
     });
     geniusRequest.current = { uri: song.uri, text: request };
     return request;
-  }, []);
+  }, [matchFor]);
   useEffect(() => {
     if (!track && playing) setTrack(playing);
   }, [track, playing]);
@@ -1036,11 +1028,33 @@ export function TtmlCreator({
     geniusChanges(reviewingGenius.before, lines, reviewingGenius.text, reviewingGenius.kind),
   [lines, reviewingGenius]);
   const ignoreKey = (difference: GeniusChanges["differs"][number]) => JSON.stringify([track?.uri, difference.text, difference.genius]);
-  const openGenius = () => {
+  const [linkEditor, setLinkEditor] = useState<{ uri: string; value: string; saved: boolean }>();
+  const editLink = async () => {
+    if (!track) return;
+    const match = await matchFor(track);
+    if (current.current.uri !== track.uri) return;
+    const saved = match.read();
+    setLinkEditor({ uri: track.uri, value: saved?.url ?? String(saved?.id ?? ""), saved: !!saved });
+  };
+  const changeLink = async (value?: string) => {
+    if (!track) return;
+    const match = await matchFor(track);
+    if (current.current.uri !== track.uri) return;
+    try {
+      if (value === undefined) match.clear();
+      else match.link(value);
+      geniusRequest.current = undefined;
+      setLinkEditor(undefined);
+      setGeniusOpen(false);
+      notify(value === undefined ? "Genius match cleared." : "Genius link saved locally. Choose a Genius action to use it.");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Could not save the Genius link.", true);
+    }
+  };
+  const openGenius = async () => {
     if (!track || lockText.current) return;
-    const url = geniusLookup(track.name, track.artists[0]?.name ?? "");
-    url.searchParams.set("open", "1");
-    window.open(url.href, "_blank", "noopener,noreferrer");
+    const match = await matchFor(track);
+    if (current.current.uri === track.uri) window.open(match.browserUrl(), "_blank", "noopener,noreferrer");
   };
   const fromGenius = async (kind?: GeniusKind | "translation") => {
     if (!track || fetchingGenius || lockText.current) return;
@@ -1051,10 +1065,7 @@ export function TtmlCreator({
     setFetchingGenius(true);
     try {
       if (kind === "translation") {
-        const query = new URLSearchParams({ title: track.name, artist: track.artists[0]?.name ?? "" });
-        const response = await lyssnaAccountRequest(`/v1/genius/translation?${query}`);
-        if (!response?.ok) throw new Error("Translation unavailable");
-        const { original, english, reason } = await response.json();
+        const { original, english, reason } = await (await matchFor(track)).lookup("translation");
         if (current.current.uri !== uri || lockText.current) return;
         if (!original || !english) return notify(reason === "already_english" ? "Genius lists this song as English."
           : "Genius has no English translation for this song.", true);
@@ -1095,8 +1106,9 @@ export function TtmlCreator({
         setText(nextText);
         setTextMode(true);
       }
-    } catch {
+    } catch (error) {
       if (current.current.uri !== uri || lockText.current) return;
+      if (error instanceof GeniusLookupError) return notify(error.message, true);
       notify(kind === "translation" ? "Could not fetch the English translation. Check your Lyssna sign-in."
         : "Could not get lyrics from Genius. Open Genius and paste the lyrics or section names.", true);
     } finally {
@@ -1105,12 +1117,26 @@ export function TtmlCreator({
   };
   const geniusButton = (
     <span ref={geniusMenu} className="ttml-export ttml-genius">
-      <button disabled={!track || fetchingGenius || textLocked} onClick={() => setGeniusOpen(!geniusOpen)}
+      <button disabled={!track || fetchingGenius || textLocked} onClick={() => { setLinkEditor(undefined); setGeniusOpen(!geniusOpen); }}
         title="Lyrics, lyric fixes, or sections from Genius" aria-label="Genius" aria-expanded={geniusOpen} aria-busy={fetchingGenius}>
         <Globe size={15} />
         <span className="ttml-label">{fetchingGenius ? "Asking Genius…" : "Genius"}</span>
       </button>
-      {geniusOpen && <div className="ttml-meta-menu" role="menu">
+      {geniusOpen && linkEditor && linkEditor.uri === track?.uri ? (
+        <div className="ttml-meta-menu ttml-genius-link" role="group" aria-label="Link Genius song">
+          <label>Genius lyrics URL or song ID
+            <input autoFocus value={linkEditor.value} placeholder="https://genius.com/..."
+              onChange={event => setLinkEditor({ ...linkEditor, value: event.target.value })}
+              onKeyDown={event => {
+                if (event.key === "Enter") { event.preventDefault(); void changeLink(linkEditor.value); }
+              }} />
+          </label>
+          <small>Saved on this device. Linked imports require Lyssna sign-in.</small>
+          <button disabled={!linkEditor.value.trim()} onClick={() => void changeLink(linkEditor.value)}>Save link</button>
+          {linkEditor.saved && <button onClick={() => void changeLink()}>Clear match</button>}
+          <button onClick={() => setLinkEditor(undefined)}>Back</button>
+        </div>
+      ) : geniusOpen && <div className="ttml-meta-menu" role="menu">
         <button role="menuitem" onClick={() => void fromGenius()}>Lyrics from Genius</button>
         <button role="menuitem" disabled={!lines.length} title="When signed in, sends draft lines to Lyssna for alignment"
           onClick={() => void fromGenius("lyrics")}>Fix lyrics from Genius</button>
@@ -1123,7 +1149,8 @@ export function TtmlCreator({
             setGeniusOpen(false);
             if (track) setLines(duetsFromSingers(lines, track.artists, true, primaryShare));
           }}>Apply suggested Duet</button>
-        <button role="menuitem" onClick={() => { setGeniusOpen(false); openGenius(); }}>Open Genius in browser</button>
+        <button role="menuitem" onClick={() => void editLink()}>Link Genius song...</button>
+        <button role="menuitem" onClick={() => { setGeniusOpen(false); void openGenius(); }}>Open Genius in browser</button>
       </div>}
     </span>
   );
@@ -1588,7 +1615,7 @@ export function TtmlCreator({
     const [result, genius] = await Promise.all([
       romanizeLyrics(request, state.settings.romaji_as_written).catch(() => null),
       track && request.lines.some(line => /[^\p{Script=Latin}\p{Number}\p{Punctuation}\s]/u.test(line.text))
-        ? getGeniusText(track.name, track.artists[0]?.name ?? "", true).catch(() => "")
+        ? matchFor(track).then(match => match.lookup("romanized")).then(answer => answer.text ?? "").catch(() => "")
         : "",
     ]);
     if (source !== current.current.uri) {
