@@ -3505,9 +3505,27 @@ export function TtmlCreator({
       ? reviewTtmlWithEdits(activeReview, next, entries, xml) : xml, report: undefined, pass: (formatDialog.pass ?? 0) + 1 });
   };
   useEffect(() => {
-    if (liveFormat.report && !working && !formatDialog && !typingInCreator())
-      applyFormatting(liveFormat.report, formatOptions ?? {});
-  }, [liveFormat.report, working, formatDialog, formatOptions, explicit, lines, textLocked, automation.format, automation.explicit]);
+    const report = liveFormat.report;
+    if (!report || working || formatDialog) return;
+    const apply = () => applyFormatting(report, formatOptions ?? {});
+    if (!typingInCreator()) return apply();
+    // Leaving a text field need not trigger another render or format check.
+    let frame = 0;
+    const retry = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        if (!typingInCreator() && !workingRef.current) {
+          window.removeEventListener("focusout", retry, true);
+          apply();
+        }
+      });
+    };
+    window.addEventListener("focusout", retry, true);
+    return () => {
+      window.removeEventListener("focusout", retry, true);
+      window.cancelAnimationFrame(frame);
+    };
+  }, [liveFormat.report, working, formatDialog, formatOptions, explicit, lines, textLocked, automation.format, automation.explicit, window, submitting]);
   const checkSubmission = () => {
     if (!track || submitting || formatDialog) return;
     const baseline = submissionBaseline(host, track, state.lyrics_uri === track.uri ? sourceLyrics : undefined,

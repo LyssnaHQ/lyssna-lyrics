@@ -764,6 +764,13 @@
   color: var(--muted);
   font-size: 11px;
 }
+.format-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
 .format-version-pick {
   display: flex;
   gap: 2px;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, LoaderCircle, ChevronDown, LocateFixed, X } from "lucide-react";
 import { dismissOnBackdrop } from "../backdrop";
-import { checkFormatting, formatTargets, saveFormatStyle, type StyleOverride, type FormatIssue, type FormatOptions, type FormatReport } from "./format-check";
+import { autoFix, checkFormatting, formatTargets, saveFormatStyle, type StyleOverride, type FormatIssue, type FormatOptions, type FormatReport } from "./format-check";
 import { cachedLyssnaProfile, lyssnaNeedsStaffAccess } from "../lyssna-account";
 import { readActAs } from "../lyssna-act-as";
 import { formatTime, type CreatorLine } from "./ttml-creator-model";
@@ -123,6 +123,9 @@ export function FormatReview({ credit, syncComparison, run, invalidate, artist, 
   const region = saving && "region" in saving ? saving.region : spelling?.region;
   const version = report?.content_version;
   const pending = busy || !!request || !!saving;
+  const batch = useMemo(() => report && !locked && !dirty && !pending && !error
+    ? autoFix(lines, report, coverage === "untimed", { targets, disputes: options.disputes }) : undefined,
+    [report, locked, dirty, pending, error, lines, coverage, targets, options.disputes]);
   // Only the first check started by Submit can continue automatically.
   // Rechecks, manual reviews and reports returned by a rejected upload cannot.
   const clean = report?.passed && !report.needs_version && !report.issues.length && !report.skipped.length;
@@ -227,9 +230,18 @@ export function FormatReview({ credit, syncComparison, run, invalidate, artist, 
             </span>}
           </div>}
           {report.skipped.map(item => <p className="format-note" key={item.rule}>Skipped {item.rule} ({item.reason.replaceAll("_", " ")}).</p>)}
-          <div className="format-version-pick" role="group" aria-label="Filter issues">
-            {Object.entries({ all: `All (${report.issues.length})`, error: `Errors (${errors})`, warning: `Warnings (${warnings})` })
-              .map(([key, label]) => <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}
+          <div className="format-actions">
+            <div className="format-version-pick" role="group" aria-label="Filter issues">
+              {Object.entries({ all: `All (${report.issues.length})`, error: `Errors (${errors})`, warning: `Warnings (${warnings})` })
+                .map(([key, label]) => <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}
+            </div>
+            <button className="primary" disabled={!batch} title="Apply unambiguous suggestions across all issues" onClick={() => {
+              if (!batch) return;
+              const changes = new Map<number, CreatorLine>();
+              batch.lines.forEach((row, i) => { if (row !== lines[i]) changes.set(i, row); });
+              const first = changes.keys().next().value;
+              if (first !== undefined) onGo(first, 0, changes);
+            }}>Fix all{batch && ` (${batch.fixed})`}</button>
           </div>
           {!groups.length && <p className="format-note">{report.issues.length ? "No matching issues." : "No problems found."}</p>}
           {groups.map(([category, indices]) => <section className="format-group" key={category}>

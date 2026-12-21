@@ -209,12 +209,22 @@ export function formatTargets(lines: CreatorLine[], report: FormatReport, untime
 // The server supplies every correction. Only apply the app's automatic
 // categories, leaving ambiguous suggestions and disputes for the editor.
 const automatic = new Set(["regional_spelling", "line_capital", "all_caps", "dashes", "quotes"]);
-export function autoFix(lines: CreatorLine[], report: FormatReport, untimed: boolean) {
+export function autoFix(lines: CreatorLine[], report: FormatReport, untimed: boolean,
+  manual?: { targets: ReturnType<typeof formatTargets>; disputes: FormatOptions["disputes"] }) {
+  const style = report.capitalisation?.style;
+  // Song-wide casing can cover several syllables, including backing vocals.
+  // Accept only the exact case conversion suggested by the checker.
+  const songCase = (issue: FormatIssue) => issue.category === "capitalisation" &&
+    ((style === "lowercase" && issue.suggestion === issue.text.toLowerCase()) ||
+     (style === "uppercase" && issue.suggestion === issue.text.toUpperCase()));
   const candidates = report.issues.map((issue, i) => ({ issue, i }))
-    .filter(({ issue }) => automatic.has(issue.rule) && issue.suggestion != null && !issue.disputed)
+    .filter(({ issue }) => issue.suggestion != null && !issue.disputed &&
+      !manual?.disputes?.some(d => d.issue_id === issue.id) &&
+      (manual ? !issue.split && !issue.alternatives?.some(value => value !== issue.suggestion)
+        : automatic.has(issue.rule) || songCase(issue)))
     .sort((a, b) => b.issue.start - a.issue.start);
   if (!candidates.length) return;
-  const targets = formatTargets(lines, report, untimed);
+  const targets = manual?.targets ?? formatTargets(lines, report, untimed);
   const next = lines.slice();
   const limits = new Map<number, number>();
   let fixed = 0;
@@ -225,10 +235,10 @@ export function autoFix(lines: CreatorLine[], report: FormatReport, untimed: boo
     if (!changes || [...changes.keys()].some(i => issue.end > (limits.get(i) ?? Infinity))) continue;
     // Partially timed exports can omit the new first word after a drag.
     // Check the full editor row for each lead and backing vocal.
-    if ((issue.rule === "line_capital" || issue.rule === "all_caps") && [...changes].some(([i, row]) => {
+    if ((songCase(issue) || issue.rule === "line_capital" || issue.rule === "all_caps") && [...changes].some(([i, row]) => {
       const before = next[i];
       if (!untimed && !lineTimingOnly(before) && !before.units.every(timed)) return true;
-      if (issue.rule !== "line_capital") return false;
+      if (issue.rule !== "line_capital" || songCase(issue)) return false;
       const opening = before.units.findIndex(unit => /\p{L}/u.test(unit.text));
       return row.units.some((unit, at) => at !== opening && unit.text !== before.units[at].text);
     })) continue;
