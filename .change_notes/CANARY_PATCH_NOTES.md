@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-92a3cec
+
+### ✨ Highlights
+
+- Fixed uneven spacing around the microphone icon.
+
 ## v1.8.0-eb0f15b
 
 ### ✨ Highlights
