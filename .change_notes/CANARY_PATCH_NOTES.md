@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-2ecfb02
+
+### ✨ Highlights
+
+- **TTML Creator** spaces overlapping vocals evenly across the spectrogram. The second vocal starts halfway down for a duet. With three vocals, the second and third start one-third and two-thirds down.
+
 ## v1.7.0-155a327
 
 ### ✨ Highlights
