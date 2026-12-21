@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-f58d31f
+
+### ✨ Highlights
+
+- With Starry Night installed, turn on **Keep Starry Night's playbar at the bottom** under **Settings > Spotify Tweaks > Spotify buttons and panels** to use Spotify's bottom player and small cover art outside TTML Creator.
+
 ## v1.7.0-ca3f925
 
 ### ✨ Highlights
