@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-13b15bf
+
+### ✨ Highlights
+
+- **New Year fireworks** bring words back in lyric order when you jump to a line or replay the active line. Later words still fade in just before they're sung.
+
 ## v1.7.0-1febc86
 
 ### ✨ Highlights
