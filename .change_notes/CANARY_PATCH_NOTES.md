@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-fc19b0a
+
+### ✨ Highlights
+
+- The **New Year countdown** ring now drains smoothly between seconds, including during the final ten seconds.
+
 ## v1.7.0-3645150
 
 ### ✨ Highlights
