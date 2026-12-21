@@ -1,5 +1,17 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-c91c771
+
+### ✨ Highlights
+
+- Open **Seasonal effects** and choose **Winter songs**, **All songs** or **Off** for the winter event. Adjust snow density, flake size, fall speed, wind and music response.
+- Add **Frosted edges** and **Icy lyric glow** to the lyrics view and Now Playing card. **Reduce motion** keeps the snow still.
+
+### 🛠️ Fixes
+
+- Wrapped checks availability when you select **Get Started**. Removed the startup check and background polling.
+- Lyssna remembers missing Unison lyrics for five minutes and keeps uncurated misses in diagnostics only.
+
 ## v1.7.0-ea0eb51
 
 ### ✨ Highlights
