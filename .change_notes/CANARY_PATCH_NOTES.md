@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-a8b7130
+
+### ✨ Highlights
+
+- Admins can open **Seasonal effects** year-round to preview snowfall, countdowns and fireworks on this Spotify instance. Choose **Stop preview** to return to the live calendar.
+
 ## v1.7.0-299e172
 
 ### ✨ Highlights
