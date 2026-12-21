@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-34c87ce
+
+### ✨ Highlights
+
+- The **queue clock** now sits immediately to the right of the bell. Clicking it while signed out shows a reminder to sign in to Lyssna.
+
 ## v1.8.0-6574573
 
 ### ✨ Highlights
