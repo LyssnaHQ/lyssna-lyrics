@@ -404,7 +404,8 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     return () => { live = false; };
   }, [captured, current?.uri, deletingRecording, duration, fullRecording, notify, playable?.frames, playable?.sampleRate, playable?.version, playable?.sealed]);
 
-  useCreatorPlaybackTransitions(host, !previewing && !waiting);
+  // This surface stays mounted until the draft preview closes, if one opens.
+  useCreatorPlaybackTransitions(host, { audioCrossfade: true, autoMix: !previewing && !waiting });
 
   const sourceKey = enabledSources(settings).join(",");
   const appleSyncPreference = settings.lyrics_apple_sync_preference;

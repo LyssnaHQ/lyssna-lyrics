@@ -122,7 +122,7 @@ export function PlaybarRecorder({ capture, host, editorOpen, prompt, playback, m
   playback?: CreatorPlayback; manageStoredData(trigger: HTMLElement | null): void;
 }) {
   const state = useSyncExternalStore(capture.subscribe, capture.state);
-  useCreatorPlaybackTransitions(host, state.status === "live");
+  useCreatorPlaybackTransitions(host, { audioCrossfade: state.status === "live", autoMix: state.status === "live" });
   const [skipped, setSkipped] = useState(false);
   const here = useLocalDevice();
   useEffect(() => {
