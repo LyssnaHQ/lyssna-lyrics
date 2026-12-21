@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-2e1dc58
+
+### ✨ Highlights
+
+- Instrumental dots at the start of a song now appear above the first section heading, such as **Verse**.
+
 ## v1.7.0-1cda859
 
 ### ✨ Highlights
