@@ -1,7 +1,7 @@
 import { readSettings, settingsEvent } from "../../settings";
 import { listRecordedTracks, recordingPercent, savedAudioCleared, savedAudioUpdated, type RecordingUpdate } from "../../creator/captured-replay";
 import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
-import { spicetify, spotikit, type Host } from "../../host";
+import { sortedPlaylistContext, spicetify, spotikit, type Host } from "../../host";
 import { getSetting, subscribeSettings } from "../config";
 import { useVisibleEncoreMenuOrder } from "../dom";
 import { rowProps, rowSelector } from "./unavailableTrackMenu";
@@ -29,7 +29,6 @@ type SortControl = { sortState?: Sort | null; setSortState(sort: Sort): void };
 
 const playlistUri = /^spotify:playlist:([A-Za-z0-9]{22})$/;
 const playlistPath = /^\/playlist\/([A-Za-z0-9]{22})(?:[?#]|$)/;
-const randomPlaybackContext = /^spotify:trackset:Lyssna (?:Random|Recorded) ([A-Za-z0-9]{22}) [\da-f-]{36}$/;
 const triggerSelector = 'button[aria-controls^="sortboxlist-"]';
 const randomRow = "data-lyssna-random-option";
 const randomActive = "data-lyssna-random-sort";
@@ -335,7 +334,7 @@ export function startRandomPlaylistSort(host: Host) {
     const context = host.playbackContextUri();
     const playlist = `spotify:playlist:${playlistId}`;
     const uid = host.playbackItemUid();
-    const row = view && playlistId && uid && randomPlaybackContext.exec(context ?? "")?.[1] === playlistId
+    const row = view && playlistId && uid && sortedPlaylistContext.exec(context ?? "")?.[1] === playlistId
       ? Array.from(view.querySelectorAll<HTMLElement>(rowSelector)).find(each => matchesPlaylistItem(each, playlist, uid))
       : undefined;
     if (activeRow !== row) {
@@ -361,7 +360,7 @@ export function startRandomPlaylistSort(host: Host) {
       button.setAttribute(playbackButton, "");
       button.addEventListener("click", event => {
         event.stopPropagation();
-        const currentPlaylist = randomPlaybackContext.exec(host.playbackContextUri() ?? "")?.[1];
+        const currentPlaylist = sortedPlaylistContext.exec(host.playbackContextUri() ?? "")?.[1];
         const currentUid = host.playbackItemUid();
         if (currentPlaylist && currentUid && matchesPlaylistItem(row, `spotify:playlist:${currentPlaylist}`, currentUid)) host.toggle();
       });
@@ -497,7 +496,7 @@ export function startRandomPlaylistSort(host: Host) {
   const observer = new MutationObserver(records => {
     if (!playlistPath.test(host.viewLocation() ?? "") && !trigger) return;
     const loadingPlaylist = freshPlaylist ? host.mainView() : null;
-    const randomPlaylist = randomPlaybackContext.exec(host.playbackContextUri() ?? "")?.[1];
+    const randomPlaylist = sortedPlaylistContext.exec(host.playbackContextUri() ?? "")?.[1];
     const watchingRows = randomPlaylist && playlistPath.exec(host.viewLocation() ?? "")?.[1] === randomPlaylist;
     const watched = watchingRows ? `${selector}, ${rowSelector}` : selector;
     if (records.some(record => loadingPlaylist?.contains(record.target) || record.attributeName === "aria-expanded" ||
@@ -508,7 +507,7 @@ export function startRandomPlaylistSort(host: Host) {
   observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-expanded", "aria-sort", "aria-rowindex", "href"] });
   host.watchControls(() => {
     const context = host.playbackContextUri();
-    if (!activeRow && !randomPlaybackContext.test(context ?? "")) {
+    if (!activeRow && !sortedPlaylistContext.test(context ?? "")) {
       lastPlayback = undefined;
       return;
     }

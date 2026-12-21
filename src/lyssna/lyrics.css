@@ -2356,7 +2356,7 @@
 /* The song details and controls grow with the screen as one block, so on
    a big screen they fill the Canvas side instead of sitting small in its
    corner. Everything keys off the transport size. */
-:scope.immersive .canvas-lyrics:not(.narrow) {
+:scope.immersive :is(.canvas-lyrics, .instrumental-canvas):not(.narrow) {
   --canvas-transport: clamp(30px, 2.6vw, 60px);
   --dock-transport: calc(var(--canvas-transport) * 0.75);
   /* The transport row's height: the heart, its tallest glyph, plus the
@@ -2369,7 +2369,7 @@
 /* While the transport is hidden, the seek bar drops into its place and
    rises back above it when the controls wake. */
 :scope.immersive
-  .canvas-lyrics.lyrics-page:not(.narrow):not([data-tools="awake"]):not(
+  :is(.canvas-lyrics, .instrumental-canvas).lyrics-page:not(.narrow):not([data-tools="awake"]):not(
     [data-seeking="true"]
   ):not(:has(:focus-visible)):not(
     [data-always-show="controls"],
@@ -2378,7 +2378,7 @@
   --dock-drop: var(--dock-row);
 }
 :scope.immersive
-  .canvas-lyrics.lyrics-page:not(.narrow):is(
+  :is(.canvas-lyrics, .instrumental-canvas).lyrics-page:not(.narrow):is(
     [data-tools="awake"],
     [data-seeking="true"],
     :has(:focus-visible),
@@ -2389,7 +2389,7 @@
   );
 }
 :scope.immersive
-  .canvas-lyrics:not(.narrow)
+  :is(.canvas-lyrics, .instrumental-canvas):not(.narrow)
   .lyrics-fullscreen-controls
   > :is(.lyrics-glass-seek, .lyrics-fullscreen-times) {
   translate: 0 var(--dock-drop);
@@ -2397,7 +2397,7 @@
     translate 350ms cubic-bezier(0.2, 0.7, 0.25, 1),
     opacity 250ms ease;
 }
-:scope.immersive .canvas-lyrics:not(.narrow) .lyrics-fullscreen-controls {
+:scope.immersive :is(.canvas-lyrics, .instrumental-canvas):not(.narrow) .lyrics-fullscreen-controls {
   left: var(--fullscreen-gutter);
   bottom: 28px;
   width: max-content;
@@ -2405,7 +2405,7 @@
   gap: calc(var(--canvas-transport) * 0.22);
 }
 :scope.immersive
-  .canvas-lyrics.artwork-right:not(.narrow)
+  :is(.canvas-lyrics, .instrumental-canvas).artwork-right:not(.narrow)
   .lyrics-fullscreen-controls {
   width: max-content;
   max-width: calc(var(--canvas-width) - var(--fullscreen-gutter) * 2);
@@ -2413,41 +2413,41 @@
 /* Full screen Canvas controls read from across the room: under the seek
    bar, the heart and transport run from the bottom-left corner and the
    volume lies flat right after them; the seek bar spans the row. */
-:scope.immersive .canvas-lyrics:not(.narrow) .lyrics-fullscreen-controls {
+:scope.immersive :is(.canvas-lyrics, .instrumental-canvas):not(.narrow) .lyrics-fullscreen-controls {
   grid-template-columns: max-content auto;
   column-gap: calc(var(--canvas-transport) * 0.6);
   align-items: center;
 }
 :scope.immersive
-  .canvas-lyrics:not(.narrow)
+  :is(.canvas-lyrics, .instrumental-canvas):not(.narrow)
   .lyrics-fullscreen-controls
   > :is(.lyrics-glass-seek, .lyrics-fullscreen-times) {
   grid-column: 1 / -1;
 }
-:scope.immersive .canvas-lyrics .lyrics-fullscreen-times {
+:scope.immersive :is(.canvas-lyrics, .instrumental-canvas) .lyrics-fullscreen-times {
   font-size: 15px;
 }
-:scope.immersive .canvas-lyrics:not(.narrow) .lyrics-fullscreen-times {
+:scope.immersive :is(.canvas-lyrics, .instrumental-canvas):not(.narrow) .lyrics-fullscreen-times {
   font-size: calc(var(--canvas-transport) * 0.36);
 }
-:scope.immersive .canvas-lyrics .lyrics-fullscreen-buttons {
+:scope.immersive :is(.canvas-lyrics, .instrumental-canvas) .lyrics-fullscreen-buttons {
   justify-content: flex-start;
   margin-top: 14px;
   gap: clamp(14px, 1.4vw, 28px);
   --transport: clamp(30px, 2.5vw, 46px);
 }
-:scope.immersive .canvas-lyrics:not(.narrow) .lyrics-fullscreen-buttons {
+:scope.immersive :is(.canvas-lyrics, .instrumental-canvas):not(.narrow) .lyrics-fullscreen-buttons {
   grid-column: 1;
   grid-row: 3;
   margin-top: calc(var(--canvas-transport) * 0.3);
   gap: calc(var(--dock-transport) * 0.55);
   --transport: var(--dock-transport);
 }
-:scope.immersive .canvas-lyrics .lyrics-fullscreen-like {
+:scope.immersive :is(.canvas-lyrics, .instrumental-canvas) .lyrics-fullscreen-like {
   margin: 0;
 }
 :scope.immersive
-  .canvas-lyrics
+  :is(.canvas-lyrics, .instrumental-canvas)
   .lyrics-fullscreen-buttons
   .lyrics-fullscreen-like
   svg {
@@ -2702,7 +2702,7 @@
 }
 /* Beside a Canvas, whichever side is chosen, the flat pill ends the
    controls row, right of the transport. */
-:scope.immersive .lyrics-page.canvas-lyrics:not(.narrow) .lyrics-fullscreen-volume {
+:scope.immersive .lyrics-page:is(.canvas-lyrics, .instrumental-canvas):not(.narrow) .lyrics-fullscreen-volume {
   --pill: calc(var(--canvas-transport) * 0.65);
   position: static;
   grid-column: 2;
@@ -2713,7 +2713,7 @@
   margin-top: calc(var(--canvas-transport) * 0.3);
 }
 :scope.immersive
-  .lyrics-page.canvas-lyrics:not(.narrow)
+  .lyrics-page:is(.canvas-lyrics, .instrumental-canvas):not(.narrow)
   .lyrics-fullscreen-volume
   .lyrics-volume-pill:is(:hover, :has(input:active), :has(:focus-visible)) {
   height: calc(var(--pill) * 1.35);
@@ -2825,10 +2825,10 @@
 :scope.immersive .lyrics-media .lyrics-glass-seek {
   height: 2.2cqw;
 }
-:scope.immersive .canvas-lyrics .lyrics-glass-seek {
+:scope.immersive :is(.canvas-lyrics, .instrumental-canvas) .lyrics-glass-seek {
   height: clamp(10px, 0.8vw, 15px);
 }
-:scope.immersive .canvas-lyrics:not(.narrow) .lyrics-glass-seek {
+:scope.immersive :is(.canvas-lyrics, .instrumental-canvas):not(.narrow) .lyrics-glass-seek {
   height: calc(var(--canvas-transport) * 0.3);
 }
 /* While the controls show, the cover dims as the fork's does, deeper with

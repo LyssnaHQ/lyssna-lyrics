@@ -1,4 +1,4 @@
-import { isDJPlaylist, type Host } from "../host";
+import { isDJPlaylist, sortedPlaylistContext, type Host } from "../host";
 import { playbackIsLocal } from "../spotify-connect";
 import { spotifySongKey, spotifySongUri } from "../spotify-song";
 import { logDiagnostic } from "../diagnostics";
@@ -95,10 +95,11 @@ export function autoRecordPlaylist(host: Host, sync: () => void) {
     hold(song: string) {
       const uri = host.playbackContextUri();
       if (run && run.uri !== uri) stop();
-      if (!uri || !uri.startsWith("spotify:playlist:") || isDJPlaylist(uri)) return false;
+      if (!uri) return false;
       if (!run) {
-        const id = /^spotify:playlist:([A-Za-z0-9]{22})$/.exec(uri)?.[1];
-        if (!id || !host.playing() || host.djNarrating()) return false;
+        // Read the source playlist, but keep the full trackset URI for session checks.
+        const id = /^spotify:playlist:([A-Za-z0-9]{22})$/.exec(uri)?.[1] ?? sortedPlaylistContext.exec(uri)?.[1];
+        if (!id || isDJPlaylist("spotify:playlist:" + id) || !host.playing() || host.djNarrating()) return false;
         run = { uri, id, controller: new AbortController(), songs: new Set(), missing: new Set(),
           checking: false, savedDuringCheck: new Set(), finished: false };
         void check(run);

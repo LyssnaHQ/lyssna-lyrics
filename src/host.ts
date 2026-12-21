@@ -289,6 +289,8 @@ const djPlaylists = new Set([
   "spotify:playlist:37i9dQZF1EYkqdzjmSSxKE",
   "spotify:playlist:37i9dQZF1EYkqdzjrzxMWI",
 ]);
+export const sortedPlaylistContext = /^spotify:trackset:Lyssna (?:Random|Recorded) ([A-Za-z0-9]{22}) [\da-f-]{36}$/;
+
 export function isDJPlaylist(uri?: string) {
   return uri !== undefined && djPlaylists.has(uri);
 }

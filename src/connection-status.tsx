@@ -180,11 +180,17 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
 
 export function connectionTopbar(host: Host, options: BuildOptions) {
   const slot = document.createElement("div");
+  slot.className = "lyssna-connection-slot";
   const root = host.mount(slot);
   const sync = () => {
-    if (slot.isConnected) return;
     const nav = document.querySelector(".main-globalNav-contentRight, .main-topBar-topbarContentRight");
-    if (nav) nav.prepend(slot);
+    if (!nav) return;
+    // Spotify inserts its optional update button before the action row.
+    // Re-anchor when it mounts, including after the pill is already visible.
+    const actions = nav.querySelector(".main-actionButtons");
+    if (actions) {
+      if (actions.previousElementSibling !== slot) actions.before(slot);
+    } else if (slot.parentElement !== nav) nav.prepend(slot);
   };
   sync();
   root.render(<ConnectionStatus host={host} options={options} />);

@@ -3329,6 +3329,64 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   --instrumental-details-bottom: 64px;
 }
 
+.lyssna-lyrics-view.immersive .lyrics-page.instrumental-canvas > .lyrics-toolbar {
+  left: 50%;
+  right: auto;
+  translate: -50% 0;
+}
+
+.lyssna-lyrics-view.immersive .lyrics-page.instrumental-canvas > .lyrics-fullscreen-controls {
+  --side: calc(var(--canvas-transport) * 5.6);
+  left: 50%;
+  bottom: var(--instrumental-details-bottom);
+  width: max-content;
+  max-width: calc(100% - 2 * var(--fullscreen-gutter));
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Reserve equal space for the heart and volume even when volume is hidden. */
+.lyssna-lyrics-view.immersive .lyrics-page.instrumental-canvas .lyrics-fullscreen-buttons {
+  display: grid;
+  grid-template-columns: minmax(var(--side), 1fr) var(--transport) auto auto auto var(--transport) minmax(var(--side), 1fr);
+  justify-items: center;
+}
+
+.lyssna-lyrics-view.immersive .instrumental-canvas .lyrics-fullscreen-like {
+  justify-self: start;
+}
+
+.lyssna-lyrics-view.immersive .instrumental-canvas .lyrics-fullscreen-shuffle {
+  grid-column: 2;
+}
+
+.lyssna-lyrics-view.immersive .lyrics-page.instrumental-canvas > .lyrics-fullscreen-controls > .lyrics-fullscreen-volume {
+  grid-column: 1;
+  justify-self: end;
+}
+
+.lyssna-lyrics-view.immersive .instrumental-canvas .lyrics-instrumental-details {
+  bottom: var(--instrumental-details-bottom);
+  translate: 0 calc(-1 * var(--lyrics-dock-lift));
+  transition: translate 350ms cubic-bezier(.2, .7, .25, 1) 200ms;
+}
+
+.lyssna-lyrics-view.immersive .instrumental-canvas:is([data-tools="awake"], [data-seeking="true"], :has(:focus-visible)) .lyrics-instrumental-details {
+  transition: translate 220ms cubic-bezier(.2, .7, .25, 1);
+}
+
+.lyssna-lyrics-view.immersive .instrumental-canvas .lyrics-visualiser {
+  --edge: calc((100% - var(--canvas-width)) / 2);
+  mask-image: linear-gradient(to right,
+    #000 calc(var(--edge) + var(--canvas-width) * .04),
+    #0008 calc(var(--edge) + var(--canvas-width) * .14),
+    #0002 calc(var(--edge) + var(--canvas-width) * .24),
+    transparent calc(var(--edge) + var(--canvas-width) * .32),
+    transparent calc(var(--edge) + var(--canvas-width) * .68),
+    #0002 calc(var(--edge) + var(--canvas-width) * .76),
+    #0008 calc(var(--edge) + var(--canvas-width) * .86),
+    #000 calc(var(--edge) + var(--canvas-width) * .96));
+}
+
 .lyssna-lyrics-view .instrumental-canvas .lyrics-album > .lyrics-canvas-cover {
   inset-inline: 0;
   margin-inline: auto;
@@ -4107,6 +4165,13 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   position: relative;
 }
 
+.lyssna-connection-slot {
+  display: flex;
+  align-self: center;
+  align-items: center;
+  flex: none;
+}
+.lyssna-connection { height: 32px; box-sizing: border-box; }
 .lyssna-connection, .lyssna-connection-panel {
   color: #fafafa;
   font-size: 13px;
