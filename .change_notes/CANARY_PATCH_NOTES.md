@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-6574573
+
+### ✨ Highlights
+
+- Sign in to Lyssna and click the **clock icon** beside the notification bell to see lyrics awaiting review. **What's New** keeps Releases, Feedback and Wanted together.
+
 ## v1.8.0-e286d95
 
 ### ✨ Highlights
