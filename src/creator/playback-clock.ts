@@ -7,14 +7,14 @@ const seekToleranceMs = 75;
 export function createCreatorPlaybackClock() {
   let last: { source: string | undefined; position: number; raw: number; time: number; rate: number } | undefined;
   let settleUntil = 0;
-  let seek: { source: string | undefined; position: number; time: number } | undefined;
+  let seek: { source: string | undefined; position: number; time: number; expected: number; sampled: number; rate?: number } | undefined;
   let seekRevision = 0;
   let pause: { source: string; position: number; confirmed?: number; nativeUntil?: number } | undefined;
 
   const clock = {
     seekRevision: () => seekRevision,
     holdPause(source: string, position: number, nativeUntil?: number) {
-      if (!seek) pause = { source, position, nativeUntil };
+      pause = { source, position, nativeUntil };
     },
     cancelNativePause() {
       if (pause?.nativeUntil !== undefined && pause.confirmed === undefined) pause = undefined;
@@ -22,31 +22,46 @@ export function createCreatorPlaybackClock() {
     seek(source: string | undefined, position: number, time: number) {
       pause = undefined;
       seekRevision++;
-      seek = { source, position, time };
+      seek = { source, position, time, expected: position, sampled: time };
     },
     read(source: string | undefined, raw: number, now: number, rate: number, paused: boolean, at = now, pausing = false) {
       let previous = last?.source === source ? last : undefined;
       if (!Number.isFinite(raw)) raw = previous?.raw ?? 0;
+      const pending = seek?.source === source ? seek : undefined;
       // Keep the editor at the input time through Spotify's pause acknowledgement.
-      // Resume from the real player sample. A subsequent paused scrub wins immediately.
       if (pause) {
         const advance = raw - pause.position;
         const nativePending = pause.nativeUntil !== undefined && now < pause.nativeUntil;
+        const settlingSeek = pending && now - pending.time < seekTimeoutMs;
+        const nearAnchor = advance >= -seekToleranceMs && advance <= settleMs;
         if (pause.source === source && (paused || pausing || nativePending) &&
-          (pause.confirmed === undefined ? !paused || (advance >= -seekToleranceMs && advance <= settleMs)
+          (pause.confirmed === undefined ? !paused || nearAnchor || settlingSeek
             : paused && Math.abs(raw - pause.confirmed) < 1)) {
-          if (paused) pause.confirmed ??= raw;
+          if (paused && nearAnchor) {
+            pause.confirmed ??= raw;
+            if (pending) seek = undefined;
+          } else if (pending) {
+            pending.expected = pause.position;
+            pending.sampled = now;
+            pending.rate = 0;
+          }
           last = { source, position: pause.position, raw, time: now, rate: 0 };
           return pause.position;
         }
         pause = undefined;
-        previous = undefined;
+        // Let the existing rate-change smoothing reconcile the first live
+        // sample with the frozen marker. Only snap for a real discontinuity.
+        if (paused || Math.abs(advance) > 300) previous = undefined;
       }
       let position = raw;
-      if (seek && seek.source === source) {
-        const elapsed = now - seek.time;
-        const expected = seek.position + elapsed * rate;
-        if (Math.abs(raw - seek.position) <= seekToleranceMs || Math.abs(raw - expected) <= seekToleranceMs) {
+      if (pending) {
+        const elapsed = now - pending.time;
+        // Apply each interval's previous rate so resuming never counts paused time.
+        pending.expected += Math.max(0, now - pending.sampled) * (pending.rate ?? rate);
+        pending.sampled = now;
+        pending.rate = paused ? 0 : rate;
+        const expected = pending.expected;
+        if (Math.abs(raw - pending.position) <= seekToleranceMs || Math.abs(raw - expected) <= seekToleranceMs) {
           position = elapsed < settleMs ? expected : raw;
           settleUntil = now + settleMs;
           seek = undefined;

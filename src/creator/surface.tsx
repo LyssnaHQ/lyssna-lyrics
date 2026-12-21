@@ -263,7 +263,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       }
       command.sent = command.wanted;
       command.issued = true;
-      if (!command.sent) logCreatorTiming(view, "pause-dispatch", {});
+      logCreatorTiming(view, command.sent ? "resume-dispatch" : "pause-dispatch", {});
       return true;
     }).catch(error => {
       if (spotifyCommand.current !== command) return;
@@ -517,6 +517,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     return host.watch(cancel);
   }, [audioForSong, auditioning, host, stopExactClip, updatePosition]);
 
+  const lastSample = useRef<{ uri: string; paused: boolean; position: number; now: number }>(undefined);
   const read: CreatorEnvironmentValue["read"] = useCallback((at, timing) => {
     const now = view.performance.now();
     const audition = exactClip.current;
@@ -534,6 +535,16 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     const position = element ? playbackClock.readMedia(element, replay?.startMs ?? 0, now, at)
       : playbackClock.read(audioForSong?.url ?? current?.uri, spotifyPosition, now, rate, paused, at,
         !audioForSong && spotifyCommand.current?.wanted === false);
+    if (!audioForSong && current && diagnosticLoggingEnabled() && at === undefined) {
+      const previous = lastSample.current;
+      if (previous?.uri === current.uri && previous.paused !== paused) {
+        logCreatorTiming(view, paused ? "pause-clock" : "resume-clock", {
+          rawMs: spotifyPosition, positionMs: position, previousMs: previous.position,
+          elapsedMs: now - previous.now, seekRevision: playbackClock.seekRevision(),
+        });
+      }
+      lastSample.current = { uri: current.uri, paused, position, now };
+    }
     if (timing) Object.assign(timing, { source: element ? replay ? "recording" : "imported" : "spotify",
       playbackRate: element ? element.playbackRate : rate, mediaAtEventMs: position,
       mediaSampleMs: element ? element.currentTime * 1000 + (replay?.startMs ?? 0) : spotifyPosition,
@@ -546,7 +557,10 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   useLayoutEffect(() => {
     if (!current || audioForSong || previewing || waiting) return;
     const unwatch = host.watchPauseIntent(pause => {
-      if (!pause) return playbackClock.cancelNativePause();
+      if (!pause) {
+        logCreatorTiming(view, "resume-native", { seekRevision: playbackClock.seekRevision() });
+        return playbackClock.cancelNativePause();
+      }
       if (spotifyCommand.current || isAuditioning() || !host.playing() || host.track()?.id !== current.id) return;
       const position = read();
       // A rejected native pause must not leave the editor frozen.
@@ -559,10 +573,16 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
 
   const seekSpotify = useCallback((position: number) => {
     playbackClock.seek(current?.uri, position, view.performance.now());
+    const seekRevision = playbackClock.seekRevision();
+    logCreatorTiming(view, "seek-request", { positionMs: position, seekRevision, paused: host.paused() });
     capture.transportChanged(position);
-    host.seek(position);
+    void host.seek(position, () => {
+      if (seekRevision !== playbackClock.seekRevision() || !current || host.track()?.id !== current.id) return false;
+      logCreatorTiming(view, "seek-dispatch", { positionMs: position, seekRevision });
+      return true;
+    });
     updatePosition();
-  }, [capture, current?.uri, host, playbackClock, updatePosition, view]);
+  }, [capture, current, host, playbackClock, updatePosition, view]);
 
   const seekTransport = useCallback((positionMs: number) => {
     const element = audioForSong && audioElement.current;
@@ -747,7 +767,10 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   const togglePlayback = useCallback((inputTime?: number) => {
     const element = audioForSong && audioElement.current;
     const active = exactClip.current || (element ? !element.paused : spotifyCommand.current?.wanted ?? host.playing());
-    if (!active) return player({ command: "play" });
+    if (!active) {
+      logCreatorTiming(view, "resume-input", { seekRevision: playbackClock.seekRevision() });
+      return player({ command: "play" });
+    }
     const now = view.performance.now();
     const at = inputTime && inputTime <= now && now - inputTime < 250 ? inputTime : now;
     if (diagnosticLoggingEnabled()) logCreatorTiming(view, "pause-input", {
@@ -756,7 +779,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       rawMs: element ? element.currentTime * 1000 + (audioForSong?.replay?.startMs ?? 0) : host.position(),
     });
     player({ command: "pause" }, at);
-  }, [audioForSong, host, player, view]);
+  }, [audioForSong, host, playbackClock, player, view]);
   const toggle = useCallback(() => togglePlayback(), [togglePlayback]);
   const spacePlayback = useRef(togglePlayback);
   useLayoutEffect(() => { spacePlayback.current = togglePlayback; }, [togglePlayback]);
