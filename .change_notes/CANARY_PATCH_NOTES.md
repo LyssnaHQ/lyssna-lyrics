@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-1c5e8d4
+
+### ✨ Highlights
+
+- **See all patch notes** opens GitHub's formatted patch notes on Canary and Beta.
+
 ## v1.8.0
 
 ### Lyssna Lyrics 1.8.0 is out 🎉
