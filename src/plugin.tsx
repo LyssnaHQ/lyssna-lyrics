@@ -76,7 +76,8 @@ import { canReview, reviewSubmission, type ReviewSubmission } from "./creator/re
 import { ReviewQuoteMenu, reviewQuoteTarget, type ReviewQuoteTarget } from "./creator/review-quote-menu";
 import type { ReviewQuote } from "./creator/review-quotes";
 import { placeReviewSidebar, resizeReviewSidebar, reviewPanelKind, watchNativeSidebar } from "./creator/review-sidebar";
-import { reviewTopbar } from "./creator/review-topbar";
+import { pendingTopbar, reviewTopbar } from "./creator/review-topbar";
+import { PendingQueuePanel } from "./sync-queue";
 import { WhatsNewPanel } from "./whats-new-panel";
 import { whatsNewTopbar } from "./whats-new-topbar";
 import { connectionTopbar } from "./connection-status";
@@ -116,7 +117,8 @@ import windowDragCss from "./window-drag.css?inline";
 
 const popupGlassAttribute = "data-lyssna-liquid-glass";
 const provisionalLyricsDelayMs = 120;
-const sidebarStorage = { review: "lyssna-lyrics.review-sidebar-open", "whats-new": "lyssna-lyrics.whats-new-sidebar-open" };
+const sidebarStorage = { review: "lyssna-lyrics.review-sidebar-open", "whats-new": "lyssna-lyrics.whats-new-sidebar-open",
+  pending: "lyssna-lyrics.pending-sidebar-open" };
 type SidebarKind = keyof typeof sidebarStorage;
 
 function useLiveSettings() {
@@ -1716,6 +1718,8 @@ function startPlugin(host: Host, options: BuildOptions) {
   let playbarButtons: ReturnType<typeof playbarViewButtons> | undefined;
   let reviewButton: ReturnType<typeof reviewTopbar> | undefined;
   let whatsNewButton: ReturnType<typeof whatsNewTopbar> | undefined;
+  let pendingButton: ReturnType<typeof pendingTopbar> | undefined;
+  const sidebarButton = (kind: SidebarKind) => kind === "review" ? reviewButton : kind === "pending" ? pendingButton : whatsNewButton;
   let showPlaybarPopout = false;
   let showPlaybarCinema = false;
   let showSpotifyMotion = false;
@@ -2031,7 +2035,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     detachSidebar();
     renderSidebar(kind);
     try { localStorage.removeItem(sidebarStorage[kind]); } catch { /* Storage may be unavailable. */ }
-    const button = kind === "review" ? reviewButton : whatsNewButton;
+    const button = sidebarButton(kind);
     button?.sync(false);
     if (restoreFocus) button?.focus();
   }
@@ -2043,6 +2047,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   }
 
   function openSidebar(kind: SidebarKind, source: "toolbar" | "restore" | "feedback", notificationSubmission?: ReviewSubmission) {
+    if (kind === "pending" && !lyssnaSessionIdentity()) return;
     if (disposed || sidebar?.kind === kind) return;
     closeSidebar(false, "toolbar");
     if (diagnosticLoggingEnabled()) logDiagnostic("review", "open", {
@@ -2059,7 +2064,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       container.setAttribute("data-scroll-size-contained", "");
       const shadow = container.attachShadow({ mode: "open" });
       const style = document.createElement("style");
-      style.textContent = `${reviewCss}\n${kind === "whats-new" ? whatsNewCss : ""}\n${scrollbars}\n${dropdownCss}`;
+      style.textContent = `${reviewCss}\n${kind !== "review" ? whatsNewCss : ""}\n${scrollbars}\n${dropdownCss}`;
       const panel = document.createElement("div");
       panel.className = "review-sidebar-content";
       panel.id = `lyssna-${kind}-content`;
@@ -2068,18 +2073,23 @@ function startPlugin(host: Host, options: BuildOptions) {
     }
     const { container, shadow, panelId } = mounted;
     const resize = resizeReviewSidebar(container, panelId, host.rightSidebarWidth,
-      kind === "review" ? "Resize Review sidebar" : "Resize What's New sidebar");
+      kind === "review" ? "Resize Review sidebar" : kind === "pending" ? "Resize In queue sidebar" : "Resize What's New sidebar");
     shadow.prepend(resize.handle);
     sidebar = { kind, notificationSubmission, resize, placement: placeReviewSidebar(container),
       native: watchNativeSidebar(host.rightSidebarPanel, () => closeSidebar(false, "native-panel")) };
     window.addEventListener("resize", resizeSidebarLayout);
     syncSidebar();
     try { localStorage.setItem(sidebarStorage[kind], "1"); } catch { /* Storage may be unavailable. */ }
-    (kind === "review" ? reviewButton : whatsNewButton)?.sync(true);
+    sidebarButton(kind)?.sync(true);
     renderSidebar(kind);
   }
 
   function renderSidebar(kind: SidebarKind) {
+    if (kind === "pending") {
+      panels[kind]?.root.render(sidebar?.kind === kind && lyssnaSessionIdentity()
+        ? <PendingQueuePanel host={host} onPlay={playFeedbackTrack} onClose={() => closeSidebar()} /> : <Fragment />);
+      return;
+    }
     if (kind === "review") {
       renderReviewPanel();
       return;
@@ -2280,8 +2290,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     const closeCreator = () => {
       setCreator(false);
       window.requestAnimationFrame(() => {
-        if (sidebar?.kind === "review") reviewButton?.focus();
-        else if (sidebar?.kind === "whats-new") whatsNewButton?.focus();
+        if (sidebar) sidebarButton(sidebar.kind)?.focus();
         else playbarButtons?.focusCreator();
       });
     };
@@ -2361,6 +2370,13 @@ function startPlugin(host: Host, options: BuildOptions) {
       void notifications.refresh().catch(() => {});
     }
   }, notifications, host);
+  pendingButton = pendingTopbar(host, () => {
+    if (sidebar?.kind === "pending") closeSidebar(true, "toolbar");
+    else openSidebar("pending", "toolbar");
+  }, () => {
+    if (sidebar?.kind === "pending") closeSidebar(false, "account");
+    disposeSidebarPanel("pending");
+  });
   reviewButton = reviewTopbar(host, () => {
     if (sidebar?.kind === "review") closeSidebar(true, "toolbar");
     else {
@@ -2377,7 +2393,10 @@ function startPlugin(host: Host, options: BuildOptions) {
     try { if (!sidebar && localStorage.getItem(sidebarStorage.review) === "1") openSidebar("review", "restore"); }
     catch { /* Storage may be unavailable. */ }
   });
-  try { if (localStorage.getItem(sidebarStorage["whats-new"]) === "1") openSidebar("whats-new", "restore"); }
+  try {
+    if (localStorage.getItem(sidebarStorage["whats-new"]) === "1") openSidebar("whats-new", "restore");
+    else if (localStorage.getItem(sidebarStorage.pending) === "1") openSidebar("pending", "restore");
+  }
   catch { /* Storage may be unavailable. */ }
   const stopReleaseNotices = startReleaseNotices(host, options, notifications);
   const stopEnhancementStartup = startEnhancements(host, capture.recordings.remove);
@@ -2508,6 +2527,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     connection?.sync();
     reviewButton?.sync(sidebar?.kind === "review");
     whatsNewButton?.sync(sidebar?.kind === "whats-new");
+    pendingButton?.sync(sidebar?.kind === "pending");
     syncSidebar();
     if (pendingView) restoreView();
     else if (!rememberedView && !switchingLyricsView && host.viewLocation()) rememberView(false);
@@ -2583,11 +2603,13 @@ function startPlugin(host: Host, options: BuildOptions) {
       button?.remove();
       reviewButton?.dispose();
       whatsNewButton?.dispose();
+      pendingButton?.dispose();
       stopSubmissionPlaylist();
       notifications.dispose();
       feedbackSeek?.abort();
       disposeSidebarPanel("review");
       disposeSidebarPanel("whats-new");
+      disposeSidebarPanel("pending");
       viewButtons.dispose();
       spotifyMotion.dispose();
       motionPrefetch.dispose();

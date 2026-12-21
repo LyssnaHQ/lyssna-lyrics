@@ -125,7 +125,7 @@ async function send(path: string, { body, method, etag, installation, accessToke
   const requestMethod = methodFor({ method, body });
   const response = await fetch(url, {
     headers, method: requestMethod, body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,
-    cache: credit || wrapped ? "no-store" : revalidate ? "no-cache" : undefined,
+    cache: credit || wrapped || url.pathname === "/v1/submissions/pending" ? "no-store" : revalidate ? "no-cache" : undefined,
     credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", keepalive,
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });

@@ -1,7 +1,7 @@
-import { ClipboardCheck } from "lucide-react";
+import { ClipboardCheck, History } from "lucide-react";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
-import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile, subscribeLyssnaAccount, type LyssnaProfile } from "../lyssna-account";
+import { cachedLyssnaProfile, hasLyssnaSession, lyssnaSessionIdentity, readLyssnaProfile, subscribeLyssnaAccount, type LyssnaProfile } from "../lyssna-account";
 import { lyssnaInstallReady } from "../lyssna-api";
 import { canReview, reviewQueue } from "./review-api";
 import { ignoredReviews } from "./review-ignore";
@@ -10,6 +10,51 @@ import { whatsNewBell } from "../whats-new-topbar";
 const controlsSelector = ".main-globalNav-contentRight, .main-topBar-topbarContentRight";
 const actionRowSelector = ".main-actionButtons";
 const friendsSelector = '[data-restore-focus-key="buddy_feed"], button[aria-label="Friend Activity" i]';
+
+function bellAnchor(bell: Element) {
+  // Keep Spotify's tooltip and focus wrappers intact when placing siblings.
+  const row = bell.closest(actionRowSelector);
+  let anchor = bell.closest("button") ?? bell;
+  if (!row) return anchor.closest("[data-restore-focus-key]") ?? anchor;
+  while (anchor.parentElement && anchor.parentElement !== row) {
+    if (anchor.parentElement.querySelectorAll("button").length > 1) break;
+    anchor = anchor.parentElement;
+  }
+  return anchor;
+}
+
+export function pendingTopbar(host: Host, toggle: () => void, close: () => void) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "lyssna-review-topbar";
+  button.title = "Lyrics awaiting review";
+  button.setAttribute("aria-label", button.title);
+  button.addEventListener("click", toggle);
+  const root = host.mount(button);
+  root.render(<History size={20} aria-hidden="true" />);
+  let session = lyssnaSessionIdentity();
+  function sync(open: boolean) {
+    if (button.getAttribute("aria-pressed") !== String(open)) button.setAttribute("aria-pressed", String(open));
+    if (!session) return button.remove();
+    const bell = document.querySelector(controlsSelector)?.querySelector(whatsNewBell)
+      ?? document.getElementById("global-nav-bar")?.querySelector(whatsNewBell);
+    if (!bell) return button.remove();
+    const anchor = bellAnchor(bell);
+    if (anchor.previousElementSibling !== button) anchor.before(button);
+  }
+  const unsubscribe = subscribeLyssnaAccount(() => {
+    const next = lyssnaSessionIdentity();
+    if (session === next) return;
+    session = next;
+    close();
+    sync(false);
+  });
+  sync(false);
+  return {
+    sync, focus: () => button.focus({ preventScroll: true }),
+    dispose() { unsubscribe(); button.removeEventListener("click", toggle); root.unmount(); button.remove(); },
+  };
+}
 
 export function reviewTopbar(host: Host, toggle: () => void, close: () => void, restore: () => void) {
   const button = document.createElement("button");
@@ -65,17 +110,7 @@ export function reviewTopbar(host: Host, toggle: () => void, close: () => void, 
     const globalNav = document.getElementById("global-nav-bar");
     const bell = nav?.querySelector(whatsNewBell) ?? globalNav?.querySelector(whatsNewBell);
     if (bell) {
-      // Keep Spotify's tooltip and focus wrappers intact when placing the sibling.
-      const row = bell.closest(actionRowSelector);
-      let anchor = bell.closest("button") ?? bell;
-      if (row) {
-        while (anchor.parentElement && anchor.parentElement !== row) {
-          if (anchor.parentElement.querySelectorAll("button").length > 1) break;
-          anchor = anchor.parentElement;
-        }
-      } else {
-        anchor = anchor.closest("[data-restore-focus-key]") ?? anchor;
-      }
+      const anchor = bellAnchor(bell);
       if (anchor.nextElementSibling !== button) anchor.after(button);
       reportPlacement("after-bell");
       return;

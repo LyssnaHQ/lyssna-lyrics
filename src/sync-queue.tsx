@@ -1,8 +1,8 @@
 import { Dropdown } from "./dropdown";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, useSyncExternalStore } from "react";
-import { BookmarkCheck, BookmarkPlus, ChevronDown, ChevronLeft, ChevronRight, Disc3, Play, RefreshCw, Star } from "lucide-react";
+import { BookmarkCheck, BookmarkPlus, ChevronDown, ChevronLeft, ChevronRight, Disc3, Play, RefreshCw, Star, X } from "lucide-react";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
-import { lyssnaApiOrigin, lyssnaRequest } from "./lyssna-api";
+import { lyssnaRequest } from "./lyssna-api";
 import { requestLyssnaLyrics } from "./lyssna-provider";
 import { watchLyssnaEvents } from "./creator/review-lock";
 import { cataloguePath, type Host, type TtmlTrack } from "./host";
@@ -106,7 +106,7 @@ function QueueRow({ host, item, children, onPlay }: {
   </li>;
 }
 
-export function PublicReviewQueue({ host, onPlay }: { host: Host; onPlay(uri: string): Promise<void> }) {
+export function PendingQueuePanel({ host, onPlay, onClose }: { host: Host; onPlay(uri: string): Promise<void>; onClose(): void }) {
   const [page, setPage] = useState<{ items: PendingSubmission[]; total: number; next: number }>();
   const [request, load] = useState({ offset: 0 });
   const [loading, setLoading] = useState(true);
@@ -117,10 +117,14 @@ export function PublicReviewQueue({ host, onPlay }: { host: Host; onPlay(uri: st
     setLoading(true);
     setError("");
     const { offset } = request;
-    void fetch(`${lyssnaApiOrigin}/v1/submissions/pending?limit=25&offset=${offset}`, {
-      signal, credentials: "omit", referrerPolicy: "no-referrer", cache: "no-cache",
-    })
+    void lyssnaAccountRequest(`/v1/submissions/pending?limit=25&offset=${offset}`, undefined, undefined, undefined, true)
       .then(async response => {
+        if (signal.aborted) return;
+        if (!response || response.status === 401 || response.status === 403) {
+          setPage(undefined);
+          setError("Sign in to Lyssna to see the queue.");
+          return;
+        }
         if (!response.ok) throw new Error();
         const { submissions, total }: { submissions: PendingSubmission[]; total: number } = await response.json();
         if (!Array.isArray(submissions) || !Number.isSafeInteger(total) || total < 0) throw new Error();
@@ -139,23 +143,26 @@ export function PublicReviewQueue({ host, onPlay }: { host: Host; onPlay(uri: st
     return () => controller.abort();
   }, [request]);
 
-  return <section className="whats-new-pane sync-queue" aria-label="In queue">
-    <div className="whats-new-controls">
-      <h4>Awaiting review{page && ` (${page.total})`}</h4>
+  return <aside className="review-panel whats-new-panel" aria-label="In queue">
+    <header className="review-head">
+      <h3>Awaiting review{page && ` (${page.total})`}</h3>
       <button type="button" className="review-icon" title="Refresh queue" aria-label="Refresh queue"
         disabled={loading} onClick={() => load({ offset: 0 })}><RefreshCw size={15} /></button>
-    </div>
-    <p className="review-empty">Newest submissions first. Updates can take up to a minute.</p>
-    {page?.total === 0 && <p className="review-empty">No lyrics are awaiting review.</p>}
-    {!!page?.items.length && <ul className="review-list">
-      {page.items.map(item => <QueueRow key={item.id} host={host} item={item}
-        onPlay={uri => void onPlay(uri).catch(() => setError("Could not play this track."))} />)}
-    </ul>}
-    {error && <p role="alert">{error}</p>}
-    {loading && <p role="status">Loading songs...</p>}
-    {page && page.next < page.total && <button type="button" disabled={loading}
-      onClick={() => load({ offset: page.next })}>Load more</button>}
-  </section>;
+      <button type="button" className="review-icon" aria-label="Close queue" onClick={onClose}><X size={17} /></button>
+    </header>
+    <section className="whats-new-pane sync-queue">
+      <p className="review-empty">Newest submissions first. Updates can take up to a minute.</p>
+      {page?.total === 0 && <p className="review-empty">No lyrics are awaiting review.</p>}
+      {!!page?.items.length && <ul className="review-list">
+        {page.items.map(item => <QueueRow key={item.id} host={host} item={item}
+          onPlay={uri => void onPlay(uri).catch(() => setError("Could not play this track."))} />)}
+      </ul>}
+      {error && <p role="alert">{error}</p>}
+      {loading && <p role="status">Loading songs...</p>}
+      {page && page.next < page.total && <button type="button" disabled={loading}
+        onClick={() => load({ offset: page.next })}>Load more</button>}
+    </section>
+  </aside>;
 }
 
 export function SyncQueue({ host, onPlay, acting, resetScroll }: {
