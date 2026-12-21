@@ -638,9 +638,15 @@
   font-weight: 600;
 }
 .creator-start .load-ttml-actions .creator-start-run {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  height: 46px;
+  line-height: 1.25;
   background: var(--spice-button, #1ed760);
   color: var(--spice-main, #101010);
 }
+.creator-start .creator-start-run small { font-size: 11px; font-weight: 500; }
 .creator-start .creator-start-run:hover { filter: brightness(1.1); }
 @media (max-width: 520px) {
   .creator-start .load-ttml-actions label { flex-basis: 100%; }

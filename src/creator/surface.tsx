@@ -135,13 +135,13 @@ function AutomationPrompt({ glass, choose }: { glass: boolean; choose: (allowed:
       <button className="icon-button" aria-label="Skip this time" onClick={() => choose(false)}><X size={19} /></button>
     </header>
     <div className="load-ttml-body">
-      <p id="creator-start-copy">You can skip Auto fetch and still load lyrics. Auto fetch can split syllables, detect tempo and look up sections and singers on Genius.
+      <p id="creator-start-copy"><strong>We recommend running Auto fetch.</strong> It can split syllables, detect tempo and look up sections and singers on Genius.
         It also sends draft lyrics to Lyssna for formatting checks and can apply fixes.</p>
-      <p>Choose which tasks run in <strong>Creator Settings &gt; Automation</strong>.</p>
+      <p>Choose tasks in <strong>Creator Settings &gt; Automation</strong>. Lyrics still load if you skip.</p>
       <footer className="load-ttml-actions">
         <label><Toggle label="Remember my choice" checked={remember} onChange={setRemember} />Remember my choice</label>
         <button onClick={() => decide(false)}>{remember ? "Always skip" : "Skip this time"}</button>
-        <button className="creator-start-run" onClick={() => decide(true)}>{remember ? "Always run" : "Run this session"}</button>
+        <button className="creator-start-run" onClick={() => decide(true)}>{remember ? "Always run" : "Run this session"}<small>Recommended</small></button>
       </footer>
     </div>
   </dialog>;

@@ -406,6 +406,59 @@ button[data-testid="fullscreen-mode-button"]:has(+ .lyssna-playbar-fullscreen) {
 
 .lyssna-editor-dock { display: flex; box-sizing: border-box; width: 100%; min-width: 0; padding: 4px 6px; }
 
+/* Starry Night stacks the player above the right sidebar and writes its
+   width inline. Restore Spotify's bottom row only while Creator owns it. */
+.starrynight-top-container:has(.lyssna-editor-dock) {
+  grid-template:
+    "top-banner top-banner top-banner" auto
+    "global-nav global-nav global-nav" auto
+    "left-sidebar main-view right-sidebar" 1fr
+    "now-playing-bar now-playing-bar now-playing-bar" auto
+    / auto 1fr auto !important;
+}
+.starrynight-playbar:has(.lyssna-editor-dock) {
+  width: auto !important;
+  min-width: 0;
+  padding: var(--panel-gap) !important;
+  margin: calc(-1 * var(--panel-gap)) !important;
+
+  & [data-testid="now-playing-bar"] > div {
+    flex-direction: row !important;
+    height: var(--now-playing-bar-height, 72px) !important;
+  }
+  & [data-testid="now-playing-bar"] > div > div {
+    width: auto !important;
+    justify-content: flex-start !important;
+  }
+  & [data-testid="now-playing-bar"] > div > div:last-child > div {
+    width: max-content;
+    justify-content: flex-end !important;
+  }
+  & [data-testid="player-controls"],
+  & [data-testid="player-controls"] > [data-testid="general-controls"],
+  & [data-testid="player-controls"] > .player-controls__buttons {
+    width: max-content !important;
+  }
+  & [data-testid="now-playing-widget-v2"] {
+    flex-wrap: nowrap !important;
+    justify-content: flex-start !important;
+  }
+  & [data-testid="cover-art-container"] {
+    flex: 0 0 56px !important;
+    padding: 0;
+  }
+  & [data-testid="cover-art-container"] :is(div.cover-art, [data-testid="cover-drop-target"], img, button[data-testid="cover-art-button"]),
+  & [data-testid="cover-art-container"] > div {
+    width: 56px !important;
+    height: 56px !important;
+    animation: none !important;
+    box-shadow: none !important;
+  }
+  & [data-testid="now-playing-widget-v2"] [data-testid="cover-art-container"] * {
+    border-radius: 4px !important;
+  }
+}
+
 /* Spotify's contained track widget can report nearly zero intrinsic width.
    Reserve room for the cover, metadata and save button before sizing the timeline. */
 :has(> * > .lyssna-editor-dock) > :has(+ * > .lyssna-editor-dock) {
