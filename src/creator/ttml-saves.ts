@@ -16,6 +16,7 @@ export interface Draft {
   metadata?: MetaEntry[];
   appleOriginal?: AppleOriginal;
   review?: ReviewRevision;
+  automationPaused?: boolean;
   savedAt?: number;
   song?: Track;
 }
