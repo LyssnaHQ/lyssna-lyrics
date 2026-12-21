@@ -282,6 +282,19 @@ export function revalidateLyssnaSong(trackId: string, isrc?: string, approved?: 
   }
 }
 
+// A successful review is authoritative even while both lyric endpoints
+// still serve the pending revision. Leave cached responses untouched.
+export function applyRecentApproval(lyrics?: Lyrics): Lyrics | undefined {
+  if (!lyrics) return;
+  const credit = lyrics.lyssna;
+  if (!credit?.pending || !credit.revisionId) return lyrics;
+  for (const approval of approvals.values()) {
+    if (approval.revision === credit.revisionId && approval.songId === credit.songId && approval.expires > Date.now())
+      return { ...lyrics, lyssna: { ...credit, pending: false } };
+  }
+  return lyrics;
+}
+
 function coolDown(path: string, retryAfter?: number) {
   cooling.set(path, Date.now() + Math.max(15_000, retryAfter ?? 0));
   if (cooling.size > cacheLimit) cooling.delete(cooling.keys().next().value!);
@@ -383,8 +396,9 @@ async function lookupRefreshed(path: string, current: () => boolean, refresh: bo
   const approval = approvals.get(path);
   if (!approval || !current()) return answer;
   const withFallback = () => approval.fallback ? { ...answer, value: approval.fallback.value } : answer;
-  if (answer?.value?.revision_id === approval.revision || Date.now() >= approval.expires) {
-    approvals.delete(path);
+  const expired = Date.now() >= approval.expires;
+  if (expired || answer?.value?.revision_id === approval.revision) {
+    if (expired || !isUncurated(answer?.value)) approvals.delete(path);
     return answer;
   }
   if (!refresh && approval.fallback && approval.fallback.freshUntil > Date.now()) return withFallback();

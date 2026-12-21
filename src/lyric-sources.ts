@@ -4,7 +4,7 @@ import { clearTemporaryLyrics, hasActiveLyricImport, readLocalLyrics, lyricsChan
 import type { Lyrics } from "./lyssna/types";
 import { clearUnisonCache, parseSpotifyLyrics, readLrcLib, readLrcRed, readUnison, within } from "./remote-lyrics";
 import type { AppleSyncPreference, Settings } from "./settings";
-import { clearLyssnaCache, lyssnaAppleSource, preloadLyssnaTrack, readLyssnaLyrics, readLyssnaSongwriters, readLyssnaTrack, revalidateLyssnaSong } from "./lyssna-provider";
+import { applyRecentApproval, clearLyssnaCache, lyssnaAppleSource, preloadLyssnaTrack, readLyssnaLyrics, readLyssnaSongwriters, readLyssnaTrack, revalidateLyssnaSong } from "./lyssna-provider";
 import { localTrackIsrc } from "./local-track-isrc";
 import type { SongGimmicks } from "./lyssna-gimmicks";
 
@@ -230,12 +230,20 @@ export async function readLyricsSelection(track: Track, duration: number, source
     }).catch(() => undefined);
     const { community: result } = await readTrack();
     const community = result === undefined ? unavailable("lyssna") : result;
-    if (!uncurated) return community?.lyssna?.pending ? null : community;
-    if (community?.lyssna?.pending) return community;
+    if (!uncurated) {
+      const published = community && applyRecentApproval(community);
+      return published?.lyssna?.pending ? null : published;
+    }
+    if (community?.lyssna?.pending) return applyRecentApproval(community);
     if (community && !preferred && !forCaptions) preview(community);
     const open = await uncurated;
     if (overrides) reportCommunity?.(overrides);
-    return open ?? community;
+    // The uncurated endpoint can lag behind approval. Prefer the published
+    // credits for the same revision, but still show a different pending draft.
+    if (open?.lyssna?.pending && open.lyssna.revisionId &&
+        community?.lyssna?.songId === open.lyssna.songId && community.lyssna.revisionId === open.lyssna.revisionId)
+      return community;
+    return open ? applyRecentApproval(open) : community;
   })();
   let appleLookup: Promise<Lyrics | null | undefined> | undefined;
   const readApple = () => appleLookup ??= (async () => {

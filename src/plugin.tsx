@@ -61,7 +61,7 @@ import { quickEffects, QuickEffectPicker, SongSourcePicker, type QuickEffectChoi
 import { DJ_COVER, DJInterlude } from "./dj-interlude";
 import { readViewSession, saveViewSession, type FullscreenMode } from "./view-session";
 import { lyssnaApiNotice, lyssnaInstallReady } from "./lyssna-api";
-import { requestLyssnaLyrics, resumeLyssnaRequests } from "./lyssna-provider";
+import { applyRecentApproval, requestLyssnaLyrics, resumeLyssnaRequests } from "./lyssna-provider";
 import { InstrumentalAction } from "./instrumental-actions";
 import { submitLyssnaTtml, type SubmissionFeedback } from "./lyssna-submission";
 import { SubmissionNotice, useSubmissionNotice } from "./submission-notice";
@@ -233,7 +233,7 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
         }
         return {
           track: currentTrack, sourceKey, waiting: enabled.length > 0 || !!preference,
-          lyrics: captions || (event && !sourceChanged) ? sameTrack?.lyrics : undefined,
+          lyrics: captions || (event && !sourceChanged) ? applyRecentApproval(sameTrack?.lyrics) : undefined,
           syncVersions: captions || (event && !sourceChanged) ? syncVersions : undefined,
         };
       });
