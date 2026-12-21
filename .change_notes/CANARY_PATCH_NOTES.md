@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-299e172
+
+### ✨ Highlights
+
+- **New Year fireworks** now use real recordings of rocket whistles, bursts and crackles. **Firework sound volume** defaults to 30% and keeps your saved level.
+
 ## v1.7.0-8f04a98
 
 ### ✨ Highlights
