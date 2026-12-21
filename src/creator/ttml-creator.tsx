@@ -62,7 +62,7 @@ import { creatorSpotifyTrack, creatorTrackMeta, readCreatorTrackMetadata } from 
 import { parseLocalTtml } from "../local-lyrics";
 import type { SubmissionFeedback } from "../lyssna-submission";
 import { FormatReview, useLiveFormatting } from "./format-review";
-import { useAppleComparison } from "./apple-diff";
+import { submissionBaseline, useSyncComparison } from "./sync-diff";
 import { autoFix, FormatFailure, type FormatOptions, type FormatReport } from "./format-check";
 import { applySongDraftToReview, matchesReview, resumeReviewLines, reviewMetadata, reviewTtmlWithEdits, useReviewComments, type ReviewEditor, type ReviewRevision } from "./review-editor";
 import { matchingReviewLines, matchingWordQuote, type ReviewQuoteWord } from "./review-quotes";
@@ -3044,7 +3044,7 @@ export function TtmlCreator({
       !!box.closest(".ttml-creator")
     );
   };
-  const [formatDialog, setFormatDialog] = useState<{ uri: string; lines: CreatorLine[]; ttml: string; report?: FormatReport; forSubmit?: boolean; anchor?: DOMRect; pass?: number }>();
+  const [formatDialog, setFormatDialog] = useState<{ uri: string; lines: CreatorLine[]; ttml: string; report?: FormatReport; forSubmit?: boolean; baseline?: ReturnType<typeof submissionBaseline>; anchor?: DOMRect; pass?: number }>();
   const [formatChoice, setFormatChoice] = useState<{ uri: string; revision?: string; lines: CreatorLine[]; options: FormatOptions }>();
   const formatRevision = activeReview?.revision ?? revisionToResend?.revision;
   const formatOptions = useMemo(() => {
@@ -3347,9 +3347,7 @@ export function TtmlCreator({
   const [submitting, setSubmitting] = useState(false);
   const submittable = !!track?.id && (!track.is_local || !!(here ? localIsrc : track.spotify?.isrc));
   const checkingSubmission = !!formatDialog?.forSubmit;
-  const appleComparison = useAppleComparison(host, track,
-    checkingSubmission && formatDialog.uri === track?.uri && !revisionToResend ? appleOriginal : undefined,
-    state.lyrics_uri === track?.uri ? sourceLyrics : undefined, formatDialog?.ttml ?? "");
+  const syncComparison = useSyncComparison(formatDialog?.baseline, formatDialog?.ttml ?? "");
   const submitLabel = checkingSubmission ? "Cancel formatting check" : revisionToResend ? "Resend for review" : "Submit to Lyssna";
   const unchangedRevision = !!revisionToResend && !!activeReview && reviewTtml === activeReview.baseline;
   const submissionTtml = () => revisionToResend ? saveReviewTtml() || ttml() : ttml();
@@ -3407,7 +3405,11 @@ export function TtmlCreator({
   }, [liveFormat.report, working, formatDialog, formatOptions, explicit, lines, textLocked, automation.format, automation.explicit]);
   const checkSubmission = () => {
     if (!track || submitting || formatDialog) return;
-    setFormatDialog({ uri: track.uri, lines, ttml: submissionTtml(), forSubmit: true });
+    const baseline = submissionBaseline(host, track, state.lyrics_uri === track.uri ? sourceLyrics : undefined,
+      appleOriginal, revisionToResend?.revision,
+      activeReview && activeReview.revision === revisionToResend?.revision ? activeReview.lyrics : undefined,
+      here ? localIsrc : undefined);
+    setFormatDialog({ uri: track.uri, lines, ttml: submissionTtml(), forSubmit: true, baseline });
   };
   const submit = async () => {
     if (!track || submitting || !formatDialog?.forSubmit || formatDialog.uri !== track.uri ||
@@ -3435,7 +3437,7 @@ export function TtmlCreator({
       onSubmitted(feedback, root.isConnected && dismissed && sameSong);
     } catch (error) {
       if (error instanceof FormatFailure && current.current.uri === track.uri && linesRef.current === lines) {
-        setFormatDialog({ uri: track.uri, lines, ttml: upload, report: error.check, forSubmit: true });
+        setFormatDialog({ uri: track.uri, lines, ttml: upload, report: error.check, forSubmit: true, baseline: formatDialog.baseline });
         return;
       }
       onSubmitted({ message: error instanceof Error ? error.message : String(error), approved: false, error: true });
@@ -4781,7 +4783,7 @@ export function TtmlCreator({
         />
       )}
       {formatDialog?.uri === track.uri && formatDialog.lines === lines && <FormatReview
-        appleComparison={appleComparison}
+        syncComparison={syncComparison}
         key={formatDialog.pass ?? 0}
         songId={activeReview?.songId ?? (state.lyrics_uri === track.uri ? state.lyrics?.lyssna?.songId : undefined)}
         run={liveFormat.run} invalidate={liveFormat.invalidate} artist={track.artists[0]?.name} anchor={formatDialog.anchor}

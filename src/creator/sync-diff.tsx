@@ -4,7 +4,7 @@ import { parseLocalTtml } from "../local-lyrics";
 import { readLyssnaLyrics, withoutLinkOffset } from "../lyssna-provider";
 import { within } from "../remote-lyrics";
 import { creatorSpotifyTrack } from "./track-metadata";
-import { diffLines } from "./review-api";
+import { diffLines, revisionTtml } from "./review-api";
 import { formatTime } from "./ttml-creator-model";
 import type { Line, Lyrics, Track, Word } from "./types";
 
@@ -44,7 +44,7 @@ function vocals(line: Line) {
   return JSON.stringify([line.opposite, line.voiceColors, runs]);
 }
 
-function compare(base: Lyrics, xml: string) {
+function compare(base: Lyrics, xml: string, apple: boolean) {
   const before = base.lines;
   const after = parseLocalTtml(xml).lines;
   if (before.length * after.length > 4_000_000) throw new Error("Too many lines to compare.");
@@ -97,38 +97,62 @@ function compare(base: Lyrics, xml: string) {
     for (const change of changes) counts.set(change, (counts.get(change) ?? 0) + 1);
   }
   // Skip a complete retime. A uniform shift still uses the Apple sync.
-  if (matched && !retained) return;
+  if (apple && matched && !retained) return;
   return { rows, counts, shift };
 }
 
-export function useAppleComparison(host: Host, track: Track | undefined, original: Original | undefined,
-  source: Lyrics | undefined, xml: string) {
-  const [loaded, setLoaded] = useState<{ original: Original; lyrics?: Lyrics }>();
-  const matches = (lyrics?: Lyrics | null) => original && lyrics?.appleOriginal?.apple_id === original.apple_id &&
-    lyrics.appleOriginal.sha256 === original.sha256 ? lyrics : undefined;
-  const current = matches(source);
-  useEffect(() => {
-    if (!track || !original || current) return;
-    let live = true;
+type Baseline = { kind: "Apple Music" | "community sync" | "previous submission"; lyrics?: Lyrics };
+
+export async function submissionBaseline(host: Host, track: Track, source: Lyrics | undefined,
+  original: Original | undefined, revision: string | undefined, previous: Lyrics | undefined,
+  localIsrc?: string): Promise<Baseline | undefined> {
+  if (revision) {
+    const lyrics = previous ?? await within(revisionTtml(revision).then(xml => parseLocalTtml(xml)), 6000);
+    return { kind: "previous submission", lyrics };
+  }
+  if (original) {
+    const matches = (lyrics?: Lyrics | null) => lyrics?.appleOriginal?.apple_id === original.apple_id &&
+      lyrics.appleOriginal.sha256 === original.sha256 ? lyrics : undefined;
     const target = { ...creatorSpotifyTrack(track), isrc: original.isrc };
-    void within(readLyssnaLyrics(target, host.lookupIsrc, "apple_music", track.duration_ms), 6000)
-      .then(lyrics => { if (live) setLoaded({ original, lyrics: matches(lyrics) }); });
-    return () => { live = false; };
-  }, [host, track, original, current]);
-  const base = current ?? (loaded?.original === original ? loaded?.lyrics : undefined);
-  return useMemo(() => {
-    if (!original || !track) return;
-    if (!base) return loaded?.original === original ? "unavailable" : "loading";
-    try { return compare(withoutLinkOffset(base), xml); }
-    catch { return "unavailable"; }
-  }, [base, loaded, original, track, xml]);
+    const lyrics = matches(source) ?? matches(await within(readLyssnaLyrics(target, host.lookupIsrc, "apple_music", track.duration_ms), 6000));
+    return { kind: "Apple Music", lyrics };
+  }
+  if (source?.source === "Lyssna" && source.lines.length) return { kind: "community sync", lyrics: source };
+  const target = creatorSpotifyTrack(track);
+  const lyrics = await within(readLyssnaLyrics(track.is_local && localIsrc ? { ...target, isrc: localIsrc } : target,
+    host.lookupIsrc, "lyssna", track.duration_ms), 6000);
+  if (lyrics?.lines.length) return { kind: "community sync", lyrics };
+  if (source?.available?.lyssna) return { kind: "community sync" };
 }
 
-export type AppleComparison = ReturnType<typeof useAppleComparison>;
+type Request = ReturnType<typeof submissionBaseline>;
+
+export function useSyncComparison(request: Request | undefined, xml: string) {
+  const [loaded, setLoaded] = useState<{ request: Request; base?: Baseline }>();
+  useEffect(() => {
+    if (!request) return;
+    let live = true;
+    void request.then(base => { if (live) setLoaded({ request, base }); });
+    return () => { live = false; };
+  }, [request]);
+  return useMemo(() => {
+    if (!request) return;
+    if (loaded?.request !== request) return "loading" as const;
+    const base = loaded.base;
+    if (!base) return;
+    if (!base.lyrics) return "unavailable" as const;
+    try {
+      const diff = compare(withoutLinkOffset(base.lyrics), xml, base.kind === "Apple Music");
+      return diff && { ...diff, kind: base.kind };
+    } catch { return "unavailable" as const; }
+  }, [loaded, request, xml]);
+}
+
+export type SyncComparison = ReturnType<typeof useSyncComparison>;
 
 function Side({ line, row, label }: { line: Line; row: Row; label: string }) {
   const groups = words(line);
-  return <div className="apple-diff-side">
+  return <div className="sync-diff-side">
     <small>{label}</small>
     <div>
       {heading(line) && <strong>{heading(line)}</strong>}
@@ -150,20 +174,21 @@ function Side({ line, row, label }: { line: Line; row: Row; label: string }) {
   </div>;
 }
 
-export function AppleDiff({ comparison }: { comparison: NonNullable<AppleComparison> }) {
+export function SyncDiff({ comparison }: { comparison: NonNullable<SyncComparison> }) {
   if (typeof comparison === "string") return <p className="format-note">{comparison === "loading"
-    ? "Comparing with Apple Music..." : "The original Apple Music sync could not be verified. Review your draft before submitting."}</p>;
-  const { counts, rows, shift } = comparison;
+    ? "Comparing syncs..." : "The original sync could not be verified. Review your draft before submitting."}</p>;
+  const { counts, rows, shift, kind } = comparison;
+  const label = kind === "Apple Music" ? "Apple" : kind === "community sync" ? "Lyssna" : "Previous";
   const changes = rows.filter(row => row.changes.length);
   const splits = counts.get("Syllables");
-  return <section className="apple-diff">
-    <strong>Changes from Apple Music</strong>
+  return <section className="sync-diff">
+    <strong>Changes from {kind === "Apple Music" ? kind : "the " + kind}</strong>
     {!!shift && <p>Common timing shift of {shift > 0 ? "+" : ""}{shift} ms.</p>}
     {changes.length ? <>
       <p>{!shift && counts.size === 1 && counts.has("Sections") ? "Only section headers changed." :
         counts.has("Lyrics") ? "Lyric text changed." : "No lead lyric text changed."}
         {splits && ` ${splits} ${splits === 1 ? "line has" : "lines have"} different syllable splits.`}</p>
-      <div className="apple-diff-counts">{[...counts].map(([kind, count]) =>
+      <div className="sync-diff-counts">{[...counts].map(([kind, count]) =>
         <span key={kind} data-kind={kind}>{kind} <b>{count}</b></span>)}</div>
       <details>
         <summary>Review changes by line</summary>
@@ -175,9 +200,9 @@ export function AppleDiff({ comparison }: { comparison: NonNullable<AppleCompari
             return <details key={i}><summary>{end - i} unchanged {end - i === 1 ? "line" : "lines"}</summary>
               {rows.slice(i, end).map(({ after }, j) => <div key={j}>{after!.text}</div>)}</details>;
           }
-          return <div className="apple-diff-row" key={i}>
+          return <div className="sync-diff-row" key={i}>
             <small>{formatTime((row.after ?? row.before)!.start_ms)} · {row.changes.join(", ")}</small>
-            {row.before && <Side line={row.before} row={row} label={row.after ? "Apple" : "Removed"} />}
+            {row.before && <Side line={row.before} row={row} label={row.after ? label : "Removed"} />}
             {row.after && <Side line={row.after} row={row} label={row.before ? "Yours" : "Added"} />}
           </div>;
         })}
