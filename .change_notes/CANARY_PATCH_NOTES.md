@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-f9f98fc
+
+### ✨ Highlights
+
+- The **New Year countdown** now tops out at 2.2x its original size in Canvas and cover art views.
+
 ## v1.7.0-91de669
 
 ### ✨ Highlights
