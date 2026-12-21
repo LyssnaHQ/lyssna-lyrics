@@ -24,21 +24,12 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
       const gap = 24;
       const maxScale = 2.2;
       let x: number, y: number, scale: number;
-      if (page.classList.contains("canvas-lyrics") && details?.offsetWidth) {
+      const canvas = album.querySelector<HTMLElement>(":scope > .lyrics-canvas-cover");
+      if (page.classList.contains("canvas-lyrics") && canvas?.offsetWidth && details?.offsetWidth) {
         // Use layout offsets so the fullscreen controls' animated lift is applied only once.
-        const right = page.classList.contains("artwork-right");
-        const edge = right ? page.clientWidth - details.offsetLeft - details.offsetWidth : details.offsetLeft;
-        const body = page.querySelector<HTMLElement>(".lyrics-body");
-        const boundary = body?.offsetWidth
-          ? right ? page.clientWidth - body.offsetLeft - body.offsetWidth : body.offsetLeft
-          : page.clientWidth / 2;
-        const available = boundary - edge - gap;
-        const text = Math.max(0, ...Array.from(details.children, row => (row as HTMLElement).offsetWidth));
-        scale = Math.min(maxScale, available / width, page.clientHeight * 0.32 / height);
-        const beside = text + gap + width * scale <= available;
-        const distance = beside ? edge + text + gap + (available - text - gap - width * scale) / 2 : edge;
-        x = right ? page.clientWidth - distance - width * scale : distance;
-        y = details.offsetTop + (beside ? details.offsetHeight : -gap) - height * scale;
+        scale = Math.min(maxScale, (canvas.offsetWidth - 2 * gap) / width, page.clientHeight * 0.32 / height);
+        x = canvas.offsetLeft + (canvas.offsetWidth - width * scale) / 2;
+        y = details.offsetTop - gap - height * scale;
         clock.dataset.dock = "canvas";
       } else {
         const bottom = album.offsetTop + album.offsetHeight;
@@ -64,7 +55,7 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
       resize.observe(page);
       resize.observe(clock);
       if (cities) resize.observe(cities);
-      page.querySelectorAll(".lyrics-album, .lyrics-body, .lyrics-details, .lyrics-title, .lyrics-artists")
+      page.querySelectorAll(".lyrics-album, .lyrics-canvas-cover, .lyrics-details")
         .forEach(node => resize.observe(node));
       place();
     }
