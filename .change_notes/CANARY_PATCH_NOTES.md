@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-5e18b88
+
+### ✨ Highlights
+
+- **New Year fireworks** are bigger and brighter, with longer trails that stand out against bright artwork and Canvas videos.
+
 ## v1.7.0-c299b58
 
 ### ✨ Highlights
