@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-bd129fc
+
+### ✨ Highlights
+
+- Lyrics now scroll down to active backing vocals when the lead still fits on screen. The view stays there when the backing vocals finish, so it won't jump back up.
+
 ## v1.7.0-e6769cf
 
 ### ✨ Highlights
