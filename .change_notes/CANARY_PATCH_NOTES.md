@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-3f95961
+
+### 🛠️ Fixes
+
+- Playback and **TTML Creator** now use the whole word to refine partial syllable splits. For example, "Revolution/ar/ies" becomes "Re/vo/lu/tio/na/ries" while keeping the original beats.
+
 ## v1.7.0-3a6c1de
 
 ### 🛠️ Fixes
