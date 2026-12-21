@@ -2,18 +2,32 @@ import { useEffect, useRef, useState } from "react";
 import { cappedFps } from "./lyssna/frame-cap";
 import { localGimmickTime, type SongGimmicks } from "./lyssna-gimmicks";
 import { LyricsSnowfall } from "./lyrics-snowfall";
+import { useNewYear } from "./new-year";
 
-function activeAt(effect: SongGimmicks[keyof SongGimmicks], now: number) {
-  return !!effect?.fits && localGimmickTime(effect.starts) <= now && now < localGimmickTime(effect.ends);
+const hour = 3_600_000;
+
+// UTC+14 reaches New Year first. Also celebrate local midnight in fractional-offset zones.
+function celebration(now: number, midnight: number, first: number) {
+  const elapsed = now - first;
+  const hourly = elapsed >= 0 && elapsed % hour < 10_000 && elapsed < 26 * hour + 10_000;
+  const local = now >= midnight && now < midnight + 30_000;
+  const nextHour = first + Math.max(0, Math.floor(elapsed / hour) + 1) * hour;
+  const next = Math.min(
+    now < midnight ? midnight : local ? midnight + 30_000 : Infinity,
+    hourly ? now + 10_000 - elapsed % hour : nextHour <= first + 26 * hour ? nextHour : Infinity,
+  );
+  return { local, hourly, next };
 }
 
-export function SeasonalEffects({ gimmicks, view, reduceMotion, ...snow }:
+export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMotion, ...snow }:
   Pick<Parameters<typeof LyricsSnowfall>[0], "host" | "trackId" | "capture" | "playing" | "lyrics" | "read"> & {
-    gimmicks: SongGimmicks; view: Window; reduceMotion: boolean;
+    winter?: SongGimmicks["winter"]; countdown: boolean; fireworks: boolean; view: Window; reduceMotion: boolean;
   }) {
+  const { midnight, previewing } = useNewYear(view, countdown || fireworks);
+  const first = previewing ? midnight - 24 * hour : Date.UTC(new Date(midnight).getFullYear(), 0, 1) - 14 * hour;
   const [now, setNow] = useState(Date.now);
-  const newYear = gimmicks.new_year;
-  const midnight = newYear?.countdown_to ? localGimmickTime(newYear.countdown_to) : NaN;
+  const start = winter?.fits ? localGimmickTime(winter.starts) : NaN;
+  const end = winter?.fits ? localGimmickTime(winter.ends) : NaN;
   useEffect(() => {
     let timer = 0;
     function update() {
@@ -21,16 +35,15 @@ export function SeasonalEffects({ gimmicks, view, reduceMotion, ...snow }:
       const time = Date.now();
       setNow(time);
       if (view.document.hidden) return;
-      let delay = activeAt(newYear, time) && time < midnight ? 1000 - time % 1000 : 60_000;
-      for (const effect of [gimmicks.winter, newYear]) {
-        if (!effect?.fits) continue;
-        for (const edge of [effect.starts, effect.ends, effect.countdown_to]) {
-          if (!edge) continue;
-          const remaining = localGimmickTime(edge) - time;
-          if (remaining > 0) delay = Math.min(delay, remaining);
-        }
+      let delay = Infinity;
+      if (midnight) {
+        delay = celebration(time, midnight, first).next - time;
+        if (countdown && time < midnight) delay = Math.min(delay, (midnight - time) % 1000 || 1000);
       }
-      timer = view.setTimeout(update, delay);
+      for (const edge of [start, end]) {
+        if (edge > time) delay = Math.min(delay, edge - time);
+      }
+      if (Number.isFinite(delay)) timer = view.setTimeout(update, Math.min(delay, 60_000));
     }
     update();
     view.document.addEventListener("visibilitychange", update);
@@ -38,18 +51,22 @@ export function SeasonalEffects({ gimmicks, view, reduceMotion, ...snow }:
       view.clearTimeout(timer);
       view.document.removeEventListener("visibilitychange", update);
     };
-  }, [gimmicks, view, newYear, midnight]);
+  }, [start, end, view, midnight, first, countdown]);
 
-  if (activeAt(newYear, now) && Number.isFinite(midnight)) {
-    if (now >= midnight) return reduceMotion ? null : <NewYearFireworks />;
-    const seconds = Math.ceil((midnight - now) / 1000);
-    const clock = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
-      .map(part => String(part).padStart(2, "0")).join(":");
-    return <div className="lyrics-new-year-countdown" role="timer" aria-label="Countdown to New Year">
-      <span>New Year</span> <span>{clock}</span>
-    </div>;
-  }
-  return !reduceMotion && activeAt(gimmicks.winter, now) ? <LyricsSnowfall key={snow.trackId} {...snow} /> : null;
+  if (!midnight) return !reduceMotion && start <= now && now < end
+    ? <LyricsSnowfall key={snow.trackId} {...snow} /> : null;
+
+  const { local: celebrating, hourly } = celebration(now, midnight, first);
+  const seconds = Math.max(0, Math.ceil((midnight - now) / 1000));
+  const clock = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(part => String(part).padStart(2, "0")).join(":");
+  return <>
+    {countdown && (seconds > 0 || celebrating) &&
+      <div className="lyrics-new-year-countdown" role="timer">
+        {celebrating ? <span>Happy New Year!</span> : <><span>New Year</span> <span>{clock}</span></>}
+      </div>}
+    {fireworks && !reduceMotion && (hourly || celebrating) && <NewYearFireworks />}
+  </>;
 }
 
 function NewYearFireworks() {

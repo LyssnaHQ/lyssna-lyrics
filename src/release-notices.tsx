@@ -1,3 +1,4 @@
+import { previewNewYear } from "./new-year";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUpRight, MicVocal, TriangleAlert, X } from "lucide-react";
 import type { Host, Root } from "./host";
@@ -484,6 +485,7 @@ export function startReleaseNotices(host: Host, options: BuildOptions, notificat
 
   const demoVersion = version.split("-")[0].split(".").map((part, index) => index === 2 ? Number(part) + 1 : part).join(".");
   const previews = {
+    newYear: previewNewYear,
     showTerms() {
       if (!startupPending) show(termsDialog(() => {}));
     },

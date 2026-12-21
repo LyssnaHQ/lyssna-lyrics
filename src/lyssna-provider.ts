@@ -533,25 +533,39 @@ type ReportGimmicks = (gimmicks: SongGimmicks) => void;
 
 let newYearCalendar: { result: Promise<SongGimmicks | undefined>; expires: number } | undefined;
 
-function readNewYearCalendar() {
+export function newYearRefreshTime() {
+  return newYearCalendar?.expires ?? 0;
+}
+
+export function readNewYearCalendar() {
   if (newYearCalendar && newYearCalendar.expires > Date.now()) return newYearCalendar.result;
-  // Local audio without an ISRC has no lyrics endpoint. The global schedule is shared across those files.
+  // Share one request across lyrics windows, local files and settings.
   const entry = { expires: Infinity, result: load() };
   newYearCalendar = entry;
   return entry.result;
 
   async function load() {
-    let ends = 0;
+    let refresh = Date.now() + 300_000;
     try {
       const response = await lyssnaRequest("/v1/gimmicks", { waitForInstall: true });
       if (!response?.ok) return;
       const body = await response.json() as { gimmicks?: { name?: string; per_song?: boolean }[] };
       const state = Array.isArray(body.gimmicks) ? body.gimmicks.find(item => item?.name === "new_year" && item.per_song === false) : undefined;
       const calendar = parseSongGimmicks({ new_year: state });
-      if (calendar?.new_year) ends = localGimmickTime(calendar.new_year.ends);
+      const event = calendar?.new_year;
+      if (event) {
+        const now = Date.now();
+        const start = localGimmickTime(event.starts);
+        if (!event.active && start > now + 86_400_000) refresh = now + 3_600_000;
+        for (const date of [event.starts, event.ends]) {
+          for (const edge of [localGimmickTime(date), Date.parse(date + "Z")]) {
+            if (edge > now) refresh = Math.min(refresh, edge);
+          }
+        }
+      }
       return calendar;
     } catch { return undefined; }
-    finally { entry.expires = Math.max(Date.now() + 300_000, ends); }
+    finally { entry.expires = refresh; }
   }
 }
 

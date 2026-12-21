@@ -39,6 +39,8 @@ export const defaults = {
   canvas_lyrics: true,
   apple_animated_artwork: "canvas" as AppleAnimatedArtwork,
   lyrics_snowfall: true,
+  lyrics_new_year_countdown: true,
+  lyrics_new_year_fireworks: true,
   lyrics_visualiser: false,
   lyrics_visualiser_opacity: 40,
   animation_fps_cap_enabled: false,
@@ -172,6 +174,9 @@ export function readSettings(): Settings {
       sync_other_plugin_preferences: _legacySync,
       theme: _legacyTheme, saved_audio_trim_db: _legacyAudioTrim, auto_record_skip_complete: _legacySkipComplete, ...saved } = readRecord();
     const settings = { ...defaults, ...saved };
+    // Snowfall used to control all seasonal effects.
+    settings.lyrics_new_year_countdown = saved.lyrics_new_year_countdown ?? settings.lyrics_snowfall;
+    settings.lyrics_new_year_fireworks = saved.lyrics_new_year_fireworks ?? settings.lyrics_snowfall;
     // Older builds persisted an empty toolbar by default. Respect later unpins.
     if (!Array.isArray(saved.pinned_lyric_effects) ||
         (!romanization_pin_default_applied && !saved.pinned_lyric_effects.length)) {

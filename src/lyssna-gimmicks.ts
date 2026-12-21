@@ -1,4 +1,4 @@
-type GimmickState = { fits: boolean; starts: string; ends: string; countdown_to?: string };
+type GimmickState = { fits: boolean; active?: boolean; starts: string; ends: string; countdown_to?: string };
 export type SongGimmicks = { winter?: GimmickState; new_year?: GimmickState };
 
 export function localGimmickTime(value: string) {
@@ -7,10 +7,10 @@ export function localGimmickTime(value: string) {
 
 function gimmick(value: unknown): GimmickState | undefined {
   if (!value || typeof value !== "object") return;
-  const { fits, starts, ends, countdown_to } = value as Partial<GimmickState>;
+  const { active, fits, starts, ends, countdown_to } = value as Partial<GimmickState>;
   if (typeof fits !== "boolean" || typeof starts !== "string" || typeof ends !== "string" ||
       !Number.isFinite(localGimmickTime(starts)) || !(localGimmickTime(ends) > localGimmickTime(starts))) return;
-  return { fits, starts, ends, countdown_to: typeof countdown_to === "string" && Number.isFinite(localGimmickTime(countdown_to))
+  return { active: active === true, fits, starts, ends, countdown_to: typeof countdown_to === "string" && Number.isFinite(localGimmickTime(countdown_to))
     ? countdown_to : undefined };
 }
 

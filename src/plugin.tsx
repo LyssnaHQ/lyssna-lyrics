@@ -1575,8 +1575,9 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       </> : <div className="lyrics-message"><Music2 /><h2>Play something you love</h2><p>Your lyrics will appear here.</p></div>)}
       {track && showVisualiser && <SpotifyVisualiser key={track.id} host={host} trackId={track.id}
         opacity={settings.lyrics_visualiser_opacity} lyrics={lyrics} playing={playing} capture={capture} motion={visualiser} read={localPlayback?.read} />}
-      {track && !narrating && settings.lyrics_snowfall && foundLyrics.gimmicks &&
-        <SeasonalEffects key={`season:${track.id}`} gimmicks={foundLyrics.gimmicks} view={view} reduceMotion={settings.reduce_motion}
+      {track && !narrating && (settings.lyrics_snowfall || settings.lyrics_new_year_countdown || settings.lyrics_new_year_fireworks) &&
+        <SeasonalEffects winter={settings.lyrics_snowfall ? foundLyrics.gimmicks?.winter : undefined}
+          countdown={settings.lyrics_new_year_countdown} fireworks={settings.lyrics_new_year_fireworks} view={view} reduceMotion={settings.reduce_motion}
           host={host} trackId={track.id} playing={playing} capture={capture} lyrics={lyrics} read={localPlayback?.read} />}
       {!toolbarOnCover && toolbar}
       {resumeDisplay && !leaving && !showSettings && !showTtml && !shownQuickPicker &&

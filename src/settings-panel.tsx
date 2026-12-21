@@ -1,3 +1,4 @@
+import { useNewYear } from "./new-year";
 import { Dropdown } from "./dropdown";
 import { dismissOnBackdrop } from "./backdrop";
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactElement, type ReactNode, type RefObject, type UIEventHandler } from "react";
@@ -56,11 +57,12 @@ const mainTabs = [
 const creatorTabs = [["Settings", Settings2], ["Shortcuts", Pin], ["Controls", Keyboard]] as const;
 type CreatorTab = (typeof creatorTabs)[number][0];
 type Tab = (typeof mainTabs)[number][0] | CreatorTab | "Account";
-type Section<T extends Tab = Tab> = [tab: T, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean | 3, menu?: "automation"];
+type Section<T extends Tab = Tab> = [tab: T, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean | 3, menu?: "automation" | "seasonal"];
 export type CreatorSettingsSection = Section<CreatorTab>;
 export type RenderCreatorSettings = (sections: CreatorSettingsSection[], close: () => void, controlsAction: ReactNode) => ReactNode;
 const placeKey = "lyssna-lyrics.settings-place";
 const submenus = {
+  seasonal: "Seasonal",
   automation: "Automation",
   library: "TTML Database",
   storage: "Manage Stored Data",
@@ -151,7 +153,9 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const [tab, setTab] = useState(initial.tab);
   const [submenu, setSubmenu] = useState(initial.submenu);
   const [query, setQuery] = useState("");
-  const badges = useSyncExternalStore(subscribeSettingsBadges, readSettingsBadges);
+  const { midnight: newYear } = useNewYear(view, !creatorSections);
+  const pendingBadges = useSyncExternalStore(subscribeSettingsBadges, readSettingsBadges);
+  const badges = newYear ? pendingBadges : new Set([...pendingBadges].filter(id => !id.startsWith("lyrics_new_year_")));
   const [badgeMenu, setBadgeMenu] = useState<{ category: Tab; x: number; y: number; trigger: HTMLButtonElement }>();
   const badgePopover = useRef<HTMLDivElement>(null);
   const [tuning, setTuning] = useState(false);
@@ -494,10 +498,18 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     ]],
     ["Effects", "Highlighter", Highlighter, rowsFor("lyrics_highlighter", "highlighter-colour", "gravity_links", "gravity_link_width")],
     ["Effects", "Music effects", AudioLines, [
-      flag("lyrics_snowfall", "Enable seasonal effects", "Show snowfall on winter songs and a countdown and fireworks for New Year.",
-        "snow snowflake winter christmas seasonal new year fireworks countdown"),
+      <SettingRow key="seasonal" label="Seasonal" help="Choose which seasonal effects appear in the lyrics view.">
+        {submenuButton("seasonal", "Manage")}
+      </SettingRow>,
       ...rowsFor("lyrics_visualiser", "lyrics_visualiser_opacity"),
     ]],
+    ["Effects", "Winter", Sparkles, [
+      flag("lyrics_snowfall", "Snowfall", "Show falling snow on winter songs.", "snow snowflake winter christmas seasonal"),
+    ], false, "seasonal"],
+    ["Effects", "New Year", Timer, newYear ? [
+      flag("lyrics_new_year_countdown", "New Year countdown", "Count down to midnight in your time zone.", "seasonal clock"),
+      flag("lyrics_new_year_fireworks", "New Year fireworks", "Celebrate each hour and your local midnight. Reduce motion turns off fireworks.", "seasonal"),
+    ] : [], false, "seasonal"],
     ["Views", "Artwork and layout", LayoutTemplate, rowsFor("lyrics_compact", "lyrics_hide_artwork", "lyrics_artwork_right", "lyrics_up_next"), true],
     ["Views", "Controls and details", SlidersHorizontal, rowsFor("toolbar-position", "year")],
     ["Views", "Full screen", Maximize, rowsFor("always-show", "fullscreen-volume", "escape", "fullscreen_animate_close", "glass_seek")],
@@ -827,7 +839,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           <SettingRow label="Kawarp" help="Artwork ambience by Better Lyrics. MIT." />
           <SettingRow label="Lucide" help="Interface icons by the Lucide contributors. ISC and MIT." />
         </div>}
-        {(!submenu || submenu === "automation") && <HiddenSettings.Provider value={hiding}><SettingsQuery.Provider value={query}>
+        {(!submenu || submenu === "automation" || submenu === "seasonal") && <HiddenSettings.Provider value={hiding}><SettingsQuery.Provider value={query}>
           <div id={contentId} className={`lyrics-settings-content${tab === "Controls" && !searching ? " ttml-controls-grid" : ""}`}
             data-searching={searching || undefined}
             role={searching ? "region" : "tabpanel"}
@@ -840,7 +852,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
             {!searching && tab === "Account" &&
               <AccountSettings ready={options.lyssnaSignIn === true} host={host} track={track} playlistNotice={playlistNotice}
                 consumeSignInRequest={signInRequested ? consumeSignInRequest : undefined} {...account} />}
-            {sections.filter(section => submenu ? section[5] === submenu : searching || section[0] === tab).map(([key, title, icon, rows, columns]) => (
+            {sections.filter(section => section[3].length && (submenu ? section[5] === submenu : searching || (!section[5] && section[0] === tab))).map(([key, title, icon, rows, columns]) => (
               <SettingsSection key={`${key}-${title}`} category={key} title={title} icon={icon} columns={columns}>{rows}</SettingsSection>
             ))}
             {!creatorSections && (searching || tab === "Spotify Tweaks") && <EnhancementsSection notice={report}
