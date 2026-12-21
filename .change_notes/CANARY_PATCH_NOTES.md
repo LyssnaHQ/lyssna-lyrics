@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-5842059
+
+### ✨ Highlights
+
+- See which cities celebrate next alongside your local **New Year countdown**. After your midnight, the timer follows each remaining time zone around the world.
+- Fireworks now celebrate half-hour and quarter-hour time zones too.
+
 ## v1.7.0-2dab848
 
 ### ✨ Highlights
