@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-e6769cf
+
+### ✨ Highlights
+
+- Find **Snowfall** under **Settings > Effects > Seasonal**.
+- During the New Year event, choose whether to show a countdown to local midnight and hourly fireworks as time zones ring in the new year.
+- Enjoy a longer fireworks show and a **Happy New Year!** greeting at your midnight. **Reduce motion** keeps fireworks off.
+
 ## v1.7.0-19aa5e1
 
 ### ✨ Highlights
