@@ -61,7 +61,7 @@ type PlaybackToggle = { getValue(): Promise<boolean>; setValue(value: boolean): 
 type HeaderImages = { sources?: ImageSource[] };
 type TrackCredit = { name?: string; role?: string };
 type CatalogueResult = {
-  data?: { trackUnion?: { canvas?: CanvasInfo | null; creditsTrait?: {
+  data?: { trackUnion?: { playability?: { playable?: boolean; reason?: string }; canvas?: CanvasInfo | null; creditsTrait?: {
     contributors?: { items?: TrackCredit[] };
   } }; albumUnion?: {
     name?: string;
@@ -657,6 +657,12 @@ export function getHost() {
     },
     async seek(ms: number, needed = () => true) {
       if (await checkLocalPlayback() && needed()) return kit ? kit.Player.seek(ms) : spice?.Player.seek(ms);
+    },
+    async trackPlayability(uri: string) {
+      const { definitions, request } = graph();
+      if (!definitions?.getTrack || !request || !uri.startsWith("spotify:track:")) return;
+      const result = await request(definitions.getTrack, { uri });
+      return result.data?.trackUnion?.playability;
     },
     async playTrack(uri: string) {
       await requireLocalPlayback();

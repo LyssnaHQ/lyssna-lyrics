@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { RestoreLines } from "./review-versions";
 import { Dropdown } from "../dropdown";
+import { FeedbackNotice } from "../feedback-notice";
 import { appFontStyles } from "../font-settings";
 import type { Host } from "../host";
 import { cachedLyssnaProfile, lyssnaNeedsStaffAccess, subscribeLyssnaAccount } from "../lyssna-account";
@@ -1035,11 +1036,28 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
     };
   }, [ttml, submission]);
   const playingIt = !!uri && playingUri === uri;
+  const [blocked, setBlocked] = useState<{ uri: string; message: string }>();
+  useEffect(() => {
+    setBlocked(undefined);
+    if (!active || !uri || playingIt) return;
+    let live = true;
+    void host.trackPlayability(uri).then(status => {
+      if (!live || status?.playable !== false) return;
+      const message = status.reason === "COUNTRY_RESTRICTED"
+        ? "This recording is unavailable on Spotify in your region."
+        : status.reason === "EXPLICIT_CONTENT"
+          ? "Spotify's explicit content filter blocks this recording."
+          : "Spotify can't play this recording on your account.";
+      setBlocked({ uri, message });
+    }).catch(() => { /* Keep playback available when Spotify cannot confirm a restriction. */ });
+    return () => { live = false; };
+  }, [active, host, uri, playingIt]);
+  const restriction = !playingIt && blocked?.uri === uri ? blocked?.message : undefined;
   const version = uploads.find(v => v.revision_id === loadingVersion)?.version ??
     (loadingVersion && loadingVersion === submission.base_revision_id ? 0 : undefined);
   useEffect(() => {
     if (!loadingVersion) return;
-    if (!uri || !active || stale || version === undefined || !submission.head_revision_id) {
+    if (!uri || restriction || !active || stale || version === undefined || !submission.head_revision_id) {
       setLoadingVersion(undefined);
       return;
     }
@@ -1057,7 +1075,7 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
       host.notifyError(String(error));
     });
     return () => { live = false; };
-  }, [active, loadingVersion, version, stale, uri, submission.head_revision_id, id, host, onPlay]);
+  }, [active, loadingVersion, version, stale, uri, restriction, submission.head_revision_id, id, host, onPlay]);
   const selectVersion = (next: string) => {
     if (!uri || !preview || !ttml || !submission.head_revision_id) return;
     setLoadingVersion(next || undefined);
@@ -1075,7 +1093,7 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
       : undefined;
     onPlay(uri, submissionPreview, positionMs);
   };
-  const seek = uri ? playSubmission : undefined;
+  const seek = uri && !restriction ? playSubmission : undefined;
   const refreshPublished = (published: ReviewSubmission) => {
     const trackId = uri?.split(":").at(-1);
     if (!trackId) return;
@@ -1273,10 +1291,11 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
           submission.client?.kind === "app" && submission.client.name ? ` via ${submission.client.name}` : ""}
       </p>
       {lock && <ReviewLockBar view={lock} />}
+      {restriction && <FeedbackNotice tone="warning">{restriction}</FeedbackNotice>}
       <div className="review-buttons">
         <button
-          disabled={!uri || opening || busy || (!instrumental && !!submission.head_revision_id && ttml === undefined)}
-          title={track && !uri ? "No Spotify link for this song" : undefined}
+          disabled={!uri || !!restriction || opening || busy || (!instrumental && !!submission.head_revision_id && ttml === undefined)}
+          title={restriction ?? (track && !uri ? "No Spotify link for this song" : undefined)}
           onClick={() => playSubmission()}
         >
           <Play size={14} /> {playingIt ? "Playing" : "Play song"}
@@ -1300,7 +1319,7 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, pl
             <ExternalLink size={14} /> Open on site
           </a>
           {!instrumental && !stale && !!uploads.length && <Dropdown aria-label="Submission version"
-            disabled={!uri || !ttml || !preview || busy || opening} aria-busy={!!loadingVersion}
+            disabled={!uri || !!restriction || !ttml || !preview || busy || opening} aria-busy={!!loadingVersion}
             value={loadingVersion ?? historical?.revision ?? ""} onChange={selectVersion}>
             {uploads.map(event => {
               const current = event.revision_id === submission.head_revision_id;
