@@ -1,3 +1,4 @@
+import { MicVocal } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useCountdownPlacement } from "./countdown-placement";
 import { NewYearFireworks } from "./new-year-fireworks";
@@ -66,7 +67,8 @@ export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMoti
   const target = local ? midnight : next?.time ?? now;
   const seconds = Math.max(0, Math.ceil((target - now) / 1000));
   const showEnd = localShow ? midnight + 30_000 : current ? current.time + 10_000 : 0;
-  const clock = clockText(seconds);
+  const digits = (text: string) => Array.from(text, (digit, index) =>
+    <span key={index} className={digit === ":" ? "new-year-separator" : undefined}>{digit}</span>);
   const city = next ?? current;
   const cityTime = local && next ? clockText(Math.ceil((next.time - now) / 1000)) : "";
   const progress = celebrating ? 1 : spotlight ? seconds / 10 : (seconds % 60 || 60) / 60;
@@ -74,25 +76,24 @@ export function SeasonalEffects({ winter, countdown, fireworks, view, reduceMoti
     {showClock &&
       <div ref={clockRef} className="lyrics-new-year-countdown" role="timer" data-spotlight={spotlight || undefined}
         data-motion={!reduceMotion || undefined} data-midnight={celebrating || undefined}>
-        <svg className="new-year-dial" viewBox="-60 -60 120 120" aria-hidden="true">
-          <circle r="57" fill="none" stroke="currentColor" strokeWidth=".4" opacity=".5" />
-          <circle r="52" fill="none" stroke="currentColor" strokeWidth="4" pathLength="60" strokeDasharray=".16 .84" />
-          <circle r="46" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"
-            pathLength="100" strokeDasharray="100" strokeDashoffset={100 * (1 - progress)} transform="rotate(-90)" />
-          <path d="M0 -59 L3 -54 L0 -49 L-3 -54 Z" fill="white" />
-          {!spotlight && <path d="M0 -33 Q3 -3 28 0 Q3 3 0 33 Q-3 3 -28 0 Q-3 -3 0 -33" fill="currentColor" />}
-        </svg>
+        <div className="new-year-dial" aria-hidden="true">
+          <svg viewBox="0 0 100 100" fill="none" strokeWidth={spotlight ? 1.5 : 5}>
+            <circle cx="50" cy="50" r="46" stroke="white" opacity=".22" />
+            <circle cx="50" cy="50" r="46" stroke="currentColor" strokeLinecap="round"
+              pathLength="100" strokeDasharray="100" strokeDashoffset={100 * (1 - progress)} transform="rotate(-90 50 50)" />
+          </svg>
+          {!spotlight && <MicVocal strokeWidth={1.8} />}
+        </div>
         <div className="new-year-face">
           <span>{celebrating ? "Happy New Year!" : local ? `New Year ${year}` : "World countdown"}</span>
-          <strong key={spotlight ? seconds : "clock"}>{celebrating ? year : spotlight ? seconds :
-            Array.from(clock, (digit, index) => <span key={index}>{digit}</span>)}</strong>
+          <strong key={spotlight ? seconds : "clock"}>{celebrating ? year : spotlight ? seconds : digits(clockText(seconds))}</strong>
         </div>
         {!spotlight && city && <div className="new-year-cities">
           <span>{next ? "Up next" : "Now celebrating"}</span>
           {city.places.map(({ name, Flag }) => <span key={name}>
             {Flag && <Flag aria-hidden="true" />}{name}
           </span>)}
-          {cityTime && <time>{cityTime}</time>}
+          {cityTime && <time>{digits(cityTime)}</time>}
         </div>}
       </div>}
     {fireworks && !reduceMotion && showEnd > now && <NewYearFireworks finale={localShow} ends={showEnd} />}
