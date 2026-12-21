@@ -114,6 +114,7 @@ type PlayerState = {
   signals?: string[];
   nextItems?: SpotifyTrack[];
 };
+type PlayerAction = { data?: { action?: string }; defaultPrevented?: boolean };
 type PlayerAPI = {
   _state?: PlayerState | null;
   addToQueue?(items: { uri: string }[]): Promise<void>;
@@ -125,7 +126,11 @@ type PlayerAPI = {
   skipTo?(item: SpotifyTrack): unknown;
   _events?: {
     addListener(event: "update", listener: () => void): void;
-    removeListener?(event: "update", listener: () => void): void;
+    addListener(event: "action", listener: (event: PlayerAction) => void): void;
+    removeListener?: {
+      (event: "update", listener: () => void): void;
+      (event: "action", listener: (event: PlayerAction) => void): void;
+    };
   };
 };
 type VolumeEvent = { data?: { volume?: number }; volume?: number };
@@ -1138,6 +1143,21 @@ export function getHost() {
       const events = progress ? ["songchange", "onplaypause", "onprogress"] : ["songchange", "onplaypause"];
       for (const event of events) spice?.Player.addEventListener(event, listener);
       return () => events.forEach((event) => spice?.Player.removeEventListener(event, listener));
+    },
+    watchPauseIntent(listener: (pause: boolean) => void): Removal {
+      const events = playerAPI()?._events ?? queuePlayer?._events;
+      if (!events?.addListener || !events.removeListener) return () => {};
+      let active = true;
+      const onAction = (event: PlayerAction) => {
+        const action = event.data?.action;
+        if (action !== "pause" && action !== "resume" && action !== "play") return;
+        // Let Spotify finish dispatching the cancellable action before observing it.
+        queueMicrotask(() => {
+          if (active && !event.defaultPrevented) listener(action === "pause");
+        });
+      };
+      events.addListener("action", onAction);
+      return () => { active = false; events.removeListener?.("action", onAction); };
     },
     watchControls(listener: () => void): Removal {
       if (kit) return kit.Player.on("state", listener);

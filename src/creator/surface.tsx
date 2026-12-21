@@ -541,6 +541,22 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     return Math.max(replay?.startMs ?? 0, Math.min(position, replay?.endMs ?? (duration || Infinity)));
   }, [audioForSong, current?.uri, duration, host, playbackClock, view]);
 
+  // Spotify can consume Space before the editor receives keydown. Its action
+  // arrives before the paused state, while getProgress() is still advancing.
+  useLayoutEffect(() => {
+    if (!current || audioForSong || previewing || waiting) return;
+    const unwatch = host.watchPauseIntent(pause => {
+      if (!pause) return playbackClock.cancelNativePause();
+      if (spotifyCommand.current || isAuditioning() || !host.playing() || host.track()?.id !== current.id) return;
+      const position = read();
+      // A rejected native pause must not leave the editor frozen.
+      playbackClock.holdPause(current.uri, position, view.performance.now() + 800);
+      logCreatorTiming(view, "pause-native", { positionMs: position });
+      updatePosition();
+    });
+    return () => { unwatch(); playbackClock.cancelNativePause(); };
+  }, [audioForSong, current, host, isAuditioning, playbackClock, previewing, read, updatePosition, view, waiting]);
+
   const seekSpotify = useCallback((position: number) => {
     playbackClock.seek(current?.uri, position, view.performance.now());
     capture.transportChanged(position);

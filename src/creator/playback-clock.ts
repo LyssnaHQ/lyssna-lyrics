@@ -9,12 +9,15 @@ export function createCreatorPlaybackClock() {
   let settleUntil = 0;
   let seek: { source: string | undefined; position: number; time: number } | undefined;
   let seekRevision = 0;
-  let pause: { source: string; position: number; confirmed?: number } | undefined;
+  let pause: { source: string; position: number; confirmed?: number; nativeUntil?: number } | undefined;
 
   const clock = {
     seekRevision: () => seekRevision,
-    holdPause(source: string, position: number) {
-      if (!seek) pause = { source, position };
+    holdPause(source: string, position: number, nativeUntil?: number) {
+      if (!seek) pause = { source, position, nativeUntil };
+    },
+    cancelNativePause() {
+      if (pause?.nativeUntil !== undefined && pause.confirmed === undefined) pause = undefined;
     },
     seek(source: string | undefined, position: number, time: number) {
       pause = undefined;
@@ -28,7 +31,8 @@ export function createCreatorPlaybackClock() {
       // Resume from the real player sample. A subsequent paused scrub wins immediately.
       if (pause) {
         const advance = raw - pause.position;
-        if (pause.source === source && (paused || pausing) &&
+        const nativePending = pause.nativeUntil !== undefined && now < pause.nativeUntil;
+        if (pause.source === source && (paused || pausing || nativePending) &&
           (pause.confirmed === undefined ? !paused || (advance >= -seekToleranceMs && advance <= settleMs)
             : paused && Math.abs(raw - pause.confirmed) < 1)) {
           if (paused) pause.confirmed ??= raw;
