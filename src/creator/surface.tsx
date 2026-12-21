@@ -1,4 +1,5 @@
 import { playbackIsLocal, useLocalDevice } from "../spotify-connect";
+import { diagnosticLoggingEnabled, logCreatorTiming } from "../diagnostics";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { Wand2, X } from "lucide-react";
 import { Toggle } from "../lyssna/setting-row";
@@ -259,6 +260,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       }
       command.sent = command.wanted;
       command.issued = true;
+      if (!command.sent) logCreatorTiming(view, "pause-dispatch", {});
       return true;
     }).catch(error => {
       if (spotifyCommand.current !== command) return;
@@ -318,6 +320,9 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       if (pending) {
         if (host.track()?.id !== current?.id) clearSpotifyCommand();
         else if (host.playing() === pending.sent) {
+          if (!pending.sent && diagnosticLoggingEnabled()) {
+            logCreatorTiming(view, "pause-state", { rawMs: host.position(), paused: host.paused() });
+          }
           clearSpotifyCommand();
           requestSpotifyPlayback(pending.wanted);
         }
@@ -325,7 +330,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       updatePosition();
     });
     return () => { unwatch(); clearSpotifyCommand(); };
-  }, [host, current?.id, clearSpotifyCommand, requestSpotifyPlayback, updatePosition]);
+  }, [host, current?.id, clearSpotifyCommand, requestSpotifyPlayback, updatePosition, view]);
   useLayoutEffect(() => {
     const element = audioElement.current;
     if (!here || previewing || !localTrackId || !element) return;
@@ -516,7 +521,8 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     const rate = !element && !paused && host.playing() && spotifyCommand.current?.wanted !== false ? 1 : 0;
     const spotifyPosition = audioForSong?.positionMs ?? host.position();
     const position = element ? playbackClock.readMedia(element, replay?.startMs ?? 0, now, at)
-      : playbackClock.read(audioForSong?.url ?? current?.uri, spotifyPosition, now, rate, paused, at);
+      : playbackClock.read(audioForSong?.url ?? current?.uri, spotifyPosition, now, rate, paused, at,
+        !audioForSong && spotifyCommand.current?.wanted === false);
     if (timing) Object.assign(timing, { source: element ? replay ? "recording" : "imported" : "spotify",
       playbackRate: element ? element.playbackRate : rate, mediaAtEventMs: position,
       mediaSampleMs: element ? element.currentTime * 1000 + (replay?.startMs ?? 0) : spotifyPosition,
@@ -587,7 +593,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   }, [previewing, spotifyPreview, loadedAudio, current, duration, host, notify, playbackClock,
     read, requestSpotifyPlayback, returnToSpotify, view]);
 
-  const player = useCallback((request: PlayerRequest) => {
+  const player = useCallback((request: PlayerRequest, pauseAt?: number) => {
     if (request.command !== "volume") edgeSeek.current++;
     const auditionAt = request.command !== "volume" ? stopExactClip() : undefined;
     const returning = auditionAt !== undefined && request.command !== "seek" && request.command !== "playFrom" &&
@@ -639,15 +645,21 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
         updatePosition();
         break;
       }
-      case "pause":
+      case "pause": {
         clip.current = undefined;
-        read();
+        const position = read(pauseAt);
         if (element) {
           element.pause();
           setLocalPlaying(false);
-        } else requestSpotifyPlayback(false);
+        } else {
+          if (pauseAt !== undefined && current && !audioForSong && auditionAt === undefined && host.playing() && playbackIsLocal()) {
+            playbackClock.holdPause(current.uri, position);
+          }
+          requestSpotifyPlayback(false);
+        }
         updatePosition();
         break;
+      }
       case "seek": {
         if (!Number.isFinite(request.positionMs)) break;
         clip.current = undefined;
@@ -705,13 +717,22 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   }, [audioForSong, current, duration, host, player, requestSpotifyPlayback, seekSpotify, stopExactClip]);
   const playbar = useCreatorPlaybar(view, !!current && !previewing, settings.reduce_motion, seekSongEdge);
 
-  const toggle = useCallback(() => {
+  const togglePlayback = useCallback((inputTime?: number) => {
     const element = audioForSong && audioElement.current;
     const active = exactClip.current || (element ? !element.paused : spotifyCommand.current?.wanted ?? host.playing());
-    player({ command: active ? "pause" : "play" });
-  }, [audioForSong, host, player]);
-  const spacePlayback = useRef(toggle);
-  useLayoutEffect(() => { spacePlayback.current = toggle; }, [toggle]);
+    if (!active) return player({ command: "play" });
+    const now = view.performance.now();
+    const at = inputTime && inputTime <= now && now - inputTime < 250 ? inputTime : now;
+    if (diagnosticLoggingEnabled()) logCreatorTiming(view, "pause-input", {
+      source: exactClip.current ? "audition" : element ? "local" : "spotify",
+      handlerDelayMs: inputTime === undefined ? undefined : now - inputTime,
+      rawMs: element ? element.currentTime * 1000 + (audioForSong?.replay?.startMs ?? 0) : host.position(),
+    });
+    player({ command: "pause" }, at);
+  }, [audioForSong, host, player, view]);
+  const toggle = useCallback(() => togglePlayback(), [togglePlayback]);
+  const spacePlayback = useRef(togglePlayback);
+  useLayoutEffect(() => { spacePlayback.current = togglePlayback; }, [togglePlayback]);
 
   useLayoutEffect(() => {
     if (previewing || waiting) return;
@@ -733,7 +754,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       event.stopImmediatePropagation();
       if (typing) return;
       event.preventDefault();
-      if (toggleNow) spacePlayback.current();
+      if (toggleNow) spacePlayback.current(event.timeStamp);
     }
 
     const resetSpace = () => { spaceDown = false; };

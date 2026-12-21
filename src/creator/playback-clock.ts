@@ -9,16 +9,35 @@ export function createCreatorPlaybackClock() {
   let settleUntil = 0;
   let seek: { source: string | undefined; position: number; time: number } | undefined;
   let seekRevision = 0;
+  let pause: { source: string; position: number; confirmed?: number } | undefined;
 
   const clock = {
     seekRevision: () => seekRevision,
+    holdPause(source: string, position: number) {
+      if (!seek) pause = { source, position };
+    },
     seek(source: string | undefined, position: number, time: number) {
+      pause = undefined;
       seekRevision++;
       seek = { source, position, time };
     },
-    read(source: string | undefined, raw: number, now: number, rate: number, paused: boolean, at = now) {
-      const previous = last?.source === source ? last : undefined;
+    read(source: string | undefined, raw: number, now: number, rate: number, paused: boolean, at = now, pausing = false) {
+      let previous = last?.source === source ? last : undefined;
       if (!Number.isFinite(raw)) raw = previous?.raw ?? 0;
+      // Keep the editor at the input time through Spotify's pause acknowledgement.
+      // Resume from the real player sample. A subsequent paused scrub wins immediately.
+      if (pause) {
+        const advance = raw - pause.position;
+        if (pause.source === source && (paused || pausing) &&
+          (pause.confirmed === undefined ? !paused || (advance >= -seekToleranceMs && advance <= settleMs)
+            : paused && Math.abs(raw - pause.confirmed) < 1)) {
+          if (paused) pause.confirmed ??= raw;
+          last = { source, position: pause.position, raw, time: now, rate: 0 };
+          return pause.position;
+        }
+        pause = undefined;
+        previous = undefined;
+      }
       let position = raw;
       if (seek && seek.source === source) {
         const elapsed = now - seek.time;

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AudioLines, ChevronDown, ChevronUp, Gauge, Headphones, Pause, Play, Square } from "lucide-react";
 import { useSpotifyTooltip } from "../spotify-tooltip";
+import { logCreatorTiming } from "../diagnostics";
 import { useAnchoredPopover } from "../anchored-popover";
 import { useCreatorEnvironment, useCreatorTick, type RecordingStatus } from "./environment";
 import { creatorPlaybarSelector } from "./playbar";
@@ -180,7 +181,7 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
   const playhead = useRef<HTMLDivElement>(null);
   const time = useRef<HTMLSpanElement>(null);
   const millis = useRef<HTMLSpanElement>(null);
-  const painted = useRef<{ fraction: number; width: number; readout: number }>(undefined);
+  const painted = useRef<{ fraction: number; width: number; readout: number; playing: boolean }>(undefined);
   const hover = useRef<HTMLDivElement>(null);
   const hoverLabel = useRef<HTMLSpanElement>(null);
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
@@ -281,7 +282,10 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
       if (time.current) time.current.textContent = formatted.slice(0, -4);
       if (millis.current) millis.current.textContent = formatted.slice(-4);
     }
-    painted.current = { fraction, width, readout };
+    if (!playing && previous && !drag.current && (previous.playing || previous.readout !== readout)) {
+      logCreatorTiming(window, previous.playing ? "pause-marker" : "paused-position", { positionMs: readout });
+    }
+    painted.current = { fraction, width, readout, playing };
   }
   useCreatorTick(playing, true, paintPosition, 0);
   useLayoutEffect(() => { paintPosition(read()); }, [duration, playing, read, width]);

@@ -5129,7 +5129,6 @@ export function TtmlCreator({
           uri={track.uri}
           duration={track.duration_ms}
           offset={heard}
-          tapOffset={offset}
           beat={beat}
           onBeat={changeBeat}
           divide={beatDivision}
