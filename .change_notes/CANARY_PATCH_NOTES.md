@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-1540e82
+
+### ✨ Highlights
+
+- **New Year fireworks** now pick words from the bottom third of the visible lyrics and launch them upward before they burst into letters.
+
 ## v1.7.0-54eae10
 
 ### ✨ Highlights
