@@ -999,8 +999,6 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 
 .lyssna-lyrics-view .lyrics-new-year-fireworks {
   z-index: 3;
-  mix-blend-mode: screen;
-  mask-image: radial-gradient(ellipse, #0005, #000 72%);
 }
 
 .lyssna-lyrics-view .lyrics-new-year-countdown {

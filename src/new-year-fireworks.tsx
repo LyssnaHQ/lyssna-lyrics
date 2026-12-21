@@ -10,9 +10,9 @@ function rocket(time: number, index: number, width: number, height: number, fina
   const side = index % 2 ? 1 : -1;
   const x = width * (0.5 + side * (0.17 + Math.random() * 0.17));
   const y = height * (0.18 + Math.random() * 0.36);
-  const radius = Math.min(width * 0.25, height * 0.34, 250) * (0.68 + Math.random() * 0.32);
+  const radius = Math.min(width * 0.32, height * 0.43, 340) * (0.8 + Math.random() * 0.2);
   const colours = palettes[index % palettes.length];
-  const count = finale ? 94 : 68;
+  const count = finale ? 116 : 88;
   const sparks = Array.from({ length: count }, (_, i) => {
     const angle = i * 2.39996;
     const inner = i % 3 === 0;
@@ -40,7 +40,7 @@ function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, t
     for (let i = 0; i < 14; i++) {
       const t = rise + i * 0.013;
       ctx.globalAlpha = (1 - i / 14) ** 2;
-      glow(ctx, x - side * radius * t * 0.6, y + (height - y) * t * t, i ? 3 : 8, colours[1]);
+      glow(ctx, x - side * radius * t * 0.6, y + (height - y) * t * t, i ? 6 : 16, colours[1]);
     }
     return;
   }
@@ -50,7 +50,7 @@ function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, t
   }
   // Air resistance shortens trails as gravity bends the falling embers.
   ctx.fillStyle = "#fff6da";
-  const tail = Math.max(0, age - 0.065);
+  const tail = Math.max(0, age - 0.125);
   const distance = 1 - Math.exp(-age * 2.25);
   const previous = 1 - Math.exp(-tail * 2.25);
   const gravity = radius * 0.18;
@@ -58,13 +58,20 @@ function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, t
     if (age >= spark.life) continue;
     const px = x + spark.dx * distance;
     const py = y + spark.dy * distance + gravity * age * age;
-    ctx.globalAlpha = (1 - age / spark.life) ** 0.8 * (0.8 + 0.2 * Math.sin(age * 19 + spark.phase));
-    ctx.strokeStyle = spark.colour;
+    const brightness = (1 - age / spark.life) ** 0.55 * (0.9 + 0.1 * Math.sin(age * 19 + spark.phase));
     ctx.beginPath();
     ctx.moveTo(x + spark.dx * previous, y + spark.dy * previous + gravity * tail * tail);
     ctx.lineTo(px, py);
+    // A dark rim keeps the coloured trails visible even over bright video.
+    ctx.globalAlpha = brightness * 0.38;
+    ctx.lineWidth = 6.5;
+    ctx.strokeStyle = "#190d2c";
     ctx.stroke();
-    ctx.fillRect(px - 1, py - 1, 2, 2);
+    ctx.globalAlpha = brightness;
+    ctx.lineWidth = 3.6;
+    ctx.strokeStyle = spark.colour;
+    ctx.stroke();
+    ctx.fillRect(px - 2, py - 2, 4, 4);
   }
 }
 
@@ -92,11 +99,9 @@ export function NewYearFireworks({ finale, ends }: { finale: boolean; ends: numb
         shells.push(rocket(time + (index ? 850 : 0), index++, width, height, finale));
         // Launch in pairs at midnight, then build to a faster closing volley.
         const interval = remaining < 5300 ? 320 : index % 2 ? 230 : 840;
-        next = time + (finale ? interval : 950);
+        next = time + (finale ? interval : 680);
       }
       shells = shells.filter(shell => time - shell.time < 2150);
-      ctx.globalCompositeOperation = "lighter";
-      ctx.lineWidth = 1.7;
       ctx.lineCap = "round";
       for (const shell of shells) draw(ctx, shell, time, height);
     };
