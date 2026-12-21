@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-b9a58fb
+
+### ✨ Highlights
+
+- **In queue** in the notification bell now shows the full public list of pending lyric submissions, newest first. See the total, check local submission times and choose **Load more** to browse older entries.
+
 ## v1.8.0-c596eb9
 
 ### ✨ Highlights
