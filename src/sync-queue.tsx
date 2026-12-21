@@ -2,7 +2,7 @@ import { Dropdown } from "./dropdown";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, useSyncExternalStore } from "react";
 import { BookmarkCheck, BookmarkPlus, ChevronDown, ChevronLeft, ChevronRight, Disc3, Play, RefreshCw, Star } from "lucide-react";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
-import { lyssnaRequest } from "./lyssna-api";
+import { lyssnaApiOrigin, lyssnaRequest } from "./lyssna-api";
 import { requestLyssnaLyrics } from "./lyssna-provider";
 import { watchLyssnaEvents } from "./creator/review-lock";
 import { cataloguePath, type Host, type TtmlTrack } from "./host";
@@ -20,6 +20,10 @@ type Queue = {
   pools: { pool: number; items: Item[]; total: number }[];
   me?: { id: string; claims: Claim[]; claim_limit: number; can_mark: boolean };
 };
+type PendingSubmission = Pick<Item, "title" | "artists" | "spotify_id" | "cover_url"> & {
+  id: string; song_id: string; submitted_at: string;
+};
+const submittedDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const pools = ["Requested", "No Apple timing", "Apple line sync", "Apple word sync", "Marked high quality"];
 const pageSize = 30;
 
@@ -49,8 +53,8 @@ function artistPath(links: TtmlTrack["artists"] | undefined, name: string, index
   return cataloguePath(artist?.uri ?? (artist?.id && "spotify:artist:" + artist.id));
 }
 
-function WantedRow({ host, item, children, onPlay, pending }: {
-  host: Host; item: Item; children?: ReactNode; onPlay(uri: string): void; pending?: boolean;
+function QueueRow({ host, item, children, onPlay }: {
+  host: Host; item: Item | PendingSubmission; children?: ReactNode; onPlay(uri: string): void;
 }) {
   const row = useRef<HTMLLIElement>(null);
   const id = /^[a-zA-Z0-9]{22}$/.test(item.spotify_id ?? "") ? item.spotify_id : undefined;
@@ -63,11 +67,11 @@ function WantedRow({ host, item, children, onPlay, pending }: {
   const artwork = <TrackArtwork src={cover === failed ? fallback?.cover : cover} loading="lazy"
     onUnavailable={() => setFailed(cover)} />;
   const artists = item.artists?.length ? item.artists : fallback?.artistLinks?.map(artist => artist.name);
-  const claim = item.claim;
-  const status = [
+  const submitted = "submitted_at" in item ? Date.parse(item.submitted_at) : NaN;
+  const status = "submitted_at" in item ? "" : [
     item.reserved && `Reserved. ${item.reserved.reason}`,
     item.submission && (item.submission.status === "pending" ? "In review" : "Changes requested"),
-    claim && `Claimed by @${claim.user.username} until ${new Date(claim.expires_at).toLocaleString()}`,
+    item.claim && `Claimed by @${item.claim.user.username} until ${new Date(item.claim.expires_at).toLocaleString()}`,
   ].filter(Boolean).join(" · ");
   return <li ref={row} className="whats-new-release wanted-row">
     {id ? <button type="button" className="whats-new-cover" aria-label={`Open ${item.title}`}
@@ -88,9 +92,11 @@ function WantedRow({ host, item, children, onPlay, pending }: {
           }}>{name}</a>
         </Fragment>;
       })}</span>}
-      {!pending && <small>{item.requests > 0 && `${item.requests} request${item.requests === 1 ? "" : "s"} · `}
+      {"submitted_at" in item ? Number.isFinite(submitted) && <small>
+        Submitted <time dateTime={item.submitted_at}>{submittedDate.format(submitted)}</time>
+      </small> : <small>{item.requests > 0 && `${item.requests} request${item.requests === 1 ? "" : "s"} · `}
         {item.listeners} listener{item.listeners === 1 ? "" : "s"}</small>}
-      {pending ? <small>Awaiting review</small> : status && <small className="wanted-status">{status}</small>}
+      {status && <small className="wanted-status">{status}</small>}
     </div>
     <div className="wanted-actions">
       {children}
@@ -101,8 +107,8 @@ function WantedRow({ host, item, children, onPlay, pending }: {
 }
 
 export function PublicReviewQueue({ host, onPlay }: { host: Host; onPlay(uri: string): Promise<void> }) {
-  const [items, setItems] = useState<Item[]>();
-  const [generation, refresh] = useState(0);
+  const [page, setPage] = useState<{ items: PendingSubmission[]; total: number; next: number }>();
+  const [request, load] = useState({ offset: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -110,41 +116,45 @@ export function PublicReviewQueue({ host, onPlay }: { host: Host; onPlay(uri: st
     const { signal } = controller;
     setLoading(true);
     setError("");
-    // Wanted exposes public submission status across four overlapping pools.
-    // Never use the staff queue or an account session for this view.
-    void lyssnaRequest("/v1/sync-queue?limit=300", { signal, waitForInstall: true, revalidate: true })
+    const { offset } = request;
+    void fetch(`${lyssnaApiOrigin}/v1/submissions/pending?limit=25&offset=${offset}`, {
+      signal, credentials: "omit", referrerPolicy: "no-referrer", cache: "no-cache",
+    })
       .then(async response => {
-        if (!response?.ok) throw new Error();
-        const data: Queue = await response.json();
-        const unique = new Map<string, Item>();
-        for (const pool of data.pools) {
-          for (const item of pool.items) {
-            if (item.submission?.status !== "pending") continue;
-            const key = item.submission.id || item.key;
-            if (!unique.has(key)) unique.set(key, item);
-          }
-        }
-        if (!signal.aborted) setItems([...unique.values()].sort((a, b) => a.title.localeCompare(b.title)));
+        if (!response.ok) throw new Error();
+        const { submissions, total }: { submissions: PendingSubmission[]; total: number } = await response.json();
+        if (!Array.isArray(submissions) || !Number.isSafeInteger(total) || total < 0) throw new Error();
+        if (signal.aborted) return;
+        setPage(previous => {
+          // The queue can shift between pages. Advance by raw rows consumed,
+          // keeping separate submissions for the same song in server order.
+          const unique = new Map<string, PendingSubmission>();
+          if (offset && total) for (const item of previous?.items ?? []) unique.set(item.id, item);
+          for (const item of submissions) unique.set(item.id, item);
+          return { items: [...unique.values()], total, next: submissions.length ? offset + submissions.length : total };
+        });
       })
       .catch(() => { if (!signal.aborted) setError("Could not load pending songs. Try refreshing."); })
       .finally(() => { if (!signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [generation]);
+  }, [request]);
 
   return <section className="whats-new-pane sync-queue" aria-label="In queue">
     <div className="whats-new-controls">
-      <h4>Awaiting review{items && ` (${items.length})`}</h4>
+      <h4>Awaiting review{page && ` (${page.total})`}</h4>
       <button type="button" className="review-icon" title="Refresh queue" aria-label="Refresh queue"
-        disabled={loading} onClick={() => refresh(n => n + 1)}><RefreshCw size={15} /></button>
+        disabled={loading} onClick={() => load({ offset: 0 })}><RefreshCw size={15} /></button>
     </div>
-    <p className="review-empty">Only pending songs from Wanted are shown, in alphabetical order.</p>
-    {error && <p role="alert">{error}</p>}
-    {loading && !items && <p role="status">Loading songs...</p>}
-    {items?.length === 0 && <p className="review-empty">No songs from Wanted are awaiting review.</p>}
-    {!!items?.length && <ul className="review-list">
-      {items.map(item => <WantedRow key={item.submission?.id || item.key} host={host} item={item} pending
+    <p className="review-empty">Newest submissions first. Updates can take up to a minute.</p>
+    {page?.total === 0 && <p className="review-empty">No lyrics are awaiting review.</p>}
+    {!!page?.items.length && <ul className="review-list">
+      {page.items.map(item => <QueueRow key={item.id} host={host} item={item}
         onPlay={uri => void onPlay(uri).catch(() => setError("Could not play this track."))} />)}
     </ul>}
+    {error && <p role="alert">{error}</p>}
+    {loading && <p role="status">Loading songs...</p>}
+    {page && page.next < page.total && <button type="button" disabled={loading}
+      onClick={() => load({ offset: page.next })}>Load more</button>}
   </section>;
 }
 
@@ -275,7 +285,7 @@ export function SyncQueue({ host, onPlay, acting, resetScroll }: {
     {page && page.items.length > 0 && <ul className="review-list">
       {page.items.map(item => {
         const quality = item.high_quality ? "Remove high quality mark" : "Mark high quality";
-        return <WantedRow key={item.key} host={host} item={item}
+        return <QueueRow key={item.key} host={host} item={item}
           onPlay={uri => void onPlay(uri).catch(() => setError("Could not play this track."))}>
           {!acting && pool === 3 && me?.can_mark && <button className={`review-icon${item.high_quality ? " saved" : ""}`}
             title={quality} aria-label={`${quality} · ${item.title}`} aria-pressed={item.high_quality} disabled={busy}
@@ -285,7 +295,7 @@ export function SyncQueue({ host, onPlay, acting, resetScroll }: {
             : !item.reserved && !item.submission && <button className="review-icon" disabled={busy || limit}
               title={limit ? "Claim limit reached" : "Claim for 24 hours"} aria-label={`Claim ${item.title} for 24 hours`}
               onClick={() => void change("claims", undefined, { isrc: item.key })}><BookmarkPlus size={17} /></button>)}
-        </WantedRow>;
+        </QueueRow>;
       })}
     </ul>}
     {data && !page?.items.length && <p className="review-empty"><Disc3 size={14} /> No songs on this page.</p>}
