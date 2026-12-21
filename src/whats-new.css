@@ -1,8 +1,33 @@
+.whats-new-panel {
+  container: news-panel / inline-size;
+  scroll-padding-top: 48px;
+}
+.whats-new-panel > .review-head { min-height: 48px; }
 .whats-new-panel > .review-lanes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   flex: none;
-  margin-inline: 16px;
+  flex-wrap: nowrap;
+  margin-inline: 12px;
+  gap: 2px;
+}
+.whats-new-panel > .review-lanes button {
+  flex: 1 0 auto;
+  justify-content: center;
+  white-space: nowrap;
+  gap: 4px;
+  padding-inline: 4px;
+}
+.whats-new-panel > .review-lanes svg { display: none; }
+.whats-new-panel > .review-lanes small {
+  padding: 1px 4px;
+  border-radius: 10px;
+  background: var(--review-accent);
+  color: #121212;
+  font-size: 10px;
+}
+@container news-panel (width < 350px) {
+  .whats-new-panel > .review-lanes button:not(.active) svg { display: block; }
+  .whats-new-panel > .review-lanes button:not(.active) span { display: none; }
+  .whats-new-panel > .review-lanes button { min-width: 32px; }
 }
 .sync-queue {
   grid-template-columns: minmax(0, 1fr);

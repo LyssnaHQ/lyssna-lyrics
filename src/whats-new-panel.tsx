@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, ExternalLink, FilePenLine, Play, RefreshCw, UserRound, X } from "lucide-react";
+import { ArrowLeft, Disc3, ExternalLink, FilePenLine, ListMusic, MessageSquare, Music2, Play, RefreshCw, UserRound, X } from "lucide-react";
 import type { Host } from "./host";
 import { PublicReviewQueue, SyncQueue } from "./sync-queue";
 import { useEmojiShortcodes } from "./creator/emoji-shortcodes";
@@ -467,6 +467,12 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
 
 const whatsNewTabKey = "lyssna-lyrics.whats-new-tab";
 type WhatsNewTab = "releases" | "feedback" | "queue" | "pending";
+const newsTabs = [
+  ["releases", "Releases", "Spotify releases", Disc3],
+  ["feedback", "Feedback", "Sync feedback", MessageSquare],
+  ["queue", "Wanted", "Wanted", Music2],
+  ["pending", "In queue", "In queue", ListMusic],
+] as const;
 
 export function WhatsNewPanel({ host, active, onClose, openNative, releaseBadge, notifications, onEdit, onReview, onPlay }: {
   host: Host; active: boolean; onClose(): void; openNative(): void; notifications: LyssnaNotifications;
@@ -497,14 +503,15 @@ export function WhatsNewPanel({ host, active, onClose, openNative, releaseBadge,
       <button type="button" className="review-icon" aria-label="Close What's New" title="Close" onClick={onClose}><X size={17} /></button>
     </header>
     <div className="review-lanes" role="group" aria-label="What's New sections">
-      <button type="button" className={tab === "releases" ? "active" : ""} aria-pressed={tab === "releases"}
-        onClick={() => selectTab("releases")}>Spotify releases</button>
-      <button type="button" className={tab === "feedback" ? "active" : ""} aria-pressed={tab === "feedback"}
-        onClick={() => selectTab("feedback")}>Sync feedback{unread > 0 && ` (${unread > 99 ? "99+" : unread})`}</button>
-      <button type="button" className={tab === "queue" ? "active" : ""} aria-pressed={tab === "queue"}
-        onClick={() => selectTab("queue")}>Wanted</button>
-      <button type="button" className={tab === "pending" ? "active" : ""} aria-pressed={tab === "pending"}
-        onClick={() => selectTab("pending")}>In queue</button>
+      {newsTabs.map(([id, label, title, Icon]) => {
+        const count = id === "feedback" ? unread : 0;
+        const name = count ? `${title}, ${count} unread` : title;
+        return <button key={id} type="button" className={tab === id ? "active" : ""} aria-pressed={tab === id}
+          aria-label={name} title={name} onClick={() => selectTab(id)}>
+          <Icon size={16} aria-hidden="true" /><span>{label}</span>
+          {count > 0 && <small>{count > 99 ? "99+" : count}</small>}
+        </button>;
+      })}
     </div>
     {active && tab === "pending" && <PublicReviewQueue host={host} onPlay={onPlay} />}
     {active && tab === "queue" && <SyncQueue host={host} onPlay={onPlay} acting={!!actingAs} resetScroll={resetScroll} />}
