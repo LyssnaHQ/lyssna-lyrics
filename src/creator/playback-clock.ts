@@ -69,7 +69,7 @@ export function createCreatorPlaybackClock() {
           return pause.position;
         }
         resuming = !paused && pause.source === source && !!previous &&
-          (Math.abs(advance) <= 300 || (pause.inferred && Math.abs(raw - pause.position) <= seekToleranceMs));
+          (Math.abs(advance) <= 300 || (pause.inferred === true && Math.abs(raw - pause.position) <= seekToleranceMs));
         pause = undefined;
         if (!resuming) previous = undefined;
       }
