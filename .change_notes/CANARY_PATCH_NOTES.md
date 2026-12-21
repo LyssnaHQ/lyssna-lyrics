@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-1cda859
+
+### ✨ Highlights
+
+- **TTML Creator** checks more credited artists when searching Genius and removes soundtrack credits while keeping song subtitles.
+- Use **Genius > Link Genius song...** to save a lyrics URL or song ID, or clear a match. Linked imports require Lyssna sign-in.
+- Successful matches stay on this device and carry over to other Spotify releases with the same ISRC.
+
 ## v1.7.0-a6c8cbe
 
 ### ✨ Highlights
