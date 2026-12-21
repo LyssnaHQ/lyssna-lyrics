@@ -224,7 +224,11 @@ function ReleaseToast({ title, description, action, dismiss, warning }: {
     const place = () => {
       const bounds = bar?.getBoundingClientRect();
       if (bounds && bounds.height > 0) {
-        element.style.setProperty("--release-playbar-offset", `${Math.max(0, window.innerHeight - bounds.top)}px`);
+        // Sidebar players such as Starry Night can start near the title bar.
+        // Only reserve space for a bottom player with room above it.
+        const bottom = bounds.bottom >= window.innerHeight - 24 && bounds.top >= element.offsetHeight + 24;
+        const offset = bottom ? Math.max(0, window.innerHeight - bounds.top) : 12;
+        element.style.setProperty("--release-playbar-offset", `${offset}px`);
       } else {
         element.style.removeProperty("--release-playbar-offset");
       }
