@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.7.0-9d72142
+
+### ✨ Highlights
+
+- **New Year fireworks** launch glowing copies of the words being sung. Watch them trail across the screen and burst into green sparks.
+- The **New Year countdown** has a green theme and an opaque clock face that stays readable over bright artwork.
+
 ## v1.7.0-5842059
 
 ### ✨ Highlights
