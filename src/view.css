@@ -954,7 +954,8 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 .lyssna-lyrics-view .canvas-lyrics:not(.narrow) :is(.lyrics-title, .lyrics-artists) {
   position: static;
   translate: 0 var(--canvas-row-shift, 0px);
-  max-width: 100%;
+  max-width: var(--canvas-song-width, 100%);
+  align-self: var(--canvas-song-align, auto);
   width: auto;
   margin: 0;
   text-align: left;

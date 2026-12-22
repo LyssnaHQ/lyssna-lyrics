@@ -51,13 +51,18 @@ function cityRows(clock: HTMLElement, available: number, places: Place[]) {
 }
 
 // Both containers share a bottom edge. Layout offsets ignore our translations.
-function stackCanvasRows(details: HTMLElement, clock: HTMLElement) {
-  const metadata = Array.from(details.querySelectorAll<HTMLElement>(".lyrics-title, .lyrics-artists"));
+function stackCanvasRows(details: HTMLElement, clock: HTMLElement, available: number) {
+  const split = available < details.offsetWidth;
+  if (split) {
+    details.style.setProperty("--canvas-song-width", (details.offsetWidth - available - 24) + "px");
+    details.style.setProperty("--canvas-song-align", details.closest(".artwork-right") ? "flex-start" : "flex-end");
+  }
+  const metadata = split ? [] : Array.from(details.querySelectorAll<HTMLElement>(".lyrics-title, .lyrics-artists"));
   const countdown = Array.from(clock.querySelectorAll<HTMLElement>(":scope > *"));
   const rows = [...metadata, ...countdown].map(node => {
     const song = metadata.includes(node);
     const parent = song ? details : clock;
-    const scale = song ? 1 : Math.min(1, details.offsetWidth / Math.max(1, node.offsetWidth));
+    const scale = song ? 1 : Math.min(1, available / Math.max(1, node.offsetWidth));
     const center = parent.offsetHeight - node.offsetTop - node.offsetHeight / 2;
     return { node, song, center, scale, width: node.offsetWidth * scale, height: node.offsetHeight * scale };
   });
@@ -71,6 +76,8 @@ function stackCanvasRows(details: HTMLElement, clock: HTMLElement) {
     bottom += row.height;
   }
   return () => {
+    details.style.removeProperty("--canvas-song-width");
+    details.style.removeProperty("--canvas-song-align");
     for (const { node } of rows) {
       node.style.removeProperty("--canvas-row-shift");
       node.style.removeProperty("--canvas-row-scale");
@@ -113,8 +120,10 @@ export function useCountdownPlacement(docked: boolean, trackId: string, places?:
         const edge = right ? page.clientWidth - details.offsetLeft - details.offsetWidth : details.offsetLeft;
         const centred = page.classList.contains("instrumental-canvas");
         available = centred ? Math.min(details.offsetWidth, page.clientWidth * 0.9) : details.offsetWidth;
+        // Leave room for a separate song column on wide Canvas views.
+        if (!centred && available >= 560) available = Math.round(available * 0.56);
         if (centred) clock.dataset.centred = "";
-        size = Math.min(details.offsetWidth / 5, page.clientWidth * 0.06, page.clientHeight * 0.09, 92);
+        size = Math.min(available / 5, page.clientWidth * 0.06, page.clientHeight * 0.09, 92);
         clock.style.setProperty("--clock-edge", (centred ? page.clientWidth / 2 : edge) + "px");
         const bottom = page.clientHeight - details.offsetTop + (centred ? size * 0.42 : -details.offsetHeight);
         clock.style.setProperty("--clock-bottom", bottom + "px");
@@ -137,7 +146,7 @@ export function useCountdownPlacement(docked: boolean, trackId: string, places?:
       clock.style.setProperty("--clock-size", size + "px");
       fitCities();
       if (clock.dataset.dock === "canvas" && !clock.hasAttribute("data-centred") && details) {
-        clearRows = stackCanvasRows(details, clock);
+        clearRows = stackCanvasRows(details, clock, available);
       }
     }
 
