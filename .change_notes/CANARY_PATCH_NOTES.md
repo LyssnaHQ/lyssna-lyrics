@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-2ec0502
+
+### ✨ Highlights
+
+- Your **Submissions** playlist now includes songs awaiting review or changes. Refresh to add existing submissions. With **On Upload**, new songs appear before approval.
+- Pending edits keep a single copy of each song. Anyone who can view the playlist can see these tracks.
+
 ## v1.8.0-2083953
 
 ### 🛠️ Fixes
