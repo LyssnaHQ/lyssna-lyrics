@@ -65,6 +65,7 @@ export interface ReviewSubmission {
   light_review: boolean;
   priority: boolean;
   priority_at?: string;
+  queue_position?: number;
   submitted_at: string;
   decided_by?: string;
   decided_at?: string;

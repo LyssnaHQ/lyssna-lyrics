@@ -55,7 +55,7 @@ function artistPath(links: TtmlTrack["artists"] | undefined, name: string, index
 }
 
 export function QueueRow({ host, item, children, position, onPlay }: {
-  host: Host; item: Item | PendingSubmission; position?: number; children?: ReactNode; onPlay(uri: string): void;
+  host: Host; item: Item | PendingSubmission; position?: number | "blocked"; children?: ReactNode; onPlay(uri: string): void;
 }) {
   const row = useRef<HTMLLIElement>(null);
   const id = /^[a-zA-Z0-9]{22}$/.test(item.spotify_id ?? "") ? item.spotify_id : undefined;
@@ -93,7 +93,9 @@ export function QueueRow({ host, item, children, position, onPlay }: {
           }}>{name}</a>
         </Fragment>;
       })}</span>}
-      {position && <strong className="pending-position">Estimated #{position} in queue</strong>}
+      {position && <strong className="pending-position">
+        {position === "blocked" ? "Waiting on your changes" : `Estimated #${position} in queue`}
+      </strong>}
       {"submitted_at" in item ? Number.isFinite(submitted) && <small>
         Submitted <time dateTime={item.submitted_at}>{submittedDate.format(submitted)}</time>
       </small> : <small>{item.requests > 0 && `${item.requests} request${item.requests === 1 ? "" : "s"} · `}

@@ -2,7 +2,7 @@ import { ClipboardSection, JumpMenu } from "../clipboard-section";
 import { QueueRow, type PendingSubmission } from "../sync-queue";
 import { SyncFeedback } from "../whats-new-panel";
 import { isReviewerNotification, type SyncFeedbackList } from "./submission-feedback";
-import { queuePositions, useClipboardActivity, useClipboardQueue } from "./clipboard-queue";
+import { useClipboardActivity, useClipboardQueue } from "./clipboard-queue";
 import { assistHints } from "./assist";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import {
@@ -677,28 +677,26 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
 
   function queueSections(list: SyncFeedbackList | undefined, open: (id: string) => void) {
     if (actingAs) return null;
-    const owned = new Map(list?.owned);
-    for (const row of queue.reviews) if (row.submitter_id === account) owned.set(row.id, row);
-    const positions = queuePositions(queue, owned);
+    const owned = list?.owned ?? new Map<string, ReviewSubmission>();
     const publicRows = queue.publicRows.filter(item => !owned.has(item.id));
     const byId = new Map(queue.publicRows.map(row => [row.id, row]));
-    const mine = [...owned.values()].filter(item => item.status === "pending" && positions.has(item.id))
-      .sort((a, b) => positions.get(a.id)! - positions.get(b.id)!);
+    const mine = [...owned.values()].filter(item => item.status === "pending")
+      .sort((a, b) => (a.queue_position ?? Infinity) - (b.queue_position ?? Infinity) ||
+        Date.parse(a.submitted_at) - Date.parse(b.submitted_at));
     const play = (uri: string) => void onFeedbackPlay(uri).catch(error => host.notifyError(String(error)));
     return <>
       {staff && needsAccess && <p className="review-empty">Choose Connect staff access in Account to see reviewer sections.</p>}
       {error && <p className="review-empty" role="alert">{error}</p>}
-      {loading && !positions.size && <ReviewSkeleton rows={3} />}
+      {loading && !queue.reviews.length && !queue.publicRows.length && !mine.length && <ReviewSkeleton rows={3} />}
       {reviewer && !!sections.followUps.length && reviewSection("Reviews to Check", sections.followUps)}
       {!!mine.length && <ClipboardSection title="Your Pending Reviews" count={mine.length}>
         <div className="whats-new-pane">
-          <p className="review-empty">{reviewer ? "Estimated by priority rotation." :
-            "Estimated from submission times and your priority rotation. Other submitters are anonymous."}</p>
+          <p className="review-empty">Estimates include instrumentals. Reviewers can pick songs out of order.</p>
           <ul className="review-list">{mine.map(row => {
             const item: PendingSubmission = byId.get(row.id) ?? { id: row.id, song_id: row.song_id,
               submitted_at: row.submitted_at, title: row.song_title, artists: [],
               spotify_id: row.proposed_links?.find(link => link.platform === "spotify")?.external_id };
-            return <QueueRow key={item.id} host={host} item={item} onPlay={play} position={positions.get(row.id)}>
+            return <QueueRow key={item.id} host={host} item={item} onPlay={play} position={row.queue_position ?? "blocked"}>
               <button type="button" className="review-icon" aria-label={`Open feedback for ${item.title}`}
                 title="Open submission" onClick={() => open(item.id)}><MessageCircle size={16} /></button>
             </QueueRow>;
@@ -736,7 +734,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
             disabled={loading} aria-busy={loading} onClick={onRefresh}><RefreshCw size={15} /></button>}
           <button className="review-icon" title="Close" aria-label="Close clipboard" onClick={onClose}><X size={17} /></button>
         </header>
-        <SyncFeedback publicRows={enabled ? queue.publicRows : noPublicRows} key={actingAs?.id ?? "self"} host={host} active={listActive} actingAs={actingAs}
+        <SyncFeedback pendingRows={enabled ? (reviewer ? queue.reviews : queue.publicRows) : noPublicRows} key={actingAs?.id ?? "self"} host={host} active={listActive} actingAs={actingAs}
           notifications={notifications} entries={entries} hasOlder={!!before} unreadCount={unread} revision={revision}
           onDetail={setFeedbackOpen} onEdit={onOpen} onReview={onFeedbackReview} onPlay={onFeedbackPlay} resetScroll={resetScroll}
           footer={<>

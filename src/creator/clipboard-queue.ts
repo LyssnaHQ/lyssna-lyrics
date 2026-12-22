@@ -34,15 +34,21 @@ async function loadQueue(account: string, reviewer: boolean, signal: AbortSignal
 }
 
 // The account history endpoint stops after 200 submissions. Only resolve pending
-// rows older than that window, once per account session, one request at a time.
-export function useOlderPending(rows: PendingSubmission[], history: Map<string, ReviewSubmission> | undefined,
+// rows older than that window. Refresh owned positions when history updates.
+export function useOlderPending(rows: (PendingSubmission | ReviewSubmission)[], history: Map<string, ReviewSubmission> | undefined,
   account: string, enabled: boolean) {
-  const resolved = useRef(new Map<string, ReviewSubmission | null>());
+  const excluded = useRef(new Set<string>());
+  const checked = useRef(new WeakMap<Map<string, ReviewSubmission>, Set<string>>());
   const [older, publish] = useState<ReviewSubmission[]>([]);
   useEffect(() => {
     if (!enabled || !history || history.size < 200) return;
     const cutoff = Math.min(...Array.from(history.values(), row => Date.parse(row.submitted_at)));
-    const pending = rows.filter(row => Date.parse(row.submitted_at) <= cutoff && !history.has(row.id) && !resolved.current.has(row.id));
+    const resolved = checked.current.get(history) ?? new Set<string>();
+    checked.current.set(history, resolved);
+    const pending = rows.filter(row => {
+      if ("submitter_id" in row && row.submitter_id !== account) return false;
+      return Date.parse(row.submitted_at) <= cutoff && !history.has(row.id) && !excluded.current.has(row.id) && !resolved.has(row.id);
+    });
     let live = true;
     let timer: number;
     async function resolve() {
@@ -54,42 +60,18 @@ export function useOlderPending(rows: PendingSubmission[], history: Map<string, 
         const item: ReviewSubmission | undefined = result.ok ? await result.json() : undefined;
         if (!live) return;
         const own = item?.submitter_id === account && item.status === "pending" ? item : null;
-        resolved.current.set(row.id, own);
-        if (own) publish(previous => [...previous, own]);
+        resolved.add(row.id);
+        if (!own) excluded.current.add(row.id);
+        if (own || item?.submitter_id === account) publish(previous => [
+          ...previous.filter(item => item.id !== row.id), ...(own ? [own] : []),
+        ]);
         if (pending.length) timer = window.setTimeout(resolve, 2000);
       } catch { /* Try again after the next refresh. */ }
     }
     if (pending.length) timer = window.setTimeout(resolve, 500);
     return () => { live = false; window.clearTimeout(timer); };
   }, [account, rows, history, enabled]);
-  return older;
-}
-
-// Each cleared priority slot promotes the same submitter's oldest waiting entry.
-// Public rows are anonymous. Treat each unknown submitter as a separate turn.
-export function queuePositions(queue: Queue, owned: Map<string, ReviewSubmission>) {
-  const rows = queue.reviews.length ? queue.reviews : queue.publicRows.map(item => owned.get(item.id) ?? {
-    ...item, submitter_id: item.id, priority: true, priority_at: item.submitted_at,
-  });
-  const turns = rows.filter(row => row.priority).sort((a, b) =>
-    Date.parse(a.priority_at ?? a.submitted_at) - Date.parse(b.priority_at ?? b.submitted_at));
-  const waiting = new Map<string, typeof turns>();
-  for (const row of rows) {
-    if (row.priority) continue;
-    const group = waiting.get(row.submitter_id) ?? [];
-    group.push(row);
-    waiting.set(row.submitter_id, group);
-  }
-  // A head awaiting changes may be outside the pending queue.
-  const heads = new Set(turns.map(row => row.submitter_id));
-  for (const [id, group] of waiting) if (!heads.has(id)) turns.push(group.shift()!);
-  const positions = new Map<string, number>();
-  for (const item of turns) {
-    positions.set(item.id, positions.size + 1);
-    const next = waiting.get(item.submitter_id)?.shift();
-    if (next) turns.push(next);
-  }
-  return positions;
+  return older.filter(item => item.submitter_id === account && rows.some(row => row.id === item.id));
 }
 
 export function useClipboardQueue(account: string, reviewer: boolean, active: boolean, revision: number, latestNotification?: string) {

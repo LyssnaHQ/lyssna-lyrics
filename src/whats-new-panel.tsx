@@ -126,9 +126,9 @@ function FeedbackCover({ host, submission, submissionId, songId }: {
   </div>;
 }
 
-export function SyncFeedback({ publicRows, onDetail, unreadCount, children, footer, revision, host, active, actingAs, notifications, entries, hasOlder, onEdit, onReview, onPlay, resetScroll }: {
+export function SyncFeedback({ pendingRows, onDetail, unreadCount, children, footer, revision, host, active, actingAs, notifications, entries, hasOlder, onEdit, onReview, onPlay, resetScroll }: {
   host: Host; active: boolean; actingAs?: ActAs; notifications: LyssnaNotifications; entries: readonly LyssnaNotification[];
-  publicRows: PendingSubmission[];
+  pendingRows: PendingSubmission[] | ReviewSubmission[];
   onDetail(open: boolean): void; unreadCount: number;
   hasOlder: boolean; revision: number; footer: ReactNode;
   children(list: SyncFeedbackList | undefined, open: (id: string) => void): ReactNode;
@@ -157,7 +157,7 @@ export function SyncFeedback({ publicRows, onDetail, unreadCount, children, foot
   const reviewRequest = useRef<AbortController>(undefined);
   const lastLoaded = useRef(0);
   const account = useRef(cachedLyssnaProfile()?.id);
-  const older = useOlderPending(publicRows, list?.owned, account.current ?? "", active && !actingAs && !detailId);
+  const older = useOlderPending(pendingRows, list?.owned, account.current ?? "", active && !actingAs && !detailId);
   const ttml = useRef<{ id: string; text: Promise<string> } | undefined>(undefined);
   useLayoutEffect(() => () => {
     listRequest.current++;
@@ -238,7 +238,8 @@ export function SyncFeedback({ publicRows, onDetail, unreadCount, children, foot
     setAcknowledging(false);
   }), []);
 
-  const publicHead = publicRows.at(-1)?.id;
+  const hasPending = !!older.length || !!list && [...list.owned.values()].some(row => row.status === "pending");
+  const publicHead = pendingRows.at(-1)?.id;
   const lastPublicHead = useRef<string>(undefined);
   useEffect(() => {
     if (!active || !publicHead) return;
@@ -257,7 +258,7 @@ export function SyncFeedback({ publicRows, onDetail, unreadCount, children, foot
     if (!document.hidden && (forced || (!loading && (Date.now() - lastLoaded.current >= 30_000 || changed)))) void refresh(forced);
     const update = () => {
       if (document.hidden) return;
-      if (Date.now() - lastLoaded.current > 300_000) void refresh();
+      if (Date.now() - lastLoaded.current > (hasPending ? 60_000 : 300_000)) void refresh();
       else void notifications.refresh().catch(() => {});
     };
     const timer = window.setInterval(update, 90_000);
@@ -266,7 +267,7 @@ export function SyncFeedback({ publicRows, onDetail, unreadCount, children, foot
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [signedIn, active, refresh, accountGeneration, revision, newest, notifications]);
+  }, [signedIn, active, refresh, accountGeneration, revision, newest, notifications, hasPending]);
   useEffect(() => {
     if (!active || !signedIn || !restoreDetail.current) return;
     let live = true;
