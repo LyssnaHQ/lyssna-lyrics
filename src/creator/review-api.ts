@@ -138,8 +138,8 @@ const get = async <T>(path: string, accountId?: string): Promise<T> => (await re
 const post = async <T>(path: string, body: object): Promise<T> => (await request(path, body)).json();
 const segment = (value: string) => encodeURIComponent(value);
 
-export const pendingReviews = (accountId: string, offset: number, limit: number) =>
-  get<ReviewSubmission[]>(`/v1/submissions?status=pending&limit=${limit}&offset=${offset}`, accountId);
+export const openReviews = (accountId: string, offset: number, limit: number) =>
+  get<ReviewSubmission[]>(`/v1/submissions?status=open&limit=${limit}&offset=${offset}`, accountId);
 
 const decisionLabels = new Map([
   ["approved", "Approved"],

@@ -6,7 +6,7 @@ import { lyssnaInstallReady } from "../lyssna-api";
 import type { LyssnaNotifications } from "../lyssna-notifications";
 import { isReviewerNotification } from "./submission-feedback";
 import { canReview } from "./review-api";
-import { clearPendingReviews, pendingSnapshot, readPendingReviews, watchPendingReviews } from "./pending-reviews";
+import { clearPendingReviews, pendingSnapshot, readOpenReviews, watchPendingReviews } from "./pending-reviews";
 import { ignoredReviews } from "./review-ignore";
 import { whatsNewBell } from "../whats-new-topbar";
 
@@ -117,7 +117,7 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
       reviewer = nextReviewer;
       updateCount();
       if (reviewer && account && !document.hidden && !pressed)
-        void readPendingReviews(account, 90_000).catch(() => {});
+        void readOpenReviews(account, 90_000).catch(() => {});
       sync();
       if (allowed && !hadAccess) restore();
     };

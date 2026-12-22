@@ -1,6 +1,6 @@
-import { pendingReviews, type ReviewSubmission } from "./review-api";
+import { openReviews, type ReviewSubmission } from "./review-api";
 
-// The toolbar and clipboard share one account's pending list, including in-flight reads.
+// The toolbar and clipboard share one account's open submissions, including in-flight reads.
 type Snapshot = { account: string; rows: ReviewSubmission[]; fetched: number };
 let snapshot: Snapshot | undefined;
 let request: { token: symbol; account: string; result: Promise<ReviewSubmission[]> } | undefined;
@@ -12,7 +12,7 @@ export function watchPendingReviews(update: () => void) {
 }
 
 export function pendingSnapshot(account?: string) {
-  return snapshot?.account === account ? snapshot?.rows : undefined;
+  return snapshot?.account === account ? snapshot?.rows.filter(row => row.status === "pending") : undefined;
 }
 
 export function clearPendingReviews() {
@@ -27,14 +27,14 @@ export function removePendingReview(account: string, id: string) {
   listeners.forEach(update => update());
 }
 
-export async function readPendingReviews(account: string, maxAge: number) {
+export async function readOpenReviews(account: string, maxAge: number) {
   if (request?.account === account) return request.result;
   if (snapshot?.account === account && Date.now() - snapshot.fetched < maxAge) return snapshot.rows;
   const token = Symbol();
   const result = (async () => {
     const reviews = new Map<string, ReviewSubmission>();
     for (let offset = 0; ; offset += 200) {
-      const page = await pendingReviews(account, offset, 200);
+      const page = await openReviews(account, offset, 200);
       if (request?.token !== token) throw new Error("Queue changed during refresh.");
       const previous = reviews.size;
       for (const item of page) reviews.set(item.id, item);

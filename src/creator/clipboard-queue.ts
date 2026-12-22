@@ -2,15 +2,22 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { lyssnaAccountRequest } from "../lyssna-account";
 import type { PendingSubmission } from "../sync-queue";
 import { isReviewerActivity, reviewTimeline, type ReviewSubmission } from "./review-api";
-import { readPendingReviews, removePendingReview } from "./pending-reviews";
+import { readOpenReviews, removePendingReview } from "./pending-reviews";
 import { useQueueLocks } from "./review-lock";
 import { syncFeedbackChanged } from "./submission-feedback";
 
-type Queue = { publicRows: PendingSubmission[]; reviews: ReviewSubmission[] };
-const empty: Queue = { publicRows: [], reviews: [] };
+type Queue = { publicRows: PendingSubmission[]; reviews: ReviewSubmission[]; changes: ReviewSubmission[] };
+const empty: Queue = { publicRows: [], reviews: [], changes: [] };
 
 async function loadQueue(account: string, reviewer: boolean, signal: AbortSignal, maxAge: number): Promise<Queue> {
-  if (reviewer) return { publicRows: [], reviews: await readPendingReviews(account, maxAge) };
+  if (reviewer) {
+    const open = await readOpenReviews(account, maxAge);
+    return {
+      publicRows: [],
+      reviews: open.filter(row => row.status === "pending"),
+      changes: open.filter(row => row.status === "changes_requested" && row.submitter_id !== account),
+    };
+  }
   const rows = new Map<string, PendingSubmission>();
   let offset = 0;
   while (true) {
@@ -23,7 +30,7 @@ async function loadQueue(account: string, reviewer: boolean, signal: AbortSignal
     offset += submissions.length;
     if (previous === rows.size || offset >= total) break;
   }
-  return { publicRows: [...rows.values()].reverse(), reviews: [] };
+  return { publicRows: [...rows.values()].reverse(), reviews: [], changes: [] };
 }
 
 // The account history endpoint stops after 200 submissions. Only resolve pending
@@ -116,7 +123,8 @@ export function useClipboardQueue(account: string, reviewer: boolean, active: bo
   }, [invalidate]);
   const removePending = (id: string) => {
     removePendingReview(account, id);
-    setQueue(previous => ({ ...previous, reviews: previous.reviews.filter(item => item.id !== id) }));
+    setQueue(previous => ({ ...previous, reviews: previous.reviews.filter(item => item.id !== id),
+      changes: previous.changes.filter(item => item.id !== id) }));
   };
   const locks = useQueueLocks(enabled && reviewer, id => {
     removePending(id);

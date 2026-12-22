@@ -224,7 +224,8 @@ function ReviewSkeleton({ rows, loading = true }: { rows: number; loading?: bool
   );
 }
 
-function ReviewList({ host, active, onPick, historyCache, queueItems, locks, activity }: {
+function ReviewList({ host, active, onPick, historyCache, queueItems, locks, activity, replies }: {
+  replies?: ReadonlySet<string>;
   host: Host;
   active: boolean;
   onPick: (submission: ReviewSubmission) => void;
@@ -398,7 +399,7 @@ function ReviewList({ host, active, onPick, historyCache, queueItems, locks, act
                 <li key={item.id} className={reason ? "review-ignored" : undefined}>
                   <div className="review-pick" aria-busy={opening === item.id}>
                     <button className="review-open" aria-label={`Review ${item.song_title}`} disabled={!!opening} onClick={() => void pick(item)} />
-                    <ReviewSongRow host={host} submission={item} ignored={reason} showDecision={history}
+                    <ReviewSongRow host={host} submission={item} ignored={reason} showDecision={history} unreadReply={replies?.has(item.id)}
                       activity={history ? activityTime(item, historyCache.activity) : 0} interacted={activity?.get(item.id)?.any}
                       lock={locks ? locks[item.id] : item.review_lock} />
                   </div>
@@ -475,7 +476,8 @@ function HolderFace({ holder }: { holder: LockHolder }) {
   );
 }
 
-function ReviewSongRow({ interacted, host, submission, ignored, showDecision, activity, lock }: {
+function ReviewSongRow({ interacted, host, submission, ignored, showDecision, activity, lock, unreadReply }: {
+  unreadReply?: boolean;
   interacted?: boolean; host: Host; submission: ReviewSubmission; ignored?: string; showDecision: boolean; activity: number; lock?: ReviewLock;
 }) {
   const row = useRef<HTMLSpanElement>(null);
@@ -497,6 +499,9 @@ function ReviewSongRow({ interacted, host, submission, ignored, showDecision, ac
               ? " · Light review"
               : ""}
         </small>
+        {!showDecision && submission.status === "changes_requested" && <small className="review-history-decision">
+          {unreadReply && "Unread reply. "}{submission.priority ? "Holds priority slot" : "In backlog"}
+        </small>}
         {decision && <small className="review-history-decision">
           {decision}{activity > reviewTime(submission) ? ` · Active ${ago(activity)}` :
             submission.decided_at && ` · ${ago(submission.decided_at)}`}
@@ -557,6 +562,12 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
     const priority: ReviewSubmission[] = [];
     const backlog: ReviewSubmission[] = [];
     const notified = new Set(entries.filter(isReviewerNotification).map(entry => entry.payload?.submission_id));
+    const replies = new Set<string>();
+    for (const entry of entries) {
+      if (!entry.read && entry.kind === "submission.reply" && entry.payload?.submission_id)
+        replies.add(entry.payload.submission_id);
+    }
+    const changes = [...queue.changes].sort((a, b) => Number(replies.has(b.id)) - Number(replies.has(a.id)));
     for (const item of queue.reviews) {
       if (!reviewer || item.submitter_id === account) continue;
       const lock = locks ? locks[item.id] : item.review_lock;
@@ -564,7 +575,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
       if (started && !ignored.has(item.id)) followUps.push(item);
       else (item.priority ? priority : backlog).push(item);
     }
-    return { followUps, priority, backlog };
+    return { followUps, priority, backlog, changes, replies };
   }, [queue, activity, account, entries, locks, ignored, reviewer]);
   const historyCache = useReviewHistory(reviewer ? account : undefined, notifications);
   const [notice, setNotice] = useState("");
@@ -696,6 +707,11 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
       </ClipboardSection>}
       {reviewer ? <>
         {reviewSection("Priority", sections.priority)}
+        {!!sections.changes.length && <ClipboardSection title="Changes Requested" count={sections.changes.length} collapsed>
+          <p className="review-empty">Each submitter has one priority slot. Requesting changes keeps that slot occupied.</p>
+          <ReviewList host={host} active={listActive} historyCache={historyCache} onPick={pick}
+            queueItems={sections.changes} replies={sections.replies} />
+        </ClipboardSection>}
         {reviewSection("Backlog", sections.backlog)}
       </> : <ClipboardSection title="Public Queue" count={publicRows.length}>
         <div className="whats-new-pane">
