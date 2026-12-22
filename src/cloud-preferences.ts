@@ -38,11 +38,6 @@ const shared = [
 
 const wireName = (key: keyof Settings) => key === "connection_status" ? "show_connection_status" : key;
 
-// The shared schema only accepts Lyssna, Legacy and Custom.
-export function localPreset(preset: unknown) {
-  return !!preset && !["Lyssna", "Legacy", "Custom"].includes(String(preset));
-}
-
 // These controls rebuild their lists from the IDs known to this plugin.
 function keepUnknown(patch: SettingsRecord, before: SettingsRecord, key: string, known: readonly string[]) {
   const previous = before[key];
@@ -53,10 +48,6 @@ function keepUnknown(patch: SettingsRecord, before: SettingsRecord, key: string,
 }
 
 export function preparePatch(patch: SettingsRecord, before: SettingsRecord) {
-  if (isRecord(patch.lyrics_animator) && localPreset(patch.lyrics_animator.preset)) {
-    delete patch.lyrics_animator.preset;
-    if (!Object.keys(patch.lyrics_animator).length) delete patch.lyrics_animator;
-  }
   for (const key of ["lyrics_source_order", "lyrics_sources_disabled"]) {
     keepUnknown(patch, before, key, defaults.lyrics_source_order);
   }
@@ -143,7 +134,6 @@ export function applyPreferences(cloud: SettingsRecord) {
     const value = cloud[wireName(key)] ?? defaults[key];
     if (key === "lyrics_animator" && isRecord(value)) {
       next.lyrics_animator = { custom: {}, saved: [], ...value };
-      if (localPreset(current.lyrics_animator.preset)) next.lyrics_animator.preset = current.lyrics_animator.preset;
     } else if (key === "lyric_song_offsets" && isRecord(value)) {
       next.lyric_song_offsets = Object.fromEntries(Object.entries(value).flatMap(([uri, offset]) => {
         const id = spotifySongKey(uri);

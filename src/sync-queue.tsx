@@ -5,7 +5,7 @@ import { BookmarkCheck, BookmarkPlus, ChevronLeft, ChevronRight, Disc3, Link2, L
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { lyssnaRequest } from "./lyssna-api";
 import { requestLyssnaLyrics } from "./lyssna-provider";
-import { watchLyssnaEvents } from "./creator/review-lock";
+import { watchLyssnaEvents } from "./lyssna-events";
 import { cataloguePath, type Host, type TtmlTrack } from "./host";
 import { reviewTrackInfo } from "./creator/review-api";
 import { TrackArtwork } from "./spotify-artwork";

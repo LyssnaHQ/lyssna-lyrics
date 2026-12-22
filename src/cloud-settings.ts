@@ -3,13 +3,14 @@ import { applyPreferences, cloudDefaults, localPreferences, preparePatch } from 
 import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaSessionIdentity, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs, subscribeActAs } from "./lyssna-act-as";
 import { lyssnaResponseError } from "./lyssna-api";
+import { watchLyssnaEvents } from "./lyssna-events";
 import { isRecord, type SettingsRecord } from "./lyssna/transfer-format";
 import { settingsEvent } from "./settings";
 import { creatorPreferenceEvent } from "./creator/preference-event";
 
 const storage = "lyssna-lyrics.cloud-settings.v1";
 const refresh = "lyssna-lyrics:sync-now";
-type Pairing = { account: string; baseline?: SettingsRecord };
+type Pairing = { account: string; baseline?: SettingsRecord; rev?: number; retained?: SettingsRecord };
 function pairing(): Pairing | undefined {
   try {
     const saved = JSON.parse(localStorage.getItem(storage) ?? "null");
@@ -57,13 +58,30 @@ function changes(before: SettingsRecord, now: SettingsRecord, existing?: Setting
   return Object.fromEntries(entries);
 }
 
+// After deletion, a later edit recreates just one setting. Preserve the other local
+// preferences until the server has a value for them again.
+function keepLocal(cloud: SettingsRecord, retained: SettingsRecord) {
+  for (const [key, value] of Object.entries(retained)) {
+    if (!Object.hasOwn(cloud, key)) {
+      Object.defineProperty(cloud, key, { value, enumerable: true, configurable: true, writable: true });
+      continue;
+    }
+    const remote = cloud[key];
+    if (isRecord(value) && isRecord(remote)) {
+      keepLocal(remote, value);
+      if (Object.keys(value).length) continue;
+    }
+    delete retained[key];
+  }
+}
+
 async function request(account: string, patch?: SettingsRecord) {
   const response = await lyssnaAccountRequest("/v1/me/settings", patch, patch ? "PATCH" : undefined, account, true);
   if (!response) throw new Error("Couldn't reach Lyssna. Sync will retry.");
   if (!response.ok) throw await lyssnaResponseError(response, "sync settings");
   const data = await response.json();
-  if (!isRecord(data?.settings)) throw new Error("Invalid settings response.");
-  return data.settings;
+  if (!isRecord(data?.settings) || !Number.isSafeInteger(data.rev)) throw new Error("Invalid settings response.");
+  return { settings: data.settings, rev: data.rev as number };
 }
 
 export function startCloudSettings() {
@@ -72,7 +90,9 @@ export function startCloudSettings() {
   let queued = false;
   let applying = false;
   let timer: number | undefined;
-  let lastAttempt = 0;
+  let stopEvents: (() => void) | undefined;
+  let incoming: number | undefined;
+  let force = false;
 
   function schedule() {
     if (applying || !status.account) return;
@@ -90,7 +110,6 @@ export function startCloudSettings() {
     const active = () => current === generation && session === lyssnaSessionIdentity() &&
       cachedLyssnaProfile()?.id === account && !readActAs() && pairing()?.account === account;
     running = true;
-    lastAttempt = Date.now();
     try {
       const profile = cachedLyssnaProfile() ?? await readLyssnaProfile();
       if (current === generation && profile?.id && profile.id !== account) {
@@ -100,27 +119,67 @@ export function startCloudSettings() {
         return;
       }
       if (!active() || profile?.id !== account) return;
-      report("Syncing...", true);
+      stopEvents ??= watchLyssnaEvents("/v1/me/sync/events", (event, data) => {
+        if (!active() || !isRecord(data)) return;
+        const rev = event === "state" ? data.settings_rev : event === "settings" ? data.rev : undefined;
+        if (typeof rev !== "number" || !Number.isSafeInteger(rev) || rev < 0) return;
+        incoming = rev;
+        // A PATCH may still be in flight when its own event arrives.
+        if (running || rev !== pairing()?.rev) void run();
+        else report("Synced at " + new Date().toLocaleTimeString() + ".");
+      });
       const snapshot = localPreferences();
-      const remote = baseline ? undefined : await request(account);
+      if (!baseline || saved.rev === undefined) report("Syncing...", true);
+      const remote = baseline && saved.rev !== undefined ? undefined : await request(account);
       if (!active()) return;
-      const patch = changes(baseline ?? cloudDefaults, snapshot, remote);
+      const patch = changes(baseline ?? cloudDefaults, snapshot, baseline ? undefined : remote?.settings);
+      // Upgrade the first Canary's baseline, which recorded these presets without uploading them.
+      if (baseline && remote && remote.rev && isRecord(snapshot.lyrics_animator) &&
+          (!isRecord(remote.settings.lyrics_animator) || !remote.settings.lyrics_animator.preset)) {
+        const { preset } = snapshot.lyrics_animator;
+        if (preset === "AppleStyle" || preset === "Bouncy") {
+          patch.lyrics_animator = { ...(isRecord(patch.lyrics_animator) ? patch.lyrics_animator : {}), preset };
+        }
+      }
       preparePatch(patch, baseline ?? cloudDefaults);
-      const cloud = Object.keys(patch).length ? await request(account, patch) : remote ?? await request(account);
+      const upload = Object.keys(patch).length > 0;
+      if (!upload && !remote && !force) {
+        if (incoming === undefined || incoming === saved.rev) return;
+        if (incoming === 0) {
+          localStorage.setItem(storage, JSON.stringify({ ...saved, rev: 0 }));
+          report("Cloud settings cleared. Local settings kept.");
+          return;
+        }
+      }
+      report("Syncing...", true);
+      incoming = undefined;
+      force = false;
+      const cloud = upload ? await request(account, patch) : remote ?? await request(account);
       if (!active()) return;
 
       // If a control changed in flight, keep the newer local state and send just its delta next.
       if (Object.keys(changes(snapshot, localPreferences())).length) {
-        localStorage.setItem(storage, JSON.stringify({ account, baseline: snapshot }));
+        localStorage.setItem(storage, JSON.stringify({ ...saved, baseline: snapshot }));
+        force = true;
         queued = true;
         return;
       }
       applying = true;
-      applyPreferences(cloud);
-      localStorage.setItem(storage, JSON.stringify({ account, baseline: localPreferences() }));
+      const previous = saved.rev === 0 && baseline ? changes(cloudDefaults, baseline) : saved.retained;
+      const retained = previous && changes({}, previous, patch);
+      if (cloud.rev !== 0) {
+        if (retained) keepLocal(cloud.settings, retained);
+        applyPreferences(cloud.settings);
+      }
+      localStorage.setItem(storage, JSON.stringify({ account, baseline: localPreferences(), rev: cloud.rev, retained }));
       report("Synced at " + new Date().toLocaleTimeString() + ".");
     } catch (error) {
-      if (current === generation) report(error instanceof Error ? error.message : "Sync failed. Will retry.");
+      if (current === generation) {
+        report(error instanceof Error ? error.message : "Sync failed. Will retry.");
+        force = true;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(run, 60_000);
+      }
     } finally {
       applying = false;
       running = false;
@@ -130,21 +189,25 @@ export function startCloudSettings() {
 
   function restart() {
     generation++;
+    stopEvents?.();
+    stopEvents = undefined;
+    incoming = undefined;
+    force = false;
     window.clearTimeout(timer);
     report(readActAs() ? "Paused while acting as another user." : "");
     if (status.account) void run();
   }
-  function focus() {
-    if (status.account && Date.now() - lastAttempt > 15_000) void run();
+  function manual() {
+    if (pairing()?.account !== status.account) return restart();
+    force = true;
+    void run();
   }
   const stopAccount = subscribeLyssnaAccount(restart);
   const stopActAs = subscribeActAs(restart);
-  const poll = window.setInterval(focus, 60_000);
   window.addEventListener(settingsEvent, schedule);
   window.addEventListener(creatorPreferenceEvent, schedule);
-  window.addEventListener(refresh, restart);
+  window.addEventListener(refresh, manual);
   window.addEventListener("online", restart);
-  window.addEventListener("focus", focus);
   restart();
   return () => {
     generation++;
@@ -152,11 +215,10 @@ export function startCloudSettings() {
     stopAccount();
     stopActAs();
     window.clearTimeout(timer);
-    window.clearInterval(poll);
+    stopEvents?.();
     window.removeEventListener(settingsEvent, schedule);
     window.removeEventListener(creatorPreferenceEvent, schedule);
-    window.removeEventListener(refresh, restart);
+    window.removeEventListener(refresh, manual);
     window.removeEventListener("online", restart);
-    window.removeEventListener("focus", focus);
   };
 }

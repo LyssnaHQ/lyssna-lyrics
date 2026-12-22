@@ -1,5 +1,6 @@
+import { watchLyssnaEvents } from "../lyssna-events";
 import { useEffect, useRef, useState } from "react";
-import { cachedLyssnaProfile, lyssnaAccountStream, readLyssnaProfile } from "../lyssna-account";
+import { cachedLyssnaProfile, readLyssnaProfile } from "../lyssna-account";
 import { releaseReviewLock, takeReviewLock, type LockHolder, type ReviewLock, type ReviewLockState, type ReviewSubmission } from "./review-api";
 
 // The review lock: the reviewer working on a submission. Opening a pending submission takes it, the open event
@@ -13,62 +14,6 @@ interface LockEvent {
   reason: "taken" | "takeover" | "renewed" | "released" | "left" | "expired" | "closed";
   previous?: LockHolder;
   status?: string;
-}
-
-const pause = (ms: number, signal: AbortSignal) => new Promise<void>(resolve => {
-  const timer = window.setTimeout(resolve, ms);
-  signal.addEventListener("abort", () => { window.clearTimeout(timer); resolve(); }, { once: true });
-});
-
-async function readEvents(body: ReadableStream<Uint8Array>, on: (event: string, data: unknown) => void, signal: AbortSignal) {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  signal.addEventListener("abort", () => void reader.cancel().catch(() => {}), { once: true });
-  let buffer = "";
-  let event = "";
-  let data = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done || signal.aborted) return;
-    buffer += decoder.decode(value, { stream: true });
-    let end: number;
-    while ((end = buffer.indexOf("\n")) >= 0) {
-      const line = buffer.slice(0, end).replace(/\r$/, "");
-      buffer = buffer.slice(end + 1);
-      if (!line) {
-        if (event) {
-          try { on(event, JSON.parse(data)); }
-          catch { /* a malformed event is skipped */ }
-        }
-        event = data = "";
-      } else if (line.startsWith("event:")) event = line.slice(6).trim();
-      else if (line.startsWith("data:")) data += (data ? "\n" : "") + line.slice(5).trimStart();
-    }
-  }
-}
-
-/** Follows a review event stream, reconnecting when it ends, until the returned function is called. */
-export function watchLyssnaEvents(path: string, on: (event: string, data: unknown) => void, connected?: () => void) {
-  const abort = new AbortController();
-  void (async () => {
-    let retry = 3_000;
-    while (!abort.signal.aborted) {
-      let wait = retry;
-      retry = Math.min(retry * 2, 60_000);
-      try {
-        const response = await lyssnaAccountStream(path, abort.signal);
-        // signed out, not a reviewer, or no such submission: asking again soon won't help
-        if (!response || [401, 403, 404].includes(response.status)) wait = 60_000;
-        else if (response.ok && response.body) {
-          connected?.();
-          wait = retry = 3_000;
-          await readEvents(response.body, on, abort.signal);
-        } else wait = Math.max(wait, Number(response.headers.get("Retry-After")) * 1_000 || 0);
-      } catch { /* dropped: reconnect below */ }
-      await pause(wait, abort.signal);
-    }
-  })();
-  return () => abort.abort();
 }
 
 export const holderName = (holder: LockHolder) => holder.username ? `@${holder.username}` : "A deleted account";
