@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-5ff1331
+
+### ✨ Highlights
+
+- On wide **Canvas** views, the song title, year, and artist now sit beside the New Year countdown.
+
 ## v1.8.0-28e2a80
 
 ### 🛠️ Fixes
