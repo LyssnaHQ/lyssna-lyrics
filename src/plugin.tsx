@@ -77,6 +77,8 @@ import { ReviewQuoteMenu, reviewQuoteTarget, type ReviewQuoteTarget } from "./cr
 import type { ReviewQuote } from "./creator/review-quotes";
 import { placeReviewSidebar, resizeReviewSidebar, reviewPanelKind, watchNativeSidebar } from "./creator/review-sidebar";
 import { reviewTopbar } from "./creator/review-topbar";
+import { whatsNewTopbar } from "./whats-new-topbar";
+import { WhatsNewPanel } from "./whats-new-releases";
 import { connectionTopbar } from "./connection-status";
 import { startWrapped } from "./wrapped-view";
 import { currentWrappedCue, subscribeWrappedCue, type WrappedCue } from "./wrapped-playback";
@@ -114,7 +116,7 @@ import windowDragCss from "./window-drag.css?inline";
 
 const popupGlassAttribute = "data-lyssna-liquid-glass";
 const provisionalLyricsDelayMs = 120;
-const sidebarStorage = { review: "lyssna-lyrics.review-sidebar-open" };
+const sidebarStorage = { review: "lyssna-lyrics.review-sidebar-open", "whats-new": "lyssna-lyrics.whats-new-sidebar-open" };
 type SidebarKind = keyof typeof sidebarStorage;
 
 function useLiveSettings() {
@@ -1713,6 +1715,8 @@ function startPlugin(host: Host, options: BuildOptions) {
   let button: ReturnType<Host["button"]> | undefined;
   let playbarButtons: ReturnType<typeof playbarViewButtons> | undefined;
   let reviewButton: ReturnType<typeof reviewTopbar> | undefined;
+  let whatsNewButton: ReturnType<typeof whatsNewTopbar> | undefined;
+  const sidebarButton = (kind: SidebarKind) => kind === "review" ? reviewButton : whatsNewButton;
   let showPlaybarPopout = false;
   let showPlaybarCinema = false;
   let showSpotifyMotion = false;
@@ -2026,9 +2030,9 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (diagnosticLoggingEnabled())
       logDiagnostic("review", "close", { kind, source, native: reviewPanelKind(host.rightSidebarPanel()), restoreFocus });
     detachSidebar();
-    renderReviewPanel();
+    renderSidebar(kind);
     try { localStorage.removeItem(sidebarStorage[kind]); } catch { /* Storage may be unavailable. */ }
-    const button = reviewButton;
+    const button = sidebarButton(kind);
     button?.sync(false);
     if (restoreFocus) button?.focus();
   }
@@ -2040,7 +2044,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   }
 
   function openSidebar(kind: SidebarKind, source: "toolbar" | "restore") {
-    if (!lyssnaSessionIdentity()) return;
+    if (kind === "review" && !lyssnaSessionIdentity()) return;
     if (disposed || sidebar?.kind === kind) return;
     closeSidebar(false, "toolbar");
     if (diagnosticLoggingEnabled()) logDiagnostic("review", "open", {
@@ -2066,15 +2070,22 @@ function startPlugin(host: Host, options: BuildOptions) {
     }
     const { container, shadow, panelId } = mounted;
     const resize = resizeReviewSidebar(container, panelId, host.rightSidebarWidth,
-      "Resize Lyssna clipboard");
+      kind === "review" ? "Resize Lyssna clipboard" : "Resize What's New sidebar");
     shadow.prepend(resize.handle);
     sidebar = { kind, resize, placement: placeReviewSidebar(container),
       native: watchNativeSidebar(host.rightSidebarPanel, () => closeSidebar(false, "native-panel")) };
     window.addEventListener("resize", resizeSidebarLayout);
     syncSidebar();
     try { localStorage.setItem(sidebarStorage[kind], "1"); } catch { /* Storage may be unavailable. */ }
-    reviewButton?.sync(true);
-    renderReviewPanel();
+    sidebarButton(kind)?.sync(true);
+    renderSidebar(kind);
+  }
+
+  function renderSidebar(kind: SidebarKind) {
+    if (kind === "review") return renderReviewPanel();
+    panels[kind]?.root.render(<WhatsNewPanel host={host} active={sidebar?.kind === kind}
+      releaseBadge={whatsNewButton?.releaseBadge} onClose={() => closeSidebar()}
+      openNative={() => { closeSidebar(false); whatsNewButton?.openNative(); }} />);
   }
 
   async function openNotifiedReview(id: string, signal: AbortSignal) {
@@ -2268,7 +2279,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     const closeCreator = () => {
       setCreator(false);
       window.requestAnimationFrame(() => {
-        if (sidebar) reviewButton?.focus();
+        if (sidebar) sidebarButton(sidebar.kind)?.focus();
         else playbarButtons?.focusCreator();
       });
     };
@@ -2341,6 +2352,12 @@ function startPlugin(host: Host, options: BuildOptions) {
   document.addEventListener("keydown", openFullscreenShortcut);
   const stopProfileSettings = host.profileMenuItem("Lyssna Lyrics settings", openProfileSettings);
   const uploadAs = uploadAsTopbar(host);
+  whatsNewButton = whatsNewTopbar(() => {
+    if (sidebar?.kind === "whats-new") closeSidebar(true, "toolbar");
+    else openSidebar("whats-new", "toolbar");
+  }, host);
+  try { if (localStorage.getItem(sidebarStorage["whats-new"]) === "1") openSidebar("whats-new", "restore"); }
+  catch { /* Storage may be unavailable. */ }
   reviewButton = reviewTopbar(host, notifications, () => {
     if (sidebar?.kind === "review") closeSidebar(true, "toolbar");
     else openSidebar("review", "toolbar");
@@ -2482,6 +2499,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     uploadAs.sync();
     connection?.sync();
     reviewButton?.sync(sidebar?.kind === "review");
+    whatsNewButton?.sync(sidebar?.kind === "whats-new");
     syncSidebar();
     if (pendingView) restoreView();
     else if (!rememberedView && !switchingLyricsView && host.viewLocation()) rememberView(false);
@@ -2556,10 +2574,12 @@ function startPlugin(host: Host, options: BuildOptions) {
       connection?.dispose();
       button?.remove();
       reviewButton?.dispose();
+      whatsNewButton?.dispose();
       stopSubmissionPlaylist();
       notifications.dispose();
       feedbackSeek?.abort();
       disposeSidebarPanel("review");
+      disposeSidebarPanel("whats-new");
       viewButtons.dispose();
       spotifyMotion.dispose();
       motionPrefetch.dispose();

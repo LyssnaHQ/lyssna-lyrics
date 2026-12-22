@@ -1,5 +1,11 @@
 @import "./lyssna/toggle.css";
 
+.spotify-releases {
+  container: news-panel / inline-size;
+}
+.spotify-releases > .review-head {
+  min-height: 48px;
+}
 .review-panel.whats-new-panel {
   scroll-padding-top: 54px;
   scrollbar-gutter: stable;
