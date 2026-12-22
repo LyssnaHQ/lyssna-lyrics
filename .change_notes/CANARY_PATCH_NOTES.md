@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-d6ac43c
+
+### 🛠️ Fixes
+
+- If **Sync settings** showed a 403 error, go to **Settings > Account > Connect sync** and approve access with your current Lyssna account. You can stay signed in.
+
 ## v1.8.0-9d41e41
 
 ### ✨ Highlights
