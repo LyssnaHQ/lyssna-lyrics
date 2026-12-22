@@ -954,9 +954,8 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 .lyssna-lyrics-view .canvas-lyrics:not(.narrow) :is(.lyrics-title, .lyrics-artists) {
   position: static;
   translate: 0 var(--canvas-row-shift, 0px);
-  max-width: var(--canvas-song-width, 100%);
-  align-self: var(--canvas-song-align, auto);
-  width: auto;
+  max-width: 100%;
+  width: var(--canvas-song-width, auto);
   margin: 0;
   text-align: left;
 }
@@ -990,15 +989,35 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   align-items: flex-end;
 }
 
-.lyssna-lyrics-view .canvas-lyrics.artwork-right:not(.narrow) :is(.lyrics-title, .lyrics-artists) {
+.lyssna-lyrics-view .canvas-lyrics:not(.narrow, .artwork-right) .lyrics-details[data-beside-clock] {
+  align-items: flex-end;
+}
+
+.lyssna-lyrics-view .canvas-lyrics.artwork-right:not(.narrow) .lyrics-details[data-beside-clock] {
+  align-items: flex-start;
+}
+
+.lyssna-lyrics-view .canvas-lyrics [data-beside-clock] .lyrics-artists {
+  box-sizing: border-box;
+}
+
+.lyssna-lyrics-view .canvas-lyrics:not(.narrow) [data-beside-clock] :is(.lyrics-title .marquee-content, .lyrics-artists:has(> .lyrics-year:first-child), .lyrics-artist-names:first-child .marquee-content) {
+  padding-left: 0.4rem;
+}
+
+.lyssna-lyrics-view .canvas-lyrics:not(.narrow) [data-beside-clock] .lyrics-artists:has(> .lyrics-artist-names:first-child) {
+  padding-left: 0;
+}
+
+.lyssna-lyrics-view .canvas-lyrics.artwork-right:not(.narrow) .lyrics-details:not([data-beside-clock]) :is(.lyrics-title, .lyrics-artists) {
   text-align: right;
 }
 
-.lyssna-lyrics-view .canvas-lyrics.artwork-right:not(.narrow) .lyrics-artists {
+.lyssna-lyrics-view .canvas-lyrics.artwork-right:not(.narrow) .lyrics-details:not([data-beside-clock]) .lyrics-artists {
   justify-content: flex-end;
 }
 
-.lyssna-lyrics-view .canvas-lyrics.artwork-right:not(.narrow) :is(.lyrics-title, .lyrics-artist-names):not(.scrolling) .marquee-content {
+.lyssna-lyrics-view .canvas-lyrics.artwork-right:not(.narrow) .lyrics-details:not([data-beside-clock]) :is(.lyrics-title, .lyrics-artist-names):not(.scrolling) .marquee-content {
   margin-inline-start: auto;
 }
 

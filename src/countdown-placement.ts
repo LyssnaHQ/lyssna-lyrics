@@ -55,18 +55,21 @@ function stackCanvasRows(details: HTMLElement, clock: HTMLElement, available: nu
   const split = available < details.offsetWidth;
   if (split) {
     details.style.setProperty("--canvas-song-width", (details.offsetWidth - available - 24) + "px");
-    details.style.setProperty("--canvas-song-align", details.closest(".artwork-right") ? "flex-start" : "flex-end");
+    details.dataset.besideClock = "";
   }
   const metadata = split ? [] : Array.from(details.querySelectorAll<HTMLElement>(".lyrics-title, .lyrics-artists"));
   const countdown = Array.from(clock.querySelectorAll<HTMLElement>(":scope > *"));
-  const rows = [...metadata, ...countdown].map(node => {
-    const song = metadata.includes(node);
+  function measure(node: HTMLElement, song: boolean) {
     const parent = song ? details : clock;
     const scale = song ? 1 : Math.min(1, available / Math.max(1, node.offsetWidth));
     const center = parent.offsetHeight - node.offsetTop - node.offsetHeight / 2;
     return { node, song, center, scale, width: node.offsetWidth * scale, height: node.offsetHeight * scale };
-  });
-  rows.sort((a, b) => b.width - a.width);
+  }
+  // Stack bottom up. Keep the cities and progress bar together as one group.
+  const timer = countdown.reverse().map(node => measure(node, false));
+  const groups = [timer, ...metadata.map(node => [measure(node, true)])];
+  const width = (group: typeof timer) => Math.max(...group.map(row => row.width));
+  const rows = groups.sort((a, b) => width(b) - width(a)).flat();
   let bottom = 0;
   for (const [index, row] of rows.entries()) {
     if (index) bottom += row.song && rows[index - 1].song ? 4 : 9;
@@ -77,7 +80,7 @@ function stackCanvasRows(details: HTMLElement, clock: HTMLElement, available: nu
   }
   return () => {
     details.style.removeProperty("--canvas-song-width");
-    details.style.removeProperty("--canvas-song-align");
+    delete details.dataset.besideClock;
     for (const { node } of rows) {
       node.style.removeProperty("--canvas-row-shift");
       node.style.removeProperty("--canvas-row-scale");
