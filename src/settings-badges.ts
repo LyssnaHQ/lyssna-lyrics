@@ -58,7 +58,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   split_existing_words: { revision: 7, label: "Updated" },
   lyrics_sections: { revision: 1, label: "Updated" },
   "diagnostic-log": { revision: 1, label: "Updated" },
-  connection_status: { revision: 2, label: "Updated" },
+  connection_status: { revision: 3, label: "Updated" },
   size: { revision: 4, label: "Updated" },
   ttml_creator: { revision: 1, label: "Updated" },
   recording_output: { revision: 3, label: "Updated" },

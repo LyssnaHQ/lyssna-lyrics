@@ -44,14 +44,41 @@ async function measure(label: string, request: () => Promise<Response | string |
 
 const pingInterval = 30_000;
 const fullInterval = 600_000;
+const pingUrl = lyssnaApiOrigin + "/health";
+function healthRequest() {
+  return fetch(pingUrl, {
+    cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(8000),
+  });
+}
+
+async function measurePing() {
+  // Observe this fetch even when Spotify's resource timing buffer is full.
+  const start = performance.now();
+  let timing: PerformanceResourceTiming | undefined;
+  const collect = (entries: PerformanceEntry[]) => {
+    timing ??= entries.find(entry => entry.name === pingUrl && entry.startTime >= start) as PerformanceResourceTiming | undefined;
+  };
+  const observer = new PerformanceObserver(list => collect(list.getEntries()));
+  observer.observe({ entryTypes: ["resource"] });
+  try {
+    let response: Response | undefined;
+    const probe = await measure("Lyssna API", async () => response = await healthRequest());
+    // Keep measuring time to headers. Timing entries arrive after the body finishes.
+    await response?.arrayBuffer().catch(() => {});
+    collect(observer.takeRecords());
+    if (timing && timing.connectStart !== timing.connectEnd) probe.ms = undefined;
+    return probe;
+  } finally {
+    observer.disconnect();
+  }
+}
+
 let lastPing = 0;
 let recent: Promise<Probe> | undefined;
 function ping() {
   if (!recent || Date.now() - lastPing >= pingInterval) {
     lastPing = Date.now();
-    recent = measure("Lyssna API", () => fetch(lyssnaApiOrigin + "/health", {
-      cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(8000),
-    }));
+    recent = measurePing();
   }
   return recent;
 }
@@ -84,6 +111,7 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const refresh = useRef(() => {});
+  const warmup = useRef<Promise<unknown> | undefined>(undefined);
   useEffect(() => {
     let live = true;
     let running = false;
@@ -93,6 +121,8 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
       if (!live || running || !navigator.onLine || document.hidden) return;
       running = true;
       window.clearTimeout(timer);
+      await warmup.current;
+      if (!live) return;
       const full = force || Date.now() - lastFull >= fullInterval;
       if (full) setBusy(true);
       const next = ping();
@@ -170,7 +200,10 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
       onClick={() => {
         setOpen(!open);
         setCopy("Copy diagnostics");
-        if (!open && (!checked || Date.now() - checked >= pingInterval)) refresh.current();
+        if (!open && navigator.onLine) {
+          warmup.current = healthRequest().then(response => response.arrayBuffer()).catch(() => {});
+          if (!checked || Date.now() - checked >= pingInterval) refresh.current();
+        }
       }}><i />{label}</button>
     {open && createPortal(<div ref={panel} className="lyssna-connection-panel" role="dialog" aria-label="Connection status"
       style={{ top: (button.current?.getBoundingClientRect().bottom ?? 48) + 10,
