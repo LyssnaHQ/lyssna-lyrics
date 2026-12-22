@@ -34,6 +34,32 @@
   overflow-wrap: anywhere;
 }
 .sync-queue .lyssna-dropdown { width: 100%; }
+.pending-section {
+  min-width: 0;
+}
+.pending-section + .pending-section {
+  border-top: 1px solid #ffffff1a;
+  padding-top: 14px;
+}
+.pending-section .whats-new-group-heading span {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.pending-section .pending-position {
+  color: var(--review-accent);
+  font-variant-numeric: tabular-nums;
+}
+@container news-panel (width < 320px) {
+  .pending-section .review-list > .wanted-row {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .pending-section .wanted-row .whats-new-cover {
+    width: 40px;
+    height: 40px;
+  }
+}
 .sync-queue .wanted-link {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;

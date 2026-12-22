@@ -65,6 +65,7 @@ export interface ReviewSubmission {
   major_rewrite: boolean;
   light_review: boolean;
   priority: boolean;
+  priority_at?: string;
   submitted_at: string;
   decided_by?: string;
   decided_at?: string;
@@ -137,6 +138,9 @@ const segment = (value: string) => encodeURIComponent(value);
 
 export const reviewQueue = (lane: ReviewLane, limit = 50) =>
   get<ReviewSubmission[]>(`/v1/queue?lane=${lane}&limit=${limit}`);
+
+export const pendingReviews = (accountId: string, offset: number, limit: number) =>
+  get<ReviewSubmission[]>(`/v1/submissions?status=pending&limit=${limit}&offset=${offset}`, accountId);
 
 const decisionLabels = new Map([
   ["approved", "Approved"],

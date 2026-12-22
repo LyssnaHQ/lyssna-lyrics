@@ -2087,7 +2087,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   function renderSidebar(kind: SidebarKind) {
     if (kind === "pending") {
       panels[kind]?.root.render(sidebar?.kind === kind && lyssnaSessionIdentity()
-        ? <PendingQueuePanel host={host} onPlay={playFeedbackTrack} onClose={() => closeSidebar()} /> : <Fragment />);
+        ? <PendingQueuePanel host={host} onPlay={playFeedbackTrack} onReview={openNotifiedReview} onClose={() => closeSidebar()} /> : <Fragment />);
       return;
     }
     if (kind === "review") {

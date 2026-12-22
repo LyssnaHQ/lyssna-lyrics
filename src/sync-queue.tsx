@@ -1,12 +1,13 @@
 import { Dropdown } from "./dropdown";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, useSyncExternalStore } from "react";
-import { BookmarkCheck, BookmarkPlus, ChevronDown, ChevronLeft, ChevronRight, Disc3, Play, RefreshCw, Star, X } from "lucide-react";
+import { BookmarkCheck, BookmarkPlus, ChevronDown, ChevronLeft, ChevronRight, ClipboardCheck, Disc3, Play, RefreshCw, Star, X } from "lucide-react";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { lyssnaRequest } from "./lyssna-api";
 import { requestLyssnaLyrics } from "./lyssna-provider";
 import { watchLyssnaEvents } from "./creator/review-lock";
 import { cataloguePath, type Host, type TtmlTrack } from "./host";
-import { reviewTrackInfo } from "./creator/review-api";
+import { ignoredReviews } from "./creator/review-ignore";
+import { canReview, pendingReviews, reviewTrackInfo, type ReviewSubmission } from "./creator/review-api";
 import { TrackArtwork } from "./spotify-artwork";
 import { CatalogueLink } from "./track-metadata";
 import { useReviewTrack } from "./creator/use-review-track";
@@ -53,8 +54,8 @@ function artistPath(links: TtmlTrack["artists"] | undefined, name: string, index
   return cataloguePath(artist?.uri ?? (artist?.id && "spotify:artist:" + artist.id));
 }
 
-function QueueRow({ host, item, children, onPlay }: {
-  host: Host; item: Item | PendingSubmission; children?: ReactNode; onPlay(uri: string): void;
+function QueueRow({ host, item, children, position, onPlay }: {
+  host: Host; item: Item | PendingSubmission; position?: number; children?: ReactNode; onPlay(uri: string): void;
 }) {
   const row = useRef<HTMLLIElement>(null);
   const id = /^[a-zA-Z0-9]{22}$/.test(item.spotify_id ?? "") ? item.spotify_id : undefined;
@@ -92,6 +93,7 @@ function QueueRow({ host, item, children, onPlay }: {
           }}>{name}</a>
         </Fragment>;
       })}</span>}
+      {position && <strong className="pending-position">#{position} in queue</strong>}
       {"submitted_at" in item ? Number.isFinite(submitted) && <small>
         Submitted <time dateTime={item.submitted_at}>{submittedDate.format(submitted)}</time>
       </small> : <small>{item.requests > 0 && `${item.requests} request${item.requests === 1 ? "" : "s"} · `}
@@ -106,62 +108,159 @@ function QueueRow({ host, item, children, onPlay }: {
   </li>;
 }
 
-export function PendingQueuePanel({ host, onPlay, onClose }: { host: Host; onPlay(uri: string): Promise<void>; onClose(): void }) {
-  const [page, setPage] = useState<{ items: PendingSubmission[]; total: number; next: number }>();
-  const [request, load] = useState({ offset: 0 });
+type PendingQueue = {
+  items: PendingSubmission[];
+  mine: Set<string>;
+  reviews?: string[];
+  warning?: string;
+};
+
+async function loadPendingQueue(signal: AbortSignal): Promise<PendingQueue> {
+  const profile = cachedLyssnaProfile() ?? await readLyssnaProfile().catch(() => undefined);
+  const pending = new Map<string, PendingSubmission>();
+  let offset = 0;
+  while (true) {
+    signal.throwIfAborted();
+    const response = await lyssnaAccountRequest(`/v1/submissions/pending?limit=100&offset=${offset}`, undefined, undefined, profile?.id, true);
+    if (!response || response.status === 401 || response.status === 403) throw new Error("Sign in to Lyssna to see the queue.");
+    if (!response.ok) throw new Error();
+    const { submissions, total }: { submissions: PendingSubmission[]; total: number } = await response.json();
+    if (!Array.isArray(submissions) || !Number.isSafeInteger(total) || total < 0) throw new Error();
+    for (const item of submissions) pending.set(item.id, item);
+    offset += submissions.length;
+    if (!submissions.length || offset >= total) break;
+  }
+
+  // Public pages arrive newest first. Rank before splitting so hidden or ignored rows still count.
+  const items = [...pending.values()].reverse();
+  const mine = new Set<string>();
+  const queue: PendingQueue = { items, mine };
+  if (!items.length) return queue;
+  signal.throwIfAborted();
+  if (!profile?.id) return { ...queue, warning: "Could not load your account. Showing the public queue." };
+  if (canReview(profile.role)) {
+    try {
+      // The two reviewer lanes cap at 200 each. The pending filter supports pagination.
+      const submissions = new Map<string, ReviewSubmission>();
+      for (let start = 0; start < items.length; start += 200) {
+        signal.throwIfAborted();
+        const page = await pendingReviews(profile.id, start, 200);
+        for (const row of page) if (pending.has(row.id)) submissions.set(row.id, row);
+        if (page.length < 200) break;
+      }
+      const reviews: ReviewSubmission[] = [];
+      for (const row of submissions.values()) {
+        if (row.submitter_id === profile.id) mine.add(row.id);
+        else if (!row.review_lock || row.review_lock.user.id === profile.id) reviews.push(row);
+      }
+      queue.reviews = reviews.sort((a, b) => Number(b.priority) - Number(a.priority) ||
+        Date.parse(a.priority_at ?? a.submitted_at) - Date.parse(b.priority_at ?? b.submitted_at)).map(row => row.id);
+      if (submissions.size === items.length) return queue;
+    } catch (error) {
+      queue.warning = error instanceof Error ? error.message : "Could not load reviews to check.";
+    }
+  }
+
+  try {
+    signal.throwIfAborted();
+    const response = await lyssnaAccountRequest("/v1/me/submissions?limit=200", undefined, undefined, profile.id, true);
+    if (!response?.ok) throw new Error();
+    const history: ReviewSubmission[] = await response.json();
+    for (const item of history) if (pending.has(item.id)) mine.add(item.id);
+    // Account history stops at 200. Only check older pending rows beyond that window.
+    if (history.length === 200) {
+      const cutoff = Date.parse(history[199].submitted_at);
+      for (const item of items) {
+        if (Date.parse(item.submitted_at) > cutoff) break;
+        if (mine.has(item.id) || queue.reviews?.includes(item.id)) continue;
+        signal.throwIfAborted();
+        const detail = await lyssnaAccountRequest("/v1/submissions/" + encodeURIComponent(item.id), undefined, undefined, profile.id, true);
+        if (detail?.status === 404) continue;
+        if (!detail?.ok) throw new Error();
+        if ((await detail.json()).submitter_id === profile.id) mine.add(item.id);
+      }
+    }
+  } catch {
+    queue.warning = "Some of your submissions may appear in Public Queue. Try refreshing.";
+  }
+  return queue;
+}
+
+export function PendingQueuePanel({ host, onPlay, onReview, onClose }: {
+  host: Host; onPlay(uri: string): Promise<void>; onReview(id: string, signal: AbortSignal): Promise<void>; onClose(): void;
+}) {
+  const [queue, setQueue] = useState<PendingQueue>();
+  const [generation, refresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [opening, setOpening] = useState<string>();
+  const request = useRef<AbortController>(undefined);
+  const ignored = useSyncExternalStore(ignoredReviews.subscribe, ignoredReviews.all);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    request.current = controller;
     setLoading(true);
     setError("");
-    const { offset } = request;
-    void lyssnaAccountRequest(`/v1/submissions/pending?limit=25&offset=${offset}`, undefined, undefined, undefined, true)
-      .then(async response => {
-        if (signal.aborted) return;
-        if (!response || response.status === 401 || response.status === 403) {
-          setPage(undefined);
-          setError("Sign in to Lyssna to see the queue.");
-          return;
-        }
-        if (!response.ok) throw new Error();
-        const { submissions, total }: { submissions: PendingSubmission[]; total: number } = await response.json();
-        if (!Array.isArray(submissions) || !Number.isSafeInteger(total) || total < 0) throw new Error();
-        if (signal.aborted) return;
-        setPage(previous => {
-          // The queue can shift between pages. Advance by raw rows consumed,
-          // keeping separate submissions for the same song in server order.
-          const unique = new Map<string, PendingSubmission>();
-          if (offset && total) for (const item of previous?.items ?? []) unique.set(item.id, item);
-          for (const item of submissions) unique.set(item.id, item);
-          return { items: [...unique.values()], total, next: submissions.length ? offset + submissions.length : total };
-        });
-      })
-      .catch(() => { if (!signal.aborted) setError("Could not load pending songs. Try refreshing."); })
-      .finally(() => { if (!signal.aborted) setLoading(false); });
+    void loadPendingQueue(signal).then(result => {
+      if (!signal.aborted) setQueue(result);
+    }).catch(error => {
+      if (!signal.aborted) setError(error.message || "Could not load pending songs. Try refreshing.");
+    }).finally(() => { if (!signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [request]);
+  }, [generation]);
+
+  async function openReview(id: string) {
+    const signal = request.current?.signal;
+    if (!signal || opening) return;
+    setOpening(id);
+    setError("");
+    try { await onReview(id, signal); }
+    catch (error) {
+      if (!signal.aborted) setError(error instanceof Error ? error.message : "Could not open review.");
+    } finally { if (!signal.aborted) setOpening(undefined); }
+  }
+
+  const items = queue?.items ?? [];
+  const byId = new Map(items.map((item, index) => [item.id, { item, position: index + 1 }]));
+  const mine = items.filter(item => queue?.mine.has(item.id));
+  const reviews = (queue?.reviews ?? []).flatMap(id => {
+    const row = byId.get(id);
+    return row && !ignored.has(id) && !queue?.mine.has(id) ? [row.item] : [];
+  });
+  const assigned = new Set([...mine, ...reviews].map(item => item.id));
+  const remaining = items.filter(item => !assigned.has(item.id));
+  function section(title: string, rows: PendingSubmission[], kind: "mine" | "review" | "public") {
+    return <section className="pending-section" aria-label={title}>
+      <div className="whats-new-group-heading"><h4>{title}</h4><span>{rows.length}</span></div>
+      {kind === "mine" && <p className="review-empty">Position by wait time, oldest first. Review order may vary.</p>}
+      {rows.length ? <ul className="review-list">
+        {rows.map(item => <QueueRow key={item.id} host={host} item={item}
+          position={kind === "mine" ? byId.get(item.id)?.position : undefined}
+          onPlay={uri => void onPlay(uri).catch(() => setError("Could not play this track."))}>
+          {kind === "review" && <button type="button" className="review-icon" title="Open review"
+            aria-label={`Review ${item.title}`} disabled={!!opening || loading} aria-busy={opening === item.id}
+            onClick={() => void openReview(item.id)}><ClipboardCheck size={17} /></button>}
+        </QueueRow>)}
+      </ul> : <p className="review-empty">{items.length ? "No other submissions waiting." : "No lyrics are awaiting review."}</p>}
+    </section>;
+  }
 
   return <aside className="review-panel whats-new-panel" aria-label="In queue">
     <header className="review-head">
-      <h3>Awaiting review{page && ` (${page.total})`}</h3>
+      <h3>Awaiting review{queue && ` (${items.length})`}</h3>
       <button type="button" className="review-icon" title="Refresh queue" aria-label="Refresh queue"
-        disabled={loading} onClick={() => load({ offset: 0 })}><RefreshCw size={15} /></button>
+        disabled={loading || !!opening} onClick={() => refresh(n => n + 1)}><RefreshCw size={15} /></button>
       <button type="button" className="review-icon" aria-label="Close queue" onClick={onClose}><X size={17} /></button>
     </header>
-    <section className="whats-new-pane sync-queue">
-      <p className="review-empty">Newest submissions first.</p>
-      {page?.total === 0 && <p className="review-empty">No lyrics are awaiting review.</p>}
-      {!!page?.items.length && <ul className="review-list">
-        {page.items.map(item => <QueueRow key={item.id} host={host} item={item}
-          onPlay={uri => void onPlay(uri).catch(() => setError("Could not play this track."))} />)}
-      </ul>}
+    <div className="whats-new-pane sync-queue">
       {error && <p role="alert">{error}</p>}
       {loading && <p role="status">Loading songs...</p>}
-      {page && page.next < page.total && <button type="button" disabled={loading}
-        onClick={() => load({ offset: page.next })}>Load more</button>}
-    </section>
+      {queue?.warning && <p role="status">{queue.warning}</p>}
+      {!!mine.length && section("Your Pending Reviews", mine, "mine")}
+      {!!reviews.length && section("Reviews to Check", reviews, "review")}
+      {queue && section("Public Queue", remaining, "public")}
+    </div>
   </aside>;
 }
 
