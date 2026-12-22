@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-819d9ba
+
+### 🛠️ Fixes
+
+- **Canvas** again arranges the title, artist, New Year clock and upcoming cities from shortest to widest.
+
 ## v1.8.0-65bf288
 
 ### 🛠️ Fixes
