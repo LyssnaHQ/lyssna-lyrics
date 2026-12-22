@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-00cfba8
+
+### ✨ Highlights
+
+- **Changes Requested** now shows the newest requests first. Unread replies stay marked without moving older requests to the top.
+
 ## v1.8.0-7c884df
 
 ### ✨ Highlights
