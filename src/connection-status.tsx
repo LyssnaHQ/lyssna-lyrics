@@ -12,7 +12,17 @@ type Probe = {
   detail: string;
   ms?: number;
   status?: number;
+  // The Lyssna API server that answered, e.g. "vancouver-ca-priv-101-api.lyssna.org".
+  pop?: string;
 };
+
+// "vancouver-ca-priv-101-api.lyssna.org" -> "Vancouver, CA". A name in another shape is shown as it is.
+export function popName(host: string) {
+  const name = /^([a-z0-9-]+)-([a-z]{2})-[a-z0-9]+-\d+-api\./i.exec(host);
+  if (!name) return host;
+  const city = name[1].split("-").map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+  return city + ", " + name[2].toUpperCase();
+}
 
 async function measure(label: string, request: () => Promise<Response | string | null | undefined>): Promise<Probe> {
   const start = performance.now();
@@ -25,7 +35,8 @@ async function measure(label: string, request: () => Promise<Response | string |
     if (response.type === "opaque") return { label, health: "ok", ms, detail: "Reachable" };
     const status = response.status;
     const health = response.ok ? "ok" : status >= 500 ? "down" : "degraded";
-    return { label, status, health, ms, detail: response.ok ? "Connected" : status === 429 ? "Rate limited" : "HTTP " + status };
+    const pop = response.headers.get("lyssna-pop") || undefined;
+    return { label, status, health, ms, pop, detail: response.ok ? "Connected" : status === 429 ? "Rate limited" : "HTTP " + status };
   } catch {
     return { label, health: "down", detail: "Could not connect" };
   }
@@ -139,6 +150,7 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
   const down = !online || api?.health === "down" || checks.some(row => row.label === "Spotify servers" && row.health === "down");
   const state = down ? "down" : issues.length ? "degraded" : api ? "ok" : "skipped";
   const pingText = api?.ms != null ? api.ms + " ms" : "";
+  const server = api?.pop ? popName(api.pop) : "";
   const label = !online ? "Offline" : down ? "Disconnected" : issues.length ? "Issues" : pingText || "Checking";
   const headline = !online ? "Offline" : down ? "Connection problem" : issues.length
     ? issues.length + (issues.length === 1 ? " issue" : " issues") : !checked ? "Checking services..." : "Connected";
@@ -147,6 +159,7 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
   const diagnostics = async () => {
     const report = ["Lyssna Lyrics " + version, "Network " + (online ? "online" : "offline"),
       "Checked " + (checked ? new Date(checked).toISOString() : "pending"), "Player " + player,
+      ...(api?.pop ? ["Server " + api.pop] : []),
       ...rows.map(row => [row.label, row.detail, row.ms != null && row.ms + " ms", row.status && "HTTP " + row.status].filter(Boolean).join(" - "))];
     try { await navigator.clipboard.writeText(report.join("\n")); setCopy("Copied"); }
     catch { setCopy("Copy failed"); }
@@ -163,12 +176,12 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
       style={{ top: (button.current?.getBoundingClientRect().bottom ?? 48) + 10,
         right: Math.max(10, Math.min(innerWidth - 350, innerWidth - (button.current?.getBoundingClientRect().right ?? innerWidth))) }}>
       <header data-health={state}><i /><div><strong>{headline}</strong>
-        <small>{pingText && "Lyssna API " + pingText + " / "}{checked ? "Checked " + new Date(checked).toLocaleTimeString() : "Waiting for checks"}</small></div>
+        <small>{pingText && "Lyssna API " + pingText + " / "}{server && <span title={api?.pop}>{server + " / "}</span>}{checked ? "Checked " + new Date(checked).toLocaleTimeString() : "Waiting for checks"}</small></div>
         <button aria-label="Check again" title="Check again" disabled={busy || !online} onClick={() => refresh.current()}><RefreshCw size={16} /></button>
       </header>
       <h4>Services</h4>
-      <ul>{rows.map(row => <li key={row.label} data-health={row.health} title={row.status ? "HTTP " + row.status : undefined}>
-        <i /><div>{row.label}<small>{row.detail}</small></div>
+      <ul>{rows.map(row => <li key={row.label} data-health={row.health} title={[row.status && "HTTP " + row.status, row.pop].filter(Boolean).join(" / ") || undefined}>
+        <i /><div>{row.label}<small>{[row.detail, row.pop && popName(row.pop)].filter(Boolean).join(" / ")}</small></div>
         {row.ms != null && <b data-speed={row.ms < 300 ? "fast" : row.ms < 1000 ? "slow" : "high"}>{row.ms} ms</b>}
       </li>)}</ul>
       <h4>Plugin</h4>
