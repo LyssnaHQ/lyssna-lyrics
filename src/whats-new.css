@@ -265,10 +265,9 @@
   filter: brightness(1.1);
 }
 @container news-panel (width < 330px) {
-  .wanted-link {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .wanted-link input { grid-column: 1 / -1; }
+  .wanted-link > svg { display: none; }
+  .wanted-link input { padding-inline-start: 6px; }
+  .wanted-pane .wanted-link button { padding-inline: 8px; }
 }
 .sync-queue summary {
   display: flex;
