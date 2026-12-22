@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-7be6595
+
+### ✨ Highlights
+
+- Reviewers can expand **Changes Requested** between **Priority** and **Backlog** to see which songs hold a submitter's priority slot. Unread replies appear first.
+
 ## v1.8.0-c0aa391
 
 ### ✨ Highlights
