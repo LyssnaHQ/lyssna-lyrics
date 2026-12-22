@@ -64,7 +64,7 @@ const cities: [string, typeof US, ...string[]][] = [
   ["Asia/Riyadh", SA, "Riyadh", "Jeddah"],
   ["Asia/Qatar", QA, "Doha"],
   ["Africa/Nairobi", KE, "Nairobi"],
-  ["Europe/Helsinki", FI, "Helsinki", "Vaasa", "Tampere", "Turku", "Oulu", "Rovaniemi"],
+  ["Europe/Helsinki", FI, "Helsinki", "Vaasa"],
   ["Europe/Athens", GR, "Athens", "Thessaloniki"],
   ["Europe/Tallinn", EE, "Tallinn"],
   ["Europe/Riga", LV, "Riga"],
@@ -155,5 +155,13 @@ export function worldMidnights(year: number, utc: number) {
     const time = utc - offset * hour;
     if (!groups.has(time)) groups.set(time, [{ name: "UTC" + (offset >= 0 ? "+" : "") + offset }]);
   }
-  return [...groups].sort(([a], [b]) => a - b).map(([time, places]) => ({ time, places }));
+  return [...groups].sort(([a], [b]) => a - b).map(([time, places]) => {
+    // Step by two, wrapping odd groups so every city gets equal time.
+    const count = places.length % 2 ? places.length : places.length / 2;
+    const pairs = Array.from({ length: count }, (_, index) => {
+      const first = (index * 2) % places.length;
+      return places.length === 1 ? places : [places[first], places[(first + 1) % places.length]];
+    });
+    return { time, pairs };
+  });
 }

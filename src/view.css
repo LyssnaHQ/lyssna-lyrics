@@ -1206,8 +1206,7 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 }
 
 .lyssna-lyrics-view .new-year-label,
-.lyssna-lyrics-view .new-year-place > span,
-.lyssna-lyrics-view .new-year-next > time {
+.lyssna-lyrics-view .new-year-place > span {
   text-box: trim-both cap alphabetic;
 }
 .lyssna-lyrics-view .new-year-label {
@@ -1324,30 +1323,29 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   inset: 0;
   opacity: 0;
 }
+/* Overlap pairs in one cell so fades never reorder the Canvas rows. */
 .lyssna-lyrics-view .new-year-next {
-  display: flex;
-  align-items: center;
-  gap: 0.75em;
-  max-width: 100%;
-}
-/* Overlap names in one cell so fades never reorder the Canvas rows. */
-.lyssna-lyrics-view .new-year-places {
   display: grid;
   justify-items: center;
+  max-width: 100%;
 }
-.lyssna-lyrics-view .new-year-countdown[data-dock="canvas"]:not([data-centred]) .new-year-places {
+.lyssna-lyrics-view .new-year-countdown[data-dock="canvas"]:not([data-centred]) .new-year-next {
   justify-items: start;
 }
-.lyssna-lyrics-view .artwork-right .new-year-countdown[data-dock="canvas"]:not([data-centred]) .new-year-places {
+.lyssna-lyrics-view .artwork-right .new-year-countdown[data-dock="canvas"]:not([data-centred]) .new-year-next {
   justify-items: end;
 }
-.lyssna-lyrics-view .new-year-place {
+.lyssna-lyrics-view .new-year-places {
   grid-area: 1 / 1;
+  display: flex;
+  gap: 0.75em;
+}
+.lyssna-lyrics-view .new-year-place {
   display: inline-flex;
   align-items: center;
   gap: 0.45em;
 }
-.lyssna-lyrics-view .new-year-place[aria-hidden="true"] {
+.lyssna-lyrics-view .new-year-places[aria-hidden="true"] {
   opacity: 0;
 }
 .lyssna-lyrics-view .new-year-place > svg {
@@ -1355,9 +1353,6 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   width: 1.35em;
   height: 0.9em;
   border-radius: 0.15em;
-}
-.lyssna-lyrics-view .new-year-next > time {
-  color: light-dark(#000000b8, #ffffffc7);
 }
 
 /* The page dims for the last ten seconds, so the numbers read over any
@@ -1461,7 +1456,7 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .lyssna-lyrics-view .new-year-countdown[data-motion] .new-year-place {
+  .lyssna-lyrics-view .new-year-countdown[data-motion] .new-year-places {
     transition: opacity 0.55s ease;
   }
   .lyssna-lyrics-view [data-motion] [data-roll="in"] {

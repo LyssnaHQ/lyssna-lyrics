@@ -252,10 +252,10 @@ export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof L
       ? current.time + cityMs
       : 0;
   const group = next ?? current;
-  const places = group?.places ?? [];
+  const pairs = group?.pairs ?? [];
   // Use the countdown's existing tick so track changes don't restart the rotation.
   const start = group ? schedule[schedule.indexOf(group) - 1]?.time ?? now : now;
-  const activePlace = places.length ? Math.floor((now - start) / placeRotationMs) % places.length : 0;
+  const activePair = pairs.length ? Math.floor((now - start) / placeRotationMs) % pairs.length : 0;
   const label = local
     ? `New Year ${year}`
     : next
@@ -323,19 +323,18 @@ export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof L
             <span className="new-year-label">{label}</span>
             <WorldLine schedule={schedule} home={midnight} now={now} />
           </span>
-          {!!places.length && (
+          {!!pairs.length && (
             <span className="new-year-next">
-              <span className="new-year-places">
-                {places.map(({ name, Flag }, index) => (
-                  <span key={name} className="new-year-place" aria-hidden={index !== activePlace}>
-                    {Flag && <Flag aria-hidden="true" />}
-                    <span>{name}</span>
-                  </span>
-                ))}
-              </span>
-              {local && next && (
-                <time>{clockText(Math.ceil((next.time - now) / 1000))}</time>
-              )}
+              {pairs.map((pair, index) => (
+                <span key={pair[0].name} className="new-year-places" aria-hidden={index !== activePair}>
+                  {pair.map(({ name, Flag }) => (
+                    <span key={name} className="new-year-place">
+                      {Flag && <Flag aria-hidden="true" />}
+                      <span>{name}</span>
+                    </span>
+                  ))}
+                </span>
+              ))}
             </span>
           )}
         </div>
