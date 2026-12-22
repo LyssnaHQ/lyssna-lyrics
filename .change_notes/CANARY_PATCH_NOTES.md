@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-c341369
+
+### ✨ Highlights
+
+- **Reviews to Check** now shows only submissions you currently claim or have already commented on, edited, or reviewed. Untouched submissions stay in **Public Queue**.
+
 ## v1.8.0-c445d8e
 
 ### ✨ Highlights
