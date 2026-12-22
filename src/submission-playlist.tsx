@@ -64,19 +64,24 @@ const validPlaylist = /^spotify:playlist:[a-zA-Z0-9]{22}$/;
 const playlistPlatform = () => (spotikit()?.Platform ?? spicetify()?.Platform) as unknown as PlaylistPlatform | undefined;
 const owned = (item: LibraryItem, spotify: string) => item.isOwnedBySelf ?? item.owner?.username === spotify;
 
-async function matchingPlaylists(name: string, spotify: string) {
+const normalizeName = (text: string) => text.trim().replaceAll("\u2019", "'").toLowerCase();
+async function ownedPlaylists(spotify: string, startup = false) {
   const root = playlistPlatform()?.RootlistAPI;
   const library = await (root?.getContents?.() ?? root?.getRootContents?.());
   if (!Array.isArray(library?.items)) throw new Error("Couldn't check your Spotify library. Try again or paste a playlist link.");
-  const matches = new Set<string>();
-  const normalize = (text: string) => text.trim().replaceAll("\u2019", "'").toLowerCase();
+  if (startup && !library.items.length) throw new Error("Spotify library is empty or still loading.");
+  const matches = new Map<string, Set<string>>();
   function visit(item: LibraryItem) {
-    if (validPlaylist.test(item.uri) && owned(item, spotify) && normalize(item.name ?? "") === normalize(name))
-      matches.add(item.uri);
+    if (validPlaylist.test(item.uri) && owned(item, spotify) && item.name) {
+      const name = normalizeName(item.name);
+      const group = matches.get(name) ?? new Set<string>();
+      group.add(item.uri);
+      matches.set(name, group);
+    }
     item.items?.forEach(visit);
   }
   library.items.forEach(visit);
-  return [...matches];
+  return (name: string) => [...(matches.get(normalizeName(name)) ?? [])];
 }
 const running = new Map<string, Promise<Feedback>>();
 const changes = new EventTarget();
@@ -365,7 +370,70 @@ function refreshPlaylist(host: Host, account: string, spotify: string, username:
 }
 
 export function startSubmissionPlaylist(host: Host, notifications: LyssnaNotifications) {
-  const stops = (Object.keys(kinds) as Kind[]).map(kind => startSchedule(host, notifications, kind));
+  const types = Object.keys(kinds) as Kind[];
+  const stops = types.map(kind => startSchedule(host, notifications, kind));
+  let timer: number | undefined;
+  let generation = 0;
+  let scanned: string | undefined;
+  async function discover(run: number, attempt = 0) {
+    const retry = () => {
+      if (generation === run && attempt < 3)
+        timer = window.setTimeout(() => void discover(run, attempt + 1), 2000 * 2 ** attempt);
+    };
+    try {
+      const profile = cachedLyssnaProfile();
+      if (!profile?.id || !profile.username || readActAs() || !navigator.onLine) return;
+      const account = profile.id;
+      const spotify = host.spotifyUsername();
+      if (!spotify) return retry();
+      const reviewer = canReview(profile.role);
+      const identity = JSON.stringify([profile.id, spotify, profile.username, reviewer]);
+      if (scanned === identity) return;
+      const keyFor = (kind: Kind) => playlistKey(account, spotify, kind);
+      // Unlink keeps a preferences record. Only adopt on an unconfigured client.
+      const fresh = (kind: Kind) => !running.has(keyFor(kind)) && localStorage.getItem(keyFor(kind)) === null;
+      const candidates = types.filter(kind => (reviewer || !withReviews(kind)) && fresh(kind));
+      if (!candidates.length) return;
+      const current = () => generation === run && !readActAs() && host.spotifyUsername() === spotify &&
+        cachedLyssnaProfile()?.id === profile.id;
+      const find = await ownedPlaylists(spotify, true);
+      let incomplete = false;
+      for (const kind of candidates) {
+        if (!current()) return;
+        const name = submissionPlaylistName(profile.username, kind);
+        const matches = find(name);
+        if (matches.length !== 1 || !fresh(kind)) continue;
+        const uri = matches[0];
+        const metadata = await playlistPlatform()?.PlaylistAPI?.getMetadata?.(uri).catch(() => undefined);
+        if (!current()) return;
+        if (!metadata) { incomplete = true; continue; }
+        if (metadata.uri !== uri || !owned(metadata, spotify) ||
+            metadata.canAdd === false || metadata.canRemove === false ||
+            normalizeName(metadata.name ?? "") !== normalizeName(name) || !fresh(kind) ||
+            types.some(other => read(keyFor(other)).uri === uri)) continue;
+        const key = keyFor(kind);
+        const prefs: Preferences = { ...read(key), uri, managedName: metadata.name === name ? name : null,
+          lastRun: Date.now(), reviewScheduleActive: withReviews(kind) };
+        localStorage.setItem(key, JSON.stringify(prefs));
+        changes.dispatchEvent(new Event("linked"));
+        changes.dispatchEvent(new Event("schedule"));
+      }
+      if (incomplete) retry();
+      else scanned = identity;
+    } catch { retry(); }
+  }
+  const start = () => {
+    window.clearTimeout(timer);
+    const run = ++generation;
+    timer = window.setTimeout(() => void discover(run), 1500);
+  };
+  stops.push(subscribeLyssnaAccount(start), subscribeActAs(start), () => {
+    generation++;
+    window.clearTimeout(timer);
+    window.removeEventListener("online", start);
+  });
+  window.addEventListener("online", start);
+  start();
   return () => stops.forEach(stop => stop());
 }
 
@@ -475,12 +543,19 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
     if (uri) setLink("");
     if (uri || task) return;
     let live = true;
-    void matchingPlaylists(name, spotify).then(
+    void ownedPlaylists(spotify).then(find => find(name)).then(
       found => { if (live) setMatches(found); },
       () => { if (live) setMatches(null); },
     );
     return () => { live = false; };
   }, [name, spotify, uri, task, retry]);
+  useEffect(() => {
+    const linked = () => {
+      try { setPrefs(read(key)); } catch { setPrefs(undefined); }
+    };
+    changes.addEventListener("linked", linked);
+    return () => changes.removeEventListener("linked", linked);
+  }, [key]);
   useEffect(() => {
     const started = () => {
       const job = running.get(key);
