@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-4c9e496
+
+### ✨ Highlights
+
+- **Reviews** now fits narrow Spotify sidebars. Long titles get two lines, notices are easier to read, and all three decision options stay together.
+
 ## v1.8.0-4511788
 
 ### ✨ Highlights
