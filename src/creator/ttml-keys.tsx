@@ -12,22 +12,8 @@ import { languageModes, type LanguageMode } from "../lyssna/language-mode";
 import type { CreatorSettingsSection, RenderCreatorSettings } from "../settings-panel";
 import { defaultTimingAssistance, timingAssistanceModes, type TimingAssistance } from "./timing-assistance";
 
-export const KEY_ACTIONS = [
-  ["start", "Start word"],
-  ["next", "End word and start next"],
-  ["end", "End word"],
-  ["previous", "Previous word"],
-  ["following", "Next word"],
-  ["lineUp", "Previous line"],
-  ["lineDown", "Next line"],
-  ["jumpBack", "Jump to previous word"],
-  ["jumpForward", "Jump to next word"],
-  ["replay", "Replay line"],
-  ["slower", "Slower"],
-  ["faster", "Faster"],
-  ["normalSpeed", "Normal speed"],
-  ["clear", "Clear word"],
-] as const;
+import { KEY_ACTIONS } from "./key-actions";
+export { KEY_ACTIONS };
 export type KeyAction = (typeof KEY_ACTIONS)[number][0];
 export type KeyMap = Record<KeyAction, string>;
 

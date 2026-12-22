@@ -1,5 +1,6 @@
 import { creatorAutomations } from "./creator/automations";
 import { shortcutGroups } from "./creator/creator-shortcuts";
+import { KEY_ACTIONS } from "./creator/key-actions";
 import { isRecord, type SettingsRecord } from "./lyssna/transfer-format";
 import { defaults, readSettings, saveSettings, type Settings } from "./settings";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
@@ -47,12 +48,13 @@ function keepUnknown(patch: SettingsRecord, before: SettingsRecord, key: string,
   if (extra.length) patch[key] = [...next, ...extra];
 }
 
-export function preparePatch(patch: SettingsRecord, before: SettingsRecord) {
+export function preparePatch(patch: SettingsRecord, before: SettingsRecord, replacing = false) {
   for (const key of ["lyrics_source_order", "lyrics_sources_disabled"]) {
     keepUnknown(patch, before, key, defaults.lyrics_source_order);
   }
   if (isRecord(patch.creator) && isRecord(before.creator)) {
     keepUnknown(patch.creator, before.creator, "hidden_shortcuts", shortcutGroups.flatMap(([, group]) => group.map(([id]) => id)));
+    if (replacing) return; // The replacement already excludes other clients' options.
     // Creator writes complete forms. Never delete another client's actions or options.
     for (const key of ["keys", "split_options", "replace_options"]) {
       const map = patch.creator[key];
@@ -94,6 +96,43 @@ const fields: Field[] = [
   ...["voice", "gain", "follow", "every_line", "centered", "snap", "zoom", "pitch_scale", "volume_scale",
     "palette", "color_stops"].map((name): Field => ["spectrogram." + name, "spectrum-" + name.replaceAll("_", "-"), "json"]),
 ];
+
+// Only replace settings this plugin can represent. Other clients may store
+// extra preferences, shortcuts and non-Spotify tracks in the same document.
+export function supportedPreferences(cloud: SettingsRecord): SettingsRecord {
+  const result: SettingsRecord = {};
+  for (const key of shared) {
+    const name = wireName(key);
+    if (Object.hasOwn(cloud, name)) result[name] = cloud[name];
+  }
+  if (isRecord(cloud.lyric_song_offsets)) {
+    result.lyric_song_offsets = Object.fromEntries(Object.entries(cloud.lyric_song_offsets)
+      .filter(([uri]) => spotifySongKey(uri)));
+  }
+  if (isRecord(cloud.lyrics_animator)) {
+    result.lyrics_animator = Object.fromEntries(Object.entries(cloud.lyrics_animator)
+      .filter(([key]) => ["preset", "detail", "custom", "saved", "selected"].includes(key)));
+  }
+  const creator: SettingsRecord = {};
+  if (isRecord(cloud.creator)) {
+    for (const [path] of fields) {
+      const [group, child] = path.split(".");
+      const value = cloud.creator[group];
+      if (!child) creator[group] = value;
+      else if (isRecord(value)) ((creator[group] ??= {}) as SettingsRecord)[child] = value[child];
+    }
+    const options: Record<string, readonly string[]> = {
+      keys: KEY_ACTIONS.map(([id]) => id),
+      split_options: ["applyAll", "remember", "ignoreCase"],
+      replace_options: ["replaceAll", "matchCase"],
+    };
+    for (const [key, ids] of Object.entries(options)) {
+      const map = creator[key];
+      if (isRecord(map)) creator[key] = Object.fromEntries(Object.entries(map).filter(([id]) => ids.includes(id)));
+    }
+  }
+  return { ...result, creator };
+}
 
 function creatorValues(cloud?: SettingsRecord) {
   const result: SettingsRecord = {};

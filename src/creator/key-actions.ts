@@ -1,0 +1,16 @@
+export const KEY_ACTIONS = [
+  ["start", "Start word"],
+  ["next", "End word and start next"],
+  ["end", "End word"],
+  ["previous", "Previous word"],
+  ["following", "Next word"],
+  ["lineUp", "Previous line"],
+  ["lineDown", "Next line"],
+  ["jumpBack", "Jump to previous word"],
+  ["jumpForward", "Jump to next word"],
+  ["replay", "Replay line"],
+  ["slower", "Slower"],
+  ["faster", "Faster"],
+  ["normalSpeed", "Normal speed"],
+  ["clear", "Clear word"],
+] as const;

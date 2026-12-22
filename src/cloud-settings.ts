@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { applyPreferences, cloudDefaults, localPreferences, preparePatch } from "./cloud-preferences";
+import { applyPreferences, cloudDefaults, localPreferences, preparePatch, supportedPreferences } from "./cloud-preferences";
 import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaNeedsSyncAccess, lyssnaSessionIdentity, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs, subscribeActAs } from "./lyssna-act-as";
 import { lyssnaResponseError } from "./lyssna-api";
@@ -23,9 +23,11 @@ function subscribe(update: () => void) {
   listeners.add(update);
   return () => { listeners.delete(update); };
 }
-let status = { account: pairing()?.account, message: "", busy: false, needsAccess: false };
-function report(message: string, busy = false, needsAccess = false) {
-  status = { account: pairing()?.account, message, busy, needsAccess };
+type Source = "device" | "cloud";
+type Choose = (source: Source) => void;
+let status = { account: pairing()?.account, message: "", busy: false, needsAccess: false, choose: undefined as Choose | undefined };
+function report(message: string, busy = false, needsAccess = false, choose?: Choose) {
+  status = { account: pairing()?.account, message, busy, needsAccess, choose };
   listeners.forEach(update => update());
 }
 export function useCloudSettings() {
@@ -41,7 +43,7 @@ export function setCloudSettings(account: string, enabled: boolean) {
   syncNow();
 }
 
-// JSON Merge Patch. During setup only fill gaps, including inside keymaps and song offsets.
+// JSON Merge Patch, including individual key bindings and song offsets.
 function changes(before: SettingsRecord, now: SettingsRecord, existing?: SettingsRecord): SettingsRecord {
   const entries: [string, unknown][] = [];
   for (const key of new Set([...Object.keys(before), ...Object.keys(now)])) {
@@ -100,12 +102,13 @@ export function startCloudSettings() {
   let force = false;
 
   function schedule() {
-    if (applying || !status.account || status.needsAccess) return;
+    if (applying || !status.account || status.needsAccess || status.choose) return;
     window.clearTimeout(timer);
     timer = window.setTimeout(run, 800);
   }
 
-  async function run() {
+  async function run(choice?: { source: Source; rev: number }) {
+    if (status.choose && !choice) return;
     if (running) { queued = true; return; }
     const saved = pairing();
     const session = lyssnaSessionIdentity();
@@ -125,6 +128,21 @@ export function startCloudSettings() {
       }
       if (!active() || profile?.id !== account) return;
       if (lyssnaNeedsSyncAccess()) throw new SyncAccessRequired();
+      if (!baseline || saved.rev === undefined) report("Checking cloud settings...", true);
+      const remote = baseline && saved.rev !== undefined ? undefined : await request(account);
+      if (!active()) return;
+      if (choice && remote?.rev === 0) {
+        localStorage.setItem(storage, JSON.stringify({ account, baseline: localPreferences(), rev: 0 }));
+        restart();
+        return;
+      }
+      if (!baseline && remote && remote.rev !== 0 && choice?.rev !== remote.rev) {
+        const message = choice ? "Cloud settings changed. Choose again." : "Cloud settings are available.";
+        report(message, false, false, source => {
+          if (active()) void run({ source, rev: remote.rev });
+        });
+        return;
+      }
       stopEvents ??= watchLyssnaEvents("/v1/me/sync/events", (event, data) => {
         if (!active() || !isRecord(data)) return;
         const rev = event === "state" ? data.settings_rev : event === "settings" ? data.rev : undefined;
@@ -135,10 +153,9 @@ export function startCloudSettings() {
         else report("Synced at " + new Date().toLocaleTimeString() + ".");
       });
       const snapshot = localPreferences();
-      if (!baseline || saved.rev === undefined) report("Syncing...", true);
-      const remote = baseline && saved.rev !== undefined ? undefined : await request(account);
-      if (!active()) return;
-      const patch = changes(baseline ?? cloudDefaults, snapshot, baseline ? undefined : remote?.settings);
+      const replace = choice?.source === "device";
+      const before = replace && remote ? supportedPreferences(remote.settings) : baseline ?? cloudDefaults;
+      const patch = choice?.source === "cloud" ? {} : changes(before, snapshot);
       // Upgrade the first Canary's baseline, which recorded these presets without uploading them.
       if (baseline && remote && remote.rev && isRecord(snapshot.lyrics_animator) &&
           (!isRecord(remote.settings.lyrics_animator) || !remote.settings.lyrics_animator.preset)) {
@@ -147,7 +164,7 @@ export function startCloudSettings() {
           patch.lyrics_animator = { ...(isRecord(patch.lyrics_animator) ? patch.lyrics_animator : {}), preset };
         }
       }
-      preparePatch(patch, baseline ?? cloudDefaults);
+      preparePatch(patch, before, replace);
       const upload = Object.keys(patch).length > 0;
       if (!upload && !remote && !force) {
         if (incoming === undefined || incoming === saved.rev) return;

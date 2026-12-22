@@ -121,6 +121,7 @@ export function AccountSettings({ ready, host, track, signedIn, profile, profile
   const account = signedIn ? profile : undefined;
   const sync = useCloudSettings();
   const enabled = !!account?.id && sync.account === account.id;
+  const choose = enabled ? sync.choose : undefined;
   const spotify = host.spotifyUsername();
   const role = account?.role;
   const admin = role === "admin";
@@ -148,17 +149,23 @@ export function AccountSettings({ ready, host, track, signedIn, profile, profile
         </div> : ready && <LyssnaSignIn consumeSignInRequest={consumeSignInRequest} />}
       </SettingRow>
       {account?.id && <SettingRow settingId="cloud-settings" label="Sync settings" keywords="cloud sync preferences creator devices"
-        help={enabled && sync.needsAccess ? sync.message : enabled
+        stacked={!!choose}
+        help={choose ? <span role="status">{sync.message} Use the cloud copy to replace synced preferences on this device, or replace the cloud copy for all connected devices. Device-only settings stay local.</span>
+          : enabled && sync.needsAccess ? sync.message : enabled
           ? "Sync lyrics and Creator preferences across devices. Reopen Creator to load changes. " + sync.message
-          : "Use your Lyssna account across devices. Cloud settings take priority. Missing preferences are filled from this device. Drafts stay local."}>
-        <div className="settings-actions lyssna-account-actions">
+          : "Sync lyrics and Creator preferences across devices. If cloud settings exist, you can choose which copy to keep. Drafts stay local."}>
+        {choose ? <div className="settings-actions lyssna-account-actions" role="group" aria-label="Choose which settings to keep">
+          <button type="button" className="pill outline" onClick={() => choose("cloud")}>Use cloud settings</button>
+          <button type="button" className="pill outline" onClick={() => choose("device")}>Replace cloud with this device</button>
+          <button type="button" className="pill outline" onClick={() => void run(async () => setCloudSettings(account.id!, false))}>Cancel</button>
+        </div> : <div className="settings-actions lyssna-account-actions">
           {enabled && (sync.needsAccess
             ? <LyssnaSignIn key={account.id} reconnect={{ id: account.id, sync: true }} />
             : <button type="button" className="pill outline" disabled={sync.busy || !!readActAs()}
                 onClick={syncNow}>Sync now</button>)}
           <Toggle label="Sync settings" checked={enabled} disabled={!!readActAs()}
             onChange={on => void run(async () => setCloudSettings(account.id!, on))} />
-        </div>
+        </div>}
       </SettingRow>}
       {error && <FeedbackNotice tone="error">{error}</FeedbackNotice>}
       {signedIn && profileError && <FeedbackNotice tone="error">{profileError}</FeedbackNotice>}
