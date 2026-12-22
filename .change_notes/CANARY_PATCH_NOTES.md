@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-790e0a0
+
+### ✨ Highlights
+
+- Follow midnight around the world with the Lyssna app's rolling countdown, city flags and timeline. The final ten seconds light up in your cover art's colors, followed by a New Year greeting and 12 seconds of multicolor fireworks.
+- Hear the crowd count down and cheer. In **Seasonal effects**, adjust **New Year sound volume** or turn off **Lower music during the countdown** to keep your music at its usual volume.
+
 ## v1.8.0-78ee15a
 
 ### ✨ Highlights
