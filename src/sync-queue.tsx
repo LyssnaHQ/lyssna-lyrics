@@ -1,7 +1,7 @@
 import { ClipboardSection } from "./clipboard-section";
 import { Dropdown } from "./dropdown";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, useSyncExternalStore } from "react";
-import { BookmarkCheck, BookmarkPlus, ChevronLeft, ChevronRight, Disc3, Play, Star } from "lucide-react";
+import { BookmarkCheck, BookmarkPlus, ChevronLeft, ChevronRight, Disc3, Link2, ListFilter, Play, Star } from "lucide-react";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { lyssnaRequest } from "./lyssna-api";
 import { requestLyssnaLyrics } from "./lyssna-provider";
@@ -227,16 +227,20 @@ export function SyncQueue({ host, onPlay, acting, active }: {
       </div>
     </ClipboardSection>
     <ClipboardSection title="Wanted" collapsed onExpand={setWanted} onRefresh={refresh} refreshing={loading}>
-    <section className="whats-new-pane sync-queue">
-      <Dropdown value={filter} aria-label="Wanted category" onChange={choice => {
-        setFilter(Number(choice)); setOffset(0);
-      }}>
-        {pools.map((name, i) => (i !== 4 || me?.can_mark || filter === 4) && <option key={i} value={i}>{name}</option>)}
-      </Dropdown>
+    <section className="whats-new-pane sync-queue wanted-pane">
+      <div className="wanted-category">
+        <ListFilter size={16} aria-hidden="true" />
+        <Dropdown value={filter} aria-label="Wanted category" onChange={choice => {
+          setFilter(Number(choice)); setOffset(0);
+        }}>
+          {pools.map((name, i) => (i !== 4 || me?.can_mark || filter === 4) && <option key={i} value={i}>{name}</option>)}
+        </Dropdown>
+      </div>
     {!acting && <form className="wanted-link" onSubmit={event => {
       event.preventDefault();
       void submitLink("ask");
     }}>
+      <Link2 size={16} aria-hidden="true" />
       <input aria-label="Spotify song link" placeholder="Spotify song link or ID" value={link} disabled={busy}
         onChange={event => { setLink(event.target.value); setError(""); setNotice(""); }} />
       <button type="button" disabled={busy || !link.trim() || !signed || !me || limit}
