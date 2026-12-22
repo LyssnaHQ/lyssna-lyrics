@@ -17,6 +17,7 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
 }) {
   const [edge, setEdge] = useState<HTMLElement | null>(null);
   const thumb = useRef<HTMLInputElement>(null);
+  const syncThumb = useRef<() => void>(undefined);
 
   useLayoutEffect(() => {
     if (!edgeSelector) return;
@@ -42,7 +43,9 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
         frame = 0;
         const { right, top, bottom } = rail.getBoundingClientRect();
         const distance = right - clientX;
-        rail.toggleAttribute("data-near-edge", distance >= 0 && distance <= REVEAL_DISTANCE && clientY >= top && clientY <= bottom);
+        const near = distance >= 0 && distance <= REVEAL_DISTANCE && clientY >= top && clientY <= bottom;
+        if (near && !rail.hasAttribute("data-near-edge")) syncThumb.current?.();
+        rail.toggleAttribute("data-near-edge", near);
       });
     };
     const leave = () => {
@@ -161,6 +164,17 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
     // for its thumb on every intermediate window size. Pointer entry still
     // measures immediately, so dragging always uses the current bounds.
     const lyrics = node.classList.contains("lyric-scroll");
+    // Updating an invisible range thumb dirties layout during every spring frame.
+    // Catch up when approached, focused, or when scrolling settles.
+    const onScroll = () => {
+      if (lyrics && !fadeEdges && !rail.matches("[data-near-edge], :hover, :focus-visible")) return;
+      position();
+    };
+    if (lyrics) {
+      syncThumb.current = position;
+      rail.addEventListener("focus", position);
+      node.addEventListener("scrollend", position);
+    }
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
     const resize = new ResizeObserver(() => {
       if (!lyrics || drag) return measure();
@@ -176,7 +190,7 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
     const children = observeContent ? new MutationObserver(() => { observe(); measure(); }) : undefined;
     children?.observe(node, { childList: true });
     observe();
-    node.addEventListener("scroll", position, { passive: true });
+    node.addEventListener("scroll", onScroll, { passive: true });
     rail.addEventListener("pointerenter", measure);
     rail.addEventListener("wheel", wheel, { passive: false });
     rail.addEventListener("pointerdown", startDrag);
@@ -190,7 +204,10 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
       resize.disconnect();
       clearTimeout(resizeTimer);
       children?.disconnect();
-      node.removeEventListener("scroll", position);
+      node.removeEventListener("scroll", onScroll);
+      syncThumb.current = undefined;
+      rail.removeEventListener("focus", position);
+      node.removeEventListener("scrollend", position);
       rail.removeEventListener("pointerenter", measure);
       rail.removeEventListener("wheel", wheel);
       rail.removeEventListener("pointerdown", startDrag);

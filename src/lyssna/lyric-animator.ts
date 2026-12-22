@@ -291,6 +291,13 @@ export class LyricAnimator {
     this.missing.clear();
     this.reset();
   }
+  // A new scroll spring should write scrollTop before word styles dirty layout.
+  // Both loops then reschedule in that order until one stops.
+  scheduleAfterScroll() {
+    if (!this.frame) return;
+    this.view.cancelAnimationFrame(this.frame);
+    this.frame = this.view.requestAnimationFrame(this.run);
+  }
   private run = () => {
     this.frame = 0;
     const now = performance.now();

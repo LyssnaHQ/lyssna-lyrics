@@ -615,6 +615,7 @@ export function LyricsDisplay({
       } else if (!frame) {
         last = performance.now();
         frame = view.requestAnimationFrame(tick);
+        animator.current?.scheduleAfterScroll();
       }
     };
     retarget();
