@@ -19,7 +19,7 @@ import { worldMidnights } from "./world-midnights";
 /** How long the fireworks run: at a full celebration, and for other cities. */
 const finaleMs = 12_000;
 const cityMs = 5000;
-const placeRotationMs = 15_000;
+const placeRotationMs = 5_000;
 
 function clockText(seconds: number) {
   return [
