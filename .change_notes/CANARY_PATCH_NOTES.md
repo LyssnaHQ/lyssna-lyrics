@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-c0aa391
+
+### ✨ Highlights
+
+- The bell opens the custom **What's New** sidebar again, with Spotify releases, music and podcast filters, and a new release count. Lyssna notifications and reviews stay in the **clipboard**.
+
 ## v1.8.0-4e48b18
 
 ### ✨ Highlights
