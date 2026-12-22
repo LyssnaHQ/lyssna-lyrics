@@ -319,7 +319,6 @@ export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof L
           data-leaving={exiting || undefined}
         >
           <span className="new-year-time">
-            {next && <Clock seconds={seconds} />}
             <span className="new-year-label">
               <span>{label}</span>
               {local && next && (
@@ -328,6 +327,7 @@ export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof L
                 </time>
               )}
             </span>
+            {next && <Clock seconds={seconds} />}
             <WorldLine schedule={schedule} home={midnight} now={now} />
           </span>
           {!!places.length && (
