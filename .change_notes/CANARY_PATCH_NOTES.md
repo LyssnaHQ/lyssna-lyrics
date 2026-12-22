@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-9b65983
+
+### ✨ Highlights
+
+- The **New Year countdown** now cycles through 222 places worldwide, including Helsinki and Vaasa. Places sharing the next midnight fade between one another every 15 seconds.
+- The New Year label now sits centered below the clock.
+
 ## v1.8.0-819d9ba
 
 ### 🛠️ Fixes
