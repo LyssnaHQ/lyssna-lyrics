@@ -36,8 +36,8 @@ function compile(guide: Guide, etag?: string) {
       !rules.fallbacks.every(f => typeof f.suffix === "string" && f.suffix && typeof f.replace === "string") ||
       !count || typeof dictionary !== "object" || Array.isArray(dictionary) || Object.keys(dictionary).length !== count)
     throw new Error("Unsupported syllable guide");
-  for (const word in dictionary) {
-    const value = dictionary[word];
+  // Other extensions can add enumerable Object.prototype keys, which for...in would visit.
+  for (const [word, value] of Object.entries(dictionary)) {
     if (Number.isInteger(value) && typeof value === "number" && value >= 0 && value < word.length) continue;
     if (!Array.isArray(value) || !value.length || !value.every(n => Number.isInteger(n) && n > 0) ||
         value.reduce((a, b) => a + b, 0) >= word.length) throw new Error("Invalid syllable entry");

@@ -1534,7 +1534,9 @@ export function keepTimings(
           romanization: match.romanization,
           ...(match.lineTiming && { lineTiming: match.lineTiming }),
           ...(vocals === "previous" && match.sungBy && { sungBy: match.sungBy }),
-          units: line.units.map((unit, index) => ({
+          // A unit holding a space or "|" reads back as several. Its text is unchanged, so keep it whole.
+          units: line.units.length !== match.units.length ? match.units.map((unit) =>
+            vocals === "previous" ? unit : { ...unit, sungBy: undefined }) : line.units.map((unit, index) => ({
             ...unit,
             start: match.units[index].start,
             end: match.units[index].end,

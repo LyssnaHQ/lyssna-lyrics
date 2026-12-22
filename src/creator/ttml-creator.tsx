@@ -637,9 +637,14 @@ export function TtmlCreator({
     const initial = initialDraft.current;
     if (automationPaused || !autoSplit || reviewing || draftPreview || !initial || initial.stored ||
         initial.uri !== track?.uri || initial.lines.length || linesRef.current.length) return draft;
-    const next = splitSyllables(draft);
-    if (next !== draft) record(["auto_split"]);
-    return next;
+    try {
+      const next = splitSyllables(draft);
+      if (next !== draft) record(["auto_split"]);
+      return next;
+    } catch (error) {
+      console.error("[Lyssna Lyrics] Could not split syllables:", error);
+      return draft;
+    }
   }, [automationPaused, autoSplit, reviewing, draftPreview, track?.uri, splitSyllables, joinWords]);
   const [romanizationMode, setRomanizationMode] = useState<LanguageMode>(() => {
     const mode = readStorage(creatorRomanizationKey);
@@ -4022,7 +4027,13 @@ export function TtmlCreator({
               )}
               <button
                 className="primary"
-                onClick={applyText}
+                onClick={() => {
+                  try { applyText(); }
+                  catch (error) {
+                    console.error("[Lyssna Lyrics] Could not apply the lyrics text:", error);
+                    notify(`Couldn't apply the lyrics: ${error instanceof Error ? error.message : String(error)}`, true);
+                  }
+                }}
                 disabled={!text.trim()}
               >
                 Done
