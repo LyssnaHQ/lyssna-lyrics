@@ -1323,7 +1323,7 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   inset: 0;
   opacity: 0;
 }
-/* Overlap pairs in one cell so fades never reorder the Canvas rows. */
+/* Overlap groups in one cell so fades never reorder the Canvas rows. */
 .lyssna-lyrics-view .new-year-next {
   display: grid;
   justify-items: center;
@@ -1342,6 +1342,7 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 }
 .lyssna-lyrics-view .new-year-place {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 0.45em;
 }

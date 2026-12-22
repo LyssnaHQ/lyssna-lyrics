@@ -1,4 +1,22 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+
+// Read unscaled widths, including flags, before the Canvas stack is transformed.
+function cityRowStarts(clock: HTMLElement, available: number) {
+  const row = clock.querySelector<HTMLElement>(".new-year-places");
+  const starts = [0];
+  if (!row) return starts;
+  const gap = parseFloat(getComputedStyle(row).columnGap);
+  let width = 0;
+  clock.querySelectorAll<HTMLElement>(".new-year-place").forEach((place, index) => {
+    const item = place.offsetWidth;
+    if (index - starts[starts.length - 1] === 3 || (width && width + gap + item > available)) {
+      starts.push(index);
+      width = 0;
+    }
+    width += (width ? gap : 0) + item;
+  });
+  return starts;
+}
 
 // Both containers share a bottom edge. Layout offsets ignore our translations.
 function stackCanvasRows(details: HTMLElement, clock: HTMLElement) {
@@ -30,6 +48,7 @@ function stackCanvasRows(details: HTMLElement, clock: HTMLElement) {
 
 export function useCountdownPlacement(docked: boolean, trackId: string) {
   const ref = useRef<HTMLDivElement>(null);
+  const [starts, setStarts] = useState([0]);
   useLayoutEffect(() => {
     const clock = ref.current;
     const page = clock?.closest<HTMLElement>(".lyrics-page");
@@ -44,7 +63,14 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
       const details = album?.querySelector<HTMLElement>(".lyrics-instrumental-details, .lyrics-details");
       delete clock.dataset.dock;
       delete clock.dataset.centred;
-      if (!album?.offsetWidth || page.matches(".narrow, .no-artwork")) return;
+      let available = Math.min(page.clientWidth - 56, page.clientWidth * 0.36);
+      function fitCities() {
+        if (!clock) return;
+        const next = cityRowStarts(clock, available);
+        setStarts(old => old.length === next.length && old.every((n, i) => n === next[i]) ? old : next);
+      }
+      if (page.matches(".narrow, .no-artwork")) return;
+      if (!album?.offsetWidth) return fitCities();
       const canvas = album.querySelector<HTMLElement>(
         ":scope > .lyrics-canvas-cover",
       );
@@ -53,6 +79,7 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
         const right = page.classList.contains("artwork-right");
         const edge = right ? page.clientWidth - details.offsetLeft - details.offsetWidth : details.offsetLeft;
         const centred = page.classList.contains("instrumental-canvas");
+        available = centred ? Math.min(details.offsetWidth, page.clientWidth * 0.9) : details.offsetWidth;
         if (centred) clock.dataset.centred = "";
         size = Math.min(details.offsetWidth / 5, page.clientWidth * 0.06, page.clientHeight * 0.09, 92);
         clock.style.setProperty("--clock-edge", (centred ? page.clientWidth / 2 : edge) + "px");
@@ -64,7 +91,8 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
         const room = page.clientHeight - bottom;
         // The clock stands about two and a half digits tall, plus a gap on each side.
         size = Math.min(album.offsetWidth / 6, room / 3.4, 76);
-        if (size < 26) return;
+        if (size < 26) return fitCities();
+        available = album.offsetWidth;
         clock.style.setProperty("--clock-edge", album.offsetLeft + "px");
         clock.style.setProperty("--clock-width", album.offsetWidth + "px");
         clock.style.setProperty(
@@ -74,6 +102,7 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
         clock.dataset.dock = "cover";
       }
       clock.style.setProperty("--clock-size", size + "px");
+      fitCities();
       if (clock.dataset.dock === "canvas" && !clock.hasAttribute("data-centred") && details) {
         clearRows = stackCanvasRows(details, clock);
       }
@@ -85,6 +114,9 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
       resize.disconnect();
       resize.observe(page);
       for (const row of Array.from(clock.children)) resize.observe(row);
+      clock.querySelectorAll(".new-year-place").forEach(node => resize.observe(node));
+      const cities = clock.querySelector(".new-year-next");
+      if (cities) changes.observe(cities, { childList: true, subtree: true });
       page
         .querySelectorAll(
           ".lyrics-album, .lyrics-canvas-cover, .lyrics-instrumental-details, .lyrics-details, .lyrics-title, .lyrics-artists",
@@ -104,5 +136,5 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
       clearRows?.();
     };
   }, [docked, trackId]);
-  return ref;
+  return { ref, starts };
 }
