@@ -1,3 +1,4 @@
+import { creatorPreferenceChanged } from "./preference-event";
 import { useMemo, useSyncExternalStore } from "react";
 import type { SongDraftPreview } from "./review-editor";
 import { type CreatorLine, toLyrics } from "./ttml-creator-model";
@@ -37,6 +38,7 @@ export function showsPreview() {
 export function setShowsPreview(on: boolean) {
   try {
     localStorage.setItem(SHOW_KEY, on ? "1" : "0");
+    creatorPreferenceChanged();
   } catch {
     // Without storage the choice lasts until Lyssna restarts.
   }

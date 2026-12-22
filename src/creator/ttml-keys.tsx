@@ -1,3 +1,4 @@
+import { creatorPreferenceChanged } from "./preference-event";
 import { Dropdown } from "../dropdown";
 import { automationBadge, creatorAutomations, readAutomationStart, saveAutomationStart, type Automation, type AutomationStart } from "./automations";
 import { shortcutBadge, shortcutGroups, type ShortcutPins } from "./creator-shortcuts";
@@ -87,6 +88,7 @@ export function loadKeys(): KeyMap {
 export function saveKeys(keys: KeyMap) {
   try {
     localStorage.setItem(KEYS_STORAGE, JSON.stringify(keys));
+    creatorPreferenceChanged();
   } catch {
     // The bindings still apply until the creator closes.
   }

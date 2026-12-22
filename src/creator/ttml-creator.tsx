@@ -1,3 +1,4 @@
+import { creatorPreferenceChanged } from "./preference-event";
 import { assistHints, recordAssist, type DraftAssist, type AssistHints } from "./assist";
 import { CreditPreview } from "./credit-preview";
 import {
@@ -357,6 +358,7 @@ function writeStorage(key: string, value: string | null) {
   try {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
+    creatorPreferenceChanged();
   } catch {
     // Private storage is a convenience; settings still apply this session.
   }

@@ -85,6 +85,7 @@ import { currentWrappedCue, subscribeWrappedCue, type WrappedCue } from "./wrapp
 import { preparedWrappedLyrics, wrappedTrackDuration, type WrappedLyricCache } from "./wrapped-lyrics";
 import { startLyssnaNotifications } from "./lyssna-notifications";
 import { startSubmissionPlaylist } from "./submission-playlist";
+import { startCloudSettings } from "./cloud-settings";
 import { IS_MAC } from "./creator/environment";
 import { cachedLyssnaProfile, lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs } from "./lyssna-act-as";
@@ -1706,6 +1707,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   const notifications = startLyssnaNotifications();
   const stopSubmissionPlaylist = startSubmissionPlaylist(host, notifications);
   importPluginPreferences();
+  const stopCloudSettings = startCloudSettings();
   const stylesheet = document.createElement("style");
   stylesheet.textContent = `${fontCss}\n${desktopCss}\n${settingsCss}\n${ttmlCss}\n${meterCss}\n${viewCss}\n${scrollbars}\n${windowDragCss}\n${dropdownCss}`;
   document.head.append(stylesheet);
@@ -2578,6 +2580,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       reviewButton?.dispose();
       whatsNewButton?.dispose();
       stopSubmissionPlaylist();
+      stopCloudSettings();
       notifications.dispose();
       feedbackSeek?.abort();
       disposeSidebarPanel("review");

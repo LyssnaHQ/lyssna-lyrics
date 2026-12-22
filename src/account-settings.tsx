@@ -6,7 +6,9 @@ import { canReview } from "./creator/review-api";
 import { ActAsSettings } from "./lyssna-act-as-settings";
 import { LyssnaSignIn } from "./lyssna-sign-in";
 import { WinterGimmickSetting } from "./gimmick-settings";
-import { SettingRow, SettingsSection } from "./lyssna/setting-row";
+import { SettingRow, SettingsSection, Toggle } from "./lyssna/setting-row";
+import { setCloudSettings, syncNow, useCloudSettings } from "./cloud-settings";
+import { readActAs } from "./lyssna-act-as";
 import { SubmissionPlaylist, submissionPlaylistName } from "./submission-playlist";
 import type { Host, Track } from "./host";
 
@@ -117,6 +119,8 @@ export function AccountSettings({ ready, host, track, signedIn, profile, profile
   }
 
   const account = signedIn ? profile : undefined;
+  const sync = useCloudSettings();
+  const enabled = !!account?.id && sync.account === account.id;
   const spotify = host.spotifyUsername();
   const role = account?.role;
   const admin = role === "admin";
@@ -143,6 +147,17 @@ export function AccountSettings({ ready, host, track, signedIn, profile, profile
             onClick={() => void run(lyssnaSignOut)}><LogOut size={14} /> Sign out</button>
         </div> : ready && <LyssnaSignIn consumeSignInRequest={consumeSignInRequest} />}
       </SettingRow>
+      {account?.id && <SettingRow settingId="cloud-settings" label="Sync settings" keywords="cloud sync preferences creator devices"
+        help={enabled
+          ? "Sync lyrics and Creator preferences across devices. Reopen Creator to load changes. " + sync.message
+          : "Use your Lyssna account across devices. Cloud settings take priority. Missing preferences are filled from this device. Drafts stay local."}>
+        <div className="settings-actions lyssna-account-actions">
+          {enabled && <button type="button" className="pill outline" disabled={sync.busy || !!readActAs()}
+            onClick={syncNow}>Sync now</button>}
+          <Toggle label="Sync settings" checked={enabled} disabled={!!readActAs()}
+            onChange={on => void run(async () => setCloudSettings(account.id!, on))} />
+        </div>
+      </SettingRow>}
       {error && <FeedbackNotice tone="error">{error}</FeedbackNotice>}
       {signedIn && profileError && <FeedbackNotice tone="error">{profileError}</FeedbackNotice>}
     </SettingsSection>

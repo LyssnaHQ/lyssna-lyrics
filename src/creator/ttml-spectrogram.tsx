@@ -1,3 +1,4 @@
+import { creatorPreferenceChanged } from "./preference-event";
 import { Dropdown } from "../dropdown";
 import { diagnosticLoggingEnabled, logCreatorTiming } from "../diagnostics";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -191,6 +192,7 @@ function stored<T>(
 function store(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    creatorPreferenceChanged();
   } catch {
     // Settings still apply for this session.
   }

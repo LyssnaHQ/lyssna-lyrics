@@ -1,0 +1,160 @@
+import { creatorAutomations } from "./creator/automations";
+import { shortcutGroups } from "./creator/creator-shortcuts";
+import { isRecord, type SettingsRecord } from "./lyssna/transfer-format";
+import { defaults, readSettings, saveSettings, type Settings } from "./settings";
+import { spotifySongKey, spotifySongUri } from "./spotify-song";
+
+// Explicit allowlist. New preferences stay local until the API supports them.
+const shared = [
+  "liquid_glass", "custom_fonts_enabled", "lyrics_font_enabled", "ui_font",
+  "font_history", "lyric_size", "lyric_font", "lyric_offset_ms",
+  "lyric_song_offsets", "reduce_motion", "cover_animation", "canvas_lyrics",
+  "apple_animated_artwork", "lyrics_snowfall", "lyrics_snow_all", "lyrics_snow_density",
+  "lyrics_snow_size", "lyrics_snow_speed", "lyrics_snow_wind", "lyrics_snow_music",
+  "lyrics_snow_frost", "lyrics_snow_glow", "lyrics_new_year_countdown", "lyrics_new_year_fireworks",
+  "lyrics_new_year_firework_volume", "lyrics_new_year_every_midnight", "lyrics_visualiser", "lyrics_visualiser_opacity",
+  "animation_fps_cap_enabled", "animation_fps_cap", "glass_seek", "romanized",
+  "romanization_below", "romaji_as_written", "lyrics_translations", "lyrics_translation_below",
+  "ttml_creator", "auto_record", "auto_record_prompt", "show_recording_prompt",
+  "saved_audio_gain_db", "playlist_recording_progress", "ttml_reviewer", "experimental_word_sync",
+  "estimate_syllables", "split_existing_words", "lyrics_animator", "lyrics_background",
+  "lyrics_background_brightness", "lyrics_background_blur", "lyrics_pinned_footer", "lyrics_year_position",
+  "lyrics_seek_compensation", "lyrics_simple", "lyrics_minimal", "lyrics_keep_overlaps",
+  "lyrics_early_scroll", "lyrics_early_scroll_ms", "lyrics_smooth_scroll", "lyrics_follow_button",
+  "lyrics_right_align", "lyrics_flip_duet", "lyrics_wide_duet", "lyrics_section_display",
+  "lyrics_credits_follow", "lyrics_line_hover", "lyrics_skeleton", "lyrics_no_lyrics_notice",
+  "lyrics_discord_usernames", "lyrics_word_filter", "space_gravity", "gravity_max_rotation",
+  "gravity_rotation_speed", "gravity_bounce", "gravity_current_line", "gravity_word_density",
+  "lyrics_highlighter", "lyrics_rainbow", "pinned_lyric_effects", "lyrics_highlighter_color",
+  "gravity_links", "gravity_link_width", "lyrics_compact", "cinema_lyrics",
+  "cinema_window", "lyrics_hide_artwork", "lyrics_artwork_right", "lyrics_up_next",
+  "lyrics_toolbar_bottom", "fullscreen_always_show", "fullscreen_volume", "fullscreen_animate_close",
+  "lyrics_escape_exits", "lyrics_hide_npv", "lyrics_hide_npv_empty", "npv_ambience",
+  "lyrics_cache_button", "lyrics_cache_action", "lyrics_source_order", "lyrics_sources_disabled",
+  "lrcred_allow_ai_syncs", "lyrics_display_uncurated", "lyrics_apple_sync_preference", "settings_remember_place",
+  "connection_status", "fullscreen_remember_state", "fullscreen_f_shortcut", "settings_allow_hiding",
+  "settings_hide_buttons", "hidden_settings",
+] as const satisfies readonly (keyof Settings)[];
+
+const wireName = (key: keyof Settings) => key === "connection_status" ? "show_connection_status" : key;
+
+// The shared schema only accepts Lyssna, Legacy and Custom.
+export function localPreset(preset: unknown) {
+  return !!preset && !["Lyssna", "Legacy", "Custom"].includes(String(preset));
+}
+
+// These controls rebuild their lists from the IDs known to this plugin.
+function keepUnknown(patch: SettingsRecord, before: SettingsRecord, key: string, known: readonly string[]) {
+  const previous = before[key];
+  if (!Object.hasOwn(patch, key) || !Array.isArray(previous)) return;
+  const next = Array.isArray(patch[key]) ? patch[key] : [];
+  const extra = previous.filter(id => !known.includes(id) && !next.includes(id));
+  if (extra.length) patch[key] = [...next, ...extra];
+}
+
+export function preparePatch(patch: SettingsRecord, before: SettingsRecord) {
+  if (isRecord(patch.lyrics_animator) && localPreset(patch.lyrics_animator.preset)) {
+    delete patch.lyrics_animator.preset;
+    if (!Object.keys(patch.lyrics_animator).length) delete patch.lyrics_animator;
+  }
+  for (const key of ["lyrics_source_order", "lyrics_sources_disabled"]) {
+    keepUnknown(patch, before, key, defaults.lyrics_source_order);
+  }
+  if (isRecord(patch.creator) && isRecord(before.creator)) {
+    keepUnknown(patch.creator, before.creator, "hidden_shortcuts", shortcutGroups.flatMap(([, group]) => group.map(([id]) => id)));
+    // Creator writes complete forms. Never delete another client's actions or options.
+    for (const key of ["keys", "split_options", "replace_options"]) {
+      const map = patch.creator[key];
+      if (isRecord(map)) for (const id of Object.keys(map)) if (map[id] === null) delete map[id];
+    }
+  }
+}
+
+function pluginValues(settings: Settings): SettingsRecord {
+  const values: SettingsRecord = {};
+  for (const key of shared) values[wireName(key)] = settings[key];
+  values.lyric_song_offsets = Object.fromEntries(Object.entries(settings.lyric_song_offsets)
+    .map(([key, offset]) => [spotifySongUri(key), offset] as const)
+    .filter(([uri]) => spotifySongKey(uri) && uri.length <= 512));
+  return values;
+}
+
+// Creator stores checkboxes as 1/0, enums as text and other preferences as JSON.
+type Field = [string, string, "flag" | "text" | "json"];
+const fields: Field[] = [
+  ...["classic_tabs", "predict_after_pause", "replay_on_double_click", "suggest_duet", "auto_split_new_drafts",
+    "auto_detect_bpm", "show_fix_ing_splits", "show_preview", "recording_export"]
+    .map((name): Field => [name, name.replaceAll("_", "-"), "flag"]),
+  ["sync_romanization", "sync-roman", "flag"],
+  ["word_romanization", "word-roman", "flag"],
+  ["keys", "keys", "json"],
+  ["duet_primary_share", "duet-primary-share", "json"],
+  ["automation_start", "automation-start", "text"],
+  ...creatorAutomations.map(([id]): Field => ["automations." + id, "auto-" + id, "flag"]),
+  ["romanization_view", "romanization-view", "text"],
+  ["timing_assistance", "timing-assistance", "json"],
+  ["beat_division", "spectrum-division", "json"],
+  ["hidden_shortcuts", "unpinned-shortcuts", "json"],
+  ["split_options", "split-options", "json"],
+  ["replace_options", "replace-options", "json"],
+  ["learned_splits", "splits", "json"],
+  ["spectrogram.open", "spectrogram", "flag"],
+  ["spectrogram.pitch_gain", "pitch-gain", "json"],
+  ...["voice", "gain", "follow", "every_line", "centered", "snap", "zoom", "pitch_scale", "volume_scale",
+    "palette", "color_stops"].map((name): Field => ["spectrogram." + name, "spectrum-" + name.replaceAll("_", "-"), "json"]),
+];
+
+function creatorValues(cloud?: SettingsRecord) {
+  const result: SettingsRecord = {};
+  for (const [path, suffix, format] of fields) {
+    const [group, child] = path.split(".");
+    const key = "lyssna.ttml-" + suffix;
+    const raw = localStorage.getItem(key);
+    if (cloud) {
+      const parent = cloud[group];
+      const value = child ? (isRecord(parent) ? parent[child] : undefined) : parent;
+      if (value == null) {
+        if (raw !== null) localStorage.removeItem(key);
+      } else {
+        const encoded = format === "text" ? String(value) : format === "flag" ? (value ? "1" : "0") : JSON.stringify(value);
+        if (raw !== encoded) localStorage.setItem(key, encoded);
+      }
+    } else if (raw !== null) {
+      try {
+        const value = format === "text" ? raw : format === "flag" ? raw === "1" : JSON.parse(raw);
+        if (child) ((result[group] ??= {}) as SettingsRecord)[child] = value;
+        else result[group] = value;
+      } catch { /* Ignore a damaged local preference. */ }
+    }
+  }
+  return result;
+}
+
+export const cloudDefaults = { ...pluginValues(defaults), lyrics_animator: { custom: {}, saved: [] }, creator: {} };
+
+export function localPreferences(): SettingsRecord {
+  return { ...pluginValues(readSettings()), creator: creatorValues() };
+}
+
+export function applyPreferences(cloud: SettingsRecord) {
+  const current = readSettings();
+  const next = { ...current };
+  for (const key of shared) {
+    const value = cloud[wireName(key)] ?? defaults[key];
+    if (key === "lyrics_animator" && isRecord(value)) {
+      next.lyrics_animator = { custom: {}, saved: [], ...value };
+      if (localPreset(current.lyrics_animator.preset)) next.lyrics_animator.preset = current.lyrics_animator.preset;
+    } else if (key === "lyric_song_offsets" && isRecord(value)) {
+      next.lyric_song_offsets = Object.fromEntries(Object.entries(value).flatMap(([uri, offset]) => {
+        const id = spotifySongKey(uri);
+        return id && typeof offset === "number" ? [[id, offset]] : [];
+      }));
+      for (const [id, offset] of Object.entries(current.lyric_song_offsets)) {
+        const uri = spotifySongUri(id);
+        if (!spotifySongKey(uri) || uri.length > 512) next.lyric_song_offsets[id] = offset;
+      }
+    } else Object.assign(next, { [key]: value });
+  }
+  creatorValues(isRecord(cloud.creator) ? cloud.creator : {});
+  if (JSON.stringify(current) !== JSON.stringify(next)) saveSettings(next);
+}

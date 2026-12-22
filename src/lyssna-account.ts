@@ -409,7 +409,7 @@ export async function lyssnaAccess(rejected?: string, reportUnavailable = false)
   });
 }
 
-export async function lyssnaAccountRequest(path: string, body?: object, method?: "PUT" | "DELETE", accountId?: string,
+export async function lyssnaAccountRequest(path: string, body?: object, method?: "PUT" | "PATCH" | "DELETE", accountId?: string,
   reportUnavailable = false) {
   const expected = accountId ? currentProfileSession() : undefined;
   if (accountId && expected?.profile?.id !== accountId) return;

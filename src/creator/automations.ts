@@ -1,3 +1,4 @@
+import { creatorPreferenceChanged } from "./preference-event";
 export const creatorAutomations = [
   ["lyrics", "Start with available lyrics", "Fill an empty draft with the song's current lyrics even if you skip Auto fetch."],
   ["sections", "Add Genius sections", "Look up section headings for lyrics without sections."],
@@ -28,5 +29,6 @@ export function saveAutomationStart(value: AutomationStart) {
   try {
     if (value === "ask") localStorage.removeItem(automationStartKey);
     else localStorage.setItem(automationStartKey, value);
+    creatorPreferenceChanged();
   } catch { /* The current opening still honors the choice. */ }
 }

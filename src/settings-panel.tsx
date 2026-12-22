@@ -728,7 +728,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     if (current) current.push(...unread);
     else unreadByCategory.set(category, unread);
   }
-  if (profile?.id) addCategoryBadges("Account", ["submission-playlist", "submission-playlist-order", "submission-playlist-minor", "submission-playlist-schedule"]);
+  if (profile?.id) addCategoryBadges("Account", ["cloud-settings", "submission-playlist", "submission-playlist-order", "submission-playlist-minor", "submission-playlist-schedule"]);
   if (!creatorSections) {
     if (starryNight) addCategoryBadges("Spotify Tweaks", ["starryNightBottomBar"]);
     addCategoryBadges("Seasonal effects", ["seasonal"]);
@@ -901,7 +901,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
             role={searching ? "region" : "tabpanel"}
             aria-label={searching ? "Search results" : undefined} aria-labelledby={searching ? undefined : tabId(tab)}>
             {searching && <SettingsSection category="Settings" title="Account" icon={UserRound}>
-              <SettingRow label="Lyssna account" keywords="profile sign in login sign out reviewer moderator admin staff access submissions playlist cover order sort refresh minor contributions">
+                <SettingRow label="Lyssna account" keywords="cloud sync settings preferences devices profile sign in login sign out reviewer moderator admin staff access submissions playlist cover order sort refresh minor contributions">
                 <button type="button" className="pill outline" onClick={() => select("Account")}>Open account</button>
               </SettingRow>
             </SettingsSection>}

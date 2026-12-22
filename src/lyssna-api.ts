@@ -86,7 +86,7 @@ function save(key: string, value: string) {
   catch { /* Keep using the in-memory install if storage is unavailable. */ }
 }
 
-type RequestOptions = { body?: object; method?: "POST" | "PUT" | "DELETE"; etag?: string; accessToken?: string;
+type RequestOptions = { body?: object; method?: "POST" | "PUT" | "PATCH" | "DELETE"; etag?: string; accessToken?: string;
   waitForInstall?: boolean; revalidate?: boolean; signal?: AbortSignal; reportUnavailable?: boolean };
 
 export function watchPresenceHeader(listener: (seconds: number) => void) {

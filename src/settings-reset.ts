@@ -11,6 +11,7 @@ export type SettingsReset = "settings" | "data";
 const pendingKey = "lyssna-lyrics.pending-reset";
 
 const preferenceKeys = new Set([
+  "lyssna-lyrics.cloud-settings.v1",
   "lyssna-lyrics.settings-place",
   "lyssna-lyrics.v1.now-playing-mode",
   "lyssna-lyrics.v1.view-session",

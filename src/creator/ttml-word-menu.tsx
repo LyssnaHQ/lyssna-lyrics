@@ -1,3 +1,4 @@
+import { creatorPreferenceChanged } from "./preference-event";
 import { dismissOnBackdrop } from "../backdrop";
 import { useCreatorEnvironment, useCreatorMenuDismiss } from "./environment";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -138,6 +139,7 @@ function loadChoices<K extends string>(
 function saveChoices(key: string, choices: Record<string, boolean>) {
   try {
     localStorage.setItem(key, JSON.stringify(choices));
+    creatorPreferenceChanged();
   } catch {
     // The choice still applies this time.
   }
