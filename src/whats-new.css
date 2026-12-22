@@ -1,5 +1,8 @@
+@import "./lyssna/toggle.css";
+
 .review-panel.whats-new-panel {
   scroll-padding-top: 54px;
+  scrollbar-gutter: stable;
 }
 .clipboard {
   flex: none;
@@ -32,10 +35,22 @@
   padding: 0 4px 10px;
 }
 .clipboard-section-head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding-right: 6px;
+  position: relative;
+}
+.clipboard-section-head .review-icon {
+  position: absolute;
+  inset-inline-end: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.clipboard-section-head .review-icon:focus-visible {
+  outline: 2px solid var(--review-accent);
+}
+.clipboard-section-head:has(.review-icon) button.clipboard-heading {
+  padding-inline-end: 42px;
+}
+.clipboard-section-head:hover button.clipboard-heading {
+  background: #ffffff21;
 }
 .clipboard-section-head .review-icon[aria-busy="true"] svg {
   animation: clipboard-refresh 1s linear infinite;
@@ -49,16 +64,21 @@
   outline-offset: -3px;
 }
 .clipboard-section button.clipboard-heading {
-  flex: 1;
-  min-width: 0;
+  box-sizing: border-box;
+  width: 100%;
   display: flex;
-  min-height: 44px;
+  height: 44px;
   background: transparent;
-  padding: 8px;
+  padding: 8px 14px 8px 8px;
   text-align: start;
   gap: 8px;
   font-size: 14px;
   font-weight: 700;
+}
+.clipboard-heading span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .clipboard-heading svg {
   flex: none;
@@ -127,7 +147,18 @@
   gap: 4px 12px;
 }
 .clipboard-section .review-history-filters label {
-  min-height: 28px;
+  min-height: 32px;
+}
+.review-history-filters .toggle {
+  zoom: .75;
+}
+.review-history-filters .toggle:focus-visible {
+  outline: 2px solid var(--review-accent);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .review-history-filters .toggle,
+  .review-history-filters .toggle::after { transition: none; }
 }
 @container news-panel (width < 340px) {
   .clipboard-section .sync-queue .wanted-link {
@@ -135,9 +166,16 @@
   }
   .wanted-link input { grid-column: 1 / -1; min-height: 32px; box-sizing: border-box; }
   .wanted-link button { justify-content: center; }
+}
+@container news-panel (width < 370px) {
   .clipboard-section .review-history-filters {
     display: grid;
     gap: 0;
+    margin-inline: 8px;
+  }
+  .review-history-filters label {
+    flex-direction: row-reverse;
+    justify-content: space-between;
   }
 }
 @container news-panel (width < 320px) {

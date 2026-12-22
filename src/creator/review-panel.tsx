@@ -378,11 +378,11 @@ function ReviewList({ host, active, onPick, historyCache, queueItems, locks, act
         {history && (
           <div ref={historyStart} className="review-history-filters" role="group" aria-label="History filters">
             <label>
-              <input type="checkbox" checked={ignoreInstrumentals} onChange={event => setIgnoreInstrumentals(event.currentTarget.checked)} />
+              <input className="toggle" type="checkbox" role="switch" checked={ignoreInstrumentals} onChange={event => setIgnoreInstrumentals(event.currentTarget.checked)} />
               Ignore instrumentals
             </label>
             <label>
-              <input type="checkbox" checked={ignoreSelfApproved} onChange={event => setIgnoreSelfApproved(event.currentTarget.checked)} />
+              <input className="toggle" type="checkbox" role="switch" checked={ignoreSelfApproved} onChange={event => setIgnoreSelfApproved(event.currentTarget.checked)} />
               Ignore self-approved
             </label>
           </div>
