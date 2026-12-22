@@ -7,6 +7,7 @@ import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaSessionIdentity, subsc
 import { readActAs, subscribeActAs } from "./lyssna-act-as";
 import type { LyssnaNotifications } from "./lyssna-notifications";
 import { syncFeedbackChanged } from "./creator/submission-feedback";
+import { playlistId as parsePlaylistId } from "./spotify-song";
 import { SettingRow, Toggle } from "./lyssna/setting-row";
 import { playlistTitles as kinds, submissionCover } from "./submission-cover";
 import { canReview, reviewApproved, type ReviewLink, type ReviewSubmission } from "./creator/review-api";
@@ -38,20 +39,45 @@ type Contribution = {
   share: number; original: boolean; plays: number; approved_at?: string;
 };
 type Row = { uri: string; uid: string };
+type LibraryItem = {
+  uri: string; name: string; items?: LibraryItem[]; isOwnedBySelf?: boolean;
+  owner?: { username?: string }; canAdd?: boolean; canRemove?: boolean;
+};
 type PlaylistPlatform = {
-  RootlistAPI: { createPlaylist(name: string, position: { before: "start" }): Promise<string | null> };
+  RootlistAPI: {
+    getContents?(): Promise<LibraryItem>;
+    getRootContents?(): Promise<LibraryItem>;
+    createPlaylist(name: string, position: { before: "start" }): Promise<string | null>;
+  };
   PlaylistAPI: {
     getContents(uri: string, options: { offset: number; limit: number }): Promise<{ items: Row[]; totalLength: number }>;
     add(uri: string, tracks: string[], position: { before: "start" } | { after: "end" }, options: { silent: boolean }): Promise<void>;
     remove(uri: string, rows: Row[]): Promise<void>;
     uploadImage(file: File): Promise<string>;
-    getMetadata(uri: string): Promise<{ name: string }>;
+    getMetadata(uri: string): Promise<LibraryItem>;
     updateDetails(uri: string, details: { imageUploadToken: string } | { name: string }): Promise<void>;
   };
 };
 
 export const submissionPlaylistName = (username: string, kind: Kind = "submissions") => `${username.replace(/^@/, "")}'s Lyssna ${kinds[kind]}`;
 const validPlaylist = /^spotify:playlist:[a-zA-Z0-9]{22}$/;
+const playlistPlatform = () => (spotikit()?.Platform ?? spicetify()?.Platform) as unknown as PlaylistPlatform | undefined;
+const owned = (item: LibraryItem, spotify: string) => item.isOwnedBySelf ?? item.owner?.username === spotify;
+
+async function matchingPlaylists(name: string, spotify: string) {
+  const root = playlistPlatform()?.RootlistAPI;
+  const library = await (root?.getContents?.() ?? root?.getRootContents?.());
+  if (!Array.isArray(library?.items)) throw new Error("Couldn't check your Spotify library. Try again or paste a playlist link.");
+  const matches = new Set<string>();
+  const normalize = (text: string) => text.trim().replaceAll("\u2019", "'").toLowerCase();
+  function visit(item: LibraryItem) {
+    if (validPlaylist.test(item.uri) && owned(item, spotify) && normalize(item.name ?? "") === normalize(name))
+      matches.add(item.uri);
+    item.items?.forEach(visit);
+  }
+  library.items.forEach(visit);
+  return [...matches];
+}
 const running = new Map<string, Promise<Feedback>>();
 const changes = new EventTarget();
 const playlistKey = (account: string, spotify: string, kind: Kind) =>
@@ -198,7 +224,7 @@ async function playlistRows(api: PlaylistPlatform["PlaylistAPI"], uri: string) {
   }
 }
 
-async function sync(host: Host, account: string, spotify: string, key: string, username: string, kind: Kind): Promise<Feedback> {
+async function sync(host: Host, account: string, spotify: string, key: string, username: string, kind: Kind, link?: string): Promise<Feedback> {
   const session = lyssnaSessionIdentity();
   const guard = () => {
     if (withReviews(kind) && (readActAs() || !canReview(cachedLyssnaProfile()?.role)))
@@ -208,22 +234,47 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
   };
   guard();
   const prefs = read(key);
+  const platform = playlistPlatform();
+  const api = platform?.PlaylistAPI;
+  if (!api?.getContents || !api.add || !api.remove)
+    throw new Error("Spotify playlist controls are unavailable. Reload Spotify.");
+  const name = submissionPlaylistName(username, kind);
+  if (!prefs.uri && link) {
+    const id = parsePlaylistId(link);
+    if (!id) throw new Error("Enter a Spotify playlist URL, URI or 22-character ID.");
+    const uri = "spotify:playlist:" + id;
+    const metadata = await api.getMetadata(uri).catch(() => undefined);
+    guard();
+    if (!metadata?.name || metadata.uri !== uri) throw new Error("Spotify couldn't find that playlist. Check the link or ID.");
+    if (!owned(metadata, spotify) || metadata.canAdd === false || metadata.canRemove === false)
+      throw new Error("Choose a playlist you own and can edit in Spotify.");
+    for (const other of Object.keys(kinds) as Kind[]) {
+      if (other !== kind && read(playlistKey(account, spotify, other)).uri === uri)
+        throw new Error("This playlist is already linked to " + kinds[other] + " on this device.");
+    }
+    prefs.uri = uri;
+    delete prefs.managed;
+    prefs.managedName = metadata.name === name ? name : null;
+    localStorage.setItem(key, JSON.stringify(prefs));
+  }
   const { tracks, filter, missing, excluded, allFiltered } = await contributions(account, prefs, kind, guard);
   const details = (excluded ? ` ${excluded} small contributions excluded.` : "") +
     (missing ? ` ${missing} without Spotify links skipped.` : "");
   // Only clear the last managed rows when every one is explicitly below the cutoff.
   if (!tracks.length && !(prefs.uri && allFiltered))
     return { tone: "warning", message: "No matching tracks. No changes made." + details };
-  const platform = (spotikit()?.Platform ?? spicetify()?.Platform) as unknown as PlaylistPlatform | undefined;
-  const api = platform?.PlaylistAPI;
-  if (!api?.getContents || !api.add || !api.remove || !platform?.RootlistAPI?.createPlaylist)
-    throw new Error("Spotify playlist controls are unavailable. Reload Spotify.");
   guard();
   const managed = new Set([...(prefs.managed ?? []), ...tracks]);
-  // Reserve storage for the link before asking Spotify to create anything.
-  if (!prefs.uri) localStorage.setItem(key, JSON.stringify({ ...prefs, managed: tracks }));
-  const name = submissionPlaylistName(username, kind);
-  const uri = prefs.uri ?? await platform.RootlistAPI.createPlaylist(name, { before: "start" });
+  let uri: string | null | undefined = prefs.uri;
+  if (!uri) {
+    // Another device may have created it since settings opened.
+    if ((await matchingPlaylists(name, spotify)).length)
+      throw new Error("A playlist with this name already exists. Link it instead.");
+    guard();
+    if (!platform?.RootlistAPI?.createPlaylist) throw new Error("Spotify playlist creation is unavailable.");
+    localStorage.setItem(key, JSON.stringify({ ...prefs, managed: tracks }));
+    uri = await platform.RootlistAPI.createPlaylist(name, { before: "start" });
+  }
   if (!uri || !validPlaylist.test(uri)) throw new Error("Spotify couldn't create the playlist.");
   if (!prefs.uri) prefs.managedName = name;
   // Save before the first write so an interrupted refresh resumes on the same playlist.
@@ -293,7 +344,7 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
   return { tone: "success", message: `${tracks.length} tracks synced.` + details };
 }
 
-function refreshPlaylist(host: Host, account: string, spotify: string, username: string, kind: Kind) {
+function refreshPlaylist(host: Host, account: string, spotify: string, username: string, kind: Kind, link?: string) {
   const key = playlistKey(account, spotify, kind);
   const current = running.get(key);
   if (current) return current;
@@ -301,7 +352,7 @@ function refreshPlaylist(host: Host, account: string, spotify: string, username:
     // Persist the start, including failed attempts, so a broken link cannot
     // trigger a tight retry loop. Uploads during the job remain newer.
     localStorage.setItem(key, JSON.stringify({ ...read(key), reviewScheduleActive: withReviews(kind), lastRun: Date.now() }));
-    return sync(host, account, spotify, key, username, kind);
+    return sync(host, account, spotify, key, username, kind, link);
   })().catch((error): Feedback => ({
     tone: "error", message: error instanceof Error ? error.message : "Couldn't update the playlist. Try refreshing again.",
   })).finally(() => {
@@ -396,7 +447,7 @@ export function SubmissionPlaylist({ reviewer, ...props }: PlaylistProps & { rev
   const kind = !reviewer && withReviews(selected) ? "submissions" : selected;
   return <>
     <SettingRow settingId="submission-playlist-kind" label="Playlist type"
-      help={descriptions[kind] + " Each type has its own playlist."}>
+      help={descriptions[kind] + " Order, filters and refresh schedules apply on this device."}>
       <Dropdown className="settings-select" aria-label="Playlist type" value={kind}
         onChange={value => { props.setFeedback(undefined); setSelected(value as Kind); }}>
         {(Object.keys(kinds) as Kind[]).filter(key => reviewer || !withReviews(key)).map(key =>
@@ -414,6 +465,22 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
   });
   const [task, setTask] = useState(() => running.get(key));
   const [forget, setForget] = useState(false);
+  const [link, setLink] = useState("");
+  const [matches, setMatches] = useState<string[] | null>();
+  const [retry, setRetry] = useState(0);
+  const name = submissionPlaylistName(username, kind);
+  const uri = prefs?.uri;
+  useEffect(() => {
+    setMatches(undefined);
+    if (uri) setLink("");
+    if (uri || task) return;
+    let live = true;
+    void matchingPlaylists(name, spotify).then(
+      found => { if (live) setMatches(found); },
+      () => { if (live) setMatches(null); },
+    );
+    return () => { live = false; };
+  }, [name, spotify, uri, task, retry]);
   useEffect(() => {
     const started = () => {
       const job = running.get(key);
@@ -453,11 +520,17 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
       setFeedback({ tone: "error", message: "Couldn't save your playlist settings." });
     }
   }
-  function refresh() {
-    void refreshPlaylist(host, account, spotify, username, kind);
-  }
-  const uri = prefs.uri;
   const playlistId = uri?.split(":")[2];
+  const match = matches?.length === 1 ? matches[0] : undefined;
+  const target = uri ? undefined : link.trim() || match;
+  const help = uri ? "Refresh to update tracks and artwork." :
+    task ? "Syncing your playlist..." :
+    link.trim() ? "Link a playlist you own. Sync updates its tracks and artwork." :
+    matches === undefined ? "Checking your Spotify library..." :
+    matches === null ? "Couldn't check your library. Retry or paste a playlist URL or ID." :
+    match ? "Found a matching playlist in your library. Link it to sync tracks and artwork on this device." :
+    matches.length ? "Several playlists match. Paste the URL or ID of the one you want to sync." :
+    "Create a playlist or paste the URL or ID of one you already own to sync its tracks and artwork.";
   return <>
     <SettingRow settingId="submission-playlist-order" label="Playlist order">
       <Dropdown className="settings-select" aria-label="Playlist order" disabled={!!task} value={prefs.order}
@@ -481,13 +554,21 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
           ? kind === "reviewed" ? "On approval" : "On upload or approval" : label}</option>)}
       </Dropdown>
     </SettingRow>
-    <SettingRow settingId="submission-playlist" label={submissionPlaylistName(username, kind)}
-      help={uri ? "Refresh to update tracks and artwork." : "Create a separate Spotify playlist for this selection."}>
-      <div className="settings-actions lyssna-account-actions">
-        <button type="button" className="pill outline" disabled={!!task} aria-busy={!!task} onClick={refresh}>
+    <SettingRow settingId="submission-playlist" label={name} stacked={!uri} help={help}
+      keywords="playlist link existing Spotify URL ID sync device">
+      <div className={uri ? "settings-actions lyssna-account-actions" : "lyssna-account-form"}>
+        {!uri && <input type="text" aria-label="Spotify playlist URL or ID" autoComplete="off" spellCheck={false}
+          disabled={!!task} value={link} placeholder={match?.split(":")[2] ?? "Spotify playlist URL or ID"}
+          onChange={event => setLink(event.target.value)} />}
+        {match && !link.trim() && <button type="button" className="pill outline"
+          onClick={() => host.navigate("/playlist/" + match.split(":")[2])}>Open playlist</button>}
+        {!uri && !target && matches === null ?
+          <button type="button" className="pill outline" onClick={() => setRetry(value => value + 1)}>Retry</button> :
+        <button type="button" className="pill outline" disabled={!!task || (!uri && !target && matches?.length !== 0)}
+          aria-busy={!!task} onClick={() => void refreshPlaylist(host, account, spotify, username, kind, target)}>
           {uri ? <RefreshCw size={14} className={task ? "playlist-refreshing" : undefined} /> : <ListMusic size={14} />}
-          {task ? "Syncing..." : uri ? "Refresh" : "Create playlist"}
-        </button>
+          {task ? "Syncing..." : uri ? "Refresh" : target || matches?.length ? "Link & sync" : matches ? "Create playlist" : "Checking..."}
+        </button>}
       </div>
     </SettingRow>
     {playlistId && <SettingRow label="Playlist link"

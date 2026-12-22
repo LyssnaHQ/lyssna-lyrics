@@ -3,6 +3,7 @@ import { PlaylistExportMenu } from "./playlist-export-menu";
 import { playlistColumnOrder } from "./playlist-column-order";
 import { getSettings, SETTINGS_CHANGED_EVENT } from "../enhancements/config";
 import type { Host } from "../host";
+import { playlistId } from "../spotify-song";
 import { Spicetify } from "../enhancements/compat";
 import { rowSelector, spotifyTrackRow } from "../enhancements/features/unavailableTrackMenu";
 import { couldBeComplete, isRecordingComplete, listRecordedTracks, previousPercent, recordingLabel, recordingPercent, savedAudioCleared,
@@ -13,9 +14,6 @@ import { recordingExportEnabled, type RecordingFormat } from "./recording-export
 type Row = { uri?: string; uid?: string; name?: string; artists?: { name?: string }[]; album?: { name?: string };
   duration?: { milliseconds?: number } | number; duration_ms?: number; addedAt?: string | number; added_at?: string;
   addedBy?: { uri?: string } | string; dateAdded?: number | string };
-export function playlistId(input: string) {
-  return /^(?:(?:https:\/\/open\.spotify\.com)?\/(?:intl-[^/]+\/)?playlist\/|spotify:playlist:)?([A-Za-z0-9]{22})(?:[/?#]|$)/.exec(input.trim())?.[1];
-}
 export async function readRecordedPlaylist(id: string, signal: AbortSignal): Promise<RecordedPlaylist> {
   const api = Spicetify.Platform?.PlaylistAPI;
   if (!api?.getContents) throw new Error("Spotify playlists unavailable.");

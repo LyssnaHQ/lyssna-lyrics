@@ -1,3 +1,7 @@
+export function playlistId(input: string) {
+  return /^(?:(?:https:\/\/open\.spotify\.com)?\/(?:intl-[^/]+\/)?playlist\/|spotify:playlist:)?([A-Za-z0-9]{22})(?:[/?#]|$)/.exec(input.trim())?.[1];
+}
+
 const catalogueTrack = /^spotify:track:([A-Za-z0-9]{22})$/;
 const localTrack = /^spotify:local:([^:]*):([^:]*):([^:]*):(\d+)$/;
 
