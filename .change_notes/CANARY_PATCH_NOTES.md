@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-900fc56
+
+### ✨ Highlights
+
+- Fixed **Done** in TTML Creator's text editor doing nothing when a single timed word contained a space or `|`. Those words now stay whole and keep their timing.
+- **Done** also works when another extension interferes with syllable splitting, and shows an error if your lyrics can't be applied.
+
 ## v1.8.0-f6fc03b
 
 ### ✨ Highlights
