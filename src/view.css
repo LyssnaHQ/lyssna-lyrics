@@ -887,6 +887,16 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   );
 }
 
+/* Keep the masked video on a stable layer when the controls first animate in.
+   Let the cover handle pointer hits without waking native video hover UI. */
+.lyssna-lyrics-view .lyrics-canvas-cover[data-macos] {
+  will-change: transform;
+}
+
+.lyssna-lyrics-view .lyrics-canvas-cover[data-macos] > video {
+  pointer-events: none;
+}
+
 .lyssna-lyrics-view .lyrics-canvas-cover > video {
   display: block;
   position: absolute;

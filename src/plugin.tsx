@@ -1173,7 +1173,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
 
   function wakeTools() {
     if (!lyricsPage.current) return;
-    lyricsPage.current.dataset.tools = "awake";
+    if (lyricsPage.current.dataset.tools !== "awake") lyricsPage.current.dataset.tools = "awake";
     window.clearTimeout(toolsTimer.current);
     toolsTimer.current = window.setTimeout(() => {
       if (lyricsPage.current?.querySelector(
