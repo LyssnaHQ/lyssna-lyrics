@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-44dc323
+
+### ✨ Highlights
+
+- On a new device, Lyssna automatically connects your existing **Lyssna playlists** at startup when it finds one editable playlist you own with the matching name.
+- If several playlists match, choose one in **Account** settings. Playlists you unlink on that device stay unlinked.
+
 ## v1.8.0-699d9fd
 
 ### ✨ Highlights
