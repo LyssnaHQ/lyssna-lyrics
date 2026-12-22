@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-e52d388
+
+### 🛠️ Fixes
+
+- The title and year and artist line now share a left edge beside the **New Year** countdown on Canvas.
+- Locations stay directly below the time progress bar at every scale.
+
 ## v1.8.0-5ff1331
 
 ### ✨ Highlights
