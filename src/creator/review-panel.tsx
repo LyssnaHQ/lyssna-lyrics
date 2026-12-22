@@ -567,7 +567,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
       if (!entry.read && entry.kind === "submission.reply" && entry.payload?.submission_id)
         replies.add(entry.payload.submission_id);
     }
-    const changes = [...queue.changes].sort((a, b) => Number(replies.has(b.id)) - Number(replies.has(a.id)));
+    const changes = [...queue.changes].sort((a, b) => reviewTime(b) - reviewTime(a));
     for (const item of queue.reviews) {
       if (!reviewer || item.submitter_id === account) continue;
       const lock = locks ? locks[item.id] : item.review_lock;
