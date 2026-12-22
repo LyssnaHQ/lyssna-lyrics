@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-28e2a80
+
+### 🛠️ Fixes
+
+- The **New Year** label and city timer now sit above the large countdown.
+
 ## v1.8.0-ee0896e
 
 ### ✨ Highlights
