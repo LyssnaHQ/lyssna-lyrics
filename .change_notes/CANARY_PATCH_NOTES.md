@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-e2b2e3d
+
+### ✨ Highlights
+
+- On Mac, the blurred **Canvas** background updates up to 15 times per second and slows down when drawing gets expensive. The foreground video keeps its usual playback speed.
+
 ## v1.8.0-00cfba8
 
 ### ✨ Highlights
