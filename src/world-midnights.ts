@@ -7,7 +7,7 @@ import {
   TH, TO, TR, TW, UA, US, UY, UZ, VE, VN, WS, ZA,
 } from "country-flag-icons/react/3x2";
 
-type Place = { name: string; Flag?: typeof US };
+export type Place = { name: string; Flag?: typeof US };
 const hour = 3_600_000;
 
 // Resolve each zone once on New Year's Day, including southern summer time.

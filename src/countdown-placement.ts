@@ -1,21 +1,40 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import type { Place } from "./world-midnights";
 
 // Read unscaled widths, including flags, before the Canvas stack is transformed.
-function cityRowStarts(clock: HTMLElement, available: number) {
+function cityRows(clock: HTMLElement, available: number, places: Place[]) {
   const row = clock.querySelector<HTMLElement>(".new-year-places");
-  const starts = [0];
-  if (!row) return starts;
+  if (!row) return [];
   const gap = parseFloat(getComputedStyle(row).columnGap);
-  let width = 0;
-  clock.querySelectorAll<HTMLElement>(".new-year-place").forEach((place, index) => {
-    const item = place.offsetWidth;
-    if (index - starts[starts.length - 1] === 3 || (width && width + gap + item > available)) {
-      starts.push(index);
-      width = 0;
-    }
-    width += (width ? gap : 0) + item;
+  const widths: number[] = [];
+  clock.querySelectorAll<HTMLElement>(".new-year-place").forEach(node => {
+    widths[Number(node.dataset.place)] = node.offsetWidth;
   });
-  return starts;
+
+  // Draw once per flag, starting with the largest queues to avoid a long
+  // stretch of single-country rows at the end of a rotation.
+  const countries = new Map<Place["Flag"], number[]>();
+  places.forEach(({ Flag }, index) => {
+    const queue = countries.get(Flag) ?? [];
+    queue.push(index);
+    countries.set(Flag, queue);
+  });
+  const queues = [...countries.values()];
+  const rows: number[][] = [];
+  while (queues.some(queue => queue.length)) {
+    const indices: number[] = [];
+    let width = 0;
+    for (const queue of queues.sort((a, b) => b.length - a.length)) {
+      if (!queue.length) continue;
+      const item = widths[queue[0]] + (indices.length ? gap : 0);
+      if (indices.length && width + item > available) continue;
+      indices.push(queue.shift()!);
+      width += item;
+      if (indices.length === 3) break;
+    }
+    rows.push(indices);
+  }
+  return rows;
 }
 
 // Both containers share a bottom edge. Layout offsets ignore our translations.
@@ -46,9 +65,9 @@ function stackCanvasRows(details: HTMLElement, clock: HTMLElement) {
   };
 }
 
-export function useCountdownPlacement(docked: boolean, trackId: string) {
+export function useCountdownPlacement(docked: boolean, trackId: string, places?: Place[]) {
   const ref = useRef<HTMLDivElement>(null);
-  const [starts, setStarts] = useState([0]);
+  const [layout, setLayout] = useState<{ places: Place[]; rows: number[][] }>();
   useLayoutEffect(() => {
     const clock = ref.current;
     const page = clock?.closest<HTMLElement>(".lyrics-page");
@@ -65,9 +84,10 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
       delete clock.dataset.centred;
       let available = Math.min(page.clientWidth - 56, page.clientWidth * 0.36);
       function fitCities() {
-        if (!clock) return;
-        const next = cityRowStarts(clock, available);
-        setStarts(old => old.length === next.length && old.every((n, i) => n === next[i]) ? old : next);
+        if (!clock || !places) return;
+        const rows = cityRows(clock, available, places);
+        setLayout(old => old?.places === places && old.rows.length === rows.length &&
+          old.rows.every((row, i) => row.join() === rows[i].join()) ? old : { places, rows });
       }
       if (page.matches(".narrow, .no-artwork")) return;
       if (!album?.offsetWidth) return fitCities();
@@ -135,6 +155,7 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
       changes.disconnect();
       clearRows?.();
     };
-  }, [docked, trackId]);
-  return { ref, starts };
+  }, [docked, trackId, places]);
+  const rows = layout && layout.places === places ? layout.rows : places?.map((_, i) => [i]) ?? [];
+  return { ref, rows };
 }

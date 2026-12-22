@@ -237,7 +237,8 @@ export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof L
   }, [hushed, finaleAt, playing, audible, host]);
   const showClock =
     countdown && !!midnight && (!!next || !!current || spotlight);
-  const { ref: clockRef, starts: measured } = useCountdownPlacement(showClock && !spotlight, trackKey);
+  const group = next ?? current;
+  const { ref: clockRef, rows } = useCountdownPlacement(showClock && !spotlight, trackKey, group?.places);
   const flakes = snowfall ? <LyricsSnowfall key={trackKey} {...snow} /> : null;
   if (!midnight) return flakes;
 
@@ -251,14 +252,10 @@ export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof L
     : current
       ? current.time + cityMs
       : 0;
-  const group = next ?? current;
   const places = group?.places ?? [];
-  // Keep the first render bounded before measuring a new midnight's lineup.
-  const starts = measured.filter(index => index < places.length);
-  for (let i = (starts.at(-1) ?? 0) + 3; i < places.length; i += 3) starts.push(i);
   // Use the countdown's existing tick so track changes don't restart the rotation.
   const start = group ? schedule[schedule.indexOf(group) - 1]?.time ?? now : now;
-  const activeRow = starts.length ? Math.floor((now - start) / placeRotationMs) % starts.length : 0;
+  const activeRow = rows.length ? Math.floor((now - start) / placeRotationMs) % rows.length : 0;
   const label = local
     ? `New Year ${year}`
     : next
@@ -328,14 +325,17 @@ export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof L
           </span>
           {!!places.length && (
             <span className="new-year-next">
-              {starts.map((first, index) => (
-                <span key={first} className="new-year-places" aria-hidden={index !== activeRow}>
-                  {places.slice(first, starts[index + 1]).map(({ name, Flag }) => (
-                    <span key={name} className="new-year-place">
-                      {Flag && <Flag aria-hidden="true" />}
-                      <span>{name}</span>
-                    </span>
-                  ))}
+              {rows.map((row, index) => (
+                <span key={row[0]} className="new-year-places" aria-hidden={index !== activeRow}>
+                  {row.map(id => {
+                    const { name, Flag } = places[id];
+                    return (
+                      <span key={name} data-place={id} className="new-year-place">
+                        {Flag && <Flag aria-hidden="true" />}
+                        <span>{name}</span>
+                      </span>
+                    );
+                  })}
                 </span>
               ))}
             </span>

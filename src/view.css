@@ -1458,7 +1458,10 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 
 @media (prefers-reduced-motion: no-preference) {
   .lyssna-lyrics-view .new-year-countdown[data-motion] .new-year-places {
-    transition: opacity 0.55s ease;
+    transition: opacity 0.3s ease 0.25s;
+  }
+  .lyssna-lyrics-view .new-year-countdown[data-motion] .new-year-places[aria-hidden="true"] {
+    transition: opacity 0.25s ease;
   }
   .lyssna-lyrics-view [data-motion] [data-roll="in"] {
     animation: new-year-roll-in 0.42s cubic-bezier(0.2, 0.8, 0.25, 1);
