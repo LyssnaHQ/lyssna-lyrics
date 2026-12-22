@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-759fa79
+
+### ✨ Highlights
+
+- The **New Year countdown** now rotates city names every 5 seconds.
+
 ## v1.8.0-9b65983
 
 ### ✨ Highlights
