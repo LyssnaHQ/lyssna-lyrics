@@ -2,6 +2,8 @@ import { assistRequest } from "../assist-request";
 import type { Host, TtmlTrack } from "../host";
 import { hasLyssnaSession } from "../lyssna-account";
 import { lyssnaResponseError } from "../lyssna-api";
+import { normalizeIsrc } from "../spotify-track-metadata";
+import { spotifySongKey } from "../spotify-song";
 import type { Line, Lyrics } from "./types";
 
 export type ReviewLane = "priority" | "backlog";
@@ -206,9 +208,30 @@ export async function restoreReviewLine(submission: ReviewSubmission, from: stri
   }, accountId)).json();
 }
 
-/** The Spotify track a submission is for: the song's own link, or for a new
- *  song, the one its submitter proposed. */
-async function reviewTrack(submission: ReviewTrackSource) {
+// Desktop submissions can identify the recording solely by ISRC. Spotify
+// search is ranked, so verify the recording code before using any result.
+async function findRecording(host: Host, isrc: string) {
+  const query = "isrc:" + isrc;
+  const checked = new Set<string>();
+  for (const search of [host.searchTrackSuggestions, host.searchTracks]) {
+    const results = await search(query).catch(() => []);
+    const matches = await Promise.all(results.map(async track => {
+      const id = spotifySongKey(track.uri);
+      if (!id || !track.uri.startsWith("spotify:track:") || checked.has(id)) return;
+      const code = await host.lookupIsrc(id, track.external_ids?.isrc).catch(() => undefined);
+      if (code) checked.add(id);
+      return code === isrc ? id : undefined;
+    }));
+    const ids = matches.filter((id): id is string => !!id);
+    if (ids.length === 1) return ids[0];
+    if (ids.length > 1) {
+      const status = await Promise.all(ids.map(id => host.trackPlayability("spotify:track:" + id).catch(() => undefined)));
+      return ids.find((_, i) => status[i]?.playable) ?? ids[0];
+    }
+  }
+}
+
+async function reviewTrack(submission: ReviewTrackSource, host: Host) {
   const spotify = (links?: ReviewLink[]) =>
     links?.find(
       (link) =>
@@ -222,40 +245,50 @@ async function reviewTrack(submission: ReviewTrackSource) {
   const proposed = spotify(source.proposed_links);
   if (proposed) return { id: proposed, song };
   const linked = await song();
-  return { id: spotify(linked?.links), linked };
+  const direct = spotify(linked?.links);
+  if (direct) return { id: direct, linked };
+  const codes = new Set([...(source.proposed_links ?? []), ...(linked?.links ?? [])]
+    .filter(link => link.platform === "isrc").map(link => normalizeIsrc(link.external_id)));
+  for (const isrc of codes) {
+    if (!isrc) continue;
+    const id = await findRecording(host, isrc);
+    if (id) return { id, linked, isrc };
+  }
+  return { linked, isrc: [...codes].find(Boolean) };
 }
 
 export type ReviewTrackSource = Partial<Pick<ReviewSubmission, "id" | "song_id" | "proposed_links">>;
-export type ReviewTrack = { uri?: string; cover?: string; artists?: string; artistLinks?: TtmlTrack["artists"] };
+export type ReviewTrack = { uri?: string; isrc?: string; cover?: string; artists?: string; artistLinks?: TtmlTrack["artists"] };
 const reviewTracks = new Map<string, Promise<ReviewTrack>>();
 
 export function reviewTrackInfo(submission: ReviewTrackSource, host: Host) {
-  const proposed = submission.proposed_links?.find(link => link.platform === "spotify")?.external_id;
+  const proposed = submission.proposed_links?.filter(link => link.platform === "spotify" || link.platform === "isrc")
+    .map(link => link.external_id).join(",");
   const key = `${submission.id ?? ""}:${submission.song_id ?? ""}:${proposed ?? ""}`;
   const cached = reviewTracks.get(key);
   if (cached) return cached;
-  const info = reviewTrack(submission).then(async ({ id, linked, song }) => {
+  const info = reviewTrack(submission, host).then(async ({ id, linked, song, isrc }): Promise<ReviewTrack> => {
     const artists = linked?.artists?.join(", ");
     const cover = linked?.cover_url?.startsWith("https://") ? linked.cover_url : undefined;
-    if (!id) return { artists, cover };
+    if (!id) return { artists, cover, isrc };
     const uri = `spotify:track:${id}`;
     const playing = host.track();
     if (playing?.id === id && playing.cover) return {
-      uri, cover: playing.cover, artists: playing.artists,
+      uri, isrc, cover: playing.cover, artists: playing.artists,
       artistLinks: playing.artistLinks?.length ? playing.artistLinks : [{ name: playing.artists, uri: playing.artistUri }],
     };
-    if (cover && artists) return { uri, cover, artists };
+    if (cover && artists) return { uri, isrc, cover, artists };
     const track = await host.lookupTrack(id).catch(() => undefined);
     const image = track?.album?.images?.findLast(image => image.url)?.url;
     const fallback = image ? undefined : await song?.();
     const fallbackCover = fallback?.cover_url?.startsWith("https://") ? fallback.cover_url : undefined;
-    return { uri, cover: image ?? cover ?? fallbackCover, artistLinks: track?.artists,
+    return { uri, isrc, cover: image ?? cover ?? fallbackCover, artistLinks: track?.artists,
       artists: track?.artists?.map(artist => artist.name).join(", ") || artists || fallback?.artists?.join(", ") };
   });
   reviewTracks.set(key, info);
   if (reviewTracks.size > 128) reviewTracks.delete(reviewTracks.keys().next().value!);
   void info.then(track => {
-    if (!track.cover && reviewTracks.get(key) === info) reviewTracks.delete(key);
+    if ((!track.cover || !track.uri) && reviewTracks.get(key) === info) reviewTracks.delete(key);
   }, () => {
     if (reviewTracks.get(key) === info) reviewTracks.delete(key);
   });

@@ -626,7 +626,7 @@ function ReviewSongRow({ host, submission, ignored, showDecision, activity, lock
   host: Host; submission: ReviewSubmission; ignored?: string; showDecision: boolean; activity: number; lock?: ReviewLock;
 }) {
   const row = useRef<HTMLSpanElement>(null);
-  const track = useReviewTrack(host, submission, showDecision ? row : undefined);
+  const track = useReviewTrack(host, submission, row);
   const interacted = useReviewerActivity(row, showDecision ? undefined : submission);
   const decision = showDecision ? reviewDecisionLabel(submission.status) : undefined;
   return (
@@ -1305,12 +1305,15 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, tr
         {ago(submission.submitted_at)}
         {submission.client?.kind === "web" ? " via lyssna.org" :
           submission.client?.kind === "app" && submission.client.name ? ` via ${submission.client.name}` : ""}
+        {uri && track?.isrc && <><br />Matched on Spotify by ISRC {track.isrc}</>}
       </p>
       {lock && <ReviewLockBar view={lock} />}
       {submission.status === "pending" && availability && availability.playable === undefined &&
         <FeedbackNotice>Spotify couldn't confirm availability. Play the song to claim this review.</FeedbackNotice>}
       {submission.status === "pending" && track && !uri &&
-        <FeedbackNotice>This submission has no Spotify link. It hasn't been claimed.</FeedbackNotice>}
+        <FeedbackNotice>{track.isrc
+          ? `Couldn't verify a Spotify match for ISRC ${track.isrc}. You haven't claimed this review.`
+          : "This submission has no Spotify link. It hasn't been claimed."}</FeedbackNotice>}
       {restriction && <FeedbackNotice tone="warning">{restriction}</FeedbackNotice>}
       <div className="review-buttons">
         <button
