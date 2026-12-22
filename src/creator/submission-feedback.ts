@@ -97,7 +97,7 @@ export function notificationFeedbackSection(notification: LyssnaNotification, li
   return sectionForStatus(submission?.status ?? notification.kind.slice("submission.".length));
 }
 
-export function mergeFeedbackNotifications(list: SyncFeedbackList, notifications: readonly LyssnaNotification[]) {
+export function syncHistory(list: SyncFeedbackList, notifications: readonly LyssnaNotification[]) {
   const items = new Map(list.items.map(item => [item.id, item]));
   for (const notification of notifications) {
     if (!notification.kind.startsWith("submission.") || isReviewerNotification(notification)) continue;
@@ -114,7 +114,25 @@ export function mergeFeedbackNotifications(list: SyncFeedbackList, notifications
       songId: submission?.song_id ?? notification.payload.song_id,
     });
   }
-  return [...items.values()].sort(newestFirst);
+  // A new comment on an older edit shouldn't replace the latest submission.
+  const latest = new Map<string, SyncFeedbackItem>();
+  for (const item of [...items.values(), ...(list.otherSubmissions ?? [])]) {
+    const submission = list.owned.get(item.id);
+    if (submission?.status === "pending") continue;
+    const key = item.songId || `submission:${item.id}`;
+    const previous = latest.get(key);
+    const priorSubmission = previous && list.owned.get(previous.id);
+    // Notification-only rows can predate the loaded submission history.
+    if (priorSubmission && !submission) continue;
+    if (previous && (priorSubmission || !submission) &&
+      Date.parse(priorSubmission?.submitted_at ?? previous.date) >= Date.parse(submission?.submitted_at ?? item.date)) continue;
+    latest.set(key, item);
+  }
+  const rows = [...latest.values()].sort(newestFirst);
+  return {
+    items: rows.filter(item => items.has(item.id)),
+    otherSubmissions: rows.filter(item => !items.has(item.id)),
+  };
 }
 
 export async function readSyncFeedback(id: string, actingAs?: ActAs) {

@@ -16,7 +16,7 @@ import type { ReviewOpen } from "./creator/review-editor";
 import { TimestampText } from "./creator/review-timestamps";
 import { useReviewTrack } from "./creator/use-review-track";
 import {
-  canReviseSubmission, isReviewerNotification, listSyncFeedback, mergeFeedbackNotifications, notificationFeedbackSection, notificationLabel,
+  canReviseSubmission, isReviewerNotification, listSyncFeedback, syncHistory, notificationFeedbackSection, notificationLabel,
   readFeedbackReviewer, readSyncFeedback, replyToSyncFeedback,
   syncFeedbackChanged, type FeedbackReviewer, type SyncFeedbackItem, type SyncFeedbackList,
 } from "./creator/submission-feedback";
@@ -341,7 +341,7 @@ export function SyncFeedback({ publicRows, onDetail, unreadCount, children, foot
   const unread = entries.filter(entry => !entry.read);
   const detailUnread = detailId ? unread.filter(entry =>
     entry.payload?.submission_id === detailId && canMarkNotificationRead(entry)).map(entry => entry.id) : [];
-  const items = list ? mergeFeedbackNotifications(list, entries).filter(item => list.owned.get(item.id)?.status !== "pending") : [];
+  const { items, otherSubmissions } = list ? syncHistory(list, entries) : { items: [], otherSubmissions: [] };
   const isApproval = (entry: LyssnaNotification) => entry.kind === "submission.approved" && canMarkNotificationRead(entry) &&
     notificationFeedbackSection(entry, list) === "approved";
   const canMarkApprovals = hasOlder || unread.some(isApproval);
@@ -481,7 +481,7 @@ export function SyncFeedback({ publicRows, onDetail, unreadCount, children, foot
         {children(list && older.length ? { ...list, owned: new Map([...older.map(item => [item.id, item] as const), ...list.owned]) } : list,
           id => void openDetail(id))}
         {listError && <p className="review-empty" role="alert">{listError}</p>}
-        <ClipboardSection title="Your Syncs" count={list && items.length} collapsed>
+        <ClipboardSection title="Your Syncs" count={list && items.length + otherSubmissions.length} collapsed>
           <div className="whats-new-pane">
             {feedbackSections.map(([section, label]) => {
               const submissions = items.filter(item => item.section === section);
@@ -491,11 +491,11 @@ export function SyncFeedback({ publicRows, onDetail, unreadCount, children, foot
               </section> : null;
             })}
             {loading && !list ? <p className="review-empty" role="status">Loading syncs...</p> :
-              !items.length && <p className="review-empty">No past syncs.</p>}
-        {!!list?.otherSubmissions?.length && <details className="whats-new-other-submissions">
+              !items.length && !otherSubmissions.length && <p className="review-empty">No past syncs.</p>}
+        {!!otherSubmissions.length && <details className="whats-new-other-submissions">
           <summary>Other submissions</summary>
           <p className="review-empty">Open a submission to check its comments.</p>
-          <ul className="review-list">{list.otherSubmissions.map(feedbackRow)}</ul>
+          <ul className="review-list">{otherSubmissions.map(feedbackRow)}</ul>
         </details>}
           </div>
         </ClipboardSection>
