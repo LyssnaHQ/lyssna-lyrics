@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-699d9fd
+
+### ✨ Highlights
+
+- **Synced lyrics** do less work while scrolling. The hidden scrollbar skips intermediate updates, and scrolling runs before word animation to reduce layout recalculations.
+
 ## v1.8.0-e2b2e3d
 
 ### ✨ Highlights
