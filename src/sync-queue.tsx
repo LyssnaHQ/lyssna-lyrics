@@ -108,15 +108,16 @@ export function QueueRow({ host, item, children, position, onPlay }: {
   </li>;
 }
 
-export function SyncQueue({ host, onPlay, acting, active }: {
+export function SyncQueue({ host, onPlay, acting, active, revision, children }: {
+  revision: number;
+  children: ReactNode;
   host: Host;
   onPlay(uri: string): Promise<void>; acting: boolean; active: boolean;
 }) {
   const account = useSyncExternalStore(subscribeLyssnaAccount, () => cachedLyssnaProfile()?.id);
   const signed = useSyncExternalStore(subscribeLyssnaAccount, hasLyssnaSession);
   const [wanted, setWanted] = useState(false);
-  const [claims, setClaims] = useState(false);
-  const enabled = active && (wanted || claims);
+  const enabled = active && (wanted || (signed && !!account && !acting));
   const [filter, setFilter] = useState(0);
   const [offset, setOffset] = useState(0);
   const [generation, setGeneration] = useState(0);
@@ -127,12 +128,12 @@ export function SyncQueue({ host, onPlay, acting, active }: {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
-  const loaded = useRef({ path: "", generation: -1, at: 0 });
+  const loaded = useRef({ path: "", revision: -1, generation: -1, at: 0 });
   const refresh = () => setGeneration(n => n + 1);
   const pool = Math.min(filter, 3);
   const path = `/v1/sync-queue?pool=${pool}&offset=${offset}&limit=${pageSize}${filter === 4 ? "&hidden=true" : ""}`;
   useEffect(() => {
-    setData(undefined);
+    setData(previous => signed && account && previous?.me?.id === account ? { me: previous.me, pools: [] } : undefined);
     setNotice("");
     setError("");
     loaded.current.at = 0;
@@ -142,7 +143,7 @@ export function SyncQueue({ host, onPlay, acting, active }: {
     let timer: number | undefined;
     const schedule = () => {
       if (timer !== undefined) return;
-      timer = window.setTimeout(() => { timer = undefined; refresh(); }, 1500);
+      timer = window.setTimeout(() => { timer = undefined; refresh(); }, Math.max(1500, loaded.current.at + 15_000 - Date.now()));
     };
     let first = true;
     const stop = watchLyssnaEvents("/v1/sync-queue/events", event => {
@@ -152,7 +153,7 @@ export function SyncQueue({ host, onPlay, acting, active }: {
   }, [account, signed, enabled]);
   useEffect(() => {
     if (!enabled) return;
-    if (loaded.current.path === path && loaded.current.generation === generation && Date.now() - loaded.current.at < 15_000) return;
+    if (loaded.current.path === path && loaded.current.revision === revision && loaded.current.generation === generation && Date.now() - loaded.current.at < 15_000) return;
     let live = true;
     setLoading(true);
     setLoadError("");
@@ -164,14 +165,26 @@ export function SyncQueue({ host, onPlay, acting, active }: {
       if (!response?.ok) throw new Error("Could not load Wanted. Try refreshing.");
       const next: Queue = await response.json();
       if (live) {
-        loaded.current = { path, generation, at: Date.now() };
+        loaded.current = { path, revision, generation, at: Date.now() };
+        if (next.me) next.me.claims = next.me.claims.filter(claim => Date.parse(claim.expires_at) > Date.now());
         setData(next);
       }
     })().catch(err => { if (live) setLoadError(String(err.message ?? err)); })
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [path, generation, account, signed, enabled]);
-  const me = data?.me;
+  }, [path, revision, generation, account, signed, enabled]);
+  const me = signed && data?.me?.id === account ? data?.me : undefined;
+  useEffect(() => {
+    if (!active || acting || !me?.claims.length) return;
+    const expiry = Math.min(...me.claims.map(claim => Date.parse(claim.expires_at)));
+    if (!Number.isFinite(expiry)) return;
+    const timer = window.setTimeout(() => {
+      setData(current => current?.me === me
+        ? { ...current, me: { ...me, claims: me.claims.filter(claim => Date.parse(claim.expires_at) > Date.now()) } }
+        : current);
+    }, Math.max(0, expiry - Date.now()) + 500);
+    return () => window.clearTimeout(timer);
+  }, [active, acting, me]);
   const limit = me && me.claim_limit >= 0 && me.claims.length >= me.claim_limit;
   const page = data?.pools.find(p => p.pool === pool);
   const run = async (action: () => Promise<unknown>) => {
@@ -208,24 +221,19 @@ export function SyncQueue({ host, onPlay, acting, active }: {
     title="Release claim" aria-label={`Release claim on ${claim.title}`}
     onClick={() => void change("claims/" + encodeURIComponent(claim.id), "DELETE")}><BookmarkCheck size={17} /></button>;
   return <>
-    <ClipboardSection title="My Claims" count={me?.claims.length} collapsed onExpand={setClaims}>
+    {!acting && me && me.claims.length > 0 && <ClipboardSection title="My Claims" count={me.claims.length}>
       <div className="whats-new-pane sync-queue">
-    {acting ? <p>Switch back to your own account to manage claims.</p> : !signed ?
-      <p>Sign in to Lyssna to claim songs for 24 hours.</p> : me && <>
-
         {me.claims.map(claim => <div key={claim.id} className="whats-new-controls wanted-claim">
           <div className="whats-new-release-text">
             <span className="whats-new-title">{claim.title}</span>
             <small>Until {new Date(claim.expires_at).toLocaleString()}</small>
           </div>{release(claim)}
         </div>)}
-        {!me.claims.length && <p className="review-empty">Use the bookmark to claim a song for 24 hours.</p>}
-      </>}
-        {me && me.claim_limit >= 0 && <p className="review-empty">{me.claims.length} of {me.claim_limit} claims used</p>}
-        {loading && !data && <p role="status">Loading claims...</p>}
+        {me.claim_limit >= 0 && <p className="review-empty">{me.claims.length} of {me.claim_limit} claims used</p>}
         {(error || loadError) && <p role="alert">{error || loadError}</p>}
       </div>
-    </ClipboardSection>
+    </ClipboardSection>}
+    {children}
     <ClipboardSection title="Wanted" collapsed onExpand={setWanted} onRefresh={refresh} refreshing={loading}>
     <section className="whats-new-pane sync-queue wanted-pane">
       <div className="wanted-category">
@@ -250,7 +258,7 @@ export function SyncQueue({ host, onPlay, acting, active }: {
     </form>}
     {notice && <p role="status">{notice}</p>}
     {(error || loadError) && <p role="alert">{error || loadError}</p>}
-    {!data && !loadError && <p className="review-empty" role="status">Loading Wanted...</p>}
+    {!page && loading && !loadError && <p className="review-empty" role="status">Loading Wanted...</p>}
     {page && page.items.length > 0 && <ul className="review-list">
       {page.items.map(item => {
         const quality = item.high_quality ? "Remove high quality mark" : "Mark high quality";
@@ -267,7 +275,7 @@ export function SyncQueue({ host, onPlay, acting, active }: {
         </QueueRow>;
       })}
     </ul>}
-    {data && !page?.items.length && <p className="review-empty"><Disc3 size={14} /> No songs on this page.</p>}
+    {data && !loading && !loadError && !page?.items.length && <p className="review-empty"><Disc3 size={14} /> No songs on this page.</p>}
     {(offset > 0 || (page && page.total > pageSize)) && <div className="whats-new-controls wanted-pages">
       <button className="review-icon" aria-label="Previous page" disabled={!offset || loading} onClick={() => setOffset(offset - pageSize)}><ChevronLeft size={17} /></button>
       {page && !!page.items.length && <span>{offset + 1}-{offset + page.items.length} of {page.total}</span>}

@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, us
 import { ArrowLeft, ExternalLink, FilePenLine, Play, RefreshCw, UserRound } from "lucide-react";
 import type { Host } from "./host";
 import { useOlderPending } from "./creator/clipboard-queue";
-import type { PendingSubmission } from "./sync-queue";
+import { SyncQueue, type PendingSubmission } from "./sync-queue";
 import { ClipboardSection } from "./clipboard-section";
 import { useEmojiShortcodes } from "./creator/emoji-shortcodes";
 import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
@@ -467,38 +467,39 @@ export function SyncFeedback({ publicRows, onDetail, unreadCount, children, foot
       </>}
       {detailError && <p className="review-notice" role="alert">{detailError}</p>}
     </> : <>
-      {children(list && older.length ? { ...list, owned: new Map([...older.map(item => [item.id, item] as const), ...list.owned]) } : list,
-        id => void openDetail(id))}
-      <ClipboardSection title="Notifications" count={unreadCount} collapsed={!unreadCount}>
+      {(unread.length > 0 || hasOlder) && <ClipboardSection title="Notifications" count={Math.max(unreadCount, unread.length)}>
         <div className="whats-new-pane">
           {canMarkApprovals && <div className="review-buttons"><button type="button"
             disabled={acknowledging || loading || loadingOlder}
             onClick={() => void markRead(() => notifications.acknowledgeApprovals(isApproval))}>Mark approvals as read</button></div>}
-          {unread.length ? <ul className="review-list">{unread.map(notificationRow)}</ul>
-            : <p className="review-empty">No unread notifications.</p>}
+          {!!unread.length && <ul className="review-list">{unread.map(notificationRow)}</ul>}
           {hasOlder && <div className="review-buttons"><button type="button" disabled={loading || loadingOlder || acknowledging}
             onClick={() => void loadOlder()}>{loadingOlder ? "Loading..." : "Load older unread notifications"}</button></div>}
         </div>
-      </ClipboardSection>
-      {listError && <p className="review-empty" role="alert">{listError}</p>}
-      <ClipboardSection title="Your Syncs" count={list && items.length} collapsed>
-        <div className="whats-new-pane">
-          {feedbackSections.map(([section, label]) => {
-            const submissions = items.filter(item => item.section === section);
-            return submissions.length ? <section key={section} className="whats-new-group" aria-label={label}>
-              <div className="whats-new-group-heading"><h4>{label}</h4></div>
-              <ul className="review-list">{submissions.map(feedbackRow)}</ul>
-            </section> : null;
-          })}
-          {loading && !list ? <p className="review-empty" role="status">Loading syncs...</p> :
-            !items.length && <p className="review-empty">No past syncs.</p>}
-      {!!list?.otherSubmissions?.length && <details className="whats-new-other-submissions">
-        <summary>Other submissions</summary>
-        <p className="review-empty">Open a submission to check its comments.</p>
-        <ul className="review-list">{list.otherSubmissions.map(feedbackRow)}</ul>
-      </details>}
-        </div>
-      </ClipboardSection>
+      </ClipboardSection>}
+      <SyncQueue revision={revision} host={host} active={active} acting={!!actingAs} onPlay={onPlay}>
+        {children(list && older.length ? { ...list, owned: new Map([...older.map(item => [item.id, item] as const), ...list.owned]) } : list,
+          id => void openDetail(id))}
+        {listError && <p className="review-empty" role="alert">{listError}</p>}
+        <ClipboardSection title="Your Syncs" count={list && items.length} collapsed>
+          <div className="whats-new-pane">
+            {feedbackSections.map(([section, label]) => {
+              const submissions = items.filter(item => item.section === section);
+              return submissions.length ? <section key={section} className="whats-new-group" aria-label={label}>
+                <div className="whats-new-group-heading"><h4>{label}</h4></div>
+                <ul className="review-list">{submissions.map(feedbackRow)}</ul>
+              </section> : null;
+            })}
+            {loading && !list ? <p className="review-empty" role="status">Loading syncs...</p> :
+              !items.length && <p className="review-empty">No past syncs.</p>}
+        {!!list?.otherSubmissions?.length && <details className="whats-new-other-submissions">
+          <summary>Other submissions</summary>
+          <p className="review-empty">Open a submission to check its comments.</p>
+          <ul className="review-list">{list.otherSubmissions.map(feedbackRow)}</ul>
+        </details>}
+          </div>
+        </ClipboardSection>
+      </SyncQueue>
       {footer}
     </>}
     {notificationError && <p className="review-empty" role="alert">{notificationError}</p>}

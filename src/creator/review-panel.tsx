@@ -1,5 +1,5 @@
 import { ClipboardSection, JumpMenu } from "../clipboard-section";
-import { QueueRow, SyncQueue, type PendingSubmission } from "../sync-queue";
+import { QueueRow, type PendingSubmission } from "../sync-queue";
 import { SyncFeedback } from "../whats-new-panel";
 import { isReviewerNotification, type SyncFeedbackList } from "./submission-feedback";
 import { queuePositions, useClipboardActivity, useClipboardQueue } from "./clipboard-queue";
@@ -724,7 +724,6 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
           notifications={notifications} entries={entries} hasOlder={!!before} unreadCount={unread} revision={revision}
           onDetail={setFeedbackOpen} onEdit={onOpen} onReview={onFeedbackReview} onPlay={onFeedbackPlay} resetScroll={resetScroll}
           footer={<>
-            <SyncQueue host={host} active={enabled || (!!actingAs && listActive)} acting={!!actingAs} onPlay={onFeedbackPlay} />
             {reviewer && <ClipboardSection title="Review History" collapsed
               refreshing={historyCache.loading || !historyCache.ready} onRefresh={() => void historyCache.load(0, 120)}>
               <ReviewList host={host} active={listActive} historyCache={historyCache} onPick={pick} />
