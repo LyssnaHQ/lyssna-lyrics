@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-6a093d6
+
+### 🛠️ Fixes
+
+- The **New Year countdown** now checks for shorter names and reuses cities from earlier rows to fit up to three different flags whenever possible.
+
 ## v1.8.0-59faecf
 
 ### 🛠️ Fixes
