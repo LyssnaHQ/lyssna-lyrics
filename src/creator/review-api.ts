@@ -6,7 +6,6 @@ import { normalizeIsrc } from "../spotify-track-metadata";
 import { spotifySongKey } from "../spotify-song";
 import type { Line, Lyrics } from "./types";
 
-export type ReviewLane = "priority" | "backlog";
 export type ReviewAction = "approve" | "reject" | "request-changes";
 export type RejectReason =
   "low_effort" | "wrong_song" | "duplicate" | "spam" | "other";
@@ -138,9 +137,6 @@ async function request(path: string, body?: object, accountId?: string, method?:
 const get = async <T>(path: string, accountId?: string): Promise<T> => (await request(path, undefined, accountId)).json();
 const post = async <T>(path: string, body: object): Promise<T> => (await request(path, body)).json();
 const segment = (value: string) => encodeURIComponent(value);
-
-export const reviewQueue = (lane: ReviewLane, limit = 50) =>
-  get<ReviewSubmission[]>(`/v1/queue?lane=${lane}&limit=${limit}`);
 
 export const pendingReviews = (accountId: string, offset: number, limit: number) =>
   get<ReviewSubmission[]>(`/v1/submissions?status=pending&limit=${limit}&offset=${offset}`, accountId);

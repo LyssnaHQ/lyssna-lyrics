@@ -62,8 +62,10 @@ export async function listSyncFeedback(actingAs?: ActAs): Promise<SyncFeedbackLi
   }
   const visible = submissions.filter(submission => !isSelfApprovedSubmission(submission));
   return {
-    items: visible.filter(hasDecisionFeedback)
-      .map(submission => feedbackItem(submission, reviewDecisionLabel(submission.status) ?? "Reviewer note")).sort(newestFirst),
+    items: actingAs ? visible.filter(hasDecisionFeedback)
+      .map(submission => feedbackItem(submission, reviewDecisionLabel(submission.status) ?? "Reviewer note")).sort(newestFirst)
+      : submissions.filter(item => item.status !== "pending")
+        .map(item => feedbackItem(item, reviewDecisionLabel(item.status) ?? item.status)).sort(newestFirst),
     otherSubmissions: actingAs ? visible.filter(submission => !hasDecisionFeedback(submission)).map(submission =>
       feedbackItem(submission, reviewDecisionLabel(submission.status) ?? (submission.status === "pending" ? "Waiting for review" : "Submission"))) : undefined,
     owned: new Map(submissions.map(submission => [submission.id, submission])),

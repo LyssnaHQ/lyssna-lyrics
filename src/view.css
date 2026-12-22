@@ -225,16 +225,6 @@ body:has(> .lyssna-rewrite-release-notices[data-notice-visible]) .lyssna-auto-re
 .lyssna-review-topbar[aria-pressed="true"] {
   color: var(--text-bright-accent, #1ed760);
 }
-button[data-lyssna-whats-new-active] {
-  color: var(--text-bright-accent, #1ed760) !important;
-}
-button[data-lyssna-whats-new-active] svg {
-  fill: currentColor;
-}
-button:has(> .lyssna-whats-new-count) {
-  position: relative;
-  overflow: visible;
-}
 .lyssna-review-count {
   position: absolute;
   inset: 0 -4px auto auto;
@@ -246,17 +236,6 @@ button:has(> .lyssna-whats-new-count) {
   font: 700 10px/13px system-ui, sans-serif;
   text-align: center;
   pointer-events: none;
-}
-button > [data-lyssna-release-dot] {
-  display: none !important;
-}
-.lyssna-whats-new-count.has-releases {
-  background: var(--spice-notification, #3d91f4);
-}
-.lyssna-whats-new-count:empty {
-  min-width: 10px;
-  height: 10px;
-  padding: 0;
 }
 .lyssna-review-sidebar {
   grid-area: right-sidebar;

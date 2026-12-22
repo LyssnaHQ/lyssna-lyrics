@@ -1,10 +1,12 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, Disc3, ExternalLink, FilePenLine, MessageSquare, Music2, Play, RefreshCw, UserRound, X } from "lucide-react";
+import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ExternalLink, FilePenLine, Play, RefreshCw, UserRound } from "lucide-react";
 import type { Host } from "./host";
-import { SyncQueue } from "./sync-queue";
+import { useOlderPending } from "./creator/clipboard-queue";
+import type { PendingSubmission } from "./sync-queue";
+import { ClipboardSection } from "./clipboard-section";
 import { useEmojiShortcodes } from "./creator/emoji-shortcodes";
 import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
-import { readActAs, subscribeActAs, type ActAs } from "./lyssna-act-as";
+import { readActAs, type ActAs } from "./lyssna-act-as";
 import { lyssnaProfileUrl, SongSheetContext, SongSheetScope } from "./song-sheet";
 import { TrackArtwork } from "./spotify-artwork";
 import { readSidebarDetail, saveSidebarDetail } from "./sidebar-location";
@@ -18,8 +20,11 @@ import {
   readFeedbackReviewer, readSyncFeedback, replyToSyncFeedback,
   syncFeedbackChanged, type FeedbackReviewer, type SyncFeedbackItem, type SyncFeedbackList,
 } from "./creator/submission-feedback";
-import { newsDate, WhatsNewReleases } from "./whats-new-releases";
-import type { SpotifyReleaseBadge } from "./whats-new-topbar";
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+function newsDate(date?: string) {
+  const ms = Date.parse(date ?? "");
+  return Number.isFinite(ms) ? dateFormat.format(ms) : undefined;
+}
 
 const feedbackSections = [
   ["to_review", "To review"],
@@ -121,9 +126,12 @@ function FeedbackCover({ host, submission, submissionId, songId }: {
   </div>;
 }
 
-function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder, onEdit, onReview, onPlay, resetScroll }: {
+export function SyncFeedback({ publicRows, onDetail, unreadCount, children, footer, revision, host, active, actingAs, notifications, entries, hasOlder, onEdit, onReview, onPlay, resetScroll }: {
   host: Host; active: boolean; actingAs?: ActAs; notifications: LyssnaNotifications; entries: readonly LyssnaNotification[];
-  hasOlder: boolean;
+  publicRows: PendingSubmission[];
+  onDetail(open: boolean): void; unreadCount: number;
+  hasOlder: boolean; revision: number; footer: ReactNode;
+  children(list: SyncFeedbackList | undefined, open: (id: string) => void): ReactNode;
   onReview(id: string, signal: AbortSignal): Promise<void>;
   onEdit(open: ReviewOpen): void; onPlay(uri: string, ms?: number): Promise<void>; resetScroll(): void;
 }) {
@@ -134,6 +142,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
   const [loading, setLoading] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [detailId, setDetailId] = useState<string>();
+  useLayoutEffect(() => { onDetail(!!detailId); }, [detailId, onDetail]);
   const [detail, setDetail] = useState<FeedbackDetail>();
   const [track, setTrack] = useState<ReviewTrack>();
   const [detailError, setDetailError] = useState<string>();
@@ -148,6 +157,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
   const reviewRequest = useRef<AbortController>(undefined);
   const lastLoaded = useRef(0);
   const account = useRef(cachedLyssnaProfile()?.id);
+  const older = useOlderPending(publicRows, list?.owned, account.current ?? "", active && !actingAs && !detailId);
   const ttml = useRef<{ id: string; text: Promise<string> } | undefined>(undefined);
   useLayoutEffect(() => () => {
     listRequest.current++;
@@ -161,7 +171,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
     setListError(undefined);
     setNotificationError(undefined);
     try {
-      await readLyssnaProfile();
+      if (!cachedLyssnaProfile()) await readLyssnaProfile();
       if (request !== listRequest.current) return;
       account.current = cachedLyssnaProfile()?.id;
       const [next] = await Promise.all([
@@ -228,13 +238,39 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
     setAcknowledging(false);
   }), []);
 
+  const publicHead = publicRows.at(-1)?.id;
+  const lastPublicHead = useRef<string>(undefined);
   useEffect(() => {
-    if (signedIn && active && (Date.now() - lastLoaded.current >= 30_000)) void refresh();
-  }, [signedIn, active, refresh, accountGeneration]);
+    if (!active || !publicHead) return;
+    if (lastPublicHead.current && lastPublicHead.current !== publicHead && Date.now() - lastLoaded.current >= 30_000) void refresh();
+    lastPublicHead.current = publicHead;
+  }, [active, publicHead, refresh]);
+  const previousRevision = useRef(revision);
+  const newest = entries[0]?.id;
+  const previousNotification = useRef(newest);
+  useEffect(() => {
+    if (!signedIn || !active) return;
+    const forced = previousRevision.current !== revision;
+    const changed = newest && previousNotification.current !== newest;
+    previousRevision.current = revision;
+    previousNotification.current = newest;
+    if (!document.hidden && (forced || (!loading && (Date.now() - lastLoaded.current >= 30_000 || changed)))) void refresh(forced);
+    const update = () => {
+      if (document.hidden) return;
+      if (Date.now() - lastLoaded.current > 300_000) void refresh();
+      else void notifications.refresh().catch(() => {});
+    };
+    const timer = window.setInterval(update, 90_000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [signedIn, active, refresh, accountGeneration, revision, newest, notifications]);
   useEffect(() => {
     if (!active || !signedIn || !restoreDetail.current) return;
     let live = true;
-    void readLyssnaProfile().then(profile => {
+    void Promise.resolve(cachedLyssnaProfile() ?? readLyssnaProfile()).then(profile => {
       if (!live || !profile?.id || !restoreDetail.current) return;
       restoreDetail.current = false;
       const location = readSidebarDetail("sync-feedback", profile.id, actingAs?.id);
@@ -248,8 +284,8 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
     if (!signedIn) return;
     const changed = () => {
       lastLoaded.current = 0;
-      if (active) void refresh();
-      if (detailId) void openDetail(detailId);
+      if (active && !document.hidden) void refresh();
+      if (active && detailId) void openDetail(detailId);
     };
     window.addEventListener(syncFeedbackChanged, changed);
     return () => window.removeEventListener(syncFeedbackChanged, changed);
@@ -305,8 +341,7 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
   const unread = entries.filter(entry => !entry.read);
   const detailUnread = detailId ? unread.filter(entry =>
     entry.payload?.submission_id === detailId && canMarkNotificationRead(entry)).map(entry => entry.id) : [];
-  const unreadSubmissions = new Set(unread.filter(entry => !isReviewerNotification(entry)).map(entry => entry.payload?.submission_id));
-  const items = list ? mergeFeedbackNotifications(list, entries).filter(item => !unreadSubmissions.has(item.id)) : [];
+  const items = list ? mergeFeedbackNotifications(list, entries).filter(item => list.owned.get(item.id)?.status !== "pending") : [];
   const isApproval = (entry: LyssnaNotification) => entry.kind === "submission.approved" && canMarkNotificationRead(entry) &&
     notificationFeedbackSection(entry, list) === "approved";
   const canMarkApprovals = hasOlder || unread.some(isApproval);
@@ -392,11 +427,11 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
     </li>;
   };
 
-  return <div className="whats-new-pane" hidden={!active}>
+  return <div className={detailId ? "whats-new-pane" : "clipboard-list"} hidden={!active}>
     {signedIn && actingAs && <p className="review-empty" role="status">Acting as {actingAs.username} · Read-only notifications</p>}
     {!signedIn ? <p className="review-empty">Sign in to Lyssna in Settings to see feedback on your syncs.</p> : detailId ? <>
       <div className="whats-new-controls">
-        <button type="button" onClick={back}><ArrowLeft size={15} /> All feedback</button>
+        <button type="button" onClick={back}><ArrowLeft size={15} /> Back to clipboard</button>
         <button type="button" className="review-icon" aria-label="Refresh submission" title="Refresh submission"
           onClick={() => void openDetail(detailId)}><RefreshCw size={15} /></button>
       </div>
@@ -432,89 +467,40 @@ function SyncFeedback({ host, active, actingAs, notifications, entries, hasOlder
       </>}
       {detailError && <p className="review-notice" role="alert">{detailError}</p>}
     </> : <>
-      <div className="whats-new-controls"><h4>Submission feedback</h4>
-        <button type="button" className="review-icon" aria-label="Refresh feedback" title="Refresh feedback" disabled={loading || loadingOlder || acknowledging}
-          onClick={() => void refresh(true)}><RefreshCw size={15} /></button>
-      </div>
-      {feedbackSections.map(([section, label]) => {
-        const pending = unread.filter(entry => notificationFeedbackSection(entry, list) === section);
-        const submissions = items.filter(item => item.section === section);
-        const showMarkAll = section === "approved" && canMarkApprovals;
-        if (!pending.length && !submissions.length && !showMarkAll) return null;
-        return <section key={section} className="whats-new-group" aria-label={label}>
-          <div className="whats-new-group-heading"><h4>{label}</h4>
-            {showMarkAll && <button type="button" aria-label="Mark all approval notifications as read"
-              disabled={acknowledging || loading || loadingOlder}
-              onClick={() => void markRead(() => notifications.acknowledgeApprovals(isApproval))}>Mark all as read</button>}
-          </div>
-          <ul className="review-list">{pending.map(notificationRow)}{submissions.map(feedbackRow)}</ul>
-        </section>;
-      })}
-      {hasOlder && <div className="review-buttons"><button type="button" disabled={loading || loadingOlder || acknowledging}
-        onClick={() => void loadOlder()}>{loadingOlder ? "Loading…" : "Load older unread notifications"}</button></div>}
-      {listError ? <p className="review-empty" role="alert">{listError}</p> : loading || !list
-        ? <p className="review-empty" role="status">Loading feedback…</p> : !items.length && !unread.length &&
-        <p className="review-empty">{actingAs ? "No reviewer notes or change requests." : "No feedback on your syncs yet."}</p>}
+      {children(list && older.length ? { ...list, owned: new Map([...older.map(item => [item.id, item] as const), ...list.owned]) } : list,
+        id => void openDetail(id))}
+      <ClipboardSection title="Notifications" count={unreadCount} collapsed={!unreadCount}>
+        <div className="whats-new-pane">
+          {canMarkApprovals && <div className="review-buttons"><button type="button"
+            disabled={acknowledging || loading || loadingOlder}
+            onClick={() => void markRead(() => notifications.acknowledgeApprovals(isApproval))}>Mark approvals as read</button></div>}
+          {unread.length ? <ul className="review-list">{unread.map(notificationRow)}</ul>
+            : <p className="review-empty">No unread notifications.</p>}
+          {hasOlder && <div className="review-buttons"><button type="button" disabled={loading || loadingOlder || acknowledging}
+            onClick={() => void loadOlder()}>{loadingOlder ? "Loading..." : "Load older unread notifications"}</button></div>}
+        </div>
+      </ClipboardSection>
+      {listError && <p className="review-empty" role="alert">{listError}</p>}
+      <ClipboardSection title="Your Syncs" count={list && items.length} collapsed>
+        <div className="whats-new-pane">
+          {feedbackSections.map(([section, label]) => {
+            const submissions = items.filter(item => item.section === section);
+            return submissions.length ? <section key={section} className="whats-new-group" aria-label={label}>
+              <div className="whats-new-group-heading"><h4>{label}</h4></div>
+              <ul className="review-list">{submissions.map(feedbackRow)}</ul>
+            </section> : null;
+          })}
+          {loading && !list ? <p className="review-empty" role="status">Loading syncs...</p> :
+            !items.length && <p className="review-empty">No past syncs.</p>}
       {!!list?.otherSubmissions?.length && <details className="whats-new-other-submissions">
         <summary>Other submissions</summary>
         <p className="review-empty">Open a submission to check its comments.</p>
         <ul className="review-list">{list.otherSubmissions.map(feedbackRow)}</ul>
       </details>}
+        </div>
+      </ClipboardSection>
+      {footer}
     </>}
     {notificationError && <p className="review-empty" role="alert">{notificationError}</p>}
   </div>;
-}
-
-const whatsNewTabKey = "lyssna-lyrics.whats-new-tab";
-type WhatsNewTab = "releases" | "feedback" | "queue";
-const newsTabs = [
-  ["releases", "Releases", "Spotify releases", Disc3],
-  ["feedback", "Feedback", "Sync feedback", MessageSquare],
-  ["queue", "Wanted", "Wanted", Music2],
-] as const;
-
-export function WhatsNewPanel({ host, active, onClose, openNative, releaseBadge, notifications, onEdit, onReview, onPlay }: {
-  host: Host; active: boolean; onClose(): void; openNative(): void; notifications: LyssnaNotifications;
-  releaseBadge?: SpotifyReleaseBadge;
-  onReview(id: string, signal: AbortSignal): Promise<void>;
-  onEdit(open: ReviewOpen): void; onPlay(uri: string, ms?: number): Promise<void>;
-}) {
-  const [tab, setTab] = useState<WhatsNewTab>(() => {
-    try {
-      const saved = localStorage.getItem(whatsNewTabKey);
-      if (saved === "feedback" || saved === "queue") return saved;
-    }
-    catch { /* Use the default tab. */ }
-    return "releases";
-  });
-  const [actingAs, setActingAs] = useState(readActAs);
-  const { entries, unread, before } = useSyncExternalStore(notifications.subscribe, notifications.snapshot);
-  const scroll = useRef<HTMLElement>(null);
-  const resetScroll = useCallback(() => { if (scroll.current) scroll.current.scrollTop = 0; }, []);
-  function selectTab(next: WhatsNewTab) {
-    setTab(next);
-    resetScroll();
-    try { localStorage.setItem(whatsNewTabKey, next); } catch { /* Keep the tab for this visit. */ }
-  }
-  useEffect(() => subscribeActAs(() => { setActingAs(readActAs()); resetScroll(); }), [resetScroll]);
-  return <aside className="review-panel whats-new-panel" ref={scroll} aria-label="What's New">
-    <header className="review-head"><h3>What’s New</h3>
-      <button type="button" className="review-icon" aria-label="Close What's New" title="Close" onClick={onClose}><X size={17} /></button>
-    </header>
-    <div className="review-lanes" role="group" aria-label="What's New sections">
-      {newsTabs.map(([id, label, title, Icon]) => {
-        const count = id === "feedback" ? unread : 0;
-        const name = count ? `${title}, ${count} unread` : title;
-        return <button key={id} type="button" className={tab === id ? "active" : ""} aria-pressed={tab === id}
-          aria-label={name} title={name} onClick={() => selectTab(id)}>
-          <Icon size={16} aria-hidden="true" /><span>{label}</span>
-          {count > 0 && <small>{count > 99 ? "99+" : count}</small>}
-        </button>;
-      })}
-    </div>
-    {active && tab === "queue" && <SyncQueue host={host} onPlay={onPlay} acting={!!actingAs} resetScroll={resetScroll} />}
-    <WhatsNewReleases host={host} active={active && tab === "releases"} scroll={scroll} openNative={openNative} releaseBadge={releaseBadge} />
-    <SyncFeedback key={actingAs?.id ?? "self"} host={host} active={active && tab === "feedback"} actingAs={actingAs}
-      notifications={notifications} entries={entries} hasOlder={!!before} onEdit={onEdit} onReview={onReview} onPlay={onPlay} resetScroll={resetScroll} />
-  </aside>;
 }

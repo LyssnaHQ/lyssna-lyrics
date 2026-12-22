@@ -1,6 +1,7 @@
 import type { reviewHistory } from "./review-api";
 
 export type ReviewHistorySnapshot = Awaited<ReturnType<typeof reviewHistory>> & {
+  refreshedAt?: number;
   checkedAt: Map<string, number>;
 };
 

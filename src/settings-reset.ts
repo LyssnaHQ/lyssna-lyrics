@@ -126,7 +126,7 @@ function resetLocalPreferences(allData: boolean) {
   for (const key of keys) {
     if (key && (allData
       ? !loaderKeys.has(key) && (key.startsWith("lyssna-lyrics.") || key.startsWith("lyssna.ttml-"))
-      : preferenceKeys.has(key) || key.startsWith("lyssna-lyrics.song-source.") ||
+      : preferenceKeys.has(key) || key.startsWith("lyssna-lyrics.clipboard.") || key.startsWith("lyssna-lyrics.song-source.") ||
         key.startsWith("lyssna-lyrics.sidebar."))) localStorage.removeItem(key);
   }
   // Leave playback recovery markers for the startup code to restore Spotify's controls.

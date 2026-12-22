@@ -1,5 +1,10 @@
+import { ClipboardSection, JumpMenu } from "../clipboard-section";
+import { QueueRow, SyncQueue, type PendingSubmission } from "../sync-queue";
+import { SyncFeedback } from "../whats-new-panel";
+import { isReviewerNotification, type SyncFeedbackList } from "./submission-feedback";
+import { queuePositions, useClipboardActivity, useClipboardQueue } from "./clipboard-queue";
 import { assistHints } from "./assist";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import {
   ArrowLeft,
   CircleCheck,
@@ -21,7 +26,7 @@ import { FeedbackNotice } from "../feedback-notice";
 import { appFontStyles } from "../font-settings";
 import type { Host } from "../host";
 import { cachedLyssnaProfile, lyssnaNeedsStaffAccess, subscribeLyssnaAccount } from "../lyssna-account";
-import { readActAs } from "../lyssna-act-as";
+import { readActAs, subscribeActAs } from "../lyssna-act-as";
 import type { LyssnaNotifications } from "../lyssna-notifications";
 import { parseLocalTtml } from "../local-lyrics";
 import { refreshPublishedLyrics } from "../lyric-sources";
@@ -47,7 +52,7 @@ import {
 } from "./review-draft-storage";
 import { applySongDraftToReview, matchesReview, resumeReviewLines, reviewMetadata, reviewTtmlWithEdits, type ReviewDraft, type ReviewEditor, type ReviewOpen, type ReviewPreview } from "./review-editor";
 import { ignoredReviews, ignoreReasons } from "./review-ignore";
-import { useQueueLocks, useReviewLock, type ReviewLockView } from "./review-lock";
+import { useReviewLock, type ReviewLockView } from "./review-lock";
 import { readReviewActivity, readReviewHistory, saveReviewActivity, saveReviewHistory, type ReviewHistorySnapshot } from "./review-history-storage";
 import { formatReviewQuote, type ReviewQuote } from "./review-quotes";
 import { ReviewThread, ReviewUsername } from "./review-thread";
@@ -62,12 +67,11 @@ import {
   diffLines,
   editKinds,
   isReviewDecision,
-  isReviewerActivity,
   isSelfApprovedSubmission,
   reviewComments,
   reviewDecisionLabel,
   reviewHistory,
-  reviewQueue,
+  canReview,
   reviewSubmission,
   reviewTimeline,
   revisionTtml,
@@ -80,7 +84,6 @@ import {
   type EditKind,
   type ReviewAction,
   type ReviewComment,
-  type ReviewLane,
   type LockHolder,
   type ReviewLock,
   type ReviewTrack,
@@ -98,14 +101,7 @@ const submitterRoles = ["Lysnner", "Syncer", "Regular", "Trusted"];
 const submitterRole = (submission: ReviewSubmission) => submitterRoles[submission.submitter_tier] ?? "Unknown role";
 const reviewQuoteType = "application/x-lyssna-review-quote";
 
-type ReviewTab = ReviewLane | "history";
-const reviewTabs: [ReviewTab, string][] = [
-  ["priority", "Priority"],
-  ["backlog", "Backlog"],
-  ["history", "History"],
-];
-
-const reviewTabKey = "lyssna-lyrics.review-tab";
+const noPublicRows: PendingSubmission[] = [];
 const historyEntryMaxAge = 5 * 60_000;
 const historyRequestInterval = 650;
 const skeletonRowHeight = 76;
@@ -116,15 +112,6 @@ const activityTime = (submission: ReviewSubmission, activity: Map<string, number
   submission.status === "changes_requested"
     ? Math.max(Date.parse(submission.last_activity_at ?? "") || 0, activity.get(submission.id) ?? 0)
     : 0;
-
-function savedReviewTab(): ReviewTab {
-  try {
-    const saved = localStorage.getItem(reviewTabKey);
-    return reviewTabs.find(([tab]) => tab === saved)?.[0] ?? "priority";
-  } catch {
-    return "priority";
-  }
-}
 
 function useReviewHistory(account: string | undefined, notifications: LyssnaNotifications) {
   const [page, setPage] = useState<ReviewHistorySnapshot>();
@@ -194,7 +181,7 @@ function useReviewHistory(account: string | undefined, notifications: LyssnaNoti
           checkedAt.set(item.id, checked);
           items.push(item);
         }
-        return { nextOffset: result.nextOffset, items, checkedAt };
+        return { nextOffset: result.nextOffset, items, checkedAt, refreshedAt: existing?.refreshedAt ?? checked };
       });
     } catch (error) {
       setFailed(error instanceof Error ? error.message : String(error));
@@ -237,30 +224,15 @@ function ReviewSkeleton({ rows, loading = true }: { rows: number; loading?: bool
   );
 }
 
-function ReviewList({
-  host,
-  tab,
-  active,
-  onTab,
-  onPick,
-  onClose,
-  onRefresh,
-  historyCache,
-}: {
+function ReviewList({ host, active, onPick, historyCache, queueItems, locks, activity }: {
   host: Host;
-  tab: ReviewTab;
   active: boolean;
-  onTab: (tab: ReviewTab) => void;
   onPick: (submission: ReviewSubmission) => void;
-  onClose: () => void;
-  onRefresh(): void;
   historyCache: ReturnType<typeof useReviewHistory>;
+  queueItems?: ReviewSubmission[];
+  locks?: Record<string, ReviewLock> | null;
+  activity?: Map<string, { any: boolean }>;
 }) {
-  const [queueItems, setQueueItems] = useState<ReviewSubmission[]>();
-  const locks = useQueueLocks(active && tab !== "history", (id) =>
-    setQueueItems(list => list?.filter(item => item.id !== id)));
-  const [queueLoading, setQueueLoading] = useState(false);
-  const [queueError, setQueueError] = useState<string>();
   const [refreshing, setRefreshing] = useState(false);
   const [opening, setOpening] = useState<string>();
   const [openError, setOpenError] = useState<string>();
@@ -272,17 +244,15 @@ function ReviewList({
   const menu = useRef<HTMLDivElement>(null);
   const listEnd = useRef<HTMLDivElement>(null);
   const request = useRef(0);
-  const listRequest = useRef(0);
-  const queuePending = useRef(false);
-  const history = tab === "history";
+  const history = !queueItems;
   const { load: loadHistory, lastRequestAt, ready: historyReady } = historyCache;
   const nextOffset = history ? historyCache.page?.nextOffset : undefined;
   const items = history ? historyCache.page?.items : queueItems;
-  const loading = history ? !historyReady || historyCache.loading : queueLoading;
-  const failed = history ? historyCache.failed : queueError;
+  const loading = history ? !historyReady || historyCache.loading : false;
+  const failed = history ? historyCache.failed : undefined;
   const refreshUnavailable = loading || refreshing || !!opening;
   const hidden = items?.filter(item => ignored.has(item.id)).length ?? 0;
-  const historyItems = historyCache.page?.items;
+  const historyItems = history ? historyCache.page?.items : undefined;
   const visibleHistory = useMemo(() => historyItems?.filter(item => {
     if (ignoreInstrumentals && item.instrumental) return false;
     return !ignoreSelfApproved || !isSelfApprovedSubmission(item);
@@ -292,6 +262,23 @@ function ReviewList({
   const visible = history ? visibleHistory : showIgnored ? items : items?.filter(item => !ignored.has(item.id));
   const historyFiltered = ignoreInstrumentals || ignoreSelfApproved;
   const historyOffset = history && !items ? 0 : nextOffset;
+  const historyStart = useRef<HTMLDivElement>(null);
+  const refreshedAt = historyCache.page?.refreshedAt ?? 0;
+  useEffect(() => {
+    const target = historyStart.current;
+    if (!active || !history || !historyReady || !target || failed || !items) return;
+    let visible = false;
+    const refreshStale = () => {
+      if (visible && !document.hidden && Date.now() - refreshedAt > historyEntryMaxAge) void loadHistory(0, 120);
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      refreshStale();
+    }, { root: target.closest(".review-panel") });
+    observer.observe(target);
+    const timer = window.setInterval(refreshStale, 60_000);
+    return () => { observer.disconnect(); window.clearInterval(timer); };
+  }, [active, history, historyReady, failed, items, refreshedAt, loadHistory]);
   const matchCount = visible?.length ?? 0;
   const historyPageSize = useCallback((height: number, offset: number) => {
     const rowsNeeded = Math.max(historySkeletonRows, Math.ceil(height / skeletonRowHeight));
@@ -324,51 +311,7 @@ function ReviewList({
       element.hidePopover();
     };
   }, [options]);
-  const loadQueue = useCallback(async (quiet = false) => {
-    if (tab === "history" || (quiet && queuePending.current)) return;
-    const id = ++listRequest.current;
-    queuePending.current = true;
-    if (!quiet) {
-      setQueueItems(undefined);
-      setQueueLoading(true);
-      setQueueError(undefined);
-    }
-    try {
-      const items = await reviewQueue(tab);
-      if (listRequest.current === id) {
-        setQueueItems(items ?? []);
-        setQueueError(undefined);
-      }
-    } catch (error) {
-      if (!quiet && listRequest.current === id) setQueueError(error instanceof Error ? error.message : String(error));
-    } finally {
-      if (listRequest.current === id) {
-        queuePending.current = false;
-        setQueueLoading(false);
-      }
-    }
-  }, [tab]);
-  useEffect(() => {
-    if (!active || history) return;
-    void loadQueue();
-    // who is reviewing what arrives through the lock stream; the list itself is read again when Spotify comes back
-    const update = () => { if (!document.hidden) void loadQueue(true); };
-    let needsAccess = lyssnaNeedsStaffAccess(false);
-    const stopAccount = subscribeLyssnaAccount(() => {
-      const stillNeedsAccess = lyssnaNeedsStaffAccess(false);
-      if (needsAccess && !stillNeedsAccess && cachedLyssnaProfile()) void loadQueue();
-      needsAccess = stillNeedsAccess;
-    });
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      stopAccount();
-      document.removeEventListener("visibilitychange", update);
-      queuePending.current = false;
-      listRequest.current++;
-      request.current++;
-      setOpening(undefined);
-    };
-  }, [active, history, loadQueue]);
+  useEffect(() => { if (!active) { request.current++; setOpening(undefined); setOptions(undefined); } }, [active]);
   useLayoutEffect(() => {
     const end = listEnd.current;
     const root = end?.closest<HTMLElement>(".review-panel");
@@ -437,56 +380,17 @@ function ReviewList({
     setOpenError(undefined);
     setOptions(undefined);
     try {
-      if (history) {
-        const offset = failed ? nextOffset ?? 0 : 0;
-        await loadHistory(offset, historyPageSize(height, offset));
-      } else {
-        const pending = loadQueue();
-        onRefresh();
-        await pending;
-      }
+      const offset = failed ? nextOffset ?? 0 : 0;
+      await loadHistory(offset, historyPageSize(height, offset));
     } finally {
       setRefreshing(false);
     }
   }
   return (
     <>
-      <header className="review-head">
-        <h3>Review</h3>
-        <button className="review-icon" aria-disabled={refreshUnavailable} aria-busy={refreshing}
-          onClick={event => void refresh(event.currentTarget.closest(".review-panel")?.clientHeight ?? 0)}
-          title="Refresh" aria-label={history ? "Refresh review history" : "Refresh queue"}>
-          <RefreshCw size={15} />
-        </button>
-        <button className="review-icon" onClick={onClose} aria-label="Close review">
-          <X size={16} />
-        </button>
-      </header>
       <div className="review-queue">
-        <div className="review-lanes" role="tablist" aria-label="Review">
-          {reviewTabs.map(([value, label]) => (
-            <button
-              key={value}
-              role="tab"
-              aria-selected={tab === value}
-              disabled={!!opening}
-              className={tab === value ? "active" : ""}
-              onClick={() => {
-                if (tab === value) return;
-                listRequest.current++;
-                setOptions(undefined);
-                setOpenError(undefined);
-                setQueueError(undefined);
-                setQueueItems(undefined);
-                onTab(value);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
         {history && (
-          <div className="review-history-filters" role="group" aria-label="History filters">
+          <div ref={historyStart} className="review-history-filters" role="group" aria-label="History filters">
             <label>
               <input type="checkbox" checked={ignoreInstrumentals} onChange={event => setIgnoreInstrumentals(event.currentTarget.checked)} />
               Ignore instrumentals
@@ -495,6 +399,9 @@ function ReviewList({
               <input type="checkbox" checked={ignoreSelfApproved} onChange={event => setIgnoreSelfApproved(event.currentTarget.checked)} />
               Ignore self-approved
             </label>
+            <button className="review-icon" disabled={refreshUnavailable} aria-busy={refreshing}
+              onClick={event => void refresh(event.currentTarget.closest(".review-panel")?.clientHeight ?? 0)}
+              title="Refresh review history" aria-label="Refresh review history"><RefreshCw size={15} /></button>
           </div>
         )}
         {openError && <p className="review-empty" role="alert">{openError}</p>}
@@ -509,7 +416,7 @@ function ReviewList({
                   <div className="review-pick" aria-busy={opening === item.id}>
                     <button className="review-open" aria-label={`Review ${item.song_title}`} disabled={!!opening} onClick={() => void pick(item)} />
                     <ReviewSongRow host={host} submission={item} ignored={reason} showDecision={history}
-                      activity={history ? activityTime(item, historyCache.activity) : 0}
+                      activity={history ? activityTime(item, historyCache.activity) : 0} interacted={activity?.get(item.id)?.any}
                       lock={locks ? locks[item.id] : item.review_lock} />
                   </div>
                   {!history && <button type="button" className="review-more" disabled={!!opening}
@@ -585,50 +492,11 @@ function HolderFace({ holder }: { holder: LockHolder }) {
   );
 }
 
-// The queue only includes current locks. Remember confirmed interactions, never
-// thread contents. Recheck unmarked submissions when the queue is refreshed.
-const reviewerActivity = new Set<string>();
-function rememberReviewerActivity(id: string) {
-  reviewerActivity.add(id);
-  if (reviewerActivity.size > 500) reviewerActivity.delete(reviewerActivity.values().next().value!);
-}
-
-function useReviewerActivity(row: RefObject<HTMLElement | null>, submission?: ReviewSubmission) {
-  const [marked, setMarked] = useState<string>();
-  useEffect(() => {
-    const target = row.current;
-    if (!target || !submission || reviewerActivity.has(submission.id)) return;
-    let active = true;
-    let timer: number | undefined;
-    const observer = new IntersectionObserver(([entry]) => {
-      window.clearTimeout(timer);
-      if (!active || !entry?.isIntersecting || !entry.intersectionRatio) return;
-      timer = window.setTimeout(() => {
-        observer.disconnect();
-        void reviewTimeline(submission.id).then(events => {
-          if (!events.some(event => event.actor_id && event.actor_id !== submission.submitter_id &&
-            isReviewerActivity(event))) return;
-          rememberReviewerActivity(submission.id);
-          if (active) setMarked(submission.id);
-        }).catch(() => {});
-      }, 250);
-    }, { root: target.closest(".review-panel") });
-    observer.observe(target);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-      observer.disconnect();
-    };
-  }, [row, submission]);
-  return submission && (marked === submission.id || reviewerActivity.has(submission.id));
-}
-
-function ReviewSongRow({ host, submission, ignored, showDecision, activity, lock }: {
-  host: Host; submission: ReviewSubmission; ignored?: string; showDecision: boolean; activity: number; lock?: ReviewLock;
+function ReviewSongRow({ interacted, host, submission, ignored, showDecision, activity, lock }: {
+  interacted?: boolean; host: Host; submission: ReviewSubmission; ignored?: string; showDecision: boolean; activity: number; lock?: ReviewLock;
 }) {
   const row = useRef<HTMLSpanElement>(null);
   const track = useReviewTrack(host, submission, row);
-  const interacted = useReviewerActivity(row, showDecision ? undefined : submission);
   const decision = showDecision ? reviewDecisionLabel(submission.status) : undefined;
   return (
     <>
@@ -668,8 +536,8 @@ function ReviewSongRow({ host, submission, ignored, showDecision, activity, lock
   );
 }
 
-export function ReviewPanel({ host, editor, notifications, active, preview, notificationSubmission, onPlay, onOpen, onRefresh, onClose,
-  onBackToFeedback, onReviewed, onDismissPreview }: {
+export function ReviewPanel({ host, editor, notifications, active, preview, notificationSubmission, onPlay, onOpen, onFollowUps, onClose,
+  onFeedbackPlay, onFeedbackReview, onReviewed, onDismissPreview }: {
   host: Host;
   editor: ReviewEditor;
   notifications: LyssnaNotifications;
@@ -678,18 +546,48 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
   notificationSubmission?: ReviewSubmission;
   onPlay(uri: string, preview?: ReviewPreview, positionMs?: number, switchingVersion?: boolean): void;
   onOpen(open: ReviewOpen): void;
-  onRefresh(): void;
+  onFollowUps(ids: string[]): void;
   onClose(): void;
-  onBackToFeedback(): void;
+  onFeedbackPlay(uri: string, ms?: number): Promise<void>;
+  onFeedbackReview(id: string, signal: AbortSignal): Promise<void>;
   onReviewed(id: string): void;
   onDismissPreview(): void;
 }) {
   const [picked, setPicked] = useState(notificationSubmission);
-  const [fromFeedback, setFromFeedback] = useState(!!notificationSubmission);
-  const [tab, setTab] = useState(savedReviewTab);
-  const [account] = useState(() => cachedLyssnaProfile()?.id);
-  const [savedDetail, setSavedDetail] = useState(() => !notificationSubmission ? readSidebarDetail("review", account) : undefined);
-  const historyCache = useReviewHistory(account, notifications);
+  const [account] = useState(() => cachedLyssnaProfile()?.id ?? "");
+  const [savedDetail, setSavedDetail] = useState(() => !notificationSubmission && !readActAs() && !lyssnaNeedsStaffAccess(false) && canReview(cachedLyssnaProfile()?.role) ? readSidebarDetail("review", account) : undefined);
+  const [revision, bump] = useState(0);
+  const onRefresh = useCallback(() => bump(value => value + 1), []);
+  const [actingAs, setActingAs] = useState(readActAs);
+  useEffect(() => subscribeActAs(() => setActingAs(readActAs())), []);
+  const needsAccess = useSyncExternalStore(subscribeLyssnaAccount, () => lyssnaNeedsStaffAccess(false));
+  const staff = canReview(cachedLyssnaProfile()?.role);
+  const reviewer = !actingAs && staff && !needsAccess;
+  const { entries, before, unread } = useSyncExternalStore(notifications.subscribe, notifications.snapshot);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const listActive = active && !picked && !savedDetail;
+  const { queue, locks, loading, enabled, error, removePending } = useClipboardQueue(account, reviewer,
+    listActive && !feedbackOpen && !!account && !actingAs, revision, entries[0]?.id);
+  const { activity, remember } = useClipboardActivity(queue.reviews, account, enabled && reviewer);
+  const ignored = useSyncExternalStore(ignoredReviews.subscribe, ignoredReviews.all);
+  const sections = useMemo(() => {
+    const followUps: ReviewSubmission[] = [];
+    const priority: ReviewSubmission[] = [];
+    const backlog: ReviewSubmission[] = [];
+    const notified = new Set(entries.filter(isReviewerNotification).map(entry => entry.payload?.submission_id));
+    for (const item of queue.reviews) {
+      if (!reviewer || item.submitter_id === account) continue;
+      const lock = locks ? locks[item.id] : item.review_lock;
+      const started = lock ? lock.user.id === account : activity.get(item.id)?.mine || notified.has(item.id);
+      if (started && !ignored.has(item.id)) followUps.push(item);
+      else (item.priority ? priority : backlog).push(item);
+    }
+    return { followUps, priority, backlog };
+  }, [queue, activity, account, entries, locks, ignored, reviewer]);
+  const report = useRef(onFollowUps);
+  report.current = onFollowUps;
+  useEffect(() => { report.current(sections.followUps.map(row => row.id)); }, [sections]);
+  const historyCache = useReviewHistory(reviewer ? account : undefined, notifications);
   const [notice, setNotice] = useState("");
   const { notice: decisionNotice, show: showDecisionNotice } = useSubmissionNotice(window);
   const { track, playing } = usePlayback(host);
@@ -718,7 +616,6 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
     setNotice("");
     setSavedDetail(undefined);
     setPicked(submission);
-    setFromFeedback(viaFeedback);
     saveSidebarDetail("review", account, { id: submission.id, fromFeedback: viaFeedback });
   }, [account]);
   useLayoutEffect(() => {
@@ -767,36 +664,95 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
     };
   }, [active]);
   useLayoutEffect(() => {
-    if (active && panel.current) panel.current.scrollTop = !picked && tab === "history" ? historyScroll.current : 0;
-  }, [active, picked, tab]);
-  const back = (returnToFeedback = false) => {
+    if (active && panel.current) panel.current.scrollTop = !picked ? historyScroll.current : 0;
+  }, [active, picked]);
+  const back = () => {
     const request = editor.request();
     if (request && request.submission.id === picked?.id) editor.cancel(request);
     onDismissPreview();
     saveSidebarDetail("review", account);
     setPicked(undefined);
-    setFromFeedback(false);
-    if (returnToFeedback && fromFeedback && active) onBackToFeedback();
   };
+  const resetScroll = useCallback(() => { if (panel.current) panel.current.scrollTop = 0; }, []);
+  const pick = (submission: ReviewSubmission) => {
+    historyScroll.current = panel.current?.scrollTop ?? 0;
+    selectReview(submission);
+  };
+  function reviewSection(title: string, rows: ReviewSubmission[]) {
+    return <ClipboardSection title={title} count={rows.length}>
+      <ReviewList host={host} active={listActive} historyCache={historyCache} onPick={pick}
+        queueItems={rows} locks={locks} activity={activity} />
+    </ClipboardSection>;
+  }
+
+  function queueSections(list: SyncFeedbackList | undefined, open: (id: string) => void) {
+    if (actingAs) return null;
+    const owned = new Map(list?.owned);
+    for (const row of queue.reviews) if (row.submitter_id === account) owned.set(row.id, row);
+    const positions = queuePositions(queue, owned);
+    const publicRows = queue.publicRows.filter(item => !owned.has(item.id));
+    const byId = new Map(queue.publicRows.map(row => [row.id, row]));
+    const mine = [...owned.values()].filter(item => item.status === "pending" && positions.has(item.id))
+      .sort((a, b) => positions.get(a.id)! - positions.get(b.id)!);
+    const play = (uri: string) => void onFeedbackPlay(uri).catch(error => host.notifyError(String(error)));
+    return <>
+      {staff && needsAccess && <p className="review-empty">Choose Connect staff access in Account to see reviewer sections.</p>}
+      {error && <p className="review-empty" role="alert">{error}</p>}
+      {loading && !positions.size && <ReviewSkeleton rows={3} />}
+      {reviewer && !!sections.followUps.length && reviewSection("Reviews to Check", sections.followUps)}
+      {!!mine.length && <ClipboardSection title="Your Pending Reviews" count={mine.length}>
+        <div className="whats-new-pane">
+          <p className="review-empty">{reviewer ? "Estimated by priority rotation." :
+            "Estimated from submission times and your priority rotation. Other submitters are anonymous."}</p>
+          <ul className="review-list">{mine.map(row => {
+            const item: PendingSubmission = byId.get(row.id) ?? { id: row.id, song_id: row.song_id,
+              submitted_at: row.submitted_at, title: row.song_title, artists: [],
+              spotify_id: row.proposed_links?.find(link => link.platform === "spotify")?.external_id };
+            return <QueueRow key={item.id} host={host} item={item} onPlay={play} position={positions.get(row.id)}>
+              <button type="button" className="review-icon" aria-label={`Open feedback for ${item.title}`}
+                title="Open submission" onClick={() => open(item.id)}><MessageCircle size={16} /></button>
+            </QueueRow>;
+          })}</ul>
+        </div>
+      </ClipboardSection>}
+      {reviewer ? <>
+        {reviewSection("Priority", sections.priority)}
+        {reviewSection("Backlog", sections.backlog)}
+      </> : <ClipboardSection title="Public Queue" count={publicRows.length}>
+        <div className="whats-new-pane">
+          {publicRows.length ? <ul className="review-list">{publicRows.map(item =>
+            <QueueRow key={item.id} host={host} item={item} onPlay={play} />)}</ul>
+            : !loading && !error && <p className="review-empty">No other submissions waiting.</p>}
+        </div>
+      </ClipboardSection>}
+    </>;
+  }
   const noticeSettings = decisionNotice && readSettings();
   const fullscreen = document.fullscreenElement;
   return (
     <SongSheetScope container={fullscreen instanceof HTMLElement ? fullscreen : document.body}>
-    <aside className="review-panel" aria-label="Review" ref={panel} tabIndex={-1}>
+    <aside className={picked ? "review-panel" : "review-panel whats-new-panel"} aria-label="Lyssna clipboard" ref={panel} tabIndex={-1}>
       {active && savedDetail && <p className="review-notice" role="status">Reopening submission…</p>}
-      {(tab === "history" || (active && !picked && !savedDetail)) && (
-        <div hidden={!active || !!picked || !!savedDetail}>
-          <ReviewList host={host} tab={tab} active={active && !picked && !savedDetail} historyCache={historyCache} onTab={(next) => {
-            historyScroll.current = 0;
-            setTab(next);
-            saveSidebarDetail("review", account);
-            try { localStorage.setItem(reviewTabKey, next); } catch { /* Keep the tab for this session. */ }
-          }} onPick={(submission) => {
-            if (tab === "history") historyScroll.current = panel.current?.scrollTop ?? 0;
-            selectReview(submission);
-          }} onClose={onClose} onRefresh={onRefresh} />
-        </div>
-      )}
+      <div hidden={!listActive} className="clipboard">
+        <header className="review-head">
+          <h3>Lyssna</h3>
+          {!feedbackOpen && <JumpMenu />}
+          {!feedbackOpen && <button className="review-icon" title="Refresh clipboard" aria-label="Refresh clipboard"
+            disabled={loading} aria-busy={loading} onClick={onRefresh}><RefreshCw size={15} /></button>}
+          <button className="review-icon" title="Close" aria-label="Close clipboard" onClick={onClose}><X size={17} /></button>
+        </header>
+        <SyncFeedback publicRows={enabled ? queue.publicRows : noPublicRows} key={actingAs?.id ?? "self"} host={host} active={listActive} actingAs={actingAs}
+          notifications={notifications} entries={entries} hasOlder={!!before} unreadCount={unread} revision={revision}
+          onDetail={setFeedbackOpen} onEdit={onOpen} onReview={onFeedbackReview} onPlay={onFeedbackPlay} resetScroll={resetScroll}
+          footer={<>
+            <SyncQueue host={host} active={enabled || (!!actingAs && listActive)} acting={!!actingAs} onPlay={onFeedbackPlay} />
+            {reviewer && <ClipboardSection title="Review History" collapsed>
+              <ReviewList host={host} active={listActive} historyCache={historyCache} onPick={pick} />
+            </ClipboardSection>}
+          </>}>
+          {queueSections}
+        </SyncFeedback>
+      </div>
       {picked && (
         <ReviewDetail key={`${picked.id}:${picked.head_revision_id}:${picked.status}`}
           account={account} host={host} editor={editor} active={active} submission={picked}
@@ -806,9 +762,12 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
           lock={lock}
           onDeciding={(value) => { deciding.current = value; }}
           opening={opening?.submission.id === picked.id}
-          onPlay={onPlay} onOpen={onOpen} onClose={onClose} onBack={() => back(true)}
-          backLabel={fromFeedback ? "Back to Sync feedback" : "Back to the queue"}
-          onSubmissionChanged={historyCache.remember}
+          onPlay={onPlay} onOpen={onOpen} onClose={onClose} onBack={back}
+          backLabel="Back to clipboard" onParticipation={remember}
+          onSubmissionChanged={submission => {
+            historyCache.remember(submission);
+            if (submission.status !== "pending") removePending(submission.id);
+          }}
           onRevision={updated => {
             historyCache.remember(updated);
             onDismissPreview();
@@ -891,7 +850,7 @@ function useReviewAvailability(host: Host, uri: string | undefined, playing: boo
   return result?.uri === uri ? result : undefined;
 }
 
-function ReviewDetail({ account, host, editor, active, submission, displayed, track, playingIt, availability, draft, lock, onDeciding, opening, onPlay, onOpen,
+function ReviewDetail({ onParticipation, account, host, editor, active, submission, displayed, track, playingIt, availability, draft, lock, onDeciding, opening, onPlay, onOpen,
   onRevision, onSubmissionChanged, onActivity, onReviewed, onDecided, onRefresh, onBack, backLabel, onClose }: {
   account?: string;
   host: Host;
@@ -910,6 +869,7 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, tr
   onOpen(open: ReviewOpen): void;
   onRevision(submission: ReviewSubmission): void;
   onSubmissionChanged(submission: ReviewSubmission): void;
+  onParticipation(id: string): void;
   onActivity(events: [string, number][]): void;
   onReviewed(id: string): void;
   onDecided(message: string, approved: boolean): void;
@@ -1138,7 +1098,7 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, tr
     setBusy(true);
     try {
       const updated = await restoreReviewLine(submission, from, op, account);
-      if (account !== submission.submitter_id) rememberReviewerActivity(id);
+      if (account !== submission.submitter_id) onParticipation(id);
       showRevision(updated);
     } finally { setBusy(false); }
   };
@@ -1182,7 +1142,7 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, tr
             versions[0].revision_id !== saved.head_revision_id || versions[1]?.revision_id !== latest.head_revision_id) {
           throw new Error("The version history changed. Review the latest lyrics before approving.");
         }
-        if (reviewer !== submission.submitter_id) rememberReviewerActivity(id);
+        if (reviewer !== submission.submitter_id) onParticipation(id);
         dismissSubmittedDraft(approvedDraft.uri, approvedDraft.lines);
       }
       const decided = await decideReview(id, action, {
@@ -1233,7 +1193,7 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, tr
     setSending(true);
     try {
       const comment = await addReviewComment(id, body);
-      if (comment.author_id && comment.author_id !== submission.submitter_id) rememberReviewerActivity(id);
+      if (comment.author_id && comment.author_id !== submission.submitter_id) onParticipation(id);
       setComments((list) => [...(list ?? []), comment]);
       if (submission.status === "changes_requested") onActivity([[id, Date.parse(comment.created_at)]]);
       setSentId(comment.id);

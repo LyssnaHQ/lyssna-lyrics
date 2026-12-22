@@ -76,10 +76,7 @@ import { canReview, reviewSubmission, type ReviewSubmission } from "./creator/re
 import { ReviewQuoteMenu, reviewQuoteTarget, type ReviewQuoteTarget } from "./creator/review-quote-menu";
 import type { ReviewQuote } from "./creator/review-quotes";
 import { placeReviewSidebar, resizeReviewSidebar, reviewPanelKind, watchNativeSidebar } from "./creator/review-sidebar";
-import { pendingTopbar, reviewTopbar } from "./creator/review-topbar";
-import { PendingQueuePanel } from "./sync-queue";
-import { WhatsNewPanel } from "./whats-new-panel";
-import { whatsNewTopbar } from "./whats-new-topbar";
+import { reviewTopbar } from "./creator/review-topbar";
 import { connectionTopbar } from "./connection-status";
 import { startWrapped } from "./wrapped-view";
 import { currentWrappedCue, subscribeWrappedCue, type WrappedCue } from "./wrapped-playback";
@@ -117,8 +114,7 @@ import windowDragCss from "./window-drag.css?inline";
 
 const popupGlassAttribute = "data-lyssna-liquid-glass";
 const provisionalLyricsDelayMs = 120;
-const sidebarStorage = { review: "lyssna-lyrics.review-sidebar-open", "whats-new": "lyssna-lyrics.whats-new-sidebar-open",
-  pending: "lyssna-lyrics.pending-sidebar-open" };
+const sidebarStorage = { review: "lyssna-lyrics.review-sidebar-open" };
 type SidebarKind = keyof typeof sidebarStorage;
 
 function useLiveSettings() {
@@ -1717,9 +1713,6 @@ function startPlugin(host: Host, options: BuildOptions) {
   let button: ReturnType<Host["button"]> | undefined;
   let playbarButtons: ReturnType<typeof playbarViewButtons> | undefined;
   let reviewButton: ReturnType<typeof reviewTopbar> | undefined;
-  let whatsNewButton: ReturnType<typeof whatsNewTopbar> | undefined;
-  let pendingButton: ReturnType<typeof pendingTopbar> | undefined;
-  const sidebarButton = (kind: SidebarKind) => kind === "review" ? reviewButton : kind === "pending" ? pendingButton : whatsNewButton;
   let showPlaybarPopout = false;
   let showPlaybarCinema = false;
   let showSpotifyMotion = false;
@@ -2033,9 +2026,9 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (diagnosticLoggingEnabled())
       logDiagnostic("review", "close", { kind, source, native: reviewPanelKind(host.rightSidebarPanel()), restoreFocus });
     detachSidebar();
-    renderSidebar(kind);
+    renderReviewPanel();
     try { localStorage.removeItem(sidebarStorage[kind]); } catch { /* Storage may be unavailable. */ }
-    const button = sidebarButton(kind);
+    const button = reviewButton;
     button?.sync(false);
     if (restoreFocus) button?.focus();
   }
@@ -2046,8 +2039,8 @@ function startPlugin(host: Host, options: BuildOptions) {
     delete panels[kind];
   }
 
-  function openSidebar(kind: SidebarKind, source: "toolbar" | "restore" | "feedback", notificationSubmission?: ReviewSubmission) {
-    if (kind === "pending" && !lyssnaSessionIdentity()) return;
+  function openSidebar(kind: SidebarKind, source: "toolbar" | "restore") {
+    if (!lyssnaSessionIdentity()) return;
     if (disposed || sidebar?.kind === kind) return;
     closeSidebar(false, "toolbar");
     if (diagnosticLoggingEnabled()) logDiagnostic("review", "open", {
@@ -2064,7 +2057,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       container.setAttribute("data-scroll-size-contained", "");
       const shadow = container.attachShadow({ mode: "open" });
       const style = document.createElement("style");
-      style.textContent = `${reviewCss}\n${kind !== "review" ? whatsNewCss : ""}\n${scrollbars}\n${dropdownCss}`;
+      style.textContent = `${reviewCss}\n${whatsNewCss}\n${scrollbars}\n${dropdownCss}`;
       const panel = document.createElement("div");
       panel.className = "review-sidebar-content";
       panel.id = `lyssna-${kind}-content`;
@@ -2073,31 +2066,15 @@ function startPlugin(host: Host, options: BuildOptions) {
     }
     const { container, shadow, panelId } = mounted;
     const resize = resizeReviewSidebar(container, panelId, host.rightSidebarWidth,
-      kind === "review" ? "Resize Review sidebar" : kind === "pending" ? "Resize In queue sidebar" : "Resize What's New sidebar");
+      "Resize Lyssna clipboard");
     shadow.prepend(resize.handle);
-    sidebar = { kind, notificationSubmission, resize, placement: placeReviewSidebar(container),
+    sidebar = { kind, resize, placement: placeReviewSidebar(container),
       native: watchNativeSidebar(host.rightSidebarPanel, () => closeSidebar(false, "native-panel")) };
     window.addEventListener("resize", resizeSidebarLayout);
     syncSidebar();
     try { localStorage.setItem(sidebarStorage[kind], "1"); } catch { /* Storage may be unavailable. */ }
-    sidebarButton(kind)?.sync(true);
-    renderSidebar(kind);
-  }
-
-  function renderSidebar(kind: SidebarKind) {
-    if (kind === "pending") {
-      panels[kind]?.root.render(sidebar?.kind === kind && lyssnaSessionIdentity()
-        ? <PendingQueuePanel host={host} onPlay={playFeedbackTrack} onReview={openNotifiedReview} onClose={() => closeSidebar()} /> : <Fragment />);
-      return;
-    }
-    if (kind === "review") {
-      renderReviewPanel();
-      return;
-    }
-    panels[kind]?.root.render(<WhatsNewPanel host={host} active={sidebar?.kind === kind} onClose={() => closeSidebar()}
-      openNative={() => { closeSidebar(false); whatsNewButton?.openNative(); }} notifications={notifications}
-      releaseBadge={whatsNewButton?.releaseBadge}
-      onEdit={openSubmissionDraft} onReview={openNotifiedReview} onPlay={playFeedbackTrack} />);
+    reviewButton?.sync(true);
+    renderReviewPanel();
   }
 
   async function openNotifiedReview(id: string, signal: AbortSignal) {
@@ -2109,7 +2086,8 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (signal.aborted || !panel || sidebar !== panel || readActAs() || cachedLyssnaProfile()?.id !== profile?.id) return;
     if (submission.status !== "pending" && submission.status !== "changes_requested") acknowledgeReviewed(id);
     if (!matchesReview(reviewPreview?.submission, submission)) dismissReviewPreview();
-    openSidebar("review", "feedback", submission);
+    panel.notificationSubmission = submission;
+    renderReviewPanel();
   }
 
   function acknowledgeReviewed(id: string) {
@@ -2122,9 +2100,9 @@ function startPlugin(host: Host, options: BuildOptions) {
   function renderReviewPanel() {
     panels.review?.root.render(<ReviewPanel host={host} editor={reviewEditor} notifications={notifications}
       active={sidebar?.kind === "review"} preview={reviewPreview} onClose={() => closeSidebar()}
-      notificationSubmission={sidebar?.notificationSubmission} onBackToFeedback={() => openSidebar("whats-new", "feedback")}
+      notificationSubmission={sidebar?.notificationSubmission} onFeedbackReview={openNotifiedReview} onFeedbackPlay={playFeedbackTrack}
       onReviewed={acknowledgeReviewed}
-      onRefresh={() => reviewButton?.refresh()} onOpen={openSubmissionDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, preview, positionMs, switchingVersion) => {
+      onFollowUps={ids => reviewButton?.setFollowUps(ids)} onOpen={openSubmissionDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, preview, positionMs, switchingVersion) => {
         if (!switchingVersion || spotifySongUri(host.track()?.id ?? "") !== uri)
           void playFeedbackTrack(uri, positionMs).catch(error => host.notifyError(String(error)));
         if (positionMs !== undefined && !preview) return;
@@ -2207,7 +2185,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   async function open(mode?: FullscreenMode | "creator" | "review-edit" | "review-preview") {
     if (mode === "creator" && !creatorOpen && openPreviewInCreator()) return;
     if (mode === "creator" && !creatorEnabled && !creatorOpen) return;
-    if (mode === "review-edit" && sidebar?.kind !== (reviewEditor.request()?.submitterId ? "whats-new" : "review")) return;
+    if (mode === "review-edit" && sidebar?.kind !== "review") return;
     if (mode === "review-preview" && !reviewPreview) return;
     wrapped.suspend();
     pendingView = undefined;
@@ -2290,7 +2268,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     const closeCreator = () => {
       setCreator(false);
       window.requestAnimationFrame(() => {
-        if (sidebar) sidebarButton(sidebar.kind)?.focus();
+        if (sidebar) reviewButton?.focus();
         else playbarButtons?.focusCreator();
       });
     };
@@ -2363,41 +2341,19 @@ function startPlugin(host: Host, options: BuildOptions) {
   document.addEventListener("keydown", openFullscreenShortcut);
   const stopProfileSettings = host.profileMenuItem("Lyssna Lyrics settings", openProfileSettings);
   const uploadAs = uploadAsTopbar(host);
-  whatsNewButton = whatsNewTopbar(() => {
-    if (sidebar?.kind === "whats-new") closeSidebar(true, "toolbar");
-    else {
-      openSidebar("whats-new", "toolbar");
-      void notifications.refresh().catch(() => {});
-    }
-  }, notifications, host);
-  pendingButton = pendingTopbar(host, () => {
-    if (sidebar?.kind === "pending") closeSidebar(true, "toolbar");
-    else openSidebar("pending", "toolbar");
-  }, () => {
-    if (sidebar?.kind === "pending") closeSidebar(false, "account");
-    disposeSidebarPanel("pending");
-  });
-  reviewButton = reviewTopbar(host, () => {
+  reviewButton = reviewTopbar(host, notifications, () => {
     if (sidebar?.kind === "review") closeSidebar(true, "toolbar");
-    else {
-      openSidebar("review", "toolbar");
-      reviewButton?.refresh();
-    }
+    else openSidebar("review", "toolbar");
   }, () => {
     if (sidebar?.kind === "review") closeSidebar(false, "account");
     disposeSidebarPanel("review");
-    if (!reviewEditor.request()?.submitterId) reviewEditor.cancel();
+    reviewEditor.cancel();
     dismissReviewPreview();
-    if (!creatorEnabled && sidebar?.kind !== "whats-new") setCreator(false);
+    if (!creatorEnabled) setCreator(false);
   }, () => {
     try { if (!sidebar && localStorage.getItem(sidebarStorage.review) === "1") openSidebar("review", "restore"); }
     catch { /* Storage may be unavailable. */ }
   });
-  try {
-    if (localStorage.getItem(sidebarStorage["whats-new"]) === "1") openSidebar("whats-new", "restore");
-    else if (localStorage.getItem(sidebarStorage.pending) === "1") openSidebar("pending", "restore");
-  }
-  catch { /* Storage may be unavailable. */ }
   const stopReleaseNotices = startReleaseNotices(host, options, notifications);
   const stopEnhancementStartup = startEnhancements(host, capture.recordings.remove);
   void recoverExports(host).catch(() => host.notifyError("Could not check interrupted exports."));
@@ -2526,8 +2482,6 @@ function startPlugin(host: Host, options: BuildOptions) {
     uploadAs.sync();
     connection?.sync();
     reviewButton?.sync(sidebar?.kind === "review");
-    whatsNewButton?.sync(sidebar?.kind === "whats-new");
-    pendingButton?.sync(sidebar?.kind === "pending");
     syncSidebar();
     if (pendingView) restoreView();
     else if (!rememberedView && !switchingLyricsView && host.viewLocation()) rememberView(false);
@@ -2602,14 +2556,10 @@ function startPlugin(host: Host, options: BuildOptions) {
       connection?.dispose();
       button?.remove();
       reviewButton?.dispose();
-      whatsNewButton?.dispose();
-      pendingButton?.dispose();
       stopSubmissionPlaylist();
       notifications.dispose();
       feedbackSeek?.abort();
       disposeSidebarPanel("review");
-      disposeSidebarPanel("whats-new");
-      disposeSidebarPanel("pending");
       viewButtons.dispose();
       spotifyMotion.dispose();
       motionPrefetch.dispose();
