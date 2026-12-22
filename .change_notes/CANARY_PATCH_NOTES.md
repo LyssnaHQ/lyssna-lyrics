@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-b5e4487
+
+### ✨ Highlights
+
+- **Your Syncs** now shows each song once, with its latest review status. Edits no longer inflate the song count.
+
 ## v1.8.0-7545217
 
 ### ✨ Highlights
