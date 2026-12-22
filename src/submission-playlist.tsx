@@ -273,7 +273,7 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
   let uri: string | null | undefined = prefs.uri;
   if (!uri) {
     // Another device may have created it since settings opened.
-    if ((await matchingPlaylists(name, spotify)).length)
+    if ((await ownedPlaylists(spotify))(name).length)
       throw new Error("A playlist with this name already exists. Link it instead.");
     guard();
     if (!platform?.RootlistAPI?.createPlaylist) throw new Error("Spotify playlist creation is unavailable.");
