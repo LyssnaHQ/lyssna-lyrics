@@ -60,6 +60,7 @@ const cities: [string, typeof US, ...string[]][] = [
   ["Asia/Baku", AZ, "Baku"],
   ["Asia/Tehran", IR, "Tehran", "Shiraz", "Isfahan", "Tabriz", "Mashhad", "Karaj", "Yazd", "Qom"],
   ["Europe/Moscow", RU, "Moscow", "Saint Petersburg"],
+  ["Europe/Kaliningrad", RU, "Kaliningrad"],
   ["Europe/Istanbul", TR, "Istanbul", "Ankara", "Izmir"],
   ["Asia/Riyadh", SA, "Riyadh", "Jeddah"],
   ["Asia/Qatar", QA, "Doha", "Al Wakrah", "Al Khor"],
