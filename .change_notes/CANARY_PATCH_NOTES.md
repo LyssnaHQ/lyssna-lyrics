@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-6bc3893
+
+### ✨ Highlights
+
+- Hovering over the selected review decision now darkens its color and keeps the label readable.
+
 ## v1.8.0-4c9e496
 
 ### ✨ Highlights
