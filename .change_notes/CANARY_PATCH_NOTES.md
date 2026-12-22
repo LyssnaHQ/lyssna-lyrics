@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-ffcaf15
+
+### ✨ Highlights
+
+- Clipboard headings stay the same size when opened. **Wanted** and **Review History** now include refresh inside the heading.
+- **Review History** filters use compact settings toggles that stack in narrow sidebars.
+
 ## v1.8.0-47d81b8
 
 ### ✨ Highlights
