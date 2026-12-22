@@ -1,27 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { lyssnaAccountRequest } from "../lyssna-account";
 import type { PendingSubmission } from "../sync-queue";
-import { isReviewerActivity, pendingReviews, reviewTimeline, type ReviewSubmission } from "./review-api";
+import { isReviewerActivity, reviewTimeline, type ReviewSubmission } from "./review-api";
+import { readPendingReviews, removePendingReview } from "./pending-reviews";
 import { useQueueLocks } from "./review-lock";
 import { syncFeedbackChanged } from "./submission-feedback";
 
 type Queue = { publicRows: PendingSubmission[]; reviews: ReviewSubmission[] };
 const empty: Queue = { publicRows: [], reviews: [] };
 
-async function loadQueue(account: string, reviewer: boolean, signal: AbortSignal): Promise<Queue> {
-  if (reviewer) {
-    const reviews = new Map<string, ReviewSubmission>();
-    for (let offset = 0; ; offset += 200) {
-      signal.throwIfAborted();
-      const page = await pendingReviews(account, offset, 200);
-      const previous = reviews.size;
-      for (const item of page) reviews.set(item.id, item);
-      if (page.length < 200 || previous === reviews.size) break;
-    }
-    return { publicRows: [], reviews: [...reviews.values()].sort((a, b) =>
-      Number(b.priority) - Number(a.priority) ||
-      Date.parse(a.priority_at ?? a.submitted_at) - Date.parse(b.priority_at ?? b.submitted_at) || a.id.localeCompare(b.id)) };
-  }
+async function loadQueue(account: string, reviewer: boolean, signal: AbortSignal, maxAge: number): Promise<Queue> {
+  if (reviewer) return { publicRows: [], reviews: await readPendingReviews(account, maxAge) };
   const rows = new Map<string, PendingSubmission>();
   let offset = 0;
   while (true) {
@@ -126,6 +115,7 @@ export function useClipboardQueue(account: string, reviewer: boolean, active: bo
     };
   }, [invalidate]);
   const removePending = (id: string) => {
+    removePendingReview(account, id);
     setQueue(previous => ({ ...previous, reviews: previous.reviews.filter(item => item.id !== id) }));
   };
   const locks = useQueueLocks(enabled && reviewer, id => {
@@ -146,7 +136,7 @@ export function useClipboardQueue(account: string, reviewer: boolean, active: bo
     async function update() {
       setLoading(true);
       try {
-        const next = await loadQueue(account, reviewer, signal);
+        const next = await loadQueue(account, reviewer, signal, generation || revision ? 0 : 30_000);
         if (signal.aborted) return;
         setQueue(next);
         setError("");

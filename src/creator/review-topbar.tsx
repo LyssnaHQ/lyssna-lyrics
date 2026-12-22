@@ -1,10 +1,12 @@
 import { ClipboardCheck } from "lucide-react";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
-import { cachedLyssnaProfile, hasLyssnaSession, lyssnaSessionIdentity, readLyssnaProfile, subscribeLyssnaAccount, type LyssnaProfile } from "../lyssna-account";
+import { cachedLyssnaProfile, hasLyssnaSession, lyssnaNeedsStaffAccess, readLyssnaProfile, subscribeLyssnaAccount, type LyssnaProfile } from "../lyssna-account";
 import { lyssnaInstallReady } from "../lyssna-api";
 import type { LyssnaNotifications } from "../lyssna-notifications";
 import { isReviewerNotification } from "./submission-feedback";
+import { canReview } from "./review-api";
+import { clearPendingReviews, pendingSnapshot, readPendingReviews, watchPendingReviews } from "./pending-reviews";
 import { ignoredReviews } from "./review-ignore";
 import { whatsNewBell } from "../whats-new-topbar";
 
@@ -39,7 +41,7 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
   let pressed = false;
   let request = 0;
   let role: string | undefined;
-  let waiting: string[] = [];
+  let reviewer = false;
   let placement: string | undefined;
   const reportPlacement = (value: string) => {
     if (!diagnosticLoggingEnabled()) { placement = undefined; return; }
@@ -48,7 +50,7 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
     logDiagnostic("review", "toolbar", { placement });
   };
   const renderCount = (count: number) => {
-    button.title = count ? `${label}, ${count > 99 ? "99+" : count} ${count === 1 ? "item needs" : "items need"} attention` : label;
+    button.title = reviewer ? `${label}, ${count} pending review` : count ? `${label}, ${count > 99 ? "99+" : count} ${count === 1 ? "item needs" : "items need"} attention` : label;
     button.setAttribute("aria-label", button.title);
     root.render(<>
       <ClipboardCheck size={20} aria-hidden="true" />
@@ -57,7 +59,11 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
   };
   const updateCount = () => {
     const ignored = ignoredReviews.all();
-    const ids = new Set(waiting.filter(id => !ignored.has(id)));
+    if (reviewer) {
+      const rows = pendingSnapshot(account);
+      return renderCount(rows?.filter(row => row.submitter_id !== account && !ignored.has(row.id)).length ?? 0);
+    }
+    const ids = new Set<string>();
     for (const entry of notifications.snapshot().entries) {
       if (entry.read) continue;
       const id = entry.payload?.submission_id;
@@ -70,7 +76,7 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
   const stopIgnoreUpdates = ignoredReviews.subscribe(updateCount);
   const stopNotifications = notifications.subscribe(updateCount);
   updateCount();
-  const setFollowUps = (ids: string[]) => { waiting = ids; updateCount(); };
+  const stopPending = watchPendingReviews(updateCount);
   const sync = (open = pressed) => {
     pressed = open;
     if (button.getAttribute("aria-pressed") !== String(open)) button.setAttribute("aria-pressed", String(open));
@@ -99,15 +105,19 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
       if (id !== request) return;
       const hadAccess = allowed;
       const nextAccount = profile?.id ?? profile?.username;
+      const nextReviewer = canReview(profile?.role) && !lyssnaNeedsStaffAccess(false);
       allowed = !!profile?.id;
       if (hadAccess !== allowed && diagnosticLoggingEnabled()) logDiagnostic("review", "toolbar-access", { allowed });
-      if (hadAccess && (!allowed || account !== nextAccount || role !== profile?.role)) {
+      if (hadAccess && (!allowed || account !== nextAccount || role !== profile?.role || reviewer !== nextReviewer)) {
         close();
-        waiting = [];
-        updateCount();
+        clearPendingReviews();
       }
       account = nextAccount;
       role = profile?.role;
+      reviewer = nextReviewer;
+      updateCount();
+      if (reviewer && account && !document.hidden && !pressed)
+        void readPendingReviews(account, 90_000).catch(() => {});
       sync();
       if (allowed && !hadAccess) restore();
     };
@@ -125,10 +135,11 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
 
   return {
     sync,
-    setFollowUps,
     focus() { button.focus({ preventScroll: true }); },
     dispose() {
       request++;
+      stopPending();
+      clearPendingReviews();
       stopNotifications();
       stopIgnoreUpdates();
       window.clearInterval(timer);

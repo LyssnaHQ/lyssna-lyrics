@@ -2102,7 +2102,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       active={sidebar?.kind === "review"} preview={reviewPreview} onClose={() => closeSidebar()}
       notificationSubmission={sidebar?.notificationSubmission} onFeedbackReview={openNotifiedReview} onFeedbackPlay={playFeedbackTrack}
       onReviewed={acknowledgeReviewed}
-      onFollowUps={ids => reviewButton?.setFollowUps(ids)} onOpen={openSubmissionDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, preview, positionMs, switchingVersion) => {
+      onOpen={openSubmissionDraft} onDismissPreview={dismissReviewPreview} onPlay={(uri, preview, positionMs, switchingVersion) => {
         if (!switchingVersion || spotifySongUri(host.track()?.id ?? "") !== uri)
           void playFeedbackTrack(uri, positionMs).catch(error => host.notifyError(String(error)));
         if (positionMs !== undefined && !preview) return;

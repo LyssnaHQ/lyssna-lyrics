@@ -1,7 +1,7 @@
 import { ClipboardSection } from "./clipboard-section";
 import { Dropdown } from "./dropdown";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, useSyncExternalStore } from "react";
-import { BookmarkCheck, BookmarkPlus, ChevronLeft, ChevronRight, Disc3, Play, RefreshCw, Star } from "lucide-react";
+import { BookmarkCheck, BookmarkPlus, ChevronLeft, ChevronRight, Disc3, Play, Star } from "lucide-react";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { lyssnaRequest } from "./lyssna-api";
 import { requestLyssnaLyrics } from "./lyssna-provider";
@@ -226,21 +226,18 @@ export function SyncQueue({ host, onPlay, acting, active }: {
         {(error || loadError) && <p role="alert">{error || loadError}</p>}
       </div>
     </ClipboardSection>
-    <ClipboardSection title="Wanted" collapsed onExpand={setWanted}>
+    <ClipboardSection title="Wanted" collapsed onExpand={setWanted} onRefresh={refresh} refreshing={loading}>
     <section className="whats-new-pane sync-queue">
-    <div className="whats-new-controls">
       <Dropdown value={filter} aria-label="Wanted category" onChange={choice => {
         setFilter(Number(choice)); setOffset(0);
       }}>
         {pools.map((name, i) => (i !== 4 || me?.can_mark || filter === 4) && <option key={i} value={i}>{name}</option>)}
       </Dropdown>
-      <button className="review-icon" title="Refresh Wanted" aria-label="Refresh Wanted" disabled={loading} onClick={refresh}><RefreshCw size={15} /></button>
-    </div>
     {!acting && <form className="wanted-link" onSubmit={event => {
       event.preventDefault();
       void submitLink("ask");
     }}>
-      <input aria-label="Spotify song link" placeholder="Paste a Spotify song link" value={link} disabled={busy}
+      <input aria-label="Spotify song link" placeholder="Spotify song link or ID" value={link} disabled={busy}
         onChange={event => { setLink(event.target.value); setError(""); setNotice(""); }} />
       <button type="button" disabled={busy || !link.trim() || !signed || !me || limit}
         title={limit ? "Claim limit reached" : "Claim for 24 hours without requesting lyrics"}

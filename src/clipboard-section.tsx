@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ListFilter } from "lucide-react";
+import { ChevronDown, ListFilter, RefreshCw } from "lucide-react";
 
-export function ClipboardSection({ title, count, collapsed, children, onExpand }: {
+export function ClipboardSection({ title, count, collapsed, children, onExpand, onRefresh, refreshing }: {
+  onRefresh?(): void; refreshing?: boolean;
   title: string; count?: number; collapsed?: boolean; children: ReactNode; onExpand?(value: boolean): void;
 }) {
   const key = "lyssna-lyrics.clipboard." + title;
@@ -11,12 +12,18 @@ export function ClipboardSection({ title, count, collapsed, children, onExpand }
   });
   useLayoutEffect(() => { onExpand?.(open); }, [onExpand, open]);
   return <section className="clipboard-section" data-clipboard={title} aria-label={title}>
-    <button type="button" className="clipboard-heading" aria-expanded={open} onClick={() => {
-      try { localStorage.setItem(key, open ? "0" : "1"); } catch { /* Session only. */ }
-      setOpen(!open);
-    }}>
-      <ChevronDown size={16} /><span>{title}</span>{count !== undefined && <small className={count ? "clipboard-count" : undefined}>{count}</small>}
-    </button>
+    <div className="clipboard-section-head">
+      <button type="button" className="clipboard-heading" aria-expanded={open} onClick={() => {
+        try { localStorage.setItem(key, open ? "0" : "1"); } catch { /* Session only. */ }
+        setOpen(!open);
+      }}>
+        <ChevronDown size={16} /><span>{title}</span>{count !== undefined && <small className={count ? "clipboard-count" : undefined}>{count}</small>}
+      </button>
+      {open && onRefresh && <button type="button" className="review-icon" onClick={onRefresh}
+        disabled={refreshing} aria-busy={refreshing} title={`Refresh ${title}`} aria-label={`Refresh ${title}`}>
+        <RefreshCw size={15} />
+      </button>}
+    </div>
     {open && children}
   </section>;
 }
@@ -39,11 +46,11 @@ export function JumpMenu() {
     if (element.open) setTargets(Array.from(element.closest(".review-panel")!.querySelectorAll<HTMLElement>("[data-clipboard]")));
   }}>
     <summary title="Jump to section" aria-label="Jump to section"><ListFilter size={17} /> Jump</summary>
-    <div>{targets.map(target => <button key={target.dataset.clipboard} type="button" onClick={() => {
+    <div>{targets.map(target => <button key={target.dataset.clipboard} type="button" onClick={event => {
       menu.current!.open = false;
       const button = target.querySelector<HTMLElement>(".clipboard-heading")!;
       if (button.getAttribute("aria-expanded") === "false") button.click();
-      button.focus({ preventScroll: true });
+      if (event.detail === 0) button.focus({ preventScroll: true });
       requestAnimationFrame(() => target.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }));
     }}>{target.dataset.clipboard}</button>)}</div>
   </details>;

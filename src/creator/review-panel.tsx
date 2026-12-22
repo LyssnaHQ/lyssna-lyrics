@@ -233,7 +233,6 @@ function ReviewList({ host, active, onPick, historyCache, queueItems, locks, act
   locks?: Record<string, ReviewLock> | null;
   activity?: Map<string, { any: boolean }>;
 }) {
-  const [refreshing, setRefreshing] = useState(false);
   const [opening, setOpening] = useState<string>();
   const [openError, setOpenError] = useState<string>();
   const ignored = useSyncExternalStore(ignoredReviews.subscribe, ignoredReviews.all);
@@ -250,7 +249,6 @@ function ReviewList({ host, active, onPick, historyCache, queueItems, locks, act
   const items = history ? historyCache.page?.items : queueItems;
   const loading = history ? !historyReady || historyCache.loading : false;
   const failed = history ? historyCache.failed : undefined;
-  const refreshUnavailable = loading || refreshing || !!opening;
   const hidden = items?.filter(item => ignored.has(item.id)).length ?? 0;
   const historyItems = history ? historyCache.page?.items : undefined;
   const visibleHistory = useMemo(() => historyItems?.filter(item => {
@@ -374,18 +372,6 @@ function ReviewList({ host, active, onPick, historyCache, queueItems, locks, act
       if (request.current === id) setOpening(undefined);
     }
   }
-  async function refresh(height: number) {
-    if (refreshUnavailable) return;
-    setRefreshing(true);
-    setOpenError(undefined);
-    setOptions(undefined);
-    try {
-      const offset = failed ? nextOffset ?? 0 : 0;
-      await loadHistory(offset, historyPageSize(height, offset));
-    } finally {
-      setRefreshing(false);
-    }
-  }
   return (
     <>
       <div className="review-queue">
@@ -399,9 +385,6 @@ function ReviewList({ host, active, onPick, historyCache, queueItems, locks, act
               <input type="checkbox" checked={ignoreSelfApproved} onChange={event => setIgnoreSelfApproved(event.currentTarget.checked)} />
               Ignore self-approved
             </label>
-            <button className="review-icon" disabled={refreshUnavailable} aria-busy={refreshing}
-              onClick={event => void refresh(event.currentTarget.closest(".review-panel")?.clientHeight ?? 0)}
-              title="Refresh review history" aria-label="Refresh review history"><RefreshCw size={15} /></button>
           </div>
         )}
         {openError && <p className="review-empty" role="alert">{openError}</p>}
@@ -536,7 +519,7 @@ function ReviewSongRow({ interacted, host, submission, ignored, showDecision, ac
   );
 }
 
-export function ReviewPanel({ host, editor, notifications, active, preview, notificationSubmission, onPlay, onOpen, onFollowUps, onClose,
+export function ReviewPanel({ host, editor, notifications, active, preview, notificationSubmission, onPlay, onOpen, onClose,
   onFeedbackPlay, onFeedbackReview, onReviewed, onDismissPreview }: {
   host: Host;
   editor: ReviewEditor;
@@ -546,7 +529,6 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
   notificationSubmission?: ReviewSubmission;
   onPlay(uri: string, preview?: ReviewPreview, positionMs?: number, switchingVersion?: boolean): void;
   onOpen(open: ReviewOpen): void;
-  onFollowUps(ids: string[]): void;
   onClose(): void;
   onFeedbackPlay(uri: string, ms?: number): Promise<void>;
   onFeedbackReview(id: string, signal: AbortSignal): Promise<void>;
@@ -584,9 +566,6 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
     }
     return { followUps, priority, backlog };
   }, [queue, activity, account, entries, locks, ignored, reviewer]);
-  const report = useRef(onFollowUps);
-  report.current = onFollowUps;
-  useEffect(() => { report.current(sections.followUps.map(row => row.id)); }, [sections]);
   const historyCache = useReviewHistory(reviewer ? account : undefined, notifications);
   const [notice, setNotice] = useState("");
   const { notice: decisionNotice, show: showDecisionNotice } = useSubmissionNotice(window);
@@ -746,7 +725,8 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
           onDetail={setFeedbackOpen} onEdit={onOpen} onReview={onFeedbackReview} onPlay={onFeedbackPlay} resetScroll={resetScroll}
           footer={<>
             <SyncQueue host={host} active={enabled || (!!actingAs && listActive)} acting={!!actingAs} onPlay={onFeedbackPlay} />
-            {reviewer && <ClipboardSection title="Review History" collapsed>
+            {reviewer && <ClipboardSection title="Review History" collapsed
+              refreshing={historyCache.loading || !historyCache.ready} onRefresh={() => void historyCache.load(0, 120)}>
               <ReviewList host={host} active={listActive} historyCache={historyCache} onPick={pick} />
             </ClipboardSection>}
           </>}>

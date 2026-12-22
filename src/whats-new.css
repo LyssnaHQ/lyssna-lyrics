@@ -31,9 +31,27 @@
 .clipboard-section .review-queue {
   padding: 0 4px 10px;
 }
-.clipboard-section button.clipboard-heading {
+.clipboard-section-head {
   display: flex;
-  width: 100%;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+}
+.clipboard-section-head .review-icon[aria-busy="true"] svg {
+  animation: clipboard-refresh 1s linear infinite;
+}
+@keyframes clipboard-refresh { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .clipboard-section-head .review-icon[aria-busy="true"] svg { animation: none; }
+}
+.clipboard-section button.clipboard-heading:focus-visible {
+  outline: 2px solid var(--review-accent);
+  outline-offset: -3px;
+}
+.clipboard-section button.clipboard-heading {
+  flex: 1;
+  min-width: 0;
+  display: flex;
   min-height: 44px;
   background: transparent;
   padding: 8px;
@@ -103,7 +121,25 @@
   grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;
 }
-.sync-queue .lyssna-dropdown { width: 100%; }
+.sync-queue .lyssna-dropdown { width: 100%; min-width: 0; }
+.clipboard-section .review-history-filters {
+  margin: 0 4px;
+  gap: 4px 12px;
+}
+.clipboard-section .review-history-filters label {
+  min-height: 28px;
+}
+@container news-panel (width < 340px) {
+  .clipboard-section .sync-queue .wanted-link {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wanted-link input { grid-column: 1 / -1; min-height: 32px; box-sizing: border-box; }
+  .wanted-link button { justify-content: center; }
+  .clipboard-section .review-history-filters {
+    display: grid;
+    gap: 0;
+  }
+}
 @container news-panel (width < 320px) {
   .clipboard-section .review-list > .wanted-row {
     grid-template-columns: 40px minmax(0, 1fr) auto;
