@@ -7,7 +7,7 @@ import { requestLyssnaLyrics } from "./lyssna-provider";
 import { watchLyssnaEvents } from "./creator/review-lock";
 import { cataloguePath, type Host, type TtmlTrack } from "./host";
 import { ignoredReviews } from "./creator/review-ignore";
-import { canReview, pendingReviews, reviewTrackInfo, type ReviewSubmission } from "./creator/review-api";
+import { canReview, isReviewerActivity, pendingReviews, reviewTimeline, reviewTrackInfo, type ReviewSubmission } from "./creator/review-api";
 import { TrackArtwork } from "./spotify-artwork";
 import { CatalogueLink } from "./track-metadata";
 import { useReviewTrack } from "./creator/use-review-track";
@@ -115,6 +115,36 @@ type PendingQueue = {
   warning?: string;
 };
 
+// Cache confirmed participation only. Claims can expire and new comments can arrive between refreshes.
+const participated = new Set<string>();
+
+async function startedReviews(rows: ReviewSubmission[], account: string, signal: AbortSignal, queue: PendingQueue) {
+  const started = new Set<string>();
+  const candidates = rows.values();
+  async function check() {
+    for (const row of candidates) {
+      signal.throwIfAborted();
+      const key = account + "/" + row.id;
+      if (row.review_lock?.user.id === account || participated.has(key)) {
+        started.add(row.id);
+        continue;
+      }
+      try {
+        const events = await reviewTimeline(row.id, account);
+        if (events.some(event => event.actor_id === account && isReviewerActivity(event))) {
+          started.add(row.id);
+          participated.add(key);
+          if (participated.size > 500) participated.delete(participated.values().next().value!);
+        }
+      } catch {
+        queue.warning = "Could not check all review activity. Some reviews may appear in Public Queue.";
+      }
+    }
+  }
+  await Promise.all([check(), check(), check()]);
+  return rows.filter(row => started.has(row.id));
+}
+
 async function loadPendingQueue(signal: AbortSignal): Promise<PendingQueue> {
   const profile = cachedLyssnaProfile() ?? await readLyssnaProfile().catch(() => undefined);
   const pending = new Map<string, PendingSubmission>();
@@ -148,11 +178,12 @@ async function loadPendingQueue(signal: AbortSignal): Promise<PendingQueue> {
         for (const row of page) if (pending.has(row.id)) submissions.set(row.id, row);
         if (page.length < 200) break;
       }
-      const reviews: ReviewSubmission[] = [];
+      const candidates: ReviewSubmission[] = [];
       for (const row of submissions.values()) {
         if (row.submitter_id === profile.id) mine.add(row.id);
-        else if (!row.review_lock || row.review_lock.user.id === profile.id) reviews.push(row);
+        else if (!row.review_lock || row.review_lock.user.id === profile.id) candidates.push(row);
       }
+      const reviews = await startedReviews(candidates, profile.id, signal, queue);
       queue.reviews = reviews.sort((a, b) => Number(b.priority) - Number(a.priority) ||
         Date.parse(a.priority_at ?? a.submitted_at) - Date.parse(b.priority_at ?? b.submitted_at)).map(row => row.id);
       if (submissions.size === items.length) return queue;

@@ -62,6 +62,7 @@ import {
   diffLines,
   editKinds,
   isReviewDecision,
+  isReviewerActivity,
   isSelfApprovedSubmission,
   reviewComments,
   reviewDecisionLabel,
@@ -606,7 +607,7 @@ function useReviewerActivity(row: RefObject<HTMLElement | null>, submission?: Re
         observer.disconnect();
         void reviewTimeline(submission.id).then(events => {
           if (!events.some(event => event.actor_id && event.actor_id !== submission.submitter_id &&
-            (event.kind === "comment" || event.kind === "edited" || isReviewDecision(event)))) return;
+            isReviewerActivity(event))) return;
           rememberReviewerActivity(submission.id);
           if (active) setMarked(submission.id);
         }).catch(() => {});

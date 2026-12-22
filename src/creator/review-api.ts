@@ -102,6 +102,9 @@ export function timelineComments(events: ReviewTimelineEvent[]): ReviewComment[]
 export const isReviewDecision = (event: ReviewTimelineEvent) =>
   event.kind === "changes_requested" || event.kind === "approved" || event.kind === "rejected";
 
+export const isReviewerActivity = (event: ReviewTimelineEvent) =>
+  event.kind === "comment" || event.kind === "edited" || isReviewDecision(event);
+
 interface ReviewSong {
   id: string;
   title: string;
@@ -174,8 +177,8 @@ export async function releaseReviewLock(id: string) {
 }
 export const reviewComments = (id: string) =>
   get<ReviewComment[]>(`/v1/submissions/${segment(id)}/comments`);
-export const reviewTimeline = async (id: string) =>
-  (await get<{ events: ReviewTimelineEvent[] }>(`/v1/submissions/${segment(id)}/timeline`)).events;
+export const reviewTimeline = async (id: string, accountId?: string) =>
+  (await get<{ events: ReviewTimelineEvent[] }>(`/v1/submissions/${segment(id)}/timeline`, accountId)).events;
 export const reviewVersions = (events: ReviewTimelineEvent[]) =>
   events.filter((event): event is ReviewTimelineEvent & { version: number; revision_id: string } =>
     !!event.revision_id && !!event.version).sort((a, b) => b.version - a.version);
