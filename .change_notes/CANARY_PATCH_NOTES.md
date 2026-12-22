@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-4511788
+
+### ✨ Highlights
+
+- **Reviews** can now find songs on Spotify using the recording's ISRC when a submission has no Spotify link. The panel shows the verified code and leaves the review unclaimed if no match is confirmed.
+
 ## v1.8.0-abf4c4d
 
 ### ✨ Highlights
