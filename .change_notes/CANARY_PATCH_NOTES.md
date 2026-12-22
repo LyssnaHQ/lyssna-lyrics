@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-c445d8e
+
+### ✨ Highlights
+
+- Open the **queue clock** to scroll through **Your Pending Reviews**, **Reviews to Check** for reviewers, and the **Public Queue**. Each submission appears once.
+- Your submissions show their position by wait time, oldest first. Reviewers can open available reviews directly from the list.
+
 ## v1.8.0-05d2629
 
 ### ✨ Highlights
