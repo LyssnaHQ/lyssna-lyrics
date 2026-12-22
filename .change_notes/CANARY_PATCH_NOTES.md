@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-47d737f
+
+### ✨ Highlights
+
+- Adjusted **Canvas** on macOS to reduce flicker when you first move the pointer over the video.
+
 ## v1.8.0-efeb349
 
 ### ✨ Highlights
