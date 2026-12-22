@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-65bf288
+
+### 🛠️ Fixes
+
+- The **New Year countdown** and midnight greeting give wide and italic digits more room so their edges stay visible.
+
 ## v1.8.0-790e0a0
 
 ### ✨ Highlights
