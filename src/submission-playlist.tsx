@@ -16,7 +16,7 @@ type Kind = keyof typeof kinds;
 const withReviews = (kind: Kind) => kind === "reviewed" || kind === "combined";
 const minimumShare = (kind: Kind) => kind === "submissions" ? 30 : 10;
 const descriptions: Record<Kind, string> = {
-  submissions: "Your originals and credited edits.",
+  submissions: "Your originals and credited edits, including pending submissions and songs awaiting your changes.",
   contributions: "Your credited edits to other people's songs.",
   reviewed: "Other people's syncs you approved, excluding self-approvals.",
   combined: "Your credited edits and other people's syncs you approved.",
@@ -26,11 +26,13 @@ const orders = {
   newest: "Newest approved", oldest: "Oldest approved", share: "Largest contribution",
   title: "Song title", artist: "Artist", plays: "Most Lyssna plays",
 };
+const submissionOrders = { ...orders, newest: "Newest first", oldest: "Oldest first" };
 const schedules = [
   ["upload", "On Upload"], ["6", "Every 6 hours"], ["12", "Every 12 hours"],
   ["24", "Every 24 hours"], ["72", "Every 3 days"], ["168", "Every 7 days"], ["manual", "Manual only"],
 ] as const;
 type Preferences = {
+  pendingTracks?: Record<string, string>;
   order: keyof typeof orders; includeMinor: boolean; uri?: string; managed?: string[]; cover?: string;
   reviewScheduleActive?: boolean; schedule: typeof schedules[number][0]; lastRun?: number; managedName?: string | null;
 };
@@ -98,11 +100,12 @@ function read(key: string): Preferences {
   return { ...defaults, ...data };
 }
 
+const spotifyId = (links?: ReviewLink[]) => links?.find(link =>
+  link.platform === "spotify" && /^[a-zA-Z0-9]{22}$/.test(link.external_id))?.external_id;
+
 async function reviewedSongs(account: string, guard: () => void) {
   const songs = new Map<string, Contribution>();
   const seen = new Set<string>();
-  const spotifyId = (links?: ReviewLink[]) => links?.find(link =>
-    link.platform === "spotify" && /^[a-zA-Z0-9]{22}$/.test(link.external_id))?.external_id;
   // The staff list is ordered by submission date, not decision date.
   // Only collect this account's decisions, and never sync a partial history.
   for (let offset = 0; ; offset += 200) {
@@ -129,15 +132,74 @@ async function reviewedSongs(account: string, guard: () => void) {
     }
     if (page.length < 200) break;
   }
-  for (const song of songs.values()) {
+  await resolveTracks(songs.values(), account, guard);
+  return songs;
+}
+
+async function resolveTracks(songs: Iterable<Contribution>, account: string, guard: () => void) {
+  for (const song of songs) {
     if (song.spotify_id) continue;
     guard();
     const response = await lyssnaAccountRequest(`/v1/songs/${encodeURIComponent(song.song_id)}`, undefined, undefined, account);
     if (response?.status === 404) continue;
-    if (!response?.ok) throw new Error("Couldn't resolve reviewed songs. Refresh again later.");
+    if (!response?.ok) throw new Error("Couldn't resolve playlist songs. Refresh again later.");
     song.spotify_id = spotifyId((await response.json()).links);
   }
-  return songs;
+}
+
+async function pendingSongs(account: string, prefs: Preferences, guard: () => void, approved: Contribution[],
+  eligible: Contribution[], excludedTracks: Set<string>) {
+  guard();
+  const response = await lyssnaAccountRequest("/v1/me/submissions?limit=200", undefined, undefined, account);
+  if (!response?.ok) throw new Error("Couldn't load your submissions. Playlist unchanged.");
+  const rows: ReviewSubmission[] = await response.json();
+  if (!Array.isArray(rows) || rows.some(row => !row.id || !row.song_id || row.submitter_id !== account))
+    throw new Error("Invalid submission history. Playlist unchanged.");
+  const history = new Map(rows.map(row => [row.id, row]));
+  // The account list stops at 200. Recheck previously linked submissions outside that window.
+  for (const [id, uri] of Object.entries(prefs.pendingTracks ?? {})) {
+    let row = history.get(id);
+    if (!row && rows.length >= 200) {
+      guard();
+      const detail = await lyssnaAccountRequest("/v1/submissions/" + encodeURIComponent(id), undefined, undefined, account);
+      if (detail?.ok) {
+        row = await detail.json() as ReviewSubmission;
+        if (row.id !== id || row.submitter_id !== account) throw new Error("Invalid submission details.");
+        history.set(id, row);
+      } else if (detail?.status !== 404) throw new Error("Couldn't check an older submission. Playlist unchanged.");
+    }
+    if (row && ["rejected", "withdrawn", "replaced", "cancelled"].includes(row.status)) excludedTracks.add(uri);
+  }
+  const existing = new Map(eligible.map(song => [song.song_id, song]));
+  const credits = new Map(approved.map(song => [song.song_id, song]));
+  const pending = new Map<string, Contribution>();
+  for (const row of history.values()) {
+    if (row.submitter_id !== account || row.instrumental ||
+        (row.status !== "pending" && row.status !== "changes_requested")) continue;
+    const id = row.song_id;
+    const linked = existing.get(id);
+    const proposed = spotifyId(row.proposed_links);
+    if (linked) {
+      if (!linked.spotify_id) linked.spotify_id = proposed;
+      continue;
+    }
+    const credit = credits.get(id);
+    const prior = pending.get(id);
+    if (prior?.approved_at && Date.parse(prior.approved_at) >= Date.parse(row.submitted_at)) continue;
+    pending.set(id, { song_id: id, title: row.song_title, artists: credit?.artists ?? [],
+      original: row.kind === "new", share: credit?.share ?? 0, plays: credit?.plays ?? 0,
+      spotify_id: proposed ?? credit?.spotify_id ?? prior?.spotify_id, approved_at: row.submitted_at });
+  }
+  await resolveTracks(pending.values(), account, guard);
+  const tracked: Record<string, string> = {};
+  for (const row of history.values()) {
+    const id = pending.get(row.song_id)?.spotify_id;
+    if (id && !row.instrumental && (row.status === "pending" || row.status === "changes_requested"))
+      tracked[row.id] = "spotify:track:" + id;
+  }
+  prefs.pendingTracks = tracked;
+  eligible.push(...pending.values());
+  return pending;
 }
 
 async function loadContributions(account: string, guard: () => void) {
@@ -205,9 +267,13 @@ async function contributions(account: string, prefs: Preferences, kind: Kind, gu
       const newer = review.approved_at && (!song.approved_at || Date.parse(review.approved_at) > Date.parse(song.approved_at));
       eligible.push({ ...song, spotify_id: song.spotify_id || review.spotify_id, approved_at: newer ? review.approved_at : song.approved_at });
       reviews.delete(song.song_id);
-    } else eligible.push(song);
+    } else eligible.push({ ...song });
   }
   const filter = eligible.some(song => song.spotify_id && minor(song)) ? "Includes minor contributions" : "";
+  if (kind === "submissions") {
+    const pending = await pendingSongs(account, prefs, guard, songs, eligible, excludedTracks);
+    if (!prefs.includeMinor) excluded -= songs.filter(song => minor(song) && pending.has(song.song_id)).length;
+  }
   for (const review of reviews.values()) eligible.push(review);
   eligible.sort((a, b) => compare(a, b) || a.title.localeCompare(b.title) || a.song_id.localeCompare(b.song_id));
   const linked = eligible.filter(song => /^[a-zA-Z0-9]{22}$/.test(song.spotify_id ?? ""));
@@ -265,7 +331,7 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
   const { tracks, filter, missing, excluded, allFiltered } = await contributions(account, prefs, kind, guard);
   const details = (excluded ? ` ${excluded} small contributions excluded.` : "") +
     (missing ? ` ${missing} without Spotify links skipped.` : "");
-  // Only clear the last managed rows when every one is explicitly below the cutoff.
+  // Only clear the last managed rows for confirmed exclusions or closed submissions.
   if (!tracks.length && !(prefs.uri && allFiltered))
     return { tone: "warning", message: "No matching tracks. No changes made." + details };
   guard();
@@ -328,10 +394,11 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
     }
   }
   const avatarUrl = cachedLyssnaProfile()?.avatarUrl;
-  const cover = JSON.stringify([kind, username, prefs.order, filter, avatarUrl]);
+  const orderLabel = (kind === "submissions" ? submissionOrders : orders)[prefs.order];
+  const cover = JSON.stringify([kind, username, kind === "submissions" ? orderLabel : prefs.order, filter, avatarUrl]);
   if (cover !== prefs.cover) {
     try {
-      const { file, missingAvatar } = await submissionCover(username, orders[prefs.order], filter, kind, avatarUrl);
+      const { file, missingAvatar } = await submissionCover(username, orderLabel, filter, kind, avatarUrl);
       if (missingAvatar && prefs.cover)
         return { tone: "warning", message: "Tracks synced. Couldn't load your profile picture. Previous cover kept. Refresh to retry." + details };
       guard();
@@ -462,7 +529,8 @@ function startSchedule(host: Host, notifications: LyssnaNotifications, kind: Kin
         let latest = upload ? now : Number(localStorage.getItem(stamp));
         if (catchUp && latest <= prefs.lastRun) latest = Math.max(now, prefs.lastRun + 1);
         for (const entry of kind === "reviewed" ? [] : notifications.snapshot().entries) {
-          if (entry.kind === "submission.approved") {
+          if (entry.kind === "submission.approved" || (kind === "submissions" &&
+              ["submission.rejected", "submission.replaced", "submission.withdrawn"].includes(entry.kind))) {
             const approved = Date.parse(entry.created_at);
             if (approved > latest && approved <= now) latest = approved;
           }
@@ -610,7 +678,7 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
     <SettingRow settingId="submission-playlist-order" label="Playlist order">
       <Dropdown className="settings-select" aria-label="Playlist order" disabled={!!task} value={prefs.order}
         onChange={order => save({ ...prefs, order: order as Preferences["order"] })}>
-        {Object.entries(orders).filter(([value]) => !withReviews(kind) || ["newest", "oldest", "title"].includes(value))
+        {Object.entries(kind === "submissions" ? submissionOrders : orders).filter(([value]) => !withReviews(kind) || ["newest", "oldest", "title"].includes(value))
           .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </Dropdown>
     </SettingRow>
@@ -621,6 +689,7 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
     </SettingRow>}
     <SettingRow settingId="submission-playlist-schedule" label="Automatic refresh"
       help={prefs.schedule === "upload" && kind === "reviewed" ? "Refresh when you approve another person's sync in Spotify." :
+        prefs.schedule === "upload" && kind === "submissions" ? "Add songs on upload and refresh after review." :
         prefs.schedule === "upload" ? "Refresh after uploads and approvals. Pending songs appear once approved." :
         prefs.schedule === "manual" ? "Only refresh when you click Refresh." : "Missed refreshes run once when Spotify reopens."}>
       <Dropdown className="settings-select" aria-label="Automatic refresh" disabled={!!task} value={prefs.schedule}
