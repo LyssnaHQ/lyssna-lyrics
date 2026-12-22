@@ -870,6 +870,9 @@ export function getHost() {
     setVolume(level: number) {
       if (lockedVolume === undefined) writeVolume(level);
     },
+    setVolumeIf(level: number, valid: () => boolean) {
+      return writeVolume(level, undefined, valid);
+    },
     lockedVolume: () => lockedVolume,
     lockVolume(level: number, previousLevel?: number, valid?: () => boolean): (() => Promise<void>) | undefined {
       if (lockedVolume !== undefined || typeof (kit?.Player.setVolume ?? spice?.Player.setVolume) !== "function") return;

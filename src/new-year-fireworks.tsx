@@ -1,13 +1,14 @@
 import { useEffect, useRef } from "react";
 import { fireworkAudio } from "./firework-audio";
-import type { SpotifyCapture } from "./creator/spotify-capture";
-import type { Host } from "./host";
 import { frameDue } from "./lyssna/frame-cap";
 import { LyricAnimator } from "./lyssna/lyric-animator";
 
 const palettes = [
-  ["#1ed760", "#caffdb"], ["#23f5bd", "#a4ffda"], ["#96ef38", "#f3ffbe"],
-  ["#38ec84", "#d9fff0"], ["#19dbaa", "#93ffb2"],
+  ["#ffb84d", "#fff1d0"],
+  ["#ff5d7a", "#ffd9df"],
+  ["#5cb8ff", "#e0f2ff"],
+  ["#b48cff", "#efe5ff"],
+  ["#4fe0c0", "#dcfff6"],
 ];
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -217,8 +218,8 @@ function draw(ctx: CanvasRenderingContext2D, shell: ReturnType<typeof rocket>, t
   ctx.restore();
 }
 
-export function NewYearFireworks({ finale, ends, volume, host, capture }: {
-  finale: boolean; ends: number; volume: number; host: Host; capture: SpotifyCapture;
+export function NewYearFireworks({ finale, ends, volume, playerVolume }: {
+  finale: boolean; ends: number; volume: number; playerVolume: () => number;
 }) {
   const surface = useRef<HTMLCanvasElement>(null);
   const sound = useRef<ReturnType<typeof fireworkAudio>>(undefined);
@@ -251,13 +252,13 @@ export function NewYearFireworks({ finale, ends, volume, host, capture }: {
         shells.push(shell);
         if (level.current > 0) {
           if (!sound.current) {
-            sound.current = fireworkAudio(view, host, capture);
+            sound.current = fireworkAudio(playerVolume);
             sound.current?.setVolume(level.current);
           }
           sound.current?.rocket(shell.time - time, shell.x / width);
         }
         // Launch in pairs at midnight, then build to a faster closing volley.
-        const interval = remaining < 5300 ? 320 : index % 2 ? 230 : 840;
+        const interval = remaining < 4300 ? 320 : index % 2 ? 230 : 840;
         next = time + (finale ? interval : 950);
       }
       shells = shells.filter(shell => time - shell.time < 2150);
@@ -303,6 +304,6 @@ export function NewYearFireworks({ finale, ends, volume, host, capture }: {
       reduced.removeEventListener("change", restart);
       view.cancelAnimationFrame(frame);
     };
-  }, [finale, ends, host, capture]);
+  }, [finale, ends, playerVolume]);
   return <canvas ref={surface} className="lyrics-new-year-fireworks" aria-hidden="true" />;
 }

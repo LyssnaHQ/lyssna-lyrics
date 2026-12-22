@@ -1,5 +1,11 @@
 # Third-party notices
 
+## New Year audio
+
+`src/countdown.ogg` comes from Lyssna's desktop app. It mixes [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) recordings from Freesound, including [New Year's Eve countdown](https://freesound.org/people/TRP/sounds/573624/) by TRP, [distant fireworks and shouts](https://freesound.org/people/Matteo_Fusi/sounds/843937/) by Matteo_Fusi, [New Year's Eve in Athens](https://freesound.org/people/felix.blume/sounds/372088/) by felix.blume and [distant crowds in Brisbane](https://freesound.org/people/Yoyodaman234/sounds/667594/) by Yoyodaman234.
+
+`src/fireworks.ogg` mixes three CC0 recordings from Freesound, [whistle and pop](https://freesound.org/people/Rudmer_Rotteveel/sounds/336008/) by Rudmer_Rotteveel, [aerial burst](https://freesound.org/people/johnnyguitar01/sounds/422079/) by johnnyguitar01 and [crackle](https://freesound.org/people/LukaCafuka/sounds/750682/) by LukaCafuka.
+
 ## Performance Adviser
 
 The Spotify performance tweaks adapt code from [10k-Reaper's Performance Adviser](https://github.com/10k-Reaper/spicetify-extensions/blob/976bdc22701f3a35907c57f6f2ed9d36eaa2e9f3/perf-adviser.js).

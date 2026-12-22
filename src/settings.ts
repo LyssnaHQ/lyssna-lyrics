@@ -51,6 +51,7 @@ export const defaults = {
   lyrics_new_year_fireworks: true,
   lyrics_new_year_firework_volume: 30,
   lyrics_new_year_every_midnight: false,
+  lyrics_new_year_lower_music: true,
   lyrics_visualiser: false,
   lyrics_visualiser_opacity: 40,
   animation_fps_cap_enabled: false,
