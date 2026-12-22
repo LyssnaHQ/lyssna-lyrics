@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-d7ea3c2
+
+### ✨ Highlights
+
+- **Wanted** has a new category menu and link bar that line up with the section heading. **Claim** and **Ask** stay beside the link field even in narrow sidebars.
+
 ## v1.8.0-ffcaf15
 
 ### ✨ Highlights
