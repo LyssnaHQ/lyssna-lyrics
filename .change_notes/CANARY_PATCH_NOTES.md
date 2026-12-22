@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-47d81b8
+
+### ✨ Highlights
+
+- Reviewers can see the pending count on the **clipboard** again, even before opening it. Your own submissions and ignored reviews are excluded.
+- **Wanted** and **Review History** now have refresh buttons beside their headings. The link field and history filters have more room in narrow sidebars.
+
 ## v1.8.0-657e36f
 
 ### ✨ Highlights
