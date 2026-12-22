@@ -1,3 +1,5 @@
+@import "../feedback-notice.css";
+
 .review-sidebar-content {
   height: 100%;
   color: var(--text-base, #f5f5f5);
@@ -8,6 +10,9 @@
   --review-surface: var(--background-base, #121212);
   --review-hover: var(--background-elevated-base, #242424);
   --review-accent: var(--text-bright-accent, #1ed760);
+}
+#lyssna-review-content > .review-panel {
+  container: review / inline-size;
 }
 
 .review-sidebar-content:has(> .review-panel) {
@@ -663,7 +668,9 @@
 }
 .review-song small {
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
+.review-byline > span { white-space: nowrap; }
 .review-song .review-history-decision {
   color: inherit;
   font-weight: 600;
@@ -712,6 +719,11 @@
   color: #f3ca73;
   font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
+}
+.review-holder-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .review-panel .review-holder-face {
   display: inline-grid;
@@ -763,4 +775,75 @@
 .review-panel .review-lock .review-lock-notice {
   grid-column: 1 / -1;
   color: #f3ca73;
+}
+
+@container review (max-width: 370px) {
+  .review-head {
+    min-height: 56px;
+    padding-inline: 8px;
+    gap: 5px;
+  }
+  .review-head h3, .review-song strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+  }
+  .review-head h3 { font-size: 15px; }
+  .review-cover { width: 34px; height: 34px; }
+  .review-queue { padding-inline: 4px; }
+  .review-lanes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
+  .review-lanes button { justify-content: center; padding-inline: 3px; }
+  .review-list .review-pick { gap: 8px; padding: 9px 4px 9px 8px; align-items: flex-start; }
+  .review-list .review-more { margin-inline-end: 0; }
+  .review-song { flex: 1; line-height: 1.35; }
+  .review-song small { font-size: 11px; }
+  .review-song .review-holder { margin-top: 2px; }
+  .review-detail { gap: 10px; }
+  .review-detail > :not(.review-head) { margin-inline: 12px; }
+  .review-detail :is(.review-meta, .review-lock p) { overflow-wrap: anywhere; }
+  .review-detail .lyssna-feedback { font-size: 12px; gap: 7px; padding: 8px; }
+  .review-section { grid-template-columns: minmax(0, 1fr); }
+  .review-thread-message { grid-template-columns: 24px minmax(0, 1fr); gap: 7px; }
+  .review-thread-avatar { width: 24px; height: 24px; }
+  .review-thread-byline time { flex-basis: 100%; font-size: 11px; }
+  .review-detail :is(.review-buttons, .review-version-actions, .review-choice, .review-outcomes) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .review-detail > .review-buttons, .review-detail .review-version-actions {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
+  }
+  .review-version-actions, .review-buttons > button:nth-of-type(3),
+  .review-buttons > button:only-of-type, .review-version-actions a:only-child {
+    grid-column: 1 / -1;
+  }
+  .review-version-actions .lyssna-dropdown[role="combobox"] {
+    width: 100%;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .review-detail :is(.review-buttons, .review-choice, .review-outcomes) :is(button, a) {
+    padding-inline: 4px;
+    justify-content: center;
+    font-size: 12px;
+    line-height: 1.2;
+    gap: 4px;
+  }
+  .review-detail .review-outcomes, .review-detail .review-choice[aria-label="Quality"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .review-detail .review-outcomes button { flex-direction: column; gap: 3px; }
+  .review-detail .review-choice[aria-label="Quality"] { grid-template-columns: .8fr 1fr 1fr; }
+  .review-decide .review-buttons { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+  .review-decide .review-confirm { min-height: 38px; }
+}
+@container review (max-width: 255px) {
+  .review-head .review-cover { display: none; }
+  .review-detail :is(.review-buttons, .review-version-actions) { grid-template-columns: minmax(0, 1fr); }
+  .review-detail .review-outcomes button { font-size: 11px; padding-inline: 1px; }
 }

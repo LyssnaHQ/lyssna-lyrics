@@ -636,9 +636,9 @@ function ReviewSongRow({ host, submission, ignored, showDecision, activity, lock
       <span className="review-song" ref={row}>
         <strong title={submission.song_title}>{submission.song_title}</strong>
         {track?.artists && <span>{track.artists}</span>}
-        <small>
-          {submission.instrumental ? "Instrumental" : submission.kind === "edit" ? "Edit" : "New"} · <ReviewUsername username={submission.submitter_name} /> ·
-          {submitterRole(submission)} · {ago(submission.submitted_at)}
+        <small className="review-byline">
+          {submission.instrumental ? "Instrumental" : submission.kind === "edit" ? "Edit" : "New"} · <ReviewUsername username={submission.submitter_name} /> ·{" "}
+          <span>{submitterRole(submission)} · {ago(submission.submitted_at)}</span>
           {submission.major_rewrite
             ? " · Major rewrite"
             : submission.light_review
@@ -650,7 +650,12 @@ function ReviewSongRow({ host, submission, ignored, showDecision, activity, lock
             submission.decided_at && ` · ${ago(submission.decided_at)}`}
         </small>}
         {!showDecision && lock && (
-          <small className="review-holder"><HolderFace holder={lock.user} /><ReviewUsername username={lock.user.username} fallback="A deleted account" /> is reviewing</small>
+          <small className="review-holder"><HolderFace holder={lock.user} />
+            {lock.user.id === cachedLyssnaProfile()?.id ? "You're reviewing" : <>
+              <span className="review-holder-name" title={lock.user.username}><ReviewUsername username={lock.user.username} fallback="A deleted account" /></span>
+              <span>is reviewing</span>
+            </>}
+          </small>
         )}
         {ignored && <small>{ignored === "Ignored" ? ignored : `Ignored: ${ignored}`}</small>}
       </span>
@@ -1348,10 +1353,10 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, tr
               const current = event.revision_id === submission.head_revision_id;
               return <option key={event.revision_id} value={current ? "" : event.revision_id}
                 title={`${event.actor_name || "Deleted user"} - ${new Date(event.at).toLocaleString()}${event.restored_version != null ? " - restored from v" + event.restored_version : ""}`}>
-                Version {event.version}{current ? " (current)" : ""}
+                v{event.version}{current ? " (current)" : ""}
               </option>;
             })}
-            {submission.base_revision_id && <option value={submission.base_revision_id}>Version 0 (original)</option>}
+            {submission.base_revision_id && <option value={submission.base_revision_id}>v0 (original)</option>}
           </Dropdown>}
         </div>
       </div>
@@ -1418,7 +1423,7 @@ function ReviewDetail({ account, host, editor, active, submission, displayed, tr
         <div className="review-reply">
           <input
             value={reply}
-            placeholder="Comment to the submitter"
+            placeholder="Add a comment"
             aria-label="Comment"
             maxLength={reviewNoteLimit}
             {...replyEmoji.props}
