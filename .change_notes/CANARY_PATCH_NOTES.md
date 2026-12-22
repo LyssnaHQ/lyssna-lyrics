@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-9a9fda4
+
+### ✨ Highlights
+
+- The **New Year countdown** shows up to two cities at a time without the extra timer. Finland's lineup now includes only Helsinki and Vaasa.
+
 ## v1.8.0-759fa79
 
 ### ✨ Highlights
