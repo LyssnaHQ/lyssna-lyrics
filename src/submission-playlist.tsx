@@ -456,6 +456,8 @@ export function startSubmissionPlaylist(host: Host, notifications: LyssnaNotific
       const reviewer = canReview(profile.role);
       const identity = JSON.stringify([profile.id, spotify, profile.username, reviewer]);
       if (scanned === identity) return;
+      // Spotify's username can become available after the initial schedule check.
+      changes.dispatchEvent(new Event("schedule"));
       const keyFor = (kind: Kind) => playlistKey(account, spotify, kind);
       // Unlink keeps a preferences record. Only adopt on an unconfigured client.
       const fresh = (kind: Kind) => !running.has(keyFor(kind)) && localStorage.getItem(keyFor(kind)) === null;
@@ -480,7 +482,7 @@ export function startSubmissionPlaylist(host: Host, notifications: LyssnaNotific
             types.some(other => read(keyFor(other)).uri === uri)) continue;
         const key = keyFor(kind);
         const prefs: Preferences = { ...read(key), uri, managedName: metadata.name === name ? name : null,
-          lastRun: Date.now(), reviewScheduleActive: withReviews(kind) };
+          lastRun: kind === "submissions" ? undefined : Date.now(), reviewScheduleActive: withReviews(kind) };
         localStorage.setItem(key, JSON.stringify(prefs));
         changes.dispatchEvent(new Event("linked"));
         changes.dispatchEvent(new Event("schedule"));
@@ -506,6 +508,7 @@ export function startSubmissionPlaylist(host: Host, notifications: LyssnaNotific
 
 function startSchedule(host: Host, notifications: LyssnaNotifications, kind: Kind) {
   let timer: number | undefined;
+  const startedAt = Date.now();
   function schedule(upload = false) {
     window.clearTimeout(timer);
     const profile = cachedLyssnaProfile();
@@ -516,18 +519,21 @@ function startSchedule(host: Host, notifications: LyssnaNotifications, kind: Kin
       const prefs = read(key);
       if (!prefs.uri || prefs.schedule === "manual") return;
       const now = Date.now();
-      // Pre-schedule installations have no baseline. Ignore historical approvals.
-      if (!prefs.lastRun) {
+      // A newly discovered Submissions playlist hasn't synced on this client yet.
+      const onUpload = kind === "submissions" && prefs.schedule === "upload";
+      if (!prefs.lastRun && !onUpload) {
         prefs.lastRun = now - 1;
         localStorage.setItem(key, JSON.stringify(prefs));
       }
+      const lastRun = prefs.lastRun ?? 0;
       let due: number;
       if (prefs.schedule === "upload") {
         const stamp = key + ".upload";
-        // Existing review links missed approvals while their scheduler was disabled.
-        const catchUp = withReviews(kind) && !prefs.reviewScheduleActive;
+        // Pending uploads on another client need not produce a notification.
+        // A refresh attempt since startup already covers this check.
+        const catchUp = (onUpload && lastRun < startedAt) || (withReviews(kind) && !prefs.reviewScheduleActive);
         let latest = upload ? now : Number(localStorage.getItem(stamp));
-        if (catchUp && latest <= prefs.lastRun) latest = Math.max(now, prefs.lastRun + 1);
+        if (catchUp && latest <= lastRun) latest = Math.max(now, lastRun + 1);
         for (const entry of kind === "reviewed" ? [] : notifications.snapshot().entries) {
           if (entry.kind === "submission.approved" || (kind === "submissions" &&
               ["submission.rejected", "submission.replaced", "submission.withdrawn"].includes(entry.kind))) {
@@ -535,11 +541,11 @@ function startSchedule(host: Host, notifications: LyssnaNotifications, kind: Kin
             if (approved > latest && approved <= now) latest = approved;
           }
         }
-        if (latest <= prefs.lastRun) return;
+        if (latest <= lastRun) return;
         localStorage.setItem(stamp, String(latest));
-        due = Math.max(latest + 5000, prefs.lastRun + 60_000);
+        due = Math.max(latest + 5000, lastRun + 60_000);
       } else {
-        due = prefs.lastRun + Number(prefs.schedule) * 3_600_000;
+        due = lastRun + Number(prefs.schedule) * 3_600_000;
       }
       if (running.has(key) || !Number.isFinite(due) || !navigator.onLine) return;
       if (due > now) timer = window.setTimeout(schedule, Math.min(due - now, 7 * 86_400_000));
@@ -689,7 +695,7 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
     </SettingRow>}
     <SettingRow settingId="submission-playlist-schedule" label="Automatic refresh"
       help={prefs.schedule === "upload" && kind === "reviewed" ? "Refresh when you approve another person's sync in Spotify." :
-        prefs.schedule === "upload" && kind === "submissions" ? "Add songs on upload and refresh after review." :
+        prefs.schedule === "upload" && kind === "submissions" ? "Refresh on startup, on upload and after review." :
         prefs.schedule === "upload" ? "Refresh after uploads and approvals. Pending songs appear once approved." :
         prefs.schedule === "manual" ? "Only refresh when you click Refresh." : "Missed refreshes run once when Spotify reopens."}>
       <Dropdown className="settings-select" aria-label="Automatic refresh" disabled={!!task} value={prefs.schedule}
