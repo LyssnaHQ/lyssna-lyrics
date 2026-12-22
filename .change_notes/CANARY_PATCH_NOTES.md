@@ -1,5 +1,15 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-9d41e41
+
+### ✨ Highlights
+
+- **Sync settings** now picks up changes from other devices as they happen, including **AppleStyle** and **Bouncy**. Clearing your cloud settings keeps your local preferences intact.
+
+### 🛠️ Fixes
+
+- **Connection status** warms up the API connection when you open the panel and skips ping readings that include connection setup.
+
 ## v1.8.0-92ba955
 
 ### ✨ Highlights
