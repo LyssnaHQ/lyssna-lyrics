@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-35ae2c6
+
+### ✨ Highlights
+
+- The **New Year countdown** now starts on time even if your internet drops or Lyssna can't be reached.
+
 ## v1.8.0-900fc56
 
 ### ✨ Highlights
