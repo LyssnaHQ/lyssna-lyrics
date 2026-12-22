@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-ee0896e
+
+### ✨ Highlights
+
+- Before your local midnight, a small timer beside **New Year 2027** shows how long the listed places have until midnight.
+
 ## v1.8.0-6a093d6
 
 ### 🛠️ Fixes
