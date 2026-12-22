@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-e2b6239
+
+### ✨ Highlights
+
+- Kaliningrad now appears in the **New Year countdown** at its local midnight.
+
 ## v1.8.0-3e80673
 
 ### ✨ Highlights
