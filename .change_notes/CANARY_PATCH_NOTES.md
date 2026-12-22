@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-3e80673
+
+### ✨ Highlights
+
+- The **New Year countdown** now rotates through 446 places worldwide, including Järvenpää and more locations in half-hour and quarter-hour time zones.
+
 ## v1.8.0-79e8e0a
 
 ### ✨ Highlights
