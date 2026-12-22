@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-78ee15a
+
+### ✨ Highlights
+
+- Turn on **Settings > Account > Sync settings** to check for existing cloud settings. Choose **Use cloud settings** to load them on this device or **Replace cloud with this device** to share your current preferences across connected devices. **Cancel** keeps both copies unchanged and leaves sync off.
+
 ## v1.8.0-d6ac43c
 
 ### 🛠️ Fixes
