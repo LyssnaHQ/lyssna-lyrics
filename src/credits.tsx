@@ -123,12 +123,19 @@ function LyssnaContributors({ attribution, wordSynced }: { attribution: NonNulla
     ? [pendingAuthor.author] : attribution.contributors.toSorted((left, right) => right.share - left.share);
   const contributorSlots = apple ? 4 : 5;
   const contributors = ranked.slice(0, contributorSlots);
-  const reviewer = contributors.length || apple ? attribution.reviewers?.find(person =>
-    person?.user_id && person.username && ranked.every(contributor => contributor.user_id !== person.user_id)) : undefined;
+  const creditedIds = new Set(ranked.map(person => person.user_id));
+  const reviewerSlots = contributorSlots - (contributors.length ? 1 : 0);
+  const reviewers: LyssnaReviewer[] = [];
+  for (const person of attribution.reviewers ?? []) {
+    if (reviewers.length >= reviewerSlots) break;
+    if (!person?.user_id || !person.username || creditedIds.has(person.user_id)) continue;
+    creditedIds.add(person.user_id);
+    reviewers.push(person);
+  }
   const avatarStack: (LyssnaContributor | LyssnaReviewer | "apple-music")[] =
-    contributors.slice(0, contributorSlots - (reviewer ? 1 : 0));
+    contributors.slice(0, contributorSlots - reviewers.length);
   if (apple) avatarStack.push("apple-music");
-  if (reviewer) avatarStack.splice(1, 0, reviewer);
+  avatarStack.splice(1, 0, ...reviewers);
   const named = contributors.filter(({ share, text_share, timing_share }, index) =>
     index === 0 || Math.max(share, text_share ?? 0, timing_share ?? 0) >= 30).slice(0, 2);
   const names = named.map(({ user_id, username }, index) => <span key={user_id ?? index}>
@@ -151,9 +158,9 @@ function LyssnaContributors({ attribution, wordSynced }: { attribution: NonNulla
           <img src={appleMusicAvatar} alt="" />
         </a>;
         const { user_id, username, avatar_url } = person;
-        const isReviewer = person === reviewer;
-        const count = isReviewer ? reviewer?.reviews : undefined;
-        const name = isReviewer ? `Reviewed by ${username}${count ? ` (${count} review ${count === 1 ? "action" : "actions"})` : ""}`
+        const reviewer = reviewers.find(entry => entry === person);
+        const count = reviewer?.reviews;
+        const name = reviewer ? `Reviewed by ${username}${count ? ` (${count} review ${count === 1 ? "action" : "actions"})` : ""}`
           : username || "Deleted user";
         const avatar = <>
           <UserRound aria-hidden="true" />
@@ -162,7 +169,7 @@ function LyssnaContributors({ attribution, wordSynced }: { attribution: NonNulla
         </>;
         return username
           ? <a key={user_id ?? index} className="lyssna-contributor-avatar" style={position} onClick={openCredit}
-            href={(!isReviewer && songUrl) || lyssnaProfileUrl(username)}
+            href={(!reviewer && songUrl) || lyssnaProfileUrl(username)}
             target="_blank" rel="noopener noreferrer" title={name} aria-label={name}>{avatar}</a>
           : <span key={user_id ?? index} className="lyssna-contributor-avatar" style={position} role="img"
             title={name} aria-label={name}>{avatar}</span>;
