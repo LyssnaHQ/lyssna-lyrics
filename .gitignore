@@ -3,3 +3,5 @@ dist/
 crates/lyric-romanize/target/
 crates/wrapped-audio/target/
 AGENTS.md
+/reports
+/research_notes
