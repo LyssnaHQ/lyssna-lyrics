@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-79e8e0a
+
+### ✨ Highlights
+
+- The **New Year countdown** now fits up to three places at a time based on your font and available space. The lineup has grown to 301 places, including 14 in Finland.
+
 ## v1.8.0-9a9fda4
 
 ### ✨ Highlights
