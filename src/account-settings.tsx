@@ -142,18 +142,20 @@ export function AccountSettings({ ready, host, track, signedIn, profile, profile
         {signedIn ? <div className="settings-actions lyssna-account-actions">
           {account && <a className="pill outline" href={`https://lyssna.org/u/${encodeURIComponent(account.username)}`}
             target="_blank" rel="noopener noreferrer">Profile <ExternalLink size={13} /></a>}
-          {account?.id && connectStaff && <LyssnaSignIn staff={{ id: account.id, moderate }} />}
+          {account?.id && connectStaff && <LyssnaSignIn reconnect={{ id: account.id, moderate }} />}
           <button type="button" className="pill outline" disabled={busy}
             onClick={() => void run(lyssnaSignOut)}><LogOut size={14} /> Sign out</button>
         </div> : ready && <LyssnaSignIn consumeSignInRequest={consumeSignInRequest} />}
       </SettingRow>
       {account?.id && <SettingRow settingId="cloud-settings" label="Sync settings" keywords="cloud sync preferences creator devices"
-        help={enabled
+        help={enabled && sync.needsAccess ? sync.message : enabled
           ? "Sync lyrics and Creator preferences across devices. Reopen Creator to load changes. " + sync.message
           : "Use your Lyssna account across devices. Cloud settings take priority. Missing preferences are filled from this device. Drafts stay local."}>
         <div className="settings-actions lyssna-account-actions">
-          {enabled && <button type="button" className="pill outline" disabled={sync.busy || !!readActAs()}
-            onClick={syncNow}>Sync now</button>}
+          {enabled && (sync.needsAccess
+            ? <LyssnaSignIn key={account.id} reconnect={{ id: account.id, sync: true }} />
+            : <button type="button" className="pill outline" disabled={sync.busy || !!readActAs()}
+                onClick={syncNow}>Sync now</button>)}
           <Toggle label="Sync settings" checked={enabled} disabled={!!readActAs()}
             onChange={on => void run(async () => setCloudSettings(account.id!, on))} />
         </div>

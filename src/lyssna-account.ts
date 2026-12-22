@@ -6,7 +6,7 @@ const clientId = "01a1f5b3-37b0-7d27-9434-efb756ccd7dd";
 const website = "https://lyssna.org";
 const redirect = website + "/connect/code";
 // Review and moderation routes still check the signed-in account's role.
-const scope = "profile submit vote notifications review moderate";
+const scope = "profile submit vote notifications review moderate sync";
 const key = "lyssna-lyrics.api.account";
 const backupDbName = "lyssna-lyrics-account";
 const backupStoreName = "session";
@@ -15,8 +15,8 @@ const refreshMarginMs = 60_000;
 export const accountChanged = "lyssna-lyrics:account";
 
 type Tokens = { access_token: string; access_expires_at: string; refresh_token: string; refresh_expires_at: string; scope?: string };
-export type StaffAccount = { id: string; moderate: boolean };
-export type SignIn = { url: string; verifier: string; state: string; staff?: StaffAccount };
+export type ReconnectAccount = { id: string; moderate: boolean } | { id: string; sync: true };
+export type SignIn = { url: string; verifier: string; state: string; reconnect?: ReconnectAccount };
 export type SignInHandoff = {
   url: string;
   verifier: string;
@@ -227,7 +227,7 @@ function waitForPoll(ms: number, signal: AbortSignal) {
   });
 }
 
-export async function finishLyssnaHandoff(pending: SignInHandoff, signal: AbortSignal, staff?: StaffAccount,
+export async function finishLyssnaHandoff(pending: SignInHandoff, signal: AbortSignal, reconnect?: ReconnectAccount,
   reportWait?: (message: string) => void) {
   let interval = pending.interval;
   let lastProblem = "";
@@ -239,9 +239,9 @@ export async function finishLyssnaHandoff(pending: SignInHandoff, signal: AbortS
     const nextPoll = Math.max(Date.now() + interval, lyssnaRetryAt("/v1/auth/token", "POST"));
     await waitForPoll(Math.min(pending.expiresAt, nextPoll) - Date.now(), signal);
     if (Date.now() >= pending.expiresAt) break;
-    if (staff) {
-      if (cachedLyssnaProfile()?.id !== staff.id) throw new Error("Your Lyssna session changed. Start again.");
-      if (!lyssnaNeedsStaffAccess(staff.moderate)) return;
+    if (reconnect) {
+      if (cachedLyssnaProfile()?.id !== reconnect.id) throw new Error("Your Lyssna session changed. Start again.");
+      if (!("sync" in reconnect) && !lyssnaNeedsStaffAccess(reconnect.moderate)) return;
     } else if (hasLyssnaSession()) return;
     const response = await lyssnaRequest("/v1/auth/token", { signal, waitForInstall: true, reportUnavailable: true, body: {
       grant_type: "urn:lyssna:params:oauth:grant-type:handoff", poll_token: pending.pollToken,
@@ -257,7 +257,7 @@ export async function finishLyssnaHandoff(pending: SignInHandoff, signal: AbortS
       continue;
     }
     if (response.ok) {
-      await acceptSignIn(response, signal, staff);
+      await acceptSignIn(response, signal, reconnect);
       return;
     }
     const problem = await response.json().catch(() => null);
@@ -274,21 +274,21 @@ export async function finishLyssnaHandoff(pending: SignInHandoff, signal: AbortS
   throw new Error(lastProblem ? `${lastProblem} The sign-in request expired.` : "This sign-in request expired (EXPIRED_TOKEN). Start again.");
 }
 
-async function acceptSignIn(response: Response, signal: AbortSignal, staff?: StaffAccount) {
+async function acceptSignIn(response: Response, signal: AbortSignal, reconnect?: ReconnectAccount) {
   const next: unknown = await response.json();
   if (!tokens(next)) throw new Error("Lyssna returned an incomplete sign-in (TOKEN_RESPONSE_INVALID).");
 
-  if (staff) {
-    if (typeof next.scope !== "string" || missingStaffScopes(next.scope, staff.moderate)) {
-      throw new Error("Lyssna didn’t grant staff access.");
+  if (reconnect) {
+    if (typeof next.scope !== "string" || ("sync" in reconnect ? missingSyncScope(next.scope) : missingStaffScopes(next.scope, reconnect.moderate))) {
+      throw new Error("sync" in reconnect ? "Lyssna did not grant sync access." : "Lyssna did not grant staff access.");
     }
     const identity = await lyssnaRequest("/v1/me", { accessToken: next.access_token, signal, waitForInstall: true, reportUnavailable: true });
     signal.throwIfAborted();
     if (!identity) return;
     if (!identity.ok) throw await lyssnaResponseError(identity, "verify your account");
     const profile = await identity.json();
-    if (profile?.user?.id !== staff.id) {
-      throw new Error("Approve staff access with the same Lyssna account shown in Settings.");
+    if (profile?.user?.id !== reconnect.id) {
+      throw new Error("Reconnect with the same Lyssna account shown in Settings.");
     }
   }
 
@@ -296,8 +296,8 @@ async function acceptSignIn(response: Response, signal: AbortSignal, staff?: Sta
     await backupReady;
     signal.throwIfAborted();
     const previous = readTokens();
-    if (staff) {
-      if (!previous || cachedLyssnaProfile()?.id !== staff.id || !lyssnaNeedsStaffAccess(staff.moderate)) {
+    if (reconnect) {
+      if (!previous || cachedLyssnaProfile()?.id !== reconnect.id || !("sync" in reconnect) && !lyssnaNeedsStaffAccess(reconnect.moderate)) {
         throw new Error("Your Lyssna session changed. Start again.");
       }
       await saveTokens(next, previous);
@@ -305,7 +305,7 @@ async function acceptSignIn(response: Response, signal: AbortSignal, staff?: Sta
   });
 }
 
-export async function beginLyssnaSignIn(staff?: StaffAccount): Promise<SignIn> {
+export async function beginLyssnaSignIn(reconnect?: ReconnectAccount): Promise<SignIn> {
   prepareLyssnaInstall();
   const verifier = random();
   const state = random();
@@ -313,7 +313,7 @@ export async function beginLyssnaSignIn(staff?: StaffAccount): Promise<SignIn> {
   const url = new URL("/authorize", website);
   url.search = new URLSearchParams({ client_id: clientId, redirect_uri: redirect, state,
     code_challenge: challenge, code_challenge_method: "S256", scope }).toString();
-  return { url: url.href, verifier, state, staff };
+  return { url: url.href, verifier, state, reconnect };
 }
 
 export async function finishLyssnaSignIn(pending: SignIn, pasted: string, signal: AbortSignal) {
@@ -332,10 +332,19 @@ export async function finishLyssnaSignIn(pending: SignIn, pasted: string, signal
   signal.throwIfAborted();
   if (!response) return;
   if (!response.ok) throw await lyssnaResponseError(response, "exchange the sign-in code");
-  await acceptSignIn(response, signal, pending.staff);
+  await acceptSignIn(response, signal, pending.reconnect);
 }
 
 export const hasLyssnaSession = () => Boolean(readTokens());
+
+function missingSyncScope(granted: string) {
+  return granted !== "" && !granted.split(/\s+/).includes("sync");
+}
+
+export function lyssnaNeedsSyncAccess() {
+  const granted = readTokens()?.scope;
+  return typeof granted === "string" && missingSyncScope(granted);
+}
 
 function missingStaffScopes(granted: string, moderate: boolean) {
   if (granted === "") return false; // An unscoped first-party token retains the account's roles.

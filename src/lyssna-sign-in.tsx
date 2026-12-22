@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FeedbackNotice } from "./feedback-notice";
 import { beginLyssnaHandoff, beginLyssnaSignIn, finishLyssnaHandoff, finishLyssnaSignIn, lyssnaSignInUrl,
-  type LyssnaSignInAction, type SignIn, type SignInHandoff, type StaffAccount } from "./lyssna-account";
+  type LyssnaSignInAction, type SignIn, type SignInHandoff, type ReconnectAccount } from "./lyssna-account";
 
 type Pending = { handoff: SignInHandoff; manual?: never } | { manual: SignIn; handoff?: never };
 type Phase = "starting" | "polling" | "connecting";
@@ -10,8 +10,8 @@ const accountOptions = [
   { action: "approve", label: "Sign in" },
 ] as const;
 
-export function LyssnaSignIn({ signup = false, staff, consumeSignInRequest }: {
-  signup?: boolean; staff?: StaffAccount; consumeSignInRequest?: () => void;
+export function LyssnaSignIn({ signup = false, reconnect, consumeSignInRequest }: {
+  signup?: boolean; reconnect?: ReconnectAccount; consumeSignInRequest?: () => void;
 }) {
   const [action, setAction] = useState<LyssnaSignInAction>("approve");
   const [pending, setPending] = useState<Pending>();
@@ -57,10 +57,10 @@ export function LyssnaSignIn({ signup = false, staff, consumeSignInRequest }: {
     void run("starting", async signal => {
       setAction(nextAction);
       if (useCode) {
-        const manual = await beginLyssnaSignIn(staff);
+        const manual = await beginLyssnaSignIn(reconnect);
         if (signal.aborted) return;
         setPending({ manual });
-        if (staff) {
+        if (reconnect) {
           try { window.open(manual.url, "_blank", "noopener,noreferrer"); }
           catch { /* The approval link is still available in Settings. */ }
         }
@@ -79,7 +79,7 @@ export function LyssnaSignIn({ signup = false, staff, consumeSignInRequest }: {
       try {
         window.open(lyssnaSignInUrl(handoff.url, nextAction), "_blank", "noopener,noreferrer");
       } catch { /* Keep the approval link available if the browser does not open. */ }
-      await finishLyssnaHandoff(handoff, signal, staff, message => { if (!signal.aborted) setError(message); });
+      await finishLyssnaHandoff(handoff, signal, reconnect, message => { if (!signal.aborted) setError(message); });
       if (!signal.aborted) cancel();
     });
   }
@@ -106,7 +106,7 @@ export function LyssnaSignIn({ signup = false, staff, consumeSignInRequest }: {
       </button>)}
       {phase === "starting" && <p className="lyssna-sign-in-instructions" role="status">Preparing sign-in…</p>}
     </div> : <button type="button" className={primary} disabled={phase === "starting"} onClick={() => start()}>
-      {phase === "starting" ? "Preparing sign-in…" : staff ? "Connect staff access" : "Sign in"}
+      {phase === "starting" ? "Preparing sign-in…" : !reconnect ? "Sign in" : "sync" in reconnect ? "Connect sync" : "Connect staff access"}
     </button>)}
     {url && <form className="lyssna-account-form" onSubmit={event => {
       event.preventDefault();

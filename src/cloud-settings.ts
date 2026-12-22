@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { applyPreferences, cloudDefaults, localPreferences, preparePatch } from "./cloud-preferences";
-import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaSessionIdentity, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
+import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaNeedsSyncAccess, lyssnaSessionIdentity, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs, subscribeActAs } from "./lyssna-act-as";
 import { lyssnaResponseError } from "./lyssna-api";
 import { watchLyssnaEvents } from "./lyssna-events";
@@ -23,9 +23,9 @@ function subscribe(update: () => void) {
   listeners.add(update);
   return () => { listeners.delete(update); };
 }
-let status = { account: pairing()?.account, message: "", busy: false };
-function report(message: string, busy = false) {
-  status = { account: pairing()?.account, message, busy };
+let status = { account: pairing()?.account, message: "", busy: false, needsAccess: false };
+function report(message: string, busy = false, needsAccess = false) {
+  status = { account: pairing()?.account, message, busy, needsAccess };
   listeners.forEach(update => update());
 }
 export function useCloudSettings() {
@@ -75,9 +75,14 @@ function keepLocal(cloud: SettingsRecord, retained: SettingsRecord) {
   }
 }
 
+class SyncAccessRequired extends Error {}
+
 async function request(account: string, patch?: SettingsRecord) {
   const response = await lyssnaAccountRequest("/v1/me/settings", patch, patch ? "PATCH" : undefined, account, true);
   if (!response) throw new Error("Couldn't reach Lyssna. Sync will retry.");
+  if (response.status === 403 && (await response.clone().json().catch(() => null))?.error === "insufficient_scope") {
+    throw new SyncAccessRequired();
+  }
   if (!response.ok) throw await lyssnaResponseError(response, "sync settings");
   const data = await response.json();
   if (!isRecord(data?.settings) || !Number.isSafeInteger(data.rev)) throw new Error("Invalid settings response.");
@@ -95,7 +100,7 @@ export function startCloudSettings() {
   let force = false;
 
   function schedule() {
-    if (applying || !status.account) return;
+    if (applying || !status.account || status.needsAccess) return;
     window.clearTimeout(timer);
     timer = window.setTimeout(run, 800);
   }
@@ -119,6 +124,7 @@ export function startCloudSettings() {
         return;
       }
       if (!active() || profile?.id !== account) return;
+      if (lyssnaNeedsSyncAccess()) throw new SyncAccessRequired();
       stopEvents ??= watchLyssnaEvents("/v1/me/sync/events", (event, data) => {
         if (!active() || !isRecord(data)) return;
         const rev = event === "state" ? data.settings_rev : event === "settings" ? data.rev : undefined;
@@ -175,6 +181,13 @@ export function startCloudSettings() {
       report("Synced at " + new Date().toLocaleTimeString() + ".");
     } catch (error) {
       if (current === generation) {
+        if (error instanceof SyncAccessRequired) {
+          stopEvents?.();
+          stopEvents = undefined;
+          window.clearTimeout(timer);
+          report("Approve sync with your current Lyssna account. Your local settings are safe.", false, true);
+          return;
+        }
         report(error instanceof Error ? error.message : "Sync failed. Will retry.");
         force = true;
         window.clearTimeout(timer);
