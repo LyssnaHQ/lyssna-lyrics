@@ -320,7 +320,14 @@ export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof L
         >
           <span className="new-year-time">
             {next && <Clock seconds={seconds} />}
-            <span className="new-year-label">{label}</span>
+            <span className="new-year-label">
+              <span>{label}</span>
+              {local && next && (
+                <time title="Time until midnight in the listed places">
+                  {clockText(Math.ceil((next.time - now) / 1000))}
+                </time>
+              )}
+            </span>
             <WorldLine schedule={schedule} home={midnight} now={now} />
           </span>
           {!!places.length && (

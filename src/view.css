@@ -1201,15 +1201,18 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 .lyssna-lyrics-view :is(.narrow, .no-artwork).toolbar-bottom .new-year-countdown {
   bottom: 72px;
 }
-.lyssna-lyrics-view :is(.narrow, .no-artwork) :is(.new-year-world, .new-year-next) {
+.lyssna-lyrics-view :is(.narrow, .no-artwork) :is(.new-year-world, .new-year-next, .new-year-label > time) {
   display: none;
 }
 
-.lyssna-lyrics-view .new-year-label,
+.lyssna-lyrics-view .new-year-label > *,
 .lyssna-lyrics-view .new-year-place > span {
   text-box: trim-both cap alphabetic;
 }
 .lyssna-lyrics-view .new-year-label {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
   color: light-dark(#000000b8, #ffffffc7);
 }
 .lyssna-lyrics-view .new-year-clock {
