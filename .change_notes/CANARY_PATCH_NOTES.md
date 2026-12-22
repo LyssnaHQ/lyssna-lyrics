@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-7c884df
+
+### ✨ Highlights
+
+- **Your Pending Reviews** now uses Lyssna's queue estimates, including priority rotation and instrumental submissions.
+- If a requested change holds your priority slot, later submissions show **Waiting on your changes**.
+
 ## v1.8.0-b5e4487
 
 ### ✨ Highlights
