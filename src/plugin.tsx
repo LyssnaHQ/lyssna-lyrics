@@ -85,6 +85,7 @@ import { currentWrappedCue, subscribeWrappedCue, type WrappedCue } from "./wrapp
 import { preparedWrappedLyrics, wrappedTrackDuration, type WrappedLyricCache } from "./wrapped-lyrics";
 import { startLyssnaNotifications } from "./lyssna-notifications";
 import { startSubmissionPlaylist } from "./submission-playlist";
+import { IS_MAC } from "./creator/environment";
 import { cachedLyssnaProfile, lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs } from "./lyssna-act-as";
 import { isReviewerNotification } from "./creator/submission-feedback";
@@ -1432,6 +1433,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     reduceMotion={settings.reduce_motion} orderByWidth={!!canvas} />;
   const instrumentalNote = <p className="lyrics-instrumental-note rainbow-text">🎵 This track is instrumental, enjoy the vibes!</p>;
   const toolbar = <div className={`lyrics-toolbar${settings.liquid_glass ? " liquid-glass" : ""}`} ref={quickToolbar} data-effect-picker={shownQuickPicker?.id}
+    data-mac-ambience={IS_MAC && hasAmbience && !canvasBackdrop || undefined}
     data-vertical={compact && !narrow || undefined} role="toolbar" aria-label="View controls">
     <div className="lyrics-toolbar-actions">
       {([

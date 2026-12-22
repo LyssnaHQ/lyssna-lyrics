@@ -887,16 +887,6 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   );
 }
 
-/* Keep the masked video on a stable layer when the controls first animate in.
-   Let the cover handle pointer hits without waking native video hover UI. */
-.lyssna-lyrics-view .lyrics-canvas-cover[data-macos] {
-  will-change: transform;
-}
-
-.lyssna-lyrics-view .lyrics-canvas-cover[data-macos] > video {
-  pointer-events: none;
-}
-
 .lyssna-lyrics-view .lyrics-canvas-cover > video {
   display: block;
   position: absolute;
@@ -2158,6 +2148,21 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 
 .lyssna-lyrics-view .lyrics-toolbar.liquid-glass:is(:hover, :focus-within, [data-effect-picker]) {
   background: var(--toolbar-glass-active-fill);
+}
+
+/* Avoid starting a backdrop capture over Kawarp's WebGL surface on first hover. */
+.lyssna-lyrics-view .lyrics-toolbar[data-mac-ambience] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media not (prefers-reduced-transparency: reduce) {
+  .lyssna-lyrics-view .lyrics-toolbar[data-mac-ambience] {
+    background: light-dark(#f2f2f0b8, #0d0d0fb8);
+  }
+  .lyssna-lyrics-view .lyrics-toolbar[data-mac-ambience]:is(:hover, :focus-within, [data-effect-picker]) {
+    background: light-dark(#ffffffe0, #08080be0);
+  }
 }
 
 @media (prefers-reduced-transparency: reduce) {

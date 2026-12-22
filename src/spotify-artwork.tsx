@@ -157,7 +157,7 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
     video.ownerDocument.addEventListener("visibilitychange", sync);
     return () => video.ownerDocument.removeEventListener("visibilitychange", sync);
   }, [playing, heldFrame, preparing, apple]);
-  return <div className="lyrics-canvas-cover" data-macos={IS_MAC || undefined}><video ref={attach} data-canvas-video=""
+  return <div className="lyrics-canvas-cover"><video ref={attach} data-canvas-video=""
     data-motion-cover={apple ? "" : undefined} crossOrigin={apple ? "anonymous" : undefined}
     poster={cover || undefined} preload="auto" muted autoPlay={playing && heldFrame === undefined} loop playsInline
     onDurationChange={(event) => syncFrame(event.currentTarget)} onLoadedData={(event) => syncFrame(event.currentTarget)}
