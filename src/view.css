@@ -1211,19 +1211,33 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   opacity: 0.38;
 }
 .lyssna-lyrics-view .new-year-colon {
-  width: 0.34em;
+  min-width: max(0.34em, 0.55ch);
   translate: 0 -0.08em;
 }
-/* A fixed cell each, so a custom font's proportional numerals never shift. */
+/* Size every cell to the widest numeral, even in fonts without tabular figures. */
 .lyssna-lyrics-view .new-year-digit {
   position: relative;
   display: block;
-  width: 0.66em;
+  width: max-content;
+  min-width: 0.66em;
+}
+.lyssna-lyrics-view .new-year-digit::before {
+  content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";
+  display: block;
+  visibility: hidden;
+  white-space: pre;
+  height: 0;
+  line-height: 0;
+  padding-inline: 0.035em;
+}
+/* Extend the gradient past italic strokes without moving the glyph or its echo. */
+.lyssna-lyrics-view .new-year-digit > span,
+.lyssna-lyrics-view .new-year-finale > strong > span {
+  padding-inline: 0.35em;
+  margin-inline: -0.35em;
 }
 .lyssna-lyrics-view .new-year-digit > span {
   display: block;
-}
-.lyssna-lyrics-view .new-year-digit > span {
   color: transparent;
   background: linear-gradient(light-dark(#000, #fff) 30%, light-dark(oklch(from var(--new-year-cover) 0.42 min(c, 0.13) h), var(--new-year-lit)) 88%);
   background-clip: text;
@@ -1375,9 +1389,8 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   text-box: trim-both cap alphabetic;
 }
 .lyssna-lyrics-view .new-year-finale > strong > span {
-  /* Room for the glyphs' edges, which the clipped fill would cut. */
-  padding: 0.1em 0.04em;
-  margin: -0.1em -0.04em;
+  padding-block: 0.1em;
+  margin-block: -0.1em;
   color: transparent;
   background: linear-gradient(#fff 38%, var(--new-year-lit) 78%);
   background-clip: text;
@@ -1403,9 +1416,9 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   display: flex;
   font-size: calc(var(--finale-size) * 1.7);
   font-weight: inherit;
-  letter-spacing: -0.04em;
-  /* The spacing after the last digit pulls the number right of centre. */
-  translate: -0.02em 0;
+  letter-spacing: 0.025em;
+  /* Compensate for the spacing after the last digit. */
+  translate: 0.0125em 0;
   text-box: trim-both cap alphabetic;
 }
 .lyssna-lyrics-view .new-year-finale[data-midnight] > .new-year-greeting {
