@@ -5,7 +5,7 @@ import { hasLyssnaSession, lyssnaAccess, lyssnaAccountRequest, lyssnaSessionIden
 import { lyssnaRequest, retryAfterMs } from "./lyssna-api";
 import type { Line, Lyrics, LyssnaContributor, LyssnaReviewer } from "./lyssna/types";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
-import { localGimmickTime, parseSongGimmicks, type SongGimmicks } from "./lyssna-gimmicks";
+import { knownCalendar, localGimmickTime, parseSongGimmicks, rememberCalendar, type SongGimmicks } from "./lyssna-gimmicks";
 
 // What the lyrics route answers: Lyssna's lyrics (a song), Apple Music's through Lyssna (an apple_id), or a
 // recording marked instrumental (no song and no lyrics).
@@ -564,24 +564,25 @@ export function readSeasonalCalendar() {
     let refresh = Date.now() + 300_000;
     try {
       const response = await lyssnaRequest("/v1/gimmicks", { waitForInstall: true });
-      if (!response?.ok) return;
+      if (!response?.ok) return knownCalendar();
       const body = await response.json() as { gimmicks?: { name?: string; per_song?: boolean }[] };
-      const state = Array.isArray(body.gimmicks) ? body.gimmicks.find(item => item?.name === "new_year" && item.per_song === false) : undefined;
-      const winter = Array.isArray(body.gimmicks) ? body.gimmicks.find(item => item?.name === "winter") : undefined;
+      if (!Array.isArray(body.gimmicks)) return knownCalendar();
+      const state = body.gimmicks.find(item => item?.name === "new_year" && item.per_song === false);
+      const winter = body.gimmicks.find(item => item?.name === "winter");
       const calendar = parseSongGimmicks({ new_year: state, winter });
       const event = calendar?.new_year;
       if (event) {
         const now = Date.now();
-        const start = localGimmickTime(event.starts);
-        if (!event.active && start > now + 86_400_000) refresh = now + 3_600_000;
+        if (localGimmickTime(event.starts) > now + 86_400_000) refresh = now + 3_600_000;
         for (const date of [event.starts, event.ends]) {
           for (const edge of [localGimmickTime(date), Date.parse(date + "Z")]) {
             if (edge > now) refresh = Math.min(refresh, edge);
           }
         }
       }
+      rememberCalendar(calendar);
       return calendar;
-    } catch { return undefined; }
+    } catch { return knownCalendar(); }
     finally { entry.expires = refresh; }
   }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { localGimmickTime, type SongGimmicks } from "./lyssna-gimmicks";
+import { knownCalendar, localGimmickTime, seasonSpan, type SongGimmicks } from "./lyssna-gimmicks";
 import { cachedLyssnaProfile, lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account";
 import { readSeasonalCalendar, seasonalRefreshTime } from "./lyssna-provider";
 
@@ -82,7 +82,7 @@ export function useWinter(view: Window, enabled: boolean, allSongs: boolean, tra
 }
 
 function useSeasonalCalendar(view: Window, enabled: boolean) {
-  const [calendar, setCalendar] = useState<SongGimmicks>();
+  const [calendar, setCalendar] = useState(knownCalendar);
   useEffect(() => {
     if (!enabled) return;
     let timer = 0;
@@ -110,7 +110,25 @@ function useSeasonalCalendar(view: Window, enabled: boolean) {
 export function useNewYear(view: Window, enabled = true) {
   const simulated = useSyncExternalStore(subscribe, () => preview);
   const event = useSeasonalCalendar(view, enabled && !simulated)?.new_year;
-  const target = simulated?.midnight ?? (event?.active && event.fits && event.countdown_to ? localGimmickTime(event.countdown_to) : 0);
+  const [, update] = useState(0);
+  const countdown = event?.fits ? event.countdown_to : undefined;
+  const { from, until } = event && countdown ? seasonSpan(event) : { from: NaN, until: NaN };
+  const now = Date.now();
+  const on = from <= now && now < until;
+  const edge = now < from ? from : on ? until : undefined;
+  useEffect(() => {
+    if (!edge) return;
+    let timer = 0;
+    // Long waits go in steps: timers cap out, and stand still during sleep.
+    function wait() {
+      const left = edge! - Date.now();
+      if (left <= 0) update(n => n + 1);
+      else timer = view.setTimeout(wait, Math.min(left, 3_600_000));
+    }
+    wait();
+    return () => view.clearTimeout(timer);
+  }, [view, edge]);
+  const target = simulated?.midnight ?? (on && countdown ? localGimmickTime(countdown) : 0);
   const year = simulated ? new Date(target - 1).getFullYear() + 1 : new Date(target).getFullYear();
   const utc = simulated?.utc ?? (target ? target - new Date(year, 0, 1).getTimezoneOffset() * 60_000 : 0);
   return { midnight: target, year, utc, preview: simulated?.mode };
