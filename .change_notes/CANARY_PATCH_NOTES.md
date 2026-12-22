@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-368301d
+
+### 🛠️ Fixes
+
+- **Submissions** playlists set to **On Upload** now refresh when Spotify starts, including after automatic linking. Pending uploads from another device can appear without waiting for a new approval.
+
 ## v1.8.0-2ec0502
 
 ### ✨ Highlights
