@@ -4,7 +4,8 @@
 
 ### ✨ Highlights
 
-- The **New Year countdown** now starts on time even if your internet drops or Lyssna can't be reached.
+- Seasonal effects now use saved dates when Lyssna is unreachable.
+- The **Connection** panel now shows which Lyssna API server answered.
 
 ## v1.8.0-900fc56
 
