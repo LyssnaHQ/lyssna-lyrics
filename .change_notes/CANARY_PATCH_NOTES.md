@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-abf4c4d
+
+### ✨ Highlights
+
+- Reuse your Spotify playlists on another device. In **Account > Playlist**, select a playlist type and choose **Link & sync** when Lyssna finds a matching name, or paste your playlist URL or ID.
+- Each device keeps its own order, filters and refresh schedule. Use the same order and filters on each device for consistent updates.
+
 ## v1.8.0-35ae2c6
 
 ### ✨ Highlights
