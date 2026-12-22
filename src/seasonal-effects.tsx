@@ -19,6 +19,7 @@ import { worldMidnights } from "./world-midnights";
 /** How long the fireworks run: at a full celebration, and for other cities. */
 const finaleMs = 12_000;
 const cityMs = 5000;
+const placeRotationMs = 15_000;
 
 function clockText(seconds: number) {
   return [
@@ -250,7 +251,11 @@ export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof L
     : current
       ? current.time + cityMs
       : 0;
-  const places = (next ?? current)?.places ?? [];
+  const group = next ?? current;
+  const places = group?.places ?? [];
+  // Use the countdown's existing tick so track changes don't restart the rotation.
+  const start = group ? schedule[schedule.indexOf(group) - 1]?.time ?? now : now;
+  const activePlace = places.length ? Math.floor((now - start) / placeRotationMs) % places.length : 0;
   const label = local
     ? `New Year ${year}`
     : next
@@ -314,18 +319,20 @@ export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof L
           data-leaving={exiting || undefined}
         >
           <span className="new-year-time">
-            <span className="new-year-label">{label}</span>
             {next && <Clock seconds={seconds} />}
+            <span className="new-year-label">{label}</span>
             <WorldLine schedule={schedule} home={midnight} now={now} />
           </span>
           {!!places.length && (
             <span className="new-year-next">
-              {places.map(({ name, Flag }) => (
-                <span key={name} className="new-year-place">
-                  {Flag && <Flag aria-hidden="true" />}
-                  <span>{name}</span>
-                </span>
-              ))}
+              <span className="new-year-places">
+                {places.map(({ name, Flag }, index) => (
+                  <span key={name} className="new-year-place" aria-hidden={index !== activePlace}>
+                    {Flag && <Flag aria-hidden="true" />}
+                    <span>{name}</span>
+                  </span>
+                ))}
+              </span>
               {local && next && (
                 <time>{clockText(Math.ceil((next.time - now) / 1000))}</time>
               )}
