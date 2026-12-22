@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-05d2629
+
+### ✨ Highlights
+
+- Lyrics credits now show multiple reviewers' profile pictures within the five-avatar limit. Each person appears once.
+
 ## v1.8.0-6bc3893
 
 ### ✨ Highlights
