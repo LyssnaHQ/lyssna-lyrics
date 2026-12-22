@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-2083953
+
+### 🛠️ Fixes
+
+- On macOS, the lyrics toolbar uses a tint over **Kawarp** to reduce flicker when the controls appear.
+
 ## v1.8.0-47d737f
 
 ### ✨ Highlights
