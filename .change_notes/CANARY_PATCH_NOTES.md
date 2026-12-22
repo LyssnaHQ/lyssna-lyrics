@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-59faecf
+
+### 🛠️ Fixes
+
+- The **New Year countdown** shows each flag only once per row. Cities from the same country take turns every 5 seconds.
+
 ## v1.8.0-e2b6239
 
 ### ✨ Highlights
