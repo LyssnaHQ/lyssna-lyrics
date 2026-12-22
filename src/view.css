@@ -953,6 +953,7 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
 
 .lyssna-lyrics-view .canvas-lyrics:not(.narrow) :is(.lyrics-title, .lyrics-artists) {
   position: static;
+  translate: 0 var(--canvas-row-shift, 0px);
   max-width: 100%;
   width: auto;
   margin: 0;
@@ -1155,7 +1156,29 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   justify-items: center;
   translate: -50% 0;
 }
-.lyssna-lyrics-view :is([data-centred], [data-dock="cover"]) > .new-year-clock {
+.lyssna-lyrics-view .new-year-time {
+  display: contents;
+}
+.lyssna-lyrics-view .new-year-countdown[data-dock="canvas"]:not([data-centred]) {
+  width: max-content;
+  max-width: none;
+}
+.lyssna-lyrics-view .new-year-countdown[data-dock="canvas"]:not([data-centred]) > .new-year-time {
+  display: grid;
+  gap: inherit;
+  justify-items: inherit;
+}
+.lyssna-lyrics-view .new-year-countdown[data-dock="canvas"]:not([data-centred]) > * {
+  width: max-content;
+  max-width: none;
+  translate: 0 var(--canvas-row-shift, 0px);
+  scale: var(--canvas-row-scale, 1);
+  transform-origin: left center;
+}
+.lyssna-lyrics-view .artwork-right .new-year-countdown[data-dock="canvas"] > * {
+  transform-origin: right center;
+}
+.lyssna-lyrics-view :is([data-centred], [data-dock="cover"]) .new-year-clock {
   margin-left: 0;
 }
 .lyssna-lyrics-view.immersive .lyrics-page .new-year-countdown[data-dock="canvas"] {

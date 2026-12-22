@@ -313,9 +313,11 @@ export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof L
           data-motion={!reduceMotion || undefined}
           data-leaving={exiting || undefined}
         >
-          <span className="new-year-label">{label}</span>
-          {next && <Clock seconds={seconds} />}
-          <WorldLine schedule={schedule} home={midnight} now={now} />
+          <span className="new-year-time">
+            <span className="new-year-label">{label}</span>
+            {next && <Clock seconds={seconds} />}
+            <WorldLine schedule={schedule} home={midnight} now={now} />
+          </span>
           {!!places.length && (
             <span className="new-year-next">
               {places.map(({ name, Flag }) => (

@@ -1,6 +1,33 @@
 import { useLayoutEffect, useRef } from "react";
 
-/** Seats the clock above the title on a Canvas, or under a cover's title. */
+// Both containers share a bottom edge. Layout offsets ignore our translations.
+function stackCanvasRows(details: HTMLElement, clock: HTMLElement) {
+  const metadata = Array.from(details.querySelectorAll<HTMLElement>(".lyrics-title, .lyrics-artists"));
+  const countdown = Array.from(clock.querySelectorAll<HTMLElement>(":scope > *"));
+  const rows = [...metadata, ...countdown].map(node => {
+    const song = metadata.includes(node);
+    const parent = song ? details : clock;
+    const scale = song ? 1 : Math.min(1, details.offsetWidth / Math.max(1, node.offsetWidth));
+    const center = parent.offsetHeight - node.offsetTop - node.offsetHeight / 2;
+    return { node, song, center, scale, width: node.offsetWidth * scale, height: node.offsetHeight * scale };
+  });
+  rows.sort((a, b) => b.width - a.width);
+  let bottom = 0;
+  for (const [index, row] of rows.entries()) {
+    if (index) bottom += row.song && rows[index - 1].song ? 4 : 9;
+    const shift = row.center - bottom - row.height / 2;
+    row.node.style.setProperty("--canvas-row-shift", shift + "px");
+    if (!row.song) row.node.style.setProperty("--canvas-row-scale", String(row.scale));
+    bottom += row.height;
+  }
+  return () => {
+    for (const { node } of rows) {
+      node.style.removeProperty("--canvas-row-shift");
+      node.style.removeProperty("--canvas-row-scale");
+    }
+  };
+}
+
 export function useCountdownPlacement(docked: boolean, trackId: string) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -8,8 +35,11 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
     const page = clock?.closest<HTMLElement>(".lyrics-page");
     if (!clock || !page || !docked) return;
 
+    let clearRows: (() => void) | undefined;
     function place() {
       if (!clock || !page) return;
+      clearRows?.();
+      clearRows = undefined;
       const album = page.querySelector<HTMLElement>(".lyrics-album");
       const details = album?.querySelector<HTMLElement>(".lyrics-instrumental-details, .lyrics-details");
       delete clock.dataset.dock;
@@ -26,7 +56,8 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
         if (centred) clock.dataset.centred = "";
         size = Math.min(details.offsetWidth / 5, page.clientWidth * 0.06, page.clientHeight * 0.09, 92);
         clock.style.setProperty("--clock-edge", (centred ? page.clientWidth / 2 : edge) + "px");
-        clock.style.setProperty("--clock-bottom", page.clientHeight - details.offsetTop + size * 0.42 + "px");
+        const bottom = page.clientHeight - details.offsetTop + (centred ? size * 0.42 : -details.offsetHeight);
+        clock.style.setProperty("--clock-bottom", bottom + "px");
         clock.dataset.dock = "canvas";
       } else {
         const bottom = album.offsetTop + album.offsetHeight;
@@ -43,13 +74,17 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
         clock.dataset.dock = "cover";
       }
       clock.style.setProperty("--clock-size", size + "px");
+      if (clock.dataset.dock === "canvas" && !clock.hasAttribute("data-centred") && details) {
+        clearRows = stackCanvasRows(details, clock);
+      }
     }
 
     const resize = new ResizeObserver(place);
     function observe() {
-      if (!page) return;
+      if (!page || !clock) return;
       resize.disconnect();
       resize.observe(page);
+      for (const row of Array.from(clock.children)) resize.observe(row);
       page
         .querySelectorAll(
           ".lyrics-album, .lyrics-canvas-cover, .lyrics-instrumental-details, .lyrics-details, .lyrics-title, .lyrics-artists",
@@ -58,6 +93,7 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
       place();
     }
     const changes = new MutationObserver(observe);
+    changes.observe(clock, { childList: true });
     changes.observe(page, { attributes: true, attributeFilter: ["class"] });
     const album = page.querySelector(".lyrics-album");
     if (album) changes.observe(album, { childList: true, subtree: true });
@@ -65,6 +101,7 @@ export function useCountdownPlacement(docked: boolean, trackId: string) {
     return () => {
       resize.disconnect();
       changes.disconnect();
+      clearRows?.();
     };
   }, [docked, trackId]);
   return ref;
