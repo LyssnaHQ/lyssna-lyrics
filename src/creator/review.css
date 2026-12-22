@@ -500,6 +500,9 @@
   background: var(--outcome);
   font-weight: 600;
 }
+.review-outcomes button[aria-checked="true"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--outcome) 85%, black);
+}
 .review-label {
   color: #a9a9a9;
   font-size: 12px;
