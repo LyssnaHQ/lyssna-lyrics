@@ -173,13 +173,16 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
   useEffect(() => {
     const canvas = surface.current;
     if (!video || !canvas) return;
-    const context = canvas.getContext("2d", { alpha: false, willReadFrequently: IS_MAC });
+    // This surface only draws video. Let Chromium choose accelerated storage.
+    const context = canvas.getContext("2d", { alpha: false });
     if (!context) return;
     const page = video.ownerDocument;
     const view = page.defaultView ?? window;
     const frameWidth = 80;
     let callback = 0;
     let lastDraw = -Infinity;
+    let backdropFps = IS_MAC ? 15 : 30;
+    let drawCost = 0;
     const filter = `blur(5px) saturate(2.5) brightness(${light})`;
 
     // Sample the video already playing in the foreground at a small size.
@@ -191,8 +194,18 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
       const drawnHeight = video.videoHeight * scale;
       if (!IS_MAC) context.filter = filter;
       const primed = canvas.hasAttribute("data-painted");
-      context.globalAlpha = primed ? 0.3 : 1;
+      // Keep the original 30 fps blend time as the sampling rate changes.
+      const blendFrames = IS_MAC ? Math.max(1, (now - lastDraw) * 30 / 1000) : 1;
+      context.globalAlpha = primed ? 1 - 0.7 ** blendFrames : 1;
+      const start = IS_MAC ? view.performance.now() : 0;
       context.drawImage(video, (width - drawnWidth) / 2, (height - drawnHeight) / 2, drawnWidth, drawnHeight);
+      if (IS_MAC && primed) {
+        // Smooth out isolated stalls and require headroom before speeding up.
+        drawCost += (view.performance.now() - start - drawCost) / 8;
+        if (drawCost > 8) backdropFps = 5;
+        else if (drawCost < 2) backdropFps = 15;
+        else if ((backdropFps === 15 && drawCost > 4) || (backdropFps === 5 && drawCost < 5)) backdropFps = 10;
+      }
       if (!primed) canvas.dataset.painted = "";
       lastDraw = now;
     };
@@ -204,7 +217,7 @@ export function CanvasBackdrop({ video, cover, brightness, animate }: {
       if (!animate || page.hidden || video.paused || video.ended) return;
       callback = video.requestVideoFrameCallback((now) => {
         callback = 0;
-        if (now - lastDraw >= 1000 / cappedFps(30) - 1) draw(now);
+        if (now - lastDraw >= 1000 / cappedFps(backdropFps) - 1) draw(now);
         schedule();
       });
     };
