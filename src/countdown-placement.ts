@@ -11,26 +11,39 @@ function cityRows(clock: HTMLElement, available: number, places: Place[]) {
     widths[Number(node.dataset.place)] = node.offsetWidth;
   });
 
-  // Draw once per flag, starting with the largest queues to avoid a long
-  // stretch of single-country rows at the end of a rotation.
-  const countries = new Map<Place["Flag"], number[]>();
-  places.forEach(({ Flag }, index) => {
-    const queue = countries.get(Flag) ?? [];
-    queue.push(index);
-    countries.set(Flag, queue);
-  });
-  const queues = [...countries.values()];
+  // Give every city a turn. Keep previously shown cities available so a
+  // country with a short list can still accompany one with a long list.
+  const shown = places.map(() => 0);
+  const last = places.map(() => -1);
+  const ids = places.map((_, i) => i);
+  function fitRow(first: number) {
+    const room = available - widths[first] - gap;
+    const candidates = ids
+      .filter(i => places[i].Flag !== places[first].Flag && widths[i] <= room)
+      .sort((a, b) => shown[a] - shown[b] || last[a] - last[b]);
+
+    // A long second name can block a pair of shorter names. Try every
+    // distinct-flag pair before settling for a single companion.
+    for (let i = 0; i < candidates.length; i++) {
+      const second = candidates[i];
+      for (let j = i + 1; j < candidates.length; j++) {
+        const third = candidates[j];
+        if (places[second].Flag !== places[third].Flag &&
+            widths[second] + gap + widths[third] <= room) {
+          return [first, second, third];
+        }
+      }
+    }
+    return candidates.length ? [first, candidates[0]] : [first];
+  }
+
   const rows: number[][] = [];
-  while (queues.some(queue => queue.length)) {
-    const indices: number[] = [];
-    let width = 0;
-    for (const queue of queues.sort((a, b) => b.length - a.length)) {
-      if (!queue.length) continue;
-      const item = widths[queue[0]] + (indices.length ? gap : 0);
-      if (indices.length && width + item > available) continue;
-      indices.push(queue.shift()!);
-      width += item;
-      if (indices.length === 3) break;
+  for (const first of ids) {
+    if (shown[first]) continue;
+    const indices = fitRow(first);
+    for (const id of indices) {
+      shown[id]++;
+      last[id] = rows.length;
     }
     rows.push(indices);
   }
