@@ -707,12 +707,12 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
       </ClipboardSection>}
       {reviewer ? <>
         {reviewSection("Priority", sections.priority)}
+        {reviewSection("Backlog", sections.backlog)}
         {!!sections.changes.length && <ClipboardSection title="Changes Requested" count={sections.changes.length} collapsed>
           <p className="review-empty">Each submitter has one priority slot. Requesting changes keeps that slot occupied.</p>
           <ReviewList host={host} active={listActive} historyCache={historyCache} onPick={pick}
             queueItems={sections.changes} replies={sections.replies} />
         </ClipboardSection>}
-        {reviewSection("Backlog", sections.backlog)}
       </> : <ClipboardSection title="Public Queue" count={publicRows.length}>
         <div className="whats-new-pane">
           {publicRows.length ? <ul className="review-list">{publicRows.map(item =>
