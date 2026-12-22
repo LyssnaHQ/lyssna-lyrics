@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-4e48b18
+
+### ✨ Highlights
+
+- **Notifications** and **My Claims** appear at the top of the clipboard, in that order. Each section disappears when you have no unread notifications or active claims left in it.
+
 ## v1.8.0-d7ea3c2
 
 ### ✨ Highlights
