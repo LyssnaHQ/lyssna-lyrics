@@ -1,5 +1,18 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-657e36f
+
+### ✨ Highlights
+
+- Spotify's bell opens **What's New** again. Sign in to Lyssna and open the **clipboard** for queues, notifications, your syncs, claims and Wanted.
+- Use **Jump** to reach a section quickly. The clipboard remembers which sections you collapse.
+- **Your Pending Reviews** shows estimated positions using priority rotation. Public queue estimates also use submission times because other submitters are anonymous.
+
+### 🔍 Reviewing
+
+- **Reviews to Check** puts your follow-ups first. **Priority**, **Backlog** and **Review History** share the same scrolling list.
+- The clipboard badge counts items needing your attention. The queue updates while open, and older review history loads as you scroll.
+
 ## v1.8.0-c341369
 
 ### ✨ Highlights
