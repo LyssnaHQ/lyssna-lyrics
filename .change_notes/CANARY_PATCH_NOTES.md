@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-92ba955
+
+### ✨ Highlights
+
+- Turn on **Settings > Account > Sync settings** to share lyric preferences, song offsets, Creator shortcuts and spectrogram settings across devices. On first sync, cloud settings take priority and your local changes fill in missing preferences.
+- Spotify checks for changes at startup. Choose **Sync now** to refresh anytime. Reopen Creator to load its updated preferences.
+
 ## v1.8.0-368301d
 
 ### 🛠️ Fixes
