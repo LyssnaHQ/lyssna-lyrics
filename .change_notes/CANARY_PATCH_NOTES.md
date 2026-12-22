@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-7545217
+
+### ✨ Highlights
+
+- **Changes Requested** now appears below **Backlog** in the reviewer clipboard.
+
 ## v1.8.0-7be6595
 
 ### ✨ Highlights
