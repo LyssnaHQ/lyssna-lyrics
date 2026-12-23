@@ -909,7 +909,9 @@ export function LyricsDisplay({
             );
         }}
         ref={scroll}
-        onWheel={captions ? undefined : browse}
+        onWheel={captions ? undefined : (event) => {
+          if (event.deltaY !== 0) browse();
+        }}
         onTouchStart={captions ? undefined : browse}
         tabIndex={captions ? undefined : 0}
         onKeyDown={captions ? undefined : (event) => {
