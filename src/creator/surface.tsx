@@ -153,7 +153,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   const editorScale = useDisplayScale(view, creatorScale);
   const { track, playing } = usePlayback(host);
   const duration = host.duration();
-  const localIsrc = useLocalTrackIsrc(track, duration, host, !previewing && !waiting);
+  const localIsrc = useLocalTrackIsrc(track, duration, host, !waiting);
   const current = useMemo(() => track ? creatorTrack(track, duration) : undefined, [track, duration]);
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);

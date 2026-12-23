@@ -628,8 +628,10 @@ export function TtmlCreator({
     if (!track && playing) setTrack(playing);
   }, [track, playing]);
   const [catalogueMetadata, setCatalogueMetadata] = useState<{ uri: string; fields: Partial<SongMeta> }>();
+  // Lyrics preview keeps this editing session mounted. Let its lookups
+  // finish once, even if the editor controls are temporarily hidden.
   useEffect(() => {
-    if (!track || automationPaused || draftPreview || reviewing) return;
+    if (!track || automationPaused || reviewing) return;
     let active = true;
     const uri = track.uri;
     const save = (fields: Partial<SongMeta>) => {
@@ -643,11 +645,14 @@ export function TtmlCreator({
     });
     void Promise.allSettled([metadata, writers]).then(finish);
     return () => { active = false; finish(); };
-  }, [host, track, draftPreview, reviewing, automationPaused, beginTask]);
+  }, [host, track, reviewing, automationPaused, beginTask]);
 
   const [lines, setLinesRaw] = useState<CreatorLine[]>([]);
   const initialDraft = useRef<{ uri: string; lines: CreatorLine[]; stored: boolean }>(undefined);
-  const sectionSeed = useRef<{ uri: string; lines: CreatorLine[]; text: string; automatic: boolean; retryAt?: number }>(undefined);
+  const sectionSeed = useRef<{
+    uri: string; lines: CreatorLine[]; text: string; automatic: boolean;
+    retryAt?: number; request?: ReturnType<typeof fetchGenius>;
+  }>(undefined);
   const linesRef = useRef(lines);
   const replaceLines = useCallback((next: CreatorLine[]) => {
     linesRef.current = next;
@@ -678,7 +683,7 @@ export function TtmlCreator({
   const textLocked = romanizationMode !== "off" && !textMode && lines.length > 0;
   const lockText = useRef(textLocked);
   lockText.current = textLocked;
-  const displayedReadings = useCreatorRomanization(lines, textLocked && !draftPreview, state.settings.romaji_as_written);
+  const displayedReadings = useCreatorRomanization(lines, textLocked, state.settings.romaji_as_written);
   const geniusTextDraft = useRef<{ uri: string; text: string; lines: CreatorLine[] }>(undefined);
   const [cursor, setCursor] = useState<Cursor>({ line: 0, unit: 0 });
   const manualTimingCursor = useRef<Cursor | undefined>(undefined);
@@ -711,7 +716,7 @@ export function TtmlCreator({
   const tempoAudioSource = importedTempo ? spectrumKey : recordedTempoStep ? "recorded" : undefined;
   const audioBeatApplied = !!tempoAudioSource && detectedBeat?.uri === trackUri && detectedBeat?.audioSource === tempoAudioSource;
   useEffect(() => {
-    if (automationPaused || !autoDetectBpm || !here || draftPreview || !trackUri || !trackId || savedBeat || beatEdited || audioBeatApplied) return;
+    if (automationPaused || !autoDetectBpm || !here || !trackUri || !trackId || savedBeat || beatEdited || audioBeatApplied) return;
     const controller = new AbortController();
     const { signal } = controller;
     const detect = async () => {
@@ -732,7 +737,7 @@ export function TtmlCreator({
     const finish = beginTask();
     void detect().then(finish, finish);
     return () => { controller.abort(); finish(); };
-  }, [automationPaused, beginTask, audioBeatApplied, autoDetectBpm, beatEdited, draftPreview, findTempos, here, host, recordedTempoStep, savedBeat,
+  }, [automationPaused, beginTask, audioBeatApplied, autoDetectBpm, beatEdited, findTempos, here, host, recordedTempoStep, savedBeat,
     tempoAudioSource, trackDuration, trackId, trackUri]);
   const heard = state.settings.lyric_offset_ms;
   const timingByLine = useRef(new WeakMap<CreatorLine, ReturnType<typeof readRowTiming>>());
@@ -966,7 +971,9 @@ export function TtmlCreator({
     const ready = () => active && root.isConnected && sectionSeed.current === seed &&
       current.current.uri === seed.uri && current.current.text === seed.text &&
       linesRef.current === lines && !reviewEditor.request();
-    const load = () => void fetchGenius(track).then(({ found, page }) => {
+    // Preview suspends applying edits. Retain the response on this seed
+    // so returning to the same draft can use it without another request.
+    const load = () => void (seed.request ??= fetchGenius(track)).then(({ found, page }) => {
       if (!ready()) return;
       const draft = current.current;
       sectionSeed.current = undefined;
@@ -995,6 +1002,7 @@ export function TtmlCreator({
       if (!ready()) return;
       const temporary = error instanceof TemporaryGeniusError || error instanceof TypeError || error?.name === "TimeoutError";
       if (temporary && !seed.retryAt) {
+        seed.request = undefined;
         seed.retryAt = Date.now() + 1500;
         retry = window.setTimeout(retryLoad, 1500);
         return;
@@ -3521,7 +3529,7 @@ export function TtmlCreator({
     isrc: track?.is_local && here ? localIsrc : track?.spotify?.isrc ?? appleOriginal?.isrc,
     submission: formatDialog?.forSubmit ? revisionToResend?.id : activeReview?.id ?? revisionToResend?.id,
   };
-  const liveEnabled = !automationPaused && !!done && !draftPreview && !textMode && !reviewing && !resettingSource &&
+  const liveEnabled = !automationPaused && !!done && !textMode && !reviewing && !resettingSource &&
     initialDraft.current?.uri === trackUri && lines === linesRef.current;
   const liveTtml = useMemo(() => liveEnabled && songMetadata ? toTtml(colored, songMetadata, entries) : "",
     [liveEnabled, colored, songMetadata, entries]);
@@ -3564,7 +3572,7 @@ export function TtmlCreator({
   };
   useEffect(() => {
     const report = liveFormat.report;
-    if (!report || working || formatDialog) return;
+    if (!report || draftPreview || working || formatDialog) return;
     const apply = () => applyFormatting(report, formatOptions ?? {});
     if (!typingInCreator()) return apply();
     // Leaving a text field need not trigger another render or format check.
@@ -3583,7 +3591,7 @@ export function TtmlCreator({
       window.removeEventListener("focusout", retry, true);
       window.cancelAnimationFrame(frame);
     };
-  }, [liveFormat.report, working, formatDialog, formatOptions, explicit, lines, textLocked, automation.format, automation.explicit, window, submitting]);
+  }, [liveFormat.report, draftPreview, working, formatDialog, formatOptions, explicit, lines, textLocked, automation.format, automation.explicit, window, submitting]);
   const checkSubmission = () => {
     if (!track || submitting || formatDialog) return;
     const baseline = submissionBaseline(host, track, state.lyrics_uri === track.uri ? sourceLyrics : undefined,
@@ -3800,7 +3808,7 @@ export function TtmlCreator({
     Romanization <CreatorRomanizationSelect mode={romanizationMode} onChange={changeRomanizationMode} />
   </label>;
 
-  const autoRunning = automate && !reviewing && !draftPreview && here && !draftAutomation?.paused;
+  const autoRunning = automate && !reviewing && here && !draftAutomation?.paused;
   const [finishedRun, setFinishedRun] = useState<typeof draftAutomation>();
   // Later formatting checks follow each timing edit and have their own indicator.
   const loadingTasks = pendingTasks > 0 || state.lyrics_pending || draftPaused ||
