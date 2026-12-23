@@ -1206,7 +1206,8 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
               ? fromLrc("Imported LRC", text, text.replace(/^\s*\[[a-z]+:[^\]\r\n]*\][\t ]*$/gim, ""), ms)
               : parseLocalTtml(text);
             if (!lyrics) throw new Error("No lyric lines found.");
-            return seedTimings(host, lyrics, ms, song?.id);
+            // File imports keep their authored line boundaries. Automatic song lookup can still estimate words.
+            return lyrics;
           }}
           onApply={async (song, _filename, text) => {
             try {

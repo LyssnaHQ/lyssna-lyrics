@@ -232,6 +232,16 @@
   align-items: center;
   gap: 8px 12px;
 }
+.ttml-line-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ttml-line-keys kbd:not(:first-child) {
+  margin-inline-start: 4px;
+}
 .ttml-creator .ttml-play {
   justify-content: center;
   width: 36px;
@@ -514,6 +524,21 @@
   outline: 2px solid #ffffffe6;
   outline-offset: -2px;
   background: #ffffff29;
+}
+.ttml-line[data-line-sync].current .ttml-cells {
+  outline: 2px solid #ffffffe6;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.ttml-creator [data-line-sync] .ttml-unit.selected:not(.editing) {
+  outline: none;
+  background: transparent;
+}
+.ttml-creator [data-line-sync] .ttml-unit {
+  min-width: 0;
+}
+.ttml-creator [data-line-sync] .ttml-unit .ttml-pill.empty {
+  display: none;
 }
 .ttml-creator .ttml-unit.live {
   position: relative;
@@ -2519,9 +2544,6 @@
     inset 0 0 0 1px #6cb6ff99,
     inset 0 -3px 0 #6cb6ff;
 }
-.ttml-spectrum-word.whole {
-  cursor: pointer;
-}
 .ttml-spectrum-word.whole .ttml-spectrum-head {
   align-items: flex-start;
   padding-inline: 6px;
@@ -2575,6 +2597,14 @@
 .ttml-spectrum-edge.end {
   right: calc(-1 * var(--edge-overhang));
   --edge-highlight: calc(100% - var(--edge-overhang) + 1px);
+}
+/* Keep both sides of a shared line boundary reachable. */
+.ttml-spectrum-word.whole .ttml-spectrum-edge {
+  --edge-overhang: 0px;
+  --edge-highlight: left;
+}
+.ttml-spectrum-word.whole .ttml-spectrum-edge.end {
+  --edge-highlight: right;
 }
 .ttml-spectrum-edge:hover {
   background: linear-gradient(#fff, #fff) var(--edge-highlight) center / 2px 100% no-repeat;

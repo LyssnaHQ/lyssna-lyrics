@@ -28,7 +28,9 @@ import {
   formatTime,
   lineSpan,
   moveEdge,
+  moveLineTiming,
   panUnit,
+  timed,
 } from "./ttml-creator-model";
 
 const AUDIO_TILE_MS = 1250;
@@ -256,7 +258,8 @@ const Tile = memo(function Tile({
 
 interface Drag {
   at: Cursor;
-  edge: "start" | "end" | "word";
+  whole: boolean;
+  edge: "start" | "end" | "move";
   from: number;
   x: number;
   pointerId: number;
@@ -797,16 +800,16 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     else if (position !== undefined) onSeek(position);
   };
 
-  const grab = (event: React.PointerEvent, at: Cursor, edge: Drag["edge"]) => {
+  const grab = (event: React.PointerEvent, { at, whole, start, end }: Pick<Drag, "at" | "whole"> & {
+    start: number; end: number;
+  }, edge: Drag["edge"]) => {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
-    const from =
-      lines[at.line]?.units[at.unit]?.[edge === "end" ? "end" : "start"];
-    if (from === undefined) return;
+    const from = edge === "end" ? end : start;
     clearHover();
     dragMoved.current = false;
-    setDrag({ at, edge, from, x: event.clientX, pointerId: event.pointerId });
+    setDrag({ at, whole, edge, from, x: event.clientX, pointerId: event.pointerId });
   };
   // Playback moves the playhead every frame; reading it through refs keeps
   // the drag listeners, and the edit in progress, alive while it plays.
@@ -830,8 +833,9 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
           if (Math.abs(((time - position) / 1000) * zoom) < SNAP_PX) time = position;
         }
       }
+      if (drag.whole) return moveLineTiming(lines, drag.at.line, drag.edge, time, duration);
       // Alt drags the word or edge free of the syllable touching it.
-      return drag.edge === "word" ? panUnit(lines, drag.at, time, detach) : moveEdge(lines, drag.at, drag.edge, time, detach);
+      return drag.edge === "move" ? panUnit(lines, drag.at, time, detach) : moveEdge(lines, drag.at, drag.edge, time, detach);
     };
     const move = (event: PointerEvent) => {
       if (event.pointerId !== drag.pointerId) return;
@@ -891,11 +895,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   });
   const segments = visibleLines.flatMap(({ line, lineIndex, span, chosen }) => {
     const readings = displayedReadings?.[lineIndex];
-    const timed = line.units.some(
-      (unit) => unit.start !== undefined && unit.end !== undefined,
-    );
     // Line-synced lyrics only time the line, so it shows as one block.
-    if (!timed) {
+    if (!line.units.some(timed)) {
       const text = line.units.map((unit, index) => (index && !unit.joined ? " " : "") + unit.text).join("");
       const roman = line.romanization || (readings?.some(Boolean) ? line.units.map((unit, index) =>
         (index && !unit.joined ? " " : "") + (readings[index] || unit.text)).join("") : undefined);
@@ -910,7 +911,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
               end: span.end,
               roman: romanizationMode === "replace" ? undefined : roman,
               chosen,
-              current: false,
+              current: lineIndex === cursor.line,
               whole: true,
             },
           ]
@@ -1123,11 +1124,11 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                       top: `${100 * segment.lane / segment.rows}%`,
                     } as React.CSSProperties
                   }
-                  title={`${segment.text} ${formatTime(segment.start)} – ${formatTime(segment.end)}${segment.whole ? "" : "\nHold Shift while dragging to snap."}`}
+                  title={`${segment.text} ${formatTime(segment.start)} – ${formatTime(segment.end)}\nHold Shift while dragging to snap.`}
                   onPointerDown={(event) => {
                     event.stopPropagation();
                     if (segment.whole || (!event.shiftKey && !event.ctrlKey && !event.metaKey)) onCursor(segment.at);
-                    if (!segment.whole) grab(event, segment.at, "word");
+                    grab(event, segment, "move");
                   }}
                   onClick={(event) => {
                     if (!segment.whole && !dragMoved.current) onPickWord(event, segment.at);
@@ -1146,22 +1147,16 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                     <span dir="auto">{segment.text}</span>
                     {segment.rows * 40 <= plotHeight && romanizationMode === "inline" && segment.roman && <small dir="auto">{segment.roman}</small>}
                   </div>
-                  {!segment.whole && (
-                    <>
-                      <i
-                        className="ttml-spectrum-edge start"
-                        aria-label={`Move the start of ${segment.text}`}
-                        onPointerDown={(event) =>
-                          grab(event, segment.at, "start")
-                        }
-                      />
-                      <i
-                        className="ttml-spectrum-edge end"
-                        aria-label={`Move the end of ${segment.text}`}
-                        onPointerDown={(event) => grab(event, segment.at, "end")}
-                      />
-                    </>
-                  )}
+                  <i
+                    className="ttml-spectrum-edge start"
+                    aria-label={`Move the start of ${segment.text}`}
+                    onPointerDown={(event) => grab(event, segment, "start")}
+                  />
+                  <i
+                    className="ttml-spectrum-edge end"
+                    aria-label={`Move the end of ${segment.text}`}
+                    onPointerDown={(event) => grab(event, segment, "end")}
+                  />
                 </div>
               ))}
               <div
