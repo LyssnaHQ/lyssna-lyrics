@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-7d0ced1
+
+### ✨ Highlights
+
+- Short lyrics and credits now sit together in the vertical center of the lyrics pane, with or without **Pinned Lyrics Footer**.
+
 ## v1.8.0-ea43b94
 
 ### ✨ Highlights
