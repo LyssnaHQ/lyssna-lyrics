@@ -129,10 +129,29 @@ export function LyricsDisplay({
   const songVoices = useMemo(() => showSingerColors && lyrics.lines.some(line => line.section)
     ? resolveSongVoices(lyrics.lines) : undefined, [lyrics.lines, showSingerColors]);
   const scrollingWriters = useRef<HTMLDivElement>(null);
+  const footerSpace = useRef<HTMLDivElement>(null);
+  const pinnedFooter = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
   const [atEnd, setAtEnd] = useState(false);
   const [returnDirection, setReturnDirection] = useState<"up" | "down">("down");
   const footerMode = captions ? "off" : settings.lyrics_pinned_footer ?? defaults.lyrics_pinned_footer;
+  const measureFooterSpace = footerMode !== "off" && !lyrics.instrumental && lyrics.lines.length > 0;
+  useLayoutEffect(() => {
+    const space = footerSpace.current;
+    const pinned = pinnedFooter.current;
+    if (!measureFooterSpace || !space || !pinned) return;
+    // The flex remainder reaches zero when the lyrics need to scroll. Moving
+    // only the footer keeps the viewport and playback scroll targets stable.
+    const observer = new ResizeObserver(([entry]) => {
+      const gap = entry.contentRect.height;
+      pinned.style.translate = gap > 0 ? `0 -${gap}px` : "";
+    });
+    observer.observe(space);
+    return () => {
+      observer.disconnect();
+      pinned.style.removeProperty("translate");
+    };
+  }, [measureFooterSpace, footerMode]);
   const writerNames = lyrics.songwriters?.length ? lyrics.songwriters : writers;
   const hasScrollingWriters = footerMode === "no_writers" && writerNames.length > 0;
   const writerCredits = <WriterCredits names={writerNames} />;
@@ -935,11 +954,13 @@ export function LyricsDisplay({
             {footerMode === "off" && footer}
           </div>
         )}
+        {measureFooterSpace && <div ref={footerSpace} className="lyric-footer-space" aria-hidden="true" />}
       </div>
       {!compact && !captions && <OverlayScrollbar scroll={scroll} label="Scroll lyrics" browse={browse}
         edgeSelector=".lyrics-page, .lyrics-popout" contentKey={lyrics} />}
       {footerMode !== "off" && (
         <div
+          ref={pinnedFooter}
           className="lyric-end-credits lyric-pinned-footer"
           role="region"
           aria-label="Pinned lyrics footer"

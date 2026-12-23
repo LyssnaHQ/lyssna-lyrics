@@ -109,7 +109,7 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
         <SettingRow
           key="pinned-footer"
           label="Pinned Lyrics Footer"
-          help="Keep source and community credits visible. Writers pin when the lyrics fit. Full pins writers for every song."
+          help="Credits sit below the last line when all lyrics fit. For scrolling lyrics, No Writers pins source and community credits. Full also pins writers."
           keywords="pinned footer written by writers credits source community"
         >
           <Dropdown
