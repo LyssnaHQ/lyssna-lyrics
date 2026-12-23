@@ -538,6 +538,9 @@
 }
 .lyric-plain {
   display: inline-block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
   -webkit-text-fill-color: rgb(255 255 255 / var(--unsung-alpha));
 }
 .lyric-line:is(.active, .past) .lyric-plain {
