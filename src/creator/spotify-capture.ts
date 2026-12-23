@@ -852,9 +852,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
               previousClock.transportRevision === transportRevision);
             const opening = starting && ms < songStartMs && (resumeAt === undefined || resumeAt === 0) && !recordingTrack?.hasAudio;
             replay = { id: ++nextReplayId, uri, duration, from: toFrame(from), resumeAt, opening,
-              pass: { track: song?.title && song.artists ? {
-                uri, title: song.title, artists: song.artists, album: song.album, cover: song.cover, duration,
-              } : undefined }, offsets: [], sampledAt: -Infinity, pending: [], leading: [], heard: false };
+              pass: {
+                report: (event, fields) => logDiagnostic("creator", event, fields),
+                track: song?.title && song.artists ? {
+                  uri, title: song.title, artists: song.artists, album: song.album, cover: song.cover, duration,
+                } : undefined,
+              }, offsets: [], sampledAt: -Infinity, pending: [], leading: [], heard: false };
             replayWindows.set(replay.id, replay);
             worklet.port.postMessage({ id: replay.id, resume: usePreroll, finishAt });
             if (resumeAt !== undefined) logDiagnostic("creator", "capture-resumed", { pausedMs: resumeAt, positionMs: ms });

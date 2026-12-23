@@ -1,4 +1,4 @@
-import { logDiagnostic } from "../diagnostics";
+import type { DiagnosticFields } from "../diagnostics";
 import { decodeRecordingOpus, opusSampleRate, type OpusRecording } from "./recording-opus";
 import { matchRecordingSamples, recordingSearchMs, type RecordingMatch } from "./recording-alignment";
 import { repairRecordingClicks } from "./recording-declick";
@@ -21,6 +21,7 @@ export function dropoutLimits(rate: number) {
 
 export type RecordingPass = {
   track?: RecordedSongInfo;
+  report?: (event: string, fields: DiagnosticFields) => void;
   queuedAt?: number;
   check?: GapCheck | null;
   placement?: { offsetMs: number; correlation?: number };
@@ -347,7 +348,7 @@ function writeRecordingTile(packed: Uint8Array, tile: Tile, write: TileWrite, sa
     const right = Math.min(end, after?.end ?? gap.end, gap.end + fadeFrames);
     const leftConflict = gap.start - left >= minimumOverlap && compareOverlap(packed, write, { start: left, end: gap.start }) === "conflict";
     const rightConflict = right - gap.end >= minimumOverlap && compareOverlap(packed, write, { start: gap.end, end: right }) === "conflict";
-    if (leftConflict || rightConflict) logDiagnostic("creator", "recording-join-conflict", {
+    if (leftConflict || rightConflict) write.pass.report?.("recording-join-conflict", {
       startMs: tile.index * 1000 + gap.start * 1000 / sampleRate, endMs: tile.index * 1000 + gap.end * 1000 / sampleRate,
       leftConflict, rightConflict, offsetMs: write.pass.placement?.offsetMs, correlation: write.pass.placement?.correlation,
     });
@@ -625,7 +626,7 @@ async function inspectGap(store: IDBObjectStore, key: string, rate: number, dura
   }
   const removed = after === before ? 0 :
     await shiftSection(store, key, rate, part, after - before, check.start, seconds);
-  logDiagnostic("creator", "recording-gap-aligned", {
+  pass.report?.("recording-gap-aligned", {
     startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
     shiftMs: (after - before) * 1000 / rate, removedFrames: removed,
   });
