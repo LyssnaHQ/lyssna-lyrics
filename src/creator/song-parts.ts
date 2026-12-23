@@ -571,20 +571,6 @@ export const SONG_PARTS = Object.keys(PARTS);
 export const songPartKey = (text: string) => text.toLowerCase().replace(/[\s\p{Dash_Punctuation}]+/gu, "");
 const hyphenatedParts = new Map(SONG_PARTS.filter(part => part.includes("-")).map(part => [songPartKey(part), part]));
 
-// Use only the sung text, including backing vocals. Names, translations and
-// section labels have their own casing. Uncased scripts give no case signal.
-export function lowercaseSections(lines: readonly ({ text: string } | { units: readonly { text: string }[] })[]) {
-  let lowercase = false;
-  const hasUpper = (text: string) => {
-    lowercase ||= /\p{Lowercase}/u.test(text);
-    return /[\p{Uppercase}\p{Lt}]/u.test(text);
-  };
-  for (const line of lines) {
-    if ("units" in line ? line.units.some(unit => hasUpper(unit.text)) : hasUpper(line.text)) return false;
-  }
-  return lowercase;
-}
-
 export function normalizeSongPart(part: string): string {
   const text = part.trim();
   const number = /\d+$/.exec(text);

@@ -58,7 +58,7 @@ function timestamp(value: string | null): number | undefined {
 const attribute = (element: Element, name: string) => Array.from(element.attributes).find((attribute) => attribute.localName === name)?.value;
 const role = (element: Element) => attribute(element, "role") ?? "";
 
-export function replaceLocalTtmlWords(text: string, edits: { start: number; end: number; before: string; after: string }[], lowerSections = false) {
+export function replaceLocalTtmlWords(text: string, edits: { start: number; end: number; before: string; after: string }[]) {
   const xml = new DOMParser().parseFromString(text, "application/xml");
   const body = xml.getElementsByTagNameNS("*", "body")[0];
   if (!body) return;
@@ -70,13 +70,6 @@ export function replaceLocalTtmlWords(text: string, edits: { start: number; end:
     const span = matches[0];
     spans.splice(spans.indexOf(span), 1);
     span.textContent = span.textContent!.replace(edit.before, () => edit.after);
-  }
-  if (lowerSections) {
-    for (const section of body.getElementsByTagNameNS("*", "div")) {
-      for (const attr of section.attributes) {
-        if (attr.localName === "songPart" || attr.localName === "song-part") attr.value = attr.value.toLowerCase();
-      }
-    }
   }
   return new XMLSerializer().serializeToString(xml);
 }

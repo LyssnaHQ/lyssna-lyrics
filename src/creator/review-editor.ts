@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from "react";
-import { lowercaseSections } from "./song-parts";
 import { preserveLocalTtmlBounds, replaceLocalTtmlWords } from "../local-lyrics";
 import type { ReviewSubmission } from "./review-api";
 import type { ReviewQuote } from "./review-quotes";
@@ -117,7 +116,7 @@ export function reviewTtmlWithEdits(original: { ttml: string; lines: CreatorLine
   lines: CreatorLine[], entries: MetaEntry[], rewritten: string) {
   if (JSON.stringify(entries) === JSON.stringify(original.entries)) {
     const edits = timedTextEdits(original.lines, lines);
-    const textEdit = edits?.length ? replaceLocalTtmlWords(original.ttml, edits, lowercaseSections(lines)) : undefined;
+    const textEdit = edits?.length ? replaceLocalTtmlWords(original.ttml, edits) : undefined;
     if (textEdit) return textEdit;
   }
   return rewritten ? preserveLocalTtmlBounds(original.ttml, rewritten) : rewritten;
