@@ -1,5 +1,6 @@
 import type { Host } from "../host";
-import { checkLocalPlayback } from "../spotify-connect";
+import { checkLocalPlayback, playbackIsLocal, watchLocalPlayback } from "../spotify-connect";
+import { noticeSurface } from "../notice-surface";
 
 export const recordingVolume = 1;
 
@@ -30,6 +31,105 @@ export function watchRecordingOutputs(refresh: () => void) {
 const unavailable = "Recording output unavailable. Check Recording output in Tools before sharing again.";
 const outputId = (device?: string) => device && device !== "default" ? device : "";
 const recoveryKey = "lyssna-lyrics.v1.recording-output";
+const switchedKey = "lyssna-lyrics.v1.output-switched";
+let switched = false;
+
+function rememberSwitch() {
+  switched = true;
+  try { localStorage.setItem(switchedKey, "1"); } catch { /* Session only. */ }
+}
+
+export function watchOutputGuard(host: Host, view: Window, busy: () => boolean) {
+  try { switched ||= localStorage.getItem(switchedKey) === "1"; } catch { /* Session only. */ }
+  const document = view.document;
+  let stopped = false;
+  let timer = 0;
+  let generation = 0;
+  const kept = new Set<string>();
+  let prompt: { id: string; remove(): void } | undefined;
+  const available = () => !stopped && switched && !busy() && !document.hidden && playbackIsLocal();
+
+  async function check(version: number) {
+    const api = selector();
+    if (!available() || !api?.getSelectedAudioOutputDevice || !api.setSelectedAudioOutputDevice) return;
+    const id = outputId(await api.getSelectedAudioOutputDevice());
+    if (version !== generation || !available()) return;
+    if (prompt && prompt.id !== id) prompt.remove();
+    if (!id || prompt || kept.has(id)) return;
+
+    const { mount, container } = noticeSurface(document);
+    const dialog = document.createElement("dialog");
+    dialog.className = "release-dialog";
+    dialog.setAttribute("aria-labelledby", "output-title");
+    dialog.setAttribute("aria-describedby", "output-description");
+    dialog.innerHTML = `
+      <header><h2 id="output-title">Check Spotify's audio output</h2></header>
+      <section class="release-content"><p id="output-description"></p></section>
+      <form method="dialog" class="release-actions"><div class="release-actions-main">
+        <button class="release-quiet" value="keep" autofocus>Keep current output</button>
+        <button class="release-primary" value="switch">Switch to system default</button>
+      </div></form>`;
+    const name = recordingOutputs().find(device => device.id === id)?.description;
+    dialog.querySelector("p")!.textContent = `Spotify is using ${name ? '"' + name + '"' : "a specific audio device"}. If you didn't intend this, you might not hear playback. Switch to your system default output?`;
+    const remove = () => {
+      dialog.onclose = null;
+      mount.remove();
+      prompt = undefined;
+    };
+    dialog.onkeydown = event => event.stopPropagation();
+    dialog.onclose = async () => {
+      remove();
+      if (dialog.returnValue !== "switch") {
+        kept.add(id);
+        return;
+      }
+      try {
+        if (!await checkLocalPlayback() || !available()) return;
+        // A failed recording cleanup may have left Spotify at full volume.
+        const recovery = JSON.parse(sessionStorage.getItem(recoveryKey) ?? "null");
+        if (recovery?.recording === id) {
+          if (!Number.isFinite(recovery.volume) || recovery.volume < 0 || recovery.volume > 1) throw new Error();
+          await ensureSafeVolume(host, recovery.volume);
+        }
+        if (outputId(await api.getSelectedAudioOutputDevice()) !== id || !available()) return;
+        await api.setSelectedAudioOutputDevice("", true);
+        await new Promise(resolve => view.setTimeout(resolve, 600));
+        if (available() && outputId(await api.getSelectedAudioOutputDevice()) === id)
+          throw new Error("Output unchanged");
+      } catch {
+        if (!stopped) host.notifyError("Couldn't switch audio output. Check Spotify's volume and output device.");
+      }
+    };
+    container.append(dialog);
+    (document.fullscreenElement ?? document.body).append(mount);
+    prompt = { id, remove };
+    dialog.showModal();
+  }
+
+  function schedule() {
+    const version = ++generation;
+    view.clearTimeout(timer);
+    if (!available()) return prompt?.remove();
+    timer = view.setTimeout(() => void check(version).catch(() => {}), 600);
+  }
+  const events = selector()?.getEvents?.();
+  const unselect = events?.addListener("selectedDeviceChanged", schedule);
+  const unwatch = watchLocalPlayback(schedule);
+  view.addEventListener("focus", schedule);
+  document.addEventListener("visibilitychange", schedule);
+  schedule();
+  return {
+    schedule,
+    dispose() {
+      stopped = true;
+      schedule();
+      unselect?.();
+      unwatch();
+      view.removeEventListener("focus", schedule);
+      document.removeEventListener("visibilitychange", schedule);
+    },
+  };
+}
 
 function rememberOutput(recording: string, original: string, volume: number) {
   const token = JSON.stringify({ recording, original, volume, session: crypto.randomUUID() });
@@ -66,6 +166,7 @@ export async function recoverRecordingOutput(host: Host) {
   if (!recording || typeof recording !== "string" || typeof original !== "string" ||
       !Number.isFinite(volume) || volume < 0 || volume > 1) return forgetOutput(token);
   if (await api.getSelectedAudioOutputDevice() !== recording) return forgetOutput(token);
+  rememberSwitch();
   if (!await checkLocalPlayback() || sessionStorage.getItem(recoveryKey) !== token) return;
   await ensureSafeVolume(host, volume);
   await restoreOutput(api, recording, original, () => sessionStorage.getItem(recoveryKey) === token && host.volume() <= volume + 0.001);
@@ -137,7 +238,10 @@ export function recordingRoute(host: Host, id: string | undefined, fail: (messag
     };
     if (!present()) throw new Error(unavailable);
     if (api && id && original !== id) recovery = rememberOutput(id, original, volume);
-    if (api && id && active !== id) await api.setSelectedAudioOutputDevice(id, false);
+    if (api && id && active !== id) {
+      await api.setSelectedAudioOutputDevice(id, false);
+      rememberSwitch();
+    }
     if (!wanted || stopped) return;
     const valid = () => api ? present() && api.selectedAudioDevice() === id : selected?.selectedAudioDevice?.() === currentOutput;
     if (await api?.getSelectedAudioOutputDevice() !== id || !await checkLocalPlayback() || !valid())

@@ -11,7 +11,7 @@ import { autoRecordPlaylist } from "./auto-record-playlist";
 import { creatorOwnsRepeat } from "./repeat";
 import { waitForPlayer } from "../playback";
 import { trackCapture } from "./capture-sessions";
-import { recordingRoute, recoverRecordingOutput } from "./recording-output";
+import { recordingRoute, recoverRecordingOutput, watchOutputGuard } from "./recording-output";
 import { confirmRecordingVolume, recordingVolume } from "./recording-volume";
 import processorSource from "./live-spectrum-processor.js?raw";
 import { LIVE_ROWS } from "./spectrum-storage";
@@ -156,10 +156,11 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
   function setStatus(status: CaptureStatus) { publish({ ...state, status }); }
   function setMessage(message: string) { if (message !== state.message) publish({ ...state, message }); }
+  const outputGuard = desktop ? watchOutputGuard(host, view, () => !!(session || stoppingSession || cancelVolumeWarning)) : undefined;
   if (desktop) {
     stoppingSession = recoverRecordingOutput(host)
       .catch(() => setMessage("Check Spotify's output and volume. Recording recovery failed."))
-      .finally(() => { stoppingSession = undefined; });
+      .finally(() => { stoppingSession = undefined; outputGuard?.schedule(); });
   }
   const shouldSkipComplete = () => autoRecording && state.skipComplete && !creatorOwnsRepeat(host);
   const playlist = autoRecordPlaylist(host, syncRecordingTrack);
@@ -307,6 +308,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     cancelVolumeWarning = confirmRecordingVolume(view, desktop, shownBefore, showGuide, settings.recording_output,
       (confirmed, remember, output) => {
         cancelVolumeWarning = undefined;
+        outputGuard?.schedule();
         if (!confirmed) return;
         guideAccepted = true;
         if (remember) {
@@ -315,6 +317,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         }
         accept(output);
       });
+    outputGuard?.schedule();
     if (showGuide && !shownBefore) {
       guideShown = true;
       try { saveSettings({ ...readSettings(), recording_prompt_seen: true }); }
@@ -408,6 +411,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       stopping = stoppingSession = Promise.all([flushReplay(), restoring]).then(() => {}).finally(() => {
         untrack?.();
         stoppingSession = undefined;
+        outputGuard?.schedule();
       });
       publish({ status: "idle", message: notice, scope, skipComplete: false });
       return stopping;
@@ -870,6 +874,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
 
   return {
+    disposeOutputGuard: () => outputGuard?.dispose(),
     start(scope: string) {
       if (!session && !stoppingSession) confirmVolumeChanges(output => void start(scope, output));
     },

@@ -2560,6 +2560,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       stopPresence();
       stopDeviceWatch();
       stopCreatorRepeatRecovery?.();
+      capture.disposeOutputGuard();
       stopReleaseNotices();
       observer.disconnect();
       wrapped.dispose();
