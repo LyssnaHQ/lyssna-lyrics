@@ -1,5 +1,16 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-1f626f0
+
+### ✨ Highlights
+
+- Turn on **Auto-retry missing audio** in the recording meter or **Settings > Tools > Creator and recording**. Lyssna can seek back to fill V4 gaps while recording, even on repeat one. It starts off and remembers your choice on this device.
+
+### 🎙️ Recording
+
+- Automatic retries wait while you preview lyrics or tap timings. Lyssna tries up to twice per gap and leaves **Skip to missing** available for manual repairs.
+- V4 buffers the opening while Spotify's playback clock settles to improve start timing.
+
 ## v1.8.0-4075891
 
 ### ✨ Highlights
