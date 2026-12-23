@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-1411c5c
+
+### 🛠️ Fixes
+
+- Lyrics now scroll vertically only. Horizontal trackpad swipes no longer move lyrics sideways or pause auto-follow.
+
 ## v1.8.0-b726c4f
 
 ### ✨ Highlights
