@@ -1900,6 +1900,10 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   initial-value: 0px;
 }
 
+.lyssna-npv .compact.static-lyrics .lyric-scroll > .lyric-spacer {
+  height: 8px;
+}
+
 .lyssna-npv .compact .lyric-scroll {
   padding-inline: 10px;
   mask-image: linear-gradient(transparent, #000 min(var(--scrolled), 9%), #000 80%, rgb(0 0 0 / var(--npv-writer-end-alpha, 0)));
