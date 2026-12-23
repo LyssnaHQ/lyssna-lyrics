@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-8a77c4e
+
+### ✨ Highlights
+
+- In **TTML Creator**, **Auto fetch** with auto-split enabled and **Split all syllables** now separate words that share a single timing. The words divide that time evenly and keep the original start and end.
+
 ## v1.8.0-d1d93d6
 
 ### ✨ Highlights
