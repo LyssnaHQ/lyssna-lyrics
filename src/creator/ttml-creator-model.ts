@@ -1420,7 +1420,25 @@ function enclosed(text: string) {
   return true;
 }
 
-export function parseText(text: string, { bareSections = false } = {}): CreatorLine[] {
+function textUnits(body: string, editing: boolean) {
+  const units: CreatorUnit[] = [];
+  for (const word of body.split(/\s+/)) {
+    const parts = word.split("|").filter(Boolean);
+    // In Edit text, the pipes are the existing timing boundaries. A single
+    // timed span may contain several characters that normally split apart.
+    const pieces = editing ? parts : parts.flatMap(symbolPieces).flatMap(repeatedPieces);
+    pieces.forEach((text, index) => units.push({
+      text,
+      joined: units.length > 0 && (index > 0 || (!editing && runsOn(units[units.length - 1].text))),
+    }));
+  }
+  return units;
+}
+
+export function parseText(text: string, { bareSections = false, previous }: {
+  bareSections?: boolean;
+  previous?: CreatorLine[];
+} = {}): CreatorLine[] {
   const lines: CreatorLine[] = [];
   const rows = text.split(/\r?\n/);
   const lastContent = bareSections ? rows.findLastIndex((line) => !!line.trim()) : -1;
@@ -1444,29 +1462,14 @@ export function parseText(text: string, { bareSections = false } = {}): CreatorL
       background = true;
       body = body.slice(1, -1).trim();
     }
-    const units: CreatorUnit[] = [];
-    for (const word of body.split(/\s+/)) {
-      word
-        .split("|")
-        .filter(Boolean)
-        .flatMap(symbolPieces)
-        .flatMap(repeatedPieces)
-        .forEach((text, index) =>
-          units.push({
-            text,
-            joined:
-              units.length > 0 &&
-              (index > 0 || runsOn(units[units.length - 1].text)),
-          }),
-        );
-    }
+    const units = textUnits(body, !!previous?.length);
     if (units.length) {
       lines.push({ units, background, opposite, ...section });
       section = undefined;
     }
   }
   if (section) lines.push(emptySection(section));
-  return lines;
+  return previous?.length ? keepTimings(previous, lines) : lines;
 }
 
 /** "eigh-" runs straight on into the next word, with no space. */
@@ -1495,14 +1498,14 @@ export function joinHyphenated(lines: CreatorLine[]): CreatorLine[] {
 const openBefore = (units: CreatorUnit[], index: number) =>
   index > 0 && !units[index].joined && !units[index].explicitSpace && runsOn(units[index - 1].text);
 
+const textBody = (line: CreatorLine) => line.units
+  .map((unit, index) => (index === 0 ? "" : unit.joined ? "|" : " ") + unit.text)
+  .join("");
+
 export function toText(lines: CreatorLine[]): string {
   return lines
     .map((line) => {
-      const body = line.units
-        .map((unit, index) =>
-          index === 0 ? unit.text : `${unit.joined ? "|" : " "}${unit.text}`,
-        )
-        .join("");
+      const body = textBody(line);
       const wrapped = line.background ? `(${body})` : body;
       const text = line.opposite ? `${OPPOSITE_PREFIX} ${wrapped}` : wrapped;
       const section = sectionFrom(line);
@@ -1512,21 +1515,69 @@ export function toText(lines: CreatorLine[]): string {
     .join("\n");
 }
 
-const shape = (line: CreatorLine) =>
-  line.units.map((unit) => `${unit.joined ? "|" : " "}${unit.text}`).join("");
+const shape = (line: CreatorLine) => textBody(line).normalize("NFC");
+
+// Re-split only new text. Preserve the timing and reading of untouched
+// segments on either side of an edit, even when words were added or removed.
+function editedLine(prior: CreatorLine, line: CreatorLine): CreatorLine {
+  const previous = prior.units;
+  const next = line.units;
+  const key = (unit: CreatorUnit) => {
+    const text = unit.text.normalize("NFC");
+    return text.replace(/\p{P}/gu, "").toLowerCase() || text;
+  };
+  const before = previous.map(key);
+  const after = next.map(key);
+  let left = 0;
+  let right = 0;
+  const limit = Math.min(previous.length, next.length);
+  while (left < limit && before[left] === after[left]) left++;
+  while (right < limit - left && before.at(-right - 1) === after.at(-right - 1)) right++;
+  const offset = previous.length - next.length;
+  const units = next.flatMap((unit, index): CreatorUnit[] => {
+    const inSuffix = index >= next.length - right;
+    const source = inSuffix ? index + offset : index;
+    if ((!offset || index < left || inSuffix) && before[source] === after[index]) {
+      return [{ ...previous[source], text: unit.text, joined: unit.joined }];
+    }
+    return textUnits(unit.text, false).map((part, i) => i ? part : { ...part, joined: unit.joined });
+  });
+  if (!offset && left === limit) return { ...withoutSection(prior), ...line, units };
+  const edited = { ...line, units };
+  return hasWordTiming(edited) ? { ...edited, sungBy: prior.sungBy, direction: prior.direction } : edited;
+}
 
 export function keepTimings(
   previous: CreatorLine[],
   next: CreatorLine[],
   vocals: "previous" | "imported" = "previous",
 ): CreatorLine[] {
-  const pool = new Map<string, CreatorLine[]>();
-  for (const line of previous) {
+  const editing = vocals === "previous";
+  const aligned = editing && previous.length === next.length;
+  const keys = next.map(shape);
+  const matches: (number | undefined)[] = [];
+  const pool = new Map<string, number[]>();
+  // Reserve unchanged occurrences before matching moved lines. Editing the
+  // first of several identical lines must not shift the remaining timestamps.
+  previous.forEach((line, index) => {
     const key = shape(line);
-    pool.set(key, [...(pool.get(key) ?? []), line]);
-  }
-  return next.map((line) => {
-    const match = pool.get(shape(line))?.shift();
+    if (aligned && key === keys[index]) matches[index] = index;
+    else {
+      const queue = pool.get(key);
+      if (queue) queue.push(index);
+      else pool.set(key, [index]);
+    }
+  });
+  keys.forEach((key, index) => { matches[index] ??= pool.get(key)?.shift(); });
+  const used = new Set(matches);
+  return next.map((line, index) => {
+    const source = matches[index];
+    const match = source === undefined ? undefined : previous[source];
+    if (editing) {
+      if (match) return { ...withoutSection(match), ...line, units: match.units };
+      const prior = aligned && !used.has(index) ? previous[index] : undefined;
+      return prior ? editedLine(prior, line) : { ...line, units: textUnits(textBody(line), false) };
+    }
     return match
       ? {
           ...line,
@@ -1534,19 +1585,15 @@ export function keepTimings(
           translation: match.translation,
           romanization: match.romanization,
           ...(match.lineTiming && { lineTiming: match.lineTiming }),
-          ...(vocals === "previous" && match.sungBy && { sungBy: match.sungBy }),
           // A unit holding a space or "|" reads back as several. Its text is unchanged, so keep it whole.
           units: line.units.length !== match.units.length ? match.units.map((unit) =>
-            vocals === "previous" ? unit : { ...unit, sungBy: undefined }) : line.units.map((unit, index) => ({
+            ({ ...unit, sungBy: undefined })) : line.units.map((unit, index) => ({
             ...unit,
             start: match.units[index].start,
             end: match.units[index].end,
             ...(match.units[index].roman && {
               roman: match.units[index].roman,
               romanAuto: match.units[index].romanAuto,
-            }),
-            ...(vocals === "previous" && match.units[index].sungBy && {
-              sungBy: match.units[index].sungBy,
             }),
           })),
         }

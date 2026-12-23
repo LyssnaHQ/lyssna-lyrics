@@ -1462,8 +1462,8 @@ export function TtmlCreator({
     const geniusDraft = geniusTextDraft.current;
     const imported = geniusDraft?.uri === track?.uri ? geniusDraft : undefined;
     const previous = imported?.lines ?? lines;
-    const parsed = prepareNewDraft(imported?.text === text ? imported.lines
-      : keepTimings(previous, parseText(text, { bareSections: text !== toText(previous) })));
+    const unchanged = text === (imported?.text ?? toText(previous));
+    const parsed = prepareNewDraft(unchanged ? previous : parseText(text, { bareSections: true, previous }));
     geniusTextDraft.current = undefined;
     const unknown = [...new Set(unknownSections(text))];
     if (unknown.length) notify(`Unrecognized section names left out: ${unknown.slice(0, 3).join(", ")}`, true);
