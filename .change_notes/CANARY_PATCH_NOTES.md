@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-ebf52d4
+
+### ✨ Highlights
+
+- **Auto-retry missing audio** now seeks back to fill recording gaps in **Reviewer mode** without skipping to the next song.
+
 ## v1.8.0-9f41f02
 
 ### ✨ Highlights
