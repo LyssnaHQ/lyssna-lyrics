@@ -1546,6 +1546,7 @@ function editedLine(prior: CreatorLine, line: CreatorLine): CreatorLine {
     }
     return parts.map((part, i) => i ? part : { ...part, joined: unit.joined });
   });
+  if (offset > 0 && right === next.length) inheritOpeningCase(previous, units);
   if (!offset && left === limit) return { ...withoutSection(prior), ...line, units };
   const edited = { ...line, units };
   return hasWordTiming(edited) ? { ...edited, sungBy: prior.sungBy, direction: prior.direction } : edited;
@@ -2303,6 +2304,7 @@ export function editUnit(
     after[0] = { ...after[0], joined: false };
   const units = [...line.units.slice(0, at.unit), ...replaced, ...after];
   if (units[0]?.joined) units[0] = { ...units[0], joined: false };
+  if (at.unit === 0 && !replaced.length) inheritOpeningCase(line.units, units);
   return units.length
     ? lines.map((each, index) =>
         index === at.line ? { ...each, units, ...(trailingSpace && { spaceAfter: true }) } : each,
@@ -2935,6 +2937,7 @@ export function deletePicked(
   const edited = lines.map((line, index): CreatorLine => {
     const { spaceAfter, ...rest } = line;
     const units = without(line.units, gone, joins);
+    if (gone.has(line.units[0])) inheritOpeningCase(line.units, units);
     if (!units.length && line.units.length) removed.add(index);
     const next: CreatorLine = { ...rest, units };
     const trailing = gaps.some(
@@ -3149,6 +3152,10 @@ function cased(unit: CreatorUnit, upper: boolean): CreatorUnit {
   return text === unit.text ? unit : { ...unit, text };
 }
 
+function inheritOpeningCase(before: CreatorUnit[], units: CreatorUnit[]) {
+  if (units.length && capitalised(before[0])) units[0] = cased(units[0], true);
+}
+
 /**
  * Keeps sentence case after `moved` words land at `at` in `units`, a line
  * that was `before`. Lines written in lower case stay that way.
@@ -3168,8 +3175,7 @@ function recase(
       units[0] = cased(units[0], true);
       units[moved.length] = cased(displaced, false);
     }
-  } else if (lost && units.length && capitalised(before[0]))
-    units[0] = cased(units[0], true);
+  } else if (lost) inheritOpeningCase(before, units);
   if (at >= 0)
     moved.forEach((each, index) => {
       const spot = at + index;
