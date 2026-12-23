@@ -147,7 +147,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   const desktop = view.location.hostname === "xpui.app.spotify.com";
   const sharePrompt = desktop ? "Choose the Spotify window and enable window audio." : "Choose this Spotify tab and enable tab audio.";
   const listeners = new Set<() => void>();
-  let state: CaptureState = { status: "idle", message: "", skipComplete: false, retryMissing: false };
+  let state: CaptureState = { status: "idle", message: "", skipComplete: false, retryMissing: readSettings().recording_retry_missing };
   let session: { stop(message?: string): Promise<void> } | undefined;
   let stoppingSession: Promise<void> | undefined;
   let transportRevision = 0;

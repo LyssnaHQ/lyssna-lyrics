@@ -65,7 +65,7 @@ export const defaults = {
   ttml_creator: false,
   auto_record: false,
   auto_record_prompt: true,
-  recording_retry_missing: false,
+  recording_retry_missing: true,
   show_recording_prompt: true,
   recording_prompt_seen: false,
   saved_audio_gain_db: 0,
