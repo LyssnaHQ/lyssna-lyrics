@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-bda83b9
+
+### 🛠️ Fixes
+
+- **Repeat One** stays active during lyrics preview, including when comparing the original lyrics. Playlist auto-recording waits until preview closes before advancing songs.
+
 ## v1.8.0-32efacc
 
 ### 🛠️ Fixes
