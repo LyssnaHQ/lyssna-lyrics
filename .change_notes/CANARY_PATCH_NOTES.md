@@ -1,5 +1,21 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-1dd51a0
+
+### ✨ Highlights
+
+- **V4 recordings** keep the level of the shared Spotify audio and save 24-bit PCM. This uses more disk space than compressed recordings.
+- Green circles show V4 progress. Yellow shows older recordings, which stay playable until V4 reaches 100%.
+
+### 🎙️ Recording
+
+- Recording buffers the start of a song and estimates audio delay to keep the opening in sync. **Skip to missing** lets you revisit suspected dropouts.
+- **Auto Record** now looks for complete V4 recordings when skipping songs.
+
+### ✍️ TTML Creator
+
+- **Next** and **End** stay on primary vocals or background vocals as you time each part. Select a word in the other part to switch.
+
 ## v1.8.0-fb19fee
 
 ### ✨ Highlights
