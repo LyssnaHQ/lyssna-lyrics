@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-32efacc
+
+### 🛠️ Fixes
+
+- Long singer groups wrap inside **Edit section**, keeping the dropdown and remove button visible. Group labels use commas and a final "&".
+
 ## v1.8.0-5a0e65e
 
 ### 🛠️ Fixes
