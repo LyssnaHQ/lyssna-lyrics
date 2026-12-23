@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-95735cb
+
+### 🛠️ Fixes
+
+- Contributor avatars refresh when you open Lyssna lyrics or return to Spotify, even when the lyrics are cached.
+
 ## v1.8.0-27eaccc
 
 ### 🛠️ Fixes
