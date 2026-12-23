@@ -2540,6 +2540,12 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   outline: none;
 }
 
+.lyssna-lyrics-view .lyssna-review-quote-menu .lyssna-quick-choice {
+  justify-content: flex-start;
+  gap: 8px;
+  white-space: nowrap;
+}
+
 .lyssna-lyrics-view .lyssna-review-quote-menu button:disabled {
   opacity: .45;
   cursor: default;

@@ -526,7 +526,8 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
           onSeek={seek} compact={compact} writers={fallbackWriters} upNext={upNext} syncPrompt={syncPrompt}
           reviewQuotes={!!onReviewQuote} followCue={wrappedCue} />}
       {onReviewQuote && quoteTarget && <ReviewQuoteMenu target={quoteTarget} view={view}
-        close={() => setQuoteTarget(undefined)} onQuote={onReviewQuote} />}
+        close={() => setQuoteTarget(undefined)} onQuote={onReviewQuote}
+        onCopy={text => void host.copyText(text, view).catch(() => host.notifyError("Couldn't copy the lyrics."))} />}
     </div>;
   }
   if (waiting && settings.lyrics_skeleton) return <LyricsSkeleton />;

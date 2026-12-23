@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type MouseEvent } from "react";
+import { ClipboardCopy, Copy, MessageSquare, MessageSquareText } from "lucide-react";
 import { wordGroups } from "../lyssna/lyric-motion";
 import type { Line, Lyrics } from "../lyssna/types";
 import { matchingReviewLines, matchingWordQuote, type ReviewQuote, type ReviewQuoteWord } from "./review-quotes";
@@ -55,11 +56,12 @@ export function reviewQuoteTarget(event: MouseEvent<HTMLElement>, lyrics: Lyrics
   return { x: left, y: bottom, line, word };
 }
 
-export function ReviewQuoteMenu({ target, view, close, onQuote }: {
+export function ReviewQuoteMenu({ target, view, close, onQuote, onCopy }: {
   target: ReviewQuoteTarget;
   view: Window;
   close(): void;
   onQuote(quote: ReviewQuote): void;
+  onCopy(text: string): void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -70,14 +72,16 @@ export function ReviewQuoteMenu({ target, view, close, onQuote }: {
     element.style.top = `${Math.max(8, Math.min(target.y, view.innerHeight - element.offsetHeight - 8))}px`;
     element.querySelector("button")?.focus({ preventScroll: true });
   }, [target, view]);
-  const choose = (quote: ReviewQuote) => {
-    menu.current?.hidePopover();
-    close();
-    onQuote(quote);
-  };
+  const copy = (quote: ReviewQuote) => onCopy(quote.text.trim());
+  const actions = [
+    { label: "Comment on line...", icon: MessageSquareText, quote: target.line, run: onQuote },
+    { label: "Comment on word...", icon: MessageSquare, quote: target.word, run: onQuote },
+    { label: "Copy line", icon: ClipboardCopy, quote: target.line, run: copy },
+    { label: "Copy word", icon: Copy, quote: target.word, run: copy },
+  ];
   return (
     <div ref={menu} className="lyssna-quick-popover lyssna-quick-source-list lyssna-review-quote-menu"
-      popover="auto" role="group" aria-label="Review feedback"
+      popover="auto" role="group" aria-label="Lyric actions"
       onToggle={(event) => {
         if (event.newState === "closed" && !menu.current?.matches(":popover-open")) close();
       }}
@@ -86,9 +90,17 @@ export function ReviewQuoteMenu({ target, view, close, onQuote }: {
         event.stopPropagation();
         menu.current?.hidePopover();
       }}>
-      <button type="button" className="lyssna-quick-choice" onClick={() => choose(target.line)}>Comment on line...</button>
-      <button type="button" className="lyssna-quick-choice" disabled={!target.word}
-        onClick={() => { if (target.word) choose(target.word); }}>Comment on word...</button>
+      {actions.map(({ label, icon: Icon, quote, run }) => (
+        <button key={label} type="button" className="lyssna-quick-choice" disabled={!quote}
+          onClick={() => {
+            if (!quote) return;
+            menu.current?.hidePopover();
+            close();
+            run(quote);
+          }}>
+          <Icon size={15} aria-hidden="true" />{label}
+        </button>
+      ))}
     </div>
   );
 }

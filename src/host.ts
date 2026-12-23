@@ -614,7 +614,7 @@ export function getHost() {
       windowButtonUpdate = windowButtonUpdate.catch(() => {}).then(() => nativeWindow.setWindowButtonsVisibility?.(visible));
       return windowButtonUpdate;
     },
-    async copyText(text: string, view = window) {
+    async copyText(text: string, view: Window = window) {
       const clipboard = (kit?.Platform.ClipboardAPI ?? spice?.Platform?.ClipboardAPI) as ClipboardAPI | undefined;
       if (clipboard?.copy) await clipboard.copy(text);
       else await view.navigator.clipboard.writeText(text);
