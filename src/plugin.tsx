@@ -960,10 +960,12 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const cinemaFullscreen = fullscreenMode === "cinema" && !displayFullscreen;
   const resumeDisplay = !externalCinema && fullscreenMode === "display" && !displayFullscreen && preferences.fullscreen_remember_state;
   const immersive = fullscreen || externalCinema;
-  const previewLyrics = showingOriginal ? submittedLyrics : draft;
-  const displayedPreview = useMemo(() => previewLyrics && submittedLyrics
-    ? { ...previewLyrics, credit: "Lyssna Reviews" } : previewLyrics, [previewLyrics, submittedLyrics]);
-  const foundLyrics = useTrackLyrics(track, duration, view, preferences, host, {
+  const displayedPreview = useMemo(() => draft && submittedLyrics
+    ? { ...draft, credit: "Lyssna Reviews" } : draft, [draft, submittedLyrics]);
+  // Uncurated lyrics could put the same pending submission on both sides of a review.
+  const lookupSettings = showingOriginal && submittedLyrics && preferences.lyrics_display_uncurated
+    ? { ...preferences, lyrics_display_uncurated: false } : preferences;
+  const foundLyrics = useTrackLyrics(track, duration, view, lookupSettings, host, {
     seasonal: preferences.lyrics_snowfall && !showCreator,
     paused: !!displayedPreview,
   });
@@ -1580,14 +1582,14 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
             <X size={15} aria-hidden="true" />
           </button>
           <span role="status">{review?.historical ? `Displaying: Version ${review.historical.version}` :
-            showingOriginal ? submittedLyrics ? "Showing submitted lyrics" : "Showing original lyrics"
+            showingOriginal ? "Showing original lyrics"
             : submittedLyrics ? "Showing the review preview" : "Showing your TTML draft"}</span>
           {!review?.historical && (review || preferences.ttml_creator) && openCreator && <button type="button" onClick={() => {
             if (fullscreen && !externalCinema) leaveFullscreen();
             openCreator();
           }}>{review && !currentReviewDraft ? "Open in Creator" : "Back to Creator"}</button>}
           {!review?.exact && <button type="button" aria-pressed={showingOriginal} onClick={() => setShowingOriginal(value => !value)}>
-            {submittedLyrics ? "Submitted Lyrics" : "Original lyrics"}
+            Original Lyrics
           </button>}
           <button type="button" aria-pressed={draftReviewer} onClick={() => setReviewerOverride(!draftReviewer)}>Reviewer mode</button>
         </div>}
