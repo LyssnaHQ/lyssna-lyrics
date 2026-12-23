@@ -1,5 +1,18 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-d1c9f8e
+
+### ✨ Highlights
+
+- Right-click any syllable in **TTML Creator** and choose **Adjust split**. Moving split points keeps existing timings. Adding or removing pieces redistributes timing within the affected span.
+- Paste a chorus, position the playhead, then right-click the selected lines and choose **Move timing to playhead**. The lines move together with their original spacing.
+
+### 🛠️ Fixes
+
+- Split words follow their own reading direction in mixed-language lines. You can also switch the display direction in the split dialog.
+- Static lyrics start higher in Now Playing and the main lyrics view. The lyrics pane no longer shows a white focus border or selects text during playback.
+- Apple Music appears in contributor credits at 50% overall share or higher, with a shorter label.
+
 ## v1.8.0-95735cb
 
 ### 🛠️ Fixes
