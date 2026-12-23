@@ -1540,7 +1540,11 @@ function editedLine(prior: CreatorLine, line: CreatorLine): CreatorLine {
     if ((!offset || index < left || inSuffix) && before[source] === after[index]) {
       return [{ ...previous[source], text: unit.text, joined: unit.joined }];
     }
-    return textUnits(unit.text, false).map((part, i) => i ? part : { ...part, joined: unit.joined });
+    const parts = textUnits(unit.text, false);
+    if (!offset && parts.length > 1) {
+      return divided({ ...previous[index], joined: unit.joined }, parts);
+    }
+    return parts.map((part, i) => i ? part : { ...part, joined: unit.joined });
   });
   if (!offset && left === limit) return { ...withoutSection(prior), ...line, units };
   const edited = { ...line, units };
@@ -2289,12 +2293,7 @@ export function editUnit(
   const punctuationOnly = parts.length === 1 &&
     parts[0].text.replace(/\p{P}/gu, "") === unit.text.replace(/\p{P}/gu, "");
   const replaced = sameText ? [unit] : punctuationOnly ? [{ ...unit, text: parts[0].text }]
-    : parts.map((part, index): CreatorUnit => ({
-      text: part.text,
-      joined: index === 0 ? unit.joined : part.joined,
-      ...(index === 0 && unit.explicitSpace && { explicitSpace: true }),
-      ...(parts.length === 1 && { start: unit.start, end: unit.end }),
-    }));
+    : divided(unit, parts);
   const after = line.units.slice(at.unit + 1);
   // Deleting a word's first syllable makes the next syllable start the word.
   const removedWordStart = !replaced.length && !unit.joined;
@@ -2491,22 +2490,23 @@ export const dropTrailingSpace = (lines: CreatorLine[], lineIndex: number) =>
     return rest;
   });
 
-function divided(unit: CreatorUnit, parts: string[], kind: "syllables" | "words" = "syllables"): CreatorUnit[] {
+// Plain strings are syllables. Parsed edits can mix syllables and separate words.
+function divided(unit: CreatorUnit, parts: string[] | CreatorUnit[]): CreatorUnit[] {
   const { start, end } = unit;
   const total = parts.length;
-  let before = 0;
-  return parts.map((text, index) => {
-    const piece: CreatorUnit = { text, joined: index ? kind === "syllables" : unit.joined, sungBy: unit.sungBy };
-    if (!index && unit.explicitSpace) piece.explicitSpace = true;
-    if (start !== undefined && end !== undefined) {
-      piece.start = Math.round(start + ((end - start) * before) / total);
-      before += 1;
-      piece.end = Math.round(start + ((end - start) * before) / total);
-    } else {
-      if (index === 0 && start !== undefined) piece.start = start;
-      if (index === parts.length - 1 && end !== undefined) piece.end = end;
-    }
-    return piece;
+  const boundary = (index: number) => {
+    if (index === 0) return start;
+    if (index === total) return end;
+    if (start !== undefined && end !== undefined)
+      return Math.round(start + ((end - start) * index) / total);
+  };
+  return parts.map((part, index) => {
+    const { text, joined } = typeof part === "string" ? { text: part, joined: true } : part;
+    return {
+      text, joined: index ? joined : unit.joined, sungBy: unit.sungBy,
+      ...(!index && unit.explicitSpace && { explicitSpace: true }),
+      start: boundary(index), end: boundary(index + 1),
+    };
   });
 }
 
@@ -2557,7 +2557,7 @@ function separateWords(unit: CreatorUnit, learned: LearnedSplits) {
   const words = unit.text.trim().split(/\s+/u);
   if (words.some(word => !/[\p{L}\p{N}]/u.test(word))) return unit;
   if (unit.start !== undefined && unit.end !== undefined && unit.end - unit.start < words.length) return unit;
-  return divided(unit, words, "words");
+  return divided(unit, words.map(text => ({ text, joined: false })));
 }
 
 /** Refine each timed piece independently, keeping all existing boundaries. */
