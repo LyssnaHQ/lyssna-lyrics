@@ -9,7 +9,7 @@ import { useCreatorEnvironment } from "./environment";
 import { artistNames, singerList, singerSeparator, voicesOf } from "./song-parts";
 import { artistKey, suggestVoiceColors, voiceKey } from "./voice-palette";
 import { headingVoices, useStoredVoiceColors, useVoiceColorFetch } from "./voice-suggestions";
-import { headingArtists, resolveSongVoices, type HeadingVoice } from "../lyssna/voice-colors";
+import { resolveSongVoices, type HeadingVoice } from "../lyssna/voice-colors";
 import type { CreatorLine } from "./ttml-creator-model";
 
 export interface SingerBox {
@@ -26,8 +26,7 @@ export function boxColor(box: SingerBox, colors: ReadonlyMap<string, string>) {
   return colors.get(voiceKey(box.name)) ?? (box.original && colors.get(voiceKey(box.original)));
 }
 
-// A shared vocal and its solo parts have separate timing and color assignments.
-// Only collapse the heading when one group covers the whole section.
+// Use the group's color for the separators when all solos belong to that group.
 function sharedVoice<T extends { name: string }>(voices: readonly T[]) {
   const groups = voices.filter(voice => artistNames(voice.name).length > 1);
   if (groups.length !== 1) return;
@@ -37,12 +36,11 @@ function sharedVoice<T extends { name: string }>(voices: readonly T[]) {
 
 export function SectionSingerHeading({ voices }: { voices: readonly HeadingVoice[] }) {
   const shared = sharedVoice(voices);
-  const solos = shared && new Map(voices.map(voice => [artistKey(voice.name), voice.rgb]));
-  const artists = headingArtists(shared ? [shared] : voices);
-  return <>{artists.map(({ name, before, rgb }, index) => (
+  // Each singer box is a distinct part, even when a soloist also sings in a group.
+  return <>{voices.map(({ name, before, rgb }, index) => (
     <Fragment key={index}>
       {shared && index > 0 ? <span style={{ color: `rgb(${shared.rgb})` }}> &amp; </span> : before}
-      <span style={{ color: `rgb(${solos?.get(artistKey(name)) ?? rgb})` }}>{name}</span>
+      <span style={{ color: `rgb(${rgb})` }}>{name}</span>
     </Fragment>
   ))}</>;
 }
