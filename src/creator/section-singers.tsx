@@ -167,9 +167,9 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, ur
               data-suggested={suggested(box) || undefined}>
               <i style={{ backgroundColor: color || (suggested(box) && suggestions.get(voiceKey(name))?.color) || automatic.get(voiceKey(name)) || "#ffffff" }} />
             </button>
-            <input aria-label={`Singer ${index + 1}`} dir="auto" value={name}
-              style={{ width: `${Math.max(3, name.length + 1)}ch` }}
-              onChange={event => onChange(boxes.map(box => box.id === id ? { ...box, name: event.target.value } : box))} />
+            <SuggestionInput view={view} label={`Singer ${index + 1}`} dir="auto" value={name}
+              openOnFocus="replace" options={options}
+              onChange={name => onChange(boxes.map(item => item.id === id ? { ...item, name } : item))} />
             <button type="button" aria-label={`Remove ${name}`} onClick={() => remove(id)}><X size={13} /></button>
           </div>
           {index < boxes.length - 1 &&
@@ -196,6 +196,6 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, ur
       onChange={color => onChange(boxes.map(box => box === active ? { ...box, color, automatic: false } : box))}
       onReset={() => onChange(boxes.map(box => box === active ? { ...box, color: null, automatic: !boxColor(box, colors) } : box))}
       onClose={() => setEditingColor(undefined)} />}
-    <small>{active ? "This color applies throughout the song." : "Press Enter to add a singer. Drag to reorder. Click a color to edit it."}</small>
+    <small>{active ? "This color applies throughout the song." : "Click a name to replace it. Press Enter to add a singer. Drag to reorder. Click a color to edit it."}</small>
   </div>;
 }

@@ -4,7 +4,7 @@ import { useAnchoredPopover } from "./anchored-popover";
 
 type SuggestionInputProps = Pick<ComponentPropsWithoutRef<"input">,
   "id" | "className" | "required" | "autoFocus" | "disabled" | "placeholder" | "maxLength" |
-  "aria-invalid" | "aria-describedby" | "name" | "onPaste"> & {
+  "aria-invalid" | "aria-describedby" | "name" | "onPaste" | "dir"> & {
   view: Window;
   label: string;
   value: string;
@@ -14,7 +14,7 @@ type SuggestionInputProps = Pick<ComponentPropsWithoutRef<"input">,
   onChange(value: string): void;
   onChoose?(value: string): void;
   onCommitText?(value: string): void;
-  openOnFocus?: boolean;
+  openOnFocus?: boolean | "replace";
   onFinish?(value?: string): void;
   children?: ReactNode;
 };
@@ -30,7 +30,8 @@ export function SuggestionInput({ view, label, value, selected = value, options,
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState<string>();
   const [active, setActive] = useState(-1);
-  const filter = optionKey((openOnFocus ? value : query)?.trim() ?? "");
+  const adding = openOnFocus === true;
+  const filter = optionKey((adding ? value : query)?.trim() ?? "");
   const matches = options.filter(option => optionKey(option).includes(filter));
   const expanded = !disabled && open && matches.length > 0;
   const highlighted = expanded ? matches[active] : undefined;
@@ -46,7 +47,7 @@ export function SuggestionInput({ view, label, value, selected = value, options,
   }
 
   function commit(option: string, accept = onChoose) {
-    setOpen(!!openOnFocus);
+    setOpen(adding);
     setQuery(undefined);
     setActive(-1);
     accept(option);
@@ -95,7 +96,7 @@ export function SuggestionInput({ view, label, value, selected = value, options,
           setActive(next);
         }
       }} />
-    {!openOnFocus && <button type="button" tabIndex={-1} disabled={disabled}
+    {!adding && <button type="button" tabIndex={-1} disabled={disabled}
       aria-label={`${expanded ? "Hide" : "Show"} ${label.toLowerCase()} suggestions`}
       onPointerDown={event => event.preventDefault()} onClick={() => { input.current?.focus(); setOpen(!open); setActive(-1); }}>
       <ChevronDown size={16} aria-hidden="true" />
