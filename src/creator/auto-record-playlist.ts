@@ -4,6 +4,7 @@ import { spotifySongKey, spotifySongUri } from "../spotify-song";
 import { logDiagnostic } from "../diagnostics";
 import { listRecordedTracks } from "./captured-replay";
 import { readRecordedPlaylist } from "./playlist-recordings";
+import { creatorOwnsRepeat } from "./repeat";
 
 type Run = {
   uri: string;
@@ -20,7 +21,8 @@ type Run = {
 export function autoRecordPlaylist(host: Host, sync: () => void) {
   let run: Run | undefined;
   let repeatChange = Promise.resolve();
-  const current = (target: Run) => run === target && host.playbackContextUri() === target.uri && playbackIsLocal();
+  const current = (target: Run) => run === target && !creatorOwnsRepeat(host) &&
+    host.playbackContextUri() === target.uri && playbackIsLocal();
 
   function restore(target: Run) {
     const previous = target.previous;
@@ -93,6 +95,7 @@ export function autoRecordPlaylist(host: Host, sync: () => void) {
     },
     // Hold automatic advances while checking whether the playlist should stop.
     hold(song: string) {
+      if (creatorOwnsRepeat(host)) return true;
       const uri = host.playbackContextUri();
       if (run && run.uri !== uri) stop();
       if (!uri) return false;

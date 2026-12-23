@@ -8,6 +8,11 @@ const sessions = new WeakMap<Host, symbol>();
 const pendingRestores = new WeakMap<Host, Promise<void>>();
 type RepeatSession = { users: number; enable(): void; stop(): void };
 const activeRepeat = new WeakMap<Host, RepeatSession>();
+
+export function creatorOwnsRepeat(host: Host) {
+  return activeRepeat.has(host) || pendingRestores.has(host);
+}
+
 const repeatRecoveryKey = "lyssna-lyrics.v1.creator-repeat";
 type RepeatChange = { previous: "off" | "context"; token: string };
 

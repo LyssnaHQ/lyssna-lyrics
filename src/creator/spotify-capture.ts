@@ -8,6 +8,7 @@ import { createSpectrumAnalyser, spectrumLevel, SPECTRUM_WINDOW_SIZE } from "./s
 import analyserSource from "./spectrum-analysis.js?raw";
 import { createCapturedReplay, recordedCoverage, savedAudioCleared, type RecordingGap, type RecordingPass, type ReplayPacket } from "./captured-replay";
 import { autoRecordPlaylist } from "./auto-record-playlist";
+import { creatorOwnsRepeat } from "./repeat";
 import { waitForPlayer } from "../playback";
 import { trackCapture } from "./capture-sessions";
 import { recordingRoute, recoverRecordingOutput } from "./recording-output";
@@ -160,7 +161,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       .catch(() => setMessage("Check Spotify's output and volume. Recording recovery failed."))
       .finally(() => { stoppingSession = undefined; });
   }
-  const shouldSkipComplete = () => autoRecording && state.skipComplete;
+  const shouldSkipComplete = () => autoRecording && state.skipComplete && !creatorOwnsRepeat(host);
   const playlist = autoRecordPlaylist(host, syncRecordingTrack);
 
   function cancelPlan() {

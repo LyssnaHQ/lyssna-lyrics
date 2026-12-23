@@ -674,6 +674,7 @@ type DetachedPreview = { playback?: CreatorPlayback };
 function PopoutView({ host, view, close, preview }: { host: Host; view: Window; close: () => void; preview?: DetachedPreview }) {
   const { track, playing: spotifyPlaying, narrating } = usePlayback(host, true);
   const draft = useDraftPreview(preview && track ? spotifySongUri(track.id) : undefined, true)?.lyrics;
+  useCreatorRepeat(host, host.notifyError, !!draft, draft ? track?.id : undefined);
   const localPlayback = preview?.playback?.trackId === track?.id ? preview?.playback : undefined;
   const playing = localPlayback?.playing ?? spotifyPlaying;
   const preferences = useLiveSettings();
@@ -932,8 +933,10 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   const { settings, active: reviewerMode } = useReviewerSettings(preferences, trackId, draftReviewer);
   const keepCreator = !!preview && (preferences.ttml_creator || !!reviewLyrics) && !!trackId && creatorTrackId === trackId;
   const reviewing = !showCreator && (!showingOriginal || !!submittedLyrics) && !!trackId && (reviewerMode || !!review);
-  const creatorRepeat = !!reviewEditor && (showCreator || (keepCreator && !showingOriginal));
-  useCreatorRepeat(host, host.notifyError, reviewing || creatorRepeat, reviewing ? trackId : undefined);
+  // Preview can outlive the editor, including while comparing the original.
+  const previewing = !!trackId && !!preview;
+  useCreatorRepeat(host, host.notifyError, reviewing || showCreator || previewing,
+    reviewing || previewing ? trackId : undefined);
   const attachedPlayback = (showCreator || keepCreator) && creatorPlayback?.trackId === trackId ? creatorPlayback : undefined;
   const detachedPlayback = detachedPreview?.playback?.trackId === trackId ? detachedPreview?.playback : undefined;
   const localPlayback = attachedPlayback ?? detachedPlayback;
