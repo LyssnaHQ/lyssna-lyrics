@@ -1,5 +1,16 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-99ae7f8
+
+### ✨ Highlights
+
+- Fresh **V4 recordings** check buffered audio for a clear song start. This can recover quiet opening notes when Spotify's playback clock starts late.
+
+### 🎙️ Recording
+
+- V4 keeps the playback clock estimate when the opening is unclear. Existing recordings keep their timing.
+- Diagnostic logs now show how Lyssna chose the start and how much silence it found at each end of the saved recording.
+
 ## v1.8.0-1f626f0
 
 ### ✨ Highlights
