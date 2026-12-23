@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-dd40e6d
+
+### ✨ Highlights
+
+- Returning to **TTML Creator** from lyric preview keeps your **Auto fetch** results for the same draft. You can still click **Auto fetch** to run it again.
+
 ## v1.8.0-99ae7f8
 
 ### ✨ Highlights
