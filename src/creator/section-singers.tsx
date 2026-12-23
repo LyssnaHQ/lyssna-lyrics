@@ -141,6 +141,9 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, ur
       {boxes.map((box, index) => {
         const { id, name } = box;
         const color = boxColor(box, colors);
+        const members = artistNames(name);
+        const displayName = members.map((member, i) =>
+          singerSeparator(i, members.length) + member).join("");
         return (
         <div key={id} className="ttml-singer-item" onDragOver={event => {
           if (drag !== undefined) setDrop(boundary(event, index));
@@ -169,7 +172,9 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, ur
             </button>
             <SuggestionInput view={view} label={`Singer ${index + 1}`} dir="auto" value={name}
               openOnFocus="replace" options={options}
-              onChange={name => onChange(boxes.map(item => item.id === id ? { ...item, name } : item))} />
+              onChange={name => onChange(boxes.map(item => item.id === id ? { ...item, name } : item))}>
+              <span className="ttml-singer-label" aria-hidden="true" dir="auto">{displayName}</span>
+            </SuggestionInput>
             <button type="button" aria-label={`Remove ${name}`} onClick={() => remove(id)}><X size={13} /></button>
           </div>
           {index < boxes.length - 1 &&

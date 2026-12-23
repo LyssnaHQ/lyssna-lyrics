@@ -1061,7 +1061,12 @@
   max-height: calc(100vh - 32px);
   overflow-y: auto;
 }
+.ttml-field.ttml-singers {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
 .ttml-singer-list {
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1104,21 +1109,43 @@
   background: transparent;
 }
 .ttml-singer-grip { cursor: grab; }
+.ttml-singer-box > button { flex: none; }
 .ttml-field .ttml-singer-box .lyssna-suggestion-control {
-  width: auto;
-  min-width: 0;
+  width: max-content;
+  min-width: 54px;
+  font-size: 13px;
+}
+/* Let the wrapping label size the field while the input handles editing. */
+.ttml-field .ttml-singer-box .ttml-singer-label {
+  display: block;
+  padding: 6px 26px 6px 2px;
+  color: #f3f3f3;
+  line-height: 18px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
 }
 .ttml-field .ttml-singer-box .lyssna-suggestion-control > input {
-  field-sizing: content;
-  width: auto;
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
   padding: 2px 25px 2px 2px;
-  min-width: 6ch;
-  max-width: min(32ch, 100%);
+  min-width: 0;
   border: 0;
   background: transparent;
   font-size: 13px;
 }
+.ttml-singer-box .lyssna-suggestion-control > input:not(:focus) {
+  opacity: 0;
+}
+.ttml-singer-box input:focus ~ .ttml-singer-label {
+  visibility: hidden;
+}
 .ttml-field .ttml-singer-box .lyssna-suggestion-control > button {
+  top: 50%;
+  translate: 0 -50%;
   width: 24px;
   height: 28px;
 }
