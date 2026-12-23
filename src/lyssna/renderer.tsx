@@ -14,7 +14,7 @@ import type { Line, Lyrics, Word } from "./types";
 import { defaults, type Settings } from "../settings";
 import { LyricCredits } from "../credits";
 import type { PositionFrame } from "../playback";
-import { resolveSongVoices, singerInkWeight, type HeadingVoice } from "./voice-colors";
+import { headingArtists, resolveSongVoices, singerInkWeight, type HeadingVoice } from "./voice-colors";
 
 export function activeLines(
   lines: { start_ms: number; end_ms: number; words?: Word[] }[],
@@ -1072,7 +1072,7 @@ const SectionHeading = memo(function SectionHeading({ line, blur, voices }: {
   return <div className={`lyric-section${line.opposite ? " opposite" : ""}`}
     dir="auto" style={{ "--blur": `${blur}px` } as CSSProperties}>
     <span className="rainbow-text">{line.section}{voices?.length ? " · " : ""}</span>
-    {voices?.length ? voices.map(({ before, name, rgb }, index) => <Fragment key={index}>
+    {voices?.length ? headingArtists(voices).map(({ before, name, rgb }, index) => <Fragment key={index}>
       {before && <span className="rainbow-text">{before}</span>}
       <span className="lyric-section-voice rainbow-text" style={{ "--voice-rgb": rgb } as CSSProperties}>{name}</span>
     </Fragment>) : null}

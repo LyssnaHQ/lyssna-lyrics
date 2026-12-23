@@ -195,7 +195,7 @@ import { romanizeLyrics } from "../lyssna/romanization";
 import { hasLyssnaSession, lyssnaAccountRequest } from "../lyssna-account";
 import type { LanguageMode } from "../lyssna/language-mode";
 import { creatorRomanizationKey, sameCreatorText, useCreatorRomanization } from "./romanization-view";
-import { resolveSongVoices } from "../lyssna/voice-colors";
+import { headingArtists, resolveSongVoices } from "../lyssna/voice-colors";
 import { MetadataDialog } from "./ttml-metadata";
 import { CreatorAudioFooter, CreatorPlay, CreatorSpectrogramToggle, CreatorSpeed, TtmlBar } from "./ttml-bar";
 import { creatorPlaybarSelector, type CreatorPlaybarSlots } from "./playbar";
@@ -4423,7 +4423,7 @@ export function TtmlCreator({
                     setMenu({ x: event.clientX, y: event.clientY, at: { line: lineIndex, unit: 0 }, kind: "section" });
                   }}>
                   {normalizeSongPart(line.part)}
-                  {line.singer && <> - {colors.headingVoices?.length ? colors.headingVoices.map(({ name, before, rgb }, index) => (
+                  {line.singer && <> - {colors.headingVoices?.length ? headingArtists(colors.headingVoices).map(({ name, before, rgb }, index) => (
                     <Fragment key={index}>{before}<span className="ttml-voice" style={voiceColorStyle(rgb)}>{name}</span></Fragment>
                   )) : line.singer}</>}
                 </button>

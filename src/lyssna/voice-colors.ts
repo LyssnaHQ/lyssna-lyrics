@@ -103,6 +103,15 @@ export interface HeadingVoice {
   before: string;
 }
 
+// Shared voices keep one color and timing identity. Only the displayed
+// heading counts their individual members when placing the final "&".
+export function headingArtists(voices: readonly HeadingVoice[]): HeadingVoice[] {
+  const artists = voices.flatMap(voice =>
+    artistNames(voice.name).map(name => ({ name, rgb: voice.rgb })),
+  );
+  return artists.map((artist, index) => ({ ...artist, before: singerSeparator(index, artists.length) }));
+}
+
 export interface LineVoice {
   /** RGB triplet (e.g. "199 155 255") for the voice singing this line. */
   lineRgb?: string;
