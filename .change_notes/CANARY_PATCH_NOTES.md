@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-5a0e65e
+
+### 🛠️ Fixes
+
+- Section headings in **TTML Creator** and playback now separate artists with commas and use "&" only before the last name.
+
 ## v1.8.0-b1f3966
 
 ### ✨ Highlights
