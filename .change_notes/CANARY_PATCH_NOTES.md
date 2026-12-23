@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-e4728e5
+
+### ✨ Highlights
+
+- Reduced the plugin download size by keeping recording diagnostics out of the background tools for audio export and visualization.
+
 ## v1.8.0-87ea344
 
 ### ✨ Highlights
