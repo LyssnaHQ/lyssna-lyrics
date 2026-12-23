@@ -47,7 +47,10 @@ type TrackRecording = { track?: RecordedSongInfo; uri: string; frames: number; s
   sealed?: boolean; sealVersion?: number; checkedGaps?: boolean; version?: 2 | 3 | 4 };
 export type RecordingVersion = 1 | 2 | 3 | 4;
 export type RecordingCoverage = { legacy?: RecordingCoverage; version?: RecordingVersion; uri: string; frames: number; sampleRate: number; sealed?: boolean };
-export type RecordingUpdate = RecordingCoverage & { seconds: number[]; duration?: number; missingFrames?: number };
+type RecordingEdges = { leadingZeroFrames: number; trailingZeroFrames: number; inspectedFrames: number };
+export type RecordingUpdate = RecordingCoverage & {
+  seconds: number[]; duration?: number; missingFrames?: number; edges?: RecordingEdges;
+};
 
 // Serialize writes for the same song across Spotify windows.
 function withRecordingWrite<T>(uri: string, write: () => Promise<T>): Promise<T> {
@@ -603,18 +606,41 @@ async function inspectGap(store: IDBObjectStore, key: string, rate: number, dura
   return removed;
 }
 
+// Measure the saved edges once during the existing completion scan. This
+// includes any overlap corrections and never adds audio samples to the log.
+function measureEdges(tile: Tile, rate: number, total: number, edges: RecordingEdges) {
+  const pcm = tile.samples;
+  if (!(pcm instanceof Uint8Array)) return;
+  const base = tile.index * rate;
+  const audible = (frame: number) => {
+    const at = frame * channels * pcm24Bytes;
+    return pcm24(pcm, at) !== 0 || pcm24(pcm, at + pcm24Bytes) !== 0;
+  };
+  for (const range of tile.ranges) {
+    const first = base + range.start;
+    const last = Math.min(total, base + range.end);
+    for (let i = first; i < Math.min(last, edges.leadingZeroFrames); i++) {
+      if (audible(i - base)) { edges.leadingZeroFrames = i; break; }
+    }
+    for (let i = last - 1; i >= Math.max(first, total - edges.trailingZeroFrames); i--) {
+      if (audible(i - base)) { edges.trailingZeroFrames = total - i - 1; break; }
+    }
+  }
+}
+
 async function sealRecording(tracks: IDBObjectStore, tiles: IDBObjectStore, record: TrackRecording, duration: number) {
   const rate = record.sampleRate!;
-  if (!couldBeComplete(record.frames, duration, rate)) return false;
-  const timings = await readTileTimings(tiles, record.uri);
-  const { full } = recordingTimeline(timings, rate, Math.ceil(duration * rate / 1000), duration, true);
-  if (full) {
-    tracks.put({ ...record, sealed: true, sealVersion: recordingSealVersion });
-    const uri = publicUri(record.uri);
-    deleteRecordingEntries(tracks.transaction, uri);
-    deleteRecordingEntries(tracks.transaction, v3Uri(uri));
-  }
-  return full;
+  if (!couldBeComplete(record.frames, duration, rate)) return;
+  const total = Math.ceil(duration * rate / 1000);
+  const inspectedFrames = Math.min(total, Math.round(rate * recordingEdgeToleranceMs / 1000));
+  const edges = { leadingZeroFrames: inspectedFrames, trailingZeroFrames: inspectedFrames, inspectedFrames };
+  const timings = await readTileTimings(tiles, record.uri, tile => measureEdges(tile, rate, total, edges));
+  if (!recordingTimeline(timings, rate, total, duration, true).full) return;
+  tracks.put({ ...record, sealed: true, sealVersion: recordingSealVersion });
+  const uri = publicUri(record.uri);
+  deleteRecordingEntries(tracks.transaction, uri);
+  deleteRecordingEntries(tracks.transaction, v3Uri(uri));
+  return edges;
 }
 
 // Earlier V4 builds accepted some short blocks of digital silence. Inspect
@@ -749,11 +775,11 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
       }));
       if (seconds.length) {
         tracks.put(next);
-        const sealed = await sealRecording(tracks, tiles, next, duration);
+        const edges = await sealRecording(tracks, tiles, next, duration);
         // A contiguous take covers every frame up to its last write. Only
         // re-read the timeline when a hole opens behind the recording head.
         const missingFrames = Math.max(0, writtenThrough - next.frames);
-        summary = { uri, sampleRate, frames: next.frames, sealed, seconds, duration, missingFrames };
+        summary = { uri, sampleRate, frames: next.frames, sealed: !!edges, edges, seconds, duration, missingFrames };
       }
     }
   } catch (error) {

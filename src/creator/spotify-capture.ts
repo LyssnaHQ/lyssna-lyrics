@@ -7,6 +7,7 @@ import { spectrumBars, VISUALISER_BARS } from "../lyssna/visualiser-frame";
 import { createSpectrumAnalyser, spectrumLevel, SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis.js";
 import analyserSource from "./spectrum-analysis.js?raw";
 import { createCapturedReplay, dropoutLimits, recordedCoverage, savedAudioCleared, type RecordingGap, type RecordingPass, type ReplayPacket } from "./captured-replay";
+import { openingConfirmationMs, pcm24Scale, recordingOrigin } from "./recording-origin";
 import { autoRecordPlaylist } from "./auto-record-playlist";
 import { creatorOwnsRepeat } from "./repeat";
 import { waitForPlayer } from "../playback";
@@ -30,6 +31,7 @@ type ReplayBatch = { suspect?: boolean; id: number; firstFrame: number; samples:
 type ReplayWindow = {
   id: number; uri: string; duration: number; pass: RecordingPass;
   from: number; until?: number; paused?: boolean; resumeAt?: number; origin?: number; offsets: number[]; sampledAt: number;
+  opening: boolean; latencyMs?: number;
   clockStart?: number; initialSpreadMs?: number; initialOriginFrame?: number;
   pending: ReplayBatch[]; leading: ReplayPacket[]; heard: boolean;
 };
@@ -39,7 +41,6 @@ const retryMessage = "Checking missing audio. Playback may jump back to retry.";
 const retryFailedMessage = "Some audio is still missing. Use Skip to missing to try again.";
 const dropoutMessage = "Possible audio dropout. Use Skip to missing to record the gap again.";
 const visualiserInterval = 20;
-const pcm24Scale = 0x800000;
 const seekSettlingMs = 160;
 const maxLatencyMs = 125;
 const songStartMs = 200;
@@ -394,6 +395,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
   const recordings = createCapturedReplay(
     (summary) => {
+      if (summary.edges) logDiagnostic("creator", "capture-v4-saved-edges", {
+        ...summary.edges, frames: summary.frames, sampleRate: summary.sampleRate, durationMs: summary.duration,
+      });
       if (summary.sealed) playlist.sealed(summary.uri);
       const track = recordingTrack;
       if (track?.uri === summary.uri) {
@@ -409,7 +413,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       }
       if (track?.uri === summary.uri && (summary.sealed || track.complete === undefined)) {
         track.complete = !!summary.sealed;
-        if (summary.sealed && track.attempts.length) logDiagnostic("creator", "recording-retry-complete", {
+        if (summary.edges && track.attempts.length) logDiagnostic("creator", "recording-retry-complete", {
           attempts: track.attempts.length, sampleRate: summary.sampleRate, frames: summary.frames,
         });
         if (summary.sealed && gapNotice()) setMessage("");
@@ -645,6 +649,22 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           window.origin = estimateOrigin(window);
           if (window.origin === undefined) return;
         }
+        if (window.opening) {
+          const clockOrigin = window.origin;
+          const lastBatch = window.pending.at(-1)!;
+          // Keep the complete search interval together, including a quiet
+          // pre-roll, until we can choose one origin for this entire pass.
+          if (!closing && lastBatch.firstFrame + lastBatch.samples.length / 2 < -clockOrigin + toFrame(maxLatencyMs + openingConfirmationMs)) return;
+          const opening = recordingOrigin(window.pending, window.from, clockOrigin, sampleRate, maxLatencyMs, window.latencyMs ?? 0);
+          window.origin = opening.origin;
+          window.opening = false;
+          logDiagnostic("creator", "capture-v4-opening", {
+            pass: window.id, reason: opening.reason, sampleRate, clockOrigin, originFrame: opening.origin,
+            correctionMs: (opening.origin - clockOrigin) * 1000 / sampleRate,
+            firstSignalMs: opening.firstSignal === undefined ? undefined : (opening.firstSignal + clockOrigin) * 1000 / sampleRate,
+            quietFrames: opening.quietFrames, bufferedFromMs: (window.pending[0].firstFrame + clockOrigin) * 1000 / sampleRate,
+          });
+        }
         const first = Math.max(window.from, toFrame(window.resumeAt ?? 0) - window.origin);
         const end = Math.min(window.until ?? Infinity, endFrame(window, window.origin));
         // Keep the newest packets in memory until a late pause update can no
@@ -677,6 +697,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             window.heard = true;
             const firstFrame = window.leading[0]?.startFrame ?? packet.startFrame;
             const audibleFrame = packet.startFrame + Math.floor(audible / 2);
+            if (firstFrame <= 0 && audibleFrame >= 0) logDiagnostic("creator", "capture-v4-first-audio", {
+              pass: window.id, firstCapturedMs: firstFrame * 1000 / sampleRate, audibleMs: audibleFrame * 1000 / sampleRate,
+            });
             if (window.resumeAt !== undefined && diagnosticLoggingEnabled()) {
               logDiagnostic("creator", "capture-resume-first-audio", {
                 pausedMs: window.resumeAt,
@@ -815,7 +838,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
               replay.until = finishAt ?? toFrame(previousClock.ms) - replay.origin - toFrame(replay.pass.placement?.offsetMs ?? 0);
             }
             const from = usePreroll ? Math.max(recordingFrom, audioMs - pauseBufferMs) : captureFrom;
-            replay = { id: ++nextReplayId, uri, duration, from: toFrame(from), resumeAt,
+            // Never re-anchor a seek, a mid-song resume or a gapless
+            // handoff to the preceding song's audio.
+            const starting = !previousClock || (!switched && previousClock.ms < songStartMs && !replay?.heard &&
+              previousClock.transportRevision === transportRevision);
+            const opening = starting && ms < songStartMs && (resumeAt === undefined || resumeAt === 0) && !recordingTrack?.hasAudio;
+            replay = { id: ++nextReplayId, uri, duration, from: toFrame(from), resumeAt, opening,
               pass: { track: song?.title && song.artists ? {
                 uri, title: song.title, artists: song.artists, album: song.album, cover: song.cover, duration,
               } : undefined }, offsets: [], sampledAt: -Infinity, pending: [], leading: [], heard: false };
@@ -828,6 +856,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           // Spotify can hold its clock at startup and catch up in a jump.
           // Keep the PCM buffered and wait for a consistent run of offsets.
           const latencyMs = captureDelayMs(audioContext, streamSettings.latency, now);
+          replay.latencyMs = latencyMs;
           replay.clockStart ??= audioMs;
           replay.sampledAt = audioMs;
           const offsets = replay.offsets;
@@ -841,7 +870,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             if ((ms >= songStartMs && spreadMs <= stableSpreadMs) || elapsedMs >= clockTimeoutMs) {
               replay.origin = estimateOrigin(replay);
               logDiagnostic("creator", "capture-v4-clock", {
-                latencyMs, positionMs: ms, originFrame: replay.origin, sampleRate, spreadMs, elapsedMs,
+                pass: replay.id, opening: replay.opening, latencyMs, positionMs: ms, originFrame: replay.origin, sampleRate, spreadMs, elapsedMs,
                 initialSpreadMs: replay.initialSpreadMs, initialOriginFrame: replay.initialOriginFrame,
               });
             }
