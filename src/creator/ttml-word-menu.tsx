@@ -5,8 +5,9 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { BookOpen, Check, ChevronRight, Info, type LucideIcon } from "lucide-react";
 import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaNeedsStaffAccess, subscribeLyssnaAccount } from "../lyssna-account";
 import { readActAs, subscribeActAs } from "../lyssna-act-as";
+import { lyssnaResponseError } from "../lyssna-api";
 import { syllableGuide } from "./syllable-guide";
-import { type LearnedSplits, cutAt, fitSplitToTiming, learnedKey, learnFrom, suggestSplit } from "./ttml-syllables";
+import { type LearnedSplits, cutAt, fitSplitToTiming, learnedKey, learnFrom, normalizeApostrophes, suggestSplit } from "./ttml-syllables";
 import { type CreatorUnit, type GeniusChanges, romajiSyllables, splitDetails, wordDirection } from "./ttml-creator-model";
 
 type SingerChoice = { label: string; checked: boolean; run: () => void };
@@ -292,11 +293,13 @@ function SharedSplit({ account, word, initial, onBack, onSaved }: {
     setSaving(true);
     setError("");
     try {
-      const response = await lyssnaAccountRequest(`/v1/admin/syllables/words/${word}`,
+      const response = await lyssnaAccountRequest(`/v1/admin/syllables/words/${word.replace(/'/g, "%27")}`,
         { parts, note: note.trim() || undefined }, "PUT", account, true);
-      if (!response?.ok) {
-        const problem = await response?.json().catch(() => undefined);
-        throw new Error(problem?.message || "Couldn't save the shared split. Check your staff access.");
+      if (!response) throw new Error("Couldn't save the shared split. Check your staff access.");
+      if (!response.ok) {
+        const problem = await response.json().catch(() => undefined);
+        if (problem?.message) throw new Error(problem.message);
+        throw await lyssnaResponseError(response, "save the shared split", problem?.error);
       }
       // Use the acknowledged edit while the next guide version propagates.
       // Only a full guide response replaces the persistent cache and ETag.
@@ -356,8 +359,8 @@ export function SplitDialog({
   const details = splitDetails(units, index);
   const { start, end } = details;
   const whole = details.word.text;
-  const sharedKey = learnedKey(whole);
-  const canShare = moderator && !acting && /^[a-z]{1,40}$/.test(sharedKey);
+  const sharedKey = normalizeApostrophes(learnedKey(whole));
+  const canShare = moderator && !acting && sharedKey.length <= 40 && /^[a-z]+(?:'[a-z]+)*$/.test(sharedKey);
   const unit = adjust ? details.word : units[index];
   const word = unit.text;
   const key = learnedKey(word);

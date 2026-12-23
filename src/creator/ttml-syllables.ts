@@ -64,8 +64,11 @@ function speechSplit(word: string): string[] {
   return merged;
 }
 
+// Only normalize shared dictionary keys. Apply the cuts to the original lyrics.
+export const normalizeApostrophes = (word: string) => word.replace(/[\u2018\u2019]/g, "'");
+
 function dictionarySplit(word: string): string[] | null {
-  const key = word.toLowerCase();
+  const key = normalizeApostrophes(word.toLowerCase());
   const { dictionary, single_sound, fallbacks } = syllableGuide();
   if (single_sound.test(key)) return [word];
   let entry = dictionary[key];
