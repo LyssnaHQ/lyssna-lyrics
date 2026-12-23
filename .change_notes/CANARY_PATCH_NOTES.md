@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-600204f
+
+### ✨ Highlights
+
+- In **TTML Creator**, deleting the opening words of a capitalized line now capitalizes the new first word. Lines that start lowercase stay lowercase.
+
 ## v1.8.0-7849b13
 
 ### ✨ Highlights
