@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-9f41f02
+
+### ✨ Highlights
+
+- When all lyrics fit on screen, credits sit just below the last line, even with **Pinned Lyrics Footer** enabled. Longer songs keep your usual footer placement.
+
 ## v1.8.0-0489b62
 
 ### ✨ Highlights
