@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-7849b13
+
+### ✨ Highlights
+
+- **TTML Creator** now waits for the whole line to be timed before automatically changing dashes, so a hyphen between syllables won't look like the end of a line while you sync.
+
 ## v1.8.0-1ecfebd
 
 ### ✨ Highlights
