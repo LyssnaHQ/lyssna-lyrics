@@ -233,9 +233,10 @@ export function autoFix(lines: CreatorLine[], report: FormatReport, untimed: boo
     if (index === undefined || issue.end > (limits.get(index) ?? Infinity)) continue;
     const changes = replace(issue.suggestion!, next);
     if (!changes || [...changes.keys()].some(i => issue.end > (limits.get(i) ?? Infinity))) continue;
-    // Partially timed exports can omit the new first word after a drag.
-    // Check the full editor row for each lead and backing vocal.
-    if ((songCase(issue) || issue.rule === "line_capital" || issue.rule === "all_caps") && [...changes].some(([i, row]) => {
+    // Missing words can change the apparent start of a line or leave a
+    // syllable's hyphen at the end. Wait for the full lead or backing row.
+    const needsFullLine = songCase(issue) || issue.rule === "line_capital" || issue.rule === "all_caps" || issue.rule === "dashes";
+    if (needsFullLine && [...changes].some(([i, row]) => {
       const before = next[i];
       if (!untimed && !lineTimingOnly(before) && !before.units.every(timed)) return true;
       if (issue.rule !== "line_capital" || songCase(issue)) return false;
