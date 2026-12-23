@@ -30,10 +30,13 @@ type ReplayBatch = { suspect?: boolean; id: number; firstFrame: number; samples:
 type ReplayWindow = {
   id: number; uri: string; duration: number; pass: RecordingPass;
   from: number; until?: number; paused?: boolean; resumeAt?: number; origin?: number; offsets: number[]; sampledAt: number;
+  clockStart?: number; initialSpreadMs?: number; initialOriginFrame?: number;
   pending: ReplayBatch[]; leading: ReplayPacket[]; heard: boolean;
 };
 const signalFloor = 10 ** (-120 / 20);
 const silentPlaybackLimitMs = 8000;
+const retryMessage = "Checking missing audio. Playback may jump back to retry.";
+const retryFailedMessage = "Some audio is still missing. Use Skip to missing to try again.";
 const dropoutMessage = "Possible audio dropout. Use Skip to missing to record the gap again.";
 const visualiserInterval = 20;
 const pcm24Scale = 0x800000;
@@ -43,6 +46,11 @@ const songStartMs = 200;
 // Spotify's confirmed pause position can trail its extrapolated clock.
 const pauseBufferMs = 400;
 const clockSamples = 9;
+const stableSpreadMs = 8;
+const clockTimeoutMs = 600;
+const maxGapRetries = 2;
+const maxTrackRetries = 12;
+const retryCooldownMs = 5000;
 const minimumVideo = { width: { max: 16 }, height: { max: 16 }, frameRate: { max: 1 } };
 
 function encodeCapture(samples: Float32Array) {
@@ -129,21 +137,23 @@ function captureError(error: unknown) {
   return error.message || error.name;
 }
 
-type CaptureState = { status: CaptureStatus; message: string; skipComplete: boolean; scope?: string; volumeLocked?: boolean };
-type GapPlan = { controller: AbortController; gaps?: RecordingGap[]; index: number; seeking: boolean };
-type RecordingTrack = { uri: string; duration: number; complete?: boolean; hasAudio?: boolean; plan?: GapPlan; advancing?: boolean };
+type CaptureState = { status: CaptureStatus; message: string; skipComplete: boolean; retryMissing: boolean; scope?: string; volumeLocked?: boolean };
+type GapPlan = { controller: AbortController; gaps?: RecordingGap[]; index: number; seeking: boolean; recheckAt?: number };
+type RecordingTrack = { uri: string; duration: number; complete?: boolean; hasAudio?: boolean; plan?: GapPlan; advancing?: boolean; attempts: number[]; missingFrames: number };
 type DeletedTrack = { uri: string; position: number; paused: boolean; restartRequestedUntil?: number };
 
 export function createSpotifyCapture(host: Host, view: Window & typeof globalThis = window) {
   const desktop = view.location.hostname === "xpui.app.spotify.com";
   const sharePrompt = desktop ? "Choose the Spotify window and enable window audio." : "Choose this Spotify tab and enable tab audio.";
   const listeners = new Set<() => void>();
-  let state: CaptureState = { status: "idle", message: "", skipComplete: false };
+  let state: CaptureState = { status: "idle", message: "", skipComplete: false, retryMissing: false };
   let session: { stop(message?: string): Promise<void> } | undefined;
   let stoppingSession: Promise<void> | undefined;
   let transportRevision = 0;
   let recordingAllowed = false;
   let autoRecording = false;
+  let retriesBlocked = false;
+  let retryAfter = 0;
   let skipContext: string | undefined;
   const skippedRecordings = new Set<string>();
   let recordingRevision = 0;
@@ -182,55 +192,100 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     recordingTrack.plan = undefined;
   }
 
-  function canAdvance(track: RecordingTrack) {
-    if (!shouldSkipComplete() || recordingTrack !== track || state.status !== "live" || !playbackIsLocal()) return false;
+  function liveTrack(track: RecordingTrack) {
+    if (recordingTrack !== track || state.status !== "live" || !playbackIsLocal()) return false;
     const song = host.track();
-    return !usingLocalAudio && !!song && spotifySongUri(song.id) === track.uri && host.duration() === track.duration &&
-      host.playing() && !host.paused() && !host.djNarrating() && host.repeat() !== "track";
+    return recordingAllowed && !usingLocalAudio && !!song && spotifySongUri(song.id) === track.uri &&
+      host.duration() === track.duration && host.playing() && !host.paused() && !host.djNarrating();
   }
 
+  function canAdvance(track: RecordingTrack) {
+    return shouldSkipComplete() && liveTrack(track) && host.repeat() !== "track";
+  }
+
+  function canFill(track: RecordingTrack) {
+    if (track.complete !== false || !route?.locked()) return false;
+    if (!state.retryMissing) return canAdvance(track);
+    return !retriesBlocked && view.performance.now() >= retryAfter && liveTrack(track);
+  }
+
+  const gapNotice = () => [dropoutMessage, retryMessage, retryFailedMessage].includes(state.message);
+  const attemptsFor = (track: RecordingTrack, gap: RecordingGap) =>
+    track.attempts.filter(start => Math.abs(start - gap.start) < 250).length;
+
   function skipRecordedAudio(track: RecordingTrack) {
+    const position = host.position();
+    if (!Number.isFinite(position) || track.plan?.seeking) return;
+    if (track.plan?.recheckAt !== undefined) {
+      if (position < track.plan.recheckAt) return;
+      cancelPlan();
+    }
     if (!track.plan) {
-      // Read the V4 timeline once per pass. New recordings play continuously.
       const plan: GapPlan = { controller: new AbortController(), index: 0, seeking: false };
       track.plan = plan;
-      if (!track.hasAudio) return;
+      if (!track.hasAudio) { plan.gaps = []; return; }
       const timer = view.setTimeout(() => plan.controller.abort(), 8000);
-      void recordings.missing(track.uri, track.duration, plan.controller.signal).then(gaps => {
-        if (track.plan !== plan || plan.controller.signal.aborted) return;
-        plan.gaps = gaps;
+      // Let pending writes and overlap repairs finish before choosing a seek.
+      void flushReplay().then(() => recordings.missing(track.uri, track.duration, plan.controller.signal)).then(gaps => {
+        if (track.plan !== plan || plan.controller.signal.aborted || track.complete) return;
+        plan.gaps = state.retryMissing ? gaps.filter(gap => attemptsFor(track, gap) < maxGapRetries) : gaps;
+        if (plan.gaps.length < gaps.length && (!state.message || gapNotice())) setMessage(retryFailedMessage);
+        else if (state.message === retryMessage && gaps.every(gap => gap.end >= track.duration)) setMessage("");
         syncRecordingTrack();
       }).catch(() => {
-        if (!plan.controller.signal.aborted) logDiagnostic("creator", "auto-record-gap-lookup-failed");
+        if (track.plan !== plan) return;
+        if (state.retryMissing && (!state.message || gapNotice())) setMessage(retryFailedMessage);
+        logDiagnostic("creator", "auto-record-gap-lookup-failed");
       }).finally(() => view.clearTimeout(timer));
       return;
     }
     const plan = track.plan;
     const gaps = plan.gaps;
-    if (!gaps || plan.seeking || plan.index >= gaps.length || !route?.locked()) return;
-    const position = host.position();
-    if (!Number.isFinite(position)) return;
-    // Leave a recorded shoulder after each gap for alignment. Nearby gaps
-    // share one continuous pass instead of seeking back over the same audio.
+    if (!gaps || plan.index >= gaps.length) return;
     if (plan.index && position < gaps[plan.index - 1].end + 750) return;
     const gap = gaps[plan.index];
-    // If automatic skipping was enabled during the fade, back up to the
-    // audible lead-in. Later gaps can use the pass already in progress.
-    const latestStart = gap.ending ? gap.seek + 250 : gap.start + songStartMs;
-    if (position >= gap.seek - 250 && (position <= latestStart || plan.index > 0)) {
+    const retry = state.retryMissing;
+    const tail = gap.end >= track.duration;
+    const entered = () => {
       plan.index++;
+      // Wait for the right side of the gap to reach storage. A failed
+      // match may produce no save event, so also check on the player clock.
+      if (retry && !tail) plan.recheckAt = gap.end + 1500;
+    };
+    // An open tail often just represents buffered audio still being written.
+    const latestStart = retry ? gap.start + (tail ? 2000 : 0)
+      : gap.ending ? gap.seek + 250 : gap.start + songStartMs;
+    if (position >= gap.seek - 250 && (position <= latestStart || plan.index > 0)) {
+      entered();
       return;
     }
-    const valid = () => track.plan === plan && !track.complete && canAdvance(track);
+    if (retry && track.attempts.length >= maxTrackRetries) {
+      plan.gaps = [];
+      if (!state.message || gapNotice()) setMessage(retryFailedMessage);
+      return;
+    }
+    const revision = transportRevision;
+    const valid = () => track.plan === plan && canFill(track);
     plan.seeking = true;
     void host.seek(gap.seek, () => {
-      if (!valid()) return false;
-      plan.index++;
+      if (!valid() || transportRevision !== revision) return false;
+      if (retry) {
+        track.attempts.push(gap.start);
+        if (!state.message || gapNotice()) setMessage(retryMessage);
+        logDiagnostic("creator", "recording-retry", {
+          startMs: gap.start, endMs: gap.end, seekMs: gap.seek, attempt: attemptsFor(track, gap),
+        });
+      }
+      entered();
       transportRevision++;
       return true;
     }).then(() => waitForPlayer(host, () => !valid() || Math.abs(host.position() - gap.seek) < 1000, 2000))
+      .then(arrived => { if (!arrived && valid()) throw new Error("Seek timed out."); })
       .catch(() => {
+        if (track.plan !== plan) return;
         plan.gaps = [];
+        plan.recheckAt = undefined;
+        if (retry && (!state.message || gapNotice())) setMessage(retryFailedMessage);
         logDiagnostic("creator", "auto-record-seek-failed");
       })
       .finally(() => { plan.seeking = false; });
@@ -244,8 +299,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
   function syncAutoRecording(track: RecordingTrack) {
     if (autoRecording && playlist.hold(track.uri)) return;
-    if (track.complete === undefined || !canAdvance(track)) return;
-    if (!track.complete) return skipRecordedAudio(track);
+    if (canFill(track)) return skipRecordedAudio(track);
+    if (!track.complete || !canAdvance(track)) return;
     const context = host.playbackContextUri();
     if (context !== skipContext) {
       skipContext = context;
@@ -283,14 +338,14 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       }
     }
     const duration = canRecord && uri && uri !== deletedTrack?.uri ? host.duration() : 0;
-    if (state.message === dropoutMessage && (!duration || recordingTrack?.uri !== uri)) setMessage("");
+    if (gapNotice() && (!duration || recordingTrack?.uri !== uri)) setMessage("");
     if (uri && duration > 0) {
       if (recordingTrack?.uri === uri && recordingTrack.duration === duration) {
         syncAutoRecording(recordingTrack);
         return;
       }
       cancelPlan();
-      const target: RecordingTrack = { uri, duration };
+      const target: RecordingTrack = { uri, duration, attempts: [], missingFrames: 0 };
       recordingTrack = target;
       void recordedCoverage(uri, true).then(saved => {
         if (recordingTrack !== target || target.complete) return;
@@ -301,7 +356,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         if (complete) playlist.sealed(uri);
         else skippedRecordings.clear();
         syncVolumeLock();
-        if (autoRecording) syncRecordingTrack();
+        if (autoRecording || state.retryMissing) syncRecordingTrack();
       }).catch(() => {
         if (route && recordingTrack === target) void session?.stop("Couldn't check saved recording progress.");
       });
@@ -340,10 +395,24 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   const recordings = createCapturedReplay(
     (summary) => {
       if (summary.sealed) playlist.sealed(summary.uri);
-      if (recordingTrack?.uri === summary.uri) recordingTrack.hasAudio = true;
-      if (recordingTrack?.uri === summary.uri && (summary.sealed || recordingTrack.complete === undefined)) {
-        recordingTrack.complete = !!summary.sealed;
-        if (summary.sealed && state.message === dropoutMessage) setMessage("");
+      const track = recordingTrack;
+      if (track?.uri === summary.uri) {
+        track.hasAudio = true;
+        if (summary.sealed) cancelPlan();
+        else if (state.retryMissing && summary.missingFrames !== undefined) {
+          const plan = track.plan;
+          if (summary.missingFrames > track.missingFrames && plan && !plan.seeking && plan.recheckAt === undefined) {
+            plan.recheckAt = 0;
+          }
+          track.missingFrames = summary.missingFrames;
+        }
+      }
+      if (track?.uri === summary.uri && (summary.sealed || track.complete === undefined)) {
+        track.complete = !!summary.sealed;
+        if (summary.sealed && track.attempts.length) logDiagnostic("creator", "recording-retry-complete", {
+          attempts: track.attempts.length, sampleRate: summary.sampleRate, frames: summary.frames,
+        });
+        if (summary.sealed && gapNotice()) setMessage("");
         syncVolumeLock();
       }
       view.dispatchEvent(new CustomEvent(recordedAudioSaved, { detail: summary }));
@@ -361,7 +430,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     if (session || stoppingSession) return;
     const devices = view.navigator.mediaDevices;
     if (!devices?.getDisplayMedia) {
-      publish({ status: "idle", scope, skipComplete: false, message: "This Spotify client doesn't support audio sharing." });
+      publish({ retryMissing: state.retryMissing, status: "idle", scope, skipComplete: false, message: "This Spotify client doesn't support audio sharing." });
       return;
     }
 
@@ -425,7 +494,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         stoppingSession = undefined;
         outputGuard?.schedule();
       });
-      publish({ status: "idle", message: notice, scope, skipComplete: false });
+      publish({ retryMissing: state.retryMissing, status: "idle", message: notice, scope, skipComplete: false });
       return stopping;
     };
     const active = { stop };
@@ -436,7 +505,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     });
     view.addEventListener(savedAudioCleared, recordingCleared);
     untrack = trackCapture(stop);
-    publish({ status: "selecting", message: sharePrompt, scope, skipComplete: false });
+    publish({ retryMissing: state.retryMissing, status: "selecting", message: sharePrompt, scope, skipComplete: false });
     try {
       const here = await checkLocalPlayback();
       if (session !== active) return;
@@ -572,7 +641,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       function writeReplay(window: ReplayWindow, closing = false) {
         if (!window.pending.length) return;
         if (window.origin === undefined) {
-          if (!closing && window.offsets.length < clockSamples && window.pending.length < 10) return;
+          if (!closing && window.pending.length < 10) return;
           window.origin = estimateOrigin(window);
           if (window.origin === undefined) return;
         }
@@ -755,14 +824,28 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             if (resumeAt !== undefined) logDiagnostic("creator", "capture-resumed", { pausedMs: resumeAt, positionMs: ms });
           }
         }
-        if (replay && replay.origin === undefined && replay.offsets.length < clockSamples && toFrame(audioMs) >= replay.from && audioMs - replay.sampledAt >= 15) {
+        if (replay && replay.origin === undefined && toFrame(audioMs) >= replay.from && audioMs - replay.sampledAt >= 15) {
+          // Spotify can hold its clock at startup and catch up in a jump.
+          // Keep the PCM buffered and wait for a consistent run of offsets.
           const latencyMs = captureDelayMs(audioContext, streamSettings.latency, now);
-          replay.offsets.push(toFrame(ms - audioMs - latencyMs));
-          if (replay.offsets.length === clockSamples) logDiagnostic("creator", "capture-v4-clock", {
-            latencyMs, positionMs: ms, originFrame: estimateOrigin(replay), sampleRate,
-            spreadMs: (Math.max(...replay.offsets) - Math.min(...replay.offsets)) * 1000 / sampleRate,
-          });
+          replay.clockStart ??= audioMs;
           replay.sampledAt = audioMs;
+          const offsets = replay.offsets;
+          offsets.push(toFrame(ms - audioMs - latencyMs));
+          if (offsets.length > clockSamples) offsets.shift();
+          if (offsets.length === clockSamples) {
+            const spreadMs = (Math.max(...offsets) - Math.min(...offsets)) * 1000 / sampleRate;
+            replay.initialSpreadMs ??= spreadMs;
+            replay.initialOriginFrame ??= estimateOrigin(replay);
+            const elapsedMs = audioMs - replay.clockStart;
+            if ((ms >= songStartMs && spreadMs <= stableSpreadMs) || elapsedMs >= clockTimeoutMs) {
+              replay.origin = estimateOrigin(replay);
+              logDiagnostic("creator", "capture-v4-clock", {
+                latencyMs, positionMs: ms, originFrame: replay.origin, sampleRate, spreadMs, elapsedMs,
+                initialSpreadMs: replay.initialSpreadMs, initialOriginFrame: replay.initialOriginFrame,
+              });
+            }
+          }
         }
         previousClock = { ...playback, now };
         return { uri, duration, ms, audioMs };
@@ -833,7 +916,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             const window = replayWindows.get(data.id);
             if (!window || window.uri === deletedTrack?.uri || (recordingTrack?.uri === window.uri && recordingTrack.complete)) return;
             const dropout = queueCaptureBatch(window.pending, data, sampleRate);
-            if (dropout && window === replay && window.heard && !state.message) setMessage(dropoutMessage);
+            if (dropout && window === replay && window.heard && !state.message) setMessage(state.retryMissing ? retryMessage : dropoutMessage);
             writeReplay(window);
             return;
           }
@@ -905,6 +988,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       if (!session && !stoppingSession) confirmVolumeChanges(output => void start(scope, output));
     },
     async skipToMissing(uri: string) {
+      if (state.retryMissing) {
+        cancelPlan();
+        retryAfter = view.performance.now() + retryCooldownMs;
+      }
       const track = host.track();
       const duration = host.duration();
       if (!await checkLocalPlayback()) throw new Error(localPlaybackMessage);
@@ -950,7 +1037,26 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       publish({ ...state, skipComplete });
       if (shouldSkipComplete()) syncProcessing?.();
     },
-    setRecordingMode(editorOpen: boolean, autoRecord: boolean) {
+    blockRetries(block: boolean) {
+      retriesBlocked = block;
+      if (block && state.retryMissing) cancelPlan();
+    },
+    deferRetries() {
+      retryAfter = view.performance.now() + retryCooldownMs;
+    },
+    setRecordingMode(editorOpen: boolean, autoRecord: boolean, retryMissing = state.retryMissing) {
+      if (retryMissing !== state.retryMissing) {
+        cancelPlan();
+        if (recordingTrack) {
+          recordingTrack.attempts = [];
+          // Turning retries off must also stop a pending rewind when the
+          // separate skip-complete control is still enabled.
+          if (!retryMissing && shouldSkipComplete()) {
+            recordingTrack.plan = { controller: new AbortController(), gaps: [], index: 0, seeking: false };
+          }
+        }
+        publish({ ...state, retryMissing, message: gapNotice() ? (retryMissing ? retryMessage : dropoutMessage) : state.message });
+      }
       const allowed = editorOpen || autoRecord;
       const wasSkipping = shouldSkipComplete();
       autoRecording = autoRecord && !editorOpen;
@@ -972,6 +1078,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       if (!allowed) void flushReplay();
     },
     transportChanged(position?: number) {
+      if (state.retryMissing) {
+        retryAfter = view.performance.now() + retryCooldownMs;
+        cancelPlan();
+      }
       transportRevision++;
       if (deletedTrack) {
         deletedTrack.restartRequestedUntil = position !== undefined && position >= 0 && position < songStartMs

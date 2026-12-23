@@ -3,6 +3,7 @@ import { Dropdown } from "../dropdown";
 import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { AudioLines, ChevronRight, Download, HardDrive, RotateCcw, SkipForward, Square, Trash2 } from "lucide-react";
 import { useAnchoredPopover } from "../anchored-popover";
+import { readSettings, saveSettings } from "../settings";
 import { Toggle } from "../lyssna/setting-row";
 import { findPlaybarCover } from "../now-playing";
 import type { RecordingStatus } from "./environment";
@@ -91,7 +92,7 @@ export function RecordingDetails({ view, track, capture, percent, isLegacy, lega
   const [exporting, setExporting] = useState(false);
   const [seeking, setSeeking] = useState(false);
   const [error, setError] = useState("");
-  const { status, skipComplete } = useSyncExternalStore(capture.subscribe, capture.state);
+  const { status, skipComplete, retryMissing } = useSyncExternalStore(capture.subscribe, capture.state);
   const complete = percent === 100;
   async function exportRecording() {
     setExporting(true);
@@ -120,6 +121,13 @@ export function RecordingDetails({ view, track, capture, percent, isLegacy, lega
           } catch (why) { setError(why instanceof Error ? why.message : "Couldn’t find missing audio."); }
           finally { setSeeking(false); }
         }}><SkipForward size={15} aria-hidden="true" />{seeking ? "Finding missing audio…" : "Skip to missing"}</button>}
+        <label className="ttml-recording-toggle" title="While recording, seek back to missing audio in this song. Retry up to twice per gap, even on repeat one.">
+          <span>Auto-retry missing audio</span>
+          <Toggle label="Auto-retry missing audio" checked={retryMissing} onChange={checked => {
+            try { saveSettings({ ...readSettings(), recording_retry_missing: checked }); }
+            catch { setError("Couldn't save the retry setting."); }
+          }} />
+        </label>
         <label className="ttml-recording-toggle" title="Auto Record jumps to missing audio and skips to the next song as soon as V4 reaches 100%. Older recordings are upgraded.">
           <span>Skip if V4 is 100%</span>
           <Toggle label="Skip if V4 is 100%" checked={skipComplete} disabled={status !== "live"} onChange={capture.setSkipComplete} />

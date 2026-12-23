@@ -1818,7 +1818,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     detached?.view.document.documentElement.toggleAttribute(popupGlassAttribute, !!settings.liquid_glass);
     autoRecord = settings.ttml_creator && settings.auto_record;
     promptAutoRecord = settings.auto_record_prompt;
-    capture.setRecordingMode(creatorOpen, autoRecord);
+    capture.setRecordingMode(creatorOpen, autoRecord, settings.recording_retry_missing);
     showPlaybarPopout = settings.cinema_lyrics;
     showPlaybarCinema = settings.cinema_window;
     const stopCreator = creatorEnabled && !settings.ttml_creator && !sidebar;

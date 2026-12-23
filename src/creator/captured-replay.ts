@@ -47,7 +47,7 @@ type TrackRecording = { track?: RecordedSongInfo; uri: string; frames: number; s
   sealed?: boolean; sealVersion?: number; checkedGaps?: boolean; version?: 2 | 3 | 4 };
 export type RecordingVersion = 1 | 2 | 3 | 4;
 export type RecordingCoverage = { legacy?: RecordingCoverage; version?: RecordingVersion; uri: string; frames: number; sampleRate: number; sealed?: boolean };
-export type RecordingUpdate = RecordingCoverage & { seconds: number[]; duration?: number };
+export type RecordingUpdate = RecordingCoverage & { seconds: number[]; duration?: number; missingFrames?: number };
 
 // Serialize writes for the same song across Spotify windows.
 function withRecordingWrite<T>(uri: string, write: () => Promise<T>): Promise<T> {
@@ -726,6 +726,7 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
         duration: duration || previous?.duration,
         version: 4, checkedGaps: true,
       };
+      let writtenThrough = 0;
       await Promise.all([...changes].map(async ([index, writes]) => {
         const existing = await result<Tile | undefined>(tiles.get([uri, index]));
         const tile: Tile = existing ?? { uri, index, samples: new Uint8Array(sampleRate * channels * pcm24Bytes), ranges: [] };
@@ -740,6 +741,7 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
         if (!changed) return;
         tile.samples = packed;
         const frames = coverage(tile.ranges);
+        writtenThrough = Math.max(writtenThrough, index * sampleRate + tile.ranges.at(-1)!.end);
         next.frames += frames - before;
         if (next.bytes !== undefined) next.bytes += tileBytes(tile) - previousBytes;
         tiles.put(tile);
@@ -748,7 +750,10 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
       if (seconds.length) {
         tracks.put(next);
         const sealed = await sealRecording(tracks, tiles, next, duration);
-        summary = { uri, sampleRate, frames: next.frames, sealed, seconds, duration };
+        // A contiguous take covers every frame up to its last write. Only
+        // re-read the timeline when a hole opens behind the recording head.
+        const missingFrames = Math.max(0, writtenThrough - next.frames);
+        summary = { uri, sampleRate, frames: next.frames, sealed, seconds, duration, missingFrames };
       }
     }
   } catch (error) {

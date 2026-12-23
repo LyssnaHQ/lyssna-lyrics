@@ -213,6 +213,10 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     setAuditioning(false);
     return at;
   }, []);
+  useLayoutEffect(() => {
+    capture.blockRetries(previewing || spotifyPreview || auditioning || waiting);
+    return () => capture.blockRetries(false);
+  }, [capture, previewing, spotifyPreview, auditioning, waiting]);
   const activeScrub = useRef<CreatorScrub>(undefined);
   const playbackClock = useMemo(createCreatorPlaybackClock, []);
   const edgeSeek = useRef(0);
@@ -528,6 +532,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
 
   const lastSample = useRef<{ uri: string; paused: boolean; position: number; now: number }>(undefined);
   const read: CreatorEnvironmentValue["read"] = useCallback((at, timing, purpose) => {
+    if (purpose === "tap") capture.deferRetries();
     const now = view.performance.now();
     const audition = exactClip.current;
     if (audition && audition.uri === current?.uri) {
@@ -567,7 +572,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       mediaSampleMs: element ? element.currentTime * 1000 + (replay?.startMs ?? 0) : spotifyPosition,
       seekRevision: playbackClock.seekRevision(), paused: element ? element.paused : paused, seeking: element ? element.seeking : false });
     return Math.max(replay?.startMs ?? 0, Math.min(position, replay?.endMs ?? (duration || Infinity)));
-  }, [audioForSong, current?.uri, duration, host, playbackClock, view]);
+  }, [audioForSong, capture, current?.uri, duration, host, playbackClock, view]);
 
   // Spotify can consume Space before the editor receives keydown. Its action
   // arrives before the paused state, while getProgress() is still advancing.
