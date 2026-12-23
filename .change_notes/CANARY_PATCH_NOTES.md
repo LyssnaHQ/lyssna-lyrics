@@ -1,5 +1,17 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-4075891
+
+### ✨ Highlights
+
+- New **V4 recordings** account for audio processing delay as well as the shared stream's delay to improve start timing.
+- Lyssna rechecks earlier V4 recordings as you open them. Use **Skip to missing** to revisit short dropouts or missing endings without starting over.
+
+### 🎙️ Recording
+
+- Recording catches more short dropouts and checks the audio on both sides during repair. A matching pause on a second pass can count as part of the song.
+- A missing block at the end of a song now keeps progress below 100%.
+
 ## v1.8.0-1dd51a0
 
 ### ✨ Highlights
