@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-b1f3966
+
+### ✨ Highlights
+
+- In **TTML Creator**, click a singer's name in **Edit section** and choose a replacement from the dropdown. Their lines and words switch to the new singer without changing the timing.
+
 ## v1.8.0-d1c9f8e
 
 ### ✨ Highlights
