@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-021e79c
+
+### 🛠️ Fixes
+
+- Lyrics without word timing now wrap at word boundaries. Long strings without spaces wrap when they would otherwise run off the screen.
+
 ## v1.8.0-1411c5c
 
 ### 🛠️ Fixes
