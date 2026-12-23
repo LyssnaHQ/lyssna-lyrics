@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-9b50e6c
+
+### ✨ Highlights
+
+- In **TTML Creator**, **Done** keeps unchanged lyrics timed, including Korean and other scripts where several characters share one timing. Editing one repeated line also keeps the other occurrences in sync.
+- When two singers have solo and shared parts, the Creator heading shows each name once in its solo color. The **&** uses their shared color. All three parts stay editable in **Edit section**.
+
 ## v1.8.0-95330a2
 
 ### ✨ Highlights
