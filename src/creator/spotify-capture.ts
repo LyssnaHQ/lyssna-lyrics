@@ -299,7 +299,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   }
 
   function syncAutoRecording(track: RecordingTrack) {
-    if (autoRecording && playlist.hold(track.uri)) return;
+    // Reviewer and Creator own Repeat One. Allow gap repairs there, while canAdvance still blocks Next.
+    if (autoRecording && !creatorOwnsRepeat(host) && playlist.hold(track.uri)) return;
     if (canFill(track)) return skipRecordedAudio(track);
     if (!track.complete || !canAdvance(track)) return;
     const context = host.playbackContextUri();

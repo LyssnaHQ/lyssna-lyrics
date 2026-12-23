@@ -633,7 +633,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         </Dropdown>
       </SettingRow>,
       (settings.ttml_creator || searching) && flag("recording_retry_missing", "Auto-retry missing audio",
-        "While recording, seek back to fill gaps in the current song. Try each gap up to twice. This also works on repeat one and leaves the next song up to you.",
+        "While recording, seek back to fill gaps in the current song. Try each gap up to twice, even in Reviewer mode or on Repeat One.",
         "recording retry automatic repair skip missing dropout V4", settings.ttml_creator ? undefined : "Turn on TTML Creator first."),
       (settings.ttml_creator || searching) && (!!outputs.length || !!settings.recording_output) &&
         <SettingRow key="recording_output" label="Recording output"

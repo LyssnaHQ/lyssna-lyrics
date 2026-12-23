@@ -1536,7 +1536,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       <CreatorSurface host={host} view={view} settings={preferences} close={closeCreator ?? close}
         renderSettings={(creatorSections, close, controlsAction) => <SettingsPanel {...settingsPanelProps}
           creatorSections={creatorSections} controlsAction={controlsAction} close={close} />}
-        reviewEditor={reviewEditor} previewing={keepCreator}
+        reviewEditor={reviewEditor} previewing={keepCreator} reviewing={reviewing}
         capture={capture} confirmFirstUpload={confirmFirstUpload}
         onSubmitted={showSubmission}
         onLocalPlayback={setCreatorPlayback} manageStoredData={(trigger) => {

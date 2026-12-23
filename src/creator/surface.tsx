@@ -92,7 +92,7 @@ function creatorScale(view: Window) {
 }
 
 type SurfaceProps = {
-  host: Host; view: Window; settings: Settings; close: () => void; previewing: boolean;
+  host: Host; view: Window; settings: Settings; close: () => void; previewing: boolean; reviewing: boolean;
   capture: SpotifyCapture;
   renderSettings: RenderCreatorSettings;
   reviewEditor: ReviewEditor;
@@ -147,7 +147,7 @@ function AutomationPrompt({ glass, choose }: { glass: boolean; choose: (allowed:
   </dialog>;
 }
 
-function CreatorSession({ host, view: owner, settings, close, reviewEditor, previewing, onLocalPlayback, onSubmitted, manageStoredData, capture, confirmFirstUpload, renderSettings, allowed }: SurfaceProps & { allowed?: boolean }) {
+function CreatorSession({ host, view: owner, settings, close, reviewEditor, previewing, reviewing, onLocalPlayback, onSubmitted, manageStoredData, capture, confirmFirstUpload, renderSettings, allowed }: SurfaceProps & { allowed?: boolean }) {
   const waiting = allowed === undefined;
   const view = owner as Window & typeof globalThis;
   const editorScale = useDisplayScale(view, creatorScale);
@@ -214,9 +214,10 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     return at;
   }, []);
   useLayoutEffect(() => {
-    capture.blockRetries(previewing || spotifyPreview || auditioning || waiting);
+    const switchingSource = previewing !== spotifyPreview;
+    capture.blockRetries(switchingSource || (previewing && !reviewing) || auditioning || waiting);
     return () => capture.blockRetries(false);
-  }, [capture, previewing, spotifyPreview, auditioning, waiting]);
+  }, [capture, previewing, spotifyPreview, reviewing, auditioning, waiting]);
   const activeScrub = useRef<CreatorScrub>(undefined);
   const playbackClock = useMemo(createCreatorPlaybackClock, []);
   const edgeSeek = useRef(0);
