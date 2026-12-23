@@ -12,6 +12,7 @@ import { effectVolume, lowerNewYearMusic } from "./new-year-volume";
 import { useCountdownPlacement } from "./countdown-placement";
 import { NewYearFireworks } from "./new-year-fireworks";
 import { NewYearEmbers } from "./new-year-embers";
+import { NewYearPlaces } from "./new-year-places";
 import { LyricsSnowfall } from "./lyrics-snowfall";
 import { useNewYear } from "./new-year";
 import { worldMidnights } from "./world-midnights";
@@ -244,6 +245,9 @@ export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof L
 
   const finale = now >= finaleAt && now < finaleAt + finaleMs;
   const celebrating = spotlight ? now >= finaleAt : !next && now >= midnight;
+  const finalePlaces = showClock && spotlight && celebrating
+    ? schedule.find(group => group.time === finaleAt)?.places
+    : undefined;
   const local = now < midnight;
   const target = spotlight ? finaleAt : local ? midnight : (next?.time ?? now);
   const seconds = Math.max(0, Math.ceil((target - now) / 1000));
@@ -308,6 +312,9 @@ export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof L
             </strong>
           )}
         </div>
+      )}
+      {finalePlaces && (
+        <NewYearPlaces places={finalePlaces} motion={!reduceMotion} leaving={now >= finaleAt + 6000} />
       )}
       {showClock && !spotlight && (
         <div
