@@ -1,5 +1,15 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-c3fff19
+
+### ✨ Highlights
+
+- In **TTML Creator**, keep romanization on **Inline** or **Replace** while you merge words, adjust spacing, add words, or insert, paste and duplicate lines. You can undo and redo these changes. Turn romanization off to edit existing text.
+
+### 🛠️ Fixes
+
+- In **Edit section**, the colored **&** stays inline with singer names. Shared singer boxes move to the next row when they need more room.
+
 ## v1.8.0-9b50e6c
 
 ### ✨ Highlights
