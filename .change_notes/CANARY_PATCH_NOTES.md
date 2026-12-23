@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-1ecfebd
+
+### ✨ Highlights
+
+- In **TTML Creator**, editing a timed word into multiple words or syllables now divides its timing evenly across the new pieces. **Replace all** uses each occurrence's own start and end.
+
 ## v1.8.0-8a77c4e
 
 ### ✨ Highlights
