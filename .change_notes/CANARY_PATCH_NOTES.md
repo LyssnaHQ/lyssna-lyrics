@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-b726c4f
+
+### ✨ Highlights
+
+- See every listed location celebrating midnight scattered around the full-screen **Happy New Year** greeting, with country flags.
+
 ## v1.8.0-e52d388
 
 ### 🛠️ Fixes
