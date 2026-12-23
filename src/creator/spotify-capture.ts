@@ -50,6 +50,7 @@ const clockSamples = 9;
 const stableSpreadMs = 8;
 const clockTimeoutMs = 600;
 const maxGapRetries = 2;
+const maxEndingRetries = 3;
 const maxTrackRetries = 12;
 const retryCooldownMs = 5000;
 const minimumVideo = { width: { max: 16 }, height: { max: 16 }, frameRate: { max: 1 } };
@@ -229,7 +230,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       // Let pending writes and overlap repairs finish before choosing a seek.
       void flushReplay().then(() => recordings.missing(track.uri, track.duration, plan.controller.signal)).then(gaps => {
         if (track.plan !== plan || plan.controller.signal.aborted || track.complete) return;
-        plan.gaps = state.retryMissing ? gaps.filter(gap => attemptsFor(track, gap) < maxGapRetries) : gaps;
+        plan.gaps = state.retryMissing
+          ? gaps.filter(gap => attemptsFor(track, gap) < (gap.ending ? maxEndingRetries : maxGapRetries))
+          : gaps;
         if (plan.gaps.length < gaps.length && (!state.message || gapNotice())) setMessage(retryFailedMessage);
         else if (state.message === retryMessage && gaps.every(gap => gap.end >= track.duration)) setMessage("");
         syncRecordingTrack();
@@ -799,9 +802,13 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         suspendedSince = 0;
         const playback = { uri, ms, transportRevision };
         const switched = !!lastUri && lastUri !== uri;
-        // A one-song playlist can loop without ever changing its URI.
+        // Let the worklet close the previous take before checking its ending
+        // on Repeat One or a one-song playlist. Keep the track's retry count.
         if (previousClock?.uri === uri && previousClock.transportRevision === transportRevision &&
-            previousClock.ms > duration - 2000 && ms < 1000 && previousClock.ms - ms > 1000) cancelPlan();
+            previousClock.ms > duration - 2000 && ms < 1000 && previousClock.ms - ms > 1000) {
+          cancelPlan();
+          if (state.retryMissing) retryAfter = Math.max(retryAfter, view.performance.now() + pauseBufferMs);
+        }
         const recordingResumed = recordedRevision !== recordingRevision;
         lastUri = uri;
         recordedRevision = recordingRevision;

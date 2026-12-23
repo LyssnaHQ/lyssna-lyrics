@@ -121,7 +121,7 @@ export function RecordingDetails({ view, track, capture, percent, isLegacy, lega
           } catch (why) { setError(why instanceof Error ? why.message : "Couldn’t find missing audio."); }
           finally { setSeeking(false); }
         }}><SkipForward size={15} aria-hidden="true" />{seeking ? "Finding missing audio…" : "Skip to missing"}</button>}
-        <label className="ttml-recording-toggle" title="While recording, seek back to fill gaps in the current song. Try each gap up to twice, even in Reviewer mode or on Repeat One.">
+        <label className="ttml-recording-toggle" title="Retry missing audio up to twice per gap or three times near the end, even in Reviewer mode or on Repeat One.">
           <span>Auto-retry missing audio</span>
           <Toggle label="Auto-retry missing audio" checked={retryMissing} onChange={checked => {
             try { saveSettings({ ...readSettings(), recording_retry_missing: checked }); }

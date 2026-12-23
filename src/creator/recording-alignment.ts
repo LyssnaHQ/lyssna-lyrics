@@ -7,7 +7,9 @@ export function matchRecordingSamples(incoming: Float32Array, reference: Float32
   nominalStart: number, ranges: FrameRange[], sampleRate: number): RecordingMatch | undefined {
   if (incoming.length < sampleRate * 0.05) return;
   const radius = Math.round(sampleRate * recordingSearchMs / 1000);
-  const stride = Math.max(1, Math.round(sampleRate / 6000));
+  // Thin the probe, never the possible start positions. Even a one-frame
+  // offset can hide the correct match on a sharp transient.
+  const stride = Math.max(1, Math.round(sampleRate / 1500));
   const candidates = ranges.flatMap(({ start, end }) => {
     const first = Math.max(start, nominalStart - radius);
     const last = Math.min(end - incoming.length, nominalStart + radius);
@@ -48,23 +50,26 @@ export function matchRecordingSamples(incoming: Float32Array, reference: Float32
 
   const coarseScore = scorer(stride);
   if (!coarseScore) return;
-  const peaks: { start: number; correlation: number }[] = [];
+  const scores = new Float32Array(2 * radius + 1);
+  let strongest = 0, position = 0;
   for (const range of candidates) {
-    for (let start = range.start; start <= range.end; start += stride) {
-      peaks.push({ start, correlation: coarseScore(start) });
+    for (let start = range.start; start <= range.end; start++) {
+      const score = coarseScore(start);
+      scores[start - nominalStart + radius] = score;
+      if (score > strongest) { strongest = score; position = start; }
     }
   }
-  peaks.sort((left, right) => right.correlation - left.correlation);
-  const strongest = peaks[0];
-  if (!strongest || strongest.correlation < 0.8) return;
+  if (strongest < 0.8) return;
 
-  const differentPeak = peaks.find(peak => Math.abs(peak.start - strongest.start) >= sampleRate * 0.003);
-  if (differentPeak && strongest.correlation - differentPeak.correlation < 0.05) return;
+  const peak = position - nominalStart + radius;
+  for (let i = 0; i < scores.length; i++) {
+    if (Math.abs(i - peak) >= sampleRate * 0.003 && strongest - scores[i] < 0.05) return;
+  }
   const fineScore = scorer(1);
-  const range = candidates.find(({ start, end }) => strongest.start >= start && strongest.start <= end);
+  const range = candidates.find(({ start, end }) => position >= start && position <= end);
   if (!fineScore || !range) return;
-  let best = { start: strongest.start, correlation: fineScore(strongest.start) };
-  for (let start = Math.max(range.start, strongest.start - stride); start <= Math.min(range.end, strongest.start + stride); start++) {
+  let best = { start: position, correlation: fineScore(position) };
+  for (let start = Math.max(range.start, position - 1); start <= Math.min(range.end, position + 1); start++) {
     const correlation = fineScore(start);
     if (correlation > best.correlation) best = { start, correlation };
   }

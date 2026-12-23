@@ -1,3 +1,4 @@
+import { logDiagnostic } from "../diagnostics";
 import { decodeRecordingOpus, opusSampleRate, type OpusRecording } from "./recording-opus";
 import { matchRecordingSamples, recordingSearchMs, type RecordingMatch } from "./recording-alignment";
 import { repairRecordingClicks } from "./recording-declick";
@@ -263,24 +264,28 @@ function joinTileWrites(writes: TileWrite[]) {
   return joined;
 }
 
-function overlapMatches(packed: Uint8Array, write: TileWrite, { start, end }: Range) {
+function compareOverlap(packed: Uint8Array, write: TileWrite, { start, end }: Range) {
   const first = start * channels;
   const last = end * channels;
   const offset = write.offset * channels;
   let error = 0;
-  let energy = 0;
+  let savedEnergy = 0, incomingEnergy = 0;
   for (let index = first; index < last; index++) {
     const saved = pcm24(packed, index * pcm24Bytes);
     const incoming = write.samples[index - offset];
     error += (saved - incoming) ** 2;
-    energy += saved ** 2 + incoming ** 2;
+    savedEnergy += saved ** 2;
+    incomingEnergy += incoming ** 2;
   }
-  // Decline overlaps with a different waveform or too little signal to compare.
-  return energy > (last - first) * 4096 ** 2 && error <= 0.1 * energy;
+  const floor = (last - first) * 4096 ** 2;
+  const energy = savedEnergy + incomingEnergy;
+  if (energy > floor && error <= 0.1 * energy) return "match";
+  // Silence and fades don't give us enough evidence to reject a join.
+  if (Math.min(savedEnergy, incomingEnergy) > floor && error > 0.5 * energy) return "conflict";
 }
 
 function blendOverlap(packed: Uint8Array, write: TileWrite, { start, end }: Range, towardIncoming: boolean) {
-  if (!overlapMatches(packed, write, { start, end })) return;
+  if (compareOverlap(packed, write, { start, end }) !== "match") return;
   const offset = write.offset * channels;
   for (let frame = start; frame < end; frame++) {
     const progress = (frame - start + 1) / (end - start + 1);
@@ -318,8 +323,8 @@ function repairableSilence(packed: Uint8Array, write: TileWrite, ranges: Range[]
       }
       const length = frame - quietFrom;
       if (length >= minimumFrames && audible >= length * 0.3 && (
-        (quietFrom - shoulder >= first && overlapMatches(packed, write, { start: quietFrom - shoulder, end: quietFrom })) ||
-        (frame + shoulder <= last && overlapMatches(packed, write, { start: frame, end: frame + shoulder }))
+        (quietFrom - shoulder >= first && compareOverlap(packed, write, { start: quietFrom - shoulder, end: quietFrom }) === "match") ||
+        (frame + shoulder <= last && compareOverlap(packed, write, { start: frame, end: frame + shoulder }) === "match")
       )) repairs.push({ start: quietFrom, end: frame });
       quietFrom = frame + 1;
       audible = 0;
@@ -331,12 +336,28 @@ function repairableSilence(packed: Uint8Array, write: TileWrite, ranges: Range[]
 function writeRecordingTile(packed: Uint8Array, tile: Tile, write: TileWrite, sampleRate: number) {
   const { offset, samples } = write;
   const end = offset + samples.length / channels;
-  const gaps = unrecordedRanges(tile.ranges, offset, end);
+  const fadeFrames = Math.round(sampleRate * stitchMs / 1000);
+  const minimumOverlap = Math.ceil(fadeFrames / 2);
+  // A hard cut between conflicting takes can repeat or skip audio. Leave
+  // a small gap for an independent pass to verify both sides before sealing.
+  const gaps = unrecordedRanges(tile.ranges, offset, end).filter(gap => {
+    const before = tile.ranges.find(range => range.end === gap.start);
+    const after = tile.ranges.find(range => range.start === gap.end);
+    const left = Math.max(offset, before?.start ?? gap.start, gap.start - fadeFrames);
+    const right = Math.min(end, after?.end ?? gap.end, gap.end + fadeFrames);
+    const leftConflict = gap.start - left >= minimumOverlap && compareOverlap(packed, write, { start: left, end: gap.start }) === "conflict";
+    const rightConflict = right - gap.end >= minimumOverlap && compareOverlap(packed, write, { start: gap.end, end: right }) === "conflict";
+    if (leftConflict || rightConflict) logDiagnostic("creator", "recording-join-conflict", {
+      startMs: tile.index * 1000 + gap.start * 1000 / sampleRate, endMs: tile.index * 1000 + gap.end * 1000 / sampleRate,
+      leftConflict, rightConflict, offsetMs: write.pass.placement?.offsetMs, correlation: write.pass.placement?.correlation,
+    });
+    if (leftConflict) gap.start += fadeFrames;
+    if (rightConflict) gap.end -= fadeFrames;
+    return gap.end > gap.start;
+  });
   const fills = mergeRanges([...gaps, ...repairableSilence(packed, write, tile.ranges, sampleRate)]);
   if (!fills.length) return false;
 
-  const fadeFrames = Math.round(sampleRate * stitchMs / 1000);
-  const minimumOverlap = Math.ceil(fadeFrames / 2);
   for (const [index, fill] of fills.entries()) {
     const before = tile.ranges.find(({ start, end }) => start < fill.start && end >= fill.start);
     const after = tile.ranges.find(({ start, end }) => start <= fill.end && end > fill.end);
@@ -524,9 +545,9 @@ async function shiftSection(store: IDBObjectStore, key: string, rate: number, pa
 async function inspectGap(store: IDBObjectStore, key: string, rate: number, duration: number,
   pass: RecordingPass, packets: ReplayPacket[], seconds: number[]) {
   const total = Math.ceil(rate * duration / 1000);
-  const margin = Math.round(rate * .2);
   const probe = Math.round(rate * .07);
-  const radius = Math.round(rate * .125);
+  const radius = Math.round(rate * recordingSearchMs / 1000);
+  const margin = radius + probe;
   const endOf = (packet: ReplayPacket) => packet.startFrame + packet.samples.length / channels;
   const layout = async () => recordingTimeline(await readTileTimings(store, key), rate, total, duration, true).timeline;
   if (pass.check === undefined) {
@@ -585,14 +606,33 @@ async function inspectGap(store: IDBObjectStore, key: string, rate: number, dura
       Math.abs(endOf(suspects[0]) - after - check.end) > 1)) return 0;
   const timeline = await layout();
   const part = timeline.find((range, i) => range.start === check.end && timeline[i - 1]?.end === check.start);
-  if (!part || part.end - part.start <= Math.abs(after - before) || check.end + after < check.start + before) return 0;
+  if (!part || part.end - part.start <= Math.abs(after - before)) return 0;
+  // A backwards correction can overlap the anchored left take. Verify the
+  // full duplicate in both channels before trimming anything from the right.
+  const fillEnd = check.end + after - before;
+  if (fillEnd < check.start) {
+    if (fillEnd < 0) return 0;
+    const original = await pcmRange(store, key, fillEnd, check.start, rate);
+    const repeat = await pcmRange(store, key, check.end, check.end + check.start - fillEnd, rate);
+    if (!original || !repeat) return 0;
+    let error = 0, energy = 0;
+    for (let at = 0; at < original.length; at += pcm24Bytes) {
+      const a = pcm24(original, at), b = pcm24(repeat, at);
+      error += (a - b) ** 2;
+      energy += a ** 2 + b ** 2;
+    }
+    if (!energy || error > 0.05 * energy) return 0;
+  }
   const removed = after === before ? 0 :
     await shiftSection(store, key, rate, part, after - before, check.start, seconds);
+  logDiagnostic("creator", "recording-gap-aligned", {
+    startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
+    shiftMs: (after - before) * 1000 / rate, removedFrames: removed,
+  });
   // Re-anchor this pass to the left shoulder, then fill from the uninterrupted take.
   if (pass.placement) pass.placement.offsetMs -= before * 1000 / rate;
   for (const packet of packets) packet.startFrame -= before;
   if (check.nextGap !== undefined) limitWrites(check.nextGap + Math.min(0, after - before));
-  const fillEnd = check.end + after - before;
   if (fillEnd > check.start) {
     for (const packet of check.probes) {
       const original = packet.startFrame - before;
@@ -1180,7 +1220,7 @@ async function readRecordingTiming(uri: string, duration: number, signal?: Abort
   }
 }
 
-const endingLeadInMs = 10_000;
+const endingLeadInMs = 3000;
 export type RecordingGap = { start: number; end: number; seek: number; ending: boolean };
 
 async function missingRecordingRanges(uri: string, duration: number, signal: AbortSignal): Promise<RecordingGap[]> {
@@ -1193,11 +1233,12 @@ async function missingRecordingRanges(uri: string, duration: number, signal: Abo
   const candidates = significant.length ? significant : gaps;
   return candidates.map(({ start, end }) => {
     const startMs = start * 1000 / sampleRate;
-    // Start before the fade even if a short saved fragment follows the gap.
-    // A new capture pass needs audible samples before it can save silence.
+    // Replay the last three seconds for a missing ending. For larger gaps
+    // keep a second of recorded audio ahead of the gap for alignment.
     const endMs = end * 1000 / sampleRate;
     const ending = duration - endMs <= endingLeadInMs;
-    return { start: startMs, end: endMs, ending, seek: Math.max(0, startMs - (ending ? endingLeadInMs : 1000)) };
+    const seek = Math.min(startMs - 1000, duration - endingLeadInMs);
+    return { start: startMs, end: endMs, ending, seek: Math.max(0, seek) };
   });
 }
 
