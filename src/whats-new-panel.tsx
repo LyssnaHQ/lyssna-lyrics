@@ -4,7 +4,7 @@ import type { Host } from "./host";
 import { useOlderPending } from "./creator/clipboard-queue";
 import { SyncQueue, type PendingSubmission } from "./sync-queue";
 import { ClipboardSection } from "./clipboard-section";
-import { useEmojiShortcodes } from "./creator/emoji-shortcodes";
+import { useReviewField } from "./creator/review-field";
 import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs, type ActAs } from "./lyssna-act-as";
 import { lyssnaProfileUrl, SongSheetContext, SongSheetScope } from "./song-sheet";
@@ -76,14 +76,14 @@ function ReviewerNote({ body, reviewerId, knownReviewer, seek }: {
 
 type FeedbackDetail = Awaited<ReturnType<typeof readSyncFeedback>>;
 
-function FeedbackReply({ submission, onSent }: { submission: ReviewSubmission; onSent(comment: ReviewComment): void }) {
+function FeedbackReply({ host, submission, onSent }: { host: Host; submission: ReviewSubmission; onSent(comment: ReviewComment): void }) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
   const inFlight = useRef(false);
   const text = draft.trim();
   const tooLong = new TextEncoder().encode(text).length > 4000;
-  const emoji = useEmojiShortcodes(value => { setDraft(value); setError(undefined); });
+  const replyInput = useReviewField(host, value => { setDraft(value); setError(undefined); });
 
   async function send() {
     if (!text || tooLong || inFlight.current) return;
@@ -105,8 +105,8 @@ function FeedbackReply({ submission, onSent }: { submission: ReviewSubmission; o
   return <div className="whats-new-feedback-reply">
     <form className="review-reply" onSubmit={event => { event.preventDefault(); void send(); }}>
       <textarea aria-label="Reply to the reviewer" placeholder="Reply to the reviewer…" maxLength={4000} rows={2}
-        value={draft} readOnly={sending} {...emoji.props} />
-      {emoji.menu}
+        value={draft} readOnly={sending} {...replyInput.props} />
+      {replyInput.menu}
       <button type="submit" disabled={sending || !text || tooLong}>{sending ? "Sending…" : "Send reply"}</button>
     </form>
     {(error || tooLong) && <p className="review-notice" role="alert">{error ?? "This reply is too long. Shorten it and try again."}</p>}
@@ -460,7 +460,7 @@ export function SyncFeedback({ pendingRows, onDetail, unreadCount, children, foo
             <FeedbackText body={comment.body} seek={seekFeedback} />
           </article>)}
           {!submitter.decision_note?.trim() && !detail.comments.length && <p className="review-empty">No comments on this submission yet.</p>}
-          {!actingAs && <FeedbackReply key={submitter.id} submission={submitter} onSent={comment => {
+          {!actingAs && <FeedbackReply key={submitter.id} host={host} submission={submitter} onSent={comment => {
             setDetail(previous => previous?.submission.id === submitter.id && !previous.comments.some(item => item.id === comment.id)
               ? { ...previous, comments: [...previous.comments, comment] } : previous);
           }} />}

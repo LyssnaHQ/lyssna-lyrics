@@ -1,0 +1,132 @@
+import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { ClipboardPaste, Copy, Scissors, SpellCheck } from "lucide-react";
+import nspell from "nspell";
+// The package entry point loads these files with Node's filesystem API.
+import affixes from "../../node_modules/dictionary-en/index.aff?raw";
+import dictionary from "../../node_modules/dictionary-en/index.dic?raw";
+import type { Host } from "../host";
+import { useEmojiShortcodes } from "./emoji-shortcodes";
+
+type Field = HTMLInputElement | HTMLTextAreaElement;
+type Correction = {
+  field: Field;
+  value: string;
+  start: number;
+  end: number;
+  choices: string[];
+  x: number;
+  y: number;
+};
+
+let english: nspell | undefined;
+
+function correctionAt(field: Field) {
+  const { selectionStart, selectionEnd, value, maxLength } = field;
+  if (selectionStart === null || selectionEnd === null) return;
+  // Chromium can select the marked word or place the caret inside it.
+  // Leave partial selections and multi-word edits to the native menu.
+  for (const match of value.matchAll(/[\p{L}\p{M}\p{N}_]+(?:['’][\p{L}\p{M}\p{N}_]+)*/gu)) {
+    const word = match[0];
+    const start = match.index;
+    const end = start + word.length;
+    if (selectionStart < start || selectionStart > end) continue;
+    if (selectionStart !== selectionEnd && (selectionStart !== start || selectionEnd !== end)) return;
+    if (word.length < 2 || word.length > 40 || !/^[a-z'’]+$/i.test(word)) return;
+    english ??= nspell(affixes, dictionary);
+    const choices = english.suggest(word)
+      .filter(text => maxLength < 0 || value.length - word.length + text.length <= maxLength)
+      .slice(0, 5);
+    if (choices.length) return { field, value, start, end, choices };
+    return;
+  }
+}
+
+export function useReviewField(host: Host, change: (value: string) => void, send?: () => void) {
+  const emoji = useEmojiShortcodes(change, send);
+  const [target, setTarget] = useState<Correction>();
+  const menu = useRef<HTMLDivElement>(null);
+
+  function onContextMenu(event: MouseEvent<Field>) {
+    const field = event.currentTarget;
+    if (event.shiftKey || field.readOnly || field.disabled) return;
+    const match = correctionAt(field);
+    if (!match) return;
+    event.preventDefault();
+    event.stopPropagation();
+    field.setSelectionRange(match.start, match.end);
+    const rect = field.getBoundingClientRect();
+    const keyboard = !event.clientX && !event.clientY;
+    setTarget({ ...match, x: keyboard ? rect.left : event.clientX, y: keyboard ? rect.bottom : event.clientY });
+  }
+
+  useLayoutEffect(() => {
+    const element = menu.current;
+    if (!target || !element) return;
+    if (!element.matches(":popover-open")) element.showPopover({ source: target.field });
+    element.style.left = Math.max(8, Math.min(target.x, window.innerWidth - element.offsetWidth - 8)) + "px";
+    element.style.top = Math.max(8, Math.min(target.y, window.innerHeight - element.offsetHeight - 8)) + "px";
+    element.querySelector("button")?.focus({ preventScroll: true });
+  }, [target]);
+
+  async function choose(action: "replace" | "cut" | "copy" | "paste", text = "") {
+    if (!target) return;
+    const { field, value, start, end } = target;
+    menu.current?.hidePopover();
+    const editable = () => field.isConnected && !field.readOnly && !field.disabled && field.value === value;
+    if (!editable()) return;
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(start, end);
+    try {
+      if (action === "cut" || action === "copy") {
+        await host.copyText(value.slice(start, end));
+        if (action === "copy") return;
+      } else if (action === "paste") {
+        if (document.execCommand("paste")) return;
+        text = await navigator.clipboard.readText();
+        if (!text) return;
+      }
+    } catch {
+      host.notifyError("Couldn't access the clipboard. Hold Shift and right-click for Spotify's menu.");
+      return;
+    }
+    if (!editable() || !field.matches(":focus") || field.selectionStart !== start || field.selectionEnd !== end) return;
+    // Use a native edit so Undo and the draft's normal input handler both run.
+    if (!document.execCommand(action === "cut" ? "delete" : "insertText", false, text)) {
+      if (field.maxLength >= 0) text = text.slice(0, field.maxLength - value.length + end - start);
+      field.setRangeText(text, start, end, "end");
+      change(field.value);
+    }
+  }
+
+  return {
+    props: { ...emoji.props, onContextMenu },
+    menu: <>
+      {emoji.menu}
+      {target && <div ref={menu} className="review-options review-spelling" popover="auto" role="group"
+        aria-label="English spelling suggestions" onToggle={event => {
+          if (event.newState === "closed" && !event.currentTarget.matches(":popover-open")) setTarget(undefined);
+        }}
+        onKeyDown={event => {
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            event.currentTarget.hidePopover();
+            return;
+          }
+          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+          event.preventDefault();
+          event.stopPropagation();
+          const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+          const index = buttons.findIndex(button => button === event.target);
+          buttons[(index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length].focus();
+        }}>
+        {target.choices.map(text => <button key={text} type="button" onClick={() => void choose("replace", text)}>
+          <SpellCheck size={15} aria-hidden="true" />{text}
+        </button>)}
+        <hr />
+        <button type="button" onClick={() => void choose("cut")}><Scissors size={15} aria-hidden="true" />Cut</button>
+        <button type="button" onClick={() => void choose("copy")}><Copy size={15} aria-hidden="true" />Copy</button>
+        <button type="button" onClick={() => void choose("paste")}><ClipboardPaste size={15} aria-hidden="true" />Paste</button>
+      </div>}
+    </>,
+  };
+}

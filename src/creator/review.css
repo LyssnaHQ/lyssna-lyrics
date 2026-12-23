@@ -643,6 +643,15 @@
   outline: none;
   background: #ffffff21;
 }
+.review-spelling {
+  min-width: min(10rem, calc(100vw - 16px));
+  overflow-wrap: anywhere;
+}
+.review-spelling hr {
+  margin: 3px 0;
+  border: 0;
+  border-top: 1px solid #ffffff24;
+}
 .review-song {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

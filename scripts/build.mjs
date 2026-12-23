@@ -46,6 +46,7 @@ const payload = join(output, "bundle", "plugin.mjs");
 const notices = readFileSync("THIRD_PARTY_NOTICES.md", "utf8");
 const licenses = ["lucide-react/LICENSE", "country-flag-icons/LICENSE", "@kawarp/core/LICENSE", "transliteration/LICENSE.txt", "@zip.js/zip.js/LICENSE",
   "compromise/LICENSE", "compromise-speech/LICENSE", "efrt/LICENSE", "suffix-thumb/LICENSE",
+  "dictionary-en/license", "nspell/license", "is-buffer/LICENSE",
   "@enaium/openh264-kmp/LICENSE", "mediabunny/LICENSE"]
   .map((path) => readFileSync(join("node_modules", path), "utf8").trim());
 for (const path of ["src/fonts/Inter-OFL.txt", "src/fonts/Vazirmatn-OFL.txt",
