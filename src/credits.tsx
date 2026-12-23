@@ -122,13 +122,10 @@ function LyssnaContributors({ attribution, wordSynced, refresh }: {
   }, [refresh, attribution]);
 
   const people = refresh && latest?.attribution === attribution ? latest.people : attribution.contributors;
-  const timingShares = people.map(({ timing_share }) => timing_share);
-  const contributorTiming = timingShares.reduce<number>((sum, share) => sum + (share ?? 0), 0);
-  // Older lyrics responses omit Apple Music and round timing shares to two decimals.
-  const hasRemainingTiming = timingShares.every(share => typeof share === "number" && Number.isFinite(share)) &&
-    100 - contributorTiming > timingShares.length * 0.005 + 1e-8;
-  const explicitApple = people.some(person => person.source === "apple_music");
-  const revisionId = wordSynced && !explicitApple && hasRemainingTiming && !pendingRevision ? attribution.revisionId : undefined;
+  const explicitApple = people.find(person => person.source === "apple_music");
+  // Older responses omit Apple Music. Confirm its origin before attributing the remainder.
+  const remaining = 100 - people.reduce((sum, person) => sum + person.share, 0);
+  const revisionId = wordSynced && !explicitApple && remaining >= 50 && !attribution.pending ? attribution.revisionId : undefined;
   const [appleCredit, setAppleCredit] = useState<{ revisionId: string; credited: boolean }>();
   useEffect(() => {
     if (!revisionId) return;
@@ -140,7 +137,8 @@ function LyssnaContributors({ attribution, wordSynced, refresh }: {
   }, [attribution.songId, revisionId]);
 
   const openCredit = (event: MouseEvent<HTMLAnchorElement>) => openCreditSheet(event, open);
-  const apple = !!songUrl && (explicitApple || (revisionId !== undefined && appleCredit?.revisionId === revisionId && appleCredit.credited));
+  const apple = !!songUrl && (explicitApple ? explicitApple.share >= 50
+    : revisionId !== undefined && appleCredit?.revisionId === revisionId && appleCredit.credited);
   const ranked = pendingAuthor && pendingAuthor.revisionId === pendingRevision
     ? [pendingAuthor.author] : people.filter(person => person.source !== "apple_music").sort((left, right) => right.share - left.share);
   const contributorSlots = apple ? 4 : 5;
@@ -168,7 +166,7 @@ function LyssnaContributors({ attribution, wordSynced, refresh }: {
   </span>);
   if (apple) names.push(<span key="apple-music">
     <a className="lyssna-credit-profile" onClick={openCredit} href={songUrl} target="_blank" rel="noopener noreferrer">
-      <span className="lyssna-credit-name rainbow-text">Apple Music (sync)</span>
+      <span className="lyssna-credit-name rainbow-text">Apple Music</span>
     </a>
   </span>);
   const avatars = (
