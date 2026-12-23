@@ -45,7 +45,7 @@ export function autoRecordPlaylist(host: Host, sync: () => void) {
     try {
       const playlist = await readRecordedPlaylist(target.id, target.controller.signal);
       const songs = new Set(playlist.tracks.map(track => track.uri).filter(uri => spotifySongKey(uri)));
-      const recordings = await listRecordedTracks();
+      const recordings = await listRecordedTracks(true);
       if (run !== target) return;
       target.songs = songs;
       target.missing = new Set(songs);

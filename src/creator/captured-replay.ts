@@ -8,10 +8,15 @@ const channels = 2;
 const pcm24Bytes = 3;
 const recordingEdgeToleranceMs = 250;
 const v4HeadMs = 2;
-const v4TailMs = 50;
+// Spotify rounds duration to milliseconds. Never seal a missing audio block.
+const v4TailMs = 1;
 const recordingGapToleranceMs = 60;
 const recordingSealVersion = 2;
 const stitchMs = 8;
+
+export function dropoutLimits(rate: number) {
+  return { minimum: 128, limit: Math.round(rate * .060), shoulder: Math.round(rate * .001), edge: 4096 };
+}
 
 export type RecordingPass = {
   track?: RecordedSongInfo;
@@ -26,6 +31,7 @@ export type ReplayPacket = {
   startFrame: number;
   sampleRate: number;
   samples: Int32Array;
+  suspect?: boolean;
   pass: RecordingPass;
 };
 export type SavedRecording = { version: RecordingVersion; blob: Blob; startMs: number; endMs: number; full: boolean };
@@ -38,7 +44,7 @@ type Tile = {
 type TileTiming = Pick<Tile, "index" | "ranges">;
 export type RecordedSongInfo = { uri: string; title: string; artists: string; album?: string; cover?: string; duration?: number };
 type TrackRecording = { track?: RecordedSongInfo; uri: string; frames: number; sampleRate?: number; bytes?: number; savedAt?: number; duration?: number;
-  sealed?: boolean; sealVersion?: number; version?: 2 | 3 | 4 };
+  sealed?: boolean; sealVersion?: number; checkedGaps?: boolean; version?: 2 | 3 | 4 };
 export type RecordingVersion = 1 | 2 | 3 | 4;
 export type RecordingCoverage = { legacy?: RecordingCoverage; version?: RecordingVersion; uri: string; frames: number; sampleRate: number; sealed?: boolean };
 export type RecordingUpdate = RecordingCoverage & { seconds: number[]; duration?: number };
@@ -178,7 +184,8 @@ type TileWrite = { offset: number; samples: Int32Array; pass: RecordingPass };
 
 function writeTiles(packets: ReplayPacket[], framesPerTile: number) {
   const changes = new Map<number, TileWrite[]>();
-  for (const { startFrame, samples, duration, pass } of packets) {
+  for (const { startFrame, samples, duration, pass, suspect } of packets) {
+    if (suspect) continue;
     const end = Math.min(startFrame + samples.length / channels, Math.ceil(duration * framesPerTile / 1000));
     for (let frame = Math.max(startFrame, 0); frame < end;) {
       const index = Math.floor(frame / framesPerTile);
@@ -414,7 +421,7 @@ type GapCheck = { start: number; end: number; nextGap?: number; probes: ReplayPa
 
 // Match the audio on each side independently. A capture stall can insert
 // silence, lose samples, or do both, so its length is not the clock shift.
-function shoulderOffset(samples: Float32Array, reference: Float32Array, nominal: number, radius: number) {
+function shoulderOffset(samples: Float32Array, reference: Float32Array, nominal: number, radius: number, rate: number) {
   function score(a: Float32Array, at: number, stride: number) {
     let aa = 0, bb = 0, ab = 0;
     for (let i = 1; i < a.length; i += stride) {
@@ -433,11 +440,23 @@ function shoulderOffset(samples: Float32Array, reference: Float32Array, nominal:
     const match = score(samples, i, 32);
     if (match > best) { best = match; position = i; }
   }
-  if (best < .94 || score(samples, position, 1) < .96) return;
-  // Reject repeated, indistinguishable phrases instead of guessing a shift.
+  if (best < .94) return;
+  // A sustained note can give one broad peak. Refine it at full resolution
+  // and reject competing peaks outside the same neighborhood.
+  const coarse = position;
+  const separation = Math.round(rate * .003);
+  let fine = score(samples, position, 1);
   for (let i = first; i <= last; i++) {
-    if (Math.abs(i - position) > 2 && score(samples, i, 32) > best - .015 && score(samples, i, 1) > .95) return;
+    if (score(samples, i, 32) < best - .015) continue;
+    const match = score(samples, i, 1);
+    if (Math.abs(i - coarse) >= separation) {
+      if (match > .95) return;
+    } else if (match > fine) {
+      fine = match;
+      position = i;
+    }
   }
+  if (fine < .96) return;
   return position - nominal;
 }
 
@@ -522,11 +541,14 @@ async function inspectGap(store: IDBObjectStore, key: string, rate: number, dura
   const check = pass.check;
   if (!check) return 0;
   const ready = endOf(packets[packets.length - 1]) >= Math.min(check.end + margin, total - Math.round(rate * v4TailMs / 1000));
-  // A batch may also cross another gap. Leave that one for independent verification.
-  if (check.nextGap !== undefined) {
-    const boundary = check.nextGap;
-    for (let i = packets.length - 1; i >= 0 && endOf(packets[i]) > boundary; i--) packets.pop();
+  // Keep enough context to inspect this gap, but never write through a
+  // second gap in the same batch, even after re-anchoring the take.
+  function limitWrites(boundary: number) {
+    while (packets.length && packets.at(-1)!.startFrame >= boundary) packets.pop();
+    const last = packets.at(-1);
+    if (last && endOf(last) > boundary) last.samples = last.samples.subarray(0, (boundary - last.startFrame) * channels);
   }
+  if (check.nextGap !== undefined) limitWrites(check.nextGap);
   // Withhold all packets touching this gap. A second dropout or interrupted
   // pass must not turn the missing range into a verified recording.
   for (let i = 0; i < packets.length;) {
@@ -548,24 +570,32 @@ async function inspectGap(store: IDBObjectStore, key: string, rate: number, dura
   const reference = new Float32Array(endOf(check.probes.at(-1)!) - first);
   for (const packet of check.probes)
     reference.set(replayMono(packet.samples, packet.samples.length / channels), packet.startFrame - first);
-  const before = shoulderOffset(mono24(left), reference, check.start - probe - first, radius);
-  const after = shoulderOffset(mono24(right), reference, check.end - first, radius);
+  const before = shoulderOffset(mono24(left), reference, check.start - probe - first, radius, rate);
+  const after = shoulderOffset(mono24(right), reference, check.end - first, radius, rate);
   if (before === undefined || after === undefined || Math.abs(after - before) > radius) return 0;
+  // A second zero run is only a verified musical rest if both surrounding
+  // waveforms and both boundaries recur at the same relative positions.
+  const suspects = check.probes.filter(packet => packet.suspect &&
+    endOf(packet) > check.start + before - probe && packet.startFrame < check.end + after + probe);
+  if (suspects.length && (suspects.length !== 1 || before !== after ||
+      Math.abs(suspects[0].startFrame - before - check.start) > 1 ||
+      Math.abs(endOf(suspects[0]) - after - check.end) > 1)) return 0;
   const timeline = await layout();
   const part = timeline.find((range, i) => range.start === check.end && timeline[i - 1]?.end === check.start);
-  if (!part || part.end - part.start <= Math.abs(after - before)) return 0;
+  if (!part || part.end - part.start <= Math.abs(after - before) || check.end + after < check.start + before) return 0;
   const removed = after === before ? 0 :
     await shiftSection(store, key, rate, part, after - before, check.start, seconds);
   // Re-anchor this pass to the left shoulder, then fill from the uninterrupted take.
   if (pass.placement) pass.placement.offsetMs -= before * 1000 / rate;
   for (const packet of packets) packet.startFrame -= before;
+  if (check.nextGap !== undefined) limitWrites(check.nextGap + Math.min(0, after - before));
   const fillEnd = check.end + after - before;
   if (fillEnd > check.start) {
     for (const packet of check.probes) {
       const original = packet.startFrame - before;
       const start = Math.max(check.start, original);
       const end = Math.min(fillEnd, original + packet.samples.length / channels);
-      if (end > start) packets.push({ ...packet, startFrame: start,
+      if (end > start) packets.push({ ...packet, suspect: false, startFrame: start,
         samples: packet.samples.subarray((start - original) * channels, (end - original) * channels) });
     }
     packets.sort((a, b) => a.startFrame - b.startFrame);
@@ -587,6 +617,83 @@ async function sealRecording(tracks: IDBObjectStore, tiles: IDBObjectStore, reco
   return full;
 }
 
+// Earlier V4 builds accepted some short blocks of digital silence. Inspect
+// each recording once, carrying a run across one-second storage boundaries.
+// Only change coverage. Keep the original PCM until a repair succeeds.
+async function checkV4Gaps(tiles: IDBObjectStore, tracks: IDBObjectStore, record: TrackRecording) {
+  const rate = record.sampleRate ?? legacySampleRate;
+  const { minimum, limit, shoulder, edge } = dropoutLimits(rate);
+  const gaps: Range[] = [];
+  let expected = -1, zeroStart = -1, lastSignal = -Infinity;
+  const timings = await readTileTimings(tiles, record.uri, ({ index, samples, ranges }) => {
+    if (!(samples instanceof Uint8Array)) return;
+    const base = index * rate;
+    for (const { start, end } of ranges) {
+      if (base + start !== expected) {
+        zeroStart = -1;
+        lastSignal = -Infinity;
+      }
+      expected = base + end;
+      for (let i = start; i < end; i++) {
+        const at = i * channels * pcm24Bytes;
+        const peak = Math.max(Math.abs(pcm24(samples, at)), Math.abs(pcm24(samples, at + pcm24Bytes)));
+        const frame = base + i;
+        if (!peak) {
+          if (zeroStart < 0) zeroStart = frame;
+          continue;
+        }
+        if (zeroStart >= 0 && zeroStart - lastSignal <= shoulder && frame - zeroStart >= minimum &&
+            frame - zeroStart <= limit && peak >= edge) gaps.push({ start: zeroStart, end: frame });
+        zeroStart = -1;
+        if (peak >= edge) lastSignal = frame;
+      }
+    }
+  });
+  const affected = new Map<number, Range[]>();
+  for (const { start, end } of gaps) {
+    for (let index = Math.floor(start / rate); index * rate < end; index++) {
+      const ranges = affected.get(index) ?? [];
+      ranges.push({ start: Math.max(0, start - index * rate), end: Math.min(rate, end - index * rate) });
+      affected.set(index, ranges);
+    }
+  }
+  for (const [index, holes] of affected) {
+    const tile = await result<Tile>(tiles.get([record.uri, index]));
+    tile.ranges = tile.ranges.flatMap(({ start, end }) => unrecordedRanges(holes, start, end));
+    tiles.put(tile);
+  }
+  const duration = record.duration ?? record.track?.duration;
+  record.frames -= coverage(gaps);
+  record.sealed = hasVerifiedSeal(record) && !gaps.length && !!duration &&
+    recordingTimeline(timings, rate, Math.ceil(rate * duration / 1000), duration, true).full;
+  record.checkedGaps = true;
+  tracks.put(record);
+  return [...affected.keys()];
+}
+
+async function recheckV4(db: IDBDatabase, key: string) {
+  const transaction = db.transaction(["tiles", "tracks"], "readwrite");
+  const done = complete(transaction);
+  const tracks = transaction.objectStore("tracks");
+  try {
+    const record = await result<TrackRecording | undefined>(tracks.get(key));
+    if (record?.version === 4 && !record.checkedGaps) {
+      const seconds = await checkV4Gaps(transaction.objectStore("tiles"), tracks, record);
+      await done;
+      if (typeof window !== "undefined") {
+        const detail: RecordingUpdate = { uri: publicUri(key), version: 4, frames: record.frames, seconds,
+          duration: record.duration, sampleRate: record.sampleRate ?? legacySampleRate, sealed: record.sealed };
+        window.dispatchEvent(new CustomEvent(savedAudioUpdated, { detail }));
+      }
+    } else await done;
+    return record;
+  } catch (error) {
+    try { transaction.abort(); } catch { /* Already aborted. */ }
+    await done.catch(() => {});
+    throw error;
+  }
+}
+
 async function savePackets(uri: string, packets: ReplayPacket[]) {
   const db = await openRecording();
   const transaction = db.transaction(["tiles", "tracks"], "readwrite");
@@ -597,6 +704,7 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
   let summary: RecordingUpdate | undefined;
   try {
     const previous = await result<TrackRecording | undefined>(tracks.get(uri));
+    if (previous?.version === 4 && !previous.checkedGaps) await checkV4Gaps(tiles, tracks, previous);
     const sampleRate = previous?.sampleRate ?? packets[0].sampleRate;
     if (previous && hasVerifiedSeal(previous)) {
       summary = { uri, sampleRate, frames: previous.frames, sealed: true, seconds: [] };
@@ -616,7 +724,7 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
         track: previous?.track ?? pass.track ?? (!previous
           ? (await result<TrackRecording | undefined>(tracks.get(publicUri(uri))))?.track : undefined),
         duration: duration || previous?.duration,
-        version: 4,
+        version: 4, checkedGaps: true,
       };
       await Promise.all([...changes].map(async ([index, writes]) => {
         const existing = await result<Tile | undefined>(tiles.get([uri, index]));
@@ -660,7 +768,8 @@ export async function recordedCoverage(uri: string, latest = false): Promise<Rec
   const store = db.transaction("tracks").objectStore("tracks");
   const { key, legacy } = await recordingLocation(store, uri, latest);
   uri = key;
-  const [raw, compact]: (TrackRecording | undefined)[] = await Promise.all([result(store.get(uri)), result(store.get(opusUri(uri)))]);
+  const [stored, compact]: (TrackRecording | undefined)[] = await Promise.all([result(store.get(uri)), result(store.get(opusUri(uri)))]);
+  const raw = stored?.version === 4 && !stored.checkedGaps ? await recheckV4(db, uri) : stored;
   if (raw || compact) return { legacy, uri: publicUri(uri), version: raw?.version ?? compact?.version ?? 1, frames: (raw?.frames ?? 0) + (compact?.frames ?? 0),
     sampleRate: compact?.sampleRate ?? raw?.sampleRate ?? legacySampleRate, sealed: hasVerifiedSeal(raw) || hasVerifiedSeal(compact) };
 }
@@ -807,7 +916,7 @@ export async function cacheRecordedSongs(songs: RecordedSongInfo[]) {
   await complete(tx);
 }
 
-export async function listRecordedTracks() {
+export async function listRecordedTracks(requireGapCheck = false) {
   const tracks = new Map<string, { key: string; bytes?: number; savedAt: number; version: RecordingVersion;
     track?: RecordedSongInfo; duration?: number; coverage: RecordingCoverage }>();
   const records = await trackRecords();
@@ -829,7 +938,8 @@ export async function listRecordedTracks() {
       track: record.track ?? previous?.track,
       duration: record.duration || previous?.duration || record.track?.duration,
       coverage: { uri: key, version, legacy, frames: record.frames + (same?.coverage.frames ?? 0),
-        sampleRate: record.sampleRate ?? legacySampleRate, sealed: hasVerifiedSeal(record) || !!same?.coverage.sealed },
+        sampleRate: record.sampleRate ?? legacySampleRate,
+        sealed: (hasVerifiedSeal(record) && (!requireGapCheck || version !== 4 || !!record.checkedGaps)) || !!same?.coverage.sealed },
       version,
     });
   }
@@ -964,6 +1074,7 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
 }
 
 async function readRecordingLayout(uri: string, duration: number) {
+  await recordedCoverage(uri, true);
   const db = await openRecording();
   const transaction = db.transaction(["tiles", "tracks"]);
   const tileStore = transaction.objectStore("tiles");
@@ -986,14 +1097,16 @@ async function readRecordingLayout(uri: string, duration: number) {
   return { version, byIndex, sampleRate, bytesPerSample, bytesPerFrame, total, timeline, ranges, full };
 }
 
-function readTileTimings(store: IDBObjectStore, uri: string) {
+function readTileTimings(store: IDBObjectStore, uri: string, visit?: (tile: Tile) => void) {
   return new Promise<TileTiming[]>((resolve, reject) => {
     const timings: TileTiming[] = [];
     const request = store.openCursor(tileRange(uri));
     request.onsuccess = () => {
       const cursor = request.result;
       if (!cursor) { resolve(timings); return; }
-      const { index, ranges } = cursor.value as Tile;
+      const tile = cursor.value as Tile;
+      visit?.(tile);
+      const { index, ranges } = tile;
       timings.push({ index, ranges });
       cursor.continue();
     };
@@ -1002,6 +1115,8 @@ function readTileTimings(store: IDBObjectStore, uri: string) {
 }
 
 async function readRecordingTiming(uri: string, duration: number, signal?: AbortSignal, latest = false) {
+  signal?.throwIfAborted();
+  await recordedCoverage(uri, true);
   const db = await openRecording();
   signal?.throwIfAborted();
   const transaction = db.transaction(["tiles", "tracks"]);

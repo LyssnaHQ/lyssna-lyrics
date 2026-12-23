@@ -84,6 +84,7 @@ export function startRecordingExportMenu(host: Host, removeRecording: (uri: stri
     if (!spotifySongKey(uri)) return;
     if (!saved.has(uri)) saved.set(uri, undefined);
     if (sealed) complete.set(uri, duration);
+    else complete.delete(uri);
   });
   window.addEventListener(savedAudioCleared, event => {
     if (event instanceof CustomEvent && event.detail) {

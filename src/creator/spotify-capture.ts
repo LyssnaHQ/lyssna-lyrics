@@ -6,7 +6,7 @@ import { spotifySongUri } from "../spotify-song";
 import { spectrumBars, VISUALISER_BARS } from "../lyssna/visualiser-frame";
 import { createSpectrumAnalyser, spectrumLevel, SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis.js";
 import analyserSource from "./spectrum-analysis.js?raw";
-import { createCapturedReplay, recordedCoverage, savedAudioCleared, type RecordingGap, type RecordingPass, type ReplayPacket } from "./captured-replay";
+import { createCapturedReplay, dropoutLimits, recordedCoverage, savedAudioCleared, type RecordingGap, type RecordingPass, type ReplayPacket } from "./captured-replay";
 import { autoRecordPlaylist } from "./auto-record-playlist";
 import { creatorOwnsRepeat } from "./repeat";
 import { waitForPlayer } from "../playback";
@@ -26,7 +26,7 @@ type DisplayOptions = DisplayMediaStreamOptions & {
 };
 type CaptureStatus = "idle" | "selecting" | "live";
 type VisualiserFrame = { sequence: number; amplitudes: Float32Array };
-type ReplayBatch = { id: number; firstFrame: number; samples: Float32Array };
+type ReplayBatch = { suspect?: boolean; id: number; firstFrame: number; samples: Float32Array };
 type ReplayWindow = {
   id: number; uri: string; duration: number; pass: RecordingPass;
   from: number; until?: number; paused?: boolean; resumeAt?: number; origin?: number; offsets: number[]; sampledAt: number;
@@ -42,6 +42,7 @@ const maxLatencyMs = 125;
 const songStartMs = 200;
 // Spotify's confirmed pause position can trail its extrapolated clock.
 const pauseBufferMs = 400;
+const clockSamples = 9;
 const minimumVideo = { width: { max: 16 }, height: { max: 16 }, frameRate: { max: 1 } };
 
 function encodeCapture(samples: Float32Array) {
@@ -60,10 +61,11 @@ function queueCaptureBatch(pending: ReplayBatch[], batch: ReplayBatch, sampleRat
   const previous = pending.at(-1);
   const prior = previous && previous.firstFrame + previous.samples.length / 2 === firstFrame
     ? previous.samples : undefined;
-  const limit = Math.round(sampleRate * 0.060) * 2;
-  const minimum = 128 * 2;
-  const edge = 4096 / pcm24Scale;
-  const shoulder = Math.round(sampleRate * .001) * 2;
+  const bounds = dropoutLimits(sampleRate);
+  const limit = bounds.limit * 2;
+  const minimum = bounds.minimum * 2;
+  const edge = bounds.edge / pcm24Scale;
+  const shoulder = bounds.shoulder * 2;
   function hasSignal(data: Float32Array, from: number, to: number) {
     for (let at = Math.max(0, from); at < Math.min(data.length, to); at++)
       if (Math.abs(data[at]) >= edge) return true;
@@ -82,10 +84,8 @@ function queueCaptureBatch(pending: ReplayBatch[], batch: ReplayBatch, sampleRat
     i = Math.max(i, 0);
     while (i < samples.length && samples[i] === 0 && samples[i + 1] === 0) i += 2;
     if (i === samples.length || i - start < minimum || i - start > limit) continue;
-    // Restrict the heuristic to capture-sized blocks. A deliberate musical
-    // rest with a different length should not keep the song incomplete.
+    // Stream stalls can span partial render blocks after buffering or resampling.
     const frames = (i - start) / 2;
-    if (frames % 64 !== 0 && frames % Math.round(sampleRate / 100) !== 0) continue;
     const signalBefore = hasSignal(samples, start - shoulder, start) ||
       (prior && start < shoulder && hasSignal(prior, prior.length + start - shoulder, prior.length + start));
     if (!signalBefore || !hasSignal(samples, i, i + shoulder)) continue;
@@ -94,6 +94,9 @@ function queueCaptureBatch(pending: ReplayBatch[], batch: ReplayBatch, sampleRat
     // for Skip to missing and prevents sealing the affected recording.
     if (start < 0 && previous) previous.samples = previous.samples.subarray(0, start);
     if (start > keep) pending.push({ id, firstFrame: firstFrame + keep / 2, samples: samples.subarray(keep, start) });
+    // Keep the exact extent for a second, independently aligned pass.
+    // A repeated musical rest can then be distinguished from another stall.
+    pending.push({ id, firstFrame: firstFrame + start / 2, samples: new Float32Array(i - start), suspect: true });
     keep = i;
     detected = true;
     logDiagnostic("creator", "capture-zero-gap", {
@@ -105,17 +108,19 @@ function queueCaptureBatch(pending: ReplayBatch[], batch: ReplayBatch, sampleRat
   return detected;
 }
 
-// The stream latency is in seconds. When it isn't reported, estimate the
-// audio pipeline delay from the render clock and its presentation timestamp.
-// Neither measurement depends on where the first audible sample occurs.
+// Application sharing reports the input buffer. The worklet runs on the
+// context render clock, which has its own processing buffer. Speaker latency
+// is downstream of the loopback and is not added to the input estimate.
 function captureDelayMs(context: AudioContext, reported: number | undefined, now: number) {
-  if (reported && reported > 0 && reported * 1000 <= maxLatencyMs) return reported * 1000;
+  const processing = Math.max(0, (context.baseLatency || 0) * 1000);
+  if (reported && reported > 0 && reported * 1000 <= maxLatencyMs)
+    return Math.min(maxLatencyMs, reported * 1000 + processing);
   const stamp = context.getOutputTimestamp?.();
   if (stamp?.performanceTime && stamp.contextTime && Math.abs(now - stamp.performanceTime) < 250) {
     const delay = (context.currentTime - stamp.contextTime) * 1000 - (now - stamp.performanceTime);
     if (delay > 0 && delay <= maxLatencyMs) return delay;
   }
-  return Math.min(maxLatencyMs, (context.baseLatency || 0) * 1000);
+  return Math.min(maxLatencyMs, processing);
 }
 
 function captureError(error: unknown) {
@@ -293,7 +298,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         target.complete = complete;
         target.hasAudio = !!saved?.frames;
         logDiagnostic("creator", "capture-track-coverage", { complete });
-        if (!complete) skippedRecordings.clear();
+        if (complete) playlist.sealed(uri);
+        else skippedRecordings.clear();
         syncVolumeLock();
         if (autoRecording) syncRecordingTrack();
       }).catch(() => {
@@ -557,15 +563,21 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         return offsets[Math.floor(offsets.length / 2)];
       }
 
+      function endFrame(window: ReplayWindow, origin: number) {
+        // An overlap match can move the current take earlier. Collect the
+        // corresponding extra input frames before cutting off the fade.
+        return toFrame(window.duration) - origin - toFrame(window.pass.placement?.offsetMs ?? 0);
+      }
+
       function writeReplay(window: ReplayWindow, closing = false) {
         if (!window.pending.length) return;
         if (window.origin === undefined) {
-          if (!closing && window.offsets.length < 5 && window.pending.length < 3) return;
+          if (!closing && window.offsets.length < clockSamples && window.pending.length < 10) return;
           window.origin = estimateOrigin(window);
           if (window.origin === undefined) return;
         }
         const first = Math.max(window.from, toFrame(window.resumeAt ?? 0) - window.origin);
-        const end = Math.min(window.until ?? Infinity, toFrame(window.duration) - window.origin);
+        const end = Math.min(window.until ?? Infinity, endFrame(window, window.origin));
         // Keep the newest packets in memory until a late pause update can no
         // longer move their end back. Already saved audio is protected from overwrites.
         const readyThrough = closing || window.until !== undefined ? Infinity : toFrame(audioContext.currentTime * 1000 - pauseBufferMs);
@@ -584,7 +596,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           }
           const samples = encodeCapture(input);
           const packet: ReplayPacket = { uri: window.uri, duration: window.duration, startFrame: start + window.origin,
-            sampleRate, samples, pass: window.pass };
+            sampleRate, samples, pass: window.pass,
+            suspect: batch.suspect && start + window.origin > 0 && last < endFrame(window, window.origin) };
           if (!window.heard) {
             const audible = samples.findIndex((sample) => Math.abs(sample) >= 512);
             if (audible < 0) {
@@ -671,7 +684,9 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
               });
             }
             pause = undefined;
-            closeReplay();
+            const tail = replay?.origin !== undefined && beforePause && beforePause.ms >= replay.duration - pauseBufferMs
+              ? endFrame(replay, replay.origin) : undefined;
+            closeReplay(tail !== undefined && tail <= toFrame(audioMs + maxLatencyMs) ? tail : undefined);
           }
           previousClock = undefined;
           suspendedSince = 0;
@@ -725,10 +740,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             let finishAt: number | undefined;
             if (replay && previousClock && replay.origin !== undefined) {
               // A natural transition may arrive before the final audio block.
-              const end = toFrame(replay.duration) - replay.origin;
+              const end = endFrame(replay, replay.origin);
               if (ms < songStartMs && previousClock.ms >= replay.duration - pauseBufferMs &&
                   end <= toFrame(audioMs + maxLatencyMs)) finishAt = end;
-              replay.until = finishAt ?? toFrame(previousClock.ms) - replay.origin;
+              replay.until = finishAt ?? toFrame(previousClock.ms) - replay.origin - toFrame(replay.pass.placement?.offsetMs ?? 0);
             }
             const from = usePreroll ? Math.max(recordingFrom, audioMs - pauseBufferMs) : captureFrom;
             replay = { id: ++nextReplayId, uri, duration, from: toFrame(from), resumeAt,
@@ -740,11 +755,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             if (resumeAt !== undefined) logDiagnostic("creator", "capture-resumed", { pausedMs: resumeAt, positionMs: ms });
           }
         }
-        if (replay && replay.origin === undefined && replay.offsets.length < 5 && toFrame(audioMs) >= replay.from && audioMs - replay.sampledAt >= 15) {
+        if (replay && replay.origin === undefined && replay.offsets.length < clockSamples && toFrame(audioMs) >= replay.from && audioMs - replay.sampledAt >= 15) {
           const latencyMs = captureDelayMs(audioContext, streamSettings.latency, now);
           replay.offsets.push(toFrame(ms - audioMs - latencyMs));
-          if (replay.offsets.length === 5) logDiagnostic("creator", "capture-v4-clock", {
+          if (replay.offsets.length === clockSamples) logDiagnostic("creator", "capture-v4-clock", {
             latencyMs, positionMs: ms, originFrame: estimateOrigin(replay), sampleRate,
+            spreadMs: (Math.max(...replay.offsets) - Math.min(...replay.offsets)) * 1000 / sampleRate,
           });
           replay.sampledAt = audioMs;
         }
