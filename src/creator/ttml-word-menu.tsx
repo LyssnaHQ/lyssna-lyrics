@@ -7,7 +7,7 @@ import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaNeedsStaffAccess, subs
 import { readActAs, subscribeActAs } from "../lyssna-act-as";
 import { syllableGuide } from "./syllable-guide";
 import { type LearnedSplits, cutAt, fitSplitToTiming, learnedKey, learnFrom, suggestSplit } from "./ttml-syllables";
-import { type CreatorUnit, type GeniusChanges, romajiSyllables, wordBounds } from "./ttml-creator-model";
+import { type CreatorUnit, type GeniusChanges, romajiSyllables, splitDetails, wordDirection } from "./ttml-creator-model";
 
 type SingerChoice = { label: string; checked: boolean; run: () => void };
 export type MenuAction = {
@@ -253,7 +253,9 @@ function dictionaryModerator() {
 function SplitPoints({ word, cuts, onChange, disabled }: {
   word: string; cuts: Set<number>; onChange(cuts: Set<number>): void; disabled?: boolean;
 }) {
-  return <div className="ttml-splitter" dir="auto" aria-label="Split points">
+  const [direction, setDirection] = useState(() => wordDirection(word));
+  return <>
+    <div className="ttml-splitter" dir={direction} aria-label="Split points">
     {Array.from(word, (char, i) => <span className="ttml-split-char" key={i}>
       {i > 0 && <button type="button" className={`ttml-split-gap${cuts.has(i) ? " on" : ""}`}
         disabled={disabled} aria-label={`Split before letter ${i + 1}`} aria-pressed={cuts.has(i)}
@@ -264,7 +266,13 @@ function SplitPoints({ word, cuts, onChange, disabled }: {
         }} />}
       {char}
     </span>)}
-  </div>;
+    </div>
+    <div className="ttml-dialog-row end">
+      <button type="button" disabled={disabled} onClick={() => setDirection(direction === "ltr" ? "rtl" : "ltr")}>
+        {direction === "ltr" ? "Show right to left" : "Show left to right"}
+      </button>
+    </div>
+  </>;
 }
 
 function SharedSplit({ account, word, initial, onBack, onSaved }: {
@@ -325,6 +333,7 @@ function SharedSplit({ account, word, initial, onBack, onSaved }: {
 }
 
 export function SplitDialog({
+  adjust = false,
   units,
   index,
   learned,
@@ -332,6 +341,7 @@ export function SplitDialog({
   onConfirm,
   onClose,
 }: {
+  adjust?: boolean;
   units: CreatorUnit[];
   index: number;
   learned: LearnedSplits;
@@ -343,17 +353,18 @@ export function SplitDialog({
   const moderator = useSyncExternalStore(subscribeLyssnaAccount, dictionaryModerator);
   const acting = useSyncExternalStore(subscribeActAs, () => !!readActAs());
   const [shared, setShared] = useState<{ account: string; cuts: number[] }>();
-  const { start, end } = wordBounds(units, index);
-  const whole = units.slice(start, end).map(unit => unit.text).join("");
+  const details = splitDetails(units, index);
+  const { start, end } = details;
+  const whole = details.word.text;
   const sharedKey = learnedKey(whole);
   const canShare = moderator && !acting && /^[a-z]{1,40}$/.test(sharedKey);
-  const unit = units[index];
+  const unit = adjust ? details.word : units[index];
   const word = unit.text;
   const key = learnedKey(word);
   const [full, setFull] = useState(() => suggestSplit(word, learned));
   const suggestion = fitSplitToTiming(word, full, unit);
   const [offsets, setOffsets] = useState<Set<number>>(
-    () => new Set(suggestion),
+    () => new Set(adjust ? details.cuts : suggestion),
   );
   const [options, setOptions] = useState(() =>
     loadChoices(SPLIT_KEY, {
@@ -387,7 +398,7 @@ export function SplitDialog({
     onConfirm({
       offsets: list,
       automatic: suggested ? full : undefined,
-      applyAll: options.applyAll,
+      applyAll: !adjust && options.applyAll,
       ignoreCase: options.ignoreCase,
       learned: custom,
     });
@@ -408,7 +419,7 @@ export function SplitDialog({
       <div
         className="ttml-dialog ttml-word-split"
         role="dialog"
-        aria-label={canShare && shared ? "Shared syllable dictionary" : "Split word"}
+        aria-label={canShare && shared ? "Shared syllable dictionary" : adjust ? "Adjust split" : "Split word"}
         onClick={(event) => event.stopPropagation()}
       >
         {canShare && shared?.account === moderator ? <SharedSplit account={moderator} word={sharedKey} initial={shared.cuts}
@@ -418,10 +429,11 @@ export function SplitDialog({
             setFull(next);
             setOffsets(new Set(fitSplitToTiming(word, next, unit)));
           }} /> : <>
-        <h3>Split word</h3>
+        <h3>{adjust ? "Adjust split" : "Split word"}</h3>
         <p className="ttml-dialog-note">
           <Info size={16} />
-          {suggestion.length < full.length
+          {adjust ? "Moving a split keeps the existing timings. Adding or removing splits redistributes timing within the affected pieces."
+            : suggestion.length < full.length
             ? suggestion.length
               ? "Fewer splits are suggested to fit this word's timing. You can adjust the split points."
               : "This word is too quick for an automatic split. You can still split it manually."
@@ -431,7 +443,7 @@ export function SplitDialog({
         <div className="ttml-dialog-row end">
           {canShare && <button type="button" onClick={() => {
             let at = 0;
-            const cuts = end - start === 1 ? suggested ? full : [...offsets]
+            const cuts = adjust || end - start === 1 ? suggested ? full : [...offsets].sort((a, b) => a - b)
               : units.slice(start, end - 1).map(part => at += Array.from(part.text).length);
             setShared({ account: moderator, cuts: learnFrom(whole, cuts).offsets });
           }}><BookOpen size={15} /> Shared dictionary</button>}
@@ -461,14 +473,14 @@ export function SplitDialog({
             </button>
           )}
         </div>
-        <label className="ttml-check">
+        {!adjust && <label className="ttml-check">
           <input
             type="checkbox"
             checked={options.applyAll}
             onChange={(event) => update({ applyAll: event.target.checked })}
           />
           {suggested ? "Split all identical words using each word's timing" : "Apply this split to all identical words"}
-        </label>
+        </label>}
         <label className="ttml-check">
           <input
             type="checkbox"
@@ -477,7 +489,7 @@ export function SplitDialog({
           />
           Remember custom splits
         </label>
-        <label className={`ttml-check${options.applyAll ? "" : " off"}`}>
+        {!adjust && <label className={`ttml-check${options.applyAll ? "" : " off"}`}>
           <input
             type="checkbox"
             checked={options.ignoreCase}
@@ -485,12 +497,12 @@ export function SplitDialog({
             onChange={(event) => update({ ignoreCase: event.target.checked })}
           />
           Ignore case
-        </label>
+        </label>}
         <div className="ttml-dialog-row end">
           <button onClick={onClose}>Cancel</button>
           <button
             className="primary"
-            disabled={!offsets.size}
+            disabled={adjust ? offsets.size === details.cuts.length && details.cuts.every(cut => offsets.has(cut)) : !offsets.size}
             onClick={confirm}
           >
             Confirm
@@ -529,12 +541,7 @@ export function ReadingSplitDialog({
     return given;
   });
   const suggestion = romajiSyllables(chars.join(""));
-  const toggle = (at: number) =>
-    setOffsets((current) => {
-      const next = new Set(current);
-      if (!next.delete(at)) next.add(at);
-      return next;
-    });
+
   const confirm = () =>
     onConfirm(
       chars.map((char, index) => (offsets.has(index) ? `|${char}` : char)).join(""),
@@ -565,21 +572,7 @@ export function ReadingSplitDialog({
           Each piece is timed on its own while syncing; the word keeps one
           start and end. Untimed pieces share the word's time evenly.
         </p>
-        <div className="ttml-splitter" dir="auto" aria-label="Split points">
-          {chars.map((char, index) => (
-            <span key={index} className="ttml-split-char">
-              {index > 0 && (
-                <button
-                  className={`ttml-split-gap${offsets.has(index) ? " on" : ""}`}
-                  aria-label={`Split before letter ${index + 1}`}
-                  aria-pressed={offsets.has(index)}
-                  onClick={() => toggle(index)}
-                />
-              )}
-              {char}
-            </span>
-          ))}
-        </div>
+        <SplitPoints word={chars.join("")} cuts={offsets} onChange={setOffsets} />
         <div className="ttml-dialog-row end">
           <button
             disabled={!suggestion.length}

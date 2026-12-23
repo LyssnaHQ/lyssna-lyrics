@@ -41,12 +41,16 @@ export interface CreatorUnit {
 
 const rtlLetter = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Adlam}\p{Script=Samaritan}\p{Script=Mandaic}]/u;
 
+export function wordDirection(text: string) {
+  const letter = text.match(/\p{L}/u)?.[0];
+  return letter && rtlLetter.test(letter) ? "rtl" : "ltr";
+}
+
 // Use the first letter of the original lyrics even when readings replace the words.
 export function lineDirection(line?: CreatorLine): "ltr" | "rtl" {
   if (line?.direction) return line.direction;
   for (const unit of line?.units ?? []) {
-    const letter = unit.text.match(/\p{L}/u)?.[0];
-    if (letter) return rtlLetter.test(letter) ? "rtl" : "ltr";
+    if (/\p{L}/u.test(unit.text)) return wordDirection(unit.text);
   }
   return "ltr";
 }
@@ -2122,6 +2126,7 @@ export function shiftLines(
             ...unit,
             start: unit.start === undefined ? undefined : move(unit.start),
             end: unit.end === undefined ? undefined : move(unit.end),
+            ...(unit.romanStarts && { romanStarts: unit.romanStarts.map(at => at === null ? null : move(at)) }),
           })),
         }
       : line,
@@ -2683,6 +2688,7 @@ function mergeUnits(first: CreatorUnit, second: CreatorUnit): CreatorUnit {
   return {
     text: first.text + (second.joined ? "" : " ") + second.text,
     joined: first.joined,
+    ...(first.explicitSpace && { explicitSpace: true }),
     ...(roman && { roman }),
     ...(romanStarts.some((start) => start !== null) && { romanStarts }),
     ...(roman && first.romanAuto && second.romanAuto && { romanAuto: true }),
@@ -2953,6 +2959,55 @@ export function wordBounds(units: CreatorUnit[], index: number) {
   let end = index + 1;
   while (end < units.length && units[end].joined) end++;
   return { start, end };
+}
+
+export function splitDetails(units: CreatorUnit[], index: number) {
+  const { start, end } = wordBounds(units, index);
+  const pieces = units.slice(start, end);
+  let offset = 0;
+  const cuts = pieces.slice(0, -1).map(piece => offset += Array.from(piece.text).length);
+  return { start, end, pieces, cuts, word: pieces.reduce(mergeUnits) };
+}
+
+export function adjustSplit(lines: CreatorLine[], at: Cursor, offsets: number[]) {
+  const line = lines[at.line];
+  const { start, end, pieces, cuts, word } = splitDetails(line.units, at.unit);
+  const parts = cutAt(word.text, offsets);
+  const adjusted: CreatorUnit[] = [];
+  // Unchanged cuts anchor the surrounding timings. Moving a cut within
+  // a group with the same syllable count only changes its text.
+  let from = 0;
+  let next = 0;
+  for (let i = 0; i < pieces.length; i++) {
+    const stop = parts.length === pieces.length ? i
+      : i === pieces.length - 1 ? parts.length - 1 : offsets.indexOf(cuts[i]);
+    if (stop < 0) continue;
+    const old = pieces.slice(from, i + 1);
+    const texts = parts.slice(next, stop + 1);
+    if (old.length === texts.length) {
+      adjusted.push(...old.map((unit, j) => ({ ...unit, text: texts[j] })));
+    } else {
+      const merged = old.reduce(mergeUnits);
+      const replacement = divided(merged, texts);
+      const readings = romanParts(merged);
+      let first = 0;
+      for (const [j, piece] of replacement.entries()) {
+        const limit = Math.round(readings.length * (j + 1) / replacement.length);
+        if (limit <= first) continue;
+        piece.roman = readings.slice(first, limit).join("|");
+        piece.romanAuto = merged.romanAuto;
+        piece.romanSpaced = first === 0 ? merged.romanSpaced : false;
+        piece.romanStarts = merged.romanStarts?.slice(first, limit - 1);
+        first = limit;
+      }
+      adjusted.push(...replacement);
+    }
+    from = i + 1;
+    next = stop + 1;
+  }
+  return lines.map((item, index) => index === at.line
+    ? { ...item, units: [...line.units.slice(0, start), ...adjusted, ...line.units.slice(end)] }
+    : item);
 }
 
 const capitalised = (unit?: CreatorUnit) =>

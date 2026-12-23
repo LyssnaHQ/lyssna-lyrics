@@ -484,6 +484,13 @@
   color: #f3f3f3;
   background: #ffffff0a;
 }
+.ttml-split-run {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: inherit;
+  gap: inherit;
+  max-width: 100%;
+}
 .ttml-cells {
   display: flex;
   flex-wrap: wrap;

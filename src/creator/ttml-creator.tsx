@@ -88,6 +88,7 @@ import { SuggestionInput } from "../suggestion-input";
 import {
   type CreatorLine,
   lineDirection,
+  wordDirection,
   type Cursor,
   type MetaEntry,
   type SongMeta,
@@ -172,6 +173,7 @@ import {
   toggleJoin,
   toggleLine,
   wordBounds,
+  adjustSplit,
   moveSpace,
   setLineFlag,
   shiftLines,
@@ -324,6 +326,27 @@ function selectedLineIndexes(lines: CreatorLine[], picked: ReadonlySet<number>, 
 }
 
 const ESTIMATED_ROW_HEIGHT = 72;
+
+// Flex lays separate syllables out in the line's direction. Give a split
+// word its own direction when its script differs from its surroundings.
+function renderUnits(line: CreatorLine, render: (unit: CreatorLine["units"][number], index: number) => ReactNode) {
+  const direction = lineDirection(line);
+  const nodes: ReactNode[] = [];
+  for (let start = 0; start < line.units.length;) {
+    const { end } = wordBounds(line.units, start);
+    const pieces = line.units.slice(start, end);
+    const dir = pieces.length > 1 ? wordDirection(pieces.map(piece => piece.text).join("")) : direction;
+    if (dir === direction) {
+      for (let i = start; i < end; i++) nodes.push(render(line.units[i], i));
+    } else {
+      nodes.push(<span key={start} className="ttml-split-run" dir={dir}>
+        {pieces.map((piece, i) => render(piece, start + i))}
+      </span>);
+    }
+    start = end;
+  }
+  return nodes;
+}
 const VOICE_CLASS = ["", " sung-second", " sung-third"];
 const WORD_VOICE_CLASS = [" sung-first", " sung-second", " sung-third"];
 const voiceColorStyle = (rgb?: string) => rgb ? { "--ttml-voice-rgb": rgb } as CSSProperties : undefined;
@@ -1474,7 +1497,7 @@ export function TtmlCreator({
     at: Cursor;
     kind?: "line" | "section";
   } | null>(null);
-  const [splitting, setSplitting] = useState<Cursor | null>(null);
+  const [splitting, setSplitting] = useState<(Cursor & { adjust?: boolean }) | null>(null);
   const [splittingReading, setSplittingReading] = useState<Cursor | null>(null);
   const [sectionEdit, setSectionEdit] = useState<{
     line: number; part: string; singers: SingerBox[]; colors: Map<string, string>;
@@ -1509,8 +1532,8 @@ export function TtmlCreator({
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const pickedRef = useRef(picked);
   pickedRef.current = picked;
-  const clearPicks = useCallback(() => {
-    setPicked(previous => previous.size ? new Set() : previous);
+  const clearPicks = useCallback((keepLines = false) => {
+    if (!keepLines) setPicked(previous => previous.size ? new Set() : previous);
     setGroup(previous => previous.length ? [] : previous);
     setSpaces(previous => previous.length ? [] : previous);
     shiftClickSelection.current = undefined;
@@ -1524,9 +1547,13 @@ export function TtmlCreator({
     return false;
   }, [clearPicks, pickModifiedWord]);
   const copiedLines = useRef<{ text: string; lines: CreatorLine[] }>(undefined);
+  const pastedSelection = useRef<Set<number> | undefined>(undefined);
   const insertCopiedLines = useCallback((after: number, copies: CreatorLine[], unit = 0, keepSections = true) => {
     const next = insertLineCopies(linesRef.current, after, copies, keepSections);
     setLines(next);
+    if (next.length !== linesRef.current.length) return;
+    pastedSelection.current = new Set(copies.map((_, i) => after + 1 + i));
+    pickedFrom.current = after + copies.length;
     setCursor(clampCursor(next, { line: after + 1, unit }));
     setGroup([]);
     setSpaces([]);
@@ -1537,7 +1564,10 @@ export function TtmlCreator({
     setSpaces([]);
     setPicked(new Set(linesRef.current.map((_, index) => index)));
   }, []);
-  useEffect(() => setPicked(new Set()), [lines.length, track]);
+  useEffect(() => {
+    setPicked(pastedSelection.current ?? new Set());
+    pastedSelection.current = undefined;
+  }, [lines.length, track?.uri]);
   const pick = (index: number, range: boolean) => {
     setGroup([]);
     setSpaces([]);
@@ -1922,11 +1952,21 @@ export function TtmlCreator({
     }
     return [actions];
   };
+  const moveToPlayhead = (index: number): MenuAction[] => {
+    if (!picked.has(index)) return [];
+    const start = Math.min(...Array.from(picked, i => lines[i] ? lineSpan(lines[i])?.start ?? Infinity : Infinity));
+    return [{
+      icon: Play, label: "Move timing to playhead",
+      disabled: !here || !Number.isFinite(start),
+      run: () => setLines(shiftLines(lines, picked, Math.max(0, Math.round(read())) - start)),
+    }];
+  };
   const lineMenuGroups = (index: number): MenuAction[][] => {
     const line = lines[index];
     if (!line) return [];
     const span = lineSpan(line);
     const timing: MenuAction[] = [
+      ...moveToPlayhead(index),
       { icon: Play, label: "Play from this line", disabled: !span, run: () => span && seek(span.start) },
       { icon: TimerOff, label: "Clear line timing", disabled: !span, run: () => setLines(clearLines(lines, new Set([index]))) },
     ];
@@ -1991,6 +2031,7 @@ export function TtmlCreator({
     const unit = line?.units[at.unit];
     if (!line || !unit) return [];
     if (textLocked) return [...commentActions(at.line, at.unit), [
+      ...moveToPlayhead(at.line),
       { icon: Play, label: "Play from this word", disabled: unit.start === undefined, run: () => playUnit(at) },
       { icon: TimerOff, label: "Clear word timing", run: () => setLines(clearTiming(lines, at)) },
     ]];
@@ -2005,6 +2046,10 @@ export function TtmlCreator({
     return [
       ...commentActions(at.line, at.unit),
       [
+        ...moveToPlayhead(at.line),
+        ...(unit.joined || line.units[at.unit + 1]?.joined ? [{
+          icon: Scissors, label: "Adjust split", run: () => setSplitting({ ...at, adjust: true }),
+        }] : []),
         { icon: Scissors, label: "Split word…", run: () => syncRoman && unit.roman ? setSplittingReading(at) : setSplitting(at) },
         ...(!syncRoman && unit.roman ? [{ icon: Scissors, label: "Split reading…", run: () => setSplittingReading(at) }] : []),
         {
@@ -2099,7 +2144,7 @@ export function TtmlCreator({
       replaceMatching(lines, unit.text, choice.value, choice.matchCase),
     );
   };
-  const confirmSplit = (at: Cursor, choice: SplitChoice) => {
+  const confirmSplit = (at: Cursor & { adjust?: boolean }, choice: SplitChoice) => {
     const unit = lines[at.line]?.units[at.unit];
     setSplitting(null);
     if (!unit) return;
@@ -2109,6 +2154,12 @@ export function TtmlCreator({
       writeStorage(SPLITS_KEY, JSON.stringify(next));
     }
     if (choice.automatic) record(["auto_split"]);
+    if (at.adjust) {
+      restructure(adjustSplit(lines, at, choice.offsets));
+      setCursor({ line: at.line, unit: wordBounds(lines[at.line].units, at.unit).start });
+      clearPicks();
+      return;
+    }
     restructure(
       choice.applyAll
         ? splitMatching(
@@ -2307,7 +2358,8 @@ export function TtmlCreator({
     [onPlayer],
   );
   const clearTimelineSelection = useCallback(() => {
-    clearPicks();
+    // Keep the line selection while the user positions the playhead.
+    clearPicks(true);
     manualTimingCursor.current = undefined;
     const tree = root.getRootNode() as Document | ShadowRoot;
     const active = tree.activeElement;
@@ -4504,7 +4556,7 @@ export function TtmlCreator({
                   {writing ? (
                     <div className="ttml-card-body">
                       <div className="ttml-chips">
-                        {line.units.map((unit, unitIndex) => {
+                        {renderUnits(line, (unit, unitIndex) => {
                           const at = { line: lineIndex, unit: unitIndex };
                           const previewReading = previewReadings?.[unitIndex];
                           const editing = !textLocked &&
@@ -4732,7 +4784,7 @@ export function TtmlCreator({
                     </div>
                   ) : (
                     <div className="ttml-cells">
-                      {line.units.map((unit, unitIndex) => {
+                      {renderUnits(line, (unit, unitIndex) => {
                         const at = { line: lineIndex, unit: unitIndex };
                         const previewReading = previewReadings?.[unitIndex];
                         const color = wordColor(unit.sungBy);
@@ -4939,6 +4991,7 @@ export function TtmlCreator({
           y={menu.y}
           groups={menu.kind === "section" ? [[
             { icon: TextSelect, label: "Select section", run: () => selectSection(menu.at.line) },
+            ...moveToPlayhead(menu.at.line),
             ...(!textLocked ? [
               { icon: Pencil, label: "Edit section", run: () => editSection(menu.at.line) },
               { icon: Eraser, label: "Remove section", run: () => setLines(setSection(lines, menu.at.line)) },
@@ -4969,6 +5022,7 @@ export function TtmlCreator({
         onGo={(line, unit, replacement) => {
           setFormatDialog(undefined);
           clearTimelineSelection();
+          setPicked(new Set());
           setTab("write");
           if (replacement) record(["auto_format"]);
           if (replacement) setLines(lines.map((row, i) => replacement.get(i) ?? row));
@@ -5043,6 +5097,7 @@ export function TtmlCreator({
       </div>}
       {splitting && lines[splitting.line]?.units[splitting.unit] && (
         <SplitDialog
+          adjust={splitting.adjust}
           units={lines[splitting.line].units}
           index={splitting.unit}
           learned={learned}
