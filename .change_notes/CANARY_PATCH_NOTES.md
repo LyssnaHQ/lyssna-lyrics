@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-d1d93d6
+
+### ✨ Highlights
+
+- In **TTML Creator**, staff can now open **Shared dictionary** for English words with apostrophes. Straight and curly apostrophes use the same entry, and your lyrics keep their original punctuation.
+
 ## v1.8.0-9a6847d
 
 ### ✨ Highlights
