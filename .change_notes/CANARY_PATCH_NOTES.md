@@ -1,5 +1,17 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-ea43b94
+
+### ✨ Highlights
+
+- **TTML Creator** now lets you choose **Word** or **Line** in the Sync toolbar. New and mixed drafts start in Word mode. Line-only drafts and imports open in Line mode.
+- Drag either edge of a line in the spectrogram to adjust its timing, or drag the middle to move the whole line. Hold **Shift** to snap.
+
+### ✍️ TTML Creator
+
+- In **Line** mode, use **F** to start, **G** to end the line and start the next, and **H** to end before a pause. The toolbar shows your custom keys if you changed them.
+- Importing a line-synced TTML or LRC file preserves its line timing. Switching modes keeps existing word timestamps.
+
 ## v1.8.0-ebf52d4
 
 ### ✨ Highlights
