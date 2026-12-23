@@ -312,7 +312,7 @@ export function CreatorSettingsDialog({
     ]),
     ["Settings", "Display", Languages, [
       <SettingRow key="creator-romanization-view" label="Romanization display" keywords="latin reading preview transliteration"
-        help="Show readings under the words or in their place. Lyric text is locked while this is on.">
+        help="Show readings under the words or in their place. You can merge words and add words or lines. Turn romanization off to edit existing text.">
         <CreatorRomanizationSelect mode={romanizationMode} onChange={onRomanizationMode} disabled={romanizationDisabled} />
       </SettingRow>,
     ]],

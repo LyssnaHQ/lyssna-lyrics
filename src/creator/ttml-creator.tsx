@@ -364,6 +364,7 @@ type DraftHistory = {
   assist?: DraftAssist;
   lines: CreatorLine[];
   timingCursor?: Cursor;
+  structure?: boolean;
   draft?: { assist?: DraftAssist; text: string; metadata?: MetaEntry[]; appleOriginal?: Lyrics["appleOriginal"] };
 };
 
@@ -1056,10 +1057,10 @@ export function TtmlCreator({
 
   const setLines = useCallback(
     (next: CreatorLine[] | ((previous: CreatorLine[]) => CreatorLine[]), timingCursor?: Cursor,
-      colors?: ReadonlyMap<string, string>) => {
+      { colors, structure }: { colors?: ReadonlyMap<string, string>; structure?: boolean } = {}) => {
       const previous = linesRef.current;
       const updated = typeof next === "function" ? next(previous) : next;
-      if (lockText.current && !sameCreatorText(previous, updated)) return;
+      if (lockText.current && !structure && !sameCreatorText(previous, updated)) return;
       let value = lockText.current ? updated : joinWords(updated);
       // Reattach colors when text editing, dragging or Genius replaces a heading.
       if (colors || previous.length !== value.length || value.some((line, i) =>
@@ -1068,24 +1069,28 @@ export function TtmlCreator({
       }
       // Repeated snaps and clearing an empty timing can produce fresh but identical lines.
       if (sameDraftLines(previous, value, true)) return;
-      history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), { lines: previous, timingCursor, assist: current.current.assist }];
+      history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), { lines: previous, timingCursor, structure, assist: current.current.assist }];
       history.current.future = [];
       replaceLines(value);
     },
     [replaceLines, joinWords],
   );
+  // These actions add source text or combine existing units. They never
+  // write the displayed romanization back into the source lyrics.
+  const setStructure = useCallback((next: CreatorLine[]) => setLines(next, undefined, { structure: true }), [setLines]);
   const loadSourceLines = (next: CreatorLine[]) => {
-    setLines(next, undefined, voicePalette(next));
+    setLines(next, undefined, { colors: voicePalette(next) });
     setLineSync(detectLineSync(next));
   };
   const restoreHistory = useCallback((from: "past" | "future", to: "past" | "future") => {
     const entry = history.current[from].at(-1);
-    if (!entry || (lockText.current && (entry.draft || !sameCreatorText(linesRef.current, entry.lines)))) return;
+    if (!entry || (lockText.current && (entry.draft || (!entry.structure && !sameCreatorText(linesRef.current, entry.lines))))) return;
     history.current[from].pop();
     const { text, metadata, assist, appleOriginal } = current.current;
     const at = stateRef.current.cursor;
     history.current[to].push({
       lines: linesRef.current, assist,
+      structure: entry.structure,
       timingCursor: entry.timingCursor && at,
       draft: entry.draft && { text, metadata, assist, appleOriginal },
     });
@@ -1429,11 +1434,11 @@ export function TtmlCreator({
       : moveWord(lines, dragged.at, to);
   // A new blank line's Type word here box takes focus once it renders.
   const [focusLine, setFocusLine] = useState<number | null>(null);
-  const addBlankLine = (after: number) => {
-    setLines(insertBlankLine(lines, after));
+  const addBlankLine = useCallback((after: number) => {
+    setStructure(insertBlankLine(linesRef.current, after));
     setCursor({ line: after + 1, unit: 0 });
     setFocusLine(after + 1);
-  };
+  }, [setStructure]);
   useEffect(() => {
     if (focusLine === null) return;
     list.current
@@ -1571,14 +1576,14 @@ export function TtmlCreator({
   const pastedSelection = useRef<Set<number> | undefined>(undefined);
   const insertCopiedLines = useCallback((after: number, copies: CreatorLine[], unit = 0, keepSections = true) => {
     const next = insertLineCopies(linesRef.current, after, copies, keepSections);
-    setLines(next);
+    setStructure(next);
     if (next.length !== linesRef.current.length) return;
     pastedSelection.current = new Set(copies.map((_, i) => after + 1 + i));
     pickedFrom.current = after + copies.length;
     setCursor(clampCursor(next, { line: after + 1, unit }));
     setGroup([]);
     setSpaces([]);
-  }, [setLines]);
+  }, [setStructure]);
   const pickedFrom = useRef(0);
   const selectAllLines = useCallback(() => {
     setGroup([]);
@@ -1689,6 +1694,7 @@ export function TtmlCreator({
       </button>
       <button
         className="danger"
+        disabled={textLocked}
         onClick={() => restructure(removeLines(lines, picked))}
       >
         <Trash2 size={14} />
@@ -1982,6 +1988,11 @@ export function TtmlCreator({
       run: () => setLines(shiftLines(lines, picked, Math.max(0, Math.round(read())) - start)),
     }];
   };
+  const insertActions = (index: number): MenuAction[] => [
+    { icon: BetweenHorizontalStart, label: "Insert line above", run: () => addBlankLine(index - 1) },
+    { icon: BetweenHorizontalEnd, label: "Insert line below", run: () => addBlankLine(index) },
+    { icon: Copy, label: "Duplicate line", run: () => setStructure(duplicateLine(lines, index)) },
+  ];
   const lineMenuGroups = (index: number): MenuAction[][] => {
     const line = lines[index];
     if (!line) return [];
@@ -2004,22 +2015,10 @@ export function TtmlCreator({
         setLines(lines.map((item, i) => i === index ? { ...item, direction } : item));
       },
     }));
-    if (textLocked) return [...commentActions(index), timing, directions];
-    const addAt = (after: number) => {
-      setLines(insertBlankLine(lines, after));
-      setCursor({ line: after + 1, unit: 0 });
-      setFocusLine(after + 1);
-    };
+    if (textLocked) return [...commentActions(index), insertActions(index), timing, directions];
     return [
       ...commentActions(index),
-      [
-        { icon: BetweenHorizontalStart, label: "Insert line above", run: () => addAt(index - 1) },
-        { icon: BetweenHorizontalEnd, label: "Insert line below", run: () => addAt(index) },
-        {
-          icon: Copy, label: "Duplicate line",
-          run: () => setLines(duplicateLine(lines, index)),
-        },
-      ],
+      insertActions(index),
       [
         {
           icon: Layers, label: "Background vocal",
@@ -2051,11 +2050,30 @@ export function TtmlCreator({
     const line = lines[at.line];
     const unit = line?.units[at.unit];
     if (!line || !unit) return [];
+    const gaps = selectedWordGaps(at);
+    const joins: MenuAction[] = [];
+    if (gaps.length) joins.push({
+      icon: Link2, label: "Remove spaces",
+      run: () => setStructure(removeSpaces(lines, gaps)),
+    });
+    if (at.unit > 0) joins.push({
+      icon: unit.joined ? Space : Link2,
+      label: unit.joined ? "Space before this syllable" : "Join to the word before",
+      run: () => setStructure(toggleJoin(lines, at)),
+    });
+    const following = line.units[at.unit + 1];
+    if (following) joins.push({
+      icon: Merge, label: following.joined ? "Merge with next syllable" : "Merge with next word",
+      run: () => {
+        setStructure(mergeNext(lines, at));
+        setCursor(at);
+      },
+    });
     if (textLocked) return [...commentActions(at.line, at.unit), [
       ...moveToPlayhead(at.line),
       { icon: Play, label: "Play from this word", disabled: unit.start === undefined, run: () => playUnit(at) },
       { icon: TimerOff, label: "Clear word timing", run: () => setLines(clearTiming(lines, at)) },
-    ]];
+    ], ...(joins.length ? [joins] : []), insertActions(at.line)];
     const suggestion = suggestSplit(unit.text, learned, unit);
     const chosen =
       group.length > 1 &&
@@ -2063,7 +2081,6 @@ export function TtmlCreator({
     const firstChosen = Math.min(
       ...group.filter((each) => each.line === at.line).map((each) => each.unit),
     );
-    const gaps = selectedWordGaps(at);
     return [
       ...commentActions(at.line, at.unit),
       [
@@ -2085,24 +2102,7 @@ export function TtmlCreator({
           icon: Replace, label: "Replace word…",
           run: () => setReplacing(at),
         },
-        ...(gaps.length ? [{
-          icon: Link2, label: "Remove spaces",
-          run: () => setLines(previous => removeSpaces(previous, gaps)),
-        }] : []),
-        ...(at.unit > 0
-          ? [
-              {
-                icon: unit.joined ? Space : Link2, label: unit.joined
-                  ? "Space before this syllable"
-                  : "Join to the word before",
-                run: () => setLines(toggleJoin(lines, at)),
-              },
-            ]
-          : []),
-        ...(line.units[at.unit + 1] ? [{
-          icon: Merge, label: line.units[at.unit + 1].joined ? "Merge with next syllable" : "Merge with next word",
-          run: () => restructure(mergeNext(lines, at)),
-        }] : []),
+        ...joins,
         { icon: Trash2, label: "Delete word", run: () => commitWord(at, "") },
       ],
       [
@@ -2133,22 +2133,7 @@ export function TtmlCreator({
       ],
       ...voiceGroup(at.line, { at, targets: chosen ? group : [at] }),
       [
-        {
-          icon: BetweenHorizontalStart, label: "Insert new line before",
-          run: () => {
-            addBlankLine(at.line - 1);
-          },
-        },
-        {
-          icon: BetweenHorizontalEnd, label: "Insert new line after",
-          run: () => {
-            addBlankLine(at.line);
-          },
-        },
-        {
-          icon: Copy, label: "Duplicate line",
-          run: () => restructure(duplicateLine(lines, at.line)),
-        },
+        ...insertActions(at.line),
         {
           icon: Trash2, label: "Delete line",
           run: () => restructure(removeLine(lines, at.line)),
@@ -2465,7 +2450,6 @@ export function TtmlCreator({
   const mergeSelectedWords = useCallback((event: ReactMouseEvent, at: Cursor) => {
     if (!event.shiftKey || event.button !== 0) return false;
     event.preventDefault();
-    if (lockText.current) return true;
     const before = shiftClickSelection.current;
     shiftClickSelection.current = undefined;
     const selected = before?.lines === lines && before.at.line === at.line && before.at.unit === at.unit
@@ -2478,10 +2462,10 @@ export function TtmlCreator({
       notify("Select adjacent segments on one line to merge them.", true);
       return true;
     }
-    setLines(mergeSegments(lines, first, ordered.length));
+    setStructure(mergeSegments(lines, first, ordered.length));
     selectTimingWord(first);
     return true;
-  }, [group, inGroup, lines, notify, selectTimingWord, setLines]);
+  }, [group, inGroup, lines, notify, selectTimingWord, setStructure]);
   const wordField = useRef<HTMLInputElement>(null);
   const textRedoField = useRef<HTMLInputElement>(undefined);
   const editable = !draftPreview && !textMode && lines.length > 0 && !previewing;
@@ -2537,7 +2521,7 @@ export function TtmlCreator({
       );
     };
     const onPasteKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "v" || lockText.current) return;
+      if (event.key.toLowerCase() !== "v") return;
       if (event.type === "keydown") {
         if (event.repeat || !isClipboardShortcut(event) || !canUseLineClipboard(event)) return;
         pasteShortcut = "pressed";
@@ -2562,7 +2546,7 @@ export function TtmlCreator({
       insertCopiedLines(after, copied.lines);
     };
     const onPaste = (event: ClipboardEvent) => {
-      if (!canUseLineClipboard(event) || lockText.current) return;
+      if (!canUseLineClipboard(event)) return;
       if (pasteShortcut === "fallback") {
         pasteShortcut = undefined;
         event.preventDefault();
@@ -2810,8 +2794,7 @@ export function TtmlCreator({
       const pickedLines = pickedRef.current;
       let handled = true;
       if (lockText.current && (deleteKey || (erase && (ctrl || pickedLines.size || writingRef.current)) ||
-          (ctrl && (key === "e" || key === "d")) || event.key === "F2" ||
-          (event.key === "Enter" && !target.closest("button, a")))) {
+          (ctrl && key === "e") || event.key === "F2")) {
         event.preventDefault();
         event.stopPropagation();
         return;
@@ -2857,13 +2840,9 @@ export function TtmlCreator({
       } else if (event.key === "Enter") {
         // Enter on a focused button presses it.
         if (target?.closest("button, a")) handled = false;
-        else if (writingRef.current && lines[cursor.line]?.units[cursor.unit])
+        else if (!lockText.current && writingRef.current && lines[cursor.line]?.units[cursor.unit])
           setInline(cursor);
-        else {
-          setLines(insertBlankLine(lines, cursor.line));
-          setCursor({ line: cursor.line + 1, unit: 0 });
-          setFocusLine(cursor.line + 1);
-        }
+        else addBlankLine(cursor.line);
       } else if (event.key === "Escape") {
         setGroup([]);
         setSpaces([]);
@@ -3006,6 +2985,7 @@ export function TtmlCreator({
     offset,
     seek,
     setLines,
+    addBlankLine,
     insertCopiedLines,
     changeSpeed,
     notify,
@@ -4413,7 +4393,7 @@ export function TtmlCreator({
               {romanNote}
             </p>
           )}
-          {textLocked && <p className="ttml-hint">Text editing is locked while romanization is on.</p>}
+          {textLocked && <p className="ttml-hint">You can merge words and add words or lines. Turn romanization off to edit existing text.</p>}
           {pickBar}
           <div
             className="ttml-lines"
@@ -4495,7 +4475,7 @@ export function TtmlCreator({
               const hasSplitReadings = !textLocked && !syncRoman && readings.some(({ parts }) => parts.length > 1);
               const previewReadings = displayedReadings?.[lineIndex];
               const direction = lineDirection(line);
-              const adder = !textLocked && (
+              const adder = (
                 <input
                   dir="auto" className="ttml-chip-add"
                   aria-label={`Add words to line ${lineIndex + 1}`}
@@ -4507,6 +4487,7 @@ export function TtmlCreator({
                     )
                   }
                   onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing) return;
                     if (event.key === "Escape") event.currentTarget.blur();
                     const box = event.currentTarget;
                     if (
@@ -4517,7 +4498,7 @@ export function TtmlCreator({
                     ) {
                       event.preventDefault();
                       const next = removeLine(lines, lineIndex);
-                      setLines(next);
+                      setStructure(next);
                       setCursor(
                         clampCursor(next, {
                           line: Math.max(0, lineIndex - 1),
@@ -4536,7 +4517,7 @@ export function TtmlCreator({
                     );
                     event.currentTarget.value = "";
                     textRedoField.current = undefined;
-                    if (next !== lines) setLines(next);
+                    if (next !== lines) setStructure(next);
                   }}
                 />
               );
@@ -4739,7 +4720,7 @@ export function TtmlCreator({
                                       setCursor(at);
                                     }}
                                     onDoubleClick={(event) => {
-                                      if (textLocked || mergeSelectedWords(event, at)) return;
+                                      if (mergeSelectedWords(event, at) || textLocked) return;
                                       setCursor(at);
                                       setInline({ ...at, caretAtEnd: true });
                                     }}
@@ -5013,7 +4994,6 @@ export function TtmlCreator({
                     <button
                       title="Add line below"
                       aria-label="Add line below"
-                      disabled={textLocked}
                       onClick={() => addBlankLine(lineIndex)}
                     >
                       <Plus size={14} />
@@ -5121,7 +5101,7 @@ export function TtmlCreator({
             if (box.automatic !== undefined) turnedDown.set(key, box.automatic);
           }
           const next = setSectionSinger(setSection(lines, sectionEdit.line, sectionEdit.part), sectionEdit.line, singers);
-          setLines(next, undefined, colors);
+          setLines(next, undefined, { colors });
           dismissSuggestions(track.uri, turnedDown);
           setSectionEdit(undefined);
         }}>
