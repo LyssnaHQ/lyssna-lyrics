@@ -190,17 +190,18 @@ export function startPlaylistRecordings(host: Host) {
         if (ring.getAttribute("aria-colindex") !== index) ring.setAttribute("aria-colindex", index);
         stale.delete(ring);
         markers.add(ring);
-        const v2 = previousPercent(entry, durations.get(uri) || 0);
-        const label = v2 === undefined ? (entry?.version === 2 ? "V2 " : "") + percent + "% recorded" : "V3 " + percent + "% / V2 " + v2 + "% recorded";
+        const legacy = previousPercent(entry, durations.get(uri) || 0);
+        const label = legacy === undefined ? (entry ? "V" + entry.version + " " : "") + percent + "% recorded"
+          : "V4 " + percent + "% / older " + legacy + "% recorded";
         if (ring.title !== label) {
           ring.title = label;
-          ring.toggleAttribute("data-v2", entry?.version === 2);
+          ring.toggleAttribute("data-legacy", !!entry && entry.version !== 4);
           ring.setAttribute("aria-label", label);
           ring.style.setProperty("--recorded", percent + "%");
           ring.firstElementChild!.toggleAttribute("data-complete", percent >= 100);
-          if (v2 === undefined) ring.style.removeProperty("--v2-recorded");
-          else ring.style.setProperty("--v2-recorded", v2 + "%");
-          ring.lastElementChild!.textContent = recordingLabel(percent, v2);
+          if (legacy === undefined) ring.style.removeProperty("--legacy-recorded");
+          else ring.style.setProperty("--legacy-recorded", legacy + "%");
+          ring.lastElementChild!.textContent = recordingLabel(percent, legacy);
         }
       }
       if (grid !== activeGrid) {
@@ -254,7 +255,7 @@ export function startPlaylistRecordings(host: Host) {
       if (signal.aborted) break;
       const duration = durations.get(item.key) || item.duration;
       const { sealed, frames, sampleRate } = item.coverage;
-      if (!saved.has(item.key) || item.version === 3 || sealed || !duration || !couldBeComplete(frames, duration, sampleRate)) continue;
+      if (!saved.has(item.key) || item.version === 4 || sealed || !duration || !couldBeComplete(frames, duration, sampleRate)) continue;
       if (await isRecordingComplete(item.key, duration).catch(() => false) && saved.get(item.key) === item.coverage) {
         item.coverage.sealed = true;
         update();

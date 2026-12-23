@@ -108,7 +108,6 @@ type PlayerState = {
   positionAsOfTimestamp?: number;
   is_paused?: boolean;
   position_as_of_timestamp?: number;
-  playbackQuality?: { bitrateLevel?: number };
   context?: { uri?: string; url?: string; metadata?: Record<string, string> };
   restrictions?: { disallowSeekingReasons?: string[]; canToggleRepeatTrack?: boolean; disallowTogglingRepeatTrackReasons?: string[] };
   signals?: string[];
@@ -858,15 +857,6 @@ export function getHost() {
     next: () => nextIf(() => true),
     nextIf,
     volume: () => kit ? kit.Player.volume : spice?.Player.getVolume?.() ?? 0,
-    captureBitrate() {
-      // The current playback quality, which can differ from the user's selected target.
-      switch (playerState()?.playbackQuality?.bitrateLevel) {
-        case 1: return 24_000;
-        case 2: return 96_000;
-        case 3: return 160_000;
-        case 4: return 320_000;
-      }
-    },
     setVolume(level: number) {
       if (lockedVolume === undefined) writeVolume(level);
     },

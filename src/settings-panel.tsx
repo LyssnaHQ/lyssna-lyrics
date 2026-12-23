@@ -621,7 +621,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       flag("ttml_creator", "TTML Creator", "Add an editor button beside fullscreen in the playbar to write and time lyrics for the playing song.",
         "ttml creator maker editor sync timing word by word karaoke amll make lyrics"),
       (settings.ttml_creator || searching) && <SettingRow key="auto_record" label="Auto Record"
-        help="Record while sharing Spotify audio on this computer. Crossfade and AutoMix turn off temporarily during capture. Playlists repeat until all songs reach 100% V3, then pause. Enable Skip if V3 is 100% in the meter to jump to gaps. Prompt asks to share at startup. Switching devices stops recording."
+        help="Record while sharing Spotify audio on this computer. Crossfade and AutoMix turn off temporarily during capture. Playlists repeat until all songs reach 100% V4, then pause. Enable Skip if V4 is 100% in the meter to jump to gaps. Prompt asks to share at startup. Switching devices stops recording."
         keywords="automatic recording capture audio spectrogram startup skip missing repeat playlist pause"
         unavailable={settings.ttml_creator ? undefined : "Turn on TTML Creator first."}>
         <Dropdown className="settings-select" aria-label="Auto Record" disabled={!settings.ttml_creator}

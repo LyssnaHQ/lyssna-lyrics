@@ -31,19 +31,19 @@ export function useRecordingPopover(view: Window, alignRight?: boolean) {
   return { trigger, panel, id, open, close: () => setOpen(false) };
 }
 
-export function RecordingMeter({ view, percent, isV2, v2Percent, label, unit = "recorded", alignRight, children }: {
-  view: Window; percent: number; isV2?: boolean; v2Percent?: number; label: string; unit?: string; alignRight?: boolean;
+export function RecordingMeter({ view, percent, isLegacy, legacyPercent, label, unit = "recorded", alignRight, children }: {
+  view: Window; percent: number; isLegacy?: boolean; legacyPercent?: number; label: string; unit?: string; alignRight?: boolean;
   children: (controls: { id: string; close: () => void; trigger: HTMLButtonElement | null }) => ReactNode;
 }) {
   const { trigger, panel, id, open, close } = useRecordingPopover(view, alignRight);
-  const description = v2Percent === undefined ? `${label}, ${percent}% ${unit}`
-    : `${label}, V3 ${percent}% / V2 ${v2Percent}%`;
-  return <div className="ttml-recording" data-v2={isV2 || undefined}>
+  const description = legacyPercent === undefined ? `${label}, ${percent}% ${unit}`
+    : `${label}, V4 ${percent}% / older ${legacyPercent}%`;
+  return <div className="ttml-recording" data-legacy={isLegacy || undefined}>
     <button type="button" className="ttml-recording-trigger" ref={trigger}
       aria-label={description} aria-expanded={open} aria-controls={id} title={description}>
       <span className="ttml-recording-ring" aria-hidden="true" data-complete={percent >= 100 || undefined}
-        style={{ "--recorded": percent + "%", "--v2-recorded": v2Percent === undefined ? undefined : v2Percent + "%" } as CSSProperties} />
-      <span>{recordingLabel(percent, v2Percent)}</span>
+        style={{ "--recorded": percent + "%", "--legacy-recorded": legacyPercent === undefined ? undefined : legacyPercent + "%" } as CSSProperties} />
+      <span>{recordingLabel(percent, legacyPercent)}</span>
     </button>
     <div className="ttml-recording-popover" ref={panel} id={id} popover="auto" role="dialog" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`}>{label}</h2>
@@ -73,16 +73,16 @@ export function RecordingTrack({ cover, page, name, artists }: { cover?: string;
   </div>;
 }
 
-export function RecordingProgress({ id, percent, v2Percent }: { id: string; percent: number; v2Percent?: number }) {
+export function RecordingProgress({ id, percent, legacyPercent }: { id: string; percent: number; legacyPercent?: number }) {
   const complete = percent === 100;
   return <div className="ttml-recording-status">
-    <span id={id}>{v2Percent !== undefined ? "Recording V3 / Saved V2" : complete ? "Full song saved on this device" : "Saved on this device"}</span>
-    <span>{recordingLabel(percent, v2Percent)}</span>
+    <span id={id}>{legacyPercent !== undefined ? "Recording V4 / Older recording" : complete ? "Full song saved on this device" : "Saved on this device"}</span>
+    <span>{recordingLabel(percent, legacyPercent)}</span>
     <progress value={percent} max={100} aria-labelledby={id} />
   </div>;
 }
 
-export function RecordingDetails({ view, track, capture, percent, isV2, v2Percent, deleting, returnToSpotify, remove, exportAudio,
+export function RecordingDetails({ view, track, capture, percent, isLegacy, legacyPercent, deleting, returnToSpotify, remove, exportAudio,
   manageStoredData, message, start, stop, skipToMissing }: RecordingStatus & {
   view: Window; capture: SpotifyCapture; track?: { name: string; artists: string; cover?: string; uri: string };
   manageStoredData(trigger: HTMLElement | null): void;
@@ -101,11 +101,11 @@ export function RecordingDetails({ view, track, capture, percent, isV2, v2Percen
     finally { setExporting(false); }
   }
 
-  return <RecordingMeter view={view} percent={percent} isV2={isV2} v2Percent={v2Percent} label={isV2 ? "Saved audio (V2)" : "Saved audio"}>
+  return <RecordingMeter view={view} percent={percent} isLegacy={isLegacy} legacyPercent={legacyPercent} label={isLegacy ? "Saved audio (older version)" : percent ? "Saved audio (V4)" : "Saved audio"}>
     {({ id, close, trigger }) => <>
       {track && <>
         <RecordingTrack key={track.uri} {...track} page={view.document} />
-        <RecordingProgress id={`${id}-progress`} percent={percent} v2Percent={v2Percent} />
+        <RecordingProgress id={`${id}-progress`} percent={percent} legacyPercent={legacyPercent} />
       </>}
       {message && <p role="status">{message}</p>}
       <div className="ttml-recording-actions">
@@ -120,9 +120,9 @@ export function RecordingDetails({ view, track, capture, percent, isV2, v2Percen
           } catch (why) { setError(why instanceof Error ? why.message : "Couldn’t find missing audio."); }
           finally { setSeeking(false); }
         }}><SkipForward size={15} aria-hidden="true" />{seeking ? "Finding missing audio…" : "Skip to missing"}</button>}
-        <label className="ttml-recording-toggle" title="Auto Record jumps to missing audio and skips to the next song as soon as V3 reaches 100%. Older recordings are upgraded.">
-          <span>Skip if V3 is 100%</span>
-          <Toggle label="Skip if V3 is 100%" checked={skipComplete} disabled={status !== "live"} onChange={capture.setSkipComplete} />
+        <label className="ttml-recording-toggle" title="Auto Record jumps to missing audio and skips to the next song as soon as V4 reaches 100%. Older recordings are upgraded.">
+          <span>Skip if V4 is 100%</span>
+          <Toggle label="Skip if V4 is 100%" checked={skipComplete} disabled={status !== "live"} onChange={capture.setSkipComplete} />
         </label>
         {returnToSpotify && <button type="button" className="ttml-recording-return" onClick={() => {
           returnToSpotify(); trigger?.focus(); close();

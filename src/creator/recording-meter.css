@@ -109,7 +109,7 @@
   > [aria-sort]:not(.lyssna-recorded-header, [aria-sort="none"]) .main-trackList-sortable > svg[style*="--text-bright-accent"] {
   display: none;
 }
-.ttml-recording[data-v2], .lyssna-recorded-ring[data-v2] {
+.ttml-recording[data-legacy], .lyssna-recorded-ring[data-legacy] {
   --recording-color: #ffd45a;
 }
 .ttml-recording-ring {
@@ -117,12 +117,12 @@
   width: 15px;
   height: 15px;
   border-radius: 50%;
-  background: conic-gradient(var(--recording-color, var(--spice-button, #1ed760)) var(--recorded),
-    #ffd45a 0 var(--v2-recorded, 0%), #ffffff30 0);
+  background: conic-gradient(var(--recording-color, #1ed760) var(--recorded),
+    #ffd45a 0 var(--legacy-recorded, 0%), #ffffff30 0);
   mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
 }
 .ttml-recording-ring[data-complete] {
-  background: var(--recording-color, var(--spice-button, #1ed760));
+  background: var(--recording-color, #1ed760);
 }
 .ttml-recording-popover:popover-open {
   position: fixed;

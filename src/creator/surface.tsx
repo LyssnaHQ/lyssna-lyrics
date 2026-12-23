@@ -34,7 +34,7 @@ import { readAutomationStart, saveAutomationStart } from "./automations";
 import { createCreatorPlaybackClock } from "./playback-clock";
 import { createEditorAudioVolume, importedAudioBoostDb } from "./editor-audio-volume";
 import { scheduleEditorAudioClip, type EditorAudioClip } from "./editor-audio-clip";
-import { spotifyRecordingGain, spotifyVolumeGain, usesMeasuredSpotifyVolume } from "./spotify-volume-curve";
+import { legacyRecordingGain, spotifyVolumeGain, usesMeasuredSpotifyVolume } from "./spotify-volume-curve";
 import { creatorPitchSpectrum, creatorSpectrum, creatorWaveform } from "./audio";
 import { findCreatorTempos } from "./recorded-spectrum";
 import { readSpotifyBeat, resolveTempoCandidates, type TapFit } from "./beat-tempo";
@@ -57,7 +57,7 @@ type EditorAudio = {
   name?: string;
   buffer?: AudioBuffer;
   positionMs: number;
-  replay?: { startMs: number; endMs: number; speed: number; resume: boolean; full: boolean };
+  replay?: { version: SavedRecording["version"]; startMs: number; endMs: number; speed: number; resume: boolean; full: boolean };
 };
 
 export type CreatorPlayback = {
@@ -197,7 +197,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   const audioLoad = useRef(0);
   const audioCacheGeneration = useRef(0);
   const clip = useRef<{ uri: string; end: number; from: number; expires: number; started: boolean }>(undefined);
-  const exactClip = useRef<{ uri: string; from: number; sound: EditorAudioClip; recorded: boolean }>(undefined);
+  const exactClip = useRef<{ uri: string; from: number; sound: EditorAudioClip; version: SavedRecording["version"] | undefined }>(undefined);
   const clipRequest = useRef(0);
   const clipContext = useRef<AudioContext>(undefined);
   const [auditioning, setAuditioning] = useState(false);
@@ -367,8 +367,8 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   const captured = capture.recordings;
   const saved = recorded?.uri === current?.uri ? recorded : undefined;
   const fullRecording = completeAudio?.uri === current?.uri && completeAudio?.duration === duration ? completeAudio.recording : undefined;
-  const playable = saved?.v2 ?? saved;
-  const recordedPercent = recordingPercent(saved, duration, saved?.version !== 3 && !!fullRecording);
+  const playable = saved?.legacy ?? saved;
+  const recordedPercent = recordingPercent(saved, duration, saved?.version !== 4 && !!fullRecording);
 
   useLayoutEffect(() => {
     activeUri.current = current?.uri;
@@ -388,21 +388,21 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     const onSaved = (event: Event) => {
       const summary = (event as CustomEvent<RecordingCoverage>).detail;
       if (summary.uri === uri) {
-        if (summary.version === 3 && summary.sealed) setCompleteAudio(undefined);
+        if (summary.version === 4 && summary.sealed) setCompleteAudio(undefined);
         setRecorded(summary);
       }
     };
     view.addEventListener(recordedAudioSaved, onSaved);
     void recordedCoverage(uri, true).then(summary => summary ?? recordedCoverage(uri)).then((summary) => {
       if (live && summary && generation === audioCacheGeneration.current) {
-        setRecorded((previous) => previous?.uri === uri && (previous.version === 3 && summary.version !== 3 || previous.version === summary.version && previous.frames >= summary.frames) ? previous : summary);
+        setRecorded((previous) => previous?.uri === uri && (previous.version === 4 && summary.version !== 4 || previous.version === summary.version && previous.frames >= summary.frames) ? previous : summary);
       }
     }).catch(() => {});
     return () => { live = false; view.removeEventListener(recordedAudioSaved, onSaved); };
   }, [current?.uri, view]);
   useEffect(() => {
     const uri = current?.uri;
-    if (!uri || fullRecording || deletingRecording || !playable || (playable.version === 3 && !playable.sealed) || !couldBeComplete(playable.frames, duration, playable.sampleRate)) return;
+    if (!uri || fullRecording || deletingRecording || !playable || (playable.version === 4 && !playable.sealed) || !couldBeComplete(playable.frames, duration, playable.sampleRate)) return;
     let live = true;
     const generation = audioCacheGeneration.current;
     void captured.read(uri, 0, duration, true).then((recording) => {
@@ -458,19 +458,20 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     return () => { editorVolume.current = undefined; control.dispose(); };
   }, [loadedAudio, view]);
   const boostDb = loadedAudio?.buffer ? importedAudioBoostDb : loadedAudio?.replay ? settings.saved_audio_gain_db : 0;
-  const matchSpotifyLevel = !!loadedAudio?.replay && usesMeasuredSpotifyVolume(view);
-  const clipLevel = useCallback((level: number, recorded: boolean) => {
+  const recordingGain = loadedAudio?.replay && usesMeasuredSpotifyVolume(view)
+    ? loadedAudio.replay.version === 4 ? 1 : legacyRecordingGain : undefined;
+  const clipLevel = useCallback((level: number, version: SavedRecording["version"] | undefined) => {
     // Exact clips bypass the editor transport's limiter.
-    if (recorded && usesMeasuredSpotifyVolume(view)) return Math.min(1, spotifyVolumeGain(level) / spotifyRecordingGain);
-    const boost = recorded ? settings.saved_audio_gain_db : importedAudioBoostDb;
+    if (version && usesMeasuredSpotifyVolume(view)) return Math.min(1, spotifyVolumeGain(level) / (version === 4 ? 1 : legacyRecordingGain));
+    const boost = version ? settings.saved_audio_gain_db : importedAudioBoostDb;
     return Math.min(1, level * 10 ** (boost * Math.max(0, 2 * level - 1) / 20));
   }, [settings.saved_audio_gain_db, view]);
   const applyLocalVolume = useCallback((element: HTMLAudioElement, level: number) => {
-    const amplitude = matchSpotifyLevel ? spotifyVolumeGain(level) / spotifyRecordingGain
+    const amplitude = recordingGain ? spotifyVolumeGain(level) / recordingGain
       : level * 10 ** (boostDb * Math.max(0, 2 * level - 1) / 20);
     if (editorVolume.current) editorVolume.current.setLevel(amplitude);
     else element.volume = Math.min(amplitude, 1);
-  }, [boostDb, matchSpotifyLevel]);
+  }, [boostDb, recordingGain]);
   useLayoutEffect(() => {
     const element = audioElement.current;
     if (!audioForSong || !element) return host.watchControls(() => setVolume(host.volume()));
@@ -481,7 +482,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   }, [applyLocalVolume, audioForSong, host]);
   useLayoutEffect(() => {
     const active = exactClip.current;
-    if (active) active.sound.setLevel(clipLevel(volume, active.recorded));
+    if (active) active.sound.setLevel(clipLevel(volume, active.version));
   }, [clipLevel, volume]);
   useLayoutEffect(() => {
     if (recordingAudio && exactClip.current) {
@@ -871,7 +872,8 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       const context = clipContext.current ??= new view.AudioContext();
       if (context.state !== "running") await context.resume();
       if (!stillCurrent()) return;
-      const buffer = imported ?? await readRecordedClip(context, uri, from, end, stillCurrent);
+      const clip = imported ? undefined : await readRecordedClip(context, uri, from, end, stillCurrent);
+      const buffer = imported ?? clip?.buffer;
       if (!stillCurrent()) return;
       if (!buffer) { fallback(); return; }
       if (!audioForSong && host.playing() && !await waitForPlayer(host, () => !host.playing() || !stillCurrent(), 650)) {
@@ -880,7 +882,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       }
       const sound = await scheduleEditorAudioClip(context, {
         buffer, offsetMs: imported ? from : 0, durationMs: imported ? end - from : buffer.duration * 1000, rate: 1,
-        level: clipLevel(host.volume(), !imported), current: stillCurrent,
+        level: clipLevel(host.volume(), clip?.version), current: stillCurrent,
         onEnd: () => {
           exactClip.current = undefined;
           setAuditioning(false);
@@ -889,7 +891,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       });
       if (!stillCurrent()) { sound?.stop(); return; }
       if (!sound) { fallback(); return; }
-      exactClip.current = { uri, from, sound, recorded: !imported };
+      exactClip.current = { uri, from, sound, version: clip?.version };
       setAuditioning(true);
       updatePosition();
     } catch {
@@ -1006,12 +1008,12 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     clip.current = undefined;
     const { blob, startMs, endMs, full } = replay;
     const positionMs = full ? Math.max(0, Math.min(position, endMs)) : position >= startMs && position < endMs - 500 ? position : startMs;
-    setAudio({ uri, url: URL.createObjectURL(blob), positionMs, replay: { startMs, endMs, speed, resume, full } });
+    setAudio({ uri, url: URL.createObjectURL(blob), positionMs, replay: { version: replay.version, startMs, endMs, speed, resume, full } });
   }, [capture]);
 
   useEffect(() => {
     const uri = current?.uri;
-    if (waiting || (recordingAudio && !(saved?.version === 3 && saved.sealed)) || previewing || spotifyPreview || !uri || !fullRecording || spotifyOnly === uri || loadedAudio || deletingRecording ||
+    if (waiting || (recordingAudio && !(saved?.version === 4 && saved.sealed)) || previewing || spotifyPreview || !uri || !fullRecording || spotifyOnly === uri || loadedAudio || deletingRecording ||
       activeUri.current !== uri || current.id !== host.track()?.id) return;
     const position = read();
     const resume = host.playing() && position < fullRecording.endMs - 100;
@@ -1160,10 +1162,10 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
         watchPosition, capture, waveform, spectrogram, findTempos, playbackRate: audioForSong ? rate : 1,
         transportPlaying, playbackVolume: volume,
         recording: current ? {
-          percent: recordedPercent ?? 0, isV2: saved?.version === 2, v2Percent: previousPercent(saved, duration),
+          percent: recordedPercent ?? 0, isLegacy: !!saved && saved.version !== 4, legacyPercent: previousPercent(saved, duration),
           deleting: deletingRecording, remove: removeRecording, exportAudio,
           message: captureState.message || undefined,
-          start: !recordingAudio && !audioForSong && (saved?.version !== 3 || recordedPercent !== 100) ? () => void capture.start(current.uri) : undefined,
+          start: !recordingAudio && !audioForSong && (saved?.version !== 4 || recordedPercent !== 100) ? () => void capture.start(current.uri) : undefined,
           stop: recordingAudio ? () => void capture.stop() : undefined,
           skipToMissing: !audioForSong && recordedPercent && recordedPercent < 100
             ? () => capture.skipToMissing(current.uri) : undefined,

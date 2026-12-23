@@ -9,5 +9,5 @@ export function spotifyVolumeGain(level: number) {
 }
 
 // Older captures at the 50% recording lock doubled the incoming signal.
-// Keep that reference level on disk so new sections join existing recordings.
-export const spotifyRecordingGain = spotifyVolumeGain(0.5) / 0.5;
+// Only compensate for this attenuation when playing pre-V4 recordings.
+export const legacyRecordingGain = spotifyVolumeGain(0.5) / 0.5;

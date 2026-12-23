@@ -15,7 +15,6 @@ import { recordingRoute, recoverRecordingOutput, watchOutputGuard } from "./reco
 import { confirmRecordingVolume, recordingVolume } from "./recording-volume";
 import processorSource from "./live-spectrum-processor.js?raw";
 import { LIVE_ROWS } from "./spectrum-storage";
-import { spotifyRecordingGain, usesMeasuredSpotifyVolume } from "./spotify-volume-curve";
 
 type DisplayOptions = DisplayMediaStreamOptions & {
   preferCurrentTab: boolean;
@@ -29,7 +28,7 @@ type CaptureStatus = "idle" | "selecting" | "live";
 type VisualiserFrame = { sequence: number; amplitudes: Float32Array };
 type ReplayBatch = { id: number; firstFrame: number; samples: Float32Array };
 type ReplayWindow = {
-  id: number; uri: string; duration: number; bitrate?: number; pass: RecordingPass;
+  id: number; uri: string; duration: number; pass: RecordingPass;
   from: number; until?: number; paused?: boolean; resumeAt?: number; origin?: number; offsets: number[]; sampledAt: number;
   pending: ReplayBatch[]; leading: ReplayPacket[]; heard: boolean;
 };
@@ -38,10 +37,8 @@ const silentPlaybackLimitMs = 8000;
 const dropoutMessage = "Possible audio dropout. Use Skip to missing to record the gap again.";
 const visualiserInterval = 20;
 const pcm24Scale = 0x800000;
-const limiterRange = 2;
-const limiterKnee = 0.97;
 const seekSettlingMs = 160;
-const replayPrerollMs = 125;
+const maxLatencyMs = 125;
 const songStartMs = 200;
 // Spotify's confirmed pause position can trail its extrapolated clock.
 const pauseBufferMs = 400;
@@ -64,8 +61,14 @@ function queueCaptureBatch(pending: ReplayBatch[], batch: ReplayBatch, sampleRat
   const prior = previous && previous.firstFrame + previous.samples.length / 2 === firstFrame
     ? previous.samples : undefined;
   const limit = Math.round(sampleRate * 0.060) * 2;
-  const minimum = Math.round(sampleRate * 0.008) * 2;
+  const minimum = 128 * 2;
   const edge = 4096 / pcm24Scale;
+  const shoulder = Math.round(sampleRate * .001) * 2;
+  function hasSignal(data: Float32Array, from: number, to: number) {
+    for (let at = Math.max(0, from); at < Math.min(data.length, to); at++)
+      if (Math.abs(data[at]) >= edge) return true;
+    return false;
+  }
   let keep = 0;
   let detected = false;
   let i = 0;
@@ -83,14 +86,12 @@ function queueCaptureBatch(pending: ReplayBatch[], batch: ReplayBatch, sampleRat
     // rest with a different length should not keep the song incomplete.
     const frames = (i - start) / 2;
     if (frames % 64 !== 0 && frames % Math.round(sampleRate / 100) !== 0) continue;
-    const left = start > 0 ? samples : prior;
-    if (!left) continue;
-    const before = (start > 0 ? start : left.length + start) - 2;
-    if (before < 0 || Math.max(Math.abs(left[before]), Math.abs(left[before + 1])) < edge ||
-      Math.max(Math.abs(samples[i]), Math.abs(samples[i + 1])) < edge) continue;
+    const signalBefore = hasSignal(samples, start - shoulder, start) ||
+      (prior && start < shoulder && hasSignal(prior, prior.length + start - shoulder, prior.length + start));
+    if (!signalBefore || !hasSignal(samples, i, i + shoulder)) continue;
 
     // Split the batch without moving later samples. The hole remains eligible
-    // for Skip to missing and prevents sealing or compacting the affected tile.
+    // for Skip to missing and prevents sealing the affected recording.
     if (start < 0 && previous) previous.samples = previous.samples.subarray(0, start);
     if (start > keep) pending.push({ id, firstFrame: firstFrame + keep / 2, samples: samples.subarray(keep, start) });
     keep = i;
@@ -104,13 +105,18 @@ function queueCaptureBatch(pending: ReplayBatch[], batch: ReplayBatch, sampleRat
   return detected;
 }
 
-// The preceding gain node maps input ±2 onto this curve. Normal peaks retain
-// their shape, and only samples near full scale enter the soft ceiling.
-const captureLimiter = Float32Array.from({ length: 2049 }, (_, index) => {
-  const sample = (index / 1024 - 1) * limiterRange;
-  const over = Math.abs(sample) - limiterKnee;
-  return over <= 0 ? sample : Math.sign(sample) * (limiterKnee + over / (1 + over / (1 - limiterKnee)));
-});
+// The stream latency is in seconds. When it isn't reported, estimate the
+// audio pipeline delay from the render clock and its presentation timestamp.
+// Neither measurement depends on where the first audible sample occurs.
+function captureDelayMs(context: AudioContext, reported: number | undefined, now: number) {
+  if (reported && reported > 0 && reported * 1000 <= maxLatencyMs) return reported * 1000;
+  const stamp = context.getOutputTimestamp?.();
+  if (stamp?.performanceTime && stamp.contextTime && Math.abs(now - stamp.performanceTime) < 250) {
+    const delay = (context.currentTime - stamp.contextTime) * 1000 - (now - stamp.performanceTime);
+    if (delay > 0 && delay <= maxLatencyMs) return delay;
+  }
+  return Math.min(maxLatencyMs, (context.baseLatency || 0) * 1000);
+}
 
 function captureError(error: unknown) {
   if (!(error instanceof Error)) return "Spotify couldn’t start audio sharing.";
@@ -180,7 +186,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
   function skipRecordedAudio(track: RecordingTrack) {
     if (!track.plan) {
-      // Read the V3 timeline once per pass. New recordings play continuously.
+      // Read the V4 timeline once per pass. New recordings play continuously.
       const plan: GapPlan = { controller: new AbortController(), index: 0, seeking: false };
       track.plan = plan;
       if (!track.hasAudio) return;
@@ -482,7 +488,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       await flushReplay();
       const prior = scope === "auto" ? undefined : await recordedCoverage(scope, true).catch(() => undefined);
       if (session !== active) return;
-      const preferredRate = prior?.sampleRate ?? audio.getSettings().sampleRate;
+      const streamSettings = audio.getSettings() as MediaTrackSettings & { latency?: number };
+      const preferredRate = prior?.sampleRate ?? streamSettings.sampleRate;
       if (preferredRate && preferredRate !== context.sampleRate) {
         const previous = context;
         try { context = new view.AudioContext({ sampleRate: preferredRate }); }
@@ -499,13 +506,13 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       // Only connect audio from the picker. No video frames are read or stored.
       const source = context.createMediaStreamSource(new view.MediaStream([audio]));
       const audioContext = context;
-      const gain = audioContext.createGain();
-      const limiter = audioContext.createWaveShaper();
-      limiter.curve = captureLimiter;
-      source.connect(gain).connect(limiter);
-      const measuredVolume = usesMeasuredSpotifyVolume(view);
-      // Preserve the V3 reference level for editor playback and previous V3 sections.
-      gain.gain.value = (measuredVolume ? spotifyRecordingGain : 1) / limiterRange;
+      // Spotify is already locked at full volume. Store the shared PCM at unity.
+      logDiagnostic("creator", "capture-v4-format", {
+        streamRate: streamSettings.sampleRate, contextRate: audioContext.sampleRate, savedRate: prior?.sampleRate ?? audioContext.sampleRate,
+        streamLatencyMs: streamSettings.latency === undefined ? undefined : streamSettings.latency * 1000,
+        baseLatencyMs: audioContext.baseLatency * 1000, outputLatencyMs: audioContext.outputLatency * 1000,
+      });
+      let clippingReported = false;
       const initialVolume = host.volume();
       let volume = Number.isFinite(initialVolume) ? initialVolume : 1;
       const updateCaptureVolume = (next: number) => {
@@ -522,7 +529,6 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       let captureFrom = 0;
       let replay: ReplayWindow | undefined;
       let nextReplayId = 0;
-      let armed = false;
       let pause: { uri: string; ms: number; transportRevision: number } | undefined;
       const replayWindows = new Map<number, ReplayWindow>();
       let receivedPcm = false;
@@ -558,7 +564,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           window.origin = estimateOrigin(window);
           if (window.origin === undefined) return;
         }
-        const first = Math.max(window.from, window.resumeAt === undefined ? -Infinity : toFrame(window.resumeAt) - window.origin);
+        const first = Math.max(window.from, toFrame(window.resumeAt ?? 0) - window.origin);
         const end = Math.min(window.until ?? Infinity, toFrame(window.duration) - window.origin);
         // Keep the newest packets in memory until a late pause update can no
         // longer move their end back. Already saved audio is protected from overwrites.
@@ -571,26 +577,24 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           if (last > readyThrough) break;
           window.pending.shift();
           if (last <= start) continue;
-          const samples = encodeCapture(batch.samples.subarray((start - batch.firstFrame) * 2, (last - batch.firstFrame) * 2));
+          const input = batch.samples.subarray((start - batch.firstFrame) * 2, (last - batch.firstFrame) * 2);
+          if (!clippingReported && input.some(value => Math.abs(value) > 1)) {
+            clippingReported = true;
+            logDiagnostic("creator", "capture-v4-clipping", { sampleRate, positionMs: (start + window.origin) * 1000 / sampleRate });
+          }
+          const samples = encodeCapture(input);
           const packet: ReplayPacket = { uri: window.uri, duration: window.duration, startFrame: start + window.origin,
-            sampleRate, samples, pass: window.pass, bitrate: window.bitrate };
+            sampleRate, samples, pass: window.pass };
           if (!window.heard) {
             const audible = samples.findIndex((sample) => Math.abs(sample) >= 512);
             if (audible < 0) {
               window.leading.push(packet);
-              if (window.leading.length > 50) window.leading.shift();
+              if (window.leading.length > silentPlaybackLimitMs / 100) window.leading.shift();
               continue;
             }
             window.heard = true;
             const firstFrame = window.leading[0]?.startFrame ?? packet.startFrame;
             const audibleFrame = packet.startFrame + Math.floor(audible / 2);
-            // A long silent resume can be a delay in the shared stream. Leave
-            // it available for a continuous pass to record instead of claiming coverage.
-            if (window.resumeAt !== undefined && audibleFrame - firstFrame >= toFrame(80)) {
-              window.leading.length = 0;
-              packet.samples = packet.samples.subarray((audibleFrame - packet.startFrame) * 2);
-              packet.startFrame = audibleFrame;
-            }
             if (window.resumeAt !== undefined && diagnosticLoggingEnabled()) {
               logDiagnostic("creator", "capture-resume-first-audio", {
                 pausedMs: window.resumeAt,
@@ -612,15 +616,15 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         }
       };
 
-      function closeReplay(keepPreroll: boolean, cutoff?: number) {
-        if (replay) replay.until = cutoff;
-        if (replay || armed !== keepPreroll) worklet?.port.postMessage({ armed: keepPreroll, until: cutoff });
+      function closeReplay(cutoff?: number) {
+        if (!replay) return;
+        replay.until = cutoff;
+        worklet?.port.postMessage({ until: cutoff });
         replay = undefined;
-        armed = keepPreroll;
       }
       resetTrackCapture = (uri) => {
         for (const [id, window] of replayWindows) if (window.uri === uri) replayWindows.delete(id);
-        closeReplay(false);
+        closeReplay();
         previousClock = undefined;
         pause = undefined;
         recordingFrom = 0;
@@ -634,6 +638,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         const uri = song && spotifySongUri(song.id);
         const now = view.performance.now();
         const audioMs = audioContext.currentTime * 1000;
+        if (!uri || audio.muted) recordingFrom = audioMs;
         const ms = host.position();
         const paused = host.paused();
         const playing = !paused && host.playing();
@@ -647,14 +652,14 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             pause = { uri, ms, transportRevision };
             const origin = replay && (replay.origin ?? estimateOrigin(replay));
             const shift = toFrame(replay?.pass.placement?.offsetMs ?? 0);
-            const cutoff = origin === undefined ? toFrame(audioMs) : Math.min(toFrame(audioMs + replayPrerollMs), toFrame(ms) - origin - shift);
+            const cutoff = origin === undefined ? toFrame(audioMs) : Math.min(toFrame(audioMs + maxLatencyMs), toFrame(ms) - origin - shift);
             if (replay) {
               replay.paused = true;
               logDiagnostic("creator", "capture-paused", {
                 positionMs: ms, previousMs: beforePause.ms, tailMs: (cutoff - toFrame(audioMs)) * 1000 / sampleRate,
               });
             }
-            closeReplay(true, cutoff);
+            closeReplay(cutoff);
           } else if (!pause || pause.uri !== uri || playing || pause.transportRevision !== transportRevision || Math.abs(pause.ms - ms) > 65 ||
             recordedRevision !== recordingRevision) {
             if (paused && replay && diagnosticLoggingEnabled()) {
@@ -666,7 +671,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
               });
             }
             pause = undefined;
-            closeReplay(false);
+            closeReplay();
           }
           previousClock = undefined;
           suspendedSince = 0;
@@ -675,7 +680,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         if (audioContext.state !== "running") {
           previousClock = undefined;
           pause = undefined;
-          closeReplay(false);
+          closeReplay();
           if (!suspendedSince) {
             suspendedSince = now;
             void audioContext.resume().catch(() => {});
@@ -713,29 +718,34 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             });
           }
           pause = undefined;
-          captureFrom = resumeAt === undefined ? audioMs + seekSettlingMs : audioMs;
-          if (recordingResumed) recordingFrom = captureFrom;
+          const usePreroll = resumeAt !== undefined || ms < songStartMs;
+          captureFrom = usePreroll ? audioMs : audioMs + seekSettlingMs;
+          if (recordingResumed) recordingFrom = audioMs;
           if (worklet) {
+            let finishAt: number | undefined;
             if (replay && previousClock && replay.origin !== undefined) {
-              // A batch already in flight can straddle the old and new positions.
-              replay.until = toFrame(previousClock.ms) - replay.origin;
+              // A natural transition may arrive before the final audio block.
+              const end = toFrame(replay.duration) - replay.origin;
+              if (ms < songStartMs && previousClock.ms >= replay.duration - pauseBufferMs &&
+                  end <= toFrame(audioMs + maxLatencyMs)) finishAt = end;
+              replay.until = finishAt ?? toFrame(previousClock.ms) - replay.origin;
             }
-            const preroll = resumeAt !== undefined ? pauseBufferMs
-              : switched ? Math.max(0, Math.min(replayPrerollMs, playback.ms - 25)) : replayPrerollMs;
-            const from = resumeAt !== undefined || (ms < songStartMs && !recordingResumed)
-              ? Math.max(recordingFrom, audioMs - preroll) : captureFrom;
-            replay = { id: ++nextReplayId, uri, duration, bitrate: host.captureBitrate(), from: toFrame(from), resumeAt,
+            const from = usePreroll ? Math.max(recordingFrom, audioMs - pauseBufferMs) : captureFrom;
+            replay = { id: ++nextReplayId, uri, duration, from: toFrame(from), resumeAt,
               pass: { track: song?.title && song.artists ? {
                 uri, title: song.title, artists: song.artists, album: song.album, cover: song.cover, duration,
               } : undefined }, offsets: [], sampledAt: -Infinity, pending: [], leading: [], heard: false };
             replayWindows.set(replay.id, replay);
-            worklet.port.postMessage({ id: replay.id, armed: false, resume: resumeAt !== undefined });
-            armed = false;
+            worklet.port.postMessage({ id: replay.id, resume: usePreroll, finishAt });
             if (resumeAt !== undefined) logDiagnostic("creator", "capture-resumed", { pausedMs: resumeAt, positionMs: ms });
           }
         }
         if (replay && replay.origin === undefined && replay.offsets.length < 5 && toFrame(audioMs) >= replay.from && audioMs - replay.sampledAt >= 15) {
-          replay.offsets.push(toFrame(ms - audioMs));
+          const latencyMs = captureDelayMs(audioContext, streamSettings.latency, now);
+          replay.offsets.push(toFrame(ms - audioMs - latencyMs));
+          if (replay.offsets.length === 5) logDiagnostic("creator", "capture-v4-clock", {
+            latencyMs, positionMs: ms, originFrame: estimateOrigin(replay), sampleRate,
+          });
           replay.sampledAt = audioMs;
         }
         previousClock = { ...playback, now };
@@ -762,7 +772,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         setMessage("This client couldn't start audio recording. Live visualizer only.");
         const analyser = audioContext.createAnalyser();
         analyser.fftSize = SPECTRUM_WINDOW_SIZE;
-        limiter.connect(analyser);
+        source.connect(analyser);
         const samples = new Float32Array(SPECTRUM_WINDOW_SIZE);
         const amplitudes = new Float32Array(LIVE_ROWS);
         const analyse = createSpectrumAnalyser(audioContext.sampleRate, LIVE_ROWS);
@@ -822,13 +832,13 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           syncProcessing = undefined;
           syncRecordingTrack();
           node.port.close();
-          limiter.disconnect(node);
+          source.disconnect(node);
           node.disconnect();
           worklet = undefined;
           view.clearInterval(timer);
           sampleOnTimer();
         };
-        limiter.connect(node).connect(output).connect(audioContext.destination);
+        source.connect(node).connect(output).connect(audioContext.destination);
         const syncWorklet = () => {
           syncRecordingTrack();
           return captureClock();

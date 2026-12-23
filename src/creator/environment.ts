@@ -8,8 +8,8 @@ import type { DiagnosticFields } from "../diagnostics";
 
 export type RecordingStatus = {
   percent: number;
-  isV2?: boolean;
-  v2Percent?: number;
+  isLegacy?: boolean;
+  legacyPercent?: number;
   deleting: boolean;
   message?: string;
   start?(): void;

@@ -16,16 +16,20 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     this.port.onmessage = ({ data }) => this.control(data);
   }
 
-  control({ id, until, armed, resume }) {
+  control({ id, until, resume, finishAt }) {
+    this.nextId = undefined;
+    if (this.id !== undefined && finishAt > currentFrame) {
+      this.until = finishAt;
+      this.nextId = id;
+      return;
+    }
     if (until !== undefined && this.id !== undefined) {
       this.until = until;
-      this.armed = armed;
       if (currentFrame >= until) this.closeReplay();
       return;
     }
     this.closeReplay();
     this.id = id;
-    this.armed = armed;
     this.nextSequence = undefined;
     if (resume && this.prerollLength && Math.abs(this.prerollEnd - currentFrame) <= this.blockFrames) {
       const first = (this.prerollOffset - this.prerollLength + this.preroll.length) % this.preroll.length;
@@ -35,7 +39,6 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
       samples.set(this.preroll.subarray(0, this.prerollLength - tail.length), tail.length);
       this.port.postMessage({ id, firstFrame: this.prerollEnd - samples.length / 2, samples }, [samples.buffer]);
     }
-    this.prerollLength = 0;
   }
 
   closeReplay() {
@@ -65,7 +68,6 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
   }
 
   process([input = []]) {
-    if (this.id === undefined && !this.armed) return true;
     const [left, right = left] = input;
     if (!left?.length) return true;
     this.blockFrames = left.length;
@@ -77,15 +79,23 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     let nextFrame = Math.round((this.nextSequence + 0.5) * this.hop);
     for (let i = 0; i < left.length; i++) {
       const frame = currentFrame + i;
-      if (this.armed) {
-        if (this.prerollEnd !== frame) this.prerollLength = 0;
-        this.preroll[this.prerollOffset] = left[i];
-        this.preroll[this.prerollOffset + 1] = right[i];
-        this.prerollOffset = (this.prerollOffset + 2) % this.preroll.length;
-        this.prerollLength = Math.min(this.preroll.length, this.prerollLength + 2);
-        this.prerollEnd = frame + 1;
+      // Keep only the last pauseBufferMs in RAM. The main thread trims
+      // requested preroll to the allowed recording window and song clock.
+      if (this.prerollEnd !== frame) this.prerollLength = 0;
+      this.preroll[this.prerollOffset] = left[i];
+      this.preroll[this.prerollOffset + 1] = right[i];
+      this.prerollOffset = (this.prerollOffset + 2) % this.preroll.length;
+      this.prerollLength = Math.min(this.preroll.length, this.prerollLength + 2);
+      this.prerollEnd = frame + 1;
+      if (this.until !== undefined && frame >= this.until) {
+        this.closeReplay();
+        this.id = this.nextId;
+        this.nextId = undefined;
+        if (this.id !== undefined) {
+          this.nextSequence = Math.ceil((frame + this.ring.length) / this.hop - 0.5);
+          nextFrame = Math.round((this.nextSequence + 0.5) * this.hop);
+        }
       }
-      if (this.until !== undefined && frame >= this.until) this.closeReplay();
       if (this.id === undefined) continue;
       if (this.replayOffset === 0) this.replayStart = frame;
       this.replay[this.replayOffset++] = left[i];

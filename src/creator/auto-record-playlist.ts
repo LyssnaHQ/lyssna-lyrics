@@ -50,7 +50,7 @@ export function autoRecordPlaylist(host: Host, sync: () => void) {
       target.songs = songs;
       target.missing = new Set(songs);
       for (const { key, version, coverage } of recordings) {
-        if (version === 3 && coverage.sealed) target.missing.delete(key);
+        if (version === 4 && coverage.sealed) target.missing.delete(key);
       }
       if (!songs.size) {
         target.finished = true;

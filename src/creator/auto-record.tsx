@@ -27,7 +27,7 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
   const revision = useRef(0);
   const [slot, setSlot] = useState<HTMLElement>();
   const saved = coverage?.uri === uri ? coverage : undefined;
-  const full = saved?.version !== 3 && !!complete && complete.uri === uri && complete.duration === duration;
+  const full = saved?.version !== 4 && !!complete && complete.uri === uri && complete.duration === duration;
   const percent = recordingPercent(saved, duration, full) ?? 0;
   const local = playback?.trackId === track?.id ? playback : undefined;
 
@@ -65,7 +65,7 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
   }, [uri]);
 
   useEffect(() => {
-    if (!uri || !saved || saved.version === 3 || saved.sealed || full || !couldBeComplete(saved.frames, duration, saved.sampleRate)) return;
+    if (!uri || !saved || saved.version === 4 || saved.sealed || full || !couldBeComplete(saved.frames, duration, saved.sampleRate)) return;
     let current = true;
     const attempt = revision.current;
     void isRecordingComplete(uri, duration).then((complete) => {
@@ -108,7 +108,7 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
   }
 
   const meter = <RecordingDetails view={window} capture={capture} percent={percent}
-    isV2={saved?.version === 2} v2Percent={previousPercent(saved, duration)} deleting={deleting}
+    isLegacy={!!saved && saved.version !== 4} legacyPercent={previousPercent(saved, duration)} deleting={deleting}
     track={uri && track ? { uri, name: track.title, artists: track.artists, cover: track.cover } : undefined}
     message={removeError || message || (stop && (narrating ? "Waiting for the DJ to finish…" : "Sharing Spotify audio.")) || undefined}
     start={start && uri ? () => start(uri) : undefined} stop={stop}
