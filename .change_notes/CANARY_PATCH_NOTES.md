@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-0a3b589
+
+### ✨ Highlights
+
+- **TTML Creator** section headings now show solo and shared vocals separately, in the same order and colors as **Edit section**. A singer listed in both parts appears twice.
+
 ## v1.8.0-c3fff19
 
 ### ✨ Highlights
