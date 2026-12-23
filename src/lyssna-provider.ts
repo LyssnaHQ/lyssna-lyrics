@@ -57,6 +57,7 @@ const songPaths = new Map<string, Set<string>>();
 // long as its response also pins its words, readings and derived views.
 const parsed = new WeakMap<LyricsView, { isrc?: string; duration?: number; lyrics: WeakRef<Lyrics> }>();
 const appleCredits = new Map<string, Promise<boolean | undefined>>();
+const contributorRequests = new Map<string, Promise<LyssnaContributor[] | undefined>>();
 type AppleSong = { trackId: number; trackName: string; artistName: string; trackTimeMillis: number };
 const appleSearches = new Map<string, { expires: number; result: Promise<AppleSong[] | undefined> }>();
 const pendingAuthors = new Map<string, Promise<LyssnaContributor | undefined>>();
@@ -66,6 +67,20 @@ let writes = Promise.resolve();
 let cacheGeneration = 0;
 let appleSearchRetryAt = 0;
 const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
+
+export function readLyssnaContributors(songId: string) {
+  if (!uuid.test(songId)) return Promise.resolve(undefined);
+  const existing = contributorRequests.get(songId);
+  if (existing) return existing;
+  const request = (async () => {
+    const response = await lyssnaRequest(`/v1/songs/${songId}/contributors`, { revalidate: true });
+    if (!response?.ok) return;
+    const people = await response.json() as LyssnaContributor[];
+    if (Array.isArray(people) && people.every(person => Number.isFinite(person?.share))) return people;
+  })().catch(() => undefined).finally(() => contributorRequests.delete(songId));
+  contributorRequests.set(songId, request);
+  return request;
+}
 
 export function readLyssnaAppleCredit(songId: string, revisionId: string) {
   if (!uuid.test(songId) || !uuid.test(revisionId)) return Promise.resolve(false);

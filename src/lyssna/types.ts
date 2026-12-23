@@ -32,6 +32,7 @@ export interface Line {
   ttmlIndex?: number;
 }
 export interface LyssnaContributor {
+  source?: string;
   user_id?: string;
   username?: string;
   avatar_url?: string;
