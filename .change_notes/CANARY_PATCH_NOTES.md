@@ -1,5 +1,13 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-87ea344
+
+### ✨ Highlights
+
+- **V4 recordings** now check where takes meet more closely. Conflicting audio stays marked as missing for another pass to help prevent stutters.
+- **Skip to missing** and **Auto-retry missing audio** now start three seconds before the song ends for short missing endings. Longer gaps still get enough lead time to record the whole gap.
+- **Auto-retry missing audio** can try up to three times near the end of a song. Other gaps still get two retries.
+
 ## v1.8.0-600204f
 
 ### ✨ Highlights
