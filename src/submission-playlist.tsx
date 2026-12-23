@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ListMusic, RefreshCw } from "lucide-react";
+import { logDiagnostic } from "./diagnostics";
 import { Dropdown } from "./dropdown";
 import { FeedbackNotice, type Feedback } from "./feedback-notice";
 import { spicetify, spotikit, type Host } from "./host";
@@ -16,7 +17,7 @@ type Kind = keyof typeof kinds;
 const withReviews = (kind: Kind) => kind === "reviewed" || kind === "combined";
 const minimumShare = (kind: Kind) => kind === "submissions" ? 30 : 10;
 const descriptions: Record<Kind, string> = {
-  submissions: "Your originals and credited edits, including pending submissions and songs awaiting your changes.",
+  submissions: `Your originals and edits with at least ${minimumShare("submissions")}% credit by default.`,
   contributions: "Your credited edits to other people's songs.",
   reviewed: "Other people's syncs you approved, excluding self-approvals.",
   combined: "Your credited edits and other people's syncs you approved.",
@@ -97,7 +98,7 @@ function read(key: string): Preferences {
   if ((data.uri && !validPlaylist.test(data.uri)) || !Object.hasOwn(orders, data.order) ||
       (data.schedule !== undefined && !schedules.some(([id]) => id === data.schedule)))
     throw new Error("Invalid saved playlist settings.");
-  return { ...defaults, ...data };
+  return { ...defaults, ...data, includeMinor: data.includeMinor === true };
 }
 
 const spotifyId = (links?: ReviewLink[]) => links?.find(link =>
@@ -147,8 +148,8 @@ async function resolveTracks(songs: Iterable<Contribution>, account: string, gua
   }
 }
 
-async function pendingSongs(account: string, prefs: Preferences, guard: () => void, approved: Contribution[],
-  eligible: Contribution[], excludedTracks: Set<string>) {
+async function mergePendingSongs(account: string, prefs: Preferences, guard: () => void, songs: Contribution[],
+  excludedTracks: Set<string>) {
   guard();
   const response = await lyssnaAccountRequest("/v1/me/submissions?limit=200", undefined, undefined, account);
   if (!response?.ok) throw new Error("Couldn't load your submissions. Playlist unchanged.");
@@ -170,8 +171,7 @@ async function pendingSongs(account: string, prefs: Preferences, guard: () => vo
     }
     if (row && ["rejected", "withdrawn", "replaced", "cancelled"].includes(row.status)) excludedTracks.add(uri);
   }
-  const existing = new Map(eligible.map(song => [song.song_id, song]));
-  const credits = new Map(approved.map(song => [song.song_id, song]));
+  const existing = new Map(songs.map(song => [song.song_id, song]));
   const pending = new Map<string, Contribution>();
   for (const row of history.values()) {
     if (row.submitter_id !== account || row.instrumental ||
@@ -181,14 +181,16 @@ async function pendingSongs(account: string, prefs: Preferences, guard: () => vo
     const proposed = spotifyId(row.proposed_links);
     if (linked) {
       if (!linked.spotify_id) linked.spotify_id = proposed;
+      // Earlier builds could add a pending edit under a different proposed track.
+      if (proposed && !prefs.includeMinor && linked.share < minimumShare("submissions"))
+        excludedTracks.add("spotify:track:" + proposed);
       continue;
     }
-    const credit = credits.get(id);
     const prior = pending.get(id);
     if (prior?.approved_at && Date.parse(prior.approved_at) >= Date.parse(row.submitted_at)) continue;
-    pending.set(id, { song_id: id, title: row.song_title, artists: credit?.artists ?? [],
-      original: row.kind === "new", share: credit?.share ?? 0, plays: credit?.plays ?? 0,
-      spotify_id: proposed ?? credit?.spotify_id ?? prior?.spotify_id, approved_at: row.submitted_at });
+    pending.set(id, { song_id: id, title: row.song_title, artists: [],
+      original: row.kind === "new", share: 0, plays: 0,
+      spotify_id: proposed ?? prior?.spotify_id, approved_at: row.submitted_at });
   }
   await resolveTracks(pending.values(), account, guard);
   const tracked: Record<string, string> = {};
@@ -198,8 +200,7 @@ async function pendingSongs(account: string, prefs: Preferences, guard: () => vo
       tracked[row.id] = "spotify:track:" + id;
   }
   prefs.pendingTracks = tracked;
-  eligible.push(...pending.values());
-  return pending;
+  songs.push(...pending.values());
 }
 
 async function loadContributions(account: string, guard: () => void) {
@@ -236,7 +237,7 @@ function sharedRead<T>(pending: Map<string, Promise<T>>, account: string, load: 
 }
 
 async function contributions(account: string, prefs: Preferences, kind: Kind, guard: () => void) {
-  const songs = kind === "reviewed" ? [] : await sharedRead(contributionReads, account, () => loadContributions(account, guard));
+  const approved = kind === "reviewed" ? [] : await sharedRead(contributionReads, account, () => loadContributions(account, guard));
   const compare = (a: Contribution, b: Contribution) => {
     switch (prefs.order) {
       case "artist": return a.artists.join(", ").localeCompare(b.artists.join(", "));
@@ -251,6 +252,10 @@ async function contributions(account: string, prefs: Preferences, kind: Kind, gu
   const eligible: Contribution[] = [];
   const minor = (song: Contribution) => song.share < minimumShare(kind);
   const excludedTracks = new Set<string>();
+  // A pending edit can supply a Spotify link, but only approved credit counts.
+  // Keep this merge local because other playlist types share the same API read.
+  const songs = kind === "submissions" ? approved.map(song => ({ ...song })) : approved;
+  if (kind === "submissions") await mergePendingSongs(account, prefs, guard, songs, excludedTracks);
   let excluded = 0;
   const reviews = withReviews(kind)
     ? new Map(await sharedRead(reviewReads, account, () => reviewedSongs(account, guard)))
@@ -267,20 +272,14 @@ async function contributions(account: string, prefs: Preferences, kind: Kind, gu
       const newer = review.approved_at && (!song.approved_at || Date.parse(review.approved_at) > Date.parse(song.approved_at));
       eligible.push({ ...song, spotify_id: song.spotify_id || review.spotify_id, approved_at: newer ? review.approved_at : song.approved_at });
       reviews.delete(song.song_id);
-    } else eligible.push({ ...song });
+    } else eligible.push(song);
   }
   const filter = eligible.some(song => song.spotify_id && minor(song)) ? "Includes minor contributions" : "";
-  if (kind === "submissions") {
-    const pending = await pendingSongs(account, prefs, guard, songs, eligible, excludedTracks);
-    if (!prefs.includeMinor) excluded -= songs.filter(song => minor(song) && pending.has(song.song_id)).length;
-  }
   for (const review of reviews.values()) eligible.push(review);
   eligible.sort((a, b) => compare(a, b) || a.title.localeCompare(b.title) || a.song_id.localeCompare(b.song_id));
   const linked = eligible.filter(song => /^[a-zA-Z0-9]{22}$/.test(song.spotify_id ?? ""));
   const tracks = [...new Set(linked.map(song => `spotify:track:${song.spotify_id}`))];
-  const allFiltered = kind === "submissions" && prefs.managed?.length &&
-    prefs.managed.every(uri => excludedTracks.has(uri));
-  return { tracks, filter, missing: eligible.length - linked.length, excluded, allFiltered };
+  return { tracks, filter, missing: eligible.length - linked.length, excluded, excludedTracks };
 }
 
 async function playlistRows(api: PlaylistPlatform["PlaylistAPI"], uri: string) {
@@ -328,13 +327,16 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
     prefs.managedName = metadata.name === name ? name : null;
     localStorage.setItem(key, JSON.stringify(prefs));
   }
-  const { tracks, filter, missing, excluded, allFiltered } = await contributions(account, prefs, kind, guard);
-  const details = (excluded ? ` ${excluded} small contributions excluded.` : "") +
+  const { tracks, filter, missing, excluded, excludedTracks } = await contributions(account, prefs, kind, guard);
+  const details = (excluded ? ` Excluded ${excluded} below ${minimumShare(kind)}% credit.` : "") +
     (missing ? ` ${missing} without Spotify links skipped.` : "");
   // Only clear the last managed rows for confirmed exclusions or closed submissions.
+  const allFiltered = kind === "submissions" && excludedTracks.size > 0 &&
+    (prefs.managed ?? []).every(uri => excludedTracks.has(uri));
   if (!tracks.length && !(prefs.uri && allFiltered))
     return { tone: "warning", message: "No matching tracks. No changes made." + details };
   guard();
+  const wanted = new Set(tracks);
   const managed = new Set([...(prefs.managed ?? []), ...tracks]);
   let uri: string | null | undefined = prefs.uri;
   if (!uri) {
@@ -350,8 +352,13 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
   if (!prefs.uri) prefs.managedName = name;
   // Save before the first write so an interrupted refresh resumes on the same playlist.
   localStorage.setItem(key, JSON.stringify({ ...prefs, uri, managed: [...managed] }));
-  const existing = prefs.uri ? (await playlistRows(api, uri)).filter(row => managed.has(row.uri)) : [];
-  if (existing.some(row => !row.uid)) throw new Error("Spotify didn't provide playlist row IDs. Refresh again.");
+  // Relinking loses local history. Reconcile known exclusions too, leaving unrelated tracks alone.
+  if (kind === "submissions") for (const track of excludedTracks) managed.add(track);
+  const rows = prefs.uri ? (await playlistRows(api, uri)).filter(row => managed.has(row.uri)) : [];
+  if (rows.some(row => !row.uid)) throw new Error("Spotify didn't provide playlist row IDs. Refresh again.");
+  // Remove stale rows by UID without re-adding the qualifying tracks around them.
+  const existing = rows.filter(row => wanted.has(row.uri));
+  const obsolete = rows.filter(row => !wanted.has(row.uri));
   // Keep the matching end. New approvals normally require just one prepend or append.
   let prefix = 0, suffix = 0;
   const limit = Math.min(tracks.length, existing.length);
@@ -360,6 +367,9 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
   const prepend = suffix > prefix;
   const add = prepend ? tracks.slice(0, tracks.length - suffix) : tracks.slice(prefix);
   const remove = prepend ? existing.slice(0, existing.length - suffix) : existing.slice(prefix);
+  remove.push(...obsolete);
+  logDiagnostic("lyrics", "playlist-sync", { kind, includeMinor: prefs.includeMinor, eligible: tracks.length,
+    excluded, missing, obsolete: obsolete.length, adding: add.length, removing: remove.length });
   // Add first, then remove only the old row IDs. Unrelated manual additions stay intact.
   for (let i = 0; i < add.length; i += 100) {
     guard();
@@ -664,6 +674,8 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
       setPrefs(next);
       setFeedback(undefined);
       setForget(false);
+      if (kind === "submissions" && next.uri && next.schedule !== "manual" && next.includeMinor !== prefs?.includeMinor)
+        void refreshPlaylist(host, account, spotify, username, kind);
       changes.dispatchEvent(new Event("schedule"));
     } catch {
       setFeedback({ tone: "error", message: "Couldn't save your playlist settings." });
@@ -689,7 +701,8 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
       </Dropdown>
     </SettingRow>
     {kind !== "reviewed" && <SettingRow settingId="submission-playlist-minor" label="Include minor contributions"
-      help={`Include ${kind === "submissions" ? "songs" : "edits"} where your share is below ${minimumShare(kind)}%.`}>
+      help={kind === "submissions" ? `Include songs below ${minimumShare(kind)}% credit and pending submissions without credit yet.` :
+        `Include edits where your share is below ${minimumShare(kind)}%.`}>
       <Toggle label="Include minor contributions" disabled={!!task} checked={prefs.includeMinor}
         onChange={includeMinor => save({ ...prefs, includeMinor })} />
     </SettingRow>}
