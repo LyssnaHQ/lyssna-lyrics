@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-9a6847d
+
+### ✨ Highlights
+
+- In **TTML Creator**, right-click the spectrogram to play from that spot at your chosen speed. Right-click a word to hear it at **1x** without changing your playback speed.
+
 ## v1.8.0-0a3b589
 
 ### ✨ Highlights
