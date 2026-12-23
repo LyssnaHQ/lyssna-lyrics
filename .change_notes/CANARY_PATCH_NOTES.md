@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-95330a2
+
+### ✨ Highlights
+
+- Right-click a misspelled word in a review note, comment, or reply to pick a correction from Lyssna's offline US English dictionary. Hold **Shift** and right-click to open Spotify's usual menu.
+
 ## v1.8.0-9ffc234
 
 ### ✨ Highlights
