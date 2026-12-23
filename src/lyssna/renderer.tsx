@@ -129,29 +129,49 @@ export function LyricsDisplay({
   const songVoices = useMemo(() => showSingerColors && lyrics.lines.some(line => line.section)
     ? resolveSongVoices(lyrics.lines) : undefined, [lyrics.lines, showSingerColors]);
   const scrollingWriters = useRef<HTMLDivElement>(null);
+  const leadSpace = useRef<HTMLDivElement>(null);
   const footerSpace = useRef<HTMLDivElement>(null);
   const pinnedFooter = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
   const [atEnd, setAtEnd] = useState(false);
   const [returnDirection, setReturnDirection] = useState<"up" | "down">("down");
   const footerMode = captions ? "off" : settings.lyrics_pinned_footer ?? defaults.lyrics_pinned_footer;
-  const measureFooterSpace = footerMode !== "off" && !lyrics.instrumental && lyrics.lines.length > 0;
+  const centerShortLyrics = !compact && !captions;
+  const measureFooterSpace = (centerShortLyrics || footerMode !== "off") && !lyrics.instrumental && lyrics.lines.length > 0;
   useLayoutEffect(() => {
+    const lead = leadSpace.current;
     const space = footerSpace.current;
     const pinned = pinnedFooter.current;
-    if (!measureFooterSpace || !space || !pinned) return;
-    // The flex remainder reaches zero when the lyrics need to scroll. Moving
-    // only the footer keeps the viewport and playback scroll targets stable.
-    const observer = new ResizeObserver(([entry]) => {
-      const gap = entry.contentRect.height;
-      pinned.style.translate = gap > 0 ? `0 -${gap}px` : "";
+    const credits = pinned ?? space?.previousElementSibling;
+    if (!measureFooterSpace || !lead || !space || !credits) return;
+    // Equal and opposite margins move the rows without changing the measured
+    // flex remainder. At zero remainder the normal playback lead takes over.
+    const observer = new ResizeObserver(() => {
+      const gap = space.offsetHeight;
+      let shift = 0;
+      if (centerShortLyrics && gap > 0) {
+        const first = lead.parentElement?.querySelector('.lyric-section, .lyric-line, .lyric-wait:not([aria-hidden="true"])');
+        const style = first && getComputedStyle(first);
+        const top = style ? parseFloat(style.marginTop) + parseFloat(style.paddingTop) : 0;
+        const bottom = parseFloat(getComputedStyle(credits).paddingBottom);
+        const above = lead.offsetHeight + top;
+        const below = gap + bottom;
+        shift = Math.min(gap, (below - above) / 2);
+      }
+      lead.style.marginBottom = shift ? `${shift}px` : "";
+      space.style.marginTop = shift ? `${-shift}px` : "";
+      if (pinned) pinned.style.translate = gap > 0 ? `0 ${shift - gap}px` : "";
     });
     observer.observe(space);
+    observer.observe(lead);
+    observer.observe(credits, { box: "border-box" });
     return () => {
       observer.disconnect();
-      pinned.style.removeProperty("translate");
+      lead.style.removeProperty("margin-bottom");
+      space.style.removeProperty("margin-top");
+      pinned?.style.removeProperty("translate");
     };
-  }, [measureFooterSpace, footerMode]);
+  }, [measureFooterSpace, centerShortLyrics, footerMode, lyrics, showSections]);
   const writerNames = lyrics.songwriters?.length ? lyrics.songwriters : writers;
   const hasScrollingWriters = footerMode === "no_writers" && writerNames.length > 0;
   const writerCredits = <WriterCredits names={writerNames} />;
@@ -945,7 +965,7 @@ export function LyricsDisplay({
             browse();
         }}
       >
-        <div className="lyric-spacer" />
+        <div ref={leadSpace} className="lyric-spacer" />
         {rows}
         {!captions && footerMode !== "full" && (
           <div className={footerMode === "no_writers" ? "lyric-end-credits lyric-writers-end" : "lyric-end-credits"}

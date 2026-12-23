@@ -435,11 +435,11 @@
 .lyric-scroll::-webkit-scrollbar {
   display: none;
 }
-.has-pinned-footer > .lyric-scroll {
+.lyric-scroll:has(> .lyric-footer-space) {
   display: flex;
   flex-direction: column;
 }
-.has-pinned-footer > .lyric-scroll > * {
+.lyric-scroll:has(> .lyric-footer-space) > * {
   flex-shrink: 0;
 }
 .lyric-footer-space {
