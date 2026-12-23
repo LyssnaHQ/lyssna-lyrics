@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
+import { Fragment, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { cachedLyssnaProfile, subscribeLyssnaAccount } from "../lyssna-account";
 import { readActAs, subscribeActAs } from "../lyssna-act-as";
 import { canReview } from "./review-api";
@@ -9,7 +9,7 @@ import { useCreatorEnvironment } from "./environment";
 import { artistNames, singerList, singerSeparator, voicesOf } from "./song-parts";
 import { artistKey, suggestVoiceColors, voiceKey } from "./voice-palette";
 import { headingVoices, useStoredVoiceColors, useVoiceColorFetch } from "./voice-suggestions";
-import { resolveSongVoices } from "../lyssna/voice-colors";
+import { headingArtists, resolveSongVoices, type HeadingVoice } from "../lyssna/voice-colors";
 import type { CreatorLine } from "./ttml-creator-model";
 
 export interface SingerBox {
@@ -24,6 +24,27 @@ export interface SingerBox {
 export function boxColor(box: SingerBox, colors: ReadonlyMap<string, string>) {
   if (box.color !== undefined) return box.color;
   return colors.get(voiceKey(box.name)) ?? (box.original && colors.get(voiceKey(box.original)));
+}
+
+// A shared vocal and its solo parts have separate timing and color assignments.
+// Only collapse the heading when one group covers the whole section.
+function sharedVoice<T extends { name: string }>(voices: readonly T[]) {
+  const groups = voices.filter(voice => artistNames(voice.name).length > 1);
+  if (groups.length !== 1) return;
+  const members = new Set(artistNames(groups[0].name).map(artistKey));
+  return voices.every(voice => voice === groups[0] || members.has(artistKey(voice.name))) ? groups[0] : undefined;
+}
+
+export function SectionSingerHeading({ voices }: { voices: readonly HeadingVoice[] }) {
+  const shared = sharedVoice(voices);
+  const solos = shared && new Map(voices.map(voice => [artistKey(voice.name), voice.rgb]));
+  const artists = headingArtists(shared ? [shared] : voices);
+  return <>{artists.map(({ name, before, rgb }, index) => (
+    <Fragment key={index}>
+      {shared && index > 0 ? <span style={{ color: `rgb(${shared.rgb})` }}> &amp; </span> : before}
+      <span style={{ color: `rgb(${solos?.get(artistKey(name)) ?? rgb})` }}>{name}</span>
+    </Fragment>
+  ))}</>;
 }
 
 export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, uri, applySuggestions, notify, onChange }: {
@@ -97,6 +118,7 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, ur
     return names;
   }, [artists, boxes, lines]);
   const nextId = useRef(boxes.length);
+  const shared = sharedVoice(boxes);
   const [drag, setDrag] = useState<number>();
   const [drop, setDrop] = useState<number>();
   const end = () => { setDrag(undefined); setDrop(undefined); };
@@ -142,8 +164,13 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, ur
         const { id, name } = box;
         const color = boxColor(box, colors);
         const members = artistNames(name);
-        const displayName = members.map((member, i) =>
-          singerSeparator(i, members.length) + member).join("");
+        const swatch = color || (suggested(box) && suggestions.get(voiceKey(name))?.color) || automatic.get(voiceKey(name)) || "#ffffff";
+        const displayName = members.map((member, i) => (
+          <Fragment key={member}>
+            {i > 0 && (box === shared || i === members.length - 1 ? <span style={{ color: swatch }}> &amp; </span> : ", ")}
+            {member}
+          </Fragment>
+        ));
         return (
         <div key={id} className="ttml-singer-item" onDragOver={event => {
           if (drag !== undefined) setDrop(boundary(event, index));
@@ -168,7 +195,7 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, ur
               title={`Choose a color for ${name} throughout this song`} aria-expanded={editingColor === id}
               disabled={!name.trim()} onClick={() => setEditingColor(editingColor === id ? undefined : id)}
               data-suggested={suggested(box) || undefined}>
-              <i style={{ backgroundColor: color || (suggested(box) && suggestions.get(voiceKey(name))?.color) || automatic.get(voiceKey(name)) || "#ffffff" }} />
+              <i style={{ backgroundColor: swatch }} />
             </button>
             <SuggestionInput view={view} label={`Singer ${index + 1}`} dir="auto" value={name}
               openOnFocus="replace" options={options}
@@ -177,7 +204,7 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, ur
             </SuggestionInput>
             <button type="button" aria-label={`Remove ${name}`} onClick={() => remove(id)}><X size={13} /></button>
           </div>
-          {index < boxes.length - 1 &&
+          {!shared && index < boxes.length - 1 &&
             <span className="ttml-singer-separator">{singerSeparator(index + 1, boxes.length)}</span>}
         </div>
         );

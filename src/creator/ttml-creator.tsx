@@ -80,7 +80,7 @@ import {
 import { TOUR_KEY, TtmlTour } from "./ttml-tour";
 import { OffsetCalibration } from "./ttml-offset-calibration";
 import { normalizeSongPart, songPartKey, voicesOf } from "./song-parts";
-import { boxColor, SectionSingers, type SingerBox } from "./section-singers";
+import { boxColor, SectionSingerHeading, SectionSingers, type SingerBox } from "./section-singers";
 import { applyVoicePalette, voiceKey, voicePalette } from "./voice-palette";
 import { dismissSuggestions, headingVoices, learnVoiceColors, shownVoicePalette, useStoredVoiceColors, useVoiceColorFetch, type VoiceColorAnswer } from "./voice-suggestions";
 import { dismissOnBackdrop } from "../backdrop";
@@ -199,7 +199,7 @@ import { romanizeLyrics } from "../lyssna/romanization";
 import { hasLyssnaSession, lyssnaAccountRequest } from "../lyssna-account";
 import type { LanguageMode } from "../lyssna/language-mode";
 import { creatorRomanizationKey, sameCreatorText, useCreatorRomanization } from "./romanization-view";
-import { headingArtists, resolveSongVoices } from "../lyssna/voice-colors";
+import { resolveSongVoices } from "../lyssna/voice-colors";
 import { MetadataDialog } from "./ttml-metadata";
 import { CreatorAudioFooter, CreatorPlay, CreatorSpectrogramToggle, CreatorSpeed, TtmlBar } from "./ttml-bar";
 import { creatorPlaybarSelector, type CreatorPlaybarSlots } from "./playbar";
@@ -4467,9 +4467,8 @@ export function TtmlCreator({
                     setMenu({ x: event.clientX, y: event.clientY, at: { line: lineIndex, unit: 0 }, kind: "section" });
                   }}>
                   {normalizeSongPart(line.part)}
-                  {line.singer && <> - {colors.headingVoices?.length ? headingArtists(colors.headingVoices).map(({ name, before, rgb }, index) => (
-                    <Fragment key={index}>{before}<span className="ttml-voice" style={voiceColorStyle(rgb)}>{name}</span></Fragment>
-                  )) : line.singer}</>}
+                  {line.singer && <> - {colors.headingVoices?.length
+                    ? <SectionSingerHeading voices={colors.headingVoices} /> : line.singer}</>}
                 </button>
               </div>;
               const dragLine = drag && ("line" in drag ? drag.line : drag.at.line);

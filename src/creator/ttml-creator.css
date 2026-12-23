@@ -3061,9 +3061,6 @@
   color: #fff;
   background: transparent;
 }
-.ttml-voice {
-  color: rgb(var(--ttml-voice-rgb));
-}
 
 .ttml-line.sung-second .ttml-word:not(.voiced, [class*="sung-"]),
 .ttml-word.sung-second:not(.voiced) {
