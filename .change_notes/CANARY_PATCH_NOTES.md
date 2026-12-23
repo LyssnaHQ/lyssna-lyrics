@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-b93be1b
+
+### ✨ Highlights
+
+- In a review preview, select **Original Lyrics** to compare the submission with the best sync from your enabled sources. The comparison skips pending submissions. Select it again to return to the review.
+
 ## v1.8.0-7d0ced1
 
 ### ✨ Highlights
