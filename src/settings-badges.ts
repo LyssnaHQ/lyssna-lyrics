@@ -45,7 +45,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   [automationBadge("singers")]: { revision: 3, label: "Updated", parents: ["creator-automation"] },
   "creator-suggest-duet": { revision: 4, label: "Updated", parents: ["creator-automation"] },
   "creator-duet-primary-share": { revision: 2, label: "Updated", parents: ["creator-automation"] },
-  "creator-auto-split": { revision: 4, label: "Updated", parents: ["creator-automation"] },
+  "creator-auto-split": { revision: 5, label: "Updated", parents: ["creator-automation"] },
   "auto-detect-bpm": { revision: 1, label: "Updated", parents: ["creator-automation"] },
   "predictive": { revision: 1, label: "Updated", parents: ["creator-automation"] },
   "creator-forget-splits": { revision: 1 },

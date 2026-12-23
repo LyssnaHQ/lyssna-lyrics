@@ -2491,12 +2491,12 @@ export const dropTrailingSpace = (lines: CreatorLine[], lineIndex: number) =>
     return rest;
   });
 
-function divided(unit: CreatorUnit, parts: string[]): CreatorUnit[] {
+function divided(unit: CreatorUnit, parts: string[], kind: "syllables" | "words" = "syllables"): CreatorUnit[] {
   const { start, end } = unit;
   const total = parts.length;
   let before = 0;
   return parts.map((text, index) => {
-    const piece: CreatorUnit = { text, joined: index ? true : unit.joined, sungBy: unit.sungBy };
+    const piece: CreatorUnit = { text, joined: index ? kind === "syllables" : unit.joined, sungBy: unit.sungBy };
     if (!index && unit.explicitSpace) piece.explicitSpace = true;
     if (start !== undefined && end !== undefined) {
       piece.start = Math.round(start + ((end - start) * before) / total);
@@ -2550,6 +2550,16 @@ export function splitMatching(
   }));
 }
 
+// A single source span can contain several words, including the start or end
+// of a word that continues in another span. Separate them before grouping beats.
+function separateWords(unit: CreatorUnit, learned: LearnedSplits) {
+  if (unit.roman || !/\S\s+\S/u.test(unit.text) || Array.isArray(learned[learnedKey(unit.text)])) return unit;
+  const words = unit.text.trim().split(/\s+/u);
+  if (words.some(word => !/[\p{L}\p{N}]/u.test(word))) return unit;
+  if (unit.start !== undefined && unit.end !== undefined && unit.end - unit.start < words.length) return unit;
+  return divided(unit, words, "words");
+}
+
 /** Refine each timed piece independently, keeping all existing boundaries. */
 export function splitAllWords(
   lines: CreatorLine[],
@@ -2557,12 +2567,13 @@ export function splitAllWords(
 ): CreatorLine[] {
   let changed = false;
   const next = lines.map((line) => {
-    let lineChanged = false;
+    const input = line.units.flatMap(unit => separateWords(unit, learned));
+    let lineChanged = input.length !== line.units.length;
     const units: CreatorUnit[] = [];
-    for (let first = 0, end; first < line.units.length; first = end) {
+    for (let first = 0, end; first < input.length; first = end) {
       end = first + 1;
-      while (line.units[end]?.joined) end++;
-      const word = line.units.slice(first, end);
+      while (input[end]?.joined) end++;
+      const word = input.slice(first, end);
       const text = word.map(unit => unit.text).join("");
       const joined = word.length > 1;
       const keepWord = joined && Array.isArray(learned[learnedKey(text)]);

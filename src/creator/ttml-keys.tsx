@@ -341,7 +341,7 @@ export function CreatorSettingsDialog({
           canReset={primaryShare !== defaultPrimaryShare} onChange={onPrimaryShare} onReset={() => onPrimaryShare(defaultPrimaryShare)} />
       </SettingRow>,
       <SettingRow key="creator-auto-split" label="Auto-split new drafts" keywords="syllables automatic segment words"
-        help="Split words into syllables when starting a new draft. Very fast words stay whole. Saved drafts and existing splits are preserved.">
+        help="Separate words that share one timing, then split them into syllables when time allows. Opening a saved draft keeps existing splits.">
         <Toggle label="Auto-split new drafts" checked={autoSplit} onChange={onAutoSplit} />
       </SettingRow>,
       <SettingRow key="auto-detect-bpm" label={autoDetectBpmLabel}
