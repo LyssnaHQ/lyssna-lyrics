@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-fb19fee
+
+### ✨ Highlights
+
+- After Lyssna has switched Spotify's recording output, a reminder lets you **Keep current output** or **Switch to system default** if Spotify is still using a specific device. The reminder waits until recording ends.
+
 ## v1.8.0-bda83b9
 
 ### 🛠️ Fixes
