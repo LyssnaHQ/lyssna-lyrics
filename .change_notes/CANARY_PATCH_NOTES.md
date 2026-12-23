@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-9ffc234
+
+### ✨ Highlights
+
+- Right-click lyrics in a review preview and choose **Copy line** or **Copy word** to copy plain text without timestamps. All four menu actions now have icons.
+
 ## v1.8.0-b93be1b
 
 ### ✨ Highlights
