@@ -1900,6 +1900,19 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   initial-value: 0px;
 }
 
+.lyssna-lyrics-view .lyrics-page .static-lyrics .lyric-scroll > .lyric-spacer {
+  height: 12%;
+}
+
+.lyssna-lyrics-view .lyric-scroll:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.lyssna-lyrics-view .lyric-scroll:not(:has([data-review-line])) {
+  user-select: none;
+}
+
 .lyssna-npv .compact.static-lyrics .lyric-scroll > .lyric-spacer {
   height: 8px;
 }
