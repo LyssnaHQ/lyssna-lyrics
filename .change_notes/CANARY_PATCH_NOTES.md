@@ -1,5 +1,16 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-0489b62
+
+### ✨ Highlights
+
+- **Auto-retry missing audio** now defaults to on for recordings. Your saved choice stays in place.
+
+### 🛠️ Fixes
+
+- With **Include minor contributions** off, your **Submissions** playlist now requires at least 30% confirmed credit, even for pending edits. Refresh removes songs below the cutoff after relinking and keeps unrelated tracks you added yourself.
+- Changing **Include minor contributions** refreshes your linked **Submissions** playlist immediately unless you chose **Manual only**.
+
 ## v1.8.0-dd40e6d
 
 ### ✨ Highlights
