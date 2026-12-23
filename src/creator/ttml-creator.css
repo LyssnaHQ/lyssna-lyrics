@@ -1110,6 +1110,9 @@
   min-width: 0;
   max-width: 100%;
 }
+.ttml-singer-item {
+  flex: 0 0 max-content;
+}
 .ttml-singer-box,
 .ttml-singer-add .lyssna-suggestion-control {
   box-sizing: border-box;
@@ -1149,6 +1152,9 @@
   white-space: normal;
   overflow-wrap: anywhere;
   pointer-events: none;
+}
+.ttml-field .ttml-singer-label > span {
+  display: inline;
 }
 .ttml-field .ttml-singer-box .lyssna-suggestion-control > input {
   position: absolute;
