@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-27eaccc
+
+### 🛠️ Fixes
+
+- Section headings keep their capitalization in playback, **TTML Creator**, reviews, and exports even when all lyrics are lowercase.
+
 ## v1.8.0-021e79c
 
 ### 🛠️ Fixes
