@@ -1,51 +1,59 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Place } from "./world-midnights";
 
-// Read unscaled widths, including flags, before the Canvas stack is transformed.
-function cityRows(clock: HTMLElement, available: number, places: Place[]) {
+type CityRow = { ids: number[]; scale: number };
+
+// Measure in layout pixels. The clock, timeline and city rows share the
+// outer Canvas transform, so it must not enter the fit calculation.
+function cityRows(clock: HTMLElement, places: Place[]): CityRow[] {
+  const bar = clock.querySelector<HTMLElement>(".new-year-world");
   const row = clock.querySelector<HTMLElement>(".new-year-places");
-  if (!row) return [];
+  if (!bar?.offsetWidth || !row) return [];
+  const width = parseFloat(getComputedStyle(bar).width);
   const gap = parseFloat(getComputedStyle(row).columnGap);
   const widths: number[] = [];
-  clock.querySelectorAll<HTMLElement>(".new-year-place").forEach(node => {
-    widths[Number(node.dataset.place)] = node.offsetWidth;
+  clock.querySelectorAll<HTMLElement>(".new-year-places > .new-year-place").forEach(node => {
+    widths[Number(node.dataset.place)] = parseFloat(getComputedStyle(node).width);
   });
 
-  // Give every city a turn. Keep previously shown cities available so a
-  // country with a short list can still accompany one with a long list.
+  if (places.some((_, i) => !widths[i])) return [];
+  const rows: CityRow[] = [];
   const shown = places.map(() => 0);
-  const last = places.map(() => -1);
   const ids = places.map((_, i) => i);
-  function fitRow(first: number) {
-    const room = available - widths[first] - gap;
-    const candidates = ids
-      .filter(i => places[i].Flag !== places[first].Flag && widths[i] <= room)
-      .sort((a, b) => shown[a] - shown[b] || last[a] - last[b]);
-
-    // A long second name can block a pair of shorter names. Try every
-    // distinct-flag pair before settling for a single companion.
-    for (let i = 0; i < candidates.length; i++) {
-      const second = candidates[i];
-      for (let j = i + 1; j < candidates.length; j++) {
-        const third = candidates[j];
-        if (places[second].Flag !== places[third].Flag &&
-            widths[second] + gap + widths[third] <= room) {
-          return [first, second, third];
-        }
-      }
-    }
-    return candidates.length ? [first, candidates[0]] : [first];
-  }
-
-  const rows: number[][] = [];
-  for (const first of ids) {
+  // Give long names first choice of a short companion. Allow repeated
+  // countries when a time zone has only one flag or other flags won't fit.
+  ids.sort((a, b) => widths[a] - widths[b]);
+  for (const first of [...ids].reverse()) {
     if (shown[first]) continue;
-    const indices = fitRow(first);
-    for (const id of indices) {
-      shown[id]++;
-      last[id] = rows.length;
+    const group = [first];
+    const flags = new Set([places[first].Flag]);
+    let used = widths[first];
+    while (true) {
+      const room = width / 0.82 - used - gap;
+      const candidates = ids.filter(i => !group.includes(i) && widths[i] <= room);
+      if (!candidates.length) break;
+      // Reserve space for as many shorter names as still fit. A longer
+      // companion can only replace one if it preserves that count.
+      let spare = room;
+      let count = 0;
+      for (const id of candidates) {
+        if (widths[id] > spare) break;
+        spare -= widths[id] + gap;
+        count++;
+      }
+      const limit = widths[candidates[count - 1]] + spare + gap;
+      const distance = (i: number) => Math.abs(width - used - gap - widths[i]);
+      const choices = candidates.filter((id, index) => index < count || widths[id] <= limit);
+      choices.sort((a, b) =>
+        Number(flags.has(places[a].Flag)) - Number(flags.has(places[b].Flag)) ||
+        shown[a] - shown[b] || distance(a) - distance(b));
+      const next = choices[0];
+      group.push(next);
+      flags.add(places[next].Flag);
+      used += gap + widths[next];
     }
-    rows.push(indices);
+    for (const id of group) shown[id]++;
+    rows.push({ ids: group, scale: Math.min(1.12, width / used) });
   }
   return rows;
 }
@@ -90,7 +98,7 @@ function stackCanvasRows(details: HTMLElement, clock: HTMLElement, available: nu
 
 export function useCountdownPlacement(docked: boolean, trackId: string, places?: Place[]) {
   const ref = useRef<HTMLDivElement>(null);
-  const [layout, setLayout] = useState<{ places: Place[]; rows: number[][] }>();
+  const [layout, setLayout] = useState<{ places: Place[]; rows: CityRow[] }>();
   useLayoutEffect(() => {
     const clock = ref.current;
     const page = clock?.closest<HTMLElement>(".lyrics-page");
@@ -108,9 +116,10 @@ export function useCountdownPlacement(docked: boolean, trackId: string, places?:
       let available = Math.min(page.clientWidth - 56, page.clientWidth * 0.36);
       function fitCities() {
         if (!clock || !places) return;
-        const rows = cityRows(clock, available, places);
+        const rows = cityRows(clock, places);
+        if (!rows.length) return;
         setLayout(old => old?.places === places && old.rows.length === rows.length &&
-          old.rows.every((row, i) => row.join() === rows[i].join()) ? old : { places, rows });
+          old.rows.every((row, i) => row.scale === rows[i].scale && row.ids.join() === rows[i].ids.join()) ? old : { places, rows });
       }
       if (page.matches(".narrow, .no-artwork")) return;
       if (!album?.offsetWidth) return fitCities();
@@ -147,8 +156,7 @@ export function useCountdownPlacement(docked: boolean, trackId: string, places?:
         clock.dataset.dock = "cover";
       }
       clock.style.setProperty("--clock-size", size + "px");
-      // On wide Canvas layouts the percentage is a ceiling. Fit rotating
-      // cities to the clock so their longest row cannot push the song away.
+      // On wide Canvas layouts the percentage is a ceiling.
       const beside = clock.dataset.dock === "canvas" && !clock.hasAttribute("data-centred") && details;
       if (beside && available < beside.offsetWidth) {
         const time = clock.querySelector<HTMLElement>(".new-year-time");
@@ -188,6 +196,6 @@ export function useCountdownPlacement(docked: boolean, trackId: string, places?:
       clearRows?.();
     };
   }, [docked, trackId, places]);
-  const rows = layout && layout.places === places ? layout.rows : places?.map((_, i) => [i]) ?? [];
+  const rows = layout && layout.places === places ? layout.rows : places?.map((_, i) => ({ ids: [i], scale: 1 })) ?? [];
   return { ref, rows };
 }

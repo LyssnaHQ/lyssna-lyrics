@@ -74,6 +74,7 @@
   translate: -50% 0;
 }
 .lyssna-lyrics-view .new-year-time {
+  --timeline-width: calc(var(--clock-size) * 4.55);
   display: grid;
   gap: inherit;
   justify-items: center;
@@ -183,7 +184,7 @@
 }
 .lyssna-lyrics-view .new-year-world {
   position: relative;
-  width: calc(var(--clock-size) * 4.55);
+  width: var(--timeline-width);
   height: calc(var(--clock-size) * 0.2);
 }
 .lyssna-lyrics-view .new-year-world::before,
@@ -246,19 +247,20 @@
 /* Overlap groups in one cell so fades never reorder the Canvas rows. */
 .lyssna-lyrics-view .new-year-next {
   display: grid;
+  width: var(--timeline-width);
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
-  max-width: 100%;
-}
-.lyssna-lyrics-view .new-year-countdown[data-dock="canvas"]:not([data-centred]) .new-year-next {
-  justify-items: start;
-}
-.lyssna-lyrics-view .artwork-right .new-year-countdown[data-dock="canvas"]:not([data-centred]) .new-year-next {
-  justify-items: end;
 }
 .lyssna-lyrics-view .new-year-places {
   grid-area: 1 / 1;
   display: flex;
-  gap: 0.75em;
+  gap: 0.55em;
+  width: calc(100% / var(--city-scale));
+  scale: var(--city-scale);
+  justify-content: space-between;
+}
+.lyssna-lyrics-view .new-year-places:has(> :only-child) {
+  justify-content: center;
 }
 .lyssna-lyrics-view .new-year-place {
   display: inline-flex;

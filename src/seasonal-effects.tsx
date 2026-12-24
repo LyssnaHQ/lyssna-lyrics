@@ -347,24 +347,25 @@ export function SeasonalEffects({ snowfall, view, season, ...snow }: Parameters<
             </span>
             {next && <Clock seconds={seconds} />}
             <WorldLine schedule={schedule} home={midnight} now={now} />
+            {!!places.length && (
+              <span className="new-year-next">
+                {rows.map(({ ids, scale }, index) => (
+                  <span key={ids[0]} className="new-year-places" aria-hidden={index !== activeRow}
+                    style={{ "--city-scale": scale } as CSSProperties}>
+                    {ids.map(id => {
+                      const { name, Flag } = places[id];
+                      return (
+                        <span key={name} data-place={id} className="new-year-place">
+                          {Flag && <Flag aria-hidden="true" />}
+                          <span>{name}</span>
+                        </span>
+                      );
+                    })}
+                  </span>
+                ))}
+              </span>
+            )}
           </span>
-          {!!places.length && (
-            <span className="new-year-next">
-              {rows.map((row, index) => (
-                <span key={row[0]} className="new-year-places" aria-hidden={index !== activeRow}>
-                  {row.map(id => {
-                    const { name, Flag } = places[id];
-                    return (
-                      <span key={name} data-place={id} className="new-year-place">
-                        {Flag && <Flag aria-hidden="true" />}
-                        <span>{name}</span>
-                      </span>
-                    );
-                  })}
-                </span>
-              ))}
-            </span>
-          )}
         </div>
       )}
       {fireworks && !reduceMotion && showEnd > now && (
