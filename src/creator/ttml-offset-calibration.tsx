@@ -14,6 +14,7 @@ const toleranceMs = beatIntervalMs / 2 - 50;
 const warmupBeats = 2;
 const minimumTaps = 6;
 const maxTapDeviationMs = beatIntervalMs / 8;
+const maxDriftMs = beatIntervalMs / 10;
 
 type CalibrationPhase = { kind: "ready" | "starting" | "running" } | { kind: "complete"; offset: number; used: number; total: number };
 
@@ -131,7 +132,22 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
           retry(`Tap along with at least ${minimumTaps} clicks after the warm-up. Try again.`);
           return;
         }
-        const delays = [...taps.values()].sort((a, b) => a - b);
+        // A player gradually gaining or losing time can still have a tight
+        // cluster around the middle. Check both ends before removing outliers.
+        const delays = [...taps.values()];
+        const windowSize = Math.min(5, Math.floor(delays.length / 2));
+        const first = medianOfSorted(delays.slice(0, windowSize).sort((a, b) => a - b));
+        const last = medianOfSorted(delays.slice(-windowSize).sort((a, b) => a - b));
+        const drift = last - first;
+        logCreatorTiming(view, "calibration-drift", {
+          firstMedianMs: first, lastMedianMs: last, driftMs: drift, windowSize, taps: taps.size,
+        });
+        if (Math.abs(drift) > maxDriftMs) {
+          const direction = drift < 0 ? "earlier" : "later";
+          retry(`Your taps landed about ${Math.round(Math.abs(drift))} ms ${direction} toward the end. A fixed offset won't correct that shift. Try again, following each click.`);
+          return;
+        }
+        delays.sort((a, b) => a - b);
         const median = medianOfSorted(delays);
         const consistent = delays.filter(delay => Math.abs(delay - median) <= maxTapDeviationMs);
         if (consistent.length < minimumTaps || consistent.length <= session.attempts / 2) {
