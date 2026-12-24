@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-c9ff7f46
+
+### ✨ Highlights
+
+- **TTML Creator** now keeps the singer you chose for background vocals when you submit or export lyrics, including when individual words switch back to the lead singer.
+
 ## v1.8.0-a5e06c6f
 
 ### ✨ Highlights
