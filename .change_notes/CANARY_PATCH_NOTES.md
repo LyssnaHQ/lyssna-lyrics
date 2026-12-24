@@ -1,5 +1,26 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.0-338bb560
+
+### ✨ Highlights
+
+- TTML Creator retries draft saves when storage fills up. If you see **Save failed**, export your work before closing Spotify.
+- In **Creator Settings > Automation**, choose whether to **Estimate word times** for line-synced drafts.
+- Use **Auto translate** in Creator to fill missing English translations. Right-click a line to clear translations for the selection.
+
+### 🎤 Lyrics
+
+- Hebrew lyrics now support romanization. Right-to-left lyrics keep their direction through TTML import and export.
+- Turn off **Auto translate** in Language settings to show only supplied translations.
+- Credits use the names and avatars supplied with the lyrics. Upcoming lyrics can load for the next two songs.
+
+### ✍️ Creator and reviews
+
+- Changing singers across sections skips lines and words where that singer is unavailable.
+- **Type word here** follows the pointer while keeping focused and empty inputs available.
+- Review controls fit together more closely. Submit shows the change counts beside the summary and explains the estimated credit.
+- Connection checks finish sooner and distinguish a server outage from going offline.
+
 ## v1.9.0
 
 ### Lyssna Lyrics 1.9.0 is out 🎉
