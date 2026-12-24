@@ -17,7 +17,7 @@ const recordingSealVersion = 2;
 const stitchMs = 8;
 
 export function dropoutLimits(rate: number) {
-  return { minimum: 128, limit: Math.round(rate * .060), shoulder: Math.round(rate * .001), edge: 4096 };
+  return { minimum: 128, limit: Math.round(rate * recordingSearchMs / 1000), shoulder: Math.round(rate * .001), edge: 4096 };
 }
 
 export type RecordingPass = {
@@ -598,7 +598,13 @@ async function inspectGap(store: IDBObjectStore, key: string, rate: number, dura
     reference.set(replayMono(packet.samples, packet.samples.length / channels), packet.startFrame - first);
   const before = shoulderOffset(mono24(left), reference, check.start - probe - first, radius, rate);
   const after = shoulderOffset(mono24(right), reference, check.end - first, radius, rate);
-  if (before === undefined || after === undefined || Math.abs(after - before) > radius) return 0;
+  if (before === undefined || after === undefined || Math.abs(after - before) > radius) {
+    pass.report?.("recording-gap-unmatched", {
+      startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
+      leftMatched: before !== undefined, rightMatched: after !== undefined,
+    });
+    return 0;
+  }
   // A second zero run is only a verified musical rest if both surrounding
   // waveforms and both boundaries recur at the same relative positions.
   const suspects = check.probes.filter(packet => packet.suspect &&

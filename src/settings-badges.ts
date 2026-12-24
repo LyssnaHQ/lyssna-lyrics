@@ -66,7 +66,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   ttml_creator: { revision: 1, label: "Updated" },
   recording_output: { revision: 3, label: "Updated" },
   auto_record: { revision: 8, label: "Updated" },
-  recording_retry_missing: { revision: 4, label: "Updated" },
+  recording_retry_missing: { revision: 5, label: "Updated" },
   reset: { revision: 1, label: "Updated" },
   "creator-romanization-view": { revision: 2, label: "Updated" },
   lyrics_translate: { revision: 1 },

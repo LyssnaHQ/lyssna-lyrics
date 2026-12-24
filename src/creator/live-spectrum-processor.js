@@ -1,13 +1,7 @@
 class LiveSpectrumProcessor extends AudioWorkletProcessor {
   constructor({ processorOptions }) {
     super();
-    const { rows, interval, pauseBufferMs } = processorOptions;
-    this.hop = sampleRate * interval / 1000;
-    this.rows = rows;
-    this.analyse = createSpectrumAnalyser(sampleRate, rows);
-    this.ring = new Float32Array(SPECTRUM_WINDOW_SIZE);
-    this.position = 0;
-    this.amplitudes = new Float32Array(rows);
+    const { pauseBufferMs } = processorOptions;
     this.replay = new Float32Array(Math.round(sampleRate / 10) * 2);
     this.replayOffset = 0;
     this.preroll = new Float32Array(Math.round(sampleRate * pauseBufferMs / 1000) * 2);
@@ -30,7 +24,6 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     }
     this.closeReplay();
     this.id = id;
-    this.nextSequence = undefined;
     if (resume && this.prerollLength && Math.abs(this.prerollEnd - currentFrame) <= this.blockFrames) {
       const first = (this.prerollOffset - this.prerollLength + this.preroll.length) % this.preroll.length;
       const tail = this.preroll.subarray(first, first + this.prerollLength);
@@ -47,8 +40,6 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     this.port.postMessage({ closed: this.id });
     this.id = undefined;
     this.until = undefined;
-    this.nextSequence = undefined;
-    this.ring.fill(0);
   }
 
   sendReplay() {
@@ -60,23 +51,12 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     this.replayOffset = 0;
   }
 
-  sample(sequence) {
-    const center = this.position + this.ring.length / 2;
-    this.analyse(this.ring, this.ring, center, this.amplitudes, 0, this.ring.length - 1);
-    this.port.postMessage({ sequence, amplitudes: this.amplitudes }, [this.amplitudes.buffer]);
-    this.amplitudes = new Float32Array(this.rows);
-  }
-
   process([input = []]) {
     const [left, right = left] = input;
     if (!left?.length) return true;
     this.blockFrames = left.length;
-    if (this.id !== undefined && (this.nextSequence === undefined || currentFrame !== this.nextBlock)) {
-      this.sendReplay();
-      this.nextSequence = Math.ceil((currentFrame + this.ring.length) / this.hop - 0.5);
-    }
+    if (this.id !== undefined && currentFrame !== this.nextBlock) this.sendReplay();
     this.nextBlock = currentFrame + left.length;
-    let nextFrame = Math.round((this.nextSequence + 0.5) * this.hop);
     for (let i = 0; i < left.length; i++) {
       const frame = currentFrame + i;
       // Keep only the last pauseBufferMs in RAM. The main thread trims
@@ -91,22 +71,12 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
         this.closeReplay();
         this.id = this.nextId;
         this.nextId = undefined;
-        if (this.id !== undefined) {
-          this.nextSequence = Math.ceil((frame + this.ring.length) / this.hop - 0.5);
-          nextFrame = Math.round((this.nextSequence + 0.5) * this.hop);
-        }
       }
       if (this.id === undefined) continue;
       if (this.replayOffset === 0) this.replayStart = frame;
       this.replay[this.replayOffset++] = left[i];
       this.replay[this.replayOffset++] = right[i];
       if (this.replayOffset === this.replay.length) this.sendReplay();
-      if (this.until !== undefined) continue;
-      this.ring[this.position] = (left[i] + right[i]) / 2;
-      this.position = (this.position + 1) & (this.ring.length - 1);
-      if (currentFrame + i + 1 < nextFrame) continue;
-      this.sample(this.nextSequence++);
-      nextFrame = Math.round((this.nextSequence + 0.5) * this.hop);
     }
     return true;
   }

@@ -5,7 +5,6 @@ import { readSettings, saveSettings } from "../settings";
 import { spotifySongUri } from "../spotify-song";
 import { spectrumBars, VISUALISER_BARS } from "../lyssna/visualiser-frame";
 import { createSpectrumAnalyser, spectrumLevel, SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis.js";
-import analyserSource from "./spectrum-analysis.js?raw";
 import { cacheRecordingCode, createCapturedReplay, dropoutLimits, listRecordedTracks, recordedCoverage, savedAudioCleared, type RecordingGap, type RecordingPass, type ReplayPacket } from "./captured-replay";
 import { configureRecordingMatches, recordingAliases, recordingKey } from "./recording-identity";
 import { openingConfirmationMs, pcm24Scale, recordingOrigin } from "./recording-origin";
@@ -27,7 +26,6 @@ type DisplayOptions = DisplayMediaStreamOptions & {
   surfaceSwitching: "exclude";
 };
 type CaptureStatus = "idle" | "selecting" | "live";
-type VisualiserFrame = { sequence: number; amplitudes: Float32Array };
 type ReplayBatch = { suspect?: boolean; id: number; firstFrame: number; samples: Float32Array };
 type ReplayWindow = {
   id: number; uri: string; duration: number; pass: RecordingPass;
@@ -50,8 +48,7 @@ const pauseBufferMs = 400;
 const clockSamples = 9;
 const stableSpreadMs = 8;
 const clockTimeoutMs = 600;
-const maxGapRetries = 2;
-const maxEndingRetries = 3;
+const maxGapRetries = 3;
 const maxTrackRetries = 12;
 const retryCooldownMs = 5000;
 const minimumVideo = { width: { max: 16 }, height: { max: 16 }, frameRate: { max: 1 } };
@@ -66,13 +63,26 @@ function encodeCapture(samples: Float32Array) {
 
 // A shared stream can deliver exact stereo zeros without a timestamp gap.
 // Ignore only abrupt, short dropouts. Keep fades, rests and the song edges.
-// The worklet sends 100 ms batches, so one adjacent batch covers a split run.
+// A stalled stream can span several 100 ms worklet batches.
 function queueCaptureBatch(pending: ReplayBatch[], batch: ReplayBatch, sampleRate: number) {
   const { samples, firstFrame, id } = batch;
-  const previous = pending.at(-1);
+  const bounds = dropoutLimits(sampleRate);
+  let previous = pending.at(-1);
+  // Coalesce only trailing silent blocks, retaining the signal just before
+  // the stall so the same boundary checks apply across worklet messages.
+  while (previous && !previous.suspect && previous.samples.length <= bounds.limit * 2 &&
+      previous.firstFrame + previous.samples.length / 2 === firstFrame &&
+      previous.samples.every(value => value === 0)) {
+    const before = pending.at(-2);
+    if (!before || before.suspect || before.firstFrame + before.samples.length / 2 !== previous.firstFrame) break;
+    const joined = new Float32Array(before.samples.length + previous.samples.length);
+    joined.set(before.samples);
+    before.samples = joined;
+    pending.pop();
+    previous = before;
+  }
   const prior = previous && previous.firstFrame + previous.samples.length / 2 === firstFrame
     ? previous.samples : undefined;
-  const bounds = dropoutLimits(sampleRate);
   const limit = bounds.limit * 2;
   const minimum = bounds.minimum * 2;
   const edge = bounds.edge / pcm24Scale;
@@ -142,7 +152,7 @@ function captureError(error: unknown) {
 
 type CaptureState = { status: CaptureStatus; message: string; skipComplete: boolean; retryMissing: boolean; scope?: string; volumeLocked?: boolean };
 type GapPlan = { controller: AbortController; gaps?: RecordingGap[]; index: number; seeking: boolean; recheckAt?: number };
-type RecordingTrack = { uri: string; duration: number; complete?: boolean; hasAudio?: boolean; plan?: GapPlan; advancing?: boolean; attempts: number[]; missingFrames: number };
+type RecordingTrack = { uri: string; duration: number; complete?: boolean; hasAudio?: boolean; plan?: GapPlan; advancing?: boolean; attempts: RecordingGap[]; lookupFailures: number; missingFrames: number };
 type DeletedTrack = { uri: string; position: number; paused: boolean; restartRequestedUntil?: number };
 
 export function createSpotifyCapture(host: Host, view: Window & typeof globalThis = window) {
@@ -173,6 +183,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   const spectrum = new Uint8Array(VISUALISER_BARS);
   let spectrumTrack = "";
   let spectrumAt = 0;
+  let spectrumRequestedAt = -Infinity;
 
   function publish(next: CaptureState) {
     state = next;
@@ -215,7 +226,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
   const gapNotice = () => [dropoutMessage, retryMessage, retryFailedMessage].includes(state.message);
   const attemptsFor = (track: RecordingTrack, gap: RecordingGap) =>
-    track.attempts.filter(start => Math.abs(start - gap.start) < 250).length;
+    track.attempts.filter(previous =>
+      // A partial fill can shrink a hole. Nearby independent dropouts still
+      // get their own attempts, even within the same capture batch.
+      previous.start < gap.end && gap.start < previous.end &&
+      (previous.end < track.duration || Math.abs(previous.start - gap.start) < 250)
+    ).length;
 
   function skipRecordedAudio(track: RecordingTrack) {
     const position = host.position();
@@ -231,16 +247,26 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       const timer = view.setTimeout(() => plan.controller.abort(), 8000);
       // Let pending writes and overlap repairs finish before choosing a seek.
       void flushReplay().then(() => recordings.missing(track.uri, track.duration, plan.controller.signal)).then(gaps => {
-        if (track.plan !== plan || plan.controller.signal.aborted || track.complete) return;
+        if (track.plan !== plan || track.complete) return;
+        if (plan.controller.signal.aborted) throw new Error("Recording lookup timed out.");
+        track.lookupFailures = 0;
         plan.gaps = state.retryMissing
-          ? gaps.filter(gap => attemptsFor(track, gap) < (gap.ending ? maxEndingRetries : maxGapRetries))
+          ? gaps.filter(gap => attemptsFor(track, gap) < maxGapRetries)
           : gaps;
-        if (plan.gaps.length < gaps.length && (!state.message || gapNotice())) setMessage(retryFailedMessage);
-        else if (state.message === retryMessage && gaps.every(gap => gap.end >= track.duration)) setMessage("");
+        if (plan.gaps.length < gaps.length) {
+          logDiagnostic("creator", "recording-retry-exhausted", {
+            skipped: gaps.length - plan.gaps.length, remaining: plan.gaps.length, attempts: track.attempts.length,
+          });
+          if (!state.message || gapNotice()) setMessage(retryFailedMessage);
+        } else if (state.message === retryMessage && gaps.every(gap => gap.end >= track.duration)) setMessage("");
         syncRecordingTrack();
       }).catch(() => {
         if (track.plan !== plan) return;
         if (state.retryMissing && (!state.message || gapNotice())) setMessage(retryFailedMessage);
+        if (state.retryMissing && ++track.lookupFailures < maxGapRetries) {
+          retryAfter = view.performance.now() + retryCooldownMs;
+          cancelPlan();
+        }
         logDiagnostic("creator", "auto-record-gap-lookup-failed");
       }).finally(() => view.clearTimeout(timer));
       return;
@@ -252,6 +278,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     const gap = gaps[plan.index];
     const retry = state.retryMissing;
     const tail = gap.end >= track.duration;
+    // Give Spotify longer to settle after a failed match. Preserve the
+    // three-second ending lead-in and manual Skip to missing behavior.
+    const attempt = retry ? attemptsFor(track, gap) : 0;
+    const seek = Math.max(0, Math.min(gap.seek, gap.start - (attempt + 1) * 1000));
     const entered = () => {
       plan.index++;
       // Wait for the right side of the gap to reach storage. A failed
@@ -261,7 +291,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     // An open tail often just represents buffered audio still being written.
     const latestStart = retry ? gap.start + (tail ? 2000 : 0)
       : gap.ending ? gap.seek + 250 : gap.start + songStartMs;
-    if (position >= gap.seek - 250 && (position <= latestStart || plan.index > 0)) {
+    if (position >= seek - 250 && (position <= latestStart || plan.index > 0)) {
       entered();
       return;
     }
@@ -273,24 +303,31 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     const revision = transportRevision;
     const valid = () => track.plan === plan && canFill(track);
     plan.seeking = true;
-    void host.seek(gap.seek, () => {
+    let dispatched = false;
+    void host.seek(seek, () => {
       if (!valid() || transportRevision !== revision) return false;
       if (retry) {
-        track.attempts.push(gap.start);
+        dispatched = true;
+        track.attempts.push(gap);
         if (!state.message || gapNotice()) setMessage(retryMessage);
         logDiagnostic("creator", "recording-retry", {
-          startMs: gap.start, endMs: gap.end, seekMs: gap.seek, attempt: attemptsFor(track, gap),
+          startMs: gap.start, endMs: gap.end, seekMs: seek, attempt: attempt + 1,
         });
       }
       entered();
       transportRevision++;
       return true;
-    }).then(() => waitForPlayer(host, () => !valid() || Math.abs(host.position() - gap.seek) < 1000, 2000))
+    }).then(() => waitForPlayer(host, () => !valid() || Math.abs(host.position() - seek) < 1000, 2000))
       .then(arrived => { if (!arrived && valid()) throw new Error("Seek timed out."); })
       .catch(() => {
         if (track.plan !== plan) return;
         plan.gaps = [];
         plan.recheckAt = undefined;
+        if (retry) {
+          if (!dispatched) track.attempts.push(gap);
+          retryAfter = view.performance.now() + retryCooldownMs;
+          cancelPlan();
+        }
         if (retry && (!state.message || gapNotice())) setMessage(retryFailedMessage);
         logDiagnostic("creator", "auto-record-seek-failed");
       })
@@ -352,7 +389,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         return;
       }
       cancelPlan();
-      const target: RecordingTrack = { uri, duration, attempts: [], missingFrames: 0 };
+      const target: RecordingTrack = { uri, duration, attempts: [], lookupFailures: 0, missingFrames: 0 };
       recordingTrack = target;
       void recordedCoverage(uri, true).then(saved => {
         if (recordingTrack !== target || target.complete) return;
@@ -411,7 +448,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         if (summary.sealed) cancelPlan();
         else if (state.retryMissing && summary.missingFrames !== undefined) {
           const plan = track.plan;
-          if (summary.missingFrames > track.missingFrames && plan && !plan.seeking && plan.recheckAt === undefined) {
+          if (summary.missingFrames > track.missingFrames && plan && plan.recheckAt === undefined) {
             plan.recheckAt = 0;
           }
           track.missingFrames = summary.missingFrames;
@@ -449,6 +486,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     let context: AudioContext | undefined;
     let timer = 0;
     let saveTimer = 0;
+    let visualiserTimer = 0;
     let worklet: AudioWorkletNode | undefined;
     let stopWatching: (() => void) | undefined;
     let stopVolume: (() => void) | undefined;
@@ -479,6 +517,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       spectrumAt = 0;
       view.clearInterval(timer);
       view.clearInterval(saveTimer);
+      view.clearInterval(visualiserTimer);
       view.removeEventListener(savedAudioCleared, recordingCleared);
       view.removeEventListener("pagehide", leaving);
       const restoring = route?.stop();
@@ -677,12 +716,15 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         // Keep the newest packets in memory until a late pause update can no
         // longer move their end back. Already saved audio is protected from overwrites.
         const readyThrough = closing || window.until !== undefined ? Infinity : toFrame(audioContext.currentTime * 1000 - pauseBufferMs);
-        // Retain one batch for gaps crossing a boundary, even if the UI thread stalled.
-        while (window.pending.length > (closing ? 0 : 1)) {
+        // Use the received frame clock as well as the render clock. Queued
+        // messages may arrive late together after a main-thread stall.
+        const newest = window.pending.at(-1)!;
+        const safeThrough = newest.firstFrame + newest.samples.length / 2 - dropoutLimits(sampleRate).limit - 1;
+        while (window.pending.length) {
           const batch = window.pending[0];
           const start = Math.max(batch.firstFrame, first);
           const last = Math.min(batch.firstFrame + batch.samples.length / 2, end);
-          if (last > readyThrough) break;
+          if (last > readyThrough || (!closing && batch.firstFrame + batch.samples.length / 2 > safeThrough)) break;
           window.pending.shift();
           if (last <= start) continue;
           const input = batch.samples.subarray((start - batch.firstFrame) * 2, (last - batch.firstFrame) * 2);
@@ -910,37 +952,40 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         spectrumTrack = uri;
         spectrumAt = view.performance.now();
       };
-      const sampleOnTimer = () => {
-        setMessage("This client couldn't start audio recording. Live visualizer only.");
+      // Keep FFTs off the real-time capture thread. A busy UI may skip a
+      // visual frame without delaying the audio that goes to storage.
+      const startVisualiser = () => {
         const analyser = audioContext.createAnalyser();
         analyser.fftSize = SPECTRUM_WINDOW_SIZE;
         source.connect(analyser);
         const samples = new Float32Array(SPECTRUM_WINDOW_SIZE);
         const amplitudes = new Float32Array(LIVE_ROWS);
         const analyse = createSpectrumAnalyser(audioContext.sampleRate, LIVE_ROWS);
-        timer = view.setInterval(() => {
+        visualiserTimer = view.setInterval(() => {
           const clock = captureClock();
           if (!clock || clock.audioMs < captureFrom || audio.muted) return;
+          if (worklet && view.performance.now() - spectrumRequestedAt > 250) return;
           analyser.getFloatTimeDomainData(samples);
           inspectAudio(samples);
           analyse(samples, samples, samples.length / 2, amplitudes);
           if (encodeFrame(amplitudes)) updateVisualiser(clock.uri);
         }, visualiserInterval);
       };
+      startVisualiser();
       saveTimer = view.setInterval(recordings.flushLive, 1000);
       try {
-        const url = view.URL.createObjectURL(new view.Blob([analyserSource, "\n", processorSource], { type: "text/javascript" }));
+        const url = view.URL.createObjectURL(new view.Blob([processorSource], { type: "text/javascript" }));
         try { await audioContext.audioWorklet.addModule(url); }
         finally { view.URL.revokeObjectURL(url); }
         if (session !== active) return;
         const node = new view.AudioWorkletNode(audioContext, "lyssna-live-spectrum", {
-          processorOptions: { rows: LIVE_ROWS, interval: visualiserInterval, pauseBufferMs },
+          processorOptions: { pauseBufferMs },
           outputChannelCount: [1],
         });
         worklet = node;
         const output = audioContext.createGain();
         output.gain.value = 0;
-        node.port.onmessage = ({ data }: MessageEvent<VisualiserFrame | ReplayBatch | { closed: number }>) => {
+        node.port.onmessage = ({ data }: MessageEvent<ReplayBatch | { closed: number }>) => {
           if ("samples" in data) receivedPcm = true;
           const clock = captureClock();
           if (session !== active) return;
@@ -954,18 +999,12 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             return;
           }
           if (audio.muted) return;
-          if ("samples" in data) {
-            if (clock && data.id === replay?.id) inspectAudio(data.samples);
-            const window = replayWindows.get(data.id);
-            if (!window || window.uri === deletedTrack?.uri || (recordingTrack?.uri === window.uri && recordingTrack.complete)) return;
-            const dropout = queueCaptureBatch(window.pending, data, sampleRate);
-            if (dropout && window === replay && window.heard && !state.message) setMessage(state.retryMissing ? retryMessage : dropoutMessage);
-            writeReplay(window);
-            return;
-          }
-          if (clock && (data.sequence + 0.5) * visualiserInterval >= captureFrom && encodeFrame(data.amplitudes)) {
-            updateVisualiser(clock.uri);
-          }
+          if (clock && data.id === replay?.id) inspectAudio(data.samples);
+          const window = replayWindows.get(data.id);
+          if (!window || window.uri === deletedTrack?.uri || (recordingTrack?.uri === window.uri && recordingTrack.complete)) return;
+          const dropout = queueCaptureBatch(window.pending, data, sampleRate);
+          if (dropout && window === replay && window.heard && !state.message) setMessage(state.retryMissing ? retryMessage : dropoutMessage);
+          writeReplay(window);
         };
         node.onprocessorerror = () => {
           if (session !== active) return;
@@ -978,7 +1017,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           node.disconnect();
           worklet = undefined;
           view.clearInterval(timer);
-          sampleOnTimer();
+          setMessage("This client couldn't start audio recording. Live visualizer only.");
         };
         source.connect(node).connect(output).connect(audioContext.destination);
         const syncWorklet = () => {
@@ -1016,7 +1055,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           worklet?.port.close();
           worklet?.disconnect();
           worklet = undefined;
-          sampleOnTimer();
+          setMessage("This client couldn't start audio recording. Live visualizer only.");
         }
       }
     } catch (error) {
@@ -1092,6 +1131,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         cancelPlan();
         if (recordingTrack) {
           recordingTrack.attempts = [];
+          recordingTrack.lookupFailures = 0;
           // Turning retries off must also stop a pending rewind when the
           // separate skip-complete control is still enabled.
           if (!retryMissing && shouldSkipComplete()) {
@@ -1139,6 +1179,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     },
     state: () => state,
     spectrum(trackId: string) {
+      spectrumRequestedAt = view.performance.now();
       if (spectrumAt && spectrumTrack === spotifySongUri(trackId) && view.performance.now() - spectrumAt < 180) return spectrum;
     },
     subscribe(listener: () => void) {
