@@ -126,12 +126,10 @@ async function send(path: string, { body, method, etag, installation, accessToke
   if (installation && !signal?.aborted) observePresence(response);
   if (!signal?.aborted) observeReviewLinkPolicy(response.headers.get("Lyssna-Link-Policy"));
   if (!signal?.aborted && url.pathname !== "/v1/syllables/en") {
-    observeSyllables(response.headers.get("Lyssna-Syllables"), etag =>
-      lyssnaRequest("/v1/syllables/en", { etag, revalidate: true, waitForInstall: true }));
+    observeSyllables(response.headers.get("Lyssna-Syllables") ?? "", requestSyllables);
   }
   if (!signal?.aborted && url.pathname !== "/v1/capitals/en") {
-    observeCapitals(response.headers.get("Lyssna-Capitals"), etag =>
-      lyssnaRequest("/v1/capitals/en", { etag, revalidate: true, waitForInstall: true }));
+    observeCapitals(response.headers.get("Lyssna-Capitals") ?? "", requestCapitals);
   }
   const source = url.searchParams.get("source");
   // Lyssna's apps get no Retry-After on a busy motion artwork lookup, but it is still worth asking again later.
@@ -256,6 +254,14 @@ function register(rejected?: string) {
   registering = (navigator.locks ? navigator.locks.request(installKey, work) : work())
     .catch(() => undefined).finally(() => { registering = undefined; });
   return registering;
+}
+
+const requestSyllables = (etag?: string) => lyssnaRequest("/v1/syllables/en", { etag, revalidate: true, waitForInstall: true });
+const requestCapitals = (etag?: string) => lyssnaRequest("/v1/capitals/en", { etag, revalidate: true, waitForInstall: true });
+
+export function prepareLyricGuides() {
+  observeSyllables("", requestSyllables);
+  observeCapitals("", requestCapitals);
 }
 
 export function prepareLyssnaInstall() {

@@ -1,5 +1,6 @@
 import type { Line, Lyrics } from "./types";
 import { gibberishLine, gibberishSyllables } from "./gibberish";
+import { subscribeCapitals } from "./capital-guide";
 import { needsSentenceCase, sentenceCaseLine } from "./sentence-case";
 
 /** Display styling leaves translations, readings and source lyrics alone. */
@@ -19,6 +20,8 @@ const filtered = {
   lower: new WeakMap<Lyrics, Lyrics>(),
   upper: new WeakMap<Lyrics, Lyrics>(),
 };
+
+subscribeCapitals(() => { filtered.sentence = new WeakMap(); });
 
 /** A line respelled as gibberish: timed words are respelled together so
  *  phrases join, and the line text follows them. */

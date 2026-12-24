@@ -59,7 +59,9 @@ import { findPlaybarControls, nativePlayPauseButton, playbarSelector } from "./p
 import { quickEffects, QuickEffectPicker, SongSourcePicker, type QuickEffectChoice } from "./quick-effects";
 import { DJ_COVER, DJInterlude } from "./dj-interlude";
 import { readViewSession, saveViewSession, type FullscreenMode } from "./view-session";
-import { lyssnaApiNotice } from "./lyssna-api";
+import { subscribeSyllables, syllableGuide } from "./creator/syllable-guide";
+import { subscribeCapitals, capitalGuide } from "./lyssna/capital-guide";
+import { lyssnaApiNotice, prepareLyricGuides } from "./lyssna-api";
 import { requestLyssnaLyrics } from "./lyssna-provider";
 import { InstrumentalAction } from "./instrumental-actions";
 import { submitLyssnaTtml, type SubmissionFeedback } from "./lyssna-submission";
@@ -170,8 +172,10 @@ function useRenderedLyrics(lyrics: Lyrics | undefined, trackId: string | undefin
   const translated = useTranslatedLyrics(lyrics, settings.lyrics_translations && settings.lyrics_translate, submittedLyrics);
   const syllables = !settings.experimental_word_sync || !settings.estimate_syllables ? "off"
     : settings.split_existing_words ? "all" : "estimated";
+  const splits = useSyncExternalStore(subscribeSyllables, () => syllables === "off" ? "" : syllableGuide().version);
+  useSyncExternalStore(subscribeCapitals, () => settings.lyrics_word_filter === "sentence" ? capitalGuide().version : "");
   const timedLyrics = useMemo(() => displayLyrics(translated, estimateTiming, duration, analysisForTrack, syllables),
-    [translated, estimateTiming, duration, analysisForTrack, syllables]);
+    [translated, estimateTiming, duration, analysisForTrack, syllables, splits]);
   return filterWords(useLyricLanguageDisplay(timedLyrics, settings, romanizationBelow),
     settings.lyrics_word_filter);
 }
@@ -1560,6 +1564,7 @@ function startWithConsent(host: Host, options: BuildOptions) {
 }
 
 function startPlugin(host: Host, options: BuildOptions) {
+  prepareLyricGuides();
   initializeSettingsBadges(options.hiddenVersion ?? options.channels[options.channel]);
   const capture = createSpotifyCapture(host);
   const notifications = startLyssnaNotifications();

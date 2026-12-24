@@ -1,8 +1,4 @@
 import { cachedGuide } from "../cached-guide";
-// Offline snapshot of the API's format 1 guide. The JSON includes its version.
-// Dictionary derived from amll-dev/amll-editor via spicylyrics/ttml-tool (AGPL-3.0).
-// Make corrections on the API. The snapshot only bootstraps an empty cache.
-import bootstrap from "./syllable-guide.en.json?raw";
 
 type Pattern = { source: string; flags: string };
 type Guide = {
@@ -49,4 +45,15 @@ function compile(guide: Guide, etag?: string) {
     ing_suffix: pattern(rules.ing_suffix) };
 }
 
-export const { get: syllableGuide, observe: observeSyllables } = cachedGuide(key, bootstrap, compile);
+// Use the local timing heuristics while waiting for the first API guide.
+function fallback(): ReturnType<typeof compile> {
+  return {
+    version: "", etag: undefined, dictionary: Object.create(null),
+    single_sound: /(?!)/, consonant_initials: /^[B-DF-HJ-NP-TV-XZ]{2,6}$/, not_initials: /(?!)/,
+    initials_max_letters: 8, fallbacks: [], ing_suffix: /^in(?:gs?|['’])\p{P}*$/iu,
+    min_piece_ms: 120, min_split_ms: 240, hyphen_bonus: 2, ing_shift_ms: 50, alignment_tolerance_chars: 1,
+  };
+}
+
+export const { get: syllableGuide, observe: observeSyllables, subscribe: subscribeSyllables } =
+  cachedGuide(key, fallback, compile);

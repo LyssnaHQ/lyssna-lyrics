@@ -1,6 +1,4 @@
 import { cachedGuide } from "../cached-guide";
-// Offline snapshot of GET /v1/capitals/en. Corrections belong on the API.
-import bootstrap from "./capitals.en.json?raw";
 
 type Guide = {
   format: number; language: string; version: string; count: number;
@@ -32,5 +30,13 @@ function compile(guide: Guide, etag?: string) {
   return { version, etag, terms, ambiguous, pattern, fold, apostrophes, possessives, maxWords: max_words };
 }
 
-export const { get: capitalGuide, observe: observeCapitals } =
-  cachedGuide("lyssna.capitals.en.v1", bootstrap, compile);
+function fallback(): ReturnType<typeof compile> {
+  return {
+    version: "", etag: undefined, terms: Object.create(null), ambiguous: Object.create(null),
+    pattern: /[\p{L}\p{N}][\p{L}\p{M}\p{N}'’]*/gu, fold: text => text.toLowerCase(),
+    apostrophes: "'’", possessives: [], maxWords: 1,
+  };
+}
+
+export const { get: capitalGuide, observe: observeCapitals, subscribe: subscribeCapitals } =
+  cachedGuide("lyssna.capitals.en.v1", fallback, compile);
