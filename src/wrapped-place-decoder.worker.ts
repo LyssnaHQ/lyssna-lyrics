@@ -1,5 +1,8 @@
 import { BlobSource, EncodedPacketSink, Input, MP4 } from "mediabunny";
-import wasmUrl from "@enaium/openh264-kmp/openh264_wasm.wasm?url&inline";
+import { assetLoader } from "./optional-assets";
+
+const videoDecoder = assetLoader("@enaium/openh264-kmp@1.0.1-fixed.2.7.0/openh264_wasm.wasm",
+  "sha256-ATTkkY8BOZy8H+iKzVImkq5w2jkYaeRRK4HCUG0gHWY=", "npm");
 
 type Decoder = {
   memory: WebAssembly.Memory;
@@ -14,7 +17,7 @@ type Decoder = {
 };
 
 async function loadDecoder() {
-  const bytes = Uint8Array.from(atob(wasmUrl.slice(wasmUrl.indexOf(",") + 1)), byte => byte.charCodeAt(0));
+  const bytes = await videoDecoder();
   let decoder: Decoder;
   const view = () => new DataView(decoder.memory.buffer);
   const { instance } = await WebAssembly.instantiate(bytes, {

@@ -105,6 +105,7 @@ import { acceptedTerms, startReleaseNotices, startTermsConsent } from "./release
 import { initializeSettingsBadges } from "./settings-badges";
 import { discordInvite } from "./support-links";
 import fontCss from "./fonts/fonts.css?inline";
+import sheetFonts from "./fonts/sheet-fonts.css?inline";
 import desktopCss from "./lyssna/lyrics.css?inline";
 import settingsCss from "./lyssna/settings.css?inline";
 import ttmlCss from "./lyssna/load-ttml.css?inline";
@@ -1572,7 +1573,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   importPluginPreferences();
   const stopCloudSettings = startCloudSettings();
   const stylesheet = document.createElement("style");
-  stylesheet.textContent = `${fontCss}\n${desktopCss}\n${settingsCss}\n${ttmlCss}\n${meterCss}\n${viewCss}\n${scrollbars}\n${windowDragCss}\n${dropdownCss}`;
+  stylesheet.textContent = `${fontCss}\n${sheetFonts}\n${desktopCss}\n${settingsCss}\n${ttmlCss}\n${meterCss}\n${viewCss}\n${scrollbars}\n${windowDragCss}\n${dropdownCss}`;
   document.head.append(stylesheet);
   const syncPausedSeekbar = () => document.documentElement.classList.toggle("lyssna-playback-paused", host.paused());
   const stopPausedSeekbar = host.watchControls(syncPausedSeekbar);

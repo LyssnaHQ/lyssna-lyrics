@@ -7,7 +7,8 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
-import { countdownAudio } from "./countdown-audio";
+import { countdownAudio, loadCountdownClip } from "./countdown-audio";
+import { loadFireworkClip } from "./firework-audio";
 import { effectVolume, lowerNewYearMusic } from "./new-year-volume";
 import { useCountdownPlacement } from "./countdown-placement";
 import { NewYearFireworks } from "./new-year-fireworks";
@@ -219,6 +220,14 @@ export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof L
   const soundLevel = useRef(fireworkVolume);
   soundLevel.current = fireworkVolume;
   const audible = fireworkVolume > 0;
+  // Give the first download time to finish before the timed sound cues.
+  const upcoming = everyMidnight ? next?.time : midnight;
+  const warmClips = countdown && audible && shown && !!upcoming && upcoming > now && upcoming - now <= 30_000;
+  useEffect(() => {
+    if (!warmClips) return;
+    void loadCountdownClip().catch(() => {});
+    if (fireworks && !reduceMotion) void loadFireworkClip().catch(() => {});
+  }, [warmClips, fireworks, reduceMotion]);
   useEffect(() => {
     if (!counting || !audible || Date.now() >= finaleAt) return;
     return countdownAudio(finaleAt, () =>

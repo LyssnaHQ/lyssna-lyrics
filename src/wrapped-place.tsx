@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Mouse, Music2, Play } from "lucide-react";
 import type { WrappedStory } from "./wrapped-data";
 import type { WrappedEntry } from "./wrapped-layout";
 import { watchWrappedWheel } from "./wrapped-wheel";
-import boatPanorama from "../assets/wrapped-boat.webp";
+import { pluginAsset } from "./optional-assets";
 
 type Look = { x: number; y: number };
 const clampLook = (value: number) => Math.max(-1, Math.min(1, value));
@@ -13,7 +13,7 @@ const hotspotPositions: Look[] = [{ x: .28, y: .54 }, { x: .72, y: .67 }];
 export function listeningPlacePanorama(story: WrappedStory) {
   const heading = story.lines.findIndex(line => /^your listening place$/i.test(line.text));
   const title = heading < 0 ? undefined : story.lines[heading + 1]?.text;
-  return title && /\bboat\b/i.test(title) ? boatPanorama : undefined;
+  return title && /\bboat\b/i.test(title) ? pluginAsset("assets/wrapped-boat.webp") : undefined;
 }
 
 export function WrappedPlaceScene({ story, entries, playingUri, panorama, background, onCenterTrack }: {

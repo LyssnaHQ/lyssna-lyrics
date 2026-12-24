@@ -1,10 +1,8 @@
 export const EFFECT_RATE = 44_100;
 
-export function decodeClip(url: string) {
-  const raw = atob(url.slice(url.indexOf(",") + 1));
-  return new OfflineAudioContext(2, 1, EFFECT_RATE).decodeAudioData(
-    Uint8Array.from(raw, c => c.charCodeAt(0)).buffer,
-  );
+export function decodeClip(bytes: ArrayBuffer) {
+  // decodeAudioData detaches its input. Keep the cached buffer reusable.
+  return new OfflineAudioContext(2, 1, EFFECT_RATE).decodeAudioData(bytes.slice(0));
 }
 
 // Place the clip on the wall clock even if decoding or audio startup took a moment.

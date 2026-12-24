@@ -2,7 +2,10 @@ import { mediaReady } from "./canvas-media";
 import { fetchSpotifyMedia } from "./spotify-media";
 import type { WrappedVideo } from "./wrapped-data";
 import { playSoftwareScene, type SoftwareScene } from "./wrapped-place-video";
-import decoderUrl from "../crates/wrapped-audio/wrapped-audio.wasm?url&inline";
+import { assetLoader } from "./optional-assets";
+
+const voiceDecoder = assetLoader("crates/wrapped-audio/wrapped-audio.wasm",
+  "sha256-Pp7ahVfRWD6rK6YAryQwPHbKt3UKFukyoPuTtpAT5uI=");
 
 type Profile = { id: number; mime_type: string; file_type: string; max_bitrate: number; video_codec?: string; audio_codec?: string };
 type Manifest = {
@@ -25,7 +28,8 @@ const mime = (profile: Profile) => `${profile.mime_type}; codecs="${profile.vide
 const supported = (profile: Profile) => globalThis.MediaSource?.isTypeSupported(mime(profile));
 
 async function decodeVoice(chunks: ArrayBuffer[], signal: AbortSignal) {
-  const wasm = Uint8Array.from(atob(decoderUrl.slice(decoderUrl.indexOf(",") + 1)), char => char.charCodeAt(0));
+  const wasm = await voiceDecoder();
+  signal.throwIfAborted();
   const { instance } = await WebAssembly.instantiate(wasm);
   signal.throwIfAborted();
   const engine = instance.exports as unknown as AudioDecoderExports;

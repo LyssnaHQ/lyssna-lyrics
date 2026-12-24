@@ -1,9 +1,7 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { ClipboardPaste, Copy, Scissors, SpellCheck } from "lucide-react";
 import nspell from "nspell";
-// The package entry point loads these files with Node's filesystem API.
-import affixes from "../../node_modules/dictionary-en/index.aff?raw";
-import dictionary from "../../node_modules/dictionary-en/index.dic?raw";
+import { assetLoader } from "../optional-assets";
 import type { Host } from "../host";
 import { useEmojiShortcodes } from "./emoji-shortcodes";
 
@@ -18,7 +16,24 @@ type Correction = {
   y: number;
 };
 
+// Lyssna currently serves lyric guides only. Keep review text on-device.
+const affixes = assetLoader("dictionary-en@4.0.0/index.aff",
+  "sha256-iuHxnUhA2VdyitkFVdWo3/bMXARieclf8MAPwKATbHs=", "npm");
+const dictionary = assetLoader("dictionary-en@4.0.0/index.dic",
+  "sha256-8LGiNL0Xi90Bh1sqOSqWR/iIuP6Hn3nFKq5iwnWbNkc=", "npm");
 let english: nspell | undefined;
+let loading = false;
+
+async function prepareSpelling() {
+  if (english || loading) return;
+  loading = true;
+  try {
+    const [aff, dic] = await Promise.all([affixes(), dictionary()]);
+    const decoder = new TextDecoder();
+    english = nspell(decoder.decode(aff), decoder.decode(dic));
+  } catch { /* Leave the native menu available and retry on next focus. */ }
+  finally { loading = false; }
+}
 
 function correctionAt(field: Field) {
   const { selectionStart, selectionEnd, value, maxLength } = field;
@@ -32,7 +47,7 @@ function correctionAt(field: Field) {
     if (selectionStart < start || selectionStart > end) continue;
     if (selectionStart !== selectionEnd && (selectionStart !== start || selectionEnd !== end)) return;
     if (word.length < 2 || word.length > 40 || !/^[a-z'’]+$/i.test(word)) return;
-    english ??= nspell(affixes, dictionary);
+    if (!english) return;
     const choices = english.suggest(word)
       .filter(text => maxLength < 0 || value.length - word.length + text.length <= maxLength)
       .slice(0, 5);
@@ -99,7 +114,7 @@ export function useReviewField(host: Host, change: (value: string) => void, send
   }
 
   return {
-    props: { ...emoji.props, onContextMenu },
+    props: { ...emoji.props, onFocus: prepareSpelling, onContextMenu },
     menu: <>
       {emoji.menu}
       {target && <div ref={menu} className="review-options review-spelling" popover="auto" role="group"

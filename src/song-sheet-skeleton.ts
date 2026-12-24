@@ -1,6 +1,5 @@
 import styles from "./song-sheet-skeleton.css?raw";
-import metropolis600 from "./fonts/metropolis-latin-600-normal.woff2?inline";
-import metropolis700 from "./fonts/metropolis-latin-700-normal.woff2?inline";
+import sheetFonts from "./fonts/sheet-fonts.css?inline";
 
 // Loading markup from Lyssna web app 2f058f6, pages/song.astro and pages/profile.astro.
 const songSkeleton = `
@@ -60,8 +59,7 @@ export function sheetSkeletonDocument(profile: boolean, hasBack: boolean, reduce
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
-  @font-face { font-family: Metropolis; src: url("${metropolis600}") format("woff2"); font-weight: 600; }
-  @font-face { font-family: Metropolis; src: url("${metropolis700}") format("woff2"); font-weight: 700; }
+  ${sheetFonts.replaceAll("Lyssna Metropolis", "Metropolis")}
   ${styles}
   </style>
 </head>

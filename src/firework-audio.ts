@@ -1,7 +1,10 @@
-import recordings from "./fireworks.ogg?inline";
 import { decodeClip, EFFECT_RATE, effectOutput } from "./effect-output";
+import { assetLoader } from "./optional-assets";
 
-// CC0 Freesound recordings, trimmed and mixed to mono in one bundled clip.
+export const loadFireworkClip = assetLoader("src/fireworks.ogg",
+  "sha256-BeH9JERqqpXxlRXQdPx2uDgBMAVI9q7UgpI+k9wvzVc=");
+
+// CC0 Freesound recordings, trimmed and mixed to mono in one clip.
 // See THIRD_PARTY_NOTICES.md.
 const clips = {
   whistle: [0, 0.8],
@@ -103,7 +106,7 @@ export function fireworkAudio(playerVolume: () => number) {
     rocket(delayMs: number, x: number) {
       if (!level()) return;
       const at = Date.now();
-      decoded ??= decodeClip(recordings);
+      decoded ??= loadFireworkClip().then(decodeClip);
       decoded
         .then((buffer) =>
           render(buffer, Math.max(0, delayMs) / 1000, (x - 0.5) * 1.3),
