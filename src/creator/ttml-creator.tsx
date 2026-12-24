@@ -788,6 +788,15 @@ export function TtmlCreator({
     return { section: line.part, section_singer: line.singer, voiceColors: line.voiceColors,
       sung_by: voice > 0 ? `voice-${voice + 1}` : undefined };
   })), [colored, sectionSingers]);
+  // Count the whole song so a solo section in a duet keeps its singer's color.
+  const multipleColors = useMemo(() => new Set(singerColors.flatMap(
+    line => line.headingVoices?.map(voice => voice.rgb) ?? [],
+  )).size > 1, [singerColors]);
+  const wordRgb = useCallback((index: number, singer?: string) => {
+    const colors = singerColors[index];
+    if (!colors || (!multipleColors && !lines[index].background)) return;
+    return colors.voiceRgbs?.[sectionSingers[index].indexOf(singer ?? "")] ?? colors.lineRgb;
+  }, [multipleColors, lines, singerColors, sectionSingers]);
   const read = useCallback((at?: number, timing?: DiagnosticFields) => readTime(at, timing) + heard, [readTime, heard]);
   const rate = state.playback_rate;
 
@@ -4472,7 +4481,7 @@ export function TtmlCreator({
               const readings = rowTiming.readings[lineIndex];
               const voices = sectionSingers[lineIndex];
               const voice = voices.length ? Math.max(0, voices.indexOf(line.sungBy ?? "")) : -1;
-              const wordColor = (singer?: string) => voiceColorStyle(colors.voiceRgbs?.[voices.indexOf(singer ?? "")] ?? colors.lineRgb);
+              const wordColor = (singer?: string) => voiceColorStyle(wordRgb(lineIndex, singer));
               const hasSplitReadings = !textLocked && !syncRoman && readings.some(({ parts }) => parts.length > 1);
               const previewReadings = displayedReadings?.[lineIndex];
               const direction = lineDirection(line);
@@ -4809,7 +4818,7 @@ export function TtmlCreator({
                       ))}
                     </div>
                   ) : (
-                    <div className="ttml-cells">
+                    <div className="ttml-cells" style={lineSync && !line.background ? wordColor() : undefined}>
                       {renderUnits(line, (unit, unitIndex) => {
                         const at = { line: lineIndex, unit: unitIndex };
                         const previewReading = previewReadings?.[unitIndex];
@@ -4846,11 +4855,11 @@ export function TtmlCreator({
                             <div
                               key={unitIndex}
                               className={`ttml-unit selected editing${unit.joined ? " joined" : ""}${timed(unit) ? " timed" : ""}`}
+                              style={color}
                             >
                               <TimePill ms={unit.start} />
                               <input
                                 dir="auto" className="ttml-inline-word"
-                                style={color}
                                 aria-label={editingReading ? `Edit the reading of ${unit.text}` : `Edit ${unit.text}`}
                                 defaultValue={inputText}
                                 spellCheck={false}
@@ -4883,6 +4892,7 @@ export function TtmlCreator({
                           <button
                             key={unitIndex}
                             className={`ttml-unit${unit.joined ? " joined" : ""}${timed(unit) ? " timed" : unit.start !== undefined ? " started" : ""}${selected ? " selected" : ""}${live ? " live" : ""}${inGroup(at) ? " chosen" : ""}${drag?.kind === "word" && ((drag.at.line === lineIndex && drag.at.unit === unitIndex) || (drag.group && inGroup(at))) ? " dragging" : ""}${dropClass(`unit:${lineIndex}:${unitIndex}`)}`}
+                            style={color}
                             aria-label={unit.text}
                             aria-current={selected || undefined}
                             title={`Double-click to edit${replayOnDoubleClick ? ", or to replay while playing" : ""}, right-click for word options, ${IS_MAC ? "Cmd+E" : "F2"} to edit, drag to move`}
@@ -4933,7 +4943,6 @@ export function TtmlCreator({
                             <span
                               dir="auto"
                               className={`ttml-word${WORD_VOICE_CLASS[unit.sungBy ? voices.indexOf(unit.sungBy) : -1] ?? ""}${color ? " voiced" : ""}`}
-                              style={color}
                               title={
                                 (syncRoman && unit.roman) || (romanizationMode === "replace" && previewReading) ? unit.text : undefined
                               }
@@ -5249,6 +5258,7 @@ export function TtmlCreator({
           timingAssistance={timingAssistance}
           playing={isPlaying}
           lines={lines}
+          wordRgb={wordRgb}
           romanizationMode={textLocked ? romanizationMode : "off"}
           displayedReadings={displayedReadings}
           cursor={cursor}

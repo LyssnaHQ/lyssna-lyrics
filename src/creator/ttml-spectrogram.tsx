@@ -284,6 +284,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   timingAssistance,
   playing,
   lines,
+  wordRgb,
   romanizationMode,
   displayedReadings,
   cursor,
@@ -313,6 +314,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   timingAssistance: TimingAssistance;
   playing: boolean;
   lines: CreatorLine[];
+  wordRgb: (line: number, singer?: string) => string | undefined;
   romanizationMode: LanguageMode;
   displayedReadings?: string[][];
   cursor: Cursor;
@@ -890,10 +892,10 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     const chosen = lineIndex === cursor.line || picked.has(lineIndex);
     const span = everyLine || chosen ? spans[lineIndex] : null;
     return span && span.end >= fromMs && span.start <= toMs
-      ? [{ line, lineIndex, span, chosen }]
+      ? [{ line, lineIndex, span, chosen, rgb: line.background ? undefined : wordRgb(lineIndex) }]
       : [];
   });
-  const segments = visibleLines.flatMap(({ line, lineIndex, span, chosen }) => {
+  const segments = visibleLines.flatMap(({ line, lineIndex, span, chosen, rgb }) => {
     const readings = displayedReadings?.[lineIndex];
     // Line-synced lyrics only time the line, so it shows as one block.
     if (!line.units.some(timed)) {
@@ -904,6 +906,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
         ? [
             {
               key: `${lineIndex}:line`,
+              rgb,
               ...lanes[lineIndex],
               at: { line: lineIndex, unit: 0 },
               text: romanizationMode === "replace" ? roman || text : text,
@@ -926,6 +929,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
         : [
             {
               key: `${lineIndex}:${unitIndex}`,
+              rgb: !line.background && unit.sungBy ? wordRgb(lineIndex, unit.sungBy) : rgb,
               ...lanes[lineIndex],
               lane: lanes[lineIndex].unitLanes?.[unitIndex] ?? lanes[lineIndex].lane,
               at: { line: lineIndex, unit: unitIndex },
@@ -1102,14 +1106,15 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                   revision={tile.revision}
                 />
               ))}
-              {visibleLines.map(({ line, lineIndex, span, chosen }) => (
+              {visibleLines.map(({ line, lineIndex, span, chosen, rgb }) => (
                 <div
                   key={lineIndex}
                   className={`ttml-spectrum-line${chosen ? " chosen" : ""}${line.background ? " background" : ""}`}
                   style={{
                     left: ms(span.start),
                     width: Math.max(1, ms(span.end) - ms(span.start)),
-                  }}
+                    "--ttml-voice-rgb": rgb,
+                  } as React.CSSProperties}
                 />
               ))}
               {segments.map((segment) => (
@@ -1121,6 +1126,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                       left: ms(segment.start),
                       width: Math.max(1, ms(segment.end) - ms(segment.start)),
                       "--lane": segment.lane,
+                      "--ttml-voice-rgb": segment.rgb,
                       top: `${100 * segment.lane / segment.rows}%`,
                     } as React.CSSProperties
                   }
