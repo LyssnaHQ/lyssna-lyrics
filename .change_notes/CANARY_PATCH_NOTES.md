@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.0-f7a5efa6
+
+### ✍️ TTML Creator
+
+- **Calibrate Offset** is temporarily hidden. You can still adjust **Offset** manually in milliseconds. Your saved value stays the same.
+
 ## v1.9.0-86970043
 
 ### ✍️ TTML Creator
