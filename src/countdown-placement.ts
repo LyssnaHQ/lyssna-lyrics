@@ -54,7 +54,7 @@ function cityRows(clock: HTMLElement, available: number, places: Place[]) {
 function stackCanvasRows(details: HTMLElement, clock: HTMLElement, available: number) {
   const split = available < details.offsetWidth;
   if (split) {
-    details.style.setProperty("--canvas-song-width", (details.offsetWidth - available - 24) + "px");
+    details.style.setProperty("--canvas-song-width", (details.offsetWidth - available - 12) + "px");
     details.dataset.besideClock = "";
   }
   const metadata = split ? [] : Array.from(details.querySelectorAll<HTMLElement>(".lyrics-title, .lyrics-artists"));
@@ -147,9 +147,16 @@ export function useCountdownPlacement(docked: boolean, trackId: string, places?:
         clock.dataset.dock = "cover";
       }
       clock.style.setProperty("--clock-size", size + "px");
+      // On wide Canvas layouts the percentage is a ceiling. Fit rotating
+      // cities to the clock so their longest row cannot push the song away.
+      const beside = clock.dataset.dock === "canvas" && !clock.hasAttribute("data-centred") && details;
+      if (beside && available < beside.offsetWidth) {
+        const time = clock.querySelector<HTMLElement>(".new-year-time");
+        if (time?.offsetWidth) available = Math.min(available, time.offsetWidth);
+      }
       fitCities();
-      if (clock.dataset.dock === "canvas" && !clock.hasAttribute("data-centred") && details) {
-        clearRows = stackCanvasRows(details, clock, available);
+      if (beside) {
+        clearRows = stackCanvasRows(beside, clock, available);
       }
     }
 
