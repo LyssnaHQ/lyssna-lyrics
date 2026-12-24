@@ -3680,12 +3680,21 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   margin: 0;
 }
 
-.lyssna-lyrics-view.immersive .canvas-lyrics:not(.narrow) > .lyrics-fullscreen-controls {
+/* Fill the same column as the song details, including on ultrawide screens. */
+.lyssna-lyrics-view.immersive .lyrics-page.canvas-lyrics:not(.narrow) > .lyrics-fullscreen-controls {
   left: var(--fullscreen-gutter);
   bottom: calc(28px + var(--canvas-toolbar-offset, 0px));
-  width: max-content;
+  width: calc(var(--canvas-width) - 2 * var(--fullscreen-gutter));
   translate: none;
-  grid-template-columns: max-content minmax(0, auto);
+  grid-template-columns: minmax(max-content, 1.2fr) minmax(0, 1fr);
+}
+
+.lyssna-lyrics-view.immersive .canvas-lyrics:not(.narrow) > .lyrics-fullscreen-controls > .lyrics-fullscreen-buttons {
+  justify-content: space-between;
+}
+
+.lyssna-lyrics-view.immersive .canvas-lyrics:not(.narrow) > .lyrics-fullscreen-controls:not(:has(> .lyrics-fullscreen-volume)) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .lyssna-lyrics-view.immersive .canvas-lyrics.artwork-right:not(.narrow) > .lyrics-fullscreen-controls {
@@ -3693,8 +3702,8 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   right: var(--fullscreen-gutter);
 }
 
-.lyssna-lyrics-view.immersive .canvas-lyrics:not(.narrow) .lyrics-fullscreen-volume {
-  max-width: 100%;
+.lyssna-lyrics-view.immersive .canvas-lyrics:not(.narrow) > .lyrics-fullscreen-controls > .lyrics-fullscreen-volume {
+  width: 100%;
   min-width: 0;
 }
 
