@@ -1,3 +1,4 @@
+import { newsDate } from "./news-date";
 import { cloneElement, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { CircleCheck, CirclePlus, Disc3, Play, RefreshCw, X } from "lucide-react";
 import type { Host, SpotifyMenuProps } from "./host";
@@ -31,13 +32,6 @@ function release(item: FeedItem): Release | undefined {
     fresh: Number.isFinite(seen) ? Date.now() - seen <= 3_600_000 : item.state?.state === "NEW",
     playable: content.playability?.playable !== false,
   };
-}
-
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-
-export function newsDate(date?: string) {
-  const ms = Date.parse(date ?? "");
-  return Number.isFinite(ms) ? dateFormat.format(ms) : undefined;
 }
 
 function ResolvingTrackMenu({ host, loadTrack, onResolve, ...menuProps }: SpotifyMenuProps & {

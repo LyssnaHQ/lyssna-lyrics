@@ -1,3 +1,4 @@
+import { retryAfterMs } from "./retry-after";
 import { assistRequest } from "./assist-request";
 import type { AssistHints } from "./creator/assist";
 import type { Host, Track } from "./host";
@@ -5,7 +6,7 @@ import { rememberSubmittedTrack, syncFeedbackChanged } from "./creator/submissio
 import { FormatFailure, type FormatOptions, type FormatReport } from "./creator/format-check";
 import { readActAs, withActAs } from "./lyssna-act-as";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, lyssnaSessionIdentity, readLyssnaProfile } from "./lyssna-account";
-import { lyssnaCooldownDiagnostic, lyssnaRetryAt, retryAfterMs } from "./lyssna-api";
+import { lyssnaCooldownDiagnostic, lyssnaRetryAt } from "./lyssna-api";
 import { diagnosticLoggingEnabled, logDiagnostic } from "./diagnostics";
 import { readLyssnaLyrics } from "./lyssna-provider";
 import { refreshSubmittedLyrics } from "./lyric-sources";

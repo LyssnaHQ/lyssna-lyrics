@@ -1,31 +1,27 @@
-import { ReviewSkeleton } from "./review-skeleton";
+import { newsDate } from "../news-date";
+import { ReviewSkeleton } from "../review-skeleton";
 import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check, CheckCheck, ExternalLink, FilePenLine, Play, RefreshCw, UserRound } from "lucide-react";
-import type { Host } from "./host";
-import { useOlderPending } from "./creator/clipboard-queue";
-import { SyncQueue, type PendingSubmission } from "./sync-queue";
-import { ClipboardSection } from "./clipboard-section";
-import { useReviewField } from "./creator/review-field";
-import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
-import { readActAs, type ActAs } from "./lyssna-act-as";
-import { lyssnaProfileUrl, SongSheetContext, SongSheetScope } from "./song-sheet";
-import { TrackArtwork } from "./spotify-artwork";
-import { readSidebarDetail, saveSidebarDetail } from "./sidebar-location";
-import type { LyssnaNotification, LyssnaNotifications } from "./lyssna-notifications";
-import { reviewDecisionLabel, reviewTrackInfo, revisionTtml, type ReviewComment, type ReviewSubmission, type ReviewTrack, type ReviewTrackSource } from "./creator/review-api";
-import type { ReviewOpen } from "./creator/review-editor";
-import { TimestampText } from "./creator/review-timestamps";
-import { useReviewTrack } from "./creator/use-review-track";
+import type { Host } from "../host";
+import { useOlderPending } from "./clipboard-queue";
+import { SyncQueue, type PendingSubmission } from "../sync-queue";
+import { ClipboardSection } from "../clipboard-section";
+import { useReviewField } from "./review-field";
+import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile, subscribeLyssnaAccount } from "../lyssna-account";
+import { readActAs, type ActAs } from "../lyssna-act-as";
+import { lyssnaProfileUrl, SongSheetContext, SongSheetScope } from "../song-sheet";
+import { TrackArtwork } from "../spotify-artwork";
+import { readSidebarDetail, saveSidebarDetail } from "../sidebar-location";
+import type { LyssnaNotification, LyssnaNotifications } from "../lyssna-notifications";
+import { reviewDecisionLabel, reviewTrackInfo, revisionTtml, type ReviewComment, type ReviewSubmission, type ReviewTrack, type ReviewTrackSource } from "./review-api";
+import type { ReviewOpen } from "./review-editor";
+import { TimestampText } from "./review-timestamps";
+import { useReviewTrack } from "./use-review-track";
 import {
   canReviseSubmission, isReviewerNotification, listSyncFeedback, syncHistory, notificationFeedbackSection, notificationLabel,
   readFeedbackReviewer, readSyncFeedback, replyToSyncFeedback,
   syncFeedbackChanged, type FeedbackReviewer, type SyncFeedbackItem, type SyncFeedbackList,
-} from "./creator/submission-feedback";
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-function newsDate(date?: string) {
-  const ms = Date.parse(date ?? "");
-  return Number.isFinite(ms) ? dateFormat.format(ms) : undefined;
-}
+} from "./submission-feedback";
 
 const feedbackSections = [
   ["to_review", "To review"],

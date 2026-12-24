@@ -4,7 +4,7 @@ import { hosts } from "./host-react";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 import { localSongTags, spotifySongKey } from "./spotify-song";
 import { attachSpotifyTooltip } from "./spotify-tooltip";
-import { retryAfterMs } from "./lyssna-api";
+import { retryAfterMs } from "./retry-after";
 
 type Removal = () => void;
 type RepeatMode = "off" | "context" | "track";

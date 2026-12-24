@@ -1,4 +1,5 @@
-import { lyssnaRequest, lyssnaResponseError, retryAfterMs, spotifyWrappedPath } from "./lyssna-api";
+import { retryAfterMs } from "./retry-after";
+import { lyssnaRequest, lyssnaResponseError, spotifyWrappedPath } from "./lyssna-api";
 import { spotifyAccessToken } from "./spotify-media";
 import { getPlaylistImageFromGraphQL, getPlaylistImageSource } from "./enhancements/playlist-artwork";
 import { Spicetify } from "./enhancements/compat";

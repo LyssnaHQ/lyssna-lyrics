@@ -5,7 +5,7 @@ import type { Host } from "../host";
 import { assistRequest } from "../assist-request";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaSessionIdentity } from "../lyssna-account";
 import { readActAs, withActAs } from "../lyssna-act-as";
-import { retryAfterMs } from "../lyssna-api";
+import { retryAfterMs } from "../retry-after";
 import { submissionBody } from "../lyssna-submission";
 import { assistHints, type DraftAssist } from "./assist";
 import type { FormatOptions } from "./format-check";

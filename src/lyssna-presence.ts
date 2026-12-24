@@ -1,3 +1,4 @@
+import { retryAfterMs } from "./retry-after";
 import { leaveLyssnaPresence, lyssnaRequest, presencePath, watchPresenceHeader } from "./lyssna-api";
 
 const ownerKey = Symbol.for("lyssna-lyrics.presence-owner");
@@ -47,9 +48,8 @@ export function startLyssnaPresence() {
     pending = undefined;
     if (!ownsPresence() || suspended) return;
     if (response?.status === 429) {
-      const value = response.headers.get("Retry-After") ?? "";
-      const wait = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
-      retryAt = Date.now() + Math.max(minute, Number.isFinite(wait) ? wait : 0);
+      const wait = retryAfterMs(response.headers.get("Retry-After")) ?? 0;
+      retryAt = Date.now() + Math.max(minute, wait);
     }
     if (heard !== before) { arm(); return; }
     if (response && response.status !== 429 && response.status < 500) {

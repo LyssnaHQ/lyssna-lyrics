@@ -1,3 +1,4 @@
+import { applyRomanized, romanizeRequest, readingsFrom } from "./ttml-readings";
 import { readTranslation } from "../lyssna/translated-lyrics";
 import { creatorPreferenceChanged } from "./preference-event";
 import { assistHints, recordAssist, type DraftAssist, type AssistHints } from "./assist";
@@ -145,10 +146,7 @@ import {
   moveWord,
   moveWords,
   deletePicked,
-  applyRomanized,
   nextCursor,
-  romanizeRequest,
-  readingsFrom,
   romanParts,
   romanPieces,
   sameReadings,

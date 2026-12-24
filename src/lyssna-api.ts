@@ -1,3 +1,4 @@
+import { retryAfterMs } from "./retry-after";
 import { observeReviewLinkPolicy } from "./review-link-policy";
 import { observeCapitals } from "./lyssna/capital-guide";
 import { observeSyllables } from "./creator/syllable-guide";
@@ -34,13 +35,6 @@ const methodFor = ({ method, body }: { method?: string; body?: object }) => meth
 
 export const lyssnaRetryAt = (path: string, method = "GET") => waits.get(route(path, method))?.until ?? 0;
 const installRetryAt = () => Math.max(lyssnaRetryAt("/v1/installs/challenge", "POST"), lyssnaRetryAt("/v1/installs", "POST"));
-
-export function retryAfterMs(header: string | null | undefined, now = Date.now()) {
-  const value = header?.trim();
-  if (!value) return;
-  const wait = /^\d+$/.test(value) ? Number(value) * 1_000 : Date.parse(value) - now;
-  if (Number.isFinite(wait) && wait >= 0) return wait;
-}
 
 function retryIn(ms: number) {
   const seconds = Math.max(1, Math.ceil(ms / 1_000));

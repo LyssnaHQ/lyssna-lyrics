@@ -1,7 +1,7 @@
 import { ReviewSkeleton } from "../review-skeleton";
 import { ClipboardSection, JumpMenu } from "../clipboard-section";
 import { QueueRow, type PendingSubmission } from "../sync-queue";
-import { SyncFeedback } from "../whats-new-panel";
+import { SyncFeedback } from "./sync-feedback";
 import { isReviewerNotification, type SyncFeedbackList } from "./submission-feedback";
 import { useClipboardActivity, useClipboardQueue } from "./clipboard-queue";
 import { assistHints } from "./assist";

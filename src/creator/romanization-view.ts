@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useRomanizedLyrics } from "../lyssna/romanization";
-import { romanizeRequest, romanParts, type CreatorLine } from "./ttml-creator-model";
+import { romanizeRequest } from "./ttml-readings";
+import { romanParts, type CreatorLine } from "./ttml-creator-model";
 
 export const creatorRomanizationKey = "lyssna.ttml-romanization-view";
 
