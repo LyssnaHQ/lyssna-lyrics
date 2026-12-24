@@ -1,6 +1,6 @@
+import { pcm24Scale } from "./pcm24";
 type AudioBatch = { firstFrame: number; samples: Float32Array; suspect?: boolean };
 
-export const pcm24Scale = 0x800000;
 export const openingConfirmationMs = 20;
 
 type Opening = {

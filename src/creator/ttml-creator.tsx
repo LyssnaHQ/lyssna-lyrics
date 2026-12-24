@@ -1804,6 +1804,14 @@ export function TtmlCreator({
       setTranslating(false);
     }
   };
+  const romanizeButton = showShortcut("romanize") && <button
+    onClick={() => void autoRomanize()}
+    disabled={romanNote === "Romanizing…"}
+    title="Fill empty word readings for lyrics in any non-Latin script"
+  >
+    <Languages size={15} />
+    Auto romanize
+  </button>;
   const translateButton = showShortcut("translate") && <button disabled={translating || textLocked || textMode || !track}
     onClick={() => setTranslatePrompt(true)} title="Fill missing English translations using Genius and Google Translate">
     <Languages size={15} />{translating ? "Translating..." : "Auto translate"}
@@ -2874,6 +2882,16 @@ export function TtmlCreator({
         event.stopPropagation();
         return;
       }
+      const deleteSelection = () => {
+        const next =
+          words.length || gaps.length
+            ? deletePicked(lines, words, gaps)
+            : editUnit(lines, cursor, "");
+        setLines(next);
+        setCursor(clampCursor(next, cursor));
+        setGroup([]);
+        setSpaces([]);
+      };
       if (!ctrl && erase && pickedLines.size) {
         const next = removeLines(lines, pickedLines);
         setLines(next);
@@ -2883,14 +2901,7 @@ export function TtmlCreator({
         (ctrl && erase) ||
         (!ctrl && deleteKey)
       ) {
-        const next =
-          words.length || gaps.length
-            ? deletePicked(lines, words, gaps)
-            : editUnit(lines, cursor, "");
-        setLines(next);
-        setCursor(clampCursor(next, cursor));
-        setGroup([]);
-        setSpaces([]);
+        deleteSelection();
       } else if (ctrl && key === "e") {
         if (writingRef.current) setInline(cursor);
         else wordField.current?.focus();
@@ -2901,14 +2912,7 @@ export function TtmlCreator({
         else insertCopiedLines(after, indexes.map(index => lines[index]), indexes[0] === cursor.line ? cursor.unit : 0, false);
       } else if (ctrl) handled = false;
       else if (writingRef.current && erase) {
-        const next =
-          words.length || gaps.length
-            ? deletePicked(lines, words, gaps)
-            : editUnit(lines, cursor, "");
-        setLines(next);
-        setCursor(clampCursor(next, cursor));
-        setGroup([]);
-        setSpaces([]);
+        deleteSelection();
       } else if (event.key === "F2") {
         if (writingRef.current) setInline(cursor);
         else wordField.current?.focus();
@@ -4351,14 +4355,7 @@ export function TtmlCreator({
                 >
                   Word romanization
                 </button>}
-                {showShortcut("romanize") && <button
-                  onClick={() => void autoRomanize()}
-                  disabled={romanNote === "Romanizing…"}
-                  title="Fill empty word readings for lyrics in any non-Latin script"
-                >
-                  <Languages size={15} />
-                  Auto romanize
-                </button>}
+                {romanizeButton}
                 {translateButton}
                 {splitButtons}
                 </>}
@@ -4461,14 +4458,7 @@ export function TtmlCreator({
                   <Type size={15} />
                   Edit as text
                 </button>}
-                {showShortcut("romanize") && <button
-                  onClick={() => void autoRomanize()}
-                  disabled={romanNote === "Romanizing…"}
-                  title="Fill empty word readings for lyrics in any non-Latin script"
-                >
-                  <Languages size={15} />
-                  Auto romanize
-                </button>}
+                {romanizeButton}
                 {translateButton}
                 {splitButtons}
                 </>}

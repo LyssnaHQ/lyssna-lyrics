@@ -1,3 +1,4 @@
+import { requestResult } from "../indexed-db";
 export const LIVE_TILE_MS = 5_000;
 export const LIVE_SAMPLE_MS = 5;
 export const LIVE_COLUMNS = LIVE_TILE_MS / LIVE_SAMPLE_MS;
@@ -39,17 +40,10 @@ function range(uri: string, first = 0, last = Number.MAX_SAFE_INTEGER) {
   return IDBKeyRange.bound([uri, first], [uri, last]);
 }
 
-function result<T>(request: IDBRequest<T>) {
-  return new Promise<T>((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
 export async function hasLiveSpectrum(uri: string) {
   const keys = await Promise.all(formats.map(async (name) => {
     const db = await openSpectrum(name);
-    return result(db.transaction("tiles").objectStore("tiles").getKey(range(uri)));
+    return requestResult(db.transaction("tiles").objectStore("tiles").getKey(range(uri)));
   }));
   return keys.some(Boolean);
 }
@@ -57,7 +51,7 @@ export async function hasLiveSpectrum(uri: string) {
 export async function readLiveTiles(uri: string, first: number, last: number): Promise<LiveTile[]> {
   const recordings = await Promise.all(formats.map(async (name) => {
     const db = await openSpectrum(name);
-    return result<LiveTile[]>(db.transaction("tiles").objectStore("tiles").getAll(range(uri, first, last)));
+    return requestResult<LiveTile[]>(db.transaction("tiles").objectStore("tiles").getAll(range(uri, first, last)));
   }));
   const tiles = new Map<number, LiveTile>();
   for (const recording of recordings) {

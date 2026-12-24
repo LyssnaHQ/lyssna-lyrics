@@ -160,6 +160,20 @@ export interface ReplaceChoice {
   matchCase: boolean;
 }
 
+function useDialogEscape(onClose: () => void) {
+  const { view } = useCreatorEnvironment();
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    view.addEventListener("keydown", onKey, true);
+    return () => view.removeEventListener("keydown", onKey, true);
+  }, [view, onClose]);
+}
+
 export function ReplaceDialog({
   word,
   onConfirm,
@@ -169,7 +183,6 @@ export function ReplaceDialog({
   onConfirm: (choice: ReplaceChoice) => void;
   onClose: () => void;
 }) {
-  const { view: window } = useCreatorEnvironment();
   const [value, setValue] = useState(word);
   const [saved] = useState(() =>
     loadChoices(REPLACE_KEY, { replaceAll: false, matchCase: false }),
@@ -178,16 +191,7 @@ export function ReplaceDialog({
   const [matchCase, setMatchCase] = useState(saved.matchCase);
   const input = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => input.current?.select(), []);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  useDialogEscape(onClose);
   const confirm = () => {
     saveChoices(REPLACE_KEY, { replaceAll, matchCase });
     onConfirm({ value, replaceAll, matchCase });
@@ -352,7 +356,6 @@ export function SplitDialog({
   onConfirm: (choice: SplitChoice) => void;
   onClose: () => void;
 }) {
-  const { view: window } = useCreatorEnvironment();
   const moderator = useSyncExternalStore(subscribeLyssnaAccount, dictionaryModerator);
   const acting = useSyncExternalStore(subscribeActAs, () => !!readActAs());
   const [shared, setShared] = useState<{ account: string; cuts: number[] }>();
@@ -406,16 +409,7 @@ export function SplitDialog({
       learned: custom,
     });
   };
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  useDialogEscape(onClose);
 
   return (
     <div className="ttml-dialog-backdrop" {...dismissOnBackdrop(onClose)}>
@@ -550,16 +544,7 @@ export function ReadingSplitDialog({
       chars.map((char, index) => (offsets.has(index) ? `|${char}` : char)).join(""),
       matches > 0 && everywhere,
     );
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  useDialogEscape(onClose);
 
   return (
     <div className="ttml-dialog-backdrop" {...dismissOnBackdrop(onClose)}>

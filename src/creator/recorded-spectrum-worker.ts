@@ -1,3 +1,4 @@
+import { pcm24, pcm24Scale } from "./pcm24";
 import { readRecordedTiles, recordedTileBounds } from "./captured-replay";
 import { decodeRecordingOpus } from "./recording-opus";
 import { createSpectrumAnalyser, createVoiceSpectrumAnalyser, spectrumLevel, SPECTRUM_WINDOW_SIZE,
@@ -25,7 +26,7 @@ function tilePcm(tile: RecordedTile, sampleRate: number) {
 function sampleAt(samples: Int16Array | Uint8Array, frame: number, channel: number) {
   if (samples instanceof Int16Array) return samples[frame * 2 + channel] / 32_768;
   const at = frame * 6 + channel * 3;
-  return ((samples[at] << 8 | samples[at + 1] << 16 | samples[at + 2] << 24) >> 8) / 8_388_608;
+  return pcm24(samples, at) / pcm24Scale;
 }
 
 async function generateTile({ uri, index, columns, rows, voice }: SpectrumRequest): Promise<LiveTile | undefined> {

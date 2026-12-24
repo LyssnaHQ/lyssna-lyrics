@@ -93,32 +93,18 @@ function buildMenuNodes(state: CustomMenuState) {
       ? ":scope > div > [data-encore-id='icon']"
       : ":scope > [role='menuitem'] > div:has([data-encore-id='icon'])")
     ?.remove();
-  const playlists = state.nativeFoldersLoaded
-    ? state.folderSources.flatMap((source) =>
-        (
-          state.nativePlaylistsByFolder.get(source.sourceKey) ??
-          getFallbackPlaylistEntries(source.folder)
-        ).map((playlist) => ({
-          displayLabel: playlist.displayLabel,
-          actionLabel: playlist.actionLabel,
-          playlistUri: playlist.playlistUri,
-          rootFolderLabel: source.sourceKey,
-          path: [] as string[],
-          template: playlist.template ?? fallbackTemplate ?? null,
-          liveButton: playlist.liveButton,
-        }))
-      )
-    : state.folderSources.flatMap((source) =>
-        getFallbackPlaylistEntries(source.folder).map((playlist) => ({
-          displayLabel: playlist.displayLabel,
-          actionLabel: playlist.actionLabel,
-          playlistUri: playlist.playlistUri,
-          rootFolderLabel: source.sourceKey,
-          path: [] as string[],
-          template: playlist.template ?? fallbackTemplate ?? null,
-          liveButton: playlist.liveButton,
-        }))
-      );
+  const playlists = state.folderSources.flatMap((source) => {
+    const native = state.nativeFoldersLoaded ? state.nativePlaylistsByFolder.get(source.sourceKey) : undefined;
+    return (native ?? getFallbackPlaylistEntries(source.folder)).map((playlist) => ({
+      displayLabel: playlist.displayLabel,
+      actionLabel: playlist.actionLabel,
+      playlistUri: playlist.playlistUri,
+      rootFolderLabel: source.sourceKey,
+      path: [] as string[],
+      template: playlist.template ?? fallbackTemplate ?? null,
+      liveButton: playlist.liveButton,
+    }));
+  });
 
   if (newPlaylistRow) {
     nodes.push(

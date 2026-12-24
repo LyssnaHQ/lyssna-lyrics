@@ -1,3 +1,4 @@
+import { transactionDone } from "./indexed-db";
 export const motionArtworkBudget = 2_000_000_000;
 const storeName = "covers";
 export type MotionArtworkTrack = { uri: string; title: string; artists: string; album?: string; cover?: string };
@@ -18,17 +19,10 @@ function openCache() {
   });
 }
 
-function complete(transaction: IDBTransaction) {
-  return new Promise<void>((resolve, reject) => {
-    transaction.oncomplete = () => resolve();
-    transaction.onabort = () => reject(transaction.error);
-  });
-}
-
 export async function readStoredMotionArtwork(key: string, { track, touch = true }: { track?: MotionArtworkTrack; touch?: boolean } = {}) {
   const db = await openCache();
   const transaction = db.transaction(storeName, touch ? "readwrite" : "readonly");
-  const done = complete(transaction);
+  const done = transactionDone(transaction);
   const store = transaction.objectStore(storeName);
   const request = store.get(key);
   request.onsuccess = () => {
@@ -45,7 +39,7 @@ export async function saveMotionArtwork(key: string, blob: Blob, track?: MotionA
   if (blob.size > motionArtworkBudget) return;
   const db = await openCache();
   const transaction = db.transaction(storeName, "readwrite");
-  const done = complete(transaction);
+  const done = transactionDone(transaction);
   const store = transaction.objectStore(storeName);
   const request = store.getAll();
   request.onsuccess = () => {
@@ -72,7 +66,7 @@ export async function cachedMotionArtworkBytes() {
 export async function listStoredMotionArtwork() {
   const db = await openCache();
   const transaction = db.transaction(storeName);
-  const done = complete(transaction);
+  const done = transactionDone(transaction);
   const request = transaction.objectStore(storeName).getAll();
   await done;
   return (request.result as Entry[]).sort((a, b) => b.usedAt - a.usedAt)
@@ -82,7 +76,7 @@ export async function listStoredMotionArtwork() {
 export async function deleteStoredMotionArtwork(key: string) {
   const db = await openCache();
   const transaction = db.transaction(storeName, "readwrite");
-  const done = complete(transaction);
+  const done = transactionDone(transaction);
   transaction.objectStore(storeName).delete(key);
   await done;
 }
@@ -90,7 +84,7 @@ export async function deleteStoredMotionArtwork(key: string) {
 export async function clearStoredMotionArtwork() {
   const db = await openCache();
   const transaction = db.transaction(storeName, "readwrite");
-  const done = complete(transaction);
+  const done = transactionDone(transaction);
   transaction.objectStore(storeName).clear();
   await done;
 }
