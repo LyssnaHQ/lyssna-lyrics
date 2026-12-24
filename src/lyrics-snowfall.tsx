@@ -1,10 +1,9 @@
+import { runtime } from "./seasonal-runtime";
 import { useEffect, useMemo, useRef } from "react";
 import type { SpotifyCapture } from "./creator/spotify-capture";
 import type { Host } from "./host";
 import type { Settings } from "./settings";
-import { cappedFps } from "./lyssna/frame-cap";
 import type { Lyrics } from "./lyssna/types";
-import { preceding } from "./playback";
 
 function snowflakePath() {
   const path = new Path2D();
@@ -73,7 +72,7 @@ export function LyricsSnowfall({ host, trackId, capture, playing, settings, lyri
     function pulseAt(second: number) {
       const beats = analysis?.beats;
       if (beats?.length) {
-        const beat = preceding(beats, second);
+        const beat = runtime.preceding(beats, second);
         return beat ? Math.max(0, 1 - (second - beat.start) / 0.25) ** 2 : 0;
       }
       const captured = capture.spectrum(trackId);
@@ -83,7 +82,7 @@ export function LyricsSnowfall({ host, trackId, capture, playing, settings, lyri
         for (let index = 0; index < bands; index++) bass += captured[index];
         return bass / (bands * 255);
       }
-      const cue = preceding(playback.current.cues, second);
+      const cue = runtime.preceding(playback.current.cues, second);
       return cue ? Math.max(0, 1 - (second - cue.start) / 0.3) ** 2 * 0.65 : 0;
     }
 
@@ -138,7 +137,7 @@ export function LyricsSnowfall({ host, trackId, capture, playing, settings, lyri
         draw(0);
         return;
       }
-      if (now - last >= 1000 / cappedFps(30) - 1) {
+      if (now - last >= 1000 / runtime.cappedFps(30) - 1) {
         const elapsed = Number.isFinite(last) ? Math.min((now - last) / 1000, 0.1) : 0;
         last = now;
         draw(elapsed);

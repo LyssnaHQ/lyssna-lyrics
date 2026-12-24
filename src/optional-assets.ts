@@ -3,10 +3,11 @@ const revision = "fe28904945d344699f731659cbc868f16b31a377";
 const repo = "LyssnaHQ/lyssna-lyrics";
 export const pluginAsset = (path: string) => `https://raw.githubusercontent.com/${repo}/${revision}/${path}`;
 
-export function assetLoader(path: string, integrity: string, source: "repo" | "npm" = "repo") {
+export function assetLoader(path: string, integrity: string, source: "repo" | "npm" | "master" = "repo") {
+  const ref = source === "master" ? "master" : revision;
   const urls = source === "npm"
     ? [`https://cdn.jsdelivr.net/npm/${path}`, `https://unpkg.com/${path}`]
-    : [pluginAsset(path), `https://cdn.jsdelivr.net/gh/${repo}@${revision}/${path}`];
+    : [`https://raw.githubusercontent.com/${repo}/${ref}/${path}`, `https://cdn.jsdelivr.net/gh/${repo}@${ref}/${path}`];
   let pending: Promise<ArrayBuffer> | undefined;
   async function download() {
     for (const url of urls) {

@@ -457,12 +457,24 @@ export function lyssnaSessionIdentity() { return currentProfileSession()?.identi
 
 export function cachedLyssnaProfile() { return currentProfileSession()?.profile; }
 
+const profileListeners = new Set<(profile: LyssnaProfile) => void>();
+
+export function onLyssnaProfile(listener: (profile: LyssnaProfile) => void) {
+  profileListeners.add(listener);
+  const profile = cachedLyssnaProfile();
+  if (profile) listener(profile);
+  return () => { profileListeners.delete(listener); };
+}
+
 export async function readLyssnaProfile(): Promise<LyssnaProfile | undefined> {
   const current = currentProfileSession();
   if (!current) return;
   return current.pending ??= fetchLyssnaProfile().then(profile => {
     if (currentProfileSession() !== current) return;
-    if (profile) current.profile = profile;
+    if (profile) {
+      current.profile = profile;
+      profileListeners.forEach(listener => listener(profile));
+    }
     return profile;
   }).finally(() => { current.pending = undefined; });
 }

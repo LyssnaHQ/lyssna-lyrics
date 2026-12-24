@@ -132,6 +132,8 @@ npm ci
 npm run build
 ```
 
+When changing [seasonal effects](src/seasonal-effects.tsx), their styles or their dependencies, run `npm run build:events` before `npm run build`. Commit the generated file in `assets/events` and [asset manifest](src/seasonal-asset.json) together. Keep older files for installed versions. The [loader](src/seasonal-loader.tsx) fetches the matching file from GitHub when an effect is active or an admin signs in.
+
 The versioned bundle is in `dist/builds`. The build also produces the v1.0 entrypoint and the SpotiKit package.
 
 - **Stable** uses a public [GitHub Release](https://github.com/LyssnaHQ/lyssna-lyrics/releases). Attach `lyssna-lyrics@<version>.mjs` to a matching `v<version>` release, then set `stableRelease.tag` and `stableRelease.digest` in [loader/channels.json](loader/channels.json) from GitHub’s release metadata. The loader checks the asset against that SHA-256 digest.

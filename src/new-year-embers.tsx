@@ -1,5 +1,5 @@
+import { runtime } from "./seasonal-runtime";
 import { useEffect, useRef } from "react";
-import { frameDue } from "./lyssna/frame-cap";
 
 type Ember = {
   x: number;
@@ -53,7 +53,7 @@ export function NewYearEmbers({ at }: { at: number }) {
     const pick = () => images[Math.floor(Math.random() * images.length)];
     const tick = (time: number) => {
       frame = view.requestAnimationFrame(tick);
-      if (!frameDue(last, time)) return;
+      if (!runtime.frameDue(last, time)) return;
       const step = Math.min(0.05, Math.max(0, (time - last) / 1000));
       last = time;
       const { width, height } = canvas;

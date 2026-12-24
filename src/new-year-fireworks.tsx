@@ -1,7 +1,6 @@
+import { runtime } from "./seasonal-runtime";
 import { useEffect, useRef } from "react";
 import { fireworkAudio } from "./firework-audio";
-import { frameDue } from "./lyssna/frame-cap";
-import { LyricAnimator } from "./lyssna/lyric-animator";
 
 const palettes = [
   ["#ffb84d", "#fff1d0"],
@@ -17,7 +16,7 @@ const flightMs = 850;
 function randomWord(canvas: HTMLCanvasElement) {
   const root = canvas.closest(".lyrics-page")?.querySelector(".lyrics-body :is(.lyric-scroll, .gravity-stage)");
   if (!root) return;
-  const animator = LyricAnimator.forRoot(root);
+  const animator = runtime.LyricAnimator.forRoot(root);
   const bounds = canvas.getBoundingClientRect();
   if (!animator || !bounds.width || !bounds.height) return;
   const clip = root.getBoundingClientRect();
@@ -241,7 +240,7 @@ export function NewYearFireworks({ finale, ends, volume, playerVolume }: {
     const tick = (time: number) => {
       if (page.hidden || reduced.matches) return;
       frame = view.requestAnimationFrame(tick);
-      if (!frameDue(last, time)) return;
+      if (!runtime.frameDue(last, time)) return;
       last = time;
       const { width, height } = canvas;
       ctx.clearRect(0, 0, width, height);

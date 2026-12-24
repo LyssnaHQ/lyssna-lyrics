@@ -1,3 +1,4 @@
+import { runtime } from "./seasonal-runtime";
 import {
   useEffect,
   useId,
@@ -9,13 +10,14 @@ import {
 } from "react";
 import { countdownAudio, loadCountdownClip } from "./countdown-audio";
 import { loadFireworkClip } from "./firework-audio";
-import { effectVolume, lowerNewYearMusic } from "./new-year-volume";
 import { useCountdownPlacement } from "./countdown-placement";
 import { NewYearFireworks } from "./new-year-fireworks";
 import { NewYearEmbers } from "./new-year-embers";
 import { NewYearPlaces } from "./new-year-places";
 import { LyricsSnowfall } from "./lyrics-snowfall";
-import { useNewYear } from "./new-year";
+import type { useNewYear } from "./new-year";
+export { connect } from "./seasonal-runtime";
+export { default as styles } from "./seasonal-effects.css?inline";
 import { worldMidnights } from "./world-midnights";
 
 /** How long the fireworks run: at a full celebration, and for other cities. */
@@ -145,8 +147,8 @@ const CROWD_BOOST = 2.2;
 
 /** Snow on winter songs, and around New Year a countdown that follows
  *  midnight around the world with fireworks at each one. */
-export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof LyricsSnowfall>[0] & {
-  snowfall: boolean; view: Window;
+export function SeasonalEffects({ snowfall, view, season, ...snow }: Parameters<typeof LyricsSnowfall>[0] & {
+  snowfall: boolean; view: Window; season: ReturnType<typeof useNewYear>;
 }) {
   const { host, capture, trackId: trackKey, playing, settings } = snow;
   const {
@@ -157,7 +159,7 @@ export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof L
     lyrics_new_year_lower_music: lowerMusic,
     reduce_motion: reduceMotion,
   } = settings;
-  const { midnight, year, utc } = useNewYear(view, countdown || fireworks);
+  const { midnight, year, utc } = season;
   const schedule = useMemo(() => worldMidnights(year, utc), [year, utc]);
   const last = schedule.at(-1)?.time ?? 0;
   const [now, setNow] = useState(Date.now);
@@ -215,7 +217,7 @@ export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof L
     now >= finaleAt - 11_000 &&
     now < finaleAt + finaleMs;
   const effectsVolume = useMemo(() => () =>
-    !view.document.hidden && capture.state().status === "idle" ? effectVolume(host) : 0,
+    !view.document.hidden && capture.state().status === "idle" ? runtime.effectVolume(host) : 0,
     [view, host, capture]);
   const soundLevel = useRef(fireworkVolume);
   soundLevel.current = fireworkVolume;
@@ -243,7 +245,7 @@ export function SeasonalEffects({ snowfall, view, ...snow }: Parameters<typeof L
     now < finaleAt + (fireworks && !reduceMotion ? finaleMs : 5000);
   useEffect(() => {
     if (!hushed || !playing || !audible || Date.now() >= finaleAt) return;
-    return lowerNewYearMusic(host);
+    return runtime.lowerNewYearMusic(host);
   }, [hushed, finaleAt, playing, audible, host]);
   const showClock =
     countdown && !!midnight && (!!next || !!current || spotlight);

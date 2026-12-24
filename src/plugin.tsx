@@ -34,7 +34,7 @@ import { clearSourceCache, preloadQueuedLyrics, readMissingSongwriters, refreshL
 import { LyricCredits } from "./credits";
 import { SongSheetScope } from "./song-sheet";
 import { CanvasArtwork, CanvasBackdrop, placeholderArtwork, SpotifyVisualiser, TrackArtwork, useCanvas } from "./spotify-artwork";
-import { SeasonalEffects } from "./seasonal-effects";
+import { SeasonalEffects, preloadAdminEffects } from "./seasonal-loader";
 import { previewNewYear, useWinter } from "./new-year";
 import { recoverNewYearVolume } from "./new-year-volume";
 import { startLyssnaPresence } from "./lyssna-presence";
@@ -1568,6 +1568,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   prepareLyricGuides();
   initializeSettingsBadges(options.hiddenVersion ?? options.channels[options.channel]);
   const capture = createSpotifyCapture(host);
+  const stopAdminEffects = preloadAdminEffects();
   const notifications = startLyssnaNotifications();
   const stopSubmissionPlaylist = startSubmissionPlaylist(host, notifications);
   importPluginPreferences();
@@ -2418,6 +2419,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   return {
     dispose() {
       disposed = true;
+      stopAdminEffects();
       previewNewYear(false);
       stopBeatSaberLyrics();
       stopPresence();
