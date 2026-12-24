@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ListFilter, RefreshCw } from "lucide-react";
 
-export function ClipboardSection({ title, count, collapsed, children, onExpand, onRefresh, refreshing }: {
+export function ClipboardSection({ title, count, collapsed, children, onExpand, onRefresh, refreshing, action }: {
+  action?: ReactNode;
   onRefresh?(): void; refreshing?: boolean;
   title: string; count?: number; collapsed?: boolean; children: ReactNode; onExpand?(value: boolean): void;
 }) {
@@ -19,6 +20,7 @@ export function ClipboardSection({ title, count, collapsed, children, onExpand, 
       }}>
         <ChevronDown size={16} /><span>{title}</span>{count !== undefined && <small className={count ? "clipboard-count" : undefined}>{count}</small>}
       </button>
+      {open && action}
       {open && onRefresh && <button type="button" className="review-icon" onClick={onRefresh}
         disabled={refreshing} aria-busy={refreshing} title={`Refresh ${title}`} aria-label={`Refresh ${title}`}>
         <RefreshCw size={15} />

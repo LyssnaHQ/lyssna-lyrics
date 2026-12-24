@@ -463,8 +463,37 @@
   text-align: start;
   text-decoration: none;
 }
-.whats-new-notification-row > button:last-child:not(.whats-new-notification-title) {
+.clipboard-section-head:has(.notification-read-all) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline-end: 6px;
+}
+.clipboard-section-head:has(.notification-read-all) .clipboard-heading {
+  min-width: 0;
+  padding-inline-end: 6px;
+}
+.review-panel button:is(.notification-read, .notification-read-all) {
   flex: none;
+  justify-content: center;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.review-panel button.notification-read {
+  width: 32px;
+  padding: 0;
+  background: transparent;
+}
+.review-panel button:is(.notification-read, .notification-read-all):is(:hover, :focus-visible):enabled {
+  color: var(--review-accent);
+  background: var(--review-hover);
+}
+.review-panel button:is(.notification-read, .notification-read-all):focus-visible {
+  outline: 2px solid var(--review-accent);
+}
+@container news-panel (width < 330px) {
+  .notification-read-all span { display: none; }
 }
 .whats-new-feedback-notes h4 small {
   color: var(--muted);

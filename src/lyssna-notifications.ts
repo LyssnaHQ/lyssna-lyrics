@@ -77,23 +77,23 @@ export function startLyssnaNotifications() {
     finally { if (inFlight === request) inFlight = undefined; }
   }
 
-  async function acknowledge(ids: readonly string[]) {
+  async function acknowledge(ids: readonly string[] | "all") {
     const owner = accountId;
     if (disposed || !owner || actingAs || readActAs() || cachedLyssnaProfile()?.id !== owner) return;
-    const selected = new Set(ids);
-    const unread = snapshot.entries.filter(entry => !entry.read && selected.has(entry.id)).map(entry => entry.id);
-    // The API interprets an empty list as marking the entire account read.
-    if (!unread.length) return;
+    // Only an explicit "all" can send the API's account-wide empty list.
+    const selected = ids === "all" ? undefined : new Set(ids);
+    const unread = selected ? snapshot.entries.filter(entry => !entry.read && selected.has(entry.id)).map(entry => entry.id) : [];
+    if (selected ? !unread.length : !snapshot.unread && !countUnread(snapshot.entries)) return;
     const response = await lyssnaAccountRequest("/v1/me/notifications/read", { ids: unread }, undefined, owner);
     if (!response?.ok) throw new Error("Couldn’t mark the notifications as read. Try again.");
-    if (disposed || actingAs || accountId !== owner || cachedLyssnaProfile()?.id !== owner) return;
+    if (disposed || actingAs || readActAs() || accountId !== owner || cachedLyssnaProfile()?.id !== owner) return;
     generation++;
     inFlight = undefined;
     changedAt = Date.now();
-    const read = new Set(unread);
-    const entries = snapshot.entries.map(entry => !entry.read && read.has(entry.id) ? { ...entry, read: true } : entry);
+    const read = ids === "all" ? undefined : new Set(unread);
+    const entries = snapshot.entries.map(entry => !entry.read && (!read || read.has(entry.id)) ? { ...entry, read: true } : entry);
     const remaining = countUnread(entries);
-    const total = Math.max(remaining, snapshot.unread - (countUnread(snapshot.entries) - remaining));
+    const total = ids === "all" ? 0 : Math.max(remaining, snapshot.unread - (countUnread(snapshot.entries) - remaining));
     publish({ entries, unread: total, before: total > remaining ? snapshot.before : undefined });
   }
 

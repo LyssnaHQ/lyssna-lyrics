@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ExternalLink, FilePenLine, Play, RefreshCw, UserRound } from "lucide-react";
+import { ArrowLeft, Check, CheckCheck, ExternalLink, FilePenLine, Play, RefreshCw, UserRound } from "lucide-react";
 import type { Host } from "./host";
 import { useOlderPending } from "./creator/clipboard-queue";
 import { SyncQueue, type PendingSubmission } from "./sync-queue";
@@ -332,18 +332,10 @@ export function SyncFeedback({ pendingRows, onDetail, unreadCount, children, foo
   } : undefined;
   const seekFeedback = editable && uri && submitter.head_revision_id ? (ms: number) => void edit(ms) : play;
 
-  function canMarkNotificationRead(entry: LyssnaNotification) {
-    if (isReviewerNotification(entry)) return false;
-    const id = entry.payload?.submission_id;
-    const submission = submitter && submitter.id === id ? submitter : id ? list?.owned.get(id) : undefined;
-    return entry.kind !== "submission.changes_requested" && submission?.status !== "changes_requested";
-  }
-
   const unread = entries.filter(entry => !entry.read);
-  const detailUnread = detailId ? unread.filter(entry =>
-    entry.payload?.submission_id === detailId && canMarkNotificationRead(entry)).map(entry => entry.id) : [];
+  const detailUnread = detailId ? unread.filter(entry => entry.payload?.submission_id === detailId).map(entry => entry.id) : [];
   const { items, otherSubmissions } = list ? syncHistory(list, entries) : { items: [], otherSubmissions: [] };
-  const isApproval = (entry: LyssnaNotification) => entry.kind === "submission.approved" && canMarkNotificationRead(entry) &&
+  const isApproval = (entry: LyssnaNotification) => entry.kind === "submission.approved" &&
     notificationFeedbackSection(entry, list) === "approved";
   const canMarkApprovals = hasOlder || unread.some(isApproval);
 
@@ -422,9 +414,11 @@ export function SyncFeedback({ pendingRows, onDetail, unreadCount, children, foo
           onClick={() => void (forReviewer ? openReview(submissionId) : openDetail(submissionId))}>{content}</button>
         : site ? <a className="whats-new-notification-title" href={site} target="_blank" rel="noopener noreferrer">{content}</a>
           : <div className="whats-new-notification-title">{content}</div>}
-      {canMarkNotificationRead(entry) && <button type="button" disabled={acknowledging}
+      {!actingAs && <button type="button" className="notification-read" disabled={acknowledging || loadingOlder}
         onClick={() => void markRead(() => notifications.acknowledge([entry.id]))}
-        aria-label={`Mark ${title} as read`}>Mark as read</button>}
+        title="Mark as read" aria-label={`Mark ${[title, description].filter(Boolean).join(", ")} as read`}>
+        <Check size={17} aria-hidden="true" />
+      </button>}
     </li>;
   };
 
@@ -448,7 +442,7 @@ export function SyncFeedback({ pendingRows, onDetail, unreadCount, children, foo
           {play && <button type="button" onClick={() => play()}><Play size={15} /> Play song</button>}
           {editable && track?.uri && <button type="button" disabled={opening} onClick={() => void edit()}><FilePenLine size={15} /> Open in editor</button>}
           <a href={`https://lyssna.org/submission?id=${encodeURIComponent(detailId)}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> Open on site</a>
-          {!!detailUnread.length && <button type="button" disabled={acknowledging}
+          {!actingAs && !!detailUnread.length && <button type="button" disabled={acknowledging}
             onClick={() => void markRead(() => notifications.acknowledge(detailUnread))}>Mark as read</button>}
         </div>
         <section className="whats-new-feedback-notes" aria-label="Reviewer feedback">
@@ -468,9 +462,14 @@ export function SyncFeedback({ pendingRows, onDetail, unreadCount, children, foo
       </>}
       {detailError && <p className="review-notice" role="alert">{detailError}</p>}
     </> : <>
-      {(unread.length > 0 || hasOlder) && <ClipboardSection title="Notifications" count={Math.max(unreadCount, unread.length)}>
+      {(unread.length > 0 || hasOlder) && <ClipboardSection title="Notifications" count={Math.max(unreadCount, unread.length)}
+        action={!actingAs && <button type="button" className="notification-read-all" title="Mark all as read"
+          aria-label="Mark all notifications as read" disabled={acknowledging || loadingOlder}
+          onClick={() => void markRead(() => notifications.acknowledge("all"))}>
+          <CheckCheck size={17} aria-hidden="true" /><span>Mark all as read</span>
+        </button>}>
         <div className="whats-new-pane">
-          {canMarkApprovals && <div className="review-buttons"><button type="button"
+          {!actingAs && canMarkApprovals && <div className="review-buttons"><button type="button"
             disabled={acknowledging || loading || loadingOlder}
             onClick={() => void markRead(() => notifications.acknowledgeApprovals(isApproval))}>Mark approvals as read</button></div>}
           {!!unread.length && <ul className="review-list">{unread.map(notificationRow)}</ul>}
