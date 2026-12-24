@@ -154,8 +154,7 @@ export function useSyncComparison(request: Request | undefined, xml: string) {
       return diff && { ...diff, kind: base.kind };
     } catch { return "unavailable" as const; }
   }, [loaded, request, xml]);
-  const kind = loaded?.request === request ? loaded?.base?.kind : undefined;
-  return { comparison, estimate: kind === "Apple Music" || kind === "community sync" };
+  return comparison;
 }
 
 export type SyncComparison = ReturnType<typeof useSyncComparison>["comparison"];
@@ -185,14 +184,14 @@ function Side({ line, row, label }: { line: Line; row: Row; label: string }) {
 }
 
 export function SyncDiff({ comparison }: { comparison: NonNullable<SyncComparison> }) {
-  if (typeof comparison === "string") return <p className="format-note">{comparison === "loading"
+  if (typeof comparison === "string") return <p role="status" className={`submit-check-note${comparison === "loading" ? " loading" : ""}`}>{comparison === "loading"
     ? "Comparing syncs..." : "The original sync could not be verified. Review your draft before submitting."}</p>;
   const { counts, rows, shift, kind } = comparison;
   const label = kind === "Apple Music" ? "Apple" : kind === "community sync" ? "Lyssna" : "Previous";
   const changes = rows.filter(row => row.changes.length);
   const splits = counts.get("Syllables");
   return <section className="sync-diff">
-    <strong>Changes from {kind === "Apple Music" ? kind : "the " + kind}</strong>
+    <h4>Changes from {kind === "Apple Music" ? kind : "the " + kind}</h4>
     {!!shift && <p>Common timing shift of {shift > 0 ? "+" : ""}{shift} ms.</p>}
     {changes.length ? <>
       <p>{!shift && counts.size === 1 && counts.has("Sections") ? "Only section headers changed." :

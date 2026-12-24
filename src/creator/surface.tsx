@@ -44,6 +44,7 @@ import { currentCreatorLyrics, within } from "./current-lyrics";
 import { dismissDraft } from "./ttml-working";
 import type { CreatorState, PlayerRequest, Track } from "./types";
 import css from "./ttml-creator.css?inline";
+import submitCss from "./submit-check.css?inline";
 import meterCss from "./recording-meter.css?inline";
 import { useRecordingKey } from "./recording-meter";
 
@@ -99,7 +100,6 @@ type SurfaceProps = {
   reviewEditor: ReviewEditor;
   onLocalPlayback(playback: CreatorPlayback | undefined): void; manageStoredData(trigger: HTMLElement | null): void;
   onSubmitted(feedback: SubmissionFeedback, closeEditor?: boolean): void;
-  confirmFirstUpload: () => Promise<boolean>;
 };
 
 export function CreatorSurface(props: SurfaceProps) {
@@ -148,7 +148,7 @@ function AutomationPrompt({ glass, choose }: { glass: boolean; choose: (allowed:
   </dialog>;
 }
 
-function CreatorSession({ host, view: owner, settings, close, reviewEditor, previewing, reviewing, onLocalPlayback, onSubmitted, manageStoredData, capture, confirmFirstUpload, renderSettings, allowed }: SurfaceProps & { allowed?: boolean }) {
+function CreatorSession({ host, view: owner, settings, close, reviewEditor, previewing, reviewing, onLocalPlayback, onSubmitted, manageStoredData, capture, renderSettings, allowed }: SurfaceProps & { allowed?: boolean }) {
   const waiting = allowed === undefined;
   const view = owner as Window & typeof globalThis;
   const editorScale = useDisplayScale(view, creatorScale);
@@ -1156,7 +1156,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   };
 
   return <div className={`lyssna-creator-surface${settings.reduce_motion ? " reduce-motion" : ""}`} ref={setRoot}>
-    <style>{`${css}\n${meterCss}`}</style>
+    <style>{`${css}\n${submitCss}\n${meterCss}`}</style>
     <input type="file" ref={picker} hidden accept="audio/*,.wav,.flac,.mp3,.m4a,.ogg,.opus" onChange={(event) => {
       const file = event.currentTarget.files?.[0];
       event.currentTarget.value = "";
@@ -1240,11 +1240,11 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
               return true;
             } catch (why) { notify(String(why), true); return false; }
           }}
-          onSubmit={async (song, text, appleOriginal, format, assist) => {
+          onSubmit={async (song, text, review, appleOriginal, format, assist) => {
             const spotify: SpotifyTrack = song.spotify ?? { id: song.id, local: song.is_local ? true : undefined, title: song.name, cover: song.album.images[0]?.url ?? "",
               album: song.album.name, artists: song.artists.map(({ name }) => name).join(", "), artistLinks: song.artists };
             const target = song.is_local && current?.uri === song.uri ? { ...spotify, isrc: localIsrc } : spotify;
-            return submitLyssnaTtml(new File([text], "lyrics.ttml"), target, host, confirmFirstUpload, appleOriginal, format, assist);
+            return submitLyssnaTtml(new File([text], "lyrics.ttml"), target, host, review, appleOriginal, format, assist);
           }}
           renderPreview={(lyrics, position, song) => {
             const cover = current?.uri === song.uri ? track?.cover : song.album.images[0]?.url;

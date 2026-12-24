@@ -1,3 +1,4 @@
+import { ReviewSkeleton } from "./review-skeleton";
 import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check, CheckCheck, ExternalLink, FilePenLine, Play, RefreshCw, UserRound } from "lucide-react";
 import type { Host } from "./host";
@@ -430,7 +431,7 @@ export function SyncFeedback({ pendingRows, onDetail, unreadCount, children, foo
         <button type="button" className="review-icon" aria-label="Refresh submission" title="Refresh submission"
           onClick={() => void openDetail(detailId)}><RefreshCw size={15} /></button>
       </div>
-      {!detail && !detailError && <p className="review-empty" role="status">Loading submission…</p>}
+      {!detail && !detailError && <ReviewSkeleton rows={1} label="Loading submission" />}
       {detail && submitter && <>
         <div className="whats-new-feedback-song">
           <TrackArtwork src={track?.cover} className="review-cover" />
@@ -490,7 +491,7 @@ export function SyncFeedback({ pendingRows, onDetail, unreadCount, children, foo
                 <ul className="review-list">{submissions.map(feedbackRow)}</ul>
               </section> : null;
             })}
-            {loading && !list ? <p className="review-empty" role="status">Loading syncs...</p> :
+            {loading && !list ? <ReviewSkeleton rows={4} label="Loading syncs" /> :
               !items.length && !otherSubmissions.length && <p className="review-empty">No past syncs.</p>}
         {!!otherSubmissions.length && <details className="whats-new-other-submissions">
           <summary>Other submissions</summary>

@@ -1005,15 +1005,7 @@
   scrollbar-width: thin;
 }
 .format-results > * { flex: none; }
-.format-panel[data-sync-review] {
-  --panel-width: min(680px, 90vw);
-  max-height: min(82vh, 820px);
-}
 .sync-diff {
-  border: 1px solid #ffffff24;
-  border-radius: 10px;
-  padding: 12px;
-  background: #0002;
   line-height: 1.5;
 }
 .sync-diff p {
@@ -1052,11 +1044,14 @@
   color: var(--muted);
   font-size: 12px;
 }
-.sync-diff-row, .sync-diff details {
+.sync-diff details {
   border-top: 1px solid #ffffff17;
 }
 .sync-diff-row {
-  padding: 8px 0;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #ffffff08;
 }
 .sync-diff-row small, .sync-diff-side time {
   color: var(--muted);

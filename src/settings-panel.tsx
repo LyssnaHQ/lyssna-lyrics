@@ -61,7 +61,7 @@ const mainTabs = [
 const creatorTabs = [["Settings", Settings2], ["Shortcuts", Pin], ["Controls", Keyboard]] as const;
 type CreatorTab = (typeof creatorTabs)[number][0];
 type Tab = (typeof mainTabs)[number][0] | CreatorTab | "Account" | "Seasonal effects";
-type Section<T extends Tab = Tab> = [tab: T, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean | 3, menu?: "automation"];
+type Section<T extends Tab = Tab> = [tab: T, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean | 3, menu?: "automation", detail?: string];
 export type CreatorSettingsSection = Section<CreatorTab>;
 export type RenderCreatorSettings = (sections: CreatorSettingsSection[], close: () => void, controlsAction: ReactNode) => ReactNode;
 const placeKey = "lyssna-lyrics.settings-place";
@@ -914,8 +914,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
             {!searching && tab === "Account" &&
               <AccountSettings ready={options.lyssnaSignIn === true} host={host} track={track} playlistNotice={playlistNotice}
                 consumeSignInRequest={signInRequested ? consumeSignInRequest : undefined} {...account} />}
-            {sections.filter(section => section[3].length && (submenu ? section[5] === submenu : searching || (!section[5] && section[0] === tab))).map(([key, title, icon, rows, columns]) => (
-              <SettingsSection key={`${key}-${title}`} category={key} title={title} icon={icon} columns={columns}>{rows}</SettingsSection>
+            {sections.filter(section => section[3].length && (submenu ? section[5] === submenu : searching || (!section[5] && section[0] === tab))).map(([key, title, icon, rows, columns, , detail]) => (
+              <SettingsSection key={`${key}-${title}`} category={key} title={title} icon={icon} columns={columns} detail={detail}>{rows}</SettingsSection>
             ))}
             {!creatorSections && (searching || tab === "Spotify Tweaks") && <EnhancementsSection notice={report} starryNight={starryNight}
               managePerformance={submenuButton("performance", "Manage")} />}

@@ -674,6 +674,76 @@ button.setting-badge:focus-visible {
     border-inline-start: 1px solid light-dark(#0000000d, #ffffff0d);
   }
 }
+.lyrics-settings-section h3 small {
+  margin-inline-start: auto;
+  text-transform: none;
+  font-size: 12px;
+  letter-spacing: normal;
+}
+.lyrics-settings-group:has(> .setting-tile) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 6px;
+  border: none;
+  box-shadow: none;
+  background: none;
+}
+.lyrics-settings .setting-row.setting-tile {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  border: none;
+}
+.setting-tile .setting-badge { flex: none; }
+.lyrics-settings .ttml-pin-choice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+  min-height: 38px;
+  cursor: pointer;
+  padding: 7px 10px;
+  border: 1px solid light-dark(#00000014, #ffffff14);
+  border-radius: 8px;
+  background: light-dark(#0000000a, #ffffff0f);
+  color: light-dark(#000, #fff);
+  font-size: 12.5px;
+  text-align: left;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.ttml-pin-choice svg {
+  flex: none;
+}
+.ttml-pin-choice span {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.ttml-pin-choice .ttml-pin-mark {
+  color: var(--green, #1ed760);
+  fill: currentColor;
+}
+.lyrics-settings .ttml-pin-choice:hover {
+  background: light-dark(#00000014, #ffffff1f);
+}
+.lyrics-settings .ttml-pin-choice[aria-pressed="false"] {
+  border-style: dashed;
+  background: transparent;
+  color: light-dark(#00000080, #ffffff73);
+}
+.lyrics-settings .ttml-pin-choice[aria-pressed="false"] .ttml-pin-mark {
+  color: inherit;
+  fill: none;
+}
+.lyrics-settings .ttml-pin-choice[aria-pressed="false"]:hover {
+  background: light-dark(#0000000a, #ffffff0a);
+  color: light-dark(#000, #fff);
+}
 .settings-folder-list {
   padding: 0 12px 12px;
 }

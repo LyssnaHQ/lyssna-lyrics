@@ -4,7 +4,7 @@ import type { Host, Track } from "./host";
 import { rememberSubmittedTrack, syncFeedbackChanged } from "./creator/submission-feedback";
 import { FormatFailure, type FormatOptions, type FormatReport } from "./creator/format-check";
 import { readActAs, withActAs } from "./lyssna-act-as";
-import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile } from "./lyssna-account";
+import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, lyssnaSessionIdentity, readLyssnaProfile } from "./lyssna-account";
 import { lyssnaCooldownDiagnostic, lyssnaRetryAt, retryAfterMs } from "./lyssna-api";
 import { diagnosticLoggingEnabled, logDiagnostic } from "./diagnostics";
 import { readLyssnaLyrics } from "./lyssna-provider";
@@ -75,9 +75,28 @@ export async function submissionBody(ttml: string, track: Track, host: Host, app
   return { payload, body, original, validIsrc };
 }
 
-export async function submitLyssnaTtml(file: File, track: Track, host: Host, confirmFirstUpload: () => Promise<boolean>, appleOriginal?: AppleOriginal, format?: FormatOptions, assist?: AssistHints) {
-  if (!hasLyssnaSession()) throw new Error(submissionErrors.unauthorized);
+export type UploadReview = Awaited<ReturnType<typeof checkUploadHistory>>;
+
+export async function checkUploadHistory() {
+  const session = lyssnaSessionIdentity();
+  if (!session) throw new Error(submissionErrors.unauthorized);
   const actingAs = readActAs();
+  const assertCurrent = () => {
+    if (session !== lyssnaSessionIdentity() || readActAs()?.id !== actingAs?.id)
+      throw new Error("The account changed. Reopen the submission to review it again.");
+  };
+  const history = await lyssnaAccountRequest(withActAs("/v1/me/submissions?limit=1", actingAs)).catch(() => undefined);
+  if (!hasLyssnaSession()) throw new Error(submissionErrors.unauthorized);
+  if (history?.status === 403) throw new Error(submissionErrors.insufficient_scope);
+  if (uploadLimited("history", history)) throw new Error("Lyssna is rate limiting uploads. Try again later.");
+  const submissions: unknown = history?.ok ? await history.json().catch(() => null) : null;
+  if (!Array.isArray(submissions)) throw new Error("Couldn’t check your Lyssna upload history. Try again later.");
+  assertCurrent();
+  return { first: submissions.length === 0, assertCurrent };
+}
+
+export async function submitLyssnaTtml(file: File, track: Track, host: Host, confirmation: UploadReview | (() => Promise<boolean>), appleOriginal?: AppleOriginal, format?: FormatOptions, assist?: AssistHints) {
+  if (!hasLyssnaSession()) throw new Error(submissionErrors.unauthorized);
   const local = !!localSongTags(track.id);
   const localIsrc = local ? normalizeIsrc(track.isrc) : undefined;
   if (local && !localIsrc) throw new Error("Match the local file to an ISRC before submitting lyrics.");
@@ -87,19 +106,16 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
 
   const ttml = await file.text();
   if (!ttml.trim()) throw new Error("The TTML file is empty.");
-  const history = await lyssnaAccountRequest("/v1/me/submissions?limit=1").catch(() => undefined);
-  if (!hasLyssnaSession()) throw new Error(submissionErrors.unauthorized);
-  if (history?.status === 403) throw new Error(submissionErrors.insufficient_scope);
-  if (uploadLimited("history", history)) throw new Error("Lyssna is rate limiting uploads. Try again later.");
-  const submissions: unknown = history?.ok ? await history.json().catch(() => null) : null;
-  if (!Array.isArray(submissions)) throw new Error("Couldn’t check your Lyssna upload history. Try again later.");
-  if (submissions.length === 0 && !await confirmFirstUpload()) return;
+  const review = typeof confirmation === "function" ? await checkUploadHistory() : confirmation;
+  if (typeof confirmation === "function" && review.first && !await confirmation()) return;
+  review.assertCurrent();
 
+  const actingAs = readActAs();
   const path = actingAs ? withActAs("/v1/submissions", actingAs) : "/v1/submissions";
   const accountId = (cachedLyssnaProfile() ?? await readLyssnaProfile().catch(() => undefined))?.id;
   const { payload, body, original, validIsrc } = await submissionBody(ttml, track, host, appleOriginal, format, assist);
   const send = (payload: object) => {
-    if (readActAs()?.id !== actingAs?.id) throw new Error("The acting account changed. Your draft is still saved.");
+    review.assertCurrent();
     return assistRequest(path, payload, undefined, accountId).catch(() => {
       throw new Error("Couldn’t confirm the upload. Check your submissions on Lyssna before trying again.");
     });

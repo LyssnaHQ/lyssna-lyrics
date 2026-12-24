@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { capital, plain, reducedGroups, summaryParts, type CreditRow } from "./credit-breakdown";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Host } from "../host";
 import { assistRequest } from "../assist-request";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaSessionIdentity } from "../lyssna-account";
@@ -15,7 +17,7 @@ type Estimate = {
   current: { share: number }; estimated: { share: number }; change: { share: number };
   basis: "served" | "apple_music" | "none";
   summary: Record<string, number>;
-  breakdown?: { label: string; reason?: string; withheld: number; credited: number; full: number; verified: boolean }[];
+  breakdown?: CreditRow[];
   verification: { status: string; no_match?: string[]; unverified?: string[] };
   notes?: string[];
 };
@@ -65,15 +67,14 @@ async function estimate({ host, track, localIsrc, apple, lines, draft, xml, form
 }
 
 const number = (n: number) => Number(n.toFixed(2));
-const names = (values: string[]) => values.map(value => value.replaceAll("_", " ")).join(", ");
 
 export function CreditPreview(props: Props) {
-  const [result, setResult] = useState<Estimate | string | null>("Estimating credit...");
+  const [result, setResult] = useState<Estimate | string | null>();
   const { host, track, localIsrc, apple, lines, draft, xml, format } = props;
   const opened = useRef(props.corrected);
   useEffect(() => {
     let live = true;
-    setResult("Estimating credit...");
+    setResult(undefined);
     const timer = window.setTimeout(() => {
       opened.current = true;
       queue = queue.then(async () => {
@@ -90,35 +91,129 @@ export function CreditPreview(props: Props) {
     return () => { live = false; window.clearTimeout(timer); };
   }, [host, track, localIsrc, apple, lines, draft, xml, format]);
   if (result === null) return null;
-  if (typeof result === "string") return <p className="format-note" role="status">{result}</p>;
-  const { current, estimated, change, verification, summary, basis } = result;
-  const reduced = result.breakdown?.filter(row => row.withheld > 0) ?? [];
-  const approximate = ["unavailable", "nothing_to_compare"].includes(verification.status);
-  return <section className="sync-diff">
-    <strong>Your estimated credit{approximate && " (approximate)"}</strong>
-    <div className="sync-diff-counts">
-      <span>Current <b>{number(current.share)}%</b></span>
-      <span>After approval <b>{number(estimated.share)}%</b></span>
-      <span>Change <b>{change.share > 0 && "+"}{number(change.share)} points</b></span>
+  if (result === undefined) return <section className="submit-check-estimate">
+    <h4>Your estimated credit</h4>
+    <div className="submit-check-card submit-check-credit loading">
+      <div className="submit-check-share">
+        <b aria-hidden="true">--%</b>
+        <span role="status">Estimating your credit...</span>
+      </div>
+      <div className="submit-check-bar" />
     </div>
-    <p>{basis === "served" ? "Compared with approved lyrics." : basis === "apple_music" ? "Compared with Apple Music." : "First sync for this song."}</p>
-    <p>Syllables timed automatically {summary.syllables_auto_timed}, manually {summary.syllables_manual}.
-      {" "}Sections imported {summary.sections_imported}, edited by hand {summary.sections_manual}.</p>
-    {approximate && <p>Genius couldn't be checked. Your share may drop when you submit.</p>}
-    {verification.status === "off" && <p>This server does not check Genius imports.</p>}
-    {!!verification.no_match?.length && <p>Lyssna found no matching imports for {names(verification.no_match)}.</p>}
-    {!!verification.unverified?.length && <p>Reported by Creator only, {names(verification.unverified)}.</p>}
-    {result.notes?.map((note, i) => <p key={i}>{note}</p>)}
-    <details>
-      <summary>How Lyssna estimated your credit</summary>
-      {Object.entries(summary).filter(([key, n]) => n && !/^(sections|syllables)_/.test(key)).map(([key, n]) =>
-        <p key={key}>{names([key])} <b>{n}</b></p>)}
-      {reduced.map((row, i) => <div key={i}>
-        <strong>{row.label}</strong>
-        <p>{number(row.credited)} of {number(row.full)} units credited, {number(row.withheld)} withheld.
-          {" "}{row.verified ? "Verified by Lyssna." : "Reported by Creator."} {row.reason}</p>
-      </div>)}
-      <p>Correcting imported words or sections and retiming syllables by ear can earn full credit.</p>
-    </details>
   </section>;
+  if (typeof result === "string") return <p className="submit-check-note" role="status">{result}</p>;
+  return <Credit estimate={result} />;
+}
+
+const BASIS = {
+  served: "Compared with the approved lyrics.",
+  apple_music: "Compared with Apple Music.",
+  none: "First sync for this song.",
+};
+
+function Item({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <li>
+      <strong>{title}</strong>
+      <small>{children}</small>
+    </li>
+  );
+}
+
+function Credit({ estimate }: { estimate: Estimate }) {
+  const { current, estimated, change, verification, summary, basis } = estimate;
+  const approximate = ["unavailable", "nothing_to_compare"].includes(
+    verification.status,
+  );
+  const parts = summaryParts(summary);
+  const reduced = reducedGroups(estimate.breakdown ?? []);
+  const kept = Math.min(current.share, estimated.share);
+  return (
+    <section className="submit-check-estimate" aria-label="Your estimated credit">
+      <h4>Your estimated credit{approximate && " (approximate)"}</h4>
+      <div className="submit-check-card submit-check-credit">
+        <div className="submit-check-share">
+          <b>{number(estimated.share)}%</b>
+          <span>once approved</span>
+          {change.share !== 0 && (
+            <em className={change.share < 0 ? "down" : undefined}>
+              <span>
+                {change.share > 0 && "+"}
+                {number(change.share)} {Math.abs(number(change.share)) === 1 ? "point" : "points"}
+              </span>
+            </em>
+          )}
+        </div>
+        <div className="submit-check-bar" aria-hidden="true">
+          <i style={{ width: `${kept}%` }} />
+          <i
+            className={change.share < 0 ? "down" : "up"}
+            style={{ width: `${Math.abs(estimated.share - current.share)}%` }}
+          />
+        </div>
+        <p>
+          Now {number(current.share)}%. {BASIS[basis]}
+          {approximate &&
+            " Genius couldn't be checked, so your share may drop when you submit."}
+        </p>
+      </div>
+      <details>
+        <summary>How this was worked out <ChevronDown size={15} /></summary>
+        <div className="submit-check-why">
+          {parts.length > 0 && (
+            <div className="submit-check-card">
+              <h5>What you're adding</h5>
+              <ul className="submit-check-items">
+                {parts.map(([title, detail]) => (
+                  <Item key={title} title={title}>
+                    {detail}
+                  </Item>
+                ))}
+              </ul>
+            </div>
+          )}
+          {reduced.map((group, at) => (
+            <div className="submit-check-card" key={at}>
+              <h5>{group.title}</h5>
+              <p>
+                {group.reason && `${group.reason} `}
+                {group.verified
+                  ? "Checked by Lyssna."
+                  : "Reported by the editor."}
+              </p>
+              <ul className="submit-check-items">
+                {group.rows.map((row, index) => (
+                  <Item key={index} title={row.title}>
+                    {number(row.credited)} of {number(row.full)} counted
+                  </Item>
+                ))}
+              </ul>
+            </div>
+          ))}
+          {!!verification.no_match?.length && (
+            <div className="submit-check-card">
+              <h5>Imports not found in the file</h5>
+              <p>{capital(plain(verification.no_match))}</p>
+            </div>
+          )}
+          {!!verification.unverified?.length && (
+            <div className="submit-check-card">
+              <h5>Reported by the editor only</h5>
+              <p>{capital(plain(verification.unverified))}</p>
+            </div>
+          )}
+          <div className="submit-check-card">
+            <h5>Good to know</h5>
+            <ul className="submit-check-notes">
+              {estimate.notes?.map((note, at) => (
+                <li key={at}>{note}</li>
+              ))}
+              {verification.status === "off" && <li>This server does not check Genius imports.</li>}
+              <li>Correcting imported words or sections and retiming syllables by ear can earn full credit.</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+    </section>
+  );
 }

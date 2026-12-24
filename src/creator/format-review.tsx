@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, LoaderCircle, ChevronDown, LocateFixed, X } from "lucide-react";
+import { AlertTriangle, Check, LoaderCircle, ChevronDown, ExternalLink, LocateFixed, Send, X } from "lucide-react";
+import { uploadNotice, uploadTerms, type useUploadReview } from "../first-upload-notice";
 import { dismissOnBackdrop } from "../backdrop";
 import { autoFix, checkFormatting, formatTargets, saveFormatStyle, type StyleOverride, type FormatIssue, type FormatOptions, type FormatReport } from "./format-check";
 import { cachedLyssnaProfile, lyssnaNeedsStaffAccess } from "../lyssna-account";
@@ -55,7 +56,8 @@ export function useLiveFormatting(uri: string | undefined, revision: string | un
   return { report, status, indicator, onChecked, run, invalidate, pending: !!draft && !paused && !current };
 }
 
-export function FormatReview({ credit, syncComparison, run, invalidate, artist, songId, anchor, ttml, lines, context, options, initial, onChecked, onOptions, onClose, onGo, locked, coverage, onConfirm, action }: {
+export function FormatReview({ uploadCheck, credit, syncComparison, run, invalidate, artist, songId, anchor, ttml, lines, context, options, initial, onChecked, onOptions, onClose, onGo, locked, coverage, onConfirm, action }: {
+  uploadCheck?: ReturnType<typeof useUploadReview>;
   credit?: React.ReactNode;
   syncComparison?: SyncComparison;
   invalidate(): void;
@@ -126,23 +128,14 @@ export function FormatReview({ credit, syncComparison, run, invalidate, artist, 
   const batch = useMemo(() => report && !locked && !dirty && !pending && !error
     ? autoFix(lines, report, coverage === "untimed", { targets, disputes: options.disputes }) : undefined,
     [report, locked, dirty, pending, error, lines, coverage, targets, options.disputes]);
-  // Only the first check started by Submit can continue automatically.
-  // Rechecks, manual reviews and reports returned by a rejected upload cannot.
   const clean = report?.passed && !report.needs_version && !report.issues.length && !report.skipped.length;
-  const firstSubmit = useRef(!!onConfirm && !initial);
-  const checking = firstSubmit.current && !credit && (!syncComparison || syncComparison === "loading") &&
-    !dirty && !error && (!report || clean);
-  useEffect(() => {
-    if (!firstSubmit.current) return;
-    if (!checking) {
-      firstSubmit.current = false;
-      return;
-    }
-    if (!pending && clean && !syncComparison && onConfirm) {
-      firstSubmit.current = false;
-      onConfirm();
-    }
-  }, [checking, pending, clean, syncComparison, onConfirm]);
+  const first = uploadCheck?.review?.first;
+  const blocked = pending || dirty || !!error || !report || (report.enforced && !report.passed);
+  const artistNames = artists?.join(", ");
+  const issueCounts = [
+    errors && `${errors} ${errors === 1 ? "error" : "errors"}`,
+    warnings && `${warnings} ${warnings === 1 ? "warning" : "warnings"}`,
+  ].filter(Boolean).join(", ");
   const recheck = (next: FormatOptions) => {
     onOptions(next);
     setRequest(next);
@@ -172,106 +165,137 @@ export function FormatReview({ credit, syncComparison, run, invalidate, artist, 
     const rank = (key: string) => order.includes(key) ? order.indexOf(key) : order.length;
     return [...result].sort(([a], [b]) => rank(a) - rank(b));
   }, [report, filter, options.disputes]);
-  // The editor's submit button shows progress and can cancel the check.
-  if (checking) return null;
+  const recheckButton = <button disabled={pending} onClick={() => setRequest({ ...options })}>{pending ? "Checking..." : "Recheck"}</button>;
+  const formatResults = <>
+    {(error || styleError) && <div role="alert">{error || styleError}</div>}
+    {report && <>
+      <p className="format-status" role="status">
+        {dirty ? "Recheck to confirm changes." : !report.enforced ? "Advisory only. Uploads are allowed." :
+          report.passed ? "Formatting passed." : "Resolve blocking errors before submitting."}
+      </p>
+      <div className="format-version">
+        <span>{report.needs_version && !version?.used ? "Is this the explicit or clean version?" :
+          version?.used ? `Censoring follows the ${version.used} version` : "Song version"}
+          <small>{options.content_version ? "Your choice. Reviewers will see this." :
+            version?.source === "spotify" ? "From Spotify" : version?.source === "apple_music" ? "From Apple Music" : "Automatic"}</small>
+        </span>
+        <span className="format-version-pick" role="group" aria-label="Song version">
+          {(["explicit", "clean"] as const).map(name => <button key={name} disabled={pending}
+            aria-pressed={(options.content_version ?? version?.used) === name}
+            onClick={() => recheck({ ...options, content_version: name === version?.detected && !report.needs_version ? undefined : name })}>
+            {name === "explicit" ? "Explicit" : "Clean"}</button>)}
+        </span>
+        {options.content_version && <button className="format-link" disabled={pending}
+          onClick={() => recheck({ ...options, content_version: undefined })}>Use automatic</button>}
+      </div>
+      {style && <div className="format-version">
+        <span>Capitalisation <strong>{({ normal: "Sentence case", lowercase: "lowercase", uppercase: "UPPERCASE" })[style]}</strong>
+          {moderator && songId && <small>Applies to this song only</small>}</span>
+        {moderator && songId && <span className="format-version-pick" role="group" aria-label="This song's capitalisation">
+          {(["normal", "lowercase", "uppercase"] as const).map(next =>
+            <button key={next} disabled={pending} aria-label={next} aria-pressed={style === next}
+              onClick={() => next !== style && void saveStyle({ song_id: songId, style: next })}>
+              {next === "normal" ? "Aa" : next === "lowercase" ? "aa" : "AA"}</button>)}
+        </span>}
+      </div>}
+      {region && <div className="format-version">
+        <span>Spelling <strong>{({ american: "American English", british: "British English", canadian: "Canadian English" })[region]}</strong>
+          {moderator && primary && <small>Applies to every song led by {primary}</small>}</span>
+        {moderator && primary && <span className="format-version-pick" role="group" aria-label={`${primary}'s spelling`}>
+          {(["american", "british", "canadian"] as const).map(next =>
+            <button key={next} disabled={pending} aria-label={next} aria-pressed={region === next}
+              onClick={() => next !== region && void saveStyle({ artist: primary, region: next })}>
+              {({ american: "US", british: "UK", canadian: "CA" })[next]}</button>)}
+        </span>}
+      </div>}
+      {report.skipped.map(item => <p className="format-note" key={item.rule}>Skipped {item.rule} ({item.reason.replaceAll("_", " ")}).</p>)}
+      <div className="format-actions">
+        <div className="format-version-pick" role="group" aria-label="Filter issues">
+          {Object.entries({ all: `All (${report.issues.length})`, error: `Errors (${errors})`, warning: `Warnings (${warnings})` })
+            .map(([key, label]) => <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}
+        </div>
+        <button className="primary" disabled={!batch} title="Apply unambiguous suggestions across all issues" onClick={() => {
+          if (!batch) return;
+          const changes = new Map<number, CreatorLine>();
+          batch.lines.forEach((row, i) => { if (row !== lines[i]) changes.set(i, row); });
+          const first = changes.keys().next().value;
+          if (first !== undefined) onGo(first, 0, changes);
+        }}>Fix all{batch && ` (${batch.fixed})`}</button>
+      </div>
+      {!groups.length && <p className="format-note">{report.issues.length ? "No matching issues." : "No problems found."}</p>}
+      {groups.map(([category, indices]) => <section className="format-group" key={category}>
+        <h4>{category === "content_version" ? "Song version" : category.replaceAll("_", " ")} <span>{indices.length}</span></h4>
+        {indices.map(i => {
+          const issue = report.issues[i];
+          const { index, text, unitIndex = 0, replace, split } = targets[i];
+          const dispute = disputes.find(d => d.issue_id === issue.id);
+          const fix = (value: string) => !locked && !pending ? replace?.(value) : undefined;
+          return <FormatIssueRow key={issue.id} issue={issue} text={text} row={index} note={dispute?.note ?? (dispute ? "" : undefined)}
+            onSplit={split && index !== undefined && !locked && !pending ? () => onGo(index, unitIndex, new Map([[index, split]])) : undefined}
+            fixable={value => !!fix(value)} onFix={value => { const changes = fix(value); if (index !== undefined && changes) onGo(index, unitIndex, changes); }}
+            onJump={() => { if (index !== undefined) onGo(index, unitIndex); }}
+            canDispute={!pending && (!!dispute || disputes.length < 200)}
+            onDispute={note => {
+              const rest = disputes.filter(d => d.issue_id !== issue.id);
+              recheck({ ...options, disputes: note === null ? rest : [...rest, { issue_id: issue.id, note: note.trim() || undefined }] });
+            }} />;
+        })}
+      </section>)}
+    </>}
+  </>;
   return <div className={`ttml-dialog-backdrop${anchor ? " format-popover" : ""}`} {...dismissOnBackdrop(onClose)}>
-    <section className="ttml-dialog format-panel" data-sync-review={!!credit || !!syncComparison || undefined} role="dialog" aria-modal="true" aria-label="Check formatting"
+    <section className={`ttml-dialog format-panel${onConfirm ? " submit-check" : ""}`} role="dialog" aria-modal="true"
+      aria-label={onConfirm ? "Review before submitting" : "Check formatting"}
       style={anchor ? { top: `clamp(8px, ${anchor.bottom + 6}px, 30vh - 8px)`,
         left: `clamp(8px, ${anchor.left + anchor.width / 2}px - var(--panel-width) / 2, 100% - var(--panel-width) - 8px)` } : undefined}
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
-      <header className="format-panel-head">
-        <strong>{onConfirm ? "Review before submitting" : "Formatting check"}</strong>
+      {onConfirm ? <header>
+        <span className="ttml-meta-icon"><Send size={18} /></span>
+        <div className="submit-check-title">
+          <h3 title={title}>{action === "resend" ? "Resend" : "Submit"} {title}</h3>
+          {artistNames && <p title={artistNames}>{artistNames}</p>}
+        </div>
+        <button autoFocus className="ttml-meta-close" aria-label="Close submission review" onClick={onClose}><X size={16} /></button>
+      </header> : <header className="format-panel-head">
+        <strong>Formatting check</strong>
         <span className="ttml-format-beta">Beta</span>
-        <button disabled={pending} onClick={() => setRequest({ ...options })}>{pending ? "Checking..." : "Recheck"}</button>
+        {recheckButton}
         <button autoFocus aria-label="Close formatting review" onClick={onClose}><X size={16} /></button>
-      </header>
-      <div className="format-results">
-        {credit}
-        {syncComparison && <SyncDiff comparison={syncComparison} />}
-        {(error || styleError) && <div role="alert">{error || styleError}</div>}
-        {report && <>
-          <p className="format-status" role="status">
-            {dirty ? "Recheck to confirm changes." : !report.enforced ? "Advisory only. Uploads are allowed." :
-              report.passed ? "Formatting passed." : "Resolve blocking errors before submitting."}
-          </p>
-          <div className="format-version">
-            <span>{report.needs_version && !version?.used ? "Is this the explicit or clean version?" :
-              version?.used ? `Censoring follows the ${version.used} version` : "Song version"}
-              <small>{options.content_version ? "Your choice. Reviewers will see this." :
-                version?.source === "spotify" ? "From Spotify" : version?.source === "apple_music" ? "From Apple Music" : "Automatic"}</small>
-            </span>
-            <span className="format-version-pick" role="group" aria-label="Song version">
-              {(["explicit", "clean"] as const).map(name => <button key={name} disabled={pending}
-                aria-pressed={(options.content_version ?? version?.used) === name}
-                onClick={() => recheck({ ...options, content_version: name === version?.detected && !report.needs_version ? undefined : name })}>
-                {name === "explicit" ? "Explicit" : "Clean"}</button>)}
-            </span>
-            {options.content_version && <button className="format-link" disabled={pending}
-              onClick={() => recheck({ ...options, content_version: undefined })}>Use automatic</button>}
-          </div>
-          {style && <div className="format-version">
-            <span>Capitalisation <strong>{({ normal: "Sentence case", lowercase: "lowercase", uppercase: "UPPERCASE" })[style]}</strong>
-              {moderator && songId && <small>Applies to this song only</small>}</span>
-            {moderator && songId && <span className="format-version-pick" role="group" aria-label="This song's capitalisation">
-              {(["normal", "lowercase", "uppercase"] as const).map(next =>
-                <button key={next} disabled={pending} aria-label={next} aria-pressed={style === next}
-                  onClick={() => next !== style && void saveStyle({ song_id: songId, style: next })}>
-                  {next === "normal" ? "Aa" : next === "lowercase" ? "aa" : "AA"}</button>)}
-            </span>}
-          </div>}
-          {region && <div className="format-version">
-            <span>Spelling <strong>{({ american: "American English", british: "British English", canadian: "Canadian English" })[region]}</strong>
-              {moderator && primary && <small>Applies to every song led by {primary}</small>}</span>
-            {moderator && primary && <span className="format-version-pick" role="group" aria-label={`${primary}'s spelling`}>
-              {(["american", "british", "canadian"] as const).map(next =>
-                <button key={next} disabled={pending} aria-label={next} aria-pressed={region === next}
-                  onClick={() => next !== region && void saveStyle({ artist: primary, region: next })}>
-                  {({ american: "US", british: "UK", canadian: "CA" })[next]}</button>)}
-            </span>}
-          </div>}
-          {report.skipped.map(item => <p className="format-note" key={item.rule}>Skipped {item.rule} ({item.reason.replaceAll("_", " ")}).</p>)}
-          <div className="format-actions">
-            <div className="format-version-pick" role="group" aria-label="Filter issues">
-              {Object.entries({ all: `All (${report.issues.length})`, error: `Errors (${errors})`, warning: `Warnings (${warnings})` })
-                .map(([key, label]) => <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}
+      </header>}
+      <div className={onConfirm ? "format-results submit-check-body" : "format-results"}>
+        {onConfirm && uploadCheck && !uploadCheck.review && (uploadCheck.error
+          ? <div role="alert" className="submit-check-card">{uploadCheck.error}
+              <button onClick={uploadCheck.retry}>Try again</button>
             </div>
-            <button className="primary" disabled={!batch} title="Apply unambiguous suggestions across all issues" onClick={() => {
-              if (!batch) return;
-              const changes = new Map<number, CreatorLine>();
-              batch.lines.forEach((row, i) => { if (row !== lines[i]) changes.set(i, row); });
-              const first = changes.keys().next().value;
-              if (first !== undefined) onGo(first, 0, changes);
-            }}>Fix all{batch && ` (${batch.fixed})`}</button>
+          : <p role="status" className="submit-check-note loading">Checking upload history...</p>)}
+        {onConfirm && first && <section className="submit-check-card submit-check-first">
+          <h4>Before your first upload</h4>
+          <p>{uploadNotice}</p>
+          <a href={uploadTerms} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} />Read the Lyssna terms</a>
+        </section>}
+        {syncComparison && <SyncDiff comparison={syncComparison} />}
+        {credit}
+        {onConfirm ? <details className="submit-format" open={!!(error || styleError || dirty || (report && !clean))}>
+          <summary><ChevronDown size={15} /><strong>Formatting check</strong><span className="ttml-format-beta">Beta</span>
+            <span role="status">{pending ? "Checking..." : error ? "Check failed" : clean ? "Passed" :
+              report?.needs_version ? "Choose a version" : issueCounts || "Review"}</span>
+          </summary>
+          <div className="submit-format-body">
+            {recheckButton}
+            {formatResults}
           </div>
-          {!groups.length && <p className="format-note">{report.issues.length ? "No matching issues." : "No problems found."}</p>}
-          {groups.map(([category, indices]) => <section className="format-group" key={category}>
-            <h4>{category === "content_version" ? "Song version" : category.replaceAll("_", " ")} <span>{indices.length}</span></h4>
-            {indices.map(i => {
-              const issue = report.issues[i];
-              const { index, text, unitIndex = 0, replace, split } = targets[i];
-              const dispute = disputes.find(d => d.issue_id === issue.id);
-              const fix = (value: string) => !locked && !pending ? replace?.(value) : undefined;
-              return <FormatIssueRow key={issue.id} issue={issue} text={text} row={index} note={dispute?.note ?? (dispute ? "" : undefined)}
-                onSplit={split && index !== undefined && !locked && !pending ? () => onGo(index, unitIndex, new Map([[index, split]])) : undefined}
-                fixable={value => !!fix(value)} onFix={value => { const changes = fix(value); if (index !== undefined && changes) onGo(index, unitIndex, changes); }}
-                onJump={() => { if (index !== undefined) onGo(index, unitIndex); }}
-                canDispute={!pending && (!!dispute || disputes.length < 200)}
-                onDispute={note => {
-                  const rest = disputes.filter(d => d.issue_id !== issue.id);
-                  recheck({ ...options, disputes: note === null ? rest : [...rest, { issue_id: issue.id, note: note.trim() || undefined }] });
-                }} />;
-            })}
-          </section>)}
-        </>}
+        </details> : formatResults}
       </div>
       <footer className="format-fixes">
-        <small>{coverage === "untimed" ? "Checking untimed lyrics. Recheck after timing." :
-          coverage === "partial" ? "Only exported lyrics are checked. Untimed words are omitted." : "Uses Lyssna's formatting rules."}
-          {disputes.length > 0 && " Editing the lyrics clears disputes."}</small>
+        {(!onConfirm || coverage !== "complete" || disputes.length > 0) && <small>
+          {coverage === "untimed" ? "Checking untimed lyrics. Recheck after timing." :
+            coverage === "partial" ? "Only exported lyrics are checked. Untimed words are omitted." : "Uses Lyssna's formatting rules."}
+          {disputes.length > 0 && " Editing the lyrics clears disputes."}</small>}
         {onConfirm && <>
-          <button onClick={onClose}>Back to editor</button>
-          <button className="primary" disabled={pending || syncComparison === "loading" || dirty || !!error || !report || (report.enforced && !report.passed)}
-            onClick={onConfirm}>{!clean ? `Acknowledge and ${action}` : action === "submit" ? "Submit" : "Resend"}</button>
+          <button onClick={onClose}>Cancel</button>
+          <button className="primary" disabled={blocked || syncComparison === "loading" || (!!uploadCheck && !uploadCheck.review)}
+            onClick={onConfirm}><Send size={15} />{first ? "Agree and submit" : !clean && report ? `Acknowledge and ${action}` :
+              action === "submit" ? "Submit" : "Resend"}</button>
         </>}
       </footer>
     </section>

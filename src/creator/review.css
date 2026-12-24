@@ -611,6 +611,7 @@
   .review-skeleton li {
     animation: review-skeleton-pulse 1.3s ease-in-out infinite alternate;
   }
+  .reduce-motion .review-skeleton li { animation: none; }
   @keyframes review-skeleton-pulse {
     from { opacity: .55; }
     to { opacity: 1; }

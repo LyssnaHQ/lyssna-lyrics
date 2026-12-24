@@ -63,7 +63,8 @@ import { normalizeIsrc } from "../spotify-track-metadata";
 import { within } from "../remote-lyrics";
 import { creatorSpotifyTrack, creatorTrackMeta, readCreatorTrackMetadata } from "./track-metadata";
 import { parseLocalTtml } from "../local-lyrics";
-import type { SubmissionFeedback } from "../lyssna-submission";
+import { useUploadReview } from "../first-upload-notice";
+import type { SubmissionFeedback, UploadReview } from "../lyssna-submission";
 import { FormatReview, useLiveFormatting } from "./format-review";
 import { submissionBaseline, useSyncComparison } from "./sync-diff";
 import { autoFix, FormatFailure, type FormatOptions, type FormatReport } from "./format-check";
@@ -507,7 +508,7 @@ export function TtmlCreator({
   onToggle: () => void;
   onSpeed: (rate: number) => Promise<void>;
   onApply: (track: Track, filename: string, ttml: string) => Promise<boolean>;
-  onSubmit: (track: Track, ttml: string, appleOriginal?: Lyrics["appleOriginal"], format?: FormatOptions, assist?: AssistHints) => Promise<SubmissionFeedback | undefined>;
+  onSubmit: (track: Track, ttml: string, review: UploadReview, appleOriginal?: Lyrics["appleOriginal"], format?: FormatOptions, assist?: AssistHints) => Promise<SubmissionFeedback | undefined>;
   onSubmitted: (feedback: SubmissionFeedback, closeEditor?: boolean) => void;
   onResetToSource: (track: Track) => Promise<Lyrics | undefined>;
   onParse: (
@@ -3529,8 +3530,9 @@ export function TtmlCreator({
   const [submitting, setSubmitting] = useState(false);
   const submittable = !!track?.id && (!track.is_local || !!(here ? localIsrc : track.spotify?.isrc));
   const checkingSubmission = !!formatDialog?.forSubmit;
-  const { comparison: syncComparison, estimate } = useSyncComparison(formatDialog?.baseline, formatDialog?.ttml ?? "");
-  const submitLabel = checkingSubmission ? "Cancel formatting check" : revisionToResend ? "Resend for review" : "Submit to Lyssna";
+  const uploadCheck = useUploadReview(revisionToResend ? undefined : formatDialog?.baseline);
+  const syncComparison = useSyncComparison(formatDialog?.baseline, formatDialog?.ttml ?? "");
+  const submitLabel = checkingSubmission ? "Cancel submitting" : revisionToResend ? "Resend for review" : "Submit to Lyssna";
   const unchangedRevision = !!revisionToResend && !!activeReview && reviewTtml === activeReview.baseline;
   const submissionTtml = () => revisionToResend ? saveReviewTtml() || ttml() : ttml();
   const formatArtists = useMemo(() => track?.artists.map(artist => artist.name), [track]);
@@ -3613,8 +3615,10 @@ export function TtmlCreator({
     setFormatDialog({ uri: track.uri, lines, ttml: submissionTtml(), forSubmit: true, baseline });
   };
   const submit = async () => {
+    const { review } = uploadCheck;
     if (!track || submitting || !formatDialog?.forSubmit || formatDialog.uri !== track.uri ||
         formatDialog.lines !== linesRef.current) return;
+    if (!revisionToResend && !review) return;
     const upload = formatDialog.ttml;
     if (submissionTtml() !== upload) {
       setFormatDialog(undefined);
@@ -3630,7 +3634,7 @@ export function TtmlCreator({
       const feedback = revisionToResend
         ? await resendSync(revisionToResend, { id: track.id, isrc: track.is_local && here ? localIsrc : track.spotify?.isrc },
           upload, formatOptions, hints)
-        : await onSubmit(track, upload, appleOriginal, formatOptions, hints);
+        : await onSubmit(track, upload, review!, appleOriginal, formatOptions, hints);
       if (!feedback) return;
       const latest = current.current;
       const sameSong = latest.uri === track.uri;
@@ -5038,7 +5042,8 @@ export function TtmlCreator({
       )}
       {formatDialog?.uri === track.uri && formatDialog.lines === lines && <FormatReview
         syncComparison={syncComparison}
-        credit={formatDialog.forSubmit && estimate && <CreditPreview corrected={!!formatDialog.pass} host={host} track={track} localIsrc={here ? localIsrc : undefined}
+        uploadCheck={revisionToResend ? undefined : uploadCheck}
+        credit={formatDialog.forSubmit && !revisionToResend && <CreditPreview corrected={!!formatDialog.pass} host={host} track={track} localIsrc={here ? localIsrc : undefined}
           apple={appleOriginal} draft={assist} lines={lines} xml={formatDialog.ttml} format={formatOptions} />}
         key={formatDialog.pass ?? 0}
         songId={activeReview?.songId ?? (state.lyrics_uri === track.uri ? state.lyrics?.lyssna?.songId : undefined)}

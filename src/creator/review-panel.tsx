@@ -1,3 +1,4 @@
+import { ReviewSkeleton } from "../review-skeleton";
 import { ClipboardSection, JumpMenu } from "../clipboard-section";
 import { QueueRow, type PendingSubmission } from "../sync-queue";
 import { SyncFeedback } from "../whats-new-panel";
@@ -207,21 +208,6 @@ function useReviewHistory(account: string | undefined, notifications: LyssnaNoti
   }, []);
 
   return { page, ready, loading, failed, load, remember, lastRequestAt, activity, rememberActivity };
-}
-
-function ReviewSkeleton({ rows, loading = true }: { rows: number; loading?: boolean }) {
-  return (
-    <div className="review-skeleton" role={loading ? "status" : undefined} aria-label={loading ? "Loading submissions" : undefined}>
-      <ul className="review-list" aria-hidden="true">
-        {Array.from({ length: rows }, (_, index) => (
-          <li key={index}>
-            <span className="review-cover" />
-            <span className="review-skeleton-lines"><span /><span /></span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
 }
 
 function ReviewList({ host, active, onPick, historyCache, queueItems, locks, activity, replies }: {

@@ -1,3 +1,4 @@
+import { ReviewSkeleton } from "./review-skeleton";
 import { ClipboardSection } from "./clipboard-section";
 import { Dropdown } from "./dropdown";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, useSyncExternalStore } from "react";
@@ -260,7 +261,7 @@ export function SyncQueue({ host, onPlay, acting, active, revision, children }: 
     </form>}
     {notice && <p role="status">{notice}</p>}
     {(error || loadError) && <p role="alert">{error || loadError}</p>}
-    {!page && loading && !loadError && <p className="review-empty" role="status">Loading Wanted...</p>}
+    {!page && loading && !loadError && <ReviewSkeleton rows={5} label="Loading Wanted" />}
     {page && page.items.length > 0 && <ul className="review-list">
       {page.items.map(item => {
         const quality = item.high_quality ? "Remove high quality mark" : "Mark high quality";

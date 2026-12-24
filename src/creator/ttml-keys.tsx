@@ -1,10 +1,15 @@
 import { creatorPreferenceChanged } from "./preference-event";
 import { Dropdown } from "../dropdown";
 import { automationBadge, creatorAutomations, readAutomationStart, saveAutomationStart, type Automation, type AutomationStart } from "./automations";
-import { shortcutBadge, shortcutGroups, type ShortcutPins } from "./creator-shortcuts";
+import { shortcutBadge, shortcutGroups, type Shortcut, type ShortcutPins } from "./creator-shortcuts";
 import { useCreatorEnvironment } from "./environment";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
-import { FlaskConical, Gauge, GraduationCap, Keyboard, Languages, LayoutTemplate, Move, Pin, RotateCcw, Timer } from "lucide-react";
+import {
+  ArrowRightToLine, AudioLines, Brackets, Copy, Crosshair, Download, Eye, FileInput, FlaskConical, Gauge,
+  Globe, GraduationCap, Headphones, History, Keyboard, Languages, LayoutTemplate, ListChecks, type LucideIcon,
+  MicVocal, Move, Music2, Pin, Redo2, RotateCcw, Settings2, SlidersHorizontal, Tags, Timer, Trash2,
+  Type, Undo2, Upload, Wand2, ZoomIn, ZoomOut,
+} from "lucide-react";
 import { IS_MAC, MODIFIER } from "./environment";
 import { SettingRow, Toggle } from "../lyssna/setting-row";
 import { SettingsRange } from "../lyssna/settings-range";
@@ -14,6 +19,18 @@ import { defaultTimingAssistance, timingAssistanceModes, type TimingAssistance }
 
 import { KEY_ACTIONS } from "./key-actions";
 export { KEY_ACTIONS };
+
+const shortcutIcons: Record<Shortcut, LucideIcon> = {
+  audio: Headphones, share: AudioLines, zoomOut: ZoomOut, zoomIn: ZoomIn, everyLine: Eye,
+  follow: ArrowRightToLine, center: Crosshair, voice: MicVocal, logPitch: Music2,
+  logVolume: SlidersHorizontal, beat: Timer, colors: Settings2,
+  saves: History, metadata: Tags, copy: Copy, genius: Globe, formatCheck: ListChecks, import: Upload, export: Download,
+  romanization: Languages, wordRoman: Languages, calibrate: Timer, readings: Languages,
+  undo: Undo2, redo: Redo2, clearTiming: RotateCcw, source: FileInput,
+  preview: Eye, brackets: Brackets, clearDraft: Trash2, seed: Wand2, text: Type,
+  romanize: Languages, split: Wand2, japanese: Languages,
+};
+
 export type KeyAction = (typeof KEY_ACTIONS)[number][0];
 export type KeyMap = Record<KeyAction, string>;
 
@@ -298,18 +315,27 @@ export function CreatorSettingsDialog({
         <button type="button" className="pill outline" disabled={!pins.hidden.size} onClick={() => pins.change(new Set())}>Pin all</button>
       </SettingRow>,
     ]],
-    ...shortcutGroups.map(([title, group]): CreatorSettingsSection => [
-      "Shortcuts", title, Pin, group.map(([id, label]) => (
-        <SettingRow key={shortcutBadge(id)} label={label} keywords="pin unpin toolbar quick access">
-          <Toggle label={"Pin " + label} checked={!pins.hidden.has(id)} onChange={pinned => {
-            const next = new Set(pins.hidden);
-            if (pinned) next.delete(id);
-            else next.add(id);
-            pins.change(next);
-          }} />
-        </SettingRow>
-      )), title === "Spectrogram" || title === "Files" ? 3 : true,
-    ]),
+    ...shortcutGroups.map(([title, group]): CreatorSettingsSection => {
+      const shown = group.filter(([id]) => !pins.hidden.has(id)).length;
+      const rows = group.map(([id, label]) => {
+        const Icon = shortcutIcons[id];
+        const pinned = !pins.hidden.has(id);
+        return <SettingRow key={shortcutBadge(id)} label={label} keywords="pin unpin toolbar quick access" tile>
+          <button type="button" className="ttml-pin-choice" aria-pressed={pinned}
+            title={`${pinned ? "Hide" : "Show"} ${label}`} onClick={() => {
+              const next = new Set(pins.hidden);
+              if (pinned) next.add(id);
+              else next.delete(id);
+              pins.change(next);
+            }}>
+            <Icon size={15} aria-hidden="true" /><span>{label}</span>
+            <Pin size={13} aria-hidden="true" className="ttml-pin-mark" />
+          </button>
+        </SettingRow>;
+      });
+      return ["Shortcuts", title, Pin, rows, false, undefined,
+        shown === group.length ? "All shown" : `${shown} of ${group.length} shown`];
+    }),
     ["Settings", "Display", Languages, [
       <SettingRow key="creator-romanization-view" label="Romanization display" keywords="latin reading preview transliteration"
         help="Show readings under the words or in their place. You can merge words and add words or lines. Turn romanization off to edit existing text.">

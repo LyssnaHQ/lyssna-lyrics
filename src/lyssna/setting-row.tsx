@@ -26,16 +26,17 @@ function SubmenuBadge({ id }: { id: string }) {
   return <span className="setting-badge" title={`${label} settings in this submenu`}>{label}</span>;
 }
 
-export function SettingsSection({ category, title, icon: Icon, columns, children }: {
+export function SettingsSection({ category, title, icon: Icon, columns, detail, children }: {
   category: string;
   title: string;
   icon: LucideIcon;
   columns?: boolean | 3;
+  detail?: string;
   children: ReactNode;
 }) {
   const query = useContext(SettingsQuery);
   return <section className="lyrics-settings-section">
-    <h3><Icon size={14} aria-hidden="true" />{query.trim() ? `${category} › ${title}` : title}</h3>
+    <h3><Icon size={14} aria-hidden="true" />{query.trim() ? `${category} › ${title}` : title}{detail && <small>{detail}</small>}</h3>
     <div className={`lyrics-settings-group${columns ? " settings-toggle-grid" : ""}`} data-columns={columns === 3 ? 3 : undefined}>
       <SettingLocation.Provider value={`${category} ${title}`}>{children}</SettingLocation.Provider>
     </div>
@@ -65,6 +66,7 @@ export function SettingRow({
   help,
   keywords,
   stacked = false,
+  tile = false,
   settingId,
   hideId,
   labelAction,
@@ -75,6 +77,7 @@ export function SettingRow({
   help?: ReactNode;
   keywords?: string;
   stacked?: boolean;
+  tile?: boolean;
   settingId?: string;
   /** Lets the row be hidden; set by the settings window. */
   hideId?: string;
@@ -91,6 +94,10 @@ export function SettingRow({
   );
   if (!matchesSetting(query, ...text, keywords, location)) return null;
   if (hideId && hiding.allow && hiding.hidden.has(hideId)) return null;
+  if (tile) return <div className="setting-row setting-tile">
+    {children}
+    {settingId && <SettingBadge id={settingId} name={typeof label === "string" ? label : undefined} />}
+  </div>;
   const hideLabel = `Hide ${typeof label === "string" ? label : "this setting"}`;
   return (
     <div
