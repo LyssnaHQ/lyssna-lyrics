@@ -53,7 +53,7 @@ import {
   X,
 } from "lucide-react";
 import { readHiddenShortcuts, shortcutKey, type Shortcut } from "./creator-shortcuts";
-import { IS_MAC, MODIFIER, useCreatorClock, useCreatorEnvironment, useCreatorMenuDismiss, useCreatorTick } from "./environment";
+import { IS_MAC, MODIFIER, useCreatorClock, useCreatorClockState, useCreatorEnvironment, useCreatorMenuDismiss, useCreatorTick } from "./environment";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logCreatorTiming, type DiagnosticFields } from "../diagnostics";
 import type { CreatorState } from "./types";
@@ -2537,7 +2537,17 @@ export function TtmlCreator({
   const wordField = useRef<HTMLInputElement>(null);
   const textRedoField = useRef<HTMLInputElement>(undefined);
   const editable = !draftPreview && !textMode && lines.length > 0 && !previewing;
-  const position = useCreatorClock(isPlaying, heard, { enabled: editable, boundaries: rowTiming.boundaries, tapOffset: offset });
+  const pendingTap = useRef<number | undefined>(undefined);
+  const { position, showTap } = useCreatorClockState(isPlaying, heard, { enabled: editable, boundaries: rowTiming.boundaries, tapOffset: offset });
+  useLayoutEffect(() => {
+    const input = pendingTap.current;
+    if (input === undefined) return;
+    pendingTap.current = undefined;
+    logCreatorTiming(window, "timing-key-render", {
+      inputAtMs: window.performance.timeOrigin + input,
+      renderDelayMs: window.performance.now() - input, positionMs: position,
+    });
+  }, [lines, position, window]);
   useEffect(() => {
     if (!editable || waiting) return;
     let copiedOnPress = false;
@@ -2964,6 +2974,10 @@ export function TtmlCreator({
           const manual = manualTimingCursor.current === cursor;
           const at: Cursor = byLine ? { line: cursor.line, unit: 0 } : manual ? cursor : timingCursor(lines, cursor, rawTime);
           const logTap = (timed: CreatorLine[], stampMs: number, next?: Cursor) => {
+            if (timed !== lines) {
+              showTap(rawTime);
+              if (timing) pendingTap.current = event.timeStamp;
+            }
             if (!timing) return;
             const unit = timed[at.line]?.units[at.unit];
             logCreatorTiming(window, "timing-key", {
@@ -3048,6 +3062,7 @@ export function TtmlCreator({
     showSync,
     lineSync,
     here,
+    showTap,
     tap,
     read,
     offset,

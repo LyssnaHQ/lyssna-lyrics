@@ -127,9 +127,16 @@ export function useCreatorDisplayOffset(playing: boolean, offset: number, tapOff
     [isAuditioning, offset, playing, tapOffset]);
 }
 
-export function useCreatorClock(playing: boolean, offset: number, { enabled = true, boundaries, frameInterval, tapOffset = 0 }: {
+type CreatorClockOptions = {
   enabled?: boolean; boundaries?: number[]; frameInterval?: number; tapOffset?: number;
-} = {}) {
+};
+
+export function useCreatorClock(playing: boolean, offset: number, options?: CreatorClockOptions) {
+  return useCreatorClockState(playing, offset, options).position;
+}
+
+export function useCreatorClockState(playing: boolean, offset: number,
+  { enabled = true, boundaries, frameInterval, tapOffset = 0 }: CreatorClockOptions = {}) {
   const { read } = useCreatorEnvironment();
   const displayOffset = useCreatorDisplayOffset(playing, offset, tapOffset);
   const [position, setPosition] = useState(() => read() + displayOffset());
@@ -156,5 +163,12 @@ export function useCreatorClock(playing: boolean, offset: number, { enabled = tr
     }
     setPosition(next);
   }, frameInterval);
-  return position;
+  const showTap = useCallback((tapMs: number) => {
+    if (!playing || !enabled) return;
+    // The previous position can be cached for an entire word. Refresh in
+    // the same render as the edit, without advancing to a future snapped beat.
+    last.current = undefined;
+    setPosition(tapMs - offset - tapOffset + displayOffset());
+  }, [playing, enabled, offset, tapOffset, displayOffset]);
+  return { position, showTap };
 }
