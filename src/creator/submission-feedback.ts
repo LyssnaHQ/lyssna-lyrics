@@ -1,4 +1,5 @@
 import { assistRequest } from "../assist-request";
+import { refreshSubmittedLyrics } from "../lyric-sources";
 import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile } from "../lyssna-account";
 import { readActAs, withActAs, type ActAs } from "../lyssna-act-as";
 import { lyssnaRequest } from "../lyssna-api";
@@ -197,14 +198,20 @@ export async function replyToSyncFeedback(submission: ReviewSubmission, reply: s
   return (await feedbackRequest(`${idPath(submission.id)}/comments`, { reply, accountId: account.id })).json();
 }
 
-export async function resendSync({ id, revision, submitterId }: ReviewRevision, ttml: string, format?: FormatOptions, assist?: import("./assist").AssistHints) {
+export async function resendSync({ id, revision, submitterId }: ReviewRevision, track: { id: string; isrc?: string },
+  ttml: string, format?: FormatOptions, assist?: import("./assist").AssistHints) {
   const account = await readLyssnaProfile();
   const actingAs = readActAs();
   const accountId = actingAs ? actingAdmin(actingAs) : account?.id;
   if (!submitterId || !accountId || (actingAs?.id ?? accountId) !== submitterId) {
     throw new Error("Switch to the Lyssna account that submitted these lyrics. Your draft is still saved.");
   }
-  return updateSync({ id, revision, submitterId }, ttml, { accountId, actingAs }, format, assist);
+  const result = await updateSync({ id, revision, submitterId }, ttml, { accountId, actingAs }, format, assist);
+  const approved = result.status === "approved";
+  if (result.head_revision_id && result.song_id) refreshSubmittedLyrics(track, {
+    songId: result.song_id, revision: result.head_revision_id, base: revision, pending: !approved, ttml,
+  });
+  return { approved, message: approved ? `${result.song_title} is live on Lyssna.` : `${result.song_title} is waiting for review on Lyssna.` };
 }
 
 async function updateSync({ id, revision, submitterId }: ReviewRevision, ttml: string,
@@ -222,5 +229,5 @@ async function updateSync({ id, revision, submitterId }: ReviewRevision, ttml: s
   });
   const result: ReviewSubmission = await response.json();
   window.dispatchEvent(new Event(syncFeedbackChanged));
-  return { approved: false as const, message: `${result.song_title || head.song_title} is waiting for review on Lyssna.` };
+  return { ...result, song_title: result.song_title || head.song_title };
 }

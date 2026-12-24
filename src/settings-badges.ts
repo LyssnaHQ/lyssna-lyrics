@@ -71,6 +71,8 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   romanized: { revision: 2, label: "Updated" },
   lyrics_translations: { revision: 2, label: "Updated" },
   romaji_as_written: { revision: 1, label: "Updated" },
+  "source:lyssna": { revision: 1, label: "Updated" },
+  lyrics_display_uncurated: { revision: 1, label: "Updated" },
   "source:unison": { revision: 3, label: "Updated" },
   "source:lrclib": { revision: 1, label: "Updated" },
   performanceIdleLayers: { revision: 1, parents: ["enhanceSpotifyPerformance"] },

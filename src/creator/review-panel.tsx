@@ -29,7 +29,7 @@ import { cachedLyssnaProfile, lyssnaNeedsStaffAccess, subscribeLyssnaAccount } f
 import { readActAs, subscribeActAs } from "../lyssna-act-as";
 import type { LyssnaNotifications } from "../lyssna-notifications";
 import { parseLocalTtml } from "../local-lyrics";
-import { refreshPublishedLyrics } from "../lyric-sources";
+import { refreshSubmittedLyrics } from "../lyric-sources";
 import { usePlayback } from "../playback";
 import { watchReleaseToast } from "../release-notices";
 import { readSettings } from "../settings";
@@ -1073,8 +1073,8 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
     const trackId = uri?.split(":").at(-1);
     if (!trackId) return;
     const playing = host.track();
-    refreshPublishedLyrics(playing?.id === trackId ? playing : { id: trackId }, undefined, published.head_revision_id
-      ? { songId: published.song_id, revision: published.head_revision_id }
+    refreshSubmittedLyrics(playing?.id === trackId ? playing : { id: trackId }, published.head_revision_id
+      ? { songId: published.song_id, revision: published.head_revision_id, base: published.base_revision_id }
       : undefined);
   };
   const restoreBlocked = stale || loadingVersion ? "Wait for the latest version."

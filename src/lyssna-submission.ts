@@ -8,6 +8,7 @@ import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssna
 import { lyssnaCooldownDiagnostic, lyssnaRetryAt, retryAfterMs } from "./lyssna-api";
 import { diagnosticLoggingEnabled, logDiagnostic } from "./diagnostics";
 import { readLyssnaLyrics } from "./lyssna-provider";
+import { refreshSubmittedLyrics } from "./lyric-sources";
 import type { AppleOriginal } from "./lyssna/types";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 import { drawLocalArtwork, isLocalArtwork } from "./lyssna/local-artwork";
@@ -125,7 +126,8 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
     throw new Error("Couldn’t upload to Lyssna. Try again later.");
   }
   const result = await response.json().catch(() => null) as {
-    id?: string; submission_id?: string; updated?: boolean; status?: string; song_id?: string; song_title?: string; kind?: string; head_revision_id?: string;
+    id?: string; submission_id?: string; updated?: boolean; status?: string; song_id?: string; song_title?: string; kind?: string;
+    head_revision_id?: string; base_revision_id?: string;
   } | null;
   const title = typeof result?.song_title === "string" && result.song_title ? result.song_title : track.title || "This song";
   const status = result?.status;
@@ -136,7 +138,11 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
     : result?.updated ? `Updated your submission for ${title}. It's waiting for review.`
     : status === "pending" ? `${result?.kind === "edit" ? "Your edit to " : ""}${title} is waiting for review on Lyssna.`
     : `${title} was submitted to Lyssna.`;
-  const published = result?.song_id && result.head_revision_id ? { songId: result.song_id, revision: result.head_revision_id } : undefined;
+  if (status === "approved" || status === "pending") {
+    const revision = result?.song_id && result.head_revision_id
+      ? { songId: result.song_id, revision: result.head_revision_id, base: result.base_revision_id, pending: status === "pending", ttml } : undefined;
+    if (revision || status === "approved") refreshSubmittedLyrics({ id: track.id, isrc: validIsrc ?? track.isrc }, revision);
+  }
   if (local && isLocalArtwork(track.cover) && result?.song_id && /^[\da-f-]{36}$/i.test(result.song_id)) {
     const songId = result.song_id;
     void drawLocalArtwork(track.cover, document, 512, true).then(async (artwork) => {
@@ -145,5 +151,5 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
       if (picture) await lyssnaAccountRequest(`/v1/songs/${songId}/cover`, picture, "PUT");
     }).catch(() => {});
   }
-  return { approved: status === "approved", published, isrc: validIsrc, message };
+  return { approved: status === "approved", message };
 }

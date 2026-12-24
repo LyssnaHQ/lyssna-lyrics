@@ -4,7 +4,7 @@ import { clearTemporaryLyrics, hasActiveLyricImport, readLocalLyrics, lyricsChan
 import type { Lyrics } from "./lyssna/types";
 import { clearUnisonCache, parseSpotifyLyrics, readLrcLib, readLrcRed, readUnison, within } from "./remote-lyrics";
 import type { AppleSyncPreference, Settings } from "./settings";
-import { applyRecentApproval, clearLyssnaCache, lyssnaAppleSource, preloadLyssnaTrack, readLyssnaLyrics, readLyssnaSongwriters, readLyssnaTrack, revalidateLyssnaSong } from "./lyssna-provider";
+import { applyRecentApproval, clearLyssnaCache, lyssnaAppleSource, preloadLyssnaTrack, readLyssnaLyrics, readLyssnaSongwriters, readLyssnaTrack, revalidateLyssnaSong, submittedLyricsPreview, type SubmittedRevision } from "./lyssna-provider";
 import { localTrackIsrc } from "./local-track-isrc";
 import type { SongGimmicks } from "./lyssna-gimmicks";
 
@@ -138,11 +138,13 @@ export function refreshLyrics(track?: Track, action: Settings["lyrics_cache_acti
   window.dispatchEvent(trackId && action !== "all" ? new CustomEvent(lyricsChanged, { detail: [trackId] }) : new Event(lyricsChanged));
 }
 
-export function refreshPublishedLyrics(track: Pick<Track, "id" | "isrc">, isrc?: string, approved?: { songId: string; revision: string }) {
-  try { localStorage.removeItem(songSourceKey(track)); }
-  catch { /* Still revalidate the published sync without local storage. */ }
-  clearTemporaryLyrics(track.id);
-  revalidateLyssnaSong(track.id, isrc ?? track.isrc, approved);
+export function refreshSubmittedLyrics(track: Pick<Track, "id" | "isrc">, submitted?: SubmittedRevision) {
+  if (!submitted?.pending) {
+    try { localStorage.removeItem(songSourceKey(track)); }
+    catch { /* Still revalidate the published sync without local storage. */ }
+    clearTemporaryLyrics(track.id);
+  }
+  revalidateLyssnaSong(track.id, track.isrc, submitted);
   window.dispatchEvent(new CustomEvent(lyricsChanged, { detail: [track.id] }));
 }
 
@@ -191,7 +193,7 @@ export async function readLyrics(track: Track, duration: number, sources: LyricS
 export async function readLyricsSelection(track: Track, duration: number, sources: LyricSource[], host: Host, {
   preferred, onUnavailable, previousLyrics, appleSyncPreference, forCaptions, timedOnly = forCaptions, forCreator, allowLrcRedAi = false,
   displayUncurated, onProvisionalLyrics, onGimmicks, isCurrent = () => true, creditsOnly,
-}: ReadOptions & { displayUncurated?: boolean; onProvisionalLyrics?: (lyrics: Lyrics) => void;
+}: ReadOptions & { displayUncurated?: boolean; onProvisionalLyrics?: (lyrics: Lyrics, submitted?: boolean) => void;
   onGimmicks?: (gimmicks: SongGimmicks) => void; isCurrent?: () => boolean } = {}): Promise<LyricsSelection> {
   const available = (id: LyricSource) => (!track.local || id !== "spotify") && (!forCreator || id !== "unison");
   sources = sources.filter(available);
@@ -223,6 +225,13 @@ export async function readLyricsSelection(track: Track, duration: number, source
     trackLookup ??= readLyssnaTrack(track, lookupIsrc, duration, reportCommunity).catch(() => ({}));
   let lyssnaLookup: Promise<Lyrics | null | undefined> | undefined;
   const readCommunity = () => lyssnaLookup ??= (async () => {
+    if (onProvisionalLyrics && !forCaptions && (!preferred || preferred === "lyssna")) {
+      const submitted = submittedLyricsPreview(track.id, !!displayUncurated);
+      if (submitted) {
+        const latest = await submitted;
+        if (latest && isCurrent() && !done) onProvisionalLyrics(latest, true);
+      }
+    }
     // The two routes share the ISRC lookup. Start them together, but apply
     // the uncurated song's overrides last regardless of network order.
     let overrides: SongGimmicks | undefined;
@@ -239,10 +248,10 @@ export async function readLyricsSelection(track: Track, duration: number, source
     if (community && !preferred && !forCaptions) preview(community);
     const open = await uncurated;
     if (overrides) reportCommunity?.(overrides);
-    // The uncurated endpoint can lag behind approval. Prefer the published
-    // credits for the same revision, but still show a different pending draft.
-    if (open?.lyssna?.pending && open.lyssna.revisionId &&
-        community?.lyssna?.songId === open.lyssna.songId && community.lyssna.revisionId === open.lyssna.revisionId)
+    // The uncurated endpoint also returns the published song when no draft
+    // exists. That copy can be a revision behind the curated endpoint.
+    if (community?.lyssna && open?.lyssna?.songId === community.lyssna.songId &&
+        (!open.lyssna.pending || open.lyssna.revisionId === community.lyssna.revisionId))
       return community;
     return open ? applyRecentApproval(open) : community;
   })();

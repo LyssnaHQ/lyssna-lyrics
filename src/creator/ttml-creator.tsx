@@ -3619,7 +3619,8 @@ export function TtmlCreator({
     try {
       const hints = assistHints(submitted.assist, lines, upload);
       const feedback = revisionToResend
-        ? await resendSync(revisionToResend, upload, formatOptions, hints)
+        ? await resendSync(revisionToResend, { id: track.id, isrc: track.is_local && here ? localIsrc : track.spotify?.isrc },
+          upload, formatOptions, hints)
         : await onSubmit(track, upload, appleOriginal, formatOptions, hints);
       if (!feedback) return;
       const latest = current.current;

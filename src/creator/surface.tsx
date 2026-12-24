@@ -10,7 +10,7 @@ import type { RenderCreatorSettings } from "../settings-panel";
 import { usePlayback, waitForPlayer } from "../playback";
 import { TrackArtwork } from "../spotify-artwork";
 import { InstrumentalAction } from "../instrumental-actions";
-import { enabledSources, refreshPublishedLyrics, type LyricSource } from "../lyric-sources";
+import { enabledSources, type LyricSource } from "../lyric-sources";
 import { useLocalTrackIsrc } from "../local-track-isrc";
 import { lyricsChanged, parseLocalTtml, saveLocalLyrics, ttmlLinesInSourceOrder } from "../local-lyrics";
 import { displayLyrics, needsWordSync } from "../word-sync";
@@ -1244,10 +1244,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
             const spotify: SpotifyTrack = song.spotify ?? { id: song.id, local: song.is_local ? true : undefined, title: song.name, cover: song.album.images[0]?.url ?? "",
               album: song.album.name, artists: song.artists.map(({ name }) => name).join(", "), artistLinks: song.artists };
             const target = song.is_local && current?.uri === song.uri ? { ...spotify, isrc: localIsrc } : spotify;
-            const result = await submitLyssnaTtml(new File([text], "lyrics.ttml"), target, host, confirmFirstUpload, appleOriginal, format, assist);
-            if (!result) return;
-            if (result.approved) refreshPublishedLyrics(target, result.isrc, result.published);
-            return result;
+            return submitLyssnaTtml(new File([text], "lyrics.ttml"), target, host, confirmFirstUpload, appleOriginal, format, assist);
           }}
           renderPreview={(lyrics, position, song) => {
             const cover = current?.uri === song.uri ? track?.cover : song.album.images[0]?.url;

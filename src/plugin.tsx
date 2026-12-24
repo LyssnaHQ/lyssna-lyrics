@@ -30,7 +30,7 @@ import { LoadTtml } from "./lyssna/load-ttml";
 import { useReviewerSettings } from "./ttml-reviewer";
 import { attachBulkLyrics, importLyricFile, loadBulkLyrics } from "./ttml-import";
 import {
-  clearSourceCache, enabledSources, preloadQueuedLyrics, readLyricsSelection, readMissingSongwriters, refreshLyrics, refreshPublishedLyrics, setSongLyricSource,
+  clearSourceCache, enabledSources, preloadQueuedLyrics, readLyricsSelection, readMissingSongwriters, refreshLyrics, setSongLyricSource,
   sourceIds, songLyricSource, type SyncVersions,
 } from "./lyric-sources";
 import { LyricCredits } from "./credits";
@@ -180,8 +180,13 @@ function useTrackLyrics(track: Track | null, duration: number, view: Window, set
         onGimmicks: seasonal ? (gimmicks) => {
           if (generation === current) setSeason({ trackId: currentTrack.id, gimmicks });
         } : undefined,
-        onProvisionalLyrics: !foreground ? undefined : (lyrics) => {
+        onProvisionalLyrics: !foreground ? undefined : (lyrics, submitted) => {
           if (generation !== current) return;
+          if (submitted) {
+            view.clearTimeout(provisionalTimer);
+            setResult({ track: currentTrack, sourceKey, lyrics, waiting: true });
+            return;
+          }
           // Show the best answer that arrived during a single short grace
           // period. Another answer must not restart the delay.
           const first = !candidate;
@@ -1617,7 +1622,6 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
         const target = track.local ? { ...track, isrc: localIsrc } : track;
         const result = await submitLyssnaTtml(file, target, host, confirmFirstUpload);
         if (!result) return;
-        if (result.approved) refreshPublishedLyrics(target, result.isrc, result.published);
         dismissDraft(spotifySongUri(track.id), true);
         closeTtml();
         showSubmission(result);

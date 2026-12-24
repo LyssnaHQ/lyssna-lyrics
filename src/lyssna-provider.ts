@@ -38,8 +38,17 @@ type CacheEntry = {
   maxAge: number;
 };
 type LookupResult = { value?: LyricsView | null; gimmicks?: SongGimmicks; available?: Lyrics["available"]; checkedAt?: number };
-type ApprovedUpload = { songId: string; revision: string };
-type RecentApproval = ApprovedUpload & { expires: number; fallback?: { value: LyricsView; freshUntil: number } };
+export type SubmittedRevision = { songId: string; revision: string; base?: string; pending?: boolean; ttml?: string };
+const submissionRetryDelays = [1500, 5000, 15000];
+type RecentUpload = SubmittedRevision & {
+  expires: number;
+  session: symbol | undefined;
+  preview?: LyricsView;
+  previous: Set<string>;
+  retries: number;
+  retry?: number;
+  fallback?: { value: LyricsView; confirmedAt: number };
+};
 
 const cacheName = "lyssna-lyrics.api-curated";
 const cacheLimit = 96;
@@ -50,7 +59,7 @@ const pending = new Map<string, Promise<LookupResult | undefined>>();
 const preloadAliases = new Map<string, string>();
 const cooling = new Map<string, number>();
 const refreshes = new Set<string>();
-const approvals = new Map<string, RecentApproval>();
+const uploads = new Map<string, RecentUpload>();
 const trackIsrc = new Map<string, string>();
 const songPaths = new Map<string, Set<string>>();
 // Raw responses stay cached for offline use. Keeping every decoded song as
@@ -232,7 +241,8 @@ export function clearLyssnaCache() {
   appleSearches.clear();
   pendingAuthors.clear();
   songwriters.clear();
-  for (const approval of approvals.values()) approval.fallback = undefined;
+  for (const upload of uploads.values()) window.clearTimeout(upload.retry);
+  uploads.clear();
   writes = writes.then(async () => {
     await globalThis.caches?.delete(cacheName);
     disk = undefined;
@@ -271,12 +281,16 @@ async function trackLength(track: LookupTrack, duration: number) {
   return (await spotifyTrackMetadata(track.id).catch(() => undefined))?.duration_ms ?? 0;
 }
 
-export function revalidateLyssnaSong(trackId: string, isrc?: string, approved?: ApprovedUpload) {
+export function revalidateLyssnaSong(trackId: string, isrc?: string, submitted?: SubmittedRevision) {
   const normalizedIsrc = normalizeIsrc(isrc) ?? trackIsrc.get(trackId);
   const local = trackId.startsWith("spotify:local:");
   if (local && !normalizedIsrc) return;
   // The address a lookup used depends on whether the ISRC was known then, so both are refreshed.
   const paths = new Set(songPaths.get(trackId));
+  const route = trackLyricsPath(trackId, normalizedIsrc).split("?")[0];
+  for (const path of pending.keys()) {
+    if (path.split("?")[0] === route && !isAppleOnlyLookup(path)) paths.add(path);
+  }
   for (const uncurated of [false, true]) {
     paths.add(trackLyricsPath(trackId, normalizedIsrc, uncurated));
     if (!local && normalizedIsrc) paths.add(trackLyricsPath(trackId, undefined, uncurated));
@@ -291,14 +305,51 @@ export function revalidateLyssnaSong(trackId: string, isrc?: string, approved?: 
     if (paths.has(path)) preloadAliases.delete(alias);
   }
   while (refreshes.size > cacheLimit) refreshes.delete(refreshes.keys().next().value!);
-  if (approved && uuid.test(approved.songId) && uuid.test(approved.revision)) {
-    for (const path of paths) {
-      const { searchParams } = new URL(path, "https://api.lyssna.org");
-      if (!searchParams.has("source") && !searchParams.has("channel"))
-        approvals.set(path, { ...approved, expires: Date.now() + 300_000 });
+  if (submitted && uuid.test(submitted.songId) && uuid.test(submitted.revision)) {
+    // The playing track can acquire an ISRC or a different rounded duration
+    // while the editor is open. Keep the revision across those URL changes.
+    const upload: RecentUpload = { ...submitted, session: lyssnaSessionIdentity(), expires: Date.now() + 300_000,
+      previous: new Set(), retries: 0 };
+    if (submitted.base) upload.previous.add(submitted.base);
+    const earlier = recentUpload(trackId);
+    if (earlier) {
+      window.clearTimeout(earlier.retry);
+      if (earlier.songId === upload.songId) upload.previous.add(earlier.revision);
     }
-    while (approvals.size > cacheLimit) approvals.delete(approvals.keys().next().value!);
+    for (const path of paths) {
+      const previous = memory.get(path)?.value;
+      if (!previous || previous.song?.id !== upload.songId || path.split("?")[0] !== route || isAppleOnlyLookup(path)) continue;
+      if (previous.revision_id && previous.revision_id !== submitted.revision) upload.previous.add(previous.revision_id);
+      upload.preview ??= submittedView(upload, previous);
+    }
+    uploads.delete(trackId);
+    uploads.set(trackId, upload);
+    while (uploads.size > hotResponseLimit) uploads.delete(uploads.keys().next().value!);
+    logDiagnostic("lyrics", "submission-refresh", { pending: !!upload.pending, preview: !!upload.preview, paths: paths.size });
   }
+}
+
+function recentUpload(trackId: string) {
+  const upload = uploads.get(trackId);
+  if (upload && (upload.expires <= Date.now() || upload.session !== lyssnaSessionIdentity())) {
+    uploads.delete(trackId);
+    return;
+  }
+  return upload;
+}
+
+// Only reuse an offset from this track's existing link to the very same song.
+// The submitted file is transient. Only API responses go into Cache Storage.
+function submittedView(upload: RecentUpload, previous?: LyricsView | null): LyricsView | undefined {
+  if (!upload.ttml || !previous || previous.song?.id !== upload.songId || !Number.isFinite(previous.offset_ms)) return;
+  return { song: { id: upload.songId }, revision_id: upload.revision, status: upload.pending ? "pending" : "approved",
+    source: "lyssna", ttml: upload.ttml, offset_ms: previous.offset_ms, available: previous.available,
+    contributors: previous.contributors, reviewers: previous.reviewers, credit: previous.credit };
+}
+
+export function submittedLyricsPreview(trackId: string, displayUncurated: boolean) {
+  const upload = recentUpload(trackId);
+  if (upload?.preview && (!upload.pending || displayUncurated)) return parseLyrics(upload.preview);
 }
 
 // A successful review is authoritative even while both lyric endpoints
@@ -307,8 +358,9 @@ export function applyRecentApproval(lyrics?: Lyrics): Lyrics | undefined {
   if (!lyrics) return;
   const credit = lyrics.lyssna;
   if (!credit?.pending || !credit.revisionId) return lyrics;
-  for (const approval of approvals.values()) {
-    if (approval.revision === credit.revisionId && approval.songId === credit.songId && approval.expires > Date.now())
+  for (const trackId of uploads.keys()) {
+    const approval = recentUpload(trackId);
+    if (approval && !approval.pending && approval.revision === credit.revisionId && approval.songId === credit.songId)
       return { ...lyrics, lyssna: { ...credit, pending: false } };
   }
   return lyrics;
@@ -340,9 +392,11 @@ function isUncurated(value?: LyricsView | null) {
   return value?.status === "pending" || value?.status === "changes_requested";
 }
 
-async function lookup(path: string, current: () => boolean, revalidate: boolean): Promise<LookupResult | undefined> {
+async function lookup(path: string, current: () => boolean, revalidate: boolean, upload?: RecentUpload): Promise<LookupResult | undefined> {
   const cached = await readCache(path, current);
   if (!current()) return;
+  const behind = upload && (cached?.value?.revision_id !== upload.revision || (!upload.pending && isUncurated(cached?.value)));
+  if (behind) revalidate = true;
   // Older cached TTML can still match the server's ETag after reviewer credits are added.
   const refreshReviewers = !!cached?.value?.song && cached.value.source !== "apple_music" &&
     !cached.reviewersChecked && !Array.isArray(cached.value.reviewers);
@@ -356,17 +410,19 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
     // Approval can change the status while the revision and its ETag stay the same.
     const refreshMetadata = refreshReviewers || isUncurated(cached?.value);
     const fresh = revalidate || refreshMetadata;
-    const validator = refreshMetadata ? undefined : cached?.etag;
+    const validator = refreshMetadata || behind ? undefined : cached?.etag;
+    // A different revision must not reuse an edge response or its validator.
+    const requestPath = behind ? path + (path.includes("?") ? "&" : "?") + `fresh=${upload.revision}-${upload.retries}` : path;
     const options = { etag: validator, revalidate: fresh, waitForInstall: true };
     const accessToken = await lyssnaAccess();
     if (!current()) return;
-    let response = await lyssnaRequest(path, { ...options, accessToken });
+    let response = await lyssnaRequest(requestPath, { ...options, accessToken });
     if (!current()) return;
     if (accessToken && response?.status === 401) {
       const problem = await response.clone().json().catch(() => undefined) as { error?: string } | undefined;
       if (problem?.error === "unauthorized" && current()) {
         const renewed = await lyssnaAccess(accessToken);
-        if (renewed && current()) response = await lyssnaRequest(path, { ...options, accessToken: renewed });
+        if (renewed && current()) response = await lyssnaRequest(requestPath, { ...options, accessToken: renewed });
       }
     }
     if (!current()) return;
@@ -408,7 +464,7 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
     const maxAge = Number(/\bmax-age=(\d+)/i.exec(policy)?.[1] ??
       (response.status === 304 ? cached!.maxAge : 60));
     const age = Number(response.headers.get("Age") ?? 0) || 0;
-    if (!/\bno-store\b/i.test(policy)) {
+    if (!/\bno-store\b/i.test(policy) && (!upload || value?.revision_id === upload.revision)) {
       saveCache(path, { value, available, gimmicks, maxAge, freshUntil: Date.now() + Math.max(0, maxAge - age) * 1_000, etag, reviewersChecked: true });
     }
     return { value, available, gimmicks, checkedAt: Date.now() - age * 1_000 };
@@ -419,51 +475,93 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean)
   }
 }
 
-async function lookupRefreshed(path: string, current: () => boolean, refresh: boolean) {
-  const answer = await lookup(path, current, refresh);
-  const approval = approvals.get(path);
-  if (!approval || !current()) return answer;
-  const withFallback = () => approval.fallback ? { ...answer, value: approval.fallback.value } : answer;
-  const expired = Date.now() >= approval.expires;
-  if (expired || answer?.value?.revision_id === approval.revision) {
-    if (expired || !isUncurated(answer?.value)) approvals.delete(path);
+function retrySubmission(trackId: string, upload: RecentUpload, fallback: boolean) {
+  if (upload.retry !== undefined || upload.fallback || upload.retries >= submissionRetryDelays.length) return;
+  const delay = submissionRetryDelays[upload.retries++];
+  logDiagnostic("lyrics", "submission-refresh-retry", { delay, pending: !!upload.pending, fallback });
+  upload.retry = window.setTimeout(() => {
+    upload.retry = undefined;
+    if (recentUpload(trackId) !== upload || upload.fallback) return;
+    window.dispatchEvent(new CustomEvent(lyricsChanged, { detail: [trackId] }));
+  }, delay);
+}
+
+async function lookupRefreshed(trackId: string, path: string, current: () => boolean, refresh: boolean, approval?: RecentUpload) {
+  const answer = await lookup(path, current, refresh, approval);
+  if (!current()) return;
+  if (!approval || recentUpload(trackId) !== approval) return answer;
+  const open = path.includes("channel=uncurated");
+  const value = answer?.value;
+  if (value?.song && value.song.id !== approval.songId) return answer;
+  if (value?.revision_id === approval.revision) {
+    if (approval.pending || !open) {
+      approval.preview = undefined;
+      approval.ttml = undefined;
+      approval.fallback = { value, confirmedAt: Date.now() };
+    }
     return answer;
   }
-  if (!refresh && approval.fallback && approval.fallback.freshUntil > Date.now()) return withFallback();
+  // A real new pending edit can still be shown over the approved sync.
+  if (open && !approval.pending) {
+    if (value?.revision_id && approval.previous.has(value.revision_id)) return { ...answer, value: null };
+    return answer;
+  }
+  const withFallback = () => {
+    if (!current() || recentUpload(trackId) !== approval) return;
+    const fallback = approval.fallback?.value ?? approval.preview ?? submittedView(approval, value);
+    retrySubmission(trackId, approval, !!fallback);
+    return fallback ? { ...answer, value: fallback } : answer;
+  };
+  if (approval.pending) {
+    // After the pending endpoint caught up, a different response may be a
+    // decision or another edit. Do not pin a withdrawn draft on screen.
+    if ((approval.fallback && answer?.checkedAt && answer.checkedAt > approval.fallback.confirmedAt) ||
+        (value?.revision_id && !approval.previous.has(value.revision_id) && isUncurated(value))) {
+      uploads.delete(trackId);
+      return answer;
+    }
+    return withFallback();
+  }
+  if (!refresh && approval.fallback && Date.now() - approval.fallback.confirmedAt < 60_000 &&
+      (!value?.revision_id || approval.previous.has(value.revision_id))) return withFallback();
 
   // The track URL can still have an older response while approval purges the edge.
   // Confirm the current revision and its timing offset before using the approved file.
   const songPath = `/v1/songs/${approval.songId}`;
   try {
-    const songReply = await lyssnaRequest(`${songPath}?fresh=${approval.revision}`, { revalidate: true });
+    const songReply = await lyssnaRequest(`${songPath}?fresh=${approval.revision}-${approval.retries}`, { revalidate: true });
     if (!songReply?.ok || !current()) return withFallback();
     const song = await songReply.json() as { current_revision_id?: string; links?: { platform: string; external_id: string; offset_ms: number }[] };
+    if (!current() || recentUpload(trackId) !== approval) return;
     if (song.current_revision_id !== approval.revision) {
-      if (current()) approvals.delete(path);
+      if (!song.current_revision_id || approval.previous.has(song.current_revision_id)) return withFallback();
+      uploads.delete(trackId);
       return answer;
     }
     const route = path.split("?")[0];
     const link = song.links?.find(({ platform, external_id }) =>
       (platform === "spotify" || platform === "isrc") && route === `/v1/lyrics/${platform}/${external_id}`);
-    if (!link || !Number.isFinite(link.offset_ms) || !current()) return answer;
+    if (!link || !Number.isFinite(link.offset_ms) || !current()) return withFallback();
     const [file, credits] = await Promise.all([
       lyssnaRequest(`/v1/revisions/${approval.revision}/ttml`),
       lyssnaRequest(`${songPath}/contributors?fresh=${approval.revision}`, { revalidate: true }),
     ]);
     if (!file?.ok || !credits?.ok || !current()) return withFallback();
     const [ttml, contributors] = await Promise.all([file.text(), credits.json()]);
-    if (!current() || !Array.isArray(contributors)) return answer;
+    if (!current() || !Array.isArray(contributors)) return withFallback();
     const previous = answer?.value;
     const confirmed: LyricsView = { song: { id: approval.songId }, revision_id: approval.revision,
       ttml, contributors, reviewers: previous?.song?.id === approval.songId ? previous.reviewers : undefined, offset_ms: link.offset_ms };
-    approval.fallback = { value: confirmed, freshUntil: Date.now() + 60_000 };
+    approval.fallback = { value: confirmed, confirmedAt: Date.now() };
+    approval.preview = undefined;
+    approval.ttml = undefined;
     return { ...answer, value: confirmed };
   } catch {
     return withFallback();
   }
 }
 
-function read(path: string) {
+function read(trackId: string, path: string) {
   const account = lyssnaSessionIdentity();
   if (account !== lookupSession) {
     lookupSession = account;
@@ -474,16 +572,18 @@ function read(path: string) {
   }
   const existing = pending.get(path);
   if (existing) return existing;
+  const recent = recentUpload(trackId);
+  const upload = recent && !isAppleOnlyLookup(path) && (!recent.pending || path.includes("channel=uncurated")) ? recent : undefined;
   const preload = preloadAliases.get(path);
-  if (preload && !refreshes.has(path) && !approvals.has(path) && !refreshes.has(preload) && !approvals.has(preload)) {
+  if (preload && !upload && !refreshes.has(path) && !refreshes.has(preload)) {
     const loading = pending.get(preload);
     if (loading) return loading;
     if ((memory.get(preload)?.freshUntil ?? 0) > Date.now()) path = preload;
   }
   const generation = cacheGeneration;
   const refresh = refreshes.delete(path);
-  const request: Promise<LookupResult | undefined> = lookupRefreshed(path, () =>
-    cacheGeneration === generation && pending.get(path) === request && lyssnaSessionIdentity() === account, refresh).finally(() => {
+  const request: Promise<LookupResult | undefined> = lookupRefreshed(trackId, path, () =>
+    cacheGeneration === generation && pending.get(path) === request && lyssnaSessionIdentity() === account, refresh, upload).finally(() => {
     if (pending.get(path) === request) pending.delete(path);
   });
   pending.set(path, request);
@@ -496,10 +596,12 @@ async function readTrackPath(trackId: string, path: string) {
   if (paths.size > 10) paths.delete(paths.values().next().value!);
   songPaths.set(trackId, paths);
   if (songPaths.size > cacheLimit) songPaths.delete(songPaths.keys().next().value!);
-  const answer = await read(path);
+  const previous = recentUpload(trackId);
+  const answer = await read(trackId, path);
   // Revalidation can invalidate a lookup in flight. Join its replacement
   // instead of treating the cancelled request as a missing sync.
-  if (answer === undefined && (refreshes.has(path) || pending.has(path))) return read(path);
+  const latest = recentUpload(trackId);
+  if ((latest && latest !== previous) || (answer === undefined && (refreshes.has(path) || pending.has(path)))) return read(trackId, path);
   return answer;
 }
 
