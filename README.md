@@ -1,6 +1,8 @@
 <div align="center">
 
-<img src="assets/lyssna-lyrics-banner.svg" alt="Lyssna Lyrics. Synced lyrics and a TTML editor for Spotify Desktop." width="100%" />
+<h1>Lyssna Lyrics</h1>
+
+<img src="assets/lyssna-lyrics-demo.webp" alt="Lyssna Lyrics playing word-synced lyrics beside a Spotify Canvas, with each singer in their own color." width="100%" />
 
 <p>
   <a href="#install"><img src="https://img.shields.io/badge/Install_Lyssna_Lyrics-1ED760?style=for-the-badge" alt="Install Lyssna Lyrics" /></a>
