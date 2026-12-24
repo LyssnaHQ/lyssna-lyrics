@@ -1,5 +1,16 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.0-28ac826f
+
+### ✨ Highlights
+
+- The plugin download is **41% smaller**. Wrapped media tools and review spelling files now load when needed.
+- Lyssna downloads the latest syllable and capitalization dictionaries on first use and saves them for offline use.
+
+### 🛠️ Fixes
+
+- Long song titles have more room beside the fullscreen timer.
+
 ## v1.9.0-6d7aea3a
 
 ### ✍️ TTML Creator
