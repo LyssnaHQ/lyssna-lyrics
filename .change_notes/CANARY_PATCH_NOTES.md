@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.0-e8e9b323
+
+### ✍️ TTML Creator
+
+- **Calibrate Offset** matches taps to the nearest metronome click and filters out ambiguous or repeated taps.
+- Review your suggested offset and tap consistency before saving. Choose **Try again** to repeat calibration or **Apply offset** to use it for future taps.
+
 ## v1.9.0-f3a4acfb
 
 ### ✍️ TTML Creator
