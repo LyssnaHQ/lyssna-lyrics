@@ -180,11 +180,6 @@ export function standalonePreferences(file: SettingsTransfer): SettingsRecord {
   return result;
 }
 
-export function mergeLyrics(preserved: TransferLyrics[], current: TransferLyrics[]): TransferLyrics[] {
-  const records = new Map(preserved.map(item => [item.uri || item.key!, item]));
-  for (const item of current) records.set(item.uri || item.key!, item);
-  return [...records.values()];
-}
 export function downloadTransfer(file: SettingsTransfer, prefix = "lyssna-settings"): void {
   const text = JSON.stringify(file, null, 2);
   parseTransfer(text);

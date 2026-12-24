@@ -6,7 +6,7 @@ Start with the symptom. Follow the named functions when line numbers move. See t
 
 | Symptom | Where to look |
 | --- | --- |
-| Wrong source or stale lyrics | [plugin.tsx](src/plugin.tsx) runs `useTrackLyrics` for the page, Now Playing, popout and Wrapped captions. [lyric-sources.ts](src/lyric-sources.ts) selects sources in `readLyricsSelection`. [lyssna-provider.ts](src/lyssna-provider.ts) owns Lyssna lookups and cached revisions. |
+| Wrong source or stale lyrics | [plugin.tsx](src/plugin.tsx) runs [useTrackLyrics](src/use-track-lyrics.ts) for the page, Now Playing, popout and Wrapped captions. [lyric-sources.ts](src/lyric-sources.ts) selects sources in `readLyricsSelection`. [lyssna-provider.ts](src/lyssna-provider.ts) owns Lyssna lookups and cached revisions. |
 | Old lyrics after submit | Follow the refresh path below. Also check [ttml-working.ts](src/creator/ttml-working.ts) for a live draft covering the fetched lyrics. |
 | Wrong singer or background vocals | [local-lyrics.ts](src/local-lyrics.ts) parses TTML in `parseLocalTtml`. Check `fromLyrics`, `toLyrics` and `toTtml` in [ttml-creator-model.ts](src/creator/ttml-creator-model.ts) separately. Preview and export have different paths. |
 | Word color or highlight | [voice-palette.ts](src/creator/voice-palette.ts) handles TTML voice keys and palettes. Check [ttml-spectrogram.tsx](src/creator/ttml-spectrogram.tsx) for lanes, [voice-colors.ts](src/lyssna/voice-colors.ts) for playback and [highlighter.tsx](src/lyssna/highlighter.tsx) for marker shapes. |
@@ -25,15 +25,15 @@ Start with the symptom. Follow the named functions when line numbers move. See t
 | Investigate missing recorded audio | [live-spectrum-processor.js](src/creator/live-spectrum-processor.js) captures audio. [spotify-capture.ts](src/creator/spotify-capture.ts) queues batches and handles retry decisions in `skipRecordedAudio`. [recording-origin.ts](src/creator/recording-origin.ts) determines the start. [captured-replay.ts](src/creator/captured-replay.ts) saves packets, inspects gaps and reads recorded clips. |
 | Saved audio sounds right but looks wrong | Check [recorded-spectrum-worker.ts](src/creator/recorded-spectrum-worker.ts), [spectrum-storage.ts](src/creator/spectrum-storage.ts) and [spectrum-display.ts](src/creator/spectrum-display.ts). [spectrogram-export.ts](src/creator/spectrogram-export.ts) paints exported images separately. |
 | Recover a draft or previous version | [ttml-saves.ts](src/creator/ttml-saves.ts) stores the latest draft in local storage and version history in IndexedDB. [ttml-working.ts](src/creator/ttml-working.ts) controls the live preview. |
-| Change romanization | See `autoRomanize` in TtmlCreator, `romanizeRequest`, `readingsFrom` and `applyRomanized` in the model, [romanization-view.ts](src/creator/romanization-view.ts) for display and [romanization.ts](src/lyssna/romanization.ts) for the worker interface. |
+| Change romanization | See `autoRomanize` in TtmlCreator, `romanizeRequest`, `readingsFrom` and `applyRomanized` in [ttml-readings.ts](src/creator/ttml-readings.ts), [romanization-view.ts](src/creator/romanization-view.ts) for display and [romanization.ts](src/lyssna/romanization.ts) for the worker interface. |
 
 ## Submit, refresh and review
 
 1. The editor shows [format review](src/creator/format-review.tsx), [credit preview](src/creator/credit-preview.tsx) and [sync differences](src/creator/sync-diff.tsx). Direct upload goes through [Load TTML](src/lyssna/load-ttml.tsx). Both use the terms text from [first-upload-notice.tsx](src/first-upload-notice.tsx).
 2. [submitLyssnaTtml](src/lyssna-submission.ts) sends the upload. Check the status and revision before expecting a refresh.
-3. [refreshSubmittedLyrics](src/lyric-sources.ts) calls [revalidateLyssnaSong](src/lyssna-provider.ts) and dispatches `lyricsChanged`. In [useTrackLyrics](src/plugin.tsx), follow `restart`, the request generation and the provisional timer.
+3. [refreshSubmittedLyrics](src/lyric-sources.ts) calls [revalidateLyssnaSong](src/lyssna-provider.ts) and dispatches `lyricsChanged`. In [useTrackLyrics](src/use-track-lyrics.ts), follow `restart`, the request generation and the provisional timer.
 4. [review-panel.tsx](src/creator/review-panel.tsx) hosts the review queue and feedback. Check [review-api.ts](src/creator/review-api.ts) for requests, [review-lock.ts](src/creator/review-lock.ts) for ownership and [review-editor.ts](src/creator/review-editor.ts) for editing a submission.
-5. `SyncFeedback` lives in [whats-new-panel.tsx](src/whats-new-panel.tsx). The Spotify releases panel named `WhatsNewPanel` lives in [whats-new-releases.tsx](src/whats-new-releases.tsx).
+5. `SyncFeedback` lives in [sync-feedback.tsx](src/creator/sync-feedback.tsx). The Spotify releases panel named `WhatsNewPanel` lives in [whats-new-releases.tsx](src/whats-new-releases.tsx).
 
 ## Related features
 
@@ -52,4 +52,4 @@ Start with the symptom. Follow the named functions when line numbers move. See t
 - **Styling.** [plugin.tsx](src/plugin.tsx) imports [lyrics CSS](src/lyssna/lyrics.css), [settings CSS](src/lyssna/settings.css), [review CSS](src/creator/review.css) and [view CSS](src/view.css). CreatorSession loads [editor CSS](src/creator/ttml-creator.css). Check the owning shadow root and stylesheet order.
 - **Diagnostics.** [diagnostics.ts](src/diagnostics.ts) collects events. [diagnostic-environment.ts](src/diagnostic-environment.ts) reads host information. Find a producer by searching for the event string.
 - **Builds.** [package.json](package.json) lists build targets. [build.mjs](scripts/build.mjs) handles packaging and channel output. [build-beatsaber.mjs](scripts/build-beatsaber.mjs) has a separate entry point.
-- **Desktop imports.** [sync-app.mjs](scripts/sync-app.mjs) overwrites parts of [src/lyssna](src/lyssna). The [revision marker](src/lyssna/UPSTREAM) alone cannot reproduce the plugin's local edits. Read the [sync findings](cleanup.md#desktop-sync) before importing.
+- **Desktop imports.** [sync-app.mjs](scripts/sync-app.mjs) previews three-way merges using the [revision marker](src/lyssna/UPSTREAM). Follow the [import steps](README.md#desktop-sync) to review and apply changes.

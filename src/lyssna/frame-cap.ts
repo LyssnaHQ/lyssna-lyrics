@@ -2,8 +2,6 @@
  *  app's animation loops skip frames to stay under one rate. 0 is no cap. */
 let cap = 0;
 
-export const frameCap = () => cap;
-
 export function setFrameCap(fps: number) {
   cap = Number.isFinite(fps) && fps > 0 ? Math.min(240, Math.max(15, fps)) : 0;
 }

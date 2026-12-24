@@ -147,7 +147,11 @@ LyssnaLyrics.showUpdateAvailable()
 LyssnaLyrics.showUpdatedDialog()
 ```
 
-The desktop importer overwrites files in `src/lyssna`, including plugin-specific edits. Review the [sync findings](cleanup.md#desktop-sync) before importing. `npm run sync:app` reads the neighboring `lyssna-app` checkout's HEAD. To target a specific revision, use `npm run sync:app -- ../lyssna-app <commit>`. [Renderer source revision](src/lyssna/UPSTREAM)
+Run `npm run sync:app` to preview changes from the neighboring `lyssna-app` checkout's HEAD. To target a specific revision, use `npm run sync:app -- ../lyssna-app <commit>`. The script writes to a temporary folder and leaves both checkouts untouched.
+
+1. Review `plugin.patch` for plugin compatibility, then use the printed Git command to apply the clean merges.
+2. Resolve files in `conflicts/` and copy the resolved files into `src/lyssna`. Review `manual.diff` for changes to shared types, styling and other partial ports. Keep [plugin-specific behavior](cleanup.md#desktop-sync).
+3. After integrating the changes and building successfully, copy the preview's `UPSTREAM` over the [renderer source revision](src/lyssna/UPSTREAM).
 
 </details>
 
