@@ -1,5 +1,17 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-a91dfa8e
+
+### ✨ Highlights
+
+- **Submit** in TTML Creator now opens a review window with the song, artists, changes and formatting results. Review your estimated credit with a visual breakdown of what counts and why.
+- Before your first upload, read the terms and choose **Agree and submit** in the same window.
+- Open **TTML Creator > Settings > Shortcuts** to pin buttons from an icon grid and see how many are visible in each group.
+
+### 🔍 Reviewing
+
+- **Wanted**, **Your Syncs** and submission details now show placeholder rows while loading.
+
 ## v1.8.0-2fec673a
 
 ### ✨ Highlights
