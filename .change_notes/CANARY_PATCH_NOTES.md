@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.0-35fbfaa0
+
+### 🛠️ Fixes
+
+- Recording uses less CPU on the audio thread and can catch longer dropouts when Spotify is busy.
+- **Auto-retry missing audio** gives nearby gaps separate attempts and can retry each gap up to three times. Later attempts start farther back when possible to help match the audio.
+
 ## v1.9.0-338bb560
 
 ### ✨ Highlights
