@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.0-f3a4acfb
+
+### ✍️ TTML Creator
+
+- Green playback highlights are back in the editor and spectrogram. Songs with multiple singer colors keep their color highlights.
+
 ## v1.9.0-d3ef92e1
 
 ### 🛠️ Fixes
