@@ -1,7 +1,6 @@
 import { lyricDirection } from "../lyssna/text-direction";
 import type { Line, Lyrics, Word } from "./types";
 import { LYSSNA_NS, voiceKey, voicePalette, type VoiceColors } from "./voice-palette";
-export { LYSSNA_NS } from "./voice-palette";
 import { ttmlLinesInSourceOrder } from "../local-lyrics";
 import { correctIng, correctedSplit, cutAt, learnedKey, refineBeats, repeatedPieces, suggestSplit, symbolPieces, type LearnedSplits } from "./ttml-syllables";
 import {
@@ -177,11 +176,6 @@ export function metaProblem(key: string, value: string): string | null {
 
 const OPPOSITE_PREFIX = "v2:";
 
-/**
- * Plain text to lines. One lyric line per text line; `|` splits a word into
- * syllables; a line wrapped in parentheses is a background vocal; a `v2:`
- * prefix gives the line to the second singer.
- */
 /**
  * Genius brackets backing vocals inside the line they echo, with ";"
  * between separate ones. Each bracketed part moves to a background line of
@@ -916,9 +910,6 @@ function addCharacters(
   };
 }
 
-export const geniusMissing = (lines: CreatorLine[], text: string) =>
-  geniusGaps(lines, text).missing;
-
 /**
  * Where Genius and the draft part ways: Genius parts the draft leaves out,
  * and draft lines missing some of Genius's words or characters
@@ -1099,14 +1090,6 @@ function geniusDisputes(lines: CreatorLine[], text: string) {
   return { leads, echoes };
 }
 
-/** Background lines Genius sings as lead, outside any bracket. */
-export const geniusLeads = (lines: CreatorLine[], text: string) =>
-  geniusDisputes(lines, text).leads;
-
-/** Lead lines Genius has all in brackets, as backing vocals. */
-export const geniusEchoes = (lines: CreatorLine[], text: string) =>
-  geniusDisputes(lines, text).echoes;
-
 /**
  * Who sings and what's a backing vocal, from Genius's styling: italic and
  * bold say who sings, so a line takes the voice of its first word and
@@ -1244,7 +1227,7 @@ function geniusVoices(
     if (split.length === 1 && !split[0].background) return [line];
     const voices = sectionVoices(voicedLines, index);
     const own = line.sungBy ?? voices[0];
-    return split.map((part, at) => {
+    return split.map((part) => {
       const units = dropEndComma(part.units);
       if (voices.length < 2) return { ...part, units };
       const sung = units.map((unit) => unit.sungBy ?? own);
@@ -1432,6 +1415,11 @@ function textUnits(body: string, editing: boolean) {
   return units;
 }
 
+/**
+ * Plain text to lines. One lyric line per text line; `|` splits a word into
+ * syllables; a line wrapped in parentheses is a background vocal; a `v2:`
+ * prefix gives the line to the second singer.
+ */
 export function parseText(text: string, { bareSections = false, previous }: {
   bareSections?: boolean;
   previous?: CreatorLine[];
@@ -2483,13 +2471,6 @@ export function appendWords(
   return lines.map((each, index) => (index === lineIndex ? next : each));
 }
 
-export const dropTrailingSpace = (lines: CreatorLine[], lineIndex: number) =>
-  lines.map((line, index): CreatorLine => {
-    if (index !== lineIndex) return line;
-    const { spaceAfter: _, ...rest } = line;
-    return rest;
-  });
-
 // Plain strings are syllables. Parsed edits can mix syllables and separate words.
 function divided(unit: CreatorUnit, parts: string[] | CreatorUnit[]): CreatorUnit[] {
   const { start, end } = unit;
@@ -2886,16 +2867,6 @@ export function removeSpaces(
   });
 }
 
-export function insertLines(
-  lines: CreatorLine[],
-  after: number,
-  text: string,
-): CreatorLine[] {
-  const added = parseText(text);
-  return [...lines.slice(0, after + 1), ...added, ...lines.slice(after + 1)];
-}
-
-/** Deletes the picked words and Space blocks in one go. */
 /**
  * `units` less `gone`. A syllable left behind starts its own word when the
  * word it belonged to lost its first syllable; `joins` lose their space.
@@ -2920,6 +2891,7 @@ function without(
   return kept;
 }
 
+/** Deletes the picked words and Space blocks in one go. */
 export function deletePicked(
   lines: CreatorLine[],
   words: Cursor[],
@@ -3996,7 +3968,7 @@ export function readingsFrom(
   request: Lyrics,
   romanized: Lyrics,
   text: string,
-): { lyrics: Lyrics; matched: number } {
+): Lyrics {
   const lines = text
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -4005,7 +3977,6 @@ export function readingsFrom(
     ...lines,
     ...lines.slice(1).map((line, index) => `${lines[index]} ${line}`),
   ].map(lettersOf);
-  let matched = 0;
   const out = romanized.lines.map((line, lineIndex) => {
     const asked = request.lines[lineIndex]?.words;
     const read = (index: number) =>
@@ -4031,7 +4002,6 @@ export function readingsFrom(
     }
     if (!best) return line;
     const { theirs, at } = best;
-    matched++;
     const words = line.words.map((word, index) => {
       if (!read(index)) return word;
       const from = at[starts[index]];
@@ -4057,7 +4027,7 @@ export function readingsFrom(
     });
     return { ...line, words, text: words.map((word) => word.text).join("") };
   });
-  return { lyrics: { ...romanized, lines: out }, matched };
+  return { ...romanized, lines: out };
 }
 
 /** Fills empty readings and ones it filled before; hand-typed ones survive. */

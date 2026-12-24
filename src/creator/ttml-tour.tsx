@@ -1,4 +1,4 @@
-import { useCreatorEnvironment } from "./environment";
+import { IS_MAC, MODIFIER, useCreatorEnvironment } from "./environment";
 import {
   type ReactNode,
   useEffect,
@@ -9,7 +9,6 @@ import {
 import { createPortal } from "../host-dom";
 import { Check, X } from "lucide-react";
 import { type KeyAction, type KeyMap, keyLabel } from "./ttml-keys";
-import { IS_MAC, MODIFIER } from "./environment";
 
 export const TOUR_KEY = "lyssna.ttml-tour-done";
 

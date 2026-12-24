@@ -2,7 +2,7 @@ import { creatorPreferenceChanged } from "./preference-event";
 import { Dropdown } from "../dropdown";
 import { automationBadge, creatorAutomations, readAutomationStart, saveAutomationStart, type Automation, type AutomationStart } from "./automations";
 import { shortcutBadge, shortcutGroups, type Shortcut, type ShortcutPins } from "./creator-shortcuts";
-import { useCreatorEnvironment } from "./environment";
+import { IS_MAC, MODIFIER, useCreatorEnvironment } from "./environment";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import {
   ArrowRightToLine, AudioLines, Brackets, Copy, Crosshair, Download, Eye, FileInput, FlaskConical, Gauge,
@@ -10,7 +10,6 @@ import {
   MicVocal, Move, Music2, Pin, Redo2, RotateCcw, Settings2, SlidersHorizontal, Tags, Timer, Trash2,
   Type, Undo2, Upload, Wand2, ZoomIn, ZoomOut,
 } from "lucide-react";
-import { IS_MAC, MODIFIER } from "./environment";
 import { SettingRow, Toggle } from "../lyssna/setting-row";
 import { SettingsRange } from "../lyssna/settings-range";
 import { languageModes, type LanguageMode } from "../lyssna/language-mode";
@@ -18,7 +17,6 @@ import type { CreatorSettingsSection, RenderCreatorSettings } from "../settings-
 import { defaultTimingAssistance, timingAssistanceModes, type TimingAssistance } from "./timing-assistance";
 
 import { KEY_ACTIONS } from "./key-actions";
-export { KEY_ACTIONS };
 
 const shortcutIcons: Record<Shortcut, LucideIcon> = {
   audio: Headphones, share: AudioLines, zoomOut: ZoomOut, zoomIn: ZoomIn, everyLine: Eye,

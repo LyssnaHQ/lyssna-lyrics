@@ -3023,10 +3023,6 @@ body:has(> .lyssna-lyrics-host) :is(.Root__main-view, .main-view-panel, #main-vi
   background: var(--lyssna-button-fill);
 }
 
-.lyssna-lyrics-view .lyrics-settings .file-input {
-  display: none;
-}
-
 .lyssna-lyrics-view .settings-actions {
   display: flex;
   flex-wrap: wrap;

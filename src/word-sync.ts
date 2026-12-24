@@ -7,7 +7,7 @@ import { wordGroups } from "./lyssna/lyric-motion";
 type Syllable = { Text: string; StartTime: number; EndTime: number; IsPartOfWord: boolean; TransliteratedText?: string; estimated?: boolean; sung_by?: Word["sung_by"] };
 type Vocal = { StartTime: number; EndTime: number; Syllables: Syllable[]; TranslatedText?: string; original?: Line };
 type Group = { Type: "Vocal"; OppositeAligned: boolean; Lead: Vocal; Background?: Vocal[]; BackgroundOnly?: boolean };
-type TimingResult = { Type: string; Content?: Group[]; experimentalWordSync?: boolean; lineTimingOnly?: boolean };
+type TimingResult = { Type: string; Content?: Group[]; experimentalWordSync?: boolean };
 
 export function needsWordSync(lyrics: Lyrics, duration: number) {
   return !lyrics.instrumental && (lyrics.synced || (Number.isFinite(duration) && duration > 0)) &&
@@ -125,7 +125,7 @@ function normalizedOutput(result: TimingResult) {
     const original = vocal.original;
     const hasWordReading = words.some((word) => word.romanization);
     const translation = vocal.TranslatedText ?? (estimated ? "" : original?.translation ?? "");
-    return { text: text || original?.text || "", words: result.lineTimingOnly ? [] : words, background: background || !!original?.background, opposite,
+    return { text: text || original?.text || "", words, background: background || !!original?.background, opposite,
       start_ms: start, end_ms: Math.round(vocal.EndTime * 1_000),
       section: original?.section, section_singer: original?.section_singer, voiceColors: original?.voiceColors,
       sung_by: original?.sung_by, ttmlIndex: original?.ttmlIndex, direction: original?.direction,

@@ -43,7 +43,6 @@ export async function readRecordedPlaylist(id: string, signal: AbortSignal): Pro
   return { uri, name: metadata?.name || "Spotify playlist", tracks };
 }
 
-export type SavedTrack = Awaited<ReturnType<typeof listRecordedTracks>>[number];
 export function playlistFiles<T extends { key: string }>(playlist: RecordedPlaylist, saved: Map<string, T>) {
   return [...new Set(playlist.tracks.map(t => t.uri))].flatMap(uri => {
     const item = saved.get(recordingKey(uri));

@@ -56,8 +56,7 @@ import { readHiddenShortcuts, shortcutAvailable, shortcutKey, type Shortcut } fr
 import { IS_MAC, MODIFIER, useCreatorClock, useCreatorClockState, useCreatorEnvironment, useCreatorMenuDismiss, useCreatorTick } from "./environment";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logCreatorTiming, type DiagnosticFields } from "../diagnostics";
-import type { CreatorState } from "./types";
-import type { Lyrics, PlayerRequest, Track } from "./types";
+import type { CreatorState, Lyrics, PlayerRequest, Track } from "./types";
 import { readCreatorSongwriters } from "./current-lyrics";
 import { type GeniusLink, geniusMatch, GeniusLookupError, TemporaryGeniusError } from "./genius-match";
 import { normalizeIsrc } from "../spotify-track-metadata";
@@ -528,7 +527,7 @@ export function TtmlCreator({
   draftPreview?: boolean;
 }) {
   const { root, portal, view: window, editorScale, waveform, spectrumAudioUri, spectrumKey, recordedAudioMs, findTempos, playClip, recording,
-    replayAvailable, replayCaptured, openAudio, read: readTime, seekRevision } = useCreatorEnvironment();
+    replayAvailable, replayCaptured, read: readTime, seekRevision } = useCreatorEnvironment();
   const document = window.document;
   const focused = () => (root.getRootNode() as Document | ShadowRoot).activeElement;
   const playing = state.playback.item;
@@ -1842,7 +1841,7 @@ export function TtmlCreator({
         : "Nothing to romanize: these lyrics are already in Latin letters.",
     );
     if (!found) return;
-    const reading = genius ? readingsFrom(request, result, genius.replace(/[\uE000-\uE003]/g, "")).lyrics : result;
+    const reading = genius ? readingsFrom(request, result, genius.replace(/[\uE000-\uE003]/g, "")) : result;
     const before = linesRef.current;
     setLines(applyRomanized(before, request, reading));
     if (before !== linesRef.current) record(["auto_romanize"]);

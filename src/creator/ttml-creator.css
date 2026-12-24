@@ -1318,49 +1318,6 @@
   font-size: 28px;
   font-variant-numeric: tabular-nums;
 }
-.ttml-dialog-note {
-  display: flex;
-  gap: 10px;
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: 10px;
-  color: #c9f7da;
-  background: #1ed7601f;
-  font-size: 13.5px;
-  line-height: 1.5;
-}
-.ttml-dialog-note svg {
-  flex: none;
-  margin-top: 2px;
-}
-.ttml-splitter {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  padding: 22px 12px;
-  border-radius: 10px;
-  background: #ffffff08;
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 26px;
-}
-.ttml-split-char {
-  display: inline-flex;
-  align-items: center;
-}
-.ttml-creator .ttml-split-gap {
-  width: 16px;
-  min-height: 40px;
-  padding: 0;
-  border-radius: 3px;
-  background: linear-gradient(#ffffff1f, #ffffff1f) center / 1px 60% no-repeat;
-}
-.ttml-creator .ttml-split-gap:hover:not(:disabled) {
-  background: linear-gradient(#ffffff80, #ffffff80) center / 2px 80% no-repeat;
-}
-.ttml-creator .ttml-split-gap.on,
-.ttml-creator .ttml-split-gap.on:hover:not(:disabled) {
-  background: linear-gradient(#1ed760, #1ed760) center / 2px 100% no-repeat;
-}
 .ttml-dialog-row {
   display: flex;
   gap: 8px;

@@ -51,7 +51,7 @@ import { startPlaylistRecordings } from "./creator/playlist-recordings";
 import { startLocalPlaylistPlayback } from "./enhancements/features/localPlaylistPlayback";
 import { closeSpotifyRightSidebar } from "./enhancements/features/disablePeek";
 import { closeDevicePicker } from "./enhancements/features/devicePicker";
-import { getSetting, lyssnaPerformanceEnabled, subscribeSettings } from "./enhancements/config";
+import { lyssnaPerformanceEnabled, subscribeSettings } from "./enhancements/config";
 import { startVolumeDragController } from "./enhancements/features/volumeDrag";
 import { startPerformanceAdviser } from "./enhancements/features/performanceAdviser";
 import { deferMarketplaceCatalog } from "./enhancements/features/marketplaceCatalog";
@@ -1622,7 +1622,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
       {!artworkDock && playback}
       {!narrating && track && instrumental && !instrumentalCanvas && instrumentalNote}
     </section>}
-    {!showCreator && showTtml && <LoadTtml song={track ? track.title || "Unknown song" : undefined} track={track ?? undefined}
+    {!showCreator && showTtml && <LoadTtml song={track ? track.title || "Unknown song" : undefined}
       localRecording={track?.local ? { track, duration, host, isrc: localIsrc } : undefined}
       glass={settings.liquid_glass} style={fonts}
       reviewer={preferences.ttml_reviewer} onReviewer={(ttml_reviewer) => change({ ttml_reviewer })}

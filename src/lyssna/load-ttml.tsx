@@ -139,7 +139,6 @@ function RecordingMatch({ track, duration, isrc, host, busy, act }: {
  */
 export function LoadTtml({
   song,
-  track,
   localRecording,
   reviewer,
   onReviewer,
@@ -163,7 +162,6 @@ export function LoadTtml({
   attachSong: (file: BulkFile, songs: TtmlTrack[]) => Promise<void>;
   onSubmit: (file: File) => Promise<void>;
   song?: string;
-  track?: Track;
   localRecording?: { track: Track; duration: number; host: Host; isrc?: string };
   reviewer: Settings["ttml_reviewer"];
   onReviewer: (mode: Settings["ttml_reviewer"]) => void;

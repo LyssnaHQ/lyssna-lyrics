@@ -139,7 +139,7 @@ const linearToHex = (linear: Triple) =>
     .join("");
 
 /** The OKLab midpoint, kept as saturated as the colours it blends. */
-export function averageVoiceColor(colors: readonly string[]): string {
+function averageVoiceColor(colors: readonly string[]): string {
   if (new Set(colors).size === 1) return colors[0].toLowerCase();
   // Sorted so the order of a group's members can't change the rounding.
   const labs = colors

@@ -3,8 +3,6 @@ import { spotifySongKey } from "../spotify-song";
 import { createSpectrumAnalyser, createVoiceSpectrumAnalyser, spectrumLevel } from "./spectrum-analysis.js";
 import { displayWaveformPeaks, encodeWaveformPeak } from "./waveform-peaks";
 
-export { spectrumFrequency, spectrumFrequencyPosition, voiceSpectrumFrequency, voiceSpectrumFrequencyPosition } from "./spectrum-analysis.js";
-
 const analysisLevel = (db = -60) => Math.min(1, Math.max(0, (db + 55) / 55));
 export const pitchBands = 12;
 

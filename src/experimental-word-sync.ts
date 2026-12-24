@@ -22,7 +22,6 @@ type LineLyricsEntry = {
   EndTime?: number;
   TranslatedText?: string;
   TransliteratedText?: string;
-  GibberishText?: string;
   OppositeAligned?: boolean;
   original?: Line;
 };
@@ -31,7 +30,6 @@ type StaticLyricsEntry = {
   Text: string;
   TranslatedText?: string;
   TransliteratedText?: string;
-  GibberishText?: string;
   OppositeAligned?: boolean;
   original?: Line;
 };
@@ -42,7 +40,6 @@ type GeneratedWord = {
   EndTime: number;
   IsPartOfWord: boolean;
   TransliteratedText?: string;
-  GibberishText?: string;
   sung_by?: Word["sung_by"];
 };
 
@@ -316,10 +313,6 @@ function capitalizeFirstGeneratedWord(words: GeneratedWord[]) {
   if (words[0].TransliteratedText !== undefined) {
     words[0].TransliteratedText = capitalizeLeadingLetter(words[0].TransliteratedText);
   }
-
-  if (words[0].GibberishText !== undefined) {
-    words[0].GibberishText = capitalizeLeadingLetter(words[0].GibberishText);
-  }
 }
 
 function distributeRanges(
@@ -432,9 +425,8 @@ function getTransformedWords(text: string | undefined, baseWords: string[]): str
   return distributeTextByWeight(normalized, baseWords);
 }
 
-function assignWordText(
+function assignTransliteration(
   words: GeneratedWord[],
-  key: "TransliteratedText" | "GibberishText",
   transformedText: string | undefined
 ) {
   if (!words.length || !transformedText) return;
@@ -449,7 +441,7 @@ function assignWordText(
   words.forEach((word, index) => {
     const value = transformedWords[index];
     if (value !== undefined) {
-      word[key] = value;
+      word.TransliteratedText = value;
     }
   });
 }
@@ -500,7 +492,6 @@ function getAlignedSegmentTexts(
 function createFallbackLead(
   line: LineLyricsEntry,
   TransliteratedText?: string,
-  gibberishText?: string
 ): GeneratedLine | null {
   const lineStart = Number.isFinite(line.StartTime) ? (line.StartTime as number) : 0;
   const lineEnd = Number.isFinite(line.EndTime)
@@ -510,8 +501,7 @@ function createFallbackLead(
 
   if (!leadWords.length) return null;
 
-  assignWordText(leadWords, "TransliteratedText", TransliteratedText);
-  assignWordText(leadWords, "GibberishText", gibberishText);
+  assignTransliteration(leadWords, TransliteratedText);
 
   return {
     Type: "Vocal",
@@ -1176,7 +1166,6 @@ function buildStaticSyntheticLineLyrics(
       Text: lineText,
       TranslatedText: entry.line.TranslatedText,
       TransliteratedText: entry.line.TransliteratedText,
-      GibberishText: entry.line.GibberishText,
       OppositeAligned: entry.line.OppositeAligned,
       original: entry.line.original,
       StartTime: lineStart,
@@ -1259,7 +1248,6 @@ export function ConvertLineLyricsToExperimentalWordSync(
           EndTime: lineEnd,
         },
         line.TransliteratedText,
-        line.GibberishText
       );
       if (fallback) convertedContent.push(fallback);
       continue;
@@ -1273,8 +1261,6 @@ export function ConvertLineLyricsToExperimentalWordSync(
 
     const romanizedSegments = wholeLineIsBacking ? [stripBracketCharacters(line.TransliteratedText)]
       : getAlignedSegmentTexts(baseSegments, line.TransliteratedText);
-    const gibberishSegments = wholeLineIsBacking ? [stripBracketCharacters(line.GibberishText)]
-      : getAlignedSegmentTexts(baseSegments, line.GibberishText);
 
     const leadWords: GeneratedWord[] = [];
     const background: GeneratedBackground[] = [];
@@ -1285,11 +1271,7 @@ export function ConvertLineLyricsToExperimentalWordSync(
       if (!generatedWords.length) return;
 
       if (romanizedSegments?.[index]) {
-        assignWordText(generatedWords, "TransliteratedText", romanizedSegments[index]);
-      }
-
-      if (gibberishSegments?.[index]) {
-        assignWordText(generatedWords, "GibberishText", gibberishSegments[index]);
+        assignTransliteration(generatedWords, romanizedSegments[index]);
       }
 
       if (segment.kind === "background") {
@@ -1299,12 +1281,10 @@ export function ConvertLineLyricsToExperimentalWordSync(
           if (previous) {
             previous.Text = withPhraseComma(previous.Text);
             if (previous.TransliteratedText) previous.TransliteratedText = withPhraseComma(previous.TransliteratedText);
-            if (previous.GibberishText) previous.GibberishText = withPhraseComma(previous.GibberishText);
             previous.IsPartOfWord = false;
             const first = generatedWords[0];
             first.Text = lowercaseInitial(first.Text);
             if (first.TransliteratedText) first.TransliteratedText = lowercaseInitial(first.TransliteratedText);
-            if (first.GibberishText) first.GibberishText = lowercaseInitial(first.GibberishText);
           } else {
             capitalizeFirstGeneratedWord(generatedWords);
             phrase.StartTime = range.start;
@@ -1330,11 +1310,7 @@ export function ConvertLineLyricsToExperimentalWordSync(
     });
 
     if (!romanizedSegments && leadWords.length > 0) {
-      assignWordText(leadWords, "TransliteratedText", line.TransliteratedText);
-    }
-
-    if (!gibberishSegments && leadWords.length > 0) {
-      assignWordText(leadWords, "GibberishText", line.GibberishText);
+      assignTransliteration(leadWords, line.TransliteratedText);
     }
 
     if (leadWords.length > 0) {
@@ -1361,7 +1337,6 @@ export function ConvertLineLyricsToExperimentalWordSync(
           EndTime: lineEnd,
         },
         romanizedSegments?.join(" "),
-        gibberishSegments?.join(" ")
       );
 
       if (fallbackLead) {
@@ -1398,7 +1373,6 @@ export function ConvertLineLyricsToExperimentalWordSync(
         EndTime: lineEnd,
       },
       romanizedSegments?.join(" ") ?? line.TransliteratedText,
-      gibberishSegments?.join(" ") ?? line.GibberishText
     );
 
     if (fallbackLead) {
@@ -1413,7 +1387,6 @@ export function ConvertLineLyricsToExperimentalWordSync(
     Type: "Syllable",
     Content: convertedContent,
     experimentalWordSync: true,
-    experimentalWordSyncSource: lyrics.experimentalWordSyncSource ?? "Line",
   };
 }
 
@@ -1432,13 +1405,7 @@ export function ConvertStaticLyricsToExperimentalWordSync(
     return lyrics;
   }
 
-  return ConvertLineLyricsToExperimentalWordSync(
-    {
-      ...syntheticLineLyrics,
-      experimentalWordSyncSource: "Static",
-    },
-    analysis
-  );
+  return ConvertLineLyricsToExperimentalWordSync(syntheticLineLyrics, analysis);
 }
 
 function needsAppleWordSplit(text: string | undefined): boolean {
@@ -1483,8 +1450,7 @@ function splitAppleSyllables(syllables: GeneratedWord[]): {
     // A span can end mid-word, such as "know to" followed by "gether".
     generatedWords[generatedWords.length - 1].IsPartOfWord = syllable.IsPartOfWord;
     for (const word of generatedWords) word.sung_by = syllable.sung_by;
-    assignWordText(generatedWords, "TransliteratedText", syllable.TransliteratedText);
-    assignWordText(generatedWords, "GibberishText", syllable.GibberishText);
+    assignTransliteration(generatedWords, syllable.TransliteratedText);
     splitSyllables ??= syllables.slice(0, index);
     splitSyllables.push(...generatedWords);
   });
@@ -1540,8 +1506,6 @@ function separateBracketedSyllables(words: GeneratedWord[]) {
             IsPartOfWord: limit === end && word.IsPartOfWord,
             TransliteratedText: wholeText && word.TransliteratedText !== undefined
               ? stripBracketCharacters(word.TransliteratedText) : undefined,
-            GibberishText: wholeText && word.GibberishText !== undefined
-              ? stripBracketCharacters(word.GibberishText) : undefined,
           });
         }
       }
@@ -1560,25 +1524,6 @@ function separateBracketedSyllables(words: GeneratedWord[]) {
 
 export function ExtractBracketBackgroundVocals(lyrics: any, preserveStandalone = false): any {
   if (!Array.isArray(lyrics?.Content)) return lyrics;
-  if (lyrics.Type === "Line") {
-    if (!(lyrics.Content as LineLyricsEntry[]).some(line => OPEN_BRACKET_TEST.test(line.Text))) return lyrics;
-    const timed = {
-      ...lyrics,
-      Type: "Syllable",
-      lineTimingOnly: true,
-      Content: (lyrics.Content as LineLyricsEntry[]).map(line => ({
-        ...line,
-        Lead: {
-          StartTime: line.StartTime,
-          EndTime: line.EndTime,
-          Syllables: [{ ...line, IsPartOfWord: false }],
-          original: line.original,
-        },
-      })),
-    };
-    const result = ExtractBracketBackgroundVocals(timed, preserveStandalone);
-    return result === timed ? lyrics : result;
-  }
   if (lyrics.Type !== "Syllable") return lyrics;
   const lines = lyrics.Content as SyllableLyricsEntry[];
   if (!lines.some(line => line.Lead?.Syllables?.some(word => OPEN_BRACKET_TEST.test(word.Text)))) return lyrics;

@@ -7,11 +7,11 @@ import type { ReviewRevision } from "./review-editor";
 // Like amll-ttml-tool's autosave: the latest state per song plus a few dated
 // versions. The latest state stays in localStorage so it is written
 // synchronously and survives the window closing mid-edit.
-export const DRAFT_PREFIX = "lyssna.ttml-draft.";
-export const VERSION_LIMIT = 10;
-export const VERSION_INTERVAL_MS = 10 * 60_000;
+const DRAFT_PREFIX = "lyssna.ttml-draft.";
+const VERSION_LIMIT = 10;
+const VERSION_INTERVAL_MS = 10 * 60_000;
 
-export interface Draft {
+interface Draft {
   lines: CreatorLine[];
   text: string;
   metadata?: MetaEntry[];
@@ -152,7 +152,7 @@ export function newVersionDue(
 }
 
 /** Ids of versions past the newest `limit`. */
-export function staleVersions(versions: DraftVersion[], limit = VERSION_LIMIT) {
+function staleVersions(versions: DraftVersion[], limit = VERSION_LIMIT) {
   return [...versions]
     .sort((a, b) => b.savedAt - a.savedAt)
     .slice(limit)
