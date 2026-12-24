@@ -443,7 +443,7 @@ function recordingTimeline(tiles: TileTiming[], sampleRate: number, total: numbe
   return { timeline, ranges, full };
 }
 
-type GapCheck = { start: number; end: number; nextGap?: number; probes: ReplayPacket[] };
+type GapCheck = { leftStart: number; start: number; end: number; nextGap?: number; probes: ReplayPacket[] };
 
 // Match the audio on each side independently. A capture stall can insert
 // silence, lose samples, or do both, so its length is not the clock shift.
@@ -560,7 +560,10 @@ async function inspectGap(store: IDBObjectStore, key: string, rate: number, dura
       const length = b.start - a.end;
       if (length > radius || a.end - a.start < probe || b.end - b.start < probe ||
           packets[0].startFrame >= b.start + margin) continue;
-      pass.check = { start: a.end, end: b.start, nextGap: timeline[i + 1] ? b.end : undefined, probes: [] };
+      // A previous join can leave the end of the saved take unusable.
+      // Retain up to eight more windows within this same contiguous take.
+      const leftStart = Math.max(a.start, a.end - 9 * probe);
+      pass.check = { leftStart, start: a.end, end: b.start, nextGap: timeline[i + 1] ? b.end : undefined, probes: [] };
       break;
     }
   }
@@ -579,7 +582,7 @@ async function inspectGap(store: IDBObjectStore, key: string, rate: number, dura
   // pass must not turn the missing range into a verified recording.
   for (let i = 0; i < packets.length;) {
     const packet = packets[i];
-    if (endOf(packet) <= check.start - margin || packet.startFrame >= check.end + margin) { i++; continue; }
+    if (endOf(packet) <= check.leftStart - radius || packet.startFrame >= check.end + margin) { i++; continue; }
     const last = check.probes.at(-1);
     if (last && endOf(last) !== packet.startFrame) check.probes.length = 0;
     check.probes.push({ ...packet });
@@ -590,14 +593,25 @@ async function inspectGap(store: IDBObjectStore, key: string, rate: number, dura
   pass.check = undefined;
   const first = check.probes[0]?.startFrame;
   if (first === undefined || first > check.start - probe || endOf(check.probes.at(-1)!) < check.end + probe) return 0;
-  const left = await pcmRange(store, key, check.start - probe, check.start, rate);
+  const left = await pcmRange(store, key, check.leftStart, check.start, rate);
   const right = await pcmRange(store, key, check.end, check.end + probe, rate);
   if (!left || !right) return 0;
   const reference = new Float32Array(endOf(check.probes.at(-1)!) - first);
   for (const packet of check.probes)
     reference.set(replayMono(packet.samples, packet.samples.length / channels), packet.startFrame - first);
-  const before = shoulderOffset(mono24(left), reference, check.start - probe - first, radius, rate);
   const after = shoulderOffset(mono24(right), reference, check.end - first, radius, rate);
+  const saved = mono24(left);
+  let fillStart = check.start;
+  let before: number | undefined;
+  for (let end = check.start; end - probe >= check.leftStart; end -= probe) {
+    if (end + radius < first || (end < check.start && after === undefined)) break;
+    const offset = end - probe - check.leftStart;
+    before = shoulderOffset(saved.subarray(offset, offset + probe), reference, end - probe - first, radius, rate);
+    if (before === undefined) continue;
+    // Join inside the verified window when bypassing a damaged edge.
+    if (end < check.start) fillStart = end - Math.floor(probe / 2);
+    break;
+  }
   if (before === undefined || after === undefined || Math.abs(after - before) > radius) {
     pass.report?.("recording-gap-unmatched", {
       startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
@@ -608,8 +622,8 @@ async function inspectGap(store: IDBObjectStore, key: string, rate: number, dura
   // A second zero run is only a verified musical rest if both surrounding
   // waveforms and both boundaries recur at the same relative positions.
   const suspects = check.probes.filter(packet => packet.suspect &&
-    endOf(packet) > check.start + before - probe && packet.startFrame < check.end + after + probe);
-  if (suspects.length && (suspects.length !== 1 || before !== after ||
+    endOf(packet) > fillStart + before - probe && packet.startFrame < check.end + after + probe);
+  if (suspects.length && (fillStart !== check.start || suspects.length !== 1 || before !== after ||
       Math.abs(suspects[0].startFrame - before - check.start) > 1 ||
       Math.abs(endOf(suspects[0]) - after - check.end) > 1)) return 0;
   const timeline = await layout();
@@ -618,7 +632,33 @@ async function inspectGap(store: IDBObjectStore, key: string, rate: number, dura
   // A backwards correction can overlap the anchored left take. Verify the
   // full duplicate in both channels before trimming anything from the right.
   const fillEnd = check.end + after - before;
-  if (fillEnd < check.start) {
+  if (fillStart < check.start) {
+    // Reopen only the matched interval, in the same transaction as its
+    // replacement. The probes are contiguous and cover both verified joins.
+    if (fillEnd <= fillStart || fillStart + before < first ||
+        fillEnd + before > endOf(check.probes.at(-1)!)) return 0;
+    for (let index = Math.floor(fillStart / rate); index * rate < check.start; index++) {
+      const tile = await result<Tile>(store.get([key, index]));
+      const base = index * rate;
+      const cut = { start: fillStart - base, end: check.start - base };
+      tile.ranges = tile.ranges.flatMap(range => unrecordedRanges([cut], range.start, range.end));
+      store.put(tile);
+      seconds.push(index);
+    }
+    // The probes below supply the entire replacement, including any
+    // packets from this batch that were previously outside the hole.
+    const from = fillStart + before, to = fillEnd + before;
+    for (let i = packets.length - 1; i >= 0; i--) {
+      const packet = packets[i];
+      if (packet.startFrame >= to || endOf(packet) <= from) continue;
+      if (packet.startFrame < from) {
+        packet.samples = packet.samples.subarray(0, (from - packet.startFrame) * channels);
+      } else if (endOf(packet) > to) {
+        packet.samples = packet.samples.subarray((to - packet.startFrame) * channels);
+        packet.startFrame = to;
+      } else packets.splice(i, 1);
+    }
+  } else if (fillEnd < check.start) {
     if (fillEnd < 0) return 0;
     const original = await pcmRange(store, key, fillEnd, check.start, rate);
     const repeat = await pcmRange(store, key, check.end, check.end + check.start - fillEnd, rate);
@@ -632,26 +672,26 @@ async function inspectGap(store: IDBObjectStore, key: string, rate: number, dura
     if (!energy || error > 0.05 * energy) return 0;
   }
   const removed = after === before ? 0 :
-    await shiftSection(store, key, rate, part, after - before, check.start, seconds);
+    await shiftSection(store, key, rate, part, after - before, fillStart, seconds);
   pass.report?.("recording-gap-aligned", {
     startMs: check.start * 1000 / rate, endMs: check.end * 1000 / rate,
-    shiftMs: (after - before) * 1000 / rate, removedFrames: removed,
+    shiftMs: (after - before) * 1000 / rate, removedFrames: removed, replacedMs: (check.start - fillStart) * 1000 / rate,
   });
   // Re-anchor this pass to the left shoulder, then fill from the uninterrupted take.
   if (pass.placement) pass.placement.offsetMs -= before * 1000 / rate;
   for (const packet of packets) packet.startFrame -= before;
   if (check.nextGap !== undefined) limitWrites(check.nextGap + Math.min(0, after - before));
-  if (fillEnd > check.start) {
+  if (fillEnd > fillStart) {
     for (const packet of check.probes) {
       const original = packet.startFrame - before;
-      const start = Math.max(check.start, original);
+      const start = Math.max(fillStart, original);
       const end = Math.min(fillEnd, original + packet.samples.length / channels);
       if (end > start) packets.push({ ...packet, suspect: false, startFrame: start,
         samples: packet.samples.subarray((start - original) * channels, (end - original) * channels) });
     }
     packets.sort((a, b) => a.startFrame - b.startFrame);
   }
-  return removed;
+  return removed + check.start - fillStart;
 }
 
 // Measure the saved edges once during the existing completion scan. This
