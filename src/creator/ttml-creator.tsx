@@ -2015,9 +2015,8 @@ export function TtmlCreator({
         setLines(lines.map((item, i) => i === index ? { ...item, direction } : item));
       },
     }));
-    if (textLocked) return [...commentActions(index), insertActions(index), timing, directions];
+    if (textLocked) return [insertActions(index), timing, directions, ...commentActions(index)];
     return [
-      ...commentActions(index),
       insertActions(index),
       [
         {
@@ -2044,6 +2043,7 @@ export function TtmlCreator({
           run: () => restructure(removeLine(lines, index)),
         },
       ],
+      ...commentActions(index),
     ];
   };
   const menuGroups = (at: Cursor): MenuAction[][] => {
@@ -2069,11 +2069,11 @@ export function TtmlCreator({
         setCursor(at);
       },
     });
-    if (textLocked) return [...commentActions(at.line, at.unit), [
+    if (textLocked) return [[
       ...moveToPlayhead(at.line),
       { icon: Play, label: "Play from this word", disabled: unit.start === undefined, run: () => playUnit(at) },
       { icon: TimerOff, label: "Clear word timing", run: () => setLines(clearTiming(lines, at)) },
-    ], ...(joins.length ? [joins] : []), insertActions(at.line)];
+    ], ...(joins.length ? [joins] : []), insertActions(at.line), ...commentActions(at.line, at.unit)];
     const suggestion = suggestSplit(unit.text, learned, unit);
     const chosen =
       group.length > 1 &&
@@ -2082,7 +2082,6 @@ export function TtmlCreator({
       ...group.filter((each) => each.line === at.line).map((each) => each.unit),
     );
     return [
-      ...commentActions(at.line, at.unit),
       [
         ...moveToPlayhead(at.line),
         ...(unit.joined || line.units[at.unit + 1]?.joined ? [{
@@ -2139,6 +2138,7 @@ export function TtmlCreator({
           run: () => restructure(removeLine(lines, at.line)),
         },
       ],
+      ...commentActions(at.line, at.unit),
     ];
   };
   const confirmReplace = (at: Cursor, choice: ReplaceChoice) => {
