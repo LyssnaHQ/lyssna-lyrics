@@ -677,11 +677,10 @@ export const HighlighterWords = memo(function HighlighterWords({
         const piece = pieces[i];
         const value = inkAt(piece, position, piece.sungEnd ?? piece.end_ms);
         if (fills[i] === value) continue;
-        // The text tint is binary. Only the early handoff and floating
-        // link overlays use a continuous fill alongside the marker.
+        // Only an early handoff needs a continuous fill alongside the marker.
         if (fills[i] < 0 || (fills[i] === 1) !== (value === 1))
           spans[i].toggleAttribute("data-ink-complete", value === 1);
-        if (floating || spans[i].hasAttribute("data-sync-layer"))
+        if (spans[i].hasAttribute("data-sync-layer"))
           spans[i].style.setProperty("--sync-ink", (value * 100).toFixed(2) + "%");
         fills[i] = value;
       }

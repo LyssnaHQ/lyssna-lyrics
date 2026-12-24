@@ -365,7 +365,6 @@ interface TrailLink {
 
 const sheets = new WeakMap<SVGSVGElement, {
   links: Map<string, TrailLink>;
-  connected: Set<string>;
 }>();
 
 function wordPose(body: GravityBody, word: HTMLElement): TrailPose {
@@ -468,7 +467,7 @@ function drawLinks(
   dt?: number,
 ) {
   let state = sheets.get(sheet);
-  if (!state) sheets.set(sheet, state = { links: new Map(), connected: new Set() });
+  if (!state) sheets.set(sheet, state = { links: new Map() });
   const poses = new Map<string, TrailPose>();
   const pose = (key: string) => {
     const cached = poses.get(key);
@@ -497,7 +496,6 @@ function drawLinks(
   }
 
   const drawn = new Map<string, TrailLink>();
-  const connected = new Set<string>();
   for (const [head, first] of next) {
     if (incoming.has(head)) continue;
     const run: { link: TrailLink; reveal: number }[] = [];
@@ -522,8 +520,9 @@ function drawLinks(
         const joinsNext = index + 1 < run.length;
         const tip = interpolatePoint(b.entry, b.exit, joinsNext ? 0.5 : throughWord);
         geometry += `L${coordinates(tip)}`;
-        connected.add(link.to.key);
       }
+      // Keep this trail behind the timed pen. A link can retract or
+      // disappear mid-word without changing the word's marker shape.
       paintPass(sheet, link, geometry, Math.min(a.band, b.band) * width, trim);
       drawn.set(link.from.key, link);
     }
@@ -533,14 +532,6 @@ function drawLinks(
     if (!drawn.has(key)) link.path?.remove();
   }
   state.links = drawn;
-  for (const key of state.connected) {
-    if (!connected.has(key)) elements.get(key)?.removeAttribute("data-marker-connected");
-  }
-  for (const key of connected) {
-    const word = elements.get(key);
-    if (word && !word.hasAttribute("data-marker-connected")) word.setAttribute("data-marker-connected", "");
-  }
-  state.connected = connected;
 }
 
 /** One floating word. Memoised: while a song plays only the words whose
@@ -754,13 +745,6 @@ export function SpaceGravityLyrics({
     visualiser,
   };
   const links = useRef<SVGSVGElement>(null);
-  useLayoutEffect(() => {
-    if (!linked) return;
-    const words = elements.current;
-    return () => {
-      for (const word of words.values()) word.removeAttribute("data-marker-connected");
-    };
-  }, [linked, signature]);
   // A stable seek handler, so floating words skip re-rendering.
   const seekTo = useRef(onSeek);
   seekTo.current = onSeek;
@@ -1027,7 +1011,7 @@ export function SpaceGravityLyrics({
     <div
       data-animator={presetOf(tuning)}
       data-rainbow-lyrics={rainbowMode(rainbow, reduceMotion)}
-      className={`gravity-lyrics space-gravity ${highlighter ? "highlighter" : ""} ${linked ? "linked" : ""}`}
+      className={`gravity-lyrics space-gravity ${highlighter ? "highlighter" : ""}`}
       style={
         highlighter
           ? ({ "--highlighter-ink": highlighter } as CSSProperties)
