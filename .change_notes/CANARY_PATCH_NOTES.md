@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-482ff643
+
+### ✨ Highlights
+
+- When you update an existing Lyssna sync, **Submit** now shows your approved edit while Spotify refreshes the lyrics. Lyssna retries automatically if the previous version comes back.
+- With **Display uncurated lyrics** enabled, pending edits and resubmissions refresh too.
+
 ## v1.8.0-c9ff7f46
 
 ### ✨ Highlights
