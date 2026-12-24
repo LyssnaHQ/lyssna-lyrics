@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.0-97440b58
+
+### 🎤 Lyrics
+
+- In fullscreen **Canvas**, the seek bar, playback buttons and volume slider now fill the space beside the lyrics. Hiding volume gives the buttons the full row.
+
 ## v1.9.0-28ac826f
 
 ### ✨ Highlights
