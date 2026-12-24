@@ -12,6 +12,8 @@ export default defineConfig({
   },
   build: {
     target: "chrome120",
+    // The plugin is the final module. Vite library mode otherwise keeps whitespace.
+    rolldownOptions: { output: { minify: true, comments: false } },
     lib: { entry: "src/plugin.tsx", formats: ["es"], fileName: () => "plugin.mjs" },
   },
 });
