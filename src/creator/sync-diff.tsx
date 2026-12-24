@@ -157,7 +157,7 @@ export function useSyncComparison(request: Request | undefined, xml: string) {
   return comparison;
 }
 
-export type SyncComparison = ReturnType<typeof useSyncComparison>["comparison"];
+export type SyncComparison = ReturnType<typeof useSyncComparison>;
 
 function Side({ line, row, label }: { line: Line; row: Row; label: string }) {
   const groups = words(line);
