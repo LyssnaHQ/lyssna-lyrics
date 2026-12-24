@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.0-407a4e08
+
+### ✍️ TTML Creator
+
+- **Calibrate Offset** now tells you when your taps drift earlier or later during a run and asks you to retry before suggesting a fixed offset.
+
 ## v1.9.0-e8e9b323
 
 ### ✍️ TTML Creator
