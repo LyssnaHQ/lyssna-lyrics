@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.0-d3ef92e1
+
+### 🛠️ Fixes
+
+- **TTML Creator** refreshes the word highlight as you press a timing key, without waiting for the next playback update. Saved timings stay the same.
+
 ## v1.9.0-9acfa5fb
 
 ### 🛠️ Fixes
