@@ -1,5 +1,16 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-f3fbafe0
+
+### ✨ Highlights
+
+- Use the checkmark beside any **Notification** to mark it as read, including replies and resubmissions. **Mark all as read** also covers older notifications and leaves pending reviews in place.
+
+### 🛠️ Fixes
+
+- **Progress** now refreshes in the open playlist after Lyssna syncs tracks, including when you sort by recording progress.
+- A partial recording no longer hides a complete copy on another Spotify release with the same **ISRC**. Progress updates as matches come in.
+
 ## v1.8.0-1b9092c3
 
 ### ✨ Highlights
