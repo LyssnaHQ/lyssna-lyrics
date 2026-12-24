@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.0-9acfa5fb
+
+### 🛠️ Fixes
+
+- **Auto-retry missing audio** can now match audio farther back when a damaged recording just before a gap prevents repair.
+- **Space Gravity** keeps the same Highlighter stroke as connecting lines reach and leave a word.
+
 ## v1.9.0-35fbfaa0
 
 ### 🛠️ Fixes
