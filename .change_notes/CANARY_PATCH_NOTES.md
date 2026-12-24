@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.0-90e1e404
+
+### 🎤 Lyrics
+
+- **Canvas** gives long song titles more room in windowed mode and leaves a little more space between fullscreen controls and lyrics.
+- The plugin download is smaller. Seasonal effects load when needed.
+
 ## v1.9.0-97440b58
 
 ### 🎤 Lyrics
