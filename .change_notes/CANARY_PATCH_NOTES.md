@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.0-4cbaf29b
+
+### 🎤 Lyrics
+
+- Choose **Exit Fullscreen (Default)**, **Exit to Cinema** or **Exit Fully** under **Settings > Views > Full screen > Escape key function**.
+- Escape now respects your choice even with **Remember fullscreen state** enabled.
+
 ## v1.9.0-90e1e404
 
 ### 🎤 Lyrics
