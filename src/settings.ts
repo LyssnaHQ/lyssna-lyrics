@@ -123,6 +123,8 @@ export const defaults = {
   fullscreen_volume: "off" as "off" | "left" | "right" | "below",
   fullscreen_animate_close: false,
   lyrics_escape_exits: false,
+  // The desktop and cloud setting only distinguishes closing lyrics from keeping them.
+  lyrics_escape_to_cinema: false,
   lyrics_hide_npv: false,
   lyrics_hide_npv_empty: false,
   npv_ambience: true,
@@ -143,6 +145,11 @@ export const defaults = {
 };
 
 export type Settings = typeof defaults;
+
+export function escapeDestination(settings: Settings) {
+  return settings.lyrics_escape_exits ? "fully" : settings.lyrics_escape_to_cinema ? "cinema" : "fullscreen";
+}
+
 const key = "lyssna-lyrics.settings.v1";
 export const settingsEvent = "lyssna-lyrics:settings";
 type StoredSettings = Partial<Settings> & {

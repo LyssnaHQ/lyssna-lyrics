@@ -22,7 +22,7 @@ import { setWindowActivity, setWindowPosition } from "./lyssna/window-activity";
 import { filterWords } from "./lyssna/word-filter";
 import { displayLyrics, needsWordSync } from "./word-sync";
 import type { AudioAnalysisData } from "./experimental-word-sync";
-import { readSettings, saveSettings, settingsEvent, type Settings } from "./settings";
+import { escapeDestination, readSettings, saveSettings, settingsEvent, type Settings } from "./settings";
 import { channelLabels, SettingsPanel, type BuildOptions } from "./settings-panel";
 import { applySettingsReset, takeSettingsReset } from "./settings-reset";
 import { appFontStyles, copySpotifyFonts, useLyricSizeStyles } from "./font-settings";
@@ -1089,19 +1089,25 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     }
   }
 
-  function leaveFullscreen() {
+  function finishExit(destination: ReturnType<typeof escapeDestination>) {
+    resumeAfterReopen.current = false;
+    if (destination === "fully") close();
+    else setFullscreenMode(destination === "cinema" ? "cinema" : undefined);
+  }
+
+  function leaveFullscreen(destination: ReturnType<typeof escapeDestination> = "fullscreen") {
     if (leaving) return;
     const finish = async () => {
       try {
         await exitDisplayFullscreen();
-        setFullscreenMode(undefined);
+        finishExit(destination);
       } catch {
         // Stay in fullscreen if Spotify rejects the exit.
       } finally {
         setLeaving(false);
       }
     };
-    if (settings.fullscreen_animate_close && !settings.reduce_motion) {
+    if (destination !== "cinema" && settings.fullscreen_animate_close && !settings.reduce_motion) {
       setLeaving(true);
       timer.current = view.setTimeout(finish, 180);
     } else void finish();
@@ -1109,7 +1115,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
 
   function toggleFullscreen(mode: FullscreenMode) {
     if (externalCinema) {
-      if (parent.matches(":fullscreen")) void view.document.exitFullscreen().catch(() => {});
+      if (parent.matches(":fullscreen")) void exitDisplayFullscreen().catch(() => {});
       else requestDisplayFullscreen(parent);
       return;
     }
@@ -1135,24 +1141,38 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   useLayoutEffect(() => {
     const page = parent.ownerDocument;
     let wasFullscreen = parent.matches(":fullscreen");
+    let pendingExit = 0;
     const noteWindowHidden = () => {
-      if (page.hidden) resumeAfterReopen.current = true;
+      if (page.hidden) {
+        resumeAfterReopen.current = true;
+        view.clearTimeout(pendingExit);
+      }
     };
     const sync = () => {
       const active = parent.matches(":fullscreen");
       setDisplayFullscreen(active);
-      if (externalCinema) return;
-      if (active) resumeAfterReopen.current = page.hidden;
+      if (active) {
+        view.clearTimeout(pendingExit);
+        resumeAfterReopen.current = page.hidden;
+      }
       if (wasFullscreen && !active) {
         const exitedByView = exitingDisplay.current;
         exitingDisplay.current = false;
-        const preferences = readSettings();
-        // A native exit can arrive before Spotify reports that its window was hidden.
-        if (!exitedByView && !preferences.fullscreen_remember_state) {
+        // Chromium can consume Escape without sending a keydown. Remembering
+        // fullscreen only applies to hiding Spotify, not an intentional exit.
+        if (!exitedByView) {
           view.clearTimeout(timer.current);
           setLeaving(false);
-          setFullscreenMode(undefined);
-          if (preferences.lyrics_escape_exits) close();
+          const preferences = readSettings();
+          const destination = escapeDestination(preferences);
+          if (externalCinema) {
+            if (destination === "fully" && !page.hidden) close();
+          } else if (preferences.fullscreen_remember_state) {
+            // Spotify sometimes sends visibilitychange just after fullscreenchange.
+            if (!page.hidden) pendingExit = view.setTimeout(() => {
+              if (!page.hidden && !parent.matches(":fullscreen")) finishExit(destination);
+            }, 100);
+          } else finishExit(destination);
         }
       }
       wasFullscreen = active;
@@ -1161,6 +1181,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
     if (!externalCinema) page.addEventListener("visibilitychange", noteWindowHidden);
     sync();
     return () => {
+      view.clearTimeout(pendingExit);
       page.removeEventListener("fullscreenchange", sync);
       page.removeEventListener("visibilitychange", noteWindowHidden);
     };
@@ -1264,11 +1285,13 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
         if (!externalCinema && fullscreen && !resumeDisplay && !event.shiftKey) leaveFullscreen();
         else toggleFullscreen(event.shiftKey ? "cinema" : "display");
       }
-      else if (fullscreen && !settings.lyrics_escape_exits) {
-        if (externalCinema) toggleFullscreen("display");
-        else leaveFullscreen();
+      else if (event.repeat) return;
+      else if (!fullscreen) close();
+      else {
+        const destination = escapeDestination(settings);
+        if (externalCinema && destination !== "fully") toggleFullscreen("display");
+        else leaveFullscreen(destination === "cinema" && cinemaFullscreen ? "fullscreen" : destination);
       }
-      else close();
     };
     view.document.addEventListener("keydown", keyboard);
     return () => view.document.removeEventListener("keydown", keyboard);

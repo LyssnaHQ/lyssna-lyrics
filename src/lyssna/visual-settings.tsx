@@ -5,7 +5,7 @@ import { WORD_FILTER_OPTIONS } from "./word-filter";
 import { DEFAULT_MARKER, MARKER_COLOURS } from "./highlighter";
 import { SettingRow, Toggle } from "./setting-row";
 import { SettingsRange } from "./settings-range";
-import { defaults, gravityDensityRange, type Settings } from "../settings";
+import { defaults, escapeDestination, gravityDensityRange, type Settings } from "../settings";
 import { languageMode, languageModes, languageModePatch, type LanguageMode, type LanguageSetting } from "./language-mode";
 type KeysOf<T> = { [K in keyof Settings]: Settings[K] extends T ? K : never }[keyof Settings];
 type Flag = KeysOf<boolean>;
@@ -544,21 +544,23 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
         <SettingRow
           key="escape"
           label="Escape key function"
-          help="What Escape does on the lyrics page: leave full screen only, or leave the lyrics too."
-          keywords="escape key esc exit fullscreen full screen lyrics close"
+          help="Choose whether Escape returns to the lyrics page, switches to Cinema or closes lyrics."
+          keywords="escape key esc exit fullscreen full screen cinema lyrics close"
         >
           <Dropdown
             className="settings-select"
             aria-label="Escape key function"
-            value={settings.lyrics_escape_exits ? "fully" : "fullscreen"}
+            value={escapeDestination(settings)}
             onChange={choice =>
               onSettings({
                 lyrics_escape_exits: choice === "fully",
+                lyrics_escape_to_cinema: choice === "cinema",
               })
             }
           >
-            <option value="fullscreen">Exit full screen</option>
-            <option value="fully">Exit fully</option>
+            <option value="fullscreen">Exit Fullscreen (Default)</option>
+            <option value="cinema">Exit to Cinema</option>
+            <option value="fully">Exit Fully</option>
           </Dropdown>
         </SettingRow>,
         flag(
