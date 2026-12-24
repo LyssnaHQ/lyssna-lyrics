@@ -5247,6 +5247,7 @@ export function TtmlCreator({
       {savesDialog}
       {touring && editable && <TtmlTour keys={keys} barSlot={barSlot} onSpectrumPreview={setTourSpectrum} onClose={endTour} />}
       {calibrating && editable && showSync && !touring && <OffsetCalibration
+        currentOffset={offset}
         nextKey={keys.next}
         onStart={() => onPlayer({ command: "pause" })}
         onApply={changeOffset}

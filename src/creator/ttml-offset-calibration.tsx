@@ -8,20 +8,24 @@ const beatIntervalMs = 600; // 100 BPM
 const leadMs = beatIntervalMs;
 const durationMs = duration * 1000;
 const beatCount = Math.ceil(durationMs / beatIntervalMs);
-// Match the nearest click in either direction. Leave a dead zone near
-// the midpoint where a tap cannot reliably be assigned to either click.
-const toleranceMs = beatIntervalMs / 2 - 50;
 const warmupBeats = 2;
-const minimumTaps = 6;
-const maxTapDeviationMs = beatIntervalMs / 8;
-const maxDriftMs = beatIntervalMs / 10;
+const minimumTaps = 10;
+const maxClockShiftMs = 60;
+const maxTapDeviationMs = 45;
+const maxSegmentShiftMs = 45;
+const maxRoundDifferenceMs = 20;
+const maxSuggestionMs = 80;
+const neutralMs = 15;
 
-type CalibrationPhase = { kind: "ready" | "starting" | "running" } | { kind: "complete"; offset: number; used: number; total: number; estimated: boolean };
+type Round = { delay: number; used: number; estimated: boolean };
+type CalibrationPhase = { kind: "ready" | "starting" | "running" }
+  | { kind: "complete"; offset: number; second: Round };
 
 type CalibrationRun = {
   audio: AudioContext;
   source?: AudioBufferSourceNode;
   start: number;
+  period: number;
   clock?: "output" | "estimated";
   originMs?: number;
   attempts: number;
@@ -40,7 +44,7 @@ function outputPosition(run: CalibrationRun, now: number) {
   const deviceMs = stamp?.contextTime && stamp.performanceTime && age >= -20 && age <= 250
     ? (stamp.contextTime - start) * 1000 + age : undefined;
   const valid = deviceMs !== undefined && deviceMs <= renderedMs + 20 && renderedMs - deviceMs < 1000;
-  if (!run.clock && renderedMs >= leadMs + beatIntervalMs) run.clock = valid ? "output" : "estimated";
+  if (!run.clock && renderedMs >= run.period * 2) run.clock = valid ? "output" : "estimated";
   const clock = run.clock ?? (valid ? "output" : "estimated");
   const positionMs = clock === "output" ? deviceMs
     : renderedMs - ((audio.baseLatency || 0) + (audio.outputLatency || 0)) * 1000;
@@ -51,9 +55,37 @@ function outputPosition(run: CalibrationRun, now: number) {
     clockShiftMs: originMs - (run.originMs ?? originMs) };
 }
 
-function medianOfSorted(values: number[]) {
+function median(samples: number[]) {
+  const values = [...samples].sort((a, b) => a - b);
   const middle = Math.floor(values.length / 2);
   return (values[middle] + values[Math.floor((values.length - 1) / 2)]) / 2;
+}
+
+// A steady bias should persist across the entire round. Check the middle
+// too, before filtering outliers, so speeding up then slowing down is visible.
+function assessRound(run: CalibrationRun): Round | string {
+  const groups: number[][] = [[], [], []];
+  for (const [beat, delay] of run.taps) {
+    groups[Math.floor((beat - warmupBeats) * 3 / (beatCount - warmupBeats))].push(delay);
+  }
+  if (run.taps.size < minimumTaps || groups.some(group => group.length < 3))
+    return "Too few taps across the round. Tap once per click after the first two.";
+  const centers = groups.map(median);
+  if (Math.max(...centers) - Math.min(...centers) > maxSegmentShiftMs)
+    return "Your timing shifted during the round. A fixed offset would only help part of it.";
+  const delays = [...run.taps.values()];
+  const center = median(delays);
+  const consistent = delays.filter(delay => Math.abs(delay - center) <= maxTapDeviationMs);
+  if (consistent.length < minimumTaps || consistent.length < run.attempts * 0.75)
+    return "The taps varied too much to suggest a reliable offset.";
+  const delay = median(consistent);
+  if (Math.abs(delay) > maxSuggestionMs)
+    return "The taps were too far from the clicks to recommend a safe adjustment. Listen for two clicks before joining in.";
+  return { delay, used: consistent.length, estimated: run.clock === "estimated" };
+}
+
+function formatOffset(value: number) {
+  return (value > 0 ? "+" : "") + value + " ms";
 }
 
 function createCalibrationAudio() {
@@ -73,7 +105,8 @@ function createCalibrationAudio() {
   return new Blob([pcmWavHeader(samples.length, sampleRate, 2, 1), samples], { type: "audio/wav" });
 }
 
-export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
+export function OffsetCalibration({ nextKey, currentOffset, onStart, onApply, onClose }: {
+  currentOffset: number;
   nextKey: string;
   onStart(): void;
   onApply(offset: number): void;
@@ -86,6 +119,7 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
   const action = useRef<HTMLButtonElement>(null);
   const run = useRef<CalibrationRun>(undefined);
   const [phase, setPhase] = useState<CalibrationPhase>({ kind: "ready" });
+  const [first, setFirst] = useState<Round>();
   const [remaining, setRemaining] = useState(duration);
   const [problem, setProblem] = useState("");
   const stop = useCallback(() => {
@@ -108,12 +142,13 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
 
   useLayoutEffect(() => {
     // A final Space or Enter tap must never confirm a result.
-    if (phase.kind === "complete") dialog.current?.focus();
+    if (phase.kind === "complete" || (phase.kind === "ready" && (first || problem))) dialog.current?.focus();
     else if (phase.kind !== "starting") action.current?.focus();
-  }, [phase.kind]);
+  }, [phase.kind, first, problem]);
 
   function retry(message: string) {
     stop();
+    setFirst(undefined);
     setProblem(message);
     setPhase({ kind: "ready" });
   }
@@ -121,13 +156,18 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
   async function start() {
     if (run.current) return;
     setProblem("");
-    setRemaining(duration);
+    // Replay the same click track faster for the confirmation round.
+    // Keep delays in real milliseconds so both estimates are comparable.
+    const rate = first ? 1.2 : 1;
+    const period = beatIntervalMs / rate;
+    const roundDuration = durationMs / rate;
+    setRemaining(Math.ceil(roundDuration / 1000));
     setPhase({ kind: "starting" });
     let active: CalibrationRun | undefined;
     try {
       const audio = new view.AudioContext({ latencyHint: "interactive" });
       const taps = new Map<number, number>();
-      const session: CalibrationRun = { audio, start: 0, attempts: 0, taps };
+      const session: CalibrationRun = { audio, start: 0, period, attempts: 0, taps };
       active = session;
       run.current = session;
       onStart();
@@ -142,13 +182,14 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
       view.clearTimeout(session.timer);
       const source = audio.createBufferSource();
       source.buffer = buffer;
+      source.playbackRate.value = rate;
       source.connect(audio.destination);
       session.start = audio.currentTime + 0.05;
       source.start(session.start);
       session.source = source;
       const startedAt = view.performance.now();
       logCreatorTiming(view, "calibration-playing", {
-        leadMs, beatIntervalMs, sampleRate: audio.sampleRate, startContextMs: session.start * 1000,
+        round: first ? 2 : 1, leadMs: period, beatIntervalMs: period, sampleRate: audio.sampleRate, startContextMs: session.start * 1000,
         baseLatencyMs: audio.baseLatency * 1000, outputLatencyMs: audio.outputLatency * 1000,
       });
       let lastBeat = -1;
@@ -156,56 +197,45 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
         if (run.current !== session) return;
         const now = view.performance.now();
         const sample = outputPosition(session, now);
-        if (audio.state !== "running" || !sample || Math.abs(sample.clockShiftMs) > maxDriftMs ||
-            now - startedAt > leadMs + durationMs + 3000) {
+        if (audio.state !== "running" || !sample || Math.abs(sample.clockShiftMs) > maxClockShiftMs ||
+            now - startedAt > period + roundDuration + 3000) {
           logCreatorTiming(view, "calibration-output-interrupted", { state: audio.state, ...sample });
           retry("Audio playback or its timing changed. Try again with the same output device.");
           return;
         }
-        const elapsed = sample.positionMs - leadMs;
-        if (elapsed < durationMs) {
-          const beat = Math.floor(elapsed / beatIntervalMs);
+        const elapsed = sample.positionMs - period;
+        if (elapsed < roundDuration) {
+          const beat = Math.floor(elapsed / period);
           if (diagnosticLoggingEnabled() && beat > lastBeat && beat < beatCount) {
             lastBeat = beat;
             logCreatorTiming(view, "calibration-beat", {
-              beat, beatAtMs: view.performance.timeOrigin + now - (elapsed - beat * beatIntervalMs), ...sample,
+              beat, beatAtMs: view.performance.timeOrigin + now - (elapsed - beat * period), ...sample,
             });
           }
-          setRemaining(Math.max(0, duration - Math.max(0, Math.floor(elapsed / 1000))));
+          setRemaining(Math.max(0, Math.ceil((roundDuration - Math.max(0, elapsed)) / 1000)));
           return;
         }
-        if (taps.size < minimumTaps) {
-          retry(`Tap along with at least ${minimumTaps} clicks after the warm-up. Try again.`);
-          return;
-        }
-        // A player gradually gaining or losing time can still have a tight
-        // cluster around the middle. Check both ends before removing outliers.
-        const delays = [...taps.values()];
-        const windowSize = Math.min(5, Math.floor(delays.length / 2));
-        const first = medianOfSorted(delays.slice(0, windowSize).sort((a, b) => a - b));
-        const last = medianOfSorted(delays.slice(-windowSize).sort((a, b) => a - b));
-        const drift = last - first;
-        logCreatorTiming(view, "calibration-drift", {
-          firstMedianMs: first, lastMedianMs: last, driftMs: drift, windowSize, taps: taps.size,
+        const result = assessRound(session);
+        logCreatorTiming(view, "calibration-round", {
+          round: first ? 2 : 1, attempts: session.attempts, taps: taps.size, clock: session.clock,
+          ...(typeof result === "string" ? { reason: result } : result),
         });
-        if (Math.abs(drift) > maxDriftMs) {
-          const direction = drift < 0 ? "earlier" : "later";
-          retry(`Your taps landed about ${Math.round(Math.abs(drift))} ms ${direction} toward the end. A fixed offset won't correct that shift. Try again, following each click.`);
+        if (typeof result === "string") return retry(result);
+        if (!first) {
+          stop();
+          setFirst(result);
+          setPhase({ kind: "ready" });
           return;
         }
-        delays.sort((a, b) => a - b);
-        const median = medianOfSorted(delays);
-        const consistent = delays.filter(delay => Math.abs(delay - median) <= maxTapDeviationMs);
-        if (consistent.length < minimumTaps || consistent.length <= session.attempts / 2) {
-          retry("Tap timing varied too much. Try again with one tap per click.");
+        if (first.estimated !== result.estimated || Math.abs(first.delay - result.delay) > maxRoundDifferenceMs) {
+          retry("The two rounds disagreed. Keep your current offset and try again when ready.");
           return;
         }
-        const offset = Math.round(-medianOfSorted(consistent));
-        logCreatorTiming(view, "calibration-result", { offsetMs: offset, taps: taps.size, attempts: session.attempts, usedTaps: consistent.length,
-          minDelayMs: delays[0], maxDelayMs: delays.at(-1) });
+        const correction = -(first.delay + result.delay) / 2;
+        const offset = Math.abs(correction) <= neutralMs ? 0 : Math.round(correction);
+        logCreatorTiming(view, "calibration-result", { offsetMs: offset, firstMs: first.delay, secondMs: result.delay });
         stop();
-        setPhase({ kind: "complete", offset, used: consistent.length, total: session.attempts,
-          estimated: session.clock === "estimated" });
+        setPhase({ kind: "complete", offset, second: result });
       }, 25);
       setPhase({ kind: "running" });
     } catch {
@@ -218,17 +248,17 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
     if (!active || phase.kind !== "running" || active.audio.state !== "running") return;
     const now = view.performance.now();
     const sample = outputPosition(active, now);
-    if (!sample || Math.abs(sample.clockShiftMs) > maxDriftMs) return;
+    if (!sample || Math.abs(sample.clockShiftMs) > maxClockShiftMs) return;
     const mediaSampleMs = sample.positionMs;
     const handlerDelayMs = now - at;
-    const elapsed = mediaSampleMs - handlerDelayMs - leadMs;
-    const beat = Math.round(elapsed / beatIntervalMs);
-    const delayMs = elapsed - beat * beatIntervalMs;
+    const elapsed = mediaSampleMs - handlerDelayMs - active.period;
+    const beat = Math.round(elapsed / active.period);
+    const delayMs = elapsed - beat * active.period;
     const scored = beat >= warmupBeats && beat < beatCount;
     if (scored) active.attempts++;
     const duplicate = active.taps.has(beat);
-    const accepted = scored && !duplicate && Math.abs(delayMs) <= toleranceMs &&
-      handlerDelayMs >= -1 && handlerDelayMs < beatIntervalMs / 2;
+    const accepted = scored && !duplicate && Math.abs(delayMs) <= active.period / 2 - 50 &&
+      handlerDelayMs >= -1 && handlerDelayMs < active.period / 2;
     logCreatorTiming(view, "calibration-tap", { inputAtMs: view.performance.timeOrigin + at, handlerDelayMs,
       ...sample, mediaSampleMs, beat, delayMs, duplicate, accepted });
     if (accepted) active.taps.set(beat, delayMs);
@@ -236,6 +266,11 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
 
   const running = phase.kind === "running";
   const complete = phase.kind === "complete";
+  const unchanged = complete && phase.offset === currentOffset;
+  const round = first ? 2 : 1;
+  const startLabel = problem ? "Try again" : first ? "Start round 2" : "Start round 1";
+  const actionLabel = complete ? (unchanged ? "Done" : "Apply offset")
+    : running ? "Tap" : phase.kind === "starting" ? "Starting..." : startLabel;
   return <dialog ref={dialog} className="ttml-dialog ttml-calibration" aria-labelledby={title} aria-describedby={description}
     onCancel={event => { event.preventDefault(); onClose(); }}
     onKeyDown={event => {
@@ -255,26 +290,29 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
       if (startWithSpace) void start();
       else tap(event.timeStamp);
     }}>
-    <h3 id={title}>{complete ? "Suggested tap offset" : "Calibrate Offset"}</h3>
-    {complete ? <div id={description} className="ttml-calibration-result">
-      <strong>{phase.offset > 0 ? "+" : ""}{phase.offset} ms</strong>
-      <p className="ttml-hint">{phase.used} of {phase.total} taps after warm-up matched consistently.
-        {" "}{phase.offset === 0 ? "Your taps lined up with the clicks." :
-          <>Your taps were typically {Math.abs(phase.offset)} ms {phase.offset > 0 ? "early" : "late"}.
-          Applying this moves future taps {phase.offset > 0 ? "later" : "earlier"}.</>}</p>
-      {phase.estimated && <p className="ttml-hint">Output timestamps were unavailable. This result uses estimated audio latency.</p>}
-      <p className="ttml-hint">Applying replaces your tap offset. Existing timings stay unchanged.</p>
-      {Math.abs(phase.offset) >= 100 && <p className="ttml-hint">This is a large adjustment. Try again to check that it repeats before applying.</p>}
-    </div> : running ? <p className="ttml-hint" id={description}>
-      Press <kbd>{nextKey.toUpperCase()}</kbd> or <kbd>Space</kbd>, or click <strong>Tap</strong>. {remaining}s left.
-    </p> : <div id={description} className="ttml-calibration-intro">
-      <p className="ttml-hint">Tap in time with the clicks. Creator will suggest an offset for future taps. You can review it before saving.</p>
-      <p className="ttml-hint">Use the headphones or speakers you sync with. Click <strong>Start</strong> or press <kbd>Space</kbd>. Listen to the first two clicks, then tap along from the third click onward.</p>
+    <h3 id={title}>{complete ? unchanged ? "Keep your current offset" : "Suggested tap offset"
+      : problem ? "No reliable offset" : "Calibrate Offset"}</h3>
+    {complete && first ? <div id={description} className="ttml-calibration-result">
+      <strong>{formatOffset(phase.offset)}</strong>
+      <p className="ttml-hint">Both speeds agreed within {maxRoundDifferenceMs} ms.
+        {" "}{first.used + phase.second.used} taps contributed to the result.</p>
+      {phase.second.estimated && <p className="ttml-hint">Output timestamps were unavailable. Both rounds used estimated audio latency.</p>}
+      {!unchanged && <p className="ttml-hint">This would replace your current offset of {formatOffset(currentOffset)}.
+        {" "}{phase.offset === 0 ? "Future taps will use their original timing."
+          : "Future taps will be timed " + Math.abs(phase.offset) + " ms " + (phase.offset < 0 ? "earlier." : "later.")}</p>}
+    </div> : running || phase.kind === "starting" ? <div id={description} className="ttml-calibration-intro">
+      <b>Round {round} of 2, {remaining}s left</b>
+      <p className="ttml-hint">Listen for two clicks, then tap once per click with <kbd>{nextKey.toUpperCase()}</kbd>, <kbd>Space</kbd> or the <strong>Tap</strong> button.</p>
+    </div> : <div id={description} className="ttml-calibration-intro">
+      {problem ? <p role="status">{problem}</p> : first
+        ? <p>Round 1 complete. Round 2 is faster. Use the same key and audio device.</p>
+        : <p>Tap along at two speeds. Both rounds need to agree before you can apply an offset.</p>}
+      <p className="ttml-hint">Your current offset is {formatOffset(currentOffset)}. Nothing changes until you choose <strong>Apply offset</strong>.</p>
+      {!problem && <p className="ttml-hint">Listen to the first two clicks. Start tapping on the third.</p>}
     </div>}
-    {problem && <p className="ttml-issues" role="status">{problem}</p>}
     <div className="ttml-dialog-row end">
-      <button type="button" onClick={onClose}>Cancel</button>
-      {complete && <button type="button" onClick={() => setPhase({ kind: "ready" })}>Try again</button>}
+      {!unchanged && <button type="button" onClick={onClose}>Cancel</button>}
+      {complete && <button type="button" onClick={() => { setFirst(undefined); setPhase({ kind: "ready" }); }}>Try again</button>}
       <button key={complete ? "apply" : "tap"} ref={action} type="button" className="primary" disabled={phase.kind === "starting"}
         aria-describedby={complete ? description : undefined}
         onPointerDown={event => {
@@ -282,13 +320,14 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
         }}
         onClick={event => {
           if (complete) {
+            if (unchanged) { onClose(); return; }
             onApply(phase.offset);
             logCreatorTiming(view, "calibration-applied", { offsetMs: phase.offset });
             onClose();
           } else if (phase.kind === "ready") void start();
           else if (running && event.detail === 0) tap(event.timeStamp);
         }}>
-        {complete ? "Apply offset" : running ? "Tap" : phase.kind === "starting" ? "Starting..." : "Start"}
+        {actionLabel}
       </button>
     </div>
   </dialog>;

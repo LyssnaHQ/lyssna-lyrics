@@ -21,7 +21,7 @@ const write = record => output.write(JSON.stringify(record) + "\n");
 const portUrl = "http://127.0.0.1:" + port;
 const binding = "__lyssnaCreatorTiming";
 const events = new Set(["timing-key", "timing-key-missed", "calibration-playing", "calibration-beat",
-  "calibration-tap", "calibration-result"]);
+  "calibration-tap", "calibration-round", "calibration-result", "calibration-applied", "calibration-output-interrupted"]);
 
 async function collectCreator() {
   while (!signal.aborted) {
