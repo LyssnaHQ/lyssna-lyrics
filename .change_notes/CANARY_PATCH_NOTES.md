@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-2fec673a
+
+### ✨ Highlights
+
+- In **TTML Creator**, lead words and their highlights now follow singer colors in the editor and spectrogram, even when vocals overlap or a single word changes singers.
+- Lead words use white when the song has fewer than two distinct singer colors. Background vocals keep their existing colors.
+
 ## v1.8.0-482ff643
 
 ### ✨ Highlights
