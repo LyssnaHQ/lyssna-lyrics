@@ -1,10 +1,11 @@
 import { createElement } from "react";
 import { PlaylistExportMenu } from "./playlist-export-menu";
 import { playlistColumnOrder } from "./playlist-column-order";
-import { matchRecordingRows, recordingKey } from "./recording-identity";
+import { indexRecording, matchRecordingRows, recordingCode, recordingKey, watchRecordingMatches } from "./recording-identity";
+import { logDiagnostic } from "../diagnostics";
 import { getSettings, SETTINGS_CHANGED_EVENT } from "../enhancements/config";
 import type { Host } from "../host";
-import { playlistId } from "../spotify-song";
+import { playlistContentsChanged, playlistId } from "../spotify-song";
 import { Spicetify } from "../enhancements/compat";
 import { rowSelector, spotifyTrackRow } from "../enhancements/features/unavailableTrackMenu";
 import { couldBeComplete, isRecordingComplete, listRecordedTracks, previousPercent, recordingLabel, recordingPercent, savedAudioCleared,
@@ -13,7 +14,7 @@ import { exportStored, type RecordedPlaylist } from "./stored-export";
 import { recordingExportEnabled, type RecordingFormat } from "./recording-export";
 
 type Row = { uri?: string; uid?: string; name?: string; artists?: { name?: string }[]; album?: { name?: string };
-  metadata?: { isrc?: string }; external_ids?: { isrc?: string };
+  isrc?: string; metadata?: { isrc?: string }; external_ids?: { isrc?: string }; externalIds?: { isrc?: string };
   duration?: { milliseconds?: number } | number; duration_ms?: number; addedAt?: string | number; added_at?: string;
   addedBy?: { uri?: string } | string; dateAdded?: number | string };
 export async function readRecordedPlaylist(id: string, signal: AbortSignal): Promise<RecordedPlaylist> {
@@ -30,7 +31,7 @@ export async function readRecordedPlaylist(id: string, signal: AbortSignal): Pro
     if (!items.length && tracks.length < (page.totalLength ?? 0)) throw new Error("Incomplete playlist.");
     for (const row of items) {
       tracks.push({ position: tracks.length + 1, uri: row?.uri ?? "", uid: row?.uid, title: row?.name ?? "",
-        isrc: row?.metadata?.isrc ?? row?.external_ids?.isrc,
+        isrc: row?.metadata?.isrc ?? row?.external_ids?.isrc ?? row?.externalIds?.isrc ?? row?.isrc,
         artists: row?.artists?.map(a => a.name).filter(Boolean).join(", ") ?? "", album: row?.album?.name,
         duration: typeof row?.duration === "number" ? row.duration : row?.duration?.milliseconds ?? row?.duration_ms,
         addedAt: row?.addedAt ?? row?.added_at ?? row?.dateAdded ?? null,
@@ -56,17 +57,29 @@ export function startPlaylistRecordings(host: Host) {
   let width = clampWidth(Number(localStorage.getItem(widthKey)) || 112);
   let route: string | undefined;
   let cleanup: (() => void) | undefined;
-  async function watch(id: string) {
+  function watch(id: string) {
     const abort = new AbortController();
     const { signal } = abort;
+    const playlistUri = "spotify:playlist:" + id;
+    let main = host.mainView();
+    let read: AbortController | undefined;
+    let retry: number | undefined;
+    let matchFrame = 0;
+    let reportRows = false;
     let frame = 0;
     const header = document.createElement("div");
     header.className = "lyssna-playlist-recordings";
     const menu = recordingExportEnabled() ? host.mount(header) : undefined;
     const observer = new MutationObserver(records => {
-      if (records.some(record => record.type === "attributes" ||
-        [...record.addedNodes, ...record.removedNodes].some(node =>
-          node instanceof Element && node !== header && !node.classList.contains("lyssna-recorded-ring")))) schedule();
+      if (!main?.isConnected) {
+        main = host.mainView();
+        if (main) schedule();
+        return;
+      }
+      if (records.some(record => main?.contains(record.target) && (record.type === "attributes" ||
+        [...record.removedNodes].some(node => node instanceof Element) ||
+        [...record.addedNodes].some(node =>
+          node instanceof Element && node !== header && !node.classList.contains("lyssna-recorded-ring"))))) schedule();
     });
     const markers = new Set<HTMLElement>();
     const column = document.createElement("div");
@@ -134,6 +147,9 @@ export function startPlaylistRecordings(host: Host) {
     }
     cleanup = () => {
       abort.abort();
+      read?.abort();
+      window.clearTimeout(retry);
+      cancelAnimationFrame(matchFrame);
       cancelAnimationFrame(frame);
       observer.disconnect();
       menu?.unmount();
@@ -141,17 +157,10 @@ export function startPlaylistRecordings(host: Host) {
       detachColumn();
       markers.forEach(marker => marker.remove());
     };
-    const [playlist, records] = await Promise.all([readRecordedPlaylist(id, signal), listRecordedTracks()]);
-    if (signal.aborted) return;
-    const main = host.mainView();
-    if (!main) return;
-    const durations = new Map(playlist.tracks.map(t => [t.uri, t.duration]));
+    let songs: RecordedPlaylist["tracks"] = [];
+    const durations = new Map<string, number | undefined>();
+    const byUid = new Map<string, string>();
     const saved = new Map<string, RecordingCoverage>();
-    for (const item of records) {
-      saved.set(item.key, item.coverage);
-      if (durations.has(item.key) && !durations.get(item.key)) durations.set(item.key, item.duration);
-    }
-    const songs = playlist.tracks.filter(t => /^spotify:(track|local):/.test(t.uri));
     const complete = new Set<string>();
     function update() {
       complete.clear();
@@ -166,14 +175,20 @@ export function startPlaylistRecordings(host: Host) {
     }
     function paint() {
       frame = 0;
-      const actions = main?.querySelector('[data-testid="action-bar-row"]');
+      if (!main) return;
+      const actions = main.querySelector('[data-testid="action-bar-row"]');
       if (actions && header.parentElement !== actions) actions.append(header);
       const stale = new Set(markers);
       let activeGrid: HTMLElement | null = null;
-      for (const row of main!.querySelectorAll<HTMLElement>(rowSelector)) {
-        const track = spotifyTrackRow(row);
-        const uri = track?.uri ?? row.dataset.uri;
-        if (!uri || !durations.has(uri) || (track?.context && track.context !== playlist.uri)) continue;
+      let unmatched = 0;
+      for (const row of main.querySelectorAll<HTMLElement>(rowSelector)) {
+        const track = spotifyTrackRow(row, true);
+        const uri = (track?.uid && byUid.get(track.uid)) || track?.uri || row.dataset.uri;
+        if (!uri || (track?.context && track.context !== playlistUri)) continue;
+        if (!durations.has(uri)) {
+          if (track?.context === playlistUri) unmatched++;
+          continue;
+        }
         const list = row.closest<HTMLElement>('[role="grid"]');
         if (!list || (activeGrid && list !== activeGrid)) continue;
         activeGrid = list;
@@ -232,6 +247,10 @@ export function startPlaylistRecordings(host: Host) {
         }
       }
       stale.forEach(marker => { marker.remove(); markers.delete(marker); });
+      if (reportRows && (markers.size || unmatched)) {
+        reportRows = false;
+        logDiagnostic("creator", "playlist-recording-rows", { visible: markers.size, unmatched, header: !!headings });
+      }
     }
     async function startExport(format: RecordingFormat) {
       if (!recordingExportEnabled()) throw new Error("Export disabled.");
@@ -251,35 +270,83 @@ export function startPlaylistRecordings(host: Host) {
       const firstSave = !saved.has(coverage.uri);
       const wasFull = complete.has(coverage.uri);
       saved.set(coverage.uri, coverage);
-      if (firstSave) void matchRecordingRows(songs, signal).then(() => { if (!signal.aborted) update(); });
+      if (firstSave) void matchRecordingRows(songs, read?.signal ?? signal);
       if (wasFull !== !!coverage.sealed) update();
       else schedule();
     }, { signal });
     window.addEventListener(SETTINGS_CHANGED_EVENT, schedule, { signal });
-    observer.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ["href", "data-uri", "aria-rowindex"] });
-    update();
-    await matchRecordingRows(songs, signal);
-    if (signal.aborted) return;
-    update();
-    const keys = new Set(songs.map(song => recordingKey(song.uri)));
-    // Older tracks may predate the seal. Inspect timing only near 100%.
-    for (const item of records) {
-      if (signal.aborted) break;
-      const duration = durations.get(item.key) || item.duration;
-      const { sealed, frames, sampleRate } = item.coverage;
-      if (!keys.has(item.key) || item.version === 4 || sealed || !duration || !couldBeComplete(frames, duration, sampleRate)) continue;
-      if (await isRecordingComplete(item.key, duration).catch(() => false) && saved.get(item.key) === item.coverage) {
-        item.coverage.sealed = true;
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["href", "data-uri", "aria-rowindex"] });
+    watchRecordingMatches(() => {
+      if (!matchFrame) matchFrame = requestAnimationFrame(() => { matchFrame = 0; update(); });
+    }, signal);
+    async function reload(attempt = 0) {
+      read?.abort();
+      window.clearTimeout(retry);
+      read = new AbortController();
+      const current = read.signal;
+      try {
+        const playlist = await readRecordedPlaylist(id, current);
+        if (current.aborted) return;
+        const records = await listRecordedTracks();
+        if (current.aborted) return;
+        songs = playlist.tracks.filter(t => /^spotify:(track|local):/.test(t.uri));
+        durations.clear();
+        byUid.clear();
+        for (const song of songs) {
+          durations.set(song.uri, song.duration);
+          if (song.uid) byUid.set(song.uid, song.uri);
+        }
+        saved.clear();
+        for (const item of records) {
+          saved.set(item.key, item.coverage);
+          if (durations.has(item.key) && !durations.get(item.key)) durations.set(item.key, item.duration);
+        }
+        reportRows = true;
         update();
+        await matchRecordingRows(songs, current);
+        if (current.aborted) return;
+        const keys = new Set(songs.map(song => recordingKey(song.uri)));
+        // Older tracks may predate the seal. Inspect timing only near 100%.
+        for (const item of records) {
+          if (current.aborted) return;
+          const duration = durations.get(item.key) || item.duration;
+          const { sealed, frames, sampleRate } = item.coverage;
+          if (!keys.has(item.key) || item.version === 4 || sealed || !duration || !couldBeComplete(frames, duration, sampleRate)) continue;
+          if (await isRecordingComplete(item.key, duration).catch(() => false) && !current.aborted && saved.get(item.key) === item.coverage) {
+            item.coverage.sealed = true;
+            indexRecording(item);
+          }
+        }
+        if (current.aborted) return;
+        update();
+        const shared = songs.filter(song => recordingKey(song.uri) !== song.uri);
+        const unmatched = songs.filter(song => song.uri.startsWith("spotify:track:") && !complete.has(recordingKey(song.uri)));
+        const missingIsrc = unmatched.filter(song => !recordingCode(song.uri)).length;
+        const fullTitles = new Set(records.filter(item => complete.has(item.key) && recordingCode(item.key)).map(item => item.track?.title));
+        const sameTitleDifferentCode = unmatched.filter(song => song.title && fullTitles.has(song.title) && recordingCode(song.uri)).length;
+        const unindexedRecordings = records.filter(item => item.key.startsWith("spotify:track:") && !recordingCode(item.key)).length;
+        logDiagnostic("creator", "playlist-recording-matches", { songs: songs.length, recordings: records.length,
+          shared: shared.length, sharedComplete: shared.filter(song => complete.has(recordingKey(song.uri))).length,
+          missingIsrc, unindexedRecordings, sameTitleDifferentCode });
+        if (!attempt && records.length && unmatched.length && (missingIsrc || unindexedRecordings))
+          retry = window.setTimeout(() => void reload(1), 65_000);
+      } catch {
+        if (current.aborted) return;
+        logDiagnostic("creator", "playlist-recording-refresh-failed", { attempt });
+        if (attempt < 3) retry = window.setTimeout(() => void reload(attempt + 1), 500 * 2 ** attempt);
       }
     }
+    window.addEventListener(playlistContentsChanged, event => {
+      if ((event as CustomEvent).detail === playlistUri) void reload();
+    }, { signal });
+    void reload();
   }
   function sync() {
     const id = playlistId(host.viewLocation() ?? "");
     if (route === id) return;
     cleanup?.();
     route = id;
-    if (id) void watch(id).catch(() => {});
+    if (id) watch(id);
   }
   const stop = host.watchViewSwitch(source => { if (source === "route") sync(); });
   sync();

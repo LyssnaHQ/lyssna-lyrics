@@ -7,6 +7,7 @@ type TrackMetadata = Partial<TtmlTrack> & { isrcs: string[] };
 const cache = new Map<string, Promise<TrackMetadata | undefined>>();
 
 export function normalizeIsrc(value?: string) {
+  if (typeof value !== "string") return;
   const isrc = value?.trim().replaceAll("-", "").toUpperCase();
   return isrc && /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(isrc) ? isrc : undefined;
 }

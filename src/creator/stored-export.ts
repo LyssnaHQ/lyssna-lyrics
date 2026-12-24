@@ -62,7 +62,7 @@ async function prepare(host: Host, item: Item, format: RecordingFormat | "cover"
   if (fullOnly && !duration) return;
   const playable = item.coverage?.legacy ?? item.coverage;
   if (fullOnly && duration && playable && !playable.sealed && !couldBeComplete(playable.frames, duration, playable.sampleRate)) return;
-  const key = await resolveRecording(item.key, duration);
+  const key = fullOnly ? await resolveRecording(item.key, duration) : item.key;
   const audio = await request<SavedRecording | undefined>(worker(), { action: "read", key, duration }, signal);
   if (!audio || (fullOnly && !audio.full)) return;
   signal?.throwIfAborted();

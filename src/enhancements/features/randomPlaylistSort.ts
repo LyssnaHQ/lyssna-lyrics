@@ -1,5 +1,6 @@
 import { readSettings, settingsEvent } from "../../settings";
-import { matchRecordingRows, recordingKey } from "../../creator/recording-identity";
+import { matchRecordingRows, recordingKey, watchRecordingMatches } from "../../creator/recording-identity";
+import { playlistContentsChanged } from "../../spotify-song";
 import { listRecordedTracks, recordingPercent, savedAudioCleared, savedAudioUpdated, type RecordingUpdate } from "../../creator/captured-replay";
 import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
 import { sortedPlaylistContext, spicetify, spotikit, type Host } from "../../host";
@@ -132,7 +133,7 @@ export function startRandomPlaylistSort(host: Host) {
   const readPlaylist = playlists.getPlaylist.bind(playlists);
   const play = player.play.bind(player);
   const launchSeed = randomNumber();
-  const snapshots = new Map<string, { expires: number; pending: Promise<Rows>; moved?: () => boolean }>();
+  const snapshots = new Map<string, { uri: string; expires: number; pending: Promise<Rows>; moved?: () => boolean }>();
   let frame = 0;
   let trigger: HTMLButtonElement | undefined;
   let triggerLabel: string | null = null;
@@ -204,20 +205,35 @@ export function startRandomPlaylistSort(host: Host) {
       } else if (clearedUri) {
         if (!records.delete(clearedUri)) return;
       } else records.clear();
-      if (refreshTimer !== undefined) return;
-      refreshTimer = window.setTimeout(() => {
-        refreshTimer = undefined;
-        if (![...snapshots.values()].some(snapshot => snapshot.moved?.())) return;
-        snapshots.clear();
-        const id = playlistPath.exec(host.viewLocation() ?? "")?.[1];
-        if (!id || !trigger?.isConnected || !recordingEnabled) return;
-        const control = sortControl(trigger, "spotify:playlist:" + id);
-        const state = control?.sortState;
-        if (control && state?.lyssnaRecorded)
-          control.setSortState({ ...state, lyssnaRecordingRevision: randomNumber() });
-      }, 350);
+      scheduleProgressSort();
     }, () => {});
   }
+  function refreshProgressSort(uri: string) {
+    const id = playlistPath.exec(host.viewLocation() ?? "")?.[1];
+    if (!id || uri !== "spotify:playlist:" + id || !trigger?.isConnected || !recordingEnabled) return;
+    const control = sortControl(trigger, uri);
+    const state = control?.sortState;
+    if (control && state?.lyssnaRecorded)
+      control.setSortState({ ...state, lyssnaRecordingRevision: randomNumber() });
+  }
+  function scheduleProgressSort() {
+    if (!scores || refreshTimer !== undefined) return;
+    refreshTimer = window.setTimeout(() => {
+      refreshTimer = undefined;
+      const changed = new Set<string>();
+      for (const [key, snapshot] of snapshots) if (snapshot.moved?.()) {
+        snapshots.delete(key);
+        changed.add(snapshot.uri);
+      }
+      changed.forEach(refreshProgressSort);
+    }, 350);
+  }
+  watchRecordingMatches(scheduleProgressSort);
+  window.addEventListener(playlistContentsChanged, event => {
+    const uri = (event as CustomEvent<string>).detail;
+    for (const [key, entry] of snapshots) if (entry.uri === uri) snapshots.delete(key);
+    refreshProgressSort(uri);
+  });
   const nativeQuery = (query?: Query) => ({ ...query, sort: undefined });
 
   async function sortedPage<K extends "items" | "data", P extends Rows & Record<K, PlaylistEntry[]>>(
@@ -232,10 +248,14 @@ export function startRandomPlaylistSort(host: Host) {
     if (!entry || entry.expires <= Date.now()) {
       const pending = Promise.all([reader(uri, options), direction ? recordingScores() : undefined]).then(async ([result, progress]) => {
         if (result[key].length !== result.totalLength) throw new Error("Spotify returned an incomplete playlist.");
-        if (progress) await matchRecordingRows(result[key].flatMap(item => item?.uri ? [{
-          uri: item.uri, isrc: item.metadata?.isrc,
-          duration: typeof item.duration === "number" ? item.duration : item.duration?.milliseconds ?? item.duration_ms,
-        }] : []));
+        if (progress) {
+          // Keep Spotify responsive while missing release codes arrive in batches.
+          const matching = matchRecordingRows(result[key].flatMap(item => item?.uri ? [{
+            uri: item.uri, isrc: item.metadata?.isrc,
+            duration: typeof item.duration === "number" ? item.duration : item.duration?.milliseconds ?? item.duration_ms,
+          }] : []));
+          await Promise.race([matching, new Promise<void>(done => window.setTimeout(done, 600))]);
+        }
         const sign = direction === "desc" ? -1 : 1;
         const ranked = result[key].map((item, index) => ({ item, index, order: progress
           ? sign * recordingOrder(progress, item)
@@ -260,7 +280,7 @@ export function startRandomPlaylistSort(host: Host) {
         if (snapshots.get(cacheKey)?.pending === pending) snapshots.delete(cacheKey);
         throw error;
       });
-      entry = { expires: Infinity, pending };
+      entry = { uri, expires: Infinity, pending };
       snapshots.set(cacheKey, entry);
       if (snapshots.size > 6) snapshots.delete(snapshots.keys().next().value!);
     }

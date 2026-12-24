@@ -1,5 +1,5 @@
 import type { DiagnosticFields } from "../diagnostics";
-import { forgetRecording, indexRecording, recordingAliases, recordingCode, recordingKey, resolveRecording } from "./recording-identity";
+import { forgetRecording, indexRecording, recordingCode, recordingKey, resolveRecording } from "./recording-identity";
 import { decodeRecordingOpus, opusSampleRate, type OpusRecording } from "./recording-opus";
 import { matchRecordingSamples, recordingSearchMs, type RecordingMatch } from "./recording-alignment";
 import { repairRecordingClicks } from "./recording-declick";
@@ -751,6 +751,7 @@ async function recheckV4(db: IDBDatabase, key: string) {
       if (typeof window !== "undefined") {
         const detail: RecordingUpdate = { uri: publicUri(key), version: 4, frames: record.frames, seconds,
           duration: record.duration, sampleRate: record.sampleRate ?? legacySampleRate, sealed: record.sealed };
+        indexRecording({ key: detail.uri, duration: detail.duration, isrc: record.isrc, coverage: detail });
         window.dispatchEvent(new CustomEvent(savedAudioUpdated, { detail }));
       }
     } else await done;
@@ -931,9 +932,7 @@ async function deleteRecording(uri: string) {
     deleteRecordingEntries(transaction, upgradeUri(uri));
     await done;
   });
-  const aliases = recordingAliases(uri);
-  forgetRecording(uri);
-  for (const detail of aliases) window.dispatchEvent(new CustomEvent(savedAudioCleared, { detail }));
+  for (const detail of forgetRecording(uri)) window.dispatchEvent(new CustomEvent(savedAudioCleared, { detail }));
 }
 
 function deleteRecordingEntries(transaction: IDBTransaction, uri: string) {
@@ -1098,9 +1097,7 @@ export async function clearV1RecordedAudio() {
   };
   await done;
   for (const uri of old) {
-    const aliases = recordingAliases(uri);
-    forgetRecording(uri);
-    for (const detail of aliases) window.dispatchEvent(new CustomEvent(savedAudioCleared, { detail }));
+    for (const detail of forgetRecording(uri)) window.dispatchEvent(new CustomEvent(savedAudioCleared, { detail }));
   }
 }
 
@@ -1165,8 +1162,8 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
       return readRecording(uri, positionMs, duration, completeOnly);
     },
     missing: missingRecordingRanges,
-    remove(uri: string) {
-      uri = recordingKey(uri);
+    remove(uri: string, physical = false) {
+      if (!physical) uri = recordingKey(uri);
       if (resolving && recordingKey(resolving) === uri) resolving = undefined;
       const existing = removing.get(uri);
       if (existing) return existing;

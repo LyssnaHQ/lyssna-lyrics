@@ -31,7 +31,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   "word-filter": { revision: 3, label: "Updated" },
   "manage-storage": { revision: 4, label: "Updated" },
   recording_details_cache: { revision: 1, parents: ["manage-storage"] },
-  playlist_recording_progress: { revision: 12, label: "Updated", parents: ["manage-storage"] },
+  playlist_recording_progress: { revision: 13, label: "Updated", parents: ["manage-storage"] },
   ...Object.fromEntries(shortcutGroups.flatMap(([, group]) => group.map(([id]) => [shortcutBadge(id), { revision: 1 }]))),
   [shortcutBadge("formatCheck")]: { revision: 4, label: "Updated" },
   [shortcutBadge("split")]: { revision: 2, label: "Updated" },

@@ -1,3 +1,5 @@
+export const playlistContentsChanged = "lyssna-lyrics:playlist-contents-changed";
+
 export function playlistId(input: string) {
   return /^(?:(?:https:\/\/open\.spotify\.com)?\/(?:intl-[^/]+\/)?playlist\/|spotify:playlist:)?([A-Za-z0-9]{22})(?:[/?#]|$)/.exec(input.trim())?.[1];
 }

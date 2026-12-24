@@ -8,7 +8,7 @@ import { useCreatorPlaybackTransitions } from "./playback-transitions";
 import { usePlayback } from "../playback";
 import { recordedAudioSaved, type SpotifyCapture } from "./spotify-capture";
 import { couldBeComplete, isRecordingComplete, recordedCoverage, previousPercent, recordingPercent, savedAudioCleared, type RecordingCoverage } from "./captured-replay";
-import { RecordingDetails } from "./recording-meter";
+import { RecordingDetails, useRecordingKey } from "./recording-meter";
 import { exportSection } from "./stored-export";
 import type { RecordingFormat } from "./recording-export";
 import type { CreatorPlayback } from "./surface";
@@ -19,6 +19,7 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
 }) {
   const { track, narrating } = usePlayback(host, true);
   const uri = track && spotifySongUri(track.id);
+  const recording = useRecordingKey(uri);
   const duration = host.duration();
   const [coverage, setCoverage] = useState<RecordingCoverage>();
   const [complete, setComplete] = useState<{ uri: string; duration: number }>();
@@ -50,10 +51,11 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
       setComplete(undefined);
     };
     setRemoveError("");
+    setComplete(undefined);
     window.addEventListener(recordedAudioSaved, update);
     window.addEventListener(savedAudioCleared, cleared);
     void recordedCoverage(uri, true).then(summary => summary ?? recordedCoverage(uri)).then((summary) => {
-      if (current && attempt === revision.current && summary) {
+      if (current && attempt === revision.current) {
         setCoverage(summary);
       }
     }).catch(() => {});
@@ -62,7 +64,7 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
       window.removeEventListener(recordedAudioSaved, update);
       window.removeEventListener(savedAudioCleared, cleared);
     };
-  }, [uri]);
+  }, [uri, recording]);
 
   useEffect(() => {
     if (!uri || !saved || saved.version === 4 || saved.sealed || full || !couldBeComplete(saved.frames, duration, saved.sampleRate)) return;

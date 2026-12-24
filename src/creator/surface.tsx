@@ -45,6 +45,7 @@ import { dismissDraft } from "./ttml-working";
 import type { CreatorState, PlayerRequest, Track } from "./types";
 import css from "./ttml-creator.css?inline";
 import meterCss from "./recording-meter.css?inline";
+import { useRecordingKey } from "./recording-meter";
 
 function CreatorPreviewLyrics({ lyrics, ...props }: ComponentProps<typeof LyricsDisplay>) {
   const displayed = useLyricLanguageDisplay(lyrics, props.settings);
@@ -382,6 +383,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   }, [host, here, localTrackId, audioForSong, previewing, requestSpotifyPlayback]);
   const captured = capture.recordings;
   const saved = recorded?.uri === current?.uri ? recorded : undefined;
+  const recordingUri = useRecordingKey(current?.uri);
   const fullRecording = completeAudio?.uri === current?.uri && completeAudio?.duration === duration ? completeAudio.recording : undefined;
   const playable = saved?.legacy ?? saved;
   const recordedPercent = recordingPercent(saved, duration, saved?.version !== 4 && !!fullRecording);
@@ -399,23 +401,23 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   useEffect(() => {
     const uri = current?.uri;
     if (!uri) return;
-    let live = true;
+    let reading = true;
+    setCompleteAudio(undefined);
     const generation = audioCacheGeneration.current;
     const onSaved = (event: Event) => {
       const summary = (event as CustomEvent<RecordingCoverage>).detail;
       if (summary.uri === uri) {
+        reading = false;
         if (summary.version === 4 && summary.sealed) setCompleteAudio(undefined);
         setRecorded(summary);
       }
     };
     view.addEventListener(recordedAudioSaved, onSaved);
     void recordedCoverage(uri, true).then(summary => summary ?? recordedCoverage(uri)).then((summary) => {
-      if (live && summary && generation === audioCacheGeneration.current) {
-        setRecorded((previous) => previous?.uri === uri && (previous.version === 4 && summary.version !== 4 || previous.version === summary.version && previous.frames >= summary.frames) ? previous : summary);
-      }
+      if (reading && generation === audioCacheGeneration.current) setRecorded(summary);
     }).catch(() => {});
-    return () => { live = false; view.removeEventListener(recordedAudioSaved, onSaved); };
-  }, [current?.uri, view]);
+    return () => { reading = false; view.removeEventListener(recordedAudioSaved, onSaved); };
+  }, [current?.uri, recordingUri, view]);
   useEffect(() => {
     const uri = current?.uri;
     if (!uri || fullRecording || deletingRecording || !playable || (playable.version === 4 && !playable.sealed) || !couldBeComplete(playable.frames, duration, playable.sampleRate)) return;

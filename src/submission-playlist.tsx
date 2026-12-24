@@ -8,7 +8,7 @@ import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaSessionIdentity, subsc
 import { readActAs, subscribeActAs } from "./lyssna-act-as";
 import type { LyssnaNotifications } from "./lyssna-notifications";
 import { submittedTrack, syncFeedbackChanged } from "./creator/submission-feedback";
-import { playlistId as parsePlaylistId } from "./spotify-song";
+import { playlistContentsChanged, playlistId as parsePlaylistId } from "./spotify-song";
 import { SettingRow, Toggle } from "./lyssna/setting-row";
 import { playlistTitles as kinds, submissionCover } from "./submission-cover";
 import { canReview, reviewApproved, type ReviewLink, type ReviewSubmission } from "./creator/review-api";
@@ -400,26 +400,31 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
   remove.push(...obsolete);
   logDiagnostic("lyrics", "playlist-sync", { kind, includeMinor: prefs.includeMinor, eligible: tracks.length,
     excluded, missing, obsolete: obsolete.length, adding: add.length, removing: remove.length });
-  // Add first, then remove only the old row IDs. Unrelated manual additions stay intact.
-  for (let i = 0; i < add.length; i += 100) {
+  try {
+    // Add first, then remove only the old row IDs. Unrelated manual additions stay intact.
+    for (let i = 0; i < add.length; i += 100) {
+      guard();
+      const batch = prepend ? add.slice(Math.max(0, add.length - i - 100), add.length - i) : add.slice(i, i + 100);
+      await api.add(uri, batch, prepend ? { before: "start" } : { after: "end" }, { silent: true });
+    }
+    if (remove.length && add.length) {
+      const stale = new Set(remove.map(row => row.uid));
+      const replacement = (await playlistRows(api, uri)).filter(row => managed.has(row.uri) && !stale.has(row.uid));
+      if (replacement.length !== tracks.length || replacement.some((row, i) => row.uri !== tracks[i]))
+        throw new Error("Spotify hasn't confirmed the new tracks. Old tracks kept. Refresh to retry.");
+    }
+    for (let i = 0; i < remove.length; i += 100) {
+      guard();
+      await api.remove(uri, remove.slice(i, i + 100));
+    }
     guard();
-    const batch = prepend ? add.slice(Math.max(0, add.length - i - 100), add.length - i) : add.slice(i, i + 100);
-    await api.add(uri, batch, prepend ? { before: "start" } : { after: "end" }, { silent: true });
+    const final = add.length || remove.length ? (await playlistRows(api, uri)).filter(row => managed.has(row.uri)) : existing;
+    if (final.length !== tracks.length || final.some((row, i) => row.uri !== tracks[i]))
+      throw new Error("Spotify hasn't confirmed the new order. Refresh again to finish syncing.");
+  } finally {
+    // Spotify may have applied some batches even when the readback fails.
+    if (add.length || remove.length) window.dispatchEvent(new CustomEvent(playlistContentsChanged, { detail: uri }));
   }
-  if (remove.length && add.length) {
-    const stale = new Set(remove.map(row => row.uid));
-    const replacement = (await playlistRows(api, uri)).filter(row => managed.has(row.uri) && !stale.has(row.uid));
-    if (replacement.length !== tracks.length || replacement.some((row, i) => row.uri !== tracks[i]))
-      throw new Error("Spotify hasn't confirmed the new tracks. Old tracks kept. Refresh to retry.");
-  }
-  for (let i = 0; i < remove.length; i += 100) {
-    guard();
-    await api.remove(uri, remove.slice(i, i + 100));
-  }
-  guard();
-  const final = add.length || remove.length ? (await playlistRows(api, uri)).filter(row => managed.has(row.uri)) : existing;
-  if (final.length !== tracks.length || final.some((row, i) => row.uri !== tracks[i]))
-    throw new Error("Spotify hasn't confirmed the new order. Refresh again to finish syncing.");
   localStorage.setItem(key, JSON.stringify({ ...prefs, uri, managed: tracks }));
   // Check Spotify only during migration or after a Lyssna username change.
   // A custom name permanently opts the linked playlist out of renaming.

@@ -22,19 +22,23 @@ export function* rowProps(element: Element, limit: number, committed = false) {
   }
 }
 
-export function spotifyTrackRow(row: HTMLElement) {
+export function spotifyTrackRow(row: HTMLElement, committed = false) {
   let unavailable = row.matches(unavailableSelector) || !!row.closest("[role='row'][aria-disabled='true']");
   let uri = row.dataset.uri;
   let context: string | undefined;
+  let uid: string | undefined;
   let index: number | undefined;
   let restricted = false;
   // Unavailable tracks may render a plain title. Read the row component's
   // own track URI before relying on a link in the row.
-  for (const props of rowProps(row, 8)) {
-    const candidate = props.uri ?? (props.item as { uri?: string } | undefined)?.uri;
+  for (const props of rowProps(row, 8, committed)) {
+    const item = props.item as { uri?: string; uid?: string } | undefined;
+    const candidate = props.uri ?? item?.uri;
     if (typeof candidate !== "string" || !trackUri.test(candidate)) continue;
     if (uri && trackUri.test(uri) && uri !== candidate) break;
     uri = candidate;
+    const rowUid = props.uid ?? item?.uid;
+    if (typeof rowUid === "string") uid ??= rowUid;
     unavailable ||= props.isPlayable === false;
     if (typeof props.contextUri === "string") context ??= props.contextUri;
     if (typeof props.index === "number") index ??= props.index;
@@ -42,7 +46,7 @@ export function spotifyTrackRow(row: HTMLElement) {
   }
   const link = row.querySelector<HTMLAnchorElement>("a[href^='/track/']");
   uri ??= link?.pathname.match(/^\/track\/([A-Za-z0-9]{22})$/)?.[0].replace("/track/", "spotify:track:");
-  if (uri && trackUri.test(uri)) return { row, uri, context, index, unavailable, restricted };
+  if (uri && trackUri.test(uri)) return { row, uri, uid, context, index, unavailable, restricted };
 }
 
 function unavailableTrack(target: Element) {

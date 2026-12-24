@@ -1,5 +1,5 @@
 import { recordingLabel } from "./captured-replay";
-import { recordingAliases, recordingKey } from "./recording-identity";
+import { recordingAliases, recordingKey, watchRecordingMatches } from "./recording-identity";
 import { Dropdown } from "../dropdown";
 import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { AudioLines, ChevronRight, Download, HardDrive, RotateCcw, SkipForward, Square, Trash2 } from "lucide-react";
@@ -10,6 +10,10 @@ import { findPlaybarCover } from "../now-playing";
 import type { RecordingStatus } from "./environment";
 import { recordingExportEnabled, recordingFormats, type RecordingFormat } from "./recording-export";
 import type { SpotifyCapture } from "./spotify-capture";
+
+export function useRecordingKey(uri?: string | null) {
+  return useSyncExternalStore(watchRecordingMatches, () => uri && recordingKey(uri));
+}
 
 export function useRecordingPopover(view: Window, alignRight?: boolean) {
   const [open, setOpen] = useState(false);

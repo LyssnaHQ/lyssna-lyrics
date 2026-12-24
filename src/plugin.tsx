@@ -1523,7 +1523,7 @@ function LyricsView({ host, options, close, parent, view = window, fullscreenReq
   }
   const settingsPanelProps = {
     host, settings: preferences, change, options, view, track: track ?? undefined, developerMode: host.developerMode,
-    removeRecording: capture.recordings.remove,
+    removeRecording: (uri: string) => capture.recordings.remove(uri, true),
   };
   return <>
     {!showCreator && (canvasBackdrop
@@ -1656,7 +1656,7 @@ function ProfileSettings({ host, options, close, capture, request }: {
   const settings = useLiveSettings();
   const { track } = usePlayback(host);
   return <SettingsPanel host={host} settings={settings} change={(patch) => saveSettings({ ...readSettings(), ...patch })}
-    removeRecording={capture.recordings.remove}
+    removeRecording={uri => capture.recordings.remove(uri, true)}
     initialSubmenu={request.page === "storage" ? "storage" : undefined}
     close={close} options={options} track={track ?? undefined} developerMode={host.developerMode} />;
 }
