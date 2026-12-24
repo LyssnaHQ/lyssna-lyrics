@@ -147,6 +147,8 @@ LyssnaLyrics.showUpdateAvailable()
 LyssnaLyrics.showUpdatedDialog()
 ```
 
+### Desktop sync
+
 Run `npm run sync:app` to preview changes from the neighboring `lyssna-app` checkout's HEAD. To target a specific revision, use `npm run sync:app -- ../lyssna-app <commit>`. The script writes to a temporary folder and leaves both checkouts untouched.
 
 1. Review `plugin.patch` for plugin compatibility, then use the printed Git command to apply the clean merges.

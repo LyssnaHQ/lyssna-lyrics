@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.0-6d7aea3a
+
+### ✍️ TTML Creator
+
+- Press **Escape** to close **Split reading** in the active editor window, including the popout.
+
 ## v1.9.0-f7a5efa6
 
 ### ✍️ TTML Creator
