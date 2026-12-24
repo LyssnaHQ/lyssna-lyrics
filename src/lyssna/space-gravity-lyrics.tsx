@@ -1,3 +1,4 @@
+import { lyricDirection, rightToLeftSong } from "./text-direction";
 import {
   memo,
   useCallback,
@@ -651,6 +652,7 @@ export function SpaceGravityLyrics({
 }) {
   // The same lyrics can arrive again (cached, then fetched) when a song
   // comes back; only new words start the field over.
+  const rightToLeft = useMemo(() => rightToLeftSong(lyrics.lines), [lyrics.lines]);
   const signature = useMemo(() => JSON.stringify(lyrics.lines), [lyrics]);
   const hasAnnotations = useMemo(() => lyrics.lines.some(line => line.reading || line.translatedLine), [lyrics.lines]);
   const prepared = useMemo(
@@ -1056,6 +1058,7 @@ export function SpaceGravityLyrics({
             // syllables, and the normal lyric styles apply to them.
             <div
               key={index}
+              dir={lyricDirection(line.text, line.direction)}
               className={`gravity-line lyric-line ${state} ${line.background ? "background-vocal" : ""}`}
               data-line={index}
               style={
@@ -1096,6 +1099,7 @@ export function SpaceGravityLyrics({
           <LyricCountdown
             key={waitKey}
             ref={refFor(waitKey)}
+            rightToLeft={rightToLeft}
             className="gravity-wait"
             gap={gap}
             time={time}

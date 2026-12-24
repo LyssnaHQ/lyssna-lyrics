@@ -1,4 +1,4 @@
-import { safeAvatarUrl } from "./discord-lookup";
+import { safeAvatarUrl } from "./avatar-url";
 import type { Host } from "./host";
 import { within } from "./remote-lyrics";
 import { normalizeIsrc } from "./spotify-track-metadata";

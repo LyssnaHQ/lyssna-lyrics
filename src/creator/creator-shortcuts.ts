@@ -16,7 +16,7 @@ export const shortcutGroups = [
   ]],
   ["Editing", [
     ["preview", "Show preview"], ["brackets", "Brackets to background"], ["clearDraft", "Clear draft"],
-    ["seed", "Start from current lyrics"], ["text", "Edit as text"], ["romanize", "Auto romanize"],
+    ["seed", "Start from current lyrics"], ["text", "Edit as text"], ["romanize", "Auto romanize"], ["translate", "Auto translate"],
     ["split", "Split all syllables"], ["japanese", "Split Japanese per symbol"],
   ]],
 ] as const;

@@ -799,7 +799,8 @@ export async function preloadLyssnaTrack(track: LookupTrack, lookupIsrc: Host["l
   const isrc = await trackCode(track, lookupIsrc);
   const length = await trackLength(track, duration);
   if (!current() || !validDuration(length)) return;
-  preloadAliases.clear();
+  // Two queued songs, each with two duration aliases for both review modes.
+  while (preloadAliases.size > 4) preloadAliases.delete(preloadAliases.keys().next().value!);
   await Promise.all((uncurated ? [false, true] : [false]).map(open => {
     const path = trackLyricsPath(track.id, isrc, open, length);
     const request = readTrackPath(track.id, path);

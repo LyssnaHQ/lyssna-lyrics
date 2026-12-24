@@ -30,6 +30,7 @@ export interface Line {
   voiceColors?: Record<string, string>;
   /** Position in the source TTML, before sorting by playback time. */
   ttmlIndex?: number;
+  direction?: "ltr" | "rtl";
 }
 export interface LyssnaContributor {
   source?: string;

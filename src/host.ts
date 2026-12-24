@@ -1023,9 +1023,9 @@ export function getHost() {
       else routes.replace(path);
       return true;
     },
-    upcomingLyrics() {
-      const queued = spice?.Queue?.nextTracks?.[0];
-      const item = playerState()?.nextItems?.[0] ?? queued?.contextTrack;
+    upcomingLyrics(index = 0) {
+      const queued = spice?.Queue?.nextTracks?.[index];
+      const item = playerState()?.nextItems?.[index] ?? queued?.contextTrack;
       const uri = item?.uri ?? queued?.uri;
       const id = uri?.match(/^spotify:track:([a-zA-Z0-9]{22})$/)?.[1];
       if (!id) return;

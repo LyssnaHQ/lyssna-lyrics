@@ -30,7 +30,8 @@ import { recordingExportEnabled, type RecordingFormat } from "./recording-export
 import { exportSection } from "./stored-export";
 import { creatorSongEdge, useCreatorPlaybar } from "./playbar";
 import { useCreatorPlaybackTransitions } from "./playback-transitions";
-import { readAutomationStart, saveAutomationStart } from "./automations";
+import { creatorPreferenceEvent } from "./preference-event";
+import { automationKey, readAutomationStart, saveAutomationStart } from "./automations";
 import { createCreatorPlaybackClock } from "./playback-clock";
 import { createEditorAudioVolume, importedAudioBoostDb } from "./editor-audio-volume";
 import { scheduleEditorAudioClip, type EditorAudioClip } from "./editor-audio-clip";
@@ -163,7 +164,17 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   const [prepared, setPrepared] = useState<{ source: NonNullable<typeof source>; lyrics: Lyrics }>();
   const [manualSong, setManualSong] = useState<string>();
   const automate = allowed || (!!current && manualSong === current.uri);
-  const seed = !automate || !source?.lyrics ? source : prepared?.source === source
+  const readEstimate = () => {
+    try { return localStorage.getItem(automationKey("times")) !== "0"; }
+    catch { return true; }
+  };
+  const [estimateTimes, setEstimateTimes] = useState(readEstimate);
+  useEffect(() => {
+    const refresh = () => setEstimateTimes(readEstimate());
+    window.addEventListener(creatorPreferenceEvent, refresh);
+    return () => window.removeEventListener(creatorPreferenceEvent, refresh);
+  }, []);
+  const seed = !estimateTimes || !automate || !source?.lyrics ? source : prepared?.source === source
     ? { uri: source.uri, lyrics: prepared.lyrics } : undefined;
   useEffect(() => { setManualSong(undefined); }, [current?.uri]);
   const [notice, setNotice] = useState<{ message: string; error: boolean }>();
@@ -460,13 +471,13 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
 
   useEffect(() => {
     const lyrics = source?.lyrics;
-    if (!automate || !source || !lyrics || source.uri !== current?.uri) return;
+    if (!estimateTimes || !automate || !source || !lyrics || source.uri !== current?.uri) return;
     let cancelled = false;
     void seedTimings(host, lyrics, duration, current.id).catch(() => lyrics).then(result => {
       if (!cancelled) setPrepared({ source, lyrics: result });
     });
     return () => { cancelled = true; };
-  }, [automate, source, current?.uri, current?.id, host, duration]);
+  }, [estimateTimes, automate, source, current?.uri, current?.id, host, duration]);
 
   useLayoutEffect(() => {
     const element = audioElement.current;
@@ -1219,7 +1230,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
             const sources = enabledSources(settings).filter(source => source !== "local");
             const lyrics = await currentCreatorLyrics(host, track, duration, sources, appleSyncPreference, allowLrcRedAi);
             if (!lyrics) return;
-            const seeded = await seedTimings(host, lyrics, duration, song.id).catch(() => lyrics);
+            const seeded = estimateTimes ? await seedTimings(host, lyrics, duration, song.id).catch(() => lyrics) : lyrics;
             if (host.track()?.id === song.id) return seeded;
           }}
           onParse={async (filename, text, song) => {

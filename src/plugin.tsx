@@ -326,7 +326,7 @@ function useRenderedLyrics(lyrics: Lyrics | undefined, trackId: string | undefin
     return () => { active = false; };
   }, [host, trackId, analyse]);
   const analysisForTrack = analysis?.trackId === trackId ? analysis?.data : undefined;
-  const translated = useTranslatedLyrics(lyrics, settings.lyrics_translations, submittedLyrics);
+  const translated = useTranslatedLyrics(lyrics, settings.lyrics_translations && settings.lyrics_translate, submittedLyrics);
   const syllables = !settings.experimental_word_sync || !settings.estimate_syllables ? "off"
     : settings.split_existing_words ? "all" : "estimated";
   const timedLyrics = useMemo(() => displayLyrics(translated, estimateTiming, duration, analysisForTrack, syllables),
@@ -464,11 +464,20 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
     if (!nearEnd || view.document.hidden || !navigator.onLine || host.repeat() === "track") return;
     let active = true;
     const timer = view.setTimeout(() => {
-      const next = host.upcomingLyrics();
-      if (!next || next.id === track.id || view.document.hidden) return;
-      void preloadQueuedLyrics(next, host, { lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated }, () =>
-        active && !view.document.hidden && host.repeat() !== "track" && host.upcomingLyrics()?.id === next.id
-      ).catch(() => {});
+      const seen = new Set([track.id]);
+      const upcoming = [host.upcomingLyrics(0), host.upcomingLyrics(1)];
+      const preload = async () => {
+        for (const [index, next] of upcoming.entries()) {
+          if (!next || seen.has(next.id)) continue;
+          const current = () => active && !view.document.hidden && navigator.onLine &&
+            host.repeat() !== "track" && host.upcomingLyrics(index)?.id === next.id;
+          if (!current()) break;
+          seen.add(next.id);
+          await preloadQueuedLyrics(next, host, { lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated },
+            current).catch(() => {});
+        }
+      };
+      void preload();
     }, 350);
     return () => { active = false; view.clearTimeout(timer); };
   }, [nearEnd, host, lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated, track.id, view]);

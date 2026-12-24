@@ -28,7 +28,7 @@ const shortcutIcons: Record<Shortcut, LucideIcon> = {
   romanization: Languages, wordRoman: Languages, calibrate: Timer, readings: Languages,
   undo: Undo2, redo: Redo2, clearTiming: RotateCcw, source: FileInput,
   preview: Eye, brackets: Brackets, clearDraft: Trash2, seed: Wand2, text: Type,
-  romanize: Languages, split: Wand2, japanese: Languages,
+  romanize: Languages, translate: Languages, split: Wand2, japanese: Languages,
 };
 
 export type KeyAction = (typeof KEY_ACTIONS)[number][0];

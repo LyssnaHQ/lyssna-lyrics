@@ -134,7 +134,7 @@ function Credit({ estimate }: { estimate: Estimate }) {
       <div className="submit-check-card submit-check-credit">
         <div className="submit-check-share">
           <b>{number(estimated.share)}%</b>
-          <span>once approved</span>
+          <span>of this song's credit once approved</span>
           {change.share !== 0 && (
             <em className={change.share < 0 ? "down" : undefined}>
               <span>

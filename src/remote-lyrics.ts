@@ -3,7 +3,7 @@ import type { Line, Lyrics } from "./lyssna/types";
 import { parseLocalTtml } from "./local-lyrics";
 import { fromLrc } from "./lrc";
 import { normalizeIsrc } from "./spotify-track-metadata";
-import { safeAvatarUrl } from "./discord-lookup";
+import { safeAvatarUrl } from "./avatar-url";
 
 async function request(url: URL, signal: AbortSignal) {
   const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal });

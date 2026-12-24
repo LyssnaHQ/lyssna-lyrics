@@ -1,7 +1,6 @@
 import { useContext, useEffect, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { UserRound } from "lucide-react";
 import appleMusicAvatar from "./apple-music-avatar.webp?inline";
-import { CREDIT_NAME_OVERRIDES, lookupDiscordUser, type DiscordIdentity } from "./discord-lookup";
 import { readLyssnaAppleCredit, readLyssnaContributors, readLyssnaPendingAuthor } from "./lyssna-provider";
 import type { Contributor, Lyrics, LyssnaContributor, LyssnaReviewer } from "./lyssna/types";
 import { lyssnaProfileUrl, lyssnaSongUrl, openCreditSheet, SongSheetContext } from "./song-sheet";
@@ -13,17 +12,8 @@ function CreditAvatar({ url }: { url?: string }) {
 }
 
 function CreditPerson({ role, person }: { role: string; person: Contributor }) {
-  const [identity, setIdentity] = useState<DiscordIdentity | null>(null);
-  const needsLookup = !person.avatar;
-  useEffect(() => {
-    if (!needsLookup) return;
-    let active = true;
-    void lookupDiscordUser(person.id).then((profile) => { if (active) setIdentity(profile); });
-    return () => { active = false; };
-  }, [person.id, needsLookup]);
-
-  const name = `@${(CREDIT_NAME_OVERRIDES[person.id] ?? person.username).replace(/^@+/, "")}`;
-  const avatar = person.avatar ?? identity?.avatarUrl;
+  const name = `@${person.username.replace(/^@+/, "")}`;
+  const avatar = person.avatar;
   const profile = <>
     <CreditAvatar url={avatar} />
     <span className="lyssna-credit-name rainbow-text">{name}</span>

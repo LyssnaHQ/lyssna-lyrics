@@ -67,7 +67,7 @@ async function translate(lines: string[], language: string) {
   return translated;
 }
 
-function readTranslation(lines: string[], language: string) {
+export function readTranslation(lines: string[], language: string) {
   const key = JSON.stringify([language, lines]);
   const saved = cache.get(key);
   if (saved && saved.expires > Date.now()) return saved.request;

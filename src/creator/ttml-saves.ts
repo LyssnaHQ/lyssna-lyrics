@@ -1,3 +1,4 @@
+import { isPacked, packText, unpackText } from "./pack-text";
 import type { CreatorLine, MetaEntry } from "./ttml-creator-model";
 import type { Track } from "./types";
 import type { AppleOriginal } from "../lyssna/types";
@@ -49,15 +50,16 @@ function writeStorage(key: string, value: string | null) {
   try {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
+    return true;
   } catch {
-    // Private storage is a convenience; the draft still lives in memory.
+    return false;
   }
 }
 
 export function parseDraft(raw: string | null): Draft | null {
   if (!raw) return null;
   try {
-    const draft = JSON.parse(raw) as Draft;
+    const draft = JSON.parse(unpackText(raw)) as Draft;
     return Array.isArray(draft.lines) && typeof draft.text === "string"
       ? draft
       : null;
@@ -66,7 +68,10 @@ export function parseDraft(raw: string | null): Draft | null {
   }
 }
 
-export const draftSnapshot = (uri: string) => readStorage(DRAFT_PREFIX + uri);
+// Keep the latest edit across track switches if Spotify denies a write.
+const unsaved = new Map<string, string | null>();
+export const hasUnsavedDraft = (uri: string) => unsaved.has(uri);
+export const draftSnapshot = (uri: string) => unsaved.has(uri) ? unsaved.get(uri)! : readStorage(DRAFT_PREFIX + uri);
 export const loadDraft = (uri: string) => parseDraft(draftSnapshot(uri));
 
 const draftChanges = new Set<(uri: string) => void>();
@@ -83,9 +88,38 @@ export function watchDraft(uri: string, update: () => void) {
   };
 }
 
+function compactOtherDrafts(currentKey: string) {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(DRAFT_PREFIX) || key === currentKey) continue;
+      const raw = localStorage.getItem(key);
+      if (!raw || isPacked(raw)) continue;
+      const packed = packText(raw);
+      if (packed.length < raw.length && unpackText(packed) === raw) writeStorage(key, packed);
+    }
+  } catch {
+    // Retry the current draft even when other entries are inaccessible.
+  }
+}
+
 export function writeDraft(uri: string, draft: Draft | null) {
-  writeStorage(DRAFT_PREFIX + uri, draft ? JSON.stringify(draft) : null);
+  const key = DRAFT_PREFIX + uri;
+  const raw = draft ? JSON.stringify(draft) : null;
+  let saved = writeStorage(key, raw);
+  if (!saved && raw) {
+    const packed = packText(raw);
+    const smaller = packed.length < raw.length && unpackText(packed) === raw;
+    saved = smaller && writeStorage(key, packed);
+    if (!saved) {
+      compactOtherDrafts(key);
+      saved = writeStorage(key, smaller ? packed : raw);
+    }
+  }
+  if (saved) unsaved.delete(uri);
+  else unsaved.set(uri, raw);
   draftChanges.forEach(changed => changed(uri));
+  return saved;
 }
 
 export function listDrafts(): SavedSong[] {
@@ -187,7 +221,7 @@ export async function addVersion(version: DraftVersion) {
 }
 
 export async function deleteSaves(uri: string) {
-  writeDraft(uri, null);
+  if (!writeDraft(uri, null)) throw new Error("Could not remove the saved draft.");
   const versions = await listVersions(uri).catch(() => []);
   if (!versions.length) return;
   const db = await openVersions();

@@ -2,7 +2,9 @@
 
 Compare Spotify plugin 1.9.0 (`master` at `95e35184`) with [Lyssna desktop](https://github.com/LyssnaHQ/lyssna-app/tree/9d07c908) (`main` at `9d07c908`). Both repos pulled. The app advanced 485 commits from the local checkout. The plugin's `src/lyssna/UPSTREAM` points further back to `1a96c0f0`. Many changes since then already landed independently.
 
-**Start with 1, then 2.** Each numbered section can be handled separately. Check a box when the behavior matches or we record why Spotify should differ. This is a source comparison. Runtime behavior and visual layout still need confirmation in Spotify.
+**Implementation pass complete.** Use [the Spotify checklist](testing.md) for manual verification. Checked items below are source changes or decisions. Open checks cover behavior that still needs a running Spotify client.
+
+The plugin keeps its review panel mounted while editing, already has a 1.5-second analysis fallback, and already animates readings with the lyrics. Queue warming covers two upcoming tracks through Lyssna. Third-party fallbacks wait for playback. Recording, artwork, Wrapped and playlist matching keep their Spotify implementations.
 
 - **Fix** means the implementations differ in a way that can cause a bug.
 - **Add** means the app has a feature or interaction missing here.
@@ -15,9 +17,9 @@ Paths on the left refer to lyssna-app, paths on the right to this repo. Commit I
 
 `frontend/ttml-saves.ts`, `pack-text.ts`, `ttml-creator.tsx`, `ttml-creator-model.ts` -> `src/creator/` files with the same names, plus `review-draft-storage.ts`.
 
-- [ ] **Fix** silent save failures (`6cd1f5fc`). Plugin `writeStorage` swallows errors. Return the actual result, retry with compact storage and warn if the edit survives only in memory. Keep the last readable copy and support old drafts.
+- [x] **Implemented** silent save failures (`6cd1f5fc`). Plugin `writeStorage` now returns success or failure. Return the actual result, retry with compact storage and warn if the edit survives only in memory. Keep the last readable copy and support old drafts.
 - [ ] **Check** recovery after a full store, rapid song switch and reload. Reopen the latest timings, singers, colors, readings, credits and unsent review corrections under the right song and revision.
-- [ ] **Fix** multi-section singer changes (`0f159bf3`). Plugin `voiceGroup` passes the entire selection to `setLineVoice`. Skip lines whose section lacks the chosen singer. Check both menus, reversed singer order, the first singer and undo.
+- [x] **Implemented** multi-section singer changes (`0f159bf3`). Plugin `voiceGroup` passes the entire selection to `setLineVoice`. Skip lines whose section lacks the chosen singer. Check both menus, reversed singer order, the first singer and undo.
 - [ ] **Check** a background line with a different singer from its lead. Insert a heading, replace a singer, export TTML, reopen it and compare the submitted preview. Keep word overrides attached to the right voice.
 - [ ] **Check** repeated lines, moved sections and edited punctuation. Preserve timings and readings on unchanged units. A split should divide the original interval without moving neighbors.
 
@@ -25,9 +27,9 @@ Paths on the left refer to lyssna-app, paths on the right to this repo. Commit I
 
 `frontend/seed-lyrics.ts`, `creator-automations.ts`, `ttml-creator.*`, `format-check.ts` -> `src/creator/current-lyrics.ts`, `automations.ts`, `ttml-creator.*`, `format-review.tsx`, `src/word-sync.ts`.
 
-- [ ] **Add** the independent **Estimate word times** automation (`a47f5fc9`). Start new line-synced drafts with editable estimates even when playback estimates are off. Keep source order, honor real word times and leave plain lyrics alone.
+- [x] **Implemented** the independent **Estimate word times** automation (`a47f5fc9`). Start new line-synced drafts with editable estimates even when playback estimates are off. Keep source order, honor real word times and leave plain lyrics alone.
 - [ ] **Check** late song analysis. The app waits up to 1.5 seconds before falling back. Once a draft opens, late results must leave edits and restored drafts untouched.
-- [ ] **Add** the hover behavior from `f173f5d1`. Hide **Type word here** on a playing row when the pointer is elsewhere. Keep it for blank rows, typing, focus and touch. Prevent the line selector from wrapping onto a row by itself.
+- [x] **Implemented** the hover behavior from `f173f5d1`. Hide **Type word here** on a playing row when the pointer is elsewhere. Keep it for blank rows, typing, focus and touch. Prevent the line selector from wrapping onto a row by itself.
 - [ ] **Check** keyboard focus with the Genius card, shortcuts and dialogs open. Space and timing keys should work in the editor and leave text inputs alone. Keep Split near the top and comments last.
 - [ ] **Check** Auto fetch on untouched versus edited drafts, headings without singers, plain pasted headings and already split words. Avoid applying automation twice.
 - [ ] **Check** Fix all and individual fixes for lowercase songs, disputed words, joined words, timed spaces and dash corrections. Recheck should agree with the preview and preserve unrelated timings.
@@ -57,11 +59,11 @@ Paths on the left refer to lyssna-app, paths on the right to this repo. Commit I
 
 `frontend/text-direction.ts`, `ttml-creator-model.ts`, `translations.ts`, `crates/lyric-romanize` -> `src/ttml-import.ts`, `src/creator/ttml-creator-model.ts`, `src/lyssna/`, `crates/lyric-romanize`.
 
-- [ ] **Fix** direction across TTML import and export. The editor stores a local override and guesses from the first letter. Carry `tts:direction` through the model and export. Compare the app's majority-script fallback and Latin-only exception.
+- [x] **Implemented** direction across TTML import and export. The editor and renderer now use a shared script count. Carry `tts:direction` through the model and export. Compare the app's majority-script fallback and Latin-only exception.
 - [ ] **Check** Arabic joining across timed pieces, mixed-script punctuation, duet sides, waiting dots, readings and right-to-left sweeps in Highlighter and Space Gravity. Verify both editor and playback.
-- [ ] **Add** the app's Hebrew romanization support (`bb0a175d`) to the plugin's romanization build. Preserve Japanese handling and supplied readings.
-- [ ] **Add** independent control over automatic translation. Keep supplied translations visible when online translation is off. Respect imported and Creator text boundaries.
-- [ ] **Decide** whether to bring Creator's automatic English translation alongside the existing Genius fill action. Keep existing translations, skip English lines and support clearing only selected lines.
+- [x] **Implemented** the app's Hebrew romanization support (`bb0a175d`) to the plugin's romanization build. Preserve Japanese handling and supplied readings.
+- [x] **Implemented** independent control over automatic translation. Keep supplied translations visible when online translation is off. Respect imported and Creator text boundaries.
+- [x] **Implemented** Creator's automatic English translation alongside the existing Genius fill action. Keep existing translations, skip English lines and support clearing only selected lines.
 - [ ] **Check** readings under words versus replacing words, split readings, and translation movement when lines rewrap (`3f556590`). Keep the active line anchored.
 
 ## 6. Sources, file parsing and caching
@@ -79,7 +81,7 @@ Paths on the left refer to lyssna-app, paths on the right to this repo. Commit I
 `frontend/components.tsx`, `styles.css`, `lyric-animator.ts`, `crates/lyric-engine/src/{motion,gravity,view,voice_colors}.rs` -> `src/lyssna/renderer.tsx`, `lyrics.css`, `voice-colors.ts`, `src/credits.tsx`, `crates/lyric-engine`.
 
 - [ ] **Check** one singer stays white unless explicitly colored (`8fc5b54d`). Exercise repeated and missing section headings, combined voices and overlapping singers. Keep background vocal styling distinct.
-- [ ] **Decide** whether to use contributor names exactly as supplied (`113605d3`). Desktop removed Discord lookups. The plugin still uses `lookupDiscordUser` and credit overrides. Compare names, avatars, links and fallback behavior before changing attribution.
+- [x] **Implemented** provider-supplied contributor names (`113605d3`). Removed Discord lookups and credit overrides. Keep provider avatars and profile links.
 - [ ] **Check** short songs, long writer lists and untimed lyrics. Keep credits reachable at narrow widths, avoid inappropriate hover effects and preserve the user's footer choice.
 - [ ] **Check** return from Creator, seek backward, resize, pause and resume. Keep active words lit through the last sung syllable, avoid mid-word wraps and prevent scroll jumps or settling flicker.
 - [ ] **Check** Highlighter, Space Gravity, Bouncy, rainbow and sentence case with estimated words, held notes, reduced motion and disabled glow. Compare fullscreen, popout and Spotify's narrow pane.
@@ -98,7 +100,7 @@ Paths on the left refer to lyssna-app, paths on the right to this repo. Commit I
 
 `src/connection_check.rs`, `api_backoff.rs`, `frontend/connection-pill.tsx`, `lyssna-playlists.ts`, `recording-match.tsx` -> `src/connection-status.tsx`, `lyssna-api.ts`, `submission-playlist.tsx`, `creator/playlist-recordings.ts`.
 
-- [ ] **Fix** slow connection checks. Desktop gives probes four seconds and caps the check at five. Plugin probes use eight seconds. Bound the whole check, avoid overlapping polls and distinguish offline, server down, busy and no lyrics.
+- [x] **Implemented** slow connection checks. Desktop gives probes four seconds and caps the check at five. Plugin probes now use the shorter limits. Bound the whole check, avoid overlapping polls and distinguish offline, server down, busy and no lyrics.
 - [ ] **Check** login expiry, account creation links, claim permissions, acting identity, reconnect and delayed notifications. Keep cached data scoped to the effective account.
 - [ ] **Check** submission playlist order and exact submitted Spotify IDs. Prefer a playable alternate only when the exact release is unavailable. Keep shared audio lookup by ISRC separate from playlist identity.
 - [ ] **Check** recording progress after playlist autosync, reorder and virtualized row reuse. Equivalent releases should show shared progress immediately without leaving the playlist.

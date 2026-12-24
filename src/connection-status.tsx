@@ -27,7 +27,9 @@ export function popName(host: string) {
 async function measure(label: string, request: () => Promise<Response | string | null | undefined>): Promise<Probe> {
   const start = performance.now();
   try {
-    const response = await request();
+    const response = await Promise.race([request(), new Promise<never>((_, reject) => {
+      AbortSignal.timeout(5000).addEventListener("abort", () => reject(new Error("Timed out")), { once: true });
+    })]);
     if (!response) return { label, health: "degraded", detail: "Unavailable" };
     const ms = Math.round(performance.now() - start);
     if (typeof response === "string") return { label, health: "ok", ms, detail: "Reachable" };
@@ -47,7 +49,7 @@ const fullInterval = 600_000;
 const pingUrl = lyssnaApiOrigin + "/health";
 function healthRequest() {
   return fetch(pingUrl, {
-    cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(8000),
+    cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(4000),
   });
 }
 
@@ -86,17 +88,17 @@ function ping() {
 async function services(options: BuildOptions): Promise<Probe[]> {
   const website = (label: string, url: string) => measure(label, () => fetch(url, {
     method: "HEAD", mode: "no-cors", credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(4000),
   }));
   const probes = [
-    measure("Plugin key", () => lyssnaRequest("/v1/stats", { waitForInstall: true, revalidate: true })),
+    measure("Plugin key", () => lyssnaRequest("/v1/stats", { waitForInstall: true, revalidate: true, signal: AbortSignal.timeout(4000) })),
     hasLyssnaSession() ? measure("Lyssna account", () => lyssnaAccountRequest("/v1/me"))
       : Promise.resolve<Probe>({ label: "Lyssna account", health: "skipped", detail: "Signed out" }),
     website("Spotify servers", "https://apresolve.spotify.com/?type=accesspoint&type=spclient"),
     website("Lyssna website", "https://lyssna.org/"),
   ];
   const latest = options.latestVersion;
-  if (latest) probes.push(measure("Update server", () => latest(AbortSignal.timeout(8000))));
+  if (latest) probes.push(measure("Update server", () => latest(AbortSignal.timeout(4000))));
   return Promise.all(probes);
 }
 
@@ -111,7 +113,6 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const refresh = useRef(() => {});
-  const warmup = useRef<Promise<unknown> | undefined>(undefined);
   useEffect(() => {
     let live = true;
     let running = false;
@@ -121,7 +122,6 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
       if (!live || running || !navigator.onLine || document.hidden) return;
       running = true;
       window.clearTimeout(timer);
-      await warmup.current;
       if (!live) return;
       const full = force || Date.now() - lastFull >= fullInterval;
       if (full) setBusy(true);
@@ -181,7 +181,7 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
   const state = down ? "down" : issues.length ? "degraded" : api ? "ok" : "skipped";
   const pingText = api?.ms != null ? api.ms + " ms" : "";
   const server = api?.pop ? popName(api.pop) : "";
-  const label = !online ? "Offline" : down ? "Disconnected" : issues.length ? "Issues" : pingText || "Checking";
+  const label = !online ? "Offline" : api?.health === "down" ? "Down" : down ? "Disconnected" : issues.length ? "Issues" : pingText || "Checking";
   const headline = !online ? "Offline" : down ? "Connection problem" : issues.length
     ? issues.length + (issues.length === 1 ? " issue" : " issues") : !checked ? "Checking services..." : "Connected";
   const version = options.hiddenVersion ?? options.channels[options.channel] ?? options.channel;
@@ -201,7 +201,6 @@ function ConnectionStatus({ host, options }: { host: Host; options: BuildOptions
         setOpen(!open);
         setCopy("Copy diagnostics");
         if (!open && navigator.onLine) {
-          warmup.current = healthRequest().then(response => response.arrayBuffer()).catch(() => {});
           if (!checked || Date.now() - checked >= pingInterval) refresh.current();
         }
       }}><i />{label}</button>

@@ -232,7 +232,9 @@ function lyricLine(element: Element, start: number, end: number, background: boo
   const word = words[0];
   const wholeLineSpan = words.length === 1 && word.start_ms === start && word.end_ms === end &&
     word.text.trim() === text && !word.sung_by && (reading?.length ?? 0) < 2;
+  const direction = attribute(element, "direction") ?? (element.parentElement && attribute(element.parentElement, "direction"));
   const line: Line = {
+    ...(direction === "rtl" || direction === "ltr" ? { direction } : {}),
     text, words: background ? words.filter((word) => word.text.trim()) : words,
     start_ms: startAt, end_ms: Math.max(startAt, end, words.at(-1)?.end_ms ?? 0),
     background, opposite, translation, romanization,

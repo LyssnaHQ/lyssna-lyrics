@@ -1,3 +1,4 @@
+import { lyricDirection, rightToLeftSong } from "./text-direction";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Music2 } from "lucide-react";
 import { LyricAnimator, lyricEntryLead } from "./lyric-animator";
@@ -301,6 +302,7 @@ export function LyricsDisplay({
   useLayoutEffect(() => {
     scrollClock.current = { lyrics, position: followPosition, time: followTime };
   }, [lyrics, followPosition, followTime]);
+  const rightToLeft = useMemo(() => rightToLeftSong(lyrics.lines), [lyrics.lines]);
   const { ends, boundaries, lastEnd, hasDuet } = useMemo(() => {
     const ends = lyrics.lines.map(vocalEnd);
     // The intro countdown starts at zero, before the first vocal boundary.
@@ -814,6 +816,7 @@ export function LyricsDisplay({
           key={item.start}
           ref={visible ? waiting : undefined}
           gap={item}
+          rightToLeft={rightToLeft}
           clock={countdown}
           reduceMotion={settings.reduce_motion}
           visible={visible}
@@ -894,7 +897,7 @@ export function LyricsDisplay({
     );
   return (
     <div
-      className={`lyrics-display ${compact ? "compact" : ""} ${footerMode !== "off" ? "has-pinned-footer" : ""} ${!lyrics.synced ? "static-lyrics" : ""} ${settings.reduce_motion ? "reduce-motion" : ""} ${settings.lyrics_simple ? "simple-lyrics" : ""} ${settings.lyrics_right_align ? "lyrics-right" : ""} ${settings.lyrics_flip_duet ? "lyrics-flip-duet" : ""} ${settings.lyrics_wide_duet === false ? "" : "lyrics-wide-duet"} ${lyrics.synced && settings.lyrics_line_hover ? "lyrics-line-hover" : ""} ${hasDuet ? "has-duet" : ""} ${settings.lyrics_minimal && !compact ? "minimal" : ""} ${highlighter ? "highlighter" : ""} ${settings.lyrics_keep_overlaps !== false ? "keep-overlaps" : ""} ${lyrics.synced && lyrics.lines.length && lyricTime >= lastEnd ? "all-sung" : ""} ${settings.lyrics_credits_follow && endsOnRight(lyrics.lines, !!(settings.lyrics_flip_duet || settings.lyrics_right_align)) ? "credits-right" : ""}`}
+      className={`lyrics-display ${compact ? "compact" : ""} ${footerMode !== "off" ? "has-pinned-footer" : ""} ${!lyrics.synced ? "static-lyrics" : ""} ${settings.reduce_motion ? "reduce-motion" : ""} ${settings.lyrics_simple ? "simple-lyrics" : ""} ${settings.lyrics_right_align ? "lyrics-right" : ""} ${!!settings.lyrics_flip_duet !== rightToLeft ? "lyrics-flip-duet" : ""} ${settings.lyrics_wide_duet === false ? "" : "lyrics-wide-duet"} ${lyrics.synced && settings.lyrics_line_hover ? "lyrics-line-hover" : ""} ${hasDuet ? "has-duet" : ""} ${settings.lyrics_minimal && !compact ? "minimal" : ""} ${highlighter ? "highlighter" : ""} ${settings.lyrics_keep_overlaps !== false ? "keep-overlaps" : ""} ${lyrics.synced && lyrics.lines.length && lyricTime >= lastEnd ? "all-sung" : ""} ${settings.lyrics_credits_follow && endsOnRight(lyrics.lines, !!(settings.lyrics_flip_duet || settings.lyrics_right_align)) ? "credits-right" : ""}`}
       data-following={following}
       data-animator={preset}
       data-apple-style={appleStyle || undefined}
@@ -1164,7 +1167,7 @@ const LyricRow = memo(function LyricRow({
   return (
     <Element
       ref={action.ref}
-      dir="auto"
+      dir={lyricDirection(line.text, line.direction)}
       className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}`}
       data-voice-glow={voiceGlow !== undefined || undefined}
       data-voice-color={voiceRgb ? "" : undefined}

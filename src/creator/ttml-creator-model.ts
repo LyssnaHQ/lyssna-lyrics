@@ -1,3 +1,4 @@
+import { lyricDirection } from "../lyssna/text-direction";
 import type { Line, Lyrics, Word } from "./types";
 import { LYSSNA_NS, voiceKey, voicePalette, type VoiceColors } from "./voice-palette";
 export { LYSSNA_NS } from "./voice-palette";
@@ -39,24 +40,20 @@ export interface CreatorUnit {
   sungBy?: string;
 }
 
-const rtlLetter = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Adlam}\p{Script=Samaritan}\p{Script=Mandaic}]/u;
-
 export function wordDirection(text: string) {
-  const letter = text.match(/\p{L}/u)?.[0];
-  return letter && rtlLetter.test(letter) ? "rtl" : "ltr";
+  return lyricDirection(text);
 }
 
-// Use the first letter of the original lyrics even when readings replace the words.
 export function lineDirection(line?: CreatorLine): "ltr" | "rtl" {
-  if (line?.direction) return line.direction;
-  for (const unit of line?.units ?? []) {
-    if (/\p{L}/u.test(unit.text)) return wordDirection(unit.text);
-  }
-  return "ltr";
+  return line?.direction ?? lyricDirection(line?.units.map(unit => unit.text).join("") ?? "");
+}
+
+function directionAttribute(line: CreatorLine) {
+  return line.direction || lineDirection(line) === "rtl" ? ` tts:direction="${lineDirection(line)}"` : "";
 }
 
 export interface CreatorLine {
-  /** Local editor override. Leave unset for automatic direction. */
+  /** Explicit TTML direction. Leave unset for automatic direction. */
   direction?: "ltr" | "rtl";
   units: CreatorUnit[];
   lineTiming?: { start: number; end?: number };
@@ -1671,6 +1668,7 @@ export function fromLyrics(lyrics: Lyrics, {
       const readings = line.romanization.trim().split(/\s+/);
       const perWord = !!pieces || (authored && units.length > 1 && readings.length === units.length);
       const lead: CreatorLine = {
+        direction: line.direction,
         units: pieces
           ? units.map((unit, index) => withPieces(unit, pieces[index]))
           : perWord
@@ -3551,7 +3549,7 @@ export function lyricsDifferForPreview(before: CreatorLine[], after: CreatorLine
     if (original === line) return false;
     if (original.voiceColors !== line.voiceColors &&
         JSON.stringify(original.voiceColors) !== JSON.stringify(line.voiceColors)) return true;
-    if (original.background !== line.background || original.translation !== line.translation ||
+    if (original.direction !== line.direction || original.background !== line.background || original.translation !== line.translation ||
         original.romanization !== line.romanization || original.units.length !== line.units.length) return true;
     if (original.lineTiming?.start !== line.lineTiming?.start || original.lineTiming?.end !== line.lineTiming?.end) return true;
     if (!!original.opposite !== !!line.opposite &&
@@ -3631,6 +3629,7 @@ export function toLyrics(lines: CreatorLine[], songwriters?: string[]): Lyrics {
       words,
       background: line.background,
       opposite: line.background ? leadOpposite : line.opposite,
+      direction: line.direction,
       ...(voice && voice !== "first" && { sung_by: voice }),
       ...(line.part && { section: normalizeSongPart(line.part), section_singer: line.singer, voiceColors: line.voiceColors }),
     });
@@ -3731,9 +3730,9 @@ function extras(line: CreatorLine): string {
 export function untimedFormatTtml(lines: CreatorLine[]) {
   const body = lines.map(line => {
     const text = escape(textOf(line));
-    return `<p>${line.background ? `<span ttm:role="x-bg">${text}</span>` : text}</p>`;
+    return `<p${directionAttribute(line)}>${line.background ? `<span ttm:role="x-bg">${text}</span>` : text}</p>`;
   }).join("");
-  return `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><body><div>${body}</div></body></tt>`;
+  return `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"${body.includes("tts:direction=") ? ' xmlns:tts="http://www.w3.org/ns/ttml#styling"' : ""}><body><div>${body}</div></body></tt>`;
 }
 
 export function ttmlParagraphs(lines: CreatorLine[]) {
@@ -3816,10 +3815,10 @@ export function toTtml(
         const span = lineSpan(line, true)!;
         const voice = voiceForLine(line);
         const override = voice && voice !== lineVoice ? ` lyssna:voice="${escape(voice)}"` : "";
-        return `<span ttm:role="x-bg" begin="${formatTime(span.start)}" end="${formatTime(span.end)}"${override}>${lineText(line, voice)}</span>`;
+        return `<span ttm:role="x-bg"${directionAttribute(line)} begin="${formatTime(span.start)}" end="${formatTime(span.end)}"${override}>${lineText(line, voice)}</span>`;
       })
       .join("");
-    const p = `<p begin="${formatTime(begin)}" end="${formatTime(finish)}" ttm:agent="${agent}"${lineVoice ? ` lyssna:voice="${escape(lineVoice)}"` : ""} itunes:key="L${index + 1}">${lead}${backgrounds}</p>`;
+    const p = `<p${directionAttribute(first)} begin="${formatTime(begin)}" end="${formatTime(finish)}" ttm:agent="${agent}"${lineVoice ? ` lyssna:voice="${escape(lineVoice)}"` : ""} itunes:key="L${index + 1}">${lead}${backgrounds}</p>`;
     const last = sections.at(-1);
     if (!last || paragraph.section)
       sections.push({
@@ -3892,7 +3891,7 @@ export function toTtml(
   ].join("");
   const duration = Math.max(end, meta.durationMs ?? 0);
   const timing = wordTimed ? "Word" : paragraphs.length ? "Line" : "None";
-  return `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:amll="http://www.example.com/ns/amll" xmlns:itunes="http://music.apple.com/lyric-ttml-internal"${lines.some((line) => line.part && line.singer) || readings.some((reading) => reading.includes("lyssna:pieces")) || body.includes("lyssna:voice") ? ` xmlns:lyssna="${LYSSNA_NS}"` : ""} itunes:timing="${timing}"><head><metadata>${metadata}</metadata></head><body dur="${formatTime(duration)}">${body}</body></tt>`;
+  return `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"${body.includes("tts:direction=") ? ' xmlns:tts="http://www.w3.org/ns/ttml#styling"' : ""} xmlns:amll="http://www.example.com/ns/amll" xmlns:itunes="http://music.apple.com/lyric-ttml-internal"${lines.some((line) => line.part && line.singer) || readings.some((reading) => reading.includes("lyssna:pieces")) || body.includes("lyssna:voice") ? ` xmlns:lyssna="${LYSSNA_NS}"` : ""} itunes:timing="${timing}"><head><metadata>${metadata}</metadata></head><body dur="${formatTime(duration)}">${body}</body></tt>`;
 }
 
 export function fileName(meta: SongMeta): string {
@@ -4333,6 +4332,7 @@ export function setLineVoice(
   return lines.map((line, index) => {
     if (!chosen.has(index)) return line;
     const voices = sectionVoices(lines, index);
+    if (!voices.includes(voice)) return line;
     const { sungBy: _, ...rest } = line;
     return voice === voices[0] ? rest : { ...rest, sungBy: voice };
   });
@@ -4347,7 +4347,9 @@ export function setUnitVoice(
   return lines.map((line, index) => {
     const here = cursors.filter((at) => at.line === index);
     if (!here.length) return line;
-    const lineVoice = line.sungBy ?? sectionVoices(lines, index)[0];
+    const voices = sectionVoices(lines, index);
+    if (!voices.includes(voice)) return line;
+    const lineVoice = line.sungBy ?? voices[0];
     return {
       ...line,
       units: line.units.map((unit, at) => {

@@ -1,3 +1,4 @@
+import { readTranslation } from "../lyssna/translated-lyrics";
 import { creatorPreferenceChanged } from "./preference-event";
 import { assistHints, recordAssist, type DraftAssist, type AssistHints } from "./assist";
 import { CreditPreview } from "./credit-preview";
@@ -248,6 +249,7 @@ import {
   type SavedSong,
   addVersion,
   deleteSaves,
+  hasUnsavedDraft,
   listDrafts,
   listVersions,
   loadDraft,
@@ -415,18 +417,16 @@ const serializedLines = new WeakMap<CreatorLine, string>();
 function serializedLine(line: CreatorLine) {
   let text = serializedLines.get(line);
   if (text === undefined) {
-    // A local layout override doesn't change the source lyrics.
-    text = JSON.stringify({ ...line, direction: undefined });
+    text = JSON.stringify(line);
     serializedLines.set(line, text);
   }
   return text;
 }
 
-function sameDraftLines(left: CreatorLine[], right: CreatorLine[], includeDirection = false) {
+function sameDraftLines(left: CreatorLine[], right: CreatorLine[]) {
   return left === right || (left.length === right.length &&
     left.every((line, index) => line === right[index] ||
-      ((!includeDirection || line.direction === right[index].direction) &&
-        serializedLine(line) === serializedLine(right[index]))));
+      serializedLine(line) === serializedLine(right[index])));
 }
 
 function readRowTiming(line: CreatorLine) {
@@ -826,6 +826,8 @@ export function TtmlCreator({
     );
   }, []);
   const pendingSave = useRef<{ song: Track; timer: number }>(undefined);
+  const failedSave = useRef<string | undefined>(undefined);
+  const [saveError, setSaveError] = useState(false);
   const flushDraft = useCallback((updateStatus = true) => {
     const pending = pendingSave.current;
     if (!pending) return;
@@ -834,27 +836,30 @@ export function TtmlCreator({
     const { uri, lines, text, metadata, assist, appleOriginal, review, automationPaused } = current.current;
     if (uri !== pending.song.uri || saved.current.uri !== uri) return;
     const content = contentOf(lines, text, metadata);
-    if (saved.current.content === content && saved.current.appleOriginal === appleOriginal && saved.current.review === review &&
+    if (!hasUnsavedDraft(uri) && saved.current.content === content && saved.current.appleOriginal === appleOriginal && saved.current.review === review &&
         saved.current.automationPaused === automationPaused) return;
-    saved.current.content = content;
-    saved.current.appleOriginal = appleOriginal;
-    saved.current.review = review;
-    saved.current.automationPaused = automationPaused;
     versions.current.changed = true;
-    if (!lines.length && !text.trim()) {
-      writeDraft(uri, null);
-      if (updateStatus) setSavedAt(undefined);
+    const now = Date.now();
+    const draft = lines.length || text.trim() ? { lines, text, metadata, assist, appleOriginal, review,
+      automationPaused: automationPaused || undefined, savedAt: now, song: pending.song } : null;
+    if (!writeDraft(uri, draft)) {
+      if (updateStatus) { setSavedAt(undefined); setSaveError(true); }
+      if (failedSave.current !== uri) notify("Couldn't save this draft. Free up storage and export your work before closing.", true);
+      failedSave.current = uri;
       return;
     }
-    const now = Date.now();
-    writeDraft(uri, { lines, text, metadata, assist, appleOriginal, review, automationPaused: automationPaused || undefined, savedAt: now, song: pending.song });
-    if (updateStatus) setSavedAt(now);
+    failedSave.current = undefined;
+    Object.assign(saved.current, { content, appleOriginal, review, automationPaused });
+    if (updateStatus) { setSavedAt(draft ? now : undefined); setSaveError(false); }
+    if (!draft) return;
     return now;
   }, [window]);
 
   useEffect(() => {
     if (!track) return;
     const draft = loadDraft(track.uri);
+    failedSave.current = hasUnsavedDraft(track.uri) ? track.uri : undefined;
+    setSaveError(!!failedSave.current);
     const paused = !!draft?.automationPaused;
     setDraftAutomation({ uri: track.uri, paused });
     const raw = draft?.lines ?? [];
@@ -1078,7 +1083,7 @@ export function TtmlCreator({
         value = applyVoicePalette(value, colors ?? voicePalette(previous));
       }
       // Repeated snaps and clearing an empty timing can produce fresh but identical lines.
-      if (sameDraftLines(previous, value, true)) return;
+      if (sameDraftLines(previous, value)) return;
       history.current.past = [...history.current.past.slice(-HISTORY_LIMIT), { lines: previous, timingCursor, structure, assist: current.current.assist }];
       history.current.future = [];
       replaceLines(value);
@@ -1762,6 +1767,50 @@ export function TtmlCreator({
     () => readStorage(SYNC_ROMAN_KEY) === "1",
   );
   const syncRoman = timeReadings && !textLocked && !lineSync;
+  const [translatePrompt, setTranslatePrompt] = useState(false);
+  useEffect(() => { setTranslatePrompt(false); }, [track?.uri]);
+  const [translating, setTranslating] = useState(false);
+  const autoTranslate = async () => {
+    if (!track || translating || textMode || textLocked) return;
+    const uri = track.uri;
+    const before = lines;
+    const normalize = (line: CreatorLine) => textOf(line).trim().replace(/\s+/gu, " ");
+    const needs = (line: CreatorLine) => !line.translation?.trim() && /\p{L}/u.test(normalize(line));
+    if (!before.some(needs)) return notify("No missing translations.");
+    setTranslating(true);
+    try {
+      const match = hasLyssnaSession()
+        ? await matchFor(track).then(page => page.lookup("translation")).catch(() => undefined)
+        : undefined;
+      if (current.current.uri !== uri || lockText.current) return;
+      const aligned = match?.original && match.english ? fillGeniusTranslations(before, match.original, match.english) : before;
+      const missing = [...new Set(aligned.filter(needs).map(normalize).filter(text => text.length <= 500))];
+      const translations = missing.length ? await readTranslation(missing, "en") : new Map<string, string>();
+      if (current.current.uri !== uri || lockText.current) return;
+      let genius = 0;
+      let count = 0;
+      const next = linesRef.current.map((line, index) => {
+        if (!needs(line) || !before[index] || normalize(line) !== normalize(before[index])) return line;
+        const fromGenius = aligned[index] !== before[index] && aligned[index].translation;
+        const translation = fromGenius || translations.get(normalize(line));
+        if (!translation) return line;
+        if (fromGenius) genius++;
+        count++;
+        return { ...line, translation };
+      });
+      if (count) setLines(next);
+      if (genius) record(["genius_translation"], match?.song);
+      notify(count ? `Filled ${count} missing translations. Check them before submitting.` : "No new English translations found.");
+    } catch {
+      if (current.current.uri === uri) notify("Could not translate these lines. Try again later.", true);
+    } finally {
+      setTranslating(false);
+    }
+  };
+  const translateButton = showShortcut("translate") && <button disabled={translating || textLocked || textMode || !track}
+    onClick={() => setTranslatePrompt(true)} title="Fill missing English translations using Genius and Google Translate">
+    <Languages size={15} />{translating ? "Translating..." : "Auto translate"}
+  </button>;
   const autoRomanize = async () => {
     const source = current.current.uri;
     const request = romanizeRequest(lines);
@@ -2042,6 +2091,11 @@ export function TtmlCreator({
       ],
       ...voiceGroup(index),
       directions,
+      ...((picked.has(index) ? [...picked] : [index]).some(i => lines[i]?.translation) ? [[{
+        icon: Eraser, label: picked.has(index) && picked.size > 1 ? "Clear selected translations" : "Clear translation",
+        run: () => setLines(lines.map((item, i) => (picked.has(index) ? picked.has(i) : index === i)
+          ? { ...item, translation: undefined } : item)),
+      }]] : []),
       [{
         icon: BookmarkPlus, label: line.part ? "Edit section" : "Start section here",
         run: () => editSection(index),
@@ -2448,7 +2502,11 @@ export function TtmlCreator({
   // Ctrl+S commits the pending draft and keeps a version now.
   const saveNow = useRef(() => {});
   saveNow.current = () => {
-    if (!current.current.uri || (!flushDraft() && !savedAt)) return;
+    if (!current.current.uri) return;
+    if (track && failedSave.current === track.uri && !pendingSave.current)
+      pendingSave.current = { song: track, timer: 0 };
+    const written = flushDraft();
+    if (failedSave.current === current.current.uri || (!written && !savedAt)) return;
     snapshot(true);
     setSavedAt(Date.now());
   };
@@ -3337,6 +3395,7 @@ export function TtmlCreator({
         baseline: toTtml(loaded, song, reviewEntries), ttml: submittedTtml, lyrics, lines: loaded, entries: reviewEntries,
       };
       flushDraft();
+      if (hasUnsavedDraft(uri)) throw new Error("Free up storage and save this draft before opening a review.");
       const previous = loadDraft(uri);
       const usingSongDraft = pendingReview.useSongDraft && !submitterId && !!previous?.lines.length && !previous.review;
       const resumeReview = pendingReview.resumeDraft && previous?.review?.submitterId === submitterId && matchesReview(previous?.review, submission);
@@ -3687,7 +3746,7 @@ export function TtmlCreator({
       versions.current = { changed: false };
       setSavedAt(undefined);
     }
-    void deleteSaves(song.uri).finally(() =>
+    void deleteSaves(song.uri).then(() =>
       setSaves(
         (open) =>
           open && {
@@ -3695,7 +3754,7 @@ export function TtmlCreator({
             versions: song.uri === track?.uri ? [] : open.versions,
           },
       ),
-    );
+    ).catch(() => notify("Could not delete all saves. Check storage and try again.", true));
   };
   const savesDialog = saves && (
     <div className="ttml-dialog-backdrop" {...dismissOnBackdrop(() => setSaves(null))}>
@@ -3908,7 +3967,7 @@ export function TtmlCreator({
             <span className="ttml-label">Close</span>
           </button>}
           <span className="ttml-saved">
-            {savedAt ? `Saved ${savedLabel(savedAt)}` : "Not saved yet"}
+            {saveError ? "Save failed" : savedAt ? `Saved ${savedLabel(savedAt)}` : "Not saved yet"}
           </span>
           {showShortcut("saves") && <button onClick={openSaves} title="Saves and earlier versions" aria-label="Saves">
             <History size={15} />
@@ -4288,6 +4347,7 @@ export function TtmlCreator({
                   <Languages size={15} />
                   Auto romanize
                 </button>}
+                {translateButton}
                 {splitButtons}
                 </>}
               </div>
@@ -4397,6 +4457,7 @@ export function TtmlCreator({
                   <Languages size={15} />
                   Auto romanize
                 </button>}
+                {translateButton}
                 {splitButtons}
                 </>}
               </span>
@@ -5101,6 +5162,17 @@ export function TtmlCreator({
           setSplittingReading(null);
         }}
       />}
+      {translatePrompt && <div className="ttml-dialog-backdrop" {...dismissOnBackdrop(() => setTranslatePrompt(false))}>
+        <div role="dialog" aria-modal="true" aria-label="Auto translate" className="ttml-dialog"
+          onKeyDown={event => { if (event.key === "Escape") setTranslatePrompt(false); }}>
+          <h3>Fill missing English translations?</h3>
+          <p>When signed in, Lyssna checks Genius using the song title and artist. Google Translate receives any remaining untranslated lines. Existing translations stay as they are.</p>
+          <div className="ttml-dialog-row end">
+            <button autoFocus onClick={() => setTranslatePrompt(false)}>Cancel</button>
+            <button className="primary" onClick={() => { setTranslatePrompt(false); void autoTranslate(); }}>Translate</button>
+          </div>
+        </div>
+      </div>}
       {sectionEdit && <div className="ttml-dialog-backdrop" {...dismissOnBackdrop(() => setSectionEdit(undefined))}>
         <form className="ttml-dialog ttml-section-edit" aria-label="Edit song section" onClick={(event) => event.stopPropagation()} onSubmit={(event) => {
           event.preventDefault();

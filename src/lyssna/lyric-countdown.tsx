@@ -12,6 +12,7 @@ export type CountdownClock = { current: ((time: number) => void) | undefined };
 /** Shared waiting dots for the normal and floating lyrics views. */
 export const LyricCountdown = memo(forwardRef(function LyricCountdown({
   gap,
+  rightToLeft = false,
   time = gap.start,
   clock,
   reduceMotion = false,
@@ -19,6 +20,7 @@ export const LyricCountdown = memo(forwardRef(function LyricCountdown({
   className = "",
 }: {
   gap: VocalGap;
+  rightToLeft?: boolean;
   time?: number;
   clock?: CountdownClock;
   reduceMotion?: boolean;
@@ -64,7 +66,7 @@ export const LyricCountdown = memo(forwardRef(function LyricCountdown({
       role="status"
       aria-label="Instrumental break"
     >
-      <span className="lyric-wait-dots" ref={group}>
+      <span className="lyric-wait-dots" dir={rightToLeft ? "rtl" : "ltr"} ref={group}>
         <i /><i /><i />
       </span>
     </div>

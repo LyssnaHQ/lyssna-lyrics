@@ -175,6 +175,13 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           "Inline shows translations below the lyrics. Replace shows the translation as the main line. Online lyrics can use Google Translate.",
           "translation translate language",
         ),
+        flag(
+          "lyrics_translate",
+          "Auto translate",
+          "Send online lyric lines without translations to Google Translate. Supplied translations always stay available.",
+          "automatic translate google language",
+          settings.lyrics_translations ? undefined : "Turn on Show translations first",
+        ),
         <SettingRow key="experimental_word_sync" label="Experimental word sync"
           help="Estimate timing for line-synced or plain lyrics. Syllables uses TTML Creator's split guide for Spotify, LRCLIB, Apple Music and lrc.red."
           keywords="word timing estimate split syllables">

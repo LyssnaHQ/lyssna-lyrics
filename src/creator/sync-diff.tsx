@@ -191,14 +191,16 @@ export function SyncDiff({ comparison }: { comparison: NonNullable<SyncCompariso
   const changes = rows.filter(row => row.changes.length);
   const splits = counts.get("Syllables");
   return <section className="sync-diff">
-    <h4>Changes from {kind === "Apple Music" ? kind : "the " + kind}</h4>
+    <div className="sync-diff-summary">
+      <h4>Changes from {kind === "Apple Music" ? kind : "the " + kind}</h4>
+      {!!changes.length && <div className="sync-diff-counts">{[...counts].map(([kind, count]) =>
+        <span key={kind} data-kind={kind}>{kind} <b>{count}</b></span>)}</div>}
+    </div>
     {!!shift && <p>Common timing shift of {shift > 0 ? "+" : ""}{shift} ms.</p>}
     {changes.length ? <>
       <p>{!shift && counts.size === 1 && counts.has("Sections") ? "Only section headers changed." :
         counts.has("Lyrics") ? "Lyric text changed." : "No lead lyric text changed."}
         {splits && ` ${splits} ${splits === 1 ? "line has" : "lines have"} different syllable splits.`}</p>
-      <div className="sync-diff-counts">{[...counts].map(([kind, count]) =>
-        <span key={kind} data-kind={kind}>{kind} <b>{count}</b></span>)}</div>
       <details>
         <summary>Review changes by line</summary>
         {rows.map((row, i) => {

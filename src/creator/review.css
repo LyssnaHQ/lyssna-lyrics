@@ -741,7 +741,7 @@
 }
 .review-panel .review-lock {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px 10px;
   padding: 10px 12px;
@@ -750,7 +750,7 @@
   font-size: 12px;
 }
 .review-panel .review-lock[data-state="free"] {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 .review-panel .review-lock[data-state="theirs"] {
   border-color: #f3ca73;
@@ -765,8 +765,8 @@
   font-size: 11px;
 }
 .review-panel .review-lock > button {
-  grid-column: 1 / -1;
-  justify-self: start;
+  max-width: 115px;
+  justify-self: end;
 }
 .review-panel .review-lock .review-lock-notice {
   grid-column: 1 / -1;
@@ -809,7 +809,7 @@
     gap: 5px;
   }
   .review-detail > .review-buttons, .review-detail .review-version-actions {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .review-version-actions, .review-buttons > button:nth-of-type(3),
   .review-buttons > button:only-of-type, .review-version-actions a:only-child {
@@ -832,12 +832,35 @@
     gap: 3px;
   }
   .review-detail .review-outcomes button { flex-direction: column; gap: 3px; }
-  .review-detail .review-choice[aria-label="Quality"] { grid-template-columns: .8fr 1fr 1fr; }
-  .review-decide .review-buttons { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+  .review-detail .review-choice button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .review-decide .review-buttons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .review-decide .review-confirm { min-height: 38px; }
 }
 @container review (max-width: 255px) {
   .review-head .review-cover { display: none; }
   .review-detail :is(.review-buttons, .review-version-actions) { grid-template-columns: minmax(0, 1fr); }
   .review-detail .review-outcomes button { font-size: 11px; padding-inline: 1px; }
+}
+
+@container review (min-width: 371px) {
+  .review-detail > .review-buttons, .review-version-actions, .review-decide .review-buttons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .review-version-actions, .review-buttons > button:only-of-type, .review-version-actions a:only-child {
+    grid-column: 1 / -1;
+  }
+  .review-detail .review-choice {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  }
+  .review-detail :is(.review-buttons, .review-choice) :is(button, a) {
+    min-width: 0;
+    justify-content: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@container review (max-width: 255px) {
+  .review-panel .review-lock > button { grid-column: 1 / -1; }
 }

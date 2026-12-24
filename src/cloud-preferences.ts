@@ -16,7 +16,7 @@ const shared = [
   "lyrics_new_year_firework_volume", "lyrics_new_year_every_midnight", "lyrics_new_year_lower_music",
   "lyrics_visualiser", "lyrics_visualiser_opacity",
   "animation_fps_cap_enabled", "animation_fps_cap", "glass_seek", "romanized",
-  "romanization_below", "romaji_as_written", "lyrics_translations", "lyrics_translation_below",
+  "romanization_below", "romaji_as_written", "lyrics_translations", "lyrics_translate", "lyrics_translation_below",
   "ttml_creator", "auto_record", "auto_record_prompt", "show_recording_prompt",
   "saved_audio_gain_db", "playlist_recording_progress", "ttml_reviewer", "experimental_word_sync",
   "estimate_syllables", "split_existing_words", "lyrics_animator", "lyrics_background",

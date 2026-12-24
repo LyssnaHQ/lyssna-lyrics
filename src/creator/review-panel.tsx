@@ -784,11 +784,11 @@ function ReviewLockBar({ view }: { view: ReviewLockView }) {
     <div className="review-lock" data-state={!lock ? "free" : view.ours ? "ours" : "theirs"}>
       {lock && <HolderFace holder={lock.user} />}
       <p>
-        {!lock ? "Nobody is reviewing this right now."
-          : view.ours ? "You’re reviewing this. Other reviewers see it until you leave it or release it."
+        {!lock ? "Unclaimed"
+          : view.ours ? "Claimed by you"
           : <><ReviewUsername username={lock.user.username} fallback="A deleted account" /> started reviewing this {ago(lock.taken_at)}.{!view.canTakeOver && " An admin has barred your account from taking over reviews."}</>}
       </p>
-      {!lock ? <button disabled={view.busy} onClick={view.take}>Review this</button>
+      {!lock ? <button disabled={view.busy} onClick={view.take}>Claim</button>
         : view.ours ? <button disabled={view.busy} onClick={view.release}>Release</button>
         : view.canTakeOver && <button disabled={view.busy} onClick={() => {
           // two clicks, so a takeover is never an accident

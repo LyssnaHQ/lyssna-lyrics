@@ -128,7 +128,7 @@ function normalizedOutput(result: TimingResult) {
     return { text: text || original?.text || "", words: result.lineTimingOnly ? [] : words, background: background || !!original?.background, opposite,
       start_ms: start, end_ms: Math.round(vocal.EndTime * 1_000),
       section: original?.section, section_singer: original?.section_singer, voiceColors: original?.voiceColors,
-      sung_by: original?.sung_by, ttmlIndex: original?.ttmlIndex,
+      sung_by: original?.sung_by, ttmlIndex: original?.ttmlIndex, direction: original?.direction,
       standaloneBackground: standalone || original?.standaloneBackground,
       translation, ...(translation === original?.translation && original.translation_words && { translation_words: original.translation_words }),
       romanization: hasWordReading ? words.map((word) => word.romanization ?? word.text).join("") : text === original?.text ? original.romanization : "" };
