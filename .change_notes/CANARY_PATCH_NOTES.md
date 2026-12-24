@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-a5e06c6f
+
+### ✨ Highlights
+
+- In **TTML Creator**, **Comment on line** and **Comment on word** now appear at the bottom of the right-click menu. **Split word** is back at the top for unsplit words.
+
 ## v1.8.0-f3fbafe0
 
 ### ✨ Highlights
