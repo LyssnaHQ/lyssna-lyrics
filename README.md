@@ -120,6 +120,8 @@ Use **Advanced › Import and export settings** to transfer compatible preferenc
 
 ## Build and maintain
 
+Use the [code map](code-map.md) to find a feature or trace a bug. The [cleanup checklist](cleanup.md) tracks unused code, duplication and refactoring opportunities.
+
 <details>
 <summary>Local build, publishing, and update previews</summary>
 
@@ -145,7 +147,7 @@ LyssnaLyrics.showUpdateAvailable()
 LyssnaLyrics.showUpdatedDialog()
 ```
 
-Run `npm run sync:app` to import the renderer from the neighboring `lyssna-app` checkout. To sync a specific revision, run `npm run sync:app -- ../lyssna-app <commit>`. [Renderer source revision](src/lyssna/UPSTREAM)
+The desktop importer overwrites files in `src/lyssna`, including plugin-specific edits. Review the [sync findings](cleanup.md#desktop-sync) before importing. `npm run sync:app` reads the neighboring `lyssna-app` checkout's HEAD. To target a specific revision, use `npm run sync:app -- ../lyssna-app <commit>`. [Renderer source revision](src/lyssna/UPSTREAM)
 
 </details>
 
