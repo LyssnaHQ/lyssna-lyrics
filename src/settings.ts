@@ -98,7 +98,6 @@ export const defaults = {
   lyrics_line_hover: false,
   lyrics_skeleton: true,
   lyrics_no_lyrics_notice: true,
-  lyrics_discord_usernames: false,
   lyrics_word_filter: "off" as WordFilter,
   space_gravity: false,
   gravity_max_rotation: 180,

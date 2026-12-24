@@ -88,8 +88,6 @@ export interface Lyrics {
 export interface Contributor {
   id: string;
   username: string;
-  /** Discord username from the public profile, if it differs. */
-  discord?: string;
   url?: string;
   avatar?: string;
   hasProfileBanner?: boolean;

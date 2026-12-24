@@ -93,7 +93,6 @@ const DIRECT_FIELDS = [
   ["animateFullscreenClose", "fullscreen_animate_close"], ["ignoreMusixmatchWordSync", "lyrics_musixmatch_lines_only"],
   ["rememberSettingsMenuLocation", "settings_remember_place"],
   ["developerMode", "developer_mode"], ["allowHidingSettings", "settings_allow_hiding"],
-  ["discordCreditUsernames", "lyrics_discord_usernames"], ["discordLookupEndpoint", "discord_lookup_url"],
   ["externalCinemaLyricsAllowed", "cinema_lyrics"], ["ttmlMakerMode", "ttml_creator"],
   ["experiment:lyricsSkeleton", "lyrics_skeleton"], ["experiment:canvasImmersive", "canvas_lyrics"],
   ["experiment:newProgressBarStyling", "glass_seek"], ["experiment:keepOverlappingLines", "lyrics_keep_overlaps"],

@@ -176,11 +176,11 @@ export function LyricsDisplay({
   const hasScrollingWriters = footerMode === "no_writers" && writerNames.length > 0;
   const writerCredits = <WriterCredits names={writerNames} />;
   const footer = useMemo(() => <div className={upNext ? "lyric-credits-row" : undefined}>
-    <LyricCredits lyrics={lyrics} expanded discord={settings.lyrics_discord_usernames !== false}>
+    <LyricCredits lyrics={lyrics} expanded>
       {syncPrompt}
     </LyricCredits>
     {upNext}
-  </div>, [lyrics, settings.lyrics_discord_usernames, syncPrompt, upNext]);
+  </div>, [lyrics, syncPrompt, upNext]);
   useLayoutEffect(() => {
     const container = scroll.current;
     const credits = scrollingWriters.current;
@@ -889,10 +889,7 @@ export function LyricsDisplay({
         <Music2 />
         <h2 className="rainbow-text">Instrumental</h2>
         <p className="rainbow-text">Enjoy the music</p>
-        <LyricCredits
-          lyrics={lyrics}
-          discord={settings.lyrics_discord_usernames !== false}
-        />
+        <LyricCredits lyrics={lyrics} />
       </div>
     );
   return (

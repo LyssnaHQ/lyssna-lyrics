@@ -485,15 +485,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         "fps frame rate", [15, 240, 1], " fps", !settings.animation_fps_cap_enabled),
     ]],
     ["Lyrics", "Language", Languages, rowsFor("word-filter", "romanized", "lyrics_translations", "romaji_as_written")],
-    ["Lyrics", "Credits", BadgeInfo, [
-      ...rowsFor("pinned-footer", "lyrics_credits_follow"),
-      <SettingRow key="lyrics_discord_usernames" label="Discord display name in credits"
-        help="Show display names. Turn off to look up Discord usernames through the same public service as Legacy."
-        keywords="discord username user names contributor credits">
-        <Toggle label="Discord display name in credits" checked={!settings.lyrics_discord_usernames}
-          onChange={(displayNames) => change({ lyrics_discord_usernames: !displayNames })} />
-      </SettingRow>,
-    ]],
+    ["Lyrics", "Credits", BadgeInfo, rowsFor("pinned-footer", "lyrics_credits_follow")],
     ["Lyrics", "Timing and scrolling", Timer, [
       <SettingRow key="global-offset" label="Lyric timing offset" help="Positive values show lyrics earlier." keywords="delay timing offset">
         <SettingsRange label="Lyric timing offset" value={settings.lyric_offset_ms} min={-10_000} max={10_000} unit=" ms" signed

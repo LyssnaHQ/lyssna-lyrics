@@ -12,10 +12,9 @@ function CreditAvatar({ url }: { url?: string }) {
     onError={(event) => { event.currentTarget.hidden = true; }} /> : null;
 }
 
-function CreditPerson({ role, person, usernames }: { role: string; person: Contributor; usernames: boolean }) {
+function CreditPerson({ role, person }: { role: string; person: Contributor }) {
   const [identity, setIdentity] = useState<DiscordIdentity | null>(null);
-  const override = CREDIT_NAME_OVERRIDES[person.id];
-  const needsLookup = !person.avatar || (usernames && !override);
+  const needsLookup = !person.avatar;
   useEffect(() => {
     if (!needsLookup) return;
     let active = true;
@@ -23,9 +22,7 @@ function CreditPerson({ role, person, usernames }: { role: string; person: Contr
     return () => { active = false; };
   }, [person.id, needsLookup]);
 
-  const account = identity?.username ?? person.discord;
-  const creditName = usernames && account && account.toLowerCase() !== person.username.toLowerCase() ? account : person.username;
-  const name = `@${(override ?? creditName).replace(/^@+/, "")}`;
+  const name = `@${(CREDIT_NAME_OVERRIDES[person.id] ?? person.username).replace(/^@+/, "")}`;
   const avatar = person.avatar ?? identity?.avatarUrl;
   const profile = <>
     <CreditAvatar url={avatar} />
@@ -67,10 +64,9 @@ export function LyricProviderCredit({ lyrics }: { lyrics: Lyrics }) {
   </>;
 }
 
-export function LyricCredits({ lyrics, expanded = false, discord = false, children }: {
+export function LyricCredits({ lyrics, expanded = false, children }: {
   lyrics: Lyrics;
   expanded?: boolean;
-  discord?: boolean;
   children?: ReactNode;
 }) {
   const { maker, uploader } = lyrics.attribution ?? {};
@@ -79,8 +75,8 @@ export function LyricCredits({ lyrics, expanded = false, discord = false, childr
       <LyricProviderCredit lyrics={lyrics} />
       {lyrics.lyssna ? <LyssnaContributors attribution={lyrics.lyssna} wordSynced={lyrics.timing_kind === "word"}
         refresh={lyrics.source === "Lyssna" && !lyrics.lyssna.pending} /> : (maker || uploader) && <div className="lyssna-community-credits">
-        {maker && <CreditPerson key={`maker:${maker.id}`} role="Made by" person={maker} usernames={discord} />}
-        {uploader && <CreditPerson key={`uploader:${uploader.id}`} role="Uploaded by" person={uploader} usernames={discord} />}
+        {maker && <CreditPerson key={`maker:${maker.id}`} role="Made by" person={maker} />}
+        {uploader && <CreditPerson key={`uploader:${uploader.id}`} role="Uploaded by" person={uploader} />}
       </div>}
       {lyrics.lyssna?.pending && <div className="lyrics-curation-note rainbow-text">These lyrics have not yet been curated</div>}
       {children}

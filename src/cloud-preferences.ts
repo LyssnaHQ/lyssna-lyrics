@@ -25,7 +25,7 @@ const shared = [
   "lyrics_early_scroll", "lyrics_early_scroll_ms", "lyrics_smooth_scroll", "lyrics_follow_button",
   "lyrics_right_align", "lyrics_flip_duet", "lyrics_wide_duet", "lyrics_section_display",
   "lyrics_credits_follow", "lyrics_line_hover", "lyrics_skeleton", "lyrics_no_lyrics_notice",
-  "lyrics_discord_usernames", "lyrics_word_filter", "space_gravity", "gravity_max_rotation",
+  "lyrics_word_filter", "space_gravity", "gravity_max_rotation",
   "gravity_rotation_speed", "gravity_bounce", "gravity_current_line", "gravity_word_density",
   "lyrics_highlighter", "lyrics_rainbow", "pinned_lyric_effects", "lyrics_highlighter_color",
   "gravity_links", "gravity_link_width", "lyrics_compact", "cinema_lyrics",

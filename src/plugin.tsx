@@ -302,7 +302,7 @@ function WrappedCaptions({ host, uri, preloadedLyrics }: { host: Host; uri: stri
   const fonts = appFontStyles(settings);
   return <div className="wrapped-captions lyssna-lyrics-view" aria-label="Lyrics" style={fonts} data-lyrics-source={captions.source}>
     <WrappedLyricLines key={track.id} host={host} lyrics={captions} playing={playing} offset={offset} settings={settings} />
-    <div className="wrapped-lyric-credit"><LyricCredits lyrics={captions} expanded discord={settings.lyrics_discord_usernames} /></div>
+    <div className="wrapped-lyric-credit"><LyricCredits lyrics={captions} expanded /></div>
   </div>;
 }
 
@@ -520,7 +520,7 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
           credits={<div className={upNext ? "lyric-credits-row" : undefined}>
             <div className="gravity-credit-details">
               <WriterCredits names={rendered.songwriters?.length ? rendered.songwriters : fallbackWriters ?? []} />
-              <LyricCredits lyrics={rendered} expanded discord={settings.lyrics_discord_usernames}>
+              <LyricCredits lyrics={rendered} expanded>
                 {settings.lyrics_pinned_footer !== "off" && syncPrompt}
               </LyricCredits>
             </div>
