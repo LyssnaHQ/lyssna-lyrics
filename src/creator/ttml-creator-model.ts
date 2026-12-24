@@ -3796,35 +3796,27 @@ export function toTtml(
     // lead and second-singer sides the draft marks.
     const agent = first.opposite ? "v2" : "v1";
     used.add(agent);
-    const lineVoice =
-      voices.length > 1
-        ? first.sungBy && voices.includes(first.sungBy)
-          ? first.sungBy
-          : voices[0]
-        : undefined;
-    // A word or backing vocal another voice sings names its own voice.
-    const own = (sungBy?: string) =>
-      voices.length > 1 &&
-      sungBy &&
-      voices.includes(sungBy) &&
-      sungBy !== lineVoice
-        ? sungBy
-        : undefined;
+    // In the editor every line defaults to the first section singer. In TTML
+    // a background span inherits the paragraph voice and words inherit their line.
+    const voiceForLine = (line: CreatorLine) => {
+      if (voices.length < 2) return;
+      return line.sungBy && voices.includes(line.sungBy) ? line.sungBy : voices[0];
+    };
+    const lineVoice = voiceForLine(first);
+    const lineText = (line: CreatorLine, voice: string | undefined) =>
+      lineTimingOnly(line) ? escape(textOf(line)) : spans(line, false, ({ sungBy }) =>
+        voice && sungBy && sungBy !== voice && voices.includes(sungBy) ? sungBy : undefined);
     if (paragraph.lead && !lineTimingOnly(paragraph.lead) && hasWordRoman(paragraph.lead))
       readings.push(
         `<text for="L${index + 1}">${spans(paragraph.lead, true)}</text>`,
       );
-    const lead = paragraph.lead
-      ? (lineTimingOnly(paragraph.lead) ? escape(textOf(paragraph.lead))
-        : spans(paragraph.lead, false, (unit) => own(unit.sungBy))) + extras(paragraph.lead)
-      : "";
+    const lead = paragraph.lead ? lineText(paragraph.lead, lineVoice) + extras(paragraph.lead) : "";
     const backgrounds = paragraph.backgrounds
       .map((line) => {
         const span = lineSpan(line, true)!;
-        const voice = own(line.sungBy);
-        const text = lineTimingOnly(line) ? escape(textOf(line))
-          : spans(line, false, (unit) => unit.sungBy !== line.sungBy ? own(unit.sungBy) : undefined);
-        return `<span ttm:role="x-bg" begin="${formatTime(span.start)}" end="${formatTime(span.end)}"${voice ? ` lyssna:voice="${escape(voice)}"` : ""}>${text}</span>`;
+        const voice = voiceForLine(line);
+        const override = voice && voice !== lineVoice ? ` lyssna:voice="${escape(voice)}"` : "";
+        return `<span ttm:role="x-bg" begin="${formatTime(span.start)}" end="${formatTime(span.end)}"${override}>${lineText(line, voice)}</span>`;
       })
       .join("");
     const p = `<p begin="${formatTime(begin)}" end="${formatTime(finish)}" ttm:agent="${agent}"${lineVoice ? ` lyssna:voice="${escape(lineVoice)}"` : ""} itunes:key="L${index + 1}">${lead}${backgrounds}</p>`;
