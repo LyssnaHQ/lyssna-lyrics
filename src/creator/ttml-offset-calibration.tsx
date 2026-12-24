@@ -16,15 +16,40 @@ const minimumTaps = 6;
 const maxTapDeviationMs = beatIntervalMs / 8;
 const maxDriftMs = beatIntervalMs / 10;
 
-type CalibrationPhase = { kind: "ready" | "starting" | "running" } | { kind: "complete"; offset: number; used: number; total: number };
+type CalibrationPhase = { kind: "ready" | "starting" | "running" } | { kind: "complete"; offset: number; used: number; total: number; estimated: boolean };
 
 type CalibrationRun = {
-  audio: HTMLAudioElement;
-  url: string;
+  audio: AudioContext;
+  source?: AudioBufferSourceNode;
+  start: number;
+  clock?: "output" | "estimated";
+  originMs?: number;
   attempts: number;
   taps: Map<number, number>;
   timer?: number;
 };
+
+// The audio thread renders ahead of the device. Project the output sample
+// onto the same performance timeline as the input event, without adding
+// outputLatency a second time. Keep one reference during the scored beats.
+function outputPosition(run: CalibrationRun, now: number) {
+  const { audio, start } = run;
+  const renderedMs = (audio.currentTime - start) * 1000;
+  const stamp = audio.getOutputTimestamp?.();
+  const age = now - (stamp?.performanceTime ?? 0);
+  const deviceMs = stamp?.contextTime && stamp.performanceTime && age >= -20 && age <= 250
+    ? (stamp.contextTime - start) * 1000 + age : undefined;
+  const valid = deviceMs !== undefined && deviceMs <= renderedMs + 20 && renderedMs - deviceMs < 1000;
+  if (!run.clock && renderedMs >= leadMs + beatIntervalMs) run.clock = valid ? "output" : "estimated";
+  const clock = run.clock ?? (valid ? "output" : "estimated");
+  const positionMs = clock === "output" ? deviceMs
+    : renderedMs - ((audio.baseLatency || 0) + (audio.outputLatency || 0)) * 1000;
+  if (positionMs === undefined || (clock === "output" && !valid)) return;
+  const originMs = now - positionMs;
+  if (run.clock) run.originMs ??= originMs;
+  return { clock, positionMs, outputDelayMs: renderedMs - positionMs,
+    clockShiftMs: originMs - (run.originMs ?? originMs) };
+}
 
 function medianOfSorted(values: number[]) {
   const middle = Math.floor(values.length / 2);
@@ -68,10 +93,8 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
     run.current = undefined;
     if (!active) return;
     view.clearInterval(active.timer);
-    active.audio.pause();
-    active.audio.removeAttribute("src");
-    active.audio.load();
-    view.URL.revokeObjectURL(active.url);
+    active.source?.disconnect();
+    void active.audio.close().catch(() => {});
   }, [view]);
 
   useLayoutEffect(() => {
@@ -102,28 +125,51 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
     setPhase({ kind: "starting" });
     let active: CalibrationRun | undefined;
     try {
-      const audio = new view.Audio();
-      const url = view.URL.createObjectURL(createCalibrationAudio());
+      const audio = new view.AudioContext({ latencyHint: "interactive" });
       const taps = new Map<number, number>();
-      const session: CalibrationRun = { audio, url, attempts: 0, taps };
+      const session: CalibrationRun = { audio, start: 0, attempts: 0, taps };
       active = session;
       run.current = session;
-      audio.src = url;
       onStart();
-      await audio.play();
-      if (run.current !== active) return;
-      logCreatorTiming(view, "calibration-playing", { mediaSampleMs: audio.currentTime * 1000, leadMs, beatIntervalMs });
+      session.timer = view.setTimeout(() => {
+        if (run.current === session) retry("Audio output did not start. Check your output device and try again.");
+      }, 5000);
+      const [, buffer] = await Promise.all([
+        audio.resume(),
+        createCalibrationAudio().arrayBuffer().then(bytes => audio.decodeAudioData(bytes)),
+      ]);
+      if (run.current !== session) return;
+      view.clearTimeout(session.timer);
+      const source = audio.createBufferSource();
+      source.buffer = buffer;
+      source.connect(audio.destination);
+      session.start = audio.currentTime + 0.05;
+      source.start(session.start);
+      session.source = source;
+      const startedAt = view.performance.now();
+      logCreatorTiming(view, "calibration-playing", {
+        leadMs, beatIntervalMs, sampleRate: audio.sampleRate, startContextMs: session.start * 1000,
+        baseLatencyMs: audio.baseLatency * 1000, outputLatencyMs: audio.outputLatency * 1000,
+      });
       let lastBeat = -1;
-      active.timer = view.setInterval(() => {
+      session.timer = view.setInterval(() => {
         if (run.current !== session) return;
-        if (!audio.ended) {
-          if (audio.paused || audio.error) { retry("Metronome audio stopped. Try again."); return; }
-          const now = view.performance.now();
-          const elapsed = audio.currentTime * 1000 - leadMs;
+        const now = view.performance.now();
+        const sample = outputPosition(session, now);
+        if (audio.state !== "running" || !sample || Math.abs(sample.clockShiftMs) > maxDriftMs ||
+            now - startedAt > leadMs + durationMs + 3000) {
+          logCreatorTiming(view, "calibration-output-interrupted", { state: audio.state, ...sample });
+          retry("Audio playback or its timing changed. Try again with the same output device.");
+          return;
+        }
+        const elapsed = sample.positionMs - leadMs;
+        if (elapsed < durationMs) {
           const beat = Math.floor(elapsed / beatIntervalMs);
           if (diagnosticLoggingEnabled() && beat > lastBeat && beat < beatCount) {
             lastBeat = beat;
-            logCreatorTiming(view, "calibration-beat", { beat, beatAtMs: view.performance.timeOrigin + now - (elapsed - beat * beatIntervalMs) });
+            logCreatorTiming(view, "calibration-beat", {
+              beat, beatAtMs: view.performance.timeOrigin + now - (elapsed - beat * beatIntervalMs), ...sample,
+            });
           }
           setRemaining(Math.max(0, duration - Math.max(0, Math.floor(elapsed / 1000))));
           return;
@@ -158,7 +204,8 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
         logCreatorTiming(view, "calibration-result", { offsetMs: offset, taps: taps.size, attempts: session.attempts, usedTaps: consistent.length,
           minDelayMs: delays[0], maxDelayMs: delays.at(-1) });
         stop();
-        setPhase({ kind: "complete", offset, used: consistent.length, total: session.attempts });
+        setPhase({ kind: "complete", offset, used: consistent.length, total: session.attempts,
+          estimated: session.clock === "estimated" });
       }, 25);
       setPhase({ kind: "running" });
     } catch {
@@ -168,11 +215,11 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
 
   function tap(at: number) {
     const active = run.current;
-    if (!active || phase.kind !== "running" || active.audio.ended || active.audio.paused || active.audio.readyState < 2) return;
+    if (!active || phase.kind !== "running" || active.audio.state !== "running") return;
     const now = view.performance.now();
-    // Measure against the click positions in the media itself. The editor's
-    // smoothed playhead can lag behind a fresh sample after a stall.
-    const mediaSampleMs = active.audio.currentTime * 1000;
+    const sample = outputPosition(active, now);
+    if (!sample || Math.abs(sample.clockShiftMs) > maxDriftMs) return;
+    const mediaSampleMs = sample.positionMs;
     const handlerDelayMs = now - at;
     const elapsed = mediaSampleMs - handlerDelayMs - leadMs;
     const beat = Math.round(elapsed / beatIntervalMs);
@@ -181,9 +228,9 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
     if (scored) active.attempts++;
     const duplicate = active.taps.has(beat);
     const accepted = scored && !duplicate && Math.abs(delayMs) <= toleranceMs &&
-      handlerDelayMs >= -1 && handlerDelayMs < beatIntervalMs / 2 && !active.audio.seeking;
+      handlerDelayMs >= -1 && handlerDelayMs < beatIntervalMs / 2;
     logCreatorTiming(view, "calibration-tap", { inputAtMs: view.performance.timeOrigin + at, handlerDelayMs,
-      mediaSampleMs, beat, delayMs, duplicate, accepted });
+      ...sample, mediaSampleMs, beat, delayMs, duplicate, accepted });
     if (accepted) active.taps.set(beat, delayMs);
   }
 
@@ -215,13 +262,14 @@ export function OffsetCalibration({ nextKey, onStart, onApply, onClose }: {
         {" "}{phase.offset === 0 ? "Your taps lined up with the clicks." :
           <>Your taps were typically {Math.abs(phase.offset)} ms {phase.offset > 0 ? "early" : "late"}.
           Applying this moves future taps {phase.offset > 0 ? "later" : "earlier"}.</>}</p>
+      {phase.estimated && <p className="ttml-hint">Output timestamps were unavailable. This result uses estimated audio latency.</p>}
       <p className="ttml-hint">Applying replaces your tap offset. Existing timings stay unchanged.</p>
       {Math.abs(phase.offset) >= 100 && <p className="ttml-hint">This is a large adjustment. Try again to check that it repeats before applying.</p>}
     </div> : running ? <p className="ttml-hint" id={description}>
       Press <kbd>{nextKey.toUpperCase()}</kbd> or <kbd>Space</kbd>, or click <strong>Tap</strong>. {remaining}s left.
     </p> : <div id={description} className="ttml-calibration-intro">
       <p className="ttml-hint">Tap in time with the clicks. Creator will suggest an offset for future taps. You can review it before saving.</p>
-      <p className="ttml-hint">Use the headphones or speakers you sync with. Click <strong>Start</strong> or press <kbd>Space</kbd>, then tap in time for {duration} seconds. The first two clicks are a warm-up.</p>
+      <p className="ttml-hint">Use the headphones or speakers you sync with. Click <strong>Start</strong> or press <kbd>Space</kbd>. Listen to the first two clicks, then tap along from the third click onward.</p>
     </div>}
     {problem && <p className="ttml-issues" role="status">{problem}</p>}
     <div className="ttml-dialog-row end">
