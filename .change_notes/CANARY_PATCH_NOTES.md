@@ -1,5 +1,44 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.0
+
+### Lyssna Lyrics 1.9.0 is out 🎉
+
+Look for the update notice in Spotify, or [install Lyssna Lyrics](https://github.com/LyssnaHQ/lyssna-lyrics#install).
+
+### ✨ Highlights
+
+- Turn on **Settings > Account > Sync settings** to sync lyric preferences, song offsets and Creator shortcuts across devices. Choose your cloud or device settings when you first connect.
+- Open the **review clipboard** beside Spotify's bell to see your estimated queue positions, feedback and claims in one place. **Reviews to Check** puts reviewer follow-ups first.
+- **V4 recording** reduces stutters and captures quiet openings and song endings more reliably.
+
+### ✍️ TTML Creator
+
+- Choose **Word** or **Line** in the Sync toolbar. Drag a line's edges in the spectrogram to adjust its timing, or drag the middle to move it. Switching modes keeps your word timings.
+- Right-click a syllable to **Adjust split**, or select lines and choose **Move timing to playhead** to move them together.
+- Editing one timed word into several pieces now divides its time between them. **Split all syllables** and **Auto fetch** with auto-split enabled also separate words that share one timing.
+- When singers have different colors, lead words and highlights match them in the editor and spectrogram. Replace a singer in **Edit section** without retiming their part. Background vocals keep the assigned singer on export and submission.
+- Pin toolbar buttons from the icon grid in **Settings > Shortcuts**. Each group shows how many buttons are visible.
+- **Submit** opens a review window with formatting results, changes and a visual breakdown of estimated credit. First-time uploaders can read and accept the terms there.
+
+### 📋 Clipboard and reviews
+
+- Use **Jump** to reach **Your Syncs**, **Wanted** or another clipboard section. Lyssna remembers which sections you collapse.
+- Click a notification's checkmark or choose **Mark all as read**. Pending reviews stay in place.
+- Reviewers can compare **Original Lyrics**, copy words or lines, and check spelling in comments and replies. Lyssna checks that Spotify can play the song before claiming a review.
+
+### 🎧 Recording and playlists
+
+- Spotify releases with the same **ISRC** can share saved audio. Lyssna prefers a complete recording over a partial one.
+- **Auto-retry missing audio** is on by default. If you'd rather fill gaps manually, turn it off in the recording meter.
+
+### 🛠️ Fixes
+
+- Approved edits appear sooner after submission, even if the previous sync comes back during refresh.
+- TTML Creator keeps unchanged timings when you edit repeated lines and waits for the whole line to be timed before correcting dashes.
+- Long lines wrap within the lyrics pane. Short lyrics and credits stay together.
+- Reduced flicker when hovering over Canvas and Kawarp on macOS.
+
 ## v1.8.0-cb6e6645
 
 ### ✨ Highlights
