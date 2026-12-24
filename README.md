@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/lyssna-lyrics-banner.webp" alt="Lyssna Lyrics" width="100%" />
+<img src="assets/lyssna-lyrics-header.webp" alt="Lyssna Lyrics" width="100%" />
 
 <p>
   <a href="#install"><img src="https://img.shields.io/badge/Install_Lyssna_Lyrics-1ED760?style=for-the-badge" alt="Install Lyssna Lyrics" /></a>
