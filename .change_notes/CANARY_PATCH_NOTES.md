@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.0-a3d8fd0f
+
+### ✍️ TTML Creator
+
+- **Calibrate Offset** now compares taps with the browser's audio output timestamps. It flags estimated latency and asks you to retry if playback timing shifts abruptly.
+
 ## v1.9.0-407a4e08
 
 ### ✍️ TTML Creator
