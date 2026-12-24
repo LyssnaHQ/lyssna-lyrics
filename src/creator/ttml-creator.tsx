@@ -52,7 +52,7 @@ import {
   Globe,
   X,
 } from "lucide-react";
-import { readHiddenShortcuts, shortcutKey, type Shortcut } from "./creator-shortcuts";
+import { readHiddenShortcuts, shortcutAvailable, shortcutKey, type Shortcut } from "./creator-shortcuts";
 import { IS_MAC, MODIFIER, useCreatorClock, useCreatorClockState, useCreatorEnvironment, useCreatorMenuDismiss, useCreatorTick } from "./environment";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logCreatorTiming, type DiagnosticFields } from "../diagnostics";
@@ -535,7 +535,7 @@ export function TtmlCreator({
   const [touring, setTouring] = useState(false);
   const [hiddenShortcuts, setHiddenShortcuts] = useState(() => readHiddenShortcuts(readStorage(shortcutKey)));
   const [showAll, setShowAll] = useState(false);
-  const showShortcut = useCallback((id: Shortcut) => touring || showAll || !hiddenShortcuts.has(id),
+  const showShortcut = useCallback((id: Shortcut) => shortcutAvailable(id) && (touring || showAll || !hiddenShortcuts.has(id)),
     [touring, showAll, hiddenShortcuts]);
   const pendingReview = useSyncExternalStore(reviewEditor.subscribe, reviewEditor.request);
   const [track, setTrack] = useState<Track | undefined>(playing);
@@ -3992,7 +3992,7 @@ export function TtmlCreator({
             <Settings size={15} />
             <span className="ttml-label">Settings</span>
           </button>
-          {hiddenShortcuts.size > 0 && <button type="button" aria-pressed={showAll}
+          {[...hiddenShortcuts].some(shortcutAvailable) && <button type="button" aria-pressed={showAll}
             title={showAll ? "Show pinned shortcuts only" : "Show all shortcuts"}
             aria-label="Show all shortcuts" onClick={() => setShowAll(value => !value)}>
             <Ellipsis size={15} />

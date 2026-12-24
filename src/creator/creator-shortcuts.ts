@@ -1,4 +1,4 @@
-export const shortcutGroups = [
+const storedShortcutGroups = [
   ["Spectrogram", [
     ["audio", "Load audio"], ["share", "Share Spotify audio"],
     ["zoomOut", "Zoom out"], ["zoomIn", "Zoom in"], ["everyLine", "Show every line"],
@@ -21,7 +21,12 @@ export const shortcutGroups = [
   ]],
 ] as const;
 
-export type Shortcut = typeof shortcutGroups[number][1][number][0];
+export type Shortcut = typeof storedShortcutGroups[number][1][number][0];
+// Keep saved pin preferences while tap calibration is unavailable.
+export const shortcutAvailable = (id: Shortcut) => id !== "calibrate";
+export const shortcutGroups = storedShortcutGroups.map(([title, group]) =>
+  [title, group.filter(([id]) => shortcutAvailable(id))] as const);
+
 export type ShortcutPins = {
   hidden: ReadonlySet<Shortcut>;
   change: (hidden: Set<Shortcut>) => void;
@@ -33,7 +38,7 @@ export function readHiddenShortcuts(saved: string | null) {
   try {
     const ids: unknown = JSON.parse(saved ?? "[]");
     if (Array.isArray(ids)) {
-      for (const [, group] of shortcutGroups) for (const [id] of group) if (ids.includes(id)) hidden.add(id);
+      for (const [, group] of storedShortcutGroups) for (const [id] of group) if (ids.includes(id)) hidden.add(id);
     }
   } catch { /* Fall back to the complete toolbar. */ }
   return hidden;
