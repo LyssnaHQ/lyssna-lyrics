@@ -1,5 +1,38 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.1
+
+### Lyssna Lyrics 1.9.1 is out 🎉
+
+Look for the update notice in Spotify, or [install Lyssna Lyrics](https://github.com/LyssnaHQ/lyssna-lyrics#install).
+
+### ✨ Highlights
+
+- The plugin is **about half the size** of 1.9.0. Wrapped media tools and review spelling files now load when needed.
+- **Auto translate** in TTML Creator fills missing English translations and keeps your existing ones. Right-click a line to clear translations for the selection.
+- **Hebrew romanization** is now available. Right-to-left lyrics keep their direction through TTML import and export.
+
+### 🎤 Lyrics
+
+- Choose **Exit Fullscreen (Default)**, **Exit to Cinema** or **Exit Fully** under **Settings > Views > Full screen > Escape key function**. Escape respects your choice even with **Remember fullscreen state** on.
+- **Canvas** gives long titles more room in windowed mode. Fullscreen playback controls fill the space beside the lyrics.
+- Turn off **Auto translate** in Language settings to see only translations supplied with the lyrics.
+- Lyssna can preload lyrics for the next two songs in your queue.
+
+### ✍️ TTML Creator and reviews
+
+- Choose whether to **Estimate word times** for line-synced drafts under **Creator Settings > Automation**.
+- Green playback highlights are back in the editor and spectrogram. Songs with multiple singer colors keep those colors. Highlights update as you press timing keys.
+- Creator retries draft saves when storage fills up. If you see **Save failed**, export your work before closing Spotify.
+- **Calibrate Offset** is temporarily hidden. Your saved offset stays in place and you can still adjust it manually.
+- **Submit** shows change counts beside the summary and explains your estimated credit.
+
+### 🛠️ Fixes
+
+- Recording uses less CPU and detects longer dropouts when Spotify is busy. **Auto-retry missing audio** retries nearby gaps separately and can match audio farther back.
+- **Space Gravity** keeps the same Highlighter stroke as connecting lines appear and disappear.
+- Assigning a singer across sections skips lines and words where that singer is unavailable.
+
 ## v1.9.0
 
 ### Lyssna Lyrics 1.9.0 is out 🎉
