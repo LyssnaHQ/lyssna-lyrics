@@ -1,5 +1,11 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.1-5503288d
+
+### 🛠️ Fixes
+
+- Fixed an HTTP 422 error that could stop **Cloud sync** after updating. **Auto translate** in Language settings stays local to each device.
+
 ## v1.9.1
 
 ### Lyssna Lyrics 1.9.1 is out 🎉
