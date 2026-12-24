@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.8.0-1b9092c3
+
+### ✨ Highlights
+
+- **Lyssna Submissions** now prefers the Spotify release you submitted when its track ID is available. Use **Refresh** in **Account** to update an existing playlist.
+- Spotify releases with the same **ISRC** can now share saved audio across playlist progress, Auto Record, TTML Creator and exports. Existing recordings stay in place.
+
 ## v1.8.0-e4728e5
 
 ### ✨ Highlights
