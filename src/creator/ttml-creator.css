@@ -525,7 +525,7 @@
   border-radius: 0 6px 6px 0;
 }
 .ttml-line:not(.background) :is(.ttml-unit, .ttml-chip) {
-  --ttml-word-rgb: var(--ttml-voice-rgb, 255 255 255);
+  --ttml-word-rgb: var(--ttml-voice-rgb);
 }
 .ttml-creator .ttml-unit.selected {
   outline: 2px solid rgb(var(--ttml-word-rgb, 255 255 255) / 90%);
@@ -2481,8 +2481,8 @@
 }
 .ttml-spectrum-line,
 .ttml-spectrum-word {
-  --ttml-voice-rgb: 255 255 255;
-  --ttml-highlight-rgb: var(--ttml-voice-rgb);
+  --ttml-voice-rgb: var(--ttml-spectrum-voice, 255 255 255);
+  --ttml-highlight-rgb: var(--ttml-spectrum-voice, 30 215 96);
 }
 .ttml-spectrum-line.background,
 .ttml-spectrum-word.background {

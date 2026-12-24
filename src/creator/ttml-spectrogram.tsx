@@ -1113,7 +1113,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                   style={{
                     left: ms(span.start),
                     width: Math.max(1, ms(span.end) - ms(span.start)),
-                    "--ttml-voice-rgb": rgb,
+                    "--ttml-spectrum-voice": rgb,
                   } as React.CSSProperties}
                 />
               ))}
@@ -1126,7 +1126,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                       left: ms(segment.start),
                       width: Math.max(1, ms(segment.end) - ms(segment.start)),
                       "--lane": segment.lane,
-                      "--ttml-voice-rgb": segment.rgb,
+                      "--ttml-spectrum-voice": segment.rgb,
                       top: `${100 * segment.lane / segment.rows}%`,
                     } as React.CSSProperties
                   }
