@@ -7,7 +7,7 @@ import { spicetify, spotikit, type Host } from "./host";
 import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs, subscribeActAs } from "./lyssna-act-as";
 import type { LyssnaNotifications } from "./lyssna-notifications";
-import { syncFeedbackChanged } from "./creator/submission-feedback";
+import { submittedTrack, syncFeedbackChanged } from "./creator/submission-feedback";
 import { playlistId as parsePlaylistId } from "./spotify-song";
 import { SettingRow, Toggle } from "./lyssna/setting-row";
 import { playlistTitles as kinds, submissionCover } from "./submission-cover";
@@ -34,6 +34,7 @@ const schedules = [
 ] as const;
 type Preferences = {
   pendingTracks?: Record<string, string>;
+  approvedTracks?: Record<string, { id: string; submittedAt: string }>;
   order: keyof typeof orders; includeMinor: boolean; uri?: string; managed?: string[]; cover?: string;
   reviewScheduleActive?: boolean; schedule: typeof schedules[number][0]; lastRun?: number; managedName?: string | null;
 };
@@ -148,7 +149,7 @@ async function resolveTracks(songs: Iterable<Contribution>, account: string, gua
   }
 }
 
-async function mergePendingSongs(account: string, prefs: Preferences, guard: () => void, songs: Contribution[],
+async function mergeSubmittedSongs(account: string, prefs: Preferences, guard: () => void, songs: Contribution[],
   excludedTracks: Set<string>) {
   guard();
   const response = await lyssnaAccountRequest("/v1/me/submissions?limit=200", undefined, undefined, account);
@@ -157,7 +158,21 @@ async function mergePendingSongs(account: string, prefs: Preferences, guard: () 
   if (!Array.isArray(rows) || rows.some(row => !row.id || !row.song_id || row.submitter_id !== account))
     throw new Error("Invalid submission history. Playlist unchanged.");
   const history = new Map(rows.map(row => [row.id, row]));
-  // The account list stops at 200. Recheck previously linked submissions outside that window.
+  // Older servers cap the account list at 200 or ignore offset. Never let a
+  // repeated page replace newer choices or keep the sync running forever.
+  for (let offset = 200; rows.length === 200 && offset < 100_000; offset += 200) {
+    guard();
+    const more = await lyssnaAccountRequest(`/v1/me/submissions?limit=200&offset=${offset}`, undefined, undefined, account);
+    if (more?.status === 400 || more?.status === 422) break;
+    if (!more?.ok) throw new Error("Couldn't load older submissions. Playlist unchanged.");
+    const page: ReviewSubmission[] = await more.json();
+    if (!Array.isArray(page) || page.some(row => !row.id || !row.song_id || row.submitter_id !== account))
+      throw new Error("Invalid submission history. Playlist unchanged.");
+    const count = history.size;
+    for (const row of page) if (!history.has(row.id)) history.set(row.id, row);
+    if (page.length < 200 || count === history.size) break;
+  }
+  // Recheck previously linked submissions outside the available history.
   for (const [id, uri] of Object.entries(prefs.pendingTracks ?? {})) {
     let row = history.get(id);
     if (!row && rows.length >= 200) {
@@ -172,30 +187,45 @@ async function mergePendingSongs(account: string, prefs: Preferences, guard: () 
     if (row && ["rejected", "withdrawn", "replaced", "cancelled"].includes(row.status)) excludedTracks.add(uri);
   }
   const existing = new Map(songs.map(song => [song.song_id, song]));
+  // Contributions identify the song, whose default Spotify link may be a
+  // different release. Retain approved choices past the 200-row window.
+  const approved = new Map(Object.entries(prefs.approvedTracks ?? {}));
+  const newest = [...history.values()].filter(row => !row.instrumental)
+    .sort((a, b) => Date.parse(b.submitted_at) - Date.parse(a.submitted_at));
+  for (const row of newest) {
+    if (row.status !== "approved") continue;
+    const id = submittedTrack(account, row) ?? spotifyId(row.proposed_links);
+    const previous = approved.get(row.song_id);
+    if (id && (!previous || Date.parse(previous.submittedAt) <= Date.parse(row.submitted_at)))
+      approved.set(row.song_id, { id, submittedAt: row.submitted_at });
+  }
+  prefs.approvedTracks = Object.fromEntries(approved);
+  for (const song of songs) song.spotify_id = approved.get(song.song_id)?.id ?? song.spotify_id;
   const pending = new Map<string, Contribution>();
-  for (const row of history.values()) {
-    if (row.submitter_id !== account || row.instrumental ||
-        (row.status !== "pending" && row.status !== "changes_requested")) continue;
+  const pendingLinks = new Map<string, string>();
+  for (const row of newest) {
+    if (row.status !== "pending" && row.status !== "changes_requested") continue;
     const id = row.song_id;
     const linked = existing.get(id);
-    const proposed = spotifyId(row.proposed_links);
+    const proposed = submittedTrack(account, row) ?? spotifyId(row.proposed_links);
+    if (proposed && !pendingLinks.has(id)) pendingLinks.set(id, proposed);
     if (linked) {
-      if (!linked.spotify_id) linked.spotify_id = proposed;
+      linked.spotify_id = pendingLinks.get(id) ?? linked.spotify_id;
       // Earlier builds could add a pending edit under a different proposed track.
       if (proposed && !prefs.includeMinor && linked.share < minimumShare("submissions"))
         excludedTracks.add("spotify:track:" + proposed);
       continue;
     }
-    const prior = pending.get(id);
-    if (prior?.approved_at && Date.parse(prior.approved_at) >= Date.parse(row.submitted_at)) continue;
+    if (pending.has(id)) continue;
     pending.set(id, { song_id: id, title: row.song_title, artists: [],
       original: row.kind === "new", share: 0, plays: 0,
-      spotify_id: proposed ?? prior?.spotify_id, approved_at: row.submitted_at });
+      spotify_id: proposed, approved_at: row.submitted_at });
   }
+  for (const song of pending.values()) song.spotify_id ??= pendingLinks.get(song.song_id);
   await resolveTracks(pending.values(), account, guard);
   const tracked: Record<string, string> = {};
   for (const row of history.values()) {
-    const id = pending.get(row.song_id)?.spotify_id;
+    const id = pendingLinks.get(row.song_id) ?? pending.get(row.song_id)?.spotify_id;
     if (id && !row.instrumental && (row.status === "pending" || row.status === "changes_requested"))
       tracked[row.id] = "spotify:track:" + id;
   }
@@ -255,7 +285,7 @@ async function contributions(account: string, prefs: Preferences, kind: Kind, gu
   // A pending edit can supply a Spotify link, but only approved credit counts.
   // Keep this merge local because other playlist types share the same API read.
   const songs = kind === "submissions" ? approved.map(song => ({ ...song })) : approved;
-  if (kind === "submissions") await mergePendingSongs(account, prefs, guard, songs, excludedTracks);
+  if (kind === "submissions") await mergeSubmittedSongs(account, prefs, guard, songs, excludedTracks);
   let excluded = 0;
   const reviews = withReviews(kind)
     ? new Map(await sharedRead(reviewReads, account, () => reviewedSongs(account, guard)))
@@ -684,7 +714,8 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
   const playlistId = uri?.split(":")[2];
   const match = matches?.length === 1 ? matches[0] : undefined;
   const target = uri ? undefined : link.trim() || match;
-  const help = uri ? "Refresh to update tracks and artwork." :
+  const help = uri && kind === "submissions" ? "Refresh to use the Spotify releases linked to your submissions and update the artwork." :
+    uri ? "Refresh to update tracks and artwork." :
     task ? "Syncing your playlist..." :
     link.trim() ? "Link a playlist you own. Sync updates its tracks and artwork." :
     matches === undefined ? "Checking your Spotify library..." :

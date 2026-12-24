@@ -1,4 +1,5 @@
 import SpectrumWorker from "./recorded-spectrum-worker?worker&inline";
+import { resolveRecording } from "./recording-identity";
 import type { RecordedAudioRequest, RecordedAudioResponse } from "./recorded-spectrum-worker";
 import type { TapFit } from "./beat-tempo";
 import { emptyTempoAnalysis, maximumTempoSeconds } from "./beat-analysis";
@@ -25,6 +26,8 @@ function createWorkerLane() {
   }
 
   return async (request: RecordedAudioRequest, signal?: AbortSignal) => {
+    signal?.throwIfAborted();
+    const uri = request.kind === "tempo" && request.audio ? request.uri : await resolveRecording(request.uri);
     signal?.throwIfAborted();
     const active = worker ??= startWorker();
     window.clearTimeout(idle);
@@ -54,7 +57,7 @@ function createWorkerLane() {
       };
       signal?.addEventListener("abort", abort, { once: true });
       jobs.set(id, finish);
-      try { active.postMessage({ ...request, id }, request.kind === "tempo" && request.audio ? [request.audio.mono.buffer] : []); }
+      try { active.postMessage({ ...request, uri, id }, request.kind === "tempo" && request.audio ? [request.audio.mono.buffer] : []); }
       catch (error) { finish(undefined, error); }
     });
   };
@@ -64,7 +67,8 @@ const analyzeRecordedAudio = createWorkerLane();
 const analyzeTempo = createWorkerLane();
 
 export async function readRecordedSpectrumTile(uri: string, index: number, signal?: AbortSignal, columns = LIVE_COLUMNS, rows = LIVE_ROWS, voice = false) {
-  return (await analyzeRecordedAudio({ kind: "spectrum", uri, index, columns, rows, voice }, signal))?.tile;
+  const tile = (await analyzeRecordedAudio({ kind: "spectrum", uri, index, columns, rows, voice }, signal))?.tile;
+  return tile && { ...tile, uri };
 }
 
 export async function readRecordedWaveform(uri: string, first: number, last: number, signal: AbortSignal) {

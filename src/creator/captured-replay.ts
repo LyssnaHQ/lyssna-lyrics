@@ -1,4 +1,5 @@
 import type { DiagnosticFields } from "../diagnostics";
+import { forgetRecording, indexRecording, recordingAliases, recordingCode, recordingKey, resolveRecording } from "./recording-identity";
 import { decodeRecordingOpus, opusSampleRate, type OpusRecording } from "./recording-opus";
 import { matchRecordingSamples, recordingSearchMs, type RecordingMatch } from "./recording-alignment";
 import { repairRecordingClicks } from "./recording-declick";
@@ -45,7 +46,7 @@ type Tile = {
 };
 type TileTiming = Pick<Tile, "index" | "ranges">;
 export type RecordedSongInfo = { uri: string; title: string; artists: string; album?: string; cover?: string; duration?: number };
-type TrackRecording = { track?: RecordedSongInfo; uri: string; frames: number; sampleRate?: number; bytes?: number; savedAt?: number; duration?: number;
+type TrackRecording = { track?: RecordedSongInfo; uri: string; isrc?: string; frames: number; sampleRate?: number; bytes?: number; savedAt?: number; duration?: number;
   sealed?: boolean; sealVersion?: number; checkedGaps?: boolean; version?: 2 | 3 | 4 };
 export type RecordingVersion = 1 | 2 | 3 | 4;
 export type RecordingCoverage = { legacy?: RecordingCoverage; version?: RecordingVersion; uri: string; frames: number; sampleRate: number; sealed?: boolean };
@@ -788,6 +789,7 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
       const changes = writeTiles(aligned, sampleRate);
       const next: TrackRecording = {
         uri, sampleRate, frames: (previous?.frames ?? 0) - removed, bytes: previous ? previous.bytes : 0, savedAt: Date.now(),
+        isrc: previous?.isrc ?? recordingCode(publicUri(uri)),
         track: previous?.track ?? pass.track ?? (!previous
           ? (await result<TrackRecording | undefined>(tracks.get(publicUri(uri))))?.track : undefined),
         duration: duration || previous?.duration,
@@ -835,18 +837,20 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
   return summary && { ...summary, uri: publicUri(uri), version: 4 as const };
 }
 
-export async function recordedCoverage(uri: string, latest = false): Promise<RecordingCoverage | undefined> {
+export async function recordedCoverage(requested: string, latest = false): Promise<RecordingCoverage | undefined> {
+  let uri = await resolveRecording(requested);
   const db = await openRecording();
   const store = db.transaction("tracks").objectStore("tracks");
   const { key, legacy } = await recordingLocation(store, uri, latest);
   uri = key;
   const [stored, compact]: (TrackRecording | undefined)[] = await Promise.all([result(store.get(uri)), result(store.get(opusUri(uri)))]);
   const raw = stored?.version === 4 && !stored.checkedGaps ? await recheckV4(db, uri) : stored;
-  if (raw || compact) return { legacy, uri: publicUri(uri), version: raw?.version ?? compact?.version ?? 1, frames: (raw?.frames ?? 0) + (compact?.frames ?? 0),
+  if (raw || compact) return { legacy, uri: requested, version: raw?.version ?? compact?.version ?? 1, frames: (raw?.frames ?? 0) + (compact?.frames ?? 0),
     sampleRate: compact?.sampleRate ?? raw?.sampleRate ?? legacySampleRate, sealed: hasVerifiedSeal(raw) || hasVerifiedSeal(compact) };
 }
 
 export async function readRecordedTiles(uri: string, first: number, last: number) {
+  uri = await resolveRecording(uri);
   const db = await openRecording();
   const transaction = db.transaction(["tracks", "tiles"]);
   const tracks = transaction.objectStore("tracks");
@@ -903,6 +907,7 @@ export async function readRecordedClip(context: AudioContext, uri: string, fromM
 }
 
 export async function recordedTileBounds(uri: string) {
+  uri = await resolveRecording(uri);
   const db = await openRecording();
   const tx = db.transaction(["tracks", "tiles"]);
   uri = await storageKey(tx.objectStore("tracks"), uri);
@@ -926,7 +931,9 @@ async function deleteRecording(uri: string) {
     deleteRecordingEntries(transaction, upgradeUri(uri));
     await done;
   });
-  window.dispatchEvent(new CustomEvent(savedAudioCleared, { detail: uri }));
+  const aliases = recordingAliases(uri);
+  forgetRecording(uri);
+  for (const detail of aliases) window.dispatchEvent(new CustomEvent(savedAudioCleared, { detail }));
 }
 
 function deleteRecordingEntries(transaction: IDBTransaction, uri: string) {
@@ -988,9 +995,23 @@ export async function cacheRecordedSongs(songs: RecordedSongInfo[]) {
   await complete(tx);
 }
 
+export async function cacheRecordingCode(uri: string, isrc: string) {
+  const db = await openRecording();
+  const tx = db.transaction("tracks", "readwrite");
+  const store = tx.objectStore("tracks");
+  for (const key of [uri, opusUri(uri), v3Uri(uri), opusUri(v3Uri(uri)), upgradeUri(uri)]) {
+    const read = store.get(key);
+    read.onsuccess = () => {
+      const record: TrackRecording | undefined = read.result;
+      if (record && !record.isrc) store.put({ ...record, isrc });
+    };
+  }
+  await complete(tx);
+}
+
 export async function listRecordedTracks(requireGapCheck = false) {
   const tracks = new Map<string, { key: string; bytes?: number; savedAt: number; version: RecordingVersion;
-    track?: RecordedSongInfo; duration?: number; coverage: RecordingCoverage }>();
+    track?: RecordedSongInfo; isrc?: string; duration?: number; coverage: RecordingCoverage }>();
   const records = await trackRecords();
   const versions = recordingVersions(records);
   // Sum storage across generations, but show progress only for the newest timeline.
@@ -1008,6 +1029,7 @@ export async function listRecordedTracks(requireGapCheck = false) {
         ? undefined : record.bytes + (previous?.bytes ?? 0),
       savedAt: Math.max(record.savedAt ?? 0, previous?.savedAt ?? 0),
       track: record.track ?? previous?.track,
+      isrc: record.isrc ?? previous?.isrc,
       duration: record.duration || previous?.duration || record.track?.duration,
       coverage: { uri: key, version, legacy, frames: record.frames + (same?.coverage.frames ?? 0),
         sampleRate: record.sampleRate ?? legacySampleRate,
@@ -1057,6 +1079,7 @@ export async function clearRecordedAudio() {
   transaction.objectStore("tiles").clear();
   transaction.objectStore("tracks").clear();
   await done;
+  forgetRecording();
   window.dispatchEvent(new Event(savedAudioCleared));
 }
 
@@ -1074,12 +1097,17 @@ export async function clearV1RecordedAudio() {
     for (const uri of old) deleteRecordingEntries(transaction, uri);
   };
   await done;
-  for (const uri of old) window.dispatchEvent(new CustomEvent(savedAudioCleared, { detail: uri }));
+  for (const uri of old) {
+    const aliases = recordingAliases(uri);
+    forgetRecording(uri);
+    for (const detail of aliases) window.dispatchEvent(new CustomEvent(savedAudioCleared, { detail }));
+  }
 }
 
 export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void, onError: () => void, onAligned: ReportAlignment) {
   const pending: ReplayPacket[] = [];
   const removing = new Map<string, Promise<void>>();
+  let resolving: string | undefined;
   let saving: Promise<void> | undefined;
 
   function flush() {
@@ -1091,8 +1119,13 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
         let count = 1;
         while (count < 10 && pending[count]?.pass === pending[0].pass) count++;
         const packets = pending.splice(0, count);
-        const uri = packets[0].uri;
+        const requested = packets[0].uri;
         try {
+          resolving = requested;
+          const uri = await resolveRecording(requested, packets[0].duration);
+          // Deletion can finish while an ISRC lookup is still in flight.
+          if (!resolving) continue;
+          resolving = undefined;
           const saved = await withRecordingWrite(uri, async () => {
             if (removing.has(uri)) return;
             const { key, legacy } = await latestLocation(uri);
@@ -1103,7 +1136,8 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
             return saved;
           });
           if (!saved || removing.has(uri)) continue;
-          onSaved(saved);
+          indexRecording({ key: uri, isrc: recordingCode(uri), coverage: saved, duration: saved.duration ?? packets[0].duration });
+          onSaved({ ...saved, uri: requested });
           if (saved.seconds.length) window.dispatchEvent(new CustomEvent(savedAudioUpdated, { detail: saved }));
         } catch { onError(); }
       }
@@ -1113,7 +1147,7 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
 
   return {
     append(packet: ReplayPacket) {
-      if (removing.has(packet.uri)) return;
+      if (removing.has(recordingKey(packet.uri))) return;
       packet.pass.queuedAt ??= performance.now();
       pending.push(packet);
       if (pending.length >= 10) void flush();
@@ -1132,11 +1166,13 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
     },
     missing: missingRecordingRanges,
     remove(uri: string) {
+      uri = recordingKey(uri);
+      if (resolving && recordingKey(resolving) === uri) resolving = undefined;
       const existing = removing.get(uri);
       if (existing) return existing;
       // A deletion wins over queued packets for this track. Other songs can keep saving.
       for (let index = pending.length - 1; index >= 0; index--) {
-        if (pending[index].uri === uri) pending.splice(index, 1);
+        if (recordingKey(pending[index].uri) === uri) pending.splice(index, 1);
       }
       const deletion = deleteRecording(uri).finally(() => { removing.delete(uri); });
       removing.set(uri, deletion);
@@ -1146,6 +1182,7 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
 }
 
 async function readRecordingLayout(uri: string, duration: number) {
+  uri = await resolveRecording(uri, duration);
   await recordedCoverage(uri, true);
   const db = await openRecording();
   const transaction = db.transaction(["tiles", "tracks"]);
@@ -1164,6 +1201,7 @@ async function readRecordingLayout(uri: string, duration: number) {
   const tiles = [...byIndex.values()];
   const bytesPerSample = tiles.some(({ samples }) => samples instanceof Uint8Array) ? pcm24Bytes : 2;
   const bytesPerFrame = channels * bytesPerSample;
+  if (hasVerifiedSeal(track) && track?.duration) duration = track.duration;
   const total = Math.min(Math.ceil(duration * sampleRate / 1000), Math.floor((0xffffffff - 36) / bytesPerFrame));
   const { timeline, ranges, full } = recordingTimeline(tiles, framesPerTile, total, duration, uri.startsWith("v4:"));
   return { version, byIndex, sampleRate, bytesPerSample, bytesPerFrame, total, timeline, ranges, full };
@@ -1188,6 +1226,7 @@ function readTileTimings(store: IDBObjectStore, uri: string, visit?: (tile: Tile
 
 async function readRecordingTiming(uri: string, duration: number, signal?: AbortSignal, latest = false) {
   signal?.throwIfAborted();
+  uri = await resolveRecording(uri, duration);
   await recordedCoverage(uri, true);
   const db = await openRecording();
   signal?.throwIfAborted();

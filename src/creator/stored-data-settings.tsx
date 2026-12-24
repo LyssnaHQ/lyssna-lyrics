@@ -2,7 +2,8 @@ import { Dropdown } from "../dropdown";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Download, ImageDown, Music2, Play, Trash2, Search, ListMusic, X } from "lucide-react";
 import { SettingRow, Toggle } from "../lyssna/setting-row";
-import { readRecordedPlaylist } from "./playlist-recordings";
+import { playlistFiles, readRecordedPlaylist } from "./playlist-recordings";
+import { matchRecordingRows, recordingKey } from "./recording-identity";
 import { exportStored, exportSingle, type RecordedPlaylist } from "./stored-export";
 import { cacheRecordedSongs, clearRecordedSongDetails, savedAudioCleared, type RecordedSongInfo, previousPercent, recordingLabel, recordingPercent, savedAudioUpdated, type RecordingCoverage } from "./captured-replay";
 import type { Host } from "../host";
@@ -233,10 +234,13 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
   useEffect(() => () => { lookup.current?.abort(); }, []);
   const positions = useMemo(() => {
     const order = new Map<string, number>();
-    for (const t of playlist?.tracks ?? []) if (!order.has(t.uri)) order.set(t.uri, t.position);
+    for (const t of playlist?.tracks ?? []) {
+      const key = recordingKey(t.uri);
+      if (!order.has(key)) order.set(key, t.position);
+    }
     return order;
   }, [playlist]);
-  const playlistSongs = useMemo(() => new Map(playlist?.tracks.map(t => [t.uri, t])), [playlist]);
+  const playlistSongs = useMemo(() => new Map(playlist?.tracks.map(t => [recordingKey(t.uri), t])), [playlist]);
   const ordered = useMemo(() => {
     const list = (entries ?? []).filter(item => !playlist || positions.has(item.key)).map(item => {
       if (selected?.id !== "audio") return item;
@@ -411,6 +415,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
     setLoading(true);
     try {
       const result = await readRecordedPlaylist(id, request.signal);
+      await matchRecordingRows(result.tracks, request.signal);
       if (!request.signal.aborted) {
         setPlaylist(result);
         setSort("playlist");
@@ -424,7 +429,8 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
     const controller = exporting.current = new AbortController();
     await runExport(async () => {
       try {
-        const result = await exportStored(host, items, selected?.id === "cover" ? "cover" : format, controller, list);
+        const files = list ? playlistFiles(list, new Map(items.map(item => [item.key, item]))) : items;
+        const result = await exportStored(host, files, selected?.id === "cover" ? "cover" : format, controller, list);
         notice(`${result.count} exported. ${result.skipped} skipped.`, result.skipped ? "warning" : "success");
       } catch (error) {
         if (!controller.signal.aborted) throw error;
@@ -510,7 +516,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
         onClick={() => setDeletion({ row: rows[0], details: true })}>{busy === "details" ? "Clearing..." : "Clear"}</button>
     </SettingRow>
     <SettingRow key="playlist_recording_progress" settingId="playlist_recording_progress" label="Playlist recording progress"
-      help="Show a sortable Progress column and a count of complete recordings on Spotify playlists.">
+      help="Show recording progress on playlists. Releases with the same ISRC can share saved audio.">
       <Toggle label="Playlist recording progress" checked={playlistProgress} disabled={!!busy} onChange={value => {
         if (!value) { resetPlaylist(); setShowPlaylist(false); }
         setPlaylistProgress(value);
@@ -599,7 +605,8 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
         {deletion?.details ? <p id={confirmDescription}>Your recordings stay on this device. Spotify will reload track details the next time you browse them.</p> :
         <p id={confirmDescription}>This permanently deletes {deletion?.items
           ? deletion.title ? `"${deletion.title}"` : `${deletion.items.length} selected items`
-          : deletion?.v1 ? "all v1 audio recordings" : `all ${deletion?.row.label.toLowerCase()}`} from this device.</p>}
+          : deletion?.v1 ? "all v1 audio recordings" : `all ${deletion?.row.label.toLowerCase()}`} from this device.
+          {deletion?.items && deletion.row.id === "audio" && " Other releases sharing this audio will also lose access."}</p>}
         <div className="load-ttml-actions settings-reset-actions">
           <button type="button" autoFocus onClick={() => confirm.current?.close()}>Cancel</button>
           <button type="button" onClick={() => {

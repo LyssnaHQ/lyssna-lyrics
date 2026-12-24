@@ -6,7 +6,8 @@ import { spotifySongUri } from "../spotify-song";
 import { spectrumBars, VISUALISER_BARS } from "../lyssna/visualiser-frame";
 import { createSpectrumAnalyser, spectrumLevel, SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis.js";
 import analyserSource from "./spectrum-analysis.js?raw";
-import { createCapturedReplay, dropoutLimits, recordedCoverage, savedAudioCleared, type RecordingGap, type RecordingPass, type ReplayPacket } from "./captured-replay";
+import { cacheRecordingCode, createCapturedReplay, dropoutLimits, listRecordedTracks, recordedCoverage, savedAudioCleared, type RecordingGap, type RecordingPass, type ReplayPacket } from "./captured-replay";
+import { configureRecordingMatches, recordingAliases, recordingKey } from "./recording-identity";
 import { openingConfirmationMs, pcm24Scale, recordingOrigin } from "./recording-origin";
 import { autoRecordPlaylist } from "./auto-record-playlist";
 import { creatorOwnsRepeat } from "./repeat";
@@ -145,6 +146,7 @@ type RecordingTrack = { uri: string; duration: number; complete?: boolean; hasAu
 type DeletedTrack = { uri: string; position: number; paused: boolean; restartRequestedUntil?: number };
 
 export function createSpotifyCapture(host: Host, view: Window & typeof globalThis = window) {
+  configureRecordingMatches(host, listRecordedTracks, cacheRecordingCode);
   const desktop = view.location.hostname === "xpui.app.spotify.com";
   const sharePrompt = desktop ? "Choose the Spotify window and enable window audio." : "Choose this Spotify tab and enable tab audio.";
   const listeners = new Set<() => void>();
@@ -357,7 +359,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         const complete = !!saved?.sealed;
         target.complete = complete;
         target.hasAudio = !!saved?.frames;
-        logDiagnostic("creator", "capture-track-coverage", { complete });
+        logDiagnostic("creator", "capture-track-coverage", { complete, matchedByIsrc: recordingKey(uri) !== uri });
         if (complete) playlist.sealed(uri);
         else skippedRecordings.clear();
         syncVolumeLock();
@@ -423,7 +425,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         if (summary.sealed && gapNotice()) setMessage("");
         syncVolumeLock();
       }
-      view.dispatchEvent(new CustomEvent(recordedAudioSaved, { detail: summary }));
+      for (const uri of recordingAliases(recordingKey(summary.uri)))
+        view.dispatchEvent(new CustomEvent(recordedAudioSaved, { detail: { ...summary, uri } }));
       if (summary.sealed && shouldSkipComplete()) syncRecordingTrack();
     },
     () => {

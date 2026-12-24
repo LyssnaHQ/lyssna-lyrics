@@ -1,4 +1,5 @@
 import { readSettings, settingsEvent } from "../../settings";
+import { matchRecordingRows, recordingKey } from "../../creator/recording-identity";
 import { listRecordedTracks, recordingPercent, savedAudioCleared, savedAudioUpdated, type RecordingUpdate } from "../../creator/captured-replay";
 import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
 import { sortedPlaylistContext, spicetify, spotikit, type Host } from "../../host";
@@ -154,7 +155,7 @@ export function startRandomPlaylistSort(host: Host) {
   }
   function recordingOrder(records: Map<string, Entry>, track: PlaylistEntry) {
     if (!track?.uri) return 0;
-    const item = records.get(track.uri);
+    const item = records.get(recordingKey(track.uri));
     if (!item) return 0;
     const duration = typeof track.duration === "number" ? track.duration : track.duration?.milliseconds ?? track.duration_ms;
     const percent = item.coverage.sealed ? 100 : recordingPercent(item.coverage, duration || item.duration || 0, false) ?? 0;
@@ -229,8 +230,12 @@ export function startRandomPlaylistSort(host: Host) {
     const cacheKey = JSON.stringify([key, uri, direction, seed, options]);
     let entry = snapshots.get(cacheKey);
     if (!entry || entry.expires <= Date.now()) {
-      const pending = Promise.all([reader(uri, options), direction ? recordingScores() : undefined]).then(([result, progress]) => {
+      const pending = Promise.all([reader(uri, options), direction ? recordingScores() : undefined]).then(async ([result, progress]) => {
         if (result[key].length !== result.totalLength) throw new Error("Spotify returned an incomplete playlist.");
+        if (progress) await matchRecordingRows(result[key].flatMap(item => item?.uri ? [{
+          uri: item.uri, isrc: item.metadata?.isrc,
+          duration: typeof item.duration === "number" ? item.duration : item.duration?.milliseconds ?? item.duration_ms,
+        }] : []));
         const sign = direction === "desc" ? -1 : 1;
         const ranked = result[key].map((item, index) => ({ item, index, order: progress
           ? sign * recordingOrder(progress, item)

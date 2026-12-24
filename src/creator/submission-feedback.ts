@@ -10,6 +10,19 @@ import { FormatFailure, type FormatOptions, type FormatReport } from "./format-c
 
 export const syncFeedbackChanged = "lyssna-lyrics:sync-feedback-changed";
 
+// A song can have several Spotify releases. Keep the ID used for this
+// submission even when the server omits an already linked track.
+const uploadTrackKey = (account: string, id: string) => `lyssna.submitted-track.${account}.${id}`;
+export function rememberSubmittedTrack(account: string, id: string, track: string) {
+  try { localStorage.setItem(uploadTrackKey(account, id), track); } catch { /* Submission already succeeded. */ }
+}
+
+export function submittedTrack(account: string, row: ReviewSubmission) {
+  const id = localStorage.getItem(uploadTrackKey(account, row.id)) ??
+    (row.head_revision_id && localStorage.getItem(uploadTrackKey(account, row.head_revision_id)));
+  return id && /^[a-zA-Z0-9]{22}$/.test(id) ? id : undefined;
+}
+
 type FeedbackSection = "to_review" | "changes_requested" | "approved" | "other";
 export type SyncFeedbackItem = { id: string; title: string; label: string; date: string; section: FeedbackSection; songId?: string };
 export type SyncFeedbackList = { items: SyncFeedbackItem[]; otherSubmissions?: SyncFeedbackItem[]; owned: Map<string, ReviewSubmission> };

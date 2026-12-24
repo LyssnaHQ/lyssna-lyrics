@@ -1,7 +1,7 @@
 import { assistRequest } from "./assist-request";
 import type { AssistHints } from "./creator/assist";
 import type { Host, Track } from "./host";
-import { syncFeedbackChanged } from "./creator/submission-feedback";
+import { rememberSubmittedTrack, syncFeedbackChanged } from "./creator/submission-feedback";
 import { FormatFailure, type FormatOptions, type FormatReport } from "./creator/format-check";
 import { readActAs, withActAs } from "./lyssna-act-as";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile } from "./lyssna-account";
@@ -125,10 +125,12 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
     throw new Error("Couldn’t upload to Lyssna. Try again later.");
   }
   const result = await response.json().catch(() => null) as {
-    updated?: boolean; status?: string; song_id?: string; song_title?: string; kind?: string; head_revision_id?: string;
+    id?: string; submission_id?: string; updated?: boolean; status?: string; song_id?: string; song_title?: string; kind?: string; head_revision_id?: string;
   } | null;
   const title = typeof result?.song_title === "string" && result.song_title ? result.song_title : track.title || "This song";
   const status = result?.status;
+  const submissionId = result?.submission_id || result?.id || result?.head_revision_id;
+  if (!local && !actingAs && accountId && submissionId) rememberSubmittedTrack(accountId, submissionId, track.id);
   window.dispatchEvent(new Event(syncFeedbackChanged));
   const message = status === "approved" ? `${title} is live on Lyssna.`
     : result?.updated ? `Updated your submission for ${title}. It's waiting for review.`

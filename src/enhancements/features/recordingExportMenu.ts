@@ -1,6 +1,7 @@
 import type { Host } from "../../host";
 import { noticeSurface } from "../../notice-surface";
 import { spotifySongKey } from "../../spotify-song";
+import { recordingKey } from "../../creator/recording-identity";
 import { couldBeComplete, isRecordingComplete, listRecordedTracks, savedAudioCleared, savedAudioUpdated,
   type RecordingUpdate } from "../../creator/captured-replay";
 import { recordingExportEnabled, recordingFormats, type RecordingFormat } from "../../creator/recording-export";
@@ -26,7 +27,7 @@ function confirmDeletion(title: string | undefined, remove: () => void) {
       <button class="release-primary" value="delete">Delete saved audio</button>
     </div></form>`;
   dialog.querySelector("p")!.textContent =
-    `This permanently deletes all saved recordings of ${title ? `"${title}"` : "this song"} from this device.`;
+    `This permanently deletes saved audio for ${title ? `"${title}"` : "this song"} from this device, including audio shared by other releases with the same ISRC.`;
   dialog.onkeydown = event => event.stopPropagation();
   dialog.onclose = () => {
     mount.remove();
@@ -42,19 +43,19 @@ export function startRecordingExportMenu(host: Host, removeRecording: (uri: stri
   // Spotify builds menus synchronously. Partial recordings can also be deleted.
   const saved = new Map<string, string | undefined>();
   const complete = new Map<string, number | undefined>();
-  const visible = (uris: string[]) => uris.length === 1 && complete.has(uris[0]) && recordingExportEnabled();
+  const visible = (uris: string[]) => uris.length === 1 && complete.has(recordingKey(uris[0])) && recordingExportEnabled();
   const formats = (Object.keys(recordingFormats) as RecordingFormat[]).map(format =>
     createContextMenuItem(recordingFormats[format], uris => {
       if (!visible(uris)) return;
       const uri = uris[0];
-      void exportSingle(host, { key: uri, duration: complete.get(uri) }, format, "complete").catch(error =>
+      void exportSingle(host, { key: uri, duration: complete.get(recordingKey(uri)) }, format, "complete").catch(error =>
         host.notifyError(error instanceof Error ? error.message : "Could not export recording."));
     }, visible));
   createContextMenuSubMenu("Export audio", formats, visible, downloadIcon).register();
-  const canDelete = (uris: string[]) => uris.length === 1 && saved.has(uris[0]) && recordingExportEnabled();
+  const canDelete = (uris: string[]) => uris.length === 1 && saved.has(recordingKey(uris[0])) && recordingExportEnabled();
   createContextMenuItem("Delete saved audio", uris => {
     if (!canDelete(uris)) return;
-    const uri = uris[0];
+    const uri = recordingKey(uris[0]);
     confirmDeletion(saved.get(uri), () => {
       if (saved.has(uri) && recordingExportEnabled())
         void removeRecording(uri).catch(() => host.notifyError("Could not delete saved audio."));

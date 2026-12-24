@@ -5,6 +5,7 @@ import { logDiagnostic } from "../diagnostics";
 import { listRecordedTracks } from "./captured-replay";
 import { readRecordedPlaylist } from "./playlist-recordings";
 import { creatorOwnsRepeat } from "./repeat";
+import { matchRecordingRows, recordingAliases, recordingKey } from "./recording-identity";
 
 type Run = {
   uri: string;
@@ -49,9 +50,14 @@ export function autoRecordPlaylist(host: Host, sync: () => void) {
       if (run !== target) return;
       target.songs = songs;
       target.missing = new Set(songs);
-      for (const { key, version, coverage } of recordings) {
-        if (version === 4 && coverage.sealed) target.missing.delete(key);
-      }
+      const complete = new Set(recordings.filter(item => item.version === 4 && item.coverage.sealed).map(item => item.key));
+      for (const uri of songs) if (complete.has(recordingKey(uri))) target.missing.delete(uri);
+      // Metadata requests must not hold playback on an already saved song.
+      void matchRecordingRows(playlist.tracks, target.controller.signal).then(() => {
+        if (target !== run || target.finished) return;
+        for (const uri of target.missing) if (complete.has(recordingKey(uri))) target.missing.delete(uri);
+        sync();
+      });
       if (!songs.size) {
         target.finished = true;
         restore(target);
@@ -85,11 +91,14 @@ export function autoRecordPlaylist(host: Host, sync: () => void) {
     stop,
     sealed(uri: string) {
       if (!run || run.finished) return;
+      const aliases = recordingAliases(recordingKey(uri));
       if (run.checking) {
-        run.savedDuringCheck.add(uri);
+        for (const alias of aliases) run.savedDuringCheck.add(alias);
         return;
       }
-      if (!run.missing.delete(uri)) return;
+      const before = run.missing.size;
+      for (const alias of aliases) run.missing.delete(alias);
+      if (before === run.missing.size) return;
       // Re-read before pausing in case the playlist changed during recording.
       if (!run.missing.size) void check(run);
     },

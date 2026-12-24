@@ -1,4 +1,5 @@
 import { recordingLabel } from "./captured-replay";
+import { recordingAliases, recordingKey } from "./recording-identity";
 import { Dropdown } from "../dropdown";
 import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { AudioLines, ChevronRight, Download, HardDrive, RotateCcw, SkipForward, Square, Trash2 } from "lucide-react";
@@ -93,6 +94,7 @@ export function RecordingDetails({ view, track, capture, percent, isLegacy, lega
   const [seeking, setSeeking] = useState(false);
   const [error, setError] = useState("");
   const { status, skipComplete, retryMissing } = useSyncExternalStore(capture.subscribe, capture.state);
+  const shared = track && recordingAliases(recordingKey(track.uri)).length > 1;
   const complete = percent === 100;
   async function exportRecording() {
     setExporting(true);
@@ -107,6 +109,7 @@ export function RecordingDetails({ view, track, capture, percent, isLegacy, lega
       {track && <>
         <RecordingTrack key={track.uri} {...track} page={view.document} />
         <RecordingProgress id={`${id}-progress`} percent={percent} legacyPercent={legacyPercent} />
+        {!!percent && shared && <p>Releases with the same ISRC share this recording. Deleting it affects all of them.</p>}
       </>}
       {message && <p role="status">{message}</p>}
       <div className="ttml-recording-actions">

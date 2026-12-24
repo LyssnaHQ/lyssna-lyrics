@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { PlaylistExportMenu } from "./playlist-export-menu";
 import { playlistColumnOrder } from "./playlist-column-order";
+import { matchRecordingRows, recordingKey } from "./recording-identity";
 import { getSettings, SETTINGS_CHANGED_EVENT } from "../enhancements/config";
 import type { Host } from "../host";
 import { playlistId } from "../spotify-song";
@@ -12,6 +13,7 @@ import { exportStored, type RecordedPlaylist } from "./stored-export";
 import { recordingExportEnabled, type RecordingFormat } from "./recording-export";
 
 type Row = { uri?: string; uid?: string; name?: string; artists?: { name?: string }[]; album?: { name?: string };
+  metadata?: { isrc?: string }; external_ids?: { isrc?: string };
   duration?: { milliseconds?: number } | number; duration_ms?: number; addedAt?: string | number; added_at?: string;
   addedBy?: { uri?: string } | string; dateAdded?: number | string };
 export async function readRecordedPlaylist(id: string, signal: AbortSignal): Promise<RecordedPlaylist> {
@@ -28,6 +30,7 @@ export async function readRecordedPlaylist(id: string, signal: AbortSignal): Pro
     if (!items.length && tracks.length < (page.totalLength ?? 0)) throw new Error("Incomplete playlist.");
     for (const row of items) {
       tracks.push({ position: tracks.length + 1, uri: row?.uri ?? "", uid: row?.uid, title: row?.name ?? "",
+        isrc: row?.metadata?.isrc ?? row?.external_ids?.isrc,
         artists: row?.artists?.map(a => a.name).filter(Boolean).join(", ") ?? "", album: row?.album?.name,
         duration: typeof row?.duration === "number" ? row.duration : row?.duration?.milliseconds ?? row?.duration_ms,
         addedAt: row?.addedAt ?? row?.added_at ?? row?.dateAdded ?? null,
@@ -40,8 +43,11 @@ export async function readRecordedPlaylist(id: string, signal: AbortSignal): Pro
 }
 
 export type SavedTrack = Awaited<ReturnType<typeof listRecordedTracks>>[number];
-export function playlistFiles(playlist: RecordedPlaylist, saved: Map<string, SavedTrack>) {
-  return [...new Set(playlist.tracks.map(t => t.uri))].flatMap(uri => saved.get(uri) ?? []);
+export function playlistFiles<T extends { key: string }>(playlist: RecordedPlaylist, saved: Map<string, T>) {
+  return [...new Set(playlist.tracks.map(t => t.uri))].flatMap(uri => {
+    const item = saved.get(recordingKey(uri));
+    return item ? [{ ...item, key: uri }] : [];
+  });
 }
 
 export function startPlaylistRecordings(host: Host) {
@@ -142,16 +148,15 @@ export function startPlaylistRecordings(host: Host) {
     const durations = new Map(playlist.tracks.map(t => [t.uri, t.duration]));
     const saved = new Map<string, RecordingCoverage>();
     for (const item of records) {
-      if (!durations.has(item.key)) continue;
       saved.set(item.key, item.coverage);
-      if (!durations.get(item.key)) durations.set(item.key, item.duration);
+      if (durations.has(item.key) && !durations.get(item.key)) durations.set(item.key, item.duration);
     }
     const songs = playlist.tracks.filter(t => /^spotify:(track|local):/.test(t.uri));
     const complete = new Set<string>();
     function update() {
       complete.clear();
       for (const [key, entry] of saved) if (entry.sealed) complete.add(key);
-      const count = songs.filter(t => complete.has(t.uri)).length;
+      const count = songs.filter(t => complete.has(recordingKey(t.uri))).length;
       if (menu) menu.render(createElement(PlaylistExportMenu, { count, total: songs.length, start: startExport }));
       else header.textContent = count + "/" + songs.length + " recorded";
       schedule();
@@ -172,8 +177,9 @@ export function startPlaylistRecordings(host: Host) {
         const list = row.closest<HTMLElement>('[role="grid"]');
         if (!list || (activeGrid && list !== activeGrid)) continue;
         activeGrid = list;
-        const entry = saved.get(uri);
-        const percent = complete.has(uri) ? 100 : recordingPercent(entry, durations.get(uri) || 0, false) ?? 0;
+        const key = recordingKey(uri);
+        const entry = saved.get(key);
+        const percent = complete.has(key) ? 100 : recordingPercent(entry, durations.get(uri) || 0, false) ?? 0;
         let ring = row.querySelector<HTMLElement>(":scope > .lyssna-recorded-ring");
         if (!ring) {
           const marker = document.createElement("span");
@@ -231,6 +237,7 @@ export function startPlaylistRecordings(host: Host) {
       if (!recordingExportEnabled()) throw new Error("Export disabled.");
       const job = new AbortController();
       const latest = await readRecordedPlaylist(id, job.signal);
+      await matchRecordingRows(latest.tracks, job.signal);
       const files = playlistFiles(latest, new Map((await listRecordedTracks()).map(item => [item.key, item])));
       return exportStored(host, files, format, job, latest);
     }
@@ -241,21 +248,26 @@ export function startPlaylistRecordings(host: Host) {
     }, { signal });
     window.addEventListener(savedAudioUpdated, event => {
       const coverage: RecordingCoverage = (event as CustomEvent).detail;
-      if (!durations.has(coverage.uri)) return;
+      const firstSave = !saved.has(coverage.uri);
       const wasFull = complete.has(coverage.uri);
       saved.set(coverage.uri, coverage);
+      if (firstSave) void matchRecordingRows(songs, signal).then(() => { if (!signal.aborted) update(); });
       if (wasFull !== !!coverage.sealed) update();
       else schedule();
     }, { signal });
     window.addEventListener(SETTINGS_CHANGED_EVENT, schedule, { signal });
     observer.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ["href", "data-uri", "aria-rowindex"] });
     update();
+    await matchRecordingRows(songs, signal);
+    if (signal.aborted) return;
+    update();
+    const keys = new Set(songs.map(song => recordingKey(song.uri)));
     // Older tracks may predate the seal. Inspect timing only near 100%.
     for (const item of records) {
       if (signal.aborted) break;
       const duration = durations.get(item.key) || item.duration;
       const { sealed, frames, sampleRate } = item.coverage;
-      if (!saved.has(item.key) || item.version === 4 || sealed || !duration || !couldBeComplete(frames, duration, sampleRate)) continue;
+      if (!keys.has(item.key) || item.version === 4 || sealed || !duration || !couldBeComplete(frames, duration, sampleRate)) continue;
       if (await isRecordingComplete(item.key, duration).catch(() => false) && saved.get(item.key) === item.coverage) {
         item.coverage.sealed = true;
         update();

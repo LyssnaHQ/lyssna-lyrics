@@ -10,9 +10,10 @@ import { couldBeComplete, type RecordingCoverage, type SavedRecording } from "./
 import { downloadStoredFile, encodeRecording, recordingExportEnabled, type RecordingFormat } from "./recording-export";
 import { exportSavedAudio, readRecordingMetadata } from "./recording-metadata";
 import { within } from "./current-lyrics";
+import { resolveRecording } from "./recording-identity";
 
 export type PlaylistSong = {
-  uri: string; uid?: string; title: string; artists: string; album?: string; duration?: number;
+  uri: string; uid?: string; title: string; artists: string; album?: string; duration?: number; isrc?: string;
   addedAt: string | number | null; addedBy?: string; position: number;
 };
 export type RecordedPlaylist = { uri: string; name: string; tracks: PlaylistSong[] };
@@ -60,8 +61,9 @@ async function prepare(host: Host, item: Item, format: RecordingFormat | "cover"
   const duration = knownDuration || track?.duration_ms;
   if (fullOnly && !duration) return;
   const playable = item.coverage?.legacy ?? item.coverage;
-  if (fullOnly && duration && playable && !couldBeComplete(playable.frames, duration, playable.sampleRate)) return;
-  const audio = await request<SavedRecording | undefined>(worker(), { action: "read", key: item.key, duration }, signal);
+  if (fullOnly && duration && playable && !playable.sealed && !couldBeComplete(playable.frames, duration, playable.sampleRate)) return;
+  const key = await resolveRecording(item.key, duration);
+  const audio = await request<SavedRecording | undefined>(worker(), { action: "read", key, duration }, signal);
   if (!audio || (fullOnly && !audio.full)) return;
   signal?.throwIfAborted();
   const metadata = await readRecordingMetadata(host, {
