@@ -1,5 +1,12 @@
 # Lyssna Lyrics patch notes
 
+## v1.9.0-86970043
+
+### ✍️ TTML Creator
+
+- **Calibrate Offset** now checks your taps at two speeds. Both rounds must agree before you can apply a suggestion.
+- If timing drifts, taps vary too much, or the adjustment would exceed 80 ms, Creator explains why it kept your current offset.
+
 ## v1.9.0-a3d8fd0f
 
 ### ✍️ TTML Creator
