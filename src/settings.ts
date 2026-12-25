@@ -90,6 +90,7 @@ export const defaults = {
   lyrics_early_scroll: true,
   lyrics_early_scroll_ms: 200,
   lyrics_smooth_scroll: true,
+  lyrics_compact_snap: true,
   lyrics_follow_button: true,
   lyrics_right_align: false,
   lyrics_flip_duet: false,

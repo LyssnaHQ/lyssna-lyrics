@@ -258,6 +258,12 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           "smooth scroll spring glide",
         ),
         flag(
+          "lyrics_compact_snap",
+          "Snap when seeking",
+          "Lyrics on the Now Playing card jump to the new line instead of gliding there.",
+          "seek jump glide instant now playing card compact",
+        ),
+        flag(
           "lyrics_follow_button",
           "Show scroll to active button",
           "While you scroll through lyrics, show a button that returns to the current line.",

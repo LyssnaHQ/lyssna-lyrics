@@ -24,6 +24,7 @@ const revisions: Record<string, { revision: number; label?: "Updated"; parents?:
   lyrics_new_year_firework_volume: { revision: 3, label: "Updated", parents: ["seasonal"] },
   lyrics_new_year_every_midnight: { revision: 2, label: "Updated", parents: ["seasonal"] },
   lyrics_new_year_lower_music: { revision: 1, parents: ["seasonal"] },
+  lyrics_compact_snap: { revision: 1 },
   space_gravity: { revision: 1, label: "Updated" },
   gravity_max_rotation: { revision: 1 },
   gravity_rotation_speed: { revision: 1 },
