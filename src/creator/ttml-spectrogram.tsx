@@ -844,17 +844,17 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       if (!dragMoved.current && Math.abs(event.clientX - drag.x) < 3) return;
       dragMoved.current = true;
       lastX = event.clientX;
-      setPreview(edit(lastX, event.shiftKey, event.altKey));
+      setPreview(edit(lastX, !event.shiftKey, event.altKey));
     };
     const changeSnap = (event: KeyboardEvent) => {
       if (event.key === "Shift" && dragMoved.current && !event.repeat)
-        setPreview(edit(lastX, event.shiftKey, event.altKey));
+        setPreview(edit(lastX, !event.shiftKey, event.altKey));
     };
     const finish = (event: PointerEvent) => {
       if (event.pointerId !== drag.pointerId) return;
       if (event.type === "pointerup" && dragMoved.current) {
         const { lines, onLines } = dragging.current;
-        const next = edit(event.clientX, event.shiftKey, event.altKey);
+        const next = edit(event.clientX, !event.shiftKey, event.altKey);
         if (next !== lines) onLines(next);
       }
       setDrag(null);
@@ -1130,7 +1130,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                       top: `${100 * segment.lane / segment.rows}%`,
                     } as React.CSSProperties
                   }
-                  title={`${segment.text} ${formatTime(segment.start)} – ${formatTime(segment.end)}\nHold Shift while dragging to snap.`}
+                  title={`${segment.text} ${formatTime(segment.start)} – ${formatTime(segment.end)}\nHold Shift while dragging to move freely.`}
                   onPointerDown={(event) => {
                     event.stopPropagation();
                     if (segment.whole || (!event.shiftKey && !event.ctrlKey && !event.metaKey)) onCursor(segment.at);
