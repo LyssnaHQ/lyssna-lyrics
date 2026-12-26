@@ -70,6 +70,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 1099cf9b | Check word timing without string keys | 2,641,408 | 1,341.36 |
 | 6aa4f048 | Reuse timing labels in the creator | 2,641,473 | 1,341.42 |
 | 8659d25d | Preserve observers across line edits | 2,641,588 | 1,341.45 |
+| 06008abc | Reuse unchanged lyric elements | 2,642,592 | 1,341.79 |
+| 54ec2092 | Copy offscreen heights by index | 2,642,601 | 1,341.80 |
+| 3b67b242 | Repack ten WOFF2 streams | 2,641,193 | 1,340.52 |
+| ce60d565 | Merge overlapping clock times near the last edit | 2,641,260 | 1,340.57 |
 
 ## Clean builds at 6761838c
 
@@ -144,6 +148,13 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Time labels.** Compared 20,000 rendered elements using production React. Over 600 updates of 18 rows with 13 pairs of labels each, the median for element preparation fell from 7.56 to 2.16 ms for unchanged rows, 8.17 to 3.04 ms for scrolling and 7.78 to 2.84 ms for edits. Including first-time formatting, cold batches were similar at 28.82 and 28.24 ms. Each editor keeps up to 1,024 start and 1,024 end elements.
 - **Row visibility.** With simulated observers, alternating 500 and 501 lines for 100 cycles reduced queries and observer creations from 100 to one and observe calls from 50,100 to 550. Checked 253 viewport snapshots per version, including node swaps, track changes, shrinking below the windowing threshold and cleanup.
 - **Build check.** At 8659d25d the isolated install produced the same SHA-256 as the working build. The seasonal build stayed at 34,598 bytes. With archived master as the baseline, final modules including notices measured 1,622,209 versus 1,352,042 bytes with Node gzip. Median module construction across 21 alternating runs fell from 42.84 to 30.13 ms. Splitting the editor using a dynamic import increased combined gzip size and emitted separate files. Kept the single module.
+
+## Playback rows and editor timing
+
+- **Row reuse.** Compared 104,580 row outputs in each of two production React workloads with f2afc413, including provisional rows, seeks, voice fades, countdowns and changes in blur. Over 140 updates of 500 lines with a moving 15-line viewport, the renderer created 2,381 fragments instead of 70,000. Median element preparation over nine runs fell from 25.75 to 5.95 ms. With frequent viewport resets, 17,381 fragments took 11.37 ms versus 25.33 ms. These figures exclude DOM work. Cold timings varied. Reading the existing element props halved the extra retained heap to about 28 kB per 500 lines, measured over eleven runs with forced collection.
+- **Offscreen heights.** Compared 1,632 immutable snapshots and scroll offsets with 06008abc using simulated visibility and resize observers on 25 to 1,500 rows. The nine-run median for 1,200 two-row visibility changes fell from 14.89 to 0.31 ms at 500 lines and 50.99 to 0.86 ms at 1,500. Indexed lookups also preserved all 104,580 moving-window row outputs.
+- **Font streams.** Saved 1,060 WOFF2 bytes and 1,408 module bytes without changing a decoded font table. From 54ec2092, recompress the Brotli payload of each WOFF2 at quality 11 with Brotli 1.2.0. Use generic mode with window 22 except for Inter Cyrillic Extended (generic, 16) and Inter Greek (font, 15). Update the payload and file lengths, pad to four bytes and keep only smaller files.
+- **Overlapping edits.** Compared 652,398 distinct clock boundaries and line spans across 520 drafts against 3b67b242. Equal times advance together at the upper bound. Over eleven runs of 120 edits in 500-line drafts, median timing preparation fell from 5.00 to 4.38 ms for ordered rows, 20.24 to 5.52 ms for backing vocals with readings, 34.35 to 6.78 ms for densely overlapping rows and 67.21 to 20.69 ms for shuffled rows. A typed array for every draft slowed the ordered case. Only edits crossing more than the last 64 entries use native typed-array sorting.
 
 ## Follow-up measurements
 

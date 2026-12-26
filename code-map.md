@@ -17,7 +17,7 @@ Start with the symptom. Follow the named functions when line numbers move. See t
 ### Playback updates
 
 - [usePosition](src/playback.ts) and the editor share [one frame request per window](src/playback-frames.ts). [LyricsDisplay](src/lyssna/renderer.tsx) sends intermediate frames directly to the animator, ink and countdown. Check [lyric-timeline.ts](src/lyssna/lyric-timeline.ts) when a row changes too soon or too late.
-- [AnimationSchedule](src/lyssna/animation-schedule.ts) queues rows by start time. The animator keeps them active until their springs settle. [LyricRow](src/lyssna/lyric-row.tsx) renders each row and [useDistantRows](src/lyssna/use-distant-rows.ts) measures offscreen placeholders.
+- [AnimationSchedule](src/lyssna/animation-schedule.ts) queues rows by start time. The animator keeps them active until their springs settle. [createLyricRows](src/lyssna/lyric-rows.tsx) keeps the latest fragment per line. [LyricRow](src/lyssna/lyric-row.tsx) renders each changed row and [useDistantRows](src/lyssna/use-distant-rows.ts) tracks placeholder heights by line index.
 - [HighlighterWords](src/lyssna/highlighter.tsx) batches reads before painting. [Timing](src/lyssna/highlighter-timing.ts) sets word handoffs. [Layout](src/lyssna/highlighter-layout.ts) measures rows and caches masks between pauses. A resize clears the layout, while a style change invalidates just the affected syllable's motion.
 - [gravity-timeline.ts](src/lyssna/gravity-timeline.ts) selects the visible phrases in Space Gravity. Include each new visibility transition in the prepared boundaries so it takes effect during playback and after seeks.
 
