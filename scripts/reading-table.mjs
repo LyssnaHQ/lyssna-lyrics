@@ -37,6 +37,7 @@ export async function readingTable(path) {
   const frequency = new Map();
   for (const text of han) frequency.set(text, (frequency.get(text) ?? 0) + 1);
   const terms = [...frequency.keys()].sort((a, b) => frequency.get(b) - frequency.get(a));
+  if (terms.some(text => /[^A-Za-z]/.test(text))) throw new Error("Invalid Han reading");
   const repeated = terms.findLastIndex(text => frequency.get(text) > 1) + 1;
   if (repeated > 240 + 15 * 256) throw new Error("Too many repeated readings");
   const dictionary = terms.slice(0, repeated).concat(terms.slice(repeated).reverse());

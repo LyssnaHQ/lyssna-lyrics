@@ -62,6 +62,18 @@ export function offlineReader(buffer: ArrayBuffer) {
     return page?.[code & 255] ?? "";
   }
 
+  // Only mixed text with Han needs spacing. Cache Unicode properties
+  // for the script pages it actually uses. Zero denotes an unseen entry.
+  const kinds: Uint8Array[] = [];
+  function kindOf(code: number) {
+    if (code >= 0xac00 && code <= 0xd7a3) return 0;
+    if (code < 128) return classify(code);
+    const page = kinds[code >>> 8] ??= new Uint8Array(256);
+    const offset = code & 255;
+    if (!page[offset]) page[offset] = classify(code) + 1;
+    return page[offset] - 1;
+  }
+
   return function transliterate(text: string) {
     const spaceWords = hanPattern.test(text);
     let result = "";
@@ -74,11 +86,13 @@ export function offlineReader(buffer: ArrayBuffer) {
       const value = code < 128 ? text[i] : lookup(code);
       if (!value) continue;
       if (spaceWords) {
-        const kind = classify(code);
-        if (needsSpace(previous, kind) && !separator.test(value) && !separator.test(last.slice(-1)))
-          result += " ";
+        // The build verifies that dense Han readings contain letters only.
+        const plain = code >= 0x4e00 && code <= 0x9ffc;
+        const kind = plain ? HAN : kindOf(code);
+        if (needsSpace(previous, kind) && (plain || !separator.test(value)) &&
+            (!last || !separator.test(last.slice(-1)))) result += " ";
         previous = kind;
-        last = value;
+        last = plain ? "" : value;
       }
       result += value;
     }
@@ -95,7 +109,6 @@ function classify(code: number) {
     const lower = code | 32;
     return lower >= 97 && lower <= 122 ? LATIN : 0;
   }
-  if (code >= 0x4e00 && code <= 0x9ffc) return HAN;
   const char = String.fromCharCode(code);
   return (hanPattern.test(char) ? HAN : 0) |
     (/\p{Script_Extensions=Latin}/u.test(char) ? LATIN : 0) |
