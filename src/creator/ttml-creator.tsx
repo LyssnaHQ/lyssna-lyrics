@@ -1,3 +1,4 @@
+import { downloadBlob } from "../download";
 import { listen } from "../listen";
 import { indexSelection, selectRange } from "./creator-selection";
 import { problems, progress } from "./timing-progress";
@@ -3305,15 +3306,11 @@ export function TtmlCreator({
   const download = (format: ExportFormat | "ttml" = "ttml") => {
     if (!track) return;
     setExporting(false);
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(
-      new Blob([format === "ttml" ? ttml() : exportLyrics(format, lines)], {
-        type: format === "ttml" ? "application/ttml+xml" : "text/plain",
-      }),
-    );
-    link.download = fileName(creatorTrackMeta(track)).replace(/\.ttml$/, `.${format}`);
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    const blob = new Blob([format === "ttml" ? ttml() : exportLyrics(format, lines)], {
+      type: format === "ttml" ? "application/ttml+xml" : "text/plain",
+    });
+    const name = fileName(creatorTrackMeta(track)).replace(/\.ttml$/, `.${format}`);
+    downloadBlob(blob, name, document, 10_000);
   };
   const importFile = async (file: File) => {
     if (lockText.current) return;

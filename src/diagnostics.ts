@@ -1,4 +1,4 @@
-import { downloadStoredFile } from "./creator/recording-export";
+import { downloadStoredFile } from "./download";
 import { diagnosticEnvironment } from "./diagnostic-environment";
 
 type Area = "creator" | "review" | "dj" | "api" | "lyrics";

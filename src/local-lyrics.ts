@@ -1,3 +1,4 @@
+import { downloadBlob } from "./download";
 import type { Line, Lyrics, Word } from "./lyssna/types";
 import type { TransferLyrics } from "./lyssna/transfer-format";
 import { fromLrc } from "./lrc";
@@ -443,11 +444,7 @@ export async function removeLocalLyrics(uri: string, reset = false) {
 }
 
 export function downloadTtml(entry: TransferLyrics) {
-  const url = URL.createObjectURL(new Blob([entry.text], { type: entry.kind === "ttml" ? "application/ttml+xml" : "text/plain" }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
+  const blob = new Blob([entry.text], { type: entry.kind === "ttml" ? "application/ttml+xml" : "text/plain" });
   const name = [entry.name || entry.uri, entry.artists].filter(Boolean).join(" - ");
-  anchor.download = `${name.replace(/[<>:"/\\|?*]/g, "_")}.${entry.kind}`;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  downloadBlob(blob, `${name.replace(/[<>:"/\\|?*]/g, "_")}.${entry.kind}`);
 }

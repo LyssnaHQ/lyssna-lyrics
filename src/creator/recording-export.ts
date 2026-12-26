@@ -1,3 +1,4 @@
+import { downloadStoredFile } from "../download";
 import { startScriptWorker } from "../inline-assets";
 import workerSource from "./recording-export-worker.js?inline-script";
 import type { RecordingMetadata } from "./recording-metadata";
@@ -36,13 +37,4 @@ export async function encodeRecording(wav: Blob, format: RecordingFormat, metada
 export async function downloadRecording(wav: Blob, name: string, format: RecordingFormat, metadata: RecordingMetadata) {
   const blob = await encodeRecording(wav, format, metadata);
   downloadStoredFile(blob, name, format);
-}
-
-export function downloadStoredFile(blob: Blob, name: string, extension: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${name.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").trim().slice(0, 160) || "Lyssna export"}.${extension}`;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }

@@ -9,7 +9,7 @@ import { createCardRenderer, type CardStyle } from "./wrapped-card";
 import { WrappedDeck } from "./wrapped-deck";
 import { WrappedPlaceScene, WrappedPlaceTracks } from "./wrapped-place";
 import { wrappedPlaylistCover } from "./wrapped-spotify";
-import { downloadStoredFile } from "./creator/recording-export";
+import { downloadStoredFile } from "./download";
 
 export const LEAD_MS = 420;
 
