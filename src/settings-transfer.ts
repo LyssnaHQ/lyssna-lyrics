@@ -3,10 +3,11 @@ import { orderedSources, sourceIds } from "./lyric-sources";
 import { cleanAnimatorValues, cleanSavedPresets } from "./lyssna/animator-tuning";
 import { downloadTransfer, isRecord, parseTransfer, pluginPreferences, standalonePreferences, TRANSFER_LIMIT, type SettingsTransfer } from "./lyssna/transfer-format";
 import { defaults, normalizeAppleAnimatedArtwork, normalizeAppleSyncPreference, normalizeSectionDisplay, type Settings } from "./settings";
-import { catalogueId, isSongUri, spotifySongKey, spotifySongUri } from "./spotify-song";
+import { exportSongOffsets, importSongOffsets } from "./song-offsets";
+import { isSongUri } from "./spotify-song";
 
 export async function exportSettings(settings: Settings) {
-  const offsets = Object.fromEntries(Object.entries(settings.lyric_song_offsets).map(([id, offset]) => [spotifySongUri(id), offset]));
+  const offsets = exportSongOffsets(settings.lyric_song_offsets, "backup");
   const { recording_output: _device, ...portable } = settings;
   const file: SettingsTransfer = {
     format: "lyssna-settings", version: 1, source: "standalone", exportedAt: new Date().toISOString(),
@@ -68,10 +69,7 @@ export function validatePreferences(input: Record<string, unknown>) {
     patch.lyrics_sources_disabled = patch.lyrics_sources_disabled.filter(id => sourceIds.includes(id));
   }
   if (isRecord(patch.lyric_song_offsets)) {
-    patch.lyric_song_offsets = Object.fromEntries(Object.entries(patch.lyric_song_offsets).flatMap(([uri, offset]) => {
-      const id = spotifySongKey(uri) ?? catalogueId.exec(uri)?.[0];
-      return id && typeof offset === "number" && Number.isFinite(offset) && Math.abs(offset) <= 10_000 ? [[id, offset]] : [];
-    }));
+    patch.lyric_song_offsets = importSongOffsets(patch.lyric_song_offsets, "backup");
   }
   if (isRecord(patch.lyrics_animator)) {
     const animator = patch.lyrics_animator;
