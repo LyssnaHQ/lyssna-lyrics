@@ -36,7 +36,6 @@ import {
 import {
   ArrowLeft, ArrowLeftRight, ArrowRight, BetweenHorizontalEnd, BetweenHorizontalStart, BookmarkPlus,
   CornerDownLeft, Eraser, Layers, Link2, Merge, MessageSquare, Pencil, Replace, Space, TextSelect, TimerOff, Users,
-  ChevronDown,
   ListChecks, Check,
   Copy,
   Download,
@@ -256,6 +255,7 @@ import {
   sameDraftLines,
   writeDraft,
 } from "./ttml-saves";
+import { type SaveList, SavesDialog } from "./ttml-saves-dialog";
 import { SPLITS_KEY, cutAt, fitSplitToTiming, readLearnedSplits, suggestSplit } from "./ttml-syllables";
 import {
   type MenuAction,
@@ -916,10 +916,10 @@ export function TtmlCreator({
   // These actions add source text or combine existing units. They never
   // write the displayed romanization back into the source lyrics.
   const setStructure = useCallback((next: CreatorLine[]) => setLines(next, undefined, { structure: true }), [setLines]);
-  const loadSourceLines = (next: CreatorLine[]) => {
+  const loadSourceLines = useCallback((next: CreatorLine[]) => {
     setLines(next, undefined, { colors: voicePalette(next) });
     setLineSync(detectLineSync(next));
-  };
+  }, [setLines]);
   const restoreHistory = useCallback((from: "past" | "future", to: "past" | "future") => {
     const entry = history.current[from].at(-1);
     if (!entry || (lockText.current && (entry.draft || (!entry.structure && !sameCreatorText(linesRef.current, entry.lines))))) return;
@@ -3326,10 +3326,7 @@ export function TtmlCreator({
     }
   };
 
-  const [saves, setSaves] = useState<{
-    songs: SavedSong[];
-    versions: DraftVersion[];
-  } | null>(null);
+  const [saves, setSaves] = useState<SaveList | null>(null);
   const [olderSaves, setOlderSaves] = useState(false);
   const openSaves = () => {
     if (flushDraft()) snapshot(false);
@@ -3341,7 +3338,7 @@ export function TtmlCreator({
         () => {},
       );
   };
-  const restore = (version: DraftVersion) => {
+  const restore = useCallback((version: DraftVersion) => {
     if (lockText.current) return;
     setReviewEdit(undefined);
     setDraftReview(undefined);
@@ -3353,8 +3350,8 @@ export function TtmlCreator({
     setCursor({ line: 0, unit: 0 });
     setSaves(null);
     notify(`Restored the save from ${savedLabel(version.savedAt)}.`);
-  };
-  const forget = (song: SavedSong) => {
+  }, [loadSourceLines, notify]);
+  const forget = useCallback((song: SavedSong) => {
     if (song.uri === track?.uri) {
       flushDraft(false);
       versions.current = { changed: false };
@@ -3369,118 +3366,12 @@ export function TtmlCreator({
           },
       ),
     ).catch(() => notify("Could not delete all saves. Check storage and try again.", true));
-  };
+  }, [track, flushDraft, notify]);
+  // Labels depend on the local day. Playback updates can reuse the whole list.
   const savesDialog = saves && (
-    <div className="ttml-dialog-backdrop" {...dismissOnBackdrop(() => setSaves(null))}>
-      <div
-        className="ttml-dialog ttml-saves"
-        role="dialog"
-        aria-label="TTML saves"
-        onClick={stopPropagation}
-      >
-        <header>
-          <h3>Saves</h3>
-          <button onClick={() => setSaves(null)} aria-label="Close saves">
-            <X size={16} />
-          </button>
-        </header>
-        <p className="ttml-hint">
-          Drafts save automatically. A dated version is kept every 10 minutes,
-          whenever you leave a song and when you press {IS_MAC ? "Cmd" : "Ctrl"}
-          +S, up to 10 per song.
-        </p>
-        {track && (
-          <section>
-            <h4>Versions of {track.name}</h4>
-            {saves.versions.length ? (
-              <ul>
-                {saves.versions
-                  .slice(0, olderSaves ? undefined : 2)
-                  .map((version) => (
-                    <li key={version.id ?? version.savedAt}>
-                      <span>
-                        <strong>{savedLabel(version.savedAt)}</strong>
-                        <small>
-                          {version.lines.length} line
-                          {version.lines.length === 1 ? "" : "s"}
-                        </small>
-                      </span>
-                      <button disabled={textLocked} onClick={() => restore(version)}>Restore</button>
-                    </li>
-                  ))}
-                {saves.versions.length > 2 && (
-                  <li className="ttml-saves-more">
-                    <button
-                      aria-expanded={olderSaves}
-                      onClick={() => setOlderSaves(!olderSaves)}
-                    >
-                      {olderSaves
-                        ? "Hide older versions"
-                        : `${saves.versions.length - 2} older version${saves.versions.length === 3 ? "" : "s"}`}
-                      <ChevronDown
-                        size={15}
-                        className={olderSaves ? "open" : ""}
-                      />
-                    </button>
-                  </li>
-                )}
-              </ul>
-            ) : (
-              <p className="ttml-hint">No earlier versions yet.</p>
-            )}
-          </section>
-        )}
-        <section>
-          <h4>Saved songs</h4>
-          {saves.songs.length ? (
-            <ul>
-              {saves.songs.map((saved) => (
-                <li
-                  key={saved.uri}
-                  className={saved.uri === track?.uri ? "current" : ""}
-                >
-                  <span>
-                    <strong>{saved.song?.name ?? saved.uri}</strong>
-                    <small>
-                      {saved.song &&
-                        `${artistLabel(saved.song.artists)} · `}
-                      {saved.savedAt
-                        ? `Saved ${savedLabel(saved.savedAt)}`
-                        : "Saved before save times were kept"}
-                    </small>
-                  </span>
-                  {saved.uri !== track?.uri && (
-                    <button
-                      disabled={!saved.song}
-                      title={
-                        saved.song
-                          ? undefined
-                          : "Play this song to open its draft"
-                      }
-                      onClick={() => {
-                        if (saved.song) setTrack(saved.song);
-                        setSaves(null);
-                      }}
-                    >
-                      Open
-                    </button>
-                  )}
-                  <button
-                    className="danger"
-                    onClick={() => forget(saved)}
-                    aria-label={`Delete saves for ${saved.song?.name ?? saved.uri}`}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="ttml-hint">Nothing saved yet.</p>
-          )}
-        </section>
-      </div>
-    </div>
+    <SavesDialog saves={saves} track={track} today={new Date().setHours(0, 0, 0, 0)}
+      textLocked={textLocked} olderSaves={olderSaves} setOlderSaves={setOlderSaves}
+      setTrack={setTrack} setSaves={setSaves} restore={restore} forget={forget} />
   );
 
   const speedControl = <CreatorSpeed speed={shownSpeed} min={MIN_SPEED} max={MAX_SPEED}
