@@ -125,7 +125,14 @@ export function compressText() {
       if (chunk.moduleIds.includes(sourceRoot + "icons.ts")) {
         const file = new URL("../vendor/lucide-react-1.76.0/icons.json", import.meta.url);
         const shapes = JSON.parse(await readFile(file, "utf8"));
-        for (const [name, icon] of Object.entries(shapes)) assets.set(name, icon);
+        for (const [name, [nodes, ...aliases]] of Object.entries(shapes)) {
+          // A plain path only needs its drawing instructions. Keep complete
+          // attributes for other shapes and paths with additional styling.
+          const packed = nodes.map(([tag, attrs]) =>
+            tag === "path" && typeof attrs.d === "string" && Object.keys(attrs).length === 1
+              ? attrs.d : [tag, attrs]);
+          assets.set(name, [packed, ...aliases]);
+        }
       }
       // Transform order depends on worker scheduling. Keep builds reproducible.
       // Group similar data within gzip's sliding window. Small stylesheets

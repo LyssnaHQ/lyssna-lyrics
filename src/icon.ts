@@ -3,7 +3,7 @@ import type { SVGProps } from "react";
 import type shapes from "../vendor/lucide-react-1.76.0/icons.json";
 import assets from "virtual:lyssna-assets";
 
-type LucideIconNode = [string, SVGProps<SVGSVGElement>];
+type LucideIconNode = string | [string, SVGProps<SVGSVGElement>];
 type LucideProps = SVGProps<SVGSVGElement> & {
   size?: number | string;
   absoluteStrokeWidth?: boolean;
@@ -19,9 +19,14 @@ export function packedIcon(name: keyof typeof shapes) {
 // across rows and renders, changing only the attributes on the outer SVG.
 export function createIcon(name: string, nodes: LucideIconNode[], aliases: string[] = []) {
   const classes = ["lucide", ...[name, ...aliases].map(id => "lucide-" + id)].join(" ");
-  const renderShapes = (fixed: boolean) => nodes.map(([tag, attrs], key) =>
-    createElement(tag, { key, ...(fixed && { vectorEffect: "non-scaling-stroke" }), ...attrs }));
+  const renderShapes = (fixed: boolean) => nodes.map((node, key) => {
+    const stroke = fixed ? { vectorEffect: "non-scaling-stroke" } : undefined;
+    return typeof node === "string"
+      ? createElement("path", { key, ...stroke, d: node })
+      : createElement(node[0], { key, ...stroke, ...node[1] });
+  });
   let shapes: ReturnType<typeof renderShapes> | undefined;
+  let fixedShapes: ReturnType<typeof renderShapes> | undefined;
   const Icon = forwardRef<SVGSVGElement, LucideProps>(({
     size = 24, width = size, height = size, color = "currentColor", strokeWidth = 2,
     absoluteStrokeWidth, nonScalingStroke, className, children, ...props
@@ -35,7 +40,7 @@ export function createIcon(name: string, nodes: LucideIconNode[], aliases: strin
       className: className ? classes + " " + className : classes,
       ...(!accessible && { "aria-hidden": "true" }),
       ...props,
-    }, nonScalingStroke ? renderShapes(true) : (shapes ??= renderShapes(false)), children);
+    }, nonScalingStroke ? (fixedShapes ??= renderShapes(true)) : (shapes ??= renderShapes(false)), children);
   });
   Icon.displayName = name;
   return Icon;
