@@ -1,7 +1,7 @@
 import { indexSelection, selectRange } from "./creator-selection";
 import { problems, progress } from "./timing-progress";
 import { cursorAt, singingUnit } from "./creator-timeline";
-import { renderUnits, rowLayout, useRowTiming } from "./creator-rows";
+import { createTimePills, renderUnits, rowLayout, useRowTiming } from "./creator-rows";
 import { createRowSlots } from "./row-slots";
 import { ESTIMATED_ROW_HEIGHT, useRowWindow } from "./use-row-window";
 import { fileName, toTtml, untimedFormatTtml } from "./ttml-export";
@@ -17,7 +17,6 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   Fragment,
-  memo,
   type ReactNode,
   useCallback,
   useEffect,
@@ -380,16 +379,6 @@ const loadAuthor = (): MetaEntry[] => {
   }
 };
 
-const TimePill = memo(function TimePill({ ms, end }: { ms?: number; end?: boolean }) {
-  return (
-    <span
-      className={`ttml-pill${end ? " end" : ""}${ms === undefined ? " empty" : ""}`}
-    >
-      {ms === undefined ? "--:--.---" : formatTime(ms)}
-    </span>
-  );
-});
-
 function CreatorTime({ playing }: { playing: boolean }) {
   const position = useCreatorClock(playing, 0, { frameInterval: 50 });
   return <span className="ttml-time">{formatTime(position)}</span>;
@@ -683,6 +672,7 @@ export function TtmlCreator({
     tempoAudioSource, trackDuration, trackId, trackUri]);
   const heard = state.settings.lyric_offset_ms;
   const rowTiming = useRowTiming(lines);
+  const timePill = useMemo(createTimePills, [trackUri]);
   const suggestColors = !automationPaused && automation.colors && !reviewing && !draftReview;
   const { colored, withColors, singerColors, sectionSingers, wordRgb } =
     useCreatorColors(lines, trackUri, suggestColors, beginTask);
@@ -4741,7 +4731,7 @@ export function TtmlCreator({
                               className={`ttml-unit selected editing${unit.joined ? " joined" : ""}${timed(unit) ? " timed" : ""}`}
                               style={color}
                             >
-                              <TimePill ms={unit.start} />
+                              {timePill(unit.start)}
                               <input
                                 dir="auto" className="ttml-inline-word"
                                 aria-label={editingReading ? `Edit the reading of ${unit.text}` : `Edit ${unit.text}`}
@@ -4769,7 +4759,7 @@ export function TtmlCreator({
                                   }
                                 }}
                               />
-                              <TimePill ms={unit.end} end />
+                              {timePill(unit.end, true)}
                             </div>
                           );
                         return (
@@ -4823,7 +4813,7 @@ export function TtmlCreator({
                             }}
                             onContextMenu={(event) => openMenu(event, at)}
                           >
-                            <TimePill ms={unit.start} />
+                            {timePill(unit.start)}
                             <span
                               dir="auto"
                               className={`ttml-word${WORD_VOICE_CLASS[unit.sungBy ? voices.indexOf(unit.sungBy) : -1] ?? ""}${color ? " voiced" : ""}`}
@@ -4835,7 +4825,7 @@ export function TtmlCreator({
                             </span>
                             {romanizationMode === "inline" && previewReading && (reading ?? <small className="ttml-romanization-text" dir="auto">{previewReading}</small>)}
                             {hasSplitReadings && (reading ?? <span className="ttml-reading-pieces" aria-hidden="true" />)}
-                            <TimePill ms={unit.end} end />
+                            {timePill(unit.end, true)}
                           </button>
                         );
                       })}
@@ -4845,15 +4835,9 @@ export function TtmlCreator({
                   )}
                   {!writing && (
                     <div className="ttml-line-side">
-                      <TimePill ms={span?.start} />
-                      <TimePill
-                        ms={
-                          lineTimingOnly(line) || line.units.some((unit) => unit.end !== undefined)
-                            ? span?.end
-                            : undefined
-                        }
-                        end
-                      />
+                      {timePill(span?.start)}
+                      {timePill(lineTimingOnly(line) || line.units.some(unit => unit.end !== undefined)
+                        ? span?.end : undefined, true)}
                     </div>
                   )}
                   <div className="ttml-line-tools">

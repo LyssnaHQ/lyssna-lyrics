@@ -1,7 +1,7 @@
 import { creatorTimeline } from "./creator-timeline";
 import { useMemo, type ReactNode } from "react";
 import {
-  lineDirection, lineSpan, romanParts, romanPieces, timed, wordBounds, wordDirection,
+  formatTime, lineDirection, lineSpan, romanParts, romanPieces, timed, wordBounds, wordDirection,
   type CreatorLine, type CreatorUnit,
 } from "./ttml-creator-model";
 
@@ -83,6 +83,26 @@ export function useRowTiming(lines: CreatorLine[]) {
       boundaries: clockBoundaries(rows),
     };
   }, [lines]);
+}
+
+// Reuse the element itself between clock updates. Bound each cache so old
+// times from long drafts and repeated edits cannot accumulate indefinitely.
+export function createTimePills() {
+  const starts = new Map<number | undefined, ReactNode>();
+  const ends = new Map<number | undefined, ReactNode>();
+  return (ms?: number, end = false) => {
+    const pills = end ? ends : starts;
+    const cached = pills.get(ms);
+    if (cached) return cached;
+    const node = (
+      <span className={`ttml-pill${end ? " end" : ""}${ms === undefined ? " empty" : ""}`}>
+        {ms === undefined ? "--:--.---" : formatTime(ms)}
+      </span>
+    );
+    if (pills.size >= 1024) pills.clear();
+    pills.set(ms, node);
+    return node;
+  };
 }
 
 // Both the lyric and reading rows render these units. Only split words
