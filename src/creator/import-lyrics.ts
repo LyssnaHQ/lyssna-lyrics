@@ -10,20 +10,22 @@ export function canSeed(lyrics: Lyrics) {
   return !lyrics.unison && ["Imported TTML", "Imported LRC", "Lyssna", "Apple Music", "lrc.red", "LRCLIB", "Spotify"].includes(lyrics.source);
 }
 
-function attachTrailingPunctuation(line: CreatorLine): CreatorLine {
-  const units: CreatorUnit[] = [];
-  for (const unit of line.units) {
-    const previous = units.at(-1);
-    if (previous && /^[\p{Pe}\p{Pf},.!?:;…、。，．？！；：؟،؛।॥]+$/u.test(unit.text)) {
-      // Punctuation follows the word in print, even when the source gave it a separate beat.
-      units[units.length - 1] = {
-        ...previous,
-        text: previous.text + unit.text,
-        ...(previous.roman && { roman: previous.roman + unit.text }),
-      };
-    } else units.push(unit);
+/** Compact the newly imported words before sharing them with the editor. */
+function attachTrailingPunctuation(line: CreatorLine) {
+  const units = line.units;
+  let count = 0;
+  for (const unit of units) {
+    if (count && /^[\p{Pe}\p{Pf},.!?:;…、。，．？！；：؟،؛।॥]+$/u.test(unit.text)) {
+      // Keep the word's timing even if punctuation had its own beat.
+      const previous = units[count - 1];
+      previous.text += unit.text;
+      if (previous.roman) previous.roman += unit.text;
+    } else {
+      units[count++] = unit;
+    }
   }
-  return units.length === line.units.length ? line : { ...line, units };
+  if (count < units.length) units.length = count;
+  return line;
 }
 
 export function fromLyrics(lyrics: Lyrics, {
@@ -181,15 +183,18 @@ export function splitBrackets(
   line: CreatorLine,
   firstOfSong = false,
 ): CreatorLine[] {
-  if (line.background || !line.units.length) return [line];
-  const main: CreatorUnit[] = [];
+  if (line.background) return [line];
+  let main: CreatorUnit[] | undefined;
   const echoes: CreatorUnit[][] = [];
   let open: CreatorUnit[] | undefined;
-  for (const [index, unit] of line.units.entries()) {
-    if (!open && (index === 0 || !unit.joined) && unit.text.startsWith("("))
+  for (let index = 0; index < line.units.length; index++) {
+    const unit = line.units[index];
+    if (!open && (index === 0 || !unit.joined) && unit.text.startsWith("(")) {
+      main ??= line.units.slice(0, index);
       open = [];
+    }
     if (!open) {
-      main.push(unit);
+      main?.push(unit);
       continue;
     }
     open.push(unit);
@@ -198,7 +203,7 @@ export function splitBrackets(
       open = undefined;
     }
   }
-  if (open || !echoes.length) return [line];
+  if (open || !main) return [line];
   if (!main.length && firstOfSong) return [line];
   const strip = (units: CreatorUnit[]): CreatorUnit[] =>
     units
@@ -213,10 +218,11 @@ export function splitBrackets(
         return { ...unit, text, joined: index > 0 && unit.joined };
       })
       .filter((unit) => unit.text);
+  const lineTiming = lineTimingOnly(line) && line.lineTiming;
   const backgrounds = echoes.map(
     (units): CreatorLine => ({
       units: strip(units),
-      ...(lineTimingOnly(line) && { lineTiming: line.lineTiming }),
+      ...(lineTiming && { lineTiming }),
       background: true,
       direction: line.direction,
       opposite: line.opposite,
