@@ -1,3 +1,4 @@
+import type { CreatorLine } from "./ttml-creator-model";
 import parts from "./song-part-names";
 
 let names: Map<string, string> | undefined;
@@ -122,4 +123,17 @@ export function voiceStyleIndex(sungBy?: string): number | undefined {
   if (!match) return undefined;
   const parsed = Number(match[1]);
   return parsed >= 1 ? parsed - 1 : undefined;
+}
+
+/** The section a line sits in: the nearest section start at or above it. */
+export function sectionStart(lines: CreatorLine[], index: number) {
+  for (let at = index; at >= 0; at--) if (lines[at]?.part) return at;
+  return -1;
+}
+
+/** The boundary after a section starting at this line. */
+export function sectionEnd(lines: CreatorLine[], index: number) {
+  let end = index + 1;
+  while (end < lines.length && !lines[end].part) end++;
+  return end;
 }
