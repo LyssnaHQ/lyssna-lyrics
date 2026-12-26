@@ -41,6 +41,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 39b098c2 | Pack script sources and resolve audio keys once | 2,768,760 | 1,428.83 |
 | 3ee5c793 | Split and compact GLSL sources | 2,767,867 | 1,428.60 |
 | ce5a6f7f | Reuse sorted timing boundaries between edits | 2,768,129 | 1,428.69 |
+| aa4970e6 | Index durations for playlist lookups | 2,768,491 | 1,428.82 |
+| f2cb6609 | Process beat filters in blocks | 2,768,595 | 1,428.83 |
+| 71756c99 | Batch tempo search and rescore candidates | 2,769,531 | 1,429.53 |
+| 1126a0e1 | Share work scheduling for imported audio and spelling | 2,769,581 | 1,429.56 |
+| feb26be5 | Filter recording alignment candidates | 2,769,865 | 1,429.70 |
 
 ## Clean builds at 6761838c
 
@@ -83,6 +88,11 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Workers.** The first attempt increased Vite gzip by 1.19 kB by pulling the recording alias search into the worker. Resolving the URI once before dispatch saved 9,871 bytes and 0.59 kB gzip against ff476f2a. All six other script bodies, 169 earlier assets and 72 generated audio responses matched, with storage simulated. A clean build of 39b098c2 matched the working module hash. The event build stayed at 34,598 bytes.
 - **Shader files.** Packing GLSL in the common archive raised Vite gzip by 1.11 kB. Keeping each shader as its own file with whitespace removed at build saved 893 bytes and 0.23 kB gzip. All 135 GPU replay outputs matched.
 - **Editor clock.** Compared 86,553 boundaries in 180 drafts, including ties, partial timing and out-of-order edits. The median for 120 single-line edits in a 500-line draft over eleven runs fell from 24.26 to 5.02 ms in order and from 46.50 to 19.42 ms with overlapping vocals and readings.
+- **Playlists.** Compared all 52,405 lookup priorities across 500 generated playlists. Eager sorting slowed missing-duration lists from 0.657 to 0.816 ms. Lazy indexing avoided the sort in that case. Across fifteen runs of 2,000 tracks and 2,000 recordings, medians fell from 2.75 to 0.86 ms with mixed durations and 59.08 to 0.67 ms with disjoint durations. Network time is excluded.
+- **Beat filters.** Compared 20,702 onsets in 40 streams with overlaps, gaps, fractional rates and the ten-minute limit. Over nine runs processing 90 s of 48 kHz samples took 8.38 ms versus 84.11 ms for one buffer and 9.44 ms versus 85.42 ms for 128-frame chunks.
+- **Tempo search.** Repeated rotation of individual hits took 250 ms for 4,096 onsets versus 434 ms with direct trigonometry. Batching adjacent rates, trimming the search and checking potential winners directly took 46.83 ms versus 431.30 ms over seven alternating runs. With a tap hint the medians were 6.31 and 14.60 ms. All 720 final lists matched exactly. The largest observed difference across 856,771 preliminary scores was below 0.000000001. This is empirical. The search keeps a 0.0002 margin and falls back to direct scoring for long gaps, uneven grids and weak normalization.
+- **Imported audio.** Across seven runs on 60 s at 48 kHz, fallback timer counts fell from 10 to 1 for tempo preparation, 28 to 1 for 3,600 waveform buckets, and 76 to 13 for 300 voice columns. The median longest uninterrupted batch rose from 0.81 to 2.04 ms for the waveform. With immediate simulated yields, 120 s tempo preparation fell from 10.93 to 5.66 ms. CPU times for spectrum and waveform changed little. All compared buffers matched across eight rates and two channel counts. Rechecked dictionary flags and 468 suggestion lists.
+- **Recording alignment.** All 1,320 results matched across eleven sample rates with silence, noise, repeated signals and partial coverage. For a clean 48 kHz probe, median matching time across nine runs fell from 5.35 to 3.93 ms and one side of a gap from 4.63 to 1.88 ms. Caching the entire filtered search range reached 1.37 ms but used about 180 kB extra per probe. Kept the smaller version.
 
 ## Follow-up measurements
 
