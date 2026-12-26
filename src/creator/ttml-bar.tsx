@@ -52,6 +52,34 @@ export function CreatorSpeed({ speed, min, max, disabled, onChange }: {
   </div>;
 }
 
+// A compact button is always narrower than its labelled version. Find
+// the shortest leading run of icons that fits. A small resize usually
+// leaves that boundary in place, so try the last hidden label first.
+function fitToolLabels(buttons: ArrayLike<Element>, overflows: () => boolean) {
+  const total = buttons.length;
+  if (!total) return true;
+  let count = 0;
+  while (count < total && buttons[count].hasAttribute("data-icon-only")) count++;
+  // Shortcuts can be added or reordered while the editor stays open.
+  for (let i = count + 1; i < total; i++) buttons[i].removeAttribute("data-icon-only");
+  const previous = count;
+  if (count) buttons[--count].removeAttribute("data-icon-only");
+
+  let low = 0;
+  let high = total;
+  while (low < high) {
+    if (overflows()) low = count + 1;
+    else high = count;
+    // If restoring one label overflowed, try the previous fit before
+    // bisecting the rest of the range.
+    const next = low === previous && count < previous ? previous : (low + high) >>> 1;
+    while (count < next) buttons[count++].setAttribute("data-icon-only", "");
+    while (count > next) buttons[--count].removeAttribute("data-icon-only");
+  }
+  // Only the all-icon state can still overflow.
+  return count === total;
+}
+
 export function CreatorAudioFooter({ uri, canLoadAudio, transport, children, showShortcut }: {
   showShortcut: (id: Shortcut) => boolean;
   uri?: string; canLoadAudio: boolean; transport?: HTMLElement; children?: ReactNode;
@@ -100,22 +128,18 @@ export function CreatorAudioFooter({ uri, canLoadAudio, transport, children, sho
       }
       audioTools.removeAttribute("data-wrap");
       spectrumTools?.removeAttribute("data-wrap");
-      for (const button of audioButtons) button.removeAttribute("data-icon-only");
-      for (const button of spectrumButtons) button.removeAttribute("data-icon-only");
-
-      const compact = (buttons: Iterable<Element>, group: HTMLElement | null) => {
-        for (const button of buttons) {
-          const overflow = beside ? overflows(group) : overflows(audioTools) || overflows(spectrumTools);
-          if (!overflow) return false;
-          button.setAttribute("data-icon-only", "");
-        }
-        return true;
-      };
-      // Beside the transport each group has its own width budget.
-      const allAudioCompact = compact(audioButtons, audioTools);
-      if (beside || allAudioCompact) compact(spectrumButtons, spectrumTools);
-      audioTools.toggleAttribute("data-wrap", overflows(audioTools));
-      spectrumTools?.toggleAttribute("data-wrap", overflows(spectrumTools));
+      let audioCompact, spectrumCompact;
+      if (beside) {
+        // The transport separates the groups into independent grid columns.
+        audioCompact = fitToolLabels(audioButtons, () => overflows(audioTools));
+        spectrumCompact = fitToolLabels(spectrumButtons, () => overflows(spectrumTools));
+      } else {
+        audioCompact = spectrumCompact = fitToolLabels(
+          [...audioButtons, ...spectrumButtons], () => overflows(audioTools) || overflows(spectrumTools),
+        );
+      }
+      audioTools.toggleAttribute("data-wrap", audioCompact && overflows(audioTools));
+      spectrumTools?.toggleAttribute("data-wrap", spectrumCompact && overflows(spectrumTools));
     };
     const observer = new view.ResizeObserver(fit);
     observer.observe(row);
