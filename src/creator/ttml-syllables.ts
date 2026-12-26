@@ -308,6 +308,7 @@ function hyphenSplit(word: string) {
  * hyphens, keeping each hyphen on the preceding syllable.
  */
 export function repeatedPieces(text: string): string[] {
+  if (!text.includes("-")) return [text];
   const { chars, start, end, word } = core(text);
   if (!HYPHENATED.test(word)) return [text];
   const parts = word.split("-");
@@ -365,7 +366,9 @@ const MORA_TAIL =
 const OPENING = /^[([{<「『（【《〈〔｢“‘«‹¿¡]$/u;
 
 export function symbolPieces(text: string): string[] {
-  if (/^[a-zA-Z0-9]+$/.test(text)) return [text];
+  // These scripts stay in a single run. The listed punctuation can
+  // only attach to that run, never start a second one.
+  if (/^[a-zA-Z0-9.,!?;:'’"-]+$/.test(text)) return [text];
   const pieces: string[] = [];
   let run = "";
   let carry = "";

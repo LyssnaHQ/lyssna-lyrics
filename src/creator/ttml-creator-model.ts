@@ -1,3 +1,5 @@
+import { runsOn, textOf, textUnits } from "./creator-text";
+export { runsOn, textOf } from "./creator-text";
 import { selectedUnitsByLine } from "./creator-selection";
 import { balanceStyles, headerStyles, OWN_WORD, plain, styleVoice, tokenize, unmark, wordOf, type Token } from "./genius-tokens";
 import { alignWords, sameWord } from "./word-alignment";
@@ -5,7 +7,7 @@ import { lyricDirection } from "../lyssna/text-direction";
 import type { Line, Lyrics, Word } from "./types";
 import type { VoiceColors } from "./voice-palette";
 import { ttmlLinesInSourceOrder } from "../local-lyrics";
-import { correctIng, correctedSplit, cutAt, learnedKey, refineBeats, repeatedPieces, suggestSplit, symbolPieces, type LearnedSplits } from "./ttml-syllables";
+import { correctIng, correctedSplit, cutAt, learnedKey, refineBeats, suggestSplit, symbolPieces, type LearnedSplits } from "./ttml-syllables";
 import {
   artistNames,
   bareSongPart,
@@ -1076,11 +1078,6 @@ export interface GeniusChanges {
   earlier: { line: number; label: string }[];
 }
 
-export const textOf = (line: CreatorLine) =>
-  line.units
-    .map((unit, index) => (index && !unit.joined ? " " : "") + unit.text)
-    .join("");
-
 /** What Sections or Lyrics fixes from Genius changed, for a look before
  *  keeping it. */
 export function geniusChanges(
@@ -1206,21 +1203,6 @@ function enclosed(text: string) {
   return true;
 }
 
-function textUnits(body: string, editing: boolean) {
-  const units: CreatorUnit[] = [];
-  for (const word of body.split(/\s+/)) {
-    const parts = word.split("|").filter(Boolean);
-    // In Edit text, the pipes are the existing timing boundaries. A single
-    // timed span may contain several characters that normally split apart.
-    const pieces = editing ? parts : parts.flatMap(symbolPieces).flatMap(repeatedPieces);
-    pieces.forEach((text, index) => units.push({
-      text,
-      joined: units.length > 0 && (index > 0 || (!editing && runsOn(units[units.length - 1].text))),
-    }));
-  }
-  return units;
-}
-
 /**
  * Plain text to lines. One lyric line per text line; `|` splits a word into
  * syllables; a line wrapped in parentheses is a background vocal; a `v2:`
@@ -1262,9 +1244,6 @@ export function parseText(text: string, { bareSections = false, previous }: {
   if (section) lines.push(emptySection(section));
   return previous?.length ? keepTimings(previous, lines) : lines;
 }
-
-/** "eigh-" runs straight on into the next word, with no space. */
-export const runsOn = (text: string) => /[\p{L}\p{N}’']-$/u.test(text);
 
 /**
  * Joins every word that follows one left open with a hyphen, fixing drafts
