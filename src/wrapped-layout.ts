@@ -546,20 +546,15 @@ const emptyLayout = {
 
 function displayLines(story: WrappedStory, source: WrappedLine[]) {
   const audio = story.audio;
-  // Lines without a size are mostly the answer a card builds up to.
-  const sized = source.map((line) =>
-    line.size === 0 && !exceedsWordLimit(line.text, 4)
-      ? { ...line, size: 4 }
-      : line,
-  );
-  // Spotify's heading is sometimes set small beside its graphics; with the
-  // graphics gone it should still read as the heading.
-  if (sized.length && !sized.some(isHeading))
-    sized[0] = { ...sized[0], size: 4 };
+  // Unsized short answers count as headings. If none exists, promote
+  // the opening line before deciding which lines are bylines.
+  const answer = (line: WrappedLine) => line.size === 0 && !exceedsWordLimit(line.text, 4);
+  const promoteFirst = !source.some(line => isHeading(line) || answer(line));
   const lines: WrappedLine[] = [];
-  for (let at = 0; at < sized.length; at++) {
-    const line = sized[at];
-    const next = sized[at + 1];
+  for (let at = 0; at < source.length; at++) {
+    const raw = source[at];
+    const line = (at === 0 && promoteFirst) || answer(raw) ? { ...raw, size: 4 } : raw;
+    const next = source[at + 1];
     // A song named on one line and its artists on the next read as one.
     if (audio && line.text === audio.title && next?.text === audio.artists) {
       lines.push({ ...line, text: `${audio.title} by ${audio.artists}` });
@@ -570,7 +565,7 @@ function displayLines(story: WrappedStory, source: WrappedLine[]) {
     if (
       before &&
       isHeading(before) &&
-      [7, 10].includes(line.size) &&
+      (line.size === 7 || line.size === 10) &&
       !exceedsWordLimit(line.text, 5)
     ) {
       lines.push({ ...line, byline: true });
