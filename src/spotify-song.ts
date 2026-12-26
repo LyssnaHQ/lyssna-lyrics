@@ -22,8 +22,10 @@ export function spotifySongUri(key: string) {
 export function localSongTags(uri: string) {
   const match = localTrack.exec(uri);
   if (!match) return;
+  const plus = uri.includes("+");
   const decode = (part: string) => {
-    try { return decodeURIComponent(part.replaceAll("+", " ")); }
+    const spaced = plus ? part.replaceAll("+", " ") : part;
+    try { return spaced.includes("%") ? decodeURIComponent(spaced) : spaced; }
     catch { return part; }
   };
   return { artist: decode(match[1]), album: decode(match[2]), title: decode(match[3]), duration: Number(match[4]) * 1000 };

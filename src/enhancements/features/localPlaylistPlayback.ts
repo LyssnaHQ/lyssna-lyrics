@@ -76,14 +76,15 @@ function rowItem(row: PlaylistRow, items: PlaylistItem[]) {
 function localFiles(tracks: PlaylistItem[]): LocalFile[] {
   const files: LocalFile[] = [];
   for (const item of tracks) {
+    if (item.isPlayable === false || item.isBanned || item.is19PlusOnly) continue;
     const tags = localSongTags(item.uri);
-    if (!tags || item.isPlayable === false || item.isBanned || item.is19PlusOnly) continue;
+    if (!tags) continue;
     const name = item.name || tags.title;
     const artist = item.artists?.[0]?.name || tags.artist;
     const duration = item.duration?.milliseconds || tags.duration;
     const song: Track = { id: item.uri, local: true, title: name, artist, artists: artist,
       album: item.album?.name || tags.album, cover: "", isrc: item.metadata?.isrc };
-    const isrc = confirmedLocalTrackIsrc(song, duration);
+    const isrc = confirmedLocalTrackIsrc(song, duration, tags);
     if (!isrc) continue;
     files.push({ uri: item.uri, name, artist, duration, isrc,
       metadata: { ...item.metadata, is_local: "true", title: name, artist_name: artist, album_title: tags.album, duration: String(duration) } });

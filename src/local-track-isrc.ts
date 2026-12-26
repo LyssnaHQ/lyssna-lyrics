@@ -14,18 +14,19 @@ export function recordingName(name?: string) {
 const albumName = (name?: string) => recordingName(name).replace(/\s+-\s+(single|ep)$/, "");
 const matchStorageKey = (trackId: string) => `lyssna-lyrics.local-isrc:${trackId}`;
 
-function metadata(track: Track, duration: number) {
-  const tags = localSongTags(track.id);
+function metadata(track: Track, duration: number, tags = localSongTags(track.id)) {
   const title = track.title || tags?.title;
   const artist = track.artist || tags?.artist;
   const album = albumName(track.album || tags?.album);
   const length = Number.isFinite(duration) && duration > 0 ? duration : tags?.duration;
   if (!title || !artist || !length) return;
-  const key = JSON.stringify([track.id, recordingName(title), recordingName(artist), album, tags?.duration ?? Math.round(length)]);
+  const normalizedTitle = recordingName(title);
+  const normalizedArtist = recordingName(artist);
+  const key = JSON.stringify([track.id, normalizedTitle, normalizedArtist, album, tags?.duration ?? Math.round(length)]);
   const fits = (name?: string, artists?: (string | undefined)[], ms?: number) =>
-    recordingName(name) === recordingName(title) &&
-    !!artists?.some(name => recordingName(name) === recordingName(artist)) &&
-    typeof ms === "number" && ms > 0 && Math.abs(ms - length) <= 2000;
+    typeof ms === "number" && ms > 0 && Math.abs(ms - length) <= 2000 &&
+    recordingName(name) === normalizedTitle &&
+    !!artists?.some(name => recordingName(name) === normalizedArtist);
   return { title, artist, album, key, length, fits };
 }
 
@@ -119,15 +120,15 @@ async function albumTrackIsrc(uri: string, details: NonNullable<ReturnType<typeo
   if (match && codes.every(code => normalizeIsrc(code) === match)) return match;
 }
 
-export function confirmedLocalTrackIsrc(track: Track, duration: number) {
+export function confirmedLocalTrackIsrc(track: Track, duration: number, tags?: ReturnType<typeof localSongTags>) {
   if (!track.local) return;
   const tagged = normalizeIsrc(track.isrc);
   if (tagged) return tagged;
-  const details = metadata(track, duration);
-  if (!details) return;
   try {
+    // Library scans encounter many untagged files without a saved match.
+    // Only decode tags and normalize names when there is a key to compare.
     const saved = readLocalJson(matchStorageKey(track.id)) as { key?: string; isrc?: string } | null;
-    if (saved?.key === details.key) return normalizeIsrc(saved.isrc);
+    if (saved?.key && saved.key === metadata(track, duration, tags)?.key) return normalizeIsrc(saved.isrc);
   } catch { /* Search when a saved match cannot be read. */ }
 }
 
