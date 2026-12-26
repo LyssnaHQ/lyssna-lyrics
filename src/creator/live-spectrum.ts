@@ -3,9 +3,8 @@ import { useCreatorEnvironment } from "./environment";
 import { recordedCoverage, savedAudioCleared, type RecordingUpdate } from "./captured-replay";
 import { readCreatorSpectrumTile } from "./recorded-spectrum";
 import { recordedAudioSaved } from "./spotify-capture";
-import { hasLiveSpectrum, LIVE_TILE_MS, liveSpectrumCleared, type LiveTile } from "./spectrum-storage";
-
-type BufferedTile = { tile: LiveTile; revision: number };
+import { hasLiveSpectrum, LIVE_TILE_MS, liveSpectrumCleared } from "./spectrum-storage";
+import type { TimingSpectrumTile } from "./spectrum-timing";
 
 export function useLiveSpectrum(uri: string, preferVoice = false) {
   const { capture, view } = useCreatorEnvironment();
@@ -16,16 +15,16 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
   const voice = preferVoice && (hasRecorded || status === "live");
   const [loading, setLoading] = useState(false);
   const [, redraw] = useState(0);
-  const tiles = useRef(new Map<number, BufferedTile>());
-  const loaded = useRef(new Set<number>());
+  const [cache] = useState(() => ({ tiles: new Map<number, TimingSpectrumTile>(), revision: 0 }));
+  const { tiles } = cache;
   const visible = useRef({ first: 0, last: -1 });
   const refresh = useRef<() => void>(undefined);
 
   useLayoutEffect(() => {
     const controller = new AbortController();
-    tiles.current.clear();
-    loaded.current.clear();
-    redraw(value => value + 1);
+    tiles.clear();
+    const loaded = new Set<number>();
+    redraw(++cache.revision);
     let generation = 0;
     let working = false;
     let version = 0;
@@ -43,15 +42,20 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
     };
     const nextTile = () => {
       const { first, last } = visible.current;
-      for (let index = first; index <= last; index++) if (!loaded.current.has(index)) return index;
+      for (let index = first; index <= last; index++) if (!loaded.has(index)) return index;
     };
     const trimTiles = () => {
+      if (tiles.size <= 32 && loaded.size <= 32) return;
       const { first, last } = visible.current;
-      for (const index of new Set([...tiles.current.keys(), ...loaded.current])) {
-        if (tiles.current.size <= 32 && loaded.current.size <= 32) break;
-        if (index >= first && index <= last) continue;
-        tiles.current.delete(index);
-        loaded.current.delete(index);
+      // Evict decoded tiles first, then any remaining empty reads.
+      // Deleting from a Map or Set preserves the order of the other entries.
+      for (const entries of [tiles.keys(), loaded]) {
+        for (const index of entries) {
+          if (index >= first && index <= last) continue;
+          if (tiles.delete(index)) cache.revision++;
+          loaded.delete(index);
+          if (tiles.size <= 32 && loaded.size <= 32) return;
+        }
       }
     };
     const drawVisible = async () => {
@@ -61,13 +65,17 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
       try {
         let index: number | undefined;
         while (!controller.signal.aborted && (index = nextTile()) !== undefined) {
-          loaded.current.add(index);
+          loaded.add(index);
           const attempt = generation;
           const tile = await readCreatorSpectrumTile(uri, index, controller.signal, voice);
           if (controller.signal.aborted || attempt !== generation) continue;
           if (tile) {
-            tiles.current.set(index, { tile, revision: ++version });
-            redraw((value) => value + 1);
+            const { levels, filled } = tile;
+            tiles.set(index, {
+              index, data: levels, columns: filled.length,
+              rows: levels.length / filled.length, filled, revision: ++version,
+            });
+            redraw(++cache.revision);
           }
           trimTiles();
         }
@@ -81,10 +89,10 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
       const removed = (event as CustomEvent<string | undefined>).detail;
       if (removed && removed !== uri) return;
       if (event.type === savedAudioCleared) audioSaved = false;
-      tiles.current.clear();
-      loaded.current.clear();
+      tiles.clear();
+      loaded.clear();
       checkSaved();
-      redraw((value) => value + 1);
+      redraw(++cache.revision);
       refresh.current?.();
     };
     const saved = (event: Event) => {
@@ -98,9 +106,9 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
           // The FFT window can straddle a five-second tile boundary.
           const first = Math.max(0, Math.floor((second * 1000 - 1) / LIVE_TILE_MS));
           const last = Math.floor((second + 1) * 1000 / LIVE_TILE_MS);
-          for (let index = first; index <= last; index++) loaded.current.delete(index);
+          for (let index = first; index <= last; index++) loaded.delete(index);
         }
-      } else loaded.current.clear();
+      } else loaded.clear();
       refresh.current?.();
     };
     view.addEventListener(liveSpectrumCleared, cleared);
@@ -115,7 +123,7 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
       view.removeEventListener(savedAudioCleared, cleared);
       view.removeEventListener(recordedAudioSaved, saved);
     };
-  }, [uri, view, voice]);
+  }, [uri, view, voice, cache, tiles]);
 
   const load = useCallback((first: number, last: number) => {
     visible.current = { first, last };
@@ -124,6 +132,6 @@ export function useLiveSpectrum(uri: string, preferVoice = false) {
   }, []);
 
   return {
-    status, hasSaved, hasRecorded, voice, loading, tiles: tiles.current, load,
+    status, hasSaved, hasRecorded, voice, loading, tiles, revision: cache.revision, load,
   };
 }

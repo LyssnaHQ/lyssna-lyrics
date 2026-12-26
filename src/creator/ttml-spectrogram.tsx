@@ -473,10 +473,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   for (let index = firstTile; width && index <= lastTile; index++) {
     if (liveCapture) {
       const captured = liveSpectrum.tiles.get(index);
-      if (captured) {
-        const { levels, filled } = captured.tile;
-        visible.push({ index, data: levels, columns: filled.length, rows: levels.length / filled.length, filled, revision: captured.revision });
-      }
+      if (captured) visible.push(captured);
       continue;
     }
     const key = `${spectrumKey}|${uri}|${index}|${detail}`;
