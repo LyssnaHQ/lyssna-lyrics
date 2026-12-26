@@ -147,6 +147,7 @@ async function lookup(source: Host, uris: string[]) {
       const code = normalizeIsrc(track?.external_ids?.isrc);
       if (code && track?.uri === uris[i]) remember(uris[i], code);
     });
+    if (tracks && uris.every(uri => codes.has(uri))) return;
   }
   for (let i = 0; i < uris.length; i += 4) {
     await Promise.all(uris.slice(i, i + 4).map(async (uri, j) => {
@@ -163,7 +164,15 @@ async function identify(keys: string[], signal?: AbortSignal) {
   for (let start = 0; start < missing.length && !signal?.aborted;) {
     const batch = missing.slice(start, start + (Date.now() < singlesUntil ? 4 : 50));
     start += batch.length;
-    const fresh = batch.filter(uri => !pending.has(uri) && !codes.has(uri));
+    const fresh: string[] = [];
+    // Many tracks can share one pending request. Keep already resolved
+    // entries in the batch barrier so other callers can finish registering.
+    const tasks = new Set<Promise<void> | undefined>();
+    for (const uri of batch) {
+      const active = pending.get(uri);
+      if (!active && !codes.has(uri)) fresh.push(uri);
+      else tasks.add(active);
+    }
     if (fresh.length) {
       // A new view can join this batch before the previous one closes.
       const task = lookup(host, fresh).finally(() => {
@@ -173,8 +182,9 @@ async function identify(keys: string[], signal?: AbortSignal) {
         }
       });
       for (const uri of fresh) pending.set(uri, task);
+      tasks.add(task);
     }
-    await Promise.all(batch.map(uri => pending.get(uri)));
+    await Promise.all(tasks);
   }
 }
 
