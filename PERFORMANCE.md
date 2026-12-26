@@ -216,6 +216,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 619db432 | Seek past completed word animations | 2,585,344 | 1,333.80 |
 | 77828e33 | Reuse the line fill endpoints | 2,585,328 | 1,333.80 |
 | c167c85a | Queue only unfinished line fills | 2,585,315 | 1,333.79 |
+| 7040b493 | Reuse Wrapped artist credits and picture lookups | 2,585,307 | 1,333.81 |
+| 92a53019 | Collect Wrapped ranks and titles in one pass | 2,585,291 | 1,333.82 |
+| 9639ebb9 | Skip unused picture and text processing | 2,585,106 | 1,333.82 |
+| 959bad76 | Stop Wrapped preloading at the next track | 2,585,253 | 1,333.88 |
+| 9d182891 | Parse bounded Wrapped lists in one pass | 2,585,283 | 1,333.90 |
 
 ## Clean builds at 6761838c
 
@@ -544,6 +549,13 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **Animation state.** Native private fields saved 725 bytes. Matched 150,528 spring states, 7,000 trail paths and 7,000 countdown frames against c8d75dae. Small differences in spring timings varied across runs and execution order. No speedup attributed to private fields.
 - **Seeking.** Compared the final scheduler and animator against c8d75dae. Matched 169,851 simulated DOM writes and scheduling decisions plus 1,191,159 in a second run with irregular overlaps, clock jumps, missing ends and zero durations. Reuse the cumulative end index on seeks, leave active springs queued until settled and paint completed fills immediately. A separate fill loop cost 202 bytes. Sharing cursor advancement reduced size.
 - **Frame costs.** Eleven-run Node medians with mocked elements, excluding browser layout and paint. For 200 long seeks across 900 mounted line fills, 13.74 to 5.93 ms. For 1,600 normal frames, 7.68 to 7.48 ms. With 2,000 unmounted rows isolating scheduling, 540 long seeks fell from 39.23 to 0.07 ms for word timing, 180 mixed seeks from 18.07 to 3.09 ms and 110 fill seeks from 16.07 to 5.85 ms. Forward scheduling took 0.44 vs 0.45 ms over 8,000 frames.
+
+## Wrapped stories and playback
+
+- **Artists.** Matched 7,200 synthetic layouts against fa29c5ae in minified Vite builds. Indexing every credit slowed 1,300 modern packs with 75 tracks from 3.90 to 9.06 ms. Check titles first and split credits on demand for packs. Index the first matching track for freeform stories. Node medians for 1,300 layouts with 75 tracks went from 3.58 to 2.38 ms for modern packs, 17.63 to 8.65 ms for legacy packs and 103.60 to 10.47 ms for freeform. The 75-track input exceeds the current 30-track parser cap. Seven-track modern packs went from 1.54 to 1.28 ms and freeform from 15.48 to 4.21 ms.
+- **Rankings and cards.** Matched 10,000 rankings against 7040b493, then repeated against fa29c5ae with the final layout. For 2,000 top-five layouts, songs took 6.02 vs 3.57 ms and playlists 3.78 vs 2.20 ms. Matched another 10,000 layouts against 92a53019. Bypass picture grouping below two pictures and stop counting words once density is known. For 1,600 layouts, 36 lines took 15.10 vs 5.70 ms, plain cards 3.73 vs 3.14 ms and genres 1.39 vs 1.27 ms.
+- **Preloading.** Matched upcoming tracks, playlist covers and ranking, first tracks and quiz keys on 2,500 recaps against 9639ebb9. For 9,000 early hits with a later artist pack, 9.95 to 0.20 ms. Direct artist packs varied with warmup order, including 3.41 to 4.17 ms over 4,000 and 7.59 to 6.73 ms over 9,000. Sharing playlist layouts took 9.16 vs 4.39 ms for 1,300 recaps. Reverted a single loop over track starts and previews. It was slower across all four track counts.
+- **Parsing.** Matched 2,509 payloads against 959bad76 including dropped quiz choices and list boundaries. For 75 parses of 30 stories each, plain recaps took 4.30 vs 3.18 ms, quizzes 12.30 vs 9.02 ms, artist cards 41.50 vs 32.33 ms and mixed recaps 16.51 vs 13.14 ms. These measurements exclude Spotify playback, React and network requests.
 
 ## Follow-up measurements
 
