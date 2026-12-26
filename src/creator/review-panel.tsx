@@ -1,3 +1,4 @@
+import { progress } from "./timing-progress";
 import { toTtml } from "./ttml-export";
 import { ReviewSkeleton } from "../review-skeleton";
 import { ClipboardSection, JumpMenu } from "../clipboard-section";
@@ -40,7 +41,7 @@ import { spotifySongUri } from "../spotify-song";
 import { TrackArtwork } from "../spotify-artwork";
 import { SubmissionNotice, useSubmissionNotice } from "../submission-notice";
 import { creatorTrackMeta } from "./track-metadata";
-import { fromLyrics, joinHyphenated, progress, withTrackMetadata } from "./ttml-creator-model";
+import { fromLyrics, joinHyphenated, withTrackMetadata } from "./ttml-creator-model";
 import { draftSnapshot, parseDraft, watchDraft } from "./ttml-saves";
 import { dismissSubmittedDraft } from "./ttml-working";
 import type { Lyrics } from "./types";

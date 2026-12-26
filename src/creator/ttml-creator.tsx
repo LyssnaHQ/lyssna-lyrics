@@ -1,3 +1,4 @@
+import { problems, progress } from "./timing-progress";
 import { cursorAt } from "./creator-timeline";
 import { renderUnits, rowLayout, useRowTiming } from "./creator-rows";
 import { ESTIMATED_ROW_HEIGHT, useRowWindow } from "./use-row-window";
@@ -154,8 +155,6 @@ import {
   parseText,
   restoreGeneratedBackgroundOrder,
   previousCursor,
-  problems,
-  progress,
   removeLine,
   removeSpaces,
   setLineText,
@@ -3254,8 +3253,9 @@ export function TtmlCreator({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [touring]);
 
-  const issues = useMemo(() => problems(lines, lineSync), [lines, lineSync]);
-  const { done, total, lineTimed, completeLines, totalLines } = useMemo(() => progress(lines), [lines]);
+  const timingProgress = useMemo(() => progress(lines), [lines]);
+  const issues = useMemo(() => problems(timingProgress, lineSync), [timingProgress, lineSync]);
+  const { done, total, lineTimed, completeLines, totalLines } = timingProgress;
   const ttml = () => (songMetadata ? toTtml(colored, songMetadata, entries) : "");
   const reviewPlayback = useRef({ onPlayer, uri: playing?.uri });
   reviewPlayback.current = { onPlayer, uri: playing?.uri };

@@ -1958,29 +1958,6 @@ export function markLine(lines: CreatorLine[], at: Cursor, action: "start" | "ne
   return { lines: next, cursor: cursor ?? at };
 }
 
-export function progress(lines: CreatorLine[]) {
-  let done = 0,
-    total = 0,
-    completeLines = 0,
-    totalLines = 0,
-    lineTimed = 0;
-  for (const line of lines) {
-    if (!line.units.length) continue;
-    totalLines++;
-    if (lineTimingOnly(line)) {
-      lineTimed++;
-      continue;
-    }
-    const before = done;
-    for (const unit of line.units) {
-      total++;
-      if (timed(unit)) done++;
-    }
-    if (done - before === line.units.length) completeLines++;
-  }
-  return { done: done + lineTimed, total: total + lineTimed, lineTimed, completeLines: completeLines + lineTimed, totalLines };
-}
-
 export function nextCursor(lines: CreatorLine[], at: Cursor, sameVocals = false): Cursor | null {
   const unit = lines[at.line]?.units[at.unit];
   const part = at.part ?? 0;
@@ -3426,28 +3403,6 @@ export function lineSpan(line: CreatorLine, onlyTimed = false) {
     if (unit.end !== undefined) end = Math.max(end ?? -Infinity, unit.end);
   }
   return start === undefined ? null : { start, end: end ?? lastStart };
-}
-
-export function problems(lines: CreatorLine[], byLine = false) {
-  const found: string[] = [];
-  if (!lines.length) return ["Add some lyrics first."];
-  const { done, total, lineTimed, completeLines, totalLines } = progress(lines);
-  const words = total - lineTimed;
-  if (byLine && completeLines < totalLines)
-    found.push(`${totalLines - completeLines} of ${totalLines} ${totalLines === 1 ? "line needs" : "lines need"} timing.`);
-  else if (done < total)
-    found.push(
-      `${total - done} of ${words} ${words === 1 ? "word has" : "words have"} no timing yet.`,
-    );
-  let backwards = 0;
-  for (const line of lines)
-    for (const unit of line.units)
-      if (timed(unit) && unit.end! < unit.start!) backwards++;
-  if (backwards)
-    found.push(
-      `${backwards} ${backwards === 1 ? "word ends" : "words end"} before ${backwards === 1 ? "it starts" : "they start"}.`,
-    );
-  return found;
 }
 
 /** Section labels and their singer assignments alone don't replace live lyrics on close. */
