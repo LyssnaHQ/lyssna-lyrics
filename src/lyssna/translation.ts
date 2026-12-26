@@ -41,19 +41,20 @@ async function translateBatch(lines: string[], language: string) {
 
 async function translate(lines: string[], language: string) {
   const batches: string[][] = [];
+  const param = new URLSearchParams();
   let size = 0;
-  let batch: string[] = [];
+  let batch: string[] | undefined;
   for (const text of lines) {
-    const length = new URLSearchParams({ q: text }).toString().length;
-    if (batch.length && size + length > 6_000) {
-      batches.push(batch);
+    param.set("q", text);
+    const length = param.toString().length;
+    if (!batch || size + length > 6_000) {
       batch = [];
+      batches.push(batch);
       size = 0;
     }
     batch.push(text);
     size += length;
   }
-  if (batch.length) batches.push(batch);
 
   const translated = new Map<string, string>();
   for (const lines of batches) {
