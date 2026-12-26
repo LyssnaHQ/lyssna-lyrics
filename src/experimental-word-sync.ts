@@ -95,9 +95,7 @@ function stripBracketCharacters(text: string | undefined): string {
 }
 
 function getTextWeight(text: string): number {
-  const compact = text
-    .replace(/[.,!?;:'"()[\]{}\-—–…@#$%^&*~`]/g, "")
-    .replace(/\s/g, "");
+  const compact = text.replace(/[\s.,!?;:'"()[\]{}\-—–…@#$%^&*~`]/g, "");
 
   return Math.max(1, compact.length || text.trim().length);
 }
@@ -106,15 +104,16 @@ function parseSegments(text: string | undefined): Segment[] {
   const normalized = normalizeText(text);
   if (!normalized) return [];
 
+  if (!/[([{]/.test(normalized)) return [{ kind: "lead", text: normalized }];
   const segments: Segment[] = [];
   const parts = normalized.split(BRACKETED_SEGMENT_REGEX);
 
   parts.forEach((part) => {
-    const piece = normalizeText(part);
+    const piece = part.trim();
     if (!piece) return;
 
     if (BRACKETED_SEGMENT_TEST.test(piece)) {
-      const inner = normalizeText(piece.slice(1, -1));
+      const inner = piece.slice(1, -1).trim();
       if (inner) {
         segments.push({
           kind: "background",
@@ -223,40 +222,27 @@ function capitalizeFirstGeneratedWord(words: GeneratedWord[]) {
   }
 }
 
-function distributeRanges(
+function distributeRanges<T extends { text: string }>(
+  parts: T[],
   startTime: number,
   endTime: number,
-  weights: number[]
-): Array<{ start: number; end: number }> {
-  if (!weights.length) return [];
+  emit: (part: T, index: number, start: number, end: number) => void
+) {
+  if (!parts.length) return;
+  const start = Number.isFinite(startTime) ? startTime : 0;
+  const end = Number.isFinite(endTime) ? Math.max(start, endTime) : start;
+  if (parts.length === 1) return emit(parts[0], 0, start, end);
 
-  const safeStart = Number.isFinite(startTime) ? startTime : 0;
-  const safeEnd = Number.isFinite(endTime) ? Math.max(safeStart, endTime) : safeStart;
-  const duration = safeEnd - safeStart;
-  const totalWeight = weights.reduce((sum, weight) => sum + Math.max(1, weight), 0);
-
-  let consumedWeight = 0;
-  let cursor = safeStart;
-
-  return weights.map((weight, index) => {
-    const segmentStart = cursor;
-
-    if (index === weights.length - 1 || duration <= 0 || totalWeight <= 0) {
-      return {
-        start: segmentStart,
-        end: safeEnd,
-      };
-    }
-
-    consumedWeight += Math.max(1, weight);
-    const segmentEnd = safeStart + (duration * consumedWeight) / totalWeight;
-    cursor = segmentEnd;
-
-    return {
-      start: segmentStart,
-      end: segmentEnd,
-    };
-  });
+  // Keep cumulative weights only. The last part ends exactly at the supplied time.
+  let total = 0;
+  const weights = parts.map(part => total += getTextWeight(part.text));
+  const duration = end - start;
+  let cursor = start;
+  for (let i = 0; i < parts.length; i++) {
+    const next = i === parts.length - 1 || duration <= 0 ? end : start + (duration * weights[i]) / total;
+    emit(parts[i], i, cursor, next);
+    cursor = next;
+  }
 }
 
 function distributeTextByWeight(text: string, baseWords: string[]): string[] {
@@ -359,20 +345,16 @@ function buildWords(
   startTime: number,
   endTime: number
 ): GeneratedWord[] {
-  if (!wordUnits.length) return [];
-
-  const ranges = distributeRanges(
-    startTime,
-    endTime,
-    wordUnits.map((wordUnit) => getTextWeight(wordUnit.text))
-  );
-
-  return wordUnits.map((wordUnit, index) => ({
-    Text: wordUnit.text,
-    StartTime: ranges[index]?.start ?? startTime,
-    EndTime: ranges[index]?.end ?? endTime,
-    IsPartOfWord: wordUnit.isPartOfWord,
-  }));
+  const words: GeneratedWord[] = [];
+  distributeRanges(wordUnits, startTime, endTime, (unit, _, start, end) => {
+    words.push({
+      Text: unit.text,
+      StartTime: start,
+      EndTime: end,
+      IsPartOfWord: unit.isPartOfWord,
+    });
+  });
+  return words;
 }
 
 function getAlignedSegmentTexts(
@@ -558,53 +540,24 @@ function getSegmentBoundaryPauseStrength(
   return Math.max(currentQuietness, nextQuietness);
 }
 
-function getEligibleCommaMatches(
-  text: string
-): Array<{ beforeText: string; isLastComma: boolean }> {
+// A single internal comma qualifies. For two, require two words between them.
+function commaPrefixes(text: string): string[] | null {
+  if (!text.includes(",")) return null;
   const normalized = normalizeText(text);
-  if (!normalized.includes(",")) {
-    return [];
-  }
+  const first = normalized.indexOf(",");
+  if (first <= 0 || normalized.endsWith(",")) return null;
 
-  const commaMatches = Array.from(normalized.matchAll(/,/g));
-  if (commaMatches.length === 0 || commaMatches.length > 2) {
-    return [];
-  }
-
-  const matches = commaMatches
-    .map((match) => {
-      const index = match.index ?? -1;
-      const beforeText = normalized.slice(0, index).trim();
-      const afterText = normalized.slice(index + 1).trim();
-      return {
-        index,
-        beforeText,
-        afterText,
-      };
-    })
-    .filter((match) => match.beforeText && match.afterText);
-
-  if (matches.length !== commaMatches.length) {
-    return [];
-  }
-
-  for (let index = 1; index < matches.length; index += 1) {
-    const between = normalized.slice(matches[index - 1].index + 1, matches[index].index);
-    if (between.replace(/\s+/g, " ").trim().split(" ").filter(Boolean).length < 2) {
-      return [];
-    }
-  }
-
-  return matches.map(({ beforeText }, index) => ({
-    beforeText,
-    isLastComma: index === matches.length - 1,
-  }));
+  const prefix = normalized.slice(0, first).trimEnd();
+  const second = normalized.indexOf(",", first + 1);
+  if (second < 0) return [prefix];
+  if (normalized.includes(",", second + 1)) return null;
+  if (!normalized.slice(first + 1, second).trim().includes(" ")) return null;
+  return [prefix, normalized.slice(0, second).trimEnd()];
 }
 
 function getStaticCommaWeight(text: string): number {
-  return getEligibleCommaMatches(text).reduce((total, match) => {
-    return total + (match.isLastComma ? 0.18 : 0.1);
-  }, 0);
+  const prefixes = commaPrefixes(text);
+  return prefixes ? (prefixes.length === 1 ? 0.18 : 0.1 + 0.18) : 0;
 }
 
 function getBaseSpokenLineDuration(text: string, wordUnits: WordUnit[]): number {
@@ -614,7 +567,7 @@ function getBaseSpokenLineDuration(text: string, wordUnits: WordUnit[]): number 
     (sum, wordUnit) => sum + getTextWeight(wordUnit.text),
     0
   );
-  const normalized = normalizeText(text);
+  const normalized = text.trimEnd();
   const terminalPause = /[.!?]$/.test(normalized)
     ? 0.12
     : /[,;:]$/.test(normalized)
@@ -632,7 +585,7 @@ function getStaticGapDuration(
   vocable: boolean,
   blankLinesBeforeNext: number
 ): number {
-  const normalized = normalizeText(previousText);
+  const normalized = previousText.trimEnd();
   let duration = 0.12;
 
   if (/[,:;]$/.test(normalized)) {
@@ -661,17 +614,16 @@ function estimateCommaPauseDuration(
 ): number {
   if (!analysis) return 0;
 
-  const commaMatches = getEligibleCommaMatches(text);
-  if (!commaMatches.length) {
-    return 0;
-  }
+  const prefixes = commaPrefixes(text);
+  if (!prefixes) return 0;
 
   const totalWeight = Math.max(1, getTextWeight(text));
   const rawDuration = rawLineEnd - lineStart;
   const feelsTooLong = rawDuration > baseDuration * 1.55;
   let pauseDuration = 0;
 
-  commaMatches.forEach(({ beforeText, isLastComma }) => {
+  prefixes.forEach((beforeText, index) => {
+    const isLastComma = index === prefixes.length - 1;
     const progress = Math.max(0.08, Math.min(0.92, getTextWeight(beforeText) / totalWeight));
     const targetTime = lineStart + (rawLineEnd - lineStart) * progress;
     const boundary = getBestAudioBoundary(
@@ -875,7 +827,7 @@ function getPreparedStaticLines(lines: StaticLyricsEntry[]): PreparedStaticLine[
   let blankLinesBefore = 0;
 
   lines.forEach((line) => {
-    if (!normalizeText(line.Text)) {
+    if (!line.Text?.trim()) {
       blankLinesBefore += 1;
       return;
     }
@@ -1037,7 +989,7 @@ function buildStaticSyntheticLineLyrics(
           false
         ) ?? cursor
       : cursor;
-    const preferPauseBoundary = /[,:;.!?]$/.test(normalizeText(lineText));
+    const preferPauseBoundary = /[,:;.!?]$/.test(lineText.trimEnd());
     let lineEnd = getBestAudioBoundary(
       analysis,
       lineStart,
@@ -1109,7 +1061,7 @@ function convertLines(lyrics: any, split: SplitWords, analysis?: AudioAnalysisDa
       continue;
     }
 
-    if (!normalizeText(line.Text)) {
+    if (!line.Text?.trim()) {
       continue;
     }
 
@@ -1143,21 +1095,14 @@ function convertLines(lyrics: any, split: SplitWords, analysis?: AudioAnalysisDa
       continue;
     }
 
-    const segmentRanges = distributeRanges(
-      lineStart,
-      lineEnd,
-      baseSegments.map((segment) => getTextWeight(segment.text))
-    );
-
     const romanizedSegments = wholeLineIsBacking ? [stripBracketCharacters(line.TransliteratedText)]
       : getAlignedSegmentTexts(baseSegments, line.TransliteratedText);
 
     const leadWords: GeneratedWord[] = [];
     const background: GeneratedBackground[] = [];
 
-    baseSegments.forEach((segment, index) => {
-      const range = segmentRanges[index] ?? { start: lineStart, end: lineEnd };
-      const generatedWords = buildWords(split(segment.text), range.start, range.end);
+    distributeRanges(baseSegments, lineStart, lineEnd, (segment, index, start, end) => {
+      const generatedWords = buildWords(split(segment.text), start, end);
       if (!generatedWords.length) return;
 
       if (romanizedSegments?.[index]) {
@@ -1177,10 +1122,10 @@ function convertLines(lyrics: any, split: SplitWords, analysis?: AudioAnalysisDa
             if (first.TransliteratedText) first.TransliteratedText = lowercaseInitial(first.TransliteratedText);
           } else {
             capitalizeFirstGeneratedWord(generatedWords);
-            phrase.StartTime = range.start;
+            phrase.StartTime = start;
             background.push(phrase);
           }
-          phrase.EndTime = Math.max(phrase.EndTime, range.end);
+          phrase.EndTime = Math.max(phrase.EndTime, end);
           phrase.Syllables.push(...generatedWords);
           const translation = wholeLineIsBacking && stripBracketCharacters(line.TranslatedText);
           if (translation) phrase.TranslatedText = phrase.TranslatedText
@@ -1189,8 +1134,8 @@ function convertLines(lyrics: any, split: SplitWords, analysis?: AudioAnalysisDa
         }
         capitalizeFirstGeneratedWord(generatedWords);
         background.push({
-          StartTime: range.start,
-          EndTime: range.end,
+          StartTime: start,
+          EndTime: end,
           Syllables: generatedWords,
         });
         return;
