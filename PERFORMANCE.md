@@ -159,6 +159,13 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 83fd4d04 | Assemble imported lines in one pass | 2,607,437 | 1,332.63 |
 | 6af3f5fc | Apply readings to freshly created words | 2,607,497 | 1,332.72 |
 | 3f529e01 | Delay bracket copies and compact punctuation | 2,607,478 | 1,332.73 |
+| 601687e1 | Share revision descriptors and parent paths | 2,605,433 | 1,332.64 |
+| 73819e9b | Index submenu badges on first use | 2,605,511 | 1,332.73 |
+| 92cdfa9c | Merge badge installation and expiry scans | 2,605,479 | 1,332.75 |
+| 76bc7f5c | Resolve New and Updated without a set per row | 2,605,480 | 1,332.74 |
+| 8b761326 | Match only the needed settings search fields | 2,605,624 | 1,332.86 |
+| 7d17068e | Skip control preparation on inactive tabs | 2,605,754 | 1,332.95 |
+| 4657d6a2 | Extract panel row preparation and restoration | 2,606,015 | 1,332.99 |
 
 ## Clean builds at 6761838c
 
@@ -393,6 +400,12 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - On 1,500 pairs of distinct lead and backing lines, restoration went from 27.90 to 1.61 ms. With 600 identical lead texts it went from 5.54 to 2.80 ms. The lead search still depends on how many lines have the same normalized text. On a 1,200-line source without generated vocals, skipping the indexes reduced 0.112 ms to 0.008 ms.
 - The first start-only index regressed from 4.43 to 13.35 ms when 500 backing vocals started together. Indexing exact start, end and normalized text and rejecting ambiguous matches brought that case to 0.31 ms against 3.05 ms in the paired run. Identical texts at the same time took 0.17 ms against 3.37 ms.
 - For 500 ten-word lines, import took 0.509 vs 0.476 ms without readings and 1.447 vs 0.823 ms with two pieces per word. The 3,500-word stress line fell from 25.01 to 0.50 ms. The punctuation and bracket fixtures also improved. Times are Node medians of 17 alternating samples against 4d4f0e8f. The import pass added 524 bytes. The clean install reproduced the plugin byte for byte, and the seasonal build remained 34,456 compressed bytes.
+
+## Settings and unread badges
+
+- Compared the registry and storage behavior with 6917a069. All 120 registrations, 206 lookup keys and 2,520 simulated transitions matched, including channel changes, category visits, dismissals and expiry. For 15,450 submenu lookups the median fell from 25.70 to 0.13 ms. Initializing 500 times took 4.74 vs 6.06 ms. Keeping all 120 entry pairs in memory was faster in that batch but startup ordinarily runs once. Kept the key list alone.
+- Compared 16,800 production React row trees with simulated context plus 25,000 search results. For 24,000 row preparations, no query took 6.45 vs 13.34 ms, two matching terms took 9.52 vs 16.39 ms and a missing term took 2.49 vs 6.69 ms. These calls exclude React reconciliation. The matcher caches only the most recent query and folds each field at most once per call.
+- Compared visible sections, badge ordering, restored rows and click action payloads over 950 generated panel states against 8b761326. On 300 preparations, a single tab fell from 5.93 to 0.46 ms without badges and from 5.95 to 1.59 ms with unread badges. Search across tabs fell from 5.26 to 3.45 ms. Restoring hidden settings fell from 5.58 to 2.68 ms. The paired benchmark isolates row preparation with generated elements and excludes the cost of creating the initial list of settings. Row and panel medians used 19 alternating samples.
 
 ## Follow-up measurements
 
