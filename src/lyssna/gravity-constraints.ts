@@ -102,32 +102,30 @@ function pushOut(
   hit: Hits,
 ) {
   if (!rect || !intersects(body, rect)) return false;
-  const candidates = [
-    { side: "left" as const, x: rect.left - body.radius, y: body.y },
-    { side: "right" as const, x: rect.right + body.radius, y: body.y },
-    { side: "top" as const, x: body.x, y: rect.top - body.radius },
-    { side: "bottom" as const, x: body.x, y: rect.bottom + body.radius },
-  ].filter(
-    (exit) =>
-      exits.includes(exit.side) &&
-      exit.x >= limit.left &&
-      exit.x <= limit.right &&
-      exit.y >= limit.top &&
-      exit.y <= limit.bottom,
-  );
-  if (!candidates.length) return false;
-  const exit = candidates.reduce((best, next) =>
-    Math.hypot(next.x - body.x, next.y - body.y) <
-    Math.hypot(best.x - body.x, best.y - body.y)
-      ? next
-      : best,
-  );
-  body.x = exit.x;
-  body.y = exit.y;
-  if (exit.side === "left") bounce(body, "x", -1, hit);
-  else if (exit.side === "right") bounce(body, "x", 1, hit);
-  else if (exit.side === "top") bounce(body, "y", -1, hit);
-  else bounce(body, "y", 1, hit);
+  // Every exit moves along just one axis. Preserve side order on ties.
+  let best: Exit | undefined, distance = Infinity, position = 0;
+  for (const side of exits) {
+    const x = side === "left" ? rect.left - body.radius
+      : side === "right" ? rect.right + body.radius : body.x;
+    const y = side === "top" ? rect.top - body.radius
+      : side === "bottom" ? rect.bottom + body.radius : body.y;
+    if (x < limit.left || x > limit.right || y < limit.top || y > limit.bottom) continue;
+    const horizontal = side === "left" || side === "right";
+    const shift = Math.abs(horizontal ? x - body.x : y - body.y);
+    if (shift < distance) {
+      best = side;
+      distance = shift;
+      position = horizontal ? x : y;
+    }
+  }
+  if (!best) return false;
+  if (best === "left" || best === "right") {
+    body.x = position;
+    bounce(body, "x", best === "left" ? -1 : 1, hit);
+  } else {
+    body.y = position;
+    bounce(body, "y", best === "top" ? -1 : 1, hit);
+  }
   return true;
 }
 
