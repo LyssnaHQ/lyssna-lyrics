@@ -88,7 +88,7 @@ export function shouldRetryMatches(
     if (!recordingCode(song.uri)) missingIsrc++;
     else if (song.title && titles?.has(song.title)) sameTitleDifferentCode++;
   }
-  logDiagnostic("creator", "playlist-recording-matches", { songs: songs.length, recordings: records.length,
+  logDiagnostic?.("creator", "playlist-recording-matches", { songs: songs.length, recordings: records.length,
     shared, sharedComplete, missingIsrc, unindexedRecordings, sameTitleDifferentCode });
   return !attempt && records.length > 0 && unmatched > 0 && (missingIsrc > 0 || unindexedRecordings > 0);
 }

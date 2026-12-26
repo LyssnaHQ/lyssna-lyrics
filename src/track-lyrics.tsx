@@ -146,7 +146,7 @@ function useLyricSizeDiagnostics(view: Window, size: number, surface: "page" | "
     const sample = content.querySelector(".gravity-word[data-spawned]:not(.background), .lyric-line:not(.background-vocal) .lyric-main") ??
       content.querySelector(".gravity-line:not(.background-vocal)");
     const style = sample ? view.getComputedStyle(sample) : undefined;
-    logDiagnostic("lyrics", "lyric-size-rendered", {
+    logDiagnostic?.("lyrics", "lyric-size-rendered", {
       settingSize: Number.isFinite(size) ? size : undefined,
       surface,
       compact: surface === "now-playing" || !!content.closest(".lyrics-page.narrow"),

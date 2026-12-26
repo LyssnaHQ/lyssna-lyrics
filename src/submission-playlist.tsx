@@ -385,7 +385,7 @@ async function sync(host: Host, account: string, spotify: string, key: string, u
   const add = prepend ? tracks.slice(0, tracks.length - suffix) : tracks.slice(prefix);
   const remove = prepend ? existing.slice(0, existing.length - suffix) : existing.slice(prefix);
   remove.push(...obsolete);
-  logDiagnostic("lyrics", "playlist-sync", { kind, includeMinor: prefs.includeMinor, eligible: tracks.length,
+  logDiagnostic?.("lyrics", "playlist-sync", { kind, includeMinor: prefs.includeMinor, eligible: tracks.length,
     excluded, missing, obsolete: obsolete.length, adding: add.length, removing: remove.length });
   try {
     // Add first, then remove only the old row IDs. Unrelated manual additions stay intact.

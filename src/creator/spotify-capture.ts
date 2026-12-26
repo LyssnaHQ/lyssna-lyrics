@@ -182,7 +182,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           ? gaps.filter(gap => attemptsFor(track, gap) < maxGapRetries)
           : gaps;
         if (plan.gaps.length < gaps.length) {
-          logDiagnostic("creator", "recording-retry-exhausted", {
+          logDiagnostic?.("creator", "recording-retry-exhausted", {
             skipped: gaps.length - plan.gaps.length, remaining: plan.gaps.length, attempts: track.attempts.length,
           });
           if (!state.message || gapNotice()) setMessage(retryFailedMessage);
@@ -195,7 +195,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           retryAfter = view.performance.now() + retryCooldownMs;
           cancelPlan();
         }
-        logDiagnostic("creator", "auto-record-gap-lookup-failed");
+        logDiagnostic?.("creator", "auto-record-gap-lookup-failed");
       }).finally(() => view.clearTimeout(timer));
       return;
     }
@@ -238,7 +238,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         dispatched = true;
         track.attempts.push(gap);
         if (!state.message || gapNotice()) setMessage(retryMessage);
-        logDiagnostic("creator", "recording-retry", {
+        logDiagnostic?.("creator", "recording-retry", {
           startMs: gap.start, endMs: gap.end, seekMs: seek, attempt: attempt + 1,
         });
       }
@@ -257,7 +257,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           cancelPlan();
         }
         if (retry && (!state.message || gapNotice())) setMessage(retryFailedMessage);
-        logDiagnostic("creator", "auto-record-seek-failed");
+        logDiagnostic?.("creator", "auto-record-seek-failed");
       })
       .finally(() => { plan.seeking = false; });
   }
@@ -286,7 +286,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       skippedRecordings.add(track.uri);
       transportRevision++;
       return true;
-    }).catch(() => logDiagnostic("creator", "skip-saved-track-failed"))
+    }).catch(() => logDiagnostic?.("creator", "skip-saved-track-failed"))
       .finally(() => { track.advancing = false; });
   }
 
@@ -324,7 +324,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         const complete = !!saved?.sealed;
         target.complete = complete;
         target.hasAudio = !!saved?.frames;
-        logDiagnostic("creator", "capture-track-coverage", { complete, matchedByIsrc: recordingKey(uri) !== uri });
+        logDiagnostic?.("creator", "capture-track-coverage", { complete, matchedByIsrc: recordingKey(uri) !== uri });
         if (complete) playlist.sealed(uri);
         else skippedRecordings.clear();
         syncVolumeLock();
@@ -352,7 +352,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         guideAccepted = true;
         if (remember) {
           try { saveSettings({ ...readSettings(), show_recording_prompt: false }); }
-          catch { logDiagnostic("creator", "recording-prompt-preference-save-failed"); }
+          catch { logDiagnostic?.("creator", "recording-prompt-preference-save-failed"); }
         }
         accept(output);
       });
@@ -360,13 +360,13 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
     if (showGuide && !shownBefore) {
       guideShown = true;
       try { saveSettings({ ...readSettings(), recording_prompt_seen: true }); }
-      catch { logDiagnostic("creator", "recording-prompt-seen-save-failed"); }
+      catch { logDiagnostic?.("creator", "recording-prompt-seen-save-failed"); }
     }
   }
 
   const recordings = createCapturedReplay(
     (summary) => {
-      if (summary.edges) logDiagnostic("creator", "capture-v4-saved-edges", {
+      if (summary.edges) logDiagnostic?.("creator", "capture-v4-saved-edges", {
         ...summary.edges, frames: summary.frames, sampleRate: summary.sampleRate, durationMs: summary.duration,
       });
       if (summary.sealed) playlist.sealed(summary.uri);
@@ -384,7 +384,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       }
       if (track?.uri === summary.uri && (summary.sealed || track.complete === undefined)) {
         track.complete = !!summary.sealed;
-        if (summary.edges && track.attempts.length) logDiagnostic("creator", "recording-retry-complete", {
+        if (summary.edges && track.attempts.length) logDiagnostic?.("creator", "recording-retry-complete", {
           attempts: track.attempts.length, sampleRate: summary.sampleRate, frames: summary.frames,
         });
         if (summary.sealed && gapNotice()) setMessage("");
@@ -395,10 +395,10 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       if (summary.sealed && shouldSkipComplete()) syncRecordingTrack();
     },
     () => {
-      logDiagnostic("creator", "capture-write-failed");
+      logDiagnostic?.("creator", "capture-write-failed");
       setMessage("Couldn’t save all recorded audio. Check Spotify’s local storage space.");
     },
-    (match) => logDiagnostic("creator", "recording-overlap-aligned", match),
+    (match) => logDiagnostic?.("creator", "recording-overlap-aligned", match),
   );
   const { append: appendReplay, flush: flushReplay } = recordings;
 
@@ -560,7 +560,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       const source = context.createMediaStreamSource(new view.MediaStream([audio]));
       const audioContext = context;
       // Spotify is already locked at full volume. Store the shared PCM at unity.
-      logDiagnostic("creator", "capture-v4-format", {
+      logDiagnostic?.("creator", "capture-v4-format", {
         streamRate: streamSettings.sampleRate, contextRate: audioContext.sampleRate, savedRate: prior?.sampleRate ?? audioContext.sampleRate,
         streamLatencyMs: streamSettings.latency === undefined ? undefined : streamSettings.latency * 1000,
         baseLatencyMs: audioContext.baseLatency * 1000, outputLatencyMs: audioContext.outputLatency * 1000,
@@ -638,7 +638,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           const opening = recordingOrigin(window.pending, window.from, clockOrigin, sampleRate, maxLatencyMs, window.latencyMs ?? 0);
           window.origin = opening.origin;
           window.opening = false;
-          logDiagnostic("creator", "capture-v4-opening", {
+          logDiagnostic?.("creator", "capture-v4-opening", {
             pass: window.id, reason: opening.reason, sampleRate, clockOrigin, originFrame: opening.origin,
             correctionMs: (opening.origin - clockOrigin) * 1000 / sampleRate,
             firstSignalMs: opening.firstSignal === undefined ? undefined : (opening.firstSignal + clockOrigin) * 1000 / sampleRate,
@@ -665,7 +665,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           const { samples, clipped } = encodeCapture(input);
           if (!clippingReported && clipped) {
             clippingReported = true;
-            logDiagnostic("creator", "capture-v4-clipping", { sampleRate, positionMs: (start + window.origin) * 1000 / sampleRate });
+            logDiagnostic?.("creator", "capture-v4-clipping", { sampleRate, positionMs: (start + window.origin) * 1000 / sampleRate });
           }
           const packet: ReplayPacket = { uri: window.uri, duration: window.duration, startFrame: start + window.origin,
             sampleRate, samples, pass: window.pass,
@@ -680,11 +680,11 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             window.heard = true;
             const firstFrame = window.leading[0]?.startFrame ?? packet.startFrame;
             const audibleFrame = packet.startFrame + Math.floor(audible / 2);
-            if (firstFrame <= 0 && audibleFrame >= 0) logDiagnostic("creator", "capture-v4-first-audio", {
+            if (firstFrame <= 0 && audibleFrame >= 0) logDiagnostic?.("creator", "capture-v4-first-audio", {
               pass: window.id, firstCapturedMs: firstFrame * 1000 / sampleRate, audibleMs: audibleFrame * 1000 / sampleRate,
             });
-            if (window.resumeAt !== undefined && diagnosticLoggingEnabled()) {
-              logDiagnostic("creator", "capture-resume-first-audio", {
+            if (window.resumeAt !== undefined) {
+              logDiagnostic?.("creator", "capture-resume-first-audio", {
                 pausedMs: window.resumeAt,
                 firstCapturedMs: firstFrame * 1000 / sampleRate,
                 firstAudibleMs: audibleFrame * 1000 / sampleRate,
@@ -693,7 +693,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             }
             window.leading.splice(0).forEach(appendReplay);
           }
-          if (!queuedAudio) logDiagnostic("creator", "capture-first-audio-queued", { volume, sampleRate });
+          if (!queuedAudio) logDiagnostic?.("creator", "capture-first-audio-queued", { volume, sampleRate });
           queuedAudio = true;
           appendReplay(packet);
         }
@@ -743,15 +743,15 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             const cutoff = origin === undefined ? toFrame(audioMs) : Math.min(toFrame(audioMs + maxLatencyMs), toFrame(ms) - origin - shift);
             if (replay) {
               replay.paused = true;
-              logDiagnostic("creator", "capture-paused", {
+              logDiagnostic?.("creator", "capture-paused", {
                 positionMs: ms, previousMs: beforePause.ms, tailMs: (cutoff - toFrame(audioMs)) * 1000 / sampleRate,
               });
             }
             closeReplay(cutoff);
           } else if (!pause || pause.uri !== uri || playing || pause.transportRevision !== transportRevision || Math.abs(pause.ms - ms) > 65 ||
             recordedRevision !== recordingRevision) {
-            if (paused && replay && diagnosticLoggingEnabled()) {
-              logDiagnostic("creator", "capture-pause-buffer-skipped", {
+            if (paused && replay) {
+              logDiagnostic?.("creator", "capture-pause-buffer-skipped", {
                 pausedMs: ms, previousMs: previousClock?.ms,
                 sameTrack: uri === previousClock?.uri,
                 transportChanged: transportRevision !== previousClock?.transportRevision,
@@ -805,8 +805,8 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         if (discontinuity || (worklet && !replay)) {
           const resumeAt = !recordingResumed && pause?.uri === uri && pause.transportRevision === transportRevision &&
             ms >= pause.ms - 65 && ms <= pause.ms + pauseBufferMs ? pause.ms : undefined;
-          if (pause && resumeAt === undefined && diagnosticLoggingEnabled()) {
-            logDiagnostic("creator", "capture-resume-buffer-skipped", {
+          if (pause && resumeAt === undefined) {
+            logDiagnostic?.("creator", "capture-resume-buffer-skipped", {
               pausedMs: pause.ms, positionMs: ms, sameTrack: pause.uri === uri,
               transportChanged: pause.transportRevision !== transportRevision, recordingModeChanged: recordingResumed,
             });
@@ -832,14 +832,14 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             const opening = starting && ms < songStartMs && (resumeAt === undefined || resumeAt === 0) && !recordingTrack?.hasAudio;
             replay = { id: ++nextReplayId, uri, duration, from: toFrame(from), resumeAt, opening,
               pass: {
-                report: (event, fields) => logDiagnostic("creator", event, fields),
+                report: (event, fields) => logDiagnostic?.("creator", event, fields),
                 track: song?.title && song.artists ? {
                   uri, title: song.title, artists: song.artists, album: song.album, cover: song.cover, duration,
                 } : undefined,
               }, offsets: [], sampledAt: -Infinity, pending: [], leading: [], heard: false };
             replayWindows.set(replay.id, replay);
             worklet.port.postMessage({ id: replay.id, resume: usePreroll, finishAt });
-            if (resumeAt !== undefined) logDiagnostic("creator", "capture-resumed", { pausedMs: resumeAt, positionMs: ms });
+            if (resumeAt !== undefined) logDiagnostic?.("creator", "capture-resumed", { pausedMs: resumeAt, positionMs: ms });
           }
         }
         if (replay && replay.origin === undefined && toFrame(audioMs) >= replay.from && audioMs - replay.sampledAt >= 15) {
@@ -859,7 +859,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
             const elapsedMs = audioMs - replay.clockStart;
             if ((ms >= songStartMs && spreadMs <= stableSpreadMs) || elapsedMs >= clockTimeoutMs) {
               replay.origin = estimateOrigin(replay);
-              logDiagnostic("creator", "capture-v4-clock", {
+              logDiagnostic?.("creator", "capture-v4-clock", {
                 pass: replay.id, opening: replay.opening, latencyMs, positionMs: ms, originFrame: replay.origin, sampleRate, spreadMs, elapsedMs,
                 initialSpreadMs: replay.initialSpreadMs, initialOriginFrame: replay.initialOriginFrame,
               });
@@ -968,7 +968,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           waitingSince ??= now;
           if (now - waitingSince >= 4000) {
             reportedStall = true;
-            logDiagnostic("creator", "capture-waiting-for-audio", {
+            logDiagnostic?.("creator", "capture-waiting-for-audio", {
               volume, receivedPcm, streamMuted: audio.muted, context: audioContext.state,
               hasPlaybackClock: !!clock, volumeLocked: !!state.volumeLocked,
             });
@@ -1032,7 +1032,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       };
       try { return await Promise.race([skip(), deadline]); }
       catch (error) {
-        logDiagnostic("creator", "skip-missing-audio-failed", { phase, timedOut: controller.signal.aborted });
+        logDiagnostic?.("creator", "skip-missing-audio-failed", { phase, timedOut: controller.signal.aborted });
         throw error;
       } finally { view.clearTimeout(timer); }
     },

@@ -219,13 +219,13 @@ export async function readRecordingLyrics(track: Track, duration: number, source
   const available = (id: LyricSource) => (!track.local || id !== "spotify") && (!forCreator || id !== "unison");
   sources = sources.filter(available);
   const trace = diagnosticLoggingEnabled() && !!onUnavailable;
-  if (trace) logDiagnostic("lyrics", "source-order", { order: sources.join(","), preferred, appleSyncPreference, allowLrcRedAi });
+  if (trace) logDiagnostic?.("lyrics", "source-order", { order: sources.join(","), preferred, appleSyncPreference, allowLrcRedAi });
   // Reuse a displayed sync only on a transient failure. A confirmed miss
   // (null) must still remove it, and superior candidates can still win.
   function unavailable(id: "apple" | "lyssna") {
     onUnavailable?.();
     const keep = previousLyrics?.source === (id === "apple" ? lyssnaAppleSource : "Lyssna");
-    if (trace) logDiagnostic("lyrics", "source-unavailable", { id, keep });
+    if (trace) logDiagnostic?.("lyrics", "source-unavailable", { id, keep });
     return keep ? previousLyrics : undefined;
   }
   let isrcLookup: Promise<string | undefined> | undefined;
@@ -336,7 +336,7 @@ export async function readRecordingLyrics(track: Track, duration: number, source
       if (trace) {
         const since = performance.now();
         void pending.then(lyrics => {
-          if (isCurrent() && !done) logDiagnostic("lyrics", "source-result", {
+          if (isCurrent() && !done) logDiagnostic?.("lyrics", "source-result", {
             id, rank: lyrics ? timingRank(lyrics) : -1, elapsedMs: Math.round(performance.now() - since),
           });
         });

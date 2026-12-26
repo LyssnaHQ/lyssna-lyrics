@@ -47,8 +47,8 @@ export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: 
     // Queue can briefly restore Now Playing during the handoff to Review.
     const settling = performance.now() < graceEnds;
     const opened = !initial && !settling && active && active !== previous && (!slotChanged || native !== undefined);
-    if (diagnosticLoggingEnabled() && (initial || slotChanged || active !== previous || native !== previousNative)) {
-      logDiagnostic("review", "native-state", {
+    if (initial || slotChanged || active !== previous || native !== previousNative) {
+      logDiagnostic?.("review", "native-state", {
         previous: reviewPanelKind(previous), native: reviewPanelKind(native), active: reviewPanelKind(active),
         source: native === undefined ? "markup" : "spotify", slotChanged, hasSlot: !!sidebar,
         settling, closesReview: !!opened,
@@ -75,7 +75,7 @@ export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: 
       : button.disabled || button.getAttribute("aria-disabled") === "true" ? "disabled"
       : button.dataset.spotifyPlusDevicePickerProxy === "true" ? "device-picker-proxy" : undefined;
     if (ignored) {
-      if (logging) logDiagnostic("review", "native-control", { control, result: ignored });
+      if (logging) logDiagnostic?.("review", "native-control", { control, result: ignored });
       return;
     }
     const native = readPanel();
@@ -88,7 +88,7 @@ export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: 
     if (revealCurrent) {
       cancelEvent(event);
     }
-    if (logging) logDiagnostic("review", "native-control", {
+    if (logging) logDiagnostic?.("review", "native-control", {
       control, active: reviewPanelKind(native), result: revealCurrent ? "reveal-current" : "yield",
     });
     close();
@@ -185,7 +185,7 @@ export function placeReviewSidebar(container: HTMLElement) {
       const snapshot = `${mode}:${!!main}:${wrappedMain}:${!!sidebar}:${!!native}`;
       if (snapshot !== lastPlacement) {
         lastPlacement = snapshot;
-        logDiagnostic("review", "placement", {
+        logDiagnostic?.("review", "placement", {
           mode, mainFound: !!main, wrappedMain, nativeSlot: !!sidebar, nativePanelFound: !!native,
           viewportWidth: window.innerWidth, viewportHeight: window.innerHeight,
         });
@@ -196,7 +196,7 @@ export function placeReviewSidebar(container: HTMLElement) {
           const bounds = container.getBoundingClientRect();
           const mainBounds = (mainSlot ?? main)?.getBoundingClientRect();
           const overlap = mainBounds && Math.max(0, Math.min(mainBounds.right, bounds.right) - Math.max(mainBounds.left, bounds.left));
-          logDiagnostic("review", "layout", {
+          logDiagnostic?.("review", "layout", {
             mode, panelWidth: Math.round(bounds.width), panelHeight: Math.round(bounds.height),
             mainWidth: mainBounds && Math.round(mainBounds.width), overlap: overlap === undefined ? undefined : Math.round(overlap),
           });
@@ -259,8 +259,8 @@ export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string, spoti
     handle.setAttribute("aria-valuemin", String(min));
     handle.setAttribute("aria-valuemax", String(max));
     const nextWidth = fit(preferred ?? defaultWidth);
-    if (width !== nextWidth && diagnosticLoggingEnabled())
-      logDiagnostic("review", "width", { width: nextWidth, shared: useSpotifyWidth, preferred, min, max });
+    if (width !== nextWidth)
+      logDiagnostic?.("review", "width", { width: nextWidth, shared: useSpotifyWidth, preferred, min, max });
     apply(nextWidth);
   };
   const save = () => {
@@ -270,7 +270,7 @@ export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string, spoti
       else writeLocal(reviewWidthKey, String(preferred));
     }
     catch { /* Width still applies to the open panel. */ }
-    if (diagnosticLoggingEnabled()) logDiagnostic("review", "width-preference", { width: preferred, shared: shared() });
+    logDiagnostic?.("review", "width-preference", { width: preferred, shared: shared() });
   };
   const change = (size: number) => {
     const next = fit(size);

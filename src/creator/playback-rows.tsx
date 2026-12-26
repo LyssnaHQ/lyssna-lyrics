@@ -50,7 +50,7 @@ export function PlaybackRows({ timing, playing, offset, tapOffset, playback, onC
     const input = state.pendingTap;
     if (input === undefined) return;
     state.pendingTap = undefined;
-    logCreatorTiming(view, "timing-key-render", {
+    logCreatorTiming?.(view, "timing-key-render", {
       inputAtMs: view.performance.timeOrigin + input,
       renderDelayMs: view.performance.now() - input, positionMs: position,
     });

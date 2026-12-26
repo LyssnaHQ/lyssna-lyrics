@@ -160,7 +160,7 @@ export function startDJPromptController(host: Host) {
         if (!session) throw new Error("Spotify didn’t make DJ requests available. Try again once DJ is playing.");
         if (host.djNarrating()) {
           const startedSession = session;
-          logDiagnostic("dj", "startup.intro");
+          logDiagnostic?.("dj", "startup.intro");
           const settled = await waitForPlayer(host, () => host.djPromptSession(playlistUri) !== startedSession ||
             (!host.djNarrating() && !!host.djPromptSession(playlistUri, true)), 25_000);
           if (host.djPromptSession(playlistUri) !== startedSession) throw new Error("The DJ session changed. Reopen Ask DJ to try again.");
@@ -169,12 +169,12 @@ export function startDJPromptController(host: Host) {
       }
       if (!session) throw new Error("Spotify couldn’t start DJ. Try again.");
       if (!getSetting("djPrompting")) return;
-      logDiagnostic("dj", "dispatch", { inputKind, startingDJ, narrating: host.djNarrating() });
+      logDiagnostic?.("dj", "dispatch", { inputKind, startingDJ, narrating: host.djNarrating() });
       dispatchStarted = true;
       await host.promptDJ(prompt, session, inputKind);
-      logDiagnostic("dj", "dispatch.complete");
+      logDiagnostic?.("dj", "dispatch.complete");
     } catch (reason) {
-      logDiagnostic("dj", "request.failed", { dispatchStarted });
+      logDiagnostic?.("dj", "request.failed", { dispatchStarted });
       host.notifyError(reason instanceof Error ? reason.message : "Couldn’t send your DJ request.");
     } finally {
       requestInFlight = false;

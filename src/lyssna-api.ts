@@ -137,7 +137,7 @@ async function send(path: string, { body, method, etag, installation, accessToke
       const problem = await response.clone().json().catch(() => null) as { error?: string; message?: string } | null;
       if (problem?.error === "open_limit" ||
           (problem?.error === "daily_cap" && problem.message?.includes("Apple Music lookups"))) {
-        logDiagnostic("api", "limit-response", {
+        logDiagnostic?.("api", "limit-response", {
           endpoint, method: requestMethod, status: response.status,
           retryAfterMs: retryAfterMs(response.headers.get("Retry-After")), code: problem.error,
           cooldownExtended: false,
@@ -154,7 +154,7 @@ async function send(path: string, { body, method, etag, installation, accessToke
     const until = extended ? nextRetry : last!.until;
     waits.set(key, { until, delay: Math.min(delay * 2, 15 * 60_000), status: response.status, endpoint });
     held.set(response, until);
-    logDiagnostic("api", "limit-response", {
+    logDiagnostic?.("api", "limit-response", {
       endpoint, method: requestMethod, status: response.status, retryAfterMs: wait,
       cooldownExtended: extended, cooldownMs: until - now,
     });

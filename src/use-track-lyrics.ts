@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { type Host, type Track } from "./host";
-import { diagnosticLoggingEnabled, logDiagnostic } from "./diagnostics";
+import { logDiagnostic } from "./diagnostics";
 import type { Lyrics } from "./lyssna/types";
 import { type Settings } from "./settings";
 import { lyricsChanged } from "./local-lyrics";
@@ -88,7 +88,7 @@ export function useTrackLyrics(track: Track | null, duration: number, view: Wind
       if (generation !== current) return;
       foreground = false;
       lastLyrics = lyrics;
-      if (diagnosticLoggingEnabled()) logDiagnostic("lyrics", "source-selected", {
+      logDiagnostic?.("lyrics", "source-selected", {
         provider: !lyrics ? "none" : ["Apple Music", "Lyssna", "Unison", "lrc.red", "Spotify", "LRCLIB", "Imported TTML"]
           .includes(lyrics.source) ? lyrics.source : "other",
         unavailable, retries,

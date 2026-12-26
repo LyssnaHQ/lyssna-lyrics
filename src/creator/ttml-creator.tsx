@@ -2443,7 +2443,7 @@ export function TtmlCreator({
       }
       if (release && timingKey) {
         // A swallowed keydown has no known timestamp. Using keyup would add the key hold time.
-        logCreatorTiming(window, "timing-key-missed", { action: binding, inputAtMs: window.performance.timeOrigin + event.timeStamp });
+        logCreatorTiming?.(window, "timing-key-missed", { action: binding, inputAtMs: window.performance.timeOrigin + event.timeStamp });
         if (here && !warnedMissingTimingPress.current) {
           warnedMissingTimingPress.current = true;
           notify("Creator missed the timing key press. If this repeats, rebind the shortcut under Creator Settings > Controls.", true);
@@ -2561,7 +2561,7 @@ export function TtmlCreator({
             }
             if (!timing) return;
             const unit = timed[at.line]?.units[at.unit];
-            logCreatorTiming(window, "timing-key", {
+            logCreatorTiming?.(window, "timing-key", {
               ...timing, action, line: at.line, unit: at.unit, part: at.part,
               tapOffsetMs: offset, lyricOffsetMs: heard, tapMs: rawTime, stampMs,
               startMs: byLine ? timed[at.line]?.lineTiming?.start : at.part ? unit?.romanStarts?.[at.part - 1] : unit?.start,

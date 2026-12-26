@@ -30,7 +30,7 @@ export function autoRecordPlaylist(host: Host, sync: () => void) {
     if (!previous) return;
     target.previous = undefined;
     repeatChange = repeatChange.then(async () => { await host.setRepeat(previous, () => host.repeat() === "context"); })
-      .catch(() => logDiagnostic("creator", "playlist-repeat-restore-failed"));
+      .catch(() => logDiagnostic?.("creator", "playlist-repeat-restore-failed"));
   }
 
   function stop() {
@@ -78,7 +78,7 @@ export function autoRecordPlaylist(host: Host, sync: () => void) {
           if (previous === "context") return;
           target.previous = previous;
           await host.setRepeat("context", () => current(target) && !target.finished);
-        }).catch(() => logDiagnostic("creator", "playlist-repeat-failed"));
+        }).catch(() => logDiagnostic?.("creator", "playlist-repeat-failed"));
         await repeatChange;
       }
       for (const uri of target.savedDuringCheck) target.missing.delete(uri);
@@ -88,7 +88,7 @@ export function autoRecordPlaylist(host: Host, sync: () => void) {
         target.finished = true;
         target.songs.clear();
         restore(target);
-        logDiagnostic("creator", "recording-playlist-unavailable");
+        logDiagnostic?.("creator", "recording-playlist-unavailable");
       }
     } finally {
       target.checking = false;
@@ -135,7 +135,7 @@ export function autoRecordPlaylist(host: Host, sync: () => void) {
           return current(target) && !!track && target.songs.has(spotifySongUri(track.id)) &&
             host.playing() && !host.paused() && !host.djNarrating();
         }))
-          .catch(() => logDiagnostic("creator", "recording-playlist-pause-failed"))
+          .catch(() => logDiagnostic?.("creator", "recording-playlist-pause-failed"))
           .finally(() => restore(target));
       }
       return true;

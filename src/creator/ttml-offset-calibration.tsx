@@ -189,7 +189,7 @@ export function OffsetCalibration({ nextKey, currentOffset, onStart, onApply, on
       source.start(session.start);
       session.source = source;
       const startedAt = view.performance.now();
-      logCreatorTiming(view, "calibration-playing", {
+      logCreatorTiming?.(view, "calibration-playing", {
         round: first ? 2 : 1, leadMs: period, beatIntervalMs: period, sampleRate: audio.sampleRate, startContextMs: session.start * 1000,
         baseLatencyMs: audio.baseLatency * 1000, outputLatencyMs: audio.outputLatency * 1000,
       });
@@ -200,7 +200,7 @@ export function OffsetCalibration({ nextKey, currentOffset, onStart, onApply, on
         const sample = outputPosition(session, now);
         if (audio.state !== "running" || !sample || Math.abs(sample.clockShiftMs) > maxClockShiftMs ||
             now - startedAt > period + roundDuration + 3000) {
-          logCreatorTiming(view, "calibration-output-interrupted", { state: audio.state, ...sample });
+          logCreatorTiming?.(view, "calibration-output-interrupted", { state: audio.state, ...sample });
           retry("Audio playback or its timing changed. Try again with the same output device.");
           return;
         }
@@ -209,7 +209,7 @@ export function OffsetCalibration({ nextKey, currentOffset, onStart, onApply, on
           const beat = Math.floor(elapsed / period);
           if (diagnosticLoggingEnabled() && beat > lastBeat && beat < beatCount) {
             lastBeat = beat;
-            logCreatorTiming(view, "calibration-beat", {
+            logCreatorTiming?.(view, "calibration-beat", {
               beat, beatAtMs: view.performance.timeOrigin + now - (elapsed - beat * period), ...sample,
             });
           }
@@ -217,7 +217,7 @@ export function OffsetCalibration({ nextKey, currentOffset, onStart, onApply, on
           return;
         }
         const result = assessRound(session);
-        logCreatorTiming(view, "calibration-round", {
+        logCreatorTiming?.(view, "calibration-round", {
           round: first ? 2 : 1, attempts: session.attempts, taps: taps.size, clock: session.clock,
           ...(typeof result === "string" ? { reason: result } : result),
         });
@@ -234,7 +234,7 @@ export function OffsetCalibration({ nextKey, currentOffset, onStart, onApply, on
         }
         const correction = -(first.delay + result.delay) / 2;
         const offset = Math.abs(correction) <= neutralMs ? 0 : Math.round(correction);
-        logCreatorTiming(view, "calibration-result", { offsetMs: offset, firstMs: first.delay, secondMs: result.delay });
+        logCreatorTiming?.(view, "calibration-result", { offsetMs: offset, firstMs: first.delay, secondMs: result.delay });
         stop();
         setPhase({ kind: "complete", offset, second: result });
       }, 25);
@@ -260,7 +260,7 @@ export function OffsetCalibration({ nextKey, currentOffset, onStart, onApply, on
     const duplicate = active.taps.has(beat);
     const accepted = scored && !duplicate && Math.abs(delayMs) <= active.period / 2 - 50 &&
       handlerDelayMs >= -1 && handlerDelayMs < active.period / 2;
-    logCreatorTiming(view, "calibration-tap", { inputAtMs: view.performance.timeOrigin + at, handlerDelayMs,
+    logCreatorTiming?.(view, "calibration-tap", { inputAtMs: view.performance.timeOrigin + at, handlerDelayMs,
       ...sample, mediaSampleMs, beat, delayMs, duplicate, accepted });
     if (accepted) active.taps.set(beat, delayMs);
   }
@@ -322,7 +322,7 @@ export function OffsetCalibration({ nextKey, currentOffset, onStart, onApply, on
           if (complete) {
             if (unchanged) { onClose(); return; }
             onApply(phase.offset);
-            logCreatorTiming(view, "calibration-applied", { offsetMs: phase.offset });
+            logCreatorTiming?.(view, "calibration-applied", { offsetMs: phase.offset });
             onClose();
           } else if (phase.kind === "ready") void start();
           else if (running && event.detail === 0) tap(event.timeStamp);

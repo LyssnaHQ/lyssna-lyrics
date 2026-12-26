@@ -287,7 +287,7 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
       if (millis.current) millis.current.textContent = formatted.slice(-4);
     }
     if (!playing && previous && !drag.current && (previous.playing || previous.readout !== readout)) {
-      logCreatorTiming(window, previous.playing ? "pause-marker" : "paused-position", {
+      logCreatorTiming?.(window, previous.playing ? "pause-marker" : "paused-position", {
         positionMs: readout, previousMarkerMs: Math.round(previous.fraction * duration),
       });
     }

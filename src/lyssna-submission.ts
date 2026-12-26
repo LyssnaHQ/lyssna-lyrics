@@ -7,7 +7,7 @@ import { FormatFailure, type FormatOptions, type FormatReport } from "./creator/
 import { readActAs, withActAs } from "./lyssna-act-as";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, lyssnaSessionIdentity, readLyssnaProfile } from "./lyssna-account";
 import { lyssnaCooldownDiagnostic, lyssnaRetryAt } from "./lyssna-api";
-import { diagnosticLoggingEnabled, logDiagnostic } from "./diagnostics";
+import { logDiagnostic } from "./diagnostics";
 import { readLyssnaLyrics } from "./lyssna-provider";
 import { refreshSubmittedLyrics } from "./lyric-sources";
 import type { AppleOriginal } from "./lyssna/types";
@@ -39,12 +39,10 @@ function uploadLimited(stage: "history" | "submission", response?: Response) {
   const serverLimited = response?.status === 429;
   const [path, method] = stage === "history" ? ["/v1/me/submissions", "GET"] : ["/v1/submissions", "POST"];
   if (!serverLimited && Date.now() >= lyssnaRetryAt(path, method)) return false;
-  if (diagnosticLoggingEnabled()) {
-    logDiagnostic("api", "upload-limited", {
-      stage, source: serverLimited ? "server-response" : "route-cooldown", status: response?.status ?? null,
-      retryAfterMs: retryAfterMs(response?.headers.get("Retry-After") ?? null), ...lyssnaCooldownDiagnostic(path, method),
-    });
-  }
+  logDiagnostic?.("api", "upload-limited", {
+    stage, source: serverLimited ? "server-response" : "route-cooldown", status: response?.status ?? null,
+    retryAfterMs: retryAfterMs(response?.headers.get("Retry-After") ?? null), ...lyssnaCooldownDiagnostic(path, method),
+  });
   return true;
 }
 

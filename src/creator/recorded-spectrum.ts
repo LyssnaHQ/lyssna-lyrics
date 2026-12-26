@@ -114,7 +114,7 @@ export async function findCreatorTempos(uri: string, duration: number, buffer: A
     audio = { mono, sampleRate };
   }
   const analysis = (await analyzeTempo({ kind: "tempo", uri, duration, audio, hint }, signal))?.tempo ?? emptyTempoAnalysis;
-  logDiagnostic("creator", "tempo-analysis", {
+  logDiagnostic?.("creator", "tempo-analysis", {
     source: buffer ? "imported" : "recorded", audioMs: analysis.audioMs, onsetCount: analysis.onsetCount,
     unreadableTiles: analysis.unreadableTiles, candidateCount: analysis.candidates.length, topBpm: analysis.candidates[0]?.bpm,
     tapHint: hint?.bpm, elapsedMs: Math.round(performance.now() - started),

@@ -3,7 +3,7 @@ import { cancelImmediateEvent } from "./listen";
 import { readLocal, tryWriteLocal } from "./local-storage";
 import { getHost, type Host, type Root } from "./host";
 import { startBeatSaberLyrics } from "./beatsaber-lyrics";
-import { diagnosticLoggingEnabled, logDiagnostic, setDiagnosticLogging } from "./diagnostics";
+import { logDiagnostic, setDiagnosticLogging } from "./diagnostics";
 import { spotifySongUri } from "./spotify-song";
 import { setFrameCap } from "./lyssna/frame-cap";
 import type { Lyrics } from "./lyssna/types";
@@ -263,7 +263,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     setFrameCap(settings.animation_fps_cap_enabled ? settings.animation_fps_cap : 0);
   }
   applyRuntimeSettings();
-  void clearLegacySpectrogramsOnUpgrade().catch(() => logDiagnostic("creator", "legacy-spectrogram-cleanup-failed"));
+  void clearLegacySpectrogramsOnUpgrade().catch(() => logDiagnostic?.("creator", "legacy-spectrogram-cleanup-failed"));
   window.addEventListener(settingsEvent, applyRuntimeSettings);
   function disposeRuntimeSettings() {
     stopPlaylistRecordings?.();
@@ -461,8 +461,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   function closeSidebar(restoreFocus = true, source: "panel" | "toolbar" | "native-panel" | "account" = "panel") {
     const kind = sidebar?.kind;
     if (!kind) return;
-    if (diagnosticLoggingEnabled())
-      logDiagnostic("review", "close", { kind, source, native: reviewPanelKind(host.rightSidebarPanel()), restoreFocus });
+    logDiagnostic?.("review", "close", { kind, source, native: reviewPanelKind(host.rightSidebarPanel()), restoreFocus });
     detachSidebar();
     renderSidebar(kind);
     tryWriteLocal(sidebarStorage[kind], null);
@@ -481,13 +480,13 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (kind === "review" && !lyssnaSessionIdentity()) return;
     if (disposed || sidebar?.kind === kind) return;
     closeSidebar(false, "toolbar");
-    if (diagnosticLoggingEnabled()) logDiagnostic("review", "open", {
+    logDiagnostic?.("review", "open", {
       kind, source, native: reviewPanelKind(host.rightSidebarPanel()), reused: !!panels[kind],
       sharedWidthAvailable: !!host.rightSidebarWidth,
     });
     closeDevicePicker();
     closeSpotifyRightSidebar(host.rightSidebarPanel);
-    if (diagnosticLoggingEnabled()) logDiagnostic("review", "native-handoff", { native: reviewPanelKind(host.rightSidebarPanel()) });
+    logDiagnostic?.("review", "native-handoff", { native: reviewPanelKind(host.rightSidebarPanel()) });
     let mounted = panels[kind];
     if (!mounted) {
       const container = document.createElement("div");

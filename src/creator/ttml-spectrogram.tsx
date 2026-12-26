@@ -428,7 +428,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     const revision = seekRevision();
     if (previous && previous.revision === revision && !rulerDrag.current &&
         Math.abs(position - previous.position) > 100 && diagnosticLoggingEnabled()) {
-      logCreatorTiming(window, "spectrogram-step", {
+      logCreatorTiming?.(window, "spectrogram-step", {
         previousMs: previous.position, positionMs: position, elapsedMs: time - previous.time,
         playing, seekRevision: revision,
       });

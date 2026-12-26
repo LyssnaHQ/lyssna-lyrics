@@ -74,7 +74,7 @@ function sample(scroll: HTMLElement, lines: (HTMLElement | null)[], state: Snaps
     target = node = root.host;
   }
   const focus = lines[primary];
-  logDiagnostic("lyrics", "lyric-blur", {
+  logDiagnostic?.("lyrics", "lyric-blur", {
     ...details, visible, blurred, active, ancestorBlurPx: ancestorBlur, overlayBackdropPx: overlayBlur,
     primary, primaryFilterPx: focus ? blurPx(view.getComputedStyle(focus).filter) : undefined,
     positionMs: Math.round(state.positionMs), playing: state.playing, following: state.following,

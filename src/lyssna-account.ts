@@ -131,7 +131,7 @@ function persistLocalTokens(next?: Tokens) {
     return true;
   } catch {
     memoryOnly = true;
-    logDiagnostic("api", "account-storage-fallback", { clearing: !next });
+    logDiagnostic?.("api", "account-storage-fallback", { clearing: !next });
     tryWriteLocal(key, null);
     return false;
   }
@@ -149,7 +149,7 @@ const backupReady = (async () => {
   }
   session = backup;
   persistLocalTokens(backup);
-  logDiagnostic("api", "account-backup-restored", { hadLocal: !!local });
+  logDiagnostic?.("api", "account-backup-restored", { hadLocal: !!local });
   window.dispatchEvent(new Event(accountChanged));
 })().finally(() => { backupChecked = true; });
 
@@ -381,7 +381,7 @@ export async function lyssnaAccess(rejected?: string, reportUnavailable = false)
     if (!latest) return;
     if (usable(latest)) return latest.access_token;
     if (Date.parse(latest.refresh_expires_at) <= Date.now()) {
-      logDiagnostic("api", "account-cleared", { reason: "refresh_expired" });
+      logDiagnostic?.("api", "account-cleared", { reason: "refresh_expired" });
       await saveTokens();
       return;
     }
@@ -391,7 +391,7 @@ export async function lyssnaAccess(rejected?: string, reportUnavailable = false)
         grant_type: "refresh_token", refresh_token: latest.refresh_token, client_id: clientId,
       } });
     } catch (error) {
-      logDiagnostic("api", "account-refresh-failed", {
+      logDiagnostic?.("api", "account-refresh-failed", {
         timeout: (error instanceof DOMException && error.name === "TimeoutError") ||
           (error instanceof Error && error.message.includes("(TIMEOUT)")),
       });
@@ -405,15 +405,15 @@ export async function lyssnaAccess(rejected?: string, reportUnavailable = false)
         await saveTokens(next, latest);
         return next.access_token;
       }
-      logDiagnostic("api", "account-refresh-failed", { status: response.status, code: "token_response_invalid" });
+      logDiagnostic?.("api", "account-refresh-failed", { status: response.status, code: "token_response_invalid" });
       if (reportUnavailable) throw new Error("Lyssna returned an incomplete session (TOKEN_RESPONSE_INVALID).");
       return;
     }
     // Only Lyssna refusing the refresh token ends the sign-in.
     const problem = await response.clone().json().catch(() => null) as { error?: string } | null;
-    logDiagnostic("api", "account-refresh-failed", { status: response.status, code: problem?.error ?? "unknown" });
+    logDiagnostic?.("api", "account-refresh-failed", { status: response.status, code: problem?.error ?? "unknown" });
     if (problem?.error === "invalid_grant") {
-      logDiagnostic("api", "account-cleared", { reason: "invalid_grant" });
+      logDiagnostic?.("api", "account-cleared", { reason: "invalid_grant" });
       await saveTokens();
     } else if (reportUnavailable) throw await lyssnaResponseError(response, "renew your Lyssna session", problem?.error);
   });
@@ -507,7 +507,7 @@ export async function lyssnaSignOut() {
     await backupReady;
     const previous = readTokens();
     clearActAs();
-    logDiagnostic("api", "account-cleared", { reason: "sign_out" });
+    logDiagnostic?.("api", "account-cleared", { reason: "sign_out" });
     await saveTokens();
     if (previous) await lyssnaRequest("/v1/auth/logout", { body: {}, accessToken: previous.access_token, waitForInstall: true }).catch(() => {});
   });

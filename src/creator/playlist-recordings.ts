@@ -219,7 +219,7 @@ export function startPlaylistRecordings(host: Host) {
       stale.forEach(marker => { marker.remove(); markers.delete(marker); });
       if (reportRows && (markers.size || unmatched)) {
         reportRows = false;
-        logDiagnostic("creator", "playlist-recording-rows", { visible: markers.size, unmatched, header: !!headings });
+        logDiagnostic?.("creator", "playlist-recording-rows", { visible: markers.size, unmatched, header: !!headings });
       }
     }
     async function startExport(format: RecordingFormat) {
@@ -300,7 +300,7 @@ export function startPlaylistRecordings(host: Host) {
           retry = window.setTimeout(() => void reload(1), 65_000);
       } catch {
         if (current.aborted) return;
-        logDiagnostic("creator", "playlist-recording-refresh-failed", { attempt });
+        logDiagnostic?.("creator", "playlist-recording-refresh-failed", { attempt });
         if (attempt < 3) retry = window.setTimeout(() => void reload(attempt + 1), 500 * 2 ** attempt);
       }
     }

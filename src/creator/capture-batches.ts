@@ -93,7 +93,7 @@ export function queueCaptureBatch(
     pending.push({ id, firstFrame: firstFrame + start / 2, samples: new Float32Array(i - start), suspect: true });
     keep = i;
     detected = true;
-    logDiagnostic("creator", "capture-zero-gap", {
+    logDiagnostic?.("creator", "capture-zero-gap", {
       firstFrame: firstFrame + start / 2, frames, sampleRate: bounds.sampleRate,
     });
   }

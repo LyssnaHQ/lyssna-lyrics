@@ -286,7 +286,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       command.sent = command.wanted;
       command.issued = true;
       if (command.sent) playbackClock.noteResume(view.performance.now());
-      logCreatorTiming(view, command.sent ? "resume-dispatch" : "pause-dispatch", {
+      logCreatorTiming?.(view, command.sent ? "resume-dispatch" : "pause-dispatch", {
         direct: !!direct, reversedPending: !!pending,
       });
       return true;
@@ -353,8 +353,8 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       if (pending) {
         if (host.track()?.id !== current?.id) clearSpotifyCommand();
         else if (host.playing() === pending.sent) {
-          if (!pending.sent && diagnosticLoggingEnabled()) {
-            logCreatorTiming(view, "pause-state", { rawMs: host.position(), paused: host.paused() });
+          if (!pending.sent) {
+            logCreatorTiming?.(view, "pause-state", { rawMs: host.position(), paused: host.paused() });
           }
           clearSpotifyCommand();
           requestSpotifyPlayback(pending.wanted);
@@ -579,7 +579,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     if (!audioForSong && current && diagnosticLoggingEnabled() && at === undefined) {
       const previous = lastSample.current;
       if (previous?.uri === current.uri && previous.paused !== paused) {
-        logCreatorTiming(view, paused ? "pause-clock" : "resume-clock", {
+        logCreatorTiming?.(view, paused ? "pause-clock" : "resume-clock", {
           rawMs: spotifyPosition, positionMs: position, previousMs: previous.position,
           heldLatePause: playbackClock.holdingLatePause(),
           focused: view.document.hasFocus(), visible: !view.document.hidden,
@@ -602,14 +602,14 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     const observe = (pause: boolean) => {
       if (!pause) {
         playbackClock.noteResume(view.performance.now());
-        logCreatorTiming(view, "resume-native", { seekRevision: playbackClock.seekRevision() });
+        logCreatorTiming?.(view, "resume-native", { seekRevision: playbackClock.seekRevision() });
         return playbackClock.cancelNativePause();
       }
       if (spotifyCommand.current || isAuditioning() || !host.playing() || host.track()?.id !== current.id) return;
       const position = read();
       // A rejected native pause must not leave the editor frozen.
       playbackClock.holdPause(current.uri, position, view.performance.now() + 800);
-      logCreatorTiming(view, "pause-native", { positionMs: position });
+      logCreatorTiming?.(view, "pause-native", { positionMs: position });
       updatePosition();
     };
     const unwatch = host.watchPauseIntent(observe);
@@ -631,11 +631,11 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   const seekSpotify = useCallback((position: number) => {
     playbackClock.seek(current?.uri, position, view.performance.now());
     const seekRevision = playbackClock.seekRevision();
-    logCreatorTiming(view, "seek-request", { positionMs: position, seekRevision, paused: host.paused() });
+    logCreatorTiming?.(view, "seek-request", { positionMs: position, seekRevision, paused: host.paused() });
     capture.transportChanged(position);
     void host.seek(position, () => {
       if (seekRevision !== playbackClock.seekRevision() || !current || host.track()?.id !== current.id) return false;
-      logCreatorTiming(view, "seek-dispatch", { positionMs: position, seekRevision });
+      logCreatorTiming?.(view, "seek-dispatch", { positionMs: position, seekRevision });
       return true;
     });
     updatePosition();
@@ -835,12 +835,12 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     const element = audioForSong && audioElement.current;
     const active = exactClip.current || (element ? !element.paused : spotifyCommand.current?.wanted ?? host.playing());
     if (!active) {
-      logCreatorTiming(view, "resume-input", { seekRevision: playbackClock.seekRevision() });
+      logCreatorTiming?.(view, "resume-input", { seekRevision: playbackClock.seekRevision() });
       return player({ command: "play" });
     }
     const now = view.performance.now();
     const at = inputTime && inputTime <= now && now - inputTime < 250 ? inputTime : now;
-    if (diagnosticLoggingEnabled()) logCreatorTiming(view, "pause-input", {
+    logCreatorTiming?.(view, "pause-input", {
       source: exactClip.current ? "audition" : element ? "local" : "spotify",
       handlerDelayMs: inputTime === undefined ? undefined : now - inputTime,
       rawMs: element ? element.currentTime * 1000 + (audioForSong?.replay?.startMs ?? 0) : host.position(),

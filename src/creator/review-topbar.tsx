@@ -34,7 +34,7 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
     if (!diagnosticLoggingEnabled()) { placement = undefined; return; }
     if (placement === value) return;
     placement = value;
-    logDiagnostic("review", "toolbar", { placement });
+    logDiagnostic?.("review", "toolbar", { placement });
   };
   const renderCount = (count: number) => {
     button.title = reviewer ? `${label}, ${count} pending review` : count ? `${label}, ${count > 99 ? "99+" : count} ${count === 1 ? "item needs" : "items need"} attention` : label;
@@ -94,7 +94,7 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
       const nextAccount = profile?.id ?? profile?.username;
       const nextReviewer = canReview(profile?.role) && !lyssnaNeedsStaffAccess(false);
       allowed = !!profile?.id;
-      if (hadAccess !== allowed && diagnosticLoggingEnabled()) logDiagnostic("review", "toolbar-access", { allowed });
+      if (hadAccess !== allowed) logDiagnostic?.("review", "toolbar-access", { allowed });
       if (hadAccess && (!allowed || account !== nextAccount || role !== profile?.role || reviewer !== nextReviewer)) {
         close();
         clearPendingReviews();

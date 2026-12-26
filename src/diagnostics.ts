@@ -16,7 +16,10 @@ const limit = 300;
 const entries: Record<Area, Entry[]> = { creator: [], review: [], dj: [], api: [], lyrics: [] };
 const dropped: Record<Area, number> = { creator: 0, review: 0, dj: 0, api: 0, lyrics: 0 };
 let sequence = 0;
-let logging = false;
+// Live bindings let optional calls skip building diagnostics and reading
+// host state when disabled, including in the standalone lyric companion.
+export let logDiagnostic: typeof recordDiagnostic | undefined;
+export let logCreatorTiming: typeof recordCreatorTiming | undefined;
 const exportSamplers = new Set<() => void>();
 
 export function registerDiagnosticSampler(sample: () => void) {
@@ -26,13 +29,14 @@ export function registerDiagnosticSampler(sample: () => void) {
 
 const subscribers = createChangeListeners();
 
-export const diagnosticLoggingEnabled = () => logging;
+export const diagnosticLoggingEnabled = () => !!logDiagnostic;
 
 export const subscribeDiagnosticLogging = subscribers.subscribe;
 
 export function setDiagnosticLogging(enabled: boolean) {
-  if (logging === enabled) return;
-  logging = enabled;
+  if (diagnosticLoggingEnabled() === enabled) return;
+  logDiagnostic = enabled ? recordDiagnostic : undefined;
+  logCreatorTiming = enabled ? recordCreatorTiming : undefined;
   subscribers.notify();
 }
 
@@ -46,8 +50,7 @@ function plainFields(fields: DiagnosticFields): DiagnosticFields {
 }
 
 // Only pass fixed labels, flags and measurements. Keep raw keys, DOM text and identifiers out.
-export function logDiagnostic(area: Area, event: string, details: DiagnosticFields = {}) {
-  if (!logging) return;
+function recordDiagnostic(area: Area, event: string, details: DiagnosticFields = {}) {
   const buffer = entries[area];
   if (buffer.length === limit) {
     buffer.shift();
@@ -56,10 +59,9 @@ export function logDiagnostic(area: Area, event: string, details: DiagnosticFiel
   buffer.push({ sequence: ++sequence, time: new Date().toISOString(), area, event, details: plainFields(details) });
 }
 
-export function logCreatorTiming(view: Window, event: string, details: DiagnosticFields) {
-  if (!logging) return;
+function recordCreatorTiming(view: Window, event: string, details: DiagnosticFields) {
   const entry = { ...plainFields(details), timestampMs: view.performance.timeOrigin + view.performance.now() };
-  logDiagnostic("creator", event, entry);
+  recordDiagnostic("creator", event, entry);
   // A local DevTools session can install this binding while collecting Windows audio timing.
   const sink = (view as Window & { __lyssnaCreatorTiming?: (entry: string) => void }).__lyssnaCreatorTiming;
   if (typeof sink === "function") {
@@ -68,7 +70,7 @@ export function logCreatorTiming(view: Window, event: string, details: Diagnosti
 }
 
 export async function exportDiagnosticLog(view: Window, context: DiagnosticFields) {
-  if (logging) {
+  if (logDiagnostic) {
     for (const sample of exportSamplers) {
       try { sample(); } catch { /* A closing lyric window must not prevent export. */ }
     }
@@ -80,7 +82,7 @@ export async function exportDiagnosticLog(view: Window, context: DiagnosticField
     version: 1,
     exportedAt,
     context: {
-      ...plainFields(context), ...environment, loggingEnabled: logging,
+      ...plainFields(context), ...environment, loggingEnabled: diagnosticLoggingEnabled(),
     },
     dropped,
     events: Object.values(entries).flat().sort((a, b) => a.sequence - b.sequence),

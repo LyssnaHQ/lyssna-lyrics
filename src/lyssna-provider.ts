@@ -322,7 +322,7 @@ export function revalidateLyssnaSong(trackId: string, isrc?: string, submitted?:
     }
     uploads.delete(trackId);
     setBounded(uploads, trackId, upload, hotResponseLimit);
-    logDiagnostic("lyrics", "submission-refresh", { pending: !!upload.pending, preview: !!upload.preview, paths: paths.size });
+    logDiagnostic?.("lyrics", "submission-refresh", { pending: !!upload.pending, preview: !!upload.preview, paths: paths.size });
   }
 }
 
@@ -435,7 +435,7 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean,
           appleAllowanceResetsAt = Date.now() + Math.min(86_401, Number(retry)) * 1_000;
       }
       coolDown(path, retryAfterMs(response?.headers.get("Retry-After")));
-      logDiagnostic("lyrics", "lookup-unavailable", { appleOnly: isAppleOnlyLookup(path), status: response?.status, stale: !!stale?.value });
+      logDiagnostic?.("lyrics", "lookup-unavailable", { appleOnly: isAppleOnlyLookup(path), status: response?.status, stale: !!stale?.value });
       return gimmicks ? { ...stale, gimmicks } : stale;
     }
     if (response.status !== 304 && response.status !== 404 && !response.ok) {
@@ -450,7 +450,7 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean,
     const uncuratedMiss = (body?.source === null || legacyMiss) &&
       new URL(path, "https://api.lyssna.org").searchParams.get("channel") === "uncurated";
     if (uncuratedMiss) {
-      logDiagnostic("lyrics", "uncurated-miss", { level: "info", status: response.status });
+      logDiagnostic?.("lyrics", "uncurated-miss", { level: "info", status: response.status });
     }
     const value = same ? cached!.value
       : response.status === 404 || body?.source === null || uncuratedMiss ? null : body;
@@ -474,7 +474,7 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean,
 function retrySubmission(trackId: string, upload: RecentUpload, fallback: boolean) {
   if (upload.retry !== undefined || upload.fallback || upload.retries >= submissionRetryDelays.length) return;
   const delay = submissionRetryDelays[upload.retries++];
-  logDiagnostic("lyrics", "submission-refresh-retry", { delay, pending: !!upload.pending, fallback });
+  logDiagnostic?.("lyrics", "submission-refresh-retry", { delay, pending: !!upload.pending, fallback });
   upload.retry = window.setTimeout(() => {
     upload.retry = undefined;
     if (recentUpload(trackId) !== upload || upload.fallback) return;
@@ -735,14 +735,14 @@ async function readAppleLyrics(track: Track, isrc: string | undefined, duration:
       if (!current()) return;
       if (!pending.has(path) && !refreshes.has(path)) {
         if (hint.timing === "none" && (!cached?.value || cached.freshUntil <= Date.now())) {
-          logDiagnostic("lyrics", "apple-hint-miss");
+          logDiagnostic?.("lyrics", "apple-hint-miss");
           return null;
         }
         if (cached && hint.checkedAt && hint.checkedAt > cached.freshUntil - cached.maxAge * 1_000 &&
           hint.timing !== "none" && (!cached.value ||
           (hint.timing === "word" && cached.value.timing_kind !== "word") ||
           (hint.timing === "line" && cached.value.timing_kind === "static"))) {
-          logDiagnostic("lyrics", "apple-cache-conflict", { advertised: hint.timing, cached: cached.value?.timing_kind ?? "none" });
+          logDiagnostic?.("lyrics", "apple-cache-conflict", { advertised: hint.timing, cached: cached.value?.timing_kind ?? "none" });
           refreshes.add(path);
         }
       }
@@ -854,7 +854,7 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
   let lyrics: Lyrics;
   try { lyrics = parseLocalTtml(value.ttml, duration); }
   catch {
-    logDiagnostic("lyrics", "source-parse-rejected", { apple, timing: value.timing_kind });
+    logDiagnostic?.("lyrics", "source-parse-rejected", { apple, timing: value.timing_kind });
     return null;
   }
   if (!lyrics.lines.length) return null;
