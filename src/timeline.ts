@@ -32,18 +32,42 @@ export function indexVocals(
   startOf: (index: number) => number,
   endOf: (index: number) => number,
 ) {
-  order.sort((a, b) => startOf(a) - startOf(b));
-  const starts: number[] = [];
-  const latestEnds: number[] = [];
-  const leads: (number | undefined)[] = [];
+  sortVocals(order, startOf);
+  const starts = new Array<number>(order.length);
+  const latestEnds = new Array<number>(order.length);
+  const leads = new Array<number | undefined>(order.length);
   let lead: number | undefined;
   let lastEnd = -Infinity;
-  for (const index of order) {
+  for (let i = 0; i < order.length; i++) {
+    const index = order[i];
     if (!lines[index].background) lead = index;
     lastEnd = Math.max(lastEnd, endOf(index));
-    starts.push(startOf(index));
-    latestEnds.push(lastEnd);
-    leads.push(lead);
+    starts[i] = startOf(index);
+    latestEnds[i] = lastEnd;
+    leads[i] = lead;
   }
   return { starts, latestEnds, leads, lastEnd };
+}
+
+// A backing vocal often starts just before its lead. If every row
+// starts after or with all but its immediate predecessor, only adjacent
+// pairs can be inverted. Check this before changing the sort order.
+function sortVocals(order: number[], startOf: (index: number) => number) {
+  let first = 1;
+  while (first < order.length && startOf(order[first]) >= startOf(order[first - 1])) first++;
+  if (first >= order.length) return;
+  let earlier = -Infinity;
+  for (let i = first - 1; i < order.length; i++) {
+    if (i >= 2) earlier = Math.max(earlier, startOf(order[i - 2]));
+    if (!(startOf(order[i]) >= earlier)) {
+      order.sort((a, b) => startOf(a) - startOf(b));
+      return;
+    }
+  }
+  for (let i = first; i < order.length; i++) {
+    if (startOf(order[i]) >= startOf(order[i - 1])) continue;
+    const previous = order[i - 1];
+    order[i - 1] = order[i];
+    order[i] = previous;
+  }
 }
