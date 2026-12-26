@@ -114,6 +114,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | f20a3f62 | Reuse the Opus decode plane per tile | 2,611,993 | 1,337.04 |
 | 9b03abf0 | Compact chronological ranges and share tile selection | 2,612,202 | 1,337.24 |
 | c191e38f | Resample stereo packets and mix directly into probes | 2,612,283 | 1,337.38 |
+| 81475f78 | Pass JSON across the romanization worker boundary | 2,612,321 | 1,337.40 |
+| a4cff081 | Reuse repeated automatic readings within a song | 2,612,840 | 1,337.68 |
 
 ## Clean builds at 6761838c
 
@@ -270,6 +272,11 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Timeline.** Against f20a3f62, matched 194,910 timing tiles across 3,000 layouts and 271,504 selected tiles across 2,500 mixes of raw and compressed recordings. Over 21 runs, 250 passes over 360 contiguous tiles fell from 4.44 to 0.98 ms, fragmented ones from 9.09 to 3.61 ms and shuffled ones from 14.39 to 10.86 ms. This excludes IndexedDB reads.
 - **Resampling.** Matched 103,981,592 bytes from 8,500 packets against 9b03abf0 across ten sample rates, positive and negative offsets, small integers, noise and tones. Interpolating every frame slowed simple integer ratios. Copying exact samples directly recovered the loss. Across 21 runs with ten seconds of 44.1 kHz input converted to 48 kHz, noise fell from 11.13 to 4.03 ms and tones from 4.53 to 4.09 ms. Halving 96 kHz noise took 2.21 versus 4.28 ms. Direct mono writes matched 5,783,005 samples and cut the median for 100 packets from 1.49 to 0.61 ms in 27 runs.
 - **Clean build.** At c191e38f a fresh install of 19 packages produced the same SHA-256 as the working build. Event effects stayed at 34,493 bytes. Including notices, gzip was 1,346,789 bytes versus 1,622,209 for the archived master. In 21 alternating runs the median Node SourceTextModule construction time fell from 43.56 to 30.50 ms. This measures parsing only.
+
+## Romanization worker
+
+- **Transport.** Used two Node worker threads with the local pinned gzip asset, the actual WASM engine and simulated fetch. Against 5137d8b7, passing the engine's JSON strings through the worker boundary instead of cloning timed word objects reduced the median for 140 distinct Japanese lines from 6.97 to 5.51 ms in 19 runs. Caller JSON parsing costs time. Measuring the handler alone missed the old deserialization cost. A separate MessageChannel replay included synchronous message receipt, dispatch preparation and the handler, with median 1.12 versus 0.73 ms over 29 runs. Neither measurement covers Spotify scheduling or network startup.
+- **Repeated readings.** Matched 18,614 lines and 171,938 words including mixed scripts, supplied readings, alternate splits, fractional timestamps, malformed metadata and offline fallback. The engine still sees every distinct text and split when it chooses readers for a song. For 140 timed Japanese lines with 35 distinct texts the serialized request fell from 103,141 to 25,060 bytes. Nineteen-run medians against 5137d8b7 fell from 6.75 to 1.68 ms for that case, 7.10 to 5.47 ms for distinct texts, 3.11 to 0.70 ms for repeated Korean lines and 3.57 to 0.80 ms for repeated Chinese lines. These timings exclude engine startup.
 
 ## Follow-up measurements
 
