@@ -1,26 +1,44 @@
 import type { Line, Lyrics } from "./lyssna/types";
 
-function line(text: string, start_ms = 0, end_ms = 0): Line {
-  return { text, start_ms, end_ms, words: [], translation: "", romanization: "", background: false, opposite: false };
+function line(text: string, start_ms = 0): Line {
+  return { text, start_ms, end_ms: 0, words: [], translation: "", romanization: "", background: false, opposite: false };
 }
 
 export function fromLrc(source: string, synced: string, plain: string, duration: number): Lyrics | undefined {
   const offset = Number(/^\[offset:([+-]?\d+)\]/im.exec(synced)?.[1] ?? 0);
-  const timed = synced.split(/\r?\n/).flatMap((raw) => {
-    const tags = [...raw.matchAll(/\[(\d+):(\d{2})(?:\.(\d+))?\]/g)];
-    const text = raw.replace(/^(?:\[\d+:\d{2}(?:\.\d+)?\])+/g, "").trim();
-    if (!text) return [];
-    return tags.map((tag) => {
-      const start = (60 * Number(tag[1]) + Number(tag[2]) + Number(`0.${tag[3] ?? "0"}`)) * 1000;
-      return line(text, Math.max(0, Math.round(start + offset)));
-    });
-  }).sort((left, right) => left.start_ms - right.start_ms);
-  if (timed.length) {
-    timed.forEach((item, index) => {
-      item.end_ms = timed[index + 1]?.start_ms ?? (duration > item.start_ms ? duration : item.start_ms + 5_000);
-    });
-    return { source, lines: timed, synced: true, instrumental: false };
+  const lines: Line[] = [];
+  const stamp = /\[(\d+):(\d{2})(\.\d+)?\]/g;
+  for (const raw of synced.split(/\r?\n/)) {
+    const first = lines.length;
+    let prefix = 0;
+    let tag;
+    while ((tag = stamp.exec(raw))) {
+      if (tag.index === prefix) prefix = stamp.lastIndex;
+      const start = (60 * Number(tag[1]) + Number(tag[2]) + Number(tag[3] ?? 0)) * 1000;
+      lines.push(line("", Math.max(0, Math.round(start + offset))));
+    }
+    if (lines.length === first) continue;
+    // All timestamps on this row share its text. Strip only leading tags.
+    const text = raw.slice(prefix).trim();
+    if (!text) {
+      lines.length = first;
+      continue;
+    }
+    for (let i = first; i < lines.length; i++) lines[i].text = text;
   }
-  const lines = plain.split(/\r?\n/).map((text) => text.trim()).filter(Boolean).map((text) => line(text));
-  if (lines.length) return { source, lines, synced: false, instrumental: false };
+
+  const timed = lines.length > 0;
+  if (timed) {
+    lines.sort((left, right) => left.start_ms - right.start_ms);
+    for (let i = 0; i < lines.length; i++) {
+      const item = lines[i];
+      item.end_ms = lines[i + 1]?.start_ms ?? (duration > item.start_ms ? duration : item.start_ms + 5_000);
+    }
+  } else {
+    for (const raw of plain.split(/\r?\n/)) {
+      const text = raw.trim();
+      if (text) lines.push(line(text));
+    }
+  }
+  if (lines.length) return { source, lines, synced: timed, instrumental: false };
 }
