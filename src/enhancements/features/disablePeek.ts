@@ -1,5 +1,5 @@
 import { playbarSelectors } from "../../playbar-controls";
-import { changedTreeMatches } from "../dom";
+import { changedTreeMatches, findElement } from "../dom";
 import { Spicetify, type PlaybarButton } from "../compat";
 import { SETTINGS_CHANGED_EVENT, getSettings } from "../config";
 
@@ -97,7 +97,7 @@ function isPeekHidden(sidebar: HTMLElement) {
 }
 
 function isQueueOpen() {
-  return [...document.querySelectorAll<HTMLButtonElement>(playbarSelectors.queue)].some(
+  return !!findElement(document, playbarSelectors.queue,
     (button) => button.getAttribute("aria-pressed") === "true" || button.dataset.active === "true"
   );
 }
@@ -108,7 +108,7 @@ function isNowPlayingOpen() {
 }
 
 function findOpenNowPlayingView() {
-  return [...document.querySelectorAll<HTMLElement>(sidebarSelectors.view)].find(
+  return findElement(document, sidebarSelectors.view,
     (view) =>
       !view.closest('[aria-hidden="true"], [inert], [hidden], .Root__right-sidebar-collapsed')
   );
@@ -141,27 +141,33 @@ function isNativeButtonAvailable(button: HTMLButtonElement) {
 
 function findNativePlaybarNowPlayingToggle() {
   const playbar = document.querySelector<HTMLElement>(playbarSelectors.bar);
-  return [...(playbar ?? document).querySelectorAll<HTMLButtonElement>(NATIVE_PLAYBAR_BUTTON_SELECTOR)]
-    .find(isNativeButtonAvailable);
+  return findElement(playbar ?? document, NATIVE_PLAYBAR_BUTTON_SELECTOR, isNativeButtonAvailable);
+}
+
+// Spotify localizes the overlay label. Only use the unique button outside the panel.
+function findOverlay(sidebar: HTMLElement) {
+  const content = findPeekContent(sidebar);
+  if (!content) return;
+  let overlay: HTMLButtonElement | undefined;
+  for (const button of sidebar.querySelectorAll("button")) {
+    if (content.contains(button)) continue;
+    if (overlay) return;
+    overlay = button;
+  }
+  return overlay && isNativeButtonAvailable(overlay) ? overlay : undefined;
 }
 
 function findNativeNowPlayingToggle() {
   const sidebar = findSidebar();
-  const candidates = [...(sidebar ?? document).querySelectorAll<HTMLButtonElement>(sidebarSelectors.show)];
-  if (sidebar) {
-    const content = findPeekContent(sidebar);
-    // The overlay is the only button outside the panel; its label is localized.
-    const overlayButtons = [...sidebar.querySelectorAll<HTMLButtonElement>('button')]
-      .filter((candidate) => content && !content.contains(candidate));
-    if (overlayButtons.length === 1) candidates.push(overlayButtons[0]);
-  }
-  return candidates.find(isNativeButtonAvailable) ?? findNativePlaybarNowPlayingToggle() ?? null;
+  return findElement(sidebar ?? document, sidebarSelectors.show, isNativeButtonAvailable)
+    ?? (sidebar && findOverlay(sidebar))
+    ?? findNativePlaybarNowPlayingToggle()
+    ?? null;
 }
 
 function findNowPlayingCloseButton() {
-  const view = findOpenNowPlayingView();
-  return (view && [...view.querySelectorAll<HTMLButtonElement>(HIDE_BUTTON_SELECTOR)].find(isNativeButtonAvailable)) ??
-    findNativeNowPlayingToggle();
+  return findElement(findOpenNowPlayingView(), HIDE_BUTTON_SELECTOR, isNativeButtonAvailable)
+    ?? findNativeNowPlayingToggle();
 }
 
 async function waitForNativeButton(targetOpen: boolean, epoch: number) {
@@ -261,16 +267,15 @@ function closeNativeRightPanel(readPanel: () => string | undefined) {
   const active = readPanel();
   if (active === "disabled") return;
   if (active === "now_playing_view" || (!active && isNowPlayingOpen())) {
-    const toggle = [...document.querySelectorAll<HTMLButtonElement>(
+    const toggle = findElement(document,
       `${NATIVE_NPV_BUTTON_SELECTOR}:is([aria-pressed="true"], [data-active="true"], .main-genericButton-buttonActive)`,
-    )].find(isNativeButtonAvailable);
+      isNativeButtonAvailable);
     (toggle ?? findNowPlayingCloseButton())?.click();
     return;
   }
 
   const sidebar = findSidebar();
-  const close = sidebar && [...sidebar.querySelectorAll<HTMLButtonElement>(sidebarSelectors.close)]
-    .find(isNativeButtonAvailable);
+  const close = sidebar && findElement(sidebar, sidebarSelectors.close, isNativeButtonAvailable);
   if (!active && !isQueueOpen() && !close) return;
 
   // Panels such as Queue can return to Now Playing when Spotify closes them.
@@ -433,8 +438,8 @@ function syncProxyButton() {
     }
   }
   observeControls(extraControls);
-  const templateButton = [...extraControls.querySelectorAll<HTMLButtonElement>(PLAYBAR_ANCHOR_SELECTOR)]
-    .find((candidate) => candidate.dataset.active !== "true" && candidate.getAttribute("aria-pressed") !== "true") ?? nativeButton;
+  const templateButton = findElement<HTMLButtonElement>(extraControls, PLAYBAR_ANCHOR_SELECTOR,
+    (candidate) => candidate.dataset.active !== "true" && candidate.getAttribute("aria-pressed") !== "true") ?? nativeButton;
   styleProxyButton(templateButton);
 
   // Spicetify and SpotiKit place registered buttons in their own containers.

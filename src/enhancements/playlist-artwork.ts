@@ -47,8 +47,7 @@ export function getPlaylistImageSource(uri: string | null) {
   );
   if (playlistRowImage?.src) return playlistRowImage.src;
 
-  const playlistLink = Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]"))
-    .find((link) => link.getAttribute("href")?.includes(`/playlist/${playlistId}`));
+  const playlistLink = document.querySelector<HTMLAnchorElement>(`a[href*="/playlist/${playlistId}"]`);
   return playlistLink?.querySelector<HTMLImageElement>("img")?.src ?? null;
 }
 

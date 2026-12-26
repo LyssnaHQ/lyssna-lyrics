@@ -5,7 +5,7 @@ import { listRecordedTracks, recordingPercent, savedAudioCleared, savedAudioUpda
 import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
 import { sortedPlaylistContext, spicetify, spotikit, type Host } from "../../host";
 import { getSetting, subscribeSettings } from "../config";
-import { changedTreeMatches, useVisibleEncoreMenuOrder } from "../dom";
+import { changedTreeMatches, findElement, useVisibleEncoreMenuOrder } from "../dom";
 import { rowProps, rowSelector } from "../trackRows";
 import { rankedOrder } from "../../ranked-order";
 import { orderKey } from "./playlist-order";
@@ -349,7 +349,7 @@ export function startRandomPlaylistSort(host: Host) {
     const playlist = `spotify:playlist:${playlistId}`;
     const uid = host.playbackItemUid();
     const row = view && playlistId && uid && sortedPlaylistContext.exec(context ?? "")?.[1] === playlistId
-      ? Array.from(view.querySelectorAll<HTMLElement>(rowSelector)).find(each => matchesPlaylistItem(each, playlist, uid))
+      ? findElement(view, rowSelector, each => matchesPlaylistItem(each, playlist, uid))
       : undefined;
     if (activeRow !== row) {
       activeRow?.removeAttribute(playbackRow);
