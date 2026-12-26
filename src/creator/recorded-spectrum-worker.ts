@@ -1,5 +1,5 @@
 import { copyRecordedStereo, mixRecordedMono, recordedFrames, recordedPeak } from "./recording-pcm";
-import { readRecordedTilesByKey, recordedTileBoundsByKey } from "./captured-replay";
+import { readRecordedTilesByKey, recordedTileBoundsByKey, type RecordingTile } from "./recording-store";
 import { decodeRecordingOpus } from "./recording-opus";
 import { createSpectrumAnalyser, createVoiceSpectrumAnalyser, spectrumLevel, SPECTRUM_WINDOW_SIZE,
   VOICE_SPECTRUM_CONTEXT_SECONDS } from "./spectrum-analysis.js";
@@ -15,9 +15,8 @@ type TempoRequest = { kind: "tempo"; uri: string; duration: number; hint?: TapFi
 export type RecordedAudioRequest = SpectrumRequest | WaveformRequest | TempoRequest;
 export type WaveformTile = { index: number; peaks: Uint16Array };
 export type RecordedAudioResponse = { id: number; tile?: LiveTile; waveform?: WaveformTile[]; tempo?: TempoAnalysis; error?: true };
-type RecordedTile = Awaited<ReturnType<typeof readRecordedTilesByKey>>["tiles"][number];
 
-function tilePcm(tile: RecordedTile, sampleRate: number) {
+function tilePcm(tile: RecordingTile, sampleRate: number) {
   return tile.opus
     ? decodeRecordingOpus({ ...tile.opus, bytes: tile.samples as Uint8Array<ArrayBuffer> }, sampleRate).catch(() => undefined)
     : tile.samples;

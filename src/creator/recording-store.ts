@@ -1,5 +1,12 @@
 import { databaseOpener, requestResult, transactionDone } from "../indexed-db";
-import { hasVerifiedSeal, legacySampleRate, type RecordedSongInfo, type RecordingCoverage, type TrackRecording } from "./recording-inventory";
+import { hasVerifiedSeal, legacySampleRate, type RecordedSongInfo, type RecordingCoverage, type RecordingVersion, type TrackRecording } from "./recording-inventory";
+import { opusSampleRate, type OpusRecording } from "./recording-opus";
+import { combineTiles, type Range } from "./recording-timeline";
+
+export type RecordingTile = {
+  uri: string; index: number; samples: Int16Array<ArrayBuffer> | Uint8Array<ArrayBuffer>; ranges: Range[];
+  opus?: Omit<OpusRecording, "bytes">;
+};
 
 export const openRecording = databaseOpener("lyssna-ttml-recorded-audio", db => {
   db.createObjectStore("tiles", { keyPath: ["uri", "index"] });
@@ -71,6 +78,44 @@ export async function recordingLocation(store: IDBObjectStore, uri: string, late
   if (!latest) return { ...older, current: raw };
   location.legacy = trackCoverage(uri, older.raw, older.compact);
   return location;
+}
+
+export function tileReader(db: IDBDatabase) {
+  const transaction = db.transaction(["tracks", "tiles"]);
+  return { tracks: transaction.objectStore("tracks"), tiles: transaction.objectStore("tiles") };
+}
+
+// Only 48 kHz timelines can use Opus. Keep both reads in the same snapshot.
+export function readTileSets(tiles: IDBObjectStore, key: string, rate = opusSampleRate, first?: number, last?: number) {
+  const read = (uri: string) => requestResult<RecordingTile[]>(tiles.getAll(tileRange(uri, first, last)));
+  return Promise.all([read(key), rate === opusSampleRate ? read(opusUri(key)) : []]);
+}
+
+// The main thread resolves aliases before sending a storage URI to a worker.
+export async function readRecordedTilesByKey(uri: string, first: number, last: number) {
+  const { tracks, tiles } = tileReader(await openRecording());
+  const { key, raw, compact } = await recordingLocation(tracks, uri);
+  const sampleRate = raw?.frames ? raw.sampleRate ?? legacySampleRate : compact?.sampleRate ?? legacySampleRate;
+  const version: RecordingVersion = raw?.version ?? compact?.version ?? 1;
+  const [pcm, encoded] = await readTileSets(tiles, key, sampleRate, first, last);
+  return { version, sampleRate, tiles: combineTiles(pcm, encoded, sampleRate) };
+}
+
+export async function recordedTileBoundsByKey(uri: string) {
+  const { tracks, tiles } = tileReader(await openRecording());
+  const { key } = await recordingLocation(tracks, uri, false, "key");
+  const edges = await Promise.all([tileRange(key), tileRange(opusUri(key))].flatMap(range => [
+    requestResult(tiles.openKeyCursor(range)),
+    requestResult(tiles.openKeyCursor(range, "prev")),
+  ]));
+  let first = Infinity, last = -Infinity;
+  for (const edge of edges) {
+    if (!edge) continue;
+    const index = (edge.key as [string, number])[1];
+    first = Math.min(first, index);
+    last = Math.max(last, index);
+  }
+  if (first <= last) return { first, last };
 }
 
 export async function latestLocation(uri: string) {

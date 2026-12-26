@@ -3,12 +3,13 @@ import { packLegacyPcm, pcm24, pcm24Bytes } from "./pcm24";
 import { channels, joinTileWrites, splitTileWrites, writeRecordingTile } from "./recording-tiles";
 import {
   deleteRecordingEntries, latestLocation, openRecording, opusUri, recordingLocation, recordingWrite,
-  tileRange, trackCoverage, trackRecords, upgradeUri, v3Uri,
+  readRecordedTilesByKey, readTileSets, recordedTileBoundsByKey, tileRange, tileReader, trackCoverage, trackRecords,
+  upgradeUri, v3Uri, type RecordingTile as Tile,
 } from "./recording-store";
 import { requestResult } from "../indexed-db";
 import type { DiagnosticFields } from "../diagnostics";
 import { forgetRecording, indexRecording, recordingCode, recordingKey, resolveRecording } from "./recording-identity";
-import { decodeRecordingOpus, opusSampleRate, type OpusRecording } from "./recording-opus";
+import { decodeRecordingOpus, opusSampleRate } from "./recording-opus";
 import { dropoutLimits, matchRecordingSamples, recordingSearchMs, shoulderOffset, type RecordingMatch } from "./recording-alignment";
 import { repairRecordingClicks } from "./recording-declick";
 import { pcmWavHeader } from "./pcm-wav";
@@ -42,10 +43,6 @@ export type ReplayPacket = {
 };
 export type SavedRecording = { version: RecordingVersion; blob: Blob; startMs: number; endMs: number; full: boolean };
 
-type Tile = {
-  uri: string; index: number; samples: Int16Array<ArrayBuffer> | Uint8Array<ArrayBuffer>; ranges: Range[];
-  opus?: Omit<OpusRecording, "bytes">;
-};
 type RecordingEdges = { leadingZeroFrames: number; trailingZeroFrames: number; inspectedFrames: number };
 export type RecordingUpdate = RecordingCoverage & {
   seconds: number[]; duration?: number; missingFrames?: number; edges?: RecordingEdges;
@@ -524,22 +521,6 @@ export async function recordedCoverage(requested: string, latest = false): Promi
   if (raw || compact) return { legacy, ...trackCoverage(requested, raw, compact) };
 }
 
-// The main thread resolves aliases before sending a storage URI to a worker.
-export async function readRecordedTilesByKey(uri: string, first: number, last: number) {
-  const db = await openRecording();
-  const transaction = db.transaction(["tracks", "tiles"]);
-  const tracks = transaction.objectStore("tracks");
-  const tiles = transaction.objectStore("tiles");
-  const { key, raw, compact } = await recordingLocation(tracks, uri);
-  const [rawTiles, compactTiles] = await Promise.all([
-    requestResult<Tile[]>(tiles.getAll(tileRange(key, first, last))),
-    requestResult<Tile[]>(tiles.getAll(tileRange(opusUri(key), first, last))),
-  ]);
-  const sampleRate = raw?.frames ? raw.sampleRate ?? legacySampleRate : compact?.sampleRate ?? legacySampleRate;
-  const version: RecordingVersion = raw?.version ?? compact?.version ?? 1;
-  return { version, sampleRate, tiles: combineTiles(rawTiles, compactTiles, sampleRate) };
-}
-
 export async function readRecordedClip(context: AudioContext, uri: string, fromMs: number, toMs: number, current: () => boolean) {
   const { version, sampleRate, tiles } = await readRecordedTilesByKey(await resolveRecording(uri), Math.floor(fromMs / 1000), Math.floor(toMs / 1000));
   if (!tiles.length || !current()) return;
@@ -569,20 +550,6 @@ export async function readRecordedClip(context: AudioContext, uri: string, fromM
 
 export async function recordedTileBounds(uri: string) {
   return recordedTileBoundsByKey(await resolveRecording(uri));
-}
-
-export async function recordedTileBoundsByKey(uri: string) {
-  const db = await openRecording();
-  const tx = db.transaction(["tracks", "tiles"]);
-  uri = (await recordingLocation(tx.objectStore("tracks"), uri, false, "key")).key;
-  const tiles = tx.objectStore("tiles");
-  const ranges = [tileRange(uri), tileRange(opusUri(uri))];
-  const edges = await Promise.all(ranges.flatMap((range) => [
-    requestResult(tiles.openKeyCursor(range)),
-    requestResult(tiles.openKeyCursor(range, "prev")),
-  ]));
-  const indices = edges.flatMap((edge) => edge ? [(edge.key as [string, number])[1]] : []);
-  if (indices.length) return { first: Math.min(...indices), last: Math.max(...indices) };
 }
 
 async function deleteRecording(uri: string) {
@@ -747,9 +714,9 @@ async function recordingSnapshot(uri: string, duration: number, metadata: "raw" 
   const resolved = await resolveRecording(uri, duration);
   const db = await openRecording();
   const read = async () => {
-    const transaction = db.transaction(["tiles", "tracks"]);
-    const location = await recordingLocation(transaction.objectStore("tracks"), resolved, latest, metadata);
-    return { transaction, ...location };
+    const { tracks, tiles } = tileReader(db);
+    const location = await recordingLocation(tracks, resolved, latest, metadata);
+    return { tileStore: tiles, ...location };
   };
   const snapshot = await read();
   const { current } = snapshot;
@@ -759,12 +726,9 @@ async function recordingSnapshot(uri: string, duration: number, metadata: "raw" 
 }
 
 async function readRecordingLayout(uri: string, duration: number) {
-  const { transaction, key, raw: track } = await recordingSnapshot(uri, duration, "raw");
-  const tileStore = transaction.objectStore("tiles");
-  const [rawTiles, encodedTiles] = await Promise.all([
-    requestResult<Tile[]>(tileStore.getAll(tileRange(key))),
-    requestResult<Tile[]>(tileStore.getAll(tileRange(opusUri(key)))),
-  ]);
+  const { tileStore, key, raw: track } = await recordingSnapshot(uri, duration, "raw");
+  // If the format is unknown, the presence of Opus tiles determines the version.
+  const [rawTiles, encodedTiles] = await readTileSets(tileStore, key, track?.frames && track.version ? track.sampleRate : undefined);
   const sampleRate = track?.frames || !encodedTiles.length ? track?.sampleRate ?? legacySampleRate : opusSampleRate;
   const version: RecordingVersion = track?.version ?? (encodedTiles.length ? 3 : 1);
   const byIndex = indexTiles(rawTiles, encodedTiles, sampleRate);
@@ -798,14 +762,13 @@ function readTileTimings(store: IDBObjectStore, uri: string, visit?: (tile: Tile
 
 async function readRecordingTiming(uri: string, duration: number, signal?: AbortSignal, latest = false) {
   signal?.throwIfAborted();
-  const { transaction, key, raw, compact } = await recordingSnapshot(uri, duration, "all", latest);
+  const { tileStore, key, raw, compact } = await recordingSnapshot(uri, duration, "all", latest);
   signal?.throwIfAborted();
   const abort = () => {
-    try { transaction.abort(); } catch { /* The transaction already finished. */ }
+    try { tileStore.transaction.abort(); } catch { /* The transaction already finished. */ }
   };
   signal?.addEventListener("abort", abort, { once: true });
   try {
-    const tileStore = transaction.objectStore("tiles");
     if (hasVerifiedSeal(raw) || hasVerifiedSeal(compact)) return { full: true } as const;
     const sampleRate = raw?.frames ? raw.sampleRate ?? legacySampleRate : compact?.sampleRate ?? raw?.sampleRate ?? legacySampleRate;
     // Scan one tile at a time and retain only timing ranges, never the audio buffers.
