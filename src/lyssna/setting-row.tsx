@@ -20,9 +20,18 @@ export function SettingBadge({ id, name }: { id: string; name?: string }) {
 
 function SubmenuBadge({ id }: { id: string }) {
   const unread = useContext(UnreadSettings);
-  const labels = new Set(submenuBadgeIds(id).filter(child => unread.has(child)).map(settingsBadgeLabel));
-  if (!labels.size) return null;
-  const label = labels.size === 2 ? "New/Updated" : labels.has("New") ? "New" : "Updated";
+  if (!unread.size) return null;
+  let label: string | undefined;
+  for (const child of submenuBadgeIds(id)) {
+    if (!unread.has(child)) continue;
+    const badge = settingsBadgeLabel(child);
+    if (label && badge !== label) {
+      label = "New/Updated";
+      break;
+    }
+    label = badge;
+  }
+  if (!label) return null;
   return <span className="setting-badge" title={`${label} settings in this submenu`}>{label}</span>;
 }
 
