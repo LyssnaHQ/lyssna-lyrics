@@ -42,35 +42,33 @@ type Location = {
   raw?: TrackRecording;
   compact?: TrackRecording;
   legacy?: RecordingCoverage;
+  current?: TrackRecording;
 };
 
 const physical = (uri: string) => uri.startsWith("v4:") || uri.startsWith("v3:");
-export const latestKey = (uri: string) => physical(uri) ? uri : upgradeUri(uri);
 
 // Bare keys can contain V1, V2 or V3. A separate V3 key was used for
 // in-progress upgrades and survives after the original is removed.
 // Reuse the metadata read to choose the key in the same transaction.
-export async function recordingLocation(store: IDBObjectStore, uri: string, latest = false, withRecords = true): Promise<Location> {
-  const read = (key: string) => requestResult<TrackRecording | undefined>(store.get(key));
-  if (physical(uri)) {
-    if (!withRecords) return { key: uri };
-    const [raw, compact] = await Promise.all([read(uri), read(opusUri(uri))]);
-    return { key: uri, raw, compact };
-  }
-  const keys = recordingKeys(uri);
-  const key = upgradeUri(uri);
-  if (withRecords) keys.push(opusUri(key));
-  const [base, encoded, v3, encodedV3, raw, compact] = await Promise.all(keys.map(read));
-  const current: Location = { key, raw, compact };
-  if (hasVerifiedSeal(raw) || !(base || encoded || v3 || encodedV3)) return current;
+export async function recordingLocation(store: IDBObjectStore, uri: string, latest = false, metadata: "key" | "raw" | "all" = "all"): Promise<Location> {
+  const direct = physical(uri);
+  if (direct && metadata === "key") return { key: uri };
+  const keys = direct ? [uri] : recordingKeys(uri);
+  const key = keys[keys.length - 1];
+  if (metadata === "all") keys.push(opusUri(key));
+  const records = await Promise.all(keys.map(id => requestResult<TrackRecording | undefined>(store.get(id))));
+  if (direct) return { key, raw: records[0], compact: records[1], current: records[0] };
+  const [base, encoded, v3, encodedV3, raw, compact] = records;
+  const location: Location = { key, raw, compact, current: raw };
+  if (hasVerifiedSeal(raw) || !(base || encoded || v3 || encodedV3)) return location;
   const older = base || encoded ? { key: uri, raw: base, compact: encoded }
     : { key: v3Uri(uri), raw: v3, compact: encodedV3 };
-  if (!latest) return older;
-  current.legacy = trackCoverage(uri, older.raw, older.compact);
-  return current;
+  if (!latest) return { ...older, current: raw };
+  location.legacy = trackCoverage(uri, older.raw, older.compact);
+  return location;
 }
 
 export async function latestLocation(uri: string) {
   const db = await openRecording();
-  return recordingLocation(db.transaction("tracks").objectStore("tracks"), uri, true, false);
+  return recordingLocation(db.transaction("tracks").objectStore("tracks"), uri, true, "key");
 }

@@ -2,7 +2,7 @@ import { copyRecordedStereo, mixRecordedMono, replayMono, resampleReplay } from 
 import { packLegacyPcm, pcm24, pcm24Bytes } from "./pcm24";
 import { channels, joinTileWrites, splitTileWrites, writeRecordingTile } from "./recording-tiles";
 import {
-  latestKey, latestLocation, openRecording, opusUri, recordingKeys, recordingLocation, tileRange, trackCoverage, upgradeUri, v3Uri,
+  latestLocation, openRecording, opusUri, recordingKeys, recordingLocation, tileRange, trackCoverage, upgradeUri, v3Uri,
 } from "./recording-store";
 import { requestResult, transactionDone } from "../indexed-db";
 import type { DiagnosticFields } from "../diagnostics";
@@ -576,7 +576,7 @@ export async function recordedTileBounds(uri: string) {
 export async function recordedTileBoundsByKey(uri: string) {
   const db = await openRecording();
   const tx = db.transaction(["tracks", "tiles"]);
-  uri = (await recordingLocation(tx.objectStore("tracks"), uri, false, false)).key;
+  uri = (await recordingLocation(tx.objectStore("tracks"), uri, false, "key")).key;
   const tiles = tx.objectStore("tiles");
   const ranges = [tileRange(uri), tileRange(opusUri(uri))];
   const edges = await Promise.all(ranges.flatMap((range) => [
@@ -814,23 +814,26 @@ export function createCapturedReplay(onSaved: (summary: RecordingUpdate) => void
   };
 }
 
-// A gap repair needs its own write transaction before opening the read snapshot.
-// Only the current recording can trigger it, regardless of which version we play.
-async function openCheckedRecording(uri: string) {
+// Read metadata and tiles from one snapshot. Pending V4 repairs need a
+// separate write transaction and can change which version we should play.
+async function recordingSnapshot(uri: string, duration: number, metadata: "raw" | "all", latest = false) {
+  const resolved = await resolveRecording(uri, duration);
   const db = await openRecording();
-  const key = latestKey(uri);
-  const track = await requestResult<TrackRecording | undefined>(db.transaction("tracks").objectStore("tracks").get(key));
-  if (track?.version === 4 && !track.checkedGaps) await recheckV4(db, key);
-  return db;
+  const read = async () => {
+    const transaction = db.transaction(["tiles", "tracks"]);
+    const location = await recordingLocation(transaction.objectStore("tracks"), resolved, latest, metadata);
+    return { transaction, ...location };
+  };
+  const snapshot = await read();
+  const { current } = snapshot;
+  if (current?.version !== 4 || current.checkedGaps) return snapshot;
+  await recheckV4(db, current.uri);
+  return read();
 }
 
 async function readRecordingLayout(uri: string, duration: number) {
-  uri = await resolveRecording(uri, duration);
-  const db = await openCheckedRecording(uri);
-  const transaction = db.transaction(["tiles", "tracks"]);
+  const { transaction, key, raw: track } = await recordingSnapshot(uri, duration, "raw");
   const tileStore = transaction.objectStore("tiles");
-  const tracks = transaction.objectStore("tracks");
-  const { key, raw: track } = await recordingLocation(tracks, uri);
   const [rawTiles, encodedTiles] = await Promise.all([
     requestResult<Tile[]>(tileStore.getAll(tileRange(key))),
     requestResult<Tile[]>(tileStore.getAll(tileRange(opusUri(key)))),
@@ -868,18 +871,14 @@ function readTileTimings(store: IDBObjectStore, uri: string, visit?: (tile: Tile
 
 async function readRecordingTiming(uri: string, duration: number, signal?: AbortSignal, latest = false) {
   signal?.throwIfAborted();
-  uri = await resolveRecording(uri, duration);
-  const db = await openCheckedRecording(uri);
+  const { transaction, key, raw, compact } = await recordingSnapshot(uri, duration, "all", latest);
   signal?.throwIfAborted();
-  const transaction = db.transaction(["tiles", "tracks"]);
   const abort = () => {
     try { transaction.abort(); } catch { /* The transaction already finished. */ }
   };
   signal?.addEventListener("abort", abort, { once: true });
   try {
     const tileStore = transaction.objectStore("tiles");
-    const tracks = transaction.objectStore("tracks");
-    const { key, raw, compact } = await recordingLocation(tracks, uri, latest);
     if (hasVerifiedSeal(raw) || hasVerifiedSeal(compact)) return { full: true } as const;
     const sampleRate = raw?.frames ? raw.sampleRate ?? legacySampleRate : compact?.sampleRate ?? raw?.sampleRate ?? legacySampleRate;
     // Scan one tile at a time and retain only timing ranges, never the audio buffers.
