@@ -39,7 +39,7 @@ export type SavedRecording = { version: RecordingVersion; blob: Blob; startMs: n
 
 type Range = { start: number; end: number };
 type Tile = {
-  uri: string; index: number; samples: Int16Array | Uint8Array; ranges: Range[];
+  uri: string; index: number; samples: Int16Array<ArrayBuffer> | Uint8Array<ArrayBuffer>; ranges: Range[];
   opus?: Omit<OpusRecording, "bytes">;
 };
 type TileTiming = Pick<Tile, "index" | "ranges">;
@@ -359,7 +359,7 @@ async function matchReplayPass(uri: string, packets: ReplayPacket[]) {
   for (const { index, samples, opus, ranges: saved } of tiles) {
     const offset = (index - first) * sampleRate;
     const pcm = opus && samples instanceof Uint8Array
-      ? await decodeRecordingOpus({ ...opus, bytes: samples.slice() }, sampleRate) : samples;
+      ? await decodeRecordingOpus({ ...opus, bytes: samples }, sampleRate) : samples;
     for (const { start, end } of saved) {
       ranges.push({ start: offset + start, end: offset + end });
       mixRecordedMono(pcm, start, end, reference, offset);
@@ -857,7 +857,7 @@ export async function readRecordedClip(context: AudioContext, uri: string, fromM
   const left = buffer.getChannelData(0);
   const right = buffer.getChannelData(1);
   for (const { tile, start, stop } of parts) {
-    const samples = tile.opus ? await decodeRecordingOpus({ ...tile.opus, bytes: (tile.samples as Uint8Array).slice() }, sampleRate) : tile.samples;
+    const samples = tile.opus ? await decodeRecordingOpus({ ...tile.opus, bytes: tile.samples as Uint8Array<ArrayBuffer> }, sampleRate) : tile.samples;
     if (!current()) return;
     copyRecordedStereo(samples, start, stop, left, right, tile.index * sampleRate - first);
   }
@@ -1261,6 +1261,8 @@ async function readRecording(uri: string, positionMs: number, duration: number, 
   if (!selected) return;
 
   const { start, end } = selected;
+  // getAll gives this read private buffers. Legacy repairs can modify them
+  // in place and Blob snapshots just the selected region of each view.
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   const framesPerTile = sampleRate;
   for (let index = Math.floor(start / framesPerTile); index * framesPerTile < end; index++) {
@@ -1269,11 +1271,11 @@ async function readRecording(uri: string, positionMs: number, duration: number, 
     const tile = byIndex.get(index);
     const samples = tile?.samples;
     if (samples instanceof Uint8Array) {
-      const pcm = tile?.opus ? await decodeRecordingOpus({ ...tile.opus, bytes: samples.slice() }, framesPerTile) : samples;
-      chunks.push(pcm.slice(first * bytesPerFrame, last * bytesPerFrame));
+      const pcm = tile?.opus ? await decodeRecordingOpus({ ...tile.opus, bytes: samples }, framesPerTile) : samples;
+      chunks.push(pcm.subarray(first * bytesPerFrame, last * bytesPerFrame));
     } else if (samples) {
-      const old = samples.slice(first * channels, last * channels);
-      chunks.push(bytesPerSample === pcm24Bytes ? packLegacyPcm(old) : new Uint8Array(old.buffer));
+      const old = samples.subarray(first * channels, last * channels);
+      chunks.push(bytesPerSample === pcm24Bytes ? packLegacyPcm(old) : new Uint8Array(old.buffer, old.byteOffset, old.byteLength));
     } else {
       chunks.push(new Uint8Array((last - first) * bytesPerFrame));
     }

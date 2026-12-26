@@ -19,7 +19,7 @@ type RecordedTile = Awaited<ReturnType<typeof readRecordedTilesByKey>>["tiles"][
 
 function tilePcm(tile: RecordedTile, sampleRate: number) {
   return tile.opus
-    ? decodeRecordingOpus({ ...tile.opus, bytes: (tile.samples as Uint8Array).slice() }, sampleRate).catch(() => undefined)
+    ? decodeRecordingOpus({ ...tile.opus, bytes: tile.samples as Uint8Array<ArrayBuffer> }, sampleRate).catch(() => undefined)
     : tile.samples;
 }
 
