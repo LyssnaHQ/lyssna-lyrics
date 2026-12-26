@@ -3,7 +3,7 @@ import {
   getSelectedPlaylistFolders,
   getSettings,
 } from "../config";
-import { menuSelectors, getEncoreSubmenuTrigger, isElementVisible } from "../dom";
+import { menuActionLabel, menuSelectors, getEncoreSubmenuTrigger, isElementVisible } from "../dom";
 import { observeMenus } from "../observeMenus";
 import { lookupPlaylistUriByName, playlistMenuEntries } from "../playlistFolders";
 import { clearReadyCovers, readyPlaylistCover, warmPlaylistCover } from "../playlist-artwork";
@@ -85,21 +85,21 @@ function isTrackedRootMenu(menu: HTMLElement) {
 }
 
 function syncNativePlaylistCoverArt(rootMenus: HTMLElement[]) {
-  if (!getSettings().showPlaylistMenuCoverArt) return;
+  if (!rootMenus.length || !getSettings().showPlaylistMenuCoverArt) return;
 
   for (const menu of rootMenus) {
     if (menu.classList.contains(CUSTOM_ROOT_CLASS) && !menu.hasAttribute("data-lyssna-native-playlists")) continue;
 
+    const encore = menu.matches(menuSelectors.encore);
     for (const row of getMenuChildren(getMenuContentContainer(menu))) {
       const button = getMenuItemButton(row);
-      if (!button || isSearchRow(row) || isDivider(row)) continue;
-      if (normalizePlaylistMatchText(getItemLabel(row)) === "new playlist") continue;
-      if (button.getAttribute("aria-haspopup") === "menu") continue;
+      if (!button || button.getAttribute("aria-haspopup") === "menu" || isSearchRow(row) || isDivider(row, button)) continue;
+      const label = menuActionLabel(button);
+      if (normalizePlaylistMatchText(label) === "new playlist") continue;
 
       const uri = getPlaylistUriFromRow(row);
       if (uri) addPlaylistImage(row, uri);
-      else if (menu.matches(menuSelectors.encore)) {
-        const label = getItemLabel(row);
+      else if (encore) {
         const pending = lookupPlaylistUriByName(label);
         void pending.then(found => {
           if (row.isConnected && getItemLabel(row) === label) addPlaylistImage(row, found);
