@@ -15,14 +15,14 @@ export const voiceSpectrumFrequencyPosition = (hz) => Math.log((hz + melBase) / 
 
 function spectrumWindow(size) {
   const taper = new Float32Array(size);
-  const reversed = new Uint16Array(size);
+  const reversed = new Uint16Array(size / 2);
   const cosine = new Float32Array(size / 2);
   const sine = new Float32Array(size / 2);
   for (let i = 0; i < size; i++) {
     taper[i] = 0.5 * (1 - Math.cos(2 * Math.PI * i / (size - 1)));
-    reversed[i] = (reversed[i >> 1] >> 1) | (i & 1 ? size / 2 : 0);
   }
   for (let i = 0; i < size / 2; i++) {
+    reversed[i] = (reversed[i >> 1] >> 1) | (i & 1 ? size / 2 : 0);
     cosine[i] = Math.cos(-2 * Math.PI * i / size);
     sine[i] = Math.sin(-2 * Math.PI * i / size);
   }
@@ -54,35 +54,53 @@ function spectrumBand(window, sampleRate, rows, firstRow, endRow, frequency = sp
     const start = center - size / 2;
     const stereo = sideLevel !== 0 && left !== right;
     const powerAt = stereo ? voicePower : monoPower;
+    // The first butterfly pairs samples half a window apart. Round to
+    // Float32 as in the input buffer, then write their sum and difference.
+    const halfSize = size >> 1;
     if (stereo) {
-      for (let i = 0; i < size; i++) {
-        const at = (start + i) & mask;
-        const l = left[at] ?? 0;
-        const r = right[at] ?? 0;
-        const gain = taper[i] / 2;
-        real[reversed[i]] = (l + r) * gain;
-        imaginary[reversed[i]] = (l - r) * gain;
+      for (let i = 0; i < halfSize; i++) {
+        const j = i + halfSize;
+        const a = (start + i) & mask;
+        const b = (start + j) & mask;
+        const la = left[a] ?? 0, ra = right[a] ?? 0;
+        const lb = left[b] ?? 0, rb = right[b] ?? 0;
+        const midA = Math.fround((la + ra) * taper[i] / 2);
+        const midB = Math.fround((lb + rb) * taper[j] / 2);
+        const sideA = Math.fround((la - ra) * taper[i] / 2);
+        const sideB = Math.fround((lb - rb) * taper[j] / 2);
+        const index = reversed[i];
+        real[index] = midA + midB;
+        real[index + 1] = midA - midB;
+        imaginary[index] = sideA + sideB;
+        imaginary[index + 1] = sideA - sideB;
       }
     } else {
       imaginary.fill(0);
-      for (let i = 0; i < size; i++) {
-        const at = (start + i) & mask;
-        real[reversed[i]] = ((left[at] ?? 0) + (right[at] ?? 0)) * taper[i] / 2;
+      for (let i = 0; i < halfSize; i++) {
+        const j = i + halfSize;
+        const a = (start + i) & mask;
+        const b = (start + j) & mask;
+        const x = Math.fround(((left[a] ?? 0) + (right[a] ?? 0)) * taper[i] / 2);
+        const y = Math.fround(((left[b] ?? 0) + (right[b] ?? 0)) * taper[j] / 2);
+        const index = reversed[i];
+        real[index] = x + y;
+        real[index + 1] = x - y;
       }
     }
     // Later stages combine matching indices from adjacent blocks. Once
     // the block is wider than the requested band, higher indices cannot
     // contribute. Stereo separation also reads the mirrored frequencies.
-    for (let width = 2; width <= size; width *= 2) {
+    for (let width = 4; width <= size; width *= 2) {
       const half = width >> 1;
       const stride = size / width;
-      const limit = stereo ? half : Math.min(half, binCount);
-      for (let block = 0; block < size; block += width) {
-        for (let i = 0; i < limit; i++) {
-          const a = block + i;
+      const limit = Math.min(half, stereo ? binCount * 2 : binCount);
+      // Every block uses the same rotation for a given bin.
+      for (let bin = 0; bin < limit; bin++) {
+        const i = bin < binCount ? bin : bin + half - limit;
+        const c = cosine[i * stride];
+        const s = sine[i * stride];
+        for (let a = i; a < size; a += width) {
           const b = a + half;
-          const c = cosine[i * stride];
-          const s = sine[i * stride];
           const re = c * real[b] - s * imaginary[b];
           const im = s * real[b] + c * imaginary[b];
           real[b] = real[a] - re;
