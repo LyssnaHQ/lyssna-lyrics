@@ -14,37 +14,7 @@ export interface AnimatedWord extends Word {
   letterCount?: number;
 }
 
-type TimedLine = Pick<Line, "start_ms" | "end_ms"> & Partial<Pick<Line, "words" | "opposite" | "background">>;
-const songs = new WeakMap<TimedLine[], NonNullable<ReturnType<typeof parseLines>>>();
-function parseLines(lines: TimedLine[]) {
-  if (!lyricEngine) return;
-  // Each line has five header fields followed by one end time per word.
-  let length = lines.length * 5;
-  for (const line of lines) length += line.words?.length ?? 0;
-  const packed = new Float64Array(length);
-  let offset = 0;
-  for (const line of lines) {
-    packed[offset++] = line.start_ms;
-    packed[offset++] = line.end_ms;
-    packed[offset++] = line.opposite === undefined ? -1 : Number(line.opposite);
-    packed[offset++] = Number(!!line.background);
-    packed[offset++] = line.words?.length ?? 0;
-    if (line.words) for (const word of line.words) packed[offset++] = word.end_ms;
-  }
-  return new lyricEngine.LyricLines(packed);
-}
-
-export function engineLines(lines: TimedLine[]) {
-  if (!lyricEngine) return;
-  let song = songs.get(lines);
-  if (!song) {
-    song = parseLines(lines);
-    if (song) songs.set(lines, song);
-  }
-  return song;
-}
-
-export function vocalEnd(line: Pick<TimedLine, "end_ms" | "words">) {
+export function vocalEnd(line: Pick<Line, "end_ms"> & Partial<Pick<Line, "words">>) {
   if (!line.words?.length) return line.end_ms;
   let end = line.words[0].end_ms;
   for (let i = 1; i < line.words.length; i++) end = Math.max(end, line.words[i].end_ms);
