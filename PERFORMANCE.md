@@ -107,6 +107,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 31a35fa3 | Share the suffix index across word and line reviews | 2,610,962 | 1,336.62 |
 | 030035d6 | Compare review words without temporary lists | 2,611,455 | 1,336.82 |
 | 0505eff7 | Compare submission timing directly | 2,612,279 | 1,337.08 |
+| 6957b49e | Build word units during segmentation | 2,612,334 | 1,337.11 |
+| 75578076 | Share splits for one lyric conversion | 2,612,324 | 1,337.13 |
+| 11699dfc | Emit timed parts directly and simplify comma detection | 2,611,944 | 1,337.00 |
+| 1f016f5d | Limit searches to nearby audio boundaries | 2,611,972 | 1,337.02 |
 
 ## Clean builds at 6761838c
 
@@ -250,6 +254,12 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Review words.** Against 31a35fa3, matched 94,928 diff rows, 20,584 category totals and 24,822 alignment pairs. Matched 8,904 more inputs including empty words and literal separators. Another 96 previously threw when the joined texts matched but the second list was shorter. The new code compares timings only where a corresponding word exists. Manual string concatenation slowed several cases. Comparing words directly reduced the median over 23 runs of 1,000 independently cloned lines from 0.87 to 0.39 ms for retiming, 1.09 to 0.87 ms for singer changes and 0.90 to 0.72 ms for syllable changes.
 - **Sync comparison.** Matched 100,153 rows including 57,345 matched lines against 030035d6, plus ten skipped complete Apple retimes across 3,560 generated comparisons. Seventeen-run medians for 500 lines of 12 timed parts fell from 1.40 to 0.34 ms unchanged and 1.43 to 0.69 ms with singer changes. Reusing group arrays slowed unchanged drafts. Instead, matching syllable text bypasses grouping. For 1,200 lines, seven-run median retained heap per comparison across 12 results after forced GC fell from 489,901 to 125,965 bytes unchanged and 672,301 to 490,753 bytes with a highlighted word in every row. Measurements exclude XML parsing and rendering.
 - **Clean build.** At 0505eff7 a clean npm install added 19 packages, 825 files and 69,781,418 bytes. The vendor directory contained 31 files totaling 408,385 bytes. The production SHA-256 matched the working build. The event build stayed at 34,493 bytes. Across 21 alternating runs of Node SourceTextModule construction, median parse time fell from 43.12 ms for the master archive to 30.32 ms. Complete archived modules including notices went from 3,883,072 to 2,612,279 bytes and Node gzip from 1,622,209 to 1,346,682 bytes. The archived master differs slightly from the original local baseline due to checkout line endings.
+
+## Experimental word sync
+
+- **Word splitting.** Vite builds against 58775768 matched 25,200 splits and 18,072 converted lines with and without Intl.Segmenter. Included mixed scripts, punctuation, multiline phrases, extra commas, nonfinite starts, transliterations and Apple word repairs. The first tokenizer alone gave inconsistent Korean timings. Reusing splits within a conversion brought segmenter calls from 899 to 180 on 180 distinct single-token Japanese, Korean or Chinese lines, and to 45 for 45 Japanese lines repeated four times. The cache expires when conversion returns.
+- **Timing.** After 1f016f5d the 21-run median for 180 distinct static lines with simulated audio analysis fell from 2.82 to 0.71 ms for Latin, 5.53 to 1.13 ms for Japanese, 9.43 to 1.98 ms for Korean and 4.84 to 1.00 ms for Chinese. Mixed scripts with punctuation and transliterations took 5.73 ms versus 12.99 ms. Repairing 180 Apple spans of Latin text took 0.17 versus 0.66 ms. All these comparisons use 58775768 as baseline.
+- **Boundary search.** Matched 96,000 queries against 11699dfc, including gaps and duplicate ends. Restricting the search by the maximum possible score improvement and reusing the current segment index cost 28 bytes. In 15 alternating runs of 5,000 queries, one-second windows took 5.18 versus 9.55 ms, three-second windows 8.40 versus 26.23 ms and 12-second windows 8.62 versus 91.43 ms. These are isolated Node measurements.
 
 ## Follow-up measurements
 
