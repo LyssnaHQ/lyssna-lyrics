@@ -1390,6 +1390,8 @@ export function TtmlCreator({
   } | null>(null);
   const [splitting, setSplitting] = useState<(Cursor & { adjust?: boolean }) | null>(null);
   const [splittingReading, setSplittingReading] = useState<Cursor | null>(null);
+  const readingMatches = useMemo(() => splittingReading ? sameReadings(lines, splittingReading) : 0,
+    [lines, splittingReading]);
   const [sectionEdit, setSectionEdit] = useState<{
     line: number; part: string; singers: SingerBox[]; colors: Map<string, string>;
   }>();
@@ -4947,7 +4949,7 @@ export function TtmlCreator({
       {splittingReading && lines[splittingReading.line]?.units[splittingReading.unit]?.roman && <ReadingSplitDialog
         word={lines[splittingReading.line].units[splittingReading.unit].text}
         reading={lines[splittingReading.line].units[splittingReading.unit].roman!}
-        matches={sameReadings(lines, splittingReading)}
+        matches={readingMatches}
         onClose={() => setSplittingReading(null)}
         onConfirm={(reading, everywhere) => {
           const updated = setUnitRoman(lines, splittingReading, reading);

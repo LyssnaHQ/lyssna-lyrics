@@ -11,6 +11,7 @@ export {
   adjacentLine, clampCursor, clearTiming, markEnd, markLine, markNext, markStart,
   nextCursor, previousCursor, timingCursor,
 } from "./timing-input";
+export { romajiSyllables, sameReadings, setUnitRoman, splitReadings } from "./reading-edits";
 export { toLyrics } from "./preview-lyrics";
 export { hasWordRoman, hasWordTiming, lineReading, lineSpan, lineTimingOnly, readingSpaced, romanParts, romanPieces, timed } from "./line-timing";
 import { selectedUnitsByLine } from "./creator-selection";
@@ -1250,32 +1251,6 @@ export function keepTimings(
   });
 }
 
-/**
- * Where a romanized reading splits into syllables, as letter offsets:
- * "inochi" to i|no|chi, "konrinzai" to kon|rin|zai, "chotto" to chot|to.
- */
-export function romajiSyllables(reading: string): number[] {
-  const chars = Array.from(reading.toLowerCase());
-  const vowel = (char?: string) => !!char && "aeiouāēīōū".includes(char);
-  const letter = (char?: string) => !!char && /\p{L}/u.test(char);
-  const cuts: number[] = [];
-  for (let at = 1; at < chars.length; at++) {
-    const [before, here, after] = [chars[at - 1], chars[at], chars[at + 1]];
-    if (!letter(here) || !letter(before) || vowel(here)) continue;
-    // A closing n stays with its syllable: kon|rin.
-    const closingN = here === "n" && !vowel(after) && after !== "y";
-    // A doubled consonant splits between its two letters: chot|to.
-    const doubled = here === after;
-    if (
-      (vowel(before) && !closingN && !doubled) ||
-      (here === before && here !== "n")
-    )
-      cuts.push(at);
-    else if (before === "n" && !vowel(here) && here !== "y") cuts.push(at);
-  }
-  return cuts;
-}
-
 export function detectLineSync(lines: CreatorLine[]) {
   return lines.some(line => line.units.length && line.lineTiming) && !lines.some(hasWordTiming);
 }
@@ -2044,97 +2019,6 @@ export function adjustSplit(lines: CreatorLine[], at: Cursor, offsets: number[])
   return lines.map((item, index) => index === at.line
     ? { ...item, units: [...line.units.slice(0, start), ...adjusted, ...line.units.slice(end)] }
     : item);
-}
-
-const bareReading = (roman?: string) =>
-  roman?.replace(/\|/g, "").toLowerCase();
-
-/** Other words with this reading, however it is split. */
-export function sameReadings(lines: CreatorLine[], at: Cursor): number {
-  const bare = bareReading(lines[at.line]?.units[at.unit]?.roman);
-  if (!bare) return 0;
-  return lines.reduce(
-    (count, line, index) =>
-      count +
-      line.units.filter(
-        (unit, position) =>
-          (index !== at.line || position !== at.unit) &&
-          bareReading(unit.roman) === bare,
-      ).length,
-    0,
-  );
-}
-
-/**
- * Splits every reading the same as `reading` ("i|no|chi") at the same
- * letters, each keeping its own letter case.
- */
-export function splitReadings(
-  lines: CreatorLine[],
-  reading: string,
-): CreatorLine[] {
-  const bare = bareReading(reading);
-  if (!bare) return lines;
-  const cuts = new Set<number>();
-  let letters = 0;
-  for (const char of reading) {
-    if (char === "|") cuts.add(letters);
-    else letters++;
-  }
-  return lines.map((line) => {
-    if (!line.units.some((unit) => bareReading(unit.roman) === bare))
-      return line;
-    return {
-      ...line,
-      units: line.units.map((unit) => {
-        if (bareReading(unit.roman) !== bare) return unit;
-        const roman = Array.from(unit.roman!.replace(/\|/g, ""))
-          .map((char, index) => (cuts.has(index) ? `|${char}` : char))
-          .join("");
-        if (roman === unit.roman) return unit;
-        return {
-          ...unit,
-          roman,
-          romanAuto: undefined,
-          romanStarts:
-            roman.split("|").length === unit.roman!.split("|").length
-              ? unit.romanStarts
-              : undefined,
-        };
-      }),
-    };
-  });
-}
-
-export function setUnitRoman(
-  lines: CreatorLine[],
-  at: Cursor,
-  value: string,
-): CreatorLine[] {
-  const unit = lines[at.line]?.units[at.unit];
-  const roman = value.trim() || undefined;
-  if (!unit || unit.roman === roman) return lines;
-  return lines.map((line, index) =>
-    index === at.line
-      ? {
-          ...line,
-          units: line.units.map((each, position) =>
-            position === at.unit
-              ? {
-                  ...each,
-                  roman,
-                  romanAuto: roman ? undefined : false,
-                  // Taps for pieces that changed no longer fit.
-                  romanStarts:
-                    roman?.split("|").length === unit.roman?.split("|").length
-                      ? each.romanStarts
-                      : undefined,
-                }
-              : each,
-          ),
-        }
-      : line,
-  );
 }
 
 export function setLineText(
