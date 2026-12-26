@@ -173,6 +173,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | a4463f32 | Reuse trail points and distances | 2,606,378 | 1,333.43 |
 | af6dd450 | Share spring coefficients across letters | 2,606,815 | 1,333.65 |
 | c932d127 | Share precise CSS and SVG number formatting | 2,606,800 | 1,333.71 |
+| 78025bf9 | Split SVG URLs and path tables in the text archive | 2,606,548 | 1,333.42 |
+| f31bab37 | Pack and read script pages as bytes | 2,605,958 | 1,333.19 |
 
 ## Clean builds at 6761838c
 
@@ -427,6 +429,13 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - Shared underdamped spring coefficients per channel, with one entry per channel regardless of song length. All 150,528 generated state comparisons matched a4463f32. Over 160,000 syllable updates with varying frame intervals, 80 active syllables fell from 11.69 to 6.22 ms on default tuning, 14.61 to 7.16 ms on Bouncy and 13.62 to 10.44 ms with mixed settling. Two active syllables took 12.17 vs 10.01 ms. A single active syllable with constantly changing intervals took 12.47 vs 13.80 ms, an extra 8 ns per update. Idle cost stayed near 3.3 ms. Keeping the square root separately or moving cache checks to the caller did not help.
 - Compared 3,300,055 numeric strings at one to five decimal places with native toFixed, including adjacent floats around midpoints, both signs, zero, infinities and NaN. Large values and ambiguous midpoint products still use native formatting. For 60,000 coordinates, the median fell from 3.64 to 1.81 ms. The four-decimal scale batch fell from 3.60 to 2.18 ms. 3,500 complete paths fell from 10.35 to 6.65 ms vs af6dd450.
 - Replayed the 4,128 scene snapshots against 5a6e298e with all changes together. For 600 linked frames with 18 words, stationary scenes fell from 9.26 to 4.38 ms and moving ones from 28.63 to 17.26 ms. These are local minified Node benchmarks with 13 sample pairs for motion and 11 for formatting after warmup. A clean install reproduced the final 2,606,800 bytes and the seasonal build remained 34,456 bytes compressed.
+
+## Embedded compression and script pages
+
+- Grouped SVG URLs separately from JSON path data and used zlib memory level 9 at build time. Expanding all 36 slots in the old and new modules reproduced the same JavaScript. The three other inflated payloads matched byte for byte. Further splits tied to individual stylesheets gave no consistent gain.
+- The offline table now uses each entry's first byte for a letter or a prefix length. A page header stores its length and the build selects the largest direct range that fits the repeated Han terms. The asset fell from 41,772 to 41,148 base64 bytes and from 52,611 to 43,883 inflated bytes. The complete reader matched 287,144 inputs against 78025bf9. A further 339,968 synthetic lookups covered up to 10,000 repeated terms and page markers.
+- A Latin-1 text decoder slowed 100 setups from 6.55 to 8.27 ms. Keeping numeric offsets into a single byte buffer brought the final comparison to 6.64 vs 5.62 ms. Preparing and accessing every page 14 times took 3.13 vs 2.17 ms. Warm lookups stayed similar. Timings use 19 alternating sample pairs after warmup.
+- Before page access, median retained array buffer and heap deltas per reader were 41,984 and 52,402 bytes before, 59,410 and 22,120 after. With every page loaded the first version retained 17,425 additional buffer bytes. Releasing the packed data at the last decode kept buffers at 52,224 bytes in both builds, with heap deltas within 16 bytes. These are local Node estimates over nine batches of 50 retained readers with forced collection. The clean install reproduced the module and seasonal build.
 
 ## Follow-up measurements
 
