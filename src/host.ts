@@ -6,7 +6,7 @@ import { hosts } from "./host-react";
 import { normalizeIsrc } from "./spotify-track-metadata";
 import { artistLabel, catalogueAlbum, catalogueArtist, catalogueId, cataloguePlaylist, catalogueTrack, isSongUri, localSongTags, spotifySongKey } from "./spotify-song";
 import { attachSpotifyTooltip } from "./spotify-tooltip";
-import { createCatalogue, recordingCatalogue } from "./spotify-catalogue";
+import { catalogueArtists, createCatalogue, recordingCatalogue, type CatalogueArtists } from "./spotify-catalogue";
 
 type Removal = () => void;
 type RepeatMode = "off" | "context" | "track";
@@ -67,14 +67,14 @@ type CatalogueResult = {
     contributors?: { items?: TrackCredit[] };
   } }; albumUnion?: {
     name?: string;
-    artists?: { items?: { profile?: { name?: string } }[] };
+    artists?: CatalogueArtists;
     coverArt?: HeaderImages;
     date?: { isoString?: string; year?: number };
     tracksV2?: { totalCount?: number; items?: { track?: {
       uri?: string;
       name?: string;
       duration?: { totalMilliseconds?: number };
-      artists?: { items?: { profile?: { name?: string } }[] };
+      artists?: CatalogueArtists;
       playability?: { playable?: boolean };
     } }[] };
   }; artistUnion?: {
@@ -84,7 +84,7 @@ type CatalogueResult = {
     topResultsV2?: { itemsV2?: { item?: { data?: {
       uri?: string;
       name?: string;
-      artists?: { items?: { profile?: { name?: string } }[] };
+      artists?: CatalogueArtists;
       albumOfTrack?: { coverArt?: HeaderImages };
     } } }[] };
   } };
@@ -690,13 +690,15 @@ export function getHost() {
       });
       const items = result.data?.searchV2?.topResultsV2?.itemsV2;
       if (!Array.isArray(items)) throw new Error("Spotify desktop search is unavailable.");
-      return items.flatMap(({ item }) => {
+      const suggestions: TtmlTrack[] = [];
+      for (const { item } of items) {
         const track = item?.data;
-        if (!track?.name || !track.uri || !isSongUri(track.uri)) return [];
-        const artists = track.artists?.items?.flatMap(({ profile }) => profile?.name ? [{ name: profile.name }] : []) ?? [];
+        if (!track?.name || !track.uri || !isSongUri(track.uri)) continue;
+        const artists = catalogueArtists(track.artists) ?? [];
         const images = track.albumOfTrack?.coverArt?.sources?.flatMap(source => source.url ? [{ url: source.url }] : []);
-        return [{ uri: track.uri, name: track.name, artists, album: { images } }];
-      });
+        suggestions.push({ uri: track.uri, name: track.name, artists, album: { images } });
+      }
+      return suggestions;
     },
     albumTracks,
     lookupTrack,
@@ -717,9 +719,12 @@ export function getHost() {
         cached = setBounded(trackCredits, id, pending, 96);
       }
       const roles = role === "lyricist" ? /\blyricists?\b/i : /writer|composer|lyricist/i;
-      const writers = (await cached).flatMap(({ name, role: creditRole }) =>
-        name?.trim() && roles.test(creditRole ?? "") ? [name.trim()] : []);
-      return [...new Set(writers)];
+      const writers = new Set<string>();
+      for (const credit of await cached) {
+        const name = credit.name?.trim();
+        if (name && roles.test(credit.role ?? "")) writers.add(name);
+      }
+      return [...writers];
     },
     lookupIsrc,
     lookupAlbum,
@@ -731,7 +736,7 @@ export function getHost() {
         if (album?.name) {
           const track = album.tracksV2?.items?.find(({ track }) =>
             track?.name && isSongUri(track.uri) && track.playability?.playable !== false)?.track;
-          const artists = (track?.artists ?? album.artists)?.items?.flatMap(({ profile }) => profile?.name ? [{ name: profile.name }] : []);
+          const artists = catalogueArtists(track?.artists ?? album.artists);
           const cover = album.coverArt?.sources?.findLast(({ url }) => url)?.url;
           return { title: album.name, artists, cover: cover && artwork(cover),
             track: track?.uri && track.name ? { uri: track.uri, name: track.name } : undefined };

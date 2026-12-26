@@ -4,6 +4,17 @@ import type { SpotifyGraph, SpotifyHttp, TtmlTrack } from "./host";
 import { retryAfterMs } from "./retry-after";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 
+export type CatalogueArtists = { items?: { profile?: { name?: string } }[] };
+
+export function catalogueArtists(artists?: CatalogueArtists) {
+  if (!artists?.items) return;
+  const names: { name: string }[] = [];
+  for (const { profile } of artists.items) {
+    if (profile?.name) names.push({ name: profile.name });
+  }
+  return names;
+}
+
 function isTtmlTrack(value: unknown): value is TtmlTrack {
   const track = value as Partial<TtmlTrack> | null;
   return !!track && typeof track.uri === "string" && catalogueTrack.test(track.uri) &&
@@ -93,7 +104,7 @@ export function createCatalogue(spotifyWeb: SpotifyHttp | undefined, graph: Spot
         if (!Array.isArray(page?.items)) throw new Error("Spotify couldn’t read the tracks on this album.");
         for (const { track } of page.items) {
           if (!track?.uri || !track.name || !catalogueTrack.test(track.uri)) continue;
-          const artists = track.artists?.items?.flatMap(({ profile }) => profile?.name ? [{ name: profile.name }] : []) ?? [];
+          const artists = catalogueArtists(track.artists) ?? [];
           tracks.push({ uri: track.uri, name: track.name, artists, duration_ms: track.duration?.totalMilliseconds });
         }
         if (page.items.length < limit || (page.totalCount !== undefined && offset + limit >= page.totalCount)) return tracks;
