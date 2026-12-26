@@ -1,3 +1,4 @@
+import { naturalSpline, wordCurves } from "./motion-curves";
 import { preceding } from "../timeline";
 import type { Word, Line } from "./types";
 import { Spring, SpringFactors } from "./motion-springs";
@@ -8,6 +9,7 @@ import {
   type AnimatorSettings,
 } from "./animator-tuning";
 
+export { naturalSpline } from "./motion-curves";
 export { Spring, stepScroll, type ScrollSpring } from "./motion-springs";
 
 export interface AnimatedWord extends Word {
@@ -203,84 +205,17 @@ export function glideScroll(from: number, to: number, elapsed: number) {
   const eased = t < 0.5 ? 4 * cube : 1 - cube / 2;
   return from + (to - from) * eased;
 }
-/** Natural cubic spline through `points`. */
-export function naturalSpline(points: readonly (readonly [number, number])[]) {
-  const xs = points.map((point) => point[0]),
-    ys = points.map((point) => point[1]),
-    n = xs.length - 1;
-  const below = new Array<number>(n + 1).fill(0),
-    diagonal = [...below],
-    above = [...below],
-    right = [...below];
-  for (let i = 1; i < n; i++) {
-    const l = 1 / (xs[i] - xs[i - 1]),
-      r = 1 / (xs[i + 1] - xs[i]);
-    below[i] = l;
-    diagonal[i] = 2 * (l + r);
-    above[i] = r;
-    right[i] = 3 * ((ys[i] - ys[i - 1]) * l * l + (ys[i + 1] - ys[i]) * r * r);
-  }
-  const first = 1 / (xs[1] - xs[0]),
-    last = 1 / (xs[n] - xs[n - 1]);
-  diagonal[0] = 2 * first;
-  above[0] = first;
-  right[0] = 3 * (ys[1] - ys[0]) * first * first;
-  below[n] = last;
-  diagonal[n] = 2 * last;
-  right[n] = 3 * (ys[n] - ys[n - 1]) * last * last;
-  for (let i = 1; i <= n; i++) {
-    const m = below[i] / diagonal[i - 1];
-    diagonal[i] -= m * above[i - 1];
-    right[i] -= m * right[i - 1];
-  }
-  const slopes = [...right];
-  slopes[n] = right[n] / diagonal[n];
-  for (let i = n - 1; i >= 0; i--)
-    slopes[i] = (right[i] - above[i] * slopes[i + 1]) / diagonal[i];
-  return (x: number) => {
-    let i = 1;
-    while (i < n && xs[i] < x) i++;
-    const width = xs[i] - xs[i - 1],
-      t = (x - xs[i - 1]) / width,
-      rise = ys[i] - ys[i - 1],
-      a = slopes[i - 1] * width - rise,
-      b = -slopes[i] * width + rise;
-    return (
-      (1 - t) * ys[i - 1] + t * ys[i] + t * (1 - t) * (a * (1 - t) + b * t)
-    );
-  };
-}
 /** Animation curves over a syllable's progress, and the springs that chase
  * them. Lift is a share of the font size. `tuneMotion` rebuilds them for the
  * chosen animator preset. */
 export const MOTION = {
   settleWords: true,
-  scale: naturalSpline([
-    [0, 1],
-    [0.7, 1.075],
-    [1, 1],
-  ]),
-  letterScale: naturalSpline([
-    [0, 1],
-    [0.7, 1.175],
-    [1, 1],
-  ]),
-  lift: naturalSpline([
-    [0, 1 / 100],
-    [0.9, -1 / 60],
-    [1, 0],
-  ]),
+  ...wordCurves(1, 1.075, 1.175, 1, 1),
   // Letters rest level inside their held word, which carries the rest
   // height and idle scale for the whole word like any other.
   letterLift: naturalSpline([
     [0, 0],
     [0.9, -1 / 56],
-    [1, 0],
-  ]),
-  glow: naturalSpline([
-    [0, 0],
-    [0.15, 1],
-    [0.6, 1],
     [1, 0],
   ]),
   /** Frequency in hertz and damping ratio. */
@@ -312,32 +247,13 @@ export function tuneMotion(settings: AnimatorSettings = {}) {
     idle = idleScale(settings);
   MOTION.settleWords = preset === "Lyssna";
   MOTION.idleScale = idle;
-  MOTION.scale = naturalSpline([
-    [0, idle],
-    [0.7, tuning.wordPeakScale],
-    [1, 1],
-  ]);
-  MOTION.letterScale = naturalSpline([
-    [0, 1],
-    [0.7, tuning.letterPeakScale],
-    [1, 1],
-  ]);
-  const lift = upstream ? 1 : tuning.verticalStrength,
-    glow = upstream ? 1 : tuning.glowStrength;
-  // Strength scales the rise only. Unsung text keeps the 0.01em rest that
-  // inactive lines share in CSS; scaling it too dropped a line's unsung
-  // words below its sung ones (0.15em at strength 15).
-  MOTION.lift = naturalSpline([
-    [0, 1 / 100],
-    [0.9, -lift / 60],
-    [1, 0],
-  ]);
-  MOTION.glow = naturalSpline([
-    [0, 0],
-    [0.15, glow],
-    [0.6, glow],
-    [1, 0],
-  ]);
+  Object.assign(MOTION, wordCurves(
+    idle,
+    tuning.wordPeakScale,
+    tuning.letterPeakScale,
+    upstream ? 1 : tuning.verticalStrength,
+    upstream ? 1 : tuning.glowStrength,
+  ));
   MOTION.springs = {
     scale: [tuning.scaleFrequency, tuning.scaleDamping],
     lift: [tuning.verticalFrequency, tuning.verticalDamping],
