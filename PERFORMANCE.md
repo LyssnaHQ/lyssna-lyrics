@@ -74,6 +74,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 54ec2092 | Copy offscreen heights by index | 2,642,601 | 1,341.80 |
 | 3b67b242 | Repack ten WOFF2 streams | 2,641,193 | 1,340.52 |
 | ce60d565 | Merge overlapping clock times near the last edit | 2,641,260 | 1,340.57 |
+| be6c2ee2 | Fill spectrogram colors between gain thresholds | 2,641,444 | 1,340.64 |
+| ce58f7c8 | Accelerate peak pairs and interpolation | 2,641,523 | 1,340.66 |
+| 5c0c0b08 | Limit export buffers to 1,000 columns | 2,641,857 | 1,340.85 |
+| 236a57b1 | Track recording coverage by output column | 2,641,861 | 1,340.85 |
 
 ## Clean builds at 6761838c
 
@@ -155,6 +159,14 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Offscreen heights.** Compared 1,632 immutable snapshots and scroll offsets with 06008abc using simulated visibility and resize observers on 25 to 1,500 rows. The nine-run median for 1,200 two-row visibility changes fell from 14.89 to 0.31 ms at 500 lines and 50.99 to 0.86 ms at 1,500. Indexed lookups also preserved all 104,580 moving-window row outputs.
 - **Font streams.** Saved 1,060 WOFF2 bytes and 1,408 module bytes without changing a decoded font table. From 54ec2092, recompress the Brotli payload of each WOFF2 at quality 11 with Brotli 1.2.0. Use generic mode with window 22 except for Inter Cyrillic Extended (generic, 16) and Inter Greek (font, 15). Update the payload and file lengths, pad to four bytes and keep only smaller files.
 - **Overlapping edits.** Compared 652,398 distinct clock boundaries and line spans across 520 drafts against 3b67b242. Equal times advance together at the upper bound. Over eleven runs of 120 edits in 500-line drafts, median timing preparation fell from 5.00 to 4.38 ms for ordered rows, 20.24 to 5.52 ms for backing vocals with readings, 34.35 to 6.78 ms for densely overlapping rows and 67.21 to 20.69 ms for shuffled rows. A typed array for every draft slowed the ordered case. Only edits crossing more than the last 64 entries use native typed-array sorting.
+
+## Spectrogram rendering
+
+- **Palette.** Compared every color at 1,086 gains and two volume scales against f9a487e4. All 142,344,192 entries matched. Median initial log setup across 13 fresh imports fell from 5.15 to 0.30 ms and linear from 0.67 to 0.19 ms. Across 64 gain changes, log fell from 31.96 to 5.37 ms and linear from 38.80 to 3.15 ms. Inverting the color thresholds beat recursive subdivision (12.45 and 6.88 ms) and removed the retained 256 KiB log table.
+- **Tile painting.** Checked 21,078,016 pixels against be6c2ee2, including all 16-bit destination levels and blends around half steps. Eleven-run medians on random data fell from 73.75 to 16.62 ms for 20 log-scale 1,000 by 512 tiles and from 40.08 to 12.71 ms for 60 linear 512 by 256 voice tiles. Counting half-steps before rounding preserves the value immediately below 0.5.
+- **Image export.** Compared 379,658,240 pixels against ce58f7c8 on 1 to 16,385 tiles, with gaps, nonzero starting indices and both scales. Used decoded fixtures and a simulated canvas that copies and clips the image. For 48 tiles, the median across nine runs fell from 120.12 to 29.84 ms. Direct painting of short tracks fixed an initial slowdown on eight sparse tiles (15.66 to 7.05 ms in the final comparison). At 16,384 by 512, level and RGBA staging buffers fell from 48 MiB to 2.93 MiB. This excludes the canvas itself, decoding and PNG encoding. Export now captures the palette and scales at the beginning of the operation.
+- **Recorded coverage.** Compared 188 packed worker responses against 5c0c0b08, including disjoint intervals at column boundaries from 8 to 192 kHz. Reusing the column flags removes a 244,096-byte temporary on a 48 kHz five-second tile, or 292,096 bytes in voice view.
+- **FFT alternatives.** Combining the first two real-input butterflies matched 671,328 floats but took 19.15 versus 18.93 ms for 300 mono columns at 48 kHz. Unrolling the second stage gave no consistent stereo or voice gain. Reordering the later loops slowed 200 columns from 12.68 to 16.75 ms. Kept the original loops.
 
 ## Follow-up measurements
 
