@@ -1,3 +1,4 @@
+import { listen } from "./listen";
 import { useSyncExternalStore } from "react";
 import { hasTemporaryTtml, lyricsChanged } from "./local-lyrics";
 import { defaults, type Settings } from "./settings";
@@ -18,8 +19,7 @@ const profile: Partial<Settings> = {
 };
 
 function subscribe(update: () => void) {
-  window.addEventListener(lyricsChanged, update);
-  return () => window.removeEventListener(lyricsChanged, update);
+  return listen(window, lyricsChanged, update);
 }
 
 export function useReviewerSettings(settings: Settings, trackId?: string, draftReviewer?: boolean) {

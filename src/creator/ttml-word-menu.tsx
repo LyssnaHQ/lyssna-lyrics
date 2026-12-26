@@ -1,3 +1,4 @@
+import { listen } from "../listen";
 import { creatorPreferenceChanged } from "./preference-event";
 import { dismissOnBackdrop } from "../backdrop";
 import { useCreatorEnvironment, useCreatorMenuDismiss } from "./environment";
@@ -169,8 +170,7 @@ function useDialogEscape(onClose: () => void) {
         onClose();
       }
     };
-    view.addEventListener("keydown", onKey, true);
-    return () => view.removeEventListener("keydown", onKey, true);
+    return listen(view, "keydown", onKey, true);
   }, [view, onClose]);
 }
 

@@ -1,3 +1,4 @@
+import { listen } from "../listen";
 import { creatorPreferenceChanged } from "./preference-event";
 import { Dropdown } from "../dropdown";
 import { automationBadge, creatorAutomations, readAutomationStart, saveAutomationStart, type Automation, type AutomationStart } from "./automations";
@@ -287,8 +288,7 @@ export function CreatorSettingsDialog({
       onChange(rebind(keys, listening, key));
       setListening(null);
     };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return listen(window, "keydown", onKey, true);
   }, [listening, keys, onChange]);
   const changed = KEY_ACTIONS.some(
     ([action]) => keys[action] !== DEFAULT_KEYS[action],

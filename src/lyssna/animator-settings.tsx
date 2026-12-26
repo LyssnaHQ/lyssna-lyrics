@@ -1,3 +1,4 @@
+import { listen } from "../listen";
 import { Dropdown } from "../dropdown";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
@@ -376,8 +377,7 @@ export function AnimatorPanel({
       event.stopImmediatePropagation();
       onClose();
     };
-    view.document.addEventListener("keydown", closeOnEscape, true);
-    return () => view.document.removeEventListener("keydown", closeOnEscape, true);
+    return listen(view.document, "keydown", closeOnEscape, true);
   }, [view, onClose]);
   return (
     <aside

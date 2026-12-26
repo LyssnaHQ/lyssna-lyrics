@@ -1,3 +1,4 @@
+import { listen } from "../listen";
 import { creatorPreferenceChanged } from "./preference-event";
 import { useMemo, useSyncExternalStore } from "react";
 import type { SongDraftPreview } from "./review-editor";
@@ -95,8 +96,7 @@ function draftPreview(uri: string | undefined, detached: boolean) {
 }
 
 function subscribeDraft(update: () => void) {
-  window.addEventListener(liveDraftChanged, update);
-  return () => window.removeEventListener(liveDraftChanged, update);
+  return listen(window, liveDraftChanged, update);
 }
 
 export function useDraftPreview(uri: string | undefined, detached = false) {

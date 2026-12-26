@@ -1,3 +1,4 @@
+import { listen } from "./listen";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ListFilter, RefreshCw } from "lucide-react";
 
@@ -38,8 +39,7 @@ export function JumpMenu() {
     const close = (event: Event) => {
       if (!event.composedPath().includes(element)) element.open = false;
     };
-    document.addEventListener("pointerdown", close, true);
-    return () => document.removeEventListener("pointerdown", close, true);
+    return listen(document, "pointerdown", close, true);
   }, []);
   return <details className="clipboard-jump" ref={menu} onKeyDown={event => {
     if (event.key === "Escape") { event.stopPropagation(); event.currentTarget.open = false; }

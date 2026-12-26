@@ -1,3 +1,4 @@
+import { listen } from "./listen";
 import { getHost, type Host, type Track } from "./host";
 import { enabledSources, readLyricsSelection, songLyricSource } from "./lyric-sources";
 import { acceptedTerms } from "./release-notices";
@@ -58,6 +59,5 @@ export function startBeatSaberLyrics(host: Host) {
     if (typeof request?.respond !== "function") return;
     request.respond(lookup(host, request).catch(() => undefined));
   };
-  window.addEventListener(requestEvent, respond);
-  return () => window.removeEventListener(requestEvent, respond);
+  return listen(window, requestEvent, respond);
 }

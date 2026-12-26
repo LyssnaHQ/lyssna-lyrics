@@ -1,3 +1,4 @@
+import { listen } from "./listen";
 import { useTrackLyrics } from "./use-track-lyrics";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { ListMusic, Music2, Settings as GearIcon, X } from "lucide-react";
@@ -307,8 +308,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
     const dismiss = (event: PointerEvent) => {
       if (quickToolbar.current && !event.composedPath().includes(quickToolbar.current)) setQuickPicker(undefined);
     };
-    view.document.addEventListener("pointerdown", dismiss, true);
-    return () => view.document.removeEventListener("pointerdown", dismiss, true);
+    return listen(view.document, "pointerdown", dismiss, true);
   }, [quickPicker, shownQuickPicker, view]);
   useLayoutEffect(() => { if (lyricsPage.current) lyricsPage.current.inert = showTtml; }, [showTtml, showCreator]);
   useLayoutEffect(() => { if (creatorPage.current) creatorPage.current.inert = showSettings || showTtml; }, [showSettings, showTtml, showCreator, keepCreator]);
@@ -652,8 +652,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
         else leaveFullscreen(destination === "cinema" && cinemaFullscreen ? "fullscreen" : destination);
       }
     };
-    view.document.addEventListener("keydown", keyboard);
-    return () => view.document.removeEventListener("keydown", keyboard);
+    return listen(view.document, "keydown", keyboard);
   });
 
   function resumeFullscreenOnClick(event: MouseEvent<HTMLElement>) {

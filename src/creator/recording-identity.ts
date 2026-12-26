@@ -1,3 +1,4 @@
+import { listen } from "../listen";
 import { upperBound } from "../timeline";
 import type { Host } from "../host";
 import { normalizeIsrc } from "../spotify-track-metadata";
@@ -29,8 +30,7 @@ export function configureRecordingMatches(source: Host, list: () => Promise<Stor
 }
 
 export function watchRecordingMatches(refresh: () => void, signal?: AbortSignal) {
-  matches.addEventListener("change", refresh, { signal });
-  return () => matches.removeEventListener("change", refresh);
+  return listen(matches, "change", refresh, { signal });
 }
 
 // Only retain verified siblings of saved recordings, never the whole playlist.

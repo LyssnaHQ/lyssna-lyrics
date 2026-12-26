@@ -1,3 +1,4 @@
+import { listen } from "../listen";
 import { indexSelection, selectRange } from "./creator-selection";
 import { problems, progress } from "./timing-progress";
 import { cursorAt, singingUnit } from "./creator-timeline";
@@ -776,8 +777,7 @@ export function TtmlCreator({
 
   useEffect(() => {
     const leave = () => { flushDraft(false); snapshot(true); };
-    window.addEventListener("pagehide", leave);
-    return () => window.removeEventListener("pagehide", leave);
+    return listen(window, "pagehide", leave);
   }, [window, flushDraft, snapshot]);
 
   const editedFor = useRef<string | undefined>(undefined);
@@ -1325,8 +1325,7 @@ export function TtmlCreator({
       )
         box.blur();
     };
-    window.addEventListener("pointerdown", away, true);
-    return () => window.removeEventListener("pointerdown", away, true);
+    return listen(window, "pointerdown", away, true);
   }, [draftPreview]);
   const applyText = () => {
     const geniusDraft = geniusTextDraft.current;
@@ -2534,8 +2533,7 @@ export function TtmlCreator({
         bubbles: true, composed: true, inputType: "insertText", data: dash,
       }));
     };
-    window.addEventListener("keydown", insertEmDash, true);
-    return () => window.removeEventListener("keydown", insertEmDash, true);
+    return listen(window, "keydown", insertEmDash, true);
   }, [document, root, window]);
   useLayoutEffect(() => {
     if (!track || draftPreview || textMode || previewing || waiting) return;

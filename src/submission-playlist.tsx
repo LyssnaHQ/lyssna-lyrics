@@ -1,3 +1,4 @@
+import { listen } from "./listen";
 import { useEffect, useState } from "react";
 import { orders, playlistTracks, submissionHistory, type Contribution } from "./contribution-order";
 import { ListMusic, RefreshCw } from "lucide-react";
@@ -657,8 +658,7 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
     const linked = () => {
       try { setPrefs(read(key)); } catch { setPrefs(undefined); }
     };
-    changes.addEventListener("linked", linked);
-    return () => changes.removeEventListener("linked", linked);
+    return listen(changes, "linked", linked);
   }, [key]);
   useEffect(() => {
     const started = () => {

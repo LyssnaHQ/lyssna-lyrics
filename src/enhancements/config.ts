@@ -1,3 +1,4 @@
+import { listen } from "../listen";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { marketplaceIndex } from "../marketplace-index";
 import { Spicetify, storage } from "./compat";
@@ -166,8 +167,7 @@ export function applySpotifyTweaksPreset(useDefaults: boolean) {
 }
 
 export function subscribeSettings(update: () => void) {
-  window.addEventListener(SETTINGS_CHANGED_EVENT, update);
-  return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, update);
+  return listen(window, SETTINGS_CHANGED_EVENT, update);
 }
 
 export function lyssnaPerformanceEnabled() {

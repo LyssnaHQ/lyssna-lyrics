@@ -1,3 +1,4 @@
+import { listen } from "./listen";
 import { createIcon } from "./icon";
 import { previewSeason, useNewYear } from "./new-year";
 import { Dropdown } from "./dropdown";
@@ -315,8 +316,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       event.stopImmediatePropagation();
       back();
     }
-    view.addEventListener("keydown", onEscape, true);
-    return () => view.removeEventListener("keydown", onEscape, true);
+    return listen(view, "keydown", onEscape, true);
   }, [submenu, tab, rememberPlace, view]);
 
   function submenuButton(menu: Submenu, title: string) {

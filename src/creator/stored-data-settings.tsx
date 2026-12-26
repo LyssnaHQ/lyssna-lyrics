@@ -1,3 +1,4 @@
+import { listen } from "../listen";
 import { Dropdown } from "../dropdown";
 import { useEffect, useId, useRef, useState } from "react";
 import { Download, ImageDown, Music2, Play, Trash2, Search, ListMusic, X } from "lucide-react";
@@ -285,8 +286,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
       });
       setEntries(previous => selected?.id === "audio" && previous ? previous.filter(item => uri && item.key !== uri) : previous);
     };
-    window.addEventListener(savedAudioCleared, removed);
-    return () => window.removeEventListener(savedAudioCleared, removed);
+    return listen(window, savedAudioCleared, removed);
   }, [selected]);
   useEffect(() => {
     const element = sentinel.current;

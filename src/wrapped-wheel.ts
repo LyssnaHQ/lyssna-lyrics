@@ -1,3 +1,4 @@
+import { listen } from "./listen";
 export function watchWrappedWheel(surface: HTMLElement, move: (x: number, y: number, time: number) => void, horizontalOnly = false) {
   const wheel = (event: WheelEvent) => {
     if (event.ctrlKey || (!event.deltaX && !event.deltaY)) return;
@@ -8,6 +9,5 @@ export function watchWrappedWheel(surface: HTMLElement, move: (x: number, y: num
       : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? surface.clientWidth : 1;
     move(event.deltaX * scale, event.deltaY * scale, event.timeStamp);
   };
-  surface.addEventListener("wheel", wheel, { passive: false });
-  return () => surface.removeEventListener("wheel", wheel);
+  return listen(surface, "wheel", wheel, { passive: false });
 }

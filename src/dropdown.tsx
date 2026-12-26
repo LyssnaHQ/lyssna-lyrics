@@ -1,3 +1,4 @@
+import { listen } from "./listen";
 import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { useAnchoredPopover } from "./anchored-popover";
@@ -44,8 +45,7 @@ export function Dropdown({ value, onChange, children, className = "", disabled, 
     const outside = (event: PointerEvent) => {
       if (!event.composedPath().includes(control)) close();
     };
-    control.ownerDocument.addEventListener("pointerdown", outside, true);
-    return () => control.ownerDocument.removeEventListener("pointerdown", outside, true);
+    return listen(control.ownerDocument, "pointerdown", outside, true);
   }, [open]);
   function choose(next: string) {
     close();

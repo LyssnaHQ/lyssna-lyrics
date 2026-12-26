@@ -1,3 +1,4 @@
+import { listen } from "./listen";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Heart, X } from "lucide-react";
 import type { Host, Track } from "./host";
@@ -86,8 +87,7 @@ export function LyricsPopout({ host, view, close, track, playing, settings, narr
     const keydown = (event: KeyboardEvent) => {
       if (event.key === "Escape") close();
     };
-    view.addEventListener("keydown", keydown);
-    return () => view.removeEventListener("keydown", keydown);
+    return listen(view, "keydown", keydown);
   }, [view, close]);
   return <section className={`lyrics-popout${narrating ? " dj-narration" : ""}`} aria-label="Lyrics pop-out" data-awake={awake || undefined}
     data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}

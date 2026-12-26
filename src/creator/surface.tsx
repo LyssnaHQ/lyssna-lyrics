@@ -1,3 +1,4 @@
+import { listen } from "../listen";
 import { playbackIsLocal, useLocalDevice } from "../spotify-connect";
 import { diagnosticLoggingEnabled, logCreatorTiming } from "../diagnostics";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
@@ -171,8 +172,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   const [estimateTimes, setEstimateTimes] = useState(readEstimate);
   useEffect(() => {
     const refresh = () => setEstimateTimes(readEstimate());
-    window.addEventListener(creatorPreferenceEvent, refresh);
-    return () => window.removeEventListener(creatorPreferenceEvent, refresh);
+    return listen(window, creatorPreferenceEvent, refresh);
   }, []);
   const seed = !estimateTimes || !automate || !source?.lyrics ? source : prepared?.source === source
     ? { uri: source.uri, lyrics: prepared.lyrics } : undefined;
@@ -1149,8 +1149,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
       }
       setSpotifyOnly(undefined);
     };
-    window.addEventListener(savedAudioCleared, cleared);
-    return () => window.removeEventListener(savedAudioCleared, cleared);
+    return listen(window, savedAudioCleared, cleared);
   }, [loadedAudio, returnToSpotify, stopExactClip]);
 
   const state: CreatorState = {

@@ -1,3 +1,4 @@
+import { listen } from "../listen";
 import { newsDate } from "../news-date";
 import { ReviewSkeleton } from "../review-skeleton";
 import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -285,8 +286,7 @@ export function SyncFeedback({ pendingRows, onDetail, unreadCount, children, foo
       if (active && !document.hidden) void refresh();
       if (active && detailId) void openDetail(detailId);
     };
-    window.addEventListener(syncFeedbackChanged, changed);
-    return () => window.removeEventListener(syncFeedbackChanged, changed);
+    return listen(window, syncFeedbackChanged, changed);
   }, [active, detailId, openDetail, refresh, signedIn]);
 
   const back = () => {

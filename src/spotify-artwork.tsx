@@ -1,3 +1,4 @@
+import { listen } from "./listen";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Music2 } from "lucide-react";
 import type { CanvasInfo, Host } from "./host";
@@ -154,8 +155,7 @@ export function CanvasArtwork<T extends CanvasInfo | ReadyMotionCover>({ info, c
     if (!video) return;
     const sync = () => syncFrame(video);
     sync();
-    video.ownerDocument.addEventListener("visibilitychange", sync);
-    return () => video.ownerDocument.removeEventListener("visibilitychange", sync);
+    return listen(video.ownerDocument, "visibilitychange", sync);
   }, [playing, heldFrame, preparing, apple]);
   return <div className="lyrics-canvas-cover"><video ref={attach} data-canvas-video=""
     data-motion-cover={apple ? "" : undefined} crossOrigin={apple ? "anonymous" : undefined}
