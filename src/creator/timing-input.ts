@@ -68,29 +68,25 @@ export function clampCursor(lines: CreatorLine[], at: Cursor): Cursor {
   return { line, unit };
 }
 
-function patch(
-  lines: CreatorLine[],
-  at: Cursor,
-  change: Partial<CreatorUnit>,
-): CreatorLine[] {
+function copyWord(lines: CreatorLine[], at: Cursor, previous?: Cursor) {
   const line = lines[at.line];
-  const unit = line?.units[at.unit];
-  if (!unit) return lines;
-  const next = lines.slice();
-  const units = line.units.slice();
-  units[at.unit] = { ...unit, ...change };
-  next[at.line] = { ...line, units };
-  return next;
+  const original = line?.units[at.unit];
+  if (!original) return;
+  // markNext can reuse the draft and line already copied by markEnd.
+  const next = previous ? lines : lines.slice();
+  if (previous?.line !== at.line) next[at.line] = { ...line, units: line.units.slice() };
+  const unit = { ...original };
+  next[at.line].units[at.unit] = unit;
+  return { next, unit };
 }
 
-/** Sets when piece `part` of a split reading starts. */
+/** Sets when a piece of a split reading starts on a copied word. */
 function startPiece(unit: CreatorUnit, part: number, time: number) {
-  const starts = Array.from(
-    { length: romanParts(unit).length - 1 },
-    (_, index) => unit.romanStarts?.[index] ?? null,
-  );
+  const starts: (number | null)[] = [];
+  const count = romanParts(unit).length - 1;
+  for (let i = 0; i < count; i++) starts.push(unit.romanStarts?.[i] ?? null);
   starts[part - 1] = time;
-  return { romanStarts: starts };
+  unit.romanStarts = starts;
 }
 
 function predictiveStart(lines: CreatorLine[], at: Cursor, time: number) {
@@ -129,15 +125,18 @@ function predictiveStart(lines: CreatorLine[], at: Cursor, time: number) {
   return open ? Math.max(0, time) : start;
 }
 
+function startWord(unit: CreatorUnit, time: number, start = time) {
+  unit.start = start;
+  unit.end = unit.end !== undefined && unit.end > Math.max(start, time) ? unit.end : undefined;
+}
+
 export function markStart(lines: CreatorLine[], at: Cursor, time: number, predictAfterPause = false) {
-  const unit = lines[at.line]?.units[at.unit];
-  if (!unit) return lines;
-  if (at.part) return patch(lines, at, startPiece(unit, at.part, time));
-  const start = predictAfterPause ? predictiveStart(lines, at, time) : time;
-  return patch(lines, at, {
-    start,
-    end: unit.end !== undefined && unit.end > Math.max(start, time) ? unit.end : undefined,
-  });
+  const edit = copyWord(lines, at);
+  if (!edit) return lines;
+  const { next, unit } = edit;
+  if (at.part) startPiece(unit, at.part, time);
+  else startWord(unit, time, predictAfterPause ? predictiveStart(lines, at, time) : time);
+  return next;
 }
 
 export function markEnd(
@@ -145,23 +144,19 @@ export function markEnd(
   at: Cursor,
   time: number,
 ): { lines: CreatorLine[]; cursor: Cursor } {
-  const unit = lines[at.line]?.units[at.unit];
-  if (!unit) return { lines, cursor: at };
-  const part = at.part ?? 0;
-  // Ending a piece before the last starts the next one; the word goes on.
-  if (part + 1 < romanParts(unit).length)
-    return {
-      lines: patch(lines, at, {
-        ...(part === 0 && unit.start === undefined && { start: time }),
-        ...startPiece(unit, part + 1, time),
-      }),
-      cursor: nextCursor(lines, at, true) ?? at,
-    };
-  const start = Math.min(unit.start ?? time, time);
-  return {
-    lines: patch(lines, at, { start, end: time }),
-    cursor: nextCursor(lines, at, true) ?? at,
-  };
+  const edit = copyWord(lines, at);
+  if (!edit) return { lines, cursor: at };
+  const { next, unit } = edit;
+  const cursor = nextCursor(lines, at, true) ?? at;
+  // Ending a piece before the last starts the next one. The word goes on.
+  if (cursor !== at && cursor.part !== undefined) {
+    if (cursor.part === 1 && unit.start === undefined) unit.start = time;
+    startPiece(unit, cursor.part, time);
+  } else {
+    unit.start = Math.min(unit.start ?? time, time);
+    unit.end = time;
+  }
+  return { lines: next, cursor };
 }
 
 /**
@@ -208,14 +203,20 @@ export function markNext(
 ): { lines: CreatorLine[]; cursor: Cursor } {
   const ended = markEnd(lines, at, time);
   const next = ended.cursor;
-  if (next === at) return ended;
-  return { lines: markStart(ended.lines, next, time), cursor: next };
+  // A split reading already advanced in markEnd.
+  if (next !== at && !next.part) {
+    const edit = copyWord(ended.lines, next, at);
+    if (edit) startWord(edit.unit, time);
+  }
+  return ended;
 }
 
 export function clearTiming(lines: CreatorLine[], at: Cursor) {
-  return patch(lines, at, {
-    start: undefined,
-    end: undefined,
-    romanStarts: undefined,
-  });
+  const edit = copyWord(lines, at);
+  if (!edit) return lines;
+  const { next, unit } = edit;
+  unit.start = undefined;
+  unit.end = undefined;
+  unit.romanStarts = undefined;
+  return next;
 }
