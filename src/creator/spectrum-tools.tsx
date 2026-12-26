@@ -10,12 +10,25 @@ export function spectrumToolClass(active: boolean) {
 
 // Reuse both children during playhead updates. Only the button state and
 // callbacks depend on the current viewport, audio and recording status.
-function tool(Icon: LucideIcon, label: string, accessibleLabel = label) {
-  const image = <Icon size={15} aria-hidden="true" />;
-  const caption = <span>{label}</span>;
+function toolContent(Icon: LucideIcon, label: string) {
+  return <><Icon size={15} aria-hidden="true" /> <span>{label}</span></>;
+}
+
+function tool(Icon: LucideIcon, label: string, accessibleLabel: string) {
+  const content = toolContent(Icon, label);
   return (props: ComponentPropsWithRef<"button">, active = false) => (
-    <button type="button" className={spectrumToolClass(active)} aria-label={accessibleLabel} {...props}>
-      {image} {caption}
+    <button type="button" className={spectrumToolClass(active)} aria-label={accessibleLabel} title={label} {...props}>
+      {content}
+    </button>
+  );
+}
+
+function toggle(Icon: LucideIcon, label: string, highlight = true) {
+  const content = toolContent(Icon, label);
+  return (pressed: boolean, title: string, onClick: () => void, disabled?: boolean) => (
+    <button type="button" className={spectrumToolClass(highlight && pressed)} aria-label={label}
+      aria-pressed={pressed} title={title} onClick={onClick} disabled={disabled}>
+      {content}
     </button>
   );
 }
@@ -24,13 +37,13 @@ export function createSpectrumTools() {
   return {
     zoomOut: tool(ZoomOut, "Zoom out", "Zoom out of the spectrogram"),
     zoomIn: tool(ZoomIn, "Zoom in", "Zoom in on the spectrogram"),
-    allLines: tool(Eye, "Show every line"),
-    chosenLines: tool(EyeOff, "Show every line"),
-    follow: tool(ArrowRightToLine, "Follow playback"),
-    center: tool(Crosshair, "Center playhead"),
-    voice: tool(MicVocal, "Voice view"),
-    logPitch: tool(Music2, "Log pitch"),
-    logVolume: tool(SlidersHorizontal, "Log volume"),
+    allLines: toggle(Eye, "Show every line"),
+    chosenLines: toggle(EyeOff, "Show every line"),
+    follow: toggle(ArrowRightToLine, "Follow playback"),
+    center: toggle(Crosshair, "Center playhead"),
+    voice: toggle(MicVocal, "Voice view"),
+    logPitch: toggle(Music2, "Log pitch", false),
+    logVolume: toggle(SlidersHorizontal, "Log volume", false),
     colors: tool(Settings2, "Colors", "Spectrogram colors"),
   };
 }

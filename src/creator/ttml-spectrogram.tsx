@@ -252,6 +252,35 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const colorsId = useId();
   const tools = useMemo(createSpectrumTools, []);
   const canShowVoice = !!localAudio || liveSpectrum.hasRecorded || liveSpectrum.status === "live";
+  // Scrolling and tile arrivals leave these six controls unchanged.
+  const viewControls = useMemo(() => <>
+    {showShortcut("everyLine") && (everyLine ? tools.allLines : tools.chosenLines)(
+      everyLine, everyLine ? "Showing every line" : "Showing the chosen lines", () => setEveryLine(!everyLine),
+    )}
+    {showShortcut("follow") && tools.follow(
+      follow, "Keep the playhead in view while playing", () => setFollow(!follow),
+    )}
+    {showShortcut("center") && tools.center(
+      centered, "Keep the playhead in the center. Scroll to seek.", () => setPinned(!pinned), !canCapture,
+    )}
+    {showShortcut("voice") && tools.voice(
+      voice, canShowVoice ? "Bring out vocal frequencies" : "Load or record audio to use Voice view",
+      () => setVoice(!preferVoice), !canShowVoice,
+    )}
+    {showShortcut("logPitch") && tools.logPitch(
+      !pitch && pitchScale === "log",
+      pitch ? "Load or record audio to change the pitch scale" : "Space octaves evenly on the frequency axis",
+      () => setPitchScale(pitchScale === "log" ? "linear" : "log"), pitch,
+    )}
+    {showShortcut("logVolume") && tools.logVolume(
+      !pitch && volumeScale === "log",
+      pitch ? "Load or record audio to change the volume scale" : "Show intensity on a decibel scale",
+      () => setVolumeScale(volumeScale === "log" ? "linear" : "log"), pitch,
+    )}
+  </>, [
+    tools, showShortcut, everyLine, setEveryLine, follow, setFollow, canCapture, centered, pinned, setPinned,
+    canShowVoice, voice, preferVoice, setVoice, pitch, pitchScale, setPitchScale, volumeScale, setVolumeScale,
+  ]);
   useAnchoredPopover(window, settings, settingsButton, colorsPanel);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragMoved = useRef(false);
@@ -975,40 +1004,12 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       </section>
       <CreatorAudioFooter showShortcut={showShortcut} uri={canCapture && duration > 0 ? uri : undefined} canLoadAudio={canCapture} transport={transport}>
           {showShortcut("zoomOut") && tools.zoomOut({
-            disabled: zoom <= MIN_ZOOM, title: "Zoom out", onClick: () => zoomViewport(1 / 1.25),
+            disabled: zoom <= MIN_ZOOM, onClick: () => zoomViewport(1 / 1.25),
           })}
           {showShortcut("zoomIn") && tools.zoomIn({
-            disabled: zoom >= MAX_ZOOM, title: "Zoom in", onClick: () => zoomViewport(1.25),
+            disabled: zoom >= MAX_ZOOM, onClick: () => zoomViewport(1.25),
           })}
-          {showShortcut("everyLine") && (everyLine ? tools.allLines : tools.chosenLines)({
-            "aria-pressed": everyLine,
-            title: everyLine ? "Showing every line" : "Showing the chosen lines",
-            onClick: () => setEveryLine(!everyLine),
-          }, everyLine)}
-          {showShortcut("follow") && tools.follow({
-            "aria-pressed": follow, title: "Keep the playhead in view while playing",
-            onClick: () => setFollow(!follow),
-          }, follow)}
-          {showShortcut("center") && tools.center({
-            disabled: !canCapture, "aria-pressed": centered,
-            title: "Keep the playhead in the center. Scroll to seek.",
-            onClick: () => setPinned(!pinned),
-          }, centered)}
-          {showShortcut("voice") && tools.voice({
-            disabled: !canShowVoice, "aria-pressed": voice,
-            title: canShowVoice ? "Bring out vocal frequencies" : "Load or record audio to use Voice view",
-            onClick: () => setVoice(!preferVoice),
-          }, voice)}
-          {showShortcut("logPitch") && tools.logPitch({
-            disabled: pitch, "aria-pressed": !pitch && pitchScale === "log",
-            title: pitch ? "Load or record audio to change the pitch scale" : "Space octaves evenly on the frequency axis",
-            onClick: () => setPitchScale(pitchScale === "log" ? "linear" : "log"),
-          })}
-          {showShortcut("logVolume") && tools.logVolume({
-            disabled: pitch, "aria-pressed": !pitch && volumeScale === "log",
-            title: pitch ? "Load or record audio to change the volume scale" : "Show intensity on a decibel scale",
-            onClick: () => setVolumeScale(volumeScale === "log" ? "linear" : "log"),
-          })}
+          {viewControls}
           {showShortcut("beat") && <BeatControls uri={uri} duration={duration} beat={beat} onBeat={onBeat} onPreview={setBeatPreview}
             playing={playing} here={canCapture} hasAudio={localAudio || liveSpectrum.hasRecorded} sharing={liveSpectrum.status !== "idle"}
             snap={snap} onSnap={timingAssistance.mode === "off" ? setManualSnap : undefined}
