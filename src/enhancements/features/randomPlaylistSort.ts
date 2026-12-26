@@ -1,3 +1,4 @@
+import { sortedQueue, type PlaylistTrack, type SkipTarget } from "./playlist-queue";
 import { setBounded } from "../../bounded-cache";
 import { stopPropagation } from "../../listen";
 import { readSettingFlag, settingsEvent } from "../../settings";
@@ -14,7 +15,7 @@ import { orderKey } from "./playlist-order";
 
 type Sort = { field: string; order: string; lyssnaRandomSeed?: number; lyssnaRecorded?: "asc" | "desc"; lyssnaRecordingRevision?: number };
 type Query = { sort?: Sort; offset?: number; limit?: number; [key: string]: unknown };
-type Track = { duration?: number | { milliseconds?: number }; duration_ms?: number; uri?: string; uid?: string; isPlayable?: boolean; isBanned?: boolean; is19PlusOnly?: boolean; metadata?: Record<string, string> };
+type Track = PlaylistTrack & { duration?: number | { milliseconds?: number }; duration_ms?: number };
 type Rows = Record<string, unknown> & { totalLength: number };
 type PlaylistEntry = Track | null | undefined;
 type LegacyRows = Rows & { items: PlaylistEntry[]; mayHaveMore?: boolean };
@@ -27,7 +28,7 @@ type ListAPI = {
   getListContents(uri: string, query?: Query): Promise<ListRows>;
   getList(uri: string, metadata?: unknown, query?: Query): Promise<{ items: ListRows } & Record<string, unknown>>;
 };
-type PlayOptions = Record<string, unknown> & { skipTo?: { uri?: string; uid?: string; index?: number } };
+type PlayOptions = Record<string, unknown> & { skipTo?: SkipTarget };
 type PlayerAPI = {
   play(source: { uri: string; playlistQueryOptions?: Query; [key: string]: unknown }, origin: Record<string, unknown>, options?: PlayOptions): Promise<unknown>;
 };
@@ -310,19 +311,7 @@ export function startRandomPlaylistSort(host: Host) {
     if (!playbackIsLocal() || !custom(source.uri, query)) return play(source, origin, options);
     try {
       const { items } = await sortedPage(source.uri, { ...query, offset: 0, limit: -1 }, "items", readContents);
-      const target = options?.skipTo;
-      const indexed = target?.index === undefined ? undefined : items[target.index];
-      const selected = target?.uid ? items.find(item => item?.uid === target.uid)
-        : target?.uri && indexed?.uri !== target.uri ? items.find(item => item?.uri === target.uri) : indexed;
-      if (!selected && (target?.uid || target?.uri || target?.index !== undefined)) throw new Error("The selected track moved.");
-      const playable = items.filter((item): item is Track & { uri: string } =>
-        !!item?.uri && item.isPlayable !== false && !item.isBanned && !item.is19PlusOnly);
-      const index = selected ? playable.findIndex(item => item === selected) : 0;
-      if (index < 0 || !playable[index]) throw new Error("The selected track is unavailable.");
-      const queue = playable.map((item, index) => ({
-        uri: item.uri, uid: item.uid || "lyssna-" + index,
-        metadata: item.uri.startsWith("spotify:local:") ? { ...item.metadata, is_local: "true" } : item.metadata,
-      }));
+      const { queue, index } = sortedQueue(items, options?.skipTo);
       const { uri, uid } = queue[index];
       const playlist = playlistUri.exec(source.uri)![1];
       await requireLocalPlayback();

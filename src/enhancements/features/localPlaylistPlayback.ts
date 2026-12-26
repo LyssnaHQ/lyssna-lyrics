@@ -1,3 +1,4 @@
+import { localQueue, type PlaylistTrack } from "./playlist-queue";
 import { setBounded } from "../../bounded-cache";
 import { cancelImmediateEvent } from "../../listen";
 import { changedTreeMatches, someNode } from "../dom";
@@ -9,17 +10,12 @@ import { catalogueTrack, localSongTags, spotifySongKey } from "../../spotify-son
 import { normalizeIsrc } from "../../spotify-track-metadata";
 import { findRowProps, rowSelector, spotifyTrackRow } from "../trackRows";
 
-type PlaylistItem = {
+type PlaylistItem = PlaylistTrack & {
   uri: string;
-  uid?: string;
   name?: string;
   album?: { name?: string };
   artists?: { name: string }[];
   duration?: { milliseconds?: number };
-  isPlayable?: boolean;
-  isBanned?: boolean;
-  is19PlusOnly?: boolean;
-  metadata?: Record<string, string>;
 };
 type PlaybackItem = Pick<PlaylistItem, "uri" | "uid" | "metadata">;
 type Player = {
@@ -321,16 +317,7 @@ export function startLocalPlaylistPlayback(host: Host) {
   }
 
   async function play(target: PlaylistItem, data: Selection, playlist: string) {
-    const originalByUid = new Map<string, PlaylistItem>();
-    const items = data.tracks.flatMap((item, index) => {
-      const replacement = data.replacements.get(item);
-      if (!item.uri || item.isBanned || item.is19PlusOnly || (item.isPlayable === false && !replacement)) return [];
-      const uid = item.uid || `lyssna-${index}`;
-      originalByUid.set(uid, item);
-      return [{ uid, uri: replacement?.uri ?? item.uri, metadata: replacement?.metadata ?? item.metadata }];
-    });
-    const index = items.findIndex(item => item.uid && originalByUid.get(item.uid) === target);
-    if (index < 0) throw new Error("The matched row is no longer in the playlist.");
+    const { originalByUid, items, index } = localQueue(target, data);
     const uri = `spotify:trackset:Lyssna ${playlist.split(":")[2]} ${crypto.randomUUID()}`;
     const previous = session;
     const next = { uri, playlist, originalByUid, selection: data };
