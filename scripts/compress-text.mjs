@@ -1,5 +1,5 @@
 import { packIcons } from "./icons.mjs";
-import { gzipSync } from "node:zlib";
+import { packAsset } from "./pack-asset.mjs";
 
 // The plugin ships as one ES module. Pack its large text assets together
 // so the browser needs only one decompression stream during module import.
@@ -44,8 +44,17 @@ export function compressText() {
       if (!code.includes(placeholder)) return;
       code = await packIcons(code, assets);
       // Transform order depends on worker scheduling. Keep builds reproducible.
-      const sorted = Object.fromEntries([...assets.keys()].sort().map(key => [key, assets.get(key)]));
-      const packed = gzipSync(JSON.stringify(sorted), { level: 9 }).toString("base64");
+      // Group similar data within gzip's sliding window. Small stylesheets
+      // benefit most from being adjacent. Keep icon names in lexical order.
+      const keys = [...assets.keys()].sort();
+      const sheets = keys.filter(key => key.endsWith(".css?inline"));
+      sheets.sort((a, b) => assets.get(a).length - assets.get(b).length);
+      const icons = keys.filter(key => Array.isArray(assets.get(key)));
+      const rows = keys.filter(key => key.endsWith("?shortcodes&raw"));
+      const order = [...sheets, ...icons, ...rows];
+      if (order.length !== keys.length) throw new Error("Unexpected embedded asset");
+      const sorted = Object.fromEntries(order.map(key => [key, assets.get(key)]));
+      const packed = packAsset(JSON.stringify(sorted));
       return { code: code.replace(placeholder, packed), map: null };
     },
   };
