@@ -1,3 +1,4 @@
+import { AnimationSchedule } from "./animation-schedule";
 import type { Lyrics } from "./types";
 import {
   MOTION,
@@ -239,6 +240,8 @@ export class LyricAnimator {
   private live = new Map<number, Syllable[]>();
   private wiping = new Map<number, string>();
   private ends: number[];
+  private words: AnimationSchedule;
+  private wipes: AnimationSchedule;
   private time = 0;
   private playing = false;
   private last = performance.now();
@@ -254,6 +257,14 @@ export class LyricAnimator {
     private appleStyle = false,
   ) {
     this.ends = lyrics.lines.map(vocalEnd);
+    const words: number[] = [];
+    const wipes: number[] = [];
+    lyrics.lines.forEach((line, index) => {
+      if (line.words.length || animateEstimatedWords) words.push(index);
+      else if (!simple) wipes.push(index);
+    });
+    this.words = new AnimationSchedule(lyrics.lines, words);
+    this.wipes = new AnimationSchedule(lyrics.lines, wipes);
   }
   /** Sets song time and steps. Keeps stepping on its own while springs
    * settle, such as after a pause or a seek. */
@@ -267,6 +278,8 @@ export class LyricAnimator {
   reset() {
     if (this.frame) this.view.cancelAnimationFrame(this.frame);
     this.frame = 0;
+    this.words.reset();
+    this.wipes.reset();
     for (const [index, syllables] of this.live) this.release(index, syllables);
     for (const index of [...this.wiping.keys()]) this.wipe(index, undefined);
   }
@@ -440,140 +453,139 @@ export class LyricAnimator {
       opacity = Math.min(100, Math.max(0, strength * glow.opacity));
     shadow(target, `${radius.toFixed(2)}px`, opacity);
   }
-  private step(seconds: number): boolean {
-    const time = this.time,
-      // Springs trail their goals, so syllables aim slightly ahead of the
-      // voice; line timing itself stays exact.
-      ahead = time + MOTION.leadMs;
-    let moving = false;
-    this.lyrics.lines.forEach((line, index) => {
-      if (line.words.length || this.animateEstimatedWords) return;
-      const end = this.ends[index];
-      if (this.simple || time < line.start_ms - 1000) {
+  private updateWipes(time: number) {
+    // During the lead-in the line is visible but still unfilled.
+    const pending = this.wipes.due(time + 1000);
+    for (const index of pending) {
+      const start = this.lyrics.lines[index].start_ms;
+      if (time < start - 1000) {
         if (this.wiping.has(index)) this.wipe(index, undefined);
-        return;
+        pending.delete(index);
+        continue;
       }
-      const progress = (time - line.start_ms) / (end - line.start_ms || 1);
+      const duration = this.ends[index] - start || 1;
+      const progress = (time - start) / duration;
       this.wipe(index, Math.min(1, Math.max(0, progress)));
-    });
-    if (this.simple) {
-      this.lyrics.lines.forEach((line, index) => {
-        if (!line.words.length && !this.animateEstimatedWords) return;
-        const active = line.start_ms <= time && time < this.ends[index];
-        let syllables = this.live.get(index);
-        if (!active && !syllables) return;
-        if (syllables && time < line.start_ms) {
-          this.release(index, syllables);
-          return;
-        }
-        if (!syllables) {
-          syllables = this.build(index);
-          if (!syllables) return;
-          this.live.set(index, syllables);
-        }
-        let awake = false;
-        for (const syllable of syllables) {
-          const goal = simpleGoal(syllable.start, syllable.end, time);
-          if (syllable.letters.length) {
-            // Held words fill letter by letter but move as one block.
-            const share =
-              (syllable.end - syllable.start) / syllable.letterCount;
-            syllable.letters.forEach((letter, part) => {
-              const from =
-                syllable.start + (syllable.letterOffset + part) * share;
-              const fill = simpleGoal(from, from + share, time).gradient;
-              sweep(letter, fill / 100);
-            });
-          } else {
-            sweep(syllable, goal.gradient / 100);
-          }
-          if (this.reduceMotion) continue;
-          syllable.springs.step(goal, seconds, time >= syllable.end, false);
-          const lift = syllable.springs.lift.position;
-          write(syllable, "translate", `0 ${lift.toFixed(4)}em`);
-          awake ||= !syllable.springs.lift.asleep;
-        }
-        moving ||= awake;
-        if (!awake && !active) this.release(index, syllables);
-      });
-      return moving;
+      if (duration > 0 && progress >= 1) pending.delete(index);
     }
-    // Start the opening word's springs on the same clock as subsequent
-    // words. Paused seeks and Apple Style still wait for the line cue.
+  }
+
+  private stepSimple(syllables: Syllable[], time: number, seconds: number) {
+    let awake = false;
+    for (const syllable of syllables) {
+      const goal = simpleGoal(syllable.start, syllable.end, time);
+      if (syllable.letters.length) {
+        // Held words fill letter by letter but move as one block.
+        const share =
+          (syllable.end - syllable.start) / syllable.letterCount;
+        syllable.letters.forEach((letter, part) => {
+          const from =
+            syllable.start + (syllable.letterOffset + part) * share;
+          const fill = simpleGoal(from, from + share, time).gradient;
+          sweep(letter, fill / 100);
+        });
+      } else {
+        sweep(syllable, goal.gradient / 100);
+      }
+      if (this.reduceMotion) continue;
+      syllable.springs.step(goal, seconds, time >= syllable.end, false);
+      const lift = syllable.springs.lift.position;
+      write(syllable, "translate", `0 ${lift.toFixed(4)}em`);
+      awake ||= !syllable.springs.lift.asleep;
+    }
+    return awake;
+  }
+
+  private stepSprings(syllables: Syllable[], time: number, seconds: number) {
+    // Springs trail their goals, so aim slightly ahead of the voice.
+    const ahead = time + MOTION.leadMs;
+    let awake = false;
+    for (const syllable of syllables) {
+      const word = syllable.joinedWord;
+      // A settled syllable has constant goals until the clock crosses
+      // its timing again. A joined word can outlast its first syllable.
+      const rest = ahead < (word?.start ?? syllable.start) ? "before"
+        : ahead >= (word?.end ?? syllable.end) ? "after" : undefined;
+      // Resting waves still need the lead-in when the clock approaches.
+      if (rest && syllable.rest === rest) {
+        if (rest === "before" && syllable.wave !== undefined)
+          updateWave(syllable, ahead >= syllable.start - 100);
+        continue;
+      }
+      if (word && !this.reduceMotion) {
+        this.apply(word, wordGoal(word.start, word.end, ahead, this.goal), seconds, ahead >= word.end, undefined);
+      }
+      // Held words move as a block while their letters carry the fill and
+      // glow.
+      this.apply(
+        syllable,
+        wordGoal(syllable.start, syllable.end, ahead, this.goal),
+        seconds,
+        ahead >= syllable.end,
+        syllable.letters.length ? undefined : wordGlow,
+      );
+      if (syllable.letters.length) {
+        const goals = letterGoals(syllable.start, syllable.end, ahead, syllable.letterCount, this.waveGoals);
+        for (let i = 0; i < syllable.letters.length; i++) {
+          const letter = syllable.letters[i];
+          if (ahead >= syllable.end) letter.springs.settle();
+          const index = syllable.letterOffset + i;
+          const letterGoal = index < syllable.letterCount ? goals[index] : undefined;
+          if (letterGoal) this.apply(letter, letterGoal, seconds, ahead >= syllable.end, letterGlow);
+        }
+      }
+      // Letter layers follow the wave independently of the word's glow.
+      if (syllable.wave !== undefined)
+        updateWave(syllable, ahead >= syllable.start - 100 && (ahead < syllable.end ||
+          syllable.letters.some(letter => !letter.springs.transformAsleep)));
+      const animating = !this.reduceMotion &&
+        (!syllable.springs.asleep || (word && !word.springs.asleep) ||
+          syllable.letters.some((letter) => !letter.springs.asleep));
+      syllable.rest = animating ? undefined : rest;
+      awake ||= animating;
+    }
+    return awake;
+  }
+
+  private step(seconds: number): boolean {
+    const time = this.time;
+    this.updateWipes(time);
     const entryTime = time + lyricEntryLead(this.playing, this.appleStyle, this.reduceMotion, this.simple);
-    this.lyrics.lines.forEach((line, index) => {
-      if (!line.words.length && !this.animateEstimatedWords) return;
-      const active = line.start_ms <= entryTime && time < this.ends[index];
+    const pending = this.words.due(entryTime);
+    let moving = false;
+    for (const index of pending) {
+      const start = this.lyrics.lines[index].start_ms;
+      const active = start <= entryTime && time < this.ends[index];
       let syllables = this.live.get(index);
-      if (!active && !syllables) return;
-      // After a seek back, lines not reached yet snap to their resting
-      // styles instead of settling.
-      if (syllables && entryTime < line.start_ms) {
-        this.release(index, syllables);
-        return;
+      if (entryTime < start || (!active && !syllables)) {
+        // Rewinds snap future lines back to rest. Forward seeks skip missed lines.
+        if (syllables) this.release(index, syllables);
+        pending.delete(index);
+        continue;
       }
       if (!syllables) {
         syllables = this.build(index);
-        if (!syllables) return;
+        if (!syllables) continue; // The row may mount on a later frame.
         this.live.set(index, syllables);
       }
-      if (this.appleStyle) {
+
+      let awake = false;
+      if (this.simple) awake = this.stepSimple(syllables, time, seconds);
+      else if (this.appleStyle) {
         if (active) {
           for (const syllable of syllables) {
             updateWave(syllable, time >= syllable.start - 120 && time < syllable.end + 120);
             animateAppleStyle(syllable, time, this.reduceMotion);
           }
-        } else this.release(index, syllables);
-        return;
-      }
-      let awake = false;
-      for (const syllable of syllables) {
-        const word = syllable.joinedWord;
-        // A settled syllable has constant goals until the clock crosses
-        // its timing again. A joined word can outlast its first syllable.
-        const rest = ahead < (word?.start ?? syllable.start) ? "before"
-          : ahead >= (word?.end ?? syllable.end) ? "after" : undefined;
-        // Resting waves still need the lead-in when the clock approaches.
-        if (rest && syllable.rest === rest) {
-          if (rest === "before" && syllable.wave !== undefined)
-            updateWave(syllable, ahead >= syllable.start - 100);
-          continue;
         }
-        if (word && !this.reduceMotion) {
-          this.apply(word, wordGoal(word.start, word.end, ahead, this.goal), seconds, ahead >= word.end, undefined);
-        }
-        // Held words move as a block while their letters carry the fill and
-        // glow.
-        this.apply(
-          syllable,
-          wordGoal(syllable.start, syllable.end, ahead, this.goal),
-          seconds,
-          ahead >= syllable.end,
-          syllable.letters.length ? undefined : wordGlow,
-        );
-        if (syllable.letters.length) {
-          const goals = letterGoals(syllable.start, syllable.end, ahead, syllable.letterCount, this.waveGoals);
-          for (let i = 0; i < syllable.letters.length; i++) {
-            const letter = syllable.letters[i];
-            if (ahead >= syllable.end) letter.springs.settle();
-            const index = syllable.letterOffset + i;
-            const letterGoal = index < syllable.letterCount ? goals[index] : undefined;
-            if (letterGoal) this.apply(letter, letterGoal, seconds, ahead >= syllable.end, letterGlow);
-          }
-        }
-        // Letter layers follow the wave independently of the word's glow.
-        if (syllable.wave !== undefined)
-          updateWave(syllable, ahead >= syllable.start - 100 && (ahead < syllable.end ||
-            syllable.letters.some(letter => !letter.springs.transformAsleep)));
-        const animating = !this.reduceMotion &&
-          (!syllable.springs.asleep || (word && !word.springs.asleep) ||
-            syllable.letters.some((letter) => !letter.springs.asleep));
-        syllable.rest = animating ? undefined : rest;
-        awake ||= animating;
-      }
+      } else awake = this.stepSprings(syllables, time, seconds);
+
       moving ||= awake;
-      if (!awake && !active) this.release(index, syllables);
-    });
+      if (!awake && !active) {
+        this.release(index, syllables);
+        pending.delete(index);
+      }
+    }
     return moving;
   }
 }
