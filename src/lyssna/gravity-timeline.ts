@@ -1,3 +1,4 @@
+import { upperBound } from "../timeline";
 import { vocalEnd, wordGroups, type AnimatedWord } from "./lyric-motion";
 import { GRAVITY, gravityPieces, hash, speedMultiplier, wordWindow } from "./space-gravity";
 import type { Lyrics } from "./types";
@@ -39,7 +40,8 @@ interface LeadLine {
 
 /** Splits lyrics into floating word entities grouped by lead line. */
 export function prepareGravity(lyrics: Lyrics) {
-  const entities: Entity[] = [];
+  const phrases: Entity[][] = [];
+  const leadEnds: number[] = [];
   const leads: LeadLine[] = [];
   let previousLead: Entity | undefined;
   const leadWords: Entity[] = [];
@@ -47,19 +49,25 @@ export function prepareGravity(lyrics: Lyrics) {
   const boundaries = new Set<number>();
   let finalEnd = -Infinity;
   for (const [lineIndex, line] of lyrics.lines.entries()) {
+    // Annotations may have line timing without any floating words.
+    boundaries.add(line.start_ms);
+    boundaries.add(vocalEnd(line));
     if (!line.words.length) continue;
-    if (!line.background || !leads.length)
+    const phrase: Entity[] = [];
+    phrases.push(phrase);
+    if (!line.background || !leads.length) {
+      // Preserve display order even when a duet's second line finishes first.
+      leadEnds.push(Math.max(leadEnds.at(-1) ?? -Infinity, line.end_ms));
       leads.push({
         start: line.start_ms,
         end: line.end_ms,
         words: [],
       });
+    }
     const lead = leads.length - 1;
     // Visibility changes at phrase edges, including the early entrances
     // for the current line fade and the link to the next backing vocal.
-    boundaries.add(line.start_ms);
     boundaries.add(line.end_ms);
-    boundaries.add(vocalEnd(line));
     boundaries.add(line.start_ms - GRAVITY.presenceFadeMs);
     if (line.background) boundaries.add(line.start_ms - MAX_LINK_TRAVEL_MS - LINK_LEAD_MS);
     const pieces = wordGroups(line.words).flatMap(gravityPieces).filter((piece) => piece.text);
@@ -77,7 +85,7 @@ export function prepareGravity(lyrics: Lyrics) {
           : word,
       );
       const entity: Entity = {
-        order: entities.length,
+        order: byKey.size,
         key: `${lineIndex}:${slot}`,
         text,
         line: lineIndex,
@@ -98,7 +106,7 @@ export function prepareGravity(lyrics: Lyrics) {
         seed: hash(`${line.start_ms}:${line.end_ms}:${text}:${slot}`),
         speed,
       };
-      entities.push(entity);
+      phrase.push(entity);
       byKey.set(entity.key, entity);
       phraseOffset += Array.from(text).length + 1;
       previousInPhrase = entity;
@@ -112,7 +120,7 @@ export function prepareGravity(lyrics: Lyrics) {
       }
     }
   }
-  return { entities, leads, leadWords, byKey, finalEnd, boundaries: [...boundaries].sort((a, b) => a - b) };
+  return { phrases, leadEnds, leads, leadWords, byKey, finalEnd, boundaries: [...boundaries].sort((a, b) => a - b) };
 }
 
 export type Role = "current" | "next" | "previous";
@@ -140,8 +148,7 @@ export function gravityAnchor(
 ) {
   const { leads } = prepared;
   if (!leads.length) return { line: -1, word: Number.NaN };
-  let line = leads.findIndex((lead) => time < lead.end);
-  if (line < 0) line = leads.length - 1;
+  const line = Math.min(upperBound(prepared.leadEnds, time), leads.length - 1);
   const words = leads[line].words;
   const word =
     words.find((entity) => time >= entity.start && time < entity.end) ??
@@ -158,26 +165,31 @@ export function visibleGravity(
   currentLineOnly: boolean,
   anchor: ReturnType<typeof gravityAnchor>,
 ) {
-  if (currentLineOnly) {
-    // Keep simultaneous lead vocals and let longer backing phrases finish.
-    return prepared.entities.filter(entity => {
-      const lead = prepared.leads[entity.lead];
-      return (lead.start - GRAVITY.presenceFadeMs <= time && time < lead.end) ||
-        (entity.background && entity.phraseStart <= time && time < entity.phraseEnd);
-    });
+  const range = currentLineOnly || count < 1 ? undefined : wordWindow(anchor.word, prepared.leadWords.length, count);
+  const firstLead = range ? prepared.leadWords[range.first].lead : -1;
+  const lastLead = range ? prepared.leadWords[range.last].lead : -1;
+  const shown: Entity[] = [];
+  // Each phrase shares one visibility decision. Only the edges of the
+  // sliding word window can cut through a lead phrase.
+  for (const phrase of prepared.phrases) {
+    const first = phrase[0];
+    if (!first) continue;
+    const lead = prepared.leads[first.lead];
+    if (currentLineOnly) {
+      const active = lead.start - GRAVITY.presenceFadeMs <= time && time < lead.end;
+      const backing = first.background && first.phraseStart <= time && time < first.phraseEnd;
+      if (active || backing) shown.push(...phrase);
+    } else if (first.lead === anchor.line) {
+      shown.push(...phrase);
+    } else if (first.background) {
+      const inWindow = firstLead <= first.lead && first.lead <= lastLead;
+      const approaching = first.phraseStart - MAX_LINK_TRAVEL_MS - LINK_LEAD_MS <= time;
+      if (inWindow || (approaching && time < first.phraseEnd)) shown.push(...phrase);
+    } else if (range) {
+      const start = Math.max(0, range.first - first.index);
+      const end = Math.min(phrase.length, range.last - first.index + 1);
+      for (let i = start; i < end; i++) shown.push(phrase[i]);
+    }
   }
-  const range = wordWindow(anchor.word, prepared.leadWords.length, count);
-  const lines = new Set<number>();
-  if (anchor.line >= 0) lines.add(anchor.line);
-  if (range) {
-    for (let i = range.first; i <= range.last; i++) lines.add(prepared.leadWords[i].lead);
-  }
-  return prepared.entities.filter(
-    (entity) =>
-      (entity.background &&
-        (lines.has(entity.lead) ||
-          (entity.phraseStart - MAX_LINK_TRAVEL_MS - LINK_LEAD_MS <= time && time < entity.phraseEnd))) ||
-      entity.lead === anchor.line ||
-      (!!range && entity.index >= range.first && entity.index <= range.last),
-  );
+  return shown;
 }
