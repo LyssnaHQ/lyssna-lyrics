@@ -1,7 +1,24 @@
 import type { LanguageMode } from "../lyssna/language-mode";
 import type { creatorTimeline } from "./creator-timeline";
-import { textOf, timed, type CreatorLine } from "./ttml-creator-model";
+import { textOf, timed, type CreatorLine, type CreatorUnit, type Cursor } from "./ttml-creator-model";
 import type { vocalLanes } from "./vocal-lanes";
+
+export interface SpectrumSegment {
+  source: CreatorLine | CreatorUnit;
+  key: string;
+  rgb?: string;
+  kind: ReturnType<typeof vocalLanes>[number]["kind"];
+  rows: number;
+  lane: number;
+  at: Cursor;
+  text: string;
+  start: number;
+  end: number;
+  roman?: string;
+  chosen: boolean;
+  current: boolean;
+  whole: boolean;
+}
 
 interface LabelOptions {
   timeline: ReturnType<typeof creatorTimeline>;
@@ -31,7 +48,6 @@ export function spectrumLabels({
   wordRgb, romanizationMode, displayedReadings,
 }: LabelOptions) {
   const visibleLines = [];
-  const segments = [];
   const replace = romanizationMode === "replace";
   for (const lineIndex of timeline.inWindow(fromMs, toMs)) {
     const current = lineIndex === cursorLine;
@@ -40,14 +56,15 @@ export function spectrumLabels({
     const line = timeline.lines[lineIndex];
     const span = timeline.spans[lineIndex]!;
     const rgb = line.background ? undefined : wordRgb(lineIndex);
-    visibleLines.push({ line, lineIndex, span, chosen, rgb });
+    const segments: SpectrumSegment[] = [];
+    visibleLines.push({ line, lineIndex, span, chosen, rgb, segments });
     const readings = displayedReadings?.[lineIndex];
     const { kind, rows, lane, unitLanes } = lanes[lineIndex];
     if (!line.units.some(timed)) {
       if (span.end <= span.start) continue;
       const roman = lineReading(line, readings);
       segments.push({
-        key: lineIndex + ":line", rgb, kind, rows, lane,
+        source: line, key: lineIndex + ":line", rgb, kind, rows, lane,
         at: { line: lineIndex, unit: 0 },
         text: replace && roman ? roman : textOf(line),
         start: span.start, end: span.end,
@@ -61,7 +78,7 @@ export function spectrumLabels({
       const { start, end } = unit;
       if (start === undefined || end === undefined || end < fromMs || start > toMs) continue;
       segments.push({
-        key: lineIndex + ":" + index,
+        source: unit, key: lineIndex + ":" + index,
         rgb: !line.background && unit.sungBy ? wordRgb(lineIndex, unit.sungBy) : rgb,
         kind, rows, lane: unitLanes?.[index] ?? lane,
         at: { line: lineIndex, unit: index },
@@ -72,5 +89,5 @@ export function spectrumLabels({
       });
     }
   }
-  return { visibleLines, segments };
+  return visibleLines;
 }

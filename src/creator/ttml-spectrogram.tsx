@@ -1,4 +1,5 @@
 import { type creatorTimeline, previewTimeline } from "./creator-timeline";
+import { SpectrumWords } from "./spectrum-words";
 import { spectrumLabels } from "./spectrum-labels";
 import { vocalLanes } from "./vocal-lanes";
 import { creatorPreferenceChanged } from "./preference-event";
@@ -673,6 +674,10 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     dragMoved.current = false;
     setDrag({ at, whole, edge, from, x: event.clientX, pointerId: event.pointerId });
   };
+  const actions = { onCursor, onPickWord, onMergeWords, onWordContextMenu, dragMoved, grab };
+  const wordActions = useRef(actions);
+  useLayoutEffect(() => { wordActions.current = actions; });
+
   // Playback moves the playhead every frame; reading it through refs keeps
   // the drag listeners, and the edit in progress, alive while it plays.
   const dragState = { lines, zoom, read, offset, onLines, beat, snap, divide, duration, timingAssistance, visible, tileMs, voice, pitch };
@@ -757,7 +762,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const lanes = useMemo(() => vocalLanes(shownLines, rowCount), [shownLines, rowCount]);
   const shownTimeline = useMemo(() => previewTimeline(timeline, lines, shownLines), [timeline, lines, shownLines]);
   const { line: cursorLine, unit: cursorUnit } = cursor;
-  const { visibleLines, segments } = useMemo(() => spectrumLabels({
+  const visibleLines = useMemo(() => spectrumLabels({
     timeline: shownTimeline, fromMs, toMs, lanes, cursorLine, cursorUnit, picked,
     everyLine, wordRgb, romanizationMode, displayedReadings,
   }), [shownTimeline, fromMs, toMs, lanes, cursorLine, cursorUnit, picked,
@@ -934,53 +939,15 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                   } as React.CSSProperties}
                 />
               ))}
-              {segments.map((segment) => (
-                <div
-                  key={segment.key}
-                  className={`ttml-spectrum-word ${segment.kind}${segment.whole ? " whole" : ""}${segment.chosen ? " chosen" : ""}${selectedKeys.has(segment.key) ? " selected" : ""}${segment.current ? " current" : ""}`}
-                  style={
-                    {
-                      left: ms(segment.start),
-                      width: Math.max(1, ms(segment.end) - ms(segment.start)),
-                      "--lane": segment.lane,
-                      "--ttml-spectrum-voice": segment.rgb,
-                      top: `${100 * segment.lane / segment.rows}%`,
-                    } as React.CSSProperties
-                  }
-                  title={`${segment.text} ${formatTime(segment.start)} – ${formatTime(segment.end)}\nHold Shift while dragging to move freely.`}
-                  onPointerDown={(event) => {
-                    event.stopPropagation();
-                    if (segment.whole || (!event.shiftKey && !event.ctrlKey && !event.metaKey)) onCursor(segment.at);
-                    grab(event, segment, "move");
-                  }}
-                  onClick={(event) => {
-                    if (!segment.whole && !dragMoved.current) onPickWord(event, segment.at);
-                  }}
-                  onDoubleClick={(event) => {
-                    if (!segment.whole && !dragMoved.current) onMergeWords(event, segment.at);
-                  }}
-                  onContextMenu={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    onWordContextMenu(event, segment.at);
-                  }}
-                >
-                  <div className="ttml-spectrum-head">
-                    {segment.rows * 40 <= plotHeight && romanizationMode === "off" && segment.roman && <small dir="auto">{segment.roman}</small>}
-                    <span dir="auto">{segment.text}</span>
-                    {segment.rows * 40 <= plotHeight && romanizationMode === "inline" && segment.roman && <small dir="auto">{segment.roman}</small>}
-                  </div>
-                  <i
-                    className="ttml-spectrum-edge start"
-                    aria-label={`Move the start of ${segment.text}`}
-                    onPointerDown={(event) => grab(event, segment, "start")}
-                  />
-                  <i
-                    className="ttml-spectrum-edge end"
-                    aria-label={`Move the end of ${segment.text}`}
-                    onPointerDown={(event) => grab(event, segment, "end")}
-                  />
-                </div>
+              {visibleLines.map(({ lineIndex, segments }) => (
+                <SpectrumWords
+                  key={lineIndex}
+                  segments={segments}
+                  selectedKeys={selectedKeys}
+                  zoom={zoom}
+                  reading={segments.length && segments[0].rows * 40 <= plotHeight ? romanizationMode : undefined}
+                  actions={wordActions}
+                />
               ))}
               <div
                 ref={playhead}
