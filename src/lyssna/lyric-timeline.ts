@@ -1,4 +1,4 @@
-import { preceding, upperBound } from "../timeline";
+import { indexVocals, upperBound } from "../timeline";
 import { vocalEnd, vocalGaps, type VocalGap } from "./lyric-motion";
 import type { Line } from "./types";
 
@@ -29,7 +29,8 @@ export function activeLines(lines: Line[], time: number) {
 function buildTimeline(lines: Line[]) {
   const ends: number[] = [];
   const boundaries = [0]; // Intro countdown starts before the first vocal.
-  const leads: { start: number; index: number }[] = [];
+  let introLead: number | undefined;
+  let lastLead: number | undefined;
   const order: number[] = [];
   let hasDuet = false;
   lines.forEach((line, index) => {
@@ -38,28 +39,17 @@ function buildTimeline(lines: Line[]) {
     boundaries.push(line.start_ms, line.end_ms, end);
     order.push(index);
     hasDuet ||= line.opposite;
+    // The intro and credits follow display order.
+    if (!line.background) {
+      introLead ??= index;
+      lastLead = index;
+    }
   });
-  // Credits and intro follow display order. During playback the last lead
-  // at a shared timestamp wins, even when display order differs from time.
-  const introLead = Math.max(0, lines.findIndex(line => !line.background));
-  const lastIndex = lines.findLastIndex(line => !line.background);
-  const lastLead = lastIndex < 0 ? undefined : { start: lines[lastIndex].start_ms, index: lastIndex };
-  order.sort((a, b) => lines[a].start_ms - lines[b].start_ms);
-  const starts: number[] = [];
-  const latestEnds: number[] = [];
-  let lastEnd = -Infinity;
-  // Prefix maxima let a seek skip completed rows without losing longer
-  // vocals that overlap the rows that start after them.
-  for (const index of order) {
-    const line = lines[index];
-    starts.push(line.start_ms);
-    if (!line.background) leads.push({ start: line.start_ms, index });
-    lastEnd = Math.max(lastEnd, ends[index]);
-    latestEnds.push(lastEnd);
-  }
+  const { starts, latestEnds, leads, lastEnd } = indexVocals(lines, order,
+    index => lines[index].start_ms, index => ends[index]);
   boundaries.sort((a, b) => a - b);
-  const leadAt = (time: number) => preceding(leads, time);
-  return { order, starts, latestEnds, ends, boundaries, lastEnd, hasDuet, introLead, lastLead, leadAt };
+  const leadAt = (time: number) => leads[upperBound(starts, time) - 1];
+  return { order, starts, latestEnds, ends, boundaries, lastEnd, hasDuet, introLead: introLead ?? 0, lastLead, leadAt };
 }
 
 // Line classes and scroll targets only change at vocal boundaries. Keep

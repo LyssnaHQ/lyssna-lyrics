@@ -271,19 +271,20 @@ export function LyricsDisplay({
   const rightToLeft = useMemo(() => rightToLeftSong(lyrics.lines), [lyrics.lines]);
   const { ends, boundaries, lastEnd, hasDuet, introLead, lastLead, leadAt } =
     useMemo(() => lyricTimeline(lyrics.lines), [lyrics.lines]);
-  const creditsRight = lastLead && lyrics.lines[lastLead.index].opposite !==
+  const creditsRight = lastLead !== undefined && lyrics.lines[lastLead].opposite !==
     !!(settings.lyrics_flip_duet || settings.lyrics_right_align);
   const scrollBoundary = lineClock(boundaries, scrollTime);
   const followBoundary = lineClock(boundaries, followPosition);
   const gap = useMemo(() => lyrics.synced && selected === undefined
     ? vocalGap(lyrics.lines, followBoundary) : undefined, [lyrics, selected, followBoundary]);
-  const scrollGap = !placingCue && gap && leadAt(gap.end)?.start === gap.end ? gap : undefined;
+  const gapLead = !placingCue && gap ? leadAt(gap.end) : undefined;
+  const scrollGap = gapLead !== undefined && lyrics.lines[gapLead].start_ms === gap?.end ? gap : undefined;
   const { gapsAfterLine, gapsBeforeHeading } = useMemo(
     () => placeGaps(lyrics.lines, showSections), [lyrics.lines, showSections]);
   const active = useMemo(() => activeLines(lyrics.lines, scrollBoundary), [lyrics.lines, scrollBoundary]);
   // Keep the lead as the visual focus even when scrolling towards a backing vocal.
   const leadBoundary = holdScroll ? lineClock(boundaries, followTime) : scrollBoundary;
-  const latestLead = leadAt(leadBoundary)?.index;
+  const latestLead = leadAt(leadBoundary);
   const cueLineIndex = placingCue ? active.findLast(index => !lyrics.lines[index].background) ?? active.at(-1) : undefined;
   const followActive = useMemo(() => holdScroll ? activeLines(lyrics.lines, leadBoundary) : active,
     [holdScroll, lyrics.lines, leadBoundary, active]);

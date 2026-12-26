@@ -1,24 +1,11 @@
-import { upperBound } from "../timeline";
+import { indexVocals, upperBound } from "../timeline";
 import { lineSpan, type CreatorLine, type Cursor } from "./ttml-creator-model";
 
 export function creatorTimeline(lines: CreatorLine[], spans = lines.map(line => lineSpan(line))) {
   const order: number[] = [];
   spans.forEach((span, index) => { if (span) order.push(index); });
-  // Stable sorting lets the last row win a tie, including on backward seeks.
-  order.sort((a, b) => spans[a]!.start - spans[b]!.start);
-  const starts: number[] = [];
-  const ends: number[] = [];
-  const leads: number[] = [];
-  let lastEnd = -Infinity;
-  let lead = -1;
-  for (const index of order) {
-    const span = spans[index]!;
-    if (!lines[index].background) lead = index;
-    lastEnd = Math.max(lastEnd, span.end);
-    starts.push(span.start);
-    ends.push(lastEnd);
-    leads.push(lead);
-  }
+  const { starts, latestEnds, leads } = indexVocals(lines, order,
+    index => spans[index]!.start, index => spans[index]!.end);
 
   function singingAt(position: number) {
     const live = new Set<string>();
@@ -28,7 +15,7 @@ export function creatorTimeline(lines: CreatorLine[], spans = lines.map(line => 
     const previous = order[last] ?? -1;
     let playingLine = previous;
     // Prefix maxima skip completed rows while retaining long overlapping vocals.
-    for (let i = upperBound(ends, position); i <= last; i++) {
+    for (let i = upperBound(latestEnds, position); i <= last; i++) {
       const line = order[i];
       if (position >= spans[line]!.end) continue;
       singing.add(line);
@@ -47,14 +34,14 @@ export function creatorTimeline(lines: CreatorLine[], spans = lines.map(line => 
     return {
       live, singing, latest,
       playingLine: latest?.line ?? playingLine,
-      followLine: leads[last] >= 0 ? leads[last] : previous,
+      followLine: leads[last] ?? previous,
     };
   }
   // Include both viewport edges so words remain draggable at the boundary.
   // The spectrogram draws overlapping labels in document order.
   function inWindow(from: number, to: number) {
     const visible: { line: CreatorLine; lineIndex: number; span: NonNullable<typeof spans[number]> }[] = [];
-    for (let i = upperBound(starts, to) - 1; i >= 0 && ends[i] >= from; i--) {
+    for (let i = upperBound(starts, to) - 1; i >= 0 && latestEnds[i] >= from; i--) {
       const lineIndex = order[i];
       const span = spans[lineIndex]!;
       if (span.end >= from) visible.push({ line: lines[lineIndex], lineIndex, span });
