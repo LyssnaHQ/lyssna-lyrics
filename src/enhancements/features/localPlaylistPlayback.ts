@@ -104,8 +104,8 @@ export function startLocalPlaylistPlayback(host: Host) {
   const listeners = new AbortController();
   const cache = new Map<string, { expires: number; pending: Promise<Selection> }>();
   let context: { key: string; uri: string; data: Selection; expires: number } | undefined;
+  let pendingScan: { view: HTMLElement; request: Promise<Selection> } | undefined;
   let session: Session | undefined;
-  let revision = 0;
   let starting = false;
   let frame = 0;
   let playbackState = "";
@@ -118,10 +118,12 @@ export function startLocalPlaylistPlayback(host: Host) {
   }
 
   function readRows(view: HTMLElement, playlist: string) {
-    return Array.from(view.querySelectorAll<HTMLElement>(rowSelector)).flatMap(element => {
+    const rows: PlaylistRow[] = [];
+    for (const element of view.querySelectorAll<HTMLElement>(rowSelector)) {
       const row = spotifyTrackRow(element);
-      return row && row.context === playlist ? [row] : [];
-    });
+      if (row?.context === playlist) rows.push(row);
+    }
+    return rows;
   }
 
   async function load(uri: string, query: ReturnType<typeof viewQuery>): Promise<Selection> {
@@ -294,9 +296,16 @@ export function startLocalPlaylistPlayback(host: Host) {
     if (context?.key !== key) context = undefined;
     paint(view, uri, rows);
     if ((context && context.expires > Date.now()) || !rows.some(row => row.unavailable && !row.restricted)) return;
-    const current = revision;
-    const data = await read(uri, query, key).catch(() => undefined);
-    if (!data || listeners.signal.aborted || current !== revision || playlistUri() !== uri) return;
+    // Scrolling can schedule many scans while one playlist request is in
+    // flight. Only the latest view needs to read its rows after it resolves.
+    const request = read(uri, query, key);
+    if (pendingScan?.request === request && pendingScan.view === view) return;
+    const current = { view, request };
+    pendingScan = current;
+    const data = await request.catch(() => undefined);
+    if (pendingScan !== current) return;
+    pendingScan = undefined;
+    if (!data || listeners.signal.aborted || playlistUri() !== uri || host.mainView() !== view) return;
     const latestRows = readRows(view, uri);
     if (JSON.stringify([uri, viewQuery(view, latestRows)]) !== key) return;
     context = { key, uri, data, expires: cache.get(key)?.expires ?? Date.now() };
@@ -392,7 +401,7 @@ export function startLocalPlaylistPlayback(host: Host) {
     if (event.target instanceof Element && event.target.matches(".x-filterBox-filterInput")) schedule();
   }, { signal });
   window.addEventListener(lyricsChanged, () => {
-    revision++;
+    pendingScan = undefined;
     context = undefined;
     cache.clear();
     schedule();
