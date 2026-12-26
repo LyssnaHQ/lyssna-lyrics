@@ -66,5 +66,5 @@ export function recordingInventory(records: TrackRecording[], requireGapCheck = 
       version,
     });
   }
-  return [...tracks.values()].sort((a, b) => b.savedAt - a.savedAt);
+  return tracks;
 }

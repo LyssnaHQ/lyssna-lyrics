@@ -891,8 +891,14 @@ export async function cacheRecordingCode(uri: string, isrc: string) {
   await transactionDone(tx);
 }
 
-export async function listRecordedTracks(requireGapCheck = false) {
+export async function recordedTracksByKey(requireGapCheck = false) {
   return recordingInventory(await trackRecords(), requireGapCheck);
+}
+
+// Only ordered views and alias registration need most recent first.
+export async function listRecordedTracks(requireGapCheck = false) {
+  const tracks = await recordedTracksByKey(requireGapCheck);
+  return [...tracks.values()].sort((a, b) => b.savedAt - a.savedAt);
 }
 
 // Older recordings have coverage but no byte counts. Backfill once and

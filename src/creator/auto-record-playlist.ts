@@ -2,7 +2,7 @@ import { isDJPlaylist, sortedPlaylistContext, type Host } from "../host";
 import { playbackIsLocal } from "../spotify-connect";
 import { isSongUri, spotifySongUri } from "../spotify-song";
 import { logDiagnostic } from "../diagnostics";
-import { listRecordedTracks } from "./captured-replay";
+import { recordedTracksByKey } from "./captured-replay";
 import { readRecordedPlaylist } from "./playlist-library";
 import { creatorOwnsRepeat } from "./repeat";
 import { matchRecordingRows, recordingAliases, recordingKey } from "./recording-identity";
@@ -45,13 +45,22 @@ export function autoRecordPlaylist(host: Host, sync: () => void) {
     target.savedDuringCheck.clear();
     try {
       const playlist = await readRecordedPlaylist(target.id, target.controller.signal);
-      const songs = new Set(playlist.tracks.map(track => track.uri).filter(uri => isSongUri(uri)));
-      const recordings = await listRecordedTracks(true);
       if (run !== target) return;
+      const recordings = await recordedTracksByKey(true);
+      if (run !== target) return;
+      const complete = new Set<string>();
+      for (const item of recordings.values()) {
+        if (item.version === 4 && item.coverage.sealed) complete.add(item.key);
+      }
+      const songs = new Set<string>();
+      const missing = new Set<string>();
+      for (const { uri } of playlist.tracks) {
+        if (!isSongUri(uri) || songs.has(uri)) continue;
+        songs.add(uri);
+        if (!complete.has(recordingKey(uri))) missing.add(uri);
+      }
       target.songs = songs;
-      target.missing = new Set(songs);
-      const complete = new Set(recordings.filter(item => item.version === 4 && item.coverage.sealed).map(item => item.key));
-      for (const uri of songs) if (complete.has(recordingKey(uri))) target.missing.delete(uri);
+      target.missing = missing;
       // Metadata requests must not hold playback on an already saved song.
       void matchRecordingRows(playlist.tracks, target.controller.signal).then(() => {
         if (target !== run || target.finished) return;

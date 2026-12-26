@@ -9,7 +9,7 @@ import type { Host } from "../host";
 import { playlistContentsChanged, playlistId } from "../spotify-song";
 import { playlistFiles, readRecordedPlaylist, shouldRetryMatches, type RecordedPlaylist } from "./playlist-library";
 import { playlistTrackRow, rowSelector } from "../enhancements/trackRows";
-import { couldBeComplete, isRecordingComplete, listRecordedTracks, previousPercent, recordingLabel, recordingPercent, savedAudioCleared,
+import { couldBeComplete, isRecordingComplete, listRecordedTracks, previousPercent, recordedTracksByKey, recordingLabel, recordingPercent, savedAudioCleared,
   savedAudioUpdated, type RecordingCoverage } from "./captured-replay";
 import { exportStored } from "./stored-export";
 import { recordingExportEnabled, type RecordingFormat } from "./recording-export";
@@ -226,7 +226,7 @@ export function startPlaylistRecordings(host: Host) {
       const job = new AbortController();
       const latest = await readRecordedPlaylist(id, job.signal);
       await matchRecordingRows(latest.tracks, job.signal);
-      const files = playlistFiles(latest, new Map((await listRecordedTracks()).map(item => [item.key, item])));
+      const files = playlistFiles(latest, await recordedTracksByKey());
       return exportStored(host, files, format, job, latest);
     }
     window.addEventListener(savedAudioCleared, event => {

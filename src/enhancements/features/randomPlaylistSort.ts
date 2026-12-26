@@ -1,7 +1,7 @@
 import { readSettings, settingsEvent } from "../../settings";
 import { matchRecordingRows, recordingKey, watchRecordingMatches } from "../../creator/recording-identity";
 import { playlistContentsChanged } from "../../spotify-song";
-import { listRecordedTracks, recordingPercent, savedAudioCleared, savedAudioUpdated, type RecordingUpdate } from "../../creator/captured-replay";
+import { recordedTracksByKey, recordingPercent, savedAudioCleared, savedAudioUpdated, type RecordingCoverage, type RecordingUpdate } from "../../creator/captured-replay";
 import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
 import { sortedPlaylistContext, spicetify, spotikit, type Host } from "../../host";
 import { getSetting, subscribeSettings } from "../config";
@@ -146,10 +146,10 @@ export function startRandomPlaylistSort(host: Host) {
   let recordingEnabled = readSettings().playlist_recording_progress;
   const custom = (uri: string, query?: Query) => playlistUri.test(uri) &&
     ((recordingEnabled && !!query?.sort?.lyssnaRecorded) || (enabled() && Number.isSafeInteger(query?.sort?.lyssnaRandomSeed)));
-  type Entry = Pick<Awaited<ReturnType<typeof listRecordedTracks>>[number], "coverage" | "duration">;
+  type Entry = { coverage: RecordingCoverage; duration?: number };
   let scores: Promise<Map<string, Entry>> | undefined;
   function recordingScores() {
-    return scores ??= listRecordedTracks().then(records => new Map(records.map(item => [item.key, item] as const)))
+    return scores ??= recordedTracksByKey()
       .catch(error => { scores = undefined; throw error; });
   }
   function recordingOrder(records: Map<string, Entry>, track: PlaylistEntry) {
