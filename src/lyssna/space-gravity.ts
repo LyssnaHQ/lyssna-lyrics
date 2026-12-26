@@ -12,7 +12,6 @@
  */
 
 import { isEmphasis, type AnimatedWord } from "./lyric-motion";
-import { lyricEngine } from "./lyric-engine";
 import type { Word } from "./types";
 
 export interface Rect {
@@ -427,7 +426,6 @@ export function step(
   window: WindowMotion = { vx: 0, vy: 0 },
   exiting: Body[] = [],
 ) {
-  if (lyricEngine) return lyricEngine.stepBodies(bodies, dt, field, window.vx, window.vy, exiting);
   for (const body of bodies) recover(body);
   let remaining = Math.min(0.1, Math.max(0, dt));
   while (remaining > 0) {
@@ -478,10 +476,9 @@ export function step(
         body.vx = (body.vx / speed) * next;
         body.vy = (body.vy / speed) * next;
       }
-      body.vy -=
-        GRAVITY.upwardAcceleration *
-        Math.max(0, (body.y / field.bounds.height - 0.45) / 0.55) *
-        delta;
+      // A hidden stage can briefly have no height during a resize.
+      const depth = field.bounds.height > 0 ? body.y / field.bounds.height : 0;
+      body.vy -= GRAVITY.upwardAcceleration * Math.max(0, (depth - 0.45) / 0.55) * delta;
       body.x += body.vx * delta;
       body.y += body.vy * delta;
       body.spin *= Math.exp(-GRAVITY.spinDamping * delta);
@@ -587,7 +584,6 @@ export function spawn(
   // Beside artwork, words start in the lyrics column; they may drift
   // around the artwork later but never appear there.
   if (field.cover && field.layout) field = { ...field, area: field.layout };
-  if (lyricEngine) return lyricEngine.spawnBody(body, occupied, field, reduced, rand(), rand(), rand());
   const startX = body.naturalX + (rand() * 2 - 1) * body.width * 1.35,
     startY = body.naturalY + (rand() * 2 - 1) * body.height * 1.35;
   const phase = rand() * Math.PI * 2,
@@ -621,7 +617,6 @@ export function spawn(
 
 /** Reduced motion: shown lines sit centred and still, one row each. */
 export function staticLayout(lines: Body[][], field: Field) {
-  if (lyricEngine) return lyricEngine.staticLayout(lines, field);
   const { width, height } = field.bounds;
   const heights = lines.map((line) =>
     Math.max(...line.map((body) => body.height)),

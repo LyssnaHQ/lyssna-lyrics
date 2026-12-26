@@ -54,7 +54,7 @@ The preview from `1a96c0f0` to `9d07c908` found 16 files with conflicts. No desk
 
 ## Keep unless ownership changes
 
-- **Generated bindings and fallbacks.** [The lyric engine](src/lyssna/lyric-engine/index.ts) initializes WebAssembly when allowed. The plugin directly uses 8 of the 46 named classes and functions exposed by [the bindings](src/lyssna/lyric-engine/lyric_engine.d.ts), excluding initialization. A smaller binding surface needs a reproducible build from [Rust sources](crates/lyric-engine) first. Keep the JavaScript fallback. No bundle size saving was measured.
+- **Lyric engine.** The performance branch uses the TypeScript motion and gravity implementations across hosts. See [the measurements](PERFORMANCE.md) for the comparison with the original engine in [Rust](crates/lyric-engine).
 - **Historical romanization assets.** The [current manifest](src/lyssna/romanization-asset.json) points to `53af4f5194e0`. Earlier manifests in `1944c8a4` and `d9dce5af` name `21d3ee91e92d` and `a73fcf68fb4e`. [The worker](src/lyssna/romanization-worker.js) fetches by filename from branches including master. Removing old assets can break installed builds.
 - **External entry points.** Keep the [Beat Saber API](src/beatsaber-lyrics.ts), [release dialog previews](src/release-notices.tsx), host JSX runtime, worklet callbacks and worker files. Some callers are outside the normal import graph.
 - **Dynamic styling and diagnostics.** Keep generated `drop-*`, `part-bar-*`, `lyssna-npv-artist-*` and Spotify host selectors. Keep `inspectedFrames` in recording summaries. [spotify-capture.ts](src/creator/spotify-capture.ts) at 441 spreads the entire edges object into diagnostics.

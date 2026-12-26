@@ -57,9 +57,8 @@ export function inlineAssets() {
         const packed = packAsset(await readingTable(path));
         return `export default "${packed}";`;
       }
-      if (query !== "gzip" && query !== "packed-worker") return;
-      const source = query === "gzip" ? await readFile(path) : await bundleWorker(path);
-      const packed = packAsset(source);
+      if (query !== "packed-worker") return;
+      const packed = packAsset(await bundleWorker(path));
       return `export default "${packed}";`;
     },
   };

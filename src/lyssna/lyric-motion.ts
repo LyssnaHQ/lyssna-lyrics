@@ -1,6 +1,5 @@
 import { preceding } from "../timeline";
 import type { Word, Line } from "./types";
-import { lyricEngine } from "./lyric-engine";
 import {
   animatorValues,
   idleScale,
@@ -195,9 +194,10 @@ export function vocalGap(lines: Line[], time: number) {
 export const GLIDE_MS = 700;
 /** Scroll position `elapsed` ms into a glide, eased in and out. */
 export function glideScroll(from: number, to: number, elapsed: number) {
-  if (lyricEngine) return lyricEngine.glideScroll(from, to, elapsed);
   const t = Math.min(1, Math.max(0, elapsed / GLIDE_MS));
-  const eased = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+  const x = t < 0.5 ? t : 2 - 2 * t;
+  const cube = x * x * x;
+  const eased = t < 0.5 ? 4 * cube : 1 - cube / 2;
   return from + (to - from) * eased;
 }
 export interface ScrollSpring {
@@ -208,10 +208,6 @@ export interface ScrollSpring {
 /** Analytic critical damping preserves velocity when the active line changes,
  * so scrolling glides between lines instead of snapping. */
 export function stepScroll(spring: ScrollSpring, seconds: number): number {
-  if (lyricEngine) {
-    lyricEngine.stepScroll(spring, seconds);
-    return spring.position;
-  }
   const frequency = 7,
     offset = spring.position - spring.target;
   const combined = spring.velocity + frequency * offset;
@@ -387,11 +383,6 @@ export function tuneMotion(settings: AnimatorSettings = {}) {
     upstream = preset === "Legacy",
     tuning = animatorValues(settings),
     idle = idleScale(settings);
-  lyricEngine?.tuneMotion(
-    upstream, idle, tuning.wordPeakScale, tuning.letterPeakScale, tuning.verticalStrength,
-    tuning.glowStrength, tuning.scaleFrequency, tuning.scaleDamping, tuning.verticalFrequency,
-    tuning.verticalDamping, tuning.glowFrequency, tuning.glowDamping, tuning.blurStrength,
-  );
   MOTION.settleWords = preset === "Lyssna";
   MOTION.idleScale = idle;
   MOTION.scale = naturalSpline([
@@ -572,7 +563,7 @@ export class SyllableSprings {
 /** Text-shadow blur, in pixels, for a line `distance` lines from the active
  * one. */
 export const lineBlur = (distance: number) =>
-  lyricEngine?.lineBlur(distance) ?? Math.min(MOTION.blurPerLine * distance, MOTION.maxBlur);
+  Math.min(MOTION.blurPerLine * distance, MOTION.maxBlur);
 /** Held syllables animate letter by letter. */
 export function isEmphasis(word: Word, text: string) {
   return (

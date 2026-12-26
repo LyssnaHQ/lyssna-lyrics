@@ -74,7 +74,7 @@ The WebAssembly romanizer uses [Lyssna's lyric-romanize crate](https://github.co
 
 The [Lindera IPADIC dictionary](https://github.com/lindera/mecab-ipadic) is embedded in the engine. Its copyright and license are included in `crates/lyric-romanize/licenses` alongside the Rust libraries' notices.
 
-The lyrics view uses [Lyssna's lyric-engine crate and its WebAssembly bindings](https://github.com/LyssLabs/lyssna-app/tree/679211d7b8b3f67649270df13653c232318f0598/crates/lyric-engine) under AGPL-3.0. The plugin includes the engine source in `crates/lyric-engine`. Lyssna Desktop's `scripts/build-lyric-engine.mjs` generates the bindings.
+The lyrics view adapts [Lyssna's lyric-engine algorithms](https://github.com/LyssLabs/lyssna-app/tree/679211d7b8b3f67649270df13653c232318f0598/crates/lyric-engine) under AGPL-3.0. The original Rust source is in `crates/lyric-engine`.
 
 ## Ask DJ voice recognition
 
