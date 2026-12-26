@@ -91,6 +91,8 @@ export function paintSpectrum(pixels: Uint32Array, data: Uint16Array, columns: n
     const a = first * columns, b = last * columns, output = y * columns;
     if (a === b || mix === 0) {
       for (let x = 0; x < columns; x++) pixels[output + x] = colors[data[a + x]];
+    } else if (mix < 0 && last === first + 1) {
+      for (let x = 0; x < columns; x++) pixels[output + x] = colors[Math.max(data[a + x], data[b + x])];
     } else if (mix < 0) {
       // Keep narrow peaks when several frequency bands share a pixel.
       for (let x = 0; x < columns; x++) {
@@ -101,7 +103,11 @@ export function paintSpectrum(pixels: Uint32Array, data: Uint16Array, columns: n
     } else {
       for (let x = 0; x < columns; x++) {
         const level = data[a + x];
-        pixels[output + x] = colors[Math.round(level + (data[b + x] - level) * mix)];
+        const value = level + (data[b + x] - level) * mix;
+        // Levels are unsigned 16-bit. Count whole half-steps first so
+        // values just below 0.5 round down exactly as in Math.round.
+        const halves = (value * 2) | 0;
+        pixels[output + x] = colors[(halves + 1) >>> 1];
       }
     }
   }
