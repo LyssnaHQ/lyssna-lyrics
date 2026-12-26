@@ -1,5 +1,10 @@
 import type { CreatorLine, CreatorUnit } from "./ttml-creator-model";
 
+/** Shared fast path for preview and export. Split readings need piece timing. */
+export function unsplitReading(unit: CreatorUnit) {
+  return unit.roman?.includes("|") ? undefined : unit.roman?.trim() || unit.text;
+}
+
 /** The pieces a reading is sung in. */
 export function romanParts(unit: CreatorUnit) {
   const reading = unit.roman;
@@ -91,7 +96,7 @@ export function lineReading(line: CreatorLine) {
   for (let index = 0; index < line.units.length; index++) {
     const unit = line.units[index];
     if (readingSpaced(unit, index)) result += " ";
-    result += romanParts(unit).join("") || unit.text;
+    result += unsplitReading(unit) ?? (romanParts(unit).join("") || unit.text);
   }
   return result;
 }

@@ -1,3 +1,4 @@
+import { romanParts, unsplitReading } from "./line-timing";
 import { LYSSNA_NS, voiceKey, voicePalette } from "./voice-palette";
 import { voicesOf, type SongSection } from "./song-parts";
 import {
@@ -13,7 +14,7 @@ function directionAttribute(line: CreatorLine) {
 }
 
 const escape = (text: string) =>
-  text
+  !/[&<>"]/.test(text) ? text : text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -38,11 +39,13 @@ function spans(
     let text = unit.text;
     if (roman) {
       // Readers match one span per word. Preserve finer timings in Lyssna attributes.
-      const pieces = romanPieces(unit);
-      const parts = pieces.map(piece => piece.text);
-      text = parts.join("");
-      if (parts.length > 1) {
-        const starts = pieces.slice(1).map(piece => formatTime(piece.start));
+      const single = unsplitReading(unit);
+      const parts = single === undefined ? romanParts(unit) : undefined;
+      text = single ?? (parts?.join("") || unit.text);
+      if (parts && parts.length > 1) {
+        const pieces = romanPieces(unit, parts);
+        const starts: string[] = [];
+        for (let i = 1; i < pieces.length; i++) starts.push(formatTime(pieces[i].start));
         attributes += ` lyssna:pieces="${escape(parts.join("|"))}" lyssna:starts="${starts.join(" ")}"`;
       }
     }
@@ -104,9 +107,6 @@ export function toTtml(
   entries: MetaEntry[] = defaultMetadata(meta),
 ): string {
   const { paragraphs, wordTimed, timing: spansByLine } = ttmlParagraphs(lines);
-  // Each artist the sections name gets a voice of their own, in order;
-  // voices that are groups ("A & B") share v1000, Apple's group voice.
-  const used = new Set<string>(["v1"]);
   let voices: string[] = [];
   const opposite = lines.some((line) => line.opposite);
   let end = 0;
@@ -133,7 +133,6 @@ export function toTtml(
     // Who sings is Lyssna's own detail, so other readers see only the
     // lead and second-singer sides the draft marks.
     const agent = first.opposite ? "v2" : "v1";
-    used.add(agent);
     // In the editor every line defaults to the first section singer. In TTML
     // a background span inherits the paragraph voice and words inherit their line.
     const voiceForLine = (line: CreatorLine) => {
@@ -196,9 +195,7 @@ export function toTtml(
     }
   }
   const metadata = [
-    ...[...used, ...(opposite ? ["v2"] : [])]
-      .filter((agent, index, all) => all.indexOf(agent) === index)
-      .sort()
+    ...(opposite ? ["v1", "v2"] : ["v1"])
       .map(
         (agent) =>
           `<ttm:agent type="${agent === "v1" ? "person" : "other"}" xml:id="${agent}"></ttm:agent>`,

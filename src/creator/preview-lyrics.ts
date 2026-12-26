@@ -2,7 +2,7 @@ import type { CreatorLine, CreatorUnit } from "./ttml-creator-model";
 import type { Line, Lyrics, Word } from "./types";
 import { normalizeSongPart, voicesOf, voiceStyle } from "./song-parts";
 import { textOf } from "./creator-text";
-import { hasWordRoman, lineReading, lineSpan, lineTimingOnly, readingSpaced, romanParts, romanPieces } from "./line-timing";
+import { hasWordRoman, lineReading, lineSpan, lineTimingOnly, readingSpaced, romanParts, romanPieces, unsplitReading } from "./line-timing";
 
 function voiceOf(voices: string[], name?: string): Word["sung_by"] {
   return name ? voiceStyle(voices.indexOf(name)) : undefined;
@@ -11,14 +11,14 @@ function voiceOf(voices: string[], name?: string): Word["sung_by"] {
 // Reading text appears as soon as a word starts. Add its timed pieces
 // once both boundaries are present, counting only completed words for gaps.
 function appendReading(readings: Word[], unit: CreatorUnit, word: Word) {
-  if (!unit.roman?.includes("|")) {
-    const text = unit.roman?.trim() || unit.text;
+  const single = unsplitReading(unit);
+  if (single !== undefined) {
     if (unit.end !== undefined) readings.push({
       start_ms: word.start_ms,
       end_ms: word.end_ms,
-      text: readingSpaced(unit, readings.length) ? " " + text : text,
+      text: readingSpaced(unit, readings.length) ? " " + single : single,
     });
-    return text;
+    return single;
   }
 
   if (unit.end === undefined) return romanParts(unit).join("") || unit.text;
