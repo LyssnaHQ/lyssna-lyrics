@@ -1,4 +1,4 @@
-import { catalogueAlbum, catalogueArtist } from "../spotify-song";
+import { artistLabel, catalogueAlbum, catalogueArtist } from "../spotify-song";
 import type { Host, Track as SpotifyTrack } from "../host";
 import { within } from "../remote-lyrics";
 import { normalizeIsrc } from "../spotify-track-metadata";
@@ -19,7 +19,7 @@ export function creatorTrackMeta(track: Track): SongMeta {
 
 export function creatorSpotifyTrack(track: Track): SpotifyTrack {
   return track.spotify ?? {
-    id: track.id, title: track.name, artists: track.artists.map(({ name }) => name).join(", "),
+    id: track.id, title: track.name, artists: artistLabel(track.artists),
     artistLinks: track.artists, album: track.album?.name, cover: track.album?.images[0]?.url ?? "",
     local: track.is_local ? true : undefined,
   };

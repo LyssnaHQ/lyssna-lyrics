@@ -1,3 +1,4 @@
+import { artistLabel } from "../spotify-song";
 import { tryReadLocal } from "../local-storage";
 import { downloadBlob } from "../download";
 import { cancelEvent, cancelImmediateEvent, captureKeys, listen, preventDefault, stopPropagation } from "../listen";
@@ -3442,7 +3443,7 @@ export function TtmlCreator({
                     <strong>{saved.song?.name ?? saved.uri}</strong>
                     <small>
                       {saved.song &&
-                        `${saved.song.artists.map((artist) => artist.name).join(", ")} · `}
+                        `${artistLabel(saved.song.artists)} · `}
                       {saved.savedAt
                         ? `Saved ${savedLabel(saved.savedAt)}`
                         : "Saved before save times were kept"}
@@ -3547,7 +3548,7 @@ export function TtmlCreator({
         <div className="ttml-song">
           <small>TTML Creator</small>
           <strong title={track.name}>{track.name}</strong>
-          <span>{track.artists.map((artist) => artist.name).join(", ")}</span>
+          <span>{artistLabel(track.artists)}</span>
         </div>
         {classic && (
           <div className="ttml-tabs" role="tablist">

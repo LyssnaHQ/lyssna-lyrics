@@ -25,6 +25,15 @@ export function spotifySongUri(key: string) {
   return key.startsWith("spotify:local:") ? key : `spotify:track:${key}`;
 }
 
+// Imported credits preserve empty slots. Playback and recording tags omit them.
+export function artistLabel(artists?: readonly { name?: string }[], skipEmpty = false) {
+  if (!artists?.length) return "";
+  const single = artists.length === 1 && artists[0]?.name;
+  if (typeof single === "string") return single;
+  const names = artists.map(artist => artist.name);
+  return (skipEmpty ? names.filter(Boolean) : names).join(", ");
+}
+
 export function localSongTags(uri: string) {
   const match = localTrack.exec(uri);
   if (!match) return;

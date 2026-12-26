@@ -1,3 +1,4 @@
+import { artistLabel } from "../spotify-song";
 import { preventDefault } from "../listen";
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -10,10 +11,6 @@ import {
 } from "lucide-react";
 import type { TtmlTrack as Track } from "../host";
 import type { BulkFile, BulkLyric } from "../ttml-import";
-
-function artists(song: Track) {
-  return song.artists.map((artist) => artist.name).join(", ");
-}
 
 function art(song: Track) {
   const images = song.album?.images ?? [];
@@ -33,7 +30,7 @@ function Art({ song, size }: { song: Track | null; size: number }) {
 
 function songList(songs: Track[]) {
   const [first, ...rest] = songs;
-  return `${first.name} · ${artists(first)}${rest.length ? ` and ${rest.length} more` : ""}`;
+  return `${first.name} · ${artistLabel(first.artists)}${rest.length ? ` and ${rest.length} more` : ""}`;
 }
 
 /** One file still needing its song: searched straight away with the words
@@ -111,6 +108,7 @@ function MatchStep({
       ) : found.length ? (
         <ul className="bulk-ttml-results" aria-label="Songs found">
           {found.map((candidate) => {
+            const credit = artistLabel(candidate.artists);
             const ticked = chosen.some((song) => song.uri === candidate.uri);
             return (
               <li key={candidate.uri}>
@@ -118,7 +116,7 @@ function MatchStep({
                   disabled={busy}
                   role="checkbox"
                   aria-checked={ticked}
-                  aria-label={`Use ${candidate.name} by ${artists(candidate)}`}
+                  aria-label={`Use ${candidate.name} by ${credit}`}
                   onClick={() =>
                     setChosen((all) =>
                       ticked
@@ -134,7 +132,7 @@ function MatchStep({
                   <span className="load-ttml-song">
                     <strong>{candidate.name}</strong>
                     <small>
-                      {artists(candidate)}
+                      {credit}
                       {candidate.album?.name
                         ? ` · ${candidate.album.name}`
                         : ""}

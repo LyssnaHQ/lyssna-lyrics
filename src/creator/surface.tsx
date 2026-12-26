@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { Wand2, X } from "lucide-react";
 import { Toggle } from "../lyssna/setting-row";
 import type { Host, Track as SpotifyTrack } from "../host";
-import { spotifySongKey, spotifySongUri } from "../spotify-song";
+import { artistLabel, spotifySongKey, spotifySongUri } from "../spotify-song";
 import type { Settings } from "../settings";
 import type { RenderCreatorSettings } from "../settings-panel";
 import { usePlayback, waitForPlayer } from "../playback";
@@ -1236,7 +1236,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
           onApply={async (song, _filename, text) => {
             try {
               await saveLocalLyrics([{ uri: song.uri, kind: "ttml", text, name: song.name,
-                artists: song.artists.map(({ name }) => name).join(", "), image: song.album.images[0]?.url }]);
+                artists: artistLabel(song.artists), image: song.album.images[0]?.url }]);
               dismissDraft(song.uri);
               notify("Lyrics saved for this song.");
               return true;
@@ -1244,7 +1244,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
           }}
           onSubmit={async (song, text, review, appleOriginal, format, assist) => {
             const spotify: SpotifyTrack = song.spotify ?? { id: song.id, local: song.is_local ? true : undefined, title: song.name, cover: song.album.images[0]?.url ?? "",
-              album: song.album.name, artists: song.artists.map(({ name }) => name).join(", "), artistLinks: song.artists };
+              album: song.album.name, artists: artistLabel(song.artists), artistLinks: song.artists };
             const target = song.is_local && current?.uri === song.uri ? { ...spotify, isrc: localIsrc } : spotify;
             return submitLyssnaTtml(new File([text], "lyrics.ttml"), target, host, review, appleOriginal, format, assist);
           }}
@@ -1259,7 +1259,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
               {artwork && <div className="lyssna-creator-preview-album">
                 <TrackArtwork key={cover || song.id} src={cover} />
                 <strong className="rainbow-text">{song.name}</strong>
-                <span className="rainbow-text">{song.artists.map(({ name }) => name).join(", ")}</span>
+                <span className="rainbow-text">{artistLabel(song.artists)}</span>
               </div>}
               <div className="lyssna-creator-preview-lines">
                 <CreatorPreviewLyrics lyrics={lyrics} positionMs={position} playing={isPlaying} settings={{ ...settings, reduce_motion: true }}

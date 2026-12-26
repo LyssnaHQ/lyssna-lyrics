@@ -1,5 +1,5 @@
 import type { Line } from "./lyssna/types";
-import { catalogueTrack } from "./spotify-song";
+import { artistLabel, catalogueTrack } from "./spotify-song";
 import { listen } from "./listen";
 import { getLyricHost, type RecordingHost, type Track } from "./host";
 import { enabledSources, readRecordingLyrics, songLyricSource } from "./lyric-sources";
@@ -28,7 +28,7 @@ async function lookup(host: RecordingHost, request: Recording) {
 
   const metadata = id ? await spotifyTrackMetadata(id) : undefined;
   const track: Track = id ? {
-    id, title: metadata?.name ?? "", artists: metadata?.artists?.map(({ name }) => name).join(", ") ?? "",
+    id, title: metadata?.name ?? "", artists: artistLabel(metadata?.artists),
     album: metadata?.album?.name, cover: "", isrc: isrc ?? metadata?.external_ids?.isrc,
   } : { id: `spotify:local:::${isrc}`, title: "", artists: "", cover: "", local: true, isrc };
   const duration = metadata?.duration_ms ?? (Number.isFinite(request.durationMs) ? Number(request.durationMs) : 0);

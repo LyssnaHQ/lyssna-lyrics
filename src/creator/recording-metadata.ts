@@ -1,5 +1,5 @@
 import type { Host, Track, TtmlTrack } from "../host";
-import { catalogueId, spotifySongUri } from "../spotify-song";
+import { artistLabel, catalogueId, spotifySongUri } from "../spotify-song";
 import { within } from "./current-lyrics";
 import type { SavedRecording } from "./captured-replay";
 import { downloadRecording, type RecordingFormat } from "./recording-export";
@@ -54,7 +54,7 @@ export async function readRecordingMetadata(host: Host, track: Track, writers?: 
     if (text) tags.push({ name, value: text, id3, riff });
   }
   add("TITLE", song?.name || track.title, "TIT2", "INAM");
-  add("ARTIST", song?.artists.map(({ name }) => name).filter(Boolean).join(", ") || track.artists, "TPE1", "IART");
+  add("ARTIST", artistLabel(song?.artists, true) || track.artists, "TPE1", "IART");
   add("ALBUM", album?.name || song?.album?.name || track.album, "TALB", "IPRD");
   add("ALBUMARTIST", (album?.artists ?? song?.album?.artists)?.map(({ name }) => name).filter(Boolean).join(", "), "TPE2");
   add("DATE", date, "TDRC", "ICRD");

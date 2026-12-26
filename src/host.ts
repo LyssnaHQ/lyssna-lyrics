@@ -4,7 +4,7 @@ import type { ComponentType, ReactElement, ReactNode } from "react";
 import { checkLocalPlayback, getConnectDevicesApi, isLocalDevice, requireLocalPlayback } from "./spotify-connect";
 import { hosts } from "./host-react";
 import { normalizeIsrc } from "./spotify-track-metadata";
-import { catalogueAlbum, catalogueArtist, catalogueId, cataloguePlaylist, catalogueTrack, isSongUri, localSongTags, spotifySongKey } from "./spotify-song";
+import { artistLabel, catalogueAlbum, catalogueArtist, catalogueId, cataloguePlaylist, catalogueTrack, isSongUri, localSongTags, spotifySongKey } from "./spotify-song";
 import { attachSpotifyTooltip } from "./spotify-tooltip";
 import { createCatalogue, recordingCatalogue } from "./spotify-catalogue";
 
@@ -602,7 +602,7 @@ export function getHost() {
         id,
         ...(local && { local: true }),
         title: track.name || track.metadata?.title || local?.title || "",
-        artists: track.artists?.map((artist) => artist.name).filter(Boolean).join(", ") || track.metadata?.artist_name || local?.artist || "",
+        artists: artistLabel(track.artists, true) || track.metadata?.artist_name || local?.artist || "",
         artistUri,
         artistLinks,
         artist: artist?.name || track.metadata?.artist_name || local?.artist,

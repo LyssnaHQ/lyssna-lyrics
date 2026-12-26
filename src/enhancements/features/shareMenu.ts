@@ -1,5 +1,5 @@
 import { cancelEvent, cancelImmediateEvent } from "../../listen";
-import { catalogueTrack } from "../../spotify-song";
+import { artistLabel, catalogueTrack } from "../../spotify-song";
 import type { Host } from "../../host";
 import { kit, Spicetify } from "../compat";
 import { getSetting, SETTINGS_CHANGED_EVENT } from "../config";
@@ -240,7 +240,7 @@ export function startShareMenuController(host: Host) {
     if (!value) {
       const track = await host.lookupTrack(id).catch(() => undefined);
       if (track?.name && track.artists.length) {
-        value = `${track.name} - ${track.artists.map(({ name }) => name).join(", ")}`;
+        value = `${track.name} - ${artistLabel(track.artists)}`;
       }
     }
     if (value) await copyText(value, "Song name and artist copied");

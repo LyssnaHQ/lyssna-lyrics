@@ -1,3 +1,4 @@
+import { artistLabel } from "../spotify-song";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
 import { Spicetify } from "../enhancements/compat";
 import { recordingCode, recordingKey } from "./recording-identity";
@@ -27,7 +28,7 @@ export async function readRecordedPlaylist(id: string, signal: AbortSignal): Pro
     for (const row of items) {
       tracks.push({ position: tracks.length + 1, uri: row?.uri ?? "", uid: row?.uid, title: row?.name ?? "",
         isrc: row?.metadata?.isrc ?? row?.external_ids?.isrc ?? row?.externalIds?.isrc ?? row?.isrc,
-        artists: row?.artists?.map(a => a.name).filter(Boolean).join(", ") ?? "", album: row?.album?.name,
+        artists: artistLabel(row?.artists, true), album: row?.album?.name,
         duration: typeof row?.duration === "number" ? row.duration : row?.duration?.milliseconds ?? row?.duration_ms,
         addedAt: row?.addedAt ?? row?.added_at ?? row?.dateAdded ?? null,
         addedBy: typeof row?.addedBy === "string" ? row.addedBy : row?.addedBy?.uri });

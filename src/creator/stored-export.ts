@@ -5,7 +5,7 @@ import { createEmbeddedWorker } from "../inline-assets";
 import exportSource from "./stored-export-worker.ts?packed-worker";
 import type { ExportRequest } from "./stored-export-worker";
 import type { Host, Track, TtmlTrack } from "../host";
-import { localSongTags, spotifySongKey } from "../spotify-song";
+import { artistLabel, localSongTags, spotifySongKey } from "../spotify-song";
 import { readStoredMotionArtwork } from "../motion-artwork-storage";
 import { couldBeComplete, type RecordingCoverage, type SavedRecording } from "./captured-replay";
 import { downloadStoredFile } from "../download";
@@ -88,7 +88,7 @@ async function prepare(host: Host, item: Item, format: RecordingFormat | "cover"
   signal?.throwIfAborted();
   const metadata = await readRecordingMetadata(host, {
     id, title: song?.title || track?.name || local?.title || item.track?.title || id,
-    artists: song?.artists || track?.artists.map(a => a.name).join(", ") || local?.artist || item.track?.artists || "",
+    artists: song?.artists || artistLabel(track?.artists) || local?.artist || item.track?.artists || "",
     album: song?.album || track?.album?.name || local?.album, albumUri: track?.album?.uri,
     cover: track?.album?.images?.[0]?.url ?? item.track?.cover ?? "",
   }, undefined, track, onSong);
@@ -216,7 +216,7 @@ async function archive(host: Host, job: ExportJob, controller: AbortController, 
       const onSong = (track: TtmlTrack) => {
         if (!signal.aborted) progress.update({
           title: track.name || preview.title,
-          artists: track.artists.map(a => a.name).join(", ") || preview.artists,
+          artists: artistLabel(track.artists) || preview.artists,
           cover: track.album?.images?.at(-1)?.url || preview.cover,
         }, index, items.length);
       };

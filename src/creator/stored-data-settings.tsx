@@ -12,7 +12,7 @@ import { cacheRecordedSongs, clearRecordedSongDetails } from "./recording-store"
 import { savedAudioCleared, type RecordedSongInfo, previousPercent, recordingLabel, recordingPercent, savedAudioUpdated,
   clearRecordedAudio, clearV1RecordedAudio, listRecordedTracks, savedAudioBytes } from "./captured-replay";
 import type { Host } from "../host";
-import { catalogueId, localSongTags, playlistId, spotifySongKey } from "../spotify-song";
+import { artistLabel, catalogueId, localSongTags, playlistId, spotifySongKey } from "../spotify-song";
 import { clearMotionArtworkCache, removeMotionArtworkCache } from "../motion-artwork";
 import { cachedMotionArtworkBytes, listStoredMotionArtwork, motionArtworkBudget, readStoredMotionArtwork } from "../motion-artwork-storage";
 import { stopCreatorCaptures } from "./capture-sessions";
@@ -98,7 +98,7 @@ function StoredDataItem({ host, cache, entry, busy, exportBusy, format, reduceMo
     if (albumUri && !entry.track) {
       void within(host.lookupAlbumPreview(albumUri), 5000).then((album) => {
         if (active && album) setDetails({ title: album.track?.name ?? album.title, album: album.title,
-          artists: album.artists?.map(({ name }) => name).join(", "), cover: album.cover, playUri: album.track?.uri });
+          artists: album.artists ? artistLabel(album.artists) : undefined, cover: album.cover, playUri: album.track?.uri });
       });
     }
     return () => { active = false; };
@@ -195,7 +195,7 @@ async function loadDetails(host: Host, keys: string[], generation: number): Prom
     const uri = keys[index];
     const track = single ? await within(host.lookupTrack(ids[index]), 4000) : tracks?.[index];
     if (!track && !single) continue;
-    found.set(uri, track && { uri, title: track.name, artists: track.artists.map(a => a.name).join(", "),
+    found.set(uri, track && { uri, title: track.name, artists: artistLabel(track.artists),
       album: track.album?.name, cover: track.album?.images?.findLast(image => image.url)?.url, duration: track.duration_ms });
   }
   const labels = [...found.values()].filter((song): song is RecordedSongInfo => !!song);

@@ -2,7 +2,7 @@ import { collapseWhitespace } from "./whitespace";
 import type { Host, TtmlTrack, Track } from "./host";
 import { loadLocalLyrics, saveLocalLyrics, type LoadMode } from "./local-lyrics";
 import type { TransferLyrics } from "./lyssna/transfer-format";
-import { catalogueId, spotifySongUri } from "./spotify-song";
+import { artistLabel, catalogueId, spotifySongUri } from "./spotify-song";
 
 export type BulkFile = { filename: string; file: File };
 export type BulkLyric = { filename: string; song: TtmlTrack | null; query: string; error: string | null; invalid?: boolean };
@@ -69,7 +69,7 @@ function withSpotifyId(text: string, id: string) {
 }
 
 function savedFile(input: Awaited<ReturnType<typeof readFile>>, song: TtmlTrack): TransferLyrics {
-  return { ...input, uri: song.uri, name: song.name, artists: song.artists.map(({ name }) => name).join(", "),
+  return { ...input, uri: song.uri, name: song.name, artists: artistLabel(song.artists),
     image: song.album?.images?.at(-1)?.url,
     text: input.kind === "ttml" ? withSpotifyId(input.text, song.uri.slice("spotify:track:".length)) : input.text };
 }

@@ -4,7 +4,7 @@ import type { Host, TtmlTrack } from "../host";
 import { hasLyssnaSession } from "../lyssna-account";
 import { lyssnaResponseError } from "../lyssna-api";
 import { normalizeIsrc } from "../spotify-track-metadata";
-import { catalogueId, spotifySongKey } from "../spotify-song";
+import { artistLabel, catalogueId, spotifySongKey } from "../spotify-song";
 export { diffLines, editKinds, type DiffLine, type DiffRow, type EditKind } from "./review-diff";
 
 export type ReviewAction = "approve" | "reject" | "request-changes";
@@ -288,7 +288,7 @@ export function reviewTrackInfo(submission: ReviewTrackSource, host: Host) {
     const fallback = image ? undefined : await song?.();
     const fallbackCover = fallback?.cover_url?.startsWith("https://") ? fallback.cover_url : undefined;
     return { uri, isrc, cover: image ?? cover ?? fallbackCover, artistLinks: track?.artists,
-      artists: track?.artists?.map(artist => artist.name).join(", ") || artists || fallback?.artists?.join(", ") };
+      artists: artistLabel(track?.artists) || artists || fallback?.artists?.join(", ") };
   });
   setBounded(reviewTracks, key, info, 128);
   void info.then(track => {

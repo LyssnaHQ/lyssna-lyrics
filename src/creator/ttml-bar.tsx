@@ -1,3 +1,4 @@
+import { artistLabel } from "../spotify-song";
 import { cancelEvent } from "../listen";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AudioLines, ChevronDown, ChevronUp, Gauge, Headphones, Pause, Play, Square } from "lucide-react";
@@ -365,7 +366,7 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
       </div>
       <div className="ttml-bar-controls">
         {recording && <RecordingDetails view={window} capture={capture} track={{ uri: track.uri, name: track.name,
-          artists: track.artists.map(({ name }) => name).join(", "), cover: track.album.images.find(({ url }) => url)?.url }}
+          artists: artistLabel(track.artists), cover: track.album.images.find(({ url }) => url)?.url }}
           manageStoredData={manageStoredData} {...recording} />}
         {speedControl}
       </div>
