@@ -1,3 +1,4 @@
+import { phoneticSpelling, withoutDoubles } from "./phonetic-spelling";
 import { prefixTable } from "../prefix-table";
 import dictionary from "./gibberish-dictionary.txt?raw&gibberish";
 
@@ -15,75 +16,6 @@ import dictionary from "./gibberish-dictionary.txt?raw&gibberish";
  * apostrophes and accents are read like plain ones; and words with no
  * Latin letters, such as Japanese or Korean, are left as written. */
 
-// Phonetic rules for words missing from the dictionary, in the fork's order.
-const RULES: [RegExp, string][] = [
-  [/ough/g, "o"],
-  [/augh/g, "af"],
-  [/ight/g, "ai"],
-  [/ould/g, "u"],
-  [/tion/g, "shun"],
-  [/sion/g, "shun"],
-  [/cious/g, "shus"],
-  [/tious/g, "shus"],
-  [/ious/g, "yus"],
-  [/eous/g, "yus"],
-  [/ture/g, "cha"],
-  [/sure/g, "sha"],
-  [/wh/g, "w"],
-  [/ck/g, "k"],
-  [/ph/g, "f"],
-  [/gh/g, ""],
-  [/kn/g, "n"],
-  [/wr/g, "r"],
-  [/mb$/g, "m"],
-  [/mn/g, "n"],
-  [/th/g, "t"],
-  [/ness$/g, "nes"],
-  [/ment$/g, "men"],
-  [/able$/g, "abo"],
-  [/ible$/g, "ibo"],
-  [/ble$/g, "bo"],
-  [/ple$/g, "po"],
-  [/tle$/g, "to"],
-  [/ful$/g, "fo"],
-  [/ally$/g, "ali"],
-  [/ously$/g, "usli"],
-  [/ely$/g, "li"],
-  [/ly$/g, "li"],
-  [/ery$/g, "ri"],
-  [/ary$/g, "ari"],
-  [/ory$/g, "ori"],
-  [/ity$/g, "iti"],
-  [/ety$/g, "eti"],
-  [/ier$/g, "ia"],
-  [/er$/g, "a"],
-  [/or$/g, "a"],
-  [/ar$/g, "a"],
-  [/our$/g, "a"],
-  [/re$/g, "a"],
-  [/ied$/g, "id"],
-  [/([aeiou])ted$/g, "$1d"],
-  [/([aeiou])ded$/g, "$1d"],
-  [/([^aeiou])ed$/g, "$1"],
-  [/ing$/g, "in"],
-  [/eigh/g, "e"],
-  [/ea/g, "e"],
-  [/oo/g, "u"],
-  [/ee/g, "i"],
-  [/ie/g, "i"],
-  [/ei/g, "e"],
-  [/ou/g, "u"],
-  [/oi/g, "oy"],
-  [/au/g, "o"],
-  [/aw/g, "o"],
-  [/ow/g, "o"],
-  [/ai/g, "e"],
-  [/ay$/g, "e"],
-  [/([bcdfghjklmnpqrstvwxyz])\1/g, "$1"],
-  [/([bcdfghjklmnpqrstvwxyz])e$/g, "$1"],
-];
-
-const DOUBLE_CONSONANT = /([bcdfghjklmnpqrstvwxyz])\1/g;
 /** Lower case, accents dropped, curly apostrophes made straight. */
 function plain(text: string) {
   if (!/[^\x00-\x7f]|\x60/.test(text)) return text.toLowerCase();
@@ -95,14 +27,16 @@ function plain(text: string) {
 }
 
 // The build follows replacement chains in dictionary order.
-const spellings = prefixTable(dictionary);
+const spellings = prefixTable(dictionary, true);
 function lookUp(word: string): string | null {
   return spellings(word).get(word) ?? null;
 }
 
 /** One hyphen-free part of a word: the dictionary, then phonetic rules. */
 function respellPart(part: string) {
-  const word = part.replace(/[^a-z0-9']/g, "").replace(/^'+|'+$/g, "");
+  const word = /^[a-z]+ ?$/.test(part)
+    ? (part.endsWith(" ") ? part.slice(0, -1) : part)
+    : part.replace(/[^a-z0-9']/g, "").replace(/^'+|'+$/g, "");
   const known = lookUp(word);
   if (known !== null) return known;
   // The fork's entries also matched words inside apostrophes ("nothin'").
@@ -114,9 +48,7 @@ function respellPart(part: string) {
       return spelled.map((piece, index) => piece ?? pieces[index]).join("");
     text = pieces.join("");
   }
-  for (const [pattern, spelling] of RULES)
-    text = text.replace(pattern, spelling);
-  return text;
+  return phoneticSpelling(text);
 }
 
 /** A word's respelling, or null when it has no Latin letters to respell. */
@@ -149,12 +81,12 @@ export function gibberishWords(words: string[]): string[] {
         const before = out[last].slice(-1);
         if (text[0] === before && /[bcdfghjklmnpqrstvwxyz]/.test(before)) text = text.slice(1);
       }
-      out[last] = out[last].replace(DOUBLE_CONSONANT, "$1");
+      out[last] = withoutDoubles(out[last]);
     }
     out.push(text ?? word);
     previous = text === null ? "" : current;
   }
-  if (previous) out[out.length - 1] = out[out.length - 1].replace(DOUBLE_CONSONANT, "$1");
+  if (previous) out[out.length - 1] = withoutDoubles(out[out.length - 1]);
   return out;
 }
 
@@ -181,7 +113,7 @@ export function gibberishSyllables(syllables: string[]): string[] {
     if (spelling === null) {
       for (let i = start; i < end; i++) out.push(syllables[i]);
     } else {
-      const text = spelling.replace(DOUBLE_CONSONANT, "$1");
+      const text = withoutDoubles(spelling);
       if (end === start + 1) out.push(text);
       else distribute(text, syllables, start, end, out);
     }

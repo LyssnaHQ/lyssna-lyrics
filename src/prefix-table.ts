@@ -1,19 +1,34 @@
-// Each group contains alternating suffixes and values, with priority
-// preserved by insertion order. Expand only the prefixes the user needs.
-export function prefixTable(source: Record<string, string>) {
+// See packPrefixes in scripts/compress-text.mjs. Decode on first use and
+// preserve insertion order for autocomplete.
+export function prefixTable(source: Record<string, Record<string, string>>, spellings = false) {
   const empty = new Map<string, string>();
-  const groups = new Map<string, Map<string, string>>();
+  const groups: Record<string, Record<string, Map<string, string>>> = Object.create(null);
   return (key: string): ReadonlyMap<string, string> => {
-    const prefix = key.slice(0, 2);
-    const packed = source[prefix];
+    const first = key[0], second = key[1] ?? "";
+    const cached = groups[first]?.[second];
+    if (cached) return cached;
+    const packed = source[first]?.[second];
     if (!packed) return empty;
-    let group = groups.get(prefix);
-    if (!group) {
-      const words = packed.split(" ");
-      group = new Map();
-      for (let i = 0; i < words.length; i += 2) group.set(prefix + words[i], words[i + 1]);
-      groups.set(prefix, group);
+    const prefix = key.slice(0, 2);
+    const words = packed.split(" ");
+    const group = new Map<string, string>();
+    if (spellings) {
+      const count = words.length / 2;
+      for (let i = 0; i < count; i++) {
+        const word = prefix + words[i];
+        const value = words[count + i];
+        const same = value.charCodeAt(0) - 48;
+        group.set(word, same >= 0 && same <= 9 ? word.slice(0, same) + value.slice(1) : value);
+      }
+    } else {
+      const offset = 0x1f1e6 - 97;
+      for (let i = 0; i < words.length; i += 2) {
+        const name = prefix + words[i];
+        group.set(name, words[i + 1] || String.fromCodePoint(
+          offset + name.charCodeAt(name.length - 2), offset + name.charCodeAt(name.length - 1)));
+      }
     }
+    (groups[first] ??= Object.create(null))[second] = group;
     return group;
   };
 }

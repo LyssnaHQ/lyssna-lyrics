@@ -1,17 +1,43 @@
 import { readFile } from "node:fs/promises";
 import { packAsset } from "./pack-asset.mjs";
 
-// Autocomplete starts at two characters. Preserve priority within a group.
-function packPrefixes(entries) {
+// Store a common start as a single digit. A zero escapes literal digits.
+function packSpelling(key, value) {
+  let same = 0;
+  while (same < 9 && same < key.length && key[same] === value[same]) same++;
+  return same || /^\d/.test(value) ? same + value.slice(same) : value;
+}
+
+// A pair of regional indicators often repeats the name's last two letters.
+// Leave an empty field only when the suffix determines the exact glyph.
+function packGlyph(key, value) {
+  const code = key.slice(-2);
+  if (!/^[a-z]{2}$/.test(code)) return value;
+  const offset = 0x1f1e6 - 97;
+  const flag = String.fromCodePoint(offset + code.charCodeAt(0), offset + code.charCodeAt(1));
+  return value === flag ? "" : value;
+}
+
+// See src/prefix-table.ts. Preserve suggestion order within each prefix.
+// Keeping similarly spelled words adjacent helps the compressor.
+function packPrefixes(entries, spellings = false) {
   const groups = new Map();
   for (const [key, value, extra] of entries) {
     if (!key || !value || extra !== undefined || key.includes(" ") || value.includes(" "))
       throw new Error("Invalid dictionary entry");
     const prefix = key.slice(0, 2);
-    if (!groups.has(prefix)) groups.set(prefix, []);
-    groups.get(prefix).push(key.slice(2), value);
+    if (!groups.has(prefix)) groups.set(prefix, { names: [], values: [] });
+    const { names, values } = groups.get(prefix);
+    names.push(key.slice(2));
+    if (spellings) values.push(packSpelling(key, value));
+    else names.push(packGlyph(key, value));
   }
-  return Object.fromEntries([...groups].map(([prefix, words]) => [prefix, words.join(" ")]));
+  const table = Object.create(null);
+  for (const [prefix, { names, values }] of groups) {
+    const row = table[prefix[0]] ??= Object.create(null);
+    row[prefix[1] ?? ""] = names.concat(values).join(" ");
+  }
+  return table;
 }
 
 // Resolve ordered replacements once. Walking backwards makes the final
@@ -24,7 +50,7 @@ function packGibberish(text) {
     if (!word || !spelling || extra !== undefined) throw new Error("Invalid Gibberish spelling");
     dictionary[word] = dictionary[spelling] ?? spelling;
   }
-  return packPrefixes(Object.entries(dictionary).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+  return packPrefixes(Object.entries(dictionary).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0), true);
 }
 
 // One JSON object, split between groups so each compresses separately.

@@ -14,11 +14,11 @@ declare module "*?reading-table" {
 }
 
 declare module "*?raw&shortcodes" {
-  const groups: Record<string, string>;
+  const groups: Record<string, Record<string, string>>;
   export default groups;
 }
 
 declare module "*?raw&gibberish" {
-  const dictionary: Record<string, string>;
+  const dictionary: Record<string, Record<string, string>>;
   export default dictionary;
 }
