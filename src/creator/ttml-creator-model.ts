@@ -3,6 +3,8 @@ export type { GeniusChanges, GeniusKind } from "./genius-review";
 import { runsOn, textOf, textUnits } from "./creator-text";
 export { runsOn, textOf } from "./creator-text";
 import { selectedUnitsByLine } from "./creator-selection";
+import { dropEndComma, inheritOpeningCase, withoutPickedUnits, wordBounds } from "./word-placement";
+export { breakLine, moveSpace, moveWord, moveWords, removeSpaces, toggleJoin, wordBounds } from "./word-placement";
 import { balanceStyles, headerStyles, OWN_WORD, plain, styleVoice, tokenize, unmark, wordOf, type Token } from "./genius-tokens";
 import { alignWords, sameWord } from "./word-alignment";
 import { lyricDirection } from "../lyssna/text-direction";
@@ -2346,105 +2348,6 @@ export function splitJapanese(lines: CreatorLine[]): CreatorLine[] {
   return changed ? next : lines;
 }
 
-/** Remove commas stranded at a line ending, including separate punctuation units. */
-function dropEndComma(units: CreatorUnit[]): CreatorUnit[] {
-  let end = units.length;
-  while (end > 0 && /^[,，、]+$/u.test(units[end - 1].text)) end--;
-  if (!end) return units;
-  const last = units[end - 1];
-  const text = last.text.replace(/[,，、]+$/u, "");
-  if (text !== last.text) return [...units.slice(0, end - 1), { ...last, text }];
-  return end === units.length ? units : units.slice(0, end);
-}
-
-export function breakLine(
-  lines: CreatorLine[],
-  at: Cursor,
-  onlyThisWord: boolean,
-  picked: Cursor[] = [],
-): CreatorLine[] {
-  const line = lines[at.line];
-  if (!line?.units[at.unit]) return lines;
-  const chosen =
-    picked.length > 1 &&
-    picked.some((each) => each.line === at.line && each.unit === at.unit);
-  if (chosen && onlyThisWord) return picksToNewLine(lines, picked, at.line);
-  if (chosen)
-    at = {
-      line: at.line,
-      unit: Math.min(
-        ...picked
-          .filter((each) => each.line === at.line)
-          .map((each) => each.unit),
-      ),
-    };
-  const moved = onlyThisWord
-    ? [line.units[at.unit]]
-    : line.units.slice(at.unit);
-  const stay = onlyThisWord
-    ? line.units.filter((_, index) => index !== at.unit)
-    : line.units.slice(0, at.unit);
-  if (!stay.length) return lines;
-  const capital = capitalised(line.units[0]);
-  const fresh = (units: CreatorUnit[]) =>
-    units.map((unit, index) =>
-      index
-        ? unit
-        : capital
-          ? cased({ ...unit, joined: false }, true)
-          : { ...unit, joined: false },
-    );
-  return [
-    ...lines.slice(0, at.line),
-    { ...line, units: dropEndComma(fresh(stay)) },
-    {
-      units: dropEndComma(fresh(moved)),
-      direction: line.direction,
-      background: line.background,
-      opposite: line.opposite,
-    },
-    ...lines.slice(at.line + 1),
-  ];
-}
-
-function picksToNewLine(
-  lines: CreatorLine[],
-  picked: Cursor[],
-  after: number,
-): CreatorLine[] {
-  const { taken, words, moved } = gather(lines, picked);
-  if (!words.length) return lines;
-  const fresh: CreatorUnit[] = words.map((unit, index) =>
-    index === 0
-      ? capitalised(lines[after].units[0])
-        ? cased(unit, true)
-        : unit
-      : moved[index].first
-        ? cased(unit, false)
-        : unit,
-  );
-  return lines.flatMap((line, index) => {
-    const units = without(line.units, taken);
-    if (units[0]?.joined) units[0] = { ...units[0], joined: false };
-    recase(line.units, units, -1, moved);
-    const kept =
-      units.length || !line.units.length
-        ? [{ ...line, units: units.length < line.units.length ? dropEndComma(units) : units }]
-        : [];
-    return index === after
-      ? [
-          ...kept,
-          {
-            units: dropEndComma(fresh),
-            direction: line.direction,
-            background: line.background,
-            opposite: line.opposite,
-          },
-        ]
-      : kept;
-  });
-}
-
 // Picked words are found by identity, so the copy needs its own words or
 // an edit to either line would land on both.
 export const insertLineCopies = (lines: CreatorLine[], after: number, copies: readonly CreatorLine[], keepSections = true) => [
@@ -2506,92 +2409,33 @@ export function mergeNext(lines: CreatorLine[], at: Cursor): CreatorLine[] {
   return mergeSegments(lines, at, 2);
 }
 
-export function toggleJoin(lines: CreatorLine[], at: Cursor): CreatorLine[] {
-  if (at.unit === 0) return lines;
-  return lines.map((line, index) =>
-    index === at.line
-      ? {
-          ...line,
-          units: line.units.map((unit, position) =>
-            position === at.unit ? { ...unit, joined: !unit.joined } : unit,
-          ),
-        }
-      : line,
-  );
-}
-
-/** Removes the Space blocks before each `unit`; past the last word, the
- * trailing space. */
-export function removeSpaces(
-  lines: CreatorLine[],
-  gaps: Cursor[],
-): CreatorLine[] {
-  return lines.map((line, index): CreatorLine => {
-    const here = gaps.filter((gap) => gap.line === index);
-    if (!here.length) return line;
-    const { spaceAfter, ...rest } = line;
-    const next: CreatorLine = {
-      ...rest,
-      units: line.units.map((unit, position) =>
-        position && here.some((gap) => gap.unit === position)
-          ? { ...unit, joined: true }
-          : unit,
-      ),
-    };
-    if (spaceAfter && !here.some((gap) => gap.unit === line.units.length))
-      next.spaceAfter = true;
-    return next;
-  });
-}
-
-/**
- * `units` less `gone`. A syllable left behind starts its own word when the
- * word it belonged to lost its first syllable; `joins` lose their space.
- */
-function without(
-  units: CreatorUnit[],
-  gone: ReadonlySet<CreatorUnit>,
-  joins: ReadonlySet<CreatorUnit> = new Set(),
-) {
-  const kept: CreatorUnit[] = [];
-  let parted = false;
-  for (const unit of units) {
-    if (gone.has(unit)) {
-      if (!unit.joined) parted = true;
-      continue;
-    }
-    const joined =
-      kept.length > 0 && ((unit.joined && !parted) || joins.has(unit));
-    kept.push(joined === unit.joined ? unit : { ...unit, joined });
-    parted = false;
-  }
-  return kept;
-}
-
 /** Deletes the picked words and Space blocks in one go. */
 export function deletePicked(
   lines: CreatorLine[],
   words: Cursor[],
   gaps: Cursor[],
 ): CreatorLine[] {
-  const gone = new Set(
-    words.flatMap((at) => lines[at.line]?.units[at.unit] ?? []),
-  );
-  const joins = new Set(
-    gaps.flatMap((gap) => lines[gap.line]?.units[gap.unit] ?? []),
-  );
+  const gone = new Set<CreatorUnit>();
+  const joins = new Set<CreatorUnit>();
+  const trailing = new Set<number>();
+  for (const { line, unit } of words) {
+    const word = lines[line]?.units[unit];
+    if (word) gone.add(word);
+  }
+  for (const { line, unit } of gaps) {
+    const units = lines[line]?.units;
+    if (units?.[unit]) joins.add(units[unit]);
+    else if (units?.length === unit) trailing.add(line);
+  }
   const removed = new Set<number>();
   const edited = lines.map((line, index): CreatorLine => {
-    const { spaceAfter, ...rest } = line;
-    const units = without(line.units, gone, joins);
+    const units = withoutPickedUnits(line.units, gone, joins);
+    const keepSpace = line.spaceAfter && !trailing.has(index);
+    if (units === line.units && (keepSpace || !("spaceAfter" in line))) return line;
     if (gone.has(line.units[0])) inheritOpeningCase(line.units, units);
     if (!units.length && line.units.length) removed.add(index);
-    const next: CreatorLine = { ...rest, units };
-    const trailing = gaps.some(
-      (gap) => gap.line === index && gap.unit === line.units.length,
-    );
-    if (spaceAfter && !trailing) next.spaceAfter = true;
-    return next;
+    const { spaceAfter, ...rest } = line;
+    return keepSpace ? { ...rest, units, spaceAfter: true } : { ...rest, units };
   });
   return removed.size ? removeLines(edited, removed) : edited;
 }
@@ -2725,14 +2569,6 @@ export function moveLines(lines: CreatorLine[], selected: ReadonlySet<number>, b
   return { lines: next, order, start, count: moving.length };
 }
 
-export function wordBounds(units: CreatorUnit[], index: number) {
-  let start = index;
-  while (start > 0 && units[start].joined) start--;
-  let end = index + 1;
-  while (end < units.length && units[end].joined) end++;
-  return { start, end };
-}
-
 export function splitDetails(units: CreatorUnit[], index: number) {
   const { start, end } = wordBounds(units, index);
   const pieces = units.slice(start, end);
@@ -2780,209 +2616,6 @@ export function adjustSplit(lines: CreatorLine[], at: Cursor, offsets: number[])
   return lines.map((item, index) => index === at.line
     ? { ...item, units: [...line.units.slice(0, start), ...adjusted, ...line.units.slice(end)] }
     : item);
-}
-
-const capitalised = (unit?: CreatorUnit) =>
-  !!unit && /^\P{L}*\p{Lu}/u.test(unit.text);
-
-function cased(unit: CreatorUnit, upper: boolean): CreatorUnit {
-  // "I" and acronyms keep their capitals in the middle of a line.
-  if (
-    !upper &&
-    (/^\P{L}*I(?!\p{L})/u.test(unit.text) ||
-      (unit.text.match(/\p{Lu}/gu)?.length ?? 0) > 1)
-  )
-    return unit;
-  const text = unit.text.replace(/\p{L}/u, (letter) =>
-    upper ? letter.toUpperCase() : letter.toLowerCase(),
-  );
-  return text === unit.text ? unit : { ...unit, text };
-}
-
-function inheritOpeningCase(before: CreatorUnit[], units: CreatorUnit[]) {
-  if (units.length && capitalised(before[0])) units[0] = cased(units[0], true);
-}
-
-/**
- * Keeps sentence case after `moved` words land at `at` in `units`, a line
- * that was `before`. Lines written in lower case stay that way.
- */
-function recase(
-  before: CreatorUnit[],
-  units: CreatorUnit[],
-  at: number,
-  moved: { unit: CreatorUnit; first: boolean; capital: boolean }[],
-) {
-  const lost = moved.some((each) => each.unit === before[0]);
-  if (at === 0 && moved.length && !before.length) {
-    if (moved[0].capital) units[0] = cased(units[0], true);
-  } else if (at === 0 && moved.length) {
-    const displaced = units[moved.length];
-    if (!lost && capitalised(displaced)) {
-      units[0] = cased(units[0], true);
-      units[moved.length] = cased(displaced, false);
-    }
-  } else if (lost) inheritOpeningCase(before, units);
-  if (at >= 0)
-    moved.forEach((each, index) => {
-      const spot = at + index;
-      if (spot > 0 && each.first && units[spot])
-        units[spot] = cased(units[spot], false);
-    });
-}
-
-/** `to.unit` is a word boundary in the target line, counted before the move. */
-export function moveWord(
-  lines: CreatorLine[],
-  from: Cursor,
-  to: Cursor,
-): CreatorLine[] {
-  const source = lines[from.line];
-  const target = lines[to.line];
-  if (!source?.units[from.unit] || !target) return lines;
-  const { start, end } = wordBounds(source.units, from.unit);
-  const same = from.line === to.line;
-  if (same && to.unit >= start && to.unit <= end) return lines;
-  const word = source.units
-    .slice(start, end)
-    .map((unit, index) => (index ? unit : { ...unit, joined: false }));
-  const kept = source.units.filter((_, index) => index < start || index >= end);
-  if (kept[0]) kept[0] = { ...kept[0], joined: false };
-  const into = same ? kept : target.units;
-  const at = same && to.unit > start ? to.unit - word.length : to.unit;
-  // Dropped between two syllables, it becomes a syllable of that word.
-  if (into[at]?.joined) word[0] = { ...word[0], joined: true };
-  const placed = [...into.slice(0, at), ...word, ...into.slice(at)];
-  const moved = source.units.slice(start, end).map((unit, index) => ({
-    unit,
-    first: start === 0 && index === 0,
-    capital: capitalised(source.units[0]),
-  }));
-  if (!same) recase(source.units, kept, -1, moved);
-  recase(same ? source.units : target.units, placed, at, moved);
-  return lines
-    .map((line, index) =>
-      index === to.line
-        ? {
-            ...line,
-            units: same ? placed : dropEndComma(placed),
-            ...(!target.units.length && source.background
-              ? { background: true }
-              : {}),
-          }
-        : index === from.line
-          ? { ...line, units: dropEndComma(kept) }
-          : line,
-    )
-    .filter((line) => line.units.length || line.part);
-}
-
-function gather(lines: CreatorLine[], from: Cursor[]) {
-  const taken = new Set<CreatorUnit>();
-  const words: CreatorUnit[] = [];
-  const moved: { unit: CreatorUnit; first: boolean; capital: boolean }[] = [];
-  let previous: Cursor | null = null;
-  for (const at of [...from].sort(
-    (a, b) => a.line - b.line || a.unit - b.unit,
-  )) {
-    const unit = lines[at.line]?.units[at.unit];
-    if (!unit || taken.has(unit)) continue;
-    // Syllables picked side by side stay one word; anything else moves as
-    // its own word.
-    const follows = previous?.line === at.line && previous.unit === at.unit - 1;
-    taken.add(unit);
-    words.push(follows ? unit : { ...unit, joined: false });
-    moved.push({
-      unit,
-      first: at.unit === 0,
-      capital: capitalised(lines[at.line].units[0]),
-    });
-    previous = at;
-  }
-  return { taken, words, moved };
-}
-
-/** Moves several words, kept in reading order, to before `to.unit`. */
-export function moveWords(
-  lines: CreatorLine[],
-  from: Cursor[],
-  to: Cursor,
-): CreatorLine[] {
-  if (!lines[to.line]) return lines;
-  const spots = [...new Set(from.map((at) => at.unit))].sort((a, b) => a - b);
-  if (
-    from.every((at) => at.line === to.line) &&
-    spots.at(-1)! - spots[0] === spots.length - 1 &&
-    to.unit >= spots[0] &&
-    to.unit <= spots.at(-1)! + 1
-  )
-    return lines;
-  const { taken, words, moved } = gather(lines, from);
-  const anchor = lines[to.line].units[to.unit];
-  if (!words.length || (anchor && taken.has(anchor))) return lines;
-  const crossLine = from.some(({ line, unit }) => line !== to.line && lines[line]?.units[unit]);
-  const at = lines[to.line].units
-    .slice(0, to.unit)
-    .filter((unit) => !taken.has(unit)).length;
-  // A new, empty line filled only from background lines is one too.
-  const background =
-    !lines[to.line].units.length &&
-    from.every((each) => lines[each.line]?.background);
-  return lines
-    .map((line, index) => {
-      const units = without(line.units, taken);
-      if (index === to.line)
-        units.splice(
-          at,
-          0,
-          ...(units[at]?.joined
-            ? [{ ...words[0], joined: true }, ...words.slice(1)]
-            : words),
-        );
-      if (units[0]?.joined) units[0] = { ...units[0], joined: false };
-      if (index === to.line) recase(line.units, units, at, moved);
-      else recase(line.units, units, -1, moved);
-      const changedLine = index === to.line ? crossLine : units.length < line.units.length;
-      const next = changedLine ? dropEndComma(units) : units;
-      if (index === to.line && background)
-        return { ...line, units: next, background: true };
-      return next.length === line.units.length &&
-        next.every((unit, position) => unit === line.units[position])
-        ? line
-        : { ...line, units: next };
-    })
-    .filter((line) => line.units.length || line.part);
-}
-
-/** Moves the gap before `from.unit` to before `to.unit`, a syllable joint. */
-export function moveSpace(
-  lines: CreatorLine[],
-  from: Cursor,
-  to: Cursor,
-): CreatorLine[] {
-  const units = lines[from.line]?.units;
-  if (
-    !units ||
-    from.line !== to.line ||
-    from.unit === 0 ||
-    units[from.unit]?.joined !== false ||
-    !units[to.unit]?.joined
-  )
-    return lines;
-  return lines.map((line, index) =>
-    index === from.line
-      ? {
-          ...line,
-          units: units.map((unit, position) =>
-            position === from.unit
-              ? { ...unit, joined: true }
-              : position === to.unit
-                ? { ...unit, joined: false }
-                : unit,
-          ),
-        }
-      : line,
-  );
 }
 
 const bareReading = (roman?: string) =>
