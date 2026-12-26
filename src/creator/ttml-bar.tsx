@@ -74,6 +74,12 @@ export function CreatorAudioFooter({ uri, canLoadAudio, transport, children, sho
     const creator = row.closest<HTMLElement>(".ttml-creator");
     const playbar = transport?.closest(playbarSelectors.bar);
 
+    const audioMinimum = (showAudio ? 36 : 0) + (showShare ? 36 : 0) + (notice ? 92 : 0);
+    const audioButtons = audioTools.querySelectorAll(":scope > button");
+    // The live collection follows shortcut changes between resize callbacks.
+    const spectrumButtons = spectrumTools?.getElementsByClassName("ttml-spectrum-tool") ?? [];
+    const overflows = (group: HTMLElement | null) => !!group && group.scrollWidth > group.clientWidth;
+
     const fit = () => {
       const bounds = row.getBoundingClientRect();
       const player = transport?.getBoundingClientRect();
@@ -83,32 +89,28 @@ export function CreatorAudioFooter({ uri, canLoadAudio, transport, children, sho
       }
       const left = player ? (player.left - bounds.left) / editorScale - 12 : 0;
       const right = player ? (bounds.right - player.right) / editorScale - 12 : 0;
-      const audioMinimum = (showAudio ? 36 : 0) + (showShare ? 36 : 0) + (notice ? 92 : 0);
-      const spectrumMinimum = (spectrumTools?.querySelectorAll(".ttml-spectrum-tool").length ?? 0) * 36;
-      const beside = !!player?.width && left >= audioMinimum && (!spectrumTools || right >= spectrumMinimum);
+      const beside = !!player?.width && left >= audioMinimum && (!spectrumTools || right >= spectrumButtons.length * 36);
       row.toggleAttribute("data-beside-transport", beside);
       if (beside) {
         row.style.setProperty("--transport-left-space", `${left}px`);
         row.style.setProperty("--transport-right-space", `${Math.max(0, right)}px`);
       }
-      const audioButtons = audioTools.querySelectorAll(":scope > button");
-      const spectrumButtons = spectrumTools?.querySelectorAll(".ttml-spectrum-tool") ?? [];
-      const buttons = [...audioButtons, ...spectrumButtons];
       audioTools.removeAttribute("data-wrap");
       spectrumTools?.removeAttribute("data-wrap");
-      for (const button of buttons) button.removeAttribute("data-icon-only");
+      for (const button of audioButtons) button.removeAttribute("data-icon-only");
+      for (const button of spectrumButtons) button.removeAttribute("data-icon-only");
 
-      const overflows = (group: HTMLElement | null) => !!group && group.scrollWidth > group.clientWidth;
-      const compact = (items: Iterable<Element>, overflow: () => boolean) => {
-        for (const button of items) {
-          if (!overflow()) break;
+      const compact = (buttons: Iterable<Element>, group: HTMLElement | null) => {
+        for (const button of buttons) {
+          const overflow = beside ? overflows(group) : overflows(audioTools) || overflows(spectrumTools);
+          if (!overflow) return false;
           button.setAttribute("data-icon-only", "");
         }
+        return true;
       };
-      if (beside) {
-        compact(audioButtons, () => overflows(audioTools));
-        compact(spectrumButtons, () => overflows(spectrumTools));
-      } else compact(buttons, () => overflows(audioTools) || overflows(spectrumTools));
+      // Beside the transport each group has its own width budget.
+      const allAudioCompact = compact(audioButtons, audioTools);
+      if (beside || allAudioCompact) compact(spectrumButtons, spectrumTools);
       audioTools.toggleAttribute("data-wrap", overflows(audioTools));
       spectrumTools?.toggleAttribute("data-wrap", overflows(spectrumTools));
     };
