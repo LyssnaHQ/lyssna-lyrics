@@ -314,6 +314,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 3660ac50 | Isolate Creator saves from playback renders | 2,535,192 | 1,332.05 |
 | 6e63f499 | Streamline selected line controls | 2,535,385 | 1,332.17 |
 | 8e0be7dd | Build only visible Creator actions | 2,535,207 | 1,332.18 |
+| 88840267 | Update scrollbar geometry and child observers incrementally | 2,535,246 | 1,332.23 |
+| 6bd99b43 | Reuse video frame callbacks and share artwork listeners | 2,535,011 | 1,332.17 |
+| 3dec305d | Check streamed covers and build conversion input directly | 2,535,099 | 1,332.23 |
+| 48482714 | Reuse bass rolloff and index lyric accents by time | 2,535,260 | 1,332.29 |
 
 ## Clean builds at 6761838c
 
@@ -810,6 +814,14 @@ Minified Node probes used simulated menus, hooks and timers. Times in ms are med
 - **Selected lines.** Matched 500 rendered trees and the arguments to 2,500 button actions. A memoized component helped steady updates but slowed 10,000 simulated changes of the shift amount with one selected line from 7.48 to 9.16 ms. Kept a rendering function and checked each flag once without materializing the set. Changing that amount took 7.05 vs 6.50 ms for one selected line and 30.99 vs 6.57 ms for 500. For Select all, constructing a set from array keys took 55.22 vs the previous 36.74 ms at 1,200 lines. A direct loop took 32.86 vs 37.43 ms for 2,000 selections in a separate run.
 - **Hidden actions.** Matched 3,600 lists of visible controls across six layouts with varied shortcut masks. Across 13 alternating pairs, 5,000 preparations of the sampled actions took 4.33 vs 1.59 ms in Sync, 4.48 vs 2.85 in text mode, 4.53 vs 2.10 when locked and 4.21 vs 0.10 in draft preview. Compact mode was similar at 5.28 vs 5.34 ms. All toolbar and dialog figures exclude reconciliation and browser layout.
 - **Clean build.** Archived 8e0be7dd reproduced the 2,535,207-byte bundle. Companion 66,312 bytes, seasonal archive 34,461. Full Node gzip 1,340,001 vs 1,622,209 on archived master. Median module construction 29.75 vs 42.28 ms over 21 alternating pairs.
+
+## Scrolling, artwork and visualiser
+
+- **Scrollbars.** Matched positions, CSS values, dragging, resize subscriptions and cleanup for 15,000 simulated steps across three configurations. For the 120-child settings panel, style writes fell from 8,699 to 581, geometry reads from 3,182 to 2,112 and observer registrations from 24,400 to 321 with 199 individual removals. Across 13 pairs, 50,000 scroll updates took 3.85 vs 2.18 ms. Moving 2,500 children took 7.86 vs 0.87 ms, replacing them took 9.78 vs 1.54 ms. DOM substitutes exclude browser layout.
+- **Artwork.** Matched 40,000 simulated video and animation steps with resizes, pauses, visibility, seeks, delayed callbacks and cleanup. Backdrop used one frame callback vs 2,560 distinct functions per run. For 120,000 callbacks, median Node time across 17 pairs fell from 10.72 to 6.54 ms for the cover, 10.13 to 7.06 for the backdrop and 8.21 to 6.68 for the Mac backdrop. Excludes actual canvas painting and decoding.
+- **Cover downloads.** Matched accepted bytes, media types, successful progress reports and rejections in 2,600 simulated responses including fragmented headers, absent and incorrect lengths, and read failures. At 24 MiB plus one byte, both cancelled and released the reader. A malformed 8 MiB body stopped after 64 KiB. Invalid responses can end progress earlier. Preparing WebM worker input from 64,000-byte chunks took 12.44 vs 2.20 ms at 16 MiB and 18.45 vs 3.24 at 24 MiB across 15 pairs. MP4 at 24 MiB was similar at 7.69 vs 7.67 ms. Excludes network and transcoding. The worker input is copied synchronously into one transferable buffer.
+- **Visualiser.** Matched 1,200 cue lists and 50,000 frames. Across 13 pairs, 6,000 estimates took 19.74 vs 17.37 ms with pitches, 19.59 vs 17.19 without analysis, 0.53 vs 0.19 in silence. Preparing cues 1,000 times for 350 ordered lines fell from 27.46 to 8.21 ms. With the lines reversed 300 preparations took 37.96 vs 37.31 ms. The 48-bar display retains 384 bytes of rolloff data after its first estimate.
+- **Clean build.** Archived 48482714 reproduced the 2,535,260-byte bundle. Companion 66,312 bytes and seasonal archive 34,461. Full gzip 1,340,192 vs 1,622,209 on archived master. Median Node module construction 30.24 vs 42.20 ms across 21 pairs.
 
 ## Follow-up measurements
 
