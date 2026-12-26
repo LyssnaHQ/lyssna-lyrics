@@ -34,21 +34,32 @@ async function loadQueue(account: string, reviewer: boolean, signal: AbortSignal
   return { publicRows: [...rows.values()].reverse(), reviews: [], changes: [] };
 }
 
+type HistoryWindow = { cutoff: number; resolved: Set<string> };
+
+function historyWindow(history: Map<string, ReviewSubmission>): HistoryWindow {
+  let cutoff = Infinity;
+  for (const row of history.values()) cutoff = Math.min(cutoff, Date.parse(row.submitted_at));
+  return { cutoff, resolved: new Set() };
+}
+
 // The account history endpoint stops after 200 submissions. Only resolve pending
 // rows older than that window. Refresh owned positions when history updates.
 export function useOlderPending(rows: (PendingSubmission | ReviewSubmission)[], history: Map<string, ReviewSubmission> | undefined,
   account: string, enabled: boolean) {
-  const excluded = useRef(new Set<string>());
-  const checked = useRef(new WeakMap<Map<string, ReviewSubmission>, Set<string>>());
+  const excluded = useMemo(() => new Set<string>(), [account]);
+  const [checked] = useState(() => new WeakMap<Map<string, ReviewSubmission>, HistoryWindow>());
   const [older, publish] = useState<ReviewSubmission[]>([]);
   useEffect(() => {
     if (!enabled || !history || history.size < 200) return;
-    const cutoff = Math.min(...Array.from(history.values(), row => Date.parse(row.submitted_at)));
-    const resolved = checked.current.get(history) ?? new Set<string>();
-    checked.current.set(history, resolved);
+    let snapshot = checked.get(history);
+    if (!snapshot) {
+      snapshot = historyWindow(history);
+      checked.set(history, snapshot);
+    }
+    const { cutoff, resolved } = snapshot;
     const pending = rows.filter(row => {
       if ("submitter_id" in row && row.submitter_id !== account) return false;
-      return Date.parse(row.submitted_at) <= cutoff && !history.has(row.id) && !excluded.current.has(row.id) && !resolved.has(row.id);
+      return !history.has(row.id) && !excluded.has(row.id) && !resolved.has(row.id) && Date.parse(row.submitted_at) <= cutoff;
     });
     let live = true;
     let timer: number;
@@ -62,16 +73,19 @@ export function useOlderPending(rows: (PendingSubmission | ReviewSubmission)[], 
         if (!live) return;
         const own = item?.submitter_id === account && item.status === "pending" ? item : null;
         resolved.add(row.id);
-        if (!own) excluded.current.add(row.id);
-        if (own || item?.submitter_id === account) publish(previous => [
-          ...previous.filter(item => item.id !== row.id), ...(own ? [own] : []),
-        ]);
+        if (!own) excluded.add(row.id);
+        if (item?.submitter_id === account) publish(previous => {
+          if (!own) return withoutReview(previous, row.id);
+          const next = previous.filter(item => item.id !== row.id);
+          next.push(own);
+          return next;
+        });
         if (pending.length) timer = window.setTimeout(resolve, 2000);
       } catch { /* Try again after the next refresh. */ }
     }
     if (pending.length) timer = window.setTimeout(resolve, 500);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [account, rows, history, enabled]);
+  }, [account, rows, history, enabled, checked, excluded]);
   return useMemo(() => older.filter(item => item.submitter_id === account && rows.some(row => row.id === item.id)),
     [older, account, rows]);
 }
