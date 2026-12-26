@@ -1,3 +1,4 @@
+import { databaseOpener, requestResult } from "./indexed-db";
 import { exceedsUtf8Limit } from "./utf8-limit";
 import { downloadBlob } from "./download";
 import type { Line, Lyrics, Word } from "./lyssna/types";
@@ -11,24 +12,11 @@ export const lyricsChanged = "lyssna-lyrics:lyrics";
 export type LoadMode = "persistent" | "temporary" | "session";
 const session = new Map<string, TransferLyrics>();
 let temporary: TransferLyrics | undefined;
-let database: Promise<IDBDatabase> | undefined;
-
-function openDatabase() {
-  return database ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open("lyssna-lyrics-local", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("ttml", { keyPath: "uri" });
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => { database = undefined; reject(request.error); };
-  });
-}
+const openDatabase = databaseOpener("lyssna-lyrics-local", db => db.createObjectStore("ttml", { keyPath: "uri" }));
 
 async function read<T>(get: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await openDatabase();
-  return new Promise((resolve, reject) => {
-    const request = get(db.transaction("ttml").objectStore("ttml"));
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
+  return requestResult(get(db.transaction("ttml").objectStore("ttml")));
 }
 
 async function write(change: (store: IDBObjectStore) => void) {

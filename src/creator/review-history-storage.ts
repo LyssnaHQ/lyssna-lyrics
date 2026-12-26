@@ -1,3 +1,4 @@
+import { databaseOpener, requestResult, transactionDone } from "../indexed-db";
 import { readLocalJson, writeLocalJson } from "../local-storage";
 import type { reviewHistory } from "./review-api";
 
@@ -7,7 +8,7 @@ export type ReviewHistorySnapshot = Awaited<ReturnType<typeof reviewHistory>> & 
 };
 
 const storeName = "history";
-let database: Promise<IDBDatabase> | undefined;
+const openDatabase = databaseOpener("lyssna-review", db => db.createObjectStore(storeName));
 
 function activityKey(account: string) {
   return `lyssna-lyrics.review-activity.${account}`;
@@ -29,34 +30,14 @@ export function saveReviewActivity(account: string, activity: Map<string, number
   } catch { /* Keep the current ordering in memory. */ }
 }
 
-function openDatabase() {
-  return database ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open("lyssna-review", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(storeName);
-    request.onsuccess = () => {
-      const db = request.result;
-      db.onversionchange = () => { db.close(); database = undefined; };
-      resolve(db);
-    };
-    request.onerror = () => { database = undefined; reject(request.error); };
-  });
-}
-
 export async function readReviewHistory(account: string): Promise<ReviewHistorySnapshot | undefined> {
   const db = await openDatabase();
-  return new Promise((resolve, reject) => {
-    const request = db.transaction(storeName).objectStore(storeName).get(account);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
+  return requestResult(db.transaction(storeName).objectStore(storeName).get(account));
 }
 
 export async function saveReviewHistory(account: string, history: ReviewHistorySnapshot) {
   const db = await openDatabase();
-  await new Promise<void>((resolve, reject) => {
-    const transaction = db.transaction(storeName, "readwrite");
-    transaction.oncomplete = () => resolve();
-    transaction.onabort = () => reject(transaction.error);
-    transaction.objectStore(storeName).put(history, account);
-  });
+  const transaction = db.transaction(storeName, "readwrite");
+  transaction.objectStore(storeName).put(history, account);
+  await transactionDone(transaction);
 }

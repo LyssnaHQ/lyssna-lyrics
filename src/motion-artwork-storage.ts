@@ -1,23 +1,10 @@
-import { transactionDone } from "./indexed-db";
+import { databaseOpener, transactionDone } from "./indexed-db";
 export const motionArtworkBudget = 2_000_000_000;
 const storeName = "covers";
 export type MotionArtworkTrack = { uri: string; title: string; artists: string; album?: string; cover?: string };
 type Entry = { key: string; blob: Blob; usedAt: number; track?: MotionArtworkTrack };
 
-let database: Promise<IDBDatabase> | undefined;
-
-function openCache() {
-  return database ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open("lyssna-motion-artwork", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(storeName, { keyPath: "key" });
-    request.onsuccess = () => {
-      const db = request.result;
-      db.onversionchange = () => { db.close(); database = undefined; };
-      resolve(db);
-    };
-    request.onerror = () => { database = undefined; reject(request.error); };
-  });
-}
+const openCache = databaseOpener("lyssna-motion-artwork", db => db.createObjectStore(storeName, { keyPath: "key" }));
 
 export async function readStoredMotionArtwork(key: string, { track, touch = true }: { track?: MotionArtworkTrack; touch?: boolean } = {}) {
   const db = await openCache();

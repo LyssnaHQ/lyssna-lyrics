@@ -1,5 +1,5 @@
 import { readLocal, writeLocal } from "../local-storage";
-import { requestResult } from "../indexed-db";
+import { databaseOpener, requestResult, transactionDone } from "../indexed-db";
 export const LIVE_TILE_MS = 5_000;
 export const LIVE_SAMPLE_MS = 5;
 export const LIVE_COLUMNS = LIVE_TILE_MS / LIVE_SAMPLE_MS;
@@ -15,43 +15,27 @@ export type LiveTile = {
   filled: Uint8Array;
 };
 
-const databases = new Map<string, Promise<IDBDatabase>>();
 const formats = [
   "lyssna-ttml-live-spectrum-detail",
   "lyssna-ttml-live-spectrum-hd",
   "lyssna-ttml-live-spectrum",
-];
-function openSpectrum(name: string) {
-  const cached = databases.get(name);
-  if (cached) return cached;
-  const opening = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(name, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("tiles", { keyPath: ["uri", "index"] });
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => {
-      databases.delete(name);
-      reject(request.error);
-    };
-  });
-  databases.set(name, opening);
-  return opening;
-}
+].map(name => databaseOpener(name, db => db.createObjectStore("tiles", { keyPath: ["uri", "index"] })));
 
 function range(uri: string, first = 0, last = Number.MAX_SAFE_INTEGER) {
   return IDBKeyRange.bound([uri, first], [uri, last]);
 }
 
 export async function hasLiveSpectrum(uri: string) {
-  const keys = await Promise.all(formats.map(async (name) => {
-    const db = await openSpectrum(name);
+  const keys = await Promise.all(formats.map(async open => {
+    const db = await open();
     return requestResult(db.transaction("tiles").objectStore("tiles").getKey(range(uri)));
   }));
   return keys.some(Boolean);
 }
 
 export async function readLiveTiles(uri: string, first: number, last: number): Promise<LiveTile[]> {
-  const recordings = await Promise.all(formats.map(async (name) => {
-    const db = await openSpectrum(name);
+  const recordings = await Promise.all(formats.map(async open => {
+    const db = await open();
     return requestResult<LiveTile[]>(db.transaction("tiles").objectStore("tiles").getAll(range(uri, first, last)));
   }));
   const tiles = new Map<number, LiveTile>();
@@ -68,14 +52,11 @@ export const liveSpectrumCleared = "lyssna-lyrics:spectrograms-cleared";
 const legacyCleanupKey = "lyssna-lyrics.v1.legacy-spectrograms-cleared";
 
 async function clearLiveSpectrograms() {
-  await Promise.all(formats.map(async (name) => {
-    const db = await openSpectrum(name);
-    await new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction("tiles", "readwrite");
-      transaction.oncomplete = () => resolve();
-      transaction.onabort = () => reject(transaction.error);
-      transaction.objectStore("tiles").clear();
-    });
+  await Promise.all(formats.map(async open => {
+    const db = await open();
+    const transaction = db.transaction("tiles", "readwrite");
+    transaction.objectStore("tiles").clear();
+    await transactionDone(transaction);
   }));
   window.dispatchEvent(new Event(liveSpectrumCleared));
 }

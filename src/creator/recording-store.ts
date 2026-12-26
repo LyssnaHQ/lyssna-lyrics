@@ -1,22 +1,10 @@
-import { requestResult, transactionDone } from "../indexed-db";
+import { databaseOpener, requestResult, transactionDone } from "../indexed-db";
 import { hasVerifiedSeal, legacySampleRate, type RecordedSongInfo, type RecordingCoverage, type TrackRecording } from "./recording-inventory";
 
-let database: Promise<IDBDatabase> | undefined;
-export function openRecording() {
-  return database ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open("lyssna-ttml-recorded-audio", 1);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore("tiles", { keyPath: ["uri", "index"] });
-      request.result.createObjectStore("tracks", { keyPath: "uri" });
-    };
-    request.onsuccess = () => {
-      const db = request.result;
-      db.onversionchange = () => { db.close(); database = undefined; };
-      resolve(db);
-    };
-    request.onerror = () => { database = undefined; reject(request.error); };
-  });
-}
+export const openRecording = databaseOpener("lyssna-ttml-recorded-audio", db => {
+  db.createObjectStore("tiles", { keyPath: ["uri", "index"] });
+  db.createObjectStore("tracks", { keyPath: "uri" });
+});
 
 export const tileRange = (uri: string, first = 0, last = Number.MAX_SAFE_INTEGER) => IDBKeyRange.bound([uri, first], [uri, last]);
 // Older builds only read bare Spotify URIs, so they never treat compressed bytes as PCM.

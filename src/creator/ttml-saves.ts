@@ -1,4 +1,4 @@
-import { requestResult, transactionDone } from "../indexed-db";
+import { databaseOpener, requestResult, transactionDone } from "../indexed-db";
 import { localDate } from "../local-date";
 import { readLocal, tryReadLocal, tryWriteLocal } from "../local-storage";
 import { isPacked, packText, unpackText } from "./pack-text";
@@ -183,21 +183,9 @@ export function savedLabel(savedAt: number, now = Date.now()) {
   return `${sameYear ? saveDay(date) : saveDate(date)}, ${time}`;
 }
 
-let database: Promise<IDBDatabase> | undefined;
-function openVersions() {
-  return (database ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open("lyssna-ttml-saves", 1);
-    request.onupgradeneeded = () =>
-      request.result
-        .createObjectStore("versions", { keyPath: "id", autoIncrement: true })
-        .createIndex("uri", "uri");
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => {
-      database = undefined;
-      reject(new Error("TTML save history is unavailable"));
-    };
-  }));
-}
+const openVersions = databaseOpener("lyssna-ttml-saves", db => {
+  db.createObjectStore("versions", { keyPath: "id", autoIncrement: true }).createIndex("uri", "uri");
+}, "TTML save history is unavailable");
 
 async function readVersions<T>(query: (index: IDBIndex) => IDBRequest<T>) {
   const db = await openVersions();
