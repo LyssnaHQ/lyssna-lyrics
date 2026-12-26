@@ -66,9 +66,12 @@ export async function checkFormatting(ttml: string, context: { title?: string; a
   return await response.json() as FormatReport;
 }
 
+type Piece = { i: number; start: number; end: number };
+type ReportLine = FormatReport["lines"][number];
+
 // The API addresses exported spans. Never recut across a unit omitted from
 // a partial export or apply a stale correction to a different occurrence.
-function splitReplacement(line: CreatorLine, issue: FormatIssue, pieces: { i: number; start: number; end: number }[], baseSpan: number) {
+function splitReplacement(line: CreatorLine, issue: FormatIssue, pieces: Piece[], baseSpan: number) {
   if (issue.rule !== "syllable_split" || !issue.split || !issue.spans) return;
   const { action, current, suggested } = issue.split;
   const [start, end] = issue.spans;
@@ -93,32 +96,54 @@ function splitReplacement(line: CreatorLine, issue: FormatIssue, pieces: { i: nu
 // Resolve the API's paragraph offsets once per report. A paragraph can contain
 // multiple background rows, and partially timed exports omit untimed units.
 export function formatTargets(lines: CreatorLine[], report: FormatReport, untimed: boolean) {
-  const { paragraphs } = ttmlParagraphs(lines);
-  const indices = new Map(lines.map((line, i) => [line, i]));
-  const texts = new Map(report.lines.map(line => [line.index, line]));
-  function resolve(issue: FormatIssue) {
-    if (issue.line == null) return {};
-    const paragraph = paragraphs[issue.line];
-    const source = texts.get(issue.line);
-    if ((!untimed && !paragraph) || !source) return {};
-    const bg = source.background?.findIndex(range => issue.start >= range.start && issue.end <= range.end) ?? -1;
-    const line = untimed ? lines[issue.line] : issue.background ? paragraph.backgrounds[bg] : paragraph.lead;
-    const text = source.text;
-    if (!line || (issue.background && bg < 0)) return { text };
-    const index = indices.get(line)!;
+  if (!report.issues.length) return [];
+  const paragraphs = untimed ? [] : ttmlParagraphs(lines).paragraphs;
+  const indices = new Map<CreatorLine, number>();
+  for (let i = 0; i < lines.length; i++) indices.set(lines[i], i);
+  const texts = new Map<number, ReportLine>();
+  for (const line of report.lines) texts.set(line.index, line);
+
+  // Adjacent issues often point at the same exported words.
+  let previous: ReturnType<typeof rangesForRow> | undefined;
+  function rangesForRow(line: CreatorLine, source: ReportLine, bg: number) {
     const timedOnly = !untimed && !lineTimingOnly(line);
-    const preceding = timedOnly && issue.background ? [paragraph.lead, ...paragraph.backgrounds.slice(0, bg)] : [];
-    let span = preceding.reduce((sum, row) => sum + (row && !lineTimingOnly(row) ? row.units.filter(timed).length : 0), 0);
-    const baseSpan = span;
-    const base = issue.background ? source.background[bg].start : 0;
+    let baseSpan = 0;
+    if (timedOnly && bg >= 0) {
+      const { lead, backgrounds } = paragraphs[source.index];
+      for (let i = -1; i < bg; i++) {
+        const row = i < 0 ? lead : backgrounds[i];
+        if (row && !lineTimingOnly(row)) {
+          for (const unit of row.units) if (timed(unit)) baseSpan++;
+        }
+      }
+    }
+    const base = bg >= 0 ? source.background[bg].start : 0;
+    const pieces: Piece[] = [];
     let at = base;
-    const pieces = line.units.flatMap((unit, i) => {
-      if (timedOnly && !timed(unit)) return [];
-      const range = timedOnly ? source.spans?.[span++] : undefined;
+    for (let i = 0; i < line.units.length; i++) {
+      const unit = line.units[i];
+      if (timedOnly && !timed(unit)) continue;
+      const range = timedOnly ? source.spans?.[baseSpan + pieces.length] : undefined;
       const start = range?.start ?? (at + (at > base && !unit.joined ? 1 : 0));
       at = range?.end ?? start + unit.text.length;
-      return [{ start, end: at, i }];
-    });
+      pieces.push({ start, end: at, i });
+    }
+    return { line, source, bg, pieces, timedOnly, baseSpan };
+  }
+
+  function resolve(issue: FormatIssue, source: ReportLine | undefined) {
+    if (!source) return {};
+    const paragraph = paragraphs[source.index];
+    if (!untimed && !paragraph) return {};
+    const { text } = source;
+    const bg = issue.background
+      ? source.background?.findIndex(range => issue.start >= range.start && issue.end <= range.end) ?? -1 : -1;
+    const line = untimed ? lines[source.index] : issue.background ? paragraph.backgrounds[bg] : paragraph.lead;
+    if (!line || (issue.background && bg < 0)) return { text };
+    const index = indices.get(line)!;
+    if (previous?.source !== source || previous.bg !== bg || previous.line !== line)
+      previous = rangesForRow(line, source, bg);
+    const { pieces, timedOnly, baseSpan } = previous;
     const first = pieces.find(p => issue.start < p.end && issue.end >= p.start)
       ?? pieces.find(p => p.end === issue.start);
     const replace = (value: string, row = line): CreatorLine | undefined => {
@@ -166,8 +191,8 @@ export function formatTargets(lines: CreatorLine[], report: FormatReport, untime
   }
 
   return report.issues.map(issue => {
-    const target = resolve(issue);
     const source = issue.line == null ? undefined : texts.get(issue.line);
+    const target = resolve(issue, source);
     const backgrounds = source?.background ?? [];
     const replace = (value: string, rows = lines): Map<number, CreatorLine> | undefined => {
       if (!source || target.index === undefined) return;
@@ -189,7 +214,7 @@ export function formatTargets(lines: CreatorLine[], report: FormatReport, untime
           const original = text.slice(start, end);
           const suggestion = value.slice(start - issue.start, end - issue.start);
           if (original === suggestion) continue;
-          const part = resolve({ ...issue, start, end, text: original, background: i > 0 });
+          const part = resolve({ ...issue, start, end, text: original, background: i > 0 }, source);
           if (part.index === undefined) return;
           const row = part.replace?.(suggestion, rows[part.index]);
           if (!row) return;
