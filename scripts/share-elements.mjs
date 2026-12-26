@@ -8,6 +8,9 @@ const tags = new Set([
   "h2", "h3", "circle", "svg", "g", "canvas", "form", "footer", "em", "kbd",
   "dialog", "code", "aside", "time", "b", "article", "details", "summary", "ol",
 ]);
+// These elements also occur often enough without props to bind the null
+// argument once. Keep the original children, including zero or many.
+const bareTags = new Set(["span", "strong", "small", "p", "h4", "div", "h3", "section", "h2", "i"]);
 const prefix = "lyssnaTag_";
 // Share common, ordered sets of JSX props. Each helper creates
 // a fresh object, preserving property order and the original values.
@@ -51,7 +54,10 @@ export function shareElements() {
     load(id) {
       if (id !== "\0" + moduleId) return;
       return [
-        'import { createElement } from "react";',
+        'import { createElement, Fragment } from "react";',
+        `export const ${prefix}fragment = /* @__PURE__ */ createElement.bind(undefined, Fragment, null);`,
+        ...Array.from(bareTags, tag =>
+          `export const ${prefix}bare_${tag} = /* @__PURE__ */ createElement.bind(undefined, "${tag}", null);`),
         ...Array.from(props, propsFactory),
         ...Array.from(tags, tag =>
           `export const ${prefix}${tag} = /* @__PURE__ */ createElement.bind(undefined, "${tag}");`),
@@ -67,6 +73,15 @@ export function shareElements() {
         CallExpression(node) {
           if (node.callee.name !== "hostElement" || !code.startsWith("hostElement(", node.start)) return;
           const [tag, attributes] = node.arguments;
+          if (attributes?.type === "Literal" && attributes.value === null &&
+              code.startsWith("null", attributes.start) && [",", ")"].includes(code[attributes.end]) &&
+              (tag.name === "hostFragment" || bareTags.has(tag.value))) {
+            const name = prefix + (tag.name === "hostFragment" ? "fragment" : "bare_" + tag.value);
+            bindings.add(name);
+            parts.push(code.slice(start, node.start), name, "(");
+            start = attributes.end + (code[attributes.end] === "," ? 1 : 0);
+            return;
+          }
           if (tag?.type === "Literal" && tags.has(tag.value) && code[tag.end] === ",") {
             const name = prefix + tag.value;
             bindings.add(name);
