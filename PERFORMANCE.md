@@ -261,6 +261,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 4f29317f | Reuse URI tags and normalized names for local files | 2,557,583 | 1,330.98 |
 | 9e871ecc | Share release selection and ISRC checks | 2,557,491 | 1,330.97 |
 | 6e95ae23 | Parse timestamps once per LRC row | 2,557,541 | 1,331.00 |
+| 34bb93af | Skip unused timing inputs and assemble vocal lines directly | 2,557,558 | 1,331.01 |
+| 1c531c0f | Skip unbracketed Genius text and slice nested backing groups | 2,557,691 | 1,331.19 |
+| 940a2e5a | Streamline draft imports and reuse complex grapheme splits | 2,558,186 | 1,331.30 |
 
 ## Clean builds at 6761838c
 
@@ -661,6 +664,14 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **Recording matches.** Matched 15,000 simulated manual, automatic and suggested local lookups against 4f29317f, including errors, request order and saved data. Over 11 pairs, 1,500 suggestions with eight results took 5.54 vs 6.51 ms when unanimous, 5.07 vs 6.12 ms with conflicts and 4.84 vs 5.90 ms with missing codes.
 - **LRC.** Against 9e871ecc, matched 12,000 synthetic inputs including offsets, embedded and repeated timestamps, malformed tags, blank rows, mixed newlines and fractional seconds. Across 13 pairs of 240 parses of 250 lines, ordered took 8.39 vs 26.48 ms, repeated 17.34 vs 39.87 ms, shuffled 11.63 vs 29.48 ms and plain 1.84 vs 2.85 ms. Separate prefix matching was 40 bytes smaller and took 11.22 ms ordered.
 - **Clean build at 6e95ae23.** Same bytes after a fresh archive install, with 78,947 bytes for the companion and 34,521 for events. Node gzip including notices measured 1,622,209 vs 1,339,450 bytes for archived master vs branch. Node module parse medians were 41.82 vs 29.93 ms over 21 alternating pairs. No Spotify runtime or network latency included.
+
+## Vocal timing, Genius backing vocals and draft imports
+
+- **Timing.** Compared 2,500 timing results and 450 playback scenarios against 560a9522 including reuse and fallback words, with playback word splitting stubbed. In 13 alternating minified Vite pairs of 75 conversions of 150 lead groups with occasional backgrounds and 12 syllables, median time fell from 10.23 to 9.08 ms without readings and 13.56 to 12.50 ms with partial readings. In 17 pairs on 100 lines, 1,500 unchanged Apple line-timed conversions took 1.88 vs 0.66 ms. For 35 word-timed conversions, Apple took 9.94 vs 9.37 ms and lrc.red 7.93 vs 7.47 ms. Seventy LRCLIB estimates took 12.89 vs 11.85 ms. Faster concatenation retained 5,077 vs 3,532 KiB per result for 400 groups of 60 syllables with readings. Kept array joins, within 0.02 KiB of the baseline in six scenarios over seven pairs of ten retained results after forced collection.
+- **Genius imports.** Matched 15,000 texts and 2,000 draft comparisons against 34bb93af. An early version slowed unmatched parentheses from 8.91 to 10.13 ms. Starting at the first opening parenthesis fixed that. Over 13 alternating pairs of 70 conversions of 300 lines, plain LF took 7.11 vs 0.039 ms, CRLF 7.07 vs 0.39, mixed 14.46 vs 5.01, all grouped 34.41 vs 16.29, nested 40.34 vs 19.29 and unmatched 8.35 vs 1.21.
+- **Draft units.** Compared against 1c531c0f on 18,000 draft and unit operations, all 65,536 UTF-16 values in context, 30,000 repeated sounds and 10,000 generated symbol splits and repeated drafts. Outputs matched with independent timing units. Caching every split slowed unique Japanese lines from 5.97 to 7.52 ms. Keep only Intl splits for the duration of an import. Directly split runs containing only Han ideographs and Hangul syllables in the specified ranges. Keep marks, punctuation and kana in the general path.
+- **Import medians.** In 19 alternating pairs of 30 imports of 200 lines, Latin took 6.25 vs 1.99 ms, Greek/Cyrillic/Arabic 8.77 vs 3.19, Han 7.55 vs 5.52, Hangul 9.49 vs 6.57, mixed Japanese and Korean 12.59 vs 10.67, hyphenated 12.05 vs 10.88 and explicit boundaries 7.28 vs 7.34. Editing Latin took 3.08 vs 1.78 ms. Six imports with repeated complex clusters took 12.68 vs 1.52 ms, unique short Indic words with numeric suffixes 3.02 vs 3.19 and unique Japanese 1.21 vs 1.07. ICU timings varied between processes.
+- **Build.** Clean install reproduced the full bundle at 940a2e5a. Companion 78,947 bytes, events 34,521 bytes. Node gzip including notices measured 1,622,209 vs 1,339,774 bytes from archived master to branch. Median Node module parse over 21 alternating pairs took 42.30 vs 29.99 ms. These are local measurements without Spotify.
 
 ## Follow-up measurements
 
