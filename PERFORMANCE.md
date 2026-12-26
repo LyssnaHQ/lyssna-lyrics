@@ -330,6 +330,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 149ecde6 | Consolidate focus handling | 2,528,792 | 1,332.53 |
 | a207a9c8 | Share subscriptions across 13 stores and components | 2,528,362 | 1,332.50 |
 | ef2af1d2 | Bind empty props for common JSX tags and fragments | 2,526,039 | 1,332.26 |
+| 6a26a9dc | Skip diagnostic arguments when logging is disabled | 2,526,155 | 1,332.26 |
+| e8875fc9 | Rotate diagnostic buffers and reuse timing fields | 2,526,230 | 1,332.28 |
+| d390905f | Reduce background polling and drawing buffer resets | 2,526,068 | 1,332.28 |
+| 4ea9aa97 | Track active Highlighter fills | 2,526,315 | 1,332.37 |
 
 ## Clean builds at 6761838c
 
@@ -858,6 +862,12 @@ Minified Node probes used simulated menus, hooks and timers. Times in ms are med
 - **Subscriptions**. Traces matched for 200,000 simulated operations including duplicate subscriptions, deletion and addition during dispatch, clears, exceptions and nested notifications. In 17 pairs, 400,000 notifications to one or three listeners went from 9.10 to 7.35 ms and 14.00 to 9.93 ms. For 70,000 notifications to 10 or 100 listeners the medians went from 6.22 to 3.43 ms and 50.25 to 25.76 ms.
 - **JSX**. Reversing 492 calls in 74 files reproduced the previous transformations exactly. Checked 2,000 synthetic React 19.3.1 trees including fragments, multiple children and callbacks. Median time for 10,000 groups of tags was similar at 1.99 to 1.96 ms in 25 alternating pairs. Saved 2,323 bytes.
 - **Clean build**. A fresh archive at ef2af1d2 reproduced the main file byte for byte. Beat Saber compiled to 66,421 bytes and the compressed seasonal asset to 34,461. Including notices, archived master and this build measured 1,622,209 and 1,340,340 bytes with Node gzip. Median Node module construction took 43.20 and 30.47 ms over 21 pairs. These are isolated measurements without Spotify, browser layout or GPU paint.
+
+## Diagnostics, backgrounds and syllable fills
+
+- **Logging.** The 98 optional diagnostic calls skip constructing arguments when disabled. The companion shrank from 66,421 to 66,053 bytes. A separate forwarding function saved only six bytes in that build. With logging enabled, reuse the filtered timing fields and overwrite the oldest entry in each full buffer. Export still sorts by sequence. Against 998f8e03, matched the exported records, drops and callback traces in 30,000 simulated operations and a further 100,000 with inherited, invalid and missing properties. The first run reduced playback reads from 1,687 to 813. Median times across 17 alternating pairs for 450,000 disabled timing and status calls were 5.62 to 3.54 ms and 4.79 to 4.15 ms. For 14,000 enabled calls the medians went from 11.80 to 8.90 ms and 8.88 to 8.22 ms.
+- **Ambience.** Matched simulated frame scheduling, engine draws, dimensions and video selection across two runs of 384,000 events each including popouts, motion preferences, hidden windows, video failures and crossfade settling. In the run with settling, focus reads dropped from 60,571 to zero, visibility reads from 151,874 to 63,746, canvas dimension writes from 28,904 to 22,753 and selector calls from 12,601 to 12,343. Excludes browser and GPU costs.
+- **Ink.** Matched 2,593,409 style and attribute writes on 566,400 simulated frames with seeks, overlapping or unordered syllables and infinity endpoints. Layer attribute reads fell from 2,577,159 to 97,652. Kept ordinary arrays after typed storage and mapping slowed initial setup. Across 15 alternating pairs of 80,000 frames, fills with 10, 20 and 50 pieces went from 5.86 to 3.59, 8.91 to 3.62 and 17.91 to 3.61 ms. One piece was flat at 2.95 to 2.98 ms. Twenty paused pieces took 5.93 to 0.80 ms and random seeks 17.59 to 16.31 ms. Creating 12,000 groups of 20 and drawing their first frame took 12.12 to 9.58 ms. The two small arrays per row cost memory and the change added 247 bytes.
 
 ## Follow-up measurements
 
