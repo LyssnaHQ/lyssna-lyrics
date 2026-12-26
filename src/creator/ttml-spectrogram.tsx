@@ -251,7 +251,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   useAnchoredPopover(window, settings, settingsButton, colorsPanel);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragMoved = useRef(false);
-  const [preview, setPreview] = useState<CreatorLine[] | null>(null);
+  const [preview, setPreview] = useState<{ base: CreatorLine[]; edited: CreatorLine[] } | null>(null);
   const [, setLoaded] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
   const spectrum = useRef<HTMLElement>(null);
@@ -699,16 +699,21 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       // Alt drags the word or edge free of the syllable touching it.
       return drag.edge === "move" ? panUnit(lines, drag.at, time, detach) : moveEdge(lines, drag.at, drag.edge, time, detach);
     };
+    const showPreview = (event: PointerEvent | KeyboardEvent) => {
+      const base = dragging.current.lines;
+      const edited = edit(lastX, !event.shiftKey, event.altKey);
+      setPreview(current => current?.edited === edited ? current : { base, edited });
+    };
     const move = (event: PointerEvent) => {
       if (event.pointerId !== drag.pointerId) return;
       if (!dragMoved.current && Math.abs(event.clientX - drag.x) < 3) return;
       dragMoved.current = true;
       lastX = event.clientX;
-      setPreview(edit(lastX, !event.shiftKey, event.altKey));
+      showPreview(event);
     };
     const changeSnap = (event: KeyboardEvent) => {
       if (event.key === "Shift" && dragMoved.current && !event.repeat)
-        setPreview(edit(lastX, !event.shiftKey, event.altKey));
+        showPreview(event);
     };
     const finish = (event: PointerEvent) => {
       if (event.pointerId !== drag.pointerId) return;
@@ -734,21 +739,23 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     };
   }, [drag, editorScale]);
 
-  const shownLines = preview ?? lines;
+  // Timing edits preserve the original readings. Keep the draft the drag
+  // used even if the parent supplies a different one before the next move.
+  const readingLines = preview?.base ?? lines;
+  const shownLines = preview?.edited ?? lines;
   const ms = (time: number) => (time / 1000) * zoom;
   const viewportBuffer = centered ? 56 : 0;
   const fromMs = ((scroll - viewportBuffer) / zoom) * 1000;
   const toMs = ((scroll + width + viewportBuffer) / zoom) * 1000;
   const selectedKeys = useMemo(() => new Set(selectedWords.map(({ line, unit }) => `${line}:${unit}`)), [selectedWords]);
   const hasReadings = useMemo(() => romanizationMode !== "replace" && (
-    shownLines.some(line => line.romanization || (romanizationMode === "off" && line.units.some(unit => unit.roman))) ||
+    readingLines.some(line => line.romanization || (romanizationMode === "off" && line.units.some(unit => unit.roman))) ||
     displayedReadings?.some(line => line?.some(Boolean))
-  ), [shownLines, romanizationMode, displayedReadings]);
+  ), [readingLines, romanizationMode, displayedReadings]);
   const plotHeight = plotAreaHeight - RULER;
   const rowCount = Math.floor(plotHeight / (hasReadings ? 40 : 26));
   const lanes = useMemo(() => vocalLanes(shownLines, rowCount), [shownLines, rowCount]);
-  const shownTimeline = useMemo(() => preview ? previewTimeline(timeline, lines, preview) : timeline,
-    [preview, lines, timeline]);
+  const shownTimeline = useMemo(() => previewTimeline(timeline, lines, shownLines), [timeline, lines, shownLines]);
   const { line: cursorLine, unit: cursorUnit } = cursor;
   const { visibleLines, segments } = useMemo(() => spectrumLabels({
     timeline: shownTimeline, fromMs, toMs, lanes, cursorLine, cursorUnit, picked,
