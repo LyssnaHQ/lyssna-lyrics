@@ -1,4 +1,4 @@
-import { Spring } from "./lyric-motion";
+import { Spring } from "./motion-springs";
 
 type Point = { x: number; y: number };
 type Knot = { x: Spring; y: Spring };

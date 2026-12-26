@@ -1,11 +1,14 @@
 import { preceding } from "../timeline";
 import type { Word, Line } from "./types";
+import { Spring, SpringFactors } from "./motion-springs";
 import {
   animatorValues,
   idleScale,
   presetOf,
   type AnimatorSettings,
 } from "./animator-tuning";
+
+export { Spring, stepScroll, type ScrollSpring } from "./motion-springs";
 
 export interface AnimatedWord extends Word {
   /** A floating fragment keeps its place in the original held word. */
@@ -199,82 +202,6 @@ export function glideScroll(from: number, to: number, elapsed: number) {
   const cube = x * x * x;
   const eased = t < 0.5 ? 4 * cube : 1 - cube / 2;
   return from + (to - from) * eased;
-}
-export interface ScrollSpring {
-  position: number;
-  velocity: number;
-  target: number;
-}
-/** Analytic critical damping preserves velocity when the active line changes,
- * so scrolling glides between lines instead of snapping. */
-export function stepScroll(spring: ScrollSpring, seconds: number): number {
-  const frequency = 7,
-    offset = spring.position - spring.target;
-  const combined = spring.velocity + frequency * offset;
-  const decay = Math.exp(-frequency * seconds);
-  spring.position = spring.target + (offset + combined * seconds) * decay;
-  spring.velocity = (spring.velocity - frequency * combined * seconds) * decay;
-  return spring.position;
-}
-/** Analytic damped spring ported from Fraktality/spr (MIT). Frequency is in
- * hertz. */
-export class Spring {
-  position: number;
-  velocity = 0;
-  goal: number;
-  constructor(
-    position: number,
-    private frequency: number,
-    public damping: number,
-  ) {
-    this.position = this.goal = position;
-  }
-  step(seconds: number, restTolerance = 0, settleRate = 0): number {
-    const offset = this.position - this.goal;
-    let v = this.velocity;
-    if (!offset && !v) return this.position;
-    // A critically damped return can still cross the goal if the incoming
-    // velocity is too high. Bound it so offset + (v + f * offset) * t
-    // keeps its sign even as the return speeds up.
-    const d = settleRate ? 1 : this.damping;
-    const f = this.frequency * 2 * Math.PI * (settleRate || 1);
-    if (settleRate && offset * (v + f * offset) <= 0) v = -f * offset;
-    // With a fixed goal, the undamped amplitude bounds the remaining travel.
-    // Checking velocity too keeps a fast crossing from ending a bounce early.
-    if (restTolerance && f > 0 && d >= 0 &&
-        offset ** 2 + (v / f) ** 2 <= restTolerance ** 2) {
-      this.velocity = 0;
-      return this.position = this.goal;
-    }
-    if (d === 1) {
-      const q = Math.exp(-f * seconds),
-        w = seconds * q;
-      this.position = offset * (q + w * f) + v * w + this.goal;
-      this.velocity = v * (q - w * f) - offset * (w * f * f);
-    } else if (d < 1) {
-      const q = Math.exp(-d * f * seconds),
-        c = Math.sqrt(1 - d * d),
-        i = Math.cos(seconds * f * c),
-        j = Math.sin(seconds * f * c),
-        z = j / c,
-        y = j / (f * c);
-      this.position = (offset * (i + z * d) + v * y) * q + this.goal;
-      this.velocity = (v * (i - z * d) - offset * (z * f)) * q;
-    } else {
-      const c = Math.sqrt(d * d - 1),
-        r1 = -f * (d + c),
-        r2 = -f * (d - c),
-        co2 = (v - offset * r1) / (2 * f * c),
-        co1 = Math.exp(r1 * seconds) * (offset - co2);
-      this.position = co1 + co2 * Math.exp(r2 * seconds) + this.goal;
-      this.velocity = co1 * r1 + co2 * Math.exp(r2 * seconds) * r2;
-    }
-    return this.position;
-  }
-  get asleep() {
-    const offset = this.position - this.goal;
-    return this.velocity ** 2 <= 1e-4 && offset ** 2 <= (1 / 3840) ** 2;
-  }
 }
 /** Natural cubic spline through `points`. */
 export function naturalSpline(points: readonly (readonly [number, number])[]) {
@@ -508,6 +435,10 @@ export function letterGoals(
   }
   return goals;
 }
+
+const scaleFactors = new SpringFactors();
+const liftFactors = new SpringFactors();
+
 /** Springs for one syllable or letter. They start at full size and level,
  * where text outside the active line rests, and ease into the active line's
  * resting shape. */
@@ -540,8 +471,8 @@ export class SyllableSprings {
     } else {
       this.returnSeconds = 0;
     }
-    this.scale.step(seconds, finished ? 0.001 : 0, settleRate);
-    this.lift.step(seconds, finished ? 0.001 : 0, settleRate);
+    this.scale.step(seconds, finished ? 0.001 : 0, settleRate, scaleFactors);
+    this.lift.step(seconds, finished ? 0.001 : 0, settleRate, liftFactors);
     if (paintGlow) {
       this.glow.goal = goal.glow;
       this.glow.step(seconds, finished ? 0.003 : 0);
