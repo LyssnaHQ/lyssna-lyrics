@@ -163,6 +163,71 @@ function measureField(stage: HTMLElement, visualiser?: HTMLCanvasElement): Gravi
 
 type GravityBody = Body & { spawned: boolean; entryFrame?: number; previousAngle?: number };
 
+function spawnLines(
+  lines: Map<string, string[]>,
+  bodies: Map<string, GravityBody>,
+  elements: Map<string, HTMLElement>,
+  byKey: ReadonlyMap<string, Entity>,
+  field: GravityField,
+  element: HTMLElement,
+  reduceMotion: boolean,
+  renderFrame: number,
+) {
+  // Each new word starts near its place in its line, laid out across
+  // the play area and centred in it, then drifts from there.
+  // Beside artwork, words start in the lyrics column. Over a canvas
+  // nothing needs dodging, so they start spread across the stage.
+  const spread = !field.cover && !!element.closest(".canvas-lyrics");
+  const area = spread ? field.area! : (field.layout ?? field.area!);
+  const occupied: GravityBody[] = [];
+  for (const [key, body] of bodies)
+    if (body.spawned && elements.has(key)) occupied.push(body);
+  for (const keys of lines.values()) {
+    const members = keys.map((key) => bodies.get(key)!);
+    if (members.every((body) => body.spawned)) continue;
+    const width = area.right - area.left - GRAVITY.edgePadding * 2;
+    const layout = lineLayout(
+      members,
+      width,
+      !!byKey.get(keys[0])?.opposite,
+      spread ? Math.max(...members.map((body) => body.height)) * 1.1 : 0,
+    );
+    // Spread lines each start at their own seeded spot across the
+    // stage, so lines don't all pile up from the middle and get pushed
+    // to one side.
+    const placeX = spread ? random(hash(`${keys[0]}:x`)) * 2 - 1 : 0,
+      placeY = spread ? random(hash(`${keys[0]}:y`)) * 2 - 1 : 0;
+    const edges = layout.places.map((place, index) => [
+      place.x - members[index].width / 2,
+      place.x + members[index].width / 2,
+    ]);
+    const rowWidth =
+      Math.max(...edges.map(([, right]) => right)) -
+      Math.min(...edges.map(([left]) => left));
+    const slackX = Math.max(0, width - rowWidth) / 2,
+      slackY = Math.max(0, area.bottom - area.top - layout.height) / 2;
+    const top =
+      area.top +
+      (area.bottom - area.top - layout.height) / 2 +
+      placeY * slackY * 0.8;
+    members.forEach((body, index) => {
+      body.naturalX =
+        area.left +
+        GRAVITY.edgePadding +
+        layout.places[index].x +
+        placeX * slackX * 0.8;
+      body.naturalY = top + layout.places[index].y;
+    });
+    for (const body of members) {
+      if (body.spawned) continue;
+      spawn(body, occupied, field, reduceMotion);
+      body.spawned = true;
+      body.entryFrame = renderFrame;
+      occupied.push(body);
+    }
+  }
+}
+
 let kept: { signature: string; bodies: Map<string, GravityBody> } | undefined;
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -534,12 +599,15 @@ export function SpaceGravityLyrics({
     });
   }, [prepared, visible]);
   // Keep departing nodes mounted until the fade timer takes ownership.
-  const shown = [...visible];
-  if (previous.current?.prepared === prepared) {
-    for (const entity of leaving.keys()) if (!shownKeys.has(entity.key)) shown.push(entity);
-    if (currentLineOnly) for (const entity of previous.current.visible)
-      if (!leaving.has(entity) && !shownKeys.has(entity.key)) shown.push(entity);
-  }
+  const shownLines = useMemo(() => {
+    const shown = [...visible];
+    if (previous.current?.prepared === prepared) {
+      for (const entity of leaving.keys()) if (!shownKeys.has(entity.key)) shown.push(entity);
+      if (currentLineOnly) for (const entity of previous.current.visible)
+        if (!leaving.has(entity) && !shownKeys.has(entity.key)) shown.push(entity);
+    }
+    return groupByLine(shown);
+  }, [visible, prepared, leaving, shownKeys, currentLineOnly]);
 
   const elements = useRef(new Map<string, HTMLElement>());
   const stageView = useRef<ReturnType<typeof trackGravityStage>>(undefined);
@@ -645,7 +713,7 @@ export function SpaceGravityLyrics({
       if (field.bounds.width < 1 || field.bounds.height < 1) return;
       const { shownKeys, prepared, reduceMotion, waitKey } = live.current;
       const { byKey } = prepared;
-      let wordResized = false;
+      let wordResized = false, needsSpawn = false;
       for (const [key, node] of elements.current) {
         const size = view.size(node);
         if (!size?.width || !size.height) continue;
@@ -663,69 +731,37 @@ export function SpaceGravityLyrics({
           };
           bodies.current.set(key, body);
         }
+        if (!body.spawned && shownKeys.has(key)) needsSpawn = true;
         if (body.width !== size.width || body.height !== size.height) {
           measure(body, size.width, size.height);
           wordResized = true;
         }
       }
-      // Each new word starts near its place in its line, laid out across
-      // the play area and centred in it, then drifts from there.
-      // Beside artwork, words start in the lyrics column. Over a canvas
-      // nothing needs dodging, so they start spread across the stage.
-      const spread = !field.cover && !!element.closest(".canvas-lyrics");
-      const area = spread ? field.area! : (field.layout ?? field.area!);
-      const lines = new Map<string, string[]>();
-      for (const key of shownKeys) {
-        const node = elements.current.get(key);
-        if (!node || !view.size(node)?.width || !bodies.current.has(key)) continue;
-        const line = key === waitKey ? key : String(byKey.get(key)?.line);
-        lines.set(line, [...(lines.get(line) ?? []), key]);
-      }
-      const occupied: GravityBody[] = [];
-      for (const [key, body] of bodies.current)
-        if (body.spawned && elements.current.has(key)) occupied.push(body);
-      for (const keys of lines.values()) {
-        const members = keys.map((key) => bodies.current.get(key)!);
-        if (members.every((body) => body.spawned)) continue;
-        const width = area.right - area.left - GRAVITY.edgePadding * 2;
-        const layout = lineLayout(
-          members,
-          width,
-          !!byKey.get(keys[0])?.opposite,
-          spread ? Math.max(...members.map((body) => body.height)) * 1.1 : 0,
-        );
-        // Spread lines each start at their own seeded spot across the
-        // stage, so lines don't all pile up from the middle and get pushed
-        // to one side.
-        const placeX = spread ? random(hash(`${keys[0]}:x`)) * 2 - 1 : 0,
-          placeY = spread ? random(hash(`${keys[0]}:y`)) * 2 - 1 : 0;
-        const edges = layout.places.map((place, index) => [
-          place.x - members[index].width / 2,
-          place.x + members[index].width / 2,
-        ]);
-        const rowWidth =
-          Math.max(...edges.map(([, right]) => right)) -
-          Math.min(...edges.map(([left]) => left));
-        const slackX = Math.max(0, width - rowWidth) / 2,
-          slackY = Math.max(0, area.bottom - area.top - layout.height) / 2;
-        const top =
-          area.top +
-          (area.bottom - area.top - layout.height) / 2 +
-          placeY * slackY * 0.8;
-        members.forEach((body, index) => {
-          body.naturalX =
-            area.left +
-            GRAVITY.edgePadding +
-            layout.places[index].x +
-            placeX * slackX * 0.8;
-          body.naturalY = top + layout.places[index].y;
-        });
-        for (const body of members) {
-          if (body.spawned) continue;
-          spawn(body, occupied, field, reduceMotion);
-          body.spawned = true;
-          body.entryFrame = renderFrame;
-          occupied.push(body);
+      // Moving bodies keep their coordinates between spawns.
+      if (needsSpawn || reduceMotion) {
+        const lines = new Map<string, string[]>();
+        for (const key of shownKeys) {
+          const node = elements.current.get(key);
+          if (!node || !view.size(node)?.width || !bodies.current.has(key)) continue;
+          const line = key === waitKey ? key : String(byKey.get(key)?.line);
+          const group = lines.get(line);
+          if (group) group.push(key);
+          else lines.set(line, [key]);
+        }
+        if (needsSpawn) {
+          spawnLines(lines, bodies.current, elements.current, byKey, field, element, reduceMotion, renderFrame);
+        }
+        if (reduceMotion) {
+          const key = [...lines.values()].flat().join("|");
+          if (key !== staticKey || measured || wordResized) {
+            staticKey = key;
+            staticLayout(
+              [...lines.values()].map((keys) =>
+                keys.map((key) => bodies.current.get(key)!),
+              ),
+              field,
+            );
+          }
         }
       }
       const active: GravityBody[] = [],
@@ -734,18 +770,7 @@ export function SpaceGravityLyrics({
         if (!body.spawned || !elements.current.has(key)) continue;
         (shownKeys.has(key) ? active : exiting).push(body);
       }
-      if (reduceMotion) {
-        const key = [...lines.values()].flat().join("|");
-        if (key !== staticKey || measured || wordResized) {
-          staticKey = key;
-          staticLayout(
-            [...lines.values()].map((keys) =>
-              keys.map((key) => bodies.current.get(key)!),
-            ),
-            field,
-          );
-        }
-      } else {
+      if (!reduceMotion) {
         trackWindow(
           motion,
           (frameWindow === window ? windowPosition() : undefined) ?? { x: frameWindow.screenX, y: frameWindow.screenY },
@@ -803,7 +828,7 @@ export function SpaceGravityLyrics({
 
   // Let the sung syllables stand out against the words' floating motion.
   const animator = useRef<LyricAnimator>(undefined);
-  const tuningKey = JSON.stringify(tuning ?? {});
+  const tuningKey = useMemo(() => JSON.stringify(tuning ?? {}), [tuning]);
   useLayoutEffect(() => {
     tuneMotion(JSON.parse(tuningKey));
     const instance = new LyricAnimator(
@@ -847,7 +872,7 @@ export function SpaceGravityLyrics({
         {linked && (
           <svg key={signature} className="gravity-links" ref={links} aria-hidden="true" />
         )}
-        {groupByLine(shown).map(([index, entities]) => {
+        {shownLines.map(([index, entities]) => {
           const line = lyrics.lines[index];
           // Like the normal view, lines blur by their distance from the line
           // being sung.
