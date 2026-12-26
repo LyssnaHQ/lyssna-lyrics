@@ -157,12 +157,6 @@ export function step(
 
 /** How deep two rotated word boxes overlap, by separating axes. */
 export function spawnOverlap(body: Body, other: Body, normal?: { x: number; y: number }) {
-  const a = (body.angle * Math.PI) / 180,
-    b = (other.angle * Math.PI) / 180;
-  const aCos = Math.cos(a),
-    aSin = Math.sin(a),
-    bCos = Math.cos(b),
-    bSin = Math.sin(b);
   const clearance = GRAVITY.spawnClearance / 2;
   const aw = (body.width * body.scale) / 2 + clearance,
     ah = (body.height * body.scale) / 2 + clearance,
@@ -170,6 +164,15 @@ export function spawnOverlap(body: Body, other: Body, normal?: { x: number; y: n
     bh = (other.height * other.scale) / 2 + clearance;
   const dx = body.x - other.x,
     dy = body.y - other.y;
+  // Newly placed neighbors often have no rotation yet. The four
+  // separating axes then reduce to the two screen axes.
+  if (!normal && body.angle === 0 && other.angle === 0) {
+    return Math.max(0, Math.min(aw + bw - Math.abs(dx), ah + bh - Math.abs(dy)));
+  }
+  const a = (body.angle * Math.PI) / 180,
+    b = (other.angle * Math.PI) / 180;
+  const aCos = a === 0 ? 1 : Math.cos(a), aSin = a === 0 ? a : Math.sin(a);
+  const bCos = Math.cos(b), bSin = Math.sin(b);
   let least = Infinity;
   for (let axis = 0; axis < 4; axis++) {
     const cos = axis < 2 ? aCos : bCos, sin = axis < 2 ? aSin : bSin;
@@ -178,12 +181,13 @@ export function spawnOverlap(body: Body, other: Body, normal?: { x: number; y: n
       aw * Math.abs(aCos * x + aSin * y) + ah * Math.abs(-aSin * x + aCos * y);
     const reachB =
       bw * Math.abs(bCos * x + bSin * y) + bh * Math.abs(-bSin * x + bCos * y);
-    const overlap = reachA + reachB - Math.abs(dx * x + dy * y);
+    const offset = dx * x + dy * y;
+    const overlap = reachA + reachB - Math.abs(offset);
     if (overlap <= 0) return 0;
     if (overlap < least) {
       least = overlap;
       if (normal) {
-        const sign = dx * x + dy * y < 0 ? -1 : 1;
+        const sign = offset < 0 ? -1 : 1;
         normal.x = x * sign;
         normal.y = y * sign;
       }

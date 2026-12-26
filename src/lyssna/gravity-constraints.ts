@@ -84,11 +84,11 @@ function clampToArea(
 
 export function intersects(body: Body, rect: Rect | undefined) {
   if (!rect) return false;
-  const nearestX = Math.min(rect.right, Math.max(rect.left, body.x)),
-    nearestY = Math.min(rect.bottom, Math.max(rect.top, body.y));
-  const dx = body.x - nearestX, dy = body.y - nearestY;
-  return Math.abs(dx) < body.radius && Math.abs(dy) < body.radius &&
-    Math.hypot(dx, dy) < body.radius;
+  const dx = body.x - Math.min(rect.right, Math.max(rect.left, body.x));
+  if (!(Math.abs(dx) < body.radius)) return false;
+  const dy = body.y - Math.min(rect.bottom, Math.max(rect.top, body.y));
+  // Only a corner requires the full distance to the nearest point.
+  return Math.abs(dy) < body.radius && (dx === 0 || dy === 0 || Math.hypot(dx, dy) < body.radius);
 }
 
 const ALL_EXITS: Exit[] = ["left", "right", "top", "bottom"];
