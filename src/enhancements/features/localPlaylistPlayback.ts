@@ -4,7 +4,7 @@ import { lyricsChanged } from "../../local-lyrics";
 import { confirmedLocalTrackIsrc, recordingName } from "../../local-track-isrc";
 import { localSongTags, spotifySongKey } from "../../spotify-song";
 import { normalizeIsrc } from "../../spotify-track-metadata";
-import { rowProps, rowSelector, spotifyTrackRow } from "./unavailableTrackMenu";
+import { findRowProps, rowSelector, spotifyTrackRow } from "../trackRows";
 
 type PlaylistItem = {
   uri: string;
@@ -47,8 +47,7 @@ const playlistContext = /^spotify:trackset:Lyssna (?:Random )?([A-Za-z0-9]{22}) 
 
 function viewQuery(view: HTMLElement, rows: PlaylistRow[]) {
   const filter = view.querySelector<HTMLInputElement>(".x-filterBox-filterInput")?.value.trim() || undefined;
-  const sort = rows[0] && Array.from(rowProps(rows[0].row, 42))
-    .find(props => props.sortState)?.sortState as { column?: string; order?: number } | undefined;
+  const sort = rows[0] && findRowProps(rows[0].row, 42, props => !!props.sortState)?.sortState as { column?: string; order?: number } | undefined;
   return {
     filter,
     sort: sort?.column && (sort.order === 1 || sort.order === 2)
@@ -215,7 +214,7 @@ export function startLocalPlaylistPlayback(host: Host) {
       : undefined;
     const playing = host.playing();
     const nextHeader = inPlaylist && view?.querySelector<HTMLButtonElement>(headerButton);
-    const nextProps = nextHeader && Array.from(rowProps(nextHeader, 8)).find(props => props.uri === playlist);
+    const nextProps = nextHeader && findRowProps(nextHeader, 8, props => props.uri === playlist);
     if (nextHeader !== header?.button || !nextProps) clearHeader();
     if (nextHeader && nextProps) {
       header ??= { button: nextHeader, label: nextHeader.getAttribute("aria-label") };

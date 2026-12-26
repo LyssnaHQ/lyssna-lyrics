@@ -7,7 +7,7 @@ import { getSettings, SETTINGS_CHANGED_EVENT } from "../enhancements/config";
 import type { Host } from "../host";
 import { playlistContentsChanged, playlistId } from "../spotify-song";
 import { Spicetify } from "../enhancements/compat";
-import { rowSelector, spotifyTrackRow } from "../enhancements/features/unavailableTrackMenu";
+import { rowSelector, spotifyTrackRow } from "../enhancements/trackRows";
 import { couldBeComplete, isRecordingComplete, listRecordedTracks, previousPercent, recordingLabel, recordingPercent, savedAudioCleared,
   savedAudioUpdated, type RecordingCoverage } from "./captured-replay";
 import { exportStored, type RecordedPlaylist } from "./stored-export";

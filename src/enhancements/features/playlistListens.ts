@@ -1,6 +1,6 @@
 import type { Host } from "../../host";
 import { Spicetify } from "../compat";
-import { rowProps, rowSelector, spotifyTrackRow } from "./unavailableTrackMenu";
+import { rowProps, rowSelector, spotifyTrackRow } from "../trackRows";
 
 const playlistPath = /^\/playlist\/([A-Za-z0-9]{22})(?:[/?#]|$)/;
 const playlistFormat = /^(?:wrapped-\d{4}-|all-time-)/;

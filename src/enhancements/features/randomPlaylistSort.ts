@@ -6,7 +6,7 @@ import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
 import { sortedPlaylistContext, spicetify, spotikit, type Host } from "../../host";
 import { getSetting, subscribeSettings } from "../config";
 import { useVisibleEncoreMenuOrder } from "../dom";
-import { rowProps, rowSelector } from "./unavailableTrackMenu";
+import { rowProps, rowSelector } from "../trackRows";
 
 type Sort = { field: string; order: string; lyssnaRandomSeed?: number; lyssnaRecorded?: "asc" | "desc"; lyssnaRecordingRevision?: number };
 type Query = { sort?: Sort; offset?: number; limit?: number; [key: string]: unknown };
