@@ -3,6 +3,13 @@ export type RecordingMatch = { offset: number; correlation: number };
 
 export const recordingSearchMs = 200;
 
+export function dropoutLimits(rate: number) {
+  return {
+    sampleRate: rate, minimum: 128, limit: Math.round(rate * recordingSearchMs / 1000),
+    shoulder: Math.round(rate * .001), edge: 4096,
+  };
+}
+
 type Probe = {
   count: number;
   single: (start: number) => number;

@@ -1,5 +1,6 @@
 import { encodeCapture, firstAudibleSample } from "./recording-pcm";
-import { pcm24Scale } from "./pcm24";
+import { queueCaptureBatch, type ReplayBatch } from "./capture-batches";
+import { dropoutLimits } from "./recording-alignment";
 import { checkLocalPlayback, localPlaybackMessage, playbackIsLocal, watchLocalPlayback } from "../spotify-connect";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
@@ -7,7 +8,7 @@ import { readSettings, saveSettings } from "../settings";
 import { spotifySongUri } from "../spotify-song";
 import { spectrumBars, VISUALISER_BARS } from "../lyssna/visualiser-frame";
 import { createSpectrumAnalyser, SPECTRUM_WINDOW_SIZE } from "./spectrum-analysis.js";
-import { cacheRecordingCode, createCapturedReplay, dropoutLimits, listRecordedTracks, recordedCoverage, savedAudioCleared, type RecordingGap, type RecordingPass, type ReplayPacket } from "./captured-replay";
+import { cacheRecordingCode, createCapturedReplay, listRecordedTracks, recordedCoverage, savedAudioCleared, type RecordingGap, type RecordingPass, type ReplayPacket } from "./captured-replay";
 import { configureRecordingMatches, recordingAliases, recordingKey } from "./recording-identity";
 import { openingConfirmationMs, recordingOrigin } from "./recording-origin";
 import { autoRecordPlaylist } from "./auto-record-playlist";
@@ -28,7 +29,6 @@ type DisplayOptions = DisplayMediaStreamOptions & {
   surfaceSwitching: "exclude";
 };
 type CaptureStatus = "idle" | "selecting" | "live";
-type ReplayBatch = { suspect?: boolean; id: number; firstFrame: number; samples: Float32Array };
 type ReplayWindow = {
   id: number; uri: string; duration: number; pass: RecordingPass;
   from: number; until?: number; paused?: boolean; resumeAt?: number; origin?: number; offsets: number[]; sampledAt: number;
@@ -54,74 +54,6 @@ const maxGapRetries = 3;
 const maxTrackRetries = 12;
 const retryCooldownMs = 5000;
 const minimumVideo = { width: { max: 16 }, height: { max: 16 }, frameRate: { max: 1 } };
-
-// A shared stream can deliver exact stereo zeros without a timestamp gap.
-// Ignore only abrupt, short dropouts. Keep fades, rests and the song edges.
-// A stalled stream can span several 100 ms worklet batches.
-function queueCaptureBatch(pending: ReplayBatch[], batch: ReplayBatch, sampleRate: number) {
-  const { samples, firstFrame, id } = batch;
-  const bounds = dropoutLimits(sampleRate);
-  let previous = pending.at(-1);
-  // Coalesce only trailing silent blocks, retaining the signal just before
-  // the stall so the same boundary checks apply across worklet messages.
-  while (previous && !previous.suspect && previous.samples.length <= bounds.limit * 2 &&
-      previous.firstFrame + previous.samples.length / 2 === firstFrame &&
-      previous.samples.every(value => value === 0)) {
-    const before = pending.at(-2);
-    if (!before || before.suspect || before.firstFrame + before.samples.length / 2 !== previous.firstFrame) break;
-    const joined = new Float32Array(before.samples.length + previous.samples.length);
-    joined.set(before.samples);
-    before.samples = joined;
-    pending.pop();
-    previous = before;
-  }
-  const prior = previous && previous.firstFrame + previous.samples.length / 2 === firstFrame
-    ? previous.samples : undefined;
-  const limit = bounds.limit * 2;
-  const minimum = bounds.minimum * 2;
-  const edge = bounds.edge / pcm24Scale;
-  const shoulder = bounds.shoulder * 2;
-  function hasSignal(data: Float32Array, from: number, to: number) {
-    for (let at = Math.max(0, from); at < Math.min(data.length, to); at++)
-      if (Math.abs(data[at]) >= edge) return true;
-    return false;
-  }
-  let keep = 0;
-  let detected = false;
-  let i = 0;
-  if (prior) {
-    while (i > -prior.length && i >= -limit &&
-      prior[prior.length + i - 2] === 0 && prior[prior.length + i - 1] === 0) i -= 2;
-  }
-  while (i < samples.length) {
-    if (i >= 0 && (samples[i] !== 0 || samples[i + 1] !== 0)) { i += 2; continue; }
-    const start = i;
-    i = Math.max(i, 0);
-    while (i < samples.length && samples[i] === 0 && samples[i + 1] === 0) i += 2;
-    if (i === samples.length || i - start < minimum || i - start > limit) continue;
-    // Stream stalls can span partial render blocks after buffering or resampling.
-    const frames = (i - start) / 2;
-    const signalBefore = hasSignal(samples, start - shoulder, start) ||
-      (prior && start < shoulder && hasSignal(prior, prior.length + start - shoulder, prior.length + start));
-    if (!signalBefore || !hasSignal(samples, i, i + shoulder)) continue;
-
-    // Split the batch without moving later samples. The hole remains eligible
-    // for Skip to missing and prevents sealing the affected recording.
-    if (start < 0 && previous) previous.samples = previous.samples.subarray(0, start);
-    if (start > keep) pending.push({ id, firstFrame: firstFrame + keep / 2, samples: samples.subarray(keep, start) });
-    // Keep the exact extent for a second, independently aligned pass.
-    // A repeated musical rest can then be distinguished from another stall.
-    pending.push({ id, firstFrame: firstFrame + start / 2, samples: new Float32Array(i - start), suspect: true });
-    keep = i;
-    detected = true;
-    logDiagnostic("creator", "capture-zero-gap", {
-      firstFrame: firstFrame + start / 2, frames, sampleRate,
-    });
-  }
-  if (!keep) pending.push(batch);
-  else pending.push({ id, firstFrame: firstFrame + keep / 2, samples: samples.subarray(keep) });
-  return detected;
-}
 
 // Application sharing reports the input buffer. The worklet runs on the
 // context render clock, which has its own processing buffer. Speaker latency
@@ -658,7 +590,13 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       let heard = false;
       let silentFrom: number | undefined;
       const inspectAudio = (samples: Float32Array) => {
-        if (samples.some(sample => Math.abs(sample) > signalFloor)) silentFrom = undefined;
+        if (silentFrom === undefined) return;
+        for (let i = 0; i < samples.length; i++) {
+          if (Math.abs(samples[i]) > signalFloor) {
+            silentFrom = undefined;
+            break;
+          }
+        }
       };
       setStatus("live");
       setMessage("");
@@ -669,6 +607,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       }
 
       const sampleRate = audioContext.sampleRate;
+      const dropoutBounds = dropoutLimits(sampleRate);
       const toFrame = (ms: number) => Math.round(ms * sampleRate / 1000);
       function estimateOrigin(window: ReplayWindow) {
         const offsets = [...window.offsets].sort((a, b) => a - b);
@@ -712,7 +651,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
         // Use the received frame clock as well as the render clock. Queued
         // messages may arrive late together after a main-thread stall.
         const newest = window.pending.at(-1)!;
-        const safeThrough = newest.firstFrame + newest.samples.length / 2 - dropoutLimits(sampleRate).limit - 1;
+        const safeThrough = newest.firstFrame + newest.samples.length / 2 - dropoutBounds.limit - 1;
         while (window.pending.length) {
           const batch = window.pending[0];
           const start = Math.max(batch.firstFrame, first);
@@ -989,7 +928,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           if (clock && data.id === replay?.id) inspectAudio(data.samples);
           const window = replayWindows.get(data.id);
           if (!window || window.uri === deletedTrack?.uri || (recordingTrack?.uri === window.uri && recordingTrack.complete)) return;
-          const dropout = queueCaptureBatch(window.pending, data, sampleRate);
+          const dropout = queueCaptureBatch(window.pending, data, dropoutBounds);
           if (dropout && window === replay && window.heard && !state.message) setMessage(state.retryMissing ? retryMessage : dropoutMessage);
           writeReplay(window);
         };

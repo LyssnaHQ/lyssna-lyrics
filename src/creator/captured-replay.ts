@@ -4,7 +4,7 @@ import { requestResult, transactionDone } from "../indexed-db";
 import type { DiagnosticFields } from "../diagnostics";
 import { forgetRecording, indexRecording, recordingCode, recordingKey, resolveRecording } from "./recording-identity";
 import { decodeRecordingOpus, opusSampleRate, type OpusRecording } from "./recording-opus";
-import { matchRecordingSamples, recordingSearchMs, shoulderOffset, type RecordingMatch } from "./recording-alignment";
+import { dropoutLimits, matchRecordingSamples, recordingSearchMs, shoulderOffset, type RecordingMatch } from "./recording-alignment";
 import { repairRecordingClicks } from "./recording-declick";
 import { pcmWavHeader } from "./pcm-wav";
 
@@ -17,10 +17,6 @@ const v4TailMs = 1;
 const recordingGapToleranceMs = 60;
 const recordingSealVersion = 2;
 const stitchMs = 8;
-
-export function dropoutLimits(rate: number) {
-  return { minimum: 128, limit: Math.round(rate * recordingSearchMs / 1000), shoulder: Math.round(rate * .001), edge: 4096 };
-}
 
 export type RecordingPass = {
   track?: RecordedSongInfo;
