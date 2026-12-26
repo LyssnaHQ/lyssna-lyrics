@@ -179,6 +179,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 55258003 | Merge syllables in one pass | 2,606,239 | 1,333.26 |
 | 749135de | Write split pieces into the target line | 2,606,229 | 1,333.26 |
 | 5fe55036 | Read dictionary offsets directly | 2,606,261 | 1,333.25 |
+| 8d7efada | Reuse unchanged draft timings | 2,606,714 | 1,333.39 |
+| 6f734124 | Avoid rebuilding unchanged automatic splits | 2,606,851 | 1,333.42 |
+| 8a80eae1 | Skip segmentation for simple graphemes | 2,607,074 | 1,333.47 |
 
 ## Clean builds at 6761838c
 
@@ -446,6 +449,13 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Reading edits.** Isolated the split dialog's operations in reading-edits.ts. Reuse the count until the draft or cursor changes. All 12,000 generated comparisons against ea486a41 matched, including original case, Unicode expansion and taps. Over 13 alternating Vite and Node trials on 600 lines of 10 units with 10% matches, median time for 30 counts fell from 5.16 to 3.07 ms, 30 split operations from 14.50 to 4.66 ms and 3,000 individual edits from 4.67 to 0.82 ms. Regex removal slowed counting when every reading matched. Literal replacement with a separator check improved that case from 8.94 to 7.32 ms. These numbers exclude React.
 - **Timing anchors.** Moved manual splitting and merging to unit-splits.ts. Matched 15,000 operations against ec15f0ee. With eight joined units containing two reading pieces each, 131 merges on a 600-line draft took 1.08 vs 0.14 ms. Six merges of 128 units on 20 lines took 3.19 vs 0.07 ms. Writing pieces directly to the target array then reduced 40 bulk splits of 4,800 matching units from 65.56 to 12.17 ms. Repeated the 15,000 comparisons against 55258003 including serialized property order.
 - **Character offsets.** Matched 112,000 generated comparisons against 749135de across dictionary rules, learned offsets, punctuation, surrogate pairs, repeated sounds and invalid offsets. With 30,000 ten-character strings and four cuts, median time fell from 14.44 to 3.82 ms for BMP text and 14.47 to 8.92 ms for mixed text. With 20,000 suggestions against a generated dictionary, 18.54 fell to 13.04 ms. Kept these changes for editing speed at an aggregate cost of 303 bundle bytes and 0.06 kB in Vite gzip.
+
+## Draft timing and segmentation
+
+- **Matching edits.** In draft-timings.ts, compare unchanged units before generating normalized keys. Reserve exact positions on aligned edits, use the identical prefix in both modes, and pop repeated occurrences in original order. Matched 6,400 generated operations against 16bf4aae including draft JSON. Across 15 passes on 600 lines of ten units, median aligned editing fell from 6.42 to 1.99 ms, appending three lines with an edit in the middle from 7.99 to 4.79 ms, import from 10.37 to 6.32 ms and reversed import from 10.23 to 8.80 ms. Six complete text parses with prior timings fell from 5.29 to 3.45 ms. Discarded an indexed duplicate chain that slowed imports and kept the original join for draft text.
+- **Automatic splitting.** In automatic-splits.ts, copy lines only after a split and skip single-unit grouping. All 6,300 generated comparisons matched 8d7efada. For 3,000 units, five passes fell from 9.35 to 8.02 ms mixed, 6.37 to 4.60 ms with learned cuts and 1.11 to 0.16 ms with readings. Thirty Japanese split passes on single kana fell from 243.98 to 0.50 ms. Four mixed-script passes fell from 49.10 to 22.28 ms.
+- **Graphemes.** Keep Intl.Segmenter for complex clusters. Compared all 65,536 UTF-16 units in context plus 12,000 generated sequences for both letters and symbol split results against 6f734124. All matched. With forced collection before each sample, 8,000 letter splits fell from 21.81 to 0.85 ms for accented Latin, 22.02 to 1.03 ms for Greek and 20.09 to 0.95 ms for Cyrillic. ASCII stayed at 0.24 ms. Splitting kana into pieces took 20.73 vs 2.66 ms, Hangul 16.13 vs 1.42 ms and Han 14.31 vs 1.73 ms. An intermediate array slowed complex input in initial trials. Kept streaming for the fallback, which took 9.60 vs 6.79 ms over mixed inputs. These local Vite and Node medians used 13 trial pairs, 29 for the mixed fallback. ICU measurements varied with garbage collection.
+- **Build.** A clean dependency install reproduced the entire 2,607,074-byte plugin. Reusing the new helper in the separate seasonal bundle added 141 compressed bytes, so reverted that part and confirmed 34,456 bytes. The deployed seasonal asset is unchanged.
 
 ## Follow-up measurements
 
