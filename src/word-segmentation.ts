@@ -1,4 +1,4 @@
-type WordUnit = {
+export type WordUnit = {
   text: string;
   isPartOfWord: boolean;
 };
@@ -59,4 +59,17 @@ export function splitWords(text: string, splitConnectedCjk = true): WordUnit[] {
     else appendToken(units, token);
   }
   return units;
+}
+
+// Static timing and word generation share a cache for one conversion only.
+export function createWordSplitter() {
+  const cache = new Map<string, WordUnit[]>();
+  return (text: string) => {
+    let words = cache.get(text);
+    if (!words) {
+      words = splitWords(text);
+      cache.set(text, words);
+    }
+    return words;
+  };
 }

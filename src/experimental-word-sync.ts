@@ -1,6 +1,6 @@
 // Timing engine from Lyssna Lyrics Legacy, revision c3e02aa. Authored by iPixelGalaxy.
 import type { Line, Word } from "./lyssna/types";
-import { splitWords } from "./word-segmentation";
+import { createWordSplitter, splitWords, type WordUnit } from "./word-segmentation";
 export { getCjkSegmentationLocale } from "./word-segmentation";
 
 export type TimeInterval = { start: number; duration: number };
@@ -66,6 +66,8 @@ type Segment = {
   text: string;
   phrase?: GeneratedBackground;
 };
+
+type SplitWords = ReturnType<typeof createWordSplitter>;
 
 type PreparedStaticLine = {
   line: StaticLyricsEntry;
@@ -187,10 +189,6 @@ function withPhraseComma(text: string) {
 
 function lowercaseInitial(text: string) {
   return text.replace(/^./u, initial => initial.toLowerCase());
-}
-
-function splitWordTexts(text: string, splitConnectedCjk = true): string[] {
-  return splitWords(text, splitConnectedCjk).map((unit) => unit.text);
 }
 
 function capitalizeLeadingLetter(text: string | undefined): string | undefined {
@@ -327,7 +325,7 @@ function getTransformedWords(text: string | undefined, baseWords: string[]): str
   const normalized = normalizeText(text);
   if (!normalized) return new Array(baseWords.length).fill("");
 
-  const transformedWords = splitWordTexts(normalized);
+  const transformedWords = splitWords(normalized).map((unit) => unit.text);
   if (transformedWords.length === baseWords.length) {
     return transformedWords;
   }
@@ -357,12 +355,10 @@ function assignTransliteration(
 }
 
 function buildWords(
-  text: string,
+  wordUnits: WordUnit[],
   startTime: number,
-  endTime: number,
-  splitConnectedCjk = true
+  endTime: number
 ): GeneratedWord[] {
-  const wordUnits = splitWords(text, splitConnectedCjk);
   if (!wordUnits.length) return [];
 
   const ranges = distributeRanges(
@@ -407,7 +403,7 @@ function createFallbackLead(
   const lineEnd = Number.isFinite(line.EndTime)
     ? Math.max(lineStart, line.EndTime as number)
     : lineStart;
-  const leadWords = buildWords(line.Text, lineStart, lineEnd);
+  const leadWords = buildWords(splitWords(line.Text), lineStart, lineEnd);
 
   if (!leadWords.length) return null;
 
@@ -500,18 +496,17 @@ function joinGeneratedWords(words: GeneratedWord[]): string {
   }, "");
 }
 
-function isVocableLikeLine(text: string): boolean {
+function isVocableLikeLine(text: string, split: SplitWords): boolean {
   const normalized = normalizeText(text).toLowerCase();
-  if (!normalized) return false;
+  if (!/[a-z]/.test(normalized)) return false;
 
-  const wordTexts = splitWordTexts(normalized);
-  if (wordTexts.length === 0 || wordTexts.length > 5) {
+  const words = split(normalized);
+  if (words.length === 0 || words.length > 5) return false;
+  if (normalized.indexOf("-") === normalized.lastIndexOf("-") && normalized.split(" ").length > 3) {
     return false;
   }
 
-  const simpleWordCount = normalized.split(/\s+/).filter(Boolean).length;
-  const hasMultipleHyphens = (normalized.match(/-/g) ?? []).length >= 2;
-  const hasRepeatedShortVocable = wordTexts.every((word) => {
+  return words.every(({ text: word }) => {
     const stripped = word.replace(/[^a-z]/g, "");
     return (
       stripped.length >= 1 &&
@@ -519,8 +514,6 @@ function isVocableLikeLine(text: string): boolean {
       /^(oh|ooh|oooh|whoa|woah|ah|aah|ha|hey|yeah|ya|na|la|da|dum|doo|wo)$/.test(stripped)
     );
   });
-
-  return hasRepeatedShortVocable && (hasMultipleHyphens || simpleWordCount <= 3);
 }
 
 function getQuietnessScore(loudness: number | undefined): number {
@@ -614,8 +607,7 @@ function getStaticCommaWeight(text: string): number {
   }, 0);
 }
 
-function getBaseSpokenLineDuration(text: string): number {
-  const wordUnits = splitWords(text);
+function getBaseSpokenLineDuration(text: string, wordUnits: WordUnit[]): number {
   if (!wordUnits.length) return 0.4;
 
   const totalWeight = wordUnits.reduce(
@@ -635,13 +627,9 @@ function getBaseSpokenLineDuration(text: string): number {
   );
 }
 
-function getEstimatedStaticLineDuration(text: string): number {
-  const baseDuration = getBaseSpokenLineDuration(text) + getStaticCommaWeight(text);
-  return isVocableLikeLine(text) ? baseDuration * 1.2 : baseDuration;
-}
-
 function getStaticGapDuration(
   previousText: string,
+  vocable: boolean,
   blankLinesBeforeNext: number
 ): number {
   const normalized = normalizeText(previousText);
@@ -655,7 +643,7 @@ function getStaticGapDuration(
     duration += 0.16;
   }
 
-  if (isVocableLikeLine(normalized)) {
+  if (vocable) {
     duration += 0.04;
   }
 
@@ -666,6 +654,7 @@ function getStaticGapDuration(
 
 function estimateCommaPauseDuration(
   text: string,
+  baseDuration: number,
   lineStart: number,
   rawLineEnd: number,
   analysis?: AudioAnalysisData
@@ -678,7 +667,6 @@ function estimateCommaPauseDuration(
   }
 
   const totalWeight = Math.max(1, getTextWeight(text));
-  const baseDuration = getBaseSpokenLineDuration(text);
   const rawDuration = rawLineEnd - lineStart;
   const feelsTooLong = rawDuration > baseDuration * 1.55;
   let pauseDuration = 0;
@@ -719,18 +707,6 @@ function estimateCommaPauseDuration(
   });
 
   return Math.min(pauseDuration, feelsTooLong ? 0.34 : 0.24);
-}
-
-function estimateSpokenLineDuration(
-  text: string,
-  lineStart: number,
-  rawLineEnd: number,
-  analysis?: AudioAnalysisData
-): number {
-  return (
-    getBaseSpokenLineDuration(text) +
-    estimateCommaPauseDuration(text, lineStart, rawLineEnd, analysis)
-  );
 }
 
 function getBoundaryScore(
@@ -844,10 +820,9 @@ function getEffectiveLineEnd(
   lines: LineLyricsEntry[],
   index: number,
   line: LineLyricsEntry,
-  analysis?: AudioAnalysisData,
-  options?: {
-    hasBackgroundSegments?: boolean;
-  }
+  split: SplitWords,
+  hasBackgroundSegments: boolean,
+  analysis?: AudioAnalysisData
 ): number {
   const lineStart = Number.isFinite(line.StartTime) ? (line.StartTime as number) : 0;
   const rawLineEnd = Number.isFinite(line.EndTime)
@@ -864,25 +839,22 @@ function getEffectiveLineEnd(
   }
 
   const rawDuration = rawLineEnd - lineStart;
-  const backgroundMultiplier = options?.hasBackgroundSegments ? 1.2 : 1;
-  const isVocableLine = isVocableLikeLine(line.Text);
+  const backgroundMultiplier = hasBackgroundSegments ? 1.2 : 1;
+  const isVocableLine = isVocableLikeLine(line.Text, split);
   const vocableMultiplier = isVocableLine ? 1.65 : 1;
-  const predictedDuration = estimateSpokenLineDuration(
-    line.Text,
-    lineStart,
-    rawLineEnd,
-    analysis
-  ) * backgroundMultiplier * vocableMultiplier;
+  const base = getBaseSpokenLineDuration(line.Text, split(line.Text));
+  const pause = estimateCommaPauseDuration(line.Text, base, lineStart, rawLineEnd, analysis);
+  const predictedDuration = (base + pause) * backgroundMultiplier * vocableMultiplier;
 
   const suspiciousThreshold =
-    (options?.hasBackgroundSegments ? 1.95 : 1.6) *
+    (hasBackgroundSegments ? 1.95 : 1.6) *
     (isVocableLine ? 1.42 : 1);
 
   if (rawDuration <= predictedDuration * suspiciousThreshold) {
     return rawLineEnd;
   }
 
-  const trimMultiplier = options?.hasBackgroundSegments
+  const trimMultiplier = hasBackgroundSegments
     ? 1.1
     : isVocableLine
       ? 1.62
@@ -998,6 +970,7 @@ function getStaticLyricsTimingWindow(
 
 function buildStaticSyntheticLineLyrics(
   lyrics: any,
+  split: SplitWords,
   analysis?: AudioAnalysisData | null,
   fallbackDurationSeconds?: number
 ) {
@@ -1010,12 +983,16 @@ function buildStaticSyntheticLineLyrics(
     return null;
   }
 
-  const lineWeights = preparedLines.map((entry) =>
-    getEstimatedStaticLineDuration(entry.line.Text)
-  );
-  const gapWeights = preparedLines.slice(1).map((entry, index) =>
-    getStaticGapDuration(preparedLines[index].line.Text, entry.blankLinesBefore)
-  );
+  const lineWeights: number[] = [];
+  const gapWeights: number[] = [];
+  preparedLines.forEach(({ line }, index) => {
+    const text = line.Text;
+    const vocable = isVocableLikeLine(text, split);
+    const duration = getBaseSpokenLineDuration(text, split(text)) + getStaticCommaWeight(text);
+    lineWeights.push(vocable ? duration * 1.2 : duration);
+    const next = preparedLines[index + 1];
+    if (next) gapWeights.push(getStaticGapDuration(text, vocable, next.blankLinesBefore));
+  });
   const timingWindow = getStaticLyricsTimingWindow(
     lineWeights,
     gapWeights,
@@ -1044,7 +1021,7 @@ function buildStaticSyntheticLineLyrics(
     const lineText = entry.line.Text;
     const minimumLineDuration = Math.max(
       0.34,
-      splitWords(lineText).length * 0.09
+      split(lineText).length * 0.09
     );
     const targetLineDuration = Math.max(minimumLineDuration, lineWeights[index] * scale);
     const isLastLine = index === preparedLines.length - 1;
@@ -1114,6 +1091,10 @@ export function ConvertLineLyricsToExperimentalWordSync(
   lyrics: any,
   analysis?: AudioAnalysisData | null
 ) {
+  return convertLines(lyrics, createWordSplitter(), analysis);
+}
+
+function convertLines(lyrics: any, split: SplitWords, analysis?: AudioAnalysisData | null) {
   if (lyrics?.Type !== "Line" || !Array.isArray(lyrics.Content)) {
     return lyrics;
   }
@@ -1145,10 +1126,9 @@ export function ConvertLineLyricsToExperimentalWordSync(
       sourceLines,
       lineIndex,
       line,
-      analysis ?? undefined,
-      {
-        hasBackgroundSegments,
-      }
+      split,
+      hasBackgroundSegments,
+      analysis ?? undefined
     );
 
     if (!baseSegments.length) {
@@ -1177,7 +1157,7 @@ export function ConvertLineLyricsToExperimentalWordSync(
 
     baseSegments.forEach((segment, index) => {
       const range = segmentRanges[index] ?? { start: lineStart, end: lineEnd };
-      const generatedWords = buildWords(segment.text, range.start, range.end);
+      const generatedWords = buildWords(split(segment.text), range.start, range.end);
       if (!generatedWords.length) return;
 
       if (romanizedSegments?.[index]) {
@@ -1305,8 +1285,10 @@ export function ConvertStaticLyricsToExperimentalWordSync(
   analysis?: AudioAnalysisData | null,
   fallbackDurationSeconds?: number
 ) {
+  const split = createWordSplitter();
   const syntheticLineLyrics = buildStaticSyntheticLineLyrics(
     lyrics,
+    split,
     analysis,
     fallbackDurationSeconds
   );
@@ -1315,12 +1297,14 @@ export function ConvertStaticLyricsToExperimentalWordSync(
     return lyrics;
   }
 
-  return ConvertLineLyricsToExperimentalWordSync(syntheticLineLyrics, analysis);
+  return convertLines(syntheticLineLyrics, split, analysis);
 }
 
-function needsAppleWordSplit(text: string | undefined): boolean {
+function appleWordParts(text: string | undefined): WordUnit[] | null {
   const trimmed = text?.trim() ?? "";
-  return /[\s-]/.test(trimmed) && splitWords(trimmed, false).length > 1;
+  if (!/[\s-]/.test(trimmed)) return null;
+  const parts = splitWords(trimmed, false);
+  return parts.length > 1 ? parts : null;
 }
 
 function hasAppleWordSyncRepairs(lyrics: any): boolean {
@@ -1328,11 +1312,11 @@ function hasAppleWordSyncRepairs(lyrics: any): boolean {
   for (const line of lyrics.Content as SyllableLyricsEntry[]) {
     if (line.Type !== undefined && line.Type !== "Vocal") continue;
     for (const word of line.Lead?.Syllables ?? []) {
-      if (OPEN_BRACKET_TEST.test(word.Text) || needsAppleWordSplit(word.Text)) return true;
+      if (OPEN_BRACKET_TEST.test(word.Text) || appleWordParts(word.Text)) return true;
     }
     for (const background of line.Background ?? []) {
       for (const word of background.Syllables ?? []) {
-        if (needsAppleWordSplit(word.Text)) return true;
+        if (appleWordParts(word.Text)) return true;
       }
     }
   }
@@ -1346,17 +1330,13 @@ function splitAppleSyllables(syllables: GeneratedWord[]): {
   let splitSyllables: GeneratedWord[] | null = null;
 
   syllables.forEach((syllable, index) => {
-    if (!needsAppleWordSplit(syllable.Text)) {
+    const parts = appleWordParts(syllable.Text);
+    if (!parts) {
       splitSyllables?.push(syllable);
       return;
     }
 
-    const generatedWords = buildWords(
-      syllable.Text,
-      syllable.StartTime,
-      syllable.EndTime,
-      false
-    );
+    const generatedWords = buildWords(parts, syllable.StartTime, syllable.EndTime);
     // A span can end mid-word, such as "know to" followed by "gether".
     generatedWords[generatedWords.length - 1].IsPartOfWord = syllable.IsPartOfWord;
     for (const word of generatedWords) word.sung_by = syllable.sung_by;
