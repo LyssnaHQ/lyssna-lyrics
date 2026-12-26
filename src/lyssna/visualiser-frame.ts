@@ -37,11 +37,13 @@ export function collideWithVisualiser(body: Body, frame: VisualiserFrame, area: 
   const angle = body.angle * Math.PI / 180;
   const cosine = Math.cos(angle), sine = Math.sin(angle);
   const halfWidth = body.width * body.scale / 2, halfHeight = body.height * body.scale / 2;
-  const extentY = Math.abs(sine) * halfWidth + Math.abs(cosine) * halfHeight;
+  const widthX = halfWidth * cosine, widthY = halfWidth * sine;
+  const heightX = -halfHeight * sine, heightY = halfHeight * cosine;
+  const extentY = Math.abs(widthY) + Math.abs(heightY);
   const bottom = body.y + extentY;
   if (bottom <= area.top || body.y - extentY >= area.bottom) return;
 
-  const extentX = Math.abs(cosine) * halfWidth + Math.abs(sine) * halfHeight;
+  const extentX = Math.abs(widthX) + Math.abs(heightX);
   const slot = width / frame.heights.length;
   const first = Math.max(0, Math.floor((body.x - extentX - area.left) / slot));
   const last = Math.min(frame.heights.length - 1, Math.floor((body.x + extentX - area.left) / slot));
@@ -49,11 +51,6 @@ export function collideWithVisualiser(body: Body, frame: VisualiserFrame, area: 
   const canvasBar = Math.max(1, canvasSlot * VISUALISER_BAR_FILL);
   const pixelScale = width / frame.canvas.width;
   if (first > last) return;
-  const corners = [
-    [-halfWidth, -halfHeight], [halfWidth, -halfHeight],
-    [halfWidth, halfHeight], [-halfWidth, halfHeight],
-  ].map(([x, y]) => ({ x: body.x + x * cosine - y * sine, y: body.y + x * sine + y * cosine }));
-
   let overlap = 0;
   let contactX = 0;
   let contacts = 0;
@@ -66,19 +63,33 @@ export function collideWithVisualiser(body: Body, frame: VisualiserFrame, area: 
     const right = left + Math.round(canvasBar) * pixelScale;
     let foot = -Infinity;
     let footX = Math.max(left, Math.min(right, body.x));
-    for (let corner = 0; corner < corners.length; corner++) {
-      const a = corners[corner], b = corners[(corner + 1) % corners.length];
-      if (a.x >= left && a.x <= right && a.y > foot) {
-        foot = a.y;
-        if (sine !== 0) footX = a.x;
-      }
-      for (const edge of [left, right]) {
-        if (edge <= Math.min(a.x, b.x) || edge >= Math.max(a.x, b.x)) continue;
-        const y = a.y + (b.y - a.y) * (edge - a.x) / (b.x - a.x);
-        if (y > foot) {
-          foot = y;
-          if (sine !== 0) footX = edge;
+    if (sine === 0) {
+      if (body.x + extentX < left || body.x - extentX > right) continue;
+      foot = bottom;
+    } else {
+      // Walk the rotated corners clockwise, starting at the top left.
+      // A contact can be a corner or an edge crossing a side of the bar.
+      let ax = body.x - widthX - heightX, ay = body.y - widthY - heightY;
+      for (let corner = 0; corner < 4; corner++) {
+        const lower = corner === 1 || corner === 2;
+        const bx = body.x + (corner < 2 ? widthX : -widthX) + (lower ? heightX : -heightX);
+        const by = body.y + (corner < 2 ? widthY : -widthY) + (lower ? heightY : -heightY);
+        if (ax >= left && ax <= right && ay > foot) {
+          foot = ay;
+          footX = ax;
         }
+        const min = Math.min(ax, bx), max = Math.max(ax, bx);
+        for (let side = 0; side < 2; side++) {
+          const edge = side ? right : left;
+          if (edge <= min || edge >= max) continue;
+          const y = ay + (by - ay) * (edge - ax) / (bx - ax);
+          if (y > foot) {
+            foot = y;
+            footX = edge;
+          }
+        }
+        ax = bx;
+        ay = by;
       }
     }
     const penetration = foot - top;
