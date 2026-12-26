@@ -189,6 +189,12 @@ export function adjustRotation(body: Body, before: number, limit: number, speed:
   } else body.angle = next;
 }
 
+// The sum of the half-extents bounds the reach at every rotation.
+function outOfReach(a: Body, reachA: number, b: Body) {
+  const reach = reachA + (b.width + b.height) * b.scale / 2 + 2 * GRAVITY.spawnClearance;
+  return Math.abs(a.x - b.x) > reach || Math.abs(a.y - b.y) > reach;
+}
+
 /** Resolve contact along the shallowest axis of the rotated text boxes.
  * Reject distant pairs before computing rotations. */
 export function bounceWordsApart(bodies: Body[], field: Field) {
@@ -199,8 +205,7 @@ export function bounceWordsApart(bodies: Body[], field: Field) {
     const reachA = (a.width + a.height) * a.scale / 2;
     for (let j = 0; j < i; j++) {
       const b = bodies[j];
-      const reach = reachA + (b.width + b.height) * b.scale / 2 + 2 * GRAVITY.spawnClearance;
-      if (Math.abs(a.x - b.x) > reach || Math.abs(a.y - b.y) > reach) continue;
+      if (outOfReach(a, reachA, b)) continue;
       const overlap = spawnOverlap(a, b, normal);
       if (!overlap) continue;
       const { x, y } = normal;
@@ -232,17 +237,14 @@ export function spawn(
   reduced = false,
   rand = Math.random,
 ) {
-  // Beside artwork, words start in the lyrics column; they may drift
-  // around the artwork later but never appear there.
-  if (field.cover && field.layout) field = { ...field, area: field.layout };
-  const bounds = constraints(field);
+  const bounds = constraints(field, true);
   const startX = body.naturalX + (rand() * 2 - 1) * body.width * 1.35,
     startY = body.naturalY + (rand() * 2 - 1) * body.height * 1.35;
   const phase = rand() * Math.PI * 2,
-    area = playArea(field),
+    area = bounds.area,
     reach = Math.hypot(area.right - area.left, area.bottom - area.top);
-  let best = { ...body, x: startX, y: startY, angle: 0 },
-    bestOverlap = Infinity;
+  let best: Body | undefined;
+  let bestOverlap = Infinity;
   const attempts = reduced ? 1 : GRAVITY.spawnAttempts;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const distance = (reach * attempt) / (GRAVITY.spawnAttempts - 1),
@@ -254,17 +256,21 @@ export function spawn(
       angle: 0,
     };
     constrainBody(candidate, bounds);
-    const overlap = occupied.reduce(
-      (sum, other) => sum + spawnOverlap(candidate, other) ** 2,
-      0,
-    );
+    let overlap = 0;
+    const reachA = (candidate.width + candidate.height) * candidate.scale / 2;
+    for (const other of occupied) {
+      if (outOfReach(candidate, reachA, other)) continue;
+      overlap += spawnOverlap(candidate, other) ** 2;
+      // A partial sum already at the best score cannot win a tie.
+      if (overlap >= bestOverlap) break;
+    }
     if (overlap < bestOverlap) {
       best = candidate;
       bestOverlap = overlap;
     }
     if (overlap === 0) break;
   }
-  Object.assign(body, best);
+  Object.assign(body, best ?? { x: startX, y: startY, angle: 0 });
 }
 
 /** Reduced motion: shown lines sit centred and still, one row each. */

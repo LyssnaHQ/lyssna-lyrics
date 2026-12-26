@@ -166,12 +166,16 @@ interface Constraints {
 }
 
 const byField = new WeakMap<Field, Constraints>();
+const byLayout = new WeakMap<Field, Constraints>();
 const FOOTER_EXITS: Exit[] = ["left", "right", "top"];
 
-export function constraints(field: Field) {
-  const cached = byField.get(field);
+export function constraints(field: Field, spawning = false) {
+  // Words first appear in the lyrics column before drifting around artwork.
+  const layout = spawning && field.cover && field.layout;
+  const cache = layout ? byLayout : byField;
+  const cached = cache.get(field);
   if (cached) return cached;
-  const area = playArea(field);
+  const area = layout || playArea(field);
   const hard = field.cover ? [field.cover] : [];
   if (field.blockers) hard.push(...field.blockers);
   const gap = GRAVITY.obstacleClearance;
@@ -185,7 +189,7 @@ export function constraints(field: Field) {
     area, hard, padded, footer: field.footer,
     radius: availableRadius(area, field.cover),
   };
-  byField.set(field, result);
+  cache.set(field, result);
   return result;
 }
 
