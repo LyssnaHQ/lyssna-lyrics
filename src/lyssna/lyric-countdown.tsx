@@ -1,3 +1,4 @@
+import { fixed } from "./motion-format";
 import { forwardRef, memo, useLayoutEffect, useRef } from "react";
 import {
   CountdownSprings,
@@ -44,10 +45,10 @@ export const LyricCountdown = memo(forwardRef(function LyricCountdown({
       for (let i = 0; i < values.length; i++) {
         const dot = values[i];
         const style = ink[i];
-        style.setProperty("--dot-opacity", dot.opacity.toFixed(4));
-        style.setProperty("--dot-lift", dot.lift.toFixed(5));
-        style.setProperty("--dot-scale", dot.scale.toFixed(4));
-        style.setProperty("--dot-glow", dot.glow.toFixed(4));
+        style.setProperty("--dot-opacity", fixed(dot.opacity, 4));
+        style.setProperty("--dot-lift", fixed(dot.lift, 5));
+        style.setProperty("--dot-scale", fixed(dot.scale, 4));
+        style.setProperty("--dot-glow", fixed(dot.glow, 4));
       }
     };
     clock.current = paint;

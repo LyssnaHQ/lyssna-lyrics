@@ -1,3 +1,4 @@
+import { fixed } from "./motion-format";
 import { inkAt, type Piece } from "./highlighter-timing";
 
 /** Ink strength (its opacity) for a stretch drawn `widthEm` wide in
@@ -134,7 +135,7 @@ function gradient(stops: [number, number][]) {
   stops.sort((a, b) => a[0] - b[0]);
   if (stops.length === 1) stops.push([stops[0][0] + 1, stops[0][1]]);
   return `linear-gradient(90deg, ${stops
-    .map(([x, alpha]) => `rgb(0 0 0 / ${alpha.toFixed(3)}) ${x.toFixed(1)}px`)
+    .map(([x, alpha]) => `rgb(0 0 0 / ${fixed(alpha, 3)}) ${fixed(x, 1)}px`)
     .join(", ")})`;
 }
 

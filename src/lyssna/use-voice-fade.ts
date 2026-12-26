@@ -1,3 +1,4 @@
+import { fixed } from "./motion-format";
 import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { upperBound } from "../timeline";
 import { lineClock } from "./lyric-timeline";
@@ -57,7 +58,7 @@ export function useVoiceFade(
       const row = lines.current[i];
       if (!row || (!entering && playing && !row.hasAttribute("data-lyric-near"))) continue;
       const presence = 1 - (time - ends[i]) / VOICE_FADE_MS;
-      (row.firstElementChild as HTMLElement | null)?.style.setProperty("--voice-fade", presence.toFixed(4));
+      (row.firstElementChild as HTMLElement | null)?.style.setProperty("--voice-fade", fixed(presence, 4));
     }
   }, [fading, ends, playing]);
   useLayoutEffect(() => paintFade(lyricTime), [paintFade, lyricTime]);

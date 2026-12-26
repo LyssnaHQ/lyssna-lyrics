@@ -1,3 +1,4 @@
+import { fixed } from "./motion-format";
 import { laneMask, laneShade, type Lane, type Layout, type Stretch } from "./highlighter-layout";
 import type { Piece } from "./highlighter-timing";
 
@@ -14,7 +15,7 @@ const INK_SKEW_TANGENT = Math.tan(INK_SKEW * Math.PI / 180);
 const INK_LEAD_EM = 0.16;
 const INK_TAIL_EM = 0.1;
 
-const laneTilt = (seed: number) => (wobble(seed) * 0.6).toFixed(2);
+const laneTilt = (seed: number) => fixed(wobble(seed) * 0.6, 2);
 
 function stretchMotion(layout: Layout, stretch: Stretch) {
   const span = layout.spans[stretch.index];
@@ -134,7 +135,7 @@ function movingOutline(sections: InkSection[], left: number, top: number, tall: 
   }
   const width = Math.max(full, tip.x) - x;
   const height = bottom - y;
-  const point = (px: number, py: number) => `${(px - x).toFixed(2)} ${(py - y).toFixed(2)}`;
+  const point = (px: number, py: number) => `${fixed(px - x, 2)} ${fixed(py - y, 2)}`;
   const startRadius = Math.min(0.14 * em, ((edges[1] ?? tip).x - first.x) / 2, (first.bottom - first.top) / 2);
   const endRadius = Math.min(0.14 * em, (tip.x - (edges.at(-2) ?? first).x) / 2, (tip.bottom - tip.top) / 2);
   let upper = "";
@@ -223,13 +224,13 @@ export function paint(
     const origin = left + (outline?.x ?? 0);
     const shade = laneShade(lane, origin, pieces, em, time);
     const mask = laneMask(lane, origin, pieces, em, time);
-    const size = `100% 100%, ${(2.8 * em).toFixed(1)}px 100%`;
-    const place = `0 0, ${((wobble(seed - index) + 0.5) * 2.8 * em).toFixed(1)}px 0`;
+    const size = `100% 100%, ${fixed(2.8 * em, 1)}px 100%`;
+    const place = `0 0, ${fixed((wobble(seed - index) + 0.5) * 2.8 * em, 1)}px 0`;
     band.style.transform = outline ? `${stroke} translate(${outline.x}px, ${outline.y}px)` : stroke;
     band.style.width = `${outline?.width ?? full}px`;
     band.style.height = `${outline?.height ?? tall}px`;
     band.style.clipPath = outline?.clip
-      ?? `inset(0 ${Math.max(0, full - end).toFixed(1)}px 0 ${start.toFixed(1)}px round ${(0.14 * em).toFixed(1)}px)`;
+      ?? `inset(0 ${fixed(Math.max(0, full - end), 1)}px 0 ${fixed(start, 1)}px round ${fixed(0.14 * em, 1)}px)`;
     const previous = bandPaint.get(band);
     if (previous?.shade !== shade) band.style.setProperty("--shade", shade);
     if (previous?.mask !== mask) band.style.maskImage = band.style.webkitMaskImage = mask;

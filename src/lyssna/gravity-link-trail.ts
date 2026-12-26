@@ -1,3 +1,4 @@
+import { fixed } from "./motion-format";
 import { Spring } from "./motion-springs";
 
 type Point = { x: number; y: number };
@@ -13,7 +14,7 @@ const weights = Array.from({ length: segments + 1 }, (_, index) => {
 const pointList = () => weights.map(() => ({ x: 0, y: 0 }));
 
 const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
-const pair = ({ x, y }: Point) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+export const coordinates = ({ x, y }: Point) => `${fixed(x, 1)} ${fixed(y, 1)}`;
 
 export function interpolatePoint(a: Point, b: Point, fraction: number): Point {
   return { x: a.x + (b.x - a.x) * fraction, y: a.y + (b.y - a.y) * fraction };
@@ -22,13 +23,13 @@ export function interpolatePoint(a: Point, b: Point, fraction: number): Point {
 /** A cubic prefix that starts where the existing stroke ends. */
 export function cubicCommand(start: Point, first: Point, second: Point, end: Point, fraction: number) {
   if (fraction <= 0) return "";
-  if (fraction >= 1) return `C${pair(first)} ${pair(second)} ${pair(end)}`;
+  if (fraction >= 1) return `C${coordinates(first)} ${coordinates(second)} ${coordinates(end)}`;
   const left = interpolatePoint(start, first, fraction);
   const middle = interpolatePoint(first, second, fraction);
   const right = interpolatePoint(second, end, fraction);
   const control = interpolatePoint(left, middle, fraction);
   const tip = interpolatePoint(control, interpolatePoint(middle, right, fraction), fraction);
-  return `C${pair(left)} ${pair(control)} ${pair(tip)}`;
+  return `C${coordinates(left)} ${coordinates(control)} ${coordinates(tip)}`;
 }
 
 /** Neighbouring spring knots pass motion along the trail while the ends

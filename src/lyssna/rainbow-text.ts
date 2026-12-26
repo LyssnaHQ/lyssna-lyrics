@@ -1,3 +1,4 @@
+import { fixed } from "./motion-format";
 const cycleMs = 8000;
 const paintSelector = ".lyric-paint, .highlighter-piece:not(.emphasis), .highlighter-piece > .lyric-letter";
 const textLayers = ".lyric-main, .lyric-romanization, .lyric-translation";
@@ -33,7 +34,7 @@ export function alignRainbowText(blocks: Iterable<HTMLElement>) {
     }
   }
   for (const [piece, left] of offsets) setPaint(piece, "--rainbow-x", `${-left}px`);
-  for (const [glyph, hue] of glow) setPaint(glyph, "--rainbow-glow-ink", `oklch(0.82 0.15 ${hue.toFixed(2)})`);
+  for (const [glyph, hue] of glow) setPaint(glyph, "--rainbow-glow-ink", `oklch(0.82 0.15 ${fixed(hue, 2)})`);
 }
 
 export function watchLyricRows(scroll: HTMLElement, rainbow: boolean) {

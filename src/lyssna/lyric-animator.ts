@@ -1,3 +1,4 @@
+import { fixed } from "./motion-format";
 import { AnimationSchedule } from "./animation-schedule";
 import type { Lyrics } from "./types";
 import {
@@ -90,7 +91,7 @@ function sweep(target: Piece, ratio: number) {
   if (target.ratio === ratio) return;
   target.ratio = ratio;
   if (!target.paint) {
-    write(target, "--gradient-ratio", ratio.toFixed(4));
+    write(target, "--gradient-ratio", fixed(ratio, 4));
     return;
   }
   // Expand the horizontal sweep in lyrics.css once. The paint box includes
@@ -98,7 +99,7 @@ function sweep(target: Piece, ratio: number) {
   const overrun = (Math.max(0, ratio - 0.95) - Math.max(0, -0.15 - ratio)) * 20;
   const percent = 100 * ratio + 20 * overrun;
   const em = 0.35 * (1 - 2 * ratio + 0.6 * overrun);
-  target.paint.style.setProperty("--sweep-start-stop", `calc(${percent.toFixed(3)}% + ${em.toFixed(5)}em)`);
+  target.paint.style.setProperty("--sweep-start-stop", `calc(${fixed(percent, 3)}% + ${fixed(em, 5)}em)`);
 }
 
 function shadow(target: Piece, radius: string, opacity: number) {
@@ -106,8 +107,8 @@ function shadow(target: Piece, radius: string, opacity: number) {
     let filter = "";
     if (opacity >= 0.05) {
       const alpha = target.voice
-        ? `calc(var(--lyssna-playback-glow, 1) * ${opacity.toFixed(1)}%)`
-        : `${opacity.toFixed(1)}%`;
+        ? `calc(var(--lyssna-playback-glow, 1) * ${fixed(opacity, 1)}%)`
+        : `${fixed(opacity, 1)}%`;
       filter = `drop-shadow(0 0 ${radius} rgb(var(--lyric-glow-rgb, 255 255 255) / ${alpha}))`;
     }
     if (target.voice) {
@@ -115,12 +116,12 @@ function shadow(target: Piece, radius: string, opacity: number) {
       // even after this glyph has finished and stops receiving frame updates.
       const amount = Math.min(1, Math.max(0, ((target.ratio ?? -0.2) + 0.15) / 0.55)) * 0.52;
       if (amount > 0)
-        filter += ` drop-shadow(0 0 11px rgb(var(--voice-rgb) / calc(var(--voice-presence, 0) * var(--lyssna-playback-glow, 1) * ${amount.toFixed(4)})))`;
+        filter += ` drop-shadow(0 0 11px rgb(var(--voice-rgb) / calc(var(--voice-presence, 0) * var(--lyssna-playback-glow, 1) * ${fixed(amount, 4)})))`;
       else if (!filter) filter = "none";
     }
     write(target, "filter", filter);
   } else {
-    write(target, "--glow", opacity < 0.05 ? "" : `0 0 ${radius} color-mix(in srgb, var(--lyric-glow-color, white) ${opacity.toFixed(1)}%, transparent)`);
+    write(target, "--glow", opacity < 0.05 ? "" : `0 0 ${radius} color-mix(in srgb, var(--lyric-glow-color, white) ${fixed(opacity, 1)}%, transparent)`);
   }
 }
 
@@ -166,7 +167,7 @@ function animateAppleStyle(syllable: Syllable, time: number, reduceMotion: boole
     const distance = Math.abs(elapsed - (index + 0.5) * letterMs);
     const wave = 1 - smoothRamp(distance / Math.max(110, letterMs * 0.8));
     const lift = wave * wordEnvelope * 0.016;
-    write(letter, "translate", lift > 0 ? `0 ${(-lift).toFixed(4)}em` : "");
+    write(letter, "translate", lift > 0 ? `0 ${fixed(-lift, 4)}em` : "");
   }
 }
 
@@ -304,7 +305,7 @@ export class LyricAnimator {
     }
     // Finished lines stay in this list until a seek or song change.
     if (progress === 1 && this.wiping.get(index) === "1.0000") return;
-    const value = (1.2 * progress - 0.2).toFixed(4);
+    const value = fixed(1.2 * progress - 0.2, 4);
     if (this.wiping.get(index) === value) return;
     this.line(index)?.style.setProperty("--line-wipe", value);
     this.wiping.set(index, value);
@@ -449,12 +450,12 @@ export class LyricAnimator {
     if (target.lastScale === undefined || (scale !== target.lastScale &&
       (!tail || scaleDone || Math.abs(scale - target.lastScale) >= 0.0005))) {
       target.lastScale = scale;
-      write(target, "scale", scale.toFixed(4));
+      write(target, "scale", fixed(scale, 4));
     }
     if (target.lastLift === undefined || (lift !== target.lastLift &&
       (!tail || liftDone || Math.abs(lift - target.lastLift) >= 0.0005))) {
       target.lastLift = lift;
-      write(target, "translate", `0 ${lift.toFixed(4)}em`);
+      write(target, "translate", `0 ${fixed(lift, 4)}em`);
     }
     if (!glow) return;
     const strength = motion.glow.position * this.motionStrength;
@@ -464,7 +465,7 @@ export class LyricAnimator {
     target.lastGlow = strength;
     const radius = 4 + glow.blur * strength,
       opacity = Math.min(100, Math.max(0, strength * glow.opacity));
-    shadow(target, opacity < 0.05 ? "" : `${radius.toFixed(2)}px`, opacity);
+    shadow(target, opacity < 0.05 ? "" : `${fixed(radius, 2)}px`, opacity);
   }
   private updateWipes(time: number) {
     // During the lead-in the line is visible but still unfilled.
@@ -512,7 +513,7 @@ export class LyricAnimator {
       syllable.springs.step(goal, seconds, time >= syllable.end, false);
       const lift = syllable.springs.lift;
       if (lift.position !== lift.goal || lift.velocity) syllable.rest = undefined;
-      write(syllable, "translate", `0 ${lift.position.toFixed(4)}em`);
+      write(syllable, "translate", `0 ${fixed(lift.position, 4)}em`);
       awake ||= !lift.asleep;
     }
     return awake;

@@ -1,3 +1,4 @@
+import { fixed } from "./motion-format";
 import { highlighterPieces, inkAt } from "./highlighter-timing";
 import { measure, pathAt, type Layout } from "./highlighter-layout";
 import { highlighterAnchors, paint, setFloatingAnchors } from "./highlighter-paint";
@@ -183,7 +184,7 @@ export const HighlighterWords = memo(function HighlighterWords({
         if (fills[i] < 0 || (fills[i] === 1) !== (value === 1))
           spans[i].toggleAttribute("data-ink-complete", value === 1);
         if (spans[i].hasAttribute("data-sync-layer"))
-          spans[i].style.setProperty("--sync-ink", (value * 100).toFixed(2) + "%");
+          spans[i].style.setProperty("--sync-ink", fixed(value * 100, 2) + "%");
         fills[i] = value;
       }
     };

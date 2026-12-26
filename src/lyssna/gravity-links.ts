@@ -1,4 +1,5 @@
-import { cubicCommand, GravityLinkTrail, interpolatePoint } from "./gravity-link-trail";
+import { fixed } from "./motion-format";
+import { coordinates, cubicCommand, GravityLinkTrail, interpolatePoint } from "./gravity-link-trail";
 import { LINK_LEAD_MS, MAX_LINK_TRAVEL_MS, type Entity } from "./gravity-timeline";
 import { highlighterAnchors, type InkAnchor } from "./highlighter";
 import type { Body } from "./space-gravity";
@@ -71,9 +72,6 @@ function timeLink(from: Entity, to: Entity, a: TrailPose, b: TrailPose): TrailLi
   };
 }
 
-const coordinates = (point: { x: number; y: number }) =>
-  `${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
-
 function trailCurve(link: TrailLink, a: TrailPose, b: TrailPose, fraction: number, dt?: number) {
   const start = a.exit, end = b.entry;
   const reach = Math.min(160, Math.hypot(end.x - start.x, end.y - start.y) * 0.45);
@@ -118,9 +116,9 @@ function paintPass(sheet: SVGSVGElement, link: TrailLink, geometry: string, widt
     link.geometry = geometry;
     path.setAttribute("d", geometry);
   }
-  const size = `${width.toFixed(1)}px`;
-  const dash = trim > 0 ? `${(1 - trim).toFixed(4)} 2` : "none";
-  const offset = trim > 0 ? (-trim).toFixed(4) : "0";
+  const size = `${fixed(width, 1)}px`;
+  const dash = trim > 0 ? `${fixed(1 - trim, 4)} 2` : "none";
+  const offset = trim > 0 ? fixed(-trim, 4) : "0";
   if (link.size !== size) path.style.strokeWidth = link.size = size;
   if (link.dash !== dash || link.offset !== offset) {
     path.style.strokeDasharray = link.dash = dash;
