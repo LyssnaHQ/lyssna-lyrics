@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
-import shortcodes from "emojibase-data/en/shortcodes/iamcal.json";
+import shortcodes from "emojibase-data/en/shortcodes/iamcal.json?shortcodes&raw";
 import { useAnchoredPopover } from "../anchored-popover";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
@@ -13,9 +13,9 @@ function emojiNames() {
     ["slight_smile", "🙂"], ["rolling_eyes", "🙄"], ["hugging", "🤗"],
     ["clown", "🤡"], ["face_holding_back_tears", "🥹"], ["salute", "🫡"],
   ]);
-  for (const [hex, aliases] of Object.entries(shortcodes)) {
-    const glyph = String.fromCodePoint(...hex.split("-").map(code => parseInt(code, 16)));
-    for (const name of [aliases].flat()) {
+  for (const row of shortcodes.split("\n")) {
+    const [glyph, ...aliases] = row.split(" ");
+    for (const name of aliases) {
       if (!names.has(name)) names.set(name, glyph);
     }
   }
