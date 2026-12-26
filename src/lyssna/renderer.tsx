@@ -9,6 +9,7 @@ import { LyricAnimator, lyricEntryLead } from "./lyric-animator";
 import { useBlurDiagnostics } from "./blur-diagnostics";
 import { presetOf } from "./animator-tuning";
 import { frameDue } from "./frame-cap";
+import { measureLyricScroll } from "./lyric-scroll";
 import { markerColour, nextMarkerStarts, type InkFrames } from "./highlighter";
 import { OverlayScrollbar } from "../overlay-scrollbar";
 import { rainbowMode, watchLyricRows } from "./rainbow-text";
@@ -213,8 +214,7 @@ export function LyricsDisplay({
   const reflow = useRef<((shift: number) => void) | undefined>(undefined);
   const heldEnd = useRef<{ top: number; gap: number } | null>(null);
   /** The credits are in view at the scroll's target, so they hold. */
-  const holdEnd = useRef(false);
-  const scrollBounds = useRef<{ end: number; creditsTop: number; beforeCredits: HTMLElement | null }>(undefined);
+  const scrollBounds = useRef<ReturnType<typeof measureLyricScroll>>(undefined);
   // Where held credits rest, noted wherever the scroll settles (not only
   // at the very end: the current line can hold the scroll above it), so
   // the first frames of the dots opening are corrected too. A scroll event
@@ -223,7 +223,7 @@ export function LyricsDisplay({
   const noteHeldRest = (container: HTMLElement, settled: boolean, measuredTop?: number) => {
     const bounds = scrollBounds.current;
     const above = bounds?.beforeCredits;
-    if (!holdEnd.current || !above || !bounds) {
+    if (!above) {
       heldEnd.current = null;
       return;
     }
@@ -389,7 +389,6 @@ export function LyricsDisplay({
     if (!container || !line || !lyrics.synced) {
       spring.current.velocity = 0;
       scrollBounds.current = undefined;
-      holdEnd.current = false;
       heldEnd.current = null;
       container?.removeAttribute("data-hold-end");
       return;
@@ -456,73 +455,18 @@ export function LyricsDisplay({
     };
     const retarget = (confirmCue = false) => {
       lastPixel = undefined;
-      if (!container.clientHeight || !line.offsetHeight) return;
-      const stacked = container
-        .closest(".lyrics-page")
-        ?.classList.contains("narrow");
-      // Playback follows the line's centre, independent of artwork. Wide
-      // lyrics still begin above centre and stop at the padded credits.
-      // The Now playing card starts right under its header and keeps one
-      // faded line above the current one, as Spicy Lyrics' card does.
-      // Expanded over the whole panel, it reads like the lyrics page: the
-      // song starts a third down and the current line stays centred.
-      const card = compact && !captions && !container.closest(".lyric-preview.expanded");
-      const focus = card
-        ? Math.min(40, container.clientHeight * 0.14)
-        : container.clientHeight / 2;
-      const centred = !card;
-      // Minimal lyrics in full screen begin lower, as in Spicy Lyrics.
-      // Let the spacer follow the viewport without rewriting an inherited
-      // property on every resize and flushing styles for every syllable.
-      const leadTop = card ? "8px" : captions || (!compact && stacked)
-        ? `${Math.max(0, focus - (lines.current[0]?.offsetHeight ?? 0) / 2)}px`
-        : settings.lyrics_minimal && !compact && container.closest(".immersive") ? "40%" : "28%";
-      if (container.style.getPropertyValue("--lead-top") !== leadTop)
-        container.style.setProperty("--lead-top", leadTop);
-      const height = container.clientHeight;
-      const end = container.scrollHeight - height;
+      const bounds = measureLyricScroll({
+        container, line, first: lines.current[0], credits: scrollingCredits.current,
+        compact, captions, minimal: settings.lyrics_minimal,
+        harmonies, protectedLead, floor: backingFloor.current,
+      });
+      if (!bounds) return;
+      scrollBounds.current = bounds;
+      const { height, end, beforeCredits: above, creditsTop } = bounds;
       if (captions) setAtEnd(container.scrollTop >= end - 24);
-      const lineTop = line.offsetTop;
-      spring.current.target = Math.max(0, Math.min(end, lineTop + (centred ? line.offsetHeight / 2 : 0) - focus));
-      let leadLimit = end;
-      if (allowBacking && (harmonies.length || backingFloor.current !== undefined)) {
-        const base = spring.current.target;
-        // Keep the entire lead below the top fade. A short sidebar may
-        // have no room to move until the lead finishes.
-        leadLimit = protectedLead
-          ? Math.max(base, protectedLead.offsetTop - height * 0.10)
-          : end;
-        let target = Math.max(base, Math.min(leadLimit, backingFloor.current ?? base));
-        for (const harmony of harmonies) {
-          if (!harmony?.offsetHeight) continue;
-          const desired = harmony.offsetTop + (centred ? harmony.offsetHeight / 2 : 0) - focus;
-          const candidate = Math.min(end, leadLimit, desired);
-          if (!protectedLead || harmony.offsetTop + harmony.offsetHeight <= candidate + height * 0.88)
-            target = Math.max(target, candidate);
-        }
-        spring.current.target = target;
-        backingFloor.current = target > base ? target : undefined;
-      }
-      // Credits in view stay whole: when a pause's dots open near the end,
-      // the lyrics move up rather than the credits being pushed off the
-      // bottom. The current line still stays in view.
-      const credits = scrollingCredits.current;
-      // Read from the row above: held credits are sticky, which moves
-      // their own offsetTop.
-      const above = credits?.previousElementSibling as HTMLElement | null;
-      const aboveEnd = above ? above.offsetTop + above.offsetHeight : Infinity;
-      const creditsTop = aboveEnd + (credits ? credits.offsetHeight + (parseFloat(getComputedStyle(credits).marginTop) || 0) : 0) - height;
-      scrollBounds.current = { end, creditsTop, beforeCredits: above };
-      const holding =
-        !!above &&
-        aboveEnd < spring.current.target + height;
-      // The card keeps its faded line above the current one even here;
-      // aiming at the line's top edge slid it to the very top and back.
-      if (holding)
-        spring.current.target = Math.max(
-          spring.current.target,
-          Math.min(end, leadLimit, lineTop - (card ? focus : 0)),
-        );
+      backingFloor.current = bounds.floor;
+      spring.current.target = bounds.target;
+      const holding = !!above;
       // The dots grow over half a second; a spring chasing them would let
       // the credits dip out of view first. Shifting in the same frame keeps
       // them still while the lyrics move up.
@@ -539,7 +483,7 @@ export function LyricsDisplay({
       if (anchored) {
         const viewport = container.getBoundingClientRect();
         const scale = viewport.height / height || 1;
-        const gap = (viewport.bottom - above!.getBoundingClientRect().bottom) / scale;
+        const gap = (viewport.bottom - above.getBoundingClientRect().bottom) / scale;
         const shift = held.gap - gap;
         if (shift > 0) {
           container.scrollTop += shift;
@@ -559,7 +503,6 @@ export function LyricsDisplay({
       // Pinned only once the credits really sit in view: pinning them while
       // the scroll is still on its way, or in a card too short to reach
       // the target, drew them over the lines still below.
-      holdEnd.current = holding;
       container.toggleAttribute(
         "data-hold-end",
         holding && (anchored || creditsTop <= container.scrollTop + 2),
@@ -780,10 +723,11 @@ export function LyricsDisplay({
         onScroll={(event) => {
           const node = event.currentTarget;
           const writersEnd = hasScrollingWriters ? scrollingCredits.current : null;
-          let end = scrollBounds.current?.end ?? node.scrollHeight - node.clientHeight;
+          const bounds = scrollBounds.current;
+          let end = bounds?.end ?? node.scrollHeight - node.clientHeight;
           const pending = writtenTop.current;
           writtenTop.current = undefined;
-          let top = following && !holdEnd.current && pending !== undefined
+          let top = following && !bounds?.beforeCredits && pending !== undefined
             ? Math.max(0, Math.min(end, pending)) : node.scrollTop;
           if (!following && writersEnd) {
             end = Math.min(end, Math.max(0, writersEnd.offsetTop + writersEnd.offsetHeight - node.clientHeight));
