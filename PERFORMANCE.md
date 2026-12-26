@@ -104,6 +104,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 8e619008 | Bound the search by the best distance | 2,610,637 | 1,336.39 |
 | 1b992492 | Reuse repeated lines and adjacent pairs | 2,610,990 | 1,336.56 |
 | 090f7bb5 | Score short readings in one block | 2,611,239 | 1,336.72 |
+| 31a35fa3 | Share the suffix index across word and line reviews | 2,610,962 | 1,336.62 |
+| 030035d6 | Compare review words without temporary lists | 2,611,455 | 1,336.82 |
+| 0505eff7 | Compare submission timing directly | 2,612,279 | 1,337.08 |
 
 ## Clean builds at 6761838c
 
@@ -240,6 +243,13 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **End to end.** Matched 27,593 generated words including repeated lines and changed syllable splits, plus 3,762 lines with punctuation, Unicode case expansion, astral characters and pairs of adjacent lines. Nine-run median import times from b67c59d0 to 090f7bb5 for 65 lines of 18 letters fell from 18.26 to 0.48 ms with exact matches and 18.65 to 1.02 ms with near matches. For 120 lines of 32 letters with near matches, the median fell from 171.78 to 5.01 ms. For 70 lines of 64 letters with unrelated text it fell from 215.29 to 7.36 ms. These runs exclude network requests and the initial romanization engine.
 - **Repeated lines.** Against 8e619008, for 120 lines of 32 letters with 30 distinct lines, median time fell from 8.35 to 0.85 ms. Rebuilding the paired strings' offsets initially slowed unique drafts. Reusing single-line letter arrays and locating characters only for winners brought that case from 9.29 to 9.11 ms. A block-first loop for all lengths slowed 64-letter cases from 7.58 to 8.88 ms. Kept the column-first search for long patterns.
 - **Offline table.** Raising the single-byte cutoff from 240 to 254 only saved 24 module bytes and limited the number of distinct readings. Kept the wider range.
+
+## Submission review
+
+- **Review alignment.** Compared 57,932 diff rows, 14,167 category totals and 15,088 word pairs against 4bd29584, plus 16,129 pairs of short binary sequences. Nine-run medians for combined line diffs and category counts on 360 retimed lines fell from 7.41 to 0.33 ms and for 1,000 lines with every eighth line replaced from 58.28 to 1.53 ms.
+- **Review words.** Against 31a35fa3, matched 94,928 diff rows, 20,584 category totals and 24,822 alignment pairs. Matched 8,904 more inputs including empty words and literal separators. Another 96 previously threw when the joined texts matched but the second list was shorter. The new code compares timings only where a corresponding word exists. Manual string concatenation slowed several cases. Comparing words directly reduced the median over 23 runs of 1,000 independently cloned lines from 0.87 to 0.39 ms for retiming, 1.09 to 0.87 ms for singer changes and 0.90 to 0.72 ms for syllable changes.
+- **Sync comparison.** Matched 100,153 rows including 57,345 matched lines against 030035d6, plus ten skipped complete Apple retimes across 3,560 generated comparisons. Seventeen-run medians for 500 lines of 12 timed parts fell from 1.40 to 0.34 ms unchanged and 1.43 to 0.69 ms with singer changes. Reusing group arrays slowed unchanged drafts. Instead, matching syllable text bypasses grouping. For 1,200 lines, seven-run median retained heap per comparison across 12 results after forced GC fell from 489,901 to 125,965 bytes unchanged and 672,301 to 490,753 bytes with a highlighted word in every row. Measurements exclude XML parsing and rendering.
+- **Clean build.** At 0505eff7 a clean npm install added 19 packages, 825 files and 69,781,418 bytes. The vendor directory contained 31 files totaling 408,385 bytes. The production SHA-256 matched the working build. The event build stayed at 34,493 bytes. Across 21 alternating runs of Node SourceTextModule construction, median parse time fell from 43.12 ms for the master archive to 30.32 ms. Complete archived modules including notices went from 3,883,072 to 2,612,279 bytes and Node gzip from 1,622,209 to 1,346,682 bytes. The archived master differs slightly from the original local baseline due to checkout line endings.
 
 ## Follow-up measurements
 
