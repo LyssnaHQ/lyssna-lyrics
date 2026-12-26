@@ -1,4 +1,5 @@
 // Timing engine from Lyssna Lyrics Legacy, revision c3e02aa. Authored by iPixelGalaxy.
+import { collapseWhitespace } from "./whitespace";
 import type { Line, Word } from "./lyssna/types";
 import { createWordSplitter, splitWords, type WordUnit } from "./word-segmentation";
 export { getCjkSegmentationLocale } from "./word-segmentation";
@@ -86,12 +87,8 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
-function normalizeText(text: string | undefined): string {
-  return (text ?? "").replace(/\s+/g, " ").trim();
-}
-
 function stripBracketCharacters(text: string | undefined): string {
-  return normalizeText(text?.replace(BRACKET_CHARACTER_REGEX, " "));
+  return collapseWhitespace(text?.replace(BRACKET_CHARACTER_REGEX, " "));
 }
 
 function getTextWeight(text: string): number {
@@ -101,7 +98,7 @@ function getTextWeight(text: string): number {
 }
 
 function parseSegments(text: string | undefined): Segment[] {
-  const normalized = normalizeText(text);
+  const normalized = collapseWhitespace(text);
   if (!normalized) return [];
 
   if (!/[([{]/.test(normalized)) return [{ kind: "lead", text: normalized }];
@@ -248,7 +245,7 @@ function distributeRanges<T extends { text: string }>(
 function distributeTextByWeight(text: string, baseWords: string[]): string[] {
   if (!baseWords.length) return [];
 
-  const normalized = normalizeText(text);
+  const normalized = collapseWhitespace(text);
   if (!normalized) {
     return new Array(baseWords.length).fill("");
   }
@@ -308,7 +305,7 @@ function distributeTextByWeight(text: string, baseWords: string[]): string[] {
 function getTransformedWords(text: string | undefined, baseWords: string[]): string[] | null {
   if (!text) return null;
 
-  const normalized = normalizeText(text);
+  const normalized = collapseWhitespace(text);
   if (!normalized) return new Array(baseWords.length).fill("");
 
   const transformedWords = splitWords(normalized).map((unit) => unit.text);
@@ -479,7 +476,7 @@ function joinGeneratedWords(words: GeneratedWord[]): string {
 }
 
 function isVocableLikeLine(text: string, split: SplitWords): boolean {
-  const normalized = normalizeText(text).toLowerCase();
+  const normalized = collapseWhitespace(text).toLowerCase();
   if (!/[a-z]/.test(normalized)) return false;
 
   const words = split(normalized);
@@ -543,7 +540,7 @@ function getSegmentBoundaryPauseStrength(
 // A single internal comma qualifies. For two, require two words between them.
 function commaPrefixes(text: string): string[] | null {
   if (!text.includes(",")) return null;
-  const normalized = normalizeText(text);
+  const normalized = collapseWhitespace(text);
   const first = normalized.indexOf(",");
   if (first <= 0 || normalized.endsWith(",")) return null;
 

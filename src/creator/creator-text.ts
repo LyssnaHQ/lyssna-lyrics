@@ -1,3 +1,4 @@
+import { collapseWhitespace } from "../whitespace";
 import type { CreatorLine, CreatorUnit } from "./ttml-creator-model";
 import { bareSongPart, normalizeSongPart, sectionLabel, songSection, type SongSection } from "./song-parts";
 import { plainDraftWords, repeatedPieces, symbolPieces } from "./ttml-syllables";
@@ -87,7 +88,7 @@ export function geniusBackgrounds(text: string): string {
       continue;
     }
     const prefix = hasOppositePrefix(raw.trimStart()) ? OPPOSITE_PREFIX + " " : "";
-    main = (main + raw.slice(from)).replace(/\s+/g, " ").replace(/ (?=[,.!?])/g, "").trim();
+    main = collapseWhitespace(main + raw.slice(from)).replace(/ (?=[,.!?])/g, "");
     if (prefix) main = main.slice(OPPOSITE_PREFIX.length).trimStart();
     if (main) lines.push(prefix + main);
     for (const group of groups) {

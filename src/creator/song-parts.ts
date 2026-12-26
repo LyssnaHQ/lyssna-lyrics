@@ -1,3 +1,4 @@
+import { collapseWhitespace } from "../whitespace";
 import type { CreatorLine } from "./ttml-creator-model";
 import parts from "./song-part-names";
 
@@ -18,13 +19,7 @@ function partNames() {
 /** The Genius section a header names, like "Verse" for "Verso 2: Ana",
  *  or undefined for anything else. */
 export function songPart(header: string): string | undefined {
-  const text = header
-    .split(SINGER)[0]
-    .replace(/\s*\(.*?\)\s*/g, " ")
-    .replace(/\s+\d+$/, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  return partNames().get(text.toLowerCase()) ?? hyphenatedParts.get(songPartKey(text));
+  return songSection(header)?.part;
 }
 
 // Genius writes "[Verse 1: Nicki Minaj]"; "[Verse 1 - Nicki Minaj]" works too.
@@ -38,18 +33,14 @@ export interface SongSection {
 
 /** The section a header names, with who sings it when it says. */
 export function songSection(header: string): SongSection | undefined {
-  const part = songPart(header);
+  const separator = SINGER.exec(header);
+  const title = header.slice(0, separator?.index);
+  const text = collapseWhitespace(title.replace(/\(.*?\)/g, " ").replace(/\s\d+$/, ""));
+  const part = partNames().get(text.toLowerCase()) ?? hyphenatedParts.get(songPartKey(text));
   if (!part) return;
-  const at = header.search(SINGER);
-  const singer =
-    at < 0
-      ? ""
-      : header
-          .slice(at)
-          .replace(/^(:| [-–—] )/, "")
-          .replace(/\s+/g, " ")
-          .trim()
-          .slice(0, 80);
+  const singer = separator
+    ? collapseWhitespace(header.slice(separator.index + separator[0].length)).slice(0, 80)
+    : "";
   return singer ? { part, singer } : { part };
 }
 
@@ -75,7 +66,9 @@ const plainPartName = (text: string) => text.toLowerCase().replace(/[-–—\s]+
 const bareParts = new Map(SONG_PARTS.map((part) => [plainPartName(part), part]));
 
 export function bareSongPart(line: string): string | undefined {
-  const name = line.trim().replace(/\s*:$/, "").replace(/\s+\d+$/, "");
+  let name = line.trim();
+  if (name.endsWith(":")) name = name.slice(0, -1).trimEnd();
+  name = name.replace(/\s\d+$/, "").trimEnd();
   return bareParts.get(plainPartName(name)) ?? hyphenatedParts.get(songPartKey(name));
 }
 

@@ -1,3 +1,4 @@
+import { collapseWhitespace } from "../whitespace";
 import { Spicetify } from "./compat";
 import { normalizeText } from "./dom";
 import { wrappedImage } from "../wrapped-data";
@@ -6,10 +7,6 @@ import {
   type PlaylistFolderEntry,
   type PlaylistFolderPlaylistEntry,
 } from "./config";
-
-function normalizeLabel(value: string | null | undefined) {
-  return (value ?? "").replace(/\s+/g, " ").trim();
-}
 
 function slugify(value: string) {
   return value
@@ -32,7 +29,7 @@ function toFolderEntry(
 }
 
 function readString(value: unknown) {
-  return typeof value === "string" ? normalizeLabel(value) : "";
+  return typeof value === "string" ? collapseWhitespace(value) : "";
 }
 
 function looksLikeFolder(node: Record<string, unknown>) {
@@ -116,7 +113,7 @@ async function readMenuIndex(): Promise<MenuIndex> {
     const node = value as Record<string, unknown>;
     const uri = readString(node.uri);
     if (/^spotify:playlist:[A-Za-z0-9]+$/.test(uri)) {
-      const label = normalizeText(extractName(node));
+      const label = extractName(node).toLowerCase();
       if (label) names.set(label, names.has(label) && names.get(label) !== uri ? null : uri);
       if (node.canAdd !== false && !covers.has(uri)) {
         const images = Array.isArray(node.images) ? node.images : [];
@@ -280,7 +277,7 @@ async function scanPlaylistFoldersFromApi(): Promise<PlaylistFolderEntry[] | nul
 
 function getTextFromRow(row: HTMLElement) {
   const texts = Array.from(row.querySelectorAll<HTMLElement>("span, div, a, button"))
-    .map((element) => normalizeLabel(element.textContent))
+    .map((element) => collapseWhitespace(element.textContent))
     .filter(Boolean);
 
   return texts.find((text) => text.length > 1) ?? "";
@@ -317,13 +314,13 @@ function scanPlaylistFoldersFromSidebar(): PlaylistFolderEntry[] {
 
     for (const row of rows) {
       const name =
-        normalizeLabel(row.getAttribute("aria-label")) ||
-        normalizeLabel(row.getAttribute("title")) ||
+        collapseWhitespace(row.getAttribute("aria-label")) ||
+        collapseWhitespace(row.getAttribute("title")) ||
         getTextFromRow(row);
 
       if (!name) continue;
 
-      const blob = normalizeLabel(
+      const blob = collapseWhitespace(
         [
           row.getAttribute("aria-label"),
           row.getAttribute("data-testid"),

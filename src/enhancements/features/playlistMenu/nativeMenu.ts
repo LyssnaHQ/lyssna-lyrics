@@ -1,3 +1,4 @@
+import { collapseWhitespace } from "../../../whitespace";
 import { Spicetify } from "../../compat";
 import { menuSelectors, getEncoreSubmenu, normalizeText, openEncoreSubmenu } from "../../dom";
 import {
@@ -495,18 +496,17 @@ export async function extractDirectAddablePlaylistEntries(popupMenu: HTMLElement
       continue;
     }
 
-    const actionLabel = row
+    const actionLabel = collapseWhitespace(row
       .querySelector<HTMLElement>(
         ".main-contextMenu-menuItemLabel, [data-encore-id='text'], .TypeElement-type-mesto"
       )
-      ?.textContent?.replace(/\s+/g, " ")
-      .trim();
+      ?.textContent);
 
     if (!actionLabel) {
       continue;
     }
 
-    const normalizedActionLabel = normalizeText(actionLabel);
+    const normalizedActionLabel = actionLabel.toLowerCase();
     if (normalizedActionLabel === "new playlist" || isBlockedPlaylistName(normalizedActionLabel)) {
       continue;
     }

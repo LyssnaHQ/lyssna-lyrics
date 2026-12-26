@@ -1,3 +1,4 @@
+import { collapseWhitespace } from "../whitespace";
 import { cancelEvent } from "../listen";
 export function someNode(nodes: NodeList, accept: (node: Node) => boolean) {
   for (let i = 0; i < nodes.length; i++) {
@@ -25,7 +26,7 @@ export function changedTreeMatches(record: MutationRecord, selector: string, ign
 }
 
 export function normalizeText(value: string | null | undefined) {
-  return (value ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  return collapseWhitespace(value).toLowerCase();
 }
 
 export function isElementVisible(element: HTMLElement) {

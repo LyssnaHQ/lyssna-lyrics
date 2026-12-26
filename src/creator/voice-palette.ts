@@ -1,3 +1,4 @@
+import { collapseWhitespace } from "../whitespace";
 import { artistNames, voicesOf } from "./song-parts";
 
 export const LYSSNA_NS = "https://lyssna.org/ns/ttml";
@@ -48,7 +49,7 @@ export function applyVoicePalette<T extends ColoredSection>(lines: T[], palette:
 
 /** How the API compares artists' names. */
 export const artistKey = (name: string) =>
-  name.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+  collapseWhitespace(name.normalize("NFC")).toLowerCase();
 
 export interface StoredVoiceColor {
   name: string;

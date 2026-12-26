@@ -1,3 +1,4 @@
+import { collapseWhitespace } from "./whitespace";
 import type { Host, TtmlTrack, Track } from "./host";
 import { loadLocalLyrics, saveLocalLyrics, type LoadMode } from "./local-lyrics";
 import type { TransferLyrics } from "./lyssna/transfer-format";
@@ -49,7 +50,7 @@ function songHint(filename: string, xml?: Document) {
   const isrc = rawIsrc && /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(rawIsrc) ? rawIsrc : undefined;
   const words = title ? [title, ...values("artists")].join(" ")
     : (filenameId ? stem.replace(filenameId, " ") : stem).replace(/ - |[_.]/g, " ");
-  return { id: values("spotifyId").map(spotifyId).find(Boolean) ?? filenameId, isrc, query: words.trim().replace(/\s+/g, " ") };
+  return { id: values("spotifyId").map(spotifyId).find(Boolean) ?? filenameId, isrc, query: collapseWhitespace(words) };
 }
 
 function withSpotifyId(text: string, id: string) {

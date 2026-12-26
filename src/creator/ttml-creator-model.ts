@@ -1,3 +1,4 @@
+import { collapseWhitespace } from "../whitespace";
 import { reviewLyrics, reviewSections, type GeniusChanges, type GeniusKind } from "./genius-review";
 export type { GeniusChanges, GeniusKind } from "./genius-review";
 import {
@@ -372,7 +373,7 @@ function namedVerses(text: string) {
   return text.replace(
     /^([\uE000-\uE003]*)\[([^\]\n]+)\]([\uE000-\uE003]*)[ \t]*$/gm,
     (line, open: string, header: string, close: string) => {
-      const name = unmark(header).replace(/\s+/g, " ").trim();
+      const name = collapseWhitespace(unmark(header));
       const section = sectionOf(`[${name}]`);
       if (!section && (!/\p{L}/u.test(name) || /[:?]/.test(name))) return line;
       const result = section ? line : `${open}[Verse: ${header.trim()}]${close}`;

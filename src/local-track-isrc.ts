@@ -1,3 +1,4 @@
+import { collapseWhitespace } from "./whitespace";
 import { setBounded } from "./bounded-cache";
 import { readLocalJson, writeLocalJson } from "./local-storage";
 import { useEffect, useState } from "react";
@@ -13,9 +14,7 @@ export function recordingName(name?: string) {
   // ASCII is already in NFKC. Normalize before trimming because some
   // compatibility characters decompose to whitespace.
   if (/[^\x00-\x7f]/.test(name)) name = name.normalize("NFKC");
-  name = name.trim();
-  if (/[^\S ]| {2}/.test(name)) name = name.replace(/\s+/g, " ");
-  return name.toLowerCase();
+  return collapseWhitespace(name).toLowerCase();
 }
 const albumName = (name?: string) => recordingName(name).replace(/\s+-\s+(single|ep)$/, "");
 const matchStorageKey = (trackId: string) => `lyssna-lyrics.local-isrc:${trackId}`;
