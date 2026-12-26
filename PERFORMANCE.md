@@ -370,6 +370,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | d2711d6c | Bound worker queue scans and index waveform bins directly | 2,528,006 | 1,334.14 |
 | 1084eb9b | Rebuild only overlapping waveform buckets | 2,528,166 | 1,334.22 |
 | 36cba976 | Move waveform loading and gap filling into one hook | 2,528,331 | 1,334.32 |
+| fd3f8fd2 | Reuse waveform column boundaries and simplify highlights | 2,528,261 | 1,334.31 |
+| 063d1aa0 | Update playback text nodes in place | 2,528,341 | 1,334.46 |
+| 3d43adab | Share the spectrogram frame with follow scrolling | 2,528,328 | 1,334.47 |
+| 06106f8c | Move ruler and beat painting out of the component and reuse labels | 2,528,525 | 1,334.51 |
 
 ## Clean builds at 6761838c
 
@@ -983,6 +987,14 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Recording.** Compared with 8903df11 over 11,520 simulated batches including out-of-order saves, clear events, read failures, missing tiles and durations up to 4,001 seconds. Matched 52,678 worker requests and 11,461 snapshots. With a recording present, retain a 4,800-byte scratch array across updates and reset the entire overlapping bucket range so peaks can also decrease. Over 13 pairs of single-second updates, 40 updates to 180 seconds took 16.62 vs 2.53 ms, 24 to 600 seconds 16.48 vs 1.57 ms, eight to 2,400 seconds 12.52 vs 0.59 ms. Ten initial 600-second loads took 7.45 vs 3.17 ms. Looking up only adjacent keys helped the longest updates slightly but slowed initial loads, so kept the interval filter. Excludes worker, database and codec costs.
 - **Fallback.** Matched loaded values and calls over 6,750 simulated renders with late or failed reads, changed tracks and imported audio. With immutable inputs, complete recordings or absent fallback data can pass through unchanged. Over 15 pairs, 900 complete merges took 10.47 vs 0.87 ms and mixed merges 15.89 vs 1.72 ms. Excludes rendering and React scheduling.
 - **Size.** Accepted 642 additional bytes. Clean 36cba976 reproduced the working bundle, with 1,342,227 bytes gzip including notices. Beat Saber and seasonal builds also compiled in the clean archive.
+
+## Timeline painting and scrolling
+
+- **Geometry.** Matched 7,586,549 path coordinates across 3,500 simulated sizes and 5,000 selected-span traces. Over 19 alternating minified Vite and Node pairs, 600 paths at 800 pixels took 7.38 vs 6.37 ms, 360 at 1,440 pixels 7.53 vs 6.60 ms and 220 at 2,440 pixels 7.54 vs 6.57 ms. Storing all smoothed radii doubled scratch bytes and slowed these cases.
+- **Labels.** Compared 155,000 simulated Creator steps and 192,000 seek events. For 120 seconds at 120 Hz, 4,800 text replacements became two initial writes and 2,518 character changes. In each of fullscreen and popout, 180 replacements became one initial write and 179 edits. Dragging made 2,747 character edits in place. Seek timing in the synthetic model was flat to slightly slower. The target is fewer child list mutations.
+- **Scrolling.** Matched 140,000 simulated frames including jumps, layout paints, dragging, manual pans and centered playback. In 36,000 frames the seek revision reads halved from 72,000 to 36,000. With standard follow scrolling the two clock reads per tick fell from 72,000 to 36,027 total. Node timing varied between runs.
+- **Guides.** Matched 2,143,778 drawing commands across 29,400 ruler and beat grid pairs. Fill style assignments fell from 2,143,778 to 1,052,128 and label formats from 267,592 to 69,511. The label cache holds at most one viewport plus two slots. Over 15 pairs, 5,000 scrolls at 200 pixels per second took 10.10 vs 4.98 ms for the ruler and 8.54 vs 6.48 ms for the beat grid. Verified identity scaling on 200 switches to offscreen drawing at ten display scales. Previously the direct drawing scale could also apply to the backing image.
+- **Scope.** These are simulated DOM, canvas and clock measurements. Browser painting, layout and GPU costs remain unmeasured. Clean 06106f8c reproduced the plugin and both companion builds compiled. With notices, Node gzip measured 1,342,381 bytes. Over 21 pairs, median module construction was 42.87 ms on archived master and 30.22 ms here.
 
 ## Follow-up measurements
 
