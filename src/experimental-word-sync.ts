@@ -521,9 +521,9 @@ function firstIntervalEndingAtOrAfter(intervals: TimeInterval[], time: number): 
 
 function getSegmentBoundaryPauseStrength(
   analysis: AudioAnalysisData,
-  boundaryTime: number
+  boundaryTime: number,
+  currentSegmentIndex = firstIntervalEndingAtOrAfter(analysis.segments, boundaryTime)
 ): number {
-  const currentSegmentIndex = firstIntervalEndingAtOrAfter(analysis.segments, boundaryTime);
   const currentSegment = analysis.segments[currentSegmentIndex];
   if (!currentSegment || boundaryTime < currentSegment.start) {
     return 0;
@@ -661,14 +661,6 @@ function estimateCommaPauseDuration(
   return Math.min(pauseDuration, feelsTooLong ? 0.34 : 0.24);
 }
 
-function getBoundaryScore(
-  boundaryTime: number,
-  targetTime: number,
-  biasPenalty: number = 0
-): number {
-  return Math.abs(boundaryTime - targetTime) + biasPenalty;
-}
-
 function getBestBoundaryAroundTarget(
   analysis: AudioAnalysisData | null | undefined,
   targetTime: number,
@@ -701,11 +693,12 @@ function getBestAudioBoundary(
 ): number | null {
   if (!analysis) return null;
 
-  const minBoundary = lineStart + 0.12;
-  const maxBoundary = rawLineEnd - 0.08;
-  if (maxBoundary <= minBoundary) {
-    return null;
-  }
+  // An accepted boundary scores at most 0.42 + 0.30. Even the largest
+  // pause bonus (0.16) cannot make a point over a second away beat it.
+  if (rawLineEnd - 0.08 <= lineStart + 0.12) return null;
+  const minBoundary = Math.max(lineStart + 0.12, targetLineEnd - 1);
+  const maxBoundary = Math.min(rawLineEnd - 0.08, targetLineEnd + 1);
+  if (maxBoundary < minBoundary) return null;
 
   let bestBoundary: number | null = null;
   let bestScore = Number.POSITIVE_INFINITY;
@@ -720,26 +713,23 @@ function getBestAudioBoundary(
     }
 
     const pauseBias = preferPauseBoundaries ? pauseStrength * 0.16 : pauseStrength * 0.08;
-    const score = getBoundaryScore(boundaryTime, targetLineEnd, penalty - pauseBias);
+    const score = Math.abs(boundaryTime - targetLineEnd) + (penalty - pauseBias);
     if (score < bestScore) {
       bestScore = score;
       bestBoundary = boundaryTime;
     }
   };
 
+  let previousEnd = -Infinity;
   for (let index = firstIntervalEndingAtOrAfter(analysis.segments, minBoundary); index < analysis.segments.length; index++) {
     const segment = analysis.segments[index];
     const segmentEnd = segment.start + segment.duration;
     if (segmentEnd > maxBoundary) break;
-    const pauseStrength = getSegmentBoundaryPauseStrength(analysis, segmentEnd);
-    const penalty = preferPauseBoundaries
-      ? pauseStrength >= 0.2
-        ? 0
-        : 0.22
-      : pauseStrength >= 0.2
-        ? 0
-        : 0.08;
-
+    // Equal end times always use the first matching segment.
+    if (segmentEnd === previousEnd) continue;
+    previousEnd = segmentEnd;
+    const pauseStrength = getSegmentBoundaryPauseStrength(analysis, segmentEnd, index);
+    const penalty = pauseStrength >= 0.2 ? 0 : preferPauseBoundaries ? 0.22 : 0.08;
     considerBoundary(segmentEnd, penalty, pauseStrength);
   }
 
