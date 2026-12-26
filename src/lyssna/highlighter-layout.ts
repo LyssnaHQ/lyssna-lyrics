@@ -53,14 +53,14 @@ export interface Layout {
   lanes: Lane[];
   length: number;
   em: number;
-  spans: HTMLElement[];
+  spans: readonly HTMLElement[];
+  motions: WeakMap<Node, { scale: number; x: number; y: number } | null>;
   inkOrigin?: { x: number; y: number };
 }
 
 /** Measures the unanimated rows and pieces once per layout. The ink can
  *  follow syllable transforms without measuring the text again. */
-export function measure(root: HTMLElement, pieces: Piece[], floating: boolean): Layout {
-  const spans = [...root.querySelectorAll<HTMLElement>(".highlighter-piece")];
+export function measure(root: HTMLElement, spans: readonly HTMLElement[], pieces: Piece[], floating: boolean): Layout {
   const style = getComputedStyle(root);
   const em = parseFloat(style.fontSize) || 16;
   const rtl = !floating && style.direction === "rtl";
@@ -101,7 +101,7 @@ export function measure(root: HTMLElement, pieces: Piece[], floating: boolean): 
     length += lane.right - lane.left;
   }
   const inkOrigin = floating ? { x: root.offsetLeft, y: root.offsetTop } : undefined;
-  return { lanes, length, em, spans, inkOrigin };
+  return { lanes, length, em, spans, inkOrigin, motions: new WeakMap() };
 }
 
 /** How far along the pen's path the tip is at `time`. */

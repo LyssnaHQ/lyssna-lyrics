@@ -118,10 +118,11 @@ export const HighlighterWords = memo(function HighlighterWords({
     if (!element || !sheet) return;
     const floating = element.closest<HTMLElement>(".gravity-word");
     const state = pen.current;
+    const spans = [...element.querySelectorAll<HTMLElement>(".highlighter-piece")];
     const read = () => {
       const now = performance.now();
       const resized = !layout.current;
-      const current = (layout.current ??= measure(element, pieces, !!floating));
+      const current = (layout.current ??= measure(element, spans, pieces, !!floating));
       if (latest.current === -Infinity && floating) {
         return () => setFloatingAnchors(floating, current, seed);
       }
@@ -166,10 +167,12 @@ export const HighlighterWords = memo(function HighlighterWords({
       if (floating || latest.current !== -Infinity) step();
     });
     observer.observe(element);
-    const moving = new MutationObserver(() => {
+    const moving = new MutationObserver(records => {
+      // Unchanged syllables keep their transforms until the next resize.
+      const motions = layout.current?.motions;
+      if (motions) for (const record of records) motions.delete(record.target);
       if (latest.current !== -Infinity) step();
     });
-    const spans = element.querySelectorAll<HTMLElement>(".highlighter-piece");
     const fills = new Float64Array(spans.length).fill(-1);
     fill.current = position => {
       for (let i = 0; i < spans.length; i++) {

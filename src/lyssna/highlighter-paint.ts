@@ -17,14 +17,22 @@ const INK_TAIL_EM = 0.1;
 const laneTilt = (seed: number) => (wobble(seed) * 0.6).toFixed(2);
 
 function stretchMotion(layout: Layout, stretch: Stretch) {
-  const { style } = layout.spans[stretch.index];
+  const span = layout.spans[stretch.index];
+  const cached = layout.motions.get(span);
+  if (cached !== undefined) return cached;
+  const { style } = span;
   const scale = Number(style.scale) || 1;
   const translate = style.translate;
   const lift = (parseFloat(translate.slice(translate.lastIndexOf(" ") + 1)) || 0) * layout.em;
-  if (Math.abs(lift) <= 0.2 && Math.abs(scale - 1) <= 0.004) return;
+  if (Math.abs(lift) <= 0.2 && Math.abs(scale - 1) <= 0.004) {
+    layout.motions.set(span, null);
+    return null;
+  }
   const pivotX = (stretch.left + stretch.right) / 2;
   const pivotY = stretch.top * 0.25 + stretch.bottom * 0.75;
-  return { scale, x: pivotX * (1 - scale), y: lift + pivotY * (1 - scale) };
+  const motion = { scale, x: pivotX * (1 - scale), y: lift + pivotY * (1 - scale) };
+  layout.motions.set(span, motion);
+  return motion;
 }
 
 /** Links attach to the full word, so the sync highlight can sweep over it
