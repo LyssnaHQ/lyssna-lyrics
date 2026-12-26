@@ -7,7 +7,7 @@ import { lyssnaInstallReady } from "../lyssna-api";
 import type { LyssnaNotifications } from "../lyssna-notifications";
 import { isReviewerNotification } from "./submission-feedback";
 import { canReview } from "./review-api";
-import { clearPendingReviews, pendingSnapshot, readOpenReviews, watchPendingReviews } from "./pending-reviews";
+import { clearPendingReviews, pendingReviewCount, refreshOpenReviews, watchPendingReviews } from "./pending-reviews";
 import { ignoredReviews } from "./review-ignore";
 import { bellAnchor, topbar } from "../topbar";
 
@@ -36,9 +36,12 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
     placement = value;
     logDiagnostic?.("review", "toolbar", { placement });
   };
+  let renderedTitle: string | undefined;
   const renderCount = (count: number) => {
-    button.title = reviewer ? `${label}, ${count} pending review` : count ? `${label}, ${count > 99 ? "99+" : count} ${count === 1 ? "item needs" : "items need"} attention` : label;
-    button.setAttribute("aria-label", button.title);
+    const title = reviewer ? `${label}, ${count} pending review` : count ? `${label}, ${count > 99 ? "99+" : count} ${count === 1 ? "item needs" : "items need"} attention` : label;
+    if (renderedTitle === title) return;
+    renderedTitle = button.title = title;
+    button.setAttribute("aria-label", title);
     root.render(<>
       <ClipboardCheck size={20} aria-hidden="true" />
       {count > 0 && <span className="lyssna-review-count" aria-hidden="true">{count > 99 ? "99+" : count}</span>}
@@ -46,16 +49,14 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
   };
   const updateCount = () => {
     const ignored = ignoredReviews.all();
-    if (reviewer) {
-      const rows = pendingSnapshot(account);
-      return renderCount(rows?.filter(row => row.submitter_id !== account && !ignored.has(row.id)).length ?? 0);
-    }
+    if (reviewer) return renderCount(pendingReviewCount(account, ignored));
     const ids = new Set<string>();
     for (const entry of notifications.snapshot().entries) {
       if (entry.read) continue;
       const id = entry.payload?.submission_id;
-      if (isReviewerNotification(entry) && id && ignored.has(id)) continue;
-      if (isReviewerNotification(entry) || entry.kind === "submission.changes_requested" || entry.kind === "submission.comment")
+      const review = isReviewerNotification(entry);
+      if (review && id && ignored.has(id)) continue;
+      if (review || entry.kind === "submission.changes_requested" || entry.kind === "submission.comment")
         ids.add(id ?? entry.id);
     }
     renderCount(ids.size);
@@ -104,7 +105,7 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
       reviewer = nextReviewer;
       updateCount();
       if (reviewer && account && !document.hidden && !pressed)
-        void readOpenReviews(account, 90_000).catch(() => {});
+        void refreshOpenReviews(account, 90_000).catch(() => {});
       sync();
       if (allowed && !hadAccess) restore();
     };

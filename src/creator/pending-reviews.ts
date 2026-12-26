@@ -1,18 +1,24 @@
+import { createChangeListeners } from "../change-listeners";
 import { openReviews, type ReviewSubmission } from "./review-api";
 
 // The toolbar and clipboard share one account's open submissions, including in-flight reads.
-type Snapshot = { account: string; rows: ReviewSubmission[]; fetched: number };
+type Snapshot = {
+  account: string;
+  rows: ReviewSubmission[];
+  fetched: number;
+  sorted?: boolean;
+};
 let snapshot: Snapshot | undefined;
-let request: { token: symbol; account: string; result: Promise<ReviewSubmission[]> } | undefined;
-const listeners = new Set<() => void>();
+let request: { token: symbol; account: string; result: Promise<Snapshot> } | undefined;
+const { subscribe: watchPendingReviews, notify } = createChangeListeners();
+export { watchPendingReviews };
 
-export function watchPendingReviews(update: () => void) {
-  listeners.add(update);
-  return () => listeners.delete(update);
-}
-
-export function pendingSnapshot(account?: string) {
-  return snapshot?.account === account ? snapshot?.rows.filter(row => row.status === "pending") : undefined;
+export function pendingReviewCount(account: string | undefined, ignored: ReadonlyMap<string, string>) {
+  if (!snapshot || snapshot.account !== account) return 0;
+  let count = 0;
+  for (const row of snapshot.rows)
+    if (row.status === "pending" && row.submitter_id !== account && !ignored.has(row.id)) count++;
+  return count;
 }
 
 export function clearPendingReviews() {
@@ -24,12 +30,12 @@ export function removePendingReview(account: string, id: string) {
   if (request?.account === account) request = undefined;
   if (snapshot?.account !== account) return;
   snapshot = { account, rows: snapshot.rows.filter(row => row.id !== id), fetched: 0 };
-  listeners.forEach(update => update());
+  notify();
 }
 
-export async function readOpenReviews(account: string, maxAge: number) {
+export async function refreshOpenReviews(account: string, maxAge: number): Promise<Snapshot> {
   if (request?.account === account) return request.result;
-  if (snapshot?.account === account && Date.now() - snapshot.fetched < maxAge) return snapshot.rows;
+  if (snapshot?.account === account && Date.now() - snapshot.fetched < maxAge) return snapshot;
   const token = Symbol();
   const result = (async () => {
     const reviews = new Map<string, ReviewSubmission>();
@@ -40,14 +46,26 @@ export async function readOpenReviews(account: string, maxAge: number) {
       for (const item of page) reviews.set(item.id, item);
       if (page.length < 200 || previous === reviews.size) break;
     }
-    const rows = [...reviews.values()].sort((a, b) =>
-      Number(b.priority) - Number(a.priority) ||
-      Date.parse(a.priority_at ?? a.submitted_at) - Date.parse(b.priority_at ?? b.submitted_at) || a.id.localeCompare(b.id));
-    snapshot = { account, rows, fetched: Date.now() };
-    listeners.forEach(update => update());
-    return rows;
+    const next = { account, rows: [...reviews.values()], fetched: Date.now() };
+    snapshot = next;
+    notify();
+    return next;
   })();
   request = { token, account, result };
   try { return await result; }
   finally { if (request?.result === result) request = undefined; }
+}
+
+// The toolbar only needs a count. Sort once when the clipboard actually
+// opens, parsing each priority timestamp once even across multiple pages.
+export async function readOpenReviews(account: string, maxAge: number) {
+  const current = await refreshOpenReviews(account, maxAge);
+  if (current.sorted) return current.rows;
+  current.rows = current.rows
+    .map(item => ({ item, at: Date.parse(item.priority_at ?? item.submitted_at) }))
+    .sort((a, b) => Number(b.item.priority) - Number(a.item.priority) ||
+      a.at - b.at || a.item.id.localeCompare(b.item.id))
+    .map(row => row.item);
+  current.sorted = true;
+  return current.rows;
 }
