@@ -44,7 +44,7 @@ await build({ build: { outDir: join(output, "bundle") } });
 
 const payload = join(output, "bundle", "plugin.mjs");
 const notices = readFileSync("THIRD_PARTY_NOTICES.md", "utf8");
-const licenses = ["lucide-react/LICENSE", "country-flag-icons/LICENSE", "@kawarp/core/LICENSE", "transliteration/LICENSE.txt", "@zip.js/zip.js/LICENSE",
+const licenses = ["lucide-react/LICENSE", "country-flag-icons/LICENSE", "@kawarp/core/LICENSE", "transliteration/LICENSE.txt",
   "compromise/LICENSE", "compromise-speech/LICENSE", "efrt/LICENSE", "suffix-thumb/LICENSE",
   "dictionary-en/license", "nspell/license", "is-buffer/LICENSE",
   "@enaium/openh264-kmp/LICENSE", "mediabunny/LICENSE"]
