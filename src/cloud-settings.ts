@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { applyPreferences, cloudDefaults, localPreferences, preparePatch, supportedPreferences } from "./cloud-preferences";
 import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaNeedsSyncAccess, lyssnaSessionIdentity, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs, subscribeActAs } from "./lyssna-act-as";
-import { lyssnaResponseError } from "./lyssna-api";
+import { lyssnaResponseError, responseProblem } from "./lyssna-api";
 import { watchLyssnaEvents } from "./lyssna-events";
 import { isRecord, type SettingsRecord } from "./lyssna/transfer-format";
 import { settingsEvent } from "./settings";
@@ -107,7 +107,7 @@ class SyncAccessRequired extends Error {}
 async function request(account: string, patch?: SettingsRecord) {
   const response = await lyssnaAccountRequest("/v1/me/settings", patch, patch ? "PATCH" : undefined, account, true);
   if (!response) throw new Error("Couldn't reach Lyssna. Sync will retry.");
-  if (response.status === 403 && (await response.clone().json().catch(() => null))?.error === "insufficient_scope") {
+  if (response.status === 403 && (await responseProblem(response))?.error === "insufficient_scope") {
     throw new SyncAccessRequired();
   }
   if (!response.ok) throw await lyssnaResponseError(response, "sync settings");

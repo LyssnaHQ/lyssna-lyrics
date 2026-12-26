@@ -7,7 +7,7 @@ import type { Host, Track } from "./host";
 import { logDiagnostic } from "./diagnostics";
 import { lyricsChanged, parseLocalTtml } from "./local-lyrics";
 import { hasLyssnaSession, lyssnaAccess, lyssnaAccountRequest, lyssnaSessionIdentity } from "./lyssna-account";
-import { lyssnaRequest } from "./lyssna-api";
+import { lyssnaRequest, responseProblem } from "./lyssna-api";
 import type { Line, Lyrics, LyssnaContributor, LyssnaReviewer } from "./lyssna/types";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 import { knownCalendar, localGimmickTime, parseSongGimmicks, rememberCalendar, type SongGimmicks } from "./lyssna-gimmicks";
@@ -416,7 +416,7 @@ async function lookup(path: string, current: () => boolean, revalidate: boolean,
     let response = await lyssnaRequest(requestPath, { ...options, accessToken });
     if (!current()) return;
     if (accessToken && response?.status === 401) {
-      const problem = await response.clone().json().catch(() => undefined) as { error?: string } | undefined;
+      const problem = await responseProblem(response);
       if (problem?.error === "unauthorized" && current()) {
         const renewed = await lyssnaAccess(accessToken);
         if (renewed && current()) response = await lyssnaRequest(requestPath, { ...options, accessToken: renewed });

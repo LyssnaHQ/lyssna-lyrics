@@ -1,7 +1,7 @@
 import { removeLocal, readLocalJson, writeLocalJson, tryWriteLocal } from "./local-storage";
 import { clearActAs } from "./lyssna-act-as";
 import { logDiagnostic } from "./diagnostics";
-import { lyssnaRequest, lyssnaResponseError, lyssnaRetryAt, lyssnaStream, prepareLyssnaInstall } from "./lyssna-api";
+import { lyssnaRequest, lyssnaResponseError, lyssnaRetryAt, lyssnaStream, prepareLyssnaInstall, responseProblem } from "./lyssna-api";
 
 const clientId = "01a1f5b3-37b0-7d27-9434-efb756ccd7dd";
 const website = "https://lyssna.org";
@@ -194,7 +194,7 @@ export async function beginLyssnaHandoff(signal: AbortSignal): Promise<SignInHan
   signal.throwIfAborted();
   if (response && [404, 405, 501].includes(response.status)) return;
   if (!response) return;
-  if (response.status === 422 && (await response.clone().json().catch(() => null))?.error === "invalid_scope") return;
+  if (response.status === 422 && (await responseProblem(response))?.error === "invalid_scope") return;
   if (!response.ok) throw await lyssnaResponseError(response, "start sign-in");
   const data = await response.json().catch(() => null);
   const approval = typeof data?.approval_url === "string" ? URL.parse(data.approval_url) : null;
@@ -410,7 +410,7 @@ export async function lyssnaAccess(rejected?: string, reportUnavailable = false)
       return;
     }
     // Only Lyssna refusing the refresh token ends the sign-in.
-    const problem = await response.clone().json().catch(() => null) as { error?: string } | null;
+    const problem = await responseProblem(response);
     logDiagnostic?.("api", "account-refresh-failed", { status: response.status, code: problem?.error ?? "unknown" });
     if (problem?.error === "invalid_grant") {
       logDiagnostic?.("api", "account-cleared", { reason: "invalid_grant" });
@@ -429,7 +429,7 @@ export async function lyssnaAccountRequest(path: string, body?: object, method?:
   const options = { body, method, waitForInstall: !!body || reportUnavailable, reportUnavailable };
   const response = await lyssnaRequest(path, { ...options, accessToken });
   if (response?.status !== 401) return response;
-  const rejected = await response.clone().json().catch(() => null) as { error?: string } | null;
+  const rejected = await responseProblem(response);
   if (rejected?.error !== "unauthorized") return response;
   accessToken = await lyssnaAccess(accessToken, reportUnavailable);
   return accessToken && accountUnchanged() ? lyssnaRequest(path, { ...options, accessToken }) : response;
@@ -441,7 +441,7 @@ export async function lyssnaAccountStream(path: string, signal: AbortSignal) {
   if (!accessToken) return;
   const response = await lyssnaStream(path, accessToken, signal);
   if (response?.status !== 401) return response;
-  const rejected = await response.clone().json().catch(() => null) as { error?: string } | null;
+  const rejected = await responseProblem(response);
   if (rejected?.error !== "unauthorized") return response;
   accessToken = await lyssnaAccess(accessToken);
   return accessToken ? lyssnaStream(path, accessToken, signal) : response;

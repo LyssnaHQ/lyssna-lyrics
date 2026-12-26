@@ -46,8 +46,22 @@ function retryIn(ms: number) {
   return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 }
 
+type ResponseProblem = { error?: string; message?: string };
+const problems = new WeakMap<Response, Promise<ResponseProblem | null>>();
+
+// Transport, account and UI code can inspect the same rejection. Read a
+// single clone so the caller still owns the original body.
+export function responseProblem(response: Response) {
+  let result = problems.get(response);
+  if (!result) {
+    result = response.clone().json().catch(() => null);
+    problems.set(response, result);
+  }
+  return result;
+}
+
 export async function lyssnaResponseError(response: Response, action: string, serverCode?: unknown) {
-  const code = serverCode ?? (response.bodyUsed ? undefined : (await response.clone().json().catch(() => null))?.error);
+  const code = serverCode ?? (response.bodyUsed ? undefined : (await responseProblem(response))?.error);
   const reference = `HTTP ${response.status}${typeof code === "string" && /^[a-z][a-z0-9_]{0,59}$/.test(code) ? ` · ${code}` : ""}`;
   const wait = retryAfterMs(response.headers.get("Retry-After"));
   const coolingDown = (held.get(response) ?? 0) - Date.now();
@@ -135,7 +149,7 @@ async function send(path: string, { body, method, etag, installation, accessToke
     const key = route(url.pathname, requestMethod);
     const endpoint = limitEndpoint(url.pathname);
     if (response.status === 429 && (url.pathname.startsWith("/v1/lyrics/") || (url.pathname === "/v1/submissions" && body))) {
-      const problem = await response.clone().json().catch(() => null) as { error?: string; message?: string } | null;
+      const problem = await responseProblem(response);
       if (problem?.error === "open_limit" ||
           (problem?.error === "daily_cap" && problem.message?.includes("Apple Music lookups"))) {
         logDiagnostic?.("api", "limit-response", {
@@ -164,7 +178,7 @@ async function send(path: string, { body, method, etag, installation, accessToke
     if (Date.now() >= (waits.get(key)?.until ?? 0)) waits.delete(key);
   }
   if (response.status === 401 || response.status === 403) {
-    const { error, message } = await response.clone().json().catch(() => ({}));
+    const { error, message } = await responseProblem(response) ?? {};
     if (error === "invalid_key" || error === "blocked" || error === "app_suspended") {
       if (!blocked) {
         blocked = await lyssnaResponseError(response, "connect this installation", error);
@@ -347,7 +361,7 @@ export async function lyssnaStream(path: string, accessToken: string, signal: Ab
   const installation = install ?? (saved(installKey) || undefined);
   const response = await open(installation);
   if (response.status !== 401) return response;
-  const { error } = await response.clone().json().catch(() => ({}));
+  const { error } = await responseProblem(response) ?? {};
   if (error !== "install_required" || signal.aborted) return response;
   if (installation) forget(installation);
   const replacement = await register(installation);
