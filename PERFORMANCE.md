@@ -81,6 +81,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 88266991 | Calculate visualiser contacts without temporary arrays | 2,641,891 | 1,340.89 |
 | 5d4525fc | Encode live visualiser peaks once per bar | 2,641,990 | 1,340.94 |
 | 2de98c8b | Compile JSX directly to host React calls | 2,619,632 | 1,338.19 |
+| a1f63b51 | Reuse vocal ranges during edits | 2,620,220 | 1,338.43 |
+| aa93126c | Score timing assistance in a seven-slice ring | 2,620,356 | 1,338.52 |
+| e4ca3a95 | Pack player artwork with shared assets | 2,610,641 | 1,338.06 |
 
 ## Clean builds at 6761838c
 
@@ -176,6 +179,12 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Contacts.** Compared position, velocity and spin for 262,144 bodies with 053c321a. All matched. Eleven-run medians for 65,536 bodies fell from 6.42 to 4.67 ms over the full area, 14.42 to 8.83 ms near contacts, 19.74 to 11.11 ms in dense layouts and 16.01 to 6.09 ms at zero angle.
 - **Bars.** Matched 384,000 results against 88266991 across live, stored, legacy, silent, noisy, sweep, invalid and single-bin inputs. Eleven-run medians for 1,000 frames of 512 rows into 48 bars fell from 12.92 to 3.94 ms live, 3.10 to 2.47 ms stored and 0.73 to 0.69 ms legacy, excluding the FFT. Kept separate reads after a combined loop slowed legacy to 1.48 ms and stored to 3.91 ms.
 - **JSX.** Compared normalized compiler output against 5d4525fc for 3,612 calls across 101 files. Four packed strings matched byte for byte. Explicit keys now follow spreads in seven places. Checked 4,680 production React trees with defined keys and 104,580 lyric-row outputs. An undefined key paired with a conflicting spread key differs between compilers, so keep those seven keys defined. An isolated install reproduced the exact plugin digest. The separate event build produced 34,493 bytes.
+
+## Editing and artwork
+
+- **Vocal lanes.** Matched 206,845 layouts against d7550965 on 615 drafts including reversed and repeated lines, missing or invalid times and different height limits. Eleven-run medians for 120 single-line edits on 500 lines of 12 words fell from 16.75 to 3.81 ms for ordered leads, 27.07 to 7.64 ms with backing, 31.32 to 10.17 ms for dense lines, 38.08 to 17.46 ms for shuffled lines and 84.08 to 31.32 ms for backing alone. After forced GC the cache added about 27 KiB per draft. Dropped copies of individual words to limit retained memory. A cold batch of 16 ordered drafts fell from 3.36 to 1.75 ms.
+- **Timing assistance.** Matched 54,000 lookups against a1f63b51, including 33,546 hits. Peak typed storage for 39 slices fell from 2,667 to 772 bytes. Eleven-run medians for 750 lookups fell from 7.47 to 4.15 ms for full tiles, 7.33 to 3.91 ms for voice, 6.20 to 3.15 ms with gaps and 6.95 to 3.68 ms for mixed dimensions. Precomputing offsets alone took 4.68 ms for full tiles. Keeping all scores took 4.42 ms.
+- **Player artwork.** All 15 path strings, four Vite SVG URLs and 107 rendered React trees matched aa93126c. The isolated install reproduced the workspace bundle byte for byte. The standalone event build remained 34,493 bytes.
 
 ## Follow-up measurements
 
