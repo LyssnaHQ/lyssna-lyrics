@@ -244,6 +244,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | ce8f699a | Reuse story layout metadata | 2,576,237 | 1,331.72 |
 | f99f873f | Bound card artwork and reuse download data | 2,576,328 | 1,331.97 |
 | 6dcdca19 | Skip intermediate arrays while sizing lines | 2,576,315 | 1,331.97 |
+| 6d09c6a2 | Bind repeated JSX tag names once at build time | 2,561,859 | 1,331.17 |
+| 6c4a5e22 | Parse animator presets directly and share the byte decoder | 2,561,839 | 1,331.17 |
 
 ## Clean builds at 6761838c
 
@@ -610,6 +612,12 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **Words.** Minified Vite builds in Node matched 9,800 generated layouts, durations and title checks against 779f8d45. Compared counting and title checks across all UTF-16 code units in context. Scanning ASCII by hand helped short Latin lines but lost on mixed scripts. Using a bounded whitespace regex, medians over 13 alternating pairs of 2,600 durations fell from 5.36 to 2.88 ms with seven story and three reveal lines, and from 52.67 to 2.76 ms at 30 and nine. For 1,300 layouts, 5.19 to 4.17 ms and 15.70 to 12.33 ms respectively.
 - **Counters.** Compared 1,808 simulated animations, including delays, interruptions and reduced motion. All 196,239 frame callbacks matched in display value, tier, color, duration and completion. At 60 Hz a count from 28 to 31 triggered 3 state changes vs 84 and a six-tier count to 123,456 triggered 262 vs 410. At 120 Hz, 3 vs 169 and 517 vs 819. The frame clock stays active during pauses. Counts use mock hooks, excluding React scheduling and browser paint.
 - **Stories.** Compared with 9455738d. Matched 6,800 layouts, serialized component trees and download card data, plus 226 groups of summaries. Across 13 alternating pairs, generating 4,500 large card descriptions fell from 6.42 to 0.58 ms, rankings from 3.57 to 0.55 ms. Generating 1,600 large trees and card descriptions took 17.37 vs 11.19 ms. This excludes image loading, canvas encoding and React reconciliation. Setup now collects the hero and playlist flag once. Initial rankings took 9.99 vs 10.09 ms per 2,600 layouts after removing the intermediate sizing array. The mixed 6,800-layout batch took 24.30 vs 24.16 ms. Changing spread order, Object.assign and explicit copies showed no consistent gain.
+
+## JSX and preset import
+
+- **JSX.** Vite binds 38 repeated HTML and SVG names to the host's createElement, leaving the props and children in place. Reversing the edits restored 2,422 calls across 96 transformed files byte for byte. Matched 200 generated production React 19.3.1 trees, including spread props, keys, refs, empty elements, fragments and arrays. Across 21 alternating pairs, 50,000 small trees took 13.48 vs 13.64 ms and 1,600 larger trees 14.57 vs 14.78 ms. This saves 14,456 bytes with no measured rendering gain. Syntax traversal added about 130 ms to a warm Vite build (323 to 454 ms, nine pairs). A separate parser took about as long. Rejected string aliases, which increased gzip size, and a faster text substitution that could rewrite strings in source.
+- **Preset import.** Compared against 6d09c6a2 using 5,510 generated codes, of which 2,783 were valid. Matched settings, duplicate names and validation errors with both native and fallback decoding, ignoring randomized IDs. Across 13 alternating pairs, 16,000 current imports took 40.91 vs 24.51 ms and 1,800 legacy imports took 36.43 vs 5.66 ms (36.67 vs 6.06 with the fallback). For 55 large legacy imports, 100.73 vs 3.10 ms.
+- **Rebuild.** A clean archive install at 6c4a5e22 reproduced the plugin byte for byte. The events build produced 34,521 bytes. Full plugin including notices measured 1,339,640 gzip bytes vs 1,622,209 for archived master. Node module construction took 90.77 vs 59.20 ms for master and branch in this run (21 alternating pairs). Absolute times vary with machine load. This excludes evaluation and Spotify startup.
 
 ## Follow-up measurements
 
