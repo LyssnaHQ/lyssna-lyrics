@@ -17,7 +17,7 @@ import { readSettingFlag, readSettings, settingsEvent } from "./settings";
 import { SongSheetScope } from "./song-sheet";
 import { requireLocalPlayback } from "./spotify-connect";
 import { spotifySongKey, spotifySongUri } from "./spotify-song";
-import { isListeningPlaceStory, storyDuration, wrappedHero, wrappedStoryAudioClip, wrappedStoryHolds, wrappedStorySong, wrappedStorySoundtrack, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
+import { isListeningPlaceStory, storyDuration, wrappedStoryAudioClip, wrappedStoryHolds, wrappedStorySong, wrappedStorySoundtrack, type Wrapped, type WrappedSong, type WrappedStory } from "./wrapped-data";
 import { countdownPlaces, storyLayout, withPlace, wrappedPlaylistStory, type WrappedEntry } from "./wrapped-layout";
 import { loadSpotifyWrapped, wrappedPlaylistCover } from "./wrapped-spotify";
 import { createWrappedPlayback } from "./wrapped-playback";
@@ -221,7 +221,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const save = story?.save ?? (twinTrack ? { uri: twinTrack.uri, label: "Save to Liked Songs", done: "Saved to Liked Songs" } : undefined);
   const inlinePlaylist = !!save?.uri.startsWith("spotify:playlist:") && !!layout && !layout.cards.length && !placeScene;
   const waitingForAnswer = !!story?.quiz && answered === null;
-  const minutesCount = !!story && /^minutes-listened(?:-|$)/i.test(story.id) && !!wrappedHero(story);
+  const minutesCount = !!story && /^minutes-listened(?:-|$)/i.test(story.id) && !!layout?.hero;
   const finishCount = useCallback(() => setCountFinished(true), []);
   const interactiveResult = !!(minutesCount || artistVideo || placeScene || story?.quiz || layout?.years.length || layout?.cards.length || layout?.picks.length || layout?.deck);
   const holds = !!story && (interactiveResult || reduceMotion ||
@@ -641,7 +641,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
                 ?? (story.audio?.uri === uri ? story.audio : { uri, title: entry.title, artists: entry.sub ?? "", image: entry.image }) : undefined);
               if (manual) setMusic(true);
             } } : undefined}
-          playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined}
+          playlistCovers={layout.playlists ? playlistCovers : undefined}
           playlistSave={inlinePlaylist && save && <SaveButton key={save.uri} save={save} host={host} suspended={suspended} showCover />}
           onOpenPlaylist={uri => { if (host.navigate(`/playlist/${uri.split(":").at(-1)}`)) suspend(); }}
           onPlay={uri => {
@@ -675,7 +675,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       </Soundtrack>
       {showStoryFooter && save && !inlinePlaylist && <SaveButton key={save.uri} save={save} host={host} suspended={suspended} />}
       {showStoryFooter && <StoryDownload key={`download:${story.id}:${index}`} story={story} layout={layout} answer={answered} summary={summary}
-        playlistCovers={wrappedPlaylistStory(story) ? playlistCovers : undefined} />}
+        playlistCovers={layout.playlists ? playlistCovers : undefined} />}
     </div>
   </section>;
 }

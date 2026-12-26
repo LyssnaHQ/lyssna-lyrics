@@ -3,8 +3,8 @@ import { ArrowUpRight, Check, Download, Music2, Play, Plus } from "lucide-react"
 import type { Host } from "./host";
 import { Spicetify } from "./enhancements/compat";
 import type { WrappedLine, WrappedQuiz, WrappedSong, WrappedStory } from "./wrapped-data";
-import { isListeningPlaceStory, wrappedHero as storyHero } from "./wrapped-data";
-import { lineKind, rankedArtistCards, storyLayout, timeMachineHeading, wrappedPlaylistStory, type WrappedCard, type WrappedEntry, type WrappedPick, type WrappedYear } from "./wrapped-layout";
+import { isListeningPlaceStory } from "./wrapped-data";
+import { lineKind, rankedArtistCards, storyLayout, timeMachineHeading, type WrappedCard, type WrappedEntry, type WrappedPick, type WrappedYear } from "./wrapped-layout";
 import { createCardRenderer, type CardStyle } from "./wrapped-card";
 import { WrappedDeck } from "./wrapped-deck";
 import { WrappedPlaceScene, WrappedPlaceTracks } from "./wrapped-place";
@@ -53,8 +53,9 @@ export function StoryContent({
   onPick: (song: WrappedSong) => void;
   onAdvance: () => void;
 }) {
-  const hero = storyHero(story);
   const {
+    hero,
+    playlists: playlistRanking,
     lines,
     pictures,
     songs,
@@ -77,13 +78,16 @@ export function StoryContent({
     years.length > 0 ||
     !!feature;
   const hasRank = entries.some(entry => entry.rank !== undefined && !!entry.eyebrow);
-  const playlistRanking = wrappedPlaylistStory(story);
+  const hasPlayable = entries.some(item => item.uri ?? item.extra?.uri);
   const albumRanking = /^top-albums(?:-|$)/i.test(story.id) &&
     entries.length > 0 && entries.every(entry => entry.rank !== undefined && !entry.eyebrow);
-  const placeTracks = isListeningPlaceStory(story) ? (entries.length && !story.scene?.tracks.length ? entries : (story.scene?.tracks.length ? story.scene.tracks : songs).map(song => ({
-    title: song.title, sub: song.artists, image: song.image, uri: song.uri,
-  }))).slice(0, 2) : [];
-  const deckSongs = useMemo(() => [...story.songs, ...(story.audio ? [story.audio] : [])], [story]);
+  const sceneTracks = story.scene?.tracks;
+  const placeTracks = !isListeningPlaceStory(story) ? [] :
+    entries.length && !sceneTracks?.length ? entries.slice(0, 2) :
+    (sceneTracks?.length ? sceneTracks : songs).slice(0, 2).map(song => ({
+      title: song.title, sub: song.artists, image: song.image, uri: song.uri,
+    }));
+  const deckSongs = useMemo(() => deck && story.audio ? [...story.songs, story.audio] : story.songs, [deck, story]);
   const [yearIndex, setYearIndex] = useState(0);
   let order = 0;
   const enter = () => ({ "--enter": order++ }) as CSSProperties;
@@ -189,8 +193,8 @@ export function StoryContent({
                   className={
                     // Playable entries follow the player, while rankings mark first place.
                     (
-                      entries.some((item) => item.uri ?? item.extra?.uri)
-                        ? (entry.uri ?? entry.extra?.uri) === playingUri
+                      hasPlayable
+                        ? uri === playingUri
                         : !albumRanking && (hasRank ? entry.rank === 1 : !!entry.eyebrow && at === entries.length - 1)
                     )
                       ? "now"
@@ -647,9 +651,8 @@ export function StoryDownload({ story, layout, playlistCovers, summary, answer }
   const prepared = useRef<{ key: string; renderer: ReturnType<typeof createCardRenderer> }>(undefined);
   if (layout.cards.length || (story.quiz && answer === null)) return null;
   const heading = layout.lines.find(line => ["title", "headline"].includes(lineKind(line.size)));
-  const hero = storyHero(story);
+  const { hero, playlists } = layout;
   const isMinutes = /^minutes-listened(?:-|$)/i.test(story.id);
-  const playlists = wrappedPlaylistStory(story);
   const entries = playlists || layout.entries.length ? layout.entries.map(entry => ({ title: entry.title,
     image: entry.image ?? playlistCovers?.get(entry.title)?.image })) : layout.songs;
   const quizAge = story.quiz?.after;

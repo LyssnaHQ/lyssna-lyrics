@@ -1,4 +1,4 @@
-import { exceedsWordLimit, wrappedLineWords } from "./wrapped-data";
+import { exceedsWordLimit, wrappedHero, wrappedLineWords } from "./wrapped-data";
 import type { WrappedArtistCard, WrappedLine, WrappedPackArt, WrappedPicture, WrappedSong, WrappedStory } from "./wrapped-data";
 
 export function lineKind(size: number) {
@@ -478,15 +478,21 @@ function storyFacts(lines: WrappedLine[]) {
 }
 
 export function storyLayout(story: WrappedStory, next?: WrappedStory, rankedArtists: readonly string[] = []) {
-  const cards = storyCards(story, rankedArtists);
-  if (cards) return { ...emptyLayout, cards };
   const playlists = wrappedPlaylistStory(story);
+  const cards = storyCards(story, rankedArtists);
+  const content = cards ? { cards } : storyContent(story, playlists, next);
+  const layout = { ...emptyLayout, ...content, playlists, hero: wrappedHero(story) };
+  if (!cards) layout.lines = displayLines(story, layout.lines);
+  return layout;
+}
+
+function storyContent(story: WrappedStory, playlists: boolean, next?: WrappedStory): Partial<typeof emptyLayout> {
   if (playlists) {
     const ranked = storyRanked(story, true);
-    if (ranked) return finish(story, { ...emptyLayout, lines: ranked.rest, entries: ranked.items });
+    if (ranked) return { lines: ranked.rest, entries: ranked.items };
   }
   const pack = artistCardPack(story, next);
-  if (pack) return finish(story, { ...emptyLayout, ...pack, lines: story.lines, deck: "artist" });
+  if (pack) return { ...pack, lines: story.lines, deck: "artist" };
   const ranking = story.pack?.variant === "list" ? rankedArtistCards(story) : [];
   if (ranking.length === 5) {
     const heading = story.lines.find(line => /^your top artists$/i.test(line.text)) ?? { text: "Your top artists", size: 4 };
@@ -495,42 +501,30 @@ export function storyLayout(story: WrappedStory, next?: WrappedStory, rankedArti
       extra: topSong?.image ? { title: topSong.title, image: topSong.image,
         uri: story.songs.find(song => song.title === topSong.title)?.uri } : undefined,
     }));
-    return finish(story, { ...emptyLayout, lines: [heading], entries });
+    return { lines: [heading], entries };
   }
   const artists = artistDeck(story);
-  if (artists) return finish(story, { ...emptyLayout, ...artists, deck: "artist" });
+  if (artists) return { ...artists, deck: "artist" };
   const years = storyYears(story);
   if (years)
-    return finish(story, {
-      ...emptyLayout,
-      lines: years.rest,
-      years: years.years,
-    });
+    return { lines: years.rest, years: years.years };
   const picks = storyPicks(story);
   if (picks)
-    return finish(story, {
-      ...emptyLayout,
-      lines: [picks.heading],
-      picks: picks.picks,
-    });
+    return { lines: [picks.heading], picks: picks.picks };
   const ranked = !playlists && storyRanked(story, false);
   if (ranked)
-    return finish(story, {
-      ...emptyLayout,
-      lines: ranked.rest,
-      entries: ranked.items,
-    });
-  const layout = { ...emptyLayout, ...baseLayout(story) };
-  if (layout.entries.length >= 2 && layout.entries.every(entry => entry.rank && /album/i.test(entry.eyebrow ?? ""))) {
+    return { lines: ranked.rest, entries: ranked.items };
+  const layout = baseLayout(story);
+  if (layout.entries && layout.entries.length >= 2 && layout.entries.every(entry => entry.rank && /album/i.test(entry.eyebrow ?? ""))) {
     layout.deck = "album";
   }
-  const facts = layout.entries.length ? null : storyFacts(layout.lines);
+  const facts = layout.entries?.length ? null : storyFacts(layout.lines);
   if (facts) {
     layout.lines = facts.rest;
     layout.facts = facts.facts;
     layout.dense = false;
   }
-  return finish(story, layout);
+  return layout;
 }
 
 const emptyLayout = {
@@ -550,10 +544,10 @@ const emptyLayout = {
   spotlight: false,
 };
 
-function finish(story: WrappedStory, layout: typeof emptyLayout) {
+function displayLines(story: WrappedStory, source: WrappedLine[]) {
   const audio = story.audio;
   // Lines without a size are mostly the answer a card builds up to.
-  const sized = layout.lines.map((line) =>
+  const sized = source.map((line) =>
     line.size === 0 && !exceedsWordLimit(line.text, 4)
       ? { ...line, size: 4 }
       : line,
@@ -584,11 +578,10 @@ function finish(story: WrappedStory, layout: typeof emptyLayout) {
     }
     lines.push(isHeading(line) && !line.boxed ? { ...line, boxed: HEADING_BOX } : line);
   }
-  layout.lines = lines;
-  return layout;
+  return lines;
 }
 
-function baseLayout(story: WrappedStory): Partial<typeof emptyLayout> {
+function baseLayout(story: WrappedStory): Partial<typeof emptyLayout> & { lines: WrappedLine[] } {
   // Each picture's own lines belong with it; the songs are only the
   // clips the story plays.
   const grouped = storyEntries(story);
