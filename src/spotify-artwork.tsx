@@ -5,14 +5,11 @@ import { Music2 } from "lucide-react";
 import type { CanvasInfo, Host } from "./host";
 import type { ReadyMotionCover } from "./motion-artwork";
 import { LyricsVisualiser } from "./lyssna/lyrics-visualiser";
-import { spectrumBars, VISUALISER_BARS, type VisualiserFrame } from "./lyssna/visualiser-frame";
+import { VISUALISER_BARS, type VisualiserFrame } from "./lyssna/visualiser-frame";
 import { playCanvasMedia } from "./canvas-media";
 import { IS_MAC } from "./creator/environment";
-import { recordedAudioSaved, type SpotifyCapture } from "./creator/spotify-capture";
-import { recordedTileBounds, savedAudioCleared, type RecordingUpdate } from "./creator/captured-replay";
-import { readRecordedSpectrumTile } from "./creator/recorded-spectrum";
-import { AMPLITUDE_COLUMN, LIVE_TILE_MS, liveSpectrumCleared, readLiveTiles, type LiveTile } from "./creator/spectrum-storage";
-import { spotifySongUri } from "./spotify-song";
+import type { SpotifyCapture } from "./creator/spotify-capture";
+import { useSavedSpectrum } from "./creator/use-saved-spectrum";
 import { cappedFps } from "./lyssna/frame-cap";
 import { estimateBars, lyricAccents } from "./visualiser-estimate";
 import type { Lyrics } from "./lyssna/types";
@@ -267,42 +264,12 @@ export function SpotifyVisualiser({ host, trackId, playing, opacity, capture, mo
 }) {
   const [analysis, setAnalysis] = useState<Awaited<ReturnType<Host["analysis"]>>>();
   const cues = useMemo(() => lyricAccents(lyrics), [lyrics]);
-  const recording = useRef<Promise<boolean> | undefined>(undefined);
-  const saved = useRef<{ index: number; tile?: LiveTile }>(undefined);
+  const savedSpectrum = useSavedSpectrum(trackId);
   useEffect(() => {
     let active = true;
     void host.analysis(trackId)?.then((result) => { if (active) setAnalysis(result); }).catch(() => {});
     return () => { active = false; };
   }, [host, trackId]);
-  useEffect(() => {
-    const clear = (event: Event) => {
-      const uri = (event as CustomEvent<string | undefined>).detail;
-      if (!uri || uri === spotifySongUri(trackId)) {
-        recording.current = undefined;
-        saved.current = undefined;
-      }
-    };
-    const savedAudio = (event: Event) => {
-      const update = (event as CustomEvent<RecordingUpdate>).detail;
-      if (update.uri !== spotifySongUri(trackId)) return;
-      recording.current = Promise.resolve(true);
-      if (!saved.current) return;
-      if (!update.seconds || update.seconds.some((second) => Math.floor(second * 1000 / LIVE_TILE_MS) === saved.current?.index)) {
-        saved.current = undefined;
-      }
-    };
-    window.addEventListener(liveSpectrumCleared, clear);
-    window.addEventListener(savedAudioCleared, clear);
-    window.addEventListener(recordedAudioSaved, savedAudio);
-    return () => {
-      saved.current = undefined;
-      recording.current = undefined;
-      window.removeEventListener(liveSpectrumCleared, clear);
-      window.removeEventListener(savedAudioCleared, clear);
-      window.removeEventListener(recordedAudioSaved, savedAudio);
-    };
-  }, [trackId]);
-
   const spectrum = useMemo(() => {
     const bars = new Uint8Array(VISUALISER_BARS);
     return () => {
@@ -313,31 +280,13 @@ export function SpotifyVisualiser({ host, trackId, playing, opacity, capture, mo
       const time = position / 1000;
       const segment = analysis?.segments?.length ? preceding(analysis.segments, time) : undefined;
       if (!segment?.pitches?.length) {
-        const index = Math.floor(position / LIVE_TILE_MS);
-        if (saved.current?.index !== index) {
-          const request = { index, tile: undefined as LiveTile | undefined };
-          saved.current = request;
-          const uri = spotifySongUri(trackId);
-          // Avoid keeping a decoder worker alive with empty five-second tiles.
-          recording.current ??= recordedTileBounds(uri).then(Boolean, () => true);
-          void recording.current.then(async available => {
-            if (saved.current !== request) return;
-            if (available) request.tile = await readRecordedSpectrumTile(uri, index, undefined, 100, 128).catch(() => undefined);
-            if (!request.tile && saved.current === request) request.tile = (await readLiveTiles(uri, index, index))[0];
-          }).catch(() => {});
-        }
-        const tile = saved.current.tile;
-        if (tile) {
-          const columns = tile.filled.length;
-          const column = Math.floor((position % LIVE_TILE_MS) * columns / LIVE_TILE_MS);
-          const format = tile.filled[column];
-          if (format) return spectrumBars(bars, tile.levels, columns, column, !!(format & AMPLITUDE_COLUMN));
-        }
+        const saved = savedSpectrum(position);
+        if (saved) return saved;
       }
       const next = upperBound(cues, time);
       return estimateBars(bars, analysis, segment, time, next ? cues[next - 1] : undefined);
     };
-  }, [host, trackId, analysis, capture, read, cues]);
+  }, [host, trackId, analysis, capture, read, cues, savedSpectrum]);
 
   return <LyricsVisualiser playing={playing} opacity={opacity} spectrum={spectrum} motion={motion} />;
 }
