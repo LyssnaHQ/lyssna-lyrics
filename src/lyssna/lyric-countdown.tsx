@@ -13,7 +13,6 @@ export type CountdownClock = { current: ((time: number) => void) | undefined };
 export const LyricCountdown = memo(forwardRef(function LyricCountdown({
   gap,
   rightToLeft = false,
-  time = gap.start,
   clock,
   reduceMotion = false,
   visible = true,
@@ -21,8 +20,7 @@ export const LyricCountdown = memo(forwardRef(function LyricCountdown({
 }: {
   gap: VocalGap;
   rightToLeft?: boolean;
-  time?: number;
-  clock?: CountdownClock;
+  clock: CountdownClock;
   reduceMotion?: boolean;
   visible?: boolean;
   className?: string;
@@ -52,12 +50,9 @@ export const LyricCountdown = memo(forwardRef(function LyricCountdown({
         style.setProperty("--dot-glow", dot.glow.toFixed(4));
       }
     };
-    // Floating lyrics supply time directly. The scrolling view drives only
-    // the current gap from its playback clock, including paused seeks.
-    if (!clock) return paint(time);
     clock.current = paint;
     return () => { if (clock.current === paint) clock.current = undefined; };
-  }, [clock, gap, reduceMotion, time, visible]);
+  }, [clock, gap, reduceMotion, visible]);
   return (
     <div
       ref={ref}

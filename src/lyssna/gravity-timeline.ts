@@ -46,12 +46,15 @@ export function prepareGravity(lyrics: Lyrics) {
   let previousLead: Entity | undefined;
   const leadWords: Entity[] = [];
   const byKey = new Map<string, Entity>();
-  const boundaries = new Set<number>();
+  const boundaries = new Set<number>([0]);
   let finalEnd = -Infinity;
   for (const [lineIndex, line] of lyrics.lines.entries()) {
     // Annotations may have line timing without any floating words.
     boundaries.add(line.start_ms);
     boundaries.add(vocalEnd(line));
+    for (const annotation of [line.reading, line.translatedLine]) {
+      if (annotation) for (const word of annotation.words) boundaries.add(word.start_ms);
+    }
     if (!line.words.length) continue;
     const phrase: Entity[] = [];
     phrases.push(phrase);
@@ -110,12 +113,12 @@ export function prepareGravity(lyrics: Lyrics) {
       byKey.set(entity.key, entity);
       phraseOffset += Array.from(text).length + 1;
       previousInPhrase = entity;
+      boundaries.add(entity.start);
+      boundaries.add(entity.end);
       if (!background) {
         previousLead = entity;
         leadWords.push(entity);
         leads[lead].words.push(entity);
-        boundaries.add(entity.start);
-        boundaries.add(entity.end);
         finalEnd = Math.max(finalEnd, entity.end);
       }
     }

@@ -266,7 +266,8 @@ export function TrackLyrics({ track, host, playing, settings, compact = false, v
     return <div ref={lyricSizeSample} style={{ display: "contents" }} onContextMenu={openQuoteMenu}>
       <span ref={playMarker} hidden />
       {gravity && rendered.synced && rendered.lines.some((line) => line.words.length)
-        ? <SpaceGravityLyrics lyrics={rendered} time={time} reduceMotion={settings.reduce_motion}
+        ? <SpaceGravityLyrics lyrics={rendered} time={time} offset={offset}
+          frameConsumer={wrappedCue ? undefined : frameConsumer} reduceMotion={settings.reduce_motion}
           rainbow={settings.lyrics_rainbow}
           tuning={settings.lyrics_animator} visualiser={visualiser} onSeek={(ms) => seek(ms - (playing && settings.lyrics_seek_compensation ? 300 : 0))}
           wordDensity={settings.gravity_word_density}

@@ -1,3 +1,5 @@
+import type { PositionFrame } from "../playback";
+import { upperBound } from "../timeline";
 import { lyricDirection, rightToLeftSong } from "./text-direction";
 import {
   memo,
@@ -48,7 +50,7 @@ import {
 } from "./space-gravity";
 import { windowPosition } from "./window-activity";
 import type { Line, Lyrics } from "./types";
-import { HighlighterWords, highlighterAnchors, nextMarkerStarts, type InkAnchor } from "./highlighter";
+import { HighlighterWords, highlighterAnchors, nextMarkerStarts, type InkAnchor, type InkFrames } from "./highlighter";
 import { frameDue } from "./frame-cap";
 import { trackGravityStage } from "../gravity-frame";
 import { collideWithVisualiser, type VisualiserFrame } from "./visualiser-frame";
@@ -432,6 +434,7 @@ const GravityWord = memo(function GravityWord({
   followingStart,
   rainbow,
   inkTime,
+  inkFrames,
   wordRef,
   onSeek,
 }: {
@@ -443,7 +446,8 @@ const GravityWord = memo(function GravityWord({
   rainbow: boolean;
   /** Song time for the Highlighter's pen: -Infinity before the word,
    *  Infinity after it, so only the sung word changes per frame. */
-  inkTime: number;
+  inkTime: number | "live";
+  inkFrames: InkFrames;
   wordRef: (element: HTMLElement | null) => void;
   onSeek: (position: number) => void;
 }) {
@@ -475,7 +479,7 @@ const GravityWord = memo(function GravityWord({
       tabIndex={exiting ? -1 : 0}
     >
       {ink ? (
-        <HighlighterWords line={ink} time={inkTime} followingStart={entity.nextWordStart ?? followingStart} />
+        <HighlighterWords line={ink} time={inkTime} frames={inkFrames} followingStart={entity.nextWordStart ?? followingStart} />
       ) : (
         <LyricWord words={entity.words} />
       )}
@@ -495,6 +499,8 @@ function GravityAnnotation({ line, time }: { line: Line; time: number }) {
 export function SpaceGravityLyrics({
   lyrics,
   time,
+  frameConsumer,
+  offset,
   reduceMotion,
   rainbow,
   tuning,
@@ -511,6 +517,8 @@ export function SpaceGravityLyrics({
 }: {
   lyrics: Lyrics;
   time: number;
+  frameConsumer?: PositionFrame;
+  offset: number;
   reduceMotion: boolean;
   rainbow: boolean;
   wordDensity: number;
@@ -622,13 +630,13 @@ export function SpaceGravityLyrics({
   });
   const bodies = useRef(restored);
   const fieldOf = useRef(signature);
+  const lastTime = useRef(time);
   const live = useRef({
     maxRotation, rotationSpeed, bounceWords,
     shownKeys,
     prepared,
     reduceMotion,
     waitKey,
-    time,
     linkWidth,
     visualiser,
   });
@@ -638,7 +646,6 @@ export function SpaceGravityLyrics({
     prepared,
     reduceMotion,
     waitKey,
-    time,
     linkWidth,
     visualiser,
   };
@@ -805,7 +812,7 @@ export function SpaceGravityLyrics({
           byKey,
           bodies.current,
           elements.current,
-          live.current.time,
+          lastTime.current,
           live.current.linkWidth,
           reduceMotion ? undefined : dt,
         );
@@ -847,13 +854,38 @@ export function SpaceGravityLyrics({
     animator.current = instance;
     return instance.attachClock(stage.current);
   }, [lyrics, reduceMotion, highlighter, tuningKey]);
-  const lastTime = useRef(time);
+  const countdown = useRef<((position: number) => void) | undefined>(undefined);
+  const [inkFrames] = useState<InkFrames>(() => new Set());
+  const paint = useCallback((position: number) => {
+    if (Math.abs(position - lastTime.current) > 1500) animator.current?.reset();
+    lastTime.current = position;
+    animator.current?.update(position);
+    countdown.current?.(position);
+    for (const draw of inkFrames) draw(position);
+  }, [inkFrames]);
+
+  const committedTime = useRef(time);
   useLayoutEffect(() => {
-    // A seek jumps song time; snap instead of springing through it.
-    if (Math.abs(time - lastTime.current) > 1500) animator.current?.reset();
-    lastTime.current = time;
-    animator.current?.update(time);
-  }, [time, lyrics, reduceMotion, tuningKey]);
+    // Fade timers can change the mounted words between player ticks.
+    // Keep the live position when the parent clock has not advanced.
+    paint(committedTime.current === time ? lastTime.current : time);
+    committedTime.current = time;
+  }, [paint, time, lyrics, reduceMotion, tuningKey, highlighter, shownLines]);
+
+  // Physics reads the live clock independently. React handles visibility
+  // changes and seeks, plus a periodic update for the queue and credits.
+  useLayoutEffect(() => {
+    if (!frameConsumer) return;
+    const { boundaries } = prepared;
+    const limit = Math.min(time + 100, boundaries[upperBound(boundaries, time)] ?? Infinity);
+    frameConsumer.current = position => {
+      const next = position + offset;
+      if (next < time || next >= limit) return false;
+      paint(next);
+      return true;
+    };
+    return () => { frameConsumer.current = undefined; };
+  }, [frameConsumer, prepared, time, offset, paint]);
 
   return (
     <div
@@ -912,11 +944,12 @@ export function SpaceGravityLyrics({
                     markerLine={markerEnabled ? line : undefined}
                     followingStart={entity.background ? undefined : markerStarts?.[index]}
                     rainbow={rainbow}
+                    inkFrames={inkFrames}
                     inkTime={
                       !markerEnabled || time < entity.start
                         ? -Infinity
                         : time < entity.end
-                          ? time
+                          ? "live"
                           : Infinity
                     }
                     wordRef={refFor(entity.key)}
@@ -934,7 +967,7 @@ export function SpaceGravityLyrics({
             rightToLeft={rightToLeft}
             className="gravity-wait"
             gap={gap}
-            time={time}
+            clock={countdown}
             reduceMotion={reduceMotion}
           />
         )}

@@ -576,8 +576,8 @@ function cancelBatched(key: object) {
 
 export type InkFrames = Set<(time: number) => void>;
 
-/** Active rows subscribe to the shared clock with "live". Floating
- *  words supply their own time. Resting rows use -Infinity before
+/** Active rows and floating words subscribe to the clock with "live".
+ *  Resting rows use -Infinity before
  *  they start and Infinity after they finish. */
 export const HighlighterWords = memo(function HighlighterWords({
   line,
