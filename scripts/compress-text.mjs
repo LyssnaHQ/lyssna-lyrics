@@ -1,18 +1,30 @@
 import { readFile } from "node:fs/promises";
 import { packAsset } from "./pack-asset.mjs";
 
-// Autocomplete starts at two characters. Store the prefix once per group
-// and keep the original alias priority within each group.
-function packShortcodes(text) {
+// Autocomplete starts at two characters. Preserve priority within a group.
+function packPrefixes(entries) {
   const groups = new Map();
-  for (const row of text.trimEnd().split(/\r?\n/)) {
-    const [name, glyph, extra] = row.split(" ");
-    if (!name || !glyph || extra !== undefined) throw new Error("Invalid emoji shortcode row");
-    const prefix = name.slice(0, 2);
+  for (const [key, value, extra] of entries) {
+    if (!key || !value || extra !== undefined || key.includes(" ") || value.includes(" "))
+      throw new Error("Invalid dictionary entry");
+    const prefix = key.slice(0, 2);
     if (!groups.has(prefix)) groups.set(prefix, []);
-    groups.get(prefix).push(name.slice(2), glyph);
+    groups.get(prefix).push(key.slice(2), value);
   }
   return Object.fromEntries([...groups].map(([prefix, words]) => [prefix, words.join(" ")]));
+}
+
+// Resolve ordered replacements once. Walking backwards makes the final
+// output of each subsequent replacement available to the preceding one.
+function packGibberish(text) {
+  const dictionary = Object.create(null);
+  for (const row of text.split(/\r?\n/).reverse()) {
+    if (!row || row.startsWith("#")) continue;
+    const [word, spelling, extra] = row.split("=");
+    if (!word || !spelling || extra !== undefined) throw new Error("Invalid Gibberish spelling");
+    dictionary[word] = dictionary[spelling] ?? spelling;
+  }
+  return packPrefixes(Object.entries(dictionary).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
 }
 
 // The plugin ships as one ES module. Pack its large text assets together
@@ -42,14 +54,17 @@ export function compressText() {
       // sheets, embedded WOFF2 fonts and unresolved assets alone.
       const stylesheet = id.startsWith(sourceRoot) && id.endsWith(".css?inline");
       const shortcodes = id.endsWith("?raw&shortcodes");
-      if (!stylesheet && !shortcodes) return;
+      const gibberish = id.endsWith("?raw&gibberish");
+      if (!stylesheet && !shortcodes && !gibberish) return;
       if (stylesheet && (code.length < 1024 || code.includes("data:font/") || code.includes("__VITE_ASSET__"))) return;
       const match = /^export default (".*");?$/s.exec(code.trim());
-      if (!match && shortcodes) throw new Error("Could not read the emoji shortcode table");
+      if (!match && !stylesheet) throw new Error("Could not read dictionary " + id);
       if (!match) return;
-      const key = shortcodes ? "shortcodes" : id.slice(sourceRoot.length);
+      const key = shortcodes ? "shortcodes" : gibberish ? "gibberish" : id.slice(sourceRoot.length);
       const text = JSON.parse(match[1]);
-      assets.set(key, shortcodes ? packShortcodes(text) : text);
+      if (shortcodes) assets.set(key, packPrefixes(text.trimEnd().split(/\r?\n/).map(row => row.split(" "))));
+      else if (gibberish) assets.set(key, packGibberish(text));
+      else assets.set(key, text);
       return {
         code: `import assets from "${moduleId}";
           export default assets[${JSON.stringify(key)}];`,
@@ -71,8 +86,9 @@ export function compressText() {
       const sheets = keys.filter(key => key.endsWith(".css?inline"));
       sheets.sort((a, b) => assets.get(a).length - assets.get(b).length);
       const icons = keys.filter(key => Array.isArray(assets.get(key)));
-      const rows = keys.filter(key => key === "shortcodes");
-      const order = [...sheets, ...icons, ...rows];
+      const order = [...sheets, ...icons];
+      if (assets.has("gibberish")) order.unshift("gibberish");
+      if (assets.has("shortcodes")) order.push("shortcodes");
       if (order.length !== keys.length) throw new Error("Unexpected embedded asset");
       const sorted = Object.fromEntries(order.map(key => [key, assets.get(key)]));
       const packed = packAsset(JSON.stringify(sorted));

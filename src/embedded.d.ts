@@ -22,3 +22,8 @@ declare module "*?raw&shortcodes" {
   const groups: Record<string, string>;
   export default groups;
 }
+
+declare module "*?raw&gibberish" {
+  const dictionary: Record<string, string>;
+  export default dictionary;
+}

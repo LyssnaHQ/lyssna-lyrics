@@ -1,27 +1,12 @@
 import { useId, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import shortcodes from "../../vendor/emojibase-data-18.0.0/shortcodes.txt?raw&shortcodes";
+import { prefixTable } from "../prefix-table";
 import { useAnchoredPopover } from "../anchored-popover";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 type Match = { start: number; end: number; names: string[]; active: number };
 
-// Only expand the requested prefix. The shared table has already resolved
-// duplicates and preserved the original English iamcal and local aliases.
-const groups = new Map<string, Map<string, string>>();
-const empty = new Map<string, string>();
-function emojiNames(key: string) {
-  const prefix = key.slice(0, 2);
-  const packed = shortcodes[prefix];
-  if (!packed) return empty;
-  let names = groups.get(prefix);
-  if (!names) {
-    const words = packed.split(" ");
-    names = new Map();
-    for (let i = 0; i < words.length; i += 2) names.set(prefix + words[i], words[i + 1]);
-    groups.set(prefix, names);
-  }
-  return names;
-}
+const emojiNames = prefixTable(shortcodes);
 
 export function useEmojiShortcodes(change: (value: string) => void, send?: () => void) {
   const id = useId();

@@ -1,4 +1,5 @@
-import { GIBBERISH_ENTRIES } from "./gibberish-dictionary";
+import { prefixTable } from "../prefix-table";
+import dictionary from "./gibberish-dictionary.txt?raw&gibberish";
 
 /* Gibberish, from Spicy Lyrics' Unique Word Filters: lyrics respelled the
  * way someone who doesn't speak the language might write down what they
@@ -92,26 +93,10 @@ function plain(text: string) {
     .toLowerCase();
 }
 
-/** Each dictionary word's entries, by their place in the fork's list. */
-const ENTRIES = new Map<string, [number, string][]>();
-GIBBERISH_ENTRIES.forEach(([word, spelling], index) => {
-  const list = ENTRIES.get(word) ?? [];
-  list.push([index, spelling]);
-  ENTRIES.set(word, list);
-});
-
-/** The fork's dictionary pass: every entry in order, each one respelling
- *  the word if it matches the spelling so far. Null when none matched. */
+// The build follows replacement chains in dictionary order.
+const spellings = prefixTable(dictionary);
 function lookUp(word: string): string | null {
-  let text = word,
-    at = -1,
-    matched = false;
-  for (;;) {
-    const next = ENTRIES.get(text)?.find(([index]) => index > at);
-    if (!next) return matched ? text : null;
-    [at, text] = next;
-    matched = true;
-  }
+  return spellings(word).get(word) ?? null;
 }
 
 /** One hyphen-free part of a word: the dictionary, then phonetic rules. */
