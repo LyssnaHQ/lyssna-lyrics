@@ -111,7 +111,7 @@ export function RecordingDetails({ view, track, capture, percent, isLegacy, lega
   return <RecordingMeter view={view} percent={percent} isLegacy={isLegacy} legacyPercent={legacyPercent} label={isLegacy ? "Saved audio (older version)" : percent ? "Saved audio (V4)" : "Saved audio"}>
     {({ id, close, trigger }) => <>
       {track && <>
-        <RecordingTrack key={track.uri} {...track} page={view.document} />
+        <RecordingTrack {...track} key={track.uri} page={view.document} />
         <RecordingProgress id={`${id}-progress`} percent={percent} legacyPercent={legacyPercent} />
         {!!percent && shared && <p>Releases with the same ISRC share this recording. Deleting it affects all of them.</p>}
       </>}

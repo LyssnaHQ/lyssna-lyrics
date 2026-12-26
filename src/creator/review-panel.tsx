@@ -1346,9 +1346,9 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
               {diff.map((row, index) =>
                 row.kind === "same" && !row.retimed ? null : (
                   <li
-                    key={index}
                     data-kind={row.kind === "same" ? "retimed" : row.kind}
                     {...quoteDrag(row.text)}
+                    key={index}
                   >
                     {row.text || "(empty line)"}
                   </li>

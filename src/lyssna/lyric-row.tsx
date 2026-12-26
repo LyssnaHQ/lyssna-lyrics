@@ -143,7 +143,7 @@ const LyricWords = memo(function LyricWords({ line, appleStyle, reviewQuotes, vo
   return (
     <>
       {boxes.map((box, index) => (
-        <LyricWord key={index} {...box} voiceRgbs={voiceRgbs} />
+        <LyricWord {...box} key={index} voiceRgbs={voiceRgbs} />
       ))}
     </>
   );

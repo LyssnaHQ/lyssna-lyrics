@@ -641,7 +641,7 @@ export function SubmissionPlaylist({ reviewer, ...props }: PlaylistProps & { rev
           <option key={key} value={key}>{kinds[key]}</option>)}
       </Dropdown>
     </SettingRow>
-    <PlaylistControls key={kind} kind={kind} {...props} />
+    <PlaylistControls kind={kind} {...props} key={kind} />
   </>;
 }
 

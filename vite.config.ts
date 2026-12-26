@@ -7,10 +7,16 @@ const source = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 
 export default defineConfig({
   plugins: [compressText(), inlineAssets()],
+  // Spotify exposes React.createElement and Fragment directly. Restrict
+  // the injected import to JSX so standalone workers stay independent.
+  oxc: {
+    include: /\.tsx$/,
+    jsx: { runtime: "classic", pragma: "hostElement", pragmaFrag: "hostFragment" },
+    jsxInject: 'import { createElement as hostElement, Fragment as hostFragment } from "react"',
+  },
   resolve: {
     alias: [
       { find: /^lucide-react$/, replacement: source("./src/icons.ts") },
-      { find: /^react\/jsx-runtime$/, replacement: source("./src/host-jsx.ts") },
       { find: /^react$/, replacement: source("./src/host-react.ts") },
     ],
   },

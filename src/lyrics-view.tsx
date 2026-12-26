@@ -879,7 +879,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
       listSaved={listLocalLyrics} deleteSaved={removeLocalLyrics} onPlay={host.playTrack} onDownload={downloadTtml}
       onBulk={(files, signal) => loadBulkLyrics(files, host, signal)} searchSongs={host.searchTracks}
       attachSong={attachBulkLyrics} onClose={closeTtml} />}
-    {settingsPage && <SettingsPanel key={settingsPage} {...settingsPanelProps} close={closeSettings}
+    {settingsPage && <SettingsPanel {...settingsPanelProps} key={settingsPage} close={closeSettings}
       initialSubmenu={settingsPage === "storage" ? "storage" : undefined}
       canvasFrame={{ video: canvasVideo, heldFrame,
         hold: (seconds) => { if (canvasVideo) setCanvasFrame({ video: canvasVideo, seconds }); },

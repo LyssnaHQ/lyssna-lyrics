@@ -386,7 +386,7 @@ export function startReleaseNotices(host: Host, options: BuildOptions, notificat
   };
   const show = (dialog: DialogOptions, update?: UpdateNotice) => {
     const replace = update && notice !== "other" && notice?.kind === update.kind;
-    render(<ReleaseDialog key={replace ? noticeId : ++noticeId} {...dialog} close={close} />, update);
+    render(<ReleaseDialog {...dialog} key={replace ? noticeId : ++noticeId} close={close} />, update);
   };
   function showSpicyPull() {
     const accountId = pullRecipient;

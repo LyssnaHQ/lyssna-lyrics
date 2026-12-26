@@ -330,7 +330,7 @@ export function LoadTtml({
                 <span><strong>Submit to Lyssna</strong><small>{submitBlocked ?? "Upload a TTML for this song. Lyssna queues it for review if needed."}</small></span>
               </button>
             </div>
-            {localRecording && <RecordingMatch key={localRecording.track.id} {...localRecording} busy={busy} act={act} />}
+            {localRecording && <RecordingMatch {...localRecording} key={localRecording.track.id} busy={busy} act={act} />}
             <input ref={submitInput} type="file" accept=".ttml,.xml" hidden aria-label="TTML file to submit"
               onChange={(event) => {
                 const file = event.target.files?.[0];
