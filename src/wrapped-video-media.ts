@@ -43,7 +43,7 @@ async function decodeVoice(chunks: ArrayBuffer[], signal: AbortSignal) {
   }
   const decoded = engine.decode();
   if (!decoded) throw new Error("The artist’s voice couldn’t be decoded.");
-  const wave = new Uint8Array(engine.memory.buffer, engine.output_ptr(), decoded).slice();
+  const wave = new Uint8Array(engine.memory.buffer, engine.output_ptr(), decoded);
   return new Blob([wave], { type: "audio/wav" });
 }
 

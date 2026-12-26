@@ -65,31 +65,63 @@ function avcParameters(bytes: Uint8Array) {
   if (bytes.length < 7 || bytes[0] !== 1) throw new Error("Missing AVC configuration.");
   readSets(bytes[5] & 31);
   readSets(bytes[at++]);
-  return { lengthSize, sets };
+  const prefix = new Uint8Array(sets.reduce((size, set) => size + 4 + set.length, 0));
+  let offset = 0;
+  for (const set of sets) {
+    prefix.set(startCode, offset);
+    prefix.set(set, offset + 4);
+    offset += 4 + set.length;
+  }
+  return { lengthSize, prefix };
 }
 
-function annexB(packet: Uint8Array, lengthSize: number, sets: Uint8Array[]) {
-  const units = [...sets];
+// MP4 uses length-prefixed units. OpenH264 accepts Annex B start codes.
+// Rewrite the prefixes in decoder scratch space, keeping the source for replay.
+function writeSample(packet: Uint8Array, lengthSize: number, prefix: Uint8Array | undefined,
+  reserve: (size: number) => Uint8Array) {
+  const offset = prefix?.length ?? 0;
+  const readLength = (at: number) => {
+    let size = 0;
+    for (let i = 0; i < lengthSize; i++) size = size * 256 + packet[at + i];
+    if (!size || at + lengthSize + size > packet.length) throw new Error("Invalid AVC sample.");
+    return size;
+  };
+  // The common four-byte format keeps its original size. Shorter lengths
+  // need an extra pass to count the bytes added by expanding each prefix.
+  let size = offset + packet.length;
+  if (lengthSize < 4) {
+    for (let at = 0; at < packet.length; at += lengthSize + readLength(at)) size += 4 - lengthSize;
+  }
+  const output = reserve(size);
+  if (prefix) output.set(prefix);
+  if (lengthSize === 4) output.set(packet, offset);
+  let dest = offset;
   for (let at = 0; at < packet.length;) {
-    let length = 0;
-    for (let i = 0; i < lengthSize; i++) length = length * 256 + packet[at++];
-    if (!length || at + length > packet.length) throw new Error("Invalid AVC sample.");
-    units.push(packet.subarray(at, at + length));
+    const length = readLength(at);
+    output.set(startCode, dest);
+    at += lengthSize;
+    if (lengthSize < 4) output.set(packet.subarray(at, at + length), dest + 4);
+    dest += length + 4;
     at += length;
   }
-  const data = new Uint8Array(units.reduce((sum, unit) => sum + startCode.length + unit.length, 0));
-  let offset = 0;
-  for (const unit of units) {
-    data.set(startCode, offset);
-    data.set(unit, offset + startCode.length);
-    offset += startCode.length + unit.length;
-  }
-  return data;
+  return size;
 }
 
 function* decode(decoder: Decoder, input: ReturnType<typeof avcStream>) {
   const context = decoder.ok_decoder_create();
   const outputSize = decoder.ok_alloc(4);
+  let capacity = 0;
+  let address = 0;
+  function reserve(size: number) {
+    if (size > capacity) {
+      if (address) decoder.ok_free(address);
+      capacity = size;
+      address = decoder.ok_alloc(capacity);
+      if (!address) throw new Error("Cannot allocate a video sample.");
+    }
+    // Decoder calls can grow WebAssembly memory and detach earlier views.
+    return new Uint8Array(decoder.memory.buffer, address, size);
+  }
   let timestamp = 0;
   let frameDuration = 40_000;
 
@@ -110,14 +142,10 @@ function* decode(decoder: Decoder, input: ReturnType<typeof avcStream>) {
 
   try {
     if (!context || !outputSize) throw new Error("Could not prepare the scene video.");
-    const { lengthSize, sets } = avcParameters(input.description);
+    const { lengthSize, prefix } = avcParameters(input.description);
     for (const packet of input.packets()) {
-      const data = annexB(packet.data, lengthSize, packet.key ? sets : []);
-      const address = decoder.ok_alloc(data.length);
-      if (!address) throw new Error("Can’t allocate a video sample.");
-      new Uint8Array(decoder.memory.buffer, address, data.length).set(data);
-      try { decoder.ok_decoder_decode(context, address, data.length, BigInt(Math.round(packet.timestamp * 1_000_000))); }
-      finally { decoder.ok_free(address); }
+      const size = writeSample(packet.data, lengthSize, packet.key ? prefix : undefined, reserve);
+      decoder.ok_decoder_decode(context, address, size, BigInt(Math.round(packet.timestamp * 1_000_000)));
       if (packet.duration > 0) frameDuration = Math.round(packet.duration * 1_000_000);
       const image = frame();
       if (image) yield image;
@@ -128,6 +156,7 @@ function* decode(decoder: Decoder, input: ReturnType<typeof avcStream>) {
       yield image;
     }
   } finally {
+    if (address) decoder.ok_free(address);
     decoder.ok_free(outputSize);
     decoder.ok_decoder_destroy(context);
   }
