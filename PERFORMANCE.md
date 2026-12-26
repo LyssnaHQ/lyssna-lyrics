@@ -119,6 +119,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | aa41e9f3 | Retain singer colors across timing edits | 2,613,298 | 1,337.87 |
 | 64c9736e | Reuse repeated headings when resolving singer colors | 2,613,378 | 1,337.89 |
 | 18afcc64 | Cache Japanese detection alongside row timing | 2,613,407 | 1,337.90 |
+| 5d8faba0 | Project only visible lane fields into word labels | 2,613,477 | 1,337.93 |
+| 6883d355 | Format editor times and reuse unchanged spectrogram rows | 2,614,605 | 1,338.39 |
 
 ## Clean builds at 6761838c
 
@@ -285,6 +287,12 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 
 - **Voice colors.** Against cc1948bb, matched 70,896 rows through changes to timings, singer assignments, sections, color preferences and suggestions. A Vite build with simulated memo dependencies and no network effects measured 80 edits on 500 lines. Reusing color inputs alone reduced the duet median over 13 runs from 25.12 to 1.77 ms, but changing headings took 23.87 versus 22.92 ms. Resolving repeated headings once per palette brought the latter case to 15.31 versus 23.27 ms in a fresh comparison. The final duet timing case took 1.95 versus 27.93 ms. Separately matched 25,000 name inputs and 150,640 row colors including mixed separators, groups and overrides. No React paint times included.
 - **Japanese detection.** Matched 85,010 updated row values against 64c9736e including split readings, untimed words and revisions changing which scripts are present. Preallocating the row and span arrays slowed every workload. Kept push and collected kana presence during the existing per-row pass. Over 41 runs of 125 single-line edits in 500 lines, median time to compute timing and language state fell from 11.32 to 4.69 ms for Latin, 13.07 to 4.65 ms for Han and 11.29 to 4.64 ms for kana in the final row. With kana in the first row the median fell from 5.04 to 4.49 ms and mixed content was close at 5.88 versus 5.83 ms.
+
+## Spectrogram labels and timestamps
+
+- **Visible windows.** Compared 725,936 rendered label and line records against bd0df9be across six layouts. Ignored the unused copy of the per-line lane lookup reference. Fetching visible indices in document order and assigning only the fields used by each word reduced median preparation time for 1,000 viewports from 6.19 to 3.49 ms solo, 69.45 to 3.97 ms with overlaps, 257.83 to 12.88 ms for dense words and 1.18 to 0.21 ms for selected lines. Each viewport spans 14.5 seconds of a 500-line draft. Medians cover 15 runs after five warmups.
+- **Editor timestamps.** At b9d3e572, 450,030 values matched 5d8faba0, including rounding boundaries and nonfinite numbers. Prefixing short values reduced the median time for 150,010 timestamps from 11.80 to 9.94 ms on a wide range, 8.75 to 6.95 ms on a playback clock and 9.04 to 7.33 ms on random song positions. Precomputed lookup tables did not justify their extra storage.
+- **React elements.** Built the word markup with production React 19.3.1 and simulated keyed memo reuse in Node. Compared 92,933 label trees and 595,911 editor action calls against 5d8faba0. Caching individual words made full redraws expensive (zoom 9.43 to 18.41 ms). Grouping by line and caching one hover title per live source object brought zoom to 7.32 versus 7.93 ms for the original, seeking to 7.22 versus 8.07, cursor changes to 1.04 versus 7.60, mixed edits to 1.98 versus 7.74 and scrolling to 1.86 versus 8.01. Each median covers 15 runs of 170 frames. Scrolling rebuilt 2,256 of 18,413 word trees. These figures exclude reconciliation, DOM layout and painting. The timestamp and component changes together cost 1,128 bytes.
 
 ## Follow-up measurements
 
