@@ -116,6 +116,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | c191e38f | Resample stereo packets and mix directly into probes | 2,612,283 | 1,337.38 |
 | 81475f78 | Pass JSON across the romanization worker boundary | 2,612,321 | 1,337.40 |
 | a4cff081 | Reuse repeated automatic readings within a song | 2,612,840 | 1,337.68 |
+| aa41e9f3 | Retain singer colors across timing edits | 2,613,298 | 1,337.87 |
+| 64c9736e | Reuse repeated headings when resolving singer colors | 2,613,378 | 1,337.89 |
+| 18afcc64 | Cache Japanese detection alongside row timing | 2,613,407 | 1,337.90 |
 
 ## Clean builds at 6761838c
 
@@ -277,6 +280,11 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 
 - **Transport.** Used two Node worker threads with the local pinned gzip asset, the actual WASM engine and simulated fetch. Against 5137d8b7, passing the engine's JSON strings through the worker boundary instead of cloning timed word objects reduced the median for 140 distinct Japanese lines from 6.97 to 5.51 ms in 19 runs. Caller JSON parsing costs time. Measuring the handler alone missed the old deserialization cost. A separate MessageChannel replay included synchronous message receipt, dispatch preparation and the handler, with median 1.12 versus 0.73 ms over 29 runs. Neither measurement covers Spotify scheduling or network startup.
 - **Repeated readings.** Matched 18,614 lines and 171,938 words including mixed scripts, supplied readings, alternate splits, fractional timestamps, malformed metadata and offline fallback. The engine still sees every distinct text and split when it chooses readers for a song. For 140 timed Japanese lines with 35 distinct texts the serialized request fell from 103,141 to 25,060 bytes. Nineteen-run medians against 5137d8b7 fell from 6.75 to 1.68 ms for that case, 7.10 to 5.47 ms for distinct texts, 3.11 to 0.70 ms for repeated Korean lines and 3.57 to 0.80 ms for repeated Chinese lines. These timings exclude engine startup.
+
+## Editor voice and language detection
+
+- **Voice colors.** Against cc1948bb, matched 70,896 rows through changes to timings, singer assignments, sections, color preferences and suggestions. A Vite build with simulated memo dependencies and no network effects measured 80 edits on 500 lines. Reusing color inputs alone reduced the duet median over 13 runs from 25.12 to 1.77 ms, but changing headings took 23.87 versus 22.92 ms. Resolving repeated headings once per palette brought the latter case to 15.31 versus 23.27 ms in a fresh comparison. The final duet timing case took 1.95 versus 27.93 ms. Separately matched 25,000 name inputs and 150,640 row colors including mixed separators, groups and overrides. No React paint times included.
+- **Japanese detection.** Matched 85,010 updated row values against 64c9736e including split readings, untimed words and revisions changing which scripts are present. Preallocating the row and span arrays slowed every workload. Kept push and collected kana presence during the existing per-row pass. Over 41 runs of 125 single-line edits in 500 lines, median time to compute timing and language state fell from 11.32 to 4.69 ms for Latin, 13.07 to 4.65 ms for Han and 11.29 to 4.64 ms for kana in the final row. With kana in the first row the median fell from 5.04 to 4.49 ms and mixed content was close at 5.88 versus 5.83 ms.
 
 ## Follow-up measurements
 
