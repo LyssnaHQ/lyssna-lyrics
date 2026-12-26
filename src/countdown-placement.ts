@@ -3,12 +3,16 @@ import type { Place } from "./world-midnights";
 
 type CityRow = { ids: number[]; scale: number };
 
+function sameNumbers(a: number[], b: number[]) {
+  return a.length === b.length && a.every((value, i) => value === b[i]);
+}
+
 // Measure in layout pixels. The clock, timeline and city rows share the
 // outer Canvas transform, so it must not enter the fit calculation.
-function cityRows(clock: HTMLElement, places: Place[]): CityRow[] {
+function measureCities(clock: HTMLElement, places: Place[]) {
   const bar = clock.querySelector<HTMLElement>(".new-year-world");
   const row = clock.querySelector<HTMLElement>(".new-year-places");
-  if (!bar?.offsetWidth || !row) return [];
+  if (!bar?.offsetWidth || !row) return;
   const width = parseFloat(getComputedStyle(bar).width);
   const gap = parseFloat(getComputedStyle(row).columnGap);
   const widths: number[] = [];
@@ -16,8 +20,8 @@ function cityRows(clock: HTMLElement, places: Place[]): CityRow[] {
     widths[Number(node.dataset.place)] = parseFloat(getComputedStyle(node).width);
   });
 
-  if (places.some((_, i) => !widths[i])) return [];
-  return arrangeCities(places, widths, width, gap);
+  if (!places.length || places.some((_, i) => !widths[i])) return;
+  return { widths, width, gap };
 }
 
 function arrangeCities(places: Place[], widths: number[], width: number, gap: number) {
@@ -128,6 +132,7 @@ export function useCountdownPlacement(docked: boolean, trackId: string, places?:
     if (!clock || !page || !docked) return;
 
     let clearRows: (() => void) | undefined;
+    let previous: ReturnType<typeof measureCities>;
     function place() {
       if (!clock || !page) return;
       clearRows?.();
@@ -139,10 +144,15 @@ export function useCountdownPlacement(docked: boolean, trackId: string, places?:
       let available: number;
       function fitCities() {
         if (!clock || !places) return;
-        const rows = cityRows(clock, places);
-        if (!rows.length) return;
+        // Song and artwork resizes can leave every city measurement unchanged.
+        const measured = measureCities(clock, places);
+        if (!measured) return;
+        const { width, widths, gap } = measured;
+        if (previous && previous.width === width && previous.gap === gap && sameNumbers(widths, previous.widths)) return;
+        previous = measured;
+        const rows = arrangeCities(places, widths, width, gap);
         setLayout(old => old?.places === places && old.rows.length === rows.length &&
-          old.rows.every((row, i) => row.scale === rows[i].scale && row.ids.join() === rows[i].ids.join()) ? old : { places, rows });
+          old.rows.every((row, i) => row.scale === rows[i].scale && sameNumbers(row.ids, rows[i].ids)) ? old : { places, rows });
       }
       if (page.matches(".narrow, .no-artwork")) return;
       const albumWidth = album?.offsetWidth;
