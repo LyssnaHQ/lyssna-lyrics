@@ -318,6 +318,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 6bd99b43 | Reuse video frame callbacks and share artwork listeners | 2,535,011 | 1,332.17 |
 | 3dec305d | Check streamed covers and build conversion input directly | 2,535,099 | 1,332.23 |
 | 48482714 | Reuse bass rolloff and index lyric accents by time | 2,535,260 | 1,332.29 |
+| d497d69f | Share button and input props in the main bundle | 2,528,896 | 1,332.28 |
+| 861465d2 | Skip unchanged visualiser paints and reuse contrast levels | 2,529,252 | 1,332.44 |
 
 ## Clean builds at 6761838c
 
@@ -822,6 +824,13 @@ Minified Node probes used simulated menus, hooks and timers. Times in ms are med
 - **Cover downloads.** Matched accepted bytes, media types, successful progress reports and rejections in 2,600 simulated responses including fragmented headers, absent and incorrect lengths, and read failures. At 24 MiB plus one byte, both cancelled and released the reader. A malformed 8 MiB body stopped after 64 KiB. Invalid responses can end progress earlier. Preparing WebM worker input from 64,000-byte chunks took 12.44 vs 2.20 ms at 16 MiB and 18.45 vs 3.24 at 24 MiB across 15 pairs. MP4 at 24 MiB was similar at 7.69 vs 7.67 ms. Excludes network and transcoding. The worker input is copied synchronously into one transferable buffer.
 - **Visualiser.** Matched 1,200 cue lists and 50,000 frames. Across 13 pairs, 6,000 estimates took 19.74 vs 17.37 ms with pitches, 19.59 vs 17.19 without analysis, 0.53 vs 0.19 in silence. Preparing cues 1,000 times for 350 ordered lines fell from 27.46 to 8.21 ms. With the lines reversed 300 preparations took 37.96 vs 37.31 ms. The 48-bar display retains 384 bytes of rolloff data after its first estimate.
 - **Clean build.** Archived 48482714 reproduced the 2,535,260-byte bundle. Companion 66,312 bytes and seasonal archive 34,461. Full gzip 1,340,192 vs 1,622,209 on archived master. Median Node module construction 30.24 vs 42.20 ms across 21 pairs.
+
+## JSX handlers and visualiser paint
+
+- **Rejected property aliases.** Sharing 250 repeated property names via computed access saved 65,823 bytes and 2,394 gzip bytes. Median Node module construction rose from 29.91 to 31.59 ms. Narrowing this to long keys reduced the parsing penalty, but 500,000 rounds of calls to synthetic methods rose from 4.55 to 6.11 ms and optional calls from 7.21 to 8.69 ms. Kept direct access.
+- **JSX.** Shared another 395 ordered prop sets in 71 files, saving 6,364 bytes raw and 27 in Node gzip. Reversed those substitutions against 7313c5eb and checked argument source, order, property names and fresh objects. Matched 1,800 simulated production React trees including effects during argument evaluation, callback results, nested JSX, keys, spreads and refs. Anonymous handlers passed to helpers can lose their inferred function names in debugging. The 136 inline arrows affected are click, change and ref callbacks. The application does not use their names. Across 25 alternating pairs, 8,000 dynamic trees took 5.58 vs 5.54 ms. Nine warm build pairs took 448 vs 439 ms. Median module construction across 31 pairs took 29.05 vs 29.17 ms. No rendering or startup speed claim.
+- **Visualiser.** Matched painted paths, color, rise and height arrays across 80,000 simulated steps including changing device pixel ratios, hidden pages, missing samples and variable frame times. An integer position buffer lost negative zero at 37 pixels wide. Float32 preserved it. For sustained input in the first 4,000 steps, fills fell from 1,273 to 244, changing input from 1,271 to 1,267. Across 13 pairs of 15,000 callbacks at a simulated 120 Hz, the changing case took 19.81 vs 14.28 ms, constant input 15.23 vs 5.15, silence 5.84 vs 1.01, quiet input 19.02 vs 12.27 and alternating bursts 11.07 vs 4.09. A first pass without the contrast table slowed bursts. The final version adds a lazy 1 KiB table and 384 bytes of geometry per instance. These measurements use a stand-in canvas and exclude GPU work.
+- **Clean build.** Archived 861465d2 produced identical bytes to the working build. Companion 66,312 bytes, events 34,461. Full Node gzip 1,340,254 vs 1,622,209 on archived master. Median module construction 30.38 vs 43.71 ms across 21 alternating pairs.
 
 ## Follow-up measurements
 
