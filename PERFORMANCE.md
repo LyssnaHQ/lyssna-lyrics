@@ -256,6 +256,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | dca1b53a | Decode required metadata fields and collect recording codes in one pass | 2,557,300 | 1,330.86 |
 | c44345a3 | Validate artwork barcodes before padding | 2,557,352 | 1,330.89 |
 | ec37cf73 | Write spectrogram colors directly and share the preview table | 2,557,251 | 1,330.82 |
+| c2108d49 | Assemble playable queues without intermediate track arrays | 2,557,515 | 1,330.94 |
+| 19b777bc | Skip copying cached playlist pages for playback | 2,557,516 | 1,330.95 |
+| 4f29317f | Reuse URI tags and normalized names for local files | 2,557,583 | 1,330.98 |
+| 9e871ecc | Share release selection and ISRC checks | 2,557,491 | 1,330.97 |
+| 6e95ae23 | Parse timestamps once per LRC row | 2,557,541 | 1,331.00 |
 
 ## Clean builds at 6761838c
 
@@ -647,6 +652,15 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **Track records.** Matched 25,002 synthetic protobuf and JSON cases against 6293b04d, including malformed data, missing primary codes, alternate recordings and duplicate fields. Over 13 alternating runs of 5,000 tracks, decoding took 9.02 vs 15.17 ms and decoding plus normalization took 20.77 vs 29.00 ms. A separate list of field numbers ran slightly faster in one comparison but duplicated the schema. Kept the smaller per-field handlers. The canonical ISRC shortcut initially slowed down padded values. Checking length first gave 1.15 vs 2.49 ms for 50,000 canonical codes and 5.13 vs 5.24 ms for padded codes.
 - **Artwork.** Matched 40,010 barcode inputs and 10,000 album records against dca1b53a. Across 13 runs, 20,000 barcode checks took 0.95 vs 4.20 ms and 10,000 album selections took 0.87 vs 3.51 ms. Metadata timings exclude requests and response parsing outside the functions measured.
 - **Palette previews.** Compared all 256 RGBA entries, stops and gradients in 5,008 palettes against c44345a3. Across 11 runs of 500 table and preview builds, Icy Blue took 4.29 vs 58.54 ms, Green 4.20 vs 44.70 ms, Grayscale 1.14 vs 15.87 ms, Inferno 2.10 vs 13.12 ms and randomized custom palettes 3.37 vs 15.40 ms. Excludes canvas, React and audio processing. A clean ec37cf73 build matched the working bundle and built the 34,521-byte events asset.
+
+## Playlist queues and local lyrics
+
+- **Queue construction.** Compared 16,200 cases with 9dbc6792 including duplicates, original object identity, unavailable entries, sparse sorted input, local replacements and errors. Pushing sorted items as the array grew slightly slowed a large mixed queue. Preallocated the sorted queue and reused the original UID map for duplicate detection on local playlists. Across 17 pairs of ten 10,000-track queues, sorted took 2.07 vs 2.63 ms for playable rows and 2.57 vs 2.89 ms for mixed. Local playback preparation took 4.06 vs 6.31 and 5.99 vs 8.50 ms respectively.
+- **Cached playback.** Kept the page copy for Spotify callers only. A separate snapshot function changed notification order relative to concurrent recording lookups. Returning early within the existing async function preserved the order across 1,000 simulated sequences against c2108d49. Included mutation of returned pages, concurrent playlist and list requests, invalidation and both sort modes. For 2,000 cached starts of 100 rows the 15-pair median fell from 6.77 to 5.90 ms. For 20 starts of 10,000 rows it fell from 5.38 to 5.15 ms. One playlist read per variant.
+- **Local files.** Matched 20,000 URI reads, 10,000 mock stored match reads, 52,302 candidate comparisons and four library scans against 19b777bc. Reusing decoded tags improved the fully saved and fully tagged cases after an initial slowdown. Across 13 pairs of four 3,000-track scans, no saved codes took 5.53 vs 29.42 ms, mixed codes 10.56 vs 28.62 ms, fully saved 19.89 vs 35.94 ms and tagged 3.36 vs 11.37 ms. Used memory storage. Checking escapes per component avoided decoding untouched fields in mixed URIs. Fully percent-escaped inputs were similar, with a small cost for malformed escapes.
+- **Recording matches.** Matched 15,000 simulated manual, automatic and suggested local lookups against 4f29317f, including errors, request order and saved data. Over 11 pairs, 1,500 suggestions with eight results took 5.54 vs 6.51 ms when unanimous, 5.07 vs 6.12 ms with conflicts and 4.84 vs 5.90 ms with missing codes.
+- **LRC.** Against 9e871ecc, matched 12,000 synthetic inputs including offsets, embedded and repeated timestamps, malformed tags, blank rows, mixed newlines and fractional seconds. Across 13 pairs of 240 parses of 250 lines, ordered took 8.39 vs 26.48 ms, repeated 17.34 vs 39.87 ms, shuffled 11.63 vs 29.48 ms and plain 1.84 vs 2.85 ms. Separate prefix matching was 40 bytes smaller and took 11.22 ms ordered.
+- **Clean build at 6e95ae23.** Same bytes after a fresh archive install, with 78,947 bytes for the companion and 34,521 for events. Node gzip including notices measured 1,622,209 vs 1,339,450 bytes for archived master vs branch. Node module parse medians were 41.82 vs 29.93 ms over 21 alternating pairs. No Spotify runtime or network latency included.
 
 ## Follow-up measurements
 
