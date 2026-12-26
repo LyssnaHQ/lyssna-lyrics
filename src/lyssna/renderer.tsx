@@ -2,23 +2,22 @@ import { useVoiceFade } from "./use-voice-fade";
 import { upperBound } from "../timeline";
 import { activeLines, lineClock, lyricTimeline, placeGaps } from "./lyric-timeline";
 import { rightToLeftSong } from "./text-direction";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Music2 } from "lucide-react";
 import { LyricAnimator, lyricEntryLead } from "./lyric-animator";
 import { useBlurDiagnostics } from "./blur-diagnostics";
 import { presetOf } from "./animator-tuning";
 import { frameDue } from "./frame-cap";
 import { markerColour, nextMarkerStarts, type InkFrames } from "./highlighter";
-import { LyricCountdown } from "./lyric-countdown";
 import { OverlayScrollbar } from "../overlay-scrollbar";
 import { rainbowMode, watchLyricRows } from "./rainbow-text";
-import { glideScroll, GLIDE_MS, lineBlur, stepScroll, tuneMotion, vocalGap, type ScrollSpring, type VocalGap } from "./lyric-motion";
+import { glideScroll, GLIDE_MS, stepScroll, tuneMotion, vocalGap, type ScrollSpring } from "./lyric-motion";
 import type { Line, Lyrics } from "./types";
 import { defaults, type Settings } from "../settings";
 import { LyricCredits } from "../credits";
 import type { PositionFrame } from "../playback";
 import { resolveSongVoices } from "./voice-colors";
-import { LyricRow, SectionHeading } from "./lyric-row";
+import { createLyricRows } from "./lyric-rows";
 import { useDistantRows } from "./use-distant-rows";
 
 export function WriterCredits({ names }: { names: string[] }) {
@@ -727,85 +726,16 @@ export function LyricsDisplay({
     lyricTime, boundaries, scrollLead, voiceBoundaries, paintFade]);
   const rowTime = !holdScroll && !cueLine ? followBoundary : lineClock(boundaries, lyricTime);
   const gapStart = gap?.start;
-  const rows = useMemo(() => {
-    const waitingDots = (item?: VocalGap) => {
-      if (!item) return null;
-      const visible = gapStart === item.start;
-      return (
-        <LyricCountdown
-          key={item.start}
-          ref={visible ? waiting : undefined}
-          gap={item}
-          rightToLeft={rightToLeft}
-          clock={countdown}
-          reduceMotion={settings.reduce_motion}
-          visible={visible}
-        />
-      );
-    };
-    return <>
-      {waitingDots(gapsAfterLine.get(-1))}
-      {lyrics.lines.map((line, index) => {
-        const end = ends[index];
-        const sung = rowTime >= line.start_ms && rowTime < end;
-        const voice = songVoices?.[index];
-        // Early scroll can move ahead while the current singer is still finishing.
-        const voiceActive = !!voice?.lineRgb && sung;
-        const entering = !!voice?.lineRgb && voiceLead > 0 && (line.words.length > 0 || highlighter) &&
-          voiceTime >= line.start_ms - voiceLead && rowTime < line.start_ms;
-        const voiceGlow = voiceActive || entering ? 1 : fading.includes(index) ? "var(--voice-fade)" : undefined;
-        const playing = active.includes(index) || voiceActive;
-        const distance = Math.abs(index - primary);
-        // Until visibility is known, build only the opening window. The
-        // first row is also the reference for font and layout changes.
-        const distantHeight = distant === null
-          ? index > 0 && distance > (provisional ? 4 : 8) ? 0 : undefined
-          : distant?.get(index);
-        const past = !playing && scrollBoundary >= end;
-        // NPV uses the same focus transition at 1/1.6 of the page's text size.
-        const blur = !lyrics.synced || captions || playing ? 0 : lineBlur(distance) * (compact ? 0.625 : 1);
-        return (
-          <Fragment key={`${line.start_ms}-${index}`}>
-            {waitingDots(gapsBeforeHeading.get(index))}
-            {showSections && line.section && <SectionHeading line={line} blur={blur} voices={voice?.headingVoices} />}
-            <LyricRow
-              line={line}
-              distantHeight={!playing && !sung && distance > 2 && !voiceGlow ? distantHeight : undefined}
-              reviewIndex={reviewQuotes ? index : undefined}
-              action={lineActions[index]}
-              playing={playing}
-              readOnly={captions}
-              past={past}
-              blur={blur}
-              voiceGlow={voiceGlow}
-              voiceRgb={voice?.lineRgb}
-              voiceRgbs={voice?.voiceRgbs}
-              synced={lyrics.synced}
-              highlighter={highlighter}
-              inkFrames={inkFrames}
-              appleStyle={appleStyle}
-              followingStart={markerStarts?.[index]}
-              // A line keeps following the song until its last word ends,
-              // even after the next line takes over, so the pen finishes
-              // at the singing's pace; then it keeps all its ink. Lines
-              // not being sung hold still, so they skip rendering.
-              time={
-                !highlighter
-                  ? 0
-                  : playing || sung
-                    ? "live"
-                    : rowTime >= line.start_ms
-                      ? Infinity
-                      : -Infinity
-              }
-            />
-            {waitingDots(gapsAfterLine.get(index))}
-          </Fragment>
-        );
-      })}
-    </>;
-  }, [lyrics, distant, provisional, ends, rowTime, scrollBoundary, active, primary, gapStart, gapsAfterLine, gapsBeforeHeading,
-    settings.reduce_motion, songVoices, voiceLead, voiceTime, fading, captions, compact, showSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts, tuning]);
+  const renderRows = useMemo(() => createLyricRows({
+    lyrics, ends, gapsAfterLine, gapsBeforeHeading, waiting, countdown, rightToLeft,
+    reduceMotion: settings.reduce_motion, songVoices, captions, compact, showSections, reviewQuotes,
+    lineActions, highlighter, inkFrames, appleStyle, markerStarts,
+  }), [lyrics, ends, gapsAfterLine, gapsBeforeHeading, rightToLeft, settings.reduce_motion, songVoices,
+    captions, compact, showSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts]);
+  const rows = useMemo(() => renderRows({
+    distant, provisional, rowTime, scrollBoundary, active, primary, gapStart, voiceLead, voiceTime, fading,
+  }), [renderRows, distant, provisional, rowTime, scrollBoundary, active, primary, gapStart,
+    voiceLead, voiceTime, fading, tuning]);
   // Children subscribe in layout effects. Paint after every commit so a
   // newly visible row also gets the current position during a paused seek.
   useLayoutEffect(() => {
