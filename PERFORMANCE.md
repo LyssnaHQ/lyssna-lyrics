@@ -397,6 +397,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 6a8336a5 | Index Creator key bindings and filter unrelated shortcuts | 2,527,493 | 1,335.72 |
 | 33c22c1a | Share Creator scroll targets and viewport measurements | 2,527,358 | 1,335.81 |
 | a2227eb4 | Mark live rows and index split readings | 2,527,522 | 1,335.88 |
+| 911afd67 | Reuse audio scratch space throughout recorded tempo analysis | 2,527,558 | 1,335.89 |
+| 4ef3f48f | Group ordered tempo hits without a map | 2,527,598 | 1,335.94 |
+| a4576543 | Trim four font streams with smaller Brotli blocks | 2,527,130 | 1,335.44 |
 
 ## Clean builds at 6761838c
 
@@ -1067,6 +1070,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Scrolling.** Compared 64,000 simulated calls with 6a8336a5, matching focus options, scroll positions and cancelled frames across missing elements, fractional scales, reduced motion, clipped words and interrupted glides. Selector calls fell from 125,526 to 72,544, and geometry reads from 129,494 to 113,916. These counts do not measure browser layout cost.
 - **Playback.** Sorting a list of watched indices slowed 12,500 all-split updates from 34.89 to 98.88 ms. Instead copy the cached row array, mark live slots, then fill holes and live rows in document order. Matched 1,131,090 row results including 1,063,774 reused elements and 42,436 child calls against 33c22c1a. Across 13 alternating pairs in Vite and Node, 12,500 warm frames took 3.66 vs 1.43 ms with 28 rows, 17.43 vs 4.53 ms with 150 and 106.71 vs 25.87 ms with 700. With all 200 rows split the batch took 35.24 vs 14.54 ms. At 300 rows with overlapping vocals it took 59.65 vs 12.98 ms. Cold calls for 571 drafts of 700 rows took 9.05 vs 4.81 ms. Measures row selection with simulated clock data and stubbed children, excluding React reconciliation and the initial timing index.
 - These three changes added 189 raw bytes together. The companion built at 66,061 bytes.
+
+## Tempo analysis and font streams
+
+- **Recording.** Matched 60 simulated runs against 52be1549 across 8 to 192 kHz with PCM, stubbed Opus and five cancellations. Compared 11,971 onset events and 15 candidates with candidate search enabled on the first 20 runs. At 48 kHz, 180 seconds needed 192,000 cumulative scratch bytes instead of 2,880,000 and no subarray views instead of 180. At 600 seconds the same buffer replaced 9,600,000 bytes and 600 views. Median processing times in Vite and Node over nine alternating pairs were 50.98 vs 48.90 and 181.74 vs 171.18 ms. Excludes storage, codecs and final candidate search.
+- **Search.** Matched grouping on 1,210,867 hits over 1,650 generated inputs and 320 final lists including 111 nonempty results against 911afd67. Across 13 alternating pairs, grouping alone took 14.62 vs 3.26 ms for 36,000 runs of 28 hits, 10.75 vs 2.80 ms for 2,400 of 300, 15.08 vs 2.93 ms for 240 of 4,096 and 29.05 vs 3.17 ms for 300 of 4,000 sparse hits. Precomputing rotations cost up to 64 KiB and slowed 24 hinted searches on 64 hits from 0.95 to 1.05 ms. Kept the existing sweep interval to bound rounding drift.
+- **Fonts.** Flushing at table boundaries saved 2,800 module bytes but raw Brotli decoding took 5.36 vs 5.50 ms for all fonts. Kept four smaller streams without manual flushes. Saved 468 module bytes, with identical decoded bytes, 57 tables and 3,453 FreeType raster, width and bounds comparisons at 12, 28 and 90 px. Median fontTools 4.69.1 WOFF2Reader time for the four over 101 pairs was 1.613 vs 1.618 ms. To reproduce from 4ef3f48f, recompress the transformed WOFF2 streams with Brotli 1.2.0 at quality 11, lgblock 16, lgwin 18 (17 for Metropolis 800). Use font mode for Inter Latin and Metropolis 800, generic mode for Metropolis 700 and 900. Pad to four bytes and update the file and compressed lengths.
+- **Rejected JSX change.** Specializing 21 more fixed tag and property combinations saved up to 1,482 bytes but added 198 gzip bytes.
 
 ## Follow-up measurements
 
