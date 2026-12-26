@@ -357,6 +357,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 18298be0 | Compute paragraph bounds while grouping | 2,527,276 | 1,333.23 |
 | b296ecec | Reuse contiguous timestamps and lead reading checks | 2,527,277 | 1,333.30 |
 | d7201665 | Stream TTML metadata | 2,527,158 | 1,333.34 |
+| 9d23319b | Stream embedded buffers without a Blob copy | 2,527,190 | 1,333.37 |
+| 2240868d | Isolate Creator drag targets and skip idle callbacks | 2,527,370 | 1,333.60 |
+| 44f96d56 | Share broken image and input handlers | 2,527,045 | 1,333.70 |
 
 ## Clean builds at 6761838c
 
@@ -942,6 +945,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Format review.** Compared 8,003 generated issues including edits, stale text, omitted units, splits, backing vocals and batch fixes. For 100 word-timed reports with 96 rows and one issue per row, target resolution took 6.07 vs 2.50 ms. For 25 reports with six issues per row, 8.19 vs 1.62 ms. Dropped an extra candidate sorting rewrite that added 50 bytes for marginal gains. Checked dispute filtering, counts, notes and manual batches on 250 more reports. For 60 runs with 400 issues and 100 disputes, grouping and note lookup took 6.48 vs 0.74 ms excluding React rendering.
 - **Export.** Timed and untimed XML matched 1ee07bbd on 32,541 generated rows. For 25 exports with 96 rows, word timings took 7.16 vs 5.46 ms, background vocals 6.28 vs 5.19 ms, line timing 2.41 vs 1.96 ms and readings 10.12 vs 8.66 ms. Streaming metadata took 8.95 vs 7.31 ms for 500 three-row exports with 25 entries against b296ecec. Format and XML timings are medians of 13 alternating pairs in Node.
 - **Build.** A clean install reproduced the main file, with a 66,061-byte companion and 34,610-byte compressed seasonal build. Across 21 pairs, median Node module construction took 42.94 ms for archived master and 30.55 ms for d7201665. Full gzip size was 1,341,452 bytes. Spotify UI, real network latency and server responses remain unmeasured.
+
+## Embedded buffers and editor drag targets
+
+- **Rejected string packing.** A size probe with 7,371 string references saved 80,292 raw bytes and added 5,336 bytes in Node gzip. Native unpacking rose from 2.20 to 3.10 ms. A narrower JSX transform at 24 characters reversed exactly for 849 references across 61 files. At 18 characters a new build saved 22,093 bytes and 545 gzip bytes but module construction and unpacking medians rose from 29.86 and 2.30 ms to 30.19 and 2.49 ms. At 44 characters, saved 12,735 bytes and 831 gzip bytes. Unpacking still took 2.48 ms. Left messages in the source.
+- **Decompression.** Passed the existing buffer directly to a stream. Matched 320 Node comparisons on all four embedded archives and generated payloads, including damaged headers, truncation, checksum errors, offset views and original buffer contents. The source must stay unchanged until decompression finishes. Median over 81 alternating pairs for a full JSON unpack was 2.23 vs 2.18 ms. For 16 small worker loads, 1.62 vs 1.44 ms and 1.30 vs 1.13 ms. Five reading table loads took 1.30 vs 1.14 ms.
+- **Creator.** Compared drag traces, placement, styles and button labels across 57,600 generated cases in minified production React, including right-to-left input. Passing handlers by spread slowed active word drags from 8.72 to 9.87 ms in an early trial. Decoding one target per render and passing callbacks directly kept 300 runs of 160 buttons at 7.48 vs 6.68 ms during word drags and 7.37 vs 6.34 ms at rest for timing mode. Idle writing chips took 5.14 vs 4.60 ms. Medians of 15 pairs, excluding DOM updates. Matched 6,000 simulated input and broken image handler traces.
+- **Build.** Clean output matched. Companion 66,061 bytes, local seasonal build 34,627 compressed bytes. Full Node gzip increased by 311 bytes to 1,341,763. Accepted for fewer allocations and simpler editing code. Node module construction took 43.63 vs 30.95 ms across 21 pairs against archived master. No browser or GPU timings.
 
 ## Follow-up measurements
 
