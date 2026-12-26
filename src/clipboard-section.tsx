@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "./focus";
 import { tryReadLocal, tryWriteLocal } from "./local-storage";
 import { motionPreference } from "./motion-preference";
 import { listen, stopPropagation } from "./listen";
@@ -51,7 +52,7 @@ export function JumpMenu() {
       menu.current!.open = false;
       const button = target.querySelector<HTMLElement>(".clipboard-heading")!;
       if (button.getAttribute("aria-expanded") === "false") button.click();
-      if (event.detail === 0) button.focus({ preventScroll: true });
+      if (event.detail === 0) focusWithoutScroll(button);
       requestAnimationFrame(() => target.scrollIntoView({ block: "start", behavior: motionPreference().matches ? "instant" : "smooth" }));
     }}>{target.dataset.clipboard}</button>)}</div>
   </details>;

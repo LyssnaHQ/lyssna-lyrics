@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "../../focus";
 import { cancelEvent, preventDefault, stopPropagation } from "../../listen";
 import { dismissOnBackdrop } from "../../backdrop";
 import { useId, useLayoutEffect, useRef, useState } from "react";
@@ -43,7 +44,7 @@ function DJPrompt({ host, target, close, submit }: {
       host.notifyError("Couldn’t open Ask DJ.");
       return;
     }
-    input.current?.focus({ preventScroll: true });
+    focusWithoutScroll(input.current);
     return () => { voiceCapture.current?.abort(); element.close(); };
   }, [host]);
 
@@ -63,7 +64,7 @@ function DJPrompt({ host, target, close, submit }: {
     voiceCapture.current = undefined;
     capture?.abort();
     setVoiceStage(undefined);
-    input.current?.focus({ preventScroll: true });
+    focusWithoutScroll(input.current);
   }
 
   async function listen() {

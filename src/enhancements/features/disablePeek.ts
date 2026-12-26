@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "../../focus";
 import { cancelImmediateEvent } from "../../listen";
 import { playbarSelectors } from "../../playbar-controls";
 import { changedTreeMatches, findElement } from "../dom";
@@ -330,7 +331,7 @@ function onQueueClick(event: MouseEvent) {
   toggle.click();
   (findNativeNowPlayingToggle() ?? toggle).click();
   if (event.detail > 0) button.blur();
-  else document.querySelector<HTMLButtonElement>(playbarSelectors.queue)?.focus({ preventScroll: true });
+  else focusWithoutScroll(document.querySelector<HTMLButtonElement>(playbarSelectors.queue));
   scheduleSync();
 }
 

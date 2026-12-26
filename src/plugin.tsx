@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "./focus";
 import { cancelImmediateEvent } from "./listen";
 import { readLocal, tryWriteLocal } from "./local-storage";
 import { getHost, type Host, type Root } from "./host";
@@ -309,7 +310,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       closeProfileSettings = undefined;
       root.unmount();
       parent.remove();
-      request.trigger?.focus({ preventScroll: true });
+      focusWithoutScroll(request.trigger);
     };
     closeProfileSettings = dismiss;
     root.render(<ProfileSettings host={host} options={options} close={dismiss} capture={capture} request={request} />);

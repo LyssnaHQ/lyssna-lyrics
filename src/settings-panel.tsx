@@ -1,3 +1,4 @@
+import { focusFirstButton, focusWithoutScroll } from "./focus";
 import { readLocalJson, writeLocalJson } from "./local-storage";
 import { cancelEvent, cancelImmediateEvent, listen, preventDefault, stopPropagation } from "./listen";
 import { createIcon } from "./icon";
@@ -253,10 +254,10 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
 
   useLayoutEffect(() => {
     if (scroll.current) scroll.current.scrollTop = submenu ? submenuScroll.current : mainScroll.current;
-    if (submenu) backButton.current?.focus({ preventScroll: true });
+    if (submenu) focusWithoutScroll(backButton.current);
     else if (openedFrom.current) {
       const root = scroll.current?.getRootNode() as Document | ShadowRoot | undefined;
-      root?.getElementById(`lyssna-open-${openedFrom.current}`)?.focus({ preventScroll: true });
+      focusWithoutScroll(root?.getElementById(`lyssna-open-${openedFrom.current}`));
       openedFrom.current = undefined;
     }
   }, [submenu, tuning, view]);
@@ -751,12 +752,12 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     if (!menu.matches(":popover-open")) menu.showPopover({ source: badgeMenu.trigger });
     menu.style.left = `${Math.max(8, Math.min(badgeMenu.x, view.innerWidth - menu.offsetWidth - 8))}px`;
     menu.style.top = `${Math.max(8, Math.min(badgeMenu.y, view.innerHeight - menu.offsetHeight - 8))}px`;
-    menu.querySelector("button")?.focus({ preventScroll: true });
+    focusFirstButton(menu);
   }, [badgeMenu, showBadgeMenu, view]);
 
   function closeBadgeMenu() {
     badgePopover.current?.hidePopover();
-    badgeMenu?.trigger.focus({ preventScroll: true });
+    focusWithoutScroll(badgeMenu?.trigger);
     setBadgeMenu(undefined);
   }
 
@@ -897,7 +898,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         popover="auto" role="dialog" aria-label="Build Channels"
         onToggle={event => {
           if (event.currentTarget.matches(":popover-open")) {
-            event.currentTarget.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+            focusWithoutScroll(event.currentTarget.querySelector<HTMLButtonElement>("button:not(:disabled)"));
           } else setShowChannels(false);
         }}>
         <SettingsScrollArea scroll={channelScroll} label="Scroll build channels">

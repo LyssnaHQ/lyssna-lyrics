@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "./focus";
 import { preventDefault } from "./listen";
 import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "./host-dom";
@@ -165,7 +166,7 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
       const withinThumb = event.clientY - bounds.top - thumbTop;
       const grabOffset = withinThumb >= 0 && withinThumb <= visibleThumb ? withinThumb : visibleThumb / 2;
       preventDefault(event);
-      rail.focus({ preventScroll: true });
+      focusWithoutScroll(rail);
       rail.setPointerCapture(event.pointerId);
       drag = { pointerId: event.pointerId, top: bounds.top, travel, grabOffset };
       rail.setAttribute("data-dragging", "");

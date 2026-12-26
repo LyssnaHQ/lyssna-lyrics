@@ -1,3 +1,4 @@
+import { focusFirstButton } from "../focus";
 import { stopPropagation } from "../listen";
 import { useLayoutEffect, useRef, type MouseEvent } from "react";
 import { ClipboardCopy, Copy, MessageSquare, MessageSquareText } from "lucide-react";
@@ -71,7 +72,7 @@ export function ReviewQuoteMenu({ target, view, close, onQuote, onCopy }: {
     if (!element.matches(":popover-open")) element.showPopover();
     element.style.left = `${Math.max(8, Math.min(target.x, view.innerWidth - element.offsetWidth - 8))}px`;
     element.style.top = `${Math.max(8, Math.min(target.y, view.innerHeight - element.offsetHeight - 8))}px`;
-    element.querySelector("button")?.focus({ preventScroll: true });
+    focusFirstButton(element);
   }, [target, view]);
   const copy = (quote: ReviewQuote) => onCopy(quote.text.trim());
   const actions = [

@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "./focus";
 import { cancelEvent, listen, preventDefault, stopPropagation } from "./listen";
 import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
@@ -57,7 +58,7 @@ export function Dropdown({ value, onChange, children, className = "", disabled, 
     tabIndex={disabled || !choices.length ? -1 : 0} title={selected?.title ?? selected?.label}
     onBlur={close} onClick={event => {
       if (disabled || !choices.length) return;
-      event.currentTarget.focus({ preventScroll: true });
+      focusWithoutScroll(event.currentTarget);
       if (open) close();
       else setActive(-1);
     }} onKeyDown={event => {

@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "./focus";
 import { preventDefault, stopPropagation } from "./listen";
 import { readLocal, writeLocal } from "./local-storage";
 import { motionPreference } from "./motion-preference";
@@ -148,7 +149,7 @@ function ReleaseDialog({ title, className, content, primary, secondary, secondar
   useLayoutEffect(() => {
     const element = dialog.current!;
     element.showModal();
-    (focusHeading ? heading.current : primaryButton.current)?.focus({ preventScroll: true });
+    focusWithoutScroll(focusHeading ? heading.current : primaryButton.current);
     if (origin && !motionPreference().matches) {
       const bounds = element.getBoundingClientRect();
       const x = origin.left + origin.width / 2 - bounds.left - bounds.width / 2;

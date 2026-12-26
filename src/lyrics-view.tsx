@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "./focus";
 import { motionPreference } from "./motion-preference";
 import { cancelImmediateEvent, listen } from "./listen";
 import { useTrackLyrics } from "./use-track-lyrics";
@@ -79,7 +80,7 @@ export function requestDisplayFullscreen(parent: HTMLElement, onError?: () => vo
   }
   parent.tabIndex = -1;
   void parent.requestFullscreen({ navigationUI: "hide" })
-    .then(() => parent.focus({ preventScroll: true }))
+    .then(() => focusWithoutScroll(parent))
     .catch(() => onError?.());
 }
 
@@ -289,14 +290,14 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
     setSettingsPage(undefined);
     const trigger = settingsTrigger.current;
     settingsTrigger.current = undefined;
-    if (trigger) view.requestAnimationFrame(() => trigger.focus({ preventScroll: true }));
+    if (trigger) view.requestAnimationFrame(() => focusWithoutScroll(trigger));
   }
   function closeQuickPicker() {
     const trigger = quickPickerTrigger.current;
     setQuickPicker(undefined);
     view.requestAnimationFrame(() => {
       if (quickPickerTrigger.current === trigger && trigger?.getAttribute("aria-expanded") === "false") {
-        trigger.focus({ preventScroll: true });
+        focusWithoutScroll(trigger);
       }
     });
   }
@@ -379,7 +380,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
 
   function closeTtml() {
     setShowTtml(false);
-    view.requestAnimationFrame(() => ttmlTrigger.current?.focus({ preventScroll: true }));
+    view.requestAnimationFrame(() => focusWithoutScroll(ttmlTrigger.current));
   }
 
   function searchAgain(action: Settings["lyrics_cache_action"]) {

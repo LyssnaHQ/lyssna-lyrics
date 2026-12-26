@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "../focus";
 import { artistLabel } from "../spotify-song";
 import { tryReadLocal } from "../local-storage";
 import { downloadBlob } from "../download";
@@ -1440,11 +1441,11 @@ export function TtmlCreator({
     setSpaces([]);
     pickedFrom.current = index;
     setPicked(sectionLines(index));
-    root.querySelector<HTMLButtonElement>(`[data-section-start="${index}"]`)?.focus({ preventScroll: true });
+    focusWithoutScroll(root.querySelector<HTMLButtonElement>(`[data-section-start="${index}"]`));
   };
   const pickLine = (event: ReactMouseEvent<HTMLButtonElement>, index: number) => {
     stopPropagation(event);
-    if (event.detail > 0) event.currentTarget.closest<HTMLElement>(".ttml-line")?.focus({ preventScroll: true });
+    if (event.detail > 0) focusWithoutScroll(event.currentTarget.closest<HTMLElement>(".ttml-line"));
     if (event.shiftKey || event.ctrlKey || event.metaKey) {
       pick(index, event.shiftKey);
       return;
@@ -2351,7 +2352,7 @@ export function TtmlCreator({
         (tree.getSelection?.() ?? window.getSelection())?.removeAllRanges();
         setMenu(null);
         selectAllLines();
-        root.querySelector<HTMLElement>(`.ttml-line[data-line="${stateRef.current.cursor.line}"]`)?.focus({ preventScroll: true });
+        focusWithoutScroll(root.querySelector<HTMLElement>(`.ttml-line[data-line="${stateRef.current.cursor.line}"]`));
         return;
       }
       if (!history.current[action === "redo" ? "future" : "past"].length) return;
@@ -2743,7 +2744,7 @@ export function TtmlCreator({
       const word = container.querySelector<HTMLElement>(`.ttml-line[data-line="${cursor.line}"] .ttml-unit[aria-current='true']`);
       const active = focused();
       if (word && active !== word && active?.matches(".ttml-unit") && container.contains(active)) {
-        word.focus({ preventScroll: true });
+        focusWithoutScroll(word);
       }
       if (fromLine !== cursor.line) {
         centre(cursor.line, true, true);
@@ -4186,7 +4187,7 @@ export function TtmlCreator({
                                         );
                                     }}
                                     onClick={(event) => {
-                                      event.currentTarget.focus({ preventScroll: true });
+                                      focusWithoutScroll(event.currentTarget);
                                       if (clickWord(event, at)) return;
                                       setCursor(at);
                                     }}
@@ -4377,7 +4378,7 @@ export function TtmlCreator({
                               );
                             }}
                             onClick={(event) => {
-                              event.currentTarget.focus({ preventScroll: true });
+                              focusWithoutScroll(event.currentTarget);
                               if (lineIndex !== cursor.line)
                                 clickedLine.current = lineIndex;
                               if (clickWord(event, at)) return;

@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "./focus";
 import type { Host } from "./host";
 import type { ReactNode } from "react";
 import { FilePenLine } from "lucide-react";
@@ -71,7 +72,7 @@ export function playbarViewButtons(host: Host, onFullscreen: (event: MouseEvent)
     },
     setPopoutActive(active: boolean) { popout?.button.setAttribute("aria-pressed", String(active)); },
     setCinemaActive(active: boolean) { cinema.button.setAttribute("aria-pressed", String(active)); },
-    focusCreator() { creator.button.focus({ preventScroll: true }); },
+    focusCreator() { focusWithoutScroll(creator.button); },
     dispose() {
       popout?.dispose();
       cinema.dispose();

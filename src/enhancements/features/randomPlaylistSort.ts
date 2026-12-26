@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "../../focus";
 import { sortedQueue, type PlaylistTrack, type SkipTarget } from "./playlist-queue";
 import { setBounded } from "../../bounded-cache";
 import { stopPropagation } from "../../listen";
@@ -483,7 +484,7 @@ export function startRandomPlaylistSort(host: Host) {
       useVisibleEncoreMenuOrder(menu, () => !!menu.querySelector("[" + randomRow + "]"));
       menu.insertBefore(option, sectionEnd ?? null);
       if (checked && menu.contains(document.activeElement) && document.activeElement?.hasAttribute(inactiveSort))
-        option.focus({ preventScroll: true });
+        focusWithoutScroll(option);
     }
   }
 

@@ -1,3 +1,4 @@
+import { focusFirstButton, focusWithoutScroll } from "./focus";
 import { catalogueId } from "./spotify-song";
 import { cancelEvent, preventDefault, stopPropagation } from "./listen";
 import { motionPreference } from "./motion-preference";
@@ -288,7 +289,7 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
     view.addEventListener("message", receive);
     syncTitleBar();
     element.showPopover();
-    buttons.querySelector("button")?.focus({ preventScroll: true });
+    focusFirstButton(buttons);
     document.addEventListener("fullscreenchange", syncTitleBar);
     const observer = new ResizeObserver(() => {
       syncTitleBar();
@@ -304,7 +305,7 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
       const restoreFocus = element.matches(":focus-within");
       if (element.matches(":popover-open")) element.hidePopover();
       if (restoreFocus && previousFocus instanceof view.HTMLElement && previousFocus.isConnected)
-        previousFocus.focus({ preventScroll: true });
+        focusWithoutScroll(previousFocus);
     };
   }, [onClose]);
 

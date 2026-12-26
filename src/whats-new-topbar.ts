@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "./focus";
 import { cancelEvent } from "./listen";
 import type { Host } from "./host";
 import { releasePage } from "./whats-new-feed";
@@ -161,7 +162,7 @@ export function whatsNewTopbar(toggle: () => void, host: Host) {
 
   return {
     sync,
-    focus() { findBell()?.focus({ preventScroll: true }); },
+    focus() { focusWithoutScroll(findBell()); },
     releaseBadge: {
       hasNewReleases() { return nativeUnread || releases.size > 0; },
       markSeen(ids, firstAllPage) {

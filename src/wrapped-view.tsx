@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "./focus";
 import { cancelEvent, preventDefault } from "./listen";
 import { readLocalJson, writeLocalJson } from "./local-storage";
 import { motionPreference } from "./motion-preference";
@@ -316,7 +317,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
 
   useEffect(() => {
     if (suspended) return;
-    (intro ? startButton : closeButton).current?.focus({ preventScroll: true });
+    focusWithoutScroll((intro ? startButton : closeButton).current);
   }, [intro, suspended]);
 
   useEffect(() => {
@@ -652,7 +653,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
           }}
           onPick={song => { setSelection(song); setMusic(true); }}
           onAdvance={() => {
-            storyProgress.current?.querySelectorAll("button")[index + 1]?.focus({ preventScroll: true });
+            focusWithoutScroll(storyProgress.current?.querySelectorAll("button")[index + 1]);
             step(1);
           }}
           renderFeature={item => {

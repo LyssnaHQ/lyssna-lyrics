@@ -1,3 +1,4 @@
+import { focusFirstButton } from "./focus";
 import { cancelEvent } from "./listen";
 import { newsDate } from "./news-date";
 import { cloneElement, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
@@ -69,7 +70,7 @@ function ReleaseFallbackMenu({ row, initial, label, actions }: {
     if (!element.matches(":popover-open")) element.showPopover();
     element.style.left = `${Math.max(8, Math.min(position.x, window.innerWidth - element.offsetWidth - 8))}px`;
     element.style.top = `${Math.max(8, Math.min(position.y, window.innerHeight - element.offsetHeight - 8))}px`;
-    element.querySelector("button")?.focus({ preventScroll: true });
+    focusFirstButton(element);
   }, [position]);
   return cloneElement(row, {
     onContextMenu: event => {

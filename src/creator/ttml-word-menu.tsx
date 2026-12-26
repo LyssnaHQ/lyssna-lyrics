@@ -1,3 +1,4 @@
+import { focusFirstButton, focusWithoutScroll } from "../focus";
 import { readLocalJson, writeLocalJson } from "../local-storage";
 import { listen, preventDefault, stopPropagation } from "../listen";
 import { creatorPreferenceChanged } from "./preference-event";
@@ -56,7 +57,7 @@ export function WordMenu({
     const left = menu.right + box.width + 8 <= window.innerWidth ? menu.right : menu.left - box.width;
     panel.style.left = Math.max(8, left) + "px";
     panel.style.top = Math.max(8, Math.min(row.top - 8, window.innerHeight - box.height - 8)) + "px";
-    if (open.focus) panel.querySelector("button")?.focus({ preventScroll: true });
+    if (open.focus) focusFirstButton(panel);
   }, [open, window, place]);
   useCreatorMenuDismiss(true, onClose, element, submenu);
   return (<>
@@ -106,7 +107,7 @@ export function WordMenu({
       aria-label={open.label} onKeyDown={event => {
         if (event.key !== "ArrowLeft") return;
         preventDefault(event);
-        open.trigger.focus({ preventScroll: true });
+        focusWithoutScroll(open.trigger);
         setOpen(undefined);
       }}>
       {choices.map(choice => <button key={choice.label} role="menuitemradio" aria-checked={choice.checked}

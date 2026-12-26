@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "../focus";
 import { ClipboardCheck } from "lucide-react";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
@@ -121,7 +122,7 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
 
   return {
     sync,
-    focus() { button.focus({ preventScroll: true }); },
+    focus() { focusWithoutScroll(button); },
     dispose() {
       request++;
       stopPending();

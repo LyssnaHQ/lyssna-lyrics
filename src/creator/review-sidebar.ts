@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "../focus";
 import { cancelEvent, preventDefault } from "../listen";
 import { readLocal, writeLocal } from "../local-storage";
 import type { Host } from "../host";
@@ -283,7 +284,7 @@ export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string, spoti
     if (event.button !== 0 || !event.isPrimary || drag) return;
     preventDefault(event);
     handle.setPointerCapture(event.pointerId);
-    handle.focus({ preventScroll: true });
+    focusWithoutScroll(handle);
     drag = { pointerId: event.pointerId, startX: event.clientX, startWidth: width, direction: direction(), preferred };
     handle.dataset.resizing = "";
   });

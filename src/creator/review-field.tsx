@@ -1,3 +1,4 @@
+import { focusFirstButton, focusWithoutScroll } from "../focus";
 import { cancelEvent, stopPropagation } from "../listen";
 import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { ClipboardPaste, Copy, Scissors, SpellCheck } from "lucide-react";
@@ -81,7 +82,7 @@ export function useReviewField(host: Host, change: (value: string) => void, send
     if (!element.matches(":popover-open")) element.showPopover({ source: target.field });
     element.style.left = Math.max(8, Math.min(target.x, window.innerWidth - element.offsetWidth - 8)) + "px";
     element.style.top = Math.max(8, Math.min(target.y, window.innerHeight - element.offsetHeight - 8)) + "px";
-    element.querySelector("button")?.focus({ preventScroll: true });
+    focusFirstButton(element);
   }, [target]);
 
   async function choose(action: "replace" | "cut" | "copy" | "paste", text = "") {
@@ -90,7 +91,7 @@ export function useReviewField(host: Host, change: (value: string) => void, send
     menu.current?.hidePopover();
     const editable = () => field.isConnected && !field.readOnly && !field.disabled && field.value === value;
     if (!editable()) return;
-    field.focus({ preventScroll: true });
+    focusWithoutScroll(field);
     field.setSelectionRange(start, end);
     try {
       if (action === "cut" || action === "copy") {

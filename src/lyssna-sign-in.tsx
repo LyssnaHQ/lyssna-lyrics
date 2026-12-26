@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "./focus";
 import { preventDefault } from "./listen";
 import { useEffect, useRef, useState } from "react";
 import { FeedbackNotice } from "./feedback-notice";
@@ -23,7 +24,7 @@ export function LyssnaSignIn({ signup = false, reconnect, consumeSignInRequest }
   const operation = useRef<AbortController>(null);
   const browserLink = useRef<HTMLAnchorElement>(null);
   useEffect(() => () => operation.current?.abort(), []);
-  useEffect(() => { if (pending) browserLink.current?.focus({ preventScroll: true }); }, [pending]);
+  useEffect(() => { if (pending) focusWithoutScroll(browserLink.current); }, [pending]);
 
   async function run(nextPhase: "starting" | "connecting", task: (signal: AbortSignal) => Promise<void>) {
     if (operation.current) return;

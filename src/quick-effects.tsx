@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "./focus";
 import { cancelEvent } from "./listen";
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { ArrowUpDown, Ban, CaseLower, CaseSensitive, CaseUpper, ChartNoAxesColumn, Check, ChevronDown, History, Replace, Rows2, Shuffle, SlidersHorizontal, Sparkles, Sun, Type } from "lucide-react";
@@ -156,7 +157,7 @@ export function QuickEffectPicker({ effect, settings, change, close, view, verti
     const first = options.current?.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)');
     const target = active ?? first;
     if (!target) return;
-    target.focus({ preventScroll: true });
+    focusWithoutScroll(target);
     const expansion = target.closest(".lyssna-quick-expansion");
     const reveal = () => {
       if (target.matches(":focus")) target.scrollIntoView({ block: "nearest", inline: "nearest" });

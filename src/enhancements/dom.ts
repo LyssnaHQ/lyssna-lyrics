@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "../focus";
 import { collapseWhitespace } from "../whitespace";
 import { cancelEvent } from "../listen";
 export function someNode(nodes: NodeList, accept: (node: Node) => boolean) {
@@ -86,7 +87,7 @@ export function getEncoreSubmenu(trigger: HTMLElement) {
 }
 
 export function openEncoreSubmenu(trigger: HTMLElement, focus = true) {
-  if (focus) trigger.focus({ preventScroll: true });
+  if (focus) focusWithoutScroll(trigger);
   const key = getComputedStyle(trigger).direction === "rtl" ? "ArrowLeft" : "ArrowRight";
   trigger.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 }

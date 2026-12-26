@@ -1,3 +1,4 @@
+import { focusFirstButton, focusWithoutScroll } from "../focus";
 import { cancelEvent, preventDefault, stopPropagation } from "../listen";
 import { progress } from "./timing-progress";
 import { toTtml } from "./ttml-export";
@@ -291,7 +292,7 @@ function ReviewList({ host, active, onPick, historyCache, queueItems, locks, act
     };
     element.showPopover({ source: options.button });
     position();
-    element.querySelector("button")?.focus({ preventScroll: true });
+    focusFirstButton(element);
     const scroller = options.button.closest(".review-panel");
     scroller?.addEventListener("scroll", position, { passive: true });
     window.addEventListener("resize", position);
@@ -615,7 +616,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
     return () => { live = false; };
   }, [active, savedDetail, account, selectReview]);
   useLayoutEffect(() => {
-    if (active) panel.current?.focus({ preventScroll: true });
+    if (active) focusWithoutScroll(panel.current);
   }, [active]);
   useLayoutEffect(() => {
     const scroller = panel.current;

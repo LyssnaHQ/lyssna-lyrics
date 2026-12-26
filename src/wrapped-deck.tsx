@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "./focus";
 import { cancelEvent, preventDefault } from "./listen";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { ChevronLeft, ChevronRight, Disc3, MicVocal, Play, RotateCw, UserRound } from "lucide-react";
@@ -65,7 +66,7 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
     }
   }, [pack, entries]);
   useEffect(() => {
-    if (opened) stackControl.current?.focus({ preventScroll: true });
+    if (opened) focusWithoutScroll(stackControl.current);
   }, [opened]);
 
   function trackFor(item: WrappedEntry) {
@@ -299,7 +300,7 @@ function ArtistPackCard({ entry, flipped, border, onFlip }: {
   useLayoutEffect(() => {
     if (!moveFocus.current) return;
     moveFocus.current = false;
-    (flipped ? backFlip : frontFlip).current?.focus({ preventScroll: true });
+    focusWithoutScroll((flipped ? backFlip : frontFlip).current);
   }, [flipped]);
   const card = entry.artistCard;
   const top = card?.topSong;

@@ -1,3 +1,4 @@
+import { focusWithoutScroll } from "../../focus";
 import { cancelEvent, preventDefault } from "../../listen";
 import { rowSelector, spotifyTrackRow } from "../trackRows";
 import { isElementVisible, menuSelectors } from "../dom";
@@ -76,7 +77,7 @@ export function startUnavailableTrackMenu(actions: CopyAction[]) {
       const y = clientY || rowBounds.bottom;
       menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - menu.offsetWidth - 4))}px`;
       menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - menu.offsetHeight - 4))}px`;
-      buttons[0]?.focus({ preventScroll: true });
+      focusWithoutScroll(buttons[0]);
 
       document.addEventListener("pointerdown", event => {
         if (!event.composedPath().includes(menu)) dismiss();
@@ -89,7 +90,7 @@ export function startUnavailableTrackMenu(actions: CopyAction[]) {
         if (event.key === "Escape") {
           cancelEvent(event);
           dismiss();
-          target.row.closest<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
+          focusWithoutScroll(target.row.closest<HTMLElement>("[tabindex]"));
           return;
         }
         if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
