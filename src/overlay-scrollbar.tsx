@@ -6,6 +6,16 @@ const REVEAL_DISTANCE = 280;
 const MIN_THUMB_HEIGHT = 24;
 const EDGE_FADE_HEIGHT = 12;
 
+// Each property belongs to this effect. Reset its cached value on reattachment.
+function pixelWriter(element: HTMLElement, property: string) {
+  let previous: number | undefined;
+  return (value: number) => {
+    if (value === previous) return;
+    element.style.setProperty(property, `${value}px`);
+    previous = value;
+  };
+}
+
 export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, browse, edgeSelector, contentKey, alignTo, observeContent = false, fadeEdges = false }: {
   scroll: RefObject<HTMLDivElement | null>;
   label: string;
@@ -70,6 +80,11 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
     const rail = thumb.current;
     const area = rail?.parentElement;
     if (!node || !rail || !area) return;
+    const fadeStart = pixelWriter(node, "--scroll-fade-start");
+    const fadeEnd = pixelWriter(node, "--scroll-fade-end");
+    const railTop = pixelWriter(rail, "--overlay-scroll-top");
+    const railHeight = pixelWriter(rail, "--overlay-scroll-height");
+    const thumbSize = pixelWriter(rail, "--overlay-scroll-thumb-height");
     let extent = 0;
     let thumbHeight = 0;
     let drag: { pointerId: number; top: number; travel: number; grabOffset: number } | undefined;
@@ -77,15 +92,16 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
       const top = node.scrollTop;
       if (extent > 0 && !drag) rail.valueAsNumber = Math.max(0, Math.min(100, top / extent * 100));
       if (fadeEdges && extent > 1) {
-        node.style.setProperty("--scroll-fade-start", `${Math.max(0, Math.min(EDGE_FADE_HEIGHT, top))}px`);
-        node.style.setProperty("--scroll-fade-end", `${Math.max(0, Math.min(EDGE_FADE_HEIGHT, extent - top))}px`);
+        fadeStart(Math.max(0, Math.min(EDGE_FADE_HEIGHT, top)));
+        fadeEnd(Math.max(0, Math.min(EDGE_FADE_HEIGHT, extent - top)));
       }
     };
     const measure = () => {
-      extent = node.scrollHeight - node.clientHeight;
+      const { scrollHeight, clientHeight } = node;
+      extent = scrollHeight - clientHeight;
       if (fadeEdges) node.toggleAttribute("data-scroll-fade", extent > 1);
       if (extent <= 1) {
-        rail.hidden = true;
+        if (!rail.hidden) rail.hidden = true;
         return;
       }
 
@@ -95,33 +111,35 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
       const scale = anchor.height / area.offsetHeight || 1;
       const top = (viewport.top - anchor.top) / scale + node.clientTop - area.clientTop;
       const viewportStart = Math.max(0, top);
-      const viewportEnd = Math.min(area.clientHeight, top + node.clientHeight);
+      const areaHeight = area.clientHeight;
+      const viewportEnd = Math.min(areaHeight, top + clientHeight);
       // Match the top and bottom insets when the rail is at the lyrics page edge.
-      const inset = Math.max(viewportStart, area.clientHeight - viewportEnd);
-      const symmetric = edge && inset * 2 < area.clientHeight;
+      const inset = Math.max(viewportStart, areaHeight - viewportEnd);
+      const symmetric = edge && inset * 2 < areaHeight;
       let start = symmetric ? inset : viewportStart;
-      let end = symmetric ? area.clientHeight - inset : viewportEnd;
+      let end = symmetric ? areaHeight - inset : viewportEnd;
       if (alignTo) {
-        const first = Array.from(node.querySelectorAll<HTMLElement>(alignTo)).find(box => box.offsetHeight > 0);
-        if (first) {
+        for (const first of node.querySelectorAll<HTMLElement>(alignTo)) {
+          if (!first.offsetHeight) continue;
           // Rebase to the top of the content so scrolling never moves the track itself.
           const gap = Math.max(0, (first.getBoundingClientRect().top - viewport.top) / scale + node.scrollTop - node.clientTop);
           if (gap * 2 + MIN_THUMB_HEIGHT < end - start) {
             start += gap;
             end -= gap;
           }
+          break;
         }
       }
-      rail.style.setProperty("--overlay-scroll-top", `${start}px`);
-      rail.style.setProperty("--overlay-scroll-height", `${Math.max(0, end - start)}px`);
-      rail.hidden = false;
+      railTop(start);
+      railHeight(Math.max(0, end - start));
+      if (rail.hidden) rail.hidden = false;
       const height = rail.clientHeight;
       if (height <= 0) {
         rail.hidden = true;
         return;
       }
-      thumbHeight = Math.min(height, Math.max(MIN_THUMB_HEIGHT, height * node.clientHeight / node.scrollHeight));
-      rail.style.setProperty("--overlay-scroll-thumb-height", `${thumbHeight}px`);
+      thumbHeight = Math.min(height, Math.max(MIN_THUMB_HEIGHT, height * clientHeight / scrollHeight));
+      thumbSize(thumbHeight);
       position();
     };
     const wheel = (event: WheelEvent) => {
@@ -182,15 +200,21 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(measure, 180);
     });
-    const observe = () => {
-      resize.disconnect();
-      resize.observe(node);
-      resize.observe(area);
-      if (observeContent) for (const child of node.children) resize.observe(child);
-    };
-    const children = observeContent ? new MutationObserver(() => { observe(); measure(); }) : undefined;
-    children?.observe(node, { childList: true });
-    observe();
+    resize.observe(node);
+    resize.observe(area);
+    let children: MutationObserver | undefined;
+    if (observeContent) {
+      for (const child of node.children) resize.observe(child);
+      children = new MutationObserver(records => {
+        // Apply changes in order so moves and reinsertion keep the final subscriptions.
+        for (const { removedNodes, addedNodes } of records) {
+          for (const child of removedNodes) if (child.nodeType === 1) resize.unobserve(child as Element);
+          for (const child of addedNodes) if (child.nodeType === 1) resize.observe(child as Element);
+        }
+        measure();
+      });
+      children.observe(node, { childList: true });
+    }
     node.addEventListener("scroll", onScroll, { passive: true });
     rail.addEventListener("pointerenter", measure);
     rail.addEventListener("wheel", wheel, { passive: false });
