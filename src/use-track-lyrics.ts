@@ -4,7 +4,8 @@ import { diagnosticLoggingEnabled, logDiagnostic } from "./diagnostics";
 import type { Lyrics } from "./lyssna/types";
 import { type Settings } from "./settings";
 import { lyricsChanged } from "./local-lyrics";
-import { enabledSources, readLyricsSelection, sourceIds, songLyricSource, type SyncVersions } from "./lyric-sources";
+import { sourcesFromOrder, useSourceOrder } from "./use-source-order";
+import { readLyricsSelection, songLyricSource, type SyncVersions } from "./lyric-sources";
 import type { SongGimmicks } from "./lyssna-gimmicks";
 import { lyssnaInstallReady } from "./lyssna-api";
 import { applyRecentApproval, resumeLyssnaRequests } from "./lyssna-provider";
@@ -18,7 +19,7 @@ export function useTrackLyrics(track: Track | null, duration: number, view: Wind
   const captions = !!preloadedLyrics;
   const [result, setResult] = useState<{ track: Track; sourceKey: string; lyrics?: Lyrics; syncVersions?: SyncVersions; waiting: boolean }>();
   const [season, setSeason] = useState<{ trackId: string; gimmicks: SongGimmicks }>();
-  const sourceOrder = enabledSources(settings).join(",");
+  const sourceOrder = useSourceOrder(settings);
   const appleSyncPreference = settings.lyrics_apple_sync_preference;
   const displayUncurated = settings.lyrics_display_uncurated;
   const allowLrcRedAi = settings.lrcred_allow_ai_syncs;
@@ -30,7 +31,7 @@ export function useTrackLyrics(track: Track | null, duration: number, view: Wind
     }
     if (paused) return;
     const currentTrack = track;
-    const enabled = sourceOrder.split(",").filter((id): id is (typeof sourceIds)[number] => sourceIds.some((source) => source === id));
+    const enabled = sourcesFromOrder(sourceOrder);
     let generation = 0;
     let timer = 0;
     let provisionalTimer = 0;

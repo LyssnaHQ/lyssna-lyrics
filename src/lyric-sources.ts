@@ -1,3 +1,4 @@
+import { sourceIds, type LyricSource } from "./lyric-lookup-settings";
 import { setBounded } from "./bounded-cache";
 import { readLocal, writeLocal, removeLocal } from "./local-storage";
 import type { Host, LyricHost, Track } from "./host";
@@ -18,17 +19,20 @@ export const lyricSources = {
   spotify: { name: "Spotify", help: "Spotify’s lyrics through your signed-in Spotify session." },
   lrcred: { name: "lrc.red", help: "Word-timed lyrics. Receives the song's ISRC." },
   lrclib: { name: "LRCLIB", help: "Open lyrics database. Receives the song title, artist, album and length." },
-};
+} satisfies Record<LyricSource, { name: string; help: string }>;
 
-export type LyricSource = keyof typeof lyricSources;
-export const sourceIds = Object.keys(lyricSources) as LyricSource[];
+export { sourceIds, type LyricSource };
+
+// Preserve the property-key coercion of the old source metadata lookup
+// for values from persisted or imported preferences.
+const isLyricSource = (id: string): id is LyricSource => sourceIds.includes(String(id) as LyricSource);
 const songSourcePrefix = "lyssna-lyrics.song-source.";
 const songSourceKey = (track: Pick<Track, "id">) => songSourcePrefix + track.id;
 
 export function songLyricSource(track: Pick<Track, "id">) {
   try {
     const value = readLocal(songSourceKey(track));
-    return sourceIds.find(id => id === value);
+    return value && isLyricSource(value) ? value : undefined;
   } catch { return undefined; }
 }
 
@@ -43,18 +47,23 @@ export function setSongLyricSource(track: Track, source?: LyricSource, { revalid
 }
 
 export function orderedSources(order: string[]) {
-  const saved = order.filter((id): id is LyricSource => Object.hasOwn(lyricSources, id));
-  const sources = [...new Set<LyricSource>(["local", "lyssna", ...saved, ...sourceIds])];
-  if (!saved.includes("unison")) {
-    sources.splice(sources.indexOf("unison"), 1);
-    sources.splice(sources.indexOf("apple") + 1, 0, "unison");
+  const sources: LyricSource[] = ["local", "lyssna"];
+  for (const id of order) {
+    if (isLyricSource(id) && !sources.includes(id)) sources.push(id);
+  }
+  // A missing Unison entry belongs just after Apple, even if the user
+  // moved Apple. Add it there while filling gaps in older saved orders.
+  for (const id of sourceIds) {
+    if (sources.includes(id)) continue;
+    if (id === "unison") sources.splice(sources.indexOf("apple") + 1, 0, id);
+    else sources.push(id);
   }
   return sources;
 }
 
 type SourceSettings = Pick<Settings, "lyrics_source_order" | "lyrics_sources_disabled">;
 export function enabledSources(settings: SourceSettings) {
-  return orderedSources(settings.lyrics_source_order).filter((id) => !settings.lyrics_sources_disabled.includes(id));
+  return orderedSources(settings.lyrics_source_order).filter(id => !settings.lyrics_sources_disabled.includes(id));
 }
 
 // Keep the next song on Lyssna. Third-party fallbacks wait for playback.

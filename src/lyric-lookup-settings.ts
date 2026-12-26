@@ -12,8 +12,13 @@ export const offsetDefaults = {
   lyric_song_offsets: {} as Record<string, number>,
 };
 
+// Order here is the default priority. Keep the display copy in the main
+// plugin so the standalone lookup does not pull in the settings panel.
+export const sourceIds = ["local", "lyssna", "apple", "unison", "spotify", "lrcred", "lrclib"] as const;
+export type LyricSource = (typeof sourceIds)[number];
+
 export const sourceDefaults = {
-  lyrics_source_order: ["local", "lyssna", "apple", "unison", "spotify", "lrcred", "lrclib"] as string[],
+  lyrics_source_order: [...sourceIds] as string[],
   lyrics_sources_disabled: ["unison", "lrclib"] as string[],
   lrcred_allow_ai_syncs: false,
   lyrics_display_uncurated: false,

@@ -12,7 +12,8 @@ import type { RenderCreatorSettings } from "../settings-panel";
 import { usePlayback, waitForPlayer } from "../playback";
 import { TrackArtwork } from "../spotify-artwork";
 import { InstrumentalAction } from "../instrumental-actions";
-import { enabledSources, type LyricSource } from "../lyric-sources";
+import { enabledSources } from "../lyric-sources";
+import { sourcesFromOrder, useSourceOrder } from "../use-source-order";
 import { useLocalTrackIsrc } from "../local-track-isrc";
 import { lyricsChanged, parseLocalTtml, saveLocalLyrics, ttmlLinesInSourceOrder } from "../local-lyrics";
 import { displayLyrics, needsWordSync } from "../word-sync";
@@ -441,17 +442,17 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   // This surface stays mounted until the draft preview closes, if one opens.
   useCreatorPlaybackTransitions(host, { audioCrossfade: true, autoMix: !previewing && !waiting });
 
-  const sourceKey = enabledSources(settings).join(",");
+  const sourceKey = useSourceOrder(settings);
   const appleSyncPreference = settings.lyrics_apple_sync_preference;
   const allowLrcRedAi = settings.lrcred_allow_ai_syncs;
   useEffect(() => {
     if (!track) { setSource(undefined); return; }
     let generation = 0;
+    const lyricSources = sourcesFromOrder(sourceKey);
     async function load(event?: Event) {
       if (!track || (event instanceof CustomEvent && Array.isArray(event.detail) && !event.detail.includes(track.id))) return;
       const request = ++generation;
-      const sources = sourceKey ? sourceKey.split(",") as LyricSource[] : [];
-      const lyrics = await currentCreatorLyrics(host, track, duration, sources, appleSyncPreference, allowLrcRedAi).catch(() => undefined);
+      const lyrics = await currentCreatorLyrics(host, track, duration, lyricSources, appleSyncPreference, allowLrcRedAi).catch(() => undefined);
       if (request !== generation) return;
       setSource({ uri: spotifySongUri(track.id), lyrics });
     }
