@@ -106,7 +106,7 @@ export function useTranslatedLyrics(lyrics: Lyrics | undefined, enabled: boolean
   return enabled && result && result.original === lyrics ? result.translated : lyrics;
 }
 
-const segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
+let segmenter: Intl.Segmenter | undefined;
 
 function translatedWords(text: string, original: Line): Word[] {
   const authored = original.translation_words;
@@ -116,6 +116,7 @@ function translatedWords(text: string, original: Line): Word[] {
   if (!source.length) return [];
   const tokens: string[] = [];
   let prefix = "";
+  segmenter ??= new Intl.Segmenter(undefined, { granularity: "word" });
   for (const { segment, isWordLike } of segmenter.segment(text)) {
     if (isWordLike) {
       tokens.push(prefix + segment);

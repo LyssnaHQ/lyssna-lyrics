@@ -1,24 +1,33 @@
+import { segmentGraphemes } from "../segmentation";
 import { memo, type CSSProperties } from "react";
 import { isEmphasis, type AnimatedWord } from "./lyric-motion";
 import { singerInkWeight, wordVoiceRgb } from "./voice-colors";
 
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
 export function appleWordTiming(group: AnimatedWord[]) {
-  const start = Math.min(...group.map(word => word.start_ms));
-  const end = Math.max(...group.map(word => word.end_ms));
+  let start = Infinity;
+  let end = -Infinity;
+  let estimated = false;
+  for (const word of group) {
+    start = Math.min(start, word.start_ms);
+    end = Math.max(end, word.end_ms);
+    if (word.estimated) estimated = true;
+  }
   // Keep scripts with contextual shaping in a single text run.
-  const ripple = end - start >= 1000 && group.every(word => !word.estimated) &&
+  const ripple = end - start >= 1000 && !estimated &&
     /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{M}\p{N}\p{P}]{3,32}$/u.test(
-      group.map(word => word.text).join("").trim(),
+      (group.length === 1 ? group[0].text : group.map(word => word.text).join("")).trim(),
     );
   return { start, end, ripple };
 }
 
+const noLetters: readonly string[] = [];
+
 export function animatedLetters(word: AnimatedWord, text: string, appleTiming?: ReturnType<typeof appleWordTiming>) {
-  return appleTiming?.ripple
-    ? Array.from(graphemes.segment(text), ({ segment }) => segment)
-    : !appleTiming && isEmphasis(word, text) ? Array.from(text) : [];
+  if (appleTiming?.ripple) {
+    if (/^[a-zA-Z0-9]+$/.test(text)) return text.split("");
+    return Array.from(segmentGraphemes(text), ({ segment }) => segment);
+  }
+  return !appleTiming && isEmphasis(word, text) ? Array.from(text) : noLetters;
 }
 
 /** Shared static text; LyricAnimator drives its syllables and held letters. */

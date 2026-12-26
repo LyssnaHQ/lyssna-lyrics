@@ -1,3 +1,4 @@
+import { segmentGraphemes } from "../segmentation";
 // English syllable splitting reimplemented from spicylyrics/ttml-tool
 // (AGPL-3.0): its dictionary, a speech-based fallback, and remembered splits.
 import nlp from "compromise/tokenize";
@@ -381,9 +382,9 @@ const LETTER = /[\p{L}\p{N}]/u;
 const MORA_TAIL =
   /^[ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶㇰ-ㇿーｧ-ｯｰ]$/u;
 const OPENING = /^[([{<「『（【《〈〔｢“‘«‹¿¡]$/u;
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 export function symbolPieces(text: string): string[] {
+  if (/^[a-zA-Z0-9]+$/.test(text)) return [text];
   const pieces: string[] = [];
   let run = "";
   let carry = "";
@@ -393,7 +394,7 @@ export function symbolPieces(text: string): string[] {
     run = "";
     carry = "";
   };
-  for (const { segment } of graphemes.segment(text)) {
+  for (const { segment } of segmentGraphemes(text)) {
     if (!LETTER.test(segment)) {
       if (OPENING.test(segment) && !run) carry += segment;
       else if (OPENING.test(segment)) {
