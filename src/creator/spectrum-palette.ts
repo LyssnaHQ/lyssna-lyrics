@@ -1,4 +1,4 @@
-const LEVEL_SPAN = 4;
+export const LEVEL_SPAN = 4;
 
 export type ColorStop = { position: number; color: string };
 export type Palette = "icy" | "green" | "gray" | "inferno" | "viridis" | "magma" | "heat" | "custom";

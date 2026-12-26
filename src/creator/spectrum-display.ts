@@ -1,5 +1,5 @@
-import { spectrumFrequencyPosition, voiceSpectrumFrequencyPosition } from "./spectrum-analysis.js";
-import { colourIndex } from "./spectrum-palette";
+import { spectrumAmplitude, spectrumLevel, spectrumFrequencyPosition, voiceSpectrumFrequencyPosition } from "./spectrum-analysis.js";
+import { colourIndex, LEVEL_SPAN } from "./spectrum-palette";
 
 export const pitchScaleKey = "lyssna.ttml-spectrum-pitch-scale";
 export const volumeScaleKey = "lyssna.ttml-spectrum-volume-scale";
@@ -42,26 +42,41 @@ export function displayRows(rows: number, voice: boolean, scale: Scale) {
   });
 }
 
-// Invert spectrumLevel's packed magnitude once per lookup table. Hann
-// window compensation matches the app's 4 / FFT size normalization.
-let decibels: Float32Array | undefined;
-function logLevels() {
-  return decibels ??= Float32Array.from({ length: 65536 }, (_, encoded) =>
-    Math.max(-96, Math.min(0, 20 * Math.log10((10 ** (encoded * 4 / 65535) - 1) / 512))));
+// Invert spectrumLevel's packed magnitude. Match the app's 4 / FFT size
+// normalization and preserve the original Float32 decibel rounding.
+function logLevel(encoded: number) {
+  return Math.fround(Math.max(-96, Math.min(0, 20 * Math.log10(spectrumAmplitude(encoded) * 4))));
 }
 
 export function displayPalette(table: Uint8ClampedArray, gain: number, scale: Scale) {
   const palette = new Uint32Array(table.buffer);
   const colors = new Uint32Array(65536);
-  const levels = scale === "log" ? logLevels() : undefined;
   const offset = 80 + 20 * Math.log10(gain / audioGainCenter);
+  const indexAt = scale === "log"
+    ? (i: number) => Math.max(0, Math.min(255, Math.round((logLevel(i) + offset) * 255 / 76)))
+    : (i: number) => colourIndex(i, gain);
   colors[0] = palette[0];
-  for (let i = 1; i < colors.length; i++) {
-    const index = levels
-      ? Math.max(0, Math.min(255, Math.round((levels[i] + offset) * 255 / 76)))
-      : colourIndex(i, gain);
-    colors[i] = palette[index];
+  if (gain < 0) {
+    for (let i = 1; i < colors.length; i++) colors[i] = palette[indexAt(i)];
+    return colors;
   }
+
+  // Invert each half-index threshold, then check the boundary in the
+  // original precision. Adjacent indices can collapse at high gain.
+  let start = 1;
+  const last = indexAt(65535);
+  for (let index = indexAt(1); index < last; index++) {
+    const step = (index + 0.5) / 255;
+    const estimate = scale === "log"
+      ? spectrumLevel(10 ** ((step * 76 - offset) / 20) / 4)
+      : Math.round(step * 65535 / LEVEL_SPAN / gain);
+    let end = Math.max(start, Math.min(65535, estimate));
+    while (end > start && indexAt(end - 1) > index) end--;
+    while (end < 65535 && indexAt(end) <= index) end++;
+    colors.fill(palette[index], start, end);
+    start = end;
+  }
+  colors.fill(palette[last], start);
   return colors;
 }
 
