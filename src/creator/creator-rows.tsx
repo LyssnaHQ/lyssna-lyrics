@@ -1,7 +1,7 @@
 import { creatorTimeline } from "./creator-timeline";
 import { useMemo, type ReactNode } from "react";
 import {
-  formatTime, lineDirection, lineSpan, romanParts, romanPieces, timed, wordBounds, wordDirection,
+  formatTime, hasKana, lineDirection, lineSpan, romanParts, romanPieces, timed, wordBounds, wordDirection,
   type CreatorLine, type CreatorUnit,
 } from "./ttml-creator-model";
 
@@ -20,7 +20,9 @@ function readRowTiming(line: CreatorLine) {
   }
   let hasReadings = false;
   let hasSplitReadings = false;
+  let hasJapanese = false;
   const readings = line.units.map(unit => {
+    hasJapanese ||= hasKana(unit);
     if (unit.start !== undefined) times.add(unit.start);
     if (unit.end !== undefined) {
       times.add(unit.end);
@@ -41,7 +43,7 @@ function readRowTiming(line: CreatorLine) {
   const span = lineSpan(line);
   // An open line uses its last start for layout. Only show authored ends.
   return { span, pillEnd: hasEnd ? span?.end : undefined, readings,
-    times: [...times].sort((a, b) => a - b), hasReadings, hasSplitReadings };
+    times: [...times].sort((a, b) => a - b), hasReadings, hasSplitReadings, hasJapanese };
 }
 
 const timingByLine = new WeakMap<CreatorLine, ReturnType<typeof readRowTiming>>();
@@ -81,6 +83,7 @@ export function useRowTiming(lines: CreatorLine[]) {
     const rows: ReturnType<typeof readRowTiming>[] = [];
     let hasReadings = false;
     let hasLineTiming = false;
+    let hasJapanese = false;
     let count = 0;
     for (const line of lines) {
       let row = timingByLine.get(line);
@@ -92,10 +95,11 @@ export function useRowTiming(lines: CreatorLine[]) {
       rows.push(row);
       count += row.times.length;
       hasReadings ||= row.hasReadings;
+      hasJapanese ||= row.hasJapanese;
       hasLineTiming ||= !!line.lineTiming;
     }
     return {
-      spans, rows, hasReadings, hasLineTiming,
+      spans, rows, hasReadings, hasLineTiming, hasJapanese,
       timeline: creatorTimeline(lines, spans),
       boundaries: clockBoundaries(rows, count),
     };

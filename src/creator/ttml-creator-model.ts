@@ -2317,9 +2317,7 @@ export function fixSplits(lines: CreatorLine[], learned: LearnedSplits) {
 
 const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
 
-/** Whether any word is Japanese; kana tells it apart from Chinese. */
-export const hasJapanese = (lines: CreatorLine[]) =>
-  lines.some((line) => line.units.some((unit) => KANA.test(unit.text)));
+export const hasKana = (unit: CreatorUnit) => KANA.test(unit.text);
 
 /**
  * Cuts Japanese words into one piece per symbol, as typed lyrics are:
@@ -2333,7 +2331,7 @@ export function splitJapanese(lines: CreatorLine[]): CreatorLine[] {
     const units = line.units.flatMap((unit) => {
       if (
         unit.roman ||
-        (!KANA.test(unit.text) && !/\p{Script=Han}/u.test(unit.text))
+        (!hasKana(unit) && !/\p{Script=Han}/u.test(unit.text))
       )
         return [unit];
       const parts = symbolPieces(unit.text).filter(Boolean);

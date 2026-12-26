@@ -8,7 +8,7 @@ export function singingUnit(unit: CreatorUnit, position: number): unit is Creato
 
 export function creatorTimeline(lines: CreatorLine[], spans = lines.map(line => lineSpan(line))) {
   const order: number[] = [];
-  spans.forEach((span, index) => { if (span) order.push(index); });
+  for (let i = 0; i < spans.length; i++) if (spans[i]) order.push(i);
   const { starts, latestEnds, leads } = indexVocals(lines, order,
     index => spans[index]!.start, index => spans[index]!.end);
 

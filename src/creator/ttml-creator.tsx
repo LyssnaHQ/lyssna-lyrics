@@ -157,7 +157,6 @@ import {
   removeLine,
   removeSpaces,
   setLineText,
-  hasJapanese,
   fixSplits,
   splitAllWords,
   splitJapanese,
@@ -1600,12 +1599,11 @@ export function TtmlCreator({
     setLines(fixed);
     notify(`Fixed splits in ${count} ${count === 1 ? "word" : "words"}.`);
   };
-  const japanese = useMemo(() => hasJapanese(lines), [lines]);
   const splitButtons = <>
     {showShortcut("split") && <button onClick={() => splitDraft()} title="Split whole words using their timing, the syllable dictionary and your saved splits. Very fast words stay whole.">
       <Wand2 size={15} /> Split all syllables
     </button>}
-    {showShortcut("japanese") && japanese && <button onClick={() => splitDraft(true)} title="Split Japanese by symbol while preserving small kana, long vowels, and word readings">
+    {showShortcut("japanese") && rowTiming.hasJapanese && <button onClick={() => splitDraft(true)} title="Split Japanese by symbol while preserving small kana, long vowels, and word readings">
       <Languages size={15} /> Split Japanese per symbol
     </button>}
     {showFixSplits && <button type="button" disabled={!lines.length} onClick={fixDraftSplits}
