@@ -8,8 +8,9 @@ export class AnimationSchedule {
   private cursor = 0;
   private time = -Infinity;
   private pending = new Set<number>();
+  private latestEnd?: number[];
 
-  constructor(private lines: Line[], private order: number[]) {
+  constructor(private lines: Line[], private order: number[], private ends: number[]) {
     order.sort((a, b) => lines[a].start_ms - lines[b].start_ms);
   }
 
@@ -19,12 +20,28 @@ export class AnimationSchedule {
     this.pending.clear();
   }
 
-  due(time: number) {
+  // A long backing vocal may overlap many later lines. The latest end
+  // through each row lets rewinds stop once every earlier row is over.
+  private endTimes() {
+    let latest = -Infinity;
+    return this.order.map(index => {
+      // A zero-length line wipe uses a one millisecond duration.
+      latest = Math.max(latest, this.lines[index].start_ms + 1, this.ends[index]);
+      // An unknown end cannot rule out an earlier overlap.
+      return Number.isNaN(latest) ? Infinity : latest;
+    });
+  }
+
+  due(time: number, playbackTime: number) {
     if (time < this.time) {
-      // Revisit reached rows once so completed wipes can rewind, and rows
-      // that are now in the future can clear their inline styles.
-      for (let i = 0; i < this.cursor; i++) this.pending.add(this.order[i]);
-      this.cursor = 0;
+      this.latestEnd ??= this.endTimes();
+      let first = this.cursor;
+      while (first && this.latestEnd[first - 1] > playbackTime) first--;
+      // Keep pending springs, including tails after a line's end. Revisit
+      // reached rows in start order to restore or clear their inline styles.
+      for (let i = first; i < this.cursor; i++) this.pending.add(this.order[i]);
+      while (this.cursor && this.lines[this.order[this.cursor - 1]].start_ms > time)
+        this.cursor--;
     }
     this.time = time;
     while (this.cursor < this.order.length) {

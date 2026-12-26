@@ -274,8 +274,8 @@ export class LyricAnimator {
       if (line.words.length || animateEstimatedWords) words.push(index);
       else if (!simple) wipes.push(index);
     });
-    this.words = new AnimationSchedule(lyrics.lines, words);
-    this.wipes = new AnimationSchedule(lyrics.lines, wipes);
+    this.words = new AnimationSchedule(lyrics.lines, words, this.ends);
+    this.wipes = new AnimationSchedule(lyrics.lines, wipes, this.ends);
   }
   /** Sets song time and steps. Keeps stepping on its own while springs
    * settle, such as after a pause or a seek. */
@@ -468,7 +468,7 @@ export class LyricAnimator {
   }
   private updateWipes(time: number) {
     // During the lead-in the line is visible but still unfilled.
-    const pending = this.wipes.due(time + 1000);
+    const pending = this.wipes.due(time + 1000, time);
     for (const index of pending) {
       const start = this.lyrics.lines[index].start_ms;
       if (time < start - 1000) {
@@ -572,7 +572,7 @@ export class LyricAnimator {
     const time = this.time;
     this.updateWipes(time);
     const entryTime = time + lyricEntryLead(this.playing, this.appleStyle, this.reduceMotion, this.simple);
-    const pending = this.words.due(entryTime);
+    const pending = this.words.due(entryTime, time);
     let moving = false;
     for (const index of pending) {
       const start = this.lyrics.lines[index].start_ms;
