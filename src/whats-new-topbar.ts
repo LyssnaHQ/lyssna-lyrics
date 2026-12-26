@@ -28,9 +28,10 @@ function nativeFiber(element: Element) {
 }
 
 function nativeReleaseDot(button: HTMLElement) {
-  return Array.from(button.children).find(child =>
-    child.matches('[data-testid="notification-dot"], div:has(> span + svg > circle)') ||
-    nativeFiber(child)?.memoizedProps?.[""] === "notification-dot");
+  for (let child = button.firstElementChild; child; child = child.nextElementSibling) {
+    if (child.matches('[data-testid="notification-dot"], div:has(> span + svg > circle)') ||
+        nativeFiber(child)?.memoizedProps?.[""] === "notification-dot") return child;
+  }
 }
 
 function clearNativeReleaseDot(button: HTMLElement) {
@@ -71,7 +72,7 @@ export function whatsNewTopbar(toggle: () => void, host: Host) {
   let nativeUnread = false;
   const observer = new MutationObserver(() => sync());
   const badge = document.createElement("span");
-  badge.className = "lyssna-review-count lyssna-whats-new-count";
+  badge.className = "lyssna-review-count lyssna-whats-new-count has-releases";
   badge.setAttribute("aria-hidden", "true");
 
   const setDescription = (description: string | null) => {
@@ -127,7 +128,6 @@ export function whatsNewTopbar(toggle: () => void, host: Host) {
     }
     const total = releases.size;
     if (total || nativeUnread) {
-      badge.classList.toggle("has-releases", !!releases.size || nativeUnread);
       const label = total > 99 ? "99+" : total ? String(total) : "";
       if (badge.textContent !== label) badge.textContent = label;
       if (badge.parentElement !== button) button.append(badge);

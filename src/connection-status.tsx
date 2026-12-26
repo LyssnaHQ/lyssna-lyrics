@@ -230,13 +230,14 @@ export function connectionTopbar(host: Host, options: BuildOptions) {
   const root = host.mount(slot);
   const sync = () => {
     const nav = document.querySelector(topbar.controls);
-    if (!nav) return;
+    if (!nav) return null;
     // Spotify inserts its optional update button before the action row.
     // Re-anchor when it mounts, including after the pill is already visible.
     const actions = nav.querySelector(topbar.actions);
     if (actions) {
       if (actions.previousElementSibling !== slot) actions.before(slot);
     } else if (slot.parentElement !== nav) nav.prepend(slot);
+    return nav;
   };
   sync();
   root.render(<ConnectionStatus host={host} options={options} />);

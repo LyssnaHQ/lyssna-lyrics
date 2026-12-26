@@ -927,8 +927,9 @@ function startPlugin(host: Host, options: BuildOptions) {
     wrapped.sync();
     syncPlaybar();
     uploadAs.sync();
-    connection?.sync();
-    reviewButton?.sync(sidebar?.kind === "review");
+    // Both controls use the same navigation row during this layout pass.
+    const nav = connection?.sync();
+    reviewButton?.sync(sidebar?.kind === "review", nav);
     whatsNewButton?.sync(sidebar?.kind === "whats-new");
     syncSidebar();
     if (pendingView) restoreView();

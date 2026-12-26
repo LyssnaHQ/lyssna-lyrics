@@ -65,26 +65,32 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
   const stopNotifications = notifications.subscribe(updateCount);
   updateCount();
   const stopPending = watchPendingReviews(updateCount);
-  const sync = (open = pressed) => {
+  const sync = (open = pressed, controls?: Element | null) => {
     pressed = open;
     if (button.getAttribute("aria-pressed") !== String(open)) button.setAttribute("aria-pressed", String(open));
     if (!allowed) { button.remove(); reportPlacement("unavailable"); return; }
-    const nav = document.querySelector(topbar.controls);
-    const globalNav = document.getElementById("global-nav-bar");
-    const bell = nav?.querySelector(topbar.bell) ?? globalNav?.querySelector(topbar.bell);
+    if (controls === undefined) controls = document.querySelector(topbar.controls);
+    let bell = controls?.querySelector(topbar.bell);
+    if (!bell) {
+      const globalNav = document.getElementById("global-nav-bar");
+      bell = globalNav?.querySelector(topbar.bell);
+      controls ??= globalNav;
+    }
     if (bell) {
       const anchor = bellAnchor(bell, true);
       if (anchor.nextElementSibling !== button) anchor.after(button);
       reportPlacement("after-bell");
       return;
     }
-    const controls = nav ?? globalNav;
     const friends = controls?.querySelector(friendsSelector);
-    const row = controls?.querySelector(topbar.actions);
     if (friends) {
       if (friends.previousElementSibling !== button) friends.before(button);
-    } else if (row && row.lastElementChild !== button) row.append(button);
-    reportPlacement(friends ? "before-friends" : row ? "action-row" : "no-anchor");
+      reportPlacement("before-friends");
+      return;
+    }
+    const row = controls?.querySelector(topbar.actions);
+    if (row && row.lastElementChild !== button) row.append(button);
+    reportPlacement(row ? "action-row" : "no-anchor");
   };
   let checkedAt = 0;
   const updateAccess = () => {
