@@ -4,7 +4,7 @@ import type { Host } from "./host";
 import { Spicetify } from "./enhancements/compat";
 import type { WrappedLine, WrappedQuiz, WrappedSong, WrappedStory } from "./wrapped-data";
 import { isListeningPlaceStory } from "./wrapped-data";
-import { lineKind, rankedArtistCards, storyLayout, timeMachineHeading, type WrappedCard, type WrappedEntry, type WrappedPick, type WrappedYear } from "./wrapped-layout";
+import { isHeading, lineKind, rankedArtistCards, storyLayout, timeMachineHeading, type WrappedCard, type WrappedEntry, type WrappedPick, type WrappedYear } from "./wrapped-layout";
 import { createCardRenderer, type CardStyle } from "./wrapped-card";
 import { WrappedDeck } from "./wrapped-deck";
 import { WrappedPlaceScene, WrappedPlaceTracks } from "./wrapped-place";
@@ -620,41 +620,41 @@ type SummaryContext = {
 
 export function summaryContext(stories: WrappedStory[]): SummaryContext {
   const art = new Map<string, string>();
+  const palette = new Set<string>();
   let artists: string[] = [];
+  let age: number | undefined;
+  function addSong(song?: WrappedSong) {
+    if (song?.image && !art.has(song.title)) art.set(song.title, song.image);
+  }
   for (const story of stories) {
+    if (story.accent) palette.add(story.accent);
+    if (age === undefined && story.quiz?.after != null) age = story.quiz.after;
     const ranked = rankedArtistCards(story);
     if (ranked.length > artists.length) artists = ranked.map(card => card.name);
     for (const picture of story.pictures)
       if (picture.alt && !art.has(picture.alt))
         art.set(picture.alt, picture.url);
-    for (const song of [story.audio, ...story.songs])
-      if (song?.image && !art.has(song.title)) art.set(song.title, song.image);
+    addSong(story.audio);
+    for (const song of story.songs) addSong(song);
   }
-  const palette = [
-    ...new Set(
-      stories.flatMap((story) => (story.accent ? [story.accent] : [])),
-    ),
-  ];
-  const age = stories.find((story) => story.quiz?.after != null)?.quiz?.after;
-  return { art, artists, palette, age };
+  return { art, artists, palette: [...palette], age };
 }
 
-export function StoryDownload({ story, layout, playlistCovers, summary, answer }: {
+type StoryDownloadProps = {
   story: WrappedStory;
   layout: ReturnType<typeof storyLayout>;
   playlistCovers?: ReadonlyMap<string, { uri: string; image?: string }>;
   summary: SummaryContext;
   answer: number | null;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const prepared = useRef<{ key: string; renderer: ReturnType<typeof createCardRenderer> }>(undefined);
+};
+
+function storyCard({ story, layout, playlistCovers, summary, answer }: StoryDownloadProps) {
   if (layout.cards.length || (story.quiz && answer === null)) return null;
-  const heading = layout.lines.find(line => ["title", "headline"].includes(lineKind(line.size)));
+  const heading = layout.lines.find(isHeading);
   const { hero, playlists } = layout;
   const isMinutes = /^minutes-listened(?:-|$)/i.test(story.id);
-  const entries = playlists || layout.entries.length ? layout.entries.map(entry => ({ title: entry.title,
-    image: entry.image ?? playlistCovers?.get(entry.title)?.image })) : layout.songs;
+  const ranked = playlists || layout.entries.length > 0;
+  const entries = ranked ? layout.entries : layout.songs;
   const quizAge = story.quiz?.after;
   const sections: WrappedCard["sections"] = [];
   let title = heading?.text ?? story.label;
@@ -667,7 +667,7 @@ export function StoryDownload({ story, layout, playlistCovers, summary, answer }
   } else if (isMinutes && hero) {
     title = "Minutes listened";
     sections.push({ label: "Your total", values: [{ text: hero.value.toLocaleString(), big: true }] });
-    caption = layout.lines.find(line => ["body", "detail"].includes(lineKind(line.size)))?.text;
+    caption = layout.lines.find(line => !isHeading(line))?.text;
   } else if (quizAge !== undefined) {
     title = "Your listening age";
     sections.push({ label: "Listening age", values: [{ text: String(quizAge), big: true }] });
@@ -678,11 +678,28 @@ export function StoryDownload({ story, layout, playlistCovers, summary, answer }
       values: supporting.map(line => ({ text: line.text, big: false })) });
   } else return null;
   if (!title) return null;
-  const artwork = entries.flatMap(entry => entry.image ? [entry.image] : []).slice(0, 3);
+  const artwork: string[] = [];
+  for (const entry of entries) {
+    const image = entry.image ?? (ranked ? playlistCovers?.get(entry.title)?.image : undefined);
+    if (image) artwork.push(image);
+    if (artwork.length === 3) break;
+  }
   if (!artwork.length && layout.feature?.image) artwork.push(layout.feature.image);
   const card = { title, sections, caption };
   const style: CardStyle = { art: artwork, shape: artwork.length > 1 ? "collage" : "square", palette: summary.palette,
     background: story.background ?? "#15131f", accent: story.accent ?? "#cded74" };
+
+  return { card, style };
+}
+
+export function StoryDownload(props: StoryDownloadProps) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const prepared = useRef<{ key: string; renderer: ReturnType<typeof createCardRenderer> }>(undefined);
+  const { story, layout, playlistCovers, summary, answer } = props;
+  const result = useMemo(() => storyCard(props), [story, layout, playlistCovers, summary, answer]);
+  if (!result) return null;
+  const { card, style } = result;
 
   function prepareCard() {
     const key = JSON.stringify([card, style]);
@@ -695,7 +712,7 @@ export function StoryDownload({ story, layout, playlistCovers, summary, answer }
     setBusy(true);
     setFailed(false);
     try {
-      downloadStoredFile(await prepareCard(), title, "png");
+      downloadStoredFile(await prepareCard(), card.title, "png");
     } catch { setFailed(true); }
     finally { setBusy(false); }
   }}>
