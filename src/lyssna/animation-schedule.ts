@@ -33,25 +33,31 @@ export class AnimationSchedule {
     });
   }
 
-  due(time: number, playbackTime: number, keepFill = false) {
-    if (time < this.#time) {
-      this.#latestEnd ??= this.#endTimes();
-      const first = upperBound(this.#latestEnd, playbackTime);
-      // A completed wipe leaves an inline style to reset on rewind. Word
-      // springs already stay pending until the animator clears their styles.
-      if (keepFill) {
-        for (let i = first; i < this.#cursor; i++) this.#pending.add(this.order[i]);
+  // Word springs stay pending until the animator clears their styles.
+  // A fill can paint its final value right away, skipping the queue entirely.
+  due(time: number, playbackTime: number, paint?: (index: number, time: number) => boolean) {
+    if (!this.order.length) return this.#pending;
+    if (paint) {
+      for (const index of this.#pending) {
+        if (!paint(index, playbackTime)) this.#pending.delete(index);
       }
-      this.#cursor = first;
-    } else if (!keepFill && this.#latestEnd && this.#latestEnd[this.#cursor] <= playbackTime) {
+    }
+    const previous = this.#cursor;
+    const rewind = time < this.#time;
+    if (rewind) this.#latestEnd ??= this.#endTimes();
+    if (this.#latestEnd && (rewind || (!paint && this.#latestEnd[previous] <= playbackTime))) {
       this.#cursor = upperBound(this.#latestEnd, playbackTime);
     }
     this.#time = time;
     while (this.#cursor < this.order.length) {
       const index = this.order[this.#cursor];
       if (this.lines[index].start_ms > time) break;
-      if (keepFill || playbackTime < this.ends[index]) this.#pending.add(index);
+      if (paint ? paint(index, playbackTime) : playbackTime < this.ends[index]) this.#pending.add(index);
       this.#cursor++;
+    }
+    // Clear filled rows beyond the new cursor on rewind.
+    if (paint && rewind) {
+      for (let i = this.#cursor; i < previous; i++) paint(this.order[i], playbackTime);
     }
     return this.#pending;
   }

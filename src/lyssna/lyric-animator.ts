@@ -294,21 +294,8 @@ export class LyricAnimator {
     this.#words.reset();
     this.#wipes.reset();
     for (const [index, syllables] of this.#live) this.#release(index, syllables);
-    for (const index of this.#wiping.keys()) this.#wipe(index, undefined);
-  }
-  /** A line without word timing fills top to bottom while it is sung. It
-   *  turns active slightly early, so it rests unfilled until it starts. */
-  #wipe(index: number, progress: number | undefined) {
-    if (progress === undefined) {
-      this.line(index)?.style.removeProperty("--line-wipe");
-      this.#wiping.delete(index);
-      return;
-    }
-    // Finished lines stay in this list until a seek or song change.
-    const value = progress === 1 ? "1.0000" : progress === 0 ? "-0.2000" : fixed(1.2 * progress - 0.2, 4);
-    if (this.#wiping.get(index) === value) return;
-    this.line(index)?.style.setProperty("--line-wipe", value);
-    this.#wiping.set(index, value);
+    for (const index of this.#wiping.keys()) this.line(index)?.style.removeProperty("--line-wipe");
+    this.#wiping.clear();
   }
 
   dispose() {
@@ -467,23 +454,22 @@ export class LyricAnimator {
       opacity = Math.min(100, Math.max(0, strength * glow.opacity));
     shadow(target, opacity < 0.05 ? "" : `${fixed(radius, 2)}px`, opacity);
   }
-  #updateWipes(time: number) {
-    // During the lead-in the line is visible but still unfilled.
-    const pending = this.#wipes.due(time + 1000, time, true);
-    for (const index of pending) {
-      const start = this.lyrics.lines[index].start_ms;
-      if (time < start - 1000) {
-        if (this.#wiping.has(index)) this.#wipe(index, undefined);
-        pending.delete(index);
-        continue;
-      }
-      const duration = this.#ends[index] - start || 1;
-      const progress = (time - start) / duration;
-      this.#wipe(index, Math.min(1, Math.max(0, progress)));
-      if (duration > 0 && progress >= 1) pending.delete(index);
+  // Untimed words fill top to bottom, staying empty during the lead-in.
+  #paintFill = (index: number, time: number) => {
+    const start = this.lyrics.lines[index].start_ms;
+    if (time < start - 1000) {
+      if (this.#wiping.delete(index)) this.line(index)?.style.removeProperty("--line-wipe");
+      return false;
     }
-  }
-
+    const duration = this.#ends[index] - start || 1;
+    const progress = (time - start) / duration;
+    const value = progress >= 1 ? "1.0000" : progress <= 0 ? "-0.2000" : fixed(1.2 * progress - 0.2, 4);
+    if (this.#wiping.get(index) !== value) {
+      this.line(index)?.style.setProperty("--line-wipe", value);
+      this.#wiping.set(index, value);
+    }
+    return !(duration > 0 && progress >= 1);
+  };
   #stepSimple(syllables: Syllable[], time: number, seconds: number) {
     let awake = false;
     for (const syllable of syllables) {
@@ -571,7 +557,7 @@ export class LyricAnimator {
 
   #step(seconds: number): boolean {
     const time = this.#time;
-    this.#updateWipes(time);
+    this.#wipes.due(time + 1000, time, this.#paintFill);
     const entryTime = time + lyricEntryLead(this.#playing, this.appleStyle, this.reduceMotion, this.simple);
     const pending = this.#words.due(entryTime, time);
     let moving = false;
