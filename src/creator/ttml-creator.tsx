@@ -1088,7 +1088,7 @@ export function TtmlCreator({
       setFetchingGenius(false);
     }
   };
-  const geniusButton = (
+  const renderGeniusButton = () => (
     <span ref={geniusMenu} className="ttml-export ttml-genius">
       <button disabled={!track || fetchingGenius || textLocked} onClick={() => { setLinkEditor(undefined); setGeniusOpen(!geniusOpen); }}
         title="Lyrics, lyric fixes, or sections from Genius" aria-label="Genius" aria-expanded={geniusOpen} aria-busy={fetchingGenius}>
@@ -1137,7 +1137,7 @@ export function TtmlCreator({
     </span>
   );
   const [previewOn, setPreviewOn] = useState(showsPreview);
-  const previewToggle = (
+  const renderPreviewToggle = () => (
     <button
       aria-pressed={previewOn}
       className={previewOn ? "active" : ""}
@@ -1491,18 +1491,6 @@ export function TtmlCreator({
     setLines(fixed);
     notify(`Fixed splits in ${count} ${count === 1 ? "word" : "words"}.`);
   };
-  const splitButtons = <>
-    {showShortcut("split") && <button onClick={() => splitDraft()} title="Split whole words using their timing, the syllable dictionary and your saved splits. Very fast words stay whole.">
-      <Wand2 size={15} /> Split all syllables
-    </button>}
-    {showShortcut("japanese") && rowTiming.hasJapanese && <button onClick={() => splitDraft(true)} title="Split Japanese by symbol while preserving small kana, long vowels, and word readings">
-      <Languages size={15} /> Split Japanese per symbol
-    </button>}
-    {showFixSplits && <button type="button" disabled={!lines.length} onClick={fixDraftSplits}
-      title="Correct existing splits using saved splits, the dictionary and speech suggestions. Whole words stay intact.">
-      <Scissors size={15} /> {fixSplitsLabel}
-    </button>}
-  </>;
   const [romanNote, setRomanNote] = useState("");
   const [timeReadings, setTimeReadings] = useState(
     () => tryReadLocal(SYNC_ROMAN_KEY) === "1",
@@ -1549,18 +1537,6 @@ export function TtmlCreator({
       setTranslating(false);
     }
   };
-  const romanizeButton = showShortcut("romanize") && <button
-    onClick={() => void autoRomanize()}
-    disabled={romanNote === "Romanizing…"}
-    title="Fill empty word readings for lyrics in any non-Latin script"
-  >
-    <Languages size={15} />
-    Auto romanize
-  </button>;
-  const translateButton = showShortcut("translate") && <button disabled={translating || textLocked || textMode || !track}
-    onClick={() => setTranslatePrompt(true)} title="Fill missing English translations using Genius and Google Translate">
-    <Languages size={15} />{translating ? "Translating..." : "Auto translate"}
-  </button>;
   const autoRomanize = async () => {
     const source = current.current.uri;
     const request = romanizeRequest(lines);
@@ -2065,7 +2041,7 @@ export function TtmlCreator({
     setClearArmed(false);
     notify("Draft cleared. Earlier saves are still under Saves.");
   };
-  const draftActions = <>
+  const renderDraftActions = () => <>
     {instrumentalAction}
     {showShortcut("brackets") && !textMode && <button type="button" disabled={!lines.length} onClick={() => {
       const next = bracketsToBackground(lines);
@@ -3111,20 +3087,6 @@ export function TtmlCreator({
   }, [draftPreview]);
   const importPicker = useRef<HTMLInputElement>(null);
   const pickImport = () => importPicker.current?.click();
-  const importInput = (
-    <input
-      ref={importPicker}
-      type="file"
-      hidden
-      accept=".ttml,.xml,.lrc,.qrc,.yrc,.lys,.eslrc"
-      aria-label="Lyric file to import"
-      onChange={(event) => {
-        const file = event.target.files?.[0];
-        event.target.value = "";
-        if (file) void importFile(file);
-      }}
-    />
-  );
   const copy = () =>
     void host.copyText(ttml(), window).then(
       () => notify("TTML copied."),
@@ -3309,9 +3271,6 @@ export function TtmlCreator({
       setTrack={setTrack} setSaves={setSaves} restore={restore} forget={forget} />
   );
 
-  const speedControl = <CreatorSpeed speed={shownSpeed} min={MIN_SPEED} max={MAX_SPEED}
-    disabled={!here || (!state.speedEnabled && !replayAvailable)}
-    onChange={(value) => slideSpeed(clampSpeed(value))} />;
   const changeRomanizationMode = (mode: LanguageMode) => {
     setRomanizationMode(mode);
     saveCreatorPreference(creatorRomanizationKey, mode === "off" ? null : mode);
@@ -3320,7 +3279,7 @@ export function TtmlCreator({
     setGeniusOpen(false);
     endDrag();
   };
-  const romanizationControl = <label className="ttml-romanization-view">
+  const renderRomanizationControl = () => <label className="ttml-romanization-view">
     Romanization <CreatorRomanizationSelect mode={romanizationMode} onChange={changeRomanizationMode} />
   </label>;
 
@@ -3336,11 +3295,6 @@ export function TtmlCreator({
     const timer = window.setTimeout(() => setFinishedRun(draftAutomation), 300);
     return () => window.clearTimeout(timer);
   }, [autoRunning, loadingTasks, draftAutomation, window]);
-  const fetching = autoRunning && (loadingTasks || finishedRun !== draftAutomation);
-  const fetchStatus = fetching ? "Running automated tasks..." : autoRunning ? "Automated tasks finished" : undefined;
-  const fetchIcon = fetching ? <LoaderCircle size={15} className="ttml-format-spin" />
-    : autoRunning ? <Check size={15} color="#60df91" /> : <Download size={15} />;
-
   if (draftPreview) return null;
 
   if (pendingReview && (!matchesReview(activeReview, pendingReview.submission) || activeReview?.submitterId !== pendingReview.submitterId)) return (
@@ -3364,6 +3318,66 @@ export function TtmlCreator({
         {savesDialog}
       </section>
     );
+
+  const fetching = autoRunning && (loadingTasks || finishedRun !== draftAutomation);
+  const fetchStatus = fetching ? "Running automated tasks..." : autoRunning ? "Automated tasks finished" : undefined;
+  const fetchIcon = fetching ? <LoaderCircle size={15} className="ttml-format-spin" />
+    : autoRunning ? <Check size={15} color="#60df91" /> : <Download size={15} />;
+
+  const renderSeed = () => showShortcut("seed") && <button
+    onClick={startFromLyrics}
+    disabled={!seedable && !manualSource}
+    title={seedHint}
+  >
+    <Wand2 size={15} />
+    Start from current lyrics
+  </button>;
+
+  const renderEditActions = () => {
+    const seed = renderSeed();
+    const actions = renderDraftActions();
+    return <>
+      {writing ? seed : actions}
+      {writing ? actions : seed}
+      {showShortcut("text") && <button onClick={openText}>
+        <Type size={15} />
+        Edit as text
+      </button>}
+      {writing && showShortcut("wordRoman") && <button
+        className={wordRoman ? "active" : ""}
+        aria-pressed={wordRoman}
+        onClick={() => {
+          setWordRoman(!wordRoman);
+          saveCreatorPreference(WORD_ROMAN_KEY, wordRoman ? null : "1");
+        }}
+        title="Show a reading under each word"
+      >
+        Word romanization
+      </button>}
+      {showShortcut("romanize") && <button
+        onClick={() => void autoRomanize()}
+        disabled={romanNote === "Romanizing…"}
+        title="Fill empty word readings for lyrics in any non-Latin script"
+      >
+        <Languages size={15} />
+        Auto romanize
+      </button>}
+      {showShortcut("translate") && <button disabled={translating || textLocked || textMode || !track}
+        onClick={() => setTranslatePrompt(true)} title="Fill missing English translations using Genius and Google Translate">
+        <Languages size={15} />{translating ? "Translating..." : "Auto translate"}
+      </button>}
+      {showShortcut("split") && <button onClick={() => splitDraft()} title="Split whole words using their timing, the syllable dictionary and your saved splits. Very fast words stay whole.">
+        <Wand2 size={15} /> Split all syllables
+      </button>}
+      {showShortcut("japanese") && rowTiming.hasJapanese && <button onClick={() => splitDraft(true)} title="Split Japanese by symbol while preserving small kana, long vowels, and word readings">
+        <Languages size={15} /> Split Japanese per symbol
+      </button>}
+      {showFixSplits && <button type="button" disabled={!lines.length} onClick={fixDraftSplits}
+        title="Correct existing splits using saved splits, the dictionary and speech suggestions. Whole words stay intact.">
+        <Scissors size={15} /> {fixSplitsLabel}
+      </button>}
+    </>;
+  };
 
   return (
     <section className={`ttml-creator${playbar?.wave ? " with-playbar" : ""}`} aria-label="TTML Creator"
@@ -3431,7 +3445,7 @@ export function TtmlCreator({
             <Copy size={15} />
             <span className="ttml-label">Copy</span>
           </button>}
-          {showShortcut("genius") && geniusButton}
+          {showShortcut("genius") && renderGeniusButton()}
           {showShortcut("import") && <button
             onClick={pickImport}
             disabled={textLocked}
@@ -3441,7 +3455,18 @@ export function TtmlCreator({
             <Upload size={15} />
             <span className="ttml-label">Import</span>
           </button>}
-          {importInput}
+          <input
+            ref={importPicker}
+            type="file"
+            hidden
+            accept=".ttml,.xml,.lrc,.qrc,.yrc,.lys,.eslrc"
+            aria-label="Lyric file to import"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void importFile(file);
+            }}
+          />
           {showShortcut("export") && <span ref={exportMenu} className="ttml-export">
             <button
               onClick={() => setExporting(!exporting)}
@@ -3577,20 +3602,9 @@ export function TtmlCreator({
             }}
           />
           <div className="ttml-write-actions">
-            {showShortcut("preview") && previewToggle}
-            {draftActions}
-            {(lines.length > 0 || !!text.trim()) && (
-              <>
-                {showShortcut("seed") && <button
-                  onClick={startFromLyrics}
-                  disabled={!seedable && !manualSource}
-                  title={seedHint}
-                >
-                  <Wand2 size={15} />
-                  Start from current lyrics
-                </button>}
-              </>
-            )}
+            {showShortcut("preview") && renderPreviewToggle()}
+            {renderDraftActions()}
+            {(lines.length > 0 || !!text.trim()) && renderSeed()}
             <button
               onClick={pickImport}
               title="TTML, LRC, QRC, YRC, Lyricify Syllable or ESLyric"
@@ -3682,7 +3696,7 @@ export function TtmlCreator({
               {showShortcut("calibrate") && <button type="button" aria-haspopup="dialog" onClick={() => setCalibrating(true)}>
                 Calibrate Offset
               </button>}
-              {showShortcut("romanization") && romanizationControl}
+              {showShortcut("romanization") && renderRomanizationControl()}
               {!lineSync && showShortcut("readings") && <button
                 className={`ttml-roman-toggle${syncRoman ? " active" : ""}`}
                 aria-pressed={syncRoman}
@@ -3753,36 +3767,8 @@ export function TtmlCreator({
           {writing && (
             <div className="ttml-write-actions">
               <div className="ttml-row">
-                {showShortcut("romanization") && romanizationControl}
-                {!textLocked && <>
-                {showShortcut("seed") && <button
-                  onClick={startFromLyrics}
-                  disabled={!seedable && !manualSource}
-                  title={seedHint}
-                >
-                  <Wand2 size={15} />
-                  Start from current lyrics
-                </button>}
-                {draftActions}
-                {showShortcut("text") && <button onClick={openText}>
-                  <Type size={15} />
-                  Edit as text
-                </button>}
-                {showShortcut("wordRoman") && <button
-                  className={wordRoman ? "active" : ""}
-                  aria-pressed={wordRoman}
-                  onClick={() => {
-                    setWordRoman(!wordRoman);
-                    saveCreatorPreference(WORD_ROMAN_KEY, wordRoman ? null : "1");
-                  }}
-                  title="Show a reading under each word"
-                >
-                  Word romanization
-                </button>}
-                {romanizeButton}
-                {translateButton}
-                {splitButtons}
-                </>}
+                {showShortcut("romanization") && renderRomanizationControl()}
+                {!textLocked && renderEditActions()}
               </div>
               <button className="primary" onClick={() => setTab("sync")}>
                 Continue to Sync
@@ -3867,25 +3853,8 @@ export function TtmlCreator({
               ))}
               </>}
               <span className="ttml-edit-tools">
-                {showShortcut("preview") && previewToggle}
-                {!textLocked && <>
-                {draftActions}
-                {showShortcut("seed") && <button
-                  onClick={startFromLyrics}
-                  disabled={!seedable && !manualSource}
-                  title={seedHint}
-                >
-                  <Wand2 size={15} />
-                  Start from current lyrics
-                </button>}
-                {showShortcut("text") && <button onClick={openText}>
-                  <Type size={15} />
-                  Edit as text
-                </button>}
-                {romanizeButton}
-                {translateButton}
-                {splitButtons}
-                </>}
+                {showShortcut("preview") && renderPreviewToggle()}
+                {!textLocked && renderEditActions()}
               </span>
             </div>
           )}
@@ -4781,7 +4750,9 @@ export function TtmlCreator({
         <TtmlBar playing={isPlaying} duration={track.duration_ms}
           peaks={waveformPeaks} spans={barSpans} onSeek={seekTimeline}
           track={playing?.uri === track.uri ? playing : track} recording={here ? recording : undefined}
-          speedControl={speedControl} />, barSlot)}
+          speedControl={<CreatorSpeed speed={shownSpeed} min={MIN_SPEED} max={MAX_SPEED}
+            disabled={!here || (!state.speedEnabled && !replayAvailable)}
+            onChange={(value) => slideSpeed(clampSpeed(value))} />} />, barSlot)}
       {playbar?.play && here && state.speedEnabled && createPortal(
         <CreatorPlay playing={isPlaying} onToggle={onToggle} />, playbar.play)}
       {barSlot && createPortal(
