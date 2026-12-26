@@ -26,18 +26,9 @@ export const ANIMATOR_DETAILS: AnimatorDetail[] = [
   "Full",
   "Full + Extras",
 ];
-export type AnimatorParameterId =
-  | "wordPeakScale"
-  | "letterPeakScale"
-  | "verticalStrength"
-  | "glowStrength"
-  | "blurStrength"
-  | "scaleFrequency"
-  | "scaleDamping"
-  | "verticalFrequency"
-  | "verticalDamping"
-  | "glowFrequency"
-  | "glowDamping";
+type Spring = "scale" | "vertical" | "glow";
+type Strength = "verticalStrength" | "glowStrength" | "blurStrength";
+export type AnimatorParameterId = "wordPeakScale" | "letterPeakScale" | Strength | `${Spring}${"Frequency" | "Damping"}`;
 export interface AnimatorParameter {
   id: AnimatorParameterId;
   group: string;
@@ -53,156 +44,58 @@ export interface AnimatorParameter {
   unit?: string;
   defaultValue: number;
 }
+
+function strength(id: Strength, group: string, label: string, output: string): AnimatorParameter {
+  return {
+    id, group, level: "Basic", label,
+    description: `Multiplies existing ${output} output. 1 is current behavior.`,
+    min: 0, max: 3, step: 0.01, typedMin: -100, typedMax: 100, defaultValue: 1,
+  };
+}
+
+function spring(
+  id: Spring, group: string, label: string, description: string, frequency: number, damping: number,
+): AnimatorParameter[] {
+  return [
+    {
+      id: `${id}Frequency`, group, level: "Advanced",
+      label: label + " spring frequency",
+      description: description + " spring frequency.",
+      min: 0.1, max: 10, step: 0.05, typedMin: 0.001, typedMax: 1000, unit: "Hz",
+      defaultValue: frequency,
+    },
+    {
+      id: `${id}Damping`, group, level: "Advanced",
+      label: label + " spring damping",
+      description: description + " spring damping ratio.",
+      min: 0.05, max: 2, step: 0.01, typedMin: 0, typedMax: 100,
+      defaultValue: damping,
+    },
+  ];
+}
+
+// SLP1 codes store only numbers. Keep this order stable across versions.
 export const ANIMATOR_PARAMETERS: readonly AnimatorParameter[] = [
   {
-    id: "wordPeakScale",
-    group: "Words",
-    level: "Basic",
+    id: "wordPeakScale", group: "Words", level: "Basic",
     label: "Word peak scale",
     description: "Peak word scale during timing animation.",
-    min: 0,
-    max: 2,
-    step: 0.005,
-    typedMin: -100,
-    typedMax: 100,
-    defaultValue: 1.0505,
+    min: 0, max: 2, step: 0.005, typedMin: -100, typedMax: 100, defaultValue: 1.0505,
   },
   {
-    id: "letterPeakScale",
-    group: "Letters",
-    level: "Basic",
+    id: "letterPeakScale", group: "Letters", level: "Basic",
     label: "Emphasis peak scale",
     description: "Peak emphasis-letter scale during timing animation.",
-    min: 0,
-    max: 2,
-    step: 0.005,
-    typedMin: -100,
-    typedMax: 100,
-    defaultValue: 1.175,
+    min: 0, max: 2, step: 0.005, typedMin: -100, typedMax: 100, defaultValue: 1.175,
   },
-  {
-    id: "verticalStrength",
-    group: "Motion",
-    level: "Basic",
-    label: "Vertical-motion strength",
-    description:
-      "Multiplies existing vertical curve output. 1 is current behavior.",
-    min: 0,
-    max: 3,
-    step: 0.01,
-    typedMin: -100,
-    typedMax: 100,
-    defaultValue: 1,
-  },
-  {
-    id: "glowStrength",
-    group: "Glow",
-    level: "Basic",
-    label: "Glow strength",
-    description:
-      "Multiplies existing glow curve output. 1 is current behavior.",
-    min: 0,
-    max: 3,
-    step: 0.01,
-    typedMin: -100,
-    typedMax: 100,
-    defaultValue: 1,
-  },
-  {
-    id: "blurStrength",
-    group: "Blur",
-    level: "Basic",
-    label: "Blur strength",
-    description: "Multiplies existing blur output. 1 is current behavior.",
-    min: 0,
-    max: 3,
-    step: 0.01,
-    typedMin: -100,
-    typedMax: 100,
-    defaultValue: 1,
-  },
-  {
-    id: "scaleFrequency",
-    group: "Words",
-    level: "Advanced",
-    label: "Scale spring frequency",
-    description: "Word and letter scale spring frequency.",
-    min: 0.1,
-    max: 10,
-    step: 0.05,
-    typedMin: 0.001,
-    typedMax: 1000,
-    unit: "Hz",
-    defaultValue: 0.88,
-  },
-  {
-    id: "scaleDamping",
-    group: "Words",
-    level: "Advanced",
-    label: "Scale spring damping",
-    description: "Word and letter scale spring damping ratio.",
-    min: 0.05,
-    max: 2,
-    step: 0.01,
-    typedMin: 0,
-    typedMax: 100,
-    defaultValue: 0.64,
-  },
-  {
-    id: "verticalFrequency",
-    group: "Motion",
-    level: "Advanced",
-    label: "Vertical spring frequency",
-    description: "Vertical-motion spring frequency.",
-    min: 0.1,
-    max: 10,
-    step: 0.05,
-    typedMin: 0.001,
-    typedMax: 1000,
-    unit: "Hz",
-    defaultValue: 1.45,
-  },
-  {
-    id: "verticalDamping",
-    group: "Motion",
-    level: "Advanced",
-    label: "Vertical spring damping",
-    description: "Vertical-motion spring damping ratio.",
-    min: 0.05,
-    max: 2,
-    step: 0.01,
-    typedMin: 0,
-    typedMax: 100,
-    defaultValue: 0.4,
-  },
-  {
-    id: "glowFrequency",
-    group: "Glow",
-    level: "Advanced",
-    label: "Glow spring frequency",
-    description: "Glow spring frequency.",
-    min: 0.1,
-    max: 10,
-    step: 0.05,
-    typedMin: 0.001,
-    typedMax: 1000,
-    unit: "Hz",
-    defaultValue: 1.18,
-  },
-  {
-    id: "glowDamping",
-    group: "Glow",
-    level: "Advanced",
-    label: "Glow spring damping",
-    description: "Glow spring damping ratio.",
-    min: 0.05,
-    max: 2,
-    step: 0.01,
-    typedMin: 0,
-    typedMax: 100,
-    defaultValue: 0.56,
-  },
+  strength("verticalStrength", "Motion", "Vertical-motion strength", "vertical curve"),
+  strength("glowStrength", "Glow", "Glow strength", "glow curve"),
+  strength("blurStrength", "Blur", "Blur strength", "blur"),
+  ...spring("scale", "Words", "Scale", "Word and letter scale", 0.88, 0.64),
+  ...spring("vertical", "Motion", "Vertical", "Vertical-motion", 1.45, 0.4),
+  ...spring("glow", "Glow", "Glow", "Glow", 1.18, 0.56),
 ];
+
 export type AnimatorValues = Record<AnimatorParameterId, number>;
 export interface SavedAnimatorPreset {
   id: string;
