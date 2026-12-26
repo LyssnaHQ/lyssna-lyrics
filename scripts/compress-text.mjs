@@ -27,6 +27,19 @@ function packGibberish(text) {
   return packPrefixes(Object.entries(dictionary).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
 }
 
+// One JSON object, split between groups so each compresses separately.
+function jsonSections(assets, groups) {
+  const keys = groups.flat();
+  if (keys.length !== assets.size || new Set(keys).size !== assets.size) throw new Error("Unexpected embedded asset");
+  if (!keys.length) return ["{}"];
+  const sections = groups.filter(group => group.length).map((group, index) => {
+    const entries = group.map(key => [key, assets.get(key)]);
+    return (index ? "," : "{") + JSON.stringify(Object.fromEntries(entries)).slice(1, -1);
+  });
+  sections[sections.length - 1] += "}";
+  return sections;
+}
+
 // The plugin ships as one ES module. Pack its large text assets together
 // so the browser needs only one decompression stream during module import.
 export function compressText() {
@@ -97,12 +110,10 @@ export function compressText() {
       const icons = keys.filter(key => Array.isArray(assets.get(key)));
       const scripts = keys.filter(key => key.endsWith("?inline-script"));
       const paths = keys.filter(key => key.endsWith(".paths.json") || /\.svg(?:\?.*)?$/.test(key));
-      const order = [...sheets, ...icons, ...paths, ...scripts];
-      if (assets.has("gibberish")) order.unshift("gibberish");
-      if (assets.has("shortcodes")) order.push("shortcodes");
-      if (order.length !== keys.length) throw new Error("Unexpected embedded asset");
-      const sorted = Object.fromEntries(order.map(key => [key, assets.get(key)]));
-      const packed = packAsset(JSON.stringify(sorted));
+      const groups = [scripts, icons, sheets, paths];
+      if (assets.has("gibberish")) groups.push(["gibberish"]);
+      if (assets.has("shortcodes")) groups.push(["shortcodes"]);
+      const packed = await packAsset(jsonSections(assets, groups));
       return { code: code.replace(placeholder, packed), map: null };
     },
   };

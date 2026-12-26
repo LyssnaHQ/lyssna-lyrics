@@ -33,7 +33,6 @@ export async function readingTable(path) {
   }
   // Separate ASCII readings, pages and binary indices with distinct
   // control bytes. Missing page entries are empty, including sparse gaps.
-  const header = [terms.join("\0")];
-  for (const [id, values] of Object.entries(pages)) header.push(id + "\0" + values.join("\0"));
-  return Buffer.concat([Buffer.from(header.join("\x01") + "\x02"), Buffer.from(bytes)]);
+  const rowsByPage = Object.entries(pages).map(([id, values]) => "\x01" + id + "\0" + values.join("\0"));
+  return [terms.join("\0"), rowsByPage.join("") + "\x02", Buffer.from(bytes)];
 }

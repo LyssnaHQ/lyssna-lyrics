@@ -54,11 +54,11 @@ export function inlineAssets() {
         return "export default " + JSON.stringify(JSON.stringify(data)) + ";";
       }
       if (query === "reading-table") {
-        const packed = packAsset(await readingTable(path));
+        const packed = await packAsset(await readingTable(path));
         return `export default "${packed}";`;
       }
       if (query !== "packed-worker") return;
-      const packed = packAsset(await bundleWorker(path));
+      const packed = await packAsset([await bundleWorker(path)]);
       return `export default "${packed}";`;
     },
   };
