@@ -1,9 +1,9 @@
 import type { CreatorLine, CreatorUnit } from "./ttml-creator-model";
 import { bareSongPart, normalizeSongPart, sectionLabel, songSection, type SongSection } from "./song-parts";
-import { repeatedPieces, symbolPieces } from "./ttml-syllables";
+import { plainDraftWords, repeatedPieces, symbolPieces } from "./ttml-syllables";
 
 /** "eigh-" runs straight on into the next word, with no space. */
-export const runsOn = (text: string) => /[\p{L}\p{N}’']-$/u.test(text);
+export const runsOn = (text: string) => text.endsWith("-") && /[\p{L}\p{N}’']-$/u.test(text);
 
 export function textOf(line: CreatorLine) {
   let text = "";
@@ -21,21 +21,29 @@ export const textBody = (line: CreatorLine) => line.units
 
 export const withoutSection = ({ part: _part, singer: _singer, ...line }: CreatorLine): CreatorLine => line;
 
-export function textUnits(body: string, editing: boolean) {
+export function textUnits(body: string, editing: boolean, splits?: Map<string, string[]>) {
+  const words = body.match(/\S+/g);
+  if (!words) return [];
+  if (words.length === 1 && !body.includes("|")) {
+    const word = words[0];
+    if (editing) return [{ text: word, joined: false }];
+    if (!word.includes("-")) return symbolPieces(word, splits).map((text, i) => ({ text, joined: i > 0 }));
+  } else if (editing ? !body.includes("|") : plainDraftWords.test(body)) {
+    return words.map(text => ({ text, joined: false }));
+  }
+
   const units: CreatorUnit[] = [];
-  for (const word of body.split(/\s+/)) {
-    const start = units.length;
-    let joined = !editing && start > 0 && runsOn(units[start - 1].text);
+  for (const word of words) {
+    let joined = !editing && units.length > 0 && runsOn(units[units.length - 1].text);
     for (const part of word.includes("|") ? word.split("|") : [word]) {
       if (!part) continue;
-      // Editing keeps existing timing boundaries, even when a span
-      // contains several characters that normally split apart.
+      // Editing keeps explicit boundaries even for multi-character spans.
       if (editing) {
         units.push({ text: part, joined });
         joined = true;
         continue;
       }
-      for (const piece of symbolPieces(part)) {
+      for (const piece of symbolPieces(part, splits)) {
         for (const text of repeatedPieces(piece)) {
           units.push({ text, joined });
           joined = true;
@@ -129,6 +137,9 @@ function enclosed(text: string) {
 export function parseDraft(text: string, bareSections = false, editing = false): CreatorLine[] {
   const lines: CreatorLine[] = [];
   const rows = text.split(/\r?\n/);
+  // Repeated verses often use the same grapheme clusters. Keep the splits
+  // for this import only, and always create fresh units for timing edits.
+  const splits = editing || rows.length < 2 ? undefined : new Map<string, string[]>();
   const lastContent = bareSections ? rows.findLastIndex((line) => !!line.trim()) : -1;
   let section: SongSection | undefined;
   for (const [index, raw] of rows.entries()) {
@@ -147,7 +158,7 @@ export function parseDraft(text: string, bareSections = false, editing = false):
       background = true;
       body = body.slice(1, -1).trim();
     }
-    const units = textUnits(body, editing);
+    const units = textUnits(body, editing, splits);
     if (units.length) {
       lines.push({ units, background, opposite, ...section });
       section = undefined;

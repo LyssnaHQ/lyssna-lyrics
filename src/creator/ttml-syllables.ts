@@ -364,16 +364,15 @@ export function repeatedPieces(text: string): string[] {
   if (!HYPHENATED.test(word)) return [text];
   const parts = word.split("-");
   const sound = parts[1].toLowerCase();
-  const repeated = parts[0].toLowerCase() === sound
-    ? parts.slice(1)
-    : parts.slice(2);
-  if (!repeated.length || !repeated.every((part) => part.toLowerCase() === sound)) return [text];
-  const pieces = parts.map((part, index) =>
-    index < parts.length - 1 ? `${part}-` : part,
-  );
-  pieces[0] = span(chars, 0, start) + pieces[0];
-  pieces[pieces.length - 1] += span(chars, end);
-  return pieces;
+  // The first syllable may differ only when the ending repeats.
+  if (parts.length === 2 && parts[0].toLowerCase() !== sound) return [text];
+  for (let i = 2; i < parts.length; i++) {
+    if (parts[i].toLowerCase() !== sound) return [text];
+  }
+  for (let i = 0; i < parts.length - 1; i++) parts[i] += "-";
+  parts[0] = span(chars, 0, start) + parts[0];
+  parts[parts.length - 1] += span(chars, end);
+  return parts;
 }
 
 /** `text` cut at the given character offsets. */
@@ -420,16 +419,29 @@ export function learnFrom(text: string, offsets: number[]) {
 // would render in their isolated forms.
 const RUN_CHARS = String.raw`\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Nko}\p{Script=Mongolian}\d`;
 const WORDLIKE = new RegExp("[" + RUN_CHARS + "]", "u");
-const SINGLE_RUN = new RegExp("^[" + RUN_CHARS + String.raw`\p{M}.,!?;:'’"-]+$`, "u");
+const SIMPLE_CHARS = RUN_CHARS + String.raw`\p{M}.,!?;:'’"`;
+const SINGLE_RUN = new RegExp("^[" + SIMPLE_CHARS + "-]+$", "u");
+// Exclude hyphens here. They can trigger repetition splits or join two words.
+export const plainDraftWords = new RegExp("^[" + SIMPLE_CHARS + "\\s]+$", "u");
+// Each of these BMP letters forms one unit. Mixed text, kana and marks
+// still need grapheme and punctuation handling.
+const SINGLE_LETTERS = /^[\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7a3]+$/;
 const LETTER = /[\p{L}\p{N}]/u;
 const MORA_TAIL =
   /^[ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶㇰ-ㇿーｧ-ｯｰ]$/u;
 const OPENING = /^[([{<「『（【《〈〔｢“‘«‹¿¡]$/u;
 
-export function symbolPieces(text: string): string[] {
+export function symbolPieces(text: string, splits?: Map<string, string[]>): string[] {
   // These scripts stay in a single run. The listed punctuation can
   // only attach to that run, never start a second one.
   if (text.length <= 1 || SINGLE_RUN.test(text)) return [text];
+  if (SINGLE_LETTERS.test(text)) return text.split("");
+  // Only remember expensive Intl results. Simple scripts can be scanned
+  // directly without keeping an entry for every unique word.
+  if (splits?.size) {
+    const cached = splits.get(text);
+    if (cached) return cached;
+  }
   const pieces: string[] = [];
   let run = "";
   let carry = "";
@@ -439,13 +451,13 @@ export function symbolPieces(text: string): string[] {
     run = "";
     carry = "";
   };
-  for (const item of graphemeSegments(text)) {
+  const segments = graphemeSegments(text);
+  for (const item of segments) {
     const segment = typeof item === "string" ? item : item.segment;
     if (!LETTER.test(segment)) {
-      if (OPENING.test(segment) && !run) carry += segment;
-      else if (OPENING.test(segment)) {
-        flush();
-        carry = segment;
+      if (OPENING.test(segment)) {
+        if (run) flush();
+        carry += segment;
       } else if (run) run += segment;
       else if (pieces.length) pieces[pieces.length - 1] += segment;
       else carry += segment;
@@ -456,10 +468,11 @@ export function symbolPieces(text: string): string[] {
       else pieces[pieces.length - 1] += segment;
     } else {
       if (run) flush();
-      run = segment;
-      flush();
+      pieces.push(carry + segment);
+      carry = "";
     }
   }
   flush();
-  return pieces.length ? pieces : [text];
+  if (typeof segments !== "string") splits?.set(text, pieces);
+  return pieces;
 }
