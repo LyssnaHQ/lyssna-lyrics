@@ -1,4 +1,5 @@
 import { exceedsUtf8Limit } from "../utf8-limit";
+
 // Version 1 wire format shared by both Lyssna apps.
 export type SettingsRecord = Record<string, unknown>;
 export type TransferLyrics = {
@@ -34,12 +35,40 @@ export function isRecord(value: unknown): value is SettingsRecord {
 function requireRecord(value: unknown, name: string): asserts value is SettingsRecord {
   if (!isRecord(value)) throw new Error(`Invalid ${name} in the settings file.`);
 }
+
+function checkedField(key: string, value: unknown) {
+  if (key === "__proto__" || key === "prototype" || key === "constructor") {
+    throw new Error("Unsafe key in the settings file.");
+  }
+  return value;
+}
+
+// Check every decoded key, including unknown settings. For unusually deep
+// files fall back to the original reviver and its native nesting limits.
+function checkTransferKeys(value: unknown, depth: number): boolean {
+  if (depth >= 128) return false;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (!checkTransferKeys(item, depth + 1)) return false;
+    }
+  } else if (isRecord(value)) {
+    for (const key of Object.keys(value)) {
+      const item = value[key];
+      if (!checkTransferKeys(item, depth + 1)) return false;
+      checkedField(key, item);
+    }
+  }
+  return true;
+}
+
+function parseShallowTransfer(text: string) {
+  const value: unknown = JSON.parse(text);
+  if (checkTransferKeys(value, 0)) return value;
+}
+
 export function parseTransfer(text: string): SettingsTransfer {
   if (exceedsUtf8Limit(text, TRANSFER_LIMIT)) throw new Error("Settings files must be under 100 MB.");
-  const value: unknown = JSON.parse(text, (key, item) => {
-    if (["__proto__", "prototype", "constructor"].includes(key)) throw new Error("Unsafe key in the settings file.");
-    return item;
-  });
+  const value: unknown = parseShallowTransfer(text) ?? JSON.parse(text, checkedField);
   requireRecord(value, "file");
   if (value.format !== "lyssna-settings" || value.version !== 1) throw new Error("Choose a supported Lyssna settings export (version 1).");
   if (value.source !== "plugin" && value.source !== "standalone") throw new Error("Unknown settings source.");
@@ -48,7 +77,9 @@ export function parseTransfer(text: string): SettingsTransfer {
     requireRecord(value.plugin, "plugin preferences");
     for (const key of ["settings", "uiState", "songOffsets", "enhancements"]) requireRecord(value.plugin[key], key);
     if (!Array.isArray(value.plugin.playlistFolders)) throw new Error("Invalid playlist folders.");
-    for (const [uri, offset] of Object.entries(value.plugin.songOffsets as SettingsRecord)) {
+    const offsets = value.plugin.songOffsets as SettingsRecord;
+    for (const uri of Object.keys(offsets)) {
+      const offset = offsets[uri];
       if (!uri || uri.length > 512 || typeof offset !== "number" || !Number.isFinite(offset) || Math.abs(offset) > 10_000) throw new Error("Invalid per-song offset.");
     }
   }
