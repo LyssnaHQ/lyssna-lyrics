@@ -236,7 +236,7 @@ export function formatTargets(lines: CreatorLine[], report: FormatReport, untime
 // categories, leaving ambiguous suggestions and disputes for the editor.
 const automatic = new Set(["regional_spelling", "line_capital", "all_caps", "dashes", "quotes"]);
 export function autoFix(lines: CreatorLine[], report: FormatReport, untimed: boolean,
-  manual?: { targets: ReturnType<typeof formatTargets>; disputes: FormatOptions["disputes"] }) {
+  manual?: { targets: ReturnType<typeof formatTargets>; notes?: ReadonlyMap<string, string> }) {
   const style = report.capitalisation?.style;
   // Song-wide casing can cover several syllables, including backing vocals.
   // Accept only the exact case conversion suggested by the checker.
@@ -245,7 +245,7 @@ export function autoFix(lines: CreatorLine[], report: FormatReport, untimed: boo
      (style === "uppercase" && issue.suggestion === issue.text.toUpperCase()));
   const candidates = report.issues.map((issue, i) => ({ issue, i }))
     .filter(({ issue }) => issue.suggestion != null && !issue.disputed &&
-      !manual?.disputes?.some(d => d.issue_id === issue.id) &&
+      !manual?.notes?.has(issue.id) &&
       (manual ? !issue.split && !issue.alternatives?.some(value => value !== issue.suggestion)
         : automatic.has(issue.rule) || songCase(issue)))
     .sort((a, b) => b.issue.start - a.issue.start);

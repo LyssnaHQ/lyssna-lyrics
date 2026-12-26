@@ -111,8 +111,16 @@ export function FormatReview({ uploadCheck, credit, syncComparison, run, invalid
     return () => { live = false; };
   }, [request, ttml, spotify, isrc, submission, title, artists, run]);
   const disputes = options.disputes ?? [];
-  const errors = report?.issues.filter(i => i.severity === "error" && !i.disputed && !disputes.some(d => d.issue_id === i.id)).length ?? 0;
-  const warnings = report?.issues.filter(i => i.severity === "warning").length ?? 0;
+  const notes = useMemo(() => {
+    if (!options.disputes?.length) return;
+    const result = new Map<string, string>();
+    // Preserve the first note for an issue if the draft has duplicates.
+    for (let i = options.disputes.length - 1; i >= 0; i--) {
+      const { issue_id, note } = options.disputes[i];
+      result.set(issue_id, note ?? "");
+    }
+    return result;
+  }, [options.disputes]);
   const dirty = checked.content_version !== options.content_version || checked.disputes !== options.disputes;
   const [saving, setSaving] = useState<StyleOverride>();
   const [styleError, setStyleError] = useState("");
@@ -127,16 +135,12 @@ export function FormatReview({ uploadCheck, credit, syncComparison, run, invalid
   const version = report?.content_version;
   const pending = busy || !!request || !!saving;
   const batch = useMemo(() => report && !locked && !dirty && !pending && !error
-    ? autoFix(lines, report, coverage === "untimed", { targets, disputes: options.disputes }) : undefined,
-    [report, locked, dirty, pending, error, lines, coverage, targets, options.disputes]);
+    ? autoFix(lines, report, coverage === "untimed", { targets, notes }) : undefined,
+    [report, locked, dirty, pending, error, lines, coverage, targets, notes]);
   const clean = report?.passed && !report.needs_version && !report.issues.length && !report.skipped.length;
   const first = uploadCheck?.review?.first;
   const blocked = pending || dirty || !!error || !report || (report.enforced && !report.passed);
   const artistNames = artists?.join(", ");
-  const issueCounts = [
-    errors && `${errors} ${errors === 1 ? "error" : "errors"}`,
-    warnings && `${warnings} ${warnings === 1 ? "warning" : "warnings"}`,
-  ].filter(Boolean).join(", ");
   const recheck = (next: FormatOptions) => {
     onOptions(next);
     setRequest(next);
@@ -155,17 +159,29 @@ export function FormatReview({ uploadCheck, credit, syncComparison, run, invalid
       setSaving(undefined);
     }
   };
-  const groups = useMemo(() => {
+  const { groups, errors, warnings } = useMemo(() => {
+    let errors = 0, warnings = 0;
     const result = new Map<string, number[]>();
     report?.issues.forEach((issue, i) => {
-      if (filter !== "all" && (filter !== issue.severity || options.disputes?.some(d => d.issue_id === issue.id))) return;
-      if (!result.has(issue.category)) result.set(issue.category, []);
-      result.get(issue.category)!.push(i);
+      const disputed = notes?.has(issue.id);
+      if (issue.severity === "error" && !issue.disputed && !disputed) errors++;
+      if (issue.severity === "warning") warnings++;
+      if (filter !== "all" && (filter !== issue.severity || disputed)) return;
+      const group = result.get(issue.category);
+      if (group) group.push(i);
+      else result.set(issue.category, [i]);
     });
     const order = ["spelling", "punctuation", "spacing", "capitalisation", "brackets", "structure", "censoring", "content_version", "timing"];
-    const rank = (key: string) => order.includes(key) ? order.indexOf(key) : order.length;
-    return [...result].sort(([a], [b]) => rank(a) - rank(b));
-  }, [report, filter, options.disputes]);
+    const rank = (key: string) => {
+      const index = order.indexOf(key);
+      return index < 0 ? order.length : index;
+    };
+    return { groups: [...result].sort(([a], [b]) => rank(a) - rank(b)), errors, warnings };
+  }, [report, filter, notes]);
+  const issueCounts = [
+    errors && `${errors} ${errors === 1 ? "error" : "errors"}`,
+    warnings && `${warnings} ${warnings === 1 ? "warning" : "warnings"}`,
+  ].filter(Boolean).join(", ");
   const recheckButton = <button disabled={pending} onClick={() => setRequest({ ...options })}>{pending ? "Checking..." : "Recheck"}</button>;
   const formatResults = <>
     {(error || styleError) && <div role="alert">{error || styleError}</div>}
@@ -229,13 +245,13 @@ export function FormatReview({ uploadCheck, credit, syncComparison, run, invalid
         {indices.map(i => {
           const issue = report.issues[i];
           const { index, text, unitIndex = 0, replace, split } = targets[i];
-          const dispute = disputes.find(d => d.issue_id === issue.id);
+          const note = notes?.get(issue.id);
           const fix = (value: string) => !locked && !pending ? replace?.(value) : undefined;
-          return <FormatIssueRow key={issue.id} issue={issue} text={text} row={index} note={dispute?.note ?? (dispute ? "" : undefined)}
+          return <FormatIssueRow key={issue.id} issue={issue} text={text} row={index} note={note}
             onSplit={split && index !== undefined && !locked && !pending ? () => onGo(index, unitIndex, new Map([[index, split]])) : undefined}
             fixable={value => !!fix(value)} onFix={value => { const changes = fix(value); if (index !== undefined && changes) onGo(index, unitIndex, changes); }}
             onJump={() => { if (index !== undefined) onGo(index, unitIndex); }}
-            canDispute={!pending && (!!dispute || disputes.length < 200)}
+            canDispute={!pending && (note !== undefined || disputes.length < 200)}
             onDispute={note => {
               const rest = disputes.filter(d => d.issue_id !== issue.id);
               recheck({ ...options, disputes: note === null ? rest : [...rest, { issue_id: issue.id, note: note.trim() || undefined }] });
