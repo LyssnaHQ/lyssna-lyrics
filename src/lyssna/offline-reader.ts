@@ -7,11 +7,19 @@ const medial = ["a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae"
 const final = ["", "g", "gg", "gs", "n", "nj", "nh", "d", "l", "lg", "lm", "lb", "ls", "lt", "lp", "lh", "m", "b", "bs", "s", "ss", "ng", "j", "c", "k", "t", "p", "h"];
 
 function unpackPage(page: string) {
-  const values = page.split("\0");
-  for (let i = 1; i < values.length; i++) {
-    const text = values[i];
-    const code = text.charCodeAt(0);
-    if (code < 10) values[i] = values[i - 1].slice(0, code - 2) + text.slice(1);
+  const values = new Array<string>(256);
+  let previous = "";
+  let start = 0;
+  let index = 0;
+  for (let i = 0; i <= page.length; i++) {
+    if (i < page.length && page.charCodeAt(i)) continue;
+    const code = page.charCodeAt(start);
+    const text = i === start ? "" : code < 10
+      ? previous.slice(0, code - 2) + page.slice(start + 1, i)
+      : page.slice(start, i);
+    values[index++] = text;
+    previous = text;
+    start = i + 1;
   }
   return values;
 }
@@ -29,11 +37,15 @@ export function offlineReader(buffer: ArrayBuffer) {
     const start = row.indexOf("\0");
     pages[Number(row.slice(0, start))] = row.slice(start + 1);
   }
-  const han = new Uint16Array(0xa000 - 0x4e00);
-  let cursor = end + 1;
+  // Each Han character has one code. Only uncommon readings have
+  // additional bytes. Singletons count back from the end of the table.
+  let cursor = end + 1 + (0xa000 - 0x4e00);
+  const han = new Uint16Array(bytes.subarray(end + 1, cursor));
+  let single = terms.length;
   for (let i = 0; i < han.length; i++) {
-    const high = bytes[cursor++];
-    han[i] = high < 240 ? high : 240 + (high - 240) * 256 + bytes[cursor++];
+    const code = han[i];
+    if (code === 255) han[i] = --single;
+    else if (code >= 240) han[i] = 240 + (code - 240) * 256 + bytes[cursor++];
   }
   if (cursor !== bytes.length) throw new Error("Invalid reading table");
 

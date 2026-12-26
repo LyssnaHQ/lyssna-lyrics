@@ -31,21 +31,32 @@ export async function readingTable(path) {
     }
   }
 
-  // Many Han characters share a reading. The 240 most frequent readings
-  // fit in one byte. The remaining byte prefixes encode 12-bit indices.
+  // Stable sorting keeps singletons in character order. Store them in
+  // reverse at the end of the dictionary so marker 255 can count down
+  // from its length, without storing a separate index for each one.
   const frequency = new Map();
   for (const text of han) frequency.set(text, (frequency.get(text) ?? 0) + 1);
   const terms = [...frequency.keys()].sort((a, b) => frequency.get(b) - frequency.get(a));
-  if (terms.length > 240 + 4096) throw new Error("Too many distinct readings");
+  const repeated = terms.findLastIndex(text => frequency.get(text) > 1) + 1;
+  if (repeated > 240 + 15 * 256) throw new Error("Too many repeated readings");
+  const dictionary = terms.slice(0, repeated).concat(terms.slice(repeated).reverse());
   const index = new Map(terms.map((text, i) => [text, i]));
-  const bytes = [];
-  for (const text of han) {
+
+  // Keep one byte per character. Uncommon repeated readings use a second
+  // byte in a separate stream with its own compression frequencies.
+  const codes = Buffer.alloc(han.length);
+  const extra = [];
+  for (const [i, text] of han.entries()) {
     const id = index.get(text);
-    if (id < 240) bytes.push(id);
-    else bytes.push(240 + ((id - 240) >> 8), (id - 240) & 255);
+    if (id >= repeated) codes[i] = 255;
+    else if (id < 240) codes[i] = id;
+    else {
+      codes[i] = 240 + ((id - 240) >> 8);
+      extra.push((id - 240) & 255);
+    }
   }
   // Separate ASCII readings, pages and binary indices with distinct
   // control bytes. Missing page entries are empty, including sparse gaps.
   const rowsByPage = Object.entries(pages).map(([id, values]) => "\x01" + id + "\0" + packPage(values));
-  return [terms.join("\0"), rowsByPage.join("") + "\x02", Buffer.from(bytes)];
+  return [dictionary.join("\0"), rowsByPage.join("") + "\x02", codes, Buffer.from(extra)];
 }
