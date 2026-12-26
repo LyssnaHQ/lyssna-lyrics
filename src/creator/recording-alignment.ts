@@ -3,6 +3,57 @@ export type RecordingMatch = { offset: number; correlation: number };
 
 export const recordingSearchMs = 200;
 
+type Probe = {
+  count: number;
+  single: (start: number) => number;
+  score: (values: Float64Array, at: number) => number;
+};
+
+// Adjacent probes one stride apart share every filtered value but one.
+// Walk starts by phase, keeping only one narrow strip of the reference.
+// Visit all phases so even one-frame offsets and ties remain visible.
+function scanOffsets(
+  reference: Float32Array, ranges: FrameRange[], stride: number,
+  probe: Probe, minimum: number, tolerance: number,
+) {
+  const { count, score } = probe;
+  let width = 0;
+  for (const range of ranges) width = Math.max(width, range.end - range.start);
+  // For a very short search there is little overlap to exploit.
+  const values = width < stride * 5 ? undefined : new Float64Array(count + Math.floor(width / stride));
+  const possible: number[] = [];
+  let position = 0, best = 0;
+  for (const { start, end } of ranges) {
+    if (!values) {
+      for (let at = start; at <= end; at++) {
+        const match = probe.single(at);
+        if (match >= minimum - tolerance) possible.push(at);
+        if (match > best) { best = match; position = at; }
+      }
+      continue;
+    }
+    // Keep the earliest offset within the first winning range on ties.
+    let localPosition = start, localBest = best;
+    for (let first = start; first < start + stride && first <= end; first++) {
+      const last = Math.floor((end - first) / stride);
+      for (let i = 0, at = first + 1; i < last + count; i++, at += stride)
+        values[i] = reference[at] - 0.85 * reference[at - 1];
+      for (let i = 0; i <= last; i++) {
+        const match = score(values, i);
+        if (!(match >= minimum - tolerance)) continue;
+        const at = first + i * stride;
+        possible.push(at);
+        if (match > localBest || (match === localBest && at < localPosition)) {
+          localBest = match;
+          localPosition = at;
+        }
+      }
+    }
+    if (localBest > best) { best = localBest; position = localPosition; }
+  }
+  if (best >= minimum) return { position, best, possible };
+}
+
 function correlate(samples: Float32Array, start: number, step: number, probe: Float32Array, sum: number, energy: number) {
   const count = probe.length;
   let referenceSum = 0;
@@ -33,7 +84,9 @@ export function matchRecordingSamples(incoming: Float32Array, reference: Float32
   });
   if (!candidates.length) return;
 
-  function scorer(step: number) {
+  // Keep the inner loops branch-free. Single offsets read the original
+  // audio directly. Overlapping windows use the filtered samples.
+  function scorer(step: number): Probe | undefined {
     let sum = 0;
     let squares = 0;
     const detail = new Float32Array(Math.ceil((incoming.length - 1) / step));
@@ -47,28 +100,35 @@ export function matchRecordingSamples(incoming: Float32Array, reference: Float32
     }
     const energy = squares - sum * sum / count;
     if (energy < count * 1e-8) return;
-    return (start: number) => correlate(reference, start, step, detail, sum, energy);
+    return {
+      count,
+      single: (start: number) => correlate(reference, start, step, detail, sum, energy),
+      score(values: Float64Array, at: number) {
+        let total = 0, squares = 0, product = 0;
+        for (let i = 0; i < count; i++) {
+          const value = values[at + i];
+          total += value;
+          squares += value * value;
+          product += detail[i] * value;
+        }
+        const power = squares - total * total / count;
+        return power < count * 1e-8 ? 0 : (product - sum * total / count) / Math.sqrt(energy * power);
+      },
+    };
   }
 
-  const coarseScore = scorer(stride);
-  if (!coarseScore) return;
-  const minimum = 0.8, tolerance = 0.05;
-  const possible: number[] = [];
-  let strongest = 0, position = 0;
-  for (const range of candidates) {
-    for (let start = range.start; start <= range.end; start++) {
-      const score = coarseScore(start);
-      if (score >= minimum - tolerance) possible.push(start);
-      if (score > strongest) { strongest = score; position = start; }
-    }
-  }
-  if (strongest < minimum) return;
+  const coarse = scorer(stride);
+  if (!coarse) return;
+  const tolerance = 0.05;
+  const peak = scanOffsets(reference, candidates, stride, coarse, 0.8, tolerance);
+  if (!peak) return;
+  const { position, best: strongest, possible } = peak;
 
   // Preserve the original single-precision comparison for competing peaks.
   for (const start of possible) {
-    if (Math.abs(start - position) >= sampleRate * 0.003 && strongest - Math.fround(coarseScore(start)) < tolerance) return;
+    if (Math.abs(start - position) >= sampleRate * 0.003 && strongest - Math.fround(coarse.single(start)) < tolerance) return;
   }
-  const fineScore = scorer(1);
+  const fineScore = scorer(1)?.single;
   const range = candidates.find(({ start, end }) => position >= start && position <= end);
   if (!fineScore || !range) return;
   let best = { start: position, correlation: fineScore(position) };
@@ -86,48 +146,57 @@ export function shoulderOffset(samples: Float32Array, reference: Float32Array, n
   const first = Math.max(0, nominal - radius);
   const last = Math.min(reference.length - samples.length, nominal + radius);
   if (first > last) return;
-  const detail = new Float64Array(samples.length);
-  for (let i = 1; i < samples.length; i++) detail[i] = samples[i] - 0.85 * samples[i - 1];
-  function scorer(stride: number) {
+  function scorer(stride: number): Probe | undefined {
+    const detail = new Float64Array(Math.ceil((samples.length - 1) / stride));
     let energy = 0;
-    for (let i = 1; i < detail.length; i += stride) energy += detail[i] * detail[i];
-    if (energy * stride <= detail.length * 1e-8) return;
-    return (at: number) => {
-      let squares = 0, product = 0;
-      for (let i = 1; i < detail.length; i += stride) {
-        const value = reference[at + i] - 0.85 * reference[at + i - 1];
-        squares += value * value;
-        product += detail[i] * value;
-      }
-      return squares > 0 ? product / Math.sqrt(energy * squares) : 0;
+    for (let i = 0, at = 1; i < detail.length; i++, at += stride) {
+      const value = samples[at] - 0.85 * samples[at - 1];
+      energy += value * value;
+      detail[i] = value;
+    }
+    if (energy * stride <= samples.length * 1e-8) return;
+    return {
+      count: detail.length,
+      single(at: number) {
+        let squares = 0, product = 0;
+        for (let i = 0, index = at + 1; i < detail.length; i++, index += stride) {
+          const value = reference[index] - 0.85 * reference[index - 1];
+          squares += value * value;
+          product += detail[i] * value;
+        }
+        return squares > 0 ? product / Math.sqrt(energy * squares) : 0;
+      },
+      score(values: Float64Array, at: number) {
+        let squares = 0, product = 0;
+        for (let i = 0; i < detail.length; i++) {
+          const value = values[at + i];
+          squares += value * value;
+          product += detail[i] * value;
+        }
+        return squares > 0 ? product / Math.sqrt(energy * squares) : 0;
+      },
     };
   }
-  const coarseScore = scorer(32);
-  if (!coarseScore) return;
-  // Only candidates within tolerance of the minimum acceptable score
-  // can survive refinement. Usually just one frame meets that threshold.
-  const minimum = 0.94, tolerance = 0.015;
-  const possible: number[] = [];
-  let best = 0, position = -1;
-  for (let i = first; i <= last; i++) {
-    const match = coarseScore(i);
-    if (match >= minimum - tolerance) possible.push(i);
-    if (match > best) { best = match; position = i; }
-  }
-  if (best < minimum) return;
+  const probe = scorer(32);
+  if (!probe) return;
+  const tolerance = 0.015;
+  const peak = scanOffsets(reference, [{ start: first, end: last }], 32, probe, 0.94, tolerance);
+  if (!peak) return;
+  const { best, possible } = peak;
+  let position = peak.position;
   // A sustained note can give one broad peak. Refine it at full resolution
   // and reject competing peaks outside the same neighborhood.
   const coarse = position;
   const separation = Math.round(rate * .003);
-  const fineScore = scorer(1);
+  const fineScore = scorer(1)?.single;
   if (!fineScore) return;
   let fine = fineScore(position);
   for (const i of possible) {
-    if (i === coarse || coarseScore(i) < best - tolerance) continue;
+    if (i === coarse || probe.single(i) < best - tolerance) continue;
     const match = fineScore(i);
     if (Math.abs(i - coarse) >= separation) {
       if (match > .95) return;
-    } else if (match > fine) {
+    } else if (match > fine || (match === fine && position !== coarse && i < position)) {
       fine = match;
       position = i;
     }
