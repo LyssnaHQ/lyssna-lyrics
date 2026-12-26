@@ -297,6 +297,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 1b77245f | Keep Highlighter geometry and styles until a pen or syllable moves | 2,541,050 | 1,331.68 |
 | fe5f2548 | Build timed marker pieces directly | 2,541,029 | 1,331.71 |
 | aeafd4a1 | Group rows while reading syllable dimensions | 2,540,996 | 1,331.71 |
+| 128548d9 | Share repeated literal JSX props | 2,535,375 | 1,331.71 |
+| bacba79f | Share dynamic calls for timeouts, session storage and URLs | 2,534,533 | 1,331.57 |
+| bcd8f4c6 | Reuse unchanged line JSON in Creator autosaves | 2,534,777 | 1,331.64 |
 
 ## Clean builds at 6761838c
 
@@ -760,6 +763,14 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **Frame cost.** Thirteen alternating pairs of 1,200 frames, median ms. One floating piece 1.72 to 1.05, 12 plain 4.81 to 3.76, 24 in three rows 8.32 to 6.08, 14 moving in two rows 15.60 to 9.01, 18 paused 6.51 to 0.27, five floating with motion 7.52 to 5.83. No browser layout or GPU time included. Accepted a 757-byte increase for painting and formatting.
 - **Line setup.** Matched 45,038 timing comparisons and 500 arrays of next starts, including mixed vocals, Unicode whitespace and early handoffs. Over 7,200 lines of 16 pieces, timed 6.71 to 4.03 ms, untimed 9.67 to 7.41 ms. Across 2,500 simulated layouts, matched all rows and reduced offsetTop reads from 113,306 to 50,816. A find callback slowed long lines. Direct row search took 4.37 vs 4.89 ms for 5,000 layouts of 24 spans.
 - **Clean build.** Archived aeafd4a1 reproduced the bundle with 19 installed packages. Companion 66,312 bytes, event archive 34,461. Full gzip 1,339,636 bytes vs 1,622,209 for archived master. Median Node module construction 31.71 vs 45.18 ms over 21 alternating pairs.
+
+## Element helpers and Creator drafts
+
+- **Element props.** Added 498 calls for a total of 1,052 across 84 files. Reversing the new folds reproduced the earlier transformed modules, including prop values, order and fresh object creation. Matched 800 production React trees with nested children, keys, spreads and mixed aria values. Over 25 pairs, 16,000 labels took 6.12 to 6.08 ms and 1,250 large trees 11.21 to 11.17 ms. Nine build pairs and 31 parse pairs were essentially flat. Saved 5,621 bytes raw and 45 gzip. A more general variant saved 4,688 raw and increased gzip.
+- **Host methods.** Another 77 references use dynamic receiver lookup, including AbortSignal timeouts and session storage. Restored 75,828 unminified lines and matched 14,000 simulated calls including receiver changes, exceptions and shadowed globals. As with other direct wrappers, argument evaluation precedes lookup. Kept console call sites intact.
+- **Autosave correctness.** Reuse line JSON by object identity under the same immutability assumption as the draft comparison. Compared to bacba79f with 3,100 state changes, 775 write and read pairs, six sparse or malformed inputs and 400 storage quota scenarios including failure and recovery. Matched output and storage logs. Serializing 20 single edits to 300 lines of 12 units visited 319 lines instead of 6,000.
+- **Autosave cost.** Thirteen alternating pairs in Node, simulated storage. Twenty Unicode edits took 24.03 to 2.02 ms. Forty-eight ASCII edits to 160 lines took 18.74 to 1.56 ms. Sixteen edits of 12 lines each with split readings took 27.46 to 3.84 ms. Replacing all 300 lines with readings eight times took 13.23 to 6.45 ms. For 28 fresh 180-line parsed drafts, Unicode fell from 18.05 to 8.95 ms while ASCII rose from 3.95 to 5.02 ms. Re-slicing the newest JSON reduced the extra median heap over baseline from 482,592 to 13,920 bytes with 120 undo snapshots and one saved string retained across seven pairs with explicit GC.
+- **Clean build.** Archived bcd8f4c6 reproduced all 2,534,777 bytes after a clean install. Companion 66,312 bytes, event archive 34,461. Full gzip 1,339,516 vs 1,622,209 bytes on archived master. Median Node module construction 30.35 vs 42.83 ms over 21 alternating pairs.
 
 ## Follow-up measurements
 
