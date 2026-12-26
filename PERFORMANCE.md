@@ -123,6 +123,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 6883d355 | Format editor times and reuse unchanged spectrogram rows | 2,614,605 | 1,338.39 |
 | 01584624 | Transform redundant Inter side bearings in WOFF2 | 2,613,025 | 1,337.14 |
 | c413b52b | Pack dictionaries and skip unmatched phonetic rules | 2,610,961 | 1,334.16 |
+| e4fe779c | Sort playlist scores with stable numeric positions | 2,611,587 | 1,334.62 |
+| aec72eaf | Reuse saved recording details, search text and ranking | 2,612,387 | 1,335.12 |
 
 ## Clean builds at 6761838c
 
@@ -302,6 +304,12 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Prefix dictionaries.** All 2,001 spellings and 1,988 emoji names matched 01584624, including suggestion order across 12,502 emoji prefixes of at least two characters. The regional indicator shortcut applies only when the suffix reproduces the exact original pair. Keeping two levels of keys avoids slicing each repeated prefix and saves an additional 510 bytes compared with numeric IDs. Across 31 trials of 35,000 warm lookups, the spelling median fell from 2.08 to 1.01 ms and emoji from 2.05 to 1.04 ms. Unpacking all groups costs about 0.05 ms more per dictionary. For 100 first lookups in separate instances, spelling rose from 0.128 to 0.154 ms and emoji from 0.222 to 0.263 ms.
 - **Gibberish.** Matched 101,392 generated inputs and 6,000 transformed rows covering syllables, words and joined lines. In 15 alternating trials over ten 50-line drafts with fresh dictionaries, median word processing fell from 4.79 to 4.51 ms for known words, 1.41 to 0.72 ms for a repeated vocabulary, 11.92 to 8.01 ms for mixed punctuation and accents and 16.34 to 8.30 ms for generated compounds. With a warm dictionary the mixed case fell from 8.29 to 3.78 ms and the compounds from 12.86 to 4.30 ms. Testing each individual regex before replacing was slower than checking a group and applying ordered substitutions only on a match.
 - **Clean build.** At c413b52b an isolated install of 19 packages reproduced the working module SHA-256. The event build stayed at 34,493 bytes. Node gzip of the full module including notices fell from 1,622,209 bytes for archived master to 1,344,373. With explicit garbage collection before each sample, median SourceTextModule construction across 21 alternating runs fell from 42.79 to 30.23 ms.
+
+## Playlist order and saved recordings
+
+- **Playlist sorts.** Vite builds compared with 84161f44 matched 25,000 Unicode IDs (including unpaired surrogates), 1,720,864 rows across 2,400 playlists and 28,800 order checks, including 11,833 changes. In 25 alternating trials totaling 20,000 tracks per sample, shuffle medians for playlists of 80, 1,000 and 10,000 tracks fell from 2.37 to 0.75, 3.44 to 0.84 and 4.39 to 1.54 ms. With supplied recording scores and one subsequent order check the same sizes fell from 1.10 to 0.35, 1.71 to 0.49 and 2.00 to 0.90 ms. Excludes requests and recording lookup. Grouping identical scores into buckets won for large low-cardinality inputs but lost on smaller playlists. Ranking numeric scores with their original positions works for both sorts.
+- **Saved items.** Compared with e4fe779c over 133,809 rows. Filtering, selection, metadata request batches and status matched for all seven sorts, local tracks, duplicate playlist tracks, unavailable metadata, missing dates, sizes and coverage. The shared numeric sorter also matched reference order over 535,153 rows and 2,500 movement checks with large, fractional and missing values, sparse arrays and ties. Invalid numbers retained the previous movement behavior.
+- **List costs.** Vite in Node with memo dependencies simulated, 17 alternating trials of 2,000 entries including the first render. Median time in ms fell from 0.46 to 0.28 on first load, 22.53 to 3.63 over 14 search prefixes, 5.38 to 1.96 for 12 sort changes and 1.90 to 0.64 for 24 page limits. For 20 metadata batches of 50, browsing fell from 9.63 to 1.54, searching from 29.65 to 5.89 and coverage sorting from 10.38 to 3.95. Cached search text and row details live for the life of their entries and playlist index. A comparison sort with the caches still took 8.56 ms for coverage. Excludes React rendering, map construction and I/O.
 
 ## Follow-up measurements
 
