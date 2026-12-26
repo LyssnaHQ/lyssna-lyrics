@@ -89,7 +89,7 @@ import { OffsetCalibration } from "./ttml-offset-calibration";
 import { normalizeSongPart, songPartKey, voicesOf } from "./song-parts";
 import { boxColor, SectionSingerHeading, SectionSingers, type SingerBox } from "./section-singers";
 import { applyVoicePalette, voiceKey, voicePalette } from "./voice-palette";
-import { dismissSuggestions, headingVoices, learnVoiceColors, shownVoicePalette, useStoredVoiceColors, useVoiceColorFetch, type VoiceColorAnswer } from "./voice-suggestions";
+import { dismissSuggestions, learnVoiceColors, type VoiceColorAnswer } from "./voice-suggestions";
 import { dismissOnBackdrop } from "../backdrop";
 import { SuggestionInput } from "../suggestion-input";
 import {
@@ -193,7 +193,7 @@ import { romanizeLyrics } from "../lyssna/romanization";
 import { hasLyssnaSession, lyssnaAccountRequest } from "../lyssna-account";
 import type { LanguageMode } from "../lyssna/language-mode";
 import { creatorRomanizationKey, sameCreatorText, useCreatorRomanization } from "./romanization-view";
-import { resolveSongVoices } from "../lyssna/voice-colors";
+import { useCreatorColors } from "./use-creator-colors";
 import { MetadataDialog } from "./ttml-metadata";
 import { CreatorAudioFooter, CreatorPlay, CreatorSpectrogramToggle, CreatorSpeed, TtmlBar } from "./ttml-bar";
 import { creatorPlaybarSelector, type CreatorPlaybarSlots } from "./playbar";
@@ -701,34 +701,9 @@ export function TtmlCreator({
     tempoAudioSource, trackDuration, trackId, trackUri]);
   const heard = state.settings.lyric_offset_ms;
   const rowTiming = useRowTiming(lines);
-  const sectionSingers = useMemo(() => {
-    let voices: string[] = [];
-    return lines.map((line, index) => {
-      if (line.part) voices = sectionVoices(lines, index);
-      return voices;
-    });
-  }, [lines]);
   const suggestColors = !automationPaused && automation.colors && !reviewing && !draftReview;
-  const voices = useMemo(() => suggestColors ? headingVoices(lines) : [], [lines, suggestColors]);
-  useVoiceColorFetch(voices, beginTask);
-  const { stored, dismissed } = useStoredVoiceColors(trackUri);
-  const withColors = useCallback((draft: CreatorLine[]) => !suggestColors ? draft : applyVoicePalette(draft,
-    shownVoicePalette(headingVoices(draft), voicePalette(draft), stored, dismissed)), [suggestColors, stored, dismissed]);
-  const colored = useMemo(() => withColors(lines), [lines, withColors]);
-  const singerColors = useMemo(() => resolveSongVoices(colored.map((line, index) => {
-    const voice = sectionSingers[index].indexOf(line.sungBy ?? "");
-    return { section: line.part, section_singer: line.singer, voiceColors: line.voiceColors,
-      sung_by: voice > 0 ? `voice-${voice + 1}` : undefined };
-  })), [colored, sectionSingers]);
-  // Count the whole song so a solo section in a duet keeps its singer's color.
-  const multipleColors = useMemo(() => new Set(singerColors.flatMap(
-    line => line.headingVoices?.map(voice => voice.rgb) ?? [],
-  )).size > 1, [singerColors]);
-  const wordRgb = useCallback((index: number, singer?: string) => {
-    const colors = singerColors[index];
-    if (!colors || (!multipleColors && !lines[index].background)) return;
-    return colors.voiceRgbs?.[sectionSingers[index].indexOf(singer ?? "")] ?? colors.lineRgb;
-  }, [multipleColors, lines, singerColors, sectionSingers]);
+  const { colored, withColors, singerColors, sectionSingers, wordRgb } =
+    useCreatorColors(lines, trackUri, suggestColors, beginTask);
   const read = useCallback((at?: number, timing?: DiagnosticFields) => readTime(at, timing) + heard, [readTime, heard]);
   const rate = state.playback_rate;
 
