@@ -43,9 +43,9 @@ interface Piece {
   lastScale?: number;
   lastLift?: number;
   lastGlow?: number;
-  springs: SyllableSprings;
+  springs?: SyllableSprings;
   /** Last value written per style property, to skip redundant writes. */
-  written: Map<string, string>;
+  written?: Map<string, string>;
 }
 interface Syllable extends Piece {
   wave?: boolean;
@@ -58,27 +58,32 @@ interface Syllable extends Piece {
   letterCount: number;
   ripple?: { start: number; end: number };
 }
+function inMotion(piece: Piece) {
+  return piece.springs && !piece.springs.asleep;
+}
+
 const wordGlow = { blur: 2, opacity: 35 };
 const letterGlow = { blur: 12, opacity: 185 };
-const piece = (element: HTMLElement, letter = false, direct = false, voice = false): Piece => ({
+const piece = (element: HTMLElement, springs?: SyllableSprings, direct = false, voice = false): Piece => ({
   element,
   voice,
   paint: direct && element.firstElementChild?.classList.contains("lyric-paint")
     ? element.firstElementChild as HTMLElement : undefined,
-  springs: letter
-    ? new SyllableSprings(MOTION.letterScale(0), MOTION.letterLift(0))
-    : new SyllableSprings(),
-  written: new Map(),
+  springs,
+  written: springs ? new Map() : undefined,
 });
 function write(target: Piece, property: string, value: string) {
+  target.written ??= new Map();
   if (target.written.get(property) === value) return;
   target.written.set(property, value);
   target.element.style.setProperty(property, value);
 }
 function clear(target: Piece) {
-  for (const property of target.written.keys()) target.element.style.removeProperty(property);
+  if (target.written) {
+    for (const property of target.written.keys()) target.element.style.removeProperty(property);
+    target.written.clear();
+  }
   target.paint?.style.removeProperty("--sweep-start-stop");
-  target.written.clear();
 }
 
 function sweep(target: Piece, ratio: number) {
@@ -357,6 +362,11 @@ export class LyricAnimator {
     const colored = !!element.style.getPropertyValue("--voice-rgb");
     const direct = !element.classList.contains("gravity-line") && !element.closest("[data-rainbow-lyrics]") &&
       !(colored && this.reduceMotion);
+    // Simple mode moves the whole syllable. Apple and reduced motion
+    // paint directly from the clock. Only normal motion springs each letter.
+    const move = !this.reduceMotion && (this.simple || !this.appleStyle);
+    const fullMotion = move && !this.simple;
+    const initialLift = this.simple ? simpleGoal(1, 2, 0).lift : undefined;
     let joinedWord: Syllable["joinedWord"];
     return Array.from(nodes, (node, part) => {
       const emphasis = node.classList.contains("emphasis");
@@ -366,17 +376,19 @@ export class LyricAnimator {
       const letters = emphasis
         ? Array.from(
             node.querySelectorAll<HTMLElement>(".lyric-letter"),
-            (letter) => piece(letter, true, direct, voice),
+            (letter) => piece(letter, fullMotion
+              ? new SyllableSprings(MOTION.letterScale(0), MOTION.letterLift(0))
+              : undefined, direct, voice),
           )
         : [];
-      const base = piece(node, false, direct, voice);
+      const base = piece(node, move ? new SyllableSprings(undefined, initialLift) : undefined, direct, voice);
       // Only the first syllable drives the box. Each syllable still paints
       // its own sweep, even when timings overlap or arrive out of order.
       const parent = node.parentElement;
       const first = parent !== joinedWord?.element;
       if (first) {
-        joinedWord = parent?.hasAttribute("data-joined-script")
-          ? { ...piece(parent), start, end } : undefined;
+        joinedWord = fullMotion && parent?.hasAttribute("data-joined-script")
+          ? { ...piece(parent, new SyllableSprings()), start, end } : undefined;
       } else if (joinedWord) {
         joinedWord.start = Math.min(joinedWord.start, start);
         joinedWord.end = Math.max(joinedWord.end, end);
@@ -385,12 +397,6 @@ export class LyricAnimator {
       const ripple = this.appleStyle && word?.wordStart !== undefined
         ? { start: Number(word.wordStart), end: Number(word.wordEnd) }
         : undefined;
-      if (this.simple)
-        base.springs.lift.position = base.springs.lift.goal = simpleGoal(
-          1,
-          2,
-          0,
-        ).lift;
       return {
         ...base,
         wave: layers && !this.simple && letters.length ? false : undefined,
@@ -427,8 +433,8 @@ export class LyricAnimator {
       }
     }
     const voiceChanged = target.voice && target.ratio !== previous;
-    if (this.reduceMotion) return;
     const motion = target.springs;
+    if (!motion) return;
     motion.step(goal, seconds * this.motionStrength, finished, !!glow);
     target.finished = finished && motion.asleep;
     // Only coalesce the tail after the fill ends. Compare against the last
@@ -452,12 +458,13 @@ export class LyricAnimator {
     }
     if (!glow) return;
     const strength = motion.glow.position * this.motionStrength;
-    if (tail && !voiceChanged && target.lastGlow !== undefined && Math.abs(strength - target.lastGlow) * glow.opacity < 0.3)
+    if (!voiceChanged && (strength === target.lastGlow ||
+        tail && target.lastGlow !== undefined && Math.abs(strength - target.lastGlow) * glow.opacity < 0.3))
       return;
     target.lastGlow = strength;
     const radius = 4 + glow.blur * strength,
       opacity = Math.min(100, Math.max(0, strength * glow.opacity));
-    shadow(target, `${radius.toFixed(2)}px`, opacity);
+    shadow(target, opacity < 0.05 ? "" : `${radius.toFixed(2)}px`, opacity);
   }
   private updateWipes(time: number) {
     // During the lead-in the line is visible but still unfilled.
@@ -501,7 +508,7 @@ export class LyricAnimator {
       } else {
         sweep(syllable, goal.gradient / 100);
       }
-      if (this.reduceMotion) continue;
+      if (!syllable.springs) continue;
       syllable.springs.step(goal, seconds, time >= syllable.end, false);
       const lift = syllable.springs.lift;
       if (lift.position !== lift.goal || lift.velocity) syllable.rest = undefined;
@@ -543,7 +550,7 @@ export class LyricAnimator {
         const goals = letterGoals(syllable.start, syllable.end, ahead, syllable.letterCount, this.waveGoals);
         for (let i = 0; i < syllable.letters.length; i++) {
           const letter = syllable.letters[i];
-          if (ahead >= syllable.end) letter.springs.settle();
+          if (ahead >= syllable.end) letter.springs?.settle();
           const index = syllable.letterOffset + i;
           const letterGoal = index < syllable.letterCount ? goals[index] : undefined;
           if (letterGoal) this.apply(letter, letterGoal, seconds, ahead >= syllable.end, letterGlow);
@@ -552,10 +559,9 @@ export class LyricAnimator {
       // Letter layers follow the wave independently of the word's glow.
       if (syllable.wave !== undefined)
         updateWave(syllable, ahead >= syllable.start - 100 && (ahead < syllable.end ||
-          syllable.letters.some(letter => !letter.springs.transformAsleep)));
+          syllable.letters.some(letter => letter.springs && !letter.springs.transformAsleep)));
       const animating = !this.reduceMotion &&
-        (!syllable.springs.asleep || (word && !word.springs.asleep) ||
-          syllable.letters.some((letter) => !letter.springs.asleep));
+        (inMotion(syllable) || (word && inMotion(word)) || syllable.letters.some(inMotion));
       syllable.rest = animating ? undefined : rest;
       awake ||= animating;
     }
