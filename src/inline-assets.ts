@@ -5,11 +5,15 @@ const { fromBase64 } = Uint8Array as Uint8ArrayConstructor & {
 
 /** Decode embedded gzip data without fetching a data URL under Spotify's CSP. */
 export function inflate(base64: string): Response {
-  if (fromBase64) return decompress(fromBase64(base64));
+  return decompress(decodeBase64(base64));
+}
+
+export function decodeBase64(base64: string) {
+  if (fromBase64) return fromBase64(base64);
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
-  return decompress(bytes);
+  return bytes;
 }
 
 export function decompress(bytes: BlobPart): Response {

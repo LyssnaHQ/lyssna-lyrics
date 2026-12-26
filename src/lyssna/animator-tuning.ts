@@ -1,3 +1,5 @@
+import { decodeBase64 } from "../inline-assets";
+
 /** Animator presets and Custom tuning (reimplemented from
  * `src/utils/Lyrics/Animator/Tuning.ts`, AGPL-3.0): parameters, ranges,
  * defaults, value cleaning, saved presets, Randomize and SLP1 share codes.
@@ -292,73 +294,66 @@ export function deletePreset(
 }
 const SHARE_PREFIX = "SLP1:";
 const LEGACY_SHARE_PREFIX = "SLAP1:";
-const decodeBase64Url = (value: string) =>
-  new TextDecoder().decode(
-    Uint8Array.from(
-      atob(
-        value.replace(/-/g, "+").replace(/_/g, "/") +
-          "=".repeat((4 - (value.length % 4)) % 4),
-      ),
-      (char) => char.charCodeAt(0),
-    ),
-  );
+const INVALID_CODE = "Preset code is invalid or damaged.";
+
 /** The fork's share code: `SLP1:<name>|v1,v2,…` in parameter order. */
 export function shareCode(name: string, source: unknown): string {
   const values = completeValues(source);
   return `${SHARE_PREFIX}${encodeURIComponent(name.trim() || "Shared Preset")}|${ANIMATOR_PARAMETERS.map(({ id }) => values[id]).join(",")}`;
 }
+
+function parseShareCode(code: string): { name: unknown; values: AnimatorValues } {
+  if (code.length > 65_536) throw new Error("Preset code is too large.");
+  if (code.startsWith(SHARE_PREFIX)) {
+    const separator = code.indexOf("|", SHARE_PREFIX.length);
+    if (separator < 0) throw new Error(INVALID_CODE);
+    let name: string;
+    try {
+      name = decodeURIComponent(code.slice(SHARE_PREFIX.length, separator));
+    } catch {
+      throw new Error(INVALID_CODE);
+    }
+    const raw = code.slice(separator + 1).split(",");
+    if (raw.length !== ANIMATOR_PARAMETERS.length)
+      throw new Error("Preset code has missing animator values.");
+    const values = {} as AnimatorValues;
+    let index = 0;
+    for (const item of ANIMATOR_PARAMETERS) {
+      const token = raw[index++];
+      const value = Number(token);
+      if (!token.trim() || !Number.isFinite(value))
+        throw new Error("Preset code has invalid animator values.");
+      values[item.id] = clampValue(item, value);
+    }
+    return { name, values };
+  }
+  if (code.startsWith(LEGACY_SHARE_PREFIX)) {
+    let parsed: unknown;
+    try {
+      const data = code.slice(LEGACY_SHARE_PREFIX.length);
+      const base64 = data.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - data.length % 4) % 4);
+      parsed = JSON.parse(new TextDecoder().decode(decodeBase64(base64)));
+    } catch {
+      throw new Error(INVALID_CODE);
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      throw new Error("Preset code has no preset data.");
+    const input = parsed as { name?: unknown; values?: unknown };
+    const values = cleanAnimatorValues(input.values);
+    if (!Object.keys(values).length)
+      throw new Error("Preset has no recognized animator values.");
+    return { name: input.name, values: { ...ANIMATOR_DEFAULTS, ...values } };
+  }
+  throw new Error("Not an animator preset.");
+}
+
 /** Imports a share code as a new saved preset and loads it. */
 export function importCode(
   settings: AnimatorSettings,
   code: string,
 ): { settings: AnimatorSettings; name: string } {
-  if (code.length > 65_536) throw new Error("Preset code is too large.");
-  let input: { name?: unknown; values?: unknown };
-  if (code.startsWith(SHARE_PREFIX)) {
-    const separator = code.indexOf("|", SHARE_PREFIX.length);
-    if (separator < 0) throw new Error("Preset code is invalid or damaged.");
-    let name: string;
-    try {
-      name = decodeURIComponent(code.slice(SHARE_PREFIX.length, separator));
-    } catch {
-      throw new Error("Preset code is invalid or damaged.");
-    }
-    const raw = code.slice(separator + 1).split(",");
-    if (raw.length !== ANIMATOR_PARAMETERS.length)
-      throw new Error("Preset code has missing animator values.");
-    const numbers = raw.map(Number);
-    if (
-      raw.some(
-        (value, index) => !value.trim() || !Number.isFinite(numbers[index]),
-      )
-    )
-      throw new Error("Preset code has invalid animator values.");
-    input = {
-      name,
-      values: Object.fromEntries(
-        ANIMATOR_PARAMETERS.map(({ id }, index) => [id, numbers[index]]),
-      ),
-    };
-  } else if (code.startsWith(LEGACY_SHARE_PREFIX)) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(
-        decodeBase64Url(code.slice(LEGACY_SHARE_PREFIX.length)),
-      );
-    } catch {
-      throw new Error("Preset code is invalid or damaged.");
-    }
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-      throw new Error("Preset code has no preset data.");
-    input = parsed as typeof input;
-  } else throw new Error("Not an animator preset.");
-  const values = cleanAnimatorValues(input.values);
-  if (!Object.keys(values).length)
-    throw new Error("Preset has no recognized animator values.");
-  const baseName =
-    typeof input.name === "string" && input.name.trim()
-      ? input.name.trim().slice(0, 80)
-      : "Imported Preset";
+  const input = parseShareCode(code);
+  const baseName = (typeof input.name === "string" && input.name.trim().slice(0, 80)) || "Imported Preset";
   const saved = cleanSavedPresets(settings.saved);
   const taken = new Set(saved.map((preset) => preset.name.toLocaleLowerCase()));
   let name = baseName,
@@ -368,15 +363,16 @@ export function importCode(
   const preset = {
     id: newId(),
     name,
-    values: { ...ANIMATOR_DEFAULTS, ...values },
+    values: input.values,
   };
+  saved.push(preset);
   return {
     name,
     settings: {
       ...settings,
       preset: "Custom",
       custom: preset.values,
-      saved: [...saved, preset],
+      saved,
       selected: preset.id,
     },
   };
