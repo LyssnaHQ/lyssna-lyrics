@@ -1,4 +1,5 @@
-import { ttmlParagraphs, type CreatorLine } from "./ttml-creator-model";
+import { ttmlParagraphs } from "./ttml-export";
+import { type CreatorLine } from "./ttml-creator-model";
 import { version } from "../../package.json";
 
 type Feature = "genius_lyrics" | "genius_sections" | "genius_voices" | "genius_background" |

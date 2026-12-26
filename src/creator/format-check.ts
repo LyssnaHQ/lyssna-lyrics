@@ -1,8 +1,9 @@
+import { ttmlParagraphs } from "./ttml-export";
 import { hasLyssnaSession, lyssnaAccountRequest } from "../lyssna-account";
 import { lyssnaRequest } from "../lyssna-api";
 import { readActAs, withActAs } from "../lyssna-act-as";
 import { normalizeIsrc } from "../spotify-track-metadata";
-import { lineTimingOnly, timed, ttmlParagraphs, type CreatorLine } from "./ttml-creator-model";
+import { lineTimingOnly, timed, type CreatorLine } from "./ttml-creator-model";
 
 export type FormatOptions = {
   content_version?: "clean" | "explicit";
