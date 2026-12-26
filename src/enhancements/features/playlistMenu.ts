@@ -28,7 +28,7 @@ import {
 } from "./playlistMenu/helpers";
 import { getPlaylistUriFromRow } from "./playlistMenu/nativeMenu";
 
-let observer: MutationObserver | null = null;
+let stopObserving: (() => void) | undefined;
 let hasAppliedCleanup = false;
 let coverWarmup: AbortController | undefined;
 
@@ -192,14 +192,14 @@ function refreshPlaylistMenuController() {
 
   if (active) {
     applyPlaylistMenuCleanup();
-    if (observer) return;
+    if (stopObserving) return;
 
-    observer = observeMenus(applyPlaylistMenuCleanup);
+    stopObserving = observeMenus(applyPlaylistMenuCleanup);
     return;
   }
 
-  observer?.disconnect();
-  observer = null;
+  stopObserving?.();
+  stopObserving = undefined;
   document.querySelectorAll("[data-lyssna-playlist-menu]").forEach(menu => {
     menu.removeAttribute("data-lyssna-playlist-menu");
   });

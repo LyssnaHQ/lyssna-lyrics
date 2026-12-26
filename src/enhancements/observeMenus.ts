@@ -1,17 +1,36 @@
-export function observeMenus(update: () => void): MutationObserver {
-  let queued = false;
-  const observer = new MutationObserver(records => {
-    const relevant = records.some(record => {
-      const target = record.target instanceof Element ? record.target : record.target.parentElement;
-      if (target?.closest(".lyssna-lyrics-view, #LyssnaLyricsPage, #SpicyLyricsPage")) return false;
-      if (target?.closest("#context-menu, [role='menu']")) return true;
-      return [...record.addedNodes, ...record.removedNodes].some(node => node instanceof Element &&
-        (node.matches("#context-menu, [role='menu']") || !!node.querySelector("#context-menu, [role='menu']")));
+const MENU = "#context-menu, [role='menu']";
+const LYRICS = ".lyssna-lyrics-view, #LyssnaLyricsPage, #SpicyLyricsPage";
+const listeners = new Set<() => void>();
+let observer: MutationObserver | undefined;
+
+function containsMenu(nodes: NodeList) {
+  for (const node of nodes) {
+    if (node instanceof Element && (node.matches(MENU) || node.querySelector(MENU))) return true;
+  }
+  return false;
+}
+
+function affectsMenu(record: MutationRecord) {
+  const target = record.target instanceof Element ? record.target : record.target.parentElement;
+  if (target?.closest(LYRICS)) return false;
+  return !!target?.closest(MENU) || containsMenu(record.addedNodes) || containsMenu(record.removedNodes);
+}
+
+// Share the document scan across profile, playlist and share menus. Run
+// each controller in its own microtask so one failure cannot skip the rest.
+export function observeMenus(update: () => void) {
+  listeners.add(update);
+  if (!observer) {
+    observer = new MutationObserver(records => {
+      if (!records.some(affectsMenu)) return;
+      for (const listener of listeners) queueMicrotask(listener);
     });
-    if (!relevant || queued) return;
-    queued = true;
-    queueMicrotask(() => { queued = false; update(); });
-  });
-  observer.observe(document.body, { childList: true, subtree: true });
-  return observer;
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+  return () => {
+    listeners.delete(update);
+    if (listeners.size) return;
+    observer?.disconnect();
+    observer = undefined;
+  };
 }
