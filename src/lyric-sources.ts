@@ -182,13 +182,13 @@ function readCached(trackId: string, id: string, reader: () => Promise<Lyrics | 
 
 function hasWordTiming(lyrics: Lyrics) {
   return lyrics.synced && (lyrics.timing_kind === undefined || lyrics.timing_kind === "word") &&
-    lyrics.lines.some((line) => line.words.some((word) => word.end_ms > word.start_ms));
+    lyrics.lines.some(line => line.words.some(word => word.end_ms > word.start_ms));
 }
 
 function timingRank(lyrics: Lyrics) {
   if (lyrics.instrumental) return 0;
   if (!lyrics.synced || lyrics.estimated_lines) return 1;
-  return hasWordTiming(lyrics) && !lyrics.estimated_words ? 3 : 2;
+  return !lyrics.estimated_words && hasWordTiming(lyrics) ? 3 : 2;
 }
 
 type ReadOptions = { preferred?: LyricSource; onUnavailable?: () => void; previousLyrics?: Lyrics; appleSyncPreference?: AppleSyncPreference;
@@ -314,7 +314,7 @@ export async function readRecordingLyrics(track: Track, duration: number, source
     // A known Apple result without word timing can't be offered in the footer.
     if (id === "lyssna" && ((availability != null && availability !== "word") || !lyrics.lyssna?.revisionId ||
       (!preferApple && !lyrics.synced))) return { lyrics };
-    if (timingRank(lyrics) >= 2) preview(lyrics);
+    if (lyrics.synced && !lyrics.estimated_lines) preview(lyrics);
     else onProvisionalLyrics?.(lyrics);
     const lyssna = id === "lyssna" ? lyrics : await readCommunity();
     if (!lyssna?.lyssna?.revisionId || lyssna.instrumental) return { lyrics };
@@ -347,9 +347,9 @@ export async function readRecordingLyrics(track: Track, duration: number, source
   }
   let done = false;
   let previewRank = 0;
-  function preview(lyrics?: Lyrics) {
+  function preview(lyrics?: Lyrics, knownRank?: number) {
     if (!lyrics || done || !isCurrent() || !onProvisionalLyrics) return;
-    const rank = timingRank(lyrics);
+    const rank = knownRank ?? timingRank(lyrics);
     if (rank < 2 || rank <= previewRank) return;
     previewRank = rank;
     onProvisionalLyrics(lyrics);
@@ -371,13 +371,13 @@ export async function readRecordingLyrics(track: Track, duration: number, source
       }
     }
     const activeImport = !forCreator && manual !== "local" && sources.includes("local") && hasActiveLyricImport(track.id);
-    const automatic = order.filter(id => id !== manual);
+    const automatic = manual ? order.filter(id => id !== manual) : order;
     // Speculative requests may finish first. Hold their previews until the
     // full Lyssna lookup (including uncurated lyrics) has been considered.
     let waitingForLyssna = automatic.includes("lyssna");
     let heldPreview: Lyrics | undefined;
-    function previewFallback(lyrics?: Lyrics) {
-      if (!waitingForLyssna) return preview(lyrics);
+    function previewFallback(lyrics?: Lyrics, rank?: number) {
+      if (!waitingForLyssna) return preview(lyrics, rank);
       if (lyrics && (!heldPreview || timingRank(lyrics) > timingRank(heldPreview))) heldPreview = lyrics;
     }
     for (const [index, id] of automatic.entries()) {
@@ -402,24 +402,24 @@ export async function readRecordingLyrics(track: Track, duration: number, source
       const lyrics = await start(id);
       if (timer !== undefined) window.clearTimeout(timer);
       if (!isCurrent()) return {};
+      if (id === "local" && lyrics && activeImport && (!timedOnly || lyrics.synced)) return { lyrics };
+      const rank = lyrics ? timingRank(lyrics) : -1;
       if (id === "lyssna") {
         // Only a word sync wins outright. Keep previews blocked while
         // select checks the Apple preference for that sync.
         if (lyrics?.instrumental && !forCreator) return { lyrics };
-        if (lyrics && !forCreator && timingRank(lyrics) === 3) return await select(lyrics, id);
+        if (lyrics && !forCreator && rank === 3) return await select(lyrics, id);
         waitingForLyssna = false;
-        if (!lyrics || timingRank(lyrics) < 2) preview(heldPreview);
+        if (rank < 2) preview(heldPreview);
         heldPreview = undefined;
       }
       if (!lyrics) continue;
-      if (id === "local" && activeImport && (!timedOnly || lyrics.synced)) return { lyrics };
       if (forCreator && (lyrics.instrumental || !lyrics.lines.length)) continue;
-      const rank = timingRank(lyrics);
       if (rank === 3) return await select(lyrics, id, id === preferred);
       if (rank <= fallbackRank) continue;
       fallback = lyrics;
       fallbackRank = rank;
-      if (rank === 2) previewFallback(lyrics);
+      if (rank === 2) previewFallback(lyrics, rank);
     }
     return { lyrics: fallback };
   } finally {
