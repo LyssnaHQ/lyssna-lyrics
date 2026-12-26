@@ -2,7 +2,7 @@ import { copyRecordedStereo, mixRecordedMono, replayMono, resampleReplay } from 
 import { packLegacyPcm, pcm24, pcm24Bytes } from "./pcm24";
 import { channels, joinTileWrites, splitTileWrites, writeRecordingTile } from "./recording-tiles";
 import {
-  latestLocation, openRecording, opusUri, recordingKeys, recordingLocation, tileRange, trackCoverage, upgradeUri, v3Uri,
+  latestLocation, openRecording, opusUri, recordingLocation, tileRange, trackCoverage, trackRecords, upgradeUri, v3Uri,
 } from "./recording-store";
 import { requestResult, transactionDone } from "../indexed-db";
 import type { DiagnosticFields } from "../diagnostics";
@@ -609,61 +609,6 @@ function deleteRecordingEntries(transaction: IDBTransaction, uri: string) {
 
 export const savedAudioCleared = "lyssna-lyrics:saved-audio-cleared";
 export const savedAudioUpdated = "lyssna-lyrics:saved-audio-updated";
-
-async function trackRecords() {
-  const db = await openRecording();
-  return requestResult<TrackRecording[]>(db.transaction("tracks").objectStore("tracks").getAll());
-}
-
-// Labels live on the same records as the audio, so deleting a recording
-// also removes its cache across PCM, Opus and upgraded timelines.
-export async function clearRecordedSongDetails() {
-  const db = await openRecording();
-  const tx = db.transaction("tracks", "readwrite");
-  const request = tx.objectStore("tracks").openCursor();
-  request.onsuccess = () => {
-    const cursor = request.result;
-    if (!cursor) return;
-    const record: TrackRecording = cursor.value;
-    if (record.track) {
-      delete record.track;
-      cursor.update(record);
-    }
-    cursor.continue();
-  };
-  await transactionDone(tx);
-}
-
-// Add searchable labels without touching audio tiles or the recording date.
-export async function cacheRecordedSongs(songs: RecordedSongInfo[]) {
-  const db = await openRecording();
-  const tx = db.transaction("tracks", "readwrite");
-  const store = tx.objectStore("tracks");
-  for (const track of songs) {
-    for (const key of recordingKeys(track.uri)) {
-      const read = store.get(key);
-      read.onsuccess = () => {
-        const record: TrackRecording | undefined = read.result;
-        if (record && !record.track) store.put({ ...record, track });
-      };
-    }
-  }
-  await transactionDone(tx);
-}
-
-export async function cacheRecordingCode(uri: string, isrc: string) {
-  const db = await openRecording();
-  const tx = db.transaction("tracks", "readwrite");
-  const store = tx.objectStore("tracks");
-  for (const key of recordingKeys(uri)) {
-    const read = store.get(key);
-    read.onsuccess = () => {
-      const record: TrackRecording | undefined = read.result;
-      if (record && !record.isrc) store.put({ ...record, isrc });
-    };
-  }
-  await transactionDone(tx);
-}
 
 export async function recordedTracksByKey(requireGapCheck = false) {
   return recordingInventory(await trackRecords(), requireGapCheck);

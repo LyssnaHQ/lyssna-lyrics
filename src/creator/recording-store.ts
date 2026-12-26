@@ -1,5 +1,5 @@
-import { requestResult } from "../indexed-db";
-import { hasVerifiedSeal, legacySampleRate, type RecordingCoverage, type TrackRecording } from "./recording-inventory";
+import { requestResult, transactionDone } from "../indexed-db";
+import { hasVerifiedSeal, legacySampleRate, type RecordedSongInfo, type RecordingCoverage, type TrackRecording } from "./recording-inventory";
 
 let database: Promise<IDBDatabase> | undefined;
 export function openRecording() {
@@ -24,7 +24,7 @@ export const opusUri = (uri: string) => `opus:${uri}`;
 export const v3Uri = (uri: string) => "v3:" + uri;
 export const upgradeUri = (uri: string) => "v4:" + uri;
 
-export function recordingKeys(uri: string) {
+function recordingKeys(uri: string) {
   const v3 = v3Uri(uri);
   return [uri, opusUri(uri), v3, opusUri(v3), upgradeUri(uri)];
 }
@@ -72,3 +72,50 @@ export async function latestLocation(uri: string) {
   const db = await openRecording();
   return recordingLocation(db.transaction("tracks").objectStore("tracks"), uri, true, "key");
 }
+
+export async function trackRecords() {
+  const db = await openRecording();
+  return requestResult<TrackRecording[]>(db.transaction("tracks").objectStore("tracks").getAll());
+}
+
+// Labels live on the same records as the audio, so deleting a recording
+// also removes its cache across PCM, Opus and upgraded timelines.
+export async function clearRecordedSongDetails() {
+  const db = await openRecording();
+  const tx = db.transaction("tracks", "readwrite");
+  const request = tx.objectStore("tracks").openCursor();
+  request.onsuccess = () => {
+    const cursor = request.result;
+    if (!cursor) return;
+    const record: TrackRecording = cursor.value;
+    if (record.track) {
+      delete record.track;
+      cursor.update(record);
+    }
+    cursor.continue();
+  };
+  await transactionDone(tx);
+}
+
+// Add missing labels or codes across every stored format. Never rewrite
+// the audio tiles, overwrite existing metadata or change the recording date.
+async function cacheMetadata<T extends { uri: string }, K extends "track" | "isrc">(
+  items: T[], field: K, value: (item: T) => NonNullable<TrackRecording[K]>,
+) {
+  const db = await openRecording();
+  const tx = db.transaction("tracks", "readwrite");
+  const store = tx.objectStore("tracks");
+  for (const item of items) {
+    for (const key of recordingKeys(item.uri)) {
+      const read = store.get(key);
+      read.onsuccess = () => {
+        const record: TrackRecording | undefined = read.result;
+        if (record && !record[field]) store.put({ ...record, [field]: value(item) });
+      };
+    }
+  }
+  await transactionDone(tx);
+}
+
+export const cacheRecordedSongs = (songs: RecordedSongInfo[]) => cacheMetadata(songs, "track", song => song);
+export const cacheRecordingCode = (uri: string, isrc: string) => cacheMetadata([{ uri, isrc }], "isrc", item => item.isrc);
