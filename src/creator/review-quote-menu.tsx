@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type MouseEvent } from "react";
 import { ClipboardCopy, Copy, MessageSquare, MessageSquareText } from "lucide-react";
-import { wordGroups } from "../lyssna/lyric-motion";
+import { wordGroups } from "../lyssna/word-groups";
 import type { Line, Lyrics } from "../lyssna/types";
 import { matchingReviewLines, matchingWordQuote, type ReviewQuote, type ReviewQuoteWord } from "./review-quotes";
 

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Settings } from "../settings";
 import { languageMode, type LanguageMode } from "./language-mode";
-import { vocalEnd, wordGroups } from "./lyric-motion";
+import { vocalEnd } from "./lyric-motion";
+import { wordGroups } from "./word-groups";
 import { useRomanizedLyrics } from "./romanization";
 import type { Line, Lyrics, Word } from "./types";
 

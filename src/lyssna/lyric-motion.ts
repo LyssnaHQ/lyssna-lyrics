@@ -505,18 +505,3 @@ export function isEmphasis(word: Word, text: string) {
     !/[\s֐-ࣿ]/u.test(text)
   );
 }
-/** Preserve per-syllable timing while keeping split words in one layout box. */
-export function wordGroups(words: Word[]): Word[][] {
-  const groups: Word[][] = [];
-  for (const word of words) {
-    const previous = groups.at(-1);
-    if (
-      previous &&
-      !/^\s/u.test(word.text) &&
-      !/\s$/u.test(previous.at(-1)!.text)
-    )
-      previous.push(word);
-    else groups.push([word]);
-  }
-  return groups;
-}

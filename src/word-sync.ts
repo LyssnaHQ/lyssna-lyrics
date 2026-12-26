@@ -2,7 +2,7 @@ import { ConvertLineLyricsToExperimentalWordSync, ConvertStaticLyricsToExperimen
 import type { Line, Lyrics, Word } from "./lyssna/types";
 import { correctIng, correctedSplit, cutAt, fitSplitToTiming, learnedKey, readLearnedSplits, recutSplit, refineBeats, suggestSplit } from "./creator/ttml-syllables";
 import { syllableGuide } from "./creator/syllable-guide";
-import { wordGroups } from "./lyssna/lyric-motion";
+import { joinedWords, wordGroups } from "./lyssna/word-groups";
 
 type Syllable = { Text: string; StartTime: number; EndTime: number; IsPartOfWord: boolean; TransliteratedText?: string; estimated?: boolean; sung_by?: Word["sung_by"] };
 type Vocal = { StartTime: number; EndTime: number; Syllables: Syllable[]; TranslatedText?: string; original?: Line };
@@ -25,8 +25,7 @@ function wordTimedInput(lyrics: Lyrics) {
   for (const line of lyrics.lines) {
     const vocal: Vocal = { StartTime: line.start_ms / 1_000, EndTime: line.end_ms / 1_000, original: line,
       Syllables: line.words.map((word, index) => ({ Text: word.text.trim(), StartTime: word.start_ms / 1_000,
-        EndTime: word.end_ms / 1_000, IsPartOfWord: index + 1 < line.words.length &&
-          !/\s$/.test(word.text) && !/^\s/.test(line.words[index + 1].text),
+        EndTime: word.end_ms / 1_000, IsPartOfWord: index + 1 < line.words.length && joinedWords(word, line.words[index + 1]),
         TransliteratedText: word.romanization?.trim(), estimated: word.estimated, sung_by: word.sung_by })) };
     const last = groups.at(-1);
     if (line.background && last?.OppositeAligned === line.opposite) (last.Background ??= []).push(vocal);

@@ -1,5 +1,6 @@
 import { upperBound } from "../timeline";
-import { vocalEnd, wordGroups, type AnimatedWord } from "./lyric-motion";
+import { vocalEnd, type AnimatedWord } from "./lyric-motion";
+import { wordGroups } from "./word-groups";
 import { GRAVITY, gravityPieces, hash, speedMultiplier, wordWindow } from "./space-gravity";
 import type { Lyrics } from "./types";
 

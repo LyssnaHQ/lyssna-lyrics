@@ -2,7 +2,7 @@ import { lyricDirection } from "./text-direction";
 import { Fragment, memo, useMemo, type CSSProperties } from "react";
 import { HighlighterWords, type InkFrames } from "./highlighter";
 import { appleWordTiming, LyricWord } from "./lyric-word";
-import { wordGroups } from "./lyric-motion";
+import { wordGroups } from "./word-groups";
 import type { Line } from "./types";
 import { headingArtists, singerInkWeight, type HeadingVoice } from "./voice-colors";
 
