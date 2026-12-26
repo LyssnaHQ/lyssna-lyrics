@@ -1,14 +1,10 @@
+import { someNode } from "./enhancements/dom";
 import { lyssnaPerformanceEnabled, subscribeSettings } from "./enhancements/config";
 
-function containsElement(nodes: NodeList) {
-  for (let i = 0; i < nodes.length; i++) {
-    if (nodes[i].nodeType === Node.ELEMENT_NODE) return true;
-  }
-  return false;
-}
+const isElement = (node: Node) => node.nodeType === Node.ELEMENT_NODE;
 
 function elementsChanged(record: MutationRecord) {
-  return containsElement(record.addedNodes) || containsElement(record.removedNodes);
+  return someNode(record.addedNodes, isElement) || someNode(record.removedNodes, isElement);
 }
 
 /** Elapsed time and other text replacements cannot move a playbar slot. */

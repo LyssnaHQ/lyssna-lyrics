@@ -1,3 +1,10 @@
+export function someNode(nodes: NodeList, accept: (node: Node) => boolean) {
+  for (let i = 0; i < nodes.length; i++) {
+    if (accept(nodes[i])) return true;
+  }
+  return false;
+}
+
 // Mutation records already contain two live lists. Check each directly
 // so document observers can stop at the first relevant subtree.
 function containsMatch(nodes: NodeList, selector: string, ignoreRoot?: string) {

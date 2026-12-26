@@ -1,4 +1,4 @@
-import { changedTreeMatches } from "../dom";
+import { changedTreeMatches, someNode } from "../dom";
 import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
 import { spicetify, spotikit, type Host, type Track } from "../../host";
 import { lyricsChanged } from "../../local-lyrics";
@@ -386,13 +386,15 @@ export function startLocalPlaylistPlayback(host: Host) {
   }
 
   const observed = `${rowSelector}, ${headerButton}, ${libraryRow}, .x-sortBox-sortDropdown`;
+  const ownControls = `${control}, [${librarySpeaker}]`;
+  const external = (node: Node) => !(node instanceof Element && node.matches(ownControls));
+  function affectsPlaylist(record: MutationRecord) {
+    return (record.target instanceof Element && record.target.closest(observed) && (record.type === "attributes" ||
+      someNode(record.addedNodes, external) || someNode(record.removedNodes, external))) ||
+      changedTreeMatches(record, observed);
+  }
   const observer = new MutationObserver(records => {
-    if (records.some(record =>
-      (record.target instanceof Element && record.target.closest(observed) && (record.type === "attributes" ||
-        [...record.addedNodes, ...record.removedNodes].some(node =>
-          !(node instanceof Element && node.matches(`${control}, [${librarySpeaker}]`))))) ||
-      changedTreeMatches(record, observed),
-    )) schedule();
+    if (records.some(affectsPlaylist)) schedule();
   });
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-rowindex", "aria-disabled", "aria-sort", "data-uri"] });
   const signal = listeners.signal;

@@ -3,6 +3,7 @@ import { PlaylistExportMenu } from "./playlist-export-menu";
 import { playlistColumnOrder } from "./playlist-column-order";
 import { indexRecording, matchRecordingRows, recordingCode, recordingKey, watchRecordingMatches } from "./recording-identity";
 import { logDiagnostic } from "../diagnostics";
+import { someNode } from "../enhancements/dom";
 import { getSettings, SETTINGS_CHANGED_EVENT } from "../enhancements/config";
 import type { Host } from "../host";
 import { playlistContentsChanged, playlistId } from "../spotify-song";
@@ -69,16 +70,19 @@ export function startPlaylistRecordings(host: Host) {
     const header = document.createElement("div");
     header.className = "lyssna-playlist-recordings";
     const menu = recordingExportEnabled() ? host.mount(header) : undefined;
+    const removed = (node: Node) => node instanceof Element;
+    const added = (node: Node) => node instanceof Element && node !== header && !node.classList.contains("lyssna-recorded-ring");
+    function affectsColumn(record: MutationRecord) {
+      return main?.contains(record.target) && (record.type === "attributes" ||
+        someNode(record.removedNodes, removed) || someNode(record.addedNodes, added));
+    }
     const observer = new MutationObserver(records => {
       if (!main?.isConnected) {
         main = host.mainView();
         if (main) schedule();
         return;
       }
-      if (records.some(record => main?.contains(record.target) && (record.type === "attributes" ||
-        [...record.removedNodes].some(node => node instanceof Element) ||
-        [...record.addedNodes].some(node =>
-          node instanceof Element && node !== header && !node.classList.contains("lyssna-recorded-ring"))))) schedule();
+      if (records.some(affectsColumn)) schedule();
     });
     const markers = new Set<HTMLElement>();
     const column = document.createElement("div");
