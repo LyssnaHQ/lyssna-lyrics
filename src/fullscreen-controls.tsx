@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { Disc3 } from "lucide-react";
 import type { Host } from "./host";
 import { FullscreenHeartIcon, FullscreenPauseIcon, FullscreenPlayIcon, FullscreenRepeatIcon, FullscreenShuffleIcon, FullscreenVolumeIcon, SkipNextIcon, SkipPreviousIcon } from "./lyssna/fullscreen-icons";
 import type { Settings } from "./settings";
-import { clock, usePlaybackControls, usePosition } from "./playback";
+import { clock, usePlaybackControls } from "./playback";
+import { useSeekBar } from "./seek-bar";
 import type { CreatorPlayback } from "./creator/surface";
 import type { SpotifyCapture } from "./creator/spotify-capture";
 import { recordingVolume } from "./creator/recording-volume";
@@ -22,50 +23,30 @@ const rangeFocus = {
 function FullscreenSeek({ host, playing, view, trackId, localPlayback, narrating }: {
   host: Host; playing: boolean; view: Window; trackId?: string; localPlayback?: CreatorPlayback; narrating: boolean;
 }) {
-  const position = usePosition(host, playing, view, localPlayback?.read, 1000 / 30);
   const seek = localPlayback?.seek ?? host.seek;
-  const duration = host.duration();
-  const [seeking, setSeeking] = useState<number>();
-  const pendingSeek = useRef<number | undefined>(undefined);
-  const seekInput = useRef<HTMLInputElement>(null);
+  const { input, fill, duration, elapsed, change, hold, release } = useSeekBar(host, playing, view, localPlayback?.read, trackId);
   function finishSeek(commit = true) {
-    const target = pendingSeek.current;
-    pendingSeek.current = undefined;
-    setSeeking(undefined);
+    const target = release();
     if (commit && target !== undefined) seek(target);
   }
-  useLayoutEffect(() => {
-    pendingSeek.current = undefined;
-    setSeeking(undefined);
-  }, [trackId]);
-  useLayoutEffect(() => {
-    const page = seekInput.current?.closest<HTMLElement>(".lyrics-page");
-    if (seeking === undefined || !page) return;
-    page.dataset.seeking = "true";
-    return () => { delete page.dataset.seeking; };
-  }, [seeking !== undefined]);
-  const elapsed = Math.min(seeking ?? position, duration);
   const total = clock(duration);
   return <>
     <div className="lyrics-glass-seek">
-      <span className="lyrics-glass-fill" aria-hidden="true" style={{ translate: `${elapsed / Math.max(1, duration) * 100 - 100}%` }} />
-      <input ref={seekInput} aria-label="Seek position" type="range" min={0} max={duration || 1} {...rangeFocus}
-        disabled={narrating || !duration} value={elapsed}
-        onChange={(event) => {
-          pendingSeek.current = event.target.valueAsNumber;
-          setSeeking(pendingSeek.current);
-        }}
+      <span ref={fill} className="lyrics-glass-fill" aria-hidden="true" />
+      <input ref={input} aria-label="Seek position" type="range" min={0} max={duration || 1} {...rangeFocus}
+        disabled={narrating || !duration}
+        onChange={change}
         onPointerDown={(event) => {
           rangeFocus.onPointerDown(event);
           event.currentTarget.setPointerCapture(event.pointerId);
-          setSeeking(position);
+          hold();
         }}
         onPointerUp={(event) => { finishSeek(); event.currentTarget.blur(); }}
         onPointerCancel={() => finishSeek(false)}
         onKeyUp={() => finishSeek()}
         onBlur={(event) => { clearPointerFocus(event); finishSeek(); }} />
     </div>
-    <div className="lyrics-fullscreen-times"><time>{clock(elapsed)}</time><time>{total}</time></div>
+    <div className="lyrics-fullscreen-times"><time ref={elapsed} /><time>{total}</time></div>
   </>;
 }
 

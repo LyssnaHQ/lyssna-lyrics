@@ -95,25 +95,28 @@ export function usePosition(host: Host, playing: boolean, view: Window = window,
   frameConsumer?: PositionFrame) {
   const [position, setPosition] = useState(read);
   useLayoutEffect(() => { setPosition(read()); }, [read]);
-  useEffect(() => {
-    const update = () => setPosition(read());
-    // Spicetify's progress event only ticks during playback. A paused seek
-    // still changes the underlying player state.
-    const unwatch = playing ? host.watch(update, true) : host.watchControls(update);
-    update();
-    if (!playing) {
-      if (read === host.position) return unwatch;
-      const timer = view.setInterval(update, 100);
-      return () => { view.clearInterval(timer); unwatch(); };
-    }
-    const stop = watchPlaybackFrames(view, minIntervalMs, () => {
-      // Player events, seeks and paused updates always go through React.
-      const next = read();
-      if (!frameConsumer?.current?.(next)) setPosition(next);
-    });
-    return () => { stop(); unwatch(); };
-  }, [host, playing, view, read, minIntervalMs, frameConsumer]);
+  useEffect(() => watchPosition(host, playing, view, read, minIntervalMs, setPosition, frameConsumer),
+    [host, playing, view, read, minIntervalMs, frameConsumer]);
   return position;
+}
+
+export function watchPosition(host: Host, playing: boolean, view: Window, read: () => number,
+  interval: number, receive: (position: number) => void, frameConsumer?: PositionFrame) {
+  const update = () => receive(read());
+  // Spicetify's progress event only ticks during playback. A paused seek
+  // still changes the underlying player state.
+  const unwatch = playing ? host.watch(update, true) : host.watchControls(update);
+  update();
+  if (!playing) {
+    if (read === host.position) return unwatch;
+    const timer = view.setInterval(update, 100);
+    return () => { view.clearInterval(timer); unwatch(); };
+  }
+  const stop = watchPlaybackFrames(view, interval, () => {
+    const next = read();
+    if (!frameConsumer?.current?.(next)) receive(next);
+  });
+  return () => { stop(); unwatch(); };
 }
 
 export function usePlaybackControls(host: Host, trackId?: string, includeDJ = false) {

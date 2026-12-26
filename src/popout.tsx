@@ -5,7 +5,8 @@ import type { Host, Track } from "./host";
 import { Ambience } from "./lyssna/ambience";
 import { rainbowMode } from "./lyssna/rainbow-text";
 import { NextIcon, PauseIcon, PlayIcon, PreviousIcon, RepeatIcon, ShuffleIcon } from "./lyssna/player-icons";
-import { clock, usePlaybackControls, usePosition } from "./playback";
+import { clock, usePlaybackControls } from "./playback";
+import { useSeekBar } from "./seek-bar";
 import { appFontStyles, useLyricSizeStyles } from "./font-settings";
 import type { Settings } from "./settings";
 import type { CreatorPlayback } from "./creator/surface";
@@ -20,20 +21,16 @@ export const pictureInPicture = (window as Window & {
 function PopoutSeek({ host, playing, view, disabled, localPlayback }: {
   host: Host; playing: boolean; view: Window; disabled: boolean; localPlayback?: CreatorPlayback;
 }) {
-  const duration = host.duration();
-  const position = usePosition(host, playing, view, localPlayback?.read, 1000 / 30);
-  const [seeking, setSeeking] = useState<number | null>(null);
-  const shown = Math.max(0, Math.min(seeking ?? position, duration));
+  const { input, elapsed, duration, change, release } = useSeekBar(host, playing, view, localPlayback?.read);
   function commit() {
-    if (!disabled && seeking !== null) (localPlayback?.seek ?? host.seek)(seeking);
-    setSeeking(null);
+    const target = release();
+    if (!disabled && target !== undefined) (localPlayback?.seek ?? host.seek)(target);
   }
   return <footer className="lyrics-popout-seek">
-    <input type="range" aria-label="Seek position" min={0} max={duration || 1} value={shown} disabled={disabled || !duration}
-      style={{ "--range": `${100 * shown / (duration || 1)}%` } as CSSProperties}
-      onChange={(event) => setSeeking(event.target.valueAsNumber)} onPointerUp={commit}
-      onKeyUp={commit} onBlur={commit} onPointerCancel={() => setSeeking(null)} />
-    <span><time>{clock(shown)}</time><time>{clock(duration)}</time></span>
+    <input ref={input} type="range" aria-label="Seek position" min={0} max={duration || 1} disabled={disabled || !duration}
+      onChange={change} onPointerUp={commit}
+      onKeyUp={commit} onBlur={commit} onPointerCancel={release} />
+    <span><time ref={elapsed} /><time>{clock(duration)}</time></span>
   </footer>;
 }
 
