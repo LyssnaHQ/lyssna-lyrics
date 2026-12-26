@@ -66,6 +66,13 @@ export function trackWindow(
   motion.y = position.y;
 }
 
+function throwWords(bodies: Body[], x: number, y: number) {
+  for (const body of bodies) {
+    body.vx -= x;
+    body.vy -= y;
+  }
+}
+
 /** Advances shown words by dt seconds in small substeps. Words fading out
  * still feel window throws but otherwise stay where they are. */
 export function step(
@@ -81,16 +88,17 @@ export function step(
   while (remaining > 0) {
     const delta = Math.min(GRAVITY.maxStep, remaining);
     remaining -= delta;
-    if (window.vx || window.vy)
-      for (const body of [...bodies, ...exiting]) {
-        // Moving the window throws the words the other way.
-        body.vx -= window.vx * GRAVITY.windowImpulse * delta;
-        body.vy -= window.vy * GRAVITY.windowImpulse * delta;
-      }
-    for (let index = 0; index < bodies.length; index += 1)
-      for (let other = 0; other < index; other += 1) {
-        const a = bodies[index],
-          b = bodies[other];
+    if (window.vx || window.vy) {
+      // Moving the window throws active and fading words the other way.
+      const x = window.vx * GRAVITY.windowImpulse * delta;
+      const y = window.vy * GRAVITY.windowImpulse * delta;
+      throwWords(bodies, x, y);
+      throwWords(exiting, x, y);
+    }
+    for (let index = 1; index < bodies.length; index++) {
+      const a = bodies[index];
+      for (let other = 0; other < index; other++) {
+        const b = bodies[other];
         let dx = a.x - b.x,
           dy = a.y - b.y;
         const reach = a.radius + b.radius + GRAVITY.separationGap;
@@ -112,26 +120,34 @@ export function step(
         }
         const nudge =
           ((reach - distance) / reach) * GRAVITY.separationAcceleration * delta;
-        a.vx += (dx / distance) * nudge;
-        a.vy += (dy / distance) * nudge;
-        b.vx -= (dx / distance) * nudge;
-        b.vy -= (dy / distance) * nudge;
+        const x = (dx / distance) * nudge;
+        const y = (dy / distance) * nudge;
+        a.vx += x;
+        a.vy += y;
+        b.vx -= x;
+        b.vy -= y;
       }
+    }
+    const drag = Math.exp(-GRAVITY.highSpeedDrag * delta);
+    const damping = Math.exp(-GRAVITY.spinDamping * delta);
     for (const body of bodies) {
-      const speed = Math.hypot(body.vx, body.vy),
-        limit = GRAVITY.maxSpeed * body.speed;
-      if (speed > limit) {
-        const next =
-          limit + (speed - limit) * Math.exp(-GRAVITY.highSpeedDrag * delta);
-        body.vx = (body.vx / speed) * next;
-        body.vy = (body.vy / speed) * next;
+      const limit = GRAVITY.maxSpeed * body.speed;
+      // Avoid a hypotenuse for ordinary drift. Keep the precise distance
+      // around the threshold and for larger velocities.
+      if (Math.abs(body.vx) + Math.abs(body.vy) >= limit) {
+        const speed = Math.hypot(body.vx, body.vy);
+        if (speed > limit) {
+          const next = limit + (speed - limit) * drag;
+          body.vx = (body.vx / speed) * next;
+          body.vy = (body.vy / speed) * next;
+        }
       }
       // A hidden stage can briefly have no height during a resize.
       const depth = field.bounds.height > 0 ? body.y / field.bounds.height : 0;
       body.vy -= GRAVITY.upwardAcceleration * Math.max(0, (depth - 0.45) / 0.55) * delta;
       body.x += body.vx * delta;
       body.y += body.vy * delta;
-      body.spin *= Math.exp(-GRAVITY.spinDamping * delta);
+      body.spin *= damping;
       body.angle =
         ((((body.angle + body.spin * delta + 180) % 360) + 360) % 360) - 180;
       constrainBody(body, bounds);
