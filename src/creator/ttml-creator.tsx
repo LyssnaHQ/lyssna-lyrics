@@ -255,6 +255,7 @@ import {
   sameDraftLines,
   writeDraft,
 } from "./ttml-saves";
+import { renderSelectionToolbar } from "./selection-toolbar";
 import { type SaveList, SavesDialog } from "./ttml-saves-dialog";
 import { SPLITS_KEY, cutAt, fitSplitToTiming, readLearnedSplits, suggestSplit } from "./ttml-syllables";
 import {
@@ -334,6 +335,16 @@ function CreatorPreview({ lyrics, playing, offset, tapOffset, track, render }: {
   const position = useCreatorClock(playing, offset, { tapOffset });
   return render(lyrics, position, track);
 }
+
+// Enter keeps an edit and Escape drops it; either way the keys go back
+// to timing.
+const leaveField = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+  if (event.key !== "Enter" && event.key !== "Escape") return;
+  cancelEvent(event);
+  if (event.key === "Escape")
+    event.currentTarget.value = event.currentTarget.defaultValue;
+  event.currentTarget.blur();
+};
 
 export function TtmlCreator({
   automationAllowed,
@@ -1401,7 +1412,9 @@ export function TtmlCreator({
   const selectAllLines = useCallback(() => {
     setGroup([]);
     setSpaces([]);
-    setPicked(new Set(linesRef.current.map((_, index) => index)));
+    const all = new Set<number>();
+    for (let i = 0; i < linesRef.current.length; i++) all.add(i);
+    setPicked(all);
   }, []);
   useEffect(() => {
     setPicked(pastedSelection.current ?? new Set());
@@ -1452,75 +1465,6 @@ export function TtmlCreator({
         : toggleLine(lines, index, key),
     );
   const [shiftInput, setShiftInput] = useState("0");
-  const shiftBy = Number(shiftInput);
-  const allPicked = (key: "background" | "opposite") =>
-    [...picked].every((index) => lines[index]?.[key]);
-  const pickBar = picked.size > 0 && (
-    <div className="ttml-pick-bar" role="toolbar" aria-label="Selected lines">
-      <strong>
-        {picked.size} line{picked.size === 1 ? "" : "s"} selected
-      </strong>
-      <button
-        className={allPicked("background") ? "active" : ""}
-        aria-pressed={allPicked("background")}
-        onClick={() =>
-          setLines(
-            setLineFlag(lines, picked, "background", !allPicked("background")),
-          )
-        }
-      >
-        Background
-      </button>
-      <button
-        className={allPicked("opposite") ? "active" : ""}
-        aria-pressed={allPicked("opposite")}
-        onClick={() =>
-          setLines(
-            setLineFlag(lines, picked, "opposite", !allPicked("opposite")),
-          )
-        }
-      >
-        Duet
-      </button>
-      <label className="ttml-offset">
-        Shift
-        <input
-          type="number"
-          step={10}
-          value={shiftInput}
-          aria-label="Shift selected lines by milliseconds"
-          onKeyDown={event => {
-            if (event.key === "Enter") leaveField(event);
-          }}
-          onChange={event => setShiftInput(event.currentTarget.value)}
-        />
-        ms
-      </label>
-      <button
-        disabled={!shiftBy}
-        onClick={() => setLines(shiftLines(lines, picked, shiftBy))}
-      >
-        Shift timing
-      </button>
-      <button onClick={() => setLines(clearLines(lines, picked))}>
-        Clear timing
-      </button>
-      <button
-        className="danger"
-        disabled={textLocked}
-        onClick={() => restructure(removeLines(lines, picked))}
-      >
-        <Trash2 size={14} />
-        Delete
-      </button>
-      <span className="ttml-pick-end">
-        <button onClick={selectAllLines}>
-          Select all
-        </button>
-        <button onClick={() => setPicked(new Set())}>Deselect</button>
-      </span>
-    </div>
-  );
   const restructure = (next: CreatorLine[]) => {
     if (next === lines) return;
     setLines(next);
@@ -2467,15 +2411,6 @@ export function TtmlCreator({
   const selectedUnit = selectedLine?.units[cursor.unit];
   const timingPresses = useRef(new Map<string, boolean>());
   const warnedMissingTimingPress = useRef(false);
-  // Enter keeps an edit and Escape drops it; either way the keys go back
-  // to timing.
-  const leaveField = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter" && event.key !== "Escape") return;
-    cancelEvent(event);
-    if (event.key === "Escape")
-      event.currentTarget.value = event.currentTarget.defaultValue;
-    event.currentTarget.blur();
-  };
   useEffect(() => {
     const pressed = timingPresses.current;
     if (!editable || waiting) {
@@ -3960,7 +3895,10 @@ export function TtmlCreator({
             </p>
           )}
           {textLocked && <p className="ttml-hint">You can merge words and add words or lines. Turn romanization off to edit existing text.</p>}
-          {pickBar}
+          {picked.size > 0 && renderSelectionToolbar({
+            lines, picked, setPicked, setLines, restructure, selectAllLines,
+            textLocked, shiftInput, setShiftInput, leaveField,
+          })}
           <div
             className="ttml-lines"
             data-dragging-lines={drag?.kind === "line" || drag?.kind === "heading" || undefined}
