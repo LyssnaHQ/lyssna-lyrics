@@ -26,6 +26,24 @@ export function mergeRanges(ranges: Range[], tolerance = 0) {
   return merged;
 }
 
+// Prefer the longer clip on a tie. Equal lengths keep timeline order.
+export function nearestRecordingRange(ranges: Range[], position: number, minimum: number) {
+  let best: Range | undefined;
+  let distance = Infinity;
+  let length = 0;
+  for (const range of ranges) {
+    const frames = range.end - range.start;
+    if (!(frames >= minimum)) continue;
+    const gap = Math.max(range.start - position, position - range.end, 0) || 0;
+    if (!best || gap < distance || (gap === distance && frames > length)) {
+      best = range;
+      distance = gap;
+      length = frames;
+    }
+  }
+  return best;
+}
+
 export function unrecordedRanges(ranges: Range[], start: number, end: number) {
   const missing: Range[] = [];
   let next = start;

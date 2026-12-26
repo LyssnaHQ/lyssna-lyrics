@@ -13,7 +13,7 @@ import { repairRecordingClicks } from "./recording-declick";
 import { pcmWavHeader } from "./pcm-wav";
 import {
   combineTiles, couldBeComplete, coverage, indexTiles, mergeRanges, recordingEdgeToleranceMs,
-  recordingTimeline, unrecordedRanges, v4HeadMs, v4TailMs, type Range, type TileTiming,
+  nearestRecordingRange, recordingTimeline, unrecordedRanges, v4HeadMs, v4TailMs, type Range, type TileTiming,
 } from "./recording-timeline";
 import {
   hasVerifiedSeal, legacySampleRate, publicUri, recordingInventory, recordingSealVersion, recordingUri, recordingVersions,
@@ -842,14 +842,13 @@ async function readRecordingLayout(uri: string, duration: number) {
   const version: RecordingVersion = track?.version ?? (encodedTiles.length ? 3 : 1);
   const byIndex = indexTiles(rawTiles, encodedTiles, sampleRate);
   if (byIndex.size === 0) return;
-  const framesPerTile = sampleRate;
   const tiles = [...byIndex.values()];
   const bytesPerSample = tiles.some(({ samples }) => samples instanceof Uint8Array) ? pcm24Bytes : 2;
   const bytesPerFrame = channels * bytesPerSample;
   if (hasVerifiedSeal(track) && track?.duration) duration = track.duration;
   const total = Math.min(Math.ceil(duration * sampleRate / 1000), Math.floor((0xffffffff - 36) / bytesPerFrame));
-  const { timeline, ranges, full } = recordingTimeline(tiles, framesPerTile, total, duration, key.startsWith("v4:"));
-  return { version, byIndex, sampleRate, bytesPerSample, bytesPerFrame, total, timeline, ranges, full };
+  const { ranges, full } = recordingTimeline(tiles, sampleRate, total, duration, key.startsWith("v4:"));
+  return { version, byIndex, sampleRate, bytesPerSample, bytesPerFrame, total, ranges, full };
 }
 
 function readTileTimings(store: IDBObjectStore, uri: string, visit?: (tile: Tile) => void) {
@@ -931,11 +930,9 @@ async function readRecording(uri: string, positionMs: number, duration: number, 
   const { byIndex, sampleRate, bytesPerSample, bytesPerFrame, total, ranges, full } = layout;
   if (completeOnly && !full) return;
   const position = Math.round(positionMs * sampleRate / 1000);
-  const distance = (range: Range) => Math.max(range.start - position, position - range.end, 0);
   const selected = full ? { start: 0, end: total }
     : includeGaps && ranges.length ? { start: ranges[0].start, end: ranges.at(-1)!.end }
-    : ranges.filter(({ start, end }) => end - start >= sampleRate / 2)
-      .sort((a, b) => distance(a) - distance(b) || (b.end - b.start) - (a.end - a.start))[0];
+    : nearestRecordingRange(ranges, position, sampleRate / 2);
   if (!selected) return;
 
   const { start, end } = selected;
