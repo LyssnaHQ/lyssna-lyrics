@@ -31,16 +31,37 @@ function readRowTiming(line: CreatorLine) {
     }
     return { parts, timings };
   });
-  return { span: lineSpan(line), readings, times, hasReadings, hasSplitReadings };
+  return { span: lineSpan(line), readings, times: [...times].sort((a, b) => a - b), hasReadings, hasSplitReadings };
 }
 
 const timingByLine = new WeakMap<CreatorLine, ReturnType<typeof readRowTiming>>();
+
+function clockBoundaries(rows: ReturnType<typeof readRowTiming>[]) {
+  const boundaries: number[] = [];
+  let ordered = true;
+  for (const { times } of rows) {
+    if (!times.length) continue;
+    const previous = boundaries.length ? boundaries[boundaries.length - 1] : undefined;
+    if (previous !== undefined && times[0] < previous) ordered = false;
+    for (let i = times[0] === previous ? 1 : 0; i < times.length; i++) boundaries.push(times[i]);
+  }
+  // Most drafts already run in time order. Overlapping vocals can also
+  // contribute the same boundary from nonadjacent rows.
+  if (!ordered) {
+    boundaries.sort((a, b) => a - b);
+    let write = 1;
+    for (let i = 1; i < boundaries.length; i++) {
+      if (boundaries[i] !== boundaries[write - 1]) boundaries[write++] = boundaries[i];
+    }
+    boundaries.length = write;
+  }
+  return boundaries;
+}
 
 export function useRowTiming(lines: CreatorLine[]) {
   // Only timing boundaries change editor rows. The playhead, elapsed time,
   // and inline preview use the full clock.
   return useMemo(() => {
-    const times = new Set<number>();
     const spans: ReturnType<typeof lineSpan>[] = [];
     const rows: ReturnType<typeof readRowTiming>[] = [];
     let hasReadings = false;
@@ -55,12 +76,11 @@ export function useRowTiming(lines: CreatorLine[]) {
       rows.push(row);
       hasReadings ||= row.hasReadings;
       hasLineTiming ||= !!line.lineTiming;
-      for (const time of row.times) times.add(time);
     }
     return {
       spans, rows, hasReadings, hasLineTiming,
       timeline: creatorTimeline(lines, spans),
-      boundaries: [...times].sort((left, right) => left - right),
+      boundaries: clockBoundaries(rows),
     };
   }, [lines]);
 }
