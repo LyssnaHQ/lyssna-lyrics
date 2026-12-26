@@ -142,6 +142,12 @@ function animateAppleStyle(syllable: Syllable, time: number, reduceMotion: boole
   const elapsed = time - syllable.start;
   const duration = Math.max(1, syllable.end - syllable.start);
   const { ripple, letters } = syllable;
+  // Letter lift may begin before its fill and end after it. Only skip
+  // a repeated endpoint when the whole word's envelope is also quiet.
+  const rest = elapsed < 0 && (!ripple || time <= ripple.start) ? "before"
+    : elapsed > duration + 1 && (!ripple || time >= ripple.end) ? "after" : undefined;
+  if (rest && rest === syllable.rest) return;
+  syllable.rest = rest;
   if (!ripple || !letters.length) {
     paintAppleHighlight(syllable, elapsed / duration, reduceMotion ? 0 : 0.18);
     return;
@@ -473,6 +479,14 @@ export class LyricAnimator {
   private stepSimple(syllables: Syllable[], time: number, seconds: number) {
     let awake = false;
     for (const syllable of syllables) {
+      // A fragment may cover just part of a held word. Avoid rounding
+      // the last letter across its endpoint on a fractional timestamp.
+      const valid = syllable.end >= syllable.start && syllable.letterOffset >= 0 &&
+        syllable.letterOffset + syllable.letters.length <= syllable.letterCount;
+      const rest = !valid ? undefined : time < syllable.start ? "before"
+        : time > syllable.end + 1 ? "after" : undefined;
+      if (rest && rest === syllable.rest) continue;
+      syllable.rest = rest;
       const goal = simpleGoal(syllable.start, syllable.end, time);
       if (syllable.letters.length) {
         // Held words fill letter by letter but move as one block.
@@ -489,9 +503,10 @@ export class LyricAnimator {
       }
       if (this.reduceMotion) continue;
       syllable.springs.step(goal, seconds, time >= syllable.end, false);
-      const lift = syllable.springs.lift.position;
-      write(syllable, "translate", `0 ${lift.toFixed(4)}em`);
-      awake ||= !syllable.springs.lift.asleep;
+      const lift = syllable.springs.lift;
+      if (lift.position !== lift.goal || lift.velocity) syllable.rest = undefined;
+      write(syllable, "translate", `0 ${lift.position.toFixed(4)}em`);
+      awake ||= !lift.asleep;
     }
     return awake;
   }
