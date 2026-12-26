@@ -1,7 +1,7 @@
 import { listen } from "./listen";
 import { getHost, type Host, type Track } from "./host";
 import { enabledSources, readLyricsSelection, songLyricSource } from "./lyric-sources";
-import { acceptedTerms } from "./release-notices";
+import { hasTermsDecision } from "./terms-decision";
 import { readSettings } from "./settings";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 
@@ -50,7 +50,7 @@ async function lookup(host: Host, request: Recording) {
 }
 
 export function readBeatSaberLyrics(recording: Recording) {
-  return acceptedTerms() ? lookup(companionHost ??= getHost(), recording) : Promise.resolve(undefined);
+  return hasTermsDecision("accepted") ? lookup(companionHost ??= getHost(), recording) : Promise.resolve(undefined);
 }
 
 export function startBeatSaberLyrics(host: Host) {

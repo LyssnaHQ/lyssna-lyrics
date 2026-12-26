@@ -60,7 +60,8 @@ import { PlaybarRecorder } from "./creator/auto-record";
 import { publishDraftPreview } from "./creator/ttml-working";
 import { trackLyssnaListens } from "./lyssna-plays";
 import { startMotionArtworkPrefetch } from "./motion-artwork";
-import { acceptedTerms, startReleaseNotices, startTermsConsent } from "./release-notices";
+import { hasTermsDecision } from "./terms-decision";
+import { startReleaseNotices, startTermsConsent } from "./release-notices";
 import { initializeSettingsBadges } from "./settings-badges";
 import { installStyles, sidebarStyles } from "./plugin-styles";
 import { useLiveSettings } from "./use-live-settings";
@@ -116,7 +117,7 @@ export default function start(options: BuildOptions) {
 }
 
 function startWithConsent(host: Host, options: BuildOptions) {
-  if (acceptedTerms()) return startPlugin(host, options);
+  if (hasTermsDecision("accepted")) return startPlugin(host, options);
   let plugin: ReturnType<typeof startPlugin> | undefined;
   const consent = startTermsConsent(host, readSettings().liquid_glass, () => {
     plugin = startPlugin(host, options);

@@ -1,3 +1,4 @@
+import { hasTermsDecision, saveTermsDecision } from "./terms-decision";
 import { previewNewYear } from "./new-year";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUpRight, MicVocal, TriangleAlert, X } from "lucide-react";
@@ -15,8 +16,6 @@ const guide = "https://lyssna.org/guides";
 const canaryNotesUrl = "https://ipixelgalaxy.com/lyssna-plugin/rewrite/v1.0/patch-notes.md";
 const lastCanaryBuildKey = "lyssna-lyrics.v1.last-canary-build";
 const tweaksSetupKey = "lyssna-lyrics.v1.spotify-tweaks-setup";
-const termsDecisionKey = "lyssna-lyrics.v1.terms-decision";
-const termsRevision = "1";
 const integrationEvent = "lyssna-lyrics:integration-state";
 const checkInterval = 5 * 60_000;
 const canaryCheckInterval = 2 * 60_000;
@@ -255,15 +254,6 @@ function ReleaseToast({ title, description, action, dismiss, warning }: {
   </aside>;
 }
 
-function savedTermsDecision() {
-  try { return localStorage.getItem(termsDecisionKey); }
-  catch { return null; }
-}
-
-export function acceptedTerms() {
-  return savedTermsDecision() === `${termsRevision}:accepted`;
-}
-
 function termsDialog(accept: () => void, decline?: () => void, dismiss?: () => void): DialogOptions {
   return {
     title: "Terms of Service and Privacy Policy",
@@ -293,7 +283,7 @@ export function startTermsConsent(host: Host, glass: boolean, accept: () => void
   previewWindow.LyssnaLyrics = { ...previewWindow.LyssnaLyrics, showTerms: open };
 
   function save(decision: "accepted" | "declined") {
-    try { localStorage.setItem(termsDecisionKey, `${termsRevision}:${decision}`); }
+    try { saveTermsDecision(decision); }
     catch { host.notifyError("Couldn’t save your Lyssna Lyrics terms choice for next time."); }
   }
 
@@ -331,7 +321,7 @@ export function startTermsConsent(host: Host, glass: boolean, accept: () => void
     mount.remove();
   }
 
-  if (savedTermsDecision() === `${termsRevision}:declined`) showInactive();
+  if (hasTermsDecision("declined")) showInactive();
   else open();
   return { open, dispose };
 }
