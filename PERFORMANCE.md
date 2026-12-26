@@ -18,6 +18,22 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 121c463c | Reuse decoder scratch space | 2,833,581 | 1,441.90 |
 | ff810cb4 | Compress and serialize drafts | 2,833,753 | 1,442.02 |
 | 9befe144 | Group related assets before compression | 2,827,693 | 1,434.76 |
+| 217fdca1 | Group English emoji aliases by prefix | 2,828,376 | 1,434.24 |
+| 0a415c55 | Keep icon data local and out of the seasonal build | 2,828,376 | 1,434.09 |
+| fb82fb9c | Decode offline readings by Unicode page | 2,827,011 | 1,432.62 |
+| d0e1a4c3 | Track the last syllable during romanization | 2,827,198 | 1,432.70 |
+| bdb0af88 | Specialize dictionary expansion and suggestions | 2,823,057 | 1,430.77 |
+| 1f625d7d | Filter spelling edits by adjacent letters | 2,823,971 | 1,431.27 |
+| fc983415 | Keep only the artwork and video renderer | 2,815,924 | 1,429.47 |
+| 82436344 | Eliminate duplicate cover blur and final copies | 2,815,035 | 1,429.33 |
+| 8471af79 | Share shader state | 2,814,105 | 1,429.21 |
+| 6761838c | Release source textures after blur | 2,813,127 | 1,429.01 |
+
+## Clean builds at 6761838c
+
+Compared Git archives on the same Windows machine with `npm ci --ignore-scripts --prefer-offline`. Master installed 41 packages with 11,147 files totaling 198,541,234 bytes. The branch installed 19 packages with 825 files totaling 69,781,418 bytes. The checked-in [subsets and licenses](vendor/README.md) added 405,671 bytes across 23 files. All twelve direct runtime packages are gone. Three direct development dependencies remain. Host React and optional downloads still apply.
+
+The archived branch built the same module SHA-256 as the working checkout. The archived master module was 3,883,072 bytes. Gzipping the complete modules with Node defaults gave 1,622,209 and 1,441,708 bytes. Median construction time for Node's `vm.SourceTextModule` fell from 41.90 to 30.63 ms over 21 alternating runs per revision. This measures parsing without linking or running the plugin.
 
 ## Dependency experiments
 
@@ -30,6 +46,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 - **Optional assets.** The dictionary and OpenH264 packages were installed only for license text. Keeping those notices in vendor removed 958,676 bytes of installed files. The runtime still downloads the same pinned assets. The final module hash was identical before and after.
 - **Countdown.** Replaced country-flag-icons with the 92 SVG trees used by the 118 time zones. Six yearly schedules and both sets of flag props matched. Production React created 20,000 flag elements in 1.17 ms versus 6.88 ms median over nine runs. The separate seasonal build went from 35,560 to 34,598 gzip bytes with normalized JSON. Installed builds still load the previous published asset until a future seasonal deployment.
 - **Build.** At 9befe144, five direct dependencies remained out of twelve. An isolated npm ci and build reproduced the working module including notices. Changing gzip block size and grouping similar content saved 6,060 bytes. All 168 text and icon entries and four other embedded payloads matched after decompression.
+- **Emoji.** All 1,988 names and 12,532 prefixes kept the original suggestion order. Median preparation per two-character prefix fell from 0.499 to 0.00159 ms across nine runs over 219 groups. Including the previously missing license cost 683 bytes overall.
+- **Seasonal packaging.** The first local icon table inadvertently entered the separate event bundle, raising it to 41,882 gzip bytes. Restricting icon inclusion to chunks that use the icon module brought the clean build back to 34,598 bytes.
+- **Reading pages.** The uncompressed table fell from 82,678 to 56,075 bytes. Median setup fell from 0.234 to 0.072 ms. All 151,072 comparisons matched. Remembering the preceding syllable brought the median for 20,000 short Han strings from 37.18 to 11.77 ms and for 600 long strings from 82.43 to 12.82 ms.
 
 ## Runtime experiments
 
@@ -37,6 +56,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 - **Styles.** Lyrics shadow roots skip 722,772 characters of embedded font CSS per clone. A mock stylesheet with 400 rules sharing ten target selectors reduced initial queries from 800 to 10. Over 100 add/remove cycles, document queries fell from 80,000 to 2,000. Rule removal, external selector edits and teardown preserved the expected selectors.
 - **Decoder.** With decoder calls stubbed to isolate sample preparation, 6,000 packets used 190 allocations versus 6,060, taking 2.31 ms versus 5.70 ms median across eleven runs. All 2,000 generated packets with one to four byte length fields matched. Repeated the full frame comparison using the real OpenH264 WASM.
 - **Drafts.** A 300-line, 3,600-unit draft took 1.71 ms to compress and 0.58 ms to unpack versus 4.35 ms and 1.24 ms. Direct string concatenation initially slowed compression. Bounded UTF-16 buffers and typed dictionary tables preserved the encoding for 806 samples. Another 400 code streams matched the old decoder, including errors. Reusing serialized content cut median save preparation from 0.34 ms to 0.18 ms. Mock storage matched on 72 writes under normal, compressed and exhausted quota conditions.
+- **English suggestions.** The 12 KiB letter index filters second edits once the search order is fixed. Construction with the simulated scheduler took 30.45 ms median versus 37.09 ms synchronous nspell, with 4.40 ms median longest batch. All 123,702 sets of flags, both compound patterns and 3,650 suggestion lists matched. One seeded comparison of 3,400 edited entries took 2.96 s versus 15.58 s. Another 250 random misses took 0.28 s versus 10.53 s. The first implementation without the index took 317 ms for 18 difficult misses. The final version took 26 ms median on that smaller group.
+- **Ambience.** Captured calls from both Vite-built renderers using generated inputs, simulated video callbacks, crossfades, resizing and seeks. Replayed the draws with GLSL syntax adapted for desktop OpenGL 3.3. All 135 RGBA outputs matched byte for byte across three configurations. For the WebGL2 configuration, shader compilations fell from 14 to 8, first-cover draws from 22 to 11, total draws from 474 to 433 and recorded WebGL calls from 5,039 to 2,841. After a 1024-square cover upload, retained texture requests fell by 4,194,304 bytes. Driver memory, GPU time, actual browser uploads and Spotify playback remain unmeasured.
 
 ## Follow-up measurements
 

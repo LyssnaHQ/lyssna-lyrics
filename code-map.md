@@ -40,6 +40,8 @@ Start with the symptom. Follow the named functions when line numbers move. See t
 
 ## Submit, refresh and review
 
+For the review field, start at [review-field.tsx](src/creator/review-field.tsx). [Spelling](src/creator/spelling.ts) uses the optional English dictionary. [Emoji suggestions](src/creator/emoji-shortcodes.tsx) use the bundled shortcode table.
+
 1. The editor shows [format review](src/creator/format-review.tsx), [credit preview](src/creator/credit-preview.tsx) and [sync differences](src/creator/sync-diff.tsx). Direct upload goes through [Load TTML](src/lyssna/load-ttml.tsx). Both use the terms text from [first-upload-notice.tsx](src/first-upload-notice.tsx).
 2. [submitLyssnaTtml](src/lyssna-submission.ts) sends the upload. Check the status and revision before expecting a refresh.
 3. [refreshSubmittedLyrics](src/lyric-sources.ts) calls [revalidateLyssnaSong](src/lyssna-provider.ts) and dispatches `lyricsChanged`. In [useTrackLyrics](src/use-track-lyrics.ts), follow `restart`, the request generation and the provisional timer.
@@ -60,7 +62,8 @@ Start with the symptom. Follow the named functions when line numbers move. See t
 
 - **Startup.** [Launcher](loader/lyssna-lyrics.mjs) loads [entrypoint](loader/entrypoint.mjs), which calls the default export of [plugin.tsx](src/plugin.tsx). Follow `startPlugin` for mounting and teardown. [watchHostLayout](src/host-layout.ts) tracks changes to Spotify controls and panels. [host.ts](src/host.ts) adapts Spotify APIs. [Vite](vite.config.ts) maps React and JSX to the host.
 - **Settings.** Start at [settings-panel.tsx](src/settings-panel.tsx) and [settings.ts](src/settings.ts). Check [badges](src/settings-badges.ts), [reset](src/settings-reset.ts), [transfer](src/settings-transfer.ts), [cloud preference filtering](src/cloud-preferences.ts) and [cloud synchronization](src/cloud-settings.ts) when a preference changes.
-- **Bundle size.** [compress-text.mjs](scripts/compress-text.mjs) packs the emoji dictionary and large inline styles together after Vite resolves URLs. [inline-assets.mjs](scripts/inline-assets.mjs) minifies standalone scripts and packs larger workers, WebAssembly and the transliteration fallback. [inline-assets.ts](src/inline-assets.ts) unpacks them in Spotify. Check the versioned file in `dist/builds` for the size including licenses.
+- See [runtime subsets](vendor/README.md) for library updates and [performance measurements](PERFORMANCE.md) for comparisons.
+- **Bundle size.** [compress-text.mjs](scripts/compress-text.mjs) packs icon shapes, the emoji dictionary and large inline styles together after Vite resolves URLs. [inline-assets.mjs](scripts/inline-assets.mjs) minifies standalone scripts and packs larger workers, WebAssembly and the transliteration fallback. [inline-assets.ts](src/inline-assets.ts) unpacks them in Spotify. Check the versioned file in `dist/builds` for the size including licenses.
 - **Styling.** [plugin.tsx](src/plugin.tsx) imports [lyrics CSS](src/lyssna/lyrics.css), [settings CSS](src/lyssna/settings.css), [review CSS](src/creator/review.css) and [view CSS](src/view.css). CreatorSession loads [editor CSS](src/creator/ttml-creator.css). Check the owning shadow root and stylesheet order.
 - **Diagnostics.** [diagnostics.ts](src/diagnostics.ts) collects events. [diagnostic-environment.ts](src/diagnostic-environment.ts) reads host information. Find a producer by searching for the event string.
 - **Builds.** [package.json](package.json) lists build targets. [build.mjs](scripts/build.mjs) handles packaging and channel output. [build-beatsaber.mjs](scripts/build-beatsaber.mjs) has a separate entry point.
