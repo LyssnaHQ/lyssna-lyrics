@@ -15,7 +15,13 @@ const INK_SKEW_TANGENT = Math.tan(INK_SKEW * Math.PI / 180);
 const INK_LEAD_EM = 0.16;
 const INK_TAIL_EM = 0.1;
 
-const laneTilt = (seed: number) => fixed(wobble(seed) * 0.6, 2);
+// Anchors, strokes and the moving outline use the same rounded CSS angle.
+function laneTilt(lane: Lane, seed: number) {
+  if (lane.tilt?.seed === seed) return lane.tilt;
+  const degrees = fixed(wobble(seed) * 0.6, 2);
+  const angle = Number(degrees) * Math.PI / 180;
+  return lane.tilt = { seed, degrees, cos: Math.cos(angle), sin: Math.sin(angle) };
+}
 
 function stretchMotion(layout: Layout, stretch: Stretch) {
   const span = layout.spans[stretch.index];
@@ -46,12 +52,12 @@ function fullInkAnchor(layout: Layout, lane: Lane, seed: number, entry: boolean)
   const height = (lane.bottom - lane.top) * 0.84;
   const y = height / 2;
   const x = (entry ? overlap : width - overlap) + INK_SKEW_TANGENT * y;
-  const angle = Number(laneTilt(seed)) * Math.PI / 180;
+  const { cos, sin } = laneTilt(lane, seed);
   const motion = stretchMotion(layout, entry ? lane.stretches[0] : lane.stretches.at(-1)!);
   const scale = motion?.scale ?? 1;
   return {
-    x: (inkOrigin?.x ?? 0) + (left + Math.cos(angle) * x - Math.sin(angle) * y) * scale + (motion?.x ?? 0),
-    y: (inkOrigin?.y ?? 0) + (lane.top + (lane.bottom - lane.top) * 0.09 + Math.sin(angle) * x + Math.cos(angle) * y) * scale + (motion?.y ?? 0),
+    x: (inkOrigin?.x ?? 0) + (left + cos * x - sin * y) * scale + (motion?.x ?? 0),
+    y: (inkOrigin?.y ?? 0) + (lane.top + (lane.bottom - lane.top) * 0.09 + sin * x + cos * y) * scale + (motion?.y ?? 0),
   };
 }
 
@@ -75,8 +81,7 @@ type InkEdge = { x: number; top: number; bottom: number };
 /** Draw one outline through the painted sections. At a join the band bends
  *  from one syllable's height to the next without drawing overlapping caps. */
 function movingOutline(sections: InkSection[], left: number, top: number, tall: number,
-  full: number, end: number, angle: number, em: number) {
-  const cos = Math.cos(angle), sin = Math.sin(angle);
+  full: number, end: number, { cos, sin }: ReturnType<typeof laneTilt>, em: number) {
   const bands = sections.map(({ from, to, motion }) => {
     const scale = motion?.scale ?? 1;
     // Express the syllable's transform in the rotated and skewed row's space.
@@ -212,8 +217,7 @@ function prepareStroke(lane: Lane, seed: number, index: number, em: number, styl
   const width = lane.right - lane.left, height = lane.bottom - lane.top;
   const left = lane.left - INK_LEAD_EM * em, top = lane.top + height * 0.09;
   const full = width + INK_LEAD_EM * em + INK_TAIL_EM * em, tall = height * 0.84;
-  const tilt = laneTilt(seed + index);
-  const angle = Number(tilt) * Math.PI / 180;
+  const tilt = laneTilt(lane, seed + index);
   // The pen can reach the first section from a different starting point
   // every frame. Interior boundaries stay fixed until the next layout.
   const sections = lane.stretches.map((stretch, i, stretches): InkSection => {
@@ -224,17 +228,17 @@ function prepareStroke(lane: Lane, seed: number, index: number, em: number, styl
       motion: null,
     };
   });
-  const transform = `translate(${left}px, ${top}px) rotate(${tilt}deg) skewX(${INK_SKEW}deg)`;
+  const transform = `translate(${left}px, ${top}px) rotate(${tilt.degrees}deg) skewX(${INK_SKEW}deg)`;
   style.maskSize = style.webkitMaskSize = `100% 100%, ${fixed(2.8 * em, 1)}px 100%`;
   style.maskPosition = style.webkitMaskPosition = `0 0, ${fixed((wobble(seed - index) + 0.5) * 2.8 * em, 1)}px 0`;
-  return { lane, sections, reveal: -1, origin: left, seed, width, left, top, full, tall, transform, angle };
+  return { lane, sections, reveal: -1, origin: left, seed, width, left, top, full, tall, transform, tilt };
 }
 
 function positionStroke(row: InkRow, geometry: ReturnType<typeof prepareStroke>, layout: Layout, path: number) {
   const { tip, band } = row;
   const { em } = layout;
   const lead = INK_LEAD_EM * em, tail = INK_TAIL_EM * em;
-  const { lane, sections, width, left, top, full, tall, transform, angle } = geometry;
+  const { lane, sections, width, left, top, full, tall, transform, tilt } = geometry;
   const reveal = Math.max(0, Math.min(width, path - lane.start));
   // The ink's edge sits exactly on the letter being sung. Its margins
   // grow in over the first and last half em, so a row starts from
@@ -264,7 +268,7 @@ function positionStroke(row: InkRow, geometry: ReturnType<typeof prepareStroke>,
   // geometry when the tip or a visible syllable moves.
   if (!changed) return;
   const outline = moving
-    ? movingOutline(visible, left, top, tall, full, end, angle, em)
+    ? movingOutline(visible, left, top, tall, full, end, tilt, em)
     : undefined;
   geometry.reveal = reveal;
   geometry.origin = left + (outline?.x ?? 0);

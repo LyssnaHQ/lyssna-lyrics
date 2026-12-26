@@ -47,6 +47,7 @@ export interface Stretch extends Box {
 export interface Lane extends Box {
   start: number;
   stretches: Stretch[];
+  tilt?: { seed: number; degrees: string; cos: number; sin: number };
   shade?: { offset: number; time: number; css: string };
   mask?: { offset: number; from: number; until: number; css: string };
 }
