@@ -2,6 +2,7 @@ import { indexSelection, selectRange } from "./creator-selection";
 import { problems, progress } from "./timing-progress";
 import { cursorAt } from "./creator-timeline";
 import { renderUnits, rowLayout, useRowTiming } from "./creator-rows";
+import { createRowSlots } from "./row-slots";
 import { ESTIMATED_ROW_HEIGHT, useRowWindow } from "./use-row-window";
 import { fileName, toTtml, untimedFormatTtml } from "./ttml-export";
 import { applyRomanized, romanizeRequest, readingsFrom } from "./ttml-readings";
@@ -2945,6 +2946,7 @@ export function TtmlCreator({
 
   const { list, attachLineList, windowRows, nearRows, rowHeights } =
     useRowWindow(window, editable, track?.uri, lines.length);
+  const rowSlot = useMemo(createRowSlots, [windowRows, trackUri, lines.length]);
   const glide = useRef(0);
   const reduceMotion = !!state.settings.reduce_motion;
   const centre = useCallback(
@@ -4351,17 +4353,14 @@ export function TtmlCreator({
               if (windowRows && !nearRows.has(lineIndex) && cursor.line !== lineIndex &&
                 focusLine !== lineIndex && sectionEdit?.line !== lineIndex && inline?.line !== lineIndex &&
                 menu?.at.line !== lineIndex && dragLine !== lineIndex) {
-                return (
-                  <Fragment key={lineIndex}>
-                    {sectionHeader}
-                    <div data-line={lineIndex} className={`ttml-line-slot${dropClass(`line:${lineIndex}`)}`}
-                      onDragOver={event => { if (drag?.kind === "heading") overHeadingRow(event, lineIndex); }}
-                      onDrop={event => {
-                        if (drag?.kind === "heading") landHeading(event, drag.line, lineIndex + Number(!firstHalf(event, true)));
-                      }}
-                      style={{ height: rowHeights.current.get(lineIndex) ?? ESTIMATED_ROW_HEIGHT }} />
-                  </Fragment>
-                );
+                const height = rowHeights.current.get(lineIndex) ?? ESTIMATED_ROW_HEIGHT;
+                return rowSlot(lineIndex, height, sectionHeader, drag?.kind === "heading" || drop ? {
+                  className: dropClass(`line:${lineIndex}`),
+                  onDragOver: event => { if (drag?.kind === "heading") overHeadingRow(event, lineIndex); },
+                  onDrop: event => {
+                    if (drag?.kind === "heading") landHeading(event, drag.line, lineIndex + Number(!firstHalf(event, true)));
+                  },
+                } : undefined);
               }
               const span = rowTiming.spans[lineIndex];
               const { readings, hasSplitReadings: splitReadings } = rowTiming.rows[lineIndex];
