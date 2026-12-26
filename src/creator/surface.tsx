@@ -1,3 +1,4 @@
+import { tryReadLocal } from "../local-storage";
 import { captureKeys, listen } from "../listen";
 import { playbackIsLocal, useLocalDevice } from "../spotify-connect";
 import { diagnosticLoggingEnabled, logCreatorTiming } from "../diagnostics";
@@ -165,10 +166,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   const [prepared, setPrepared] = useState<{ source: NonNullable<typeof source>; lyrics: Lyrics }>();
   const [manualSong, setManualSong] = useState<string>();
   const automate = allowed || (!!current && manualSong === current.uri);
-  const readEstimate = () => {
-    try { return localStorage.getItem(automationKey("times")) !== "0"; }
-    catch { return true; }
-  };
+  const readEstimate = () => tryReadLocal(automationKey("times")) !== "0";
   const [estimateTimes, setEstimateTimes] = useState(readEstimate);
   useEffect(() => {
     const refresh = () => setEstimateTimes(readEstimate());

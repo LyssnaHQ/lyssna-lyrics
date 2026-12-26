@@ -1,5 +1,6 @@
+import { tryReadLocal } from "../local-storage";
 import { listen } from "../listen";
-import { creatorPreferenceChanged } from "./preference-event";
+import { saveCreatorPreference } from "./preference-event";
 import { useMemo, useSyncExternalStore } from "react";
 import type { SongDraftPreview } from "./review-editor";
 import { type CreatorLine, toLyrics } from "./ttml-creator-model";
@@ -29,20 +30,11 @@ export function dismissDraft(uri: string, everywhere = false) {
 const SHOW_KEY = "lyssna.ttml-show-preview";
 
 export function showsPreview() {
-  try {
-    return localStorage.getItem(SHOW_KEY) !== "0";
-  } catch {
-    return true;
-  }
+  return tryReadLocal(SHOW_KEY) !== "0";
 }
 
 export function setShowsPreview(on: boolean) {
-  try {
-    localStorage.setItem(SHOW_KEY, on ? "1" : "0");
-    creatorPreferenceChanged();
-  } catch {
-    // Without storage the choice lasts until Lyssna restarts.
-  }
+  saveCreatorPreference(SHOW_KEY, on ? "1" : "0");
   shown = on;
   window.dispatchEvent(new Event(liveDraftChanged));
 }

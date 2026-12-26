@@ -1,10 +1,32 @@
+// Resolve the current window's storage on each call. Access itself can throw.
+export const readLocal = (key: string) => localStorage.getItem(key);
+export const writeLocal = (key: string, value: string) => localStorage.setItem(key, value);
+export const removeLocal = (key: string) => localStorage.removeItem(key);
+
 // Storage access, malformed JSON and quota errors propagate to the caller.
 // A missing key uses the fallback. An explicit JSON null stays null.
 export function readLocalJson(key: string, fallback: unknown = null) {
-  const raw = localStorage.getItem(key);
+  const raw = readLocal(key);
   return raw === null ? fallback : JSON.parse(raw);
 }
 
 export function writeLocalJson(key: string, value: unknown) {
   localStorage.setItem(key, JSON.stringify(value));
+}
+
+// Optional preferences and drafts can stay in memory when storage fails.
+export function tryReadLocal(key: string) {
+  try { return readLocal(key); }
+  catch { return null; }
+}
+
+export function tryWriteLocal(key: string, value: string | null, changed?: () => void) {
+  try {
+    if (value === null) removeLocal(key);
+    else writeLocal(key, value);
+    changed?.();
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -1,3 +1,4 @@
+import { tryReadLocal, tryWriteLocal } from "../local-storage";
 import type { Host } from "../host";
 import { checkLocalPlayback, playbackIsLocal, watchLocalPlayback } from "../spotify-connect";
 import { noticeSurface } from "../notice-surface";
@@ -36,11 +37,11 @@ let switched = false;
 
 function rememberSwitch() {
   switched = true;
-  try { localStorage.setItem(switchedKey, "1"); } catch { /* Session only. */ }
+  tryWriteLocal(switchedKey, "1");
 }
 
 export function watchOutputGuard(host: Host, view: Window, busy: () => boolean) {
-  try { switched ||= localStorage.getItem(switchedKey) === "1"; } catch { /* Session only. */ }
+  switched ||= tryReadLocal(switchedKey) === "1";
   const document = view.document;
   let stopped = false;
   let timer = 0;

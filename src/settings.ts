@@ -1,4 +1,4 @@
-import { readLocalJson, writeLocalJson } from "./local-storage";
+import { readLocal, readLocalJson, writeLocalJson } from "./local-storage";
 import { cleanAnimatorValues, cleanSavedPresets, type AnimatorSettings } from "./lyssna/animator-tuning";
 import type { WordFilter } from "./lyssna/word-filter";
 
@@ -182,7 +182,7 @@ export function legacyPreferencesMigrated() {
 }
 
 export function hasSavedSettings() {
-  return localStorage.getItem(key) !== null;
+  return readLocal(key) !== null;
 }
 
 export function readSettings(): Settings {

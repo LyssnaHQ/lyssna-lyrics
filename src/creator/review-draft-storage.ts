@@ -1,3 +1,4 @@
+import { readLocal, writeLocal, removeLocal, tryReadLocal } from "../local-storage";
 import { GRADES, REJECT_REASONS, type RejectReason, type ReviewAction, type ReviewSubmission } from "./review-api";
 
 export const reviewNoteLimit = 2000;
@@ -19,8 +20,7 @@ export function reviewDraftKeys(account: string | undefined, submission: ReviewS
 
 export function readReviewDraftText(key: string | undefined) {
   if (!key) return "";
-  try { return localStorage.getItem(key) ?? ""; }
-  catch { return ""; }
+  return tryReadLocal(key) ?? "";
 }
 
 export function readReviewDecisionDraft(key: string | undefined): ReviewDecisionDraft {
@@ -38,8 +38,8 @@ export function readReviewDecisionDraft(key: string | undefined): ReviewDecision
 export function saveReviewDraftText(key: string | undefined, text: string, expected?: string) {
   if (!key) return;
   try {
-    if (expected !== undefined && localStorage.getItem(key) !== expected) return;
-    if (text) localStorage.setItem(key, text);
-    else localStorage.removeItem(key);
+    if (expected !== undefined && readLocal(key) !== expected) return;
+    if (text) writeLocal(key, text);
+    else removeLocal(key);
   } catch { /* Keep the draft in memory while storage is unavailable. */ }
 }

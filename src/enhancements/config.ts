@@ -1,3 +1,4 @@
+import { readLocal } from "../local-storage";
 import { listen } from "../listen";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { marketplaceIndex } from "../marketplace-index";
@@ -60,7 +61,7 @@ export function useStarryNightInstalled() {
     void marketplaceIndex(window, key).catch(() => undefined).then(value => {
       if (!live) return;
       try {
-        const list = JSON.parse(typeof value === "string" ? value : localStorage.getItem(key) ?? "[]");
+        const list = JSON.parse(typeof value === "string" ? value : readLocal(key) ?? "[]");
         setInstalled(Array.isArray(list) && list.some(item =>
           typeof item === "string" && /\/StarryNight\/user\.css$/i.test(item)));
       } catch { setInstalled(false); }

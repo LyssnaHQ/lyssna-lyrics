@@ -1,4 +1,4 @@
-import { readLocalJson, writeLocalJson } from "./local-storage";
+import { removeLocal, readLocalJson, writeLocalJson } from "./local-storage";
 type SidebarDetail = { id: string; fromFeedback?: boolean };
 type SidebarSection = "review" | "sync-feedback";
 const submissionId = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
@@ -22,6 +22,6 @@ export function saveSidebarDetail(section: SidebarSection, account?: string, det
   try {
     const key = locationKey(section, account, actingAs);
     if (detail) writeLocalJson(key, detail);
-    else localStorage.removeItem(key);
+    else removeLocal(key);
   } catch { /* Navigation still works for this visit. */ }
 }

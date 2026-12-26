@@ -1,3 +1,4 @@
+import { readLocal, tryWriteLocal } from "../local-storage";
 import { assistRequest } from "../assist-request";
 import { refreshSubmittedLyrics } from "../lyric-sources";
 import { cachedLyssnaProfile, hasLyssnaSession, readLyssnaProfile } from "../lyssna-account";
@@ -15,12 +16,12 @@ export const syncFeedbackChanged = "lyssna-lyrics:sync-feedback-changed";
 // submission even when the server omits an already linked track.
 const uploadTrackKey = (account: string, id: string) => `lyssna.submitted-track.${account}.${id}`;
 export function rememberSubmittedTrack(account: string, id: string, track: string) {
-  try { localStorage.setItem(uploadTrackKey(account, id), track); } catch { /* Submission already succeeded. */ }
+  tryWriteLocal(uploadTrackKey(account, id), track);
 }
 
 export function submittedTrack(account: string, row: ReviewSubmission) {
-  const id = localStorage.getItem(uploadTrackKey(account, row.id)) ??
-    (row.head_revision_id && localStorage.getItem(uploadTrackKey(account, row.head_revision_id)));
+  const id = readLocal(uploadTrackKey(account, row.id)) ??
+    (row.head_revision_id && readLocal(uploadTrackKey(account, row.head_revision_id)));
   return id && /^[a-zA-Z0-9]{22}$/.test(id) ? id : undefined;
 }
 

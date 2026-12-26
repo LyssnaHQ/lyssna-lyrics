@@ -1,4 +1,4 @@
-import { writeLocalJson } from "../local-storage";
+import { readLocal, removeLocal, writeLocalJson } from "../local-storage";
 import { readActAs } from "../lyssna-act-as";
 import { canReview } from "./review-api";
 import type { Track } from "./types";
@@ -71,12 +71,12 @@ function publicLookup({ title, artist }: Query, romanized = false) {
 export function geniusMatch(track: Track, isrc?: string) {
   const key = "lyssna.genius." + (isrc || track.uri);
   function read(): Match | undefined {
-    try { return JSON.parse(localStorage.getItem(key) || "null") ?? undefined; }
+    try { return JSON.parse(readLocal(key) || "null") ?? undefined; }
     catch { return; }
   }
   function save(match?: Match) {
     if (match) writeLocalJson(key, match);
-    else localStorage.removeItem(key);
+    else removeLocal(key);
   }
   function parseLink(input: string) {
     const value = input.trim();

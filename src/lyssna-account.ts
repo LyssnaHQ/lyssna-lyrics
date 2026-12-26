@@ -1,4 +1,4 @@
-import { readLocalJson, writeLocalJson } from "./local-storage";
+import { removeLocal, readLocalJson, writeLocalJson, tryWriteLocal } from "./local-storage";
 import { clearActAs } from "./lyssna-act-as";
 import { logDiagnostic } from "./diagnostics";
 import { lyssnaRequest, lyssnaResponseError, lyssnaRetryAt, lyssnaStream, prepareLyssnaInstall } from "./lyssna-api";
@@ -126,13 +126,13 @@ async function writeBackupTokens(next?: Tokens): Promise<void> {
 function persistLocalTokens(next?: Tokens) {
   try {
     if (next) writeLocalJson(key, next);
-    else localStorage.removeItem(key);
+    else removeLocal(key);
     memoryOnly = false;
     return true;
   } catch {
     memoryOnly = true;
     logDiagnostic("api", "account-storage-fallback", { clearing: !next });
-    try { localStorage.removeItem(key); } catch { /* Continue using memory and IndexedDB backup. */ }
+    tryWriteLocal(key, null);
     return false;
   }
 }

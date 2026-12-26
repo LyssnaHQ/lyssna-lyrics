@@ -1,4 +1,4 @@
-import { readLocalJson, writeLocalJson } from "./local-storage";
+import { removeLocal, readLocalJson, writeLocalJson } from "./local-storage";
 import { useSyncExternalStore } from "react";
 import { applyPreferences, cloudDefaults, localPreferences, preparePatch, supportedPreferences } from "./cloud-preferences";
 import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaNeedsSyncAccess, lyssnaSessionIdentity, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
@@ -40,7 +40,7 @@ export function syncNow() {
 export function setCloudSettings(account: string, enabled: boolean) {
   if (account !== cachedLyssnaProfile()?.id || readActAs()) return;
   if (enabled) writeLocalJson(storage, { account });
-  else localStorage.removeItem(storage);
+  else removeLocal(storage);
   syncNow();
 }
 
@@ -123,7 +123,7 @@ export function startCloudSettings() {
       const profile = cachedLyssnaProfile() ?? await readLyssnaProfile();
       if (current === generation && profile?.id && profile.id !== account) {
         // A different signed-in user must never contribute edits to the previous account.
-        localStorage.removeItem(storage);
+        removeLocal(storage);
         report("");
         return;
       }

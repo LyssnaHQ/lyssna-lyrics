@@ -1,3 +1,4 @@
+import { tryReadLocal, tryWriteLocal } from "./local-storage";
 import { retryAfterMs } from "./retry-after";
 import { observeReviewLinkPolicy } from "./review-link-policy";
 import { observeCapitals } from "./lyssna/capital-guide";
@@ -71,13 +72,7 @@ function localRequestError(path: string, method: string) {
 }
 
 function saved(key: string) {
-  try { return localStorage.getItem(key) ?? undefined; }
-  catch { return undefined; }
-}
-
-function save(key: string, value: string) {
-  try { localStorage.setItem(key, value); }
-  catch { /* Keep using the in-memory install if storage is unavailable. */ }
+  return tryReadLocal(key) ?? undefined;
 }
 
 type RequestOptions = { body?: object; method?: "POST" | "PUT" | "PATCH" | "DELETE"; etag?: string; accessToken?: string;
@@ -207,7 +202,7 @@ function register(rejected?: string) {
     if (stored && stored !== rejected) return install = stored;
     if (blocked || Date.now() < Math.max(installRetryAt(), registerAfter, Number(saved(retryKey)) || 0)) return;
     registerAfter = Date.now() + 30_000;
-    save(retryKey, String(registerAfter));
+    tryWriteLocal(retryKey, String(registerAfter));
     installError = undefined;
     try {
       const challengeResponse = await send("/v1/installs/challenge", { body: {} });
@@ -236,8 +231,8 @@ function register(rejected?: string) {
         return;
       }
       install = registered;
-      save(installKey, registered);
-      save(retryKey, "0");
+      tryWriteLocal(installKey, registered);
+      tryWriteLocal(retryKey, "0");
       registerAfter = 0;
       window.dispatchEvent(new Event(lyssnaInstallReady));
       return install;
@@ -247,7 +242,7 @@ function register(rejected?: string) {
     } finally {
       if (!install) {
         registerAfter = Math.max(Date.now() + 30_000, installRetryAt());
-        save(retryKey, String(registerAfter));
+        tryWriteLocal(retryKey, String(registerAfter));
       }
     }
   }
@@ -271,7 +266,7 @@ export function prepareLyssnaInstall() {
 function forget(rejected: string) {
   if (install !== rejected) return;
   install = undefined;
-  if (saved(installKey) === rejected) save(installKey, "");
+  if (saved(installKey) === rejected) tryWriteLocal(installKey, "");
 }
 
 export async function lyssnaRequest(path: string, options: RequestOptions = {}) {
@@ -311,9 +306,9 @@ export async function lyssnaRequest(path: string, options: RequestOptions = {}) 
     const retried = await sendRequest(replacement);
     if (retried.error === "install_required") {
       blocked = await lyssnaResponseError(retried.response, "register the replacement plugin installation", retried.error);
-      save(retryKey, String(Date.now() + 30_000));
+      tryWriteLocal(retryKey, String(Date.now() + 30_000));
       if (install === replacement) install = undefined;
-      if (saved(installKey) === replacement) save(installKey, "");
+      if (saved(installKey) === replacement) tryWriteLocal(installKey, "");
       window.dispatchEvent(new CustomEvent(lyssnaApiNotice, {
         detail: "The Lyssna Lyrics API rejected the replacement install. Contact Lyssna support.",
       }));
@@ -361,7 +356,7 @@ let playClient: string | undefined;
 function listener() {
   if (!playClient) {
     playClient = saved(clientKey) || crypto.randomUUID();
-    save(clientKey, playClient);
+    tryWriteLocal(clientKey, playClient);
   }
   return playClient;
 }

@@ -1,3 +1,4 @@
+import { readLocal, tryWriteLocal } from "./local-storage";
 import { getHost, type Host, type Root } from "./host";
 import { startBeatSaberLyrics } from "./beatsaber-lyrics";
 import { diagnosticLoggingEnabled, logDiagnostic, setDiagnosticLogging } from "./diagnostics";
@@ -462,7 +463,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       logDiagnostic("review", "close", { kind, source, native: reviewPanelKind(host.rightSidebarPanel()), restoreFocus });
     detachSidebar();
     renderSidebar(kind);
-    try { localStorage.removeItem(sidebarStorage[kind]); } catch { /* Storage may be unavailable. */ }
+    tryWriteLocal(sidebarStorage[kind], null);
     const button = sidebarButton(kind);
     button?.sync(false);
     if (restoreFocus) button?.focus();
@@ -505,7 +506,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       native: watchNativeSidebar(host.rightSidebarPanel, () => closeSidebar(false, "native-panel")) };
     window.addEventListener("resize", resizeSidebarLayout);
     syncSidebar();
-    try { localStorage.setItem(sidebarStorage[kind], "1"); } catch { /* Storage may be unavailable. */ }
+    tryWriteLocal(sidebarStorage[kind], "1");
     sidebarButton(kind)?.sync(true);
     renderSidebar(kind);
   }
@@ -785,7 +786,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (sidebar?.kind === "whats-new") closeSidebar(true, "toolbar");
     else openSidebar("whats-new", "toolbar");
   }, host);
-  try { if (localStorage.getItem(sidebarStorage["whats-new"]) === "1") openSidebar("whats-new", "restore"); }
+  try { if (readLocal(sidebarStorage["whats-new"]) === "1") openSidebar("whats-new", "restore"); }
   catch { /* Storage may be unavailable. */ }
   reviewButton = reviewTopbar(host, notifications, () => {
     if (sidebar?.kind === "review") closeSidebar(true, "toolbar");
@@ -797,7 +798,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     dismissReviewPreview();
     if (!creatorEnabled) setCreator(false);
   }, () => {
-    try { if (!sidebar && localStorage.getItem(sidebarStorage.review) === "1") openSidebar("review", "restore"); }
+    try { if (!sidebar && readLocal(sidebarStorage.review) === "1") openSidebar("review", "restore"); }
     catch { /* Storage may be unavailable. */ }
   });
   const stopReleaseNotices = startReleaseNotices(host, options, notifications);

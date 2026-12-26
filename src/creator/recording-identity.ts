@@ -1,4 +1,4 @@
-import { readLocalJson, writeLocalJson } from "../local-storage";
+import { removeLocal, readLocalJson, writeLocalJson } from "../local-storage";
 import { catalogueTrack } from "../spotify-song";
 import { listen } from "../listen";
 import { upperBound } from "../timeline";
@@ -60,7 +60,7 @@ function cacheAliases() {
     }
     try {
       if (aliases.length) writeLocalJson(aliasCache, aliases.slice(-512));
-      else localStorage.removeItem(aliasCache);
+      else removeLocal(aliasCache);
     } catch { /* Storage may be full. */ }
   }, 500);
 }

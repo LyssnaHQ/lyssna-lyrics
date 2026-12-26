@@ -1,3 +1,4 @@
+import { tryReadLocal } from "../local-storage";
 import { downloadStoredFile } from "../download";
 import { startScriptWorker } from "../inline-assets";
 import workerSource from "./recording-export-worker.js?inline-script";
@@ -10,8 +11,7 @@ export type RecordingFormat = keyof typeof recordingFormats;
 const mediaTypes = { flac: "audio/flac", mp3: "audio/mpeg", ogg: "audio/ogg" } as const;
 
 export function recordingExportEnabled() {
-  try { return localStorage.getItem(recordingExportKey) === "1"; }
-  catch { return false; }
+  return tryReadLocal(recordingExportKey) === "1";
 }
 
 function encode(wav: Blob, format: Exclude<RecordingFormat, "wav">, metadata: RecordingMetadata) {

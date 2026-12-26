@@ -1,3 +1,4 @@
+import { readLocal, writeLocal } from "../local-storage";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
 
@@ -230,7 +231,7 @@ export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string, spoti
   const readPreference = () => {
     try {
       if (shared()) return spotifyWidth?.read();
-      const saved = Number(localStorage.getItem(reviewWidthKey));
+      const saved = Number(readLocal(reviewWidthKey));
       return Number.isFinite(saved) && saved > 0 ? saved : undefined;
     } catch { return undefined; }
   };
@@ -265,7 +266,7 @@ export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string, spoti
     if (preferred === undefined) return;
     try {
       if (shared()) spotifyWidth?.save(Math.max(minSpotifyWidth, preferred));
-      else localStorage.setItem(reviewWidthKey, String(preferred));
+      else writeLocal(reviewWidthKey, String(preferred));
     }
     catch { /* Width still applies to the open panel. */ }
     if (diagnosticLoggingEnabled()) logDiagnostic("review", "width-preference", { width: preferred, shared: shared() });

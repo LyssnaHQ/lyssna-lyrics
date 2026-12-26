@@ -1,3 +1,4 @@
+import { readLocal, tryReadLocal, tryWriteLocal } from "../local-storage";
 import { isPacked, packText, unpackText } from "./pack-text";
 import type { CreatorLine, MetaEntry } from "./ttml-creator-model";
 import type { Track } from "./types";
@@ -39,23 +40,6 @@ export interface DraftVersion {
   assist?: import("./assist").DraftAssist;
 }
 
-function readStorage(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-function writeStorage(key: string, value: string | null) {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export const draftContent = (
   lines: CreatorLine[],
   text: string,
@@ -93,7 +77,7 @@ export function parseDraft(raw: string | null): Draft | null {
 // Keep the latest edit across track switches if Spotify denies a write.
 const unsaved = new Map<string, string | null>();
 export const hasUnsavedDraft = (uri: string) => unsaved.has(uri);
-export const draftSnapshot = (uri: string) => unsaved.has(uri) ? unsaved.get(uri)! : readStorage(DRAFT_PREFIX + uri);
+export const draftSnapshot = (uri: string) => unsaved.has(uri) ? unsaved.get(uri)! : tryReadLocal(DRAFT_PREFIX + uri);
 export const loadDraft = (uri: string) => parseDraft(draftSnapshot(uri));
 
 const draftChanges = new Set<(uri: string) => void>();
@@ -115,10 +99,10 @@ function compactOtherDrafts(currentKey: string) {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (!key?.startsWith(DRAFT_PREFIX) || key === currentKey) continue;
-      const raw = localStorage.getItem(key);
+      const raw = readLocal(key);
       if (!raw || isPacked(raw)) continue;
       const packed = packText(raw);
-      if (packed.length < raw.length && unpackText(packed) === raw) writeStorage(key, packed);
+      if (packed.length < raw.length && unpackText(packed) === raw) tryWriteLocal(key, packed);
     }
   } catch {
     // Retry the current draft even when other entries are inaccessible.
@@ -137,14 +121,14 @@ function serializeDraft({ content, ...details }: DraftWrite) {
 export function writeDraft(uri: string, draft: DraftWrite | null) {
   const key = DRAFT_PREFIX + uri;
   const raw = draft ? serializeDraft(draft) : null;
-  let saved = writeStorage(key, raw);
+  let saved = tryWriteLocal(key, raw);
   if (!saved && raw) {
     const packed = packText(raw);
     const smaller = packed.length < raw.length && unpackText(packed) === raw;
-    saved = smaller && writeStorage(key, packed);
+    saved = smaller && tryWriteLocal(key, packed);
     if (!saved) {
       compactOtherDrafts(key);
-      saved = writeStorage(key, smaller ? packed : raw);
+      saved = tryWriteLocal(key, smaller ? packed : raw);
     }
   }
   if (saved) unsaved.delete(uri);
@@ -159,7 +143,7 @@ export function listDrafts(): SavedSong[] {
     for (let index = 0; index < localStorage.length; index++) {
       const key = localStorage.key(index);
       if (!key?.startsWith(DRAFT_PREFIX)) continue;
-      const draft = parseDraft(localStorage.getItem(key));
+      const draft = parseDraft(readLocal(key));
       if (!draft) continue;
       songs.push({
         uri: key.slice(DRAFT_PREFIX.length),

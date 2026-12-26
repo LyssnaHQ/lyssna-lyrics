@@ -1,3 +1,4 @@
+import { readLocal, writeLocal } from "./local-storage";
 import { motionPreference } from "./motion-preference";
 import { hasTermsDecision, saveTermsDecision } from "./terms-decision";
 import { previewNewYear } from "./new-year";
@@ -511,19 +512,19 @@ export function startReleaseNotices(host: Host, options: BuildOptions, notificat
 
   if (!options.hiddenVersion) {
     const initialNotices = () => {
-      const previous = localStorage.getItem(lastPublicBuildKey);
-      const previousCanary = canary ? localStorage.getItem(lastCanaryBuildKey) : null;
+      const previous = readLocal(lastPublicBuildKey);
+      const previousCanary = canary ? readLocal(lastCanaryBuildKey) : null;
       const existing = !!previous || legacyPreferencesMigrated();
       const finish = () => {
         startupPending = false;
         if (controller.signal.aborted) return;
-        if (canary && previousCanary !== version) localStorage.setItem(lastCanaryBuildKey, version);
+        if (canary && previousCanary !== version) writeLocal(lastCanaryBuildKey, version);
         if (previous === version) return;
-        localStorage.setItem(lastPublicBuildKey, version);
+        writeLocal(lastPublicBuildKey, version);
         if (!previous) showFirstLoad();
         else if (/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(previous)) showUpdatedDialog(previous, version, previousCanary ?? previous);
       };
-      if (localStorage.getItem(tweaksSetupKey)) {
+      if (readLocal(tweaksSetupKey)) {
         finish();
         return;
       }
@@ -532,7 +533,7 @@ export function startReleaseNotices(host: Host, options: BuildOptions, notificat
         try {
           if (existing && keep) setSetting("enhanceSpotifyPerformance", true);
           else applySpotifyTweaksPreset(keep);
-          localStorage.setItem(tweaksSetupKey, keep ? "yes" : "no");
+          writeLocal(tweaksSetupKey, keep ? "yes" : "no");
         } catch { host.notifyError("Couldn’t save Spotify Tweaks preferences."); }
         finish();
       };

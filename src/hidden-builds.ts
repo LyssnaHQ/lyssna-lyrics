@@ -1,4 +1,4 @@
-import { readLocalJson, writeLocalJson } from "./local-storage";
+import { readLocalJson, writeLocalJson, tryReadLocal } from "./local-storage";
 type SavedHiddenBuild = { key: string; version?: string };
 
 // The launcher uses this key to pick the build to load on startup.
@@ -7,8 +7,7 @@ const savedKey = "lyssna-lyrics.v1.saved-hidden-builds";
 const keyPattern = /^[A-Za-z0-9_-]{32}$/;
 
 export function activeHiddenBuildKey() {
-  try { return localStorage.getItem(activeKey) ?? undefined; }
-  catch { return undefined; }
+  return tryReadLocal(activeKey) ?? undefined;
 }
 
 export function readSavedHiddenBuilds(): SavedHiddenBuild[] {

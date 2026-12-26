@@ -1,3 +1,4 @@
+import { tryReadLocal, tryWriteLocal } from "./local-storage";
 import { cachedLyssnaProfile, lyssnaAccountRequest, lyssnaSessionIdentity, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { readActAs, subscribeActAs } from "./lyssna-act-as";
 import type { LyssnaNotifications } from "./lyssna-notifications";
@@ -9,14 +10,12 @@ const dismissed = new Set<string>();
 
 function wasDismissed(accountId: string) {
   if (dismissed.has(accountId)) return true;
-  try { return localStorage.getItem(dismissalKey(accountId)) === "1"; }
-  catch { return false; }
+  return tryReadLocal(dismissalKey(accountId)) === "1";
 }
 
 export function dismissSpicyPullNotice(accountId: string) {
   dismissed.add(accountId);
-  try { localStorage.setItem(dismissalKey(accountId), "1"); }
-  catch { /* Keep the notice dismissed for the current session. */ }
+  tryWriteLocal(dismissalKey(accountId), "1");
 }
 
 async function hasPulledContribution(accountId: string, current: () => boolean) {

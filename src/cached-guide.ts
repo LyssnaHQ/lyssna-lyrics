@@ -1,4 +1,4 @@
-import { writeLocalJson } from "./local-storage";
+import { readLocal, writeLocalJson } from "./local-storage";
 export function cachedGuide<Guide extends { version: string }, Active extends { version: string; etag?: string }>(
   key: string, fallback: () => Active, compile: (guide: Guide, etag?: string) => Active,
 ) {
@@ -6,7 +6,7 @@ export function cachedGuide<Guide extends { version: string }, Active extends { 
   function get() {
     if (!active) {
       try {
-        const saved = localStorage.getItem(key);
+        const saved = readLocal(key);
         if (saved) {
           const { guide, etag } = JSON.parse(saved);
           active = compile(guide, etag);

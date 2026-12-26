@@ -1,3 +1,4 @@
+import { readLocal, writeLocal } from "../local-storage";
 import { spicetify, spotikit } from "../host";
 
 type Callback = (uris: string[], uids?: string[], contextUri?: string) => void;
@@ -110,6 +111,6 @@ export const Spicetify = spice ?? {
 } satisfies LegacyHost as LegacyHost;
 
 export const storage = spice?.LocalStorage ?? {
-  get: (key: string) => localStorage.getItem(key),
-  set: (key: string, value: string) => localStorage.setItem(key, value),
+  get: (key: string) => readLocal(key),
+  set: (key: string, value: string) => writeLocal(key, value),
 };

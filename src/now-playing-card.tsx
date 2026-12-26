@@ -1,3 +1,4 @@
+import { readLocal, writeLocal } from "./local-storage";
 import { useTrackLyrics } from "./use-track-lyrics";
 import { useLayoutEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { ChevronUp, FoldVertical, PanelLeftOpen, UnfoldVertical } from "lucide-react";
@@ -49,7 +50,7 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand, durati
   const lyricSizeStyles = useLyricSizeStyles(window, settings.lyric_size, true);
   const wrappedCue = useSyncExternalStore(subscribeWrappedCue, () => currentWrappedCue(host, track.id));
   const [mode, setMode] = useState<NowPlayingMode>(() => {
-    const saved = localStorage.getItem(nowPlayingModeKey);
+    const saved = readLocal(nowPlayingModeKey);
     return saved === "expanded" || saved === "collapsed" ? saved : "preview";
   });
   const expanded = mode === "expanded" && hasLyrics;
@@ -62,7 +63,7 @@ function NowPlayingLyrics({ track, playing, settings, host, open, expand, durati
   }, [expand, expanded]);
 
   function change(next: NowPlayingMode) {
-    localStorage.setItem(nowPlayingModeKey, next);
+    writeLocal(nowPlayingModeKey, next);
     setMode(next);
   }
 

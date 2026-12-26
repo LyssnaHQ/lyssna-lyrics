@@ -1,3 +1,4 @@
+import { tryReadLocal } from "../local-storage";
 import { downloadBlob } from "../download";
 import { captureKeys, listen } from "../listen";
 import { indexSelection, selectedLineIndexes, selectRange } from "./creator-selection";
@@ -10,7 +11,7 @@ import { ESTIMATED_ROW_HEIGHT, useRowWindow } from "./use-row-window";
 import { fileName, toTtml, untimedFormatTtml } from "./ttml-export";
 import { applyRomanized, romanizeRequest, readingsFrom } from "./ttml-readings";
 import { lineText, missingTranslations, readTranslation } from "../lyssna/translation";
-import { creatorPreferenceChanged } from "./preference-event";
+import { saveCreatorPreference } from "./preference-event";
 import { assistHints, recordAssist, type DraftAssist, type AssistHints } from "./assist";
 import { CreditPreview } from "./credit-preview";
 import {
@@ -345,27 +346,10 @@ const firstHalf = (event: ReactDragEvent, vertical: boolean) => {
     : (event.clientX < box.left + box.width / 2) !== event.currentTarget.matches(":dir(rtl)");
 };
 
-function readStorage(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-function writeStorage(key: string, value: string | null) {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
-    creatorPreferenceChanged();
-  } catch {
-    // Private storage is a convenience; settings still apply this session.
-  }
-}
-
 const AUTHOR_KEY = "lyssna.ttml-author";
 const loadAuthor = (): MetaEntry[] => {
   try {
-    const author = JSON.parse(readStorage(AUTHOR_KEY) ?? "[]");
+    const author = JSON.parse(tryReadLocal(AUTHOR_KEY) ?? "[]");
     return Array.isArray(author) ? author : [];
   } catch {
     return [];
@@ -446,7 +430,7 @@ export function TtmlCreator({
   const focused = () => (root.getRootNode() as Document | ShadowRoot).activeElement;
   const playing = state.playback.item;
   const [touring, setTouring] = useState(false);
-  const [hiddenShortcuts, setHiddenShortcuts] = useState(() => readHiddenShortcuts(readStorage(shortcutKey)));
+  const [hiddenShortcuts, setHiddenShortcuts] = useState(() => readHiddenShortcuts(tryReadLocal(shortcutKey)));
   const [showAll, setShowAll] = useState(false);
   const showShortcut = useCallback((id: Shortcut) => shortcutAvailable(id) && (touring || showAll || !hiddenShortcuts.has(id)),
     [touring, showAll, hiddenShortcuts]);
@@ -456,7 +440,7 @@ export function TtmlCreator({
   const automate = automationAllowed || (!!manualSong && manualSong === trackUri);
   const trackId = track?.id;
   const trackDuration = track?.duration_ms ?? 0;
-  const [autoDetectBpm, setAutoDetectBpm] = useState(() => readStorage(autoDetectBpmKey) !== "0");
+  const [autoDetectBpm, setAutoDetectBpm] = useState(() => tryReadLocal(autoDetectBpmKey) !== "0");
   const savedBeat = useMemo(() => trackUri ? readTimingView(trackUri).beat : undefined, [trackUri]);
   const [beatEdit, setBeatEdit] = useState<{ uri: string; beat?: Beat }>();
   const [detectedBeat, setDetectedBeat] = useState<{ uri: string; beat: Beat; audioSource?: string }>();
@@ -471,12 +455,12 @@ export function TtmlCreator({
     saveTimingView(trackUri, { beat });
   }, [trackUri]);
   const [beatDivision, setBeatDivision] = useState(() => {
-    const stored = Number(readStorage("lyssna.ttml-spectrum-division"));
+    const stored = Number(tryReadLocal("lyssna.ttml-spectrum-division"));
     return [1, 2, 3, 4].includes(stored) ? stored : 2;
   });
   const changeBeatDivision = useCallback((next: number) => {
     setBeatDivision(next);
-    writeStorage("lyssna.ttml-spectrum-division", String(next));
+    saveCreatorPreference("lyssna.ttml-spectrum-division", String(next));
   }, []);
   const [reviewEdit, setReviewEdit] = useState<ReviewRevision & {
     songId?: string;
@@ -487,14 +471,14 @@ export function TtmlCreator({
   const revisionToResend = draftReview?.submitterId ? draftReview : undefined;
   const commentOnQuote = useReviewComments(reviewEditor, track?.uri, activeReview);
   const reviewing = !!activeReview || !!pendingReview;
-  const [suggestDuet, setSuggestDuet] = useState(() => readStorage(SUGGEST_DUET_KEY) !== "0");
+  const [suggestDuet, setSuggestDuet] = useState(() => tryReadLocal(SUGGEST_DUET_KEY) !== "0");
   const [primaryShare, setPrimaryShare] = useState(() => {
-    const value = Number(readStorage(PRIMARY_SHARE_KEY) ?? defaultPrimaryShare);
+    const value = Number(tryReadLocal(PRIMARY_SHARE_KEY) ?? defaultPrimaryShare);
     return Number.isInteger(value) && value >= 0 && value <= 100 ? value : defaultPrimaryShare;
   });
-  const [autoSplit, setAutoSplit] = useState(() => readStorage(AUTO_SPLIT_KEY) !== "0");
+  const [autoSplit, setAutoSplit] = useState(() => tryReadLocal(AUTO_SPLIT_KEY) !== "0");
   const [automation, setAutomation] = useState(() => Object.fromEntries(creatorAutomations.map(([key]) =>
-    [key, readStorage(automationKey(key)) !== "0"])) as Record<Automation, boolean>);
+    [key, tryReadLocal(automationKey(key)) !== "0"])) as Record<Automation, boolean>);
   // Reset belongs to this draft. Keep the user's automation preferences intact.
   const [resettingSource, setResettingSource] = useState(false);
   const [draftAutomation, setDraftAutomation] = useState<{ uri: string; paused: boolean }>();
@@ -601,7 +585,7 @@ export function TtmlCreator({
     }
   }, [automationPaused, autoSplit, reviewing, draftPreview, track?.uri, splitSyllables, joinWords]);
   const [romanizationMode, setRomanizationMode] = useState<LanguageMode>(() => {
-    const mode = readStorage(creatorRomanizationKey);
+    const mode = tryReadLocal(creatorRomanizationKey);
     return mode === "inline" || mode === "replace" ? mode : "off";
   });
   const textLocked = romanizationMode !== "off" && !textMode && lines.length > 0;
@@ -621,14 +605,14 @@ export function TtmlCreator({
     future: [],
   });
   const [offset, setOffset] = useState(
-    () => Number(readStorage(OFFSET_KEY)) || 0,
+    () => Number(tryReadLocal(OFFSET_KEY)) || 0,
   );
   const [offsetCleared, setOffsetCleared] = useState(false);
   const changeOffset = (value: number) => {
     const next = Math.max(-2000, Math.min(2000, value));
     setOffsetCleared(false);
     setOffset(next);
-    writeStorage(OFFSET_KEY, String(next));
+    saveCreatorPreference(OFFSET_KEY, String(next));
   };
   const [calibrating, setCalibrating] = useState(false);
   const isPlaying = state.playback.is_playing;
@@ -1013,7 +997,7 @@ export function TtmlCreator({
   const reviewingGenius = geniusReview?.uri === track?.uri ? geniusReview : undefined;
   const [ignoredGenius, setIgnoredGenius] = useState<string[]>(() => {
     try {
-      const stored: unknown = JSON.parse(readStorage(IGNORED_GENIUS) ?? "[]");
+      const stored: unknown = JSON.parse(tryReadLocal(IGNORED_GENIUS) ?? "[]");
       return Array.isArray(stored) ? stored.filter((item): item is string => typeof item === "string") : [];
     } catch { return []; }
   });
@@ -1189,7 +1173,7 @@ export function TtmlCreator({
     </button>
   );
   const [classic, setClassic] = useState(
-    () => readStorage(CLASSIC_KEY) === "1",
+    () => tryReadLocal(CLASSIC_KEY) === "1",
   );
   const [tab, setTab] = useState<Tab>("write");
   const showSync = !classic || tab === "sync";
@@ -1199,7 +1183,7 @@ export function TtmlCreator({
   const writingRef = useRef(writing);
   writingRef.current = writing;
   const [wordRoman, setWordRoman] = useState(
-    () => readStorage(WORD_ROMAN_KEY) === "1",
+    () => tryReadLocal(WORD_ROMAN_KEY) === "1",
   );
   const songMetadata = useMemo(() => track ? {
     ...creatorTrackMeta(track), ...(!reviewing && catalogueMetadata?.uri === track.uri ? catalogueMetadata.fields : {}),
@@ -1583,7 +1567,7 @@ export function TtmlCreator({
     restructure(next);
     notify(japanese ? "Split Japanese words per symbol." : "Split words into syllables.");
   };
-  const [showFixSplits, setShowFixSplits] = useState(() => readStorage(SHOW_FIX_SPLITS_KEY) === "1");
+  const [showFixSplits, setShowFixSplits] = useState(() => tryReadLocal(SHOW_FIX_SPLITS_KEY) === "1");
   const fixDraftSplits = () => {
     const { lines: fixed, count } = fixSplits(lines, learned);
     if (!count) {
@@ -1608,7 +1592,7 @@ export function TtmlCreator({
   </>;
   const [romanNote, setRomanNote] = useState("");
   const [timeReadings, setTimeReadings] = useState(
-    () => readStorage(SYNC_ROMAN_KEY) === "1",
+    () => tryReadLocal(SYNC_ROMAN_KEY) === "1",
   );
   const syncRoman = timeReadings && !textLocked && !lineSync;
   const [translatePrompt, setTranslatePrompt] = useState(false);
@@ -2069,7 +2053,7 @@ export function TtmlCreator({
     if (choice.learned) {
       const next = { ...learned, [choice.learned.key]: choice.learned.offsets };
       setLearned(next);
-      writeStorage(SPLITS_KEY, JSON.stringify(next));
+      saveCreatorPreference(SPLITS_KEY, JSON.stringify(next));
     }
     if (choice.automatic) record(["auto_split"]);
     if (at.adjust) {
@@ -2331,12 +2315,12 @@ export function TtmlCreator({
   const keysRef = useRef(keys);
   keysRef.current = keys;
   const [editingSettings, setEditingSettings] = useState(false);
-  const [predictAfterPause, setPredictAfterPause] = useState(() => readStorage(PREDICT_AFTER_PAUSE_KEY) === "1");
-  const [replayOnDoubleClick, setReplayOnDoubleClick] = useState(() => readStorage(REPLAY_ON_DOUBLE_CLICK_KEY) !== "0");
-  const [timingAssistance, setTimingAssistance] = useState(() => readTimingAssistance(readStorage(timingAssistanceKey)));
+  const [predictAfterPause, setPredictAfterPause] = useState(() => tryReadLocal(PREDICT_AFTER_PAUSE_KEY) === "1");
+  const [replayOnDoubleClick, setReplayOnDoubleClick] = useState(() => tryReadLocal(REPLAY_ON_DOUBLE_CLICK_KEY) !== "0");
+  const [timingAssistance, setTimingAssistance] = useState(() => readTimingAssistance(tryReadLocal(timingAssistanceKey)));
   const changeTimingAssistance = useCallback((next: TimingAssistance) => {
     setTimingAssistance(next);
-    writeStorage(timingAssistanceKey, JSON.stringify(next));
+    saveCreatorPreference(timingAssistanceKey, JSON.stringify(next));
   }, []);
   const snapTimingKeys = timingAssistance.mode === "beat";
 
@@ -2514,14 +2498,14 @@ export function TtmlCreator({
     };
   }, [track, draftPreview, textMode, previewing, waiting, root, window, document, undo, redo, selectAllLines]);
   useEffect(() => {
-    if (!editable || waiting || readStorage(TOUR_KEY)) return;
+    if (!editable || waiting || tryReadLocal(TOUR_KEY)) return;
     // Seen once is enough, even if the walkthrough is never finished.
-    writeStorage(TOUR_KEY, "1");
+    saveCreatorPreference(TOUR_KEY, "1");
     setTouring(true);
   }, [editable, waiting]);
   const endTour = useCallback(() => {
     setTouring(false);
-    writeStorage(TOUR_KEY, "1");
+    saveCreatorPreference(TOUR_KEY, "1");
   }, []);
   const selectedLine = lines[cursor.line];
   const selectedUnit = selectedLine?.units[cursor.unit];
@@ -2942,7 +2926,7 @@ export function TtmlCreator({
     return recordedPeaks?.map((peak, index) => peak || fallback?.[index] || 0) ?? fallback ?? null;
   }, [peaks, recordedPeaks, trackUri]);
   const [spectrogram, setSpectrogram] = useState(
-    () => readStorage(SPECTROGRAM_KEY) === "1",
+    () => tryReadLocal(SPECTROGRAM_KEY) === "1",
   );
   const spectrogramId = useId();
   const [tourSpectrum, setTourSpectrum] = useState(false);
@@ -2950,7 +2934,7 @@ export function TtmlCreator({
   const showSpectrogram = (on: boolean) => {
     setTourSpectrum(false);
     setSpectrogram(on);
-    writeStorage(SPECTROGRAM_KEY, on ? "1" : null);
+    saveCreatorPreference(SPECTROGRAM_KEY, on ? "1" : null);
   };
   useEffect(() => {
     if (!barSlot || !trackUri) return;
@@ -3176,7 +3160,7 @@ export function TtmlCreator({
         entry.values.some((value) => value.trim()),
     );
     // Clearing one song's fields keeps the author for the next song.
-    if (author.length) writeStorage(AUTHOR_KEY, JSON.stringify(author));
+    if (author.length) saveCreatorPreference(AUTHOR_KEY, JSON.stringify(author));
   };
 
   const [exporting, setExporting] = useState(false);
@@ -3572,7 +3556,7 @@ export function TtmlCreator({
     onChange={(value) => slideSpeed(clampSpeed(value))} />;
   const changeRomanizationMode = (mode: LanguageMode) => {
     setRomanizationMode(mode);
-    writeStorage(creatorRomanizationKey, mode === "off" ? null : mode);
+    saveCreatorPreference(creatorRomanizationKey, mode === "off" ? null : mode);
     setInline(null);
     setMenu(null);
     setGeniusOpen(false);
@@ -3947,7 +3931,7 @@ export function TtmlCreator({
                 disabled={textLocked || !hasReadings}
                 onClick={() => {
                   setTimeReadings(!syncRoman);
-                  writeStorage(SYNC_ROMAN_KEY, syncRoman ? null : "1");
+                  saveCreatorPreference(SYNC_ROMAN_KEY, syncRoman ? null : "1");
                 }}
                 title={
                   hasReadings
@@ -4031,7 +4015,7 @@ export function TtmlCreator({
                   aria-pressed={wordRoman}
                   onClick={() => {
                     setWordRoman(!wordRoman);
-                    writeStorage(WORD_ROMAN_KEY, wordRoman ? null : "1");
+                    saveCreatorPreference(WORD_ROMAN_KEY, wordRoman ? null : "1");
                   }}
                   title="Show a reading under each word"
                 >
@@ -4809,7 +4793,7 @@ export function TtmlCreator({
         onIgnore={(item) => {
           const next = [...ignoredGenius, ignoreKey(item)].slice(-500);
           setIgnoredGenius(next);
-          writeStorage(IGNORED_GENIUS, JSON.stringify(next));
+          saveCreatorPreference(IGNORED_GENIUS, JSON.stringify(next));
         }}
         onGo={(line) => { setCursor({ line, unit: 0 }); centre(line); }}
         onKeep={() => { setGeniusReview(undefined); scrolledAt.current = Date.now(); }}
@@ -4888,7 +4872,7 @@ export function TtmlCreator({
           onForget={(key) => {
             const { [key]: _forgotten, ...next } = learned;
             setLearned(next);
-            writeStorage(SPLITS_KEY, JSON.stringify(next));
+            saveCreatorPreference(SPLITS_KEY, JSON.stringify(next));
           }}
           onClose={() => setSplitting(null)}
           onConfirm={(choice) => confirmSplit(splitting, choice)}
@@ -4915,7 +4899,7 @@ export function TtmlCreator({
           pins={{ hidden: hiddenShortcuts, change: next => {
             setShowAll(false);
             setHiddenShortcuts(next);
-            writeStorage(shortcutKey, next.size ? JSON.stringify([...next]) : null);
+            saveCreatorPreference(shortcutKey, next.size ? JSON.stringify([...next]) : null);
           } }}
           renderSettings={renderSettings}
           onTour={() => {
@@ -4931,54 +4915,54 @@ export function TtmlCreator({
           onClassic={(on) => {
             setClassic(on);
             setTab("write");
-            writeStorage(CLASSIC_KEY, on ? "1" : null);
+            saveCreatorPreference(CLASSIC_KEY, on ? "1" : null);
           }}
           autoDetectBpm={autoDetectBpm}
           automation={automation}
           onAutomation={(key, on) => {
             setAutomation(previous => ({ ...previous, [key]: on }));
-            writeStorage(automationKey(key), on ? null : "0");
+            saveCreatorPreference(automationKey(key), on ? null : "0");
           }}
           onAutoDetectBpm={(on) => {
             setAutoDetectBpm(on);
-            writeStorage(autoDetectBpmKey, on ? null : "0");
+            saveCreatorPreference(autoDetectBpmKey, on ? null : "0");
           }}
           predictAfterPause={predictAfterPause}
           suggestDuet={suggestDuet}
           primaryShare={primaryShare}
           onPrimaryShare={value => {
             setPrimaryShare(value);
-            writeStorage(PRIMARY_SHARE_KEY, value === defaultPrimaryShare ? null : String(value));
+            saveCreatorPreference(PRIMARY_SHARE_KEY, value === defaultPrimaryShare ? null : String(value));
           }}
           autoSplit={autoSplit}
           learnedCount={Object.keys(learned).length}
           onForgetSplits={() => {
-            writeStorage(SPLITS_KEY, null);
+            saveCreatorPreference(SPLITS_KEY, null);
             setLearned({});
           }}
           onAutoSplit={on => {
             setAutoSplit(on);
-            writeStorage(AUTO_SPLIT_KEY, on ? null : "0");
+            saveCreatorPreference(AUTO_SPLIT_KEY, on ? null : "0");
           }}
           onSuggestDuet={(on) => {
             setSuggestDuet(on);
-            writeStorage(SUGGEST_DUET_KEY, on ? null : "0");
+            saveCreatorPreference(SUGGEST_DUET_KEY, on ? null : "0");
           }}
           onPredictAfterPause={(on) => {
             setPredictAfterPause(on);
-            writeStorage(PREDICT_AFTER_PAUSE_KEY, on ? "1" : null);
+            saveCreatorPreference(PREDICT_AFTER_PAUSE_KEY, on ? "1" : null);
           }}
           replayOnDoubleClick={replayOnDoubleClick}
           onReplayOnDoubleClick={(on) => {
             setReplayOnDoubleClick(on);
-            writeStorage(REPLAY_ON_DOUBLE_CLICK_KEY, on ? null : "0");
+            saveCreatorPreference(REPLAY_ON_DOUBLE_CLICK_KEY, on ? null : "0");
           }}
           timingAssistance={timingAssistance}
           onTimingAssistance={changeTimingAssistance}
           showFixSplits={showFixSplits}
           onShowFixSplits={on => {
             setShowFixSplits(on);
-            writeStorage(SHOW_FIX_SPLITS_KEY, on ? "1" : null);
+            saveCreatorPreference(SHOW_FIX_SPLITS_KEY, on ? "1" : null);
           }}
           keys={keys}
           onChange={changeKeys}

@@ -1,9 +1,9 @@
-import { writeLocalJson } from "../local-storage";
+import { readLocal, writeLocalJson } from "../local-storage";
 const orderKey = "lyssna:playlist-column-order";
 
 function savedOrder(): string[] {
   try {
-    const value = JSON.parse(localStorage.getItem(orderKey) || "[]");
+    const value = JSON.parse(readLocal(orderKey) || "[]");
     if (Array.isArray(value) && value.every(key => typeof key === "string")) return value;
   } catch { /* Ignore invalid preferences. */ }
   return [];

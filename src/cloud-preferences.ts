@@ -1,3 +1,4 @@
+import { readLocal, writeLocal, removeLocal } from "./local-storage";
 import { creatorAutomations } from "./creator/automations";
 import { shortcutGroups } from "./creator/creator-shortcuts";
 import { KEY_ACTIONS } from "./creator/key-actions";
@@ -144,15 +145,15 @@ function creatorValues(cloud?: SettingsRecord) {
   for (const [path, suffix, format] of fields) {
     const [group, child] = path.split(".");
     const key = "lyssna.ttml-" + suffix;
-    const raw = localStorage.getItem(key);
+    const raw = readLocal(key);
     if (cloud) {
       const parent = cloud[group];
       const value = child ? (isRecord(parent) ? parent[child] : undefined) : parent;
       if (value == null) {
-        if (raw !== null) localStorage.removeItem(key);
+        if (raw !== null) removeLocal(key);
       } else {
         const encoded = format === "text" ? String(value) : format === "flag" ? (value ? "1" : "0") : JSON.stringify(value);
-        if (raw !== encoded) localStorage.setItem(key, encoded);
+        if (raw !== encoded) writeLocal(key, encoded);
       }
     } else if (raw !== null) {
       try {

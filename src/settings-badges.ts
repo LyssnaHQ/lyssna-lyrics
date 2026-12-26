@@ -1,4 +1,4 @@
-import { readLocalJson, writeLocalJson } from "./local-storage";
+import { readLocal, readLocalJson, writeLocalJson } from "./local-storage";
 import { shortcutBadge, shortcutGroups } from "./creator/creator-shortcuts";
 import { automationBadge, creatorAutomations } from "./creator/automations";
 
@@ -161,7 +161,7 @@ export function initializeSettingsBadges(version: string | null | undefined) {
   let previous = state;
   let lastPublicBuild: string | null = null;
   try {
-    lastPublicBuild = localStorage.getItem(lastPublicBuildKey);
+    lastPublicBuild = readLocal(lastPublicBuildKey);
     const saved = readLocalJson(storageKey) as BadgeState | null;
     if (saved?.version && saved.revisions && Array.isArray(saved.pending)) previous = saved;
   } catch { /* Missing or invalid history starts with the available build information. */ }

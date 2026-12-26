@@ -1,3 +1,4 @@
+import { tryReadLocal, tryWriteLocal } from "./local-storage";
 import { motionPreference } from "./motion-preference";
 import { listen } from "./listen";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -9,15 +10,12 @@ export function ClipboardSection({ title, count, collapsed, children, onExpand, 
   title: string; count?: number; collapsed?: boolean; children: ReactNode; onExpand?(value: boolean): void;
 }) {
   const key = "lyssna-lyrics.clipboard." + title;
-  const [open, setOpen] = useState(() => {
-    try { return (localStorage.getItem(key) ?? (collapsed ? "0" : "1")) === "1"; }
-    catch { return !collapsed; }
-  });
+  const [open, setOpen] = useState(() => (tryReadLocal(key) ?? (collapsed ? "0" : "1")) === "1");
   useLayoutEffect(() => { onExpand?.(open); }, [onExpand, open]);
   return <section className="clipboard-section" data-clipboard={title} aria-label={title}>
     <div className="clipboard-section-head">
       <button type="button" className="clipboard-heading" aria-expanded={open} onClick={() => {
-        try { localStorage.setItem(key, open ? "0" : "1"); } catch { /* Session only. */ }
+        tryWriteLocal(key, open ? "0" : "1");
         setOpen(!open);
       }}>
         <ChevronDown size={16} /><span>{title}</span>{count !== undefined && <small className={count ? "clipboard-count" : undefined}>{count}</small>}

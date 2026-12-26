@@ -1,4 +1,4 @@
-import { readLocalJson, writeLocalJson } from "./local-storage";
+import { removeLocal, readLocalJson, writeLocalJson, tryReadLocal } from "./local-storage";
 /**
  * Admins can act as another Lyssna account, including a reserved account. The choice expires after four hours
  * or on sign-out. The API only honours it for admins.
@@ -36,10 +36,10 @@ export function setActAs(user: { id: string; username: string }) {
 }
 
 export function clearActAs() {
-  const had = memory !== undefined || (() => { try { return localStorage.getItem(key) !== null; } catch { return false; } })();
+  const had = memory !== undefined || tryReadLocal(key) !== null;
   memory = undefined;
   try {
-    localStorage.removeItem(key);
+    removeLocal(key);
     memoryOnly = false;
   } catch { memoryOnly = true; }
   if (had) window.dispatchEvent(new Event(actAsChanged));

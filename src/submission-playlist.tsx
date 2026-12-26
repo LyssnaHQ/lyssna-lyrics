@@ -1,4 +1,4 @@
-import { writeLocalJson } from "./local-storage";
+import { readLocal, writeLocal, removeLocal, writeLocalJson } from "./local-storage";
 import { listen } from "./listen";
 import { useEffect, useState } from "react";
 import { orders, playlistTracks, submissionHistory, type Contribution } from "./contribution-order";
@@ -88,7 +88,7 @@ const playlistKey = (account: string, spotify: string, kind: Kind) =>
   `lyssna.${kind === "submissions" ? "submission" : kind}-playlist.${account}.${encodeURIComponent(spotify)}`;
 function read(key: string): Preferences {
   const defaults: Preferences = { order: "newest", includeMinor: false, schedule: "upload" };
-  const raw = localStorage.getItem(key);
+  const raw = readLocal(key);
   if (!raw) return defaults;
   const data = JSON.parse(raw) as Preferences;
   if ((data.uri && !validPlaylist.test(data.uri)) || !Object.hasOwn(orders, data.order) ||
@@ -492,7 +492,7 @@ export function startSubmissionPlaylist(host: Host, notifications: LyssnaNotific
       changes.dispatchEvent(new Event("schedule"));
       const keyFor = (kind: Kind) => playlistKey(account, spotify, kind);
       // Unlink keeps a preferences record. Only adopt on an unconfigured client.
-      const fresh = (kind: Kind) => !running.has(keyFor(kind)) && localStorage.getItem(keyFor(kind)) === null;
+      const fresh = (kind: Kind) => !running.has(keyFor(kind)) && readLocal(keyFor(kind)) === null;
       const candidates = types.filter(kind => (reviewer || !withReviews(kind)) && fresh(kind));
       if (!candidates.length) return;
       const current = () => generation === run && !readActAs() && host.spotifyUsername() === spotify &&
@@ -564,7 +564,7 @@ function startSchedule(host: Host, notifications: LyssnaNotifications, kind: Kin
         // Pending uploads on another client need not produce a notification.
         // A refresh attempt since startup already covers this check.
         const catchUp = (onUpload && lastRun < startedAt) || (withReviews(kind) && !prefs.reviewScheduleActive);
-        let latest = upload ? now : Number(localStorage.getItem(stamp));
+        let latest = upload ? now : Number(readLocal(stamp));
         if (catchUp && latest <= lastRun) latest = Math.max(now, lastRun + 1);
         for (const entry of kind === "reviewed" ? [] : notifications.snapshot().entries) {
           if (entry.kind === "submission.approved" || (kind === "submissions" &&
@@ -574,7 +574,7 @@ function startSchedule(host: Host, notifications: LyssnaNotifications, kind: Kin
           }
         }
         if (latest <= lastRun) return;
-        localStorage.setItem(stamp, String(latest));
+        writeLocal(stamp, String(latest));
         due = Math.max(latest + 5000, lastRun + 60_000);
       } else {
         due = lastRun + Number(prefs.schedule) * 3_600_000;
@@ -690,7 +690,7 @@ function PlaylistControls({ host, account, spotify, username, setFeedback, kind 
   function save(next: Preferences) {
     try {
       if (running.has(key)) return;
-      if (!next.uri) localStorage.removeItem(key + ".upload");
+      if (!next.uri) removeLocal(key + ".upload");
       writeLocalJson(key, next);
       setPrefs(next);
       setFeedback(undefined);

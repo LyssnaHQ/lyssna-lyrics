@@ -1,4 +1,5 @@
-import { creatorPreferenceChanged } from "./preference-event";
+import { tryReadLocal } from "../local-storage";
+import { saveCreatorPreference } from "./preference-event";
 export const creatorAutomations = [
   ["lyrics", "Start with available lyrics", "Fill an empty draft with the song's current lyrics even if you skip Auto fetch."],
   ["times", "Estimate word times", "Give line-synced lyrics editable word times when starting a draft."],
@@ -19,17 +20,10 @@ export const automationStartKey = "lyssna.ttml-automation-start";
 export type AutomationStart = "ask" | "always" | "off";
 
 export function readAutomationStart(): AutomationStart {
-  try {
-    const value = localStorage.getItem(automationStartKey);
-    if (value === "always" || value === "off") return value;
-  } catch { /* Ask when preferences are inaccessible. */ }
-  return "ask";
+  const value = tryReadLocal(automationStartKey);
+  return value === "always" || value === "off" ? value : "ask";
 }
 
 export function saveAutomationStart(value: AutomationStart) {
-  try {
-    if (value === "ask") localStorage.removeItem(automationStartKey);
-    else localStorage.setItem(automationStartKey, value);
-    creatorPreferenceChanged();
-  } catch { /* The current opening still honors the choice. */ }
+  saveCreatorPreference(automationStartKey, value === "ask" ? null : value);
 }

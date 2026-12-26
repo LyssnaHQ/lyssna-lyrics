@@ -1,3 +1,4 @@
+import { readLocal, writeLocal } from "../local-storage";
 import { requestResult } from "../indexed-db";
 export const LIVE_TILE_MS = 5_000;
 export const LIVE_SAMPLE_MS = 5;
@@ -81,9 +82,9 @@ async function clearLiveSpectrograms() {
 
 export async function clearLegacySpectrogramsOnUpgrade() {
   const clear = async () => {
-    if (localStorage.getItem(legacyCleanupKey)) return;
+    if (readLocal(legacyCleanupKey)) return;
     await clearLiveSpectrograms();
-    localStorage.setItem(legacyCleanupKey, "1");
+    writeLocal(legacyCleanupKey, "1");
   };
   if (navigator.locks) await navigator.locks.request(legacyCleanupKey, clear);
   else await clear();

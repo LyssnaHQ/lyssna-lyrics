@@ -1,4 +1,4 @@
-import { readLocalJson, writeLocalJson } from "./local-storage";
+import { removeLocal, readLocalJson, writeLocalJson } from "./local-storage";
 type GimmickState = { fits: boolean; starts: string; ends: string; countdown_to?: string };
 export type SongGimmicks = { winter?: GimmickState; new_year?: GimmickState };
 
@@ -44,6 +44,6 @@ export function rememberCalendar(calendar: SongGimmicks | undefined) {
   known = calendar;
   try {
     if (calendar) writeLocalJson(calendarKey, calendar);
-    else localStorage.removeItem(calendarKey);
+    else removeLocal(calendarKey);
   } catch { /* Session only. */ }
 }

@@ -1,3 +1,4 @@
+import { readLocal, writeLocal, removeLocal } from "./local-storage";
 import type { Host, LyricHost, Track } from "./host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "./diagnostics";
 import { clearTemporaryLyrics, hasActiveLyricImport, readLocalLyrics, lyricsChanged } from "./local-lyrics";
@@ -25,14 +26,14 @@ const songSourceKey = (track: Pick<Track, "id">) => songSourcePrefix + track.id;
 
 export function songLyricSource(track: Pick<Track, "id">) {
   try {
-    const value = localStorage.getItem(songSourceKey(track));
+    const value = readLocal(songSourceKey(track));
     return sourceIds.find(id => id === value);
   } catch { return undefined; }
 }
 
 export function setSongLyricSource(track: Track, source?: LyricSource, { revalidate = true } = {}) {
-  if (source) localStorage.setItem(songSourceKey(track), source);
-  else localStorage.removeItem(songSourceKey(track));
+  if (source) writeLocal(songSourceKey(track), source);
+  else removeLocal(songSourceKey(track));
   if (revalidate) {
     cache.delete(track.id);
     revalidateLyssnaSong(track.id, track.isrc);
@@ -126,7 +127,7 @@ export function refreshLyrics(track?: Track, action: Settings["lyrics_cache_acti
     try {
       for (let index = localStorage.length - 1; index >= 0; index--) {
         const key = localStorage.key(index);
-        if (key?.startsWith(songSourcePrefix)) localStorage.removeItem(key);
+        if (key?.startsWith(songSourcePrefix)) removeLocal(key);
       }
     } catch { /* The lyric cache can still be cleared without local storage. */ }
   }
@@ -140,7 +141,7 @@ export function refreshLyrics(track?: Track, action: Settings["lyrics_cache_acti
 
 export function refreshSubmittedLyrics(track: Pick<Track, "id" | "isrc">, submitted?: SubmittedRevision) {
   if (!submitted?.pending) {
-    try { localStorage.removeItem(songSourceKey(track)); }
+    try { removeLocal(songSourceKey(track)); }
     catch { /* Still revalidate the published sync without local storage. */ }
     clearTemporaryLyrics(track.id);
   }

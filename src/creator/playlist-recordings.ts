@@ -1,3 +1,4 @@
+import { readLocal, writeLocal } from "../local-storage";
 import { createElement } from "react";
 import { PlaylistExportMenu } from "./playlist-export-menu";
 import { playlistColumnOrder } from "./playlist-column-order";
@@ -17,7 +18,7 @@ import { recordingExportEnabled, type RecordingFormat } from "./recording-export
 export function startPlaylistRecordings(host: Host) {
   const widthKey = "lyssna:recorded-column-width";
   const clampWidth = (width: number) => Math.max(96, Math.min(240, Math.round(width)));
-  let width = clampWidth(Number(localStorage.getItem(widthKey)) || 112);
+  let width = clampWidth(Number(readLocal(widthKey)) || 112);
   let route: string | undefined;
   let cleanup: (() => void) | undefined;
   function watch(id: string) {
@@ -78,7 +79,7 @@ export function startPlaylistRecordings(host: Host) {
       width = clampWidth(next);
       grid?.style.setProperty("--lyssna-recorded-width", width + "px");
       divider.setAttribute("aria-valuenow", String(width));
-      if (persist) localStorage.setItem(widthKey, String(width));
+      if (persist) writeLocal(widthKey, String(width));
     }
     const direction = () => getComputedStyle(column).direction === "rtl" ? 1 : -1;
     divider.onpointerdown = event => {

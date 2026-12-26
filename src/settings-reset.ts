@@ -1,3 +1,4 @@
+import { removeLocal } from "./local-storage";
 import { resetEnhancementPreferences } from "./enhancements/config";
 import { shortcutKey } from "./creator/creator-shortcuts";
 import { automationKey, automationStartKey, creatorAutomations } from "./creator/automations";
@@ -128,7 +129,7 @@ function resetLocalPreferences(allData: boolean) {
     if (key && (allData
       ? !loaderKeys.has(key) && (key.startsWith("lyssna-lyrics.") || key.startsWith("lyssna.ttml-"))
       : preferenceKeys.has(key) || key.startsWith("lyssna-lyrics.clipboard.") || key.startsWith("lyssna-lyrics.song-source.") ||
-        key.startsWith("lyssna-lyrics.sidebar."))) localStorage.removeItem(key);
+        key.startsWith("lyssna-lyrics.sidebar."))) removeLocal(key);
   }
   // Leave playback recovery markers for the startup code to restore Spotify's controls.
   sessionStorage.removeItem("lyssna-lyrics.v1.active-view");
