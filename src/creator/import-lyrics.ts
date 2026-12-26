@@ -1,0 +1,259 @@
+import type { Line, Lyrics, Word } from "./types";
+import type { CreatorLine, CreatorUnit } from "./ttml-creator-model";
+import { ttmlLinesInSourceOrder } from "../local-lyrics";
+import { parseDraft, textOf } from "./creator-text";
+import { plain } from "./genius-tokens";
+import { lineSpan, lineTimingOnly } from "./line-timing";
+import { voicesOf, voiceStyleIndex } from "./song-parts";
+
+export function canSeed(lyrics: Lyrics) {
+  return !lyrics.unison && ["Imported TTML", "Imported LRC", "Lyssna", "Apple Music", "lrc.red", "LRCLIB", "Spotify"].includes(lyrics.source);
+}
+
+function attachTrailingPunctuation(line: CreatorLine): CreatorLine {
+  const units: CreatorUnit[] = [];
+  for (const unit of line.units) {
+    const previous = units.at(-1);
+    if (previous && /^[\p{Pe}\p{Pf},.!?:;…、。，．？！；：؟،؛।॥]+$/u.test(unit.text)) {
+      // Punctuation follows the word in print, even when the source gave it a separate beat.
+      units[units.length - 1] = {
+        ...previous,
+        text: previous.text + unit.text,
+        ...(previous.roman && { roman: previous.roman + unit.text }),
+      };
+    } else units.push(unit);
+  }
+  return units.length === line.units.length ? line : { ...line, units };
+}
+
+export function fromLyrics(lyrics: Lyrics, {
+  preserveSpans = lyrics.source === "Imported TTML" && !lyrics.estimated_words,
+} = {}): CreatorLine[] {
+  let voices: string[] = [];
+  const sourceLines = ttmlLinesInSourceOrder(lyrics.lines);
+  const firstLine = sourceLines.findIndex((line) => line.text.trim());
+  return sourceLines
+    .flatMap((line, lineIndex): CreatorLine[] => {
+      if (line.section) voices = voicesOf(line.section_singer ?? "");
+      const voiceFor = (style?: Word["sung_by"]) =>
+        style && voices.length > 1 ? voices[voiceStyleIndex(style) ?? -1] : undefined;
+      const authored =
+        lyrics.synced &&
+        (lyrics.timing_kind !== "line" || lyrics.estimated_words) &&
+        line.words.length > 0 &&
+        line.words.every((word) => Number.isFinite(word.start_ms) && Number.isFinite(word.end_ms));
+      const lineTiming = !authored && lyrics.synced && !lyrics.estimated_lines && line.end_ms > line.start_ms
+        ? { start: line.start_ms, end: line.end_ms } : undefined;
+      const units: CreatorUnit[] = authored ? [] : lineTiming
+        ? line.text.trim().split(/\s+/u).filter(Boolean).map((text) => ({ text, joined: false }))
+        : untimedUnits(line.text);
+      if (authored) {
+        let gap = true;
+        for (const word of line.words) {
+          const text = word.text.trim();
+          if (!text) {
+            gap ||= /\s/u.test(word.text);
+            continue;
+          }
+          const sungBy = voiceFor(word.sung_by);
+          units.push({
+            text,
+            ...(sungBy && { sungBy }),
+            joined: !gap && !/^\s/u.test(word.text),
+            start: word.start_ms,
+            end: word.end_ms,
+            ...(word.romanization?.trim() && { roman: word.romanization.trim() }),
+          });
+          gap = /\s$/u.test(word.text);
+        }
+      }
+      const pieces = authored ? piecesByUnit(units, line.romanization_words) : undefined;
+      const readings = line.romanization.trim().split(/\s+/);
+      const perWord = !!pieces || (authored && units.length > 1 && readings.length === units.length);
+      const lead: CreatorLine = {
+        direction: line.direction,
+        units: pieces
+          ? units.map((unit, index) => withPieces(unit, pieces[index]))
+          : perWord
+            ? units.map((unit, index) => ({ ...unit, roman: unit.roman ?? readings[index] }))
+            : units,
+        background: line.background,
+        opposite: line.opposite,
+        ...(lineTiming && { lineTiming }),
+        ...(line.translation && { translation: line.translation }),
+        ...(line.romanization &&
+          !perWord && { romanization: line.romanization }),
+        ...(line.section && { part: line.section }),
+        ...(line.section && line.section_singer && { singer: line.section_singer }),
+        ...(line.section && line.voiceColors && { voiceColors: line.voiceColors }),
+        ...(voiceFor(line.sung_by) && { sungBy: voiceFor(line.sung_by) }),
+      };
+      return lineTiming || preserveSpans ? [lead] : splitBrackets(lead, lineIndex === firstLine).map(attachTrailingPunctuation);
+    })
+    .filter((line) => line.units.length > 0);
+}
+
+/** Restore the generated vocals an older Creator placed after every lead line. */
+export function restoreGeneratedBackgroundOrder(lines: CreatorLine[], lyrics: Lyrics): CreatorLine[] {
+  const lastLead = lines.findLastIndex((line) => !line.background);
+  if (!lyrics.estimated_words || lastLead < 0 || lastLead === lines.length - 1) return lines;
+
+  const rows = lines.map((line, index) => ({ line, index, span: lineSpan(line, true), text: plain(textOf(line)) }));
+  const body = rows.slice(0, lastLead + 1);
+  const tail = rows.slice(lastLead + 1);
+  const moved = new Set<number>();
+  const after = new Map<number, CreatorLine[]>();
+  let parent: Line | undefined;
+  for (const vocal of ttmlLinesInSourceOrder(lyrics.lines)) {
+    if (vocal.ttmlIndex !== undefined) {
+      parent = vocal;
+      continue;
+    }
+    if (!parent || !vocal.background) continue;
+    const text = plain(vocal.text);
+    const matches = tail.filter(({ line, text: written, span }) =>
+      !line.part && written === text && span?.start === vocal.start_ms && span.end === vocal.end_ms);
+    const [match] = matches;
+    if (matches.length !== 1 || moved.has(match.index)) continue;
+
+    const { start_ms: start, end_ms: end, background } = parent;
+    const leadText = plain(parent.text);
+    const anchors = body.filter(({ line, text: written, span }) =>
+      line.background === background && written === leadText && !!span && span.start < end && span.end > start);
+    if (anchors.length !== 1 || anchors[0].index === lastLead) continue;
+    let target = anchors[0].index;
+    while (target < lastLead) {
+      const next = body[target + 1];
+      if (!next.line.background || next.line.part || (next.span?.start ?? -Infinity) > vocal.start_ms) break;
+      target++;
+    }
+    after.set(target, [...(after.get(target) ?? []), match.line]);
+    moved.add(match.index);
+  }
+  return moved.size ? lines.flatMap((line, index) => moved.has(index) ? [] : [line, ...(after.get(index) ?? [])]) : lines;
+}
+
+/**
+ * Words in brackets are backing vocals: each bracketed run moves to a
+ * background line of its own after the line, keeping its timings and
+ * readings, and a line all in brackets becomes a background line. The
+ * song's first line stays as it is even then: an intro of ad-libs such as
+ * "(Giga, TeddyLoid)" is the lead.
+ */
+export function splitBrackets(
+  line: CreatorLine,
+  firstOfSong = false,
+): CreatorLine[] {
+  if (line.background || !line.units.length) return [line];
+  const main: CreatorUnit[] = [];
+  const echoes: CreatorUnit[][] = [];
+  let open: CreatorUnit[] | undefined;
+  for (const [index, unit] of line.units.entries()) {
+    if (!open && (index === 0 || !unit.joined) && unit.text.startsWith("("))
+      open = [];
+    if (!open) {
+      main.push(unit);
+      continue;
+    }
+    open.push(unit);
+    if (unit.text.endsWith(")")) {
+      echoes.push(open);
+      open = undefined;
+    }
+  }
+  if (open || !echoes.length) return [line];
+  if (!main.length && firstOfSong) return [line];
+  const strip = (units: CreatorUnit[]): CreatorUnit[] =>
+    units
+      .map((unit, index) => {
+        let text = unit.text;
+        // A backing line starts like any other line, with a capital.
+        if (index === 0)
+          text = text
+            .slice(1)
+            .replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
+        if (index === units.length - 1) text = text.replace(/\)$/, "");
+        return { ...unit, text, joined: index > 0 && unit.joined };
+      })
+      .filter((unit) => unit.text);
+  const backgrounds = echoes.map(
+    (units): CreatorLine => ({
+      units: strip(units),
+      ...(lineTimingOnly(line) && { lineTiming: line.lineTiming }),
+      background: true,
+      direction: line.direction,
+      opposite: line.opposite,
+    }),
+  );
+  if (!main.length) {
+    // The line itself turns background, keeping its section and notes.
+    const [first, ...rest] = backgrounds;
+    return [{ ...line, ...first }, ...rest].filter((each) => each.units.length);
+  }
+  // The lead line now starts where a bracket ended: "(Watch it) you're".
+  const lead =
+    main[0] === line.units[0] ? main : [capitalFirst(main[0]), ...main.slice(1)];
+  return [{ ...line, units: lead }, ...backgrounds].filter(
+    (each) => each.units.length,
+  );
+}
+
+export const capitalFirst = (unit: CreatorUnit): CreatorUnit => ({
+  ...unit,
+  text: unit.text.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()),
+});
+
+/** A line's words, with the brackets of a line all in brackets kept on them. */
+function untimedUnits(text: string): CreatorUnit[] {
+  const [parsed] = parseDraft(text.replace(/\|/g, ""));
+  if (!parsed) return [];
+  if (!parsed.background) return parsed.units;
+  const units = [...parsed.units];
+  const last = units.length - 1;
+  units[0] = { ...units[0], text: `(${units[0].text}` };
+  units[last] = { ...units[last], text: `${units[last].text})` };
+  return units;
+}
+
+/** Brackets to background lines over a whole draft; the same lines when none moved. */
+export function bracketsToBackground(lines: CreatorLine[]): CreatorLine[] {
+  const first = lines.findIndex((line) => line.units.length);
+  let changed = false;
+  const next = lines.flatMap((line, index) => {
+    const split = splitBrackets(line, index === first);
+    if (split.length !== 1 || split[0] !== line) changed = true;
+    return split;
+  });
+  return changed ? next : lines;
+}
+
+/** Each timed reading piece in the word it starts in; undefined when one fits none. */
+function piecesByUnit(units: CreatorUnit[], pieces: Word[] = []) {
+  if (!pieces.length) return;
+  const owned = units.map((): Word[] => []);
+  for (const piece of pieces) {
+    const at = units.findIndex(
+      (unit) =>
+        unit.start !== undefined &&
+        piece.start_ms + 1 >= unit.start &&
+        piece.start_ms < Math.max(unit.end ?? unit.start, unit.start + 1),
+    );
+    if (at < 0) return;
+    owned[at].push(piece);
+  }
+  return owned;
+}
+
+function withPieces(unit: CreatorUnit, pieces: Word[]): CreatorUnit {
+  const texts = pieces.map((piece) => piece.text.trim()).filter(Boolean);
+  // A Latin word the transliteration left out comes back as itself.
+  if (!texts.length || (texts.length === 1 && texts[0] === unit.text)) return unit;
+  return {
+    ...unit,
+    roman: texts.join("|"),
+    romanSpaced: /^\s/.test(pieces[0].text),
+    ...(pieces.length > 1 && {
+      romanStarts: pieces.slice(1).map((piece) => piece.start_ms),
+    }),
+  };
+}
