@@ -1,16 +1,16 @@
 import { collapseWhitespace } from "../../../whitespace";
 import { Spicetify } from "../../compat";
-import { menuSelectors, getEncoreSubmenu, normalizeText, openEncoreSubmenu } from "../../dom";
+import { menuActionLabel, menuSelectors, getEncoreSubmenu, normalizeText, openEncoreSubmenu } from "../../dom";
 import {
   ACTION_MATCH_MAX_ATTEMPTS,
   ACTION_MATCH_RETRY_DELAY_MS,
   FOLDER_OPEN_MAX_ATTEMPTS,
   FOLDER_OPEN_RETRY_DELAY_MS,
-  getItemLabel,
   getMenuChildren,
   getMenuContentContainer,
   getMenuItemButton,
-  getMenuItems,
+  menuRows,
+  menuButton,
   isBlockedPlaylistName,
   isConnectedElement,
   isDivider,
@@ -320,9 +320,7 @@ export async function findNativeActionMatchWithRetry(
   normalizedActionLabel: string
 ) {
   for (let attempt = 0; attempt <= ACTION_MATCH_MAX_ATTEMPTS; attempt += 1) {
-    const match =
-      findMenuItemByUri(scope, playlistUri) ??
-      findMenuItemByLabel(scope, normalizedActionLabel);
+    const match = findMenuAction(scope, normalizedActionLabel, playlistUri);
     if (match) {
       return match;
     }
@@ -335,50 +333,26 @@ export async function findNativeActionMatchWithRetry(
   return null;
 }
 
-export function findMenuItemByLabel(scope: ParentNode | null | undefined, label: string) {
-  if (!scope || typeof (scope as ParentNode).querySelectorAll !== "function") {
-    return null;
+export function findMenuAction(scope: ParentNode | null | undefined, label: string, playlistUri?: string | null) {
+  if (!scope || typeof scope.querySelectorAll !== "function") return null;
+
+  const { items, encore } = menuRows(scope);
+  if (playlistUri) {
+    for (const item of items) {
+      const button = menuButton(item, encore);
+      if (button && !isSearchRow(item) && getPlaylistUriFromRow(item) === playlistUri) {
+        return { item, button };
+      }
+    }
   }
 
-  const items = getMenuItems(scope);
   const normalizedLabel = normalizePlaylistMatchText(label);
-
   for (const item of items) {
-    if (isSearchRow(item) || normalizePlaylistMatchText(getItemLabel(item)) !== normalizedLabel) {
-      continue;
-    }
-
-    const button = getMenuItemButton(item);
-    if (button) {
+    const button = menuButton(item, encore);
+    if (button && !isSearchRow(item) && normalizePlaylistMatchText(menuActionLabel(button)) === normalizedLabel) {
       return { item, button };
     }
   }
-
-  return null;
-}
-
-function findMenuItemByUri(scope: ParentNode | null | undefined, playlistUri: string | null) {
-  if (!scope || typeof (scope as ParentNode).querySelectorAll !== "function" || !playlistUri) {
-    return null;
-  }
-
-  const items = getMenuItems(scope);
-
-  for (const item of items) {
-    if (isSearchRow(item)) {
-      continue;
-    }
-
-    if (getPlaylistUriFromRow(item) !== playlistUri) {
-      continue;
-    }
-
-    const button = getMenuItemButton(item);
-    if (button) {
-      return { item, button };
-    }
-  }
-
   return null;
 }
 
@@ -387,16 +361,17 @@ export function collectMenuDebugDetails(scope: ParentNode | null | undefined) {
     return { availableLabels: [], availableUris: [] };
   }
 
-  const items = getMenuItems(scope);
   const availableLabels: string[] = [];
   const availableUris: string[] = [];
 
+  const { items, encore } = menuRows(scope);
   for (const item of items) {
-    if (isSearchRow(item) || isDivider(item)) {
+    const button = menuButton(item, encore);
+    if (!button || isSearchRow(item) || isDivider(item, button)) {
       continue;
     }
 
-    const label = getItemLabel(item);
+    const label = menuActionLabel(button);
     if (label) {
       availableLabels.push(label);
     }
@@ -418,7 +393,7 @@ export async function resolveFolderSourceInMenu(
   let currentMatch: { item: HTMLElement; button: HTMLElement } | null = null;
 
   for (const [index, segment] of source.pathSegments.entries()) {
-    const match = findMenuItemByLabel(currentMenu, segment);
+    const match = findMenuAction(currentMenu, segment);
     if (!match) {
       return null;
     }
@@ -443,14 +418,8 @@ export async function extractDirectAddablePlaylistEntries(popupMenu: HTMLElement
   const popupContainer = getMenuContentContainer(popupMenu);
 
   for (const row of getMenuChildren(popupContainer)) {
-    if (isSearchRow(row) || isDivider(row) || getMenuItemButton(row) === null) {
-      continue;
-    }
-
     const button = getMenuItemButton(row);
-    if (!button) {
-      continue;
-    }
+    if (!button || isSearchRow(row) || isDivider(row, button)) continue;
 
     const hasSubmenu =
       button.getAttribute("aria-expanded") === "true" ||

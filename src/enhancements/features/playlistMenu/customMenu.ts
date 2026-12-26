@@ -33,7 +33,7 @@ import {
   collectMenuDebugDetails,
   ensureNestedPopupReady,
   extractDirectAddablePlaylistEntries,
-  findMenuItemByLabel,
+  findMenuAction,
   findNativeActionMatchWithRetry,
   getPlaylistTrackUriSet,
   getSelectedTrackUrisFromContextMenu,
@@ -78,7 +78,7 @@ function matchNativePlaylists(folder: PlaylistFolderEntry, rows: NativePlaylistE
 
 function buildMenuNodes(state: CustomMenuState) {
   const nodes: MenuNode[] = [];
-  const newPlaylistMatch = findMenuItemByLabel(state.sourceContainer, "new playlist");
+  const newPlaylistMatch = findMenuAction(state.sourceContainer, "new playlist");
   const newPlaylistRow = newPlaylistMatch?.item ?? null;
   const dividerTemplate = getFirstDividerTemplate(state.sourceContainer);
   const fallbackTemplate = newPlaylistRow?.cloneNode(true) as HTMLElement | undefined;
@@ -237,7 +237,7 @@ async function resolveNativePopupForNode(state: CustomMenuState, node: ActionMen
   }
 
   for (const segment of node.path) {
-    const match = findMenuItemByLabel(popup.popupMenu, segment);
+    const match = findMenuAction(popup.popupMenu, segment);
     if (!match) {
       return null;
     }

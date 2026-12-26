@@ -128,20 +128,24 @@ export function getMenuItemButton(item: HTMLElement) {
   );
 }
 
-export function getMenuItems(scope: ParentNode) {
-  if (scope instanceof HTMLElement &&
-      scope.matches(menuSelectors.section)) {
-    return getMenuChildren(getMenuContentContainer(scope)).filter(row => row.matches(menuSelectors.row));
+export function menuRows(scope: ParentNode) {
+  if (scope instanceof HTMLElement && scope.matches(menuSelectors.section)) {
+    return { items: getMenuChildren(getMenuContentContainer(scope)), encore: true };
   }
-  return Array.from(
-    scope.querySelectorAll<HTMLElement>(".main-contextMenu-menuItem, [role='presentation']")
-  ).filter((item) => getMenuItemButton(item) !== null);
+  const items = scope.querySelectorAll<HTMLElement>(".main-contextMenu-menuItem, [role='presentation']");
+  return { items, encore: false };
+}
+
+export function menuButton(item: HTMLElement, encore: boolean) {
+  return encore ? (item.matches(menuSelectors.row) ? item : null) : getMenuItemButton(item);
 }
 
 export function getMenuChildren(target: HTMLElement) {
-  return Array.from(target.children).filter(
-    (child): child is HTMLElement => child instanceof HTMLElement
-  );
+  const items: HTMLElement[] = [];
+  for (const child of target.children) {
+    if (child instanceof HTMLElement) items.push(child);
+  }
+  return items;
 }
 
 export function getItemLabel(item: HTMLElement) {
@@ -156,12 +160,12 @@ export function isSearchRow(item: HTMLElement) {
   );
 }
 
-export function isDivider(item: HTMLElement) {
+export function isDivider(item: HTMLElement, button?: HTMLElement) {
   return (
     item.matches("[role='separator'], [data-encore-id='menuDivider']") ||
     item.classList.contains("main-contextMenu-dividerAfter") ||
     item.classList.contains("main-contextMenu-dividerBefore") ||
-    (item.tagName === "DIV" && getMenuItemButton(item) === null)
+    (item.tagName === "DIV" && !button && getMenuItemButton(item) === null)
   );
 }
 
