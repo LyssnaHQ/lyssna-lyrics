@@ -35,31 +35,40 @@ function wordTimedInput(lyrics: Lyrics) {
 
 function normalizedOutput(result: TimingResult) {
   const estimated = !!result.experimentalWordSync;
-  function lineFrom(vocal: Vocal, opposite: boolean, background: boolean, standalone = false): Line {
+  const lines: Line[] = [];
+  function append(vocal: Vocal, opposite: boolean, background: boolean, standalone = false) {
     const units = vocal.Syllables;
-    const words: Word[] = units.map((word, index) => {
-      const space = index > 0 && !units[index - 1].IsPartOfWord ? " " : "";
-      return { text: space + word.Text, start_ms: Math.round(word.StartTime * 1_000), end_ms: Math.round(word.EndTime * 1_000),
-        romanization: word.TransliteratedText ? space + word.TransliteratedText : undefined, estimated: estimated || word.estimated,
-        sung_by: word.sung_by };
+    const parts = new Array<string>(units.length);
+    let hasReading = false;
+    const words = units.map((word, i) => {
+      const space = i > 0 && !units[i - 1].IsPartOfWord ? " " : "";
+      const part = space + word.Text;
+      const romanization = word.TransliteratedText ? space + word.TransliteratedText : undefined;
+      parts[i] = part;
+      if (romanization) hasReading = true;
+      return { text: part, start_ms: Math.round(word.StartTime * 1_000), end_ms: Math.round(word.EndTime * 1_000),
+        romanization, estimated: estimated || word.estimated, sung_by: word.sung_by };
     });
-    const start = Math.round(vocal.StartTime * 1_000);
-    const text = words.map((word) => word.text).join("");
+    const text = parts.join("");
     const original = vocal.original;
-    const hasWordReading = words.some((word) => word.romanization);
+    if (!text && !original?.text) return;
+    // Fill gaps in a partial reading with the original text.
+    if (hasReading) for (let i = 0; i < words.length; i++) parts[i] = words[i].romanization ?? parts[i];
     const translation = vocal.TranslatedText ?? (estimated ? "" : original?.translation ?? "");
-    return { text: text || original?.text || "", words, background: background || !!original?.background, opposite,
-      start_ms: start, end_ms: Math.round(vocal.EndTime * 1_000),
+    lines.push({ text: text || original?.text || "", words, background: background || !!original?.background, opposite,
+      start_ms: Math.round(vocal.StartTime * 1_000), end_ms: Math.round(vocal.EndTime * 1_000),
       section: original?.section, section_singer: original?.section_singer, voiceColors: original?.voiceColors,
       sung_by: original?.sung_by, ttmlIndex: original?.ttmlIndex, direction: original?.direction,
       standaloneBackground: standalone || original?.standaloneBackground,
       translation, ...(translation === original?.translation && original.translation_words && { translation_words: original.translation_words }),
-      romanization: hasWordReading ? words.map((word) => word.romanization ?? word.text).join("") : text === original?.text ? original.romanization : "" };
+      romanization: hasReading ? parts.join("") : text === original?.text ? original.romanization : "" });
   }
-  return result.Content?.flatMap((group) => [
-    lineFrom(group.Lead, !!group.OppositeAligned, group.BackgroundOnly || group.Lead.original?.background === true, group.BackgroundOnly),
-    ...(group.Background?.map((vocal) => lineFrom(vocal, !!group.OppositeAligned, true)) ?? []),
-  ]).filter((line) => line.text) ?? [];
+  for (const group of result.Content ?? []) {
+    const opposite = !!group.OppositeAligned;
+    append(group.Lead, opposite, !!group.BackgroundOnly, group.BackgroundOnly);
+    if (group.Background) for (const vocal of group.Background) append(vocal, opposite, true);
+  }
+  return lines;
 }
 
 export function displayLyrics(lyrics: Lyrics | undefined, wordSync: boolean, duration: number, analysis?: AudioAnalysisData,
@@ -68,14 +77,13 @@ export function displayLyrics(lyrics: Lyrics | undefined, wordSync: boolean, dur
   const estimate = wordSync && needsWordSync(lyrics, duration);
   const apple = lyrics.source.startsWith("Apple Music");
   const brackets = lyrics.source === "lrc.red";
-  if (estimate || (lyrics.synced && (apple || brackets))) {
-    const wordTimed = lyrics.lines.some((line) => line.words.length);
+  const wordTimed = !estimate && lyrics.synced && (apple || brackets) && lyrics.lines.some(line => line.words.length);
+  if (estimate || wordTimed) {
     const input = wordTimed ? { Type: "Syllable", Content: wordTimedInput(lyrics) } : lyrics.synced
       ? { Type: "Line", Content: lineTimedInput(lyrics) } : { Type: "Static", Lines: lineTimedInput(lyrics) };
     const result: TimingResult = estimate ? lyrics.synced
       ? ConvertLineLyricsToExperimentalWordSync(input, analysis) : ConvertStaticLyricsToExperimentalWordSync(input, analysis, duration / 1_000)
-      : apple && wordTimed ? RepairAppleMusicWordSync(input)
-        : brackets && wordTimed ? ExtractBracketBackgroundVocals(input, true) : input;
+      : apple ? RepairAppleMusicWordSync(input) : ExtractBracketBackgroundVocals(input, true);
     if (result !== input && result.Type === "Syllable") {
       const lines = normalizedOutput(result);
       if (lines.length) lyrics = { ...lyrics, lines, synced: true, estimated_words: !!result.experimentalWordSync,
