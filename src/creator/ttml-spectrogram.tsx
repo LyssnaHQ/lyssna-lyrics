@@ -8,8 +8,9 @@ import { useEnhancedPerformance } from "../enhancements/config";
 import type { LanguageMode } from "../lyssna/language-mode";
 import { pitchBands } from "./audio";
 import type { Shortcut } from "./creator-shortcuts";
-import { audioGainCenter as AUDIO_GAIN_CENTER, displayPalette, displayRows, frequencyAxis, paintSpectrum,
+import { audioGainCenter as AUDIO_GAIN_CENTER, displayPalette, frequencyAxis,
   pitchScaleKey, volumeScaleKey, validScale, type Scale } from "./spectrum-display";
+import { createTilePainter, SpectrumTile } from "./spectrum-tile";
 import { gridStep, snapTime, type Beat } from "./beat-tempo";
 import { useBeatMetronome } from "./beat-metronome";
 import { BeatControls } from "./ttml-beat-controls";
@@ -36,6 +37,7 @@ import {
 const AUDIO_TILE_MS = 1250;
 const FOLLOW_AFTER_MS = 5000;
 const DETAIL = [256, 512, 1024, 2048];
+const FALLBACK_DETAIL = DETAIL.toReversed();
 const ROWS = 384;
 const SPOTIFY_DETAIL = 512;
 const AUDIO_GAIN_EXPONENT = 4;
@@ -213,48 +215,6 @@ function useStored<T>(
 }
 const isNumber = (value: unknown) => typeof value === "number";
 const isBoolean = (value: unknown) => typeof value === "boolean";
-
-const Tile = memo(function Tile({
-  data,
-  columns,
-  rows,
-  left,
-  width,
-  colors,
-  pitchScale,
-  voice,
-  revision,
-}: {
-  data: Uint16Array;
-  columns: number;
-  rows: number;
-  left: number;
-  width: number;
-  colors: Uint32Array;
-  pitchScale?: Scale;
-  voice: boolean;
-  revision?: number;
-}) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const mapping = useMemo(() => pitchScale && displayRows(rows, voice, pitchScale), [rows, voice, pitchScale]);
-  useLayoutEffect(() => {
-    const context = canvas.current?.getContext("2d");
-    if (!context) return;
-    const image = context.createImageData(columns, rows);
-    const pixels = new Uint32Array(image.data.buffer);
-    paintSpectrum(pixels, data, columns, colors, mapping);
-    context.putImageData(image, 0, 0);
-  }, [data, columns, rows, colors, mapping, revision]);
-  return (
-    <canvas
-      ref={canvas}
-      className="ttml-spectrum-tile"
-      width={columns}
-      height={rows}
-      style={{ left, width }}
-    />
-  );
-});
 
 interface Drag {
   at: Cursor;
@@ -591,7 +551,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     let data = tiles.get(key);
     let columns = detail;
     if (!data && !pitch)
-      for (const other of DETAIL.toReversed()) {
+      for (const other of FALLBACK_DETAIL) {
         const fallback = tiles.get(`${spectrumKey}|${uri}|${index}|${other}`);
         if (fallback) {
           data = fallback;
@@ -630,6 +590,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     }
   }, [uri, firstTile, lastTile, detail, rows, width, failed, failureKey, spectrogram, liveCapture, tileMs, voice]);
 
+  const paintTile = useMemo(() => createTilePainter(voice, pitch ? undefined : pitchScale),
+    [voice, pitch, pitchScale]);
   const table = useMemo(() => paletteTable(palette, customStops), [palette, customStops]);
   const colors = useMemo(() => displayPalette(table, gain, pitch ? "linear" : volumeScale),
     [table, gain, pitch, volumeScale]);
@@ -1093,7 +1055,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
               }}
             >
               {visible.map((tile) => (
-                <Tile
+                <SpectrumTile
                   key={`${spectrumKey}:${tile.index}`}
                   data={tile.data}
                   columns={tile.columns}
@@ -1101,8 +1063,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                   left={Math.round(tile.index * tilePx)}
                   width={Math.round((tile.index + 1) * tilePx) - Math.round(tile.index * tilePx)}
                   colors={colors}
-                  pitchScale={pitch ? undefined : pitchScale}
-                  voice={voice}
+                  paint={paintTile}
                   revision={tile.revision}
                 />
               ))}
