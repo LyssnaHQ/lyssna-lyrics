@@ -112,7 +112,8 @@ function predictiveStart(lines: CreatorLine[], at: Cursor, time: number) {
       open = end === undefined || (begin === latestStart && open);
       latestStart = begin;
     }
-    if (end !== undefined) start = Math.max(start, Math.min(time, end));
+    if (end === undefined || end <= start) return;
+    start = Math.max(start, Math.min(time, end));
   };
   let sectionVoice: string | undefined;
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
