@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import fallbackSource from "transliteration/dist/browser/bundle.esm.min.js?gzip";
 import { importModule, inflate } from "../inline-assets";
 import asset from "./romanization-asset.json";
-import workerSource from "./romanization-worker.js?raw";
+import workerSource from "./romanization-worker.js?inline-script";
 import type { Lyrics, Word } from "./types";
 
 type RomanizedWord = Pick<Word, "text" | "start_ms" | "end_ms"> & { from: number | null; estimated: boolean };

@@ -1,4 +1,4 @@
-import workerSource from "./recording-export-worker.js?raw";
+import workerSource from "./recording-export-worker.js?inline-script";
 import type { RecordingMetadata } from "./recording-metadata";
 import { id3Tag, tagWav } from "./recording-tags";
 

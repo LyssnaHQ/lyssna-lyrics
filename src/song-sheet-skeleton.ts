@@ -1,4 +1,4 @@
-import styles from "./song-sheet-skeleton.css?raw";
+import styles from "./song-sheet-skeleton.css?inline";
 import sheetFonts from "./fonts/sheet-fonts.css?inline";
 
 // Loading markup from Lyssna web app 2f058f6, pages/song.astro and pages/profile.astro.

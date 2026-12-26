@@ -1,5 +1,5 @@
-import inputSource from "./dj-voice-input.js?raw";
-import workerSource from "./dj-voice-worker.js?raw";
+import inputSource from "./dj-voice-input.js?inline-script";
+import workerSource from "./dj-voice-worker.js?inline-script";
 
 export type DJVoiceStage = "permission" | "preparing" | "listening" | "transcribing";
 

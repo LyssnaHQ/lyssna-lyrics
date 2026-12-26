@@ -12,3 +12,8 @@ declare module "*?shortcodes&raw" {
   const rows: string;
   export default rows;
 }
+
+declare module "*?inline-script" {
+  const source: string;
+  export default source;
+}

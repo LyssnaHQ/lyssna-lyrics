@@ -15,7 +15,7 @@ import { waitForPlayer } from "../playback";
 import { trackCapture } from "./capture-sessions";
 import { recordingRoute, recoverRecordingOutput, watchOutputGuard } from "./recording-output";
 import { confirmRecordingVolume, recordingVolume } from "./recording-volume";
-import processorSource from "./live-spectrum-processor.js?raw";
+import processorSource from "./live-spectrum-processor.js?inline-script";
 import { LIVE_ROWS } from "./spectrum-storage";
 
 type DisplayOptions = DisplayMediaStreamOptions & {

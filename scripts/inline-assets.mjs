@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
-import { build } from "vite";
+import { build, minify } from "vite";
 
 // Compile the worker independently so it stays out of the main execution
 // context. The plugin loader only downloads a single file.
@@ -41,6 +41,13 @@ export function inlineAssets() {
     enforce: "pre",
     async load(id) {
       const [path, query] = id.split("?");
+      // Plain worklets and workers already run standalone. Keep runtime
+      // imports intact and minify the script before embedding it as text.
+      if (query === "inline-script") {
+        const result = await minify(path, await readFile(path, "utf8"), { module: false });
+        if (result.errors.length) throw new Error(result.errors.map(error => error.message).join("\n"));
+        return "export default " + JSON.stringify(result.code) + ";";
+      }
       if (query === "shortcodes&raw") return packShortcodes(path);
       if (query !== "gzip" && query !== "packed-worker") return;
       const source = query === "gzip" ? await readFile(path) : await bundleWorker(path);
