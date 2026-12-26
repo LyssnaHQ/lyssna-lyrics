@@ -91,6 +91,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | a68d110f | Share filtered samples across recording offsets | 2,612,043 | 1,338.89 |
 | 277ae702 | Isolate capture batches and scan silence directly | 2,612,185 | 1,338.89 |
 | 2b77ecbc | Reuse capacity for long silent batches | 2,612,455 | 1,338.98 |
+| de6562a9 | Write PCM directly into tiles | 2,612,536 | 1,338.99 |
+| 75703314 | Assemble WAVs from private views | 2,612,536 | 1,339.00 |
+| a63fb486 | Reject impossible click repairs early | 2,612,837 | 1,339.20 |
+| 9da6a00c | Append new audio without overlap probes | 2,612,960 | 1,339.26 |
 
 ## Clean builds at 6761838c
 
@@ -207,6 +211,13 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Batch processing.** Compared samples, pending ranges, silence resets and diagnostic events after 11,830 inputs at seven sample rates, including 1,147 dropout detections. Against a68d110f, eleven-run medians for 240 stereo batches of 9,600 samples with a signal only at the end fell from 16.47 to 5.20 ms. Very quiet nonzero batches fell from 14.05 to 2.02 ms.
 - **Silent buffers.** Repeated the same comparisons against 277ae702. For 80 batches at 48 kHz with signal in the first batch, median processing fell from 17.67 to 2.87 ms. Cumulative new buffer allocation fell from 121,305,600 to 14,278,520 bytes. The final buffer held 3,636,840 bytes versus 3,033,600 before. Doubling capacity retained 4,915,200 bytes. Growing by one third limited the spare memory. A separate 240-batch stress case with all zeros fell from 133.51 to 8.94 ms. Ordinary signal remained at 1.12 ms.
 - **Rejected encodings.** ASCII85 and Base91 reduced raw size by 64,502 and 80,265 bytes before decoder cost, but added 4,936 and 2,187 bytes to Node gzip. Sharing common UI strings before minification inhibited constant folding. After minification, expanding 5,217 references reproduced the original payload exactly and sharing saved 30,164 bytes. Vite build time rose from 314 to 610 ms median across seven runs and Node module parsing from 28.79 to 29.62 ms across 31 runs. Removed the transform.
+
+## Recording storage and playback
+
+- **Packing.** Compared 480 tile writes against e454f99f across eight sample rates. Matched 157,383,000 bytes, ranges and change flags, plus conversions of all 65,536 signed 16-bit values. Eliminated a 288,000-byte staging array per full second of stereo PCM at 48 kHz. Eleven-run medians for 45 fresh tiles fell from 14.94 to 6.86 ms, two gaps from 11.70 to 8.07 ms and conflicting takes from 10.78 to 7.11 ms.
+- **WAV assembly.** Matched 65,800,922 bytes and metadata for 96 cases against de6562a9 with complete and partial clips, nonzero offsets, gaps and mixed widths. Measured in Node with synthetic database results and simulated Opus output. Across 13 runs, median assembly of 120 seconds of 48 kHz stereo PCM including Blob construction fell from 13.82 to 6.79 ms. Median increase in array buffer bytes fell from 69,113,932 to 34,557,010. These figures exclude IndexedDB and codec costs.
+- **Legacy click repair.** Compared 6,370 chunks across seven sample rates with 75703314. Matched 206,606,680 bytes including 2,490 chunks containing repairs. Thirteen-run medians for 15 seconds at 48 kHz and 24 bits fell from 30.14 to 2.59 ms for two tones, 32.22 to 5.82 ms for noise and 2.50 to 1.82 ms for silence. Frequent synthetic steps took about 8 ms on both paths. Explicitly resetting the limits when neither channel changed removed a slight slowdown on silence.
+- **Sequential writes.** Compared 23,264 writes in 720 sessions with a63fb486 across six rates, including mixed offsets, repeated writes and conflict reports. Repeated the 480 single-tile cases. Thirteen-run medians for 60 seconds of 48 kHz PCM in reusable destination buffers fell from 14.79 to 6.77 ms in 128-frame blocks, 8.83 to 6.44 ms in 4,800-frame blocks and 8.48 to 6.33 ms for whole seconds.
 
 ## Follow-up measurements
 
