@@ -1,3 +1,5 @@
+import { highlighterPieces, inkAt, type Piece } from "./highlighter-timing";
+import { laneMask, laneShade, measure, pathAt, type Lane, type Layout, type Stretch } from "./highlighter-layout";
 import {
   Fragment,
   memo,
@@ -8,6 +10,9 @@ import {
 import type { Line } from "./types";
 import type { AnimatedWord } from "./lyric-motion";
 import { animatedLetters, appleWordTiming } from "./lyric-word";
+
+export { highlighterPieces, inkAt, nextMarkerStarts, type Piece } from "./highlighter-timing";
+export { inkAlpha, inkDepth, restMark } from "./highlighter-layout";
 
 /* Highlighter: a lyrics player where a marker pen highlights each line as
  * it is sung, after a screen recording of a highlighter-style lyrics
@@ -41,281 +46,6 @@ export const markerColour = (choice: string = DEFAULT_MARKER) =>
     : /^#[0-9a-f]{6}$/i.test(choice)
       ? choice
       : DEFAULT_MARKER;
-
-export interface Piece {
-  text: string;
-  start_ms: number;
-  end_ms: number;
-  sungEnd?: number;
-}
-
-function finishBeforeNext(piece: Piece, next?: number) {
-  if (next === undefined || next <= piece.start_ms || piece.end_ms - next > 85 || next - piece.end_ms > 45) return piece;
-  const end = Math.min(piece.end_ms, next);
-  const handoff = end - Math.min(42, (end - piece.start_ms) * 0.2);
-  return handoff < piece.end_ms ? { ...piece, end_ms: handoff, sungEnd: piece.end_ms } : piece;
-}
-
-export function nextMarkerStarts(lines: readonly Line[]) {
-  let lead: number | undefined;
-  let backing: number | undefined;
-  return [...lines].reverse().map((line) => {
-    const start = line.words[0]?.start_ms ?? line.start_ms;
-    const next = line.background ? backing : lead;
-    if (line.background) backing = start;
-    else lead = start;
-    return next;
-  }).reverse();
-}
-
-/** The stretches of a line the marker covers one after another. */
-export function highlighterPieces(line: Line, followingStart?: number): Piece[] {
-  if (line.words.length) {
-    // Store spaces after words so they mark where a word group can wrap.
-    const pieces = line.words.map(({ text, start_ms, end_ms }) => ({
-      text,
-      start_ms,
-      end_ms,
-    }));
-    pieces.forEach((piece, index) => {
-      const space = piece.text.match(/^\s+/)?.[0];
-      if (!space) return;
-      if (index) pieces[index - 1].text += space;
-      piece.text = piece.text.slice(space.length);
-    });
-    return pieces.map((piece, index) => finishBeforeNext(piece, pieces[index + 1]?.start_ms ?? followingStart));
-  }
-  const words = line.text.match(/\S+\s*/g) ?? [];
-  const weights = words.map(
-    (word) => word.replace(/[^\p{L}\p{N}]/gu, "").length || 1,
-  );
-  const total = weights.reduce((sum, weight) => sum + weight, 0);
-  const span = Math.max(0, line.end_ms - line.start_ms);
-  let at = line.start_ms;
-  return words.map((text, index) => {
-    const start_ms = at;
-    at += (span * weights[index]) / total;
-    return finishBeforeNext({ text, start_ms, end_ms: at }, index < words.length - 1 ? at : followingStart);
-  });
-}
-
-/** How much of a piece the marker covers at `time`, 0 to 1. */
-export function inkAt(piece: Piece, time: number, end = piece.end_ms) {
-  if (time <= piece.start_ms) return 0;
-  if (time >= end) return 1;
-  return (time - piece.start_ms) / Math.max(1, end - piece.start_ms);
-}
-
-/** Ink strength (its opacity) for a stretch drawn `widthEm` wide in
- *  `durationMs`: a slow pen leaves more ink, a quick one less. */
-export function inkAlpha(widthEm: number, durationMs: number) {
-  const speed = widthEm / Math.max(0.05, durationMs / 1000);
-  return Math.min(0.8, Math.max(0.66, 0.8 - 0.016 * speed));
-}
-
-/** How much darker the ink turns over a stretch drawn `widthEm` wide in
- *  `durationMs`, 0 to 0.42: a pen that lingers soaks in and deepens the
- *  colour, a quick one leaves it light. */
-export function inkDepth(widthEm: number, durationMs: number) {
-  const speed = widthEm / Math.max(0.05, durationMs / 1000);
-  return Math.min(0.42, Math.max(0, 0.42 - 0.05 * speed));
-}
-
-/** How strong a mark the pen leaves resting between two stretches when the
- *  singing pauses, 0 to 1: it grows the longer the pen rests. */
-export function restMark(before: Piece, after: Piece, time: number) {
-  const rest = Math.min(time, after.start_ms) - before.end_ms;
-  return after.start_ms - before.end_ms < 150 || rest <= 0
-    ? 0
-    : Math.min(1, rest / 700);
-}
-
-interface Box {
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-}
-
-/** One piece's place, in the line's own pixels, and its ink strength. */
-interface Stretch extends Box {
-  index: number;
-  alpha: number;
-  width: number;
-}
-
-/** A row's stroke: where it sits and where along the pen's path (all rows
- *  end to end) it begins. */
-interface Lane extends Box {
-  start: number;
-  stretches: Stretch[];
-}
-
-interface Layout {
-  lanes: Lane[];
-  length: number;
-  em: number;
-  spans: HTMLElement[];
-  inkOrigin?: { x: number; y: number };
-}
-
-/** Measures the unanimated rows and pieces once per layout. The ink can
- *  follow syllable transforms without measuring the text again. */
-function measure(root: HTMLElement, pieces: Piece[], floating: boolean): Layout {
-  const spans = [...root.querySelectorAll<HTMLElement>(".highlighter-piece")];
-  const style = getComputedStyle(root);
-  const em = parseFloat(style.fontSize) || 16;
-  const rtl = !floating && style.direction === "rtl";
-  const rowWidth = rtl ? root.clientWidth : 0;
-  const stretches: Stretch[] = spans.map((span, index) => {
-    const width = span.offsetWidth;
-    const left = rtl ? rowWidth - span.offsetLeft - width : span.offsetLeft;
-    const right = left + width;
-    return {
-      index,
-      left,
-      right,
-      top: span.offsetTop,
-      bottom: span.offsetTop + span.offsetHeight,
-      alpha: inkAlpha(
-        (right - left) / em,
-        pieces[index].end_ms - pieces[index].start_ms,
-      ),
-      width: (right - left) / em,
-    };
-  });
-  const lanes: Lane[] = [];
-  for (const stretch of stretches) {
-    if (stretch.right - stretch.left < 0.5) continue;
-    const lane = lanes.find(
-      (lane) =>
-        Math.abs(lane.top - stretch.top) < (stretch.bottom - stretch.top) / 2,
-    );
-    if (lane) {
-      lane.left = Math.min(lane.left, stretch.left);
-      lane.right = Math.max(lane.right, stretch.right);
-      lane.bottom = Math.max(lane.bottom, stretch.bottom);
-      lane.stretches.push(stretch);
-    } else lanes.push({ ...stretch, start: 0, stretches: [stretch] });
-  }
-  lanes.sort((a, b) => a.top - b.top);
-  let length = 0;
-  for (const lane of lanes) {
-    lane.start = length;
-    length += lane.right - lane.left;
-  }
-  const inkOrigin = floating ? { x: root.offsetLeft, y: root.offsetTop } : undefined;
-  return { lanes, length, em, spans, inkOrigin };
-}
-
-/** How far along the pen's path the tip is at `time`. */
-function pathAt(layout: Layout, pieces: Piece[], time: number) {
-  if (time === -Infinity) return 0;
-  let reached = 0;
-  for (const lane of layout.lanes) {
-    let previous: Stretch | undefined;
-    for (const piece of lane.stretches) {
-      const timing = pieces[piece.index];
-      const start = lane.start + piece.left - lane.left;
-      if (time < timing.start_ms) {
-        if (!previous || start <= reached) return reached;
-        const gap = start - reached;
-        const depart = Math.max(pieces[previous.index].end_ms, timing.start_ms - Math.min(110, 20 + gap * 2));
-        const progress = Math.max(0, (time - depart) / Math.max(1, timing.start_ms - depart));
-        return reached + gap * progress * progress * (3 - 2 * progress);
-      }
-      if (time < timing.end_ms) {
-        return start + (piece.right - piece.left) * inkAt(timing, time);
-      }
-      reached = lane.start + piece.right - lane.left;
-      previous = piece;
-    }
-  }
-  return layout.length;
-}
-
-/** The ink along one row, as a mask in that row's own pixels: each
- *  stretch's strength by its pen speed, stronger where the pen rested. */
-function laneMask(
-  lane: Lane,
-  offset: number,
-  pieces: Piece[],
-  em: number,
-  time: number,
-) {
-  const stops: [number, number][] = [];
-  for (const stretch of lane.stretches) {
-    stops.push([(stretch.left + stretch.right) / 2 - offset, stretch.alpha]);
-    const next = pieces[stretch.index + 1];
-    const rest = next ? restMark(pieces[stretch.index], next, time) : 0;
-    if (rest) {
-      const at = stretch.right - offset,
-        peak = Math.min(0.92, stretch.alpha + 0.2 * rest);
-      stops.push(
-        [at - 0.3 * em, stretch.alpha],
-        [at - 0.1 * em, peak],
-        [at + 0.05 * em, peak],
-      );
-    }
-  }
-  // A little extra ink where the pen first touches down.
-  const first = lane.stretches[0];
-  if (first)
-    stops.push([
-      first.left - offset + 0.06 * em,
-      Math.min(0.92, first.alpha + 0.08),
-    ]);
-  stops.sort((a, b) => a[0] - b[0]);
-  if (stops.length === 1) stops.push([stops[0][0] + 1, stops[0][1]]);
-  return `linear-gradient(90deg, ${stops
-    .map(([x, alpha]) => `rgb(0 0 0 / ${alpha.toFixed(3)}) ${x.toFixed(1)}px`)
-    .join(", ")})`;
-}
-
-/** How dark the ink has turned along one row, as a shading gradient in
- *  the row's own pixels. Slow stretches turn darker than quick ones, ink
- *  soaks in darker the longer it has been down, so a held word darkens as
- *  it is drawn, and a rest between words soaks in darker still. */
-function laneShade(
-  lane: Lane,
-  offset: number,
-  pieces: Piece[],
-  em: number,
-  time: number,
-) {
-  const stops: [number, number][] = [];
-  for (const stretch of lane.stretches) {
-    const piece = pieces[stretch.index];
-    if (time <= piece.start_ms) continue;
-    // Ink soaks in over the time since the pen reached the stretch.
-    const soaked = 1 - Math.exp(-(time - piece.start_ms) / 700);
-    const depth =
-      inkDepth(stretch.width, piece.end_ms - piece.start_ms) * soaked;
-    stops.push([(stretch.left + stretch.right) / 2 - offset, depth]);
-    const next = pieces[stretch.index + 1];
-    const rest = next ? restMark(piece, next, time) : 0;
-    if (rest) {
-      const at = stretch.right - offset;
-      stops.push(
-        [at - 0.3 * em, depth],
-        [at - 0.08 * em, Math.min(0.55, depth + 0.25 * rest)],
-        [at + 0.04 * em, Math.min(0.55, depth + 0.25 * rest)],
-      );
-    }
-  }
-  if (!stops.length) return "none";
-  stops.sort((a, b) => a[0] - b[0]);
-  if (stops.length === 1) stops.push([stops[0][0] + 1, stops[0][1]]);
-  return `linear-gradient(90deg, ${stops
-    .map(([x, depth]) => `rgb(0 0 0 / ${depth.toFixed(3)}) ${x.toFixed(1)}px`)
-    .join(", ")})`;
-}
-
-/** The felt tip's edges never run quite straight: a gently wavering band
- *  shape, tiled along the row at a fixed size so it never stretches. */
-const WAVER = `url("data:image/svg+xml,${encodeURIComponent(
-  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><path d='M0 2C14 1 32 3 50 1.5S86 1 100 2L100 98C86 99 66 97 50 98.5S14 99 0 98Z'/></svg>",
-)}")`;
 
 /** Small steady variations per row, so strokes look drawn by hand. */
 function wobble(seed: number) {
@@ -511,7 +241,7 @@ function paint(
       : undefined;
     const origin = left + (outline?.x ?? 0);
     const shade = laneShade(lane, origin, pieces, em, time);
-    const mask = `${laneMask(lane, origin, pieces, em, time)}, ${WAVER}`;
+    const mask = laneMask(lane, origin, pieces, em, time);
     const size = `100% 100%, ${(2.8 * em).toFixed(1)}px 100%`;
     const place = `0 0, ${((wobble(seed - index) + 0.5) * 2.8 * em).toFixed(1)}px 0`;
     band.style.transform = outline ? `${stroke} translate(${outline.x}px, ${outline.y}px)` : stroke;
