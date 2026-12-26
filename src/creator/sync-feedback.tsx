@@ -1,3 +1,4 @@
+import { exceedsUtf8Limit } from "../utf8-limit";
 import { listen, preventDefault } from "../listen";
 import { newsDate } from "../news-date";
 import { ReviewSkeleton } from "../review-skeleton";
@@ -80,7 +81,7 @@ function FeedbackReply({ host, submission, onSent }: { host: Host; submission: R
   const [error, setError] = useState<string>();
   const inFlight = useRef(false);
   const text = draft.trim();
-  const tooLong = new TextEncoder().encode(text).length > 4000;
+  const tooLong = exceedsUtf8Limit(text, 4000);
   const replyInput = useReviewField(host, value => { setDraft(value); setError(undefined); });
 
   async function send() {

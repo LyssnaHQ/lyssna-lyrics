@@ -1,3 +1,4 @@
+import { exceedsUtf8Limit } from "./utf8-limit";
 import { downloadBlob } from "./download";
 import type { Line, Lyrics, Word } from "./lyssna/types";
 import type { TransferLyrics } from "./lyssna/transfer-format";
@@ -395,7 +396,7 @@ export function hasTemporaryTtml(trackId?: string) {
 }
 
 function validateImport(entry: TransferLyrics) {
-  if (!isSongUri(entry.uri) || new TextEncoder().encode(entry.text).length > 2_000_000) {
+  if (!isSongUri(entry.uri) || exceedsUtf8Limit(entry.text, 2_000_000)) {
     throw new Error("Choose a TTML or LRC file under 2 MB for a Spotify track.");
   }
   readImport(entry, 0);

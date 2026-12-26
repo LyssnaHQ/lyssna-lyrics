@@ -1,3 +1,4 @@
+import { exceedsUtf8Limit } from "../utf8-limit";
 // Version 1 wire format shared by both Lyssna apps.
 export type SettingsRecord = Record<string, unknown>;
 export type TransferLyrics = {
@@ -34,7 +35,7 @@ function requireRecord(value: unknown, name: string): asserts value is SettingsR
   if (!isRecord(value)) throw new Error(`Invalid ${name} in the settings file.`);
 }
 export function parseTransfer(text: string): SettingsTransfer {
-  if (new TextEncoder().encode(text).length > TRANSFER_LIMIT) throw new Error("Settings files must be under 100 MB.");
+  if (exceedsUtf8Limit(text, TRANSFER_LIMIT)) throw new Error("Settings files must be under 100 MB.");
   const value: unknown = JSON.parse(text, (key, item) => {
     if (["__proto__", "prototype", "constructor"].includes(key)) throw new Error("Unsafe key in the settings file.");
     return item;
@@ -66,7 +67,7 @@ export function parseTransfer(text: string): SettingsTransfer {
     if (typeof item.uri !== "string" || item.uri.length > 512 || /[\x00-\x1f]/.test(item.uri)) throw new Error("Invalid lyric track URI.");
     if (item.key !== undefined && (typeof item.key !== "string" || !/^[a-f0-9]{64}$/.test(item.key))) throw new Error("Invalid lyric key.");
     if (!item.uri && !item.key) throw new Error("A lyric entry has no track association.");
-    if (!["ttml", "lrc", "json"].includes(String(item.kind)) || typeof item.text !== "string" || new TextEncoder().encode(item.text).length > 2_000_000) throw new Error("Invalid lyric file (maximum 2 MB per song).");
+    if (!["ttml", "lrc", "json"].includes(String(item.kind)) || typeof item.text !== "string" || exceedsUtf8Limit(item.text, 2_000_000)) throw new Error("Invalid lyric file (maximum 2 MB per song).");
     for (const key of ["name", "artists", "image"]) if (item[key] !== undefined && (typeof item[key] !== "string" || (item[key] as string).length > 4096)) throw new Error("Invalid lyric metadata.");
     const identity = item.uri || String(item.key);
     if (seen.has(identity)) throw new Error("The export contains duplicate lyric tracks.");
