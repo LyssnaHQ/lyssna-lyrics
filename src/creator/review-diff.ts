@@ -15,7 +15,7 @@ const RETIMED_MS = 40;
 
 // Normalize each line once. Identical drafts and ordinary retiming passes
 // need no suffix index. Only build it after the first differing line.
-function compareLines<T>(
+export function compareLines<T>(
   base: T[], head: T[], key: (line: T) => string,
   same: (before: T, after: T) => void,
   removed: (line: T) => void, added: (line: T) => void,

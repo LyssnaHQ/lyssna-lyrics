@@ -4,102 +4,12 @@ import { parseLocalTtml } from "../local-lyrics";
 import { readLyssnaLyrics, withoutLinkOffset } from "../lyssna-provider";
 import { within } from "../remote-lyrics";
 import { creatorSpotifyTrack } from "./track-metadata";
-import { diffLines, revisionTtml } from "./review-api";
+import { revisionTtml } from "./review-api";
+import { compareSync, heading, voice, words, type Row } from "./sync-comparison";
 import { formatTime } from "./ttml-creator-model";
-import type { Line, Lyrics, Track, Word } from "./types";
+import type { Line, Lyrics, Track } from "./types";
 
 type Original = NonNullable<Lyrics["appleOriginal"]>;
-type Change = "Sections" | "Syllables" | "Timing" | "Lyrics" | "Singers" | "Background vocals" | "Translations" | "Romanization";
-type Row = { before?: Line; after?: Line; changes: Change[]; splits: Set<number>; times: Set<number> };
-const heading = (line: Line) => [line.section, line.section_singer].filter(Boolean).join(" - ");
-const moved = (a: number, b: number) => Math.abs(a - b) > 1;
-
-// TTML spaces separate words. Adjacent timed spans within one word are syllables.
-function words(line: Line) {
-  const groups: Word[][] = [];
-  let space = true;
-  for (const part of line.words) {
-    if (!part.text.trim()) {
-      space ||= /\s/u.test(part.text);
-      continue;
-    }
-    if (space || /^\s/u.test(part.text)) groups.push([]);
-    groups[groups.length - 1].push(part);
-    space = /\s$/u.test(part.text);
-  }
-  return groups;
-}
-const cuts = (parts: Word[]) => parts.slice(0, -1).map(part => part.text.trim().length).join(",");
-const voice = (line: Line, part: Word) => part.sung_by ?? line.sung_by ?? "first";
-function vocals(line: Line) {
-  const runs: { singer: string; start: number }[] = [];
-  let offset = 0;
-  for (const part of line.words) {
-    const length = part.text.replace(/[\p{P}\s]/gu, "").length;
-    if (!length) continue;
-    const singer = voice(line, part);
-    if (runs.at(-1)?.singer !== singer) runs.push({ singer, start: offset });
-    offset += length;
-  }
-  return JSON.stringify([line.opposite, line.voiceColors, runs]);
-}
-
-function compare(base: Lyrics, xml: string, apple: boolean) {
-  const before = base.lines;
-  const after = parseLocalTtml(xml).lines;
-  if (before.length * after.length > 4_000_000) throw new Error("Too many lines to compare.");
-  const key = (line: Line) => ({ text: line.text.replace(/[\p{P}\s]/gu, "") || line.text });
-  const alignment = diffLines(before.map(key), after.map(key));
-  let i = 0, j = 0;
-  const rows: Row[] = alignment.map(op => ({
-    before: op.kind === "added" ? undefined : before[i++],
-    after: op.kind === "removed" ? undefined : after[j++],
-    changes: [], splits: new Set(), times: new Set(),
-  }));
-  const deltas = rows.flatMap(({ before: a, after: b }) => a && b ? [b.start_ms - a.start_ms] : []).sort((a, b) => a - b);
-  const median = deltas[Math.floor(deltas.length / 2)];
-  const shift = deltas.length >= 4 && moved(median, 0) &&
-    deltas.filter(d => !moved(d, median)).length >= deltas.length * 0.8 ? median : 0;
-  const counts = new Map<Change, number>();
-  let retained = false;
-  let matched = 0;
-  for (const row of rows) {
-    const { before: a, after: b, changes, splits, times } = row;
-    if (!a || !b) {
-      changes.push((a ?? b)?.background ? "Background vocals" : "Lyrics");
-      if ((a ?? b)?.section) changes.push("Sections");
-    } else {
-      matched++;
-      if (a.text !== b.text) changes.push(a.background && b.background ? "Background vocals" : "Lyrics");
-      if (heading(a) !== heading(b)) changes.push("Sections");
-      if (a.background !== b.background) changes.push("Background vocals");
-      if (vocals(a) !== vocals(b)) changes.push("Singers");
-      if (a.translation !== b.translation) changes.push("Translations");
-      if (a.romanization !== b.romanization) changes.push("Romanization");
-      const old = words(a), next = words(b);
-      const startMoved = moved(a.start_ms + shift, b.start_ms);
-      retained ||= Math.abs(a.start_ms + shift - b.start_ms) <= 50;
-      for (let k = 0; k < Math.max(old.length, next.length); k++) {
-        const left = old[k], right = next[k];
-        if (!left || !right) { times.add(k); continue; }
-        const split = cuts(left) !== cuts(right);
-        if (split) splits.add(k);
-        const changed = moved(left[0].start_ms + shift, right[0].start_ms);
-        retained ||= Math.abs(left[0].start_ms + shift - right[0].start_ms) <= 50;
-        // Ignore new internal edges when only the syllable count changed.
-        if (changed || moved(left.at(-1)!.end_ms + shift, right.at(-1)!.end_ms) ||
-          (!split && left.some((part, n) => moved(part.start_ms + shift, right[n].start_ms) ||
-            moved(part.end_ms + shift, right[n].end_ms)))) times.add(k);
-      }
-      if (splits.size) changes.push("Syllables");
-      if (times.size || startMoved || moved(a.end_ms + shift, b.end_ms)) changes.push("Timing");
-    }
-    for (const change of changes) counts.set(change, (counts.get(change) ?? 0) + 1);
-  }
-  // Skip a complete retime. A uniform shift still uses the Apple sync.
-  if (apple && matched && !retained) return;
-  return { rows, counts, shift };
-}
 
 type Baseline = { kind: "Apple Music" | "community sync" | "previous submission"; lyrics?: Lyrics };
 
@@ -150,7 +60,7 @@ export function useSyncComparison(request: Request | undefined, xml: string) {
     if (!base) return;
     if (!base.lyrics) return "unavailable" as const;
     try {
-      const diff = compare(withoutLinkOffset(base.lyrics), xml, base.kind === "Apple Music");
+      const diff = compareSync(withoutLinkOffset(base.lyrics).lines, parseLocalTtml(xml).lines, base.kind === "Apple Music");
       return diff && { ...diff, kind: base.kind };
     } catch { return "unavailable" as const; }
   }, [loaded, request, xml]);
@@ -161,10 +71,11 @@ export type SyncComparison = ReturnType<typeof useSyncComparison>;
 
 function Side({ line, row, label }: { line: Line; row: Row; label: string }) {
   const groups = words(line);
+  const section = heading(line);
   return <div className="sync-diff-side">
     <small>{label}</small>
     <div>
-      {heading(line) && <strong>{heading(line)}</strong>}
+      {section && <strong>{section}</strong>}
       {row.changes.includes("Timing") && <time>{formatTime(line.start_ms)} - {formatTime(line.end_ms)}</time>}
       {row.changes.includes("Singers") && <small>{line.opposite ? "Right" : "Left"} · {[...new Set(line.words.map(part => voice(line, part)))].join(", ")}
         {line.voiceColors && Object.entries(line.voiceColors).map(([name, color]) => <span key={name} style={{ color }}> {name}</span>)}</small>}
