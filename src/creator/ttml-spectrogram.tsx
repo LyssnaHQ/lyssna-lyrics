@@ -1,3 +1,4 @@
+import { bytesToHex } from "../hex";
 import { cancelEvent, preventDefault, stopPropagation } from "../listen";
 import { readLocalJson, writeLocalJson } from "../local-storage";
 import { type creatorTimeline, previewTimeline } from "./creator-timeline";
@@ -547,7 +548,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       position = (positions[index] + positions[index - 1]) / 2;
     }
     const at = Math.round(position * 255) * 4;
-    const color = "#" + Array.from(table.subarray(at, at + 3), byte => byte.toString(16).padStart(2, "0")).join("");
+    const color = "#" + bytesToHex(table.subarray(at, at + 3));
     setCustomStops([...customStops, { position: Math.round(position * 1000) / 1000, color }]);
   }
 

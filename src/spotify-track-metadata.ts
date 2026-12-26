@@ -1,3 +1,4 @@
+import { bytesToHex } from "./hex";
 import { deleteIfCurrent, setBounded } from "./bounded-cache";
 import type { TtmlTrack } from "./host";
 import { spotifyHex, spotifyId } from "./spotify-id";
@@ -81,7 +82,7 @@ function fromProtobuf(bytes: Uint8Array): NativeTrack {
       const artist = new Map(fields(field));
       const gid = artist.get(1);
       track.artist!.push({ name: fieldText(artist.get(2)), gid: gid instanceof Uint8Array && gid.length === 16
-        ? Array.from(gid, byte => byte.toString(16).padStart(2, "0")).join("") : undefined });
+        ? bytesToHex(gid) : undefined });
     }
     if (number === 5) track.number = signed(field);
     if (number === 6) track.disc_number = signed(field);

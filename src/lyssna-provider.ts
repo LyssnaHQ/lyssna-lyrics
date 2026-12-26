@@ -1,3 +1,4 @@
+import { bytesToHex } from "./hex";
 import { deleteIfCurrent, setBounded, trimCache } from "./bounded-cache";
 import { retryAfterMs } from "./retry-after";
 import type { Host, Track } from "./host";
@@ -861,7 +862,7 @@ async function parseLyrics(value: LyricsView, isrc?: string, duration?: number):
     : undefined;
   const appleOriginal: Lyrics["appleOriginal"] = hash && value.apple_id && isrc ? {
     apple_id: value.apple_id, isrc, timing_kind: "word",
-    sha256: Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join(""),
+    sha256: bytesToHex(new Uint8Array(hash)),
   } : undefined;
   const offset = value.offset_ms;
   const result: Lyrics = {

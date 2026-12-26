@@ -1,3 +1,4 @@
+import { bytesToHex } from "../hex";
 import { readLocalJson } from "../local-storage";
 export const LEVEL_SPAN = 4;
 
@@ -99,7 +100,7 @@ export function paletteStops(palette: Palette, custom: ColorStop[]): ColorStop[]
   const table = paletteTable(palette);
   return [0, 64, 128, 191, 255].map(index => ({
     position: index / 255,
-    color: "#" + Array.from(table.subarray(index * 4, index * 4 + 3), byte => byte.toString(16).padStart(2, "0")).join(""),
+    color: "#" + bytesToHex(table.subarray(index * 4, index * 4 + 3)),
   }));
 }
 
