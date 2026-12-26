@@ -49,12 +49,15 @@ export function offlineReader(buffer: ArrayBuffer) {
   }
   if (cursor !== bytes.length) throw new Error("Invalid reading table");
 
+  // Cache at most 19 x 21 prefixes instead of 11,172 full syllables.
+  const hangul: string[] = [];
   function lookup(code: number) {
     if (code >= 0x4e00 && code < 0xa000) return terms[han[code - 0x4e00]];
     if (code >= 0xac00 && code <= 0xd7a3) {
-      // Hangul combines 19 initials, 21 medials and 28 finals.
       const offset = code - 0xac00;
-      return initial[Math.floor(offset / 588)] + medial[Math.floor(offset / 28) % 21] + final[offset % 28];
+      const index = Math.floor(offset / 28);
+      const prefix = hangul[index] ??= initial[Math.floor(index / 21)] + medial[index % 21];
+      return prefix + final[offset % 28];
     }
     const index = code >>> 8;
     let page = pages[index];
