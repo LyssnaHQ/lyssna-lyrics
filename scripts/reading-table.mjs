@@ -1,16 +1,18 @@
 import { readFile } from "node:fs/promises";
 
-// Adjacent entries in a script often share a prefix. Codes 3 through 9
-// reuse up to seven characters from the previous entry on this page.
-// Each page can still be split independently on its first lookup.
+// Each entry starts with a prefix length or the first letter with its
+// high bit set. A zero marks an empty entry. The suffix stays ASCII.
 function packPage(values) {
-  return values.map((text, index) => {
+  return Array.from(values, (text, index) => {
+    if (!text) return "\0";
     const previous = values[index - 1];
-    if (!previous) return text;
     let length = 0;
-    while (length < 7 && length < text.length && text[length] === previous[length]) length++;
-    return length ? String.fromCharCode(2 + length) + text.slice(length) : text;
-  }).join("\0");
+    if (previous) {
+      while (length < 7 && length < text.length && text[length] === previous[length]) length++;
+    }
+    return length ? String.fromCharCode(length) + text.slice(length)
+      : String.fromCharCode(text.charCodeAt(0) | 128) + text.slice(1);
+  }).join("");
 }
 
 // Rows are keyed by their first Unicode code point, with 16 entries in
@@ -39,7 +41,10 @@ export async function readingTable(path) {
   const terms = [...frequency.keys()].sort((a, b) => frequency.get(b) - frequency.get(a));
   if (terms.some(text => /[^A-Za-z]/.test(text))) throw new Error("Invalid Han reading");
   const repeated = terms.findLastIndex(text => frequency.get(text) > 1) + 1;
-  if (repeated > 240 + 15 * 256) throw new Error("Too many repeated readings");
+  // Every direct code we give up buys 256 extended codes. Reserve 255
+  // for singletons and keep as many frequent terms as possible direct.
+  const direct = Math.min(255, 255 - Math.ceil((repeated - 255) / 255));
+  if (direct < 0) throw new Error("Too many repeated readings");
   const dictionary = terms.slice(0, repeated).concat(terms.slice(repeated).reverse());
   const index = new Map(terms.map((text, i) => [text, i]));
 
@@ -50,14 +55,21 @@ export async function readingTable(path) {
   for (const [i, text] of han.entries()) {
     const id = index.get(text);
     if (id >= repeated) codes[i] = 255;
-    else if (id < 240) codes[i] = id;
+    else if (id < direct) codes[i] = id;
     else {
-      codes[i] = 240 + ((id - 240) >> 8);
-      extra.push((id - 240) & 255);
+      codes[i] = direct + ((id - direct) >> 8);
+      extra.push((id - direct) & 255);
     }
   }
-  // Separate ASCII readings, pages and binary indices with distinct
-  // control bytes. Missing page entries are empty, including sparse gaps.
-  const rowsByPage = Object.entries(pages).map(([id, values]) => "\x01" + id + "\0" + packPage(values));
-  return [dictionary.join("\0"), rowsByPage.join("") + "\x02", codes, Buffer.from(extra)];
+  // A length prefix lets the reader skip untouched pages without scanning.
+  const entries = Object.entries(pages);
+  const chunks = [Buffer.from([1, direct, entries.length])];
+  for (const [id, values] of entries) {
+    const data = Buffer.from(packPage(values), "latin1");
+    const header = Buffer.alloc(3);
+    header[0] = Number(id);
+    header.writeUInt16LE(data.length, 1);
+    chunks.push(header, data);
+  }
+  return [dictionary.join("\0"), Buffer.concat(chunks), codes, Buffer.from(extra)];
 }

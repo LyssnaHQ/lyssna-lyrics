@@ -6,20 +6,22 @@ const initial = ["g", "gg", "n", "d", "dd", "r", "m", "b", "bb", "s", "ss", "", 
 const medial = ["a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "weo", "we", "wi", "yu", "eu", "yi", "i"];
 const final = ["", "g", "gg", "gs", "n", "nj", "nh", "d", "l", "lg", "lm", "lb", "ls", "lt", "lp", "lh", "m", "b", "bs", "s", "ss", "ng", "j", "c", "k", "t", "p", "h"];
 
-function unpackPage(page: string) {
+const pageEnd = (bytes: Uint8Array, offset: number) =>
+  offset + 2 + bytes[offset] + (bytes[offset + 1] << 8);
+
+function unpackPage(page: Uint8Array, offset: number) {
+  const end = pageEnd(page, offset);
   const values = new Array<string>(256);
   let previous = "";
-  let start = 0;
   let index = 0;
-  for (let i = 0; i <= page.length; i++) {
-    if (i < page.length && page.charCodeAt(i)) continue;
-    const code = page.charCodeAt(start);
-    const text = i === start ? "" : code < 10
-      ? previous.slice(0, code - 2) + page.slice(start + 1, i)
-      : page.slice(start, i);
-    values[index++] = text;
-    previous = text;
-    start = i + 1;
+  for (let i = offset + 2; i < end;) {
+    // A leading byte contains a shared prefix length or a marked first letter.
+    const marker = page[i++];
+    let text = marker >= 128 ? String.fromCharCode(marker - 128)
+      : marker ? previous.slice(0, marker) : "";
+    while (i < end && page[i] >= 10 && page[i] < 128)
+      text += String.fromCharCode(page[i++]);
+    values[index++] = previous = text;
   }
   return values;
 }
@@ -27,25 +29,29 @@ function unpackPage(page: string) {
 /** Read the compact dictionary created by scripts/reading-table.mjs. */
 export function offlineReader(buffer: ArrayBuffer) {
   const bytes = new Uint8Array(buffer);
-  const end = bytes.indexOf(2);
-  if (end < 0) throw new Error("Invalid reading table");
-  const [dictionary, ...rows] = new TextDecoder().decode(bytes.subarray(0, end)).split("\x01");
-  const terms = dictionary.split("\0");
-  // A song typically uses a handful of scripts. Split only those pages.
-  const pages: (string | string[])[] = [];
-  for (const row of rows) {
-    const start = row.indexOf("\0");
-    pages[Number(row.slice(0, start))] = row.slice(start + 1);
+  const first = bytes.indexOf(1);
+  if (first < 0) throw new Error("Invalid reading table");
+  const terms = new TextDecoder().decode(bytes.subarray(0, first)).split("\0");
+  // Keep one packed buffer and replace offsets with decoded pages on demand.
+  const pages: (number | string[])[] = [];
+  const direct = bytes[first + 1];
+  let remaining = bytes[first + 2];
+  let offset = first + 3;
+  for (let i = 0; i < remaining; i++) {
+    const id = bytes[offset++];
+    pages[id] = offset - first;
+    offset = pageEnd(bytes, offset);
   }
+  let packed: Uint8Array | undefined = bytes.slice(first, offset);
   // Each Han character has one code. Only uncommon readings have
   // additional bytes. Singletons count back from the end of the table.
-  let cursor = end + 1 + (0xa000 - 0x4e00);
-  const han = new Uint16Array(bytes.subarray(end + 1, cursor));
+  let cursor = offset + (0xa000 - 0x4e00);
+  const han = new Uint16Array(bytes.subarray(offset, cursor));
   let single = terms.length;
   for (let i = 0; i < han.length; i++) {
     const code = han[i];
-    if (code === 255) han[i] = --single;
-    else if (code >= 240) han[i] = 240 + (code - 240) * 256 + bytes[cursor++];
+    if (code >= direct)
+      han[i] = code === 255 ? --single : direct + (code - direct) * 256 + bytes[cursor++];
   }
   if (cursor !== bytes.length) throw new Error("Invalid reading table");
 
@@ -61,7 +67,10 @@ export function offlineReader(buffer: ArrayBuffer) {
     }
     const index = code >>> 8;
     let page = pages[index];
-    if (typeof page === "string") page = pages[index] = unpackPage(page);
+    if (typeof page === "number") {
+      page = pages[index] = unpackPage(packed!, page);
+      if (--remaining === 0) packed = undefined;
+    }
     return page?.[code & 255] ?? "";
   }
 
