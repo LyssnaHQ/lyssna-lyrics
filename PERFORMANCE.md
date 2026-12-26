@@ -88,6 +88,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 77999850 | Index ordered and paired vocals directly | 2,611,053 | 1,338.28 |
 | 62e28c30 | Cache authored end labels | 2,611,052 | 1,338.29 |
 | 35ed267a | Check clipping while converting to PCM | 2,611,198 | 1,338.39 |
+| a68d110f | Share filtered samples across recording offsets | 2,612,043 | 1,338.89 |
+| 277ae702 | Isolate capture batches and scan silence directly | 2,612,185 | 1,338.89 |
+| 2b77ecbc | Reuse capacity for long silent batches | 2,612,455 | 1,338.98 |
 
 ## Clean builds at 6761838c
 
@@ -197,6 +200,13 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **End labels.** Matched 44,634 values and 720,810 timing boundaries against 77999850. For 300,000 lookups, medians fell from 3.50 to 1.28 ms for complete word timing, 6.55 to 1.22 ms for line timing and 23.26 to 1.24 ms for unfinished words. Excludes React rendering.
 - **Capture.** Matched 21,386,536 converted samples, clipping flags and first-audible indices against 62e28c30 including every signed 24-bit half step, random Float32 bit patterns and silence. Eleven-run medians for 140 batches of 9,600 samples fell from 10.65 to 2.91 ms for unclipped signal, 16.76 to 4.15 ms for opening silence and 3.87 to 2.90 ms for clipped signal after reporting. This measures conversion and detection only.
 - **Minifier.** Three more passes on the e4ca3a95 payload saved zero bytes. Kept the single pass.
+
+## Recording and bundle experiments
+
+- **Offset search.** Matched 4,520 results against 2d846e8f, including 2,423 matches found, with noise, sustained signals, unordered ranges, narrow windows, competing peaks and invalid samples. Nine-run medians for a noisy full-range search at 48 kHz fell from 3.72 to 1.97 ms for alignment and 1.93 to 1.30 ms on one side of a gap. At 96 kHz the same cases fell from 7.53 to 3.95 and 7.20 to 4.73 ms. An 85 ms probe at 48 kHz uses 5,824 bytes of filtered reference storage. Keeping all filtered samples cost about 180 kB. Using a second buffer for narrow searches slowed a four-frame range from 27 to 43 microseconds. Kept direct reads for short ranges and individual offsets.
+- **Batch processing.** Compared samples, pending ranges, silence resets and diagnostic events after 11,830 inputs at seven sample rates, including 1,147 dropout detections. Against a68d110f, eleven-run medians for 240 stereo batches of 9,600 samples with a signal only at the end fell from 16.47 to 5.20 ms. Very quiet nonzero batches fell from 14.05 to 2.02 ms.
+- **Silent buffers.** Repeated the same comparisons against 277ae702. For 80 batches at 48 kHz with signal in the first batch, median processing fell from 17.67 to 2.87 ms. Cumulative new buffer allocation fell from 121,305,600 to 14,278,520 bytes. The final buffer held 3,636,840 bytes versus 3,033,600 before. Doubling capacity retained 4,915,200 bytes. Growing by one third limited the spare memory. A separate 240-batch stress case with all zeros fell from 133.51 to 8.94 ms. Ordinary signal remained at 1.12 ms.
+- **Rejected encodings.** ASCII85 and Base91 reduced raw size by 64,502 and 80,265 bytes before decoder cost, but added 4,936 and 2,187 bytes to Node gzip. Sharing common UI strings before minification inhibited constant folding. After minification, expanding 5,217 references reproduced the original payload exactly and sharing saved 30,164 bytes. Vite build time rose from 314 to 610 ms median across seven runs and Node module parsing from 28.79 to 29.62 ms across 31 runs. Removed the transform.
 
 ## Follow-up measurements
 
