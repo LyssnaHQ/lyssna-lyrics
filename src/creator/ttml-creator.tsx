@@ -1476,7 +1476,7 @@ export function TtmlCreator({
       kind: "line",
     });
   };
-  const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
+  const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set());
   const pickedRef = useRef(picked);
   pickedRef.current = picked;
   const clearPicks = useCallback((keepLines = false) => {
@@ -3145,15 +3145,18 @@ export function TtmlCreator({
       current = false;
     };
   }, [barSlot, trackUri, waveform]);
-  const barSpans = useMemo(
-    () =>
-      lines.flatMap((_line, index) => {
-        if (index !== cursor.line && !picked.has(index)) return [];
-        const span = rowTiming.spans[index];
-        return span ? [{ start: span.start - heard, end: span.end - heard, current: true }] : [];
-      }),
-    [lines, rowTiming, cursor.line, picked, heard],
-  );
+  const barSpans = useMemo(() => {
+    // Preserve drawing order without visiting every unselected row.
+    const indices = [...picked];
+    if (!picked.has(cursor.line)) indices.push(cursor.line);
+    indices.sort((a, b) => a - b);
+    const selected = [];
+    for (const index of indices) {
+      const span = rowTiming.spans[index];
+      if (span) selected.push({ start: span.start - heard, end: span.end - heard, current: true });
+    }
+    return selected;
+  }, [rowTiming, cursor.line, picked, heard]);
   const typingInCreator = () => {
     const box = focused();
     return (
@@ -3228,6 +3231,8 @@ export function TtmlCreator({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [touring]);
 
+  const hasReadings = useMemo(() => lines.some(hasWordRoman), [lines]);
+  const hasLineTiming = useMemo(() => lines.some(line => line.lineTiming), [lines]);
   const timingProgress = useMemo(() => progress(lines), [lines]);
   const issues = useMemo(() => problems(timingProgress, lineSync), [timingProgress, lineSync]);
   const { done, total, lineTimed, completeLines, totalLines } = timingProgress;
@@ -4127,13 +4132,13 @@ export function TtmlCreator({
               {!lineSync && showShortcut("readings") && <button
                 className={`ttml-roman-toggle${syncRoman ? " active" : ""}`}
                 aria-pressed={syncRoman}
-                disabled={textLocked || !lines.some(hasWordRoman)}
+                disabled={textLocked || !hasReadings}
                 onClick={() => {
                   setTimeReadings(!syncRoman);
                   writeStorage(SYNC_ROMAN_KEY, syncRoman ? null : "1");
                 }}
                 title={
-                  lines.some(hasWordRoman)
+                  hasReadings
                     ? "Show each word's romanization instead of its text"
                     : "Fill in word readings or use Auto romanize first"
                 }
@@ -4162,7 +4167,7 @@ export function TtmlCreator({
               </button>}
               {showShortcut("clearTiming") && <button
                 onClick={() => setLines(clearAll(lines, textLocked))}
-                disabled={!done && !lines.some(line => line.lineTiming)}
+                disabled={!done && !hasLineTiming}
                 title="Clear every timing"
                 aria-label="Clear every timing"
               >
