@@ -57,6 +57,7 @@ licenses.push(readFileSync("crates/wrapped-audio/THIRD_PARTY_LICENSES.txt", "utf
 // Use line comments so a third-party notice can contain a literal block-comment terminator.
 const header = [notices.trim(), ...licenses].join("\n\n").split(/\r?\n/).map((line) => `// ${line}`).join("\n");
 const bundle = `${header}\n${readFileSync(payload, "utf8")}`;
+console.log(`Bundle including notices: ${Buffer.byteLength(bundle)} bytes`);
 if (hiddenBuild) {
   const key = randomBytes(24).toString("base64url");
   const folder = join(host, "builds", "hidden", key);

@@ -1,5 +1,11 @@
+// Spotify versions on older Chromium builds still need the atob fallback.
+const { fromBase64 } = Uint8Array as Uint8ArrayConstructor & {
+  fromBase64?: (input: string) => Uint8Array<ArrayBuffer>;
+};
+
 /** Decode embedded gzip data without fetching a data URL under Spotify's CSP. */
 export function inflate(base64: string): Response {
+  if (fromBase64) return decompress(fromBase64(base64));
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
@@ -13,7 +19,7 @@ export function decompress(bytes: BlobPart): Response {
 
 /** Import a standalone module from the bundle or a verified optional asset. */
 export async function importModule<T>(source: Response): Promise<T> {
-  const blob = new Blob([await source.arrayBuffer()], { type: "text/javascript" });
+  const blob = new Blob([await source.blob()], { type: "text/javascript" });
   const url = URL.createObjectURL(blob);
   try {
     return await import(/* @vite-ignore */ url);
