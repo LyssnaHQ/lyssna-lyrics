@@ -3223,7 +3223,8 @@ export function formatTime(ms: number): string {
   const minutes = Math.floor(total / 60000);
   const seconds = Math.floor((total % 60000) / 1000);
   const millis = total % 1000;
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${String(millis).padStart(3, "0")}`;
+  const fraction = millis < 10 ? "00" + millis : millis < 100 ? "0" + millis : millis;
+  return `${minutes < 10 ? "0" + minutes : minutes}:${seconds < 10 ? "0" + seconds : seconds}.${fraction}`;
 }
 
 export const filled = (values: string[]) => [
