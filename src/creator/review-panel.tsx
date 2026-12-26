@@ -6,7 +6,7 @@ import { ReviewSkeleton } from "../review-skeleton";
 import { ClipboardSection, JumpMenu } from "../clipboard-section";
 import { QueueRow, type PendingSubmission } from "../sync-queue";
 import { SyncFeedback } from "./sync-feedback";
-import { isReviewerNotification, newestFirst } from "./submission-feedback";
+import { newestFirst } from "./submission-feedback";
 import { useClipboardActivity, useClipboardQueue, type PendingQueue } from "./clipboard-queue";
 import { assistHints } from "./assist";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
@@ -58,7 +58,7 @@ import {
 import { applySongDraftToReview, matchesReview, resumeReviewLines, reviewMetadata, reviewTtmlWithEdits, type ReviewDraft, type ReviewEditor, type ReviewOpen, type ReviewPreview } from "./review-editor";
 import { ignoredReviews, ignoreReasons } from "./review-ignore";
 import { useReviewLock, type ReviewLockView } from "./review-lock";
-import { readReviewActivity, readReviewHistory, saveReviewActivity, saveReviewHistory, type ReviewHistorySnapshot } from "./review-history-storage";
+import { reviewNotifications, useReviewHistory } from "./review-history";
 import { formatReviewQuote, type ReviewQuote } from "./review-quotes";
 import { ReviewThread, ReviewUsername } from "./review-thread";
 import { SongSheetScope } from "../song-sheet";
@@ -75,7 +75,6 @@ import {
   isSelfApprovedSubmission,
   reviewComments,
   reviewDecisionLabel,
-  reviewHistory,
   canReview,
   reviewSubmission,
   reviewTimeline,
@@ -118,103 +117,8 @@ const activityTime = (submission: ReviewSubmission, activity: Map<string, number
     ? Math.max(Date.parse(submission.last_activity_at ?? "") || 0, activity.get(submission.id) ?? 0)
     : 0;
 
-function useReviewHistory(account: string | undefined, notifications: LyssnaNotifications) {
-  const [page, setPage] = useState<ReviewHistorySnapshot>();
-  const [ready, setReady] = useState(!account);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState<string>();
-  const pending = useRef(false);
-  const lastRequestAt = useRef(-Infinity);
-  const [activity, setActivity] = useState(() => readReviewActivity(account));
-  const { entries } = useSyncExternalStore(notifications.subscribe, notifications.snapshot);
-
-  const rememberActivity = useCallback((events: [string, number][]) => {
-    setActivity(previous => {
-      let next: Map<string, number> | undefined;
-      for (const [id, at] of events) {
-        if (!Number.isFinite(at) || at <= ((next ?? previous).get(id) ?? 0)) continue;
-        (next ??= new Map(previous)).set(id, at);
-      }
-      return next ?? previous;
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!account || readActAs()) return;
-    rememberActivity(entries.flatMap(entry => {
-      const id = entry.payload?.submission_id;
-      if (id && (entry.kind === "submission.reply" || entry.kind === "submission.comment" ||
-        entry.kind === "submission.changes_requested" || entry.kind === "submission.edited")) {
-        return [[id, Date.parse(entry.created_at)] as [string, number]];
-      }
-      return [];
-    }));
-  }, [account, entries, rememberActivity]);
-
-  useEffect(() => { if (account) saveReviewActivity(account, activity); }, [account, activity]);
-
-  useEffect(() => {
-    if (!account) return;
-    let active = true;
-    void readReviewHistory(account).then(saved => {
-      if (active) setPage(saved);
-    }).catch(() => {}).finally(() => {
-      if (active) setReady(true);
-    });
-    return () => { active = false; };
-  }, [account]);
-
-  useEffect(() => {
-    if (account && ready && page) void saveReviewHistory(account, page).catch(() => {});
-  }, [account, ready, page]);
-
-  const load = useCallback(async (offset: number, limit: number) => {
-    if (pending.current) return;
-    pending.current = true;
-    lastRequestAt.current = performance.now();
-    setLoading(true);
-    setFailed(undefined);
-    try {
-      const result = await reviewHistory(offset, limit);
-      const checked = Date.now();
-      setPage(previous => {
-        const existing = offset ? previous : undefined;
-        const checkedAt = new Map(existing?.checkedAt);
-        const items = existing ? [...existing.items] : [];
-        for (const item of result.items) {
-          if (checkedAt.has(item.id)) continue;
-          checkedAt.set(item.id, checked);
-          items.push(item);
-        }
-        return { nextOffset: result.nextOffset, items, checkedAt, refreshedAt: existing?.refreshedAt ?? checked };
-      });
-    } catch (error) {
-      setFailed(error instanceof Error ? error.message : String(error));
-    } finally {
-      pending.current = false;
-      setLoading(false);
-    }
-  }, []);
-
-  const remember = useCallback((submission: ReviewSubmission) => {
-    const checked = Date.now();
-    setPage(previous => {
-      if (!previous) return previous;
-      const reviewed = reviewDecisionLabel(submission.status);
-      const items = previous.items.filter(item => item.id !== submission.id);
-      if (reviewed) items.unshift(submission);
-      if (!reviewed && items.length === previous.items.length) return previous;
-      const checkedAt = new Map(previous.checkedAt);
-      if (reviewed) checkedAt.set(submission.id, checked);
-      else checkedAt.delete(submission.id);
-      return { ...previous, items, checkedAt };
-    });
-  }, []);
-
-  return { page, ready, loading, failed, load, remember, lastRequestAt, activity, rememberActivity };
-}
-
-function ReviewList({ host, active, onPick, historyCache, queueItems, locks, activity, replies }: {
+function ReviewList({ host, active, onPick, historyCache, queueItems, locks, activity, replies, ignored }: {
+  ignored: ReturnType<typeof ignoredReviews.all>;
   replies?: ReadonlySet<string>;
   host: Host;
   active: boolean;
@@ -226,7 +130,6 @@ function ReviewList({ host, active, onPick, historyCache, queueItems, locks, act
 }) {
   const [opening, setOpening] = useState<string>();
   const [openError, setOpenError] = useState<string>();
-  const ignored = useSyncExternalStore(ignoredReviews.subscribe, ignoredReviews.all);
   const [showIgnored, setShowIgnored] = useState(false);
   const [ignoreInstrumentals, setIgnoreInstrumentals] = useState(true);
   const [ignoreSelfApproved, setIgnoreSelfApproved] = useState(true);
@@ -240,7 +143,9 @@ function ReviewList({ host, active, onPick, historyCache, queueItems, locks, act
   const items = history ? historyCache.page?.items : queueItems;
   const loading = history ? !historyReady || historyCache.loading : false;
   const failed = history ? historyCache.failed : undefined;
-  const hidden = items?.filter(item => ignored.has(item.id)).length ?? 0;
+  const unignored = useMemo(() => ignored.size ? queueItems?.filter(item => !ignored.has(item.id)) : queueItems,
+    [queueItems, ignored]);
+  const hidden = queueItems && unignored ? queueItems.length - unignored.length : 0;
   const historyItems = history ? historyCache.page?.items : undefined;
   const visibleHistory = useMemo(() => {
     if (!historyItems) return;
@@ -250,7 +155,7 @@ function ReviewList({ host, active, onPick, historyCache, queueItems, locks, act
     });
     return newestFirst(filtered, item => Math.max(reviewTime(item), activityTime(item, historyCache.activity)));
   }, [historyItems, ignoreInstrumentals, ignoreSelfApproved, historyCache.activity]);
-  const visible = history ? visibleHistory : showIgnored ? items : items?.filter(item => !ignored.has(item.id));
+  const visible = history ? visibleHistory : showIgnored ? queueItems : unignored;
   const historyFiltered = ignoreInstrumentals || ignoreSelfApproved;
   const historyOffset = history && !items ? 0 : nextOffset;
   const historyStart = useRef<HTMLDivElement>(null);
@@ -550,16 +455,11 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
   const { activity, remember } = useClipboardActivity(queue.reviews, account, enabled && reviewer);
   const ignored = useSyncExternalStore(ignoredReviews.subscribe, ignoredReviews.all);
   const changes = useMemo(() => newestFirst(queue.changes, reviewTime), [queue.changes]);
+  const { notified, replies } = useMemo(() => reviewNotifications(entries), [entries]);
   const sections = useMemo(() => {
     const followUps: ReviewSubmission[] = [];
     const priority: ReviewSubmission[] = [];
     const backlog: ReviewSubmission[] = [];
-    const notified = new Set(entries.filter(isReviewerNotification).map(entry => entry.payload?.submission_id));
-    const replies = new Set<string>();
-    for (const entry of entries) {
-      if (!entry.read && entry.kind === "submission.reply" && entry.payload?.submission_id)
-        replies.add(entry.payload.submission_id);
-    }
     for (const item of queue.reviews) {
       if (!reviewer || item.submitter_id === account) continue;
       const lock = locks ? locks[item.id] : item.review_lock;
@@ -567,9 +467,9 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
       if (started && !ignored.has(item.id)) followUps.push(item);
       else (item.priority ? priority : backlog).push(item);
     }
-    return { followUps, priority, backlog, replies };
-  }, [queue, activity, account, entries, locks, ignored, reviewer]);
-  const historyCache = useReviewHistory(reviewer ? account : undefined, notifications);
+    return { followUps, priority, backlog };
+  }, [queue.reviews, activity, account, notified, locks, ignored, reviewer]);
+  const historyCache = useReviewHistory(reviewer ? account : undefined, entries);
   const [notice, setNotice] = useState("");
   const { notice: decisionNotice, show: showDecisionNotice } = useSubmissionNotice(window);
   const { track, playing } = usePlayback(host);
@@ -662,7 +562,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
   };
   function reviewSection(title: string, rows: ReviewSubmission[]) {
     return <ClipboardSection title={title} count={rows.length}>
-      <ReviewList host={host} active={listActive} historyCache={historyCache} onPick={pick}
+      <ReviewList ignored={ignored} host={host} active={listActive} historyCache={historyCache} onPick={pick}
         queueItems={rows} locks={locks} activity={activity} />
     </ClipboardSection>;
   }
@@ -694,8 +594,8 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
         {reviewSection("Backlog", sections.backlog)}
         {!!changes.length && <ClipboardSection title="Changes Requested" count={changes.length} collapsed>
           <p className="review-empty">Each submitter has one priority slot. Requesting changes keeps that slot occupied.</p>
-          <ReviewList host={host} active={listActive} historyCache={historyCache} onPick={pick}
-            queueItems={changes} replies={sections.replies} />
+          <ReviewList ignored={ignored} host={host} active={listActive} historyCache={historyCache} onPick={pick}
+            queueItems={changes} replies={replies} />
         </ClipboardSection>}
       </> : <ClipboardSection title="Public Queue" count={publicRows.length}>
         {() => <div className="whats-new-pane">
@@ -727,7 +627,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
           footer={<>
             {reviewer && <ClipboardSection title="Review History" collapsed
               refreshing={historyCache.loading || !historyCache.ready} onRefresh={() => void historyCache.load(0, 120)}>
-              <ReviewList host={host} active={listActive} historyCache={historyCache} onPick={pick} />
+              <ReviewList ignored={ignored} host={host} active={listActive} historyCache={historyCache} onPick={pick} />
             </ClipboardSection>}
           </>}>
           {queueSections}
