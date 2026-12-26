@@ -237,6 +237,12 @@ export function visualRows(settings: Settings, onSettings: (patch: Partial<Setti
           "minimal overlapping lines background vocals keep",
         ),
         flag(
+          "lyrics_text_blur",
+          "Lyric text blur",
+          "Blur lines and section headings away from the line being sung. Off keeps all lyric text sharp.",
+          "blur blurry focus sharp clear text inactive lines",
+        ),
+        flag(
           "lyrics_early_scroll",
           "Early scroll",
           "Start moving to the next line a moment before it is sung.",

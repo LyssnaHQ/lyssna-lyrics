@@ -845,7 +845,8 @@ export function LyricsDisplay({
           : distant?.get(index);
         const past = !playing && scrollBoundary >= end;
         // NPV uses the same focus transition at 1/1.6 of the page's text size.
-        const blur = !lyrics.synced || captions || playing ? 0 : lineBlur(distance) * (compact ? 0.625 : 1);
+        const blur = settings.lyrics_text_blur === false || !lyrics.synced || captions || playing
+          ? 0 : lineBlur(distance) * (compact ? 0.625 : 1);
         return (
           <Fragment key={`${line.start_ms}-${index}`}>
             {waitingDots(gapsBeforeHeading.get(index))}
@@ -887,7 +888,7 @@ export function LyricsDisplay({
       })}
     </>;
   }, [lyrics, distant, provisional, ends, rowTime, scrollBoundary, active, primary, gapStart, gapsAfterLine, gapsBeforeHeading,
-    settings.reduce_motion, songVoices, voiceLead, voiceTime, fading, captions, compact, showSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts, tuning]);
+    settings.reduce_motion, settings.lyrics_text_blur, songVoices, voiceLead, voiceTime, fading, captions, compact, showSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts, tuning]);
   if (lyrics.instrumental)
     return (
       <div className="lyrics-message" data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}>

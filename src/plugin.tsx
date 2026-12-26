@@ -363,6 +363,7 @@ function TrackLyrics({ track, host, playing, settings, compact = false, view = w
       <span ref={playMarker} hidden />
       {gravity && rendered.synced && rendered.lines.some((line) => line.words.length)
         ? <SpaceGravityLyrics lyrics={rendered} time={time} reduceMotion={settings.reduce_motion}
+          textBlur={settings.lyrics_text_blur !== false}
           rainbow={settings.lyrics_rainbow}
           tuning={settings.lyrics_animator} visualiser={visualiser} onSeek={(ms) => seek(ms - (playing && settings.lyrics_seek_compensation ? 300 : 0))}
           wordDensity={settings.gravity_word_density}
