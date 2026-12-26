@@ -12,6 +12,23 @@ export const opusUri = (uri: string) => `opus:${uri}`;
 export const v3Uri = (uri: string) => "v3:" + uri;
 export const upgradeUri = (uri: string) => "v4:" + uri;
 
+// Queue the first request in the same turn that opens the transaction.
+export function recordingWrite(db: IDBDatabase) {
+  const transaction = db.transaction(["tiles", "tracks"], "readwrite");
+  const done = transactionDone(transaction);
+  const tiles = transaction.objectStore("tiles");
+  const tracks = transaction.objectStore("tracks");
+  return { transaction, done, tiles, tracks };
+}
+
+export function deleteRecordingEntries({ tiles, tracks }: ReturnType<typeof recordingWrite>, uri: string) {
+  const compact = opusUri(uri);
+  tiles.delete(tileRange(uri));
+  tiles.delete(tileRange(compact));
+  tracks.delete(uri);
+  tracks.delete(compact);
+}
+
 function recordingKeys(uri: string) {
   const v3 = v3Uri(uri);
   return [uri, opusUri(uri), v3, opusUri(v3), upgradeUri(uri)];
