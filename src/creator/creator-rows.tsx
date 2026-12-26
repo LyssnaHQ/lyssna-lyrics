@@ -1,3 +1,4 @@
+import { creatorTimeline } from "./creator-timeline";
 import { useMemo, type ReactNode } from "react";
 import {
   lineDirection, lineSpan, romanParts, romanPieces, timed, wordBounds, wordDirection,
@@ -43,7 +44,7 @@ export function useRowTiming(lines: CreatorLine[]) {
       readings.push(row.readings);
       for (const time of row.times) times.add(time);
     }
-    return { spans, readings, boundaries: [...times].sort((left, right) => left - right) };
+    return { spans, readings, timeline: creatorTimeline(lines, spans), boundaries: [...times].sort((left, right) => left - right) };
   }, [lines]);
 }
 

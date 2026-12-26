@@ -1,3 +1,4 @@
+import { cursorAt } from "./creator-timeline";
 import { renderUnits, rowLayout, useRowTiming } from "./creator-rows";
 import { ESTIMATED_ROW_HEIGHT, useRowWindow } from "./use-row-window";
 import { fileName, toTtml, untimedFormatTtml } from "./ttml-export";
@@ -125,7 +126,6 @@ import {
   insertBlankLine,
   insertLineCopies,
   joinHyphenated,
-  cursorAt,
   keepTimings,
   linesFromGenius,
   lyricsDifferForPreview,
@@ -135,7 +135,6 @@ import {
   detectLineSync,
   hasWordTiming,
   markLine,
-  singingAt,
   markEnd,
   markNext,
   markStart,
@@ -3075,7 +3074,7 @@ export function TtmlCreator({
       manualTimingCursor.current = undefined;
       timingScrollFromLine.current = undefined;
       const position = read();
-      const at = cursorAt(lines, position, rowTiming.spans);
+      const at = cursorAt(lines, position, rowTiming.timeline);
       const part = syncRoman ? rowTiming.readings[at.line]?.[at.unit]?.timings.findIndex(
         timing => position >= timing.start && position < timing.end) : undefined;
       setCursor(part !== undefined && part > 0 ? { ...at, part } : at);
@@ -3126,7 +3125,7 @@ export function TtmlCreator({
   }, [lines, cursor, centre, window]);
 
   // Overlapping lines sing together, including backing vocals.
-  const liveWords = useMemo(() => singingAt(lines, rowTiming.spans, position), [lines, rowTiming, position]);
+  const liveWords = useMemo(() => rowTiming.timeline.singingAt(position), [rowTiming, position]);
   const { playingLine, followLine } = liveWords;
   const liveWord = useMemo(() => {
     const shown = shownWord.current;

@@ -3409,21 +3409,6 @@ export function setLineText(
   );
 }
 
-export function cursorAt(lines: CreatorLine[], ms: number, spans = lines.map(line => lineSpan(line))): Cursor {
-  const { latest, playingLine: line } = singingAt(lines, spans, ms);
-  if (latest) return { line: latest.line, unit: latest.unit };
-  if (line < 0) return { line: 0, unit: 0 };
-  let unit = 0;
-  let latestStart = -Infinity;
-  lines[line].units.forEach((each, index) => {
-    if (each.start !== undefined && each.start <= ms && each.start >= latestStart) {
-      latestStart = each.start;
-      unit = index;
-    }
-  });
-  return { line, unit };
-}
-
 export function lineSpan(line: CreatorLine, onlyTimed = false) {
   const lineTiming = lineTimingOnly(line);
   if (lineTiming) return lineTiming;
@@ -3441,44 +3426,6 @@ export function lineSpan(line: CreatorLine, onlyTimed = false) {
     if (unit.end !== undefined) end = Math.max(end ?? -Infinity, unit.end);
   }
   return start === undefined ? null : { start, end: end ?? lastStart };
-}
-
-/** Lines and words sung at `position`; overlapping lines sing together. */
-export function singingAt(lines: CreatorLine[], spans: ReturnType<typeof lineSpan>[], position: number) {
-  const live = new Set<string>();
-  const singing = new Set<number>();
-  let latest: (Cursor & { start: number }) | null = null;
-  let playingLine = -1;
-  let latestLead = -1;
-  let activeLine = -1;
-  for (const [lineIndex, line] of lines.entries()) {
-    const span = spans[lineIndex];
-    if (!span || position < span.start) continue;
-    if (span.start >= (spans[playingLine]?.start ?? -Infinity)) playingLine = lineIndex;
-    if (!line.background && span.start >= (spans[latestLead]?.start ?? -Infinity)) latestLead = lineIndex;
-    if (position >= span.end) continue;
-    singing.add(lineIndex);
-    if (span.start >= (spans[activeLine]?.start ?? -Infinity)) activeLine = lineIndex;
-    for (const [unitIndex, unit] of line.units.entries()) {
-      if (
-        unit.start !== undefined &&
-        unit.end !== undefined &&
-        position >= unit.start &&
-        position < unit.end
-      ) {
-        live.add(`${lineIndex}:${unitIndex}`);
-        if (unit.start >= (latest?.start ?? -Infinity)) {
-          latest = { line: lineIndex, unit: unitIndex, start: unit.start };
-        }
-      }
-    }
-  }
-  return {
-    live, singing, latest,
-    playingLine: latest?.line ?? (activeLine >= 0 ? activeLine : playingLine),
-    // Follow the newest lead through gaps and overlaps, even when an older word is still singing.
-    followLine: latestLead >= 0 ? latestLead : playingLine,
-  };
 }
 
 export function problems(lines: CreatorLine[], byLine = false) {
