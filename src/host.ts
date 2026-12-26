@@ -4,10 +4,13 @@ import type { ComponentType, ReactElement, ReactNode } from "react";
 import { checkLocalPlayback, getConnectDevicesApi, isLocalDevice, requireLocalPlayback } from "./spotify-connect";
 import { hosts } from "./host-react";
 import { normalizeIsrc } from "./spotify-track-metadata";
-import { artistLabel, catalogueAlbum, catalogueArtist, catalogueId, cataloguePlaylist, catalogueTrack, isSongUri, localSongTags, spotifySongKey } from "./spotify-song";
-import { largestCover, type SpotifyImage } from "./spotify-album";
+import { catalogueAlbum, catalogueId, cataloguePlaylist, catalogueTrack, isSongUri, localSongTags, spotifySongKey } from "./spotify-song";
+import type { SpotifyImage } from "./spotify-album";
+import { albumArtwork, artwork, playbackTrack, type SpotifyTrack } from "./playback-track";
 import { attachSpotifyTooltip } from "./spotify-tooltip";
 import { catalogueArtists, createCatalogue, recordingCatalogue, type CatalogueArtists } from "./spotify-catalogue";
+
+export type { Track } from "./playback-track";
 
 type Removal = () => void;
 type RepeatMode = "off" | "context" | "track";
@@ -91,17 +94,6 @@ type CatalogueResult = {
   } };
 };
 export type CanvasInfo = { fileId?: string; type?: string; url?: string };
-type SpotifyTrack = {
-  uri?: string;
-  uid?: string;
-  name?: string;
-  provider?: string;
-  type?: string;
-  artists?: Array<{ name?: string; uri?: string; id?: string }>;
-  images?: SpotifyImage[];
-  album?: { uri?: string; name?: string; images?: SpotifyImage[]; release_date?: string; releaseDate?: string; upc?: string };
-  metadata?: Record<string, string>;
-};
 type PlayerState = {
   item?: SpotifyTrack;
   playbackId?: string;
@@ -228,8 +220,6 @@ type SpotiKit = {
 };
 
 export type Root = { render(node: ReactNode): void; unmount(): void };
-export type Track = { id: string; title: string; artists: string; artist?: string; artistUri?: string; cover: string;
-  artistLinks?: { name: string; uri?: string }[]; album?: string; albumUri?: string; albumUpc?: string; year?: string; isrc?: string; local?: true };
 type CatalogueAlbum = {
   uri?: string;
   name?: string;
@@ -266,17 +256,6 @@ export const spotikit = () => hosts.SpotiKit as (typeof hosts.SpotiKit & SpotiKi
 
 // Lyssna's player uses Lucide Mic2, an alias of MicVocal.
 export const lyssnaLogo = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 7.601-5.994 8.19a1 1 0 0 0 .1 1.298l.817.818a1 1 0 0 0 1.314.087L15.09 12"/><path d="M16.5 21.174C15.5 20.5 14.372 20 13 20c-2.058 0-3.928 2.356-6 2-2.072-.356-2.775-3.369-1.5-4.5"/><circle cx="16" cy="7" r="5"/></svg>';
-
-function artwork(url: string) {
-  return url.replace(/^spotify:image:/, "https://i.scdn.co/image/");
-}
-
-function albumArtwork(track: SpotifyTrack) {
-  const metadata = track.metadata;
-  const sized = metadata?.image_xlarge_url || metadata?.image_large_url;
-  if (sized) return artwork(sized);
-  return artwork(largestCover(track.album?.images, track.images, true) || metadata?.image_url || "");
-}
 
 const repeatModes = ["off", "context", "track"] as const;
 const djPlaylists = new Set([
@@ -590,33 +569,7 @@ export function getHost() {
       const uri = displayTrack()?.uri;
       return isSongUri(uri) ? uri : undefined;
     },
-    track(): Track | null {
-      const track = displayTrack();
-      const id = spotifySongKey(track?.uri);
-      if (!id || !track) return null;
-      const local = localSongTags(id);
-      const artist = track.artists?.[0];
-      const artistUri = [artist?.uri, track.metadata?.artist_uri, artist?.id && `spotify:artist:${artist.id}`]
-        .find((uri) => uri && catalogueArtist.test(uri));
-      const artistLinks = track.artists?.flatMap((artist, index) => artist.name ? [{
-        name: artist.name, uri: artist.uri || (artist.id ? `spotify:artist:${artist.id}` : index === 0 ? artistUri : undefined),
-      }] : []);
-      return {
-        id,
-        ...(local && { local: true }),
-        title: track.name || track.metadata?.title || local?.title || "",
-        artists: artistLabel(track.artists, true) || track.metadata?.artist_name || local?.artist || "",
-        artistUri,
-        artistLinks,
-        artist: artist?.name || track.metadata?.artist_name || local?.artist,
-        album: track.album?.name || track.metadata?.album_title || local?.album,
-        albumUri: track.album?.uri || track.metadata?.album_uri,
-        albumUpc: track.album?.upc ?? track.metadata?.album_upc,
-        isrc: normalizeIsrc(track.metadata?.isrc),
-        year: /^(\d{4})(?:-|$)/.exec(track.album?.release_date ?? track.album?.releaseDate ?? track.metadata?.album_release_date ?? "")?.[1],
-        cover: albumArtwork(track),
-      };
-    },
+    track: () => playbackTrack(displayTrack()),
     // Only a deliberate lyric click may seek the active Spotify Connect session.
     // Recording, repeat recovery and other automatic seeks stay local.
     async seekLyric(trackId: string, ms: number) {
