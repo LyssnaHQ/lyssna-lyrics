@@ -1,27 +1,18 @@
 import { useTrackLyrics } from "./use-track-lyrics";
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
-import { ChevronUp, Disc3, FilePenLine, FoldVertical, ListMusic, MessagesSquare, MicVocal, Music2, PanelLeftOpen, Settings as GearIcon, UnfoldVertical, X } from "lucide-react";
-import { getHost, type CanvasInfo, type Host, type Root, type Track } from "./host";
-import { createPortal } from "./host-dom";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { ListMusic, Music2, Settings as GearIcon, X } from "lucide-react";
+import { getHost, type CanvasInfo, type Host, type Root } from "./host";
 import { startBeatSaberLyrics } from "./beatsaber-lyrics";
-import { diagnosticLoggingEnabled, logDiagnostic, registerDiagnosticSampler, setDiagnosticLogging } from "./diagnostics";
-import { spotifySongKey, spotifySongUri } from "./spotify-song";
+import { diagnosticLoggingEnabled, logDiagnostic, setDiagnosticLogging } from "./diagnostics";
+import { spotifySongUri } from "./spotify-song";
 import { useArtworkColor } from "./lyssna/artwork-color";
 import { Ambience } from "./lyssna/ambience";
 import { setFrameCap } from "./lyssna/frame-cap";
-import { FullscreenHeartIcon, FullscreenPauseIcon, FullscreenPlayIcon, FullscreenRepeatIcon, FullscreenShuffleIcon, FullscreenVolumeIcon, SkipNextIcon, SkipPreviousIcon } from "./lyssna/fullscreen-icons";
-import { LyricsDisplay, LyricsSkeleton, WriterCredits } from "./lyssna/renderer";
 import { rainbowMode } from "./lyssna/rainbow-text";
-import { markerColour } from "./lyssna/highlighter";
-import { SpaceGravityLyrics } from "./lyssna/space-gravity-lyrics";
 import type { VisualiserFrame } from "./lyssna/visualiser-frame";
 import { CinemaModeIcon, CompactIcon, FullScreenIcon, HideArtworkIcon, RetryIcon, SwapSidesIcon, UploadIcon, WordSyncIcon } from "./lyssna/toolbar-icons";
 import type { Lyrics } from "./lyssna/types";
-import { useLyricLanguageDisplay, useTranslatedLyrics } from "./lyssna/translated-lyrics";
 import { setWindowActivity, setWindowPosition } from "./lyssna/window-activity";
-import { filterWords } from "./lyssna/word-filter";
-import { displayLyrics, needsWordSync } from "./word-sync";
-import type { AudioAnalysisData } from "./experimental-word-sync";
 import { escapeDestination, readSettings, saveSettings, settingsEvent, type Settings } from "./settings";
 import { channelLabels, SettingsPanel, type BuildOptions } from "./settings-panel";
 import { applySettingsReset, takeSettingsReset } from "./settings-reset";
@@ -30,17 +21,16 @@ import { downloadTtml, keepTemporaryLyricsFor, listLocalLyrics, removeLocalLyric
 import { LoadTtml } from "./lyssna/load-ttml";
 import { useReviewerSettings } from "./ttml-reviewer";
 import { attachBulkLyrics, importLyricFile, loadBulkLyrics } from "./ttml-import";
-import { clearSourceCache, preloadQueuedLyrics, readMissingSongwriters, refreshLyrics, setSongLyricSource, type SyncVersions } from "./lyric-sources";
-import { LyricCredits } from "./credits";
+import { clearSourceCache, refreshLyrics } from "./lyric-sources";
 import { SongSheetScope } from "./song-sheet";
 import { CanvasArtwork, CanvasBackdrop, placeholderArtwork, SpotifyVisualiser, TrackArtwork, useCanvas } from "./spotify-artwork";
 import { SeasonalEffects, preloadAdminEffects } from "./seasonal-loader";
 import { previewNewYear, useWinter } from "./new-year";
 import { recoverNewYearVolume } from "./new-year-volume";
 import { startLyssnaPresence } from "./lyssna-presence";
-import { findNowPlaying, findNowPlayingCover, findPlaybarCover, nowPlayingArtistCard, nowPlayingArtwork, nowPlayingCanvas, nowPlayingPeek, placeNowPlayingPreview } from "./now-playing";
+import { findNowPlaying, findNowPlayingCover, findPlaybarCover, nowPlayingArtistCard, nowPlayingArtwork, nowPlayingPeek, placeNowPlayingPreview } from "./now-playing";
 import { TrackMetadata } from "./track-metadata";
-import { clock, usePlayback, usePlaybackControls, usePosition } from "./playback";
+import { usePlayback } from "./playback";
 import { LyricsPopout, pictureInPicture } from "./popout";
 import { startEnhancements } from "./enhancements";
 import { recoverExports } from "./creator/stored-export";
@@ -59,11 +49,7 @@ import { findPlaybarControls, nativePlayPauseButton, playbarSelector } from "./p
 import { quickEffects, QuickEffectPicker, SongSourcePicker, type QuickEffectChoice } from "./quick-effects";
 import { DJ_COVER, DJInterlude } from "./dj-interlude";
 import { readViewSession, saveViewSession, type FullscreenMode } from "./view-session";
-import { subscribeSyllables, syllableGuide } from "./creator/syllable-guide";
-import { subscribeCapitals, capitalGuide } from "./lyssna/capital-guide";
 import { lyssnaApiNotice, prepareLyricGuides } from "./lyssna-api";
-import { requestLyssnaLyrics } from "./lyssna-provider";
-import { InstrumentalAction } from "./instrumental-actions";
 import { submitLyssnaTtml, type SubmissionFeedback } from "./lyssna-submission";
 import { SubmissionNotice, useSubmissionNotice } from "./submission-notice";
 import { FeedbackNotice } from "./feedback-notice";
@@ -73,16 +59,12 @@ import { CreatorSurface, type CreatorPlayback } from "./creator/surface";
 import { createReviewEditor, matchesReview, useReviewComments, type ReviewEditor, type ReviewOpen, type ReviewPreview } from "./creator/review-editor";
 import { ReviewPanel } from "./creator/review-panel";
 import { canReview, reviewSubmission, type ReviewSubmission } from "./creator/review-api";
-import { ReviewQuoteMenu, reviewQuoteTarget, type ReviewQuoteTarget } from "./creator/review-quote-menu";
-import type { ReviewQuote } from "./creator/review-quotes";
 import { placeReviewSidebar, resizeReviewSidebar, reviewPanelKind, watchNativeSidebar } from "./creator/review-sidebar";
 import { reviewTopbar } from "./creator/review-topbar";
 import { whatsNewTopbar } from "./whats-new-topbar";
 import { WhatsNewPanel } from "./whats-new-releases";
 import { connectionTopbar } from "./connection-status";
 import { startWrapped } from "./wrapped-view";
-import { currentWrappedCue, subscribeWrappedCue, type WrappedCue } from "./wrapped-playback";
-import { type WrappedLyricCache } from "./wrapped-lyrics";
 import { startLyssnaNotifications } from "./lyssna-notifications";
 import { startSubmissionPlaylist } from "./submission-playlist";
 import { startCloudSettings } from "./cloud-settings";
@@ -94,16 +76,14 @@ import { playbackIsLocal, watchLocalPlayback } from "./spotify-connect";
 import { startCreatorRepeatRecovery, useCreatorRepeat } from "./creator/repeat";
 import { restoreCreatorPlaybackTransitions } from "./creator/playback-transitions";
 import { createSpotifyCapture, type SpotifyCapture } from "./creator/spotify-capture";
-import { recordingVolume } from "./creator/recording-volume";
 import { clearLegacySpectrogramsOnUpgrade } from "./creator/spectrum-storage";
 import { PlaybarRecorder } from "./creator/auto-record";
 import { toLyrics } from "./creator/ttml-creator-model";
 import { dismissDraft, publishDraftPreview, useDraftPreview } from "./creator/ttml-working";
-import { trackLyssnaListens, useLyssnaPlay } from "./lyssna-plays";
+import { trackLyssnaListens } from "./lyssna-plays";
 import { MotionArtwork, startMotionArtworkPrefetch, useAlbumMotionArtwork, type ReadyMotionCover } from "./motion-artwork";
 import { acceptedTerms, startReleaseNotices, startTermsConsent } from "./release-notices";
 import { initializeSettingsBadges } from "./settings-badges";
-import { discordInvite } from "./support-links";
 import fontCss from "./fonts/fonts.css?inline";
 import sheetFonts from "./fonts/sheet-fonts.css?inline";
 import desktopCss from "./lyssna/lyrics.css?inline";
@@ -116,419 +96,14 @@ import dropdownCss from "./dropdown.css?inline";
 import meterCss from "./creator/recording-meter.css?inline";
 import scrollbars from "./scrollbars.css?inline";
 import windowDragCss from "./window-drag.css?inline";
+import { useLiveSettings } from "./use-live-settings";
+import { TrackLyrics, WrappedCaptions, MissingLyrics } from "./track-lyrics";
+import { NowPlayingCard, NowPlayingBackdrop, spotifyMotionCovers } from "./now-playing-card";
+import { FullscreenControls } from "./fullscreen-controls";
 
 const popupGlassAttribute = "data-lyssna-liquid-glass";
 const sidebarStorage = { review: "lyssna-lyrics.review-sidebar-open", "whats-new": "lyssna-lyrics.whats-new-sidebar-open" };
 type SidebarKind = keyof typeof sidebarStorage;
-
-function useLiveSettings() {
-  const [settings, setSettings] = useState(readSettings);
-  useEffect(() => {
-    const read = () => setSettings(readSettings());
-    window.addEventListener(settingsEvent, read);
-    read();
-    return () => window.removeEventListener(settingsEvent, read);
-  }, []);
-  return settings;
-}
-
-function WrappedCaptions({ host, uri, preloadedLyrics }: { host: Host; uri: string; preloadedLyrics: WrappedLyricCache }) {
-  const { track: nativeTrack, playing } = usePlayback(host);
-  const track = nativeTrack?.id === spotifySongKey(uri) ? nativeTrack : null;
-  const preferences = useLiveSettings();
-  const settings = useMemo(() => ({ ...preferences, lyrics_translations: false }), [preferences]);
-  const duration = track ? host.duration() : 0;
-  const { lyrics } = useTrackLyrics(track, duration, window, settings, host, { preloadedLyrics });
-  const rendered = useRenderedLyrics(lyrics, track?.id, duration, settings, host, settings.experimental_word_sync, false);
-  const captions = useMemo(() => rendered && { ...rendered, lines: rendered.lines.filter(line => line.text.trim()) }, [rendered]);
-  if (!track || !captions?.synced || captions.instrumental || !captions.lines.length) return null;
-  const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
-  const fonts = appFontStyles(settings);
-  return <div className="wrapped-captions lyssna-lyrics-view" aria-label="Lyrics" style={fonts} data-lyrics-source={captions.source}>
-    <WrappedLyricLines key={track.id} host={host} lyrics={captions} playing={playing} offset={offset} settings={settings} />
-    <div className="wrapped-lyric-credit"><LyricCredits lyrics={captions} expanded /></div>
-  </div>;
-}
-
-function WrappedLyricLines({ host, lyrics, playing, offset, settings }: {
-  host: Host; lyrics: Lyrics; playing: boolean; offset: number; settings: Settings;
-}) {
-  const time = usePosition(host, playing) + offset;
-  return <LyricsDisplay lyrics={lyrics} positionMs={time} playing={playing} settings={settings} compact captions />;
-}
-
-function useRenderedLyrics(lyrics: Lyrics | undefined, trackId: string | undefined, duration: number, settings: Settings,
-  host: Host, estimateTiming: boolean, romanizationBelow: boolean, submittedLyrics?: Lyrics) {
-  const [analysis, setAnalysis] = useState<{ trackId: string; data: AudioAnalysisData }>();
-  const analyse = !!trackId && !!lyrics && estimateTiming && needsWordSync(lyrics, duration);
-  useEffect(() => {
-    if (!analyse || !trackId) return;
-    let active = true;
-    void host.analysis(trackId)?.then((data) => {
-      if (active && data) setAnalysis({ trackId, data: { track: data.track, segments: data.segments ?? [], beats: data.beats ?? [] } });
-    });
-    return () => { active = false; };
-  }, [host, trackId, analyse]);
-  const analysisForTrack = analysis?.trackId === trackId ? analysis?.data : undefined;
-  const translated = useTranslatedLyrics(lyrics, settings.lyrics_translations && settings.lyrics_translate, submittedLyrics);
-  const syllables = !settings.experimental_word_sync || !settings.estimate_syllables ? "off"
-    : settings.split_existing_words ? "all" : "estimated";
-  const splits = useSyncExternalStore(subscribeSyllables, () => syllables === "off" ? "" : syllableGuide().version);
-  useSyncExternalStore(subscribeCapitals, () => settings.lyrics_word_filter === "sentence" ? capitalGuide().version : "");
-  const timedLyrics = useMemo(() => displayLyrics(translated, estimateTiming, duration, analysisForTrack, syllables),
-    [translated, estimateTiming, duration, analysisForTrack, syllables, splits]);
-  return filterWords(useLyricLanguageDisplay(timedLyrics, settings, romanizationBelow),
-    settings.lyrics_word_filter);
-}
-
-function MissingLyrics({ track, host, openCreator, searchAgain, openTtml }: {
-  track: Track; host: Host; openCreator?: () => void;
-  searchAgain: () => void; openTtml: (trigger: HTMLButtonElement) => void;
-}) {
-  const [requesting, setRequesting] = useState(false);
-  const [requested, setRequested] = useState(false);
-  const [markNotice, setMarkNotice] = useState<{ message: string; error?: true }>();
-  async function request() {
-    setRequesting(true);
-    setMarkNotice(undefined);
-    try {
-      const count = await requestLyssnaLyrics(track);
-      setRequested(true);
-      setMarkNotice({ message: count === 1 ? "Requested. You’re the first to ask for lyrics." : `Requested. ${count} people want lyrics for this song.` });
-    } catch (error) {
-      setMarkNotice({ message: error instanceof Error ? error.message : "Couldn’t request lyrics.", error: true });
-    } finally {
-      setRequesting(false);
-    }
-  }
-
-  return <div className="lyrics-message lyssna-missing-lyrics">
-    <MicVocal aria-hidden="true" />
-    <h2 role="status">No lyrics yet</h2>
-    <p>Nobody has synced this song yet. Sync it in the TTML Creator, or ask the community on Discord.</p>
-    <div className="lyssna-missing-actions">
-      {openCreator && <button className="lyssna-missing-action" type="button" onClick={openCreator}>
-        <FilePenLine size={18} aria-hidden="true" />
-        Open TTML Creator
-      </button>}
-      <a className="lyssna-missing-action" href={discordInvite} target="_blank" rel="noopener noreferrer">
-        <MessagesSquare size={18} aria-hidden="true" />
-        Join our Discord
-      </a>
-    </div>
-    <div className="lyssna-missing-links">
-      <button type="button" onClick={searchAgain}>Search again</button>
-      <span aria-hidden="true">·</span>
-      <button type="button" aria-haspopup="dialog" onClick={(event) => openTtml(event.currentTarget)}>Import a lyric file</button>
-      {!track.local && <>
-        <span aria-hidden="true">·</span>
-        <button type="button" onClick={() => void request()} disabled={requesting || requested}>
-          {requested ? "Requested" : requesting ? "Requesting…" : "Request lyrics"}</button>
-        <InstrumentalAction track={track} host={host}
-          notify={(message, error) => setMarkNotice({ message, error: error ? true : undefined })} />
-      </>}
-    </div>
-    {markNotice && <small role={markNotice.error ? "alert" : "status"}>{markNotice.message}</small>}
-  </div>;
-}
-
-function useLyricSizeDiagnostics(view: Window, size: number, surface: "page" | "cinema" | "popout" | "now-playing") {
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => registerDiagnosticSampler(() => {
-    const content = root.current;
-    if (!content?.isConnected) return;
-    const layout = content.querySelector(".lyric-scroll, .gravity-stage");
-    const sample = content.querySelector(".gravity-word[data-spawned]:not(.background), .lyric-line:not(.background-vocal) .lyric-main") ??
-      content.querySelector(".gravity-line:not(.background-vocal)");
-    const style = sample ? view.getComputedStyle(sample) : undefined;
-    logDiagnostic("lyrics", "lyric-size-rendered", {
-      settingSize: Number.isFinite(size) ? size : undefined,
-      surface,
-      compact: surface === "now-playing" || !!content.closest(".lyrics-page.narrow"),
-      gravity: !!layout?.matches(".gravity-stage"),
-      sampleFound: !!style,
-      fontSizePx: style ? Number.parseFloat(style.fontSize) : undefined,
-      cssLyricSizePx: style ? Number.parseFloat(style.getPropertyValue("--lyric-size")) : undefined,
-      lyricsWidth: layout?.clientWidth, lyricsHeight: layout?.clientHeight,
-      outerWidth: view.outerWidth, outerHeight: view.outerHeight,
-      viewportWidth: view.innerWidth, viewportHeight: view.innerHeight,
-      pixelRatio: view.devicePixelRatio, viewportScale: view.visualViewport?.scale,
-      fullscreen: !!view.document.fullscreenElement,
-    });
-  }), [view, size, surface]);
-  return root;
-}
-
-function TrackLyrics({ track, host, playing, settings, compact = false, view = window, fullView = !compact, duration, lyrics, waiting, localPlayback, visualiser, onReviewQuote, sourceSwitch, wrappedCue, submittedLyrics }: {
-  track: Track; host: Host; playing: boolean; settings: Settings; compact?: boolean; view?: Window; fullView?: boolean;
-  duration: number; lyrics?: Lyrics; waiting: boolean; localPlayback?: CreatorPlayback;
-  visualiser?: RefObject<VisualiserFrame | null>;
-  onReviewQuote?(quote: ReviewQuote): void;
-  submittedLyrics?: Lyrics;
-  sourceSwitch?: keyof SyncVersions;
-  wrappedCue?: WrappedCue;
-}) {
-  const sizeSurface = compact ? "now-playing" : !fullView ? "popout" : view === window ? "page" : "cinema";
-  const lyricSizeSample = useLyricSizeDiagnostics(view, settings.lyric_size, sizeSurface);
-  const playMarker = useLyssnaPlay(host, track.id, lyrics?.lyssna?.songId, lyrics?.external, playing, view);
-  const gravity = fullView && settings.space_gravity && !!lyrics &&
-    !lyrics.instrumental && (lyrics.synced || duration > 0);
-  const estimateTiming = settings.experimental_word_sync || gravity || (!lyrics?.synced && settings.lyrics_highlighter);
-  const rendered = useRenderedLyrics(lyrics, track.id, duration, settings, host, estimateTiming, settings.romanization_below, submittedLyrics);
-  const frameConsumer = useRef<((position: number) => boolean) | undefined>(undefined);
-  // Only the queue and credits need time while waiting or showing static text.
-  const timed = wrappedCue || (rendered?.synced && !rendered.instrumental && rendered.lines.length);
-  const position = usePosition(host, playing, view, localPlayback?.read, timed ? 0 : 250, frameConsumer);
-  const offset = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
-  // Spotify's progress can still report the previous position while a preview seek settles.
-  const pendingCue = wrappedCue && performance.now() - wrappedCue.requestedAt < 750 &&
-    (position < wrappedCue.positionMs || position > wrappedCue.positionMs + 1000);
-  const time = (pendingCue ? wrappedCue.positionMs : position) + offset;
-  function seek(ms: number) {
-    const target = Math.max(0, Math.min(duration || Infinity, Math.round(ms - offset)));
-    if (localPlayback) localPlayback.seek(target);
-    else void host.seekLyric(track.id, target).catch(() => host.notifyError("Spotify couldn't seek to this lyric on the active device."));
-    return target + offset;
-  }
-  const [quoteTarget, setQuoteTarget] = useState<ReviewQuoteTarget>();
-  useEffect(() => setQuoteTarget(undefined), [onReviewQuote]);
-  const [extraWriters, setExtraWriters] = useState<{ trackId: string; lyrics: Lyrics; appleEnabled: boolean; names: string[] }>();
-  const appleEnabled = lyrics?.source !== "TTML Creator" && !settings.lyrics_sources_disabled.includes("apple");
-  useEffect(() => {
-    if (waiting || !lyrics?.lines.length || lyrics.songwriters?.length) return;
-    if (lyrics.source === "TTML Creator" && lyrics.songwriters) return;
-    let active = true;
-    void readMissingSongwriters(track, duration, lyrics, host, appleEnabled).then((names) => {
-      if (active && names?.length) setExtraWriters({ trackId: track.id, lyrics, appleEnabled, names });
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [track, duration, host, lyrics, appleEnabled, waiting]);
-  const { lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated } = settings;
-  const nearEnd = playing && !localPlayback && !wrappedCue && duration > 0 &&
-    position >= duration - 10_000 && position < duration;
-  useEffect(() => {
-    if (!nearEnd || view.document.hidden || !navigator.onLine || host.repeat() === "track") return;
-    let active = true;
-    const timer = view.setTimeout(() => {
-      const seen = new Set([track.id]);
-      const upcoming = [host.upcomingLyrics(0), host.upcomingLyrics(1)];
-      const preload = async () => {
-        for (const [index, next] of upcoming.entries()) {
-          if (!next || seen.has(next.id)) continue;
-          const current = () => active && !view.document.hidden && navigator.onLine &&
-            host.repeat() !== "track" && host.upcomingLyrics(index)?.id === next.id;
-          if (!current()) break;
-          seen.add(next.id);
-          await preloadQueuedLyrics(next, host, { lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated },
-            current).catch(() => {});
-        }
-      };
-      void preload();
-    }, 350);
-    return () => { active = false; view.clearTimeout(timer); };
-  }, [nearEnd, host, lyrics_source_order, lyrics_sources_disabled, lyrics_display_uncurated, track.id, view]);
-  const fallbackWriters = extraWriters?.trackId === track.id && extraWriters.lyrics === lyrics &&
-    extraWriters.appleEnabled === appleEnabled ? extraWriters.names : undefined;
-  const queueSecond = fullView && settings.lyrics_up_next && duration > 0 && position >= duration - 30_000
-    ? Math.floor(position / 1000) : undefined;
-  const upNext = useMemo(() => {
-    const upcoming = queueSecond === undefined ? undefined : host.upcoming();
-    return upcoming && <div className="lyrics-up-next">
-      <button type="button" className="lyrics-up-next-body first" onClick={host.next}>
-        <TrackArtwork key={upcoming.image || `${upcoming.title}:${upcoming.artist}`} src={upcoming.image} alternate={upcoming.alternate} />
-        <span className="lyrics-up-next-text"><small className="rainbow-text">Up next</small>
-          <strong className="lyrics-up-next-title rainbow-text">{upcoming.title}</strong>
-          <span className="lyrics-up-next-artist rainbow-text">{upcoming.artist}</span></span>
-      </button>
-    </div>;
-  }, [host, queueSecond, track.id]);
-  const nextSync = sourceSwitch === "apple" ? "Apple Music" : "Community";
-  const syncPrompt = sourceSwitch && <div className="lyrics-sync-prompt">
-    <span className="rainbow-text">{nextSync} Sync is Available!</span>{" "}
-    <button className="lyrics-sync-switch rainbow-text" type="button" aria-label={`Switch to ${nextSync} sync`} onClick={() => {
-      try { setSongLyricSource(track, sourceSwitch, { revalidate: false }); }
-      catch { host.notifyError("Couldn’t save this song’s lyrics source."); }
-    }}>Switch?</button>
-  </div>;
-
-  if (rendered) {
-    const openQuoteMenu = onReviewQuote && ((event: MouseEvent<HTMLElement>) => {
-      const target = reviewQuoteTarget(event, rendered);
-      if (!target) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setQuoteTarget(target);
-    });
-    return <div ref={lyricSizeSample} style={{ display: "contents" }} onContextMenu={openQuoteMenu}>
-      <span ref={playMarker} hidden />
-      {gravity && rendered.synced && rendered.lines.some((line) => line.words.length)
-        ? <SpaceGravityLyrics lyrics={rendered} time={time} reduceMotion={settings.reduce_motion}
-          rainbow={settings.lyrics_rainbow}
-          tuning={settings.lyrics_animator} visualiser={visualiser} onSeek={(ms) => seek(ms - (playing && settings.lyrics_seek_compensation ? 300 : 0))}
-          wordDensity={settings.gravity_word_density}
-          maxRotation={settings.gravity_max_rotation}
-          rotationSpeed={settings.gravity_rotation_speed / 100}
-          bounceWords={settings.gravity_bounce}
-          currentLineOnly={settings.gravity_current_line}
-          highlighter={settings.lyrics_highlighter ? markerColour(settings.lyrics_highlighter_color) : undefined}
-          linkWidth={settings.gravity_links ? settings.gravity_link_width / 100 : 0}
-          credits={<div className={upNext ? "lyric-credits-row" : undefined}>
-            <div className="gravity-credit-details">
-              <WriterCredits names={rendered.songwriters?.length ? rendered.songwriters : fallbackWriters ?? []} />
-              <LyricCredits lyrics={rendered} expanded>
-                {settings.lyrics_pinned_footer !== "off" && syncPrompt}
-              </LyricCredits>
-            </div>
-            {upNext}
-          </div>} />
-        : <LyricsDisplay lyrics={rendered} positionMs={time} playing={playing} settings={settings}
-          frameConsumer={wrappedCue ? undefined : frameConsumer} offset={offset} provisional={waiting}
-          onSeek={seek} compact={compact} writers={fallbackWriters} upNext={upNext} syncPrompt={syncPrompt}
-          reviewQuotes={!!onReviewQuote} followCue={wrappedCue} />}
-      {onReviewQuote && quoteTarget && <ReviewQuoteMenu target={quoteTarget} view={view}
-        close={() => setQuoteTarget(undefined)} onQuote={onReviewQuote}
-        onCopy={text => void host.copyText(text, view).catch(() => host.notifyError("Couldn't copy the lyrics."))} />}
-    </div>;
-  }
-  if (waiting && settings.lyrics_skeleton) return <LyricsSkeleton />;
-  if (!waiting && !settings.lyrics_no_lyrics_notice) return null;
-  return <div className="lyrics-message" role="status" data-rainbow-lyrics={rainbowMode(settings.lyrics_rainbow, settings.reduce_motion)}><MicVocal />
-    <h2 className="rainbow-text">{waiting ? "Finding lyrics…" : "Lyrics unavailable"}</h2>
-  </div>;
-}
-
-type NowPlayingMode = "preview" | "expanded" | "collapsed";
-const nowPlayingModeKey = "lyssna-lyrics.v1.now-playing-mode";
-
-function NowPlayingCard({ host, panel, open, expand }: {
-  host: Host; panel: HTMLElement; open: () => void; expand: (expanded: boolean) => void;
-}) {
-  const { track, playing } = usePlayback(host);
-  const { settings } = useReviewerSettings(useLiveSettings(), track?.id);
-  const duration = host.duration();
-  const winterEnabled = !!track && !settings.lyrics_hide_npv && settings.lyrics_snowfall &&
-    (settings.lyrics_snow_frost || settings.lyrics_snow_glow);
-  const data = useTrackLyrics(settings.lyrics_hide_npv ? null : track, duration, window, settings, host,
-    { seasonal: winterEnabled && !settings.lyrics_snow_all });
-  const winter = useWinter(window, winterEnabled, settings.lyrics_snow_all, track?.id, data.gimmicks?.winter);
-  const hasLyrics = !!data.lyrics?.lines.length && !data.lyrics.instrumental;
-  const replaceNative = !settings.lyrics_hide_npv && (hasLyrics || data.waiting);
-  useLayoutEffect(() => {
-    panel.classList.toggle("lyssna-npv-replace-lyrics", replaceNative);
-  }, [panel, replaceNative]);
-
-  if (!track || settings.lyrics_hide_npv || data.lyrics?.instrumental || (!hasLyrics && settings.lyrics_hide_npv_empty)) return null;
-  return <NowPlayingLyrics key={track.id} track={track} playing={playing} settings={settings} host={host} open={open} expand={expand}
-    duration={duration} lyrics={data.lyrics} waiting={data.waiting} hasLyrics={hasLyrics} winter={winter} />;
-}
-
-function NowPlayingLyrics({ track, playing, settings, host, open, expand, duration, lyrics, waiting, hasLyrics, winter }: {
-  track: Track; playing: boolean; settings: Settings; host: Host; open: () => void; expand: (expanded: boolean) => void;
-  duration: number; lyrics?: Lyrics; waiting: boolean; hasLyrics: boolean; winter: boolean;
-}) {
-  const fonts = appFontStyles(settings);
-  const lyricSizeStyles = useLyricSizeStyles(window, settings.lyric_size, true);
-  const wrappedCue = useSyncExternalStore(subscribeWrappedCue, () => currentWrappedCue(host, track.id));
-  const [mode, setMode] = useState<NowPlayingMode>(() => {
-    const saved = localStorage.getItem(nowPlayingModeKey);
-    return saved === "expanded" || saved === "collapsed" ? saved : "preview";
-  });
-  const expanded = mode === "expanded" && hasLyrics;
-  const collapsed = mode === "collapsed";
-
-  useLayoutEffect(() => {
-    if (!expanded) return;
-    expand(true);
-    return () => expand(false);
-  }, [expand, expanded]);
-
-  function change(next: NowPlayingMode) {
-    localStorage.setItem(nowPlayingModeKey, next);
-    setMode(next);
-  }
-
-  const expandLabel = expanded ? "Exit expanded lyrics" : "Expand lyrics";
-  const collapseLabel = collapsed ? "Show lyrics" : "Collapse lyrics";
-  return <aside className={`lyssna-now-playing-card lyric-preview${expanded ? " expanded" : ""}${collapsed ? " collapsed" : ""}${settings.reduce_motion ? " reduce-motion" : ""}`}
-    aria-label="Lyssna Lyrics preview" data-has-lyrics={hasLyrics || undefined}
-    data-frost={winter && settings.lyrics_snow_frost || undefined}
-    data-icy-glow={winter && settings.lyrics_snow_glow || undefined}
-    style={{ ...fonts, ...lyricSizeStyles } as CSSProperties}>
-    <header>
-      <h2>Lyrics</h2>
-      <div className="lyssna-now-playing-actions">
-        <button type="button" className="lyric-card-control" aria-label="Open lyrics" title="Open lyrics" onClick={open}><PanelLeftOpen size={18} /></button>
-        <button type="button" className="lyric-card-control" aria-label={expandLabel} title={expandLabel} aria-pressed={expanded}
-          disabled={!hasLyrics} onClick={() => change(expanded ? "preview" : "expanded")}>
-          {expanded ? <FoldVertical size={18} /> : <UnfoldVertical size={18} />}
-        </button>
-        <button type="button" className="lyric-card-control lyric-card-toggle" aria-label={collapseLabel} title={collapseLabel}
-          aria-expanded={!collapsed} onClick={() => change(collapsed ? "preview" : "collapsed")}><ChevronUp size={18} /></button>
-      </div>
-    </header>
-    {!collapsed && <div className="lyssna-now-playing-lines" data-scroll-size-contained=""><TrackLyrics track={track} host={host}
-      playing={playing} settings={settings} compact duration={duration} lyrics={lyrics} waiting={waiting}
-      wrappedCue={wrappedCue} /></div>}
-  </aside>;
-}
-
-function NowPlayingBackdrop({ host, panel }: { host: Host; panel: HTMLElement }) {
-  const { track, playing } = usePlayback(host);
-  const { settings } = useReviewerSettings(useLiveSettings(), track?.id);
-  const enabled = !!track?.cover && settings.npv_ambience;
-  const canvas = useMemo(() => () => nowPlayingCanvas(panel), [panel]);
-
-  useLayoutEffect(() => {
-    if (!enabled) return;
-    panel.classList.add("lyssna-npv-ambient-panel");
-    return () => panel.classList.remove("lyssna-npv-ambient-panel");
-  }, [enabled, panel]);
-
-  return enabled && <Ambience image={track?.cover} animate={playing} reduceMotion={settings.reduce_motion}
-    brightness={settings.lyrics_background_brightness} followCanvas={canvas} followMotion={settings.apple_animated_artwork !== "off" && !settings.reduce_motion} />;
-}
-
-function SpotifyMotionCovers({ host, playbar, sidebar }: { host: Host; playbar?: HTMLElement; sidebar?: HTMLElement }) {
-  const { track, playing } = usePlayback(host, true);
-  const target = sidebar ?? playbar;
-  const cover = useAlbumMotionArtwork(track, !!target);
-  // Keep the decoder in the sidebar so its ambience can sample the same video.
-  return target ? createPortal(<MotionArtwork cover={cover} playing={playing}
-    mirror={sidebar ? playbar : undefined} />, target) : null;
-}
-
-function spotifyMotionCovers(host: Host) {
-  const root = host.mount(document.createElement("div"));
-  function slot() {
-    const container = document.createElement("div");
-    container.className = "lyssna-spotify-motion-cover";
-    container.setAttribute("aria-hidden", "true");
-    return container;
-  }
-  const playbar = slot();
-  const sidebar = slot();
-  let enabled = false;
-
-  return {
-    sync(show: boolean, playbarCover: HTMLElement | null, sidebarCover: HTMLElement | null) {
-      if (enabled === show && playbar.parentElement === playbarCover && sidebar.parentElement === sidebarCover) return;
-      enabled = show;
-      if (playbarCover) {
-        if (playbar.parentElement !== playbarCover) playbarCover.append(playbar);
-      } else playbar.remove();
-      if (sidebarCover) {
-        if (sidebar.parentElement !== sidebarCover) sidebarCover.append(sidebar);
-      } else sidebar.remove();
-      root.render(show ? <SpotifyMotionCovers host={host}
-        playbar={playbarCover ? playbar : undefined} sidebar={sidebarCover ? sidebar : undefined} /> : null);
-    },
-    dispose() {
-      root.unmount();
-      playbar.remove();
-      sidebar.remove();
-    },
-  };
-}
 
 type DetachedPreview = { playback?: CreatorPlayback };
 
@@ -547,162 +122,6 @@ function PopoutView({ host, view, close, preview }: { host: Host; view: Window; 
     {track && <TrackLyrics key={track.id} track={track} host={host} playing={playing} settings={settings} view={view}
       fullView={false} duration={duration} lyrics={draft ?? data.lyrics} waiting={!draft && data.waiting} localPlayback={localPlayback} />}
   </LyricsPopout>;
-}
-
-function clearPointerFocus({ currentTarget }: { currentTarget: HTMLInputElement }) {
-  delete currentTarget.dataset.pointerFocus;
-}
-
-const rangeFocus = {
-  onPointerDown({ currentTarget }: { currentTarget: HTMLInputElement }) { currentTarget.dataset.pointerFocus = ""; },
-  onKeyDown: clearPointerFocus,
-  onBlur: clearPointerFocus,
-};
-
-// Keep the progress clock out of the artwork, volume and transport controls.
-function FullscreenSeek({ host, playing, view, trackId, localPlayback, narrating }: {
-  host: Host; playing: boolean; view: Window; trackId?: string; localPlayback?: CreatorPlayback; narrating: boolean;
-}) {
-  const position = usePosition(host, playing, view, localPlayback?.read, 1000 / 30);
-  const seek = localPlayback?.seek ?? host.seek;
-  const duration = host.duration();
-  const [seeking, setSeeking] = useState<number>();
-  const pendingSeek = useRef<number | undefined>(undefined);
-  const seekInput = useRef<HTMLInputElement>(null);
-  function finishSeek(commit = true) {
-    const target = pendingSeek.current;
-    pendingSeek.current = undefined;
-    setSeeking(undefined);
-    if (commit && target !== undefined) seek(target);
-  }
-  useLayoutEffect(() => {
-    pendingSeek.current = undefined;
-    setSeeking(undefined);
-  }, [trackId]);
-  useLayoutEffect(() => {
-    const page = seekInput.current?.closest<HTMLElement>(".lyrics-page");
-    if (seeking === undefined || !page) return;
-    page.dataset.seeking = "true";
-    return () => { delete page.dataset.seeking; };
-  }, [seeking !== undefined]);
-  const elapsed = Math.min(seeking ?? position, duration);
-  const total = clock(duration);
-  return <>
-    <div className="lyrics-glass-seek">
-      <span className="lyrics-glass-fill" aria-hidden="true" style={{ translate: `${elapsed / Math.max(1, duration) * 100 - 100}%` }} />
-      <input ref={seekInput} aria-label="Seek position" type="range" min={0} max={duration || 1} {...rangeFocus}
-        disabled={narrating || !duration} value={elapsed}
-        onChange={(event) => {
-          pendingSeek.current = event.target.valueAsNumber;
-          setSeeking(pendingSeek.current);
-        }}
-        onPointerDown={(event) => {
-          rangeFocus.onPointerDown(event);
-          event.currentTarget.setPointerCapture(event.pointerId);
-          setSeeking(position);
-        }}
-        onPointerUp={(event) => { finishSeek(); event.currentTarget.blur(); }}
-        onPointerCancel={() => finishSeek(false)}
-        onKeyUp={() => finishSeek()}
-        onBlur={(event) => { clearPointerFocus(event); finishSeek(); }} />
-    </div>
-    <div className="lyrics-fullscreen-times"><time>{clock(elapsed)}</time><time>{total}</time></div>
-  </>;
-}
-
-function FullscreenControls({ host, capture, playing, settings, view, trackId, narrating, localPlayback, renderCover, details, coverOnly }: {
-  host: Host; capture: SpotifyCapture; playing: boolean; settings: Settings; view: Window; trackId?: string; narrating: boolean; localPlayback?: CreatorPlayback;
-  renderCover?: (controls: ReactNode) => ReactElement; details?: ReactNode; coverOnly: boolean;
-}) {
-  const { liked, shuffle, repeat, canJumpDJ, activate, cycleRepeat } = usePlaybackControls(host, trackId, true);
-  const likeLabel = liked ? "Remove from Liked Songs" : "Save to Liked Songs";
-  const [volume, setVolume] = useState(host.volume);
-  const volumeLocked = useSyncExternalStore(capture.subscribe, () => !!capture.state().volumeLocked);
-  const displayedVolume = volumeLocked ? host.lockedVolume() ?? recordingVolume : volume;
-  const audible = useRef(volume || 0.5);
-  const volumeWrite = useRef<{ timer?: number; level?: number; lastWrite: number }>({ lastWrite: -Infinity });
-  function flushVolume() {
-    const pending = volumeWrite.current;
-    view.clearTimeout(pending.timer);
-    pending.timer = undefined;
-    if (pending.level === undefined) return;
-    const level = pending.level;
-    pending.level = undefined;
-    if (host.lockedVolume() !== undefined) return;
-    pending.lastWrite = view.performance.now();
-    host.setVolume(level);
-  }
-  useEffect(() => {
-    if (volumeLocked) volumeWrite.current.lastWrite = -Infinity;
-    const unwatch = host.watchVolume((level) => {
-      const pending = volumeWrite.current;
-      if (pending.level !== undefined || view.performance.now() - pending.lastWrite < 150) return;
-      if (!volumeLocked && level > 0) audible.current = level;
-      setVolume(level);
-    });
-    return () => { unwatch(); flushVolume(); };
-  }, [host, view, volumeLocked]);
-  function changeVolume(level: number) {
-    if (host.lockedVolume() !== undefined) return;
-    if (level > 0) audible.current = level;
-    setVolume(level);
-    const pending = volumeWrite.current;
-    pending.level = level;
-    const delay = 100 - (view.performance.now() - pending.lastWrite);
-    if (delay <= 0) flushVolume();
-    else pending.timer ??= view.setTimeout(flushVolume, delay);
-  }
-  const volumeSlider = settings.fullscreen_volume !== "off" && (
-    <div className={`lyrics-fullscreen-volume ${renderCover ? settings.fullscreen_volume : "below"}`}>
-      <div className="lyrics-volume-pill" data-level={displayedVolume <= 0 ? "muted" : displayedVolume < 0.5 ? "low" : "high"}
-        data-recording-locked={volumeLocked || undefined} title={volumeLocked ? `Volume is locked at ${Math.round(displayedVolume * 100)}% while recording` : undefined}
-        style={{ "--range": `${displayedVolume * 100}%` } as CSSProperties}>
-        <span className="lyrics-volume-fill" aria-hidden="true" />
-        <input aria-label="Volume" type="range" min={0} max={1} step={0.01} {...rangeFocus}
-          value={displayedVolume} disabled={volumeLocked} onChange={(event) => changeVolume(event.target.valueAsNumber)}
-          onPointerUp={(event) => event.currentTarget.blur()} onPointerCancel={flushVolume} onKeyUp={flushVolume}
-          onBlur={(event) => { clearPointerFocus(event); flushVolume(); }} />
-        <button className="lyrics-volume-icon" type="button" aria-label={displayedVolume ? "Mute" : "Unmute"} disabled={volumeLocked}
-          onClick={() => { changeVolume(volume ? 0 : audible.current); flushVolume(); }}><FullscreenVolumeIcon /></button>
-      </div>
-    </div>
-  );
-  const always = settings.fullscreen_always_show;
-  const timeChars = { "--time-chars": clock(host.duration()).length } as CSSProperties;
-  const seekPart = <FullscreenSeek host={host} playing={playing} view={view} trackId={trackId}
-    localPlayback={localPlayback} narrating={narrating} />;
-  const heart = trackId && <button type="button" className={`icon-button lyrics-fullscreen-like${liked ? " is-saved" : ""}`}
-    title={likeLabel} aria-label={likeLabel} aria-pressed={liked}
-    onClick={activate(host.toggleLiked)}><FullscreenHeartIcon /></button>;
-  const transport = <>
-    <button type="button" className={`icon-button lyrics-fullscreen-shuffle${shuffle ? " active" : ""}`}
-      title="Shuffle" aria-label="Shuffle" aria-pressed={shuffle} onClick={activate(host.toggleShuffle)}><FullscreenShuffleIcon /></button>
-    <button type="button" className="icon-button lyrics-fullscreen-skip" aria-label="Previous" onClick={host.previous}><SkipPreviousIcon /></button>
-    <button type="button" className="icon-button lyrics-fullscreen-play" aria-label={playing ? "Pause" : "Play"} onClick={localPlayback?.toggle ?? host.toggle}>
-      {playing ? <FullscreenPauseIcon /> : <FullscreenPlayIcon />}
-    </button>
-    <button type="button" className="icon-button lyrics-fullscreen-skip" aria-label="Next" onClick={host.next}><SkipNextIcon /></button>
-    <button type="button" className={`icon-button lyrics-fullscreen-repeat${repeat !== "off" ? " active" : ""}`}
-      title={`Repeat (${repeat})`} aria-label={`Repeat (${repeat})`} aria-pressed={repeat !== "off"}
-      onClick={activate(cycleRepeat)}><FullscreenRepeatIcon one={repeat === "track"} /></button>
-    {canJumpDJ && <button type="button" className="icon-button lyssna-dj" title="Change the DJ mix"
-      aria-label="Change the DJ mix" onClick={activate(host.jumpDJ)}><Disc3 /></button>}
-  </>;
-  const seekOutside = renderCover && (coverOnly || always === "time" || always === "both");
-  const transportOutside = renderCover && (coverOnly || always === "controls" || always === "both");
-  const controls = <div className="lyrics-fullscreen-controls" style={timeChars}>
-    {!seekOutside && seekPart}
-    <div className="lyrics-fullscreen-buttons">{heart}{!transportOutside && transport}</div>
-    {volumeSlider}
-  </div>;
-  return renderCover ? <>
-    {renderCover(controls)}
-    {seekOutside && <div className="lyrics-fullscreen-controls lyrics-outside-controls outside-seek" style={timeChars}>{seekPart}</div>}
-    {details}
-    {transportOutside && <div className="lyrics-fullscreen-controls lyrics-outside-controls outside-transport">
-      <div className="lyrics-fullscreen-buttons">{transport}</div>
-    </div>}
-  </> : controls;
 }
 
 type FullscreenRequest = { mode: FullscreenMode };
