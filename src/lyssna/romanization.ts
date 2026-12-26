@@ -85,25 +85,53 @@ function suppliedWord(word: Word, text: string) {
   return reading?.trim() ? reading : text;
 }
 
+// Only automatic readings are independent of timestamps. Keep every distinct
+// line and word split so the engine still selects readers from the whole song.
+function prepareReadings(lyrics: Lyrics) {
+  const lines: Request["lines"] = [];
+  const automatic = new Map<string, number>();
+  const plan = lyrics.lines.map(line => {
+    const authoredWords = line.words.some(word => word.romanization?.trim());
+    const romanization = authoredWords ? "" : line.romanization;
+    const index = lines.length;
+    if (romanization === "" && (line.romanization_words === undefined || line.romanization_words?.length === 0)) {
+      const prior = automatic.get(line.text);
+      if (prior !== undefined) {
+        // Keep fractional timestamps on the normal JSON round-trip path.
+        const words = lines[prior].words;
+        if (words.length === line.words.length && line.words.every((word, i) =>
+          word.text === words[i].text && Number.isSafeInteger(word.start_ms) && Number.isSafeInteger(word.end_ms))) {
+          return { index: prior, authoredWords, repeated: true };
+        }
+      }
+      automatic.set(line.text, index);
+    }
+    lines.push({
+      text: line.text,
+      romanization,
+      romanization_words: line.romanization_words,
+      words: line.words.map(({ text, start_ms, end_ms }) => ({ text, start_ms, end_ms })),
+    });
+    return { index, authoredWords, repeated: false };
+  });
+  return { lines, plan };
+}
+
 export async function romanizeLyrics(lyrics: Lyrics, romajiAsWritten = true): Promise<Lyrics> {
   if (!lyrics.lines.some(line => line.romanization_words?.length || line.romanization || needsReading.test(line.text) ||
       line.words.some(word => word.romanization || needsReading.test(word.text)))) return lyrics;
 
+  const { lines: requestLines, plan } = prepareReadings(lyrics);
   const readings = await requestReadings({
-    lines: lyrics.lines.map(line => ({
-      text: line.text,
-      romanization: line.words.some(word => word.romanization?.trim()) ? "" : line.romanization,
-      romanization_words: line.romanization_words,
-      words: line.words.map(({ text, start_ms, end_ms }) => ({ text, start_ms, end_ms })),
-    })),
+    lines: requestLines,
     options: { romaji_as_written: romajiAsWritten },
   });
   const fallback = readings ? undefined : await loadFallback();
   let changed = false;
   let estimated = !!lyrics.estimated_words;
   const lines = lyrics.lines.map((line, index) => {
-    const converted = readings?.[index];
-    const authoredWords = line.words.some(word => word.romanization?.trim());
+    const { index: readingIndex, authoredWords, repeated } = plan[index];
+    const converted = readings?.[readingIndex];
     if (!converted && !authoredWords && readings) return line;
 
     const convertedWords = converted?.words.map(({ text, start_ms, end_ms, from, estimated: guess }): Word => {
@@ -112,8 +140,8 @@ export async function romanizeLyrics(lyrics: Lyrics, romajiAsWritten = true): Pr
       return {
         ...source,
         text: source && !line.romanization_words?.length ? suppliedWord(source, text) : text,
-        start_ms,
-        end_ms,
+        start_ms: repeated && source ? source.start_ms || 0 : start_ms,
+        end_ms: repeated && source ? source.end_ms || 0 : end_ms,
         ...(guess ? { estimated: true } : {}),
       };
     });
