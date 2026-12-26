@@ -150,9 +150,12 @@ function startCoverLoad(key: string, source: string, format: "mp4" | "webm", tra
 
 function normalizeUpc(value: unknown) {
   if (typeof value !== "string" || !/^\d{8,14}$/.test(value)) return;
-  const upc = value.padStart(14, "0");
-  const check = Array.from(upc).reduce((sum, digit, index) => sum + Number(digit) * (index % 2 ? 1 : 3), 0);
-  if (check % 10 === 0) return upc;
+  // Read from the check digit so omitted leading zeros never change the weights.
+  let check = 0;
+  for (let i = value.length - 1; i >= 0; i--) {
+    check += (value.charCodeAt(i) - 48) * ((value.length - i) % 2 ? 1 : 3);
+  }
+  if (check % 10 === 0) return value.padStart(14, "0");
 }
 
 function albumUpc(album: string) {
@@ -166,8 +169,11 @@ function albumUpc(album: string) {
     if (response.status === 404) return null;
     if (!response.ok) return;
     const data = await response.json() as { external_id?: { type?: string; id?: string }[] };
-    return data.external_id?.filter((item) => /^(?:upc|ean|gtin)$/i.test(item.type ?? ""))
-      .map((item) => normalizeUpc(item.id)).find(Boolean) ?? null;
+    let upc: string | undefined;
+    data.external_id?.forEach(({ type, id }) => {
+      if (!upc && /^(?:upc|ean|gtin)$/i.test(type ?? "")) upc = normalizeUpc(id);
+    });
+    return upc ?? null;
   }
   const result = lookup().catch(() => undefined).then((value) => {
     if (value === undefined) deleteIfCurrent(upcs, album, result);
