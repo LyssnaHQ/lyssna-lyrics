@@ -2061,15 +2061,13 @@ export function moveEdge(
         ];
   const moved = Math.round(Math.min(high, Math.max(low, Math.max(0, time))));
   if (moved === unit[edge]) return lines;
-  const next = units.map((each, index) => {
-    if (index === at.unit) return { ...each, [edge]: moved };
-    if (shared && index === at.unit + (edge === "start" ? -1 : 1))
-      return { ...each, [edge === "start" ? "end" : "start"]: moved };
-    return each;
-  });
-  return lines.map((line, index) =>
-    index === at.line ? { ...line, units: next } : line,
-  );
+  const next = units.slice();
+  next[at.unit] = { ...unit, [edge]: moved };
+  if (shared) {
+    if (edge === "start") next[at.unit - 1] = { ...before, end: moved };
+    else next[at.unit + 1] = { ...after, start: moved };
+  }
+  return lines.with(at.line, { ...lines[at.line], units: next });
 }
 
 /**
@@ -2102,16 +2100,11 @@ export function panUnit(
       : (after?.start ?? Infinity)) - length;
   const start = Math.round(Math.min(high, Math.max(low, Math.max(0, time))));
   if (start === unit.start || high < low) return lines;
-  const next = units.map((each, index) => {
-    if (index === at.unit) return { ...each, start, end: start + length };
-    if (sharedBefore && index === at.unit - 1) return { ...each, end: start };
-    if (sharedAfter && index === at.unit + 1)
-      return { ...each, start: start + length };
-    return each;
-  });
-  return lines.map((line, index) =>
-    index === at.line ? { ...line, units: next } : line,
-  );
+  const next = units.slice();
+  next[at.unit] = { ...unit, start, end: start + length };
+  if (sharedBefore) next[at.unit - 1] = { ...before, end: start };
+  if (sharedAfter) next[at.unit + 1] = { ...after, start: start + length };
+  return lines.with(at.line, { ...lines[at.line], units: next });
 }
 
 export function replaceMatching(

@@ -1,4 +1,4 @@
-import { creatorTimeline } from "./creator-timeline";
+import { type creatorTimeline, previewTimeline } from "./creator-timeline";
 import { spectrumLabels } from "./spectrum-labels";
 import { vocalLanes } from "./vocal-lanes";
 import { creatorPreferenceChanged } from "./preference-event";
@@ -747,7 +747,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const plotHeight = plotAreaHeight - RULER;
   const rowCount = Math.floor(plotHeight / (hasReadings ? 40 : 26));
   const lanes = useMemo(() => vocalLanes(shownLines, rowCount), [shownLines, rowCount]);
-  const shownTimeline = useMemo(() => preview ? creatorTimeline(preview) : timeline, [preview, timeline]);
+  const shownTimeline = useMemo(() => preview ? previewTimeline(timeline, lines, preview) : timeline,
+    [preview, lines, timeline]);
   const { line: cursorLine, unit: cursorUnit } = cursor;
   const { visibleLines, segments } = useMemo(() => spectrumLabels({
     timeline: shownTimeline, fromMs, toMs, lanes, cursorLine, cursorUnit, picked,

@@ -52,7 +52,14 @@ export function creatorTimeline(lines: CreatorLine[], spans = lines.map(line => 
     }
     return visible.sort((a, b) => a.lineIndex - b.lineIndex);
   }
-  return { singingAt, inWindow };
+  return { singingAt, inWindow, spans };
+}
+
+// Dragging replaces only the edited rows. Check each identity in case a
+// different draft arrived while a pointer was down.
+export function previewTimeline(timeline: ReturnType<typeof creatorTimeline>, lines: CreatorLine[], preview: CreatorLine[]) {
+  if (preview === lines) return timeline;
+  return creatorTimeline(preview, preview.map((line, i) => line === lines[i] ? timeline.spans[i] : lineSpan(line)));
 }
 
 export function cursorAt(lines: CreatorLine[], ms: number, timeline = creatorTimeline(lines)): Cursor {
