@@ -1,10 +1,10 @@
 import { reviewLyrics, reviewSections, type GeniusChanges, type GeniusKind } from "./genius-review";
 export type { GeniusChanges, GeniusKind } from "./genius-review";
 import {
-  emptySection, isSectionLine, OPPOSITE_PREFIX, runsOn,
+  emptySection, geniusBackgrounds, isSectionLine, runsOn,
   sectionFrom, sectionName, sectionOf, textOf, withoutSection,
 } from "./creator-text";
-export { isSectionLine, runsOn, sectionFrom, sectionName, sectionOf, textOf, toText } from "./creator-text";
+export { geniusBackgrounds, isSectionLine, runsOn, sectionFrom, sectionName, sectionOf, textOf, toText } from "./creator-text";
 import { parseText } from "./draft-timings";
 export { keepTimings, parseText } from "./draft-timings";
 import { hasWordTiming, lineTimingOnly, timed } from "./line-timing";
@@ -192,56 +192,6 @@ export function metaProblem(key: string, value: string): string | null {
   if (key === "ttmlAuthorGithubLogin" && !/^[A-Za-z0-9-]{1,39}$/.test(text))
     return "That isn't a GitHub username.";
   return null;
-}
-
-/**
- * Genius brackets backing vocals inside the line they echo, with ";"
- * between separate ones. Each bracketed part moves to a background line of
- * its own after the line, so "Who am I? (I'm a star; I'm a star)" becomes
- * the line plus two background lines. Lines with unbalanced brackets stay.
- */
-export function geniusBackgrounds(text: string): string {
-  return text
-    .split(/\r?\n/)
-    .flatMap((raw) => {
-      let body = raw.trim();
-      let prefix = "";
-      if (body.toLowerCase().startsWith(OPPOSITE_PREFIX)) {
-        prefix = `${OPPOSITE_PREFIX} `;
-        body = body.slice(OPPOSITE_PREFIX.length).trim();
-      }
-      const groups: string[] = [];
-      let main = "";
-      let depth = 0;
-      let group = "";
-      for (const character of body) {
-        if (character === "(") {
-          if (depth++ > 0) group += character;
-        } else if (character === ")" && depth > 0) {
-          if (--depth > 0) group += character;
-          else {
-            groups.push(group);
-            group = "";
-            main += " ";
-          }
-        } else if (depth > 0) group += character;
-        else main += character;
-      }
-      if (depth > 0 || !groups.length) return [raw];
-      const backgrounds = groups.flatMap((inner) =>
-        inner
-          .split(";")
-          .map((part) => part.trim())
-          .filter(Boolean)
-          .map((part) => `${prefix}(${part})`),
-      );
-      main = main
-        .replace(/\s+/g, " ")
-        .replace(/\s+([,.!?])/g, "$1")
-        .trim();
-      return [...(main ? [`${prefix}${main}`] : []), ...backgrounds];
-    })
-    .join("\n");
 }
 
 const words = (text: string) =>

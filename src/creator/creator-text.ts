@@ -47,6 +47,50 @@ export function textUnits(body: string, editing: boolean) {
 }
 
 export const OPPOSITE_PREFIX = "v2:";
+const hasOppositePrefix = (text: string) => text.slice(0, OPPOSITE_PREFIX.length).toLowerCase() === OPPOSITE_PREFIX;
+
+/** Move Genius backing vocals to separate lines after their lead. */
+export function geniusBackgrounds(text: string): string {
+  if (!text.includes("(")) return text.replaceAll("\r\n", "\n");
+  const lines: string[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const opening = raw.indexOf("(");
+    if (opening < 0) {
+      lines.push(raw);
+      continue;
+    }
+    // Slice only at outer parentheses so nested groups keep their punctuation.
+    const groups: string[] = [];
+    let main = "";
+    let depth = 0;
+    let from = 0;
+    for (let i = opening; i < raw.length; i++) {
+      if (raw[i] === "(") {
+        if (depth++ > 0) continue;
+        main += raw.slice(from, i) + " ";
+        from = i + 1;
+      } else if (raw[i] === ")" && depth && --depth === 0) {
+        groups.push(raw.slice(from, i));
+        from = i + 1;
+      }
+    }
+    if (depth) {
+      lines.push(raw);
+      continue;
+    }
+    const prefix = hasOppositePrefix(raw.trimStart()) ? OPPOSITE_PREFIX + " " : "";
+    main = (main + raw.slice(from)).replace(/\s+/g, " ").replace(/ (?=[,.!?])/g, "").trim();
+    if (prefix) main = main.slice(OPPOSITE_PREFIX.length).trimStart();
+    if (main) lines.push(prefix + main);
+    for (const group of groups) {
+      for (const part of group.split(";")) {
+        const trimmed = part.trim();
+        if (trimmed) lines.push(prefix + "(" + trimmed + ")");
+      }
+    }
+  }
+  return lines.join("\n");
+}
 
 /**
  * The Genius section a "[Chorus]" style line names, in any language Genius
@@ -96,11 +140,8 @@ export function parseDraft(text: string, bareSections = false, editing = false):
       continue;
     }
     let body = raw.trim();
-    let opposite = false;
-    if (body.toLowerCase().startsWith(OPPOSITE_PREFIX)) {
-      opposite = true;
-      body = body.slice(OPPOSITE_PREFIX.length).trim();
-    }
+    const opposite = hasOppositePrefix(body);
+    if (opposite) body = body.slice(OPPOSITE_PREFIX.length).trim();
     let background = false;
     if (body.length > 2 && enclosed(body)) {
       background = true;
