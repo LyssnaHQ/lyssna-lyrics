@@ -1,3 +1,4 @@
+import { motionPreference } from "./motion-preference";
 import { dismissOnBackdrop } from "./backdrop";
 import { createContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Award, ExternalLink, Music2, Play, UserRound, X } from "lucide-react";
@@ -310,7 +311,7 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
     const view = dialog.current?.ownerDocument.defaultView;
     if (!view || status === "failed" || !showSkeleton) return;
     const activeFrame = frame.current;
-    const animate = !reduceMotion && !view.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const animate = !reduceMotion && !motionPreference(view).matches;
     const timer = status === "loading"
       ? view.setTimeout(() => {
         if (frame.current === activeFrame) setStatus(current => current === "loading" ? "failed" : current);

@@ -1,3 +1,4 @@
+import { motionPreference } from "./motion-preference";
 import { listen } from "./listen";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ListFilter, RefreshCw } from "lucide-react";
@@ -53,7 +54,7 @@ export function JumpMenu() {
       const button = target.querySelector<HTMLElement>(".clipboard-heading")!;
       if (button.getAttribute("aria-expanded") === "false") button.click();
       if (event.detail === 0) button.focus({ preventScroll: true });
-      requestAnimationFrame(() => target.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }));
+      requestAnimationFrame(() => target.scrollIntoView({ block: "start", behavior: motionPreference().matches ? "instant" : "smooth" }));
     }}>{target.dataset.clipboard}</button>)}</div>
   </details>;
 }

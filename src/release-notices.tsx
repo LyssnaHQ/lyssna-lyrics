@@ -1,3 +1,4 @@
+import { motionPreference } from "./motion-preference";
 import { hasTermsDecision, saveTermsDecision } from "./terms-decision";
 import { previewNewYear } from "./new-year";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -146,7 +147,7 @@ function ReleaseDialog({ title, className, content, primary, secondary, secondar
     const element = dialog.current!;
     element.showModal();
     (focusHeading ? heading.current : primaryButton.current)?.focus({ preventScroll: true });
-    if (origin && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (origin && !motionPreference().matches) {
       const bounds = element.getBoundingClientRect();
       const x = origin.left + origin.width / 2 - bounds.left - bounds.width / 2;
       const y = origin.top + origin.height / 2 - bounds.top - bounds.height / 2;

@@ -1,3 +1,4 @@
+import { motionPreference } from "./motion-preference";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { ArrowRight, LoaderCircle, MicVocal, Music, Pause, Play, RotateCw, X } from "lucide-react";
 import { lyssnaLogo, type Host } from "./host";
@@ -123,7 +124,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const [chosenAnswer, setChosenAnswer] = useState<number | null>(null);
   const [selection, setSelection] = useState<WrappedSong>();
   const [settings, setSettings] = useState(readSettings);
-  const [systemReduceMotion, setSystemReduceMotion] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [systemReduceMotion, setSystemReduceMotion] = useState(() => motionPreference().matches);
   const reduceMotion = settings.reduce_motion || systemReduceMotion;
   const [paused, setPaused] = useState(false);
   const [holding, setHolding] = useState(false);
@@ -249,7 +250,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     const player = createWrappedPlayback(host, setPlayingStory, (song, duration) =>
       prepareWrappedLyricCue(host, song, duration, readSettings(), preloadedLyrics));
     playback.current = player;
-    const media = matchMedia("(prefers-reduced-motion: reduce)");
+    const media = motionPreference();
     const syncMotion = () => setSystemReduceMotion(media.matches);
     const syncSettings = () => setSettings(readSettings());
     const invalidateLyrics = () => preloadedLyrics.clear();
@@ -782,7 +783,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
   resumeControls.append(resumeButton, dismissButton);
   const logo = trigger.querySelector("svg");
   const triggerLabel = trigger.querySelector("span");
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const reducedMotion = motionPreference();
   let logoSpin: Animation | undefined;
   let view: { element: HTMLElement; root: ReturnType<Host["mount"]>; account?: string;
     nowPlayingOpen: boolean; started: boolean; suspended: boolean; render(): void } | undefined;

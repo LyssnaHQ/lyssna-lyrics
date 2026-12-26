@@ -1,3 +1,4 @@
+import { motionPreference } from "../motion-preference";
 import { fixed } from "./motion-format";
 import { AnimationSchedule } from "./animation-schedule";
 import type { Lyrics } from "./types";
@@ -218,7 +219,7 @@ export class LyricAnimator {
       this.missing.delete(word);
     }
     if (!due.length) return;
-    const animate = !this.reduceMotion && !this.view.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const animate = !this.reduceMotion && !motionPreference(this.view).matches;
     // Launch order is random. Use lyric order for shared timestamps and
     // compress the stagger when a seek crosses many cues in one frame.
     due.sort((a, b) => a.start - b.start ||

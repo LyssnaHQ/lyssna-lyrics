@@ -1,3 +1,4 @@
+import { motionPreference } from "./motion-preference";
 import { listen } from "./listen";
 import { useTrackLyrics } from "./use-track-lyrics";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from "react";
@@ -335,7 +336,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
   const coverColour = useArtworkColor(artwork);
   const hideArtwork = settings.lyrics_hide_artwork && !coverOnly;
   const instrumentalCanvasAllowed = instrumental && !narrow && !settings.lyrics_hide_artwork &&
-    !settings.reduce_motion && !view.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    !settings.reduce_motion && !motionPreference(view).matches;
   const canvasEnabled = settings.canvas_lyrics && !hideArtwork && (!coverOnly || instrumentalCanvasAllowed);
   const canvasInfo = useCanvas(host, track?.id, canvasEnabled);
   const [unavailableCanvas, setUnavailableCanvas] = useState<CanvasInfo>();
@@ -756,7 +757,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
     renderCover={artworkDock ? renderCover : undefined} details={artworkDock ? details : undefined} />;
   function prepareArtworkSwap() {
     const page = lyricsPage.current;
-    if (!page || compact || hideArtwork || coverOnly || settings.reduce_motion || view.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!page || compact || hideArtwork || coverOnly || settings.reduce_motion || motionPreference(view).matches) return;
     const artwork = canvas ? ".lyrics-canvas-cover, .lyrics-details" : ".lyrics-album";
     const lyricsColumn = page.querySelector(".gravity-stage") ? ".gravity-credits" : ".lyrics-body";
     const elements = page.querySelectorAll<HTMLElement>(`${artwork}, ${lyricsColumn}, :scope > .lyrics-fullscreen-controls`);

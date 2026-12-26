@@ -1,3 +1,4 @@
+import { motionPreference } from "../motion-preference";
 import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
 import Kawarp from "../../vendor/kawarp-core-1.4.0";
 import { drawLocalArtwork, isLocalArtwork } from "./local-artwork";
@@ -88,7 +89,7 @@ export const Ambience = memo(function Ambience({
       settle = 0,
       visible = true,
       disposed = false;
-    const reduced = view.matchMedia("(prefers-reduced-motion: reduce)"),
+    const reduced = motionPreference(view),
       allowed = () =>
         !disposed &&
         visible &&
