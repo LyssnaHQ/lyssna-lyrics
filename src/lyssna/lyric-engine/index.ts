@@ -1,4 +1,4 @@
-import * as bindings from "./lyric_engine.js";
+import { bindEngine } from "./bindings";
 import packed from "./lyric_engine.wasm?gzip";
 import { inflate } from "../../inline-assets";
 
@@ -11,7 +11,6 @@ export const lyricEngine = await (async () => {
     const module = WebAssembly.compileStreaming
       ? await WebAssembly.compileStreaming(source)
       : await WebAssembly.compile(await source.arrayBuffer());
-    bindings.initSync({ module });
-    return bindings;
+    return bindEngine(module);
   } catch { return undefined; }
 })();
