@@ -4,7 +4,7 @@ import { requestResult, transactionDone } from "../indexed-db";
 import type { DiagnosticFields } from "../diagnostics";
 import { forgetRecording, indexRecording, recordingCode, recordingKey, resolveRecording } from "./recording-identity";
 import { decodeRecordingOpus, opusSampleRate, type OpusRecording } from "./recording-opus";
-import { matchRecordingSamples, recordingSearchMs, type RecordingMatch } from "./recording-alignment";
+import { matchRecordingSamples, recordingSearchMs, shoulderOffset, type RecordingMatch } from "./recording-alignment";
 import { repairRecordingClicks } from "./recording-declick";
 import { pcmWavHeader } from "./pcm-wav";
 
@@ -423,47 +423,6 @@ function recordingTimeline(tiles: TileTiming[], sampleRate: number, total: numbe
 }
 
 type GapCheck = { leftStart: number; start: number; end: number; nextGap?: number; probes: ReplayPacket[] };
-
-// Match the audio on each side independently. A capture stall can insert
-// silence, lose samples, or do both, so its length is not the clock shift.
-function shoulderOffset(samples: Float32Array, reference: Float32Array, nominal: number, radius: number, rate: number) {
-  function score(a: Float32Array, at: number, stride: number) {
-    let aa = 0, bb = 0, ab = 0;
-    for (let i = 1; i < a.length; i += stride) {
-      const x = a[i] - .85 * a[i - 1];
-      const y = reference[at + i] - .85 * reference[at + i - 1];
-      aa += x * x;
-      bb += y * y;
-      ab += x * y;
-    }
-    return aa * stride > a.length * 1e-8 && bb > 0 ? ab / Math.sqrt(aa * bb) : 0;
-  }
-  let best = 0, position = -1;
-  const first = Math.max(0, nominal - radius);
-  const last = Math.min(reference.length - samples.length, nominal + radius);
-  for (let i = first; i <= last; i++) {
-    const match = score(samples, i, 32);
-    if (match > best) { best = match; position = i; }
-  }
-  if (best < .94) return;
-  // A sustained note can give one broad peak. Refine it at full resolution
-  // and reject competing peaks outside the same neighborhood.
-  const coarse = position;
-  const separation = Math.round(rate * .003);
-  let fine = score(samples, position, 1);
-  for (let i = first; i <= last; i++) {
-    if (score(samples, i, 32) < best - .015) continue;
-    const match = score(samples, i, 1);
-    if (Math.abs(i - coarse) >= separation) {
-      if (match > .95) return;
-    } else if (match > fine) {
-      fine = match;
-      position = i;
-    }
-  }
-  if (fine < .96) return;
-  return position - nominal;
-}
 
 async function pcmRange(store: IDBObjectStore, key: string, start: number, end: number, rate: number) {
   const tiles = await requestResult<Tile[]>(store.getAll(tileRange(key, Math.floor(start / rate), Math.floor((end - 1) / rate))));
