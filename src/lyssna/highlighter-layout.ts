@@ -132,12 +132,22 @@ export function pathAt(layout: Layout, pieces: Piece[], time: number) {
   return layout.length;
 }
 
+// Masks and shading share a small set of CSS opacities. Cache only the
+// thousandths we draw. Let toFixed resolve ambiguous decimal midpoints.
+const inkColors: string[] = [];
+function inkColor(alpha: number) {
+  const scaled = alpha * 1000;
+  const index = Math.round(scaled);
+  if (index - scaled === 0.5) return ", rgb(0 0 0 / " + alpha.toFixed(3) + ") ";
+  return inkColors[index] ??= ", rgb(0 0 0 / " + fixed(alpha, 3) + ") ";
+}
+
 function gradient(stops: [number, number][]) {
   stops.sort((a, b) => a[0] - b[0]);
   if (stops.length === 1) stops.push([stops[0][0] + 1, stops[0][1]]);
   let css = "linear-gradient(90deg";
   for (const [x, alpha] of stops)
-    css += ", rgb(0 0 0 / " + fixed(alpha, 3) + ") " + fixed(x, 1) + "px";
+    css += inkColor(alpha) + fixed(x, 1) + "px";
   return css + ")";
 }
 
