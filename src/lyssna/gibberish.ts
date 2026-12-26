@@ -86,6 +86,7 @@ const RULES: [RegExp, string][] = [
 const DOUBLE_CONSONANT = /([bcdfghjklmnpqrstvwxyz])\1/g;
 /** Lower case, accents dropped, curly apostrophes made straight. */
 function plain(text: string) {
+  if (!/[^\x00-\x7f]|\x60/.test(text)) return text.toLowerCase();
   return text
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
@@ -105,20 +106,23 @@ function respellPart(part: string) {
   const known = lookUp(word);
   if (known !== null) return known;
   // The fork's entries also matched words inside apostrophes ("nothin'").
-  const pieces = word.split("'");
-  const spelled = pieces.map(lookUp);
-  if (pieces.length > 1 && spelled.some((piece) => piece !== null))
-    return spelled.map((piece, index) => piece ?? pieces[index]).join("");
-  let text = word.replace(/'/g, "");
+  let text = word;
+  if (word.includes("'")) {
+    const pieces = word.split("'");
+    const spelled = pieces.map(lookUp);
+    if (spelled.some(piece => piece !== null))
+      return spelled.map((piece, index) => piece ?? pieces[index]).join("");
+    text = pieces.join("");
+  }
   for (const [pattern, spelling] of RULES)
     text = text.replace(pattern, spelling);
   return text;
 }
 
 /** A word's respelling, or null when it has no Latin letters to respell. */
-function respellWord(word: string): string | null {
-  const text = plain(word);
+function respellWord(text: string): string | null {
   if (!/[a-z]/.test(text)) return null;
+  if (!/[-‐-―]/.test(text)) return respellPart(text);
   return text
     .split(/[-‐-―]/)
     .map(respellPart)
@@ -130,43 +134,28 @@ function respellWord(word: string): string | null {
  *  text and spacing. */
 export function gibberishWords(words: string[]): string[] {
   const out: string[] = [];
-  const respelled: boolean[] = [];
-  let previous: { word: string; text: string } | undefined;
-  words.forEach((word) => {
-    const core = respellWord(word);
-    respelled.push(core !== null);
-    if (core === null) {
-      out.push(word);
-      previous = undefined;
-      return;
-    }
-    let text = core;
+  let previous = "";
+  for (const word of words) {
+    const current = plain(word);
+    let text = respellWord(current);
+    const last = out.length - 1;
     if (previous) {
-      // t or d before a "y" word blends into ch or j ("met you": "mechu").
-      const end = plain(previous.word)
-        .replace(/[^a-z]+$/, "")
-        .slice(-1);
-      if (/^y[aeiou]/.test(plain(word)) && (end === "t" || end === "d")) {
-        const blend = end === "t" ? "ch" : "j";
-        out[out.length - 1] += blend;
-        previous.text += blend;
+      // Finish the preceding word only after applying the join.
+      if (text !== null) {
+        if (/^y[aeiou]/.test(current)) {
+          const end = previous.replace(/[^a-z]+$/, "").slice(-1);
+          if (end === "t" || end === "d") out[last] += end === "t" ? "ch" : "j";
+        }
+        const before = out[last].slice(-1);
+        if (text[0] === before && /[bcdfghjklmnpqrstvwxyz]/.test(before)) text = text.slice(1);
       }
-      // A consonant doubled across the join is said once.
-      const before = previous.text.slice(-1);
-      if (
-        before &&
-        text[0] === before &&
-        /[bcdfghjklmnpqrstvwxyz]/.test(before)
-      )
-        text = text.slice(1);
+      out[last] = out[last].replace(DOUBLE_CONSONANT, "$1");
     }
-    out.push(text);
-    previous = { word, text };
-  });
-  // As in the fork, consonants doubled anywhere in the result are said once.
-  return out.map((text, index) =>
-    respelled[index] ? text.replace(DOUBLE_CONSONANT, "$1") : text,
-  );
+    out.push(text ?? word);
+    previous = text === null ? "" : current;
+  }
+  if (previous) out[out.length - 1] = out[out.length - 1].replace(DOUBLE_CONSONANT, "$1");
+  return out;
 }
 
 /** A whole line respelled. */
@@ -180,52 +169,38 @@ export function gibberishLine(text: string): string {
  *  As in the lyrics renderer, a space before or after a syllable ends a
  *  word. */
 export function gibberishSyllables(syllables: string[]): string[] {
-  const groups: number[][] = [];
-  let group: number[] = [];
-  syllables.forEach((syllable, index) => {
-    if (group.length && /^\s/.test(syllable)) {
-      groups.push(group);
-      group = [];
-    }
-    group.push(index);
-    if (/\s$/.test(syllable) || index === syllables.length - 1) {
-      groups.push(group);
-      group = [];
-    }
-  });
-  // Like the fork's word-synced lyrics, each word stands alone: no blending
-  // or merged consonants across words, which only line lyrics get.
-  const spelled = groups.map(
-    (indexes) =>
-      gibberishWords([indexes.map((index) => syllables[index]).join("")])[0],
-  );
   const out: string[] = [];
-  groups.forEach((indexes, word) => {
-    const text = spelled[word];
-    if (indexes.length === 1) {
-      out.push(text);
-      return;
+  for (let start = 0; start < syllables.length;) {
+    let end = start + 1;
+    let word = syllables[start];
+    while (end < syllables.length && !/\s$/.test(syllables[end - 1]) && !/^\s/.test(syllables[end]))
+      word += syllables[end++];
+
+    // Timed words stand alone. Only whole lines blend across words.
+    const spelling = respellWord(plain(word));
+    if (spelling === null) {
+      for (let i = start; i < end; i++) out.push(syllables[i]);
+    } else {
+      const text = spelling.replace(DOUBLE_CONSONANT, "$1");
+      if (end === start + 1) out.push(text);
+      else distribute(text, syllables, start, end, out);
     }
-    const original = indexes.map((index) => syllables[index]);
-    if (respellWord(original.join("")) === null) {
-      out.push(...original);
-      return;
-    }
-    const weights = indexes.map(
-      (index) => syllables[index].replace(/[^\p{L}\p{N}]/gu, "").length || 1,
-    );
-    const total = weights.reduce((sum, weight) => sum + weight, 0);
-    let used = 0,
-      seen = 0;
-    indexes.forEach((_, part) => {
-      seen += weights[part];
-      const end =
-        part === indexes.length - 1
-          ? text.length
-          : Math.round((text.length * seen) / total);
-      out.push(text.slice(used, Math.max(used, end)));
-      used = Math.max(used, end);
-    });
-  });
+    start = end;
+  }
   return out;
+}
+
+function distribute(text: string, syllables: string[], start: number, end: number, out: string[]) {
+  const weights: number[] = [];
+  let total = 0;
+  for (let i = start; i < end; i++) {
+    total += syllables[i].replace(/[^\p{L}\p{N}]/gu, "").length || 1;
+    weights.push(total);
+  }
+  let used = 0;
+  for (const weight of weights) {
+    const next = Math.round(text.length * weight / total);
+    out.push(text.slice(used, next));
+    used = next;
+  }
 }
