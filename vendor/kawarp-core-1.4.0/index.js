@@ -32,6 +32,7 @@ export default class Kawarp extends Surface {
     halfFloatExt = null;
     halfFloatLinearExt = null;
     // Shader programs
+    vertexShader;
     blurProgram;
     blendProgram;
     copyProgram;
@@ -65,8 +66,6 @@ export default class Kawarp extends Surface {
     _animationSpeed = 1;
     _targetAnimationSpeed = 1;
     _saturation;
-    _dithering = 0.008;
-    _scale = 1;
     hasImage = false;
     // WebGL2 high-precision state (null/false on the default WebGL1 path)
     gl2;
@@ -104,8 +103,6 @@ export default class Kawarp extends Surface {
     videoFramePending = false;
     retainedVideoFrame = null;
     samplingPrograms = null;
-    // Cached attribute locations
-    attribs;
     // Cached uniform locations
     uniforms;
     constructor(canvas, saturation) {
@@ -133,37 +130,31 @@ export default class Kawarp extends Surface {
                     !!gl2.getExtension("EXT_color_buffer_half_float");
         }
         this._saturation = saturation;
-        // Create shader programs
-        this.blurProgram = this.createProgram(VERTEX_SHADER, KAWASE_BLUR_SHADER);
-        this.blendProgram = this.createProgram(VERTEX_SHADER, BLEND_SHADER);
-        this.copyProgram = this.createProgram(VERTEX_SHADER, COPY_SHADER);
-        this.warpProgram = this.createProgram(VERTEX_SHADER, DOMAIN_WARP_SHADER);
-        this.outputProgram = this.createProgram(VERTEX_SHADER, OUTPUT_SHADER);
-        // Cache attribute locations (same for all programs since they use same vertex shader)
-        this.attribs = {
-            position: gl.getAttribLocation(this.blurProgram, "a_position"),
-            texCoord: gl.getAttribLocation(this.blurProgram, "a_texCoord"),
-        };
+        // All passes share one vertex shader and the same full-screen quad.
+        this.vertexShader = this.createShader(gl.VERTEX_SHADER, VERTEX_SHADER);
+        this.blurProgram = this.createProgram(KAWASE_BLUR_SHADER);
+        this.blendProgram = this.createProgram(BLEND_SHADER);
+        this.copyProgram = this.createProgram(COPY_SHADER);
+        this.warpProgram = this.createProgram(DOMAIN_WARP_SHADER);
+        this.outputProgram = this.createProgram(OUTPUT_SHADER);
+        // All samplers start on texture unit zero. Only the second input
+        // of a two-texture program needs to be assigned to unit one.
+        gl.useProgram(this.blendProgram);
+        gl.uniform1i(gl.getUniformLocation(this.blendProgram, "u_texture2"), 1);
         // Cache uniform locations
         this.uniforms = {
             blur: {
                 resolution: gl.getUniformLocation(this.blurProgram, "u_resolution"),
-                texture: gl.getUniformLocation(this.blurProgram, "u_texture"),
                 offset: gl.getUniformLocation(this.blurProgram, "u_offset"),
             },
             blend: {
-                texture1: gl.getUniformLocation(this.blendProgram, "u_texture1"),
-                texture2: gl.getUniformLocation(this.blendProgram, "u_texture2"),
                 blend: gl.getUniformLocation(this.blendProgram, "u_blend"),
             },
             warp: {
-                texture: gl.getUniformLocation(this.warpProgram, "u_texture"),
                 time: gl.getUniformLocation(this.warpProgram, "u_time"),
                 intensity: gl.getUniformLocation(this.warpProgram, "u_intensity"),
             },
-            copy: gl.getUniformLocation(this.copyProgram, "u_texture"),
             output: {
-                texture: gl.getUniformLocation(this.outputProgram, "u_texture"),
                 saturation: gl.getUniformLocation(this.outputProgram, "u_saturation"),
                 dithering: gl.getUniformLocation(this.outputProgram, "u_dithering"),
                 time: gl.getUniformLocation(this.outputProgram, "u_time"),
@@ -171,9 +162,15 @@ export default class Kawarp extends Surface {
                 resolution: gl.getUniformLocation(this.outputProgram, "u_resolution"),
             },
         };
+        gl.useProgram(this.blurProgram);
+        gl.uniform2f(this.uniforms.blur.resolution, BLUR_SIZE, BLUR_SIZE);
+        gl.useProgram(this.outputProgram);
+        gl.uniform1f(this.uniforms.output.dithering, 0.008);
+        gl.uniform1f(this.uniforms.output.scale, 1);
         // Create buffers
         this.positionBuffer = this.createBuffer(new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]));
         this.texCoordBuffer = this.createBuffer(new Float32Array([0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1]));
+        this.setupAttributes();
         // Create source texture
         this.sourceTexture = this.createTexture();
         this.activeSourceTexture = this.sourceTexture;
@@ -517,18 +514,17 @@ export default class Kawarp extends Surface {
         if (this.samplingPrograms)
             return this.samplingPrograms;
         const gl = this.gl;
-        const downsample = this.createProgram(VERTEX_SHADER, DOWNSAMPLE_SHADER);
-        const smoothing = this.createProgram(VERTEX_SHADER, SMOOTHING_SHADER);
+        const downsample = this.createProgram(DOWNSAMPLE_SHADER);
+        const smoothing = this.createProgram(SMOOTHING_SHADER);
+        gl.useProgram(smoothing);
+        gl.uniform1i(gl.getUniformLocation(smoothing, "u_history"), 1);
         this.samplingPrograms = {
             downsample,
             smoothing,
             downsampleUniforms: {
-                texture: gl.getUniformLocation(downsample, "u_texture"),
                 texelSize: gl.getUniformLocation(downsample, "u_texelSize"),
             },
             smoothingUniforms: {
-                texture: gl.getUniformLocation(smoothing, "u_texture"),
-                history: gl.getUniformLocation(smoothing, "u_history"),
                 response: gl.getUniformLocation(smoothing, "u_response"),
                 minStep: gl.getUniformLocation(smoothing, "u_minStep"),
             },
@@ -539,12 +535,10 @@ export default class Kawarp extends Surface {
         const gl = this.gl;
         const programs = this.getSamplingPrograms();
         gl.useProgram(programs.downsample);
-        this.setupAttributes();
         gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
         gl.viewport(0, 0, target.width, target.height);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, source);
-        gl.uniform1i(programs.downsampleUniforms.texture, 0);
         gl.uniform2f(programs.downsampleUniforms.texelSize, 1 / target.width, 1 / target.height);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
@@ -557,15 +551,12 @@ export default class Kawarp extends Surface {
         if (!history || !target)
             return source;
         gl.useProgram(programs.smoothing);
-        this.setupAttributes();
         gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
         gl.viewport(0, 0, target.width, target.height);
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, history.texture);
-        gl.uniform1i(programs.smoothingUniforms.history, 1);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, source);
-        gl.uniform1i(programs.smoothingUniforms.texture, 0);
         gl.uniform1f(programs.smoothingUniforms.response, response);
         gl.uniform1f(programs.smoothingUniforms.minStep, this.videoHistoryStep);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -598,18 +589,13 @@ export default class Kawarp extends Surface {
     blurSourceInto(targetFBO) {
         const gl = this.gl;
         gl.useProgram(this.copyProgram);
-        this.setupAttributes();
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.blurFBO1.framebuffer);
         gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.activeSourceTexture);
-        gl.uniform1i(this.uniforms.copy, 0);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
 
         gl.useProgram(this.blurProgram);
-        this.setupAttributes();
-        gl.uniform2f(this.uniforms.blur.resolution, BLUR_SIZE, BLUR_SIZE);
-        gl.uniform1i(this.uniforms.blur.texture, 0);
         let source = this.blurFBO1;
         for (let i = 0; i < this._blurPasses; i++) {
             // Write the last pass directly into the album texture.
@@ -674,6 +660,7 @@ export default class Kawarp extends Surface {
             gl.deleteProgram(this.samplingPrograms.downsample);
             gl.deleteProgram(this.samplingPrograms.smoothing);
         }
+        gl.deleteShader(this.vertexShader);
         gl.deleteProgram(this.blurProgram);
         gl.deleteProgram(this.blendProgram);
         gl.deleteProgram(this.copyProgram);
@@ -716,15 +703,12 @@ export default class Kawarp extends Surface {
         let currentTexture;
         if (this.isTransitioning && blendFactor < 1.0) {
             gl.useProgram(this.blendProgram);
-            this.setupAttributes();
             gl.bindFramebuffer(gl.FRAMEBUFFER, this.blurFBO1.framebuffer);
             gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, this.currentAlbumFBO.texture);
-            gl.uniform1i(this.uniforms.blend.texture1, 0);
             gl.activeTexture(gl.TEXTURE1);
             gl.bindTexture(gl.TEXTURE_2D, this.nextAlbumFBO.texture);
-            gl.uniform1i(this.uniforms.blend.texture2, 1);
             const easedBlend = 0.5 - 0.5 * Math.cos(blendFactor * Math.PI);
             gl.uniform1f(this.uniforms.blend.blend, easedBlend);
             gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -735,36 +719,30 @@ export default class Kawarp extends Surface {
         }
         // Warp upscales the blended result to full resolution
         gl.useProgram(this.warpProgram);
-        this.setupAttributes();
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.warpFBO.framebuffer);
         gl.viewport(0, 0, width, height);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, currentTexture);
-        gl.uniform1i(this.uniforms.warp.texture, 0);
         gl.uniform1f(this.uniforms.warp.time, time);
         gl.uniform1f(this.uniforms.warp.intensity, this._warpIntensity);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
         // Output with saturation and dithering
         gl.useProgram(this.outputProgram);
-        this.setupAttributes();
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, width, height);
         gl.bindTexture(gl.TEXTURE_2D, this.warpFBO.texture);
-        gl.uniform1i(this.uniforms.output.texture, 0);
         gl.uniform1f(this.uniforms.output.saturation, this._saturation);
-        gl.uniform1f(this.uniforms.output.dithering, this._dithering);
         gl.uniform1f(this.uniforms.output.time, time);
-        gl.uniform1f(this.uniforms.output.scale, this._scale);
         gl.uniform2f(this.uniforms.output.resolution, width, height);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
     setupAttributes() {
         const gl = this.gl;
         gl.bindBuffer(gl.ARRAY_BUFFER, this.positionBuffer);
-        gl.enableVertexAttribArray(this.attribs.position);
-        gl.vertexAttribPointer(this.attribs.position, 2, gl.FLOAT, false, 0, 0);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.texCoordBuffer);
-        gl.enableVertexAttribArray(this.attribs.texCoord);
-        gl.vertexAttribPointer(this.attribs.texCoord, 2, gl.FLOAT, false, 0, 0);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
     }
 }

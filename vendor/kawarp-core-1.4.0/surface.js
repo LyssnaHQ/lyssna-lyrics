@@ -17,22 +17,24 @@ export class Surface {
         }
         return shader;
     }
-    createProgram(vertexSource, fragmentSource) {
+    createProgram(fragmentSource) {
         const gl = this.gl;
-        const vertexShader = this.createShader(gl.VERTEX_SHADER, vertexSource);
         const fragmentShader = this.createShader(gl.FRAGMENT_SHADER, fragmentSource);
         const program = gl.createProgram();
         if (!program)
             throw new Error("Failed to create program");
-        gl.attachShader(program, vertexShader);
+        gl.attachShader(program, this.vertexShader);
         gl.attachShader(program, fragmentShader);
+        // The renderer owns this canvas. Fix the same attribute locations
+        // across programs so setupAttributes only runs once per context.
+        gl.bindAttribLocation(program, 0, "a_position");
+        gl.bindAttribLocation(program, 1, "a_texCoord");
         gl.linkProgram(program);
         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
             const error = gl.getProgramInfoLog(program);
             gl.deleteProgram(program);
             throw new Error(`Program link error: ${error}`);
         }
-        gl.deleteShader(vertexShader);
         gl.deleteShader(fragmentShader);
         return program;
     }
