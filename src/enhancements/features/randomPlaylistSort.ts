@@ -7,6 +7,7 @@ import { sortedPlaylistContext, spicetify, spotikit, type Host } from "../../hos
 import { getSetting, subscribeSettings } from "../config";
 import { changedTreeMatches, useVisibleEncoreMenuOrder } from "../dom";
 import { rowProps, rowSelector } from "../trackRows";
+import { orderKey, playlistOrder } from "./playlist-order";
 
 type Sort = { field: string; order: string; lyssnaRandomSeed?: number; lyssnaRecorded?: "asc" | "desc"; lyssnaRecordingRevision?: number };
 type Query = { sort?: Sort; offset?: number; limit?: number; [key: string]: unknown };
@@ -39,12 +40,8 @@ const playbackRow = "data-lyssna-random-playback-row";
 const playbackButton = "data-lyssna-random-playback-button";
 const randomNumber = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
-function orderKey(seed: number, item: PlaylistEntry, index: number) {
-  let hash = 2166136261 ^ seed;
-  for (const character of item?.uid || (item?.uri ?? "") + ":" + index) {
-    hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
-  }
-  return hash >>> 0;
+function trackDuration(track: Track) {
+  return typeof track.duration === "number" ? track.duration : track.duration?.milliseconds ?? track.duration_ms;
 }
 
 function matchesPlaylistItem(row: HTMLElement, playlist: string, uid: string) {
@@ -158,7 +155,7 @@ export function startRandomPlaylistSort(host: Host) {
     if (!track?.uri) return 0;
     const item = records.get(recordingKey(track.uri));
     if (!item) return 0;
-    const duration = typeof track.duration === "number" ? track.duration : track.duration?.milliseconds ?? track.duration_ms;
+    const duration = trackDuration(track);
     const percent = item.coverage.sealed ? 100 : recordingPercent(item.coverage, duration || item.duration || 0, false) ?? 0;
     // Reserve zero for unrecorded tracks. Each version has its own 0-100 range.
     return (item.coverage.version ?? 1) * 101 + percent;
@@ -250,32 +247,23 @@ export function startRandomPlaylistSort(host: Host) {
         if (result[key].length !== result.totalLength) throw new Error("Spotify returned an incomplete playlist.");
         if (progress) {
           // Keep Spotify responsive while missing release codes arrive in batches.
-          const matching = matchRecordingRows(result[key].flatMap(item => item?.uri ? [{
-            uri: item.uri, isrc: item.metadata?.isrc,
-            duration: typeof item.duration === "number" ? item.duration : item.duration?.milliseconds ?? item.duration_ms,
-          }] : []));
+          const songs = [];
+          for (const item of result[key]) {
+            if (item?.uri) songs.push({ uri: item.uri, isrc: item.metadata?.isrc, duration: trackDuration(item) });
+          }
+          const matching = matchRecordingRows(songs);
           await Promise.race([matching, new Promise<void>(done => window.setTimeout(done, 600))]);
         }
         const sign = direction === "desc" ? -1 : 1;
-        const ranked = result[key].map((item, index) => ({ item, index, order: progress
-          ? sign * recordingOrder(progress, item)
-          : orderKey(seed, item, index) }))
-          .sort((a, b) => a.order - b.order || a.index - b.index);
+        const { sorted, moved } = playlistOrder(result[key], progress
+          ? item => sign * recordingOrder(progress, item)
+          : (item, index) => orderKey(seed, item, index));
         const cached = snapshots.get(cacheKey);
         if (cached?.pending === pending) {
           cached.expires = Date.now() + 5000;
-          // Keep pagination stable until a row crosses a neighbour, including ties.
-          if (progress) cached.moved = () => {
-            let previous = -Infinity;
-            return ranked.some(({ item, index }, i) => {
-              const order = sign * recordingOrder(progress, item);
-              const moved = order < previous || (order === previous && index < ranked[i - 1].index);
-              previous = order;
-              return moved;
-            });
-          };
+          if (progress) cached.moved = moved;
         }
-        return { ...result, [key]: ranked.map(({ item }) => item) };
+        return { ...result, [key]: sorted };
       }).catch(error => {
         if (snapshots.get(cacheKey)?.pending === pending) snapshots.delete(cacheKey);
         throw error;
