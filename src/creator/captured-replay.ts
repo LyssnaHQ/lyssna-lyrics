@@ -7,14 +7,14 @@ import { decodeRecordingOpus, opusSampleRate, type OpusRecording } from "./recor
 import { dropoutLimits, matchRecordingSamples, recordingSearchMs, shoulderOffset, type RecordingMatch } from "./recording-alignment";
 import { repairRecordingClicks } from "./recording-declick";
 import { pcmWavHeader } from "./pcm-wav";
+import {
+  combineTiles, couldBeComplete, coverage, indexTiles, mergeRanges, recordingEdgeToleranceMs,
+  recordingTimeline, unrecordedRanges, v4HeadMs, v4TailMs, type Range, type TileTiming,
+} from "./recording-timeline";
+export { couldBeComplete } from "./recording-timeline";
 
 const legacySampleRate = 48_000;
 const channels = 2;
-const recordingEdgeToleranceMs = 250;
-const v4HeadMs = 2;
-// Spotify rounds duration to milliseconds. Never seal a missing audio block.
-const v4TailMs = 1;
-const recordingGapToleranceMs = 60;
 const recordingSealVersion = 2;
 const stitchMs = 8;
 
@@ -37,12 +37,10 @@ export type ReplayPacket = {
 };
 export type SavedRecording = { version: RecordingVersion; blob: Blob; startMs: number; endMs: number; full: boolean };
 
-type Range = { start: number; end: number };
 type Tile = {
   uri: string; index: number; samples: Int16Array<ArrayBuffer> | Uint8Array<ArrayBuffer>; ranges: Range[];
   opus?: Omit<OpusRecording, "bytes">;
 };
-type TileTiming = Pick<Tile, "index" | "ranges">;
 export type RecordedSongInfo = { uri: string; title: string; artists: string; album?: string; cover?: string; duration?: number };
 type TrackRecording = { track?: RecordedSongInfo; uri: string; isrc?: string; frames: number; sampleRate?: number; bytes?: number; savedAt?: number; duration?: number;
   sealed?: boolean; sealVersion?: number; checkedGaps?: boolean; version?: 2 | 3 | 4 };
@@ -56,11 +54,6 @@ export type RecordingUpdate = RecordingCoverage & {
 // Serialize writes for the same song across Spotify windows.
 function withRecordingWrite<T>(uri: string, write: () => Promise<T>): Promise<T> {
   return navigator.locks ? navigator.locks.request(`lyssna-recording:${uri}`, write) : write();
-}
-
-export function couldBeComplete(frames: number, duration: number, sampleRate: number) {
-  const total = Math.round(duration * sampleRate / 1000);
-  return total > 0 && frames >= Math.max(total * 0.95, total - Math.round(sampleRate * 0.56));
 }
 
 export function recordingPercent(saved: RecordingCoverage | undefined, duration: number, full: boolean) {
@@ -129,33 +122,9 @@ async function latestLocation(uri: string) {
   const db = await openRecording();
   return recordingLocation(db.transaction("tracks").objectStore("tracks"), uri, true);
 }
-const coverage = (ranges: Range[]) => ranges.reduce((sum, { start, end }) => sum + end - start, 0);
 const tileBytes = (tile: Tile) => tile.samples.byteLength +
   (tile.opus ? tile.opus.packetSizes.byteLength + tile.opus.description.byteLength : 0);
 const hasVerifiedSeal = (track: TrackRecording | undefined) => track?.sealed === true && track.sealVersion === recordingSealVersion;
-
-function mergeRanges(ranges: Range[], tolerance = 0) {
-  const merged: Range[] = [];
-  for (const range of ranges.sort((a, b) => a.start - b.start)) {
-    const previous = merged.at(-1);
-    if (previous && range.start <= previous.end + tolerance) previous.end = Math.max(previous.end, range.end);
-    else merged.push({ ...range });
-  }
-  return merged;
-}
-
-function unrecordedRanges(ranges: Range[], start: number, end: number) {
-  const missing: Range[] = [];
-  let next = start;
-  for (const range of ranges) {
-    if (range.start >= end) break;
-    if (range.start > next) missing.push({ start: next, end: range.start });
-    next = Math.max(next, range.end);
-    if (next >= end) break;
-  }
-  if (next < end) missing.push({ start: next, end });
-  return missing;
-}
 
 type TileWrite = { offset: number; samples: Int32Array; pass: RecordingPass };
 
@@ -400,20 +369,6 @@ async function alignReplayPass(uri: string, packets: ReplayPacket[], onAligned: 
   const match = await matchReplayPass(uri, packets).catch(() => undefined);
   pass.placement = match ?? { offsetMs: 0 };
   if (match) onAligned(match);
-}
-
-function recordingTimeline(tiles: TileTiming[], sampleRate: number, total: number, duration: number, v4: boolean) {
-  const edgeTolerance = Math.round(sampleRate * recordingEdgeToleranceMs / 1000);
-  const gapTolerance = Math.round(sampleRate * recordingGapToleranceMs / 1000);
-  const timeline = mergeRanges(tiles.flatMap(({ index, ranges }) => ranges.map(({ start, end }) => ({
-    start: index * sampleRate + start, end: Math.min(total, index * sampleRate + end),
-  })).filter(({ start, end }) => end > start)));
-  const ranges = v4 ? timeline : mergeRanges(timeline, gapTolerance);
-  const head = v4 ? Math.round(sampleRate * v4HeadMs / 1000) : edgeTolerance;
-  const tail = v4 ? Math.round(sampleRate * v4TailMs / 1000) : edgeTolerance;
-  const full = timeline.length === 1 && timeline[0].start <= head && timeline[0].end >= total - tail &&
-    couldBeComplete(coverage(timeline), duration, sampleRate);
-  return { timeline, ranges, full };
 }
 
 type GapCheck = { leftStart: number; start: number; end: number; nextGap?: number; probes: ReplayPacket[] };
@@ -842,10 +797,8 @@ export async function readRecordedTilesByKey(uri: string, first: number, last: n
     requestResult<Tile[]>(tiles.getAll(tileRange(compactUri, first, last))),
   ]);
   const sampleRate = raw?.frames ? raw.sampleRate ?? legacySampleRate : compact?.sampleRate ?? legacySampleRate;
-  const byIndex = new Map(rawTiles.map((tile) => [tile.index, tile]));
-  if (sampleRate === opusSampleRate) for (const tile of compactTiles) byIndex.set(tile.index, tile);
   const version: RecordingVersion = raw?.version ?? compact?.version ?? 1;
-  return { version, sampleRate, tiles: [...byIndex.values()] };
+  return { version, sampleRate, tiles: combineTiles(rawTiles, compactTiles, sampleRate) };
 }
 
 export async function readRecordedClip(context: AudioContext, uri: string, fromMs: number, toMs: number, current: () => boolean) {
@@ -1162,8 +1115,7 @@ async function readRecordingLayout(uri: string, duration: number) {
   ]);
   const sampleRate = track?.frames || !encodedTiles.length ? track?.sampleRate ?? legacySampleRate : opusSampleRate;
   const version: RecordingVersion = track?.version ?? (encodedTiles.length ? 3 : 1);
-  const byIndex = new Map(rawTiles.map((tile) => [tile.index, tile]));
-  if (sampleRate === opusSampleRate) for (const tile of encodedTiles) byIndex.set(tile.index, tile);
+  const byIndex = indexTiles(rawTiles, encodedTiles, sampleRate);
   if (byIndex.size === 0) return;
   const framesPerTile = sampleRate;
   const tiles = [...byIndex.values()];
@@ -1218,11 +1170,10 @@ async function readRecordingTiming(uri: string, duration: number, signal?: Abort
       readTileTimings(tileStore, uri),
       sampleRate === opusSampleRate ? readTileTimings(tileStore, compactUri) : [],
     ]);
-    const byIndex = new Map(rawTiles.map((tile) => [tile.index, tile]));
-    for (const tile of encodedTiles) byIndex.set(tile.index, tile);
-    if (!byIndex.size) return;
+    const tiles = combineTiles(rawTiles, encodedTiles, sampleRate);
+    if (!tiles.length) return;
     const total = Math.ceil(duration * sampleRate / 1000);
-    return { ...recordingTimeline([...byIndex.values()], sampleRate, total, duration, uri.startsWith("v4:")), total, sampleRate };
+    return { ...recordingTimeline(tiles, sampleRate, total, duration, uri.startsWith("v4:")), total, sampleRate };
   } finally {
     signal?.removeEventListener("abort", abort);
   }
