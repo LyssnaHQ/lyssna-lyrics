@@ -1,6 +1,6 @@
 import type { Host } from "../../host";
 import { Spicetify } from "../compat";
-import { rowProps, rowSelector, spotifyTrackRow } from "../trackRows";
+import { rowProps, playlistTrackRow, rowSelector } from "../trackRows";
 
 const playlistPath = /^\/playlist\/([A-Za-z0-9]{22})(?:[/?#]|$)/;
 const playlistFormat = /^(?:wrapped-\d{4}-|all-time-)/;
@@ -97,7 +97,7 @@ export function startPlaylistListens(host: Host) {
     function reconcile() {
       frame = 0;
       for (const row of main!.querySelectorAll<HTMLElement>(rowSelector)) {
-        const track = spotifyTrackRow(row);
+        const track = playlistTrackRow(row);
         if (!track || (track.context && track.context !== playlist)) { paint(row, undefined, colour); continue; }
         // Only duplicate tracks with differing metadata need a row UID.
         let listens = byTrack.get(track.uri);

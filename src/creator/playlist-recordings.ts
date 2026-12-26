@@ -8,7 +8,7 @@ import { getSettings, SETTINGS_CHANGED_EVENT } from "../enhancements/config";
 import type { Host } from "../host";
 import { playlistContentsChanged, playlistId } from "../spotify-song";
 import { playlistFiles, readRecordedPlaylist, shouldRetryMatches, type RecordedPlaylist } from "./playlist-library";
-import { rowSelector, spotifyTrackRow } from "../enhancements/trackRows";
+import { playlistTrackRow, rowSelector } from "../enhancements/trackRows";
 import { couldBeComplete, isRecordingComplete, listRecordedTracks, previousPercent, recordingLabel, recordingPercent, savedAudioCleared,
   savedAudioUpdated, type RecordingCoverage } from "./captured-replay";
 import { exportStored } from "./stored-export";
@@ -151,7 +151,7 @@ export function startPlaylistRecordings(host: Host) {
       let activeGrid: HTMLElement | null = null;
       let unmatched = 0;
       for (const row of main.querySelectorAll<HTMLElement>(rowSelector)) {
-        const track = spotifyTrackRow(row, true);
+        const track = playlistTrackRow(row, true);
         const uri = (track?.uid && byUid.get(track.uid)) || track?.uri || row.dataset.uri;
         if (!uri || (track?.context && track.context !== playlistUri)) continue;
         if (!durations.has(uri)) {

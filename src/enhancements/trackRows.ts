@@ -1,4 +1,5 @@
-import { catalogueTrack } from "../spotify-song";
+import { catalogueTrack, spotifySongUri } from "../spotify-song";
+
 type Fiber = { memoizedProps?: Record<string, unknown>; return?: Fiber; alternate?: Fiber; stateNode?: { current?: Fiber } };
 export const rowSelector = ".main-trackList-trackListRow, [data-testid='tracklist-row']";
 const unavailableSelector = "[aria-disabled='true'], [data-disabled], .main-trackList-trackListRow--disabled, .uWhqNrxEmH2qfzeRF1d2";
@@ -6,7 +7,7 @@ const unavailableSelector = "[aria-disabled='true'], [data-disabled], .main-trac
 // React uses the same property name across rows from one renderer.
 let fiberKey: string | undefined;
 
-export function* rowProps(element: Element, limit: number, committed = false) {
+function rowFiber(element: Element, committed: boolean) {
   const fields = element as unknown as Record<string, unknown>;
   if (!fiberKey || !Object.hasOwn(fields, fiberKey)) {
     fiberKey = Object.keys(fields).find(key => key.startsWith("__reactFiber$"));
@@ -19,7 +20,11 @@ export function* rowProps(element: Element, limit: number, committed = false) {
     while (root.return) root = root.return;
     if (root.alternate && root.stateNode?.current === root.alternate) fiber = fiber.alternate;
   }
-  for (; fiber && limit > 0; fiber = fiber.return, limit--) {
+  return fiber;
+}
+
+export function* rowProps(element: Element, limit: number, committed = false) {
+  for (let fiber = rowFiber(element, committed); fiber && limit > 0; fiber = fiber.return, limit--) {
     if (fiber.memoizedProps) yield fiber.memoizedProps;
   }
 }
@@ -30,21 +35,28 @@ export function findRowProps(element: Element, limit: number, matches: (props: R
   }
 }
 
-export function spotifyTrackRow(row: HTMLElement, committed = false) {
-  let unavailable = row.matches(unavailableSelector) || !!row.closest("[role='row'][aria-disabled='true']");
-  let uri = row.dataset.uri;
+function readTrackRow(row: HTMLElement, committed: boolean) {
+  let unavailable = false;
+  const dataUri = row.dataset.uri;
+  let uri = dataUri && catalogueTrack.test(dataUri) ? dataUri : undefined;
   let context: string | undefined;
   let uid: string | undefined;
   let index: number | undefined;
   let restricted = false;
   // Unavailable tracks may render a plain title. Read the row component's
   // own track URI before relying on a link in the row.
-  for (const props of rowProps(row, 8, committed)) {
+  let depth = 0;
+  for (let fiber = rowFiber(row, committed); fiber && depth < 8; fiber = fiber.return, depth++) {
+    const props = fiber.memoizedProps;
+    if (!props) continue;
     const item = props.item as { uri?: string; uid?: string } | undefined;
     const candidate = props.uri ?? item?.uri;
-    if (typeof candidate !== "string" || !catalogueTrack.test(candidate)) continue;
-    if (uri && catalogueTrack.test(uri) && uri !== candidate) break;
-    uri = candidate;
+    if (typeof candidate !== "string") continue;
+    if (candidate !== uri) {
+      if (!catalogueTrack.test(candidate)) continue;
+      if (uri) break;
+      uri = candidate;
+    }
     const rowUid = props.uid ?? item?.uid;
     if (typeof rowUid === "string") uid ??= rowUid;
     unavailable ||= props.isPlayable === false;
@@ -52,9 +64,22 @@ export function spotifyTrackRow(row: HTMLElement, committed = false) {
     if (typeof props.index === "number") index ??= props.index;
     restricted ||= !!(props.isArtistBanned || props.isBannedInContext || props.ageRestricted);
   }
-  if (uri === undefined) {
+  if (!uri && dataUri === undefined) {
     const link = row.querySelector<HTMLAnchorElement>("a[href^='/track/']");
-    uri = link?.pathname.match(/^\/track\/([A-Za-z0-9]{22})$/)?.[0].replace("/track/", "spotify:track:");
+    const id = link?.pathname.match(/^\/track\/([A-Za-z0-9]{22})$/)?.[1];
+    if (id) uri = spotifySongUri(id);
   }
-  if (uri && catalogueTrack.test(uri)) return { row, uri, uid, context, index, unavailable, restricted };
+  if (uri) return { row, uri, uid, context, index, unavailable, restricted };
+}
+
+// Playlist labels only need identity. Check DOM playback restrictions for
+// actions that actually replace or play a track.
+export function playlistTrackRow(row: HTMLElement, committed = false): { uri: string; uid?: string; context?: string } | undefined {
+  return readTrackRow(row, committed);
+}
+
+export function spotifyTrackRow(row: HTMLElement, committed = false) {
+  const track = readTrackRow(row, committed);
+  if (track) track.unavailable ||= row.matches(unavailableSelector) || !!row.closest("[role='row'][aria-disabled='true']");
+  return track;
 }
