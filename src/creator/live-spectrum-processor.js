@@ -57,29 +57,58 @@ class LiveSpectrumProcessor extends AudioWorkletProcessor {
     this.blockFrames = left.length;
     if (this.id !== undefined && currentFrame !== this.nextBlock) this.sendReplay();
     this.nextBlock = currentFrame + left.length;
-    for (let i = 0; i < left.length; i++) {
-      const frame = currentFrame + i;
-      // Keep only the last pauseBufferMs in RAM. The main thread trims
-      // requested preroll to the allowed recording window and song clock.
-      if (this.prerollEnd !== frame) this.prerollLength = 0;
-      this.preroll[this.prerollOffset] = left[i];
-      this.preroll[this.prerollOffset + 1] = right[i];
-      this.prerollOffset = (this.prerollOffset + 2) % this.preroll.length;
-      this.prerollLength = Math.min(this.preroll.length, this.prerollLength + 2);
-      this.prerollEnd = frame + 1;
-      if (this.until !== undefined && frame >= this.until) {
-        this.closeReplay();
-        this.id = this.nextId;
-        this.nextId = undefined;
-      }
-      if (this.id === undefined) continue;
-      if (this.replayOffset === 0) this.replayStart = frame;
-      this.replay[this.replayOffset++] = left[i];
-      this.replay[this.replayOffset++] = right[i];
-      if (this.replayOffset === this.replay.length) this.sendReplay();
+    this.bufferPause(left, right);
+
+    // Split only the block that crosses a stop or a track boundary.
+    if (this.until <= this.nextBlock - 1) {
+      const split = Math.max(0, Math.ceil(this.until - currentFrame));
+      this.record(left, right, 0, split);
+      this.closeReplay();
+      this.id = this.nextId;
+      this.nextId = undefined;
+      this.record(left, right, split, left.length);
+    } else {
+      this.record(left, right, 0, left.length);
     }
     return true;
   }
+
+  // Keep only the last pauseBufferMs. The main thread trims requested
+  // preroll to the allowed recording window and song clock.
+  bufferPause(left, right) {
+    const capacity = this.preroll.length;
+    if (!capacity) return;
+    if (this.prerollEnd !== currentFrame) this.prerollLength = 0;
+    let offset = this.prerollOffset;
+    for (let start = 0; start < left.length;) {
+      const end = Math.min(left.length, start + (capacity - offset) / 2);
+      offset = writeStereo(this.preroll, offset, left, right, start, end);
+      if (offset === capacity) offset = 0;
+      start = end;
+    }
+    this.prerollOffset = offset;
+    this.prerollLength = Math.min(capacity, this.prerollLength + left.length * 2);
+    this.prerollEnd = this.nextBlock;
+  }
+
+  record(left, right, start, end) {
+    if (this.id === undefined) return;
+    while (start < end) {
+      if (!this.replayOffset) this.replayStart = currentFrame + start;
+      const limit = Math.min(end, start + (this.replay.length - this.replayOffset) / 2);
+      this.replayOffset = writeStereo(this.replay, this.replayOffset, left, right, start, limit);
+      if (this.replayOffset === this.replay.length) this.sendReplay();
+      start = limit;
+    }
+  }
+}
+
+function writeStereo(target, offset, left, right, start, end) {
+  for (let i = start; i < end; i++) {
+    target[offset++] = left[i];
+    target[offset++] = right[i];
+  }
+  return offset;
 }
 
 registerProcessor("lyssna-live-spectrum", LiveSpectrumProcessor);
