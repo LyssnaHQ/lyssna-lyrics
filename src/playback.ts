@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type { Host } from "./host";
-import { frameDue } from "./lyssna/frame-cap";
+import { watchPlaybackFrames } from "./playback-frames";
 import { isLocalArtwork } from "./lyssna/local-artwork";
 import { findLocalPlaybarArtwork, findPlaybarCover } from "./now-playing";
 
@@ -106,20 +106,12 @@ export function usePosition(host: Host, playing: boolean, view: Window = window,
       const timer = view.setInterval(update, 100);
       return () => { view.clearInterval(timer); unwatch(); };
     }
-    let frame = 0;
-    let last = 0;
-    function tick(now: number) {
-      if (now - last >= minIntervalMs - 1 && frameDue(last, now)) {
-        last = now;
-        // A lyric animator can consume intermediate ticks directly. Player
-        // events, seeks and paused updates always go through React.
-        const next = read();
-        if (!frameConsumer?.current?.(next)) setPosition(next);
-      }
-      frame = view.requestAnimationFrame(tick);
-    }
-    frame = view.requestAnimationFrame(tick);
-    return () => { view.cancelAnimationFrame(frame); unwatch(); };
+    const stop = watchPlaybackFrames(view, minIntervalMs, () => {
+      // Player events, seeks and paused updates always go through React.
+      const next = read();
+      if (!frameConsumer?.current?.(next)) setPosition(next);
+    });
+    return () => { stop(); unwatch(); };
   }, [host, playing, view, read, minIntervalMs, frameConsumer]);
   return position;
 }

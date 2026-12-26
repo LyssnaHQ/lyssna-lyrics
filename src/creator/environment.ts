@@ -1,6 +1,6 @@
 import { upperBound } from "../timeline";
 import { createContext, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { frameDue } from "../lyssna/frame-cap";
+import { watchPlaybackFrames } from "../playback-frames";
 import type { RecordingFormat } from "./recording-export";
 import type { SpotifyCapture } from "./spotify-capture";
 import type { TapFit } from "./beat-tempo";
@@ -108,17 +108,8 @@ export function useCreatorTick(playing: boolean, enabled: boolean, onPosition: (
       const timer = view.setInterval(update, 100);
       return () => { view.clearInterval(timer); unwatch(); };
     }
-    let frame = 0;
-    let last = view.performance.now();
-    const tick = (time: number) => {
-      if (time - last >= frameInterval && frameDue(last, time)) {
-        last = time;
-        update();
-      }
-      frame = view.requestAnimationFrame(tick);
-    };
-    frame = view.requestAnimationFrame(tick);
-    return () => { view.cancelAnimationFrame(frame); unwatch(); };
+    const stop = watchPlaybackFrames(view, frameInterval, update);
+    return () => { stop(); unwatch(); };
   }, [playing, enabled, view, read, watchPosition, frameInterval]);
 }
 
