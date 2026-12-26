@@ -56,27 +56,41 @@ function viewQuery(view: HTMLElement, rows: PlaylistRow[]) {
   };
 }
 
+// Playlist snapshots are complete before painting. Build a fallback index
+// only when Spotify supplies a row without a matching playlist position.
+const uniqueTracks = new WeakMap<PlaylistItem[], Map<string, PlaylistItem | undefined>>();
+
 function rowItem(row: PlaylistRow, items: PlaylistItem[]) {
   const indexed = row.index === undefined ? undefined : items[row.index];
   if (indexed?.uri === row.uri) return indexed;
-  const matches = items.filter(item => item.uri === row.uri);
-  if (matches.length === 1) return matches[0];
+  let byUri = uniqueTracks.get(items);
+  if (!byUri) {
+    byUri = new Map();
+    for (const item of items) {
+      // Duplicate tracks require an exact row position.
+      byUri.set(item.uri, byUri.has(item.uri) ? undefined : item);
+    }
+    uniqueTracks.set(items, byUri);
+  }
+  return byUri.get(row.uri);
 }
 
 function localFiles(tracks: PlaylistItem[]): LocalFile[] {
-  return tracks.flatMap(item => {
+  const files: LocalFile[] = [];
+  for (const item of tracks) {
     const tags = localSongTags(item.uri);
-    if (!tags || item.isPlayable === false || item.isBanned || item.is19PlusOnly) return [];
+    if (!tags || item.isPlayable === false || item.isBanned || item.is19PlusOnly) continue;
     const name = item.name || tags.title;
     const artist = item.artists?.[0]?.name || tags.artist;
     const duration = item.duration?.milliseconds || tags.duration;
     const song: Track = { id: item.uri, local: true, title: name, artist, artists: artist,
       album: item.album?.name || tags.album, cover: "", isrc: item.metadata?.isrc };
     const isrc = confirmedLocalTrackIsrc(song, duration);
-    if (!isrc) return [];
-    return [{ uri: item.uri, name, artist, duration, isrc,
-      metadata: { ...item.metadata, is_local: "true", title: name, artist_name: artist, album_title: tags.album, duration: String(duration) } }];
-  });
+    if (!isrc) continue;
+    files.push({ uri: item.uri, name, artist, duration, isrc,
+      metadata: { ...item.metadata, is_local: "true", title: name, artist_name: artist, album_title: tags.album, duration: String(duration) } });
+  }
+  return files;
 }
 
 export function startLocalPlaylistPlayback(host: Host) {
