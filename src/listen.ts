@@ -42,6 +42,14 @@ export function cancelEvent(event: Pick<Event, "preventDefault" | "stopPropagati
   event.stopPropagation();
 }
 
+export function hideBrokenImage(event: { currentTarget: HTMLImageElement }) {
+  event.currentTarget.hidden = true;
+}
+
+export function blurOnEnter(event: { key: string; currentTarget: HTMLInputElement }) {
+  if (event.key === "Enter") event.currentTarget.blur();
+}
+
 // Host shortcuts may also have listeners on the same target.
 export function cancelImmediateEvent(event: Event) {
   event.preventDefault();

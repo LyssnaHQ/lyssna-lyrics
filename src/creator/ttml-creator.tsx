@@ -3,7 +3,7 @@ import { focusWithoutScroll } from "../focus";
 import { artistLabel } from "../spotify-song";
 import { tryReadLocal } from "../local-storage";
 import { downloadBlob } from "../download";
-import { cancelEvent, cancelImmediateEvent, captureKeys, listen, preventDefault, stopPropagation } from "../listen";
+import { blurOnEnter, cancelEvent, cancelImmediateEvent, captureKeys, listen, preventDefault, stopPropagation } from "../listen";
 import { indexSelection, selectedLineIndexes, selectRange } from "./creator-selection";
 import { attachLineClipboard, shortcutOverlays, shortcutTargets } from "./line-clipboard";
 import { problems, progress } from "./timing-progress";
@@ -334,6 +334,14 @@ const leaveField = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     event.currentTarget.value = event.currentTarget.defaultValue;
   event.currentTarget.blur();
 };
+
+function finishWordEdit(event: ReactKeyboardEvent<HTMLInputElement>, original: string) {
+  stopPropagation(event);
+  if (event.key !== "Escape" && event.key !== "Enter") return;
+  preventDefault(event);
+  if (event.key === "Escape") event.currentTarget.value = original;
+  event.currentTarget.blur();
+}
 
 export function TtmlCreator({
   automationAllowed,
@@ -4102,17 +4110,7 @@ export function TtmlCreator({
                                       if (value !== unit.text)
                                         commitWord(at, value);
                                     }}
-                                    onKeyDown={(event) => {
-                                      stopPropagation(event);
-                                      if (event.key === "Escape") {
-                                        preventDefault(event);
-                                        event.currentTarget.value = unit.text;
-                                        event.currentTarget.blur();
-                                      } else if (event.key === "Enter") {
-                                        preventDefault(event);
-                                        event.currentTarget.blur();
-                                      }
-                                    }}
+                                    onKeyDown={(event) => finishWordEdit(event, unit.text)}
                                   />
                                 ) : (
                                   <button
@@ -4165,10 +4163,7 @@ export function TtmlCreator({
                                         ),
                                       )
                                     }
-                                    onKeyDown={(event) =>
-                                      event.key === "Enter" &&
-                                      event.currentTarget.blur()
-                                    }
+                                    onKeyDown={blurOnEnter}
                                   />
                                 )}
                               </span>
@@ -4213,10 +4208,7 @@ export function TtmlCreator({
                                 ),
                               )
                             }
-                            onKeyDown={(event) =>
-                              event.key === "Enter" &&
-                              event.currentTarget.blur()
-                            }
+                            onKeyDown={blurOnEnter}
                           />
                         </label>
                       ))}
@@ -4275,17 +4267,7 @@ export function TtmlCreator({
                                   if (editingReading) setLines(setUnitRoman(lines, at, value));
                                   else commitWord(at, value);
                                 }}
-                                onKeyDown={(event) => {
-                                  stopPropagation(event);
-                                  if (event.key === "Escape") {
-                                    preventDefault(event);
-                                    event.currentTarget.value = inputText;
-                                    event.currentTarget.blur();
-                                  } else if (event.key === "Enter") {
-                                    preventDefault(event);
-                                    event.currentTarget.blur();
-                                  }
-                                }}
+                                onKeyDown={(event) => finishWordEdit(event, inputText)}
                               />
                               {timePill(unit.end, true)}
                             </div>

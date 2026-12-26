@@ -1,5 +1,5 @@
 import { bytesToHex } from "../hex";
-import { cancelEvent, preventDefault, stopPropagation } from "../listen";
+import { blurOnEnter, cancelEvent, preventDefault, stopPropagation } from "../listen";
 import { readLocalJson, writeLocalJson } from "../local-storage";
 import { type creatorTimeline, previewTimeline } from "./creator-timeline";
 import { SpectrumWords } from "./spectrum-words";
@@ -1056,7 +1056,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                           event.currentTarget.value = String(position);
                           updateColorStop(index, { position });
                         }}
-                        onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+                        onKeyDown={blurOnEnter} />
                       <button className="ttml-remove-color-stop" type="button" disabled={customStops.length <= 2}
                         aria-label={`Remove color stop ${index + 1}`}
                         onClick={() => setCustomStops(customStops.filter((_, at) => at !== index))}>

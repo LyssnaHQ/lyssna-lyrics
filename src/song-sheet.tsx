@@ -1,6 +1,6 @@
 import { focusFirstButton, focusWithoutScroll } from "./focus";
 import { catalogueId } from "./spotify-song";
-import { cancelEvent, preventDefault, stopPropagation } from "./listen";
+import { hideBrokenImage, cancelEvent, preventDefault, stopPropagation } from "./listen";
 import { motionPreference } from "./motion-preference";
 import { dismissOnBackdrop } from "./backdrop";
 import { createContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
@@ -127,7 +127,7 @@ function UnisonProfileSheet({ profile, onClose }: { profile: UnisonProfile; onCl
     }}>
     <div className="lyssna-song-sheet-content lyssna-unison-profile-content">
       {backdrop && <img key={backdrop} className="lyssna-unison-profile-banner" src={backdrop} alt=""
-        referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true; }} />}
+        referrerPolicy="no-referrer" onError={hideBrokenImage} />}
       <div className="lyssna-song-sheet-actions">
         <a href={profileUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> Open in browser</a>
         <button type="button" onClick={onClose} aria-label="Close Unison profile" autoFocus><X size={18} /></button>
@@ -155,7 +155,7 @@ function UnisonProfileSheet({ profile, onClose }: { profile: UnisonProfile; onCl
             {!!details?.badges.length && <ul className="lyssna-unison-profile-badges" aria-label="Featured badges">
               {details.badges.map(badge => <li key={badge.key} title={badge.name} aria-label={badge.name}>
                 <img src={badge.image} alt="" decoding="async" referrerPolicy="no-referrer"
-                  onError={event => { event.currentTarget.hidden = true; }} />
+                  onError={hideBrokenImage} />
                 <Award size={17} aria-hidden="true" />
               </li>)}
             </ul>}
@@ -185,7 +185,7 @@ function UnisonProfileSheet({ profile, onClose }: { profile: UnisonProfile; onCl
                 title={`Play ${song.title} in Spotify`}>
                 <span className="lyssna-unison-submission-art" aria-hidden="true">
                   <img src={song.artwork} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
-                    onError={event => { event.currentTarget.hidden = true; }} />
+                    onError={hideBrokenImage} />
                   <Music2 size={20} />
                 </span>
                 <span className="lyssna-unison-submission-name">

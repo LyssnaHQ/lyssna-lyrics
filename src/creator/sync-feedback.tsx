@@ -1,5 +1,5 @@
 import { exceedsUtf8Limit } from "../utf8-limit";
-import { listen, preventDefault } from "../listen";
+import { hideBrokenImage, listen, preventDefault } from "../listen";
 import { newsDate } from "../news-date";
 import { ReviewSkeleton } from "../review-skeleton";
 import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -64,7 +64,7 @@ function ReviewerNote({ body, reviewerId, knownReviewer, seek }: {
         <span className="whats-new-reviewer-avatar" aria-hidden="true">
           <UserRound size={14} />
           {reviewer.avatar && <img src={reviewer.avatar} alt="" referrerPolicy="no-referrer"
-            onError={event => { event.currentTarget.hidden = true; }} />}
+            onError={hideBrokenImage} />}
         </span>
         <span>{reviewer.username}</span>
       </a>}

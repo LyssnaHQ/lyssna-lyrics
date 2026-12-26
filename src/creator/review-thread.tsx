@@ -1,3 +1,4 @@
+import { hideBrokenImage } from "../listen";
 import { dateAndTime } from "../local-date";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { lyssnaProfileUrl, openCreditSheet, SongSheetContext } from "../song-sheet";
@@ -108,7 +109,7 @@ export function ReviewThread({ comments, notes, uploads, submission, failed, sen
           <span className="review-thread-avatar" aria-hidden="true">
             <UserRound size={15} strokeWidth={1.8} />
             {image && <img key={image} src={image} alt="" draggable={false} loading="lazy" referrerPolicy="no-referrer"
-              onError={event => { event.currentTarget.hidden = true; }} />}
+              onError={hideBrokenImage} />}
           </span>
           <div className="review-thread-content">
             <div className="review-thread-byline">

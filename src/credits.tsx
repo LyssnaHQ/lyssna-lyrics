@@ -1,3 +1,4 @@
+import { hideBrokenImage } from "./listen";
 import { useContext, useEffect, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { UserRound } from "lucide-react";
 import appleMusicAvatar from "./apple-music-avatar.webp?inline";
@@ -8,7 +9,7 @@ import { unisonProfileUrl } from "./unison-profile";
 
 function CreditAvatar({ url }: { url?: string }) {
   return url ? <img key={url} src={url} alt="" loading="lazy" referrerPolicy="no-referrer"
-    onError={(event) => { event.currentTarget.hidden = true; }} /> : null;
+    onError={hideBrokenImage} /> : null;
 }
 
 function CreditPerson({ role, person }: { role: string; person: Contributor }) {
@@ -171,7 +172,7 @@ function LyssnaContributors({ attribution, wordSynced, refresh }: {
         const avatar = <>
           <UserRound aria-hidden="true" />
           {username && avatar_url && <img key={avatar_url} src={avatar_url} alt="" loading="lazy" referrerPolicy="no-referrer"
-            onError={(event) => { event.currentTarget.hidden = true; }} />}
+            onError={hideBrokenImage} />}
         </>;
         return username
           ? <a key={user_id ?? index} className="lyssna-contributor-avatar" style={position} onClick={openCredit}
