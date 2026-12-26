@@ -79,28 +79,35 @@ function pluginValues(settings: Settings): SettingsRecord {
 
 // Creator stores checkboxes as 1/0, enums as text and other preferences as JSON.
 type Field = [string, string, "flag" | "text" | "json"];
-const fields: Field[] = [
-  ...["classic_tabs", "predict_after_pause", "replay_on_double_click", "suggest_duet", "auto_split_new_drafts",
-    "auto_detect_bpm", "show_fix_ing_splits", "show_preview", "recording_export"]
-    .map((name): Field => [name, name.replaceAll("_", "-"), "flag"]),
-  ["sync_romanization", "sync-roman", "flag"],
-  ["word_romanization", "word-roman", "flag"],
-  ["keys", "keys", "json"],
-  ["duet_primary_share", "duet-primary-share", "json"],
-  ["automation_start", "automation-start", "text"],
-  ...creatorAutomations.map(([id]): Field => ["automations." + id, "auto-" + id, "flag"]),
-  ["romanization_view", "romanization-view", "text"],
-  ["timing_assistance", "timing-assistance", "json"],
-  ["beat_division", "spectrum-division", "json"],
-  ["hidden_shortcuts", "unpinned-shortcuts", "json"],
-  ["split_options", "split-options", "json"],
-  ["replace_options", "replace-options", "json"],
-  ["learned_splits", "splits", "json"],
-  ["spectrogram.open", "spectrogram", "flag"],
-  ["spectrogram.pitch_gain", "pitch-gain", "json"],
-  ...["voice", "gain", "follow", "every_line", "centered", "snap", "zoom", "pitch_scale", "volume_scale",
-    "palette", "color_stops"].map((name): Field => ["spectrogram." + name, "spectrum-" + name.replaceAll("_", "-"), "json"]),
-];
+let fields: { group: string; child?: string; key: string; format: Field[2] }[] | undefined;
+
+function creatorFields() {
+  return fields ??= ([
+    ...["classic_tabs", "predict_after_pause", "replay_on_double_click", "suggest_duet", "auto_split_new_drafts",
+      "auto_detect_bpm", "show_fix_ing_splits", "show_preview", "recording_export"]
+      .map((name): Field => [name, name.replaceAll("_", "-"), "flag"]),
+    ["sync_romanization", "sync-roman", "flag"],
+    ["word_romanization", "word-roman", "flag"],
+    ["keys", "keys", "json"],
+    ["duet_primary_share", "duet-primary-share", "json"],
+    ["automation_start", "automation-start", "text"],
+    ...creatorAutomations.map(([id]): Field => ["automations." + id, "auto-" + id, "flag"]),
+    ["romanization_view", "romanization-view", "text"],
+    ["timing_assistance", "timing-assistance", "json"],
+    ["beat_division", "spectrum-division", "json"],
+    ["hidden_shortcuts", "unpinned-shortcuts", "json"],
+    ["split_options", "split-options", "json"],
+    ["replace_options", "replace-options", "json"],
+    ["learned_splits", "splits", "json"],
+    ["spectrogram.open", "spectrogram", "flag"],
+    ["spectrogram.pitch_gain", "pitch-gain", "json"],
+    ...["voice", "gain", "follow", "every_line", "centered", "snap", "zoom", "pitch_scale", "volume_scale",
+      "palette", "color_stops"].map((name): Field => ["spectrogram." + name, "spectrum-" + name.replaceAll("_", "-"), "json"]),
+  ] satisfies Field[]).map(([path, suffix, format]) => {
+    const [group, child] = path.split(".");
+    return { group, child, key: "lyssna.ttml-" + suffix, format };
+  });
+}
 
 // Only replace settings this plugin can represent. Other clients may store
 // extra preferences, shortcuts and non-Spotify tracks in the same document.
@@ -123,8 +130,7 @@ export function supportedPreferences(cloud: SettingsRecord): SettingsRecord {
   }
   const creator: SettingsRecord = {};
   if (isRecord(cloud.creator)) {
-    for (const [path] of fields) {
-      const [group, child] = path.split(".");
+    for (const { group, child } of creatorFields()) {
       const value = cloud.creator[group];
       if (!child) creator[group] = value;
       else if (isRecord(value)) ((creator[group] ??= {}) as SettingsRecord)[child] = value[child];
@@ -139,14 +145,13 @@ export function supportedPreferences(cloud: SettingsRecord): SettingsRecord {
       if (isRecord(map)) creator[key] = Object.fromEntries(Object.entries(map).filter(([id]) => ids.includes(id)));
     }
   }
-  return { ...result, creator };
+  result.creator = creator;
+  return result;
 }
 
 function creatorValues(cloud?: SettingsRecord) {
   const result: SettingsRecord = {};
-  for (const [path, suffix, format] of fields) {
-    const [group, child] = path.split(".");
-    const key = "lyssna.ttml-" + suffix;
+  for (const { group, child, key, format } of creatorFields()) {
     const raw = readLocal(key);
     if (cloud) {
       const parent = cloud[group];
@@ -171,7 +176,9 @@ function creatorValues(cloud?: SettingsRecord) {
 export const cloudDefaults = { ...pluginValues(defaults), lyrics_animator: { custom: {}, saved: [] }, creator: {} };
 
 export function localPreferences(): SettingsRecord {
-  return { ...pluginValues(readSettings()), creator: creatorValues() };
+  const values = pluginValues(readSettings());
+  values.creator = creatorValues();
+  return values;
 }
 
 export function applyPreferences(cloud: SettingsRecord) {
