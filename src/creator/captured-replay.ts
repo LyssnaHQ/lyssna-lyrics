@@ -1,5 +1,5 @@
 import { copyRecordedStereo, mixRecordedMono } from "./recording-pcm";
-import { pcm24, pcm24Bytes, pcm24Scale } from "./pcm24";
+import { packLegacyPcm, pcm24, pcm24Bytes, pcm24Scale, writePcm24 } from "./pcm24";
 import { requestResult, transactionDone } from "../indexed-db";
 import type { DiagnosticFields } from "../diagnostics";
 import { forgetRecording, indexRecording, recordingCode, recordingKey, resolveRecording } from "./recording-identity";
@@ -155,19 +155,6 @@ function unrecordedRanges(ranges: Range[], start: number, end: number) {
   }
   if (next < end) missing.push({ start: next, end });
   return missing;
-}
-
-function packPcm24(samples: Int32Array | Int16Array) {
-  const packed = new Uint8Array(samples.length * pcm24Bytes);
-  // Preserve older 16-bit samples exactly by putting their bits in the upper two bytes.
-  const shift = samples instanceof Int16Array ? 8 : 0;
-  for (let i = 0, offset = 0; i < samples.length; i++, offset += pcm24Bytes) {
-    const value = samples[i] << shift;
-    packed[offset] = value;
-    packed[offset + 1] = value >> 8;
-    packed[offset + 2] = value >> 16;
-  }
-  return packed;
 }
 
 type TileWrite = { offset: number; samples: Int32Array; pass: RecordingPass };
@@ -352,7 +339,7 @@ function writeRecordingTile(packed: Uint8Array, tile: Tile, write: TileWrite, sa
       if (last - fill.end >= minimumOverlap) blendOverlap(packed, write, { start: fill.end, end: last }, false);
     }
     const part = samples.subarray((fill.start - offset) * channels, (fill.end - offset) * channels);
-    packed.set(packPcm24(part), fill.start * channels * pcm24Bytes);
+    writePcm24(packed, fill.start * channels * pcm24Bytes, part);
   }
   tile.ranges = mergeRanges([...tile.ranges, ...gaps]);
   return true;
@@ -780,7 +767,7 @@ async function savePackets(uri: string, packets: ReplayPacket[]) {
         const existing = await requestResult<Tile | undefined>(tiles.get([uri, index]));
         const tile: Tile = existing ?? { uri, index, samples: new Uint8Array(sampleRate * channels * pcm24Bytes), ranges: [] };
         const previousBytes = existing ? tileBytes(tile) : 0;
-        const packed = tile.samples instanceof Int16Array ? packPcm24(tile.samples) : tile.samples;
+        const packed = tile.samples instanceof Int16Array ? packLegacyPcm(tile.samples) : tile.samples;
         const before = coverage(tile.ranges);
         let changed = false;
         for (const write of before ? joinTileWrites(writes) : writes) {
@@ -1286,7 +1273,7 @@ async function readRecording(uri: string, positionMs: number, duration: number, 
       chunks.push(pcm.slice(first * bytesPerFrame, last * bytesPerFrame));
     } else if (samples) {
       const old = samples.slice(first * channels, last * channels);
-      chunks.push(bytesPerSample === pcm24Bytes ? packPcm24(old) : new Uint8Array(old.buffer));
+      chunks.push(bytesPerSample === pcm24Bytes ? packLegacyPcm(old) : new Uint8Array(old.buffer));
     } else {
       chunks.push(new Uint8Array((last - first) * bytesPerFrame));
     }
