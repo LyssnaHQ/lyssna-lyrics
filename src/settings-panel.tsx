@@ -3,7 +3,7 @@ import { createIcon } from "./icon";
 import { previewSeason, useNewYear } from "./new-year";
 import { Dropdown } from "./dropdown";
 import { dismissOnBackdrop } from "./backdrop";
-import { cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactElement, type ReactNode, type RefObject, type UIEventHandler } from "react";
+import { isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject, type UIEventHandler } from "react";
 import {
   Activity, AlignLeft, AppWindow, Archive, AudioLines, BadgeInfo, ChevronLeft, ChevronUp, FileText, Film,
   FlaskConical, Gauge, Hammer, HardDrive, Highlighter, Image, Keyboard, Languages, LayoutTemplate, ListFilter, ListMusic, ListOrdered,
@@ -25,7 +25,7 @@ import { LyricsLibrary, SourcesManager } from "./settings-library";
 import { exportSettings, importSettings } from "./settings-transfer";
 import { queueSettingsReset, type SettingsReset } from "./settings-reset";
 import { pictureInPicture } from "./popout";
-import { quickEffects } from "./quick-effects";
+import { prepareSettingsRows } from "./settings-rows";
 import { AccountSettings, useSettingsAccount } from "./account-settings";
 import { StoredDataSettings } from "./creator/stored-data-settings";
 import { recordingOutputs, watchRecordingOutputs } from "./creator/recording-output";
@@ -62,8 +62,8 @@ const mainTabs = [
 ] as const;
 const creatorTabs = [["Settings", Settings2], ["Shortcuts", Pin], ["Controls", Keyboard]] as const;
 type CreatorTab = (typeof creatorTabs)[number][0];
-type Tab = (typeof mainTabs)[number][0] | CreatorTab | "Account" | "Seasonal effects";
-type Section<T extends Tab = Tab> = [tab: T, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean | 3, menu?: "automation", detail?: string];
+export type Tab = (typeof mainTabs)[number][0] | CreatorTab | "Account" | "Seasonal effects";
+export type Section<T extends Tab = Tab> = [tab: T, title: string, icon: LucideIcon, rows: ReactNode[], columns?: boolean | 3, menu?: "automation", detail?: string];
 export type CreatorSettingsSection = Section<CreatorTab>;
 export type RenderCreatorSettings = (sections: CreatorSettingsSection[], close: () => void, controlsAction: ReactNode) => ReactNode;
 const placeKey = "lyssna-lyrics.settings-place";
@@ -75,7 +75,7 @@ const submenus = {
   hidden: "Hidden Settings",
   credits: "Credits and licences",
 };
-type Submenu = keyof typeof submenus;
+export type Submenu = keyof typeof submenus;
 type Place = { tab: Tab; scroll: number; submenu?: Submenu; submenuScroll?: number };
 const oldTabs: Record<string, Tab> = {
   General: "Appearance", Library: "Sources", Layout: "Views", About: "Advanced", Credits: "Advanced",
@@ -710,9 +710,6 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       </SettingRow>,
     ]],
   ];
-  const visibleSections: Section[] = [];
-  const restoring = submenu === "hidden";
-  const hiddenRows = new Map<string, ReactElement<ComponentProps<typeof SettingRow>>>();
   const unreadByCategory = new Map<Tab, string[]>();
   const badgeMenuFor = (category: Tab) => unreadByCategory.has(category) ? (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
@@ -736,54 +733,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     addCategoryBadges("Sources", sourceIds.map(id => `source:${id}`));
     addCategoryBadges("Spotify Tweaks", ["hideAccountMenuItem", "restoreOldShareMenu", performanceSettingsEntry, ...submenuBadgeIds(performanceSettingsEntry)]);
   }
-  for (const section of sections) {
-    const [category, , , rows, , menu] = section;
-    const visible = !tuning && (submenu ? menu === submenu : searching || (!menu && category === tab));
-    if (!rows.length || (!visible && !restoring && !badges.size)) continue;
-    const canHide = category !== "Tools" && category !== "Advanced" && category !== "Shortcuts";
-    const prepared: ReactNode[] = [];
-    for (const row of rows) {
-      if (!isValidElement(row) || row.type !== SettingRow || row.key === null) {
-        if (visible) prepared.push(row);
-        continue;
-      }
-      let setting = row as ReactElement<ComponentProps<typeof SettingRow>>;
-      const id = String(row.key);
-      if (badges.size) addCategoryBadges(category, [id, ...submenuBadgeIds(id)]);
-      // Inactive tabs contribute badge counts, but need no controls or callbacks.
-      if (!visible && !(restoring && hidden.has(id))) continue;
-      if (!canHide || id === "seasonal-preview") {
-        if (visible) prepared.push(cloneElement(setting, { settingId: id }));
-        continue;
-      }
-      const effect = quickEffects.find(option => option.id === id);
-      if (effect) {
-        const pins = settings.pinned_lyric_effects;
-        const pinned = pins.includes(id);
-        const title = `${pinned ? "Unpin" : "Pin"} ${effect.label} ${pinned ? "from" : "to"} the lyrics toolbar`;
-        setting = cloneElement(setting, {}, <>
-          <button className="icon-button setting-pin" type="button" title={title}
-            aria-label={`Pin ${effect.label} to the lyrics toolbar`} aria-pressed={pinned}
-            onClick={() => change({ pinned_lyric_effects: pinned ? pins.filter((pin) => pin !== id) : [...pins, id] })}>
-            <Pin size={14} />
-          </button>
-          {setting.props.children}
-        </>);
-      }
-      if (restoring) hiddenRows.set(id, setting);
-      else prepared.push(cloneElement(setting, { hideId: id, settingId: id }));
-    }
-    if (visible) {
-      const copy: Section = [...section];
-      copy[3] = prepared;
-      visibleSections.push(copy);
-    }
-  }
-  const hiddenSettings = !restoring ? [] : [...hidden].map((id) => {
-    const row = hiddenRows.get(id) ?? <SettingRow key={id} label={id.replaceAll("_", " ")} />;
-    const label = typeof row.props.label === "string" ? row.props.label : id;
-    return cloneElement(row, { settingId: id, labelAction: <button type="button" className="pill outline setting-restore"
-      aria-label={`Show ${label} in Settings`} onClick={() => change({ hidden_settings: settings.hidden_settings.filter((item) => item !== id) })}>Show</button> });
+  const { visibleSections, hiddenSettings } = prepareSettingsRows(sections, {
+    tab, submenu, searching, tuning, settings, change, hidden, badges, addCategoryBadges,
   });
   const menuBadges = badgeMenu && !submenu && !tuning ? unreadByCategory.get(badgeMenu.category) : undefined;
   const openedCategoryBadges = !searching && !submenu && !tuning ? unreadByCategory.get(tab) : undefined;
