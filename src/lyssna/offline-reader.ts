@@ -6,6 +6,16 @@ const initial = ["g", "gg", "n", "d", "dd", "r", "m", "b", "bb", "s", "ss", "", 
 const medial = ["a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "weo", "we", "wi", "yu", "eu", "yi", "i"];
 const final = ["", "g", "gg", "gs", "n", "nj", "nh", "d", "l", "lg", "lm", "lb", "ls", "lt", "lp", "lh", "m", "b", "bs", "s", "ss", "ng", "j", "c", "k", "t", "p", "h"];
 
+function unpackPage(page: string) {
+  const values = page.split("\0");
+  for (let i = 1; i < values.length; i++) {
+    const text = values[i];
+    const code = text.charCodeAt(0);
+    if (code < 10) values[i] = values[i - 1].slice(0, code - 2) + text.slice(1);
+  }
+  return values;
+}
+
 /** Read the compact dictionary created by scripts/reading-table.mjs. */
 export function offlineReader(buffer: ArrayBuffer) {
   const bytes = new Uint8Array(buffer);
@@ -36,7 +46,7 @@ export function offlineReader(buffer: ArrayBuffer) {
     }
     const index = code >>> 8;
     let page = pages[index];
-    if (typeof page === "string") page = pages[index] = page.split("\0");
+    if (typeof page === "string") page = pages[index] = unpackPage(page);
     return page?.[code & 255] ?? "";
   }
 
