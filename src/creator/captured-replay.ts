@@ -1,3 +1,4 @@
+import { copyRecordedStereo, mixRecordedMono } from "./recording-pcm";
 import { pcm24, pcm24Bytes, pcm24Scale } from "./pcm24";
 import { requestResult, transactionDone } from "../indexed-db";
 import type { DiagnosticFields } from "../diagnostics";
@@ -378,12 +379,7 @@ async function matchReplayPass(uri: string, packets: ReplayPacket[]) {
       ? await decodeRecordingOpus({ ...opus, bytes: samples.slice() }, sampleRate) : samples;
     for (const { start, end } of saved) {
       ranges.push({ start: offset + start, end: offset + end });
-      for (let frame = start; frame < end; frame++) {
-        const at = frame * channels;
-        reference[offset + frame] = pcm instanceof Int16Array
-          ? (pcm[at] + pcm[at + 1]) / (2 * 0x8000)
-          : (pcm24(pcm, at * pcm24Bytes) + pcm24(pcm, (at + 1) * pcm24Bytes)) / (2 * pcm24Scale);
-      }
+      mixRecordedMono(pcm, start, end, reference, offset);
     }
   }
   const covered = mergeRanges(ranges);
@@ -489,8 +485,7 @@ async function pcmRange(store: IDBObjectStore, key: string, start: number, end: 
 
 function mono24(bytes: Uint8Array) {
   const mono = new Float32Array(bytes.length / 6);
-  for (let i = 0; i < mono.length; i++)
-    mono[i] = (pcm24(bytes, i * 6) + pcm24(bytes, i * 6 + 3)) / (2 * pcm24Scale);
+  mixRecordedMono(bytes, 0, mono.length, mono);
   return mono;
 }
 
@@ -919,19 +914,10 @@ export async function readRecordedClip(context: AudioContext, uri: string, fromM
   const buffer = context.createBuffer(channels, end - first, sampleRate);
   const left = buffer.getChannelData(0);
   const right = buffer.getChannelData(1);
-  let at = 0;
   for (const { tile, start, stop } of parts) {
     const samples = tile.opus ? await decodeRecordingOpus({ ...tile.opus, bytes: (tile.samples as Uint8Array).slice() }, sampleRate) : tile.samples;
     if (!current()) return;
-    for (let frame = start; frame < stop; frame++, at++) {
-      if (samples instanceof Int16Array) {
-        left[at] = samples[frame * channels] / 32_768;
-        right[at] = samples[frame * channels + 1] / 32_768;
-      } else {
-        left[at] = pcm24(samples, frame * channels * pcm24Bytes) / pcm24Scale;
-        right[at] = pcm24(samples, (frame * channels + 1) * pcm24Bytes) / pcm24Scale;
-      }
-    }
+    copyRecordedStereo(samples, start, stop, left, right, tile.index * sampleRate - first);
   }
   return { buffer, version };
 }

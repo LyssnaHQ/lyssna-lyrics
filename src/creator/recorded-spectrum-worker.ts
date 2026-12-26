@@ -1,4 +1,4 @@
-import { pcm24, pcm24Scale } from "./pcm24";
+import { copyRecordedStereo, mixRecordedMono, recordedFrames, recordedPeak } from "./recording-pcm";
 import { readRecordedTiles, recordedTileBounds } from "./captured-replay";
 import { decodeRecordingOpus } from "./recording-opus";
 import { createSpectrumAnalyser, createVoiceSpectrumAnalyser, spectrumLevel, SPECTRUM_WINDOW_SIZE,
@@ -23,12 +23,6 @@ function tilePcm(tile: RecordedTile, sampleRate: number) {
     : tile.samples;
 }
 
-function sampleAt(samples: Int16Array | Uint8Array, frame: number, channel: number) {
-  if (samples instanceof Int16Array) return samples[frame * 2 + channel] / 32_768;
-  const at = frame * 6 + channel * 3;
-  return pcm24(samples, at) / pcm24Scale;
-}
-
 async function generateTile({ uri, index, columns, rows, voice }: SpectrumRequest): Promise<LiveTile | undefined> {
   const startSecond = index * LIVE_TILE_MS / 1000;
   const endSecond = startSecond + LIVE_TILE_MS / 1000;
@@ -49,12 +43,8 @@ async function generateTile({ uri, index, columns, rows, voice }: SpectrumReques
     for (const range of tile.ranges) {
       const first = Math.max(0, range.start, -offset);
       const last = Math.min(sampleRate, range.end, length - offset);
-      for (let frame = first; frame < last; frame++) {
-        const a = sampleAt(samples, frame, 0);
-        const b = sampleAt(samples, frame, 1);
-        left[offset + frame] = voice ? a : (a + b) / 2;
-        if (voice) right[offset + frame] = b;
-      }
+      if (voice) copyRecordedStereo(samples, first, last, left, right, offset);
+      else mixRecordedMono(samples, first, last, left, offset);
       if (first < last) covered.fill(1, offset + first, offset + last);
     }
   }
@@ -82,19 +72,15 @@ async function generateWaveform({ uri, first, last }: WaveformRequest) {
     const samples = await tilePcm(tile, sampleRate);
     if (!samples) continue;
     const peaks = new Uint16Array(64);
-    const frames = Math.min(sampleRate, Math.floor(samples.length / (samples instanceof Int16Array ? 2 : 6)));
+    const frames = Math.min(sampleRate, recordedFrames(samples));
     const binFrames = sampleRate / peaks.length;
     for (const range of tile.ranges) {
       const limit = Math.min(range.end, frames);
       for (let frame = Math.max(0, range.start); frame < limit;) {
         const bin = Math.floor(frame / binFrames);
         const end = Math.min(limit, Math.ceil((bin + 1) * binFrames));
-        let peak = 0;
-        for (; frame < end; frame++) {
-          const left = sampleAt(samples, frame, 0);
-          const right = sampleAt(samples, frame, 1);
-          peak = Math.max(peak, Math.abs(left), Math.abs(right));
-        }
+        const peak = recordedPeak(samples, frame, end);
+        frame = end;
         peaks[bin] = Math.max(peaks[bin], encodeWaveformPeak(peak));
       }
     }
@@ -130,11 +116,11 @@ async function findTempos({ uri, duration, hint, audio }: TempoRequest, signal: 
       signal.throwIfAborted();
       const pcm = await tilePcm(tile, sampleRate);
       if (!pcm) { unreadableTiles++; continue; }
-      const frames = Math.min(sampleRate, Math.floor(pcm.length / (pcm instanceof Int16Array ? 2 : 6)));
+      const frames = Math.min(sampleRate, recordedFrames(pcm));
       for (const range of tile.ranges) {
         const start = Math.max(0, range.start);
         const end = Math.min(frames, range.end);
-        for (let frame = start; frame < end; frame++) mono[frame] = (sampleAt(pcm, frame, 0) + sampleAt(pcm, frame, 1)) / 2;
+        mixRecordedMono(pcm, start, end, mono);
         analyser.add(mono.subarray(start, end), tile.index * sampleRate + start);
       }
     }
