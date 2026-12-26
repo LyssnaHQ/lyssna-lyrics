@@ -251,6 +251,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 9ff8834b | Share event cancellation and propagation handlers | 2,558,536 | 1,331.11 |
 | f6d35477 | Consolidate bounded cache writes and trimming | 2,557,423 | 1,330.87 |
 | 85a16434 | Keep newer requests when stale gallery lookups fail | 2,557,172 | 1,330.83 |
+| 0de2aae1 | Share base-62 Spotify ID conversion in eight-digit groups | 2,557,244 | 1,330.89 |
+| 6293b04d | Share byte formatting with an older-client fallback | 2,557,191 | 1,330.94 |
+| dca1b53a | Decode required metadata fields and collect recording codes in one pass | 2,557,300 | 1,330.86 |
+| c44345a3 | Validate artwork barcodes before padding | 2,557,352 | 1,330.89 |
+| ec37cf73 | Write spectrogram colors directly and share the preview table | 2,557,251 | 1,330.82 |
 
 ## Clean builds at 6761838c
 
@@ -634,6 +639,14 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **Event handlers.** Restoring the original method calls yielded matching syntax trees across 69 callers after import, type and whitespace normalization. Checked 231 direct method calls and 29 callbacks, including preventDefault before stopImmediatePropagation and the reverse order of cancellation and propagation in Wrapped. Matched 2,000 simulated method traces, including throwing methods. Across 19 alternating pairs, 200,000 Node EventTarget dispatches took 5.08 vs 5.11 ms. Preparing 400,000 synthetic sets of three handlers took 5.56 vs 4.20 ms. Separately rejected sharing 26 JSX prop names using computed keys. This reduced raw size by 10,136 bytes but increased Node gzip size by 426 bytes.
 - **Cache policy.** Shared 25 bounded writes and four trim calls without changing limits or refreshing existing keys implicitly. Compared 22,000 insertions across 11 sizes, plus 1,250 burst and return identity cases. For 250,000 writes in 17 rotating trials, input cycling through a small cache took 6.90 vs 6.95 ms, a larger cache 16.10 vs 16.08 ms, repeated writes 1.75 vs 1.84 ms and mixed writes 16.56 vs 16.44 ms. This is a size and maintenance change. Keeping a key iterator across writes helped large streams but slowed small caches and added storage. Kept fresh iterators.
 - **Gallery.** Reused the same request identity guard in 18 places. Simulated 120 request sequences including 80 late failures after eviction. Compared to f6d35477, stale gallery failures caused zero extra loads vs 80 previously (4,240 vs 4,320 total lookups). Active failures still allowed retries. Checked 20,000 Map and WeakMap identity cases per build. At 85a16434 the clean archive install reproduced the main bundle exactly and built the 34,521-byte events asset.
+
+## Spotify metadata and spectrogram palettes
+
+- **Catalogue IDs.** With 17 alternating minified runs of 20,000 IDs, track ID conversion took 5.34 vs 17.25 ms and artist conversion took 11.16 vs 19.28 ms. Matched 25,009 round trips plus 25,000 random base-62 strings and each digit in every position. A per-character loop alone gave little change. Grouping eight digits keeps Number operations exact and reduces BigInt work.
+- **Byte formatting.** Matched 45,000 native, clamped and fallback inputs. Across 15 runs of 20,000 conversions, the 3-byte clamped palette case took 0.68 vs 7.02 ms. Native 16-byte and 32-byte formatting took 0.78 and 1.03 ms vs 17.21 and 29.18 ms. Older clients use a digit lookup loop.
+- **Track records.** Matched 25,002 synthetic protobuf and JSON cases against 6293b04d, including malformed data, missing primary codes, alternate recordings and duplicate fields. Over 13 alternating runs of 5,000 tracks, decoding took 9.02 vs 15.17 ms and decoding plus normalization took 20.77 vs 29.00 ms. A separate list of field numbers ran slightly faster in one comparison but duplicated the schema. Kept the smaller per-field handlers. The canonical ISRC shortcut initially slowed down padded values. Checking length first gave 1.15 vs 2.49 ms for 50,000 canonical codes and 5.13 vs 5.24 ms for padded codes.
+- **Artwork.** Matched 40,010 barcode inputs and 10,000 album records against dca1b53a. Across 13 runs, 20,000 barcode checks took 0.95 vs 4.20 ms and 10,000 album selections took 0.87 vs 3.51 ms. Metadata timings exclude requests and response parsing outside the functions measured.
+- **Palette previews.** Compared all 256 RGBA entries, stops and gradients in 5,008 palettes against c44345a3. Across 11 runs of 500 table and preview builds, Icy Blue took 4.29 vs 58.54 ms, Green 4.20 vs 44.70 ms, Grayscale 1.14 vs 15.87 ms, Inferno 2.10 vs 13.12 ms and randomized custom palettes 3.37 vs 15.40 ms. Excludes canvas, React and audio processing. A clean ec37cf73 build matched the working bundle and built the 34,521-byte events asset.
 
 ## Follow-up measurements
 
