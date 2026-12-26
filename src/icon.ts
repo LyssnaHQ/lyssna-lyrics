@@ -15,16 +15,19 @@ export function packedIcon(name: keyof typeof shapes) {
   return createIcon(name, nodes, aliases);
 }
 
+function renderShapes(nodes: LucideIconNode[], fixed: boolean) {
+  const stroke = fixed ? { vectorEffect: "non-scaling-stroke" } : undefined;
+  return nodes.map((node, key) =>
+    typeof node === "string"
+      ? createElement("path", { key, ...stroke, d: node })
+      : createElement(node[0], { key, ...stroke, ...node[1] }));
+}
+
 // The plugin uses a fixed 24-unit icon grid. Reuse the immutable SVG children
 // across rows and renders, changing only the attributes on the outer SVG.
 export function createIcon(name: string, nodes: LucideIconNode[], aliases: string[] = []) {
-  const classes = ["lucide", ...[name, ...aliases].map(id => "lucide-" + id)].join(" ");
-  const renderShapes = (fixed: boolean) => nodes.map((node, key) => {
-    const stroke = fixed ? { vectorEffect: "non-scaling-stroke" } : undefined;
-    return typeof node === "string"
-      ? createElement("path", { key, ...stroke, d: node })
-      : createElement(node[0], { key, ...stroke, ...node[1] });
-  });
+  let classes = "lucide lucide-" + name;
+  for (const alias of aliases) classes += " lucide-" + alias;
   let shapes: ReturnType<typeof renderShapes> | undefined;
   let fixedShapes: ReturnType<typeof renderShapes> | undefined;
   const Icon = forwardRef<SVGSVGElement, LucideProps>(({
@@ -40,7 +43,7 @@ export function createIcon(name: string, nodes: LucideIconNode[], aliases: strin
       className: className ? classes + " " + className : classes,
       ...(!accessible && { "aria-hidden": "true" }),
       ...props,
-    }, nonScalingStroke ? (fixedShapes ??= renderShapes(true)) : (shapes ??= renderShapes(false)), children);
+    }, nonScalingStroke ? (fixedShapes ??= renderShapes(nodes, true)) : (shapes ??= renderShapes(nodes, false)), children);
   });
   Icon.displayName = name;
   return Icon;
