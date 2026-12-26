@@ -248,6 +248,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 6c4a5e22 | Parse animator presets directly and share the byte decoder | 2,561,839 | 1,331.17 |
 | 9d5dbbf3 | Isolate the Creator row clock and reuse idle rows | 2,562,397 | 1,331.48 |
 | ec34fafd | Compare Genius timing sequences without flat arrays | 2,562,607 | 1,331.59 |
+| 9ff8834b | Share event cancellation and propagation handlers | 2,558,536 | 1,331.11 |
+| f6d35477 | Consolidate bounded cache writes and trimming | 2,557,423 | 1,330.87 |
+| 85a16434 | Keep newer requests when stale gallery lookups fail | 2,557,172 | 1,330.83 |
 
 ## Clean builds at 6761838c
 
@@ -625,6 +628,12 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 
 - **Row work.** Isolated the compiled Creator row JSX with production React 19.3.1, simulated hook dependencies and a controlled clock. Compared against be12b351. Matched serialized elements and follow targets over 51,840 row visits, 1,440 ticks and 124 editor refreshes, including seeks, overlapping words, split readings, partial timings, empty rows and reversed units. Checked replacement handlers on each refresh and simulated the order of cursor and follow effects. Of those row visits, 48,102 reused the previous element. Thirteen alternating pairs of 120 ticks took 13.14 vs 1.22 ms for 18 lines, 14.97 vs 1.56 ms for 120 lines with windowing, and 15.91 vs 1.77 ms with split readings. Refreshing callbacks every ten ticks took 12.76 vs 2.98 ms. Refreshing every tick varied from slightly slower to slightly faster. The first pass always rebuilt rows with split readings. Checking their timing bounds addressed this. These figures exclude React reconciliation, scheduling and actual scrolling. Verify playback following, keyboard taps and walkthrough transitions in Spotify.
 - **Genius.** Extracted the alignment request from the editor. Compared with 9d5dbbf3 on 1,300 simulated requests and 2,600 seed comparisons, matching request serialization, returned data, voice colors and local fallback decisions. No live requests. Across 13 alternating pairs, preparing and accepting 95 drafts of 40 lines took 8.18 vs 6.87 ms and 11 drafts of 320 lines took 8.90 vs 7.05 ms. Rejecting a retimed first word took 4.46 vs 3.47 and 4.80 vs 3.53 ms respectively. Checking 4,000 nearly unchanged 320-line seeds took 33.33 vs 2.71 ms. Rejected Object.assign for unit fields because it slowed the same small draft batch from 8.59 to 9.07 ms.
+
+## Event handling and cache lifetime
+
+- **Event handlers.** Restoring the original method calls yielded matching syntax trees across 69 callers after import, type and whitespace normalization. Checked 231 direct method calls and 29 callbacks, including preventDefault before stopImmediatePropagation and the reverse order of cancellation and propagation in Wrapped. Matched 2,000 simulated method traces, including throwing methods. Across 19 alternating pairs, 200,000 Node EventTarget dispatches took 5.08 vs 5.11 ms. Preparing 400,000 synthetic sets of three handlers took 5.56 vs 4.20 ms. Separately rejected sharing 26 JSX prop names using computed keys. This reduced raw size by 10,136 bytes but increased Node gzip size by 426 bytes.
+- **Cache policy.** Shared 25 bounded writes and four trim calls without changing limits or refreshing existing keys implicitly. Compared 22,000 insertions across 11 sizes, plus 1,250 burst and return identity cases. For 250,000 writes in 17 rotating trials, input cycling through a small cache took 6.90 vs 6.95 ms, a larger cache 16.10 vs 16.08 ms, repeated writes 1.75 vs 1.84 ms and mixed writes 16.56 vs 16.44 ms. This is a size and maintenance change. Keeping a key iterator across writes helped large streams but slowed small caches and added storage. Kept fresh iterators.
+- **Gallery.** Reused the same request identity guard in 18 places. Simulated 120 request sequences including 80 late failures after eviction. Compared to f6d35477, stale gallery failures caused zero extra loads vs 80 previously (4,240 vs 4,320 total lookups). Active failures still allowed retries. Checked 20,000 Map and WeakMap identity cases per build. At 85a16434 the clean archive install reproduced the main bundle exactly and built the 34,521-byte events asset.
 
 ## Follow-up measurements
 
