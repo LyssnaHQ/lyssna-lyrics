@@ -21,7 +21,7 @@ import {
   type RootFolderSource,
 } from "./helpers";
 
-const playlistMetadataEligibilityCache = new Map<string, Promise<boolean>>();
+const playlistMetadataEligibilityCache = new Map<string, boolean | Promise<boolean>>();
 const playlistContentsUriCache = new Map<string, Promise<Set<string>>>();
 
 function isTrackUri(value: unknown): value is string {
@@ -188,42 +188,24 @@ export function getPlaylistUriFromRow(row: HTMLElement | null | undefined): stri
   });
 }
 
-async function isEligiblePlaylistUri(uri: string | null) {
-  if (!uri) {
+async function readPlaylistEligibility(uri: string) {
+  try {
+    const metadata = await Spicetify.Platform?.PlaylistAPI?.getMetadata?.(uri);
+    return !metadata || (!metadata.madeFor && metadata.canAdd !== false && metadata.canEditItems !== false &&
+      !normalizeText(metadata.formatListData?.type).includes("daylist"));
+  } catch {
     return true;
   }
+}
 
+function playlistEligibility(uri: string) {
   const cached = playlistMetadataEligibilityCache.get(uri);
-  if (cached) {
-    return cached;
-  }
+  if (cached !== undefined) return cached;
 
-  const pending = (async () => {
-    try {
-      const metadata = await Spicetify.Platform?.PlaylistAPI?.getMetadata?.(uri);
-      if (!metadata) {
-        return true;
-      }
-
-      if (metadata.madeFor) {
-        return false;
-      }
-
-      if (metadata.canAdd === false || metadata.canEditItems === false) {
-        return false;
-      }
-
-      const formatType = normalizeText(metadata.formatListData?.type);
-      if (formatType.includes("daylist")) {
-        return false;
-      }
-
-      return true;
-    } catch {
-      return true;
-    }
-  })();
-
+  const pending = readPlaylistEligibility(uri).then(allowed => {
+    playlistMetadataEligibilityCache.set(uri, allowed);
+    return allowed;
+  });
   playlistMetadataEligibilityCache.set(uri, pending);
   return pending;
 }
@@ -415,48 +397,47 @@ export async function resolveFolderSourceInMenu(
 
 export async function extractDirectAddablePlaylistEntries(popupMenu: HTMLElement) {
   const entries: NativePlaylistEntry[] = [];
-  const popupContainer = getMenuContentContainer(popupMenu);
+  const rows = getMenuChildren(getMenuContentContainer(popupMenu));
+  let next = 0;
 
-  for (const row of getMenuChildren(popupContainer)) {
-    const button = getMenuItemButton(row);
-    if (!button || isSearchRow(row) || isDivider(row, button)) continue;
+  async function worker() {
+    while (next < rows.length) {
+      const index = next++;
+      const row = rows[index];
+      const button = getMenuItemButton(row);
+      if (!button || isSearchRow(row) || isDivider(row, button)) continue;
 
-    const hasSubmenu =
-      button.getAttribute("aria-expanded") === "true" ||
-      button.querySelector(".main-contextMenu-subMenuIcon") !== null ||
-      button.getAttribute("aria-haspopup") === "menu";
-    if (hasSubmenu) {
-      continue;
-    }
+      const hasSubmenu =
+        button.getAttribute("aria-expanded") === "true" ||
+        button.querySelector(".main-contextMenu-subMenuIcon") !== null ||
+        button.getAttribute("aria-haspopup") === "menu";
+      if (hasSubmenu) continue;
 
-    const actionLabel = collapseWhitespace(row
-      .querySelector<HTMLElement>(
+      const actionLabel = collapseWhitespace(row.querySelector(
         ".main-contextMenu-menuItemLabel, [data-encore-id='text'], .TypeElement-type-mesto"
-      )
-      ?.textContent);
+      )?.textContent);
+      if (!actionLabel || actionLabel.toLowerCase() === "new playlist" || isBlockedPlaylistName(actionLabel)) continue;
 
-    if (!actionLabel) {
-      continue;
+      const playlistUri = getPlaylistUriFromRow(row);
+      if (playlistUri) {
+        const allowed = playlistEligibility(playlistUri);
+        if (!(typeof allowed === "boolean" ? allowed : await allowed)) continue;
+      }
+
+      entries[index] = {
+        displayLabel: actionLabel,
+        actionLabel,
+        playlistUri,
+        template: row.cloneNode(true) as HTMLElement,
+        liveButton: button,
+      };
     }
-
-    const normalizedActionLabel = actionLabel.toLowerCase();
-    if (normalizedActionLabel === "new playlist" || isBlockedPlaylistName(normalizedActionLabel)) {
-      continue;
-    }
-
-    const playlistUri = getPlaylistUriFromRow(row);
-    if (!(await isEligiblePlaylistUri(playlistUri))) {
-      continue;
-    }
-
-    entries.push({
-      displayLabel: actionLabel,
-      actionLabel,
-      playlistUri,
-      template: row.cloneNode(true) as HTMLElement,
-      liveButton: button,
-    });
   }
 
-  return entries;
+  // One worker can finish cached rows synchronously. Start more only when
+  // Spotify metadata is pending. The row indices preserve the display order.
+  const workers = [];
+  while (next < rows.length && workers.length < 4) workers.push(worker());
+  await Promise.all(workers);
+  return entries.filter(Boolean);
 }
