@@ -360,6 +360,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 9d23319b | Stream embedded buffers without a Blob copy | 2,527,190 | 1,333.37 |
 | 2240868d | Isolate Creator drag targets and skip idle callbacks | 2,527,370 | 1,333.60 |
 | 44f96d56 | Share broken image and input handlers | 2,527,045 | 1,333.70 |
+| 4e092e01 | Reuse adjacent spectrum bins and FFT inputs | 2,527,165 | 1,333.79 |
+| 7de5036b | Pad partial audio windows before FFT processing | 2,527,555 | 1,333.95 |
 
 ## Clean builds at 6761838c
 
@@ -952,6 +954,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Decompression.** Passed the existing buffer directly to a stream. Matched 320 Node comparisons on all four embedded archives and generated payloads, including damaged headers, truncation, checksum errors, offset views and original buffer contents. The source must stay unchanged until decompression finishes. Median over 81 alternating pairs for a full JSON unpack was 2.23 vs 2.18 ms. For 16 small worker loads, 1.62 vs 1.44 ms and 1.30 vs 1.13 ms. Five reading table loads took 1.30 vs 1.14 ms.
 - **Creator.** Compared drag traces, placement, styles and button labels across 57,600 generated cases in minified production React, including right-to-left input. Passing handlers by spread slowed active word drags from 8.72 to 9.87 ms in an early trial. Decoding one target per render and passing callbacks directly kept 300 runs of 160 buttons at 7.48 vs 6.68 ms during word drags and 7.37 vs 6.34 ms at rest for timing mode. Idle writing chips took 5.14 vs 4.60 ms. Medians of 15 pairs, excluding DOM updates. Matched 6,000 simulated input and broken image handler traces.
 - **Build.** Clean output matched. Companion 66,061 bytes, local seasonal build 34,627 compressed bytes. Full Node gzip increased by 311 bytes to 1,341,763. Accepted for fewer allocations and simpler editing code. Node module construction took 43.63 vs 30.95 ms across 21 pairs against archived master. No browser or GPU timings.
+
+## Audio spectrum analysis
+
+- **Precision.** Against a83925d6, matched 1,047,926 generated Float32 values across 11 rates and 11 resolutions. Included short and unequal channels, silent windows, impulses, extreme levels, edge padding, fractional centers, masked offsets and backwards jumps. Retained the original rounding and the masked path. Reusing the upper and lower bin powers helps most for closely spaced voice frequencies.
+- **Timing.** After running the edge cases, median Node time for 300 columns across 15 alternating pairs at 48 kHz fell from 20.55 to 13.10 ms for 512-row mono, 19.51 to 13.17 ms for 160-row stereo and 22.60 to 13.06 ms for 512-row stereo voice. Padding alone against 4e092e01 made little difference before encountering a boundary. For 140 columns near the start, 6.24 to 5.81 ms for stereo and 6.35 to 5.39 ms for voice. Once past those edges, 300 stereo columns took 14.66 vs 12.34 ms. Padding allocates on demand up to 20 KiB per channel per regular analyser, 12 KiB for voice. Complete windows need no extra arrays. A separate mono loop missed stereo gains. Storing more precomputed weights gave inconsistent results.
+- **Visualiser trial.** A lazy 512 KiB table cut 650 saved noise frames from 1.81 to 0.87 ms. Smaller tables were sensitive to signal level. The per-frame saving was too small to keep the full table resident.
+- **Build.** Accepted 510 bytes for audio processing. A clean install reproduced the main file, with 1,342,009 bytes in Node gzip. Companion 66,061 bytes, seasonal build 34,627 compressed bytes. Median module construction across 21 pairs was 43.82 ms for archived master and 30.75 ms for 7de5036b. Timings exclude Spotify, playback hardware, audio decoding and UI rendering.
 
 ## Follow-up measurements
 
