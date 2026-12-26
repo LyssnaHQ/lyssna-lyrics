@@ -6,7 +6,7 @@ const playlistPath = /^\/playlist\/([A-Za-z0-9]{22})(?:[/?#]|$)/;
 const playlistFormat = /^(?:wrapped-\d{4}-|all-time-)/;
 const allTimePlaylist = "37i9dQZF1CKMFBxUbxRIAg";
 const playLabel = "lyssna-playlist-listens";
-type Listens = { count: number; note?: string };
+type Listens = { count: number; note?: string; text?: string };
 
 function readListens(attributes?: Record<string, string>): Listens | undefined {
   const value = attributes?.playCount;
@@ -28,10 +28,11 @@ function rowUid(row: HTMLElement, playlist: string, track: string) {
 
 function paint(row: HTMLElement, listens: Listens | undefined, colour: string) {
   let label = row.querySelector<HTMLElement>(`.${playLabel}`);
+  if (!listens && !label) return;
   const artist = row.querySelector(".main-trackList-rowSectionStart a[href^='/artist/'], a[href^='/artist/']");
   const line = artist?.parentElement;
   if (!line || !listens) { label?.remove(); return; }
-  const text = `${listens.count.toLocaleString()} ${listens.count === 1 ? "listen" : "listens"}`;
+  const text = listens.text ??= `${listens.count.toLocaleString()} ${listens.count === 1 ? "listen" : "listens"}`;
   const nativeLabel = [...line.children].some(child => child !== label && child.textContent?.trim() === text);
   if (nativeLabel) { label?.remove(); return; }
 
@@ -41,7 +42,8 @@ function paint(row: HTMLElement, listens: Listens | undefined, colour: string) {
     label.style.setProperty("--playlist-listens-colour", colour);
   }
   if (label.textContent !== text) label.textContent = text;
-  label.title = listens.note ?? "How often you played it";
+  const title = listens.note ?? "How often you played it";
+  if (label.title !== title) label.title = title;
   if (label.parentElement !== line || label.nextElementSibling !== artist) line.insertBefore(label, artist);
 }
 
@@ -97,9 +99,17 @@ export function startPlaylistListens(host: Host) {
       for (const row of main!.querySelectorAll<HTMLElement>(rowSelector)) {
         const track = spotifyTrackRow(row);
         if (!track || (track.context && track.context !== playlist)) { paint(row, undefined, colour); continue; }
-        const uid = rowUid(row, playlist, track.uri);
-        paint(row, uid && byUid.has(uid) ? byUid.get(uid) : byTrack.get(track.uri), colour);
+        // Only duplicate tracks with differing metadata need a row UID.
+        let listens = byTrack.get(track.uri);
+        if (!listens && byTrack.has(track.uri)) {
+          const uid = rowUid(row, playlist, track.uri);
+          if (uid) listens = byUid.get(uid);
+        }
+        paint(row, listens, colour);
       }
+      // The synchronous pass already covered every visible row. Discard
+      // the label insertions and text changes made by paint itself.
+      observer?.takeRecords();
     }
     observer = new MutationObserver(() => {
       if (!frame) frame = requestAnimationFrame(reconcile);

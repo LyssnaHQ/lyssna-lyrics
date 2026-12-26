@@ -6,9 +6,14 @@ export const rowSelector = ".main-trackList-trackListRow, [data-testid='tracklis
 const unavailableSelector = "[aria-disabled='true'], [data-disabled], .main-trackList-trackListRow--disabled, .uWhqNrxEmH2qfzeRF1d2";
 const trackUri = /^spotify:track:[A-Za-z0-9]{22}$/;
 
+// React uses the same property name across rows from one renderer.
+let fiberKey: string | undefined;
+
 export function* rowProps(element: Element, limit: number, committed = false) {
   const fields = element as unknown as Record<string, unknown>;
-  const fiberKey = Object.keys(fields).find(key => key.startsWith("__reactFiber$"));
+  if (!fiberKey || !Object.hasOwn(fields, fiberKey)) {
+    fiberKey = Object.keys(fields).find(key => key.startsWith("__reactFiber$"));
+  }
   let fiber = fiberKey ? fields[fiberKey] as Fiber : undefined;
   // Persistent sort controls can still point at the previous React tree
   // immediately after a header click. Avoid this walk for scrolling rows.
@@ -44,8 +49,10 @@ export function spotifyTrackRow(row: HTMLElement, committed = false) {
     if (typeof props.index === "number") index ??= props.index;
     restricted ||= !!(props.isArtistBanned || props.isBannedInContext || props.ageRestricted);
   }
-  const link = row.querySelector<HTMLAnchorElement>("a[href^='/track/']");
-  uri ??= link?.pathname.match(/^\/track\/([A-Za-z0-9]{22})$/)?.[0].replace("/track/", "spotify:track:");
+  if (uri === undefined) {
+    const link = row.querySelector<HTMLAnchorElement>("a[href^='/track/']");
+    uri = link?.pathname.match(/^\/track\/([A-Za-z0-9]{22})$/)?.[0].replace("/track/", "spotify:track:");
+  }
   if (uri && trackUri.test(uri)) return { row, uri, uid, context, index, unavailable, restricted };
 }
 
