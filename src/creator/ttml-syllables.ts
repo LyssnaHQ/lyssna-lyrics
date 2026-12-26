@@ -135,23 +135,54 @@ export function correctedSplit(parts: string[], learned: LearnedSplits): string[
   return recutSplit(parts, cuts);
 }
 
+function orderedCuts(cuts: number[]) {
+  for (let i = 0; i < cuts.length; i++) {
+    if (!Number.isFinite(cuts[i]) || (i > 0 && cuts[i] <= cuts[i - 1])) return false;
+  }
+  return true;
+}
+
+function includesBoundaries(cuts: number[], current: number[]) {
+  let first = 0;
+  for (const at of current) {
+    const found = cuts.indexOf(at, first);
+    if (found >= 0) first = found;
+    // Manually saved cuts can be out of order.
+    else if (!first || !cuts.includes(at)) return false;
+  }
+  return true;
+}
+
 /** Align an existing performance to suggested cuts without inventing beats. */
 export function recutSplit(parts: string[], cuts: number[]): string[] {
+  if (cuts.length < parts.length - 1) return parts;
   const current = boundariesFromParts(parts);
-  if (cuts.length < current.length || current.every(at => cuts.includes(at))) return parts;
-  const text = parts.join("");
-  if (cuts.length === current.length) return cutAt(text, cuts);
+  if (includesBoundaries(cuts, current)) return parts;
+  if (cuts.length === current.length) return cutAt(parts.join(""), cuts);
 
-  // A fast word can use a subset of the cuts. Keep valid boundaries and
-  // move the others only if each has a unique nearest cut in the same order.
+  // Accept a subset only when every beat has a unique nearest cut, in order.
+  // For ordered cuts the next search can start at the previous best match.
+  const ordered = orderedCuts(cuts);
   const result: number[] = [];
+  let first = 0;
   for (const at of current) {
-    const distance = Math.min(...cuts.map(cut => Math.abs(cut - at)));
-    const nearest = cuts.filter(cut => Math.abs(cut - at) === distance);
-    if (nearest.length !== 1 || nearest[0] <= (result.at(-1) ?? 0)) return parts;
-    result.push(nearest[0]);
+    let nearest = cuts[first];
+    let best = Math.abs(nearest - at);
+    if (Number.isNaN(best)) return parts;
+    for (let j = first + 1; j < cuts.length; j++) {
+      const distance = Math.abs(cuts[j] - at);
+      if (distance < best) {
+        best = distance;
+        nearest = cuts[j];
+        if (ordered) first = j;
+      } else if (distance === best) nearest = 0;
+      else if (ordered) break;
+      else if (Number.isNaN(distance)) return parts;
+    }
+    if (nearest <= (result.at(-1) ?? 0)) return parts;
+    result.push(nearest);
   }
-  return cutAt(text, result);
+  return cutAt(parts.join(""), result);
 }
 
 type Timing = { start?: number; end?: number };
@@ -241,13 +272,27 @@ export function refineBeats(parts: string[], cuts: number[], timing: Timing[]): 
     edges.push(cuts[next++]);
   }
   const aligned = cutAt(parts.join(""), edges);
-  const result = aligned.map((text, i) => {
+  const ordered = orderedCuts(cuts);
+  let cursor = 0;
+  let changed = false;
+  const result: string[][] = [];
+  for (let i = 0; i < aligned.length; i++) {
+    const text = aligned[i];
     const start = edges[i - 1] ?? 0;
     const end = edges[i] ?? Infinity;
-    const inner = cuts.filter(at => at > start && at < end).map(at => at - start);
-    return cutAt(text, fitSplitToTiming(text, inner, timing[i]));
-  });
-  return result.some(group => group.length > 1) ? result : undefined;
+    const inner: number[] = [];
+    if (!ordered) cursor = 0;
+    while (cursor < cuts.length) {
+      const at = cuts[cursor];
+      if (ordered && at >= end) break;
+      if (at > start && at < end) inner.push(at - start);
+      cursor++;
+    }
+    const group = cutAt(text, fitSplitToTiming(text, inner, timing[i]));
+    if (group.length > 1) changed = true;
+    result.push(group);
+  }
+  return changed ? result : undefined;
 }
 
 const HYPHENATED = /^[\p{L}\d’']+(?:-[\p{L}\d’']+)+$/u;
