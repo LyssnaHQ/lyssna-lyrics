@@ -267,14 +267,22 @@ export function bracketsToBackground(lines: CreatorLine[]): CreatorLine[] {
 function piecesByUnit(units: CreatorUnit[], pieces: Word[] = []) {
   if (!pieces.length) return;
   const owned = units.map((): Word[] => []);
+  let first = 0;
+  let previous = -Infinity;
   for (const piece of pieces) {
-    const at = units.findIndex(
-      (unit) =>
-        unit.start !== undefined &&
-        piece.start_ms + 1 >= unit.start &&
-        piece.start_ms < Math.max(unit.end ?? unit.start, unit.start + 1),
-    );
-    if (at < 0) return;
+    const time = piece.start_ms;
+    if (time < previous) first = 0;
+    previous = time;
+    // A prefix of expired words stays expired as time advances. Never
+    // discard future words, since the source spans may overlap or reorder.
+    let at = first;
+    for (; at < units.length; at++) {
+      const { start, end } = units[at];
+      if (start !== undefined && time < Math.max(end ?? start, start + 1)) {
+        if (time + 1 >= start) break;
+      } else if (at === first) first++;
+    }
+    if (at === units.length) return;
     owned[at].push(piece);
   }
   return owned;
