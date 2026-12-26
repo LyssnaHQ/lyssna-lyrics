@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { ClipboardPaste, Copy, Scissors, SpellCheck } from "lucide-react";
-import nspell from "nspell";
+import { buildSpelling } from "./spelling";
 import { assetLoader } from "../optional-assets";
 import type { Host } from "../host";
 import { useEmojiShortcodes } from "./emoji-shortcodes";
@@ -16,21 +16,22 @@ type Correction = {
   y: number;
 };
 
-// Lyssna currently serves lyric guides only. Keep review text on-device.
-const affixes = assetLoader("dictionary-en@4.0.0/index.aff",
-  "sha256-iuHxnUhA2VdyitkFVdWo3/bMXARieclf8MAPwKATbHs=", "npm");
-const dictionary = assetLoader("dictionary-en@4.0.0/index.dic",
-  "sha256-8LGiNL0Xi90Bh1sqOSqWR/iIuP6Hn3nFKq5iwnWbNkc=", "npm");
-let english: nspell | undefined;
+let english: Awaited<ReturnType<typeof buildSpelling>> | undefined;
 let loading = false;
 
 async function prepareSpelling() {
   if (english || loading) return;
   loading = true;
   try {
+    // Let the raw downloads go once the expanded dictionary is ready.
+    // Lyssna currently serves lyric guides only. Keep review text on-device.
+    const affixes = assetLoader("dictionary-en@4.0.0/index.aff",
+      "sha256-iuHxnUhA2VdyitkFVdWo3/bMXARieclf8MAPwKATbHs=", "npm");
+    const dictionary = assetLoader("dictionary-en@4.0.0/index.dic",
+      "sha256-8LGiNL0Xi90Bh1sqOSqWR/iIuP6Hn3nFKq5iwnWbNkc=", "npm");
     const [aff, dic] = await Promise.all([affixes(), dictionary()]);
     const decoder = new TextDecoder();
-    english = nspell(decoder.decode(aff), decoder.decode(dic));
+    english = await buildSpelling(decoder.decode(aff), decoder.decode(dic));
   } catch { /* Leave the native menu available and retry on next focus. */ }
   finally { loading = false; }
 }

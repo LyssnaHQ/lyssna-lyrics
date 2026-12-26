@@ -13,7 +13,6 @@
     "sync:app": "node scripts/sync-app.mjs"
   },
   "devDependencies": {
-    "@types/nspell": "2.1.6",
     "@types/react": "19.3.0",
     "typescript": "7.0.2",
     "vite": "8.3.8"
