@@ -56,13 +56,33 @@ export function repairRecordingClicks(chunks: Uint8Array[], sampleRate: number, 
       return (start !== 0 || leftSlope > 0) && (end !== 0 || rightSlope > 0);
     }
 
+    // The preceding jump is the first slope examined by isolatedStep.
+    // For 24-bit audio the high-word difference can be off by less than
+    // one unit. Round the rejection limit down to keep borderline steps.
+    let leftLimit = minimumStep;
+    let rightLimit = minimumStep;
+    const prior = first ? view : previous;
+    const priorAt = ((first ? first : before) - 1) * bytesPerFrame + mostSignificantBytes;
+    let priorLeft = prior.getInt16(priorAt, true);
+    let priorRight = prior.getInt16(priorAt + bytesPerSample, true);
     for (let frame = first; frame <= last; frame++) {
       const at = frame * bytesPerFrame + mostSignificantBytes;
-      const prior = frame ? view : previous;
-      const priorAt = (frame ? at : prior.byteLength + at) - bytesPerFrame;
-      const left = Math.abs(view.getInt16(at, true) - prior.getInt16(priorAt, true));
-      const right = Math.abs(view.getInt16(at + bytesPerSample, true) - prior.getInt16(priorAt + bytesPerSample, true));
-      if (!(left >= minimumStep && isolatedStep(frame, 0)) && !(right >= minimumStep && isolatedStep(frame, 1))) continue;
+      const currentLeft = view.getInt16(at, true);
+      const currentRight = view.getInt16(at + bytesPerSample, true);
+      const left = Math.abs(currentLeft - priorLeft);
+      const right = Math.abs(currentRight - priorRight);
+      priorLeft = currentLeft;
+      priorRight = currentRight;
+      if ((left | right) === 0) {
+        leftLimit = rightLimit = minimumStep;
+        continue;
+      }
+      if (!(left >= leftLimit && isolatedStep(frame, 0)) && !(right >= rightLimit && isolatedStep(frame, 1))) {
+        leftLimit = Math.max(minimumStep, (left - mostSignificantBytes) * 8);
+        rightLimit = Math.max(minimumStep, (right - mostSignificantBytes) * 8);
+        continue;
+      }
+      leftLimit = rightLimit = minimumStep;
 
       // Match the surrounding slope with a short correction on each side.
       // Every sample stays at its original timestamp.
@@ -78,6 +98,11 @@ export function repairRecordingClicks(chunks: Uint8Array[], sampleRate: number, 
         }
       }
       frame += fadeFrames - 1;
+      if (frame < last) {
+        const adjusted = frame * bytesPerFrame + mostSignificantBytes;
+        priorLeft = view.getInt16(adjusted, true);
+        priorRight = view.getInt16(adjusted + bytesPerSample, true);
+      }
     }
   }
 }
