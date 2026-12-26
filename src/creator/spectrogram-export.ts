@@ -20,25 +20,23 @@ export async function exportSpectrogram(uri: string) {
   canvas.height = rows;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Couldn’t create the spectrogram image.");
-  const levels = new Uint16Array(width * rows);
+  const painter = createExportPainter(context, columns, columnsPerTile);
   let drawn = false;
   for (let index = first; index <= last; index++) {
     const tile = await readRecordedSpectrumTile(uri, index, undefined, columnsPerTile);
     if (!tile) continue;
     drawn = true;
-    const offset = tile.index * columnsPerTile - start;
-    for (let column = 0; column < columnsPerTile; column++) {
-      if (!tile.filled[column]) continue;
-      const x = Math.floor((offset + column) * width / columns);
-      for (let row = 0; row < rows; row++) {
-        const pixel = row * width + x;
-        levels[pixel] = Math.max(levels[pixel], tile.levels[row * columnsPerTile + column]);
-      }
-    }
+    painter.append(tile.index * columnsPerTile - start, tile.levels);
   }
   if (!drawn) throw new Error("Could not draw the saved audio.");
-  const image = context.createImageData(width, rows);
-  const pixels = new Uint32Array(image.data.buffer);
+  painter.finish();
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Couldn’t encode the spectrogram image.")), "image/png");
+  });
+}
+
+function createExportPainter(context: CanvasRenderingContext2D, columns: number, columnsPerTile: number) {
+  const { width, height: rows } = context.canvas;
   const saved = (key: string) => {
     try { return JSON.parse(localStorage.getItem(key) ?? "null"); }
     catch { return null; }
@@ -46,9 +44,49 @@ export async function exportSpectrogram(uri: string) {
   const gain = saved("lyssna.ttml-spectrum-gain");
   const colors = displayPalette(storedPaletteTable(), Number.isFinite(gain) && gain > 0 ? gain : audioGainCenter,
     saved(volumeScaleKey) === "linear" ? "linear" : "log");
-  paintSpectrum(pixels, levels, width, colors, displayRows(rows, false, saved(pitchScaleKey) === "linear" ? "linear" : "log"));
-  context.putImageData(image, 0, 0);
-  return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Couldn’t encode the spectrogram image.")), "image/png");
-  });
+  const mapping = displayRows(rows, false, saved(pitchScaleKey) === "linear" ? "linear" : "log");
+
+  // Accumulate a bounded strip before painting. At the width limit,
+  // adjacent tiles can contribute to the same column, even across gaps.
+  const strip = LIVE_COLUMNS;
+  const image = context.createImageData(strip, rows);
+  const pixels = new Uint32Array(image.data.buffer);
+  const levels = columns === width && columnsPerTile === strip ? undefined : new Uint16Array(strip * rows);
+  const positions = new Uint16Array(columnsPerTile);
+  let left = 0;
+  const flush = (data: Uint16Array | undefined = levels) => {
+    if (data) paintSpectrum(pixels, data, strip, colors, mapping);
+    else pixels.fill(colors[0]);
+    context.putImageData(image, left, 0);
+    left += strip;
+    levels?.fill(0);
+  };
+
+  // The recording worker leaves unmeasured samples zeroed.
+  function append(offset: number, samples: Uint16Array) {
+    if (!levels) {
+      while (left < offset) flush();
+      return flush(samples);
+    }
+    for (let column = 0; column < columnsPerTile; column++) {
+      positions[column] = Math.floor((offset + column) * width / columns);
+    }
+    // Keep each row contiguous when reducing columns to their peaks.
+    for (let from = 0; from < columnsPerTile;) {
+      while (positions[from] >= left + strip) flush();
+      let until = from + 1;
+      while (until < columnsPerTile && positions[until] < left + strip) until++;
+      for (let row = 0; row < rows; row++) {
+        const output = row * strip - left;
+        const input = row * columnsPerTile;
+        for (let column = from; column < until; column++) {
+          const pixel = output + positions[column];
+          levels[pixel] = Math.max(levels[pixel], samples[input + column]);
+        }
+      }
+      from = until;
+    }
+  }
+
+  return { append, finish() { while (left < width) flush(); } };
 }
