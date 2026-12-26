@@ -36,26 +36,31 @@ function readRowTiming(line: CreatorLine) {
 
 const timingByLine = new WeakMap<CreatorLine, ReturnType<typeof readRowTiming>>();
 
-function clockBoundaries(rows: ReturnType<typeof readRowTiming>[]) {
-  const boundaries: number[] = [];
+// The clock uses upperBound, so tied boundaries always advance together.
+// Merge nearby backing vocals into the tail. For out-of-order edits that
+// reach further back, fall back to one sort to bound the total work.
+function clockBoundaries(rows: ReturnType<typeof readRowTiming>[], count: number) {
+  const boundaries = new Array<number>(count);
+  let end = 0;
   let ordered = true;
   for (const { times } of rows) {
     if (!times.length) continue;
-    const previous = boundaries.length ? boundaries[boundaries.length - 1] : undefined;
-    if (previous !== undefined && times[0] < previous) ordered = false;
-    for (let i = times[0] === previous ? 1 : 0; i < times.length; i++) boundaries.push(times[i]);
-  }
-  // Most drafts already run in time order. Overlapping vocals can also
-  // contribute the same boundary from nonadjacent rows.
-  if (!ordered) {
-    boundaries.sort((a, b) => a - b);
-    let write = 1;
-    for (let i = 1; i < boundaries.length; i++) {
-      if (boundaries[i] !== boundaries[write - 1]) boundaries[write++] = boundaries[i];
+    const length = end;
+    for (let i = 0; i < times.length; i++) boundaries[end++] = times[i];
+    if (!ordered || !length || times[0] >= boundaries[length - 1]) continue;
+    if (length > 64 && times[0] < boundaries[length - 64]) {
+      ordered = false;
+      continue;
     }
-    boundaries.length = write;
+    let left = length - 1;
+    let write = end;
+    for (let right = times.length - 1; right >= 0; right--) {
+      const time = times[right];
+      while (left >= 0 && boundaries[left] > time) boundaries[--write] = boundaries[left--];
+      boundaries[--write] = time;
+    }
   }
-  return boundaries;
+  return ordered ? boundaries : new Float64Array(boundaries).sort();
 }
 
 export function useRowTiming(lines: CreatorLine[]) {
@@ -66,6 +71,7 @@ export function useRowTiming(lines: CreatorLine[]) {
     const rows: ReturnType<typeof readRowTiming>[] = [];
     let hasReadings = false;
     let hasLineTiming = false;
+    let count = 0;
     for (const line of lines) {
       let row = timingByLine.get(line);
       if (!row) {
@@ -74,13 +80,14 @@ export function useRowTiming(lines: CreatorLine[]) {
       }
       spans.push(row.span);
       rows.push(row);
+      count += row.times.length;
       hasReadings ||= row.hasReadings;
       hasLineTiming ||= !!line.lineTiming;
     }
     return {
       spans, rows, hasReadings, hasLineTiming,
       timeline: creatorTimeline(lines, spans),
-      boundaries: clockBoundaries(rows),
+      boundaries: clockBoundaries(rows, count),
     };
   }, [lines]);
 }

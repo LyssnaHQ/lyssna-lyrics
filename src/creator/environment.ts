@@ -120,7 +120,7 @@ export function useCreatorDisplayOffset(playing: boolean, offset: number, tapOff
 }
 
 type CreatorClockOptions = {
-  enabled?: boolean; boundaries?: number[]; frameInterval?: number; tapOffset?: number;
+  enabled?: boolean; boundaries?: ArrayLike<number>; frameInterval?: number; tapOffset?: number;
 };
 
 export function useCreatorClock(playing: boolean, offset: number, options?: CreatorClockOptions) {
@@ -132,7 +132,7 @@ export function useCreatorClockState(playing: boolean, offset: number,
   const { read } = useCreatorEnvironment();
   const displayOffset = useCreatorDisplayOffset(playing, offset, tapOffset);
   const [position, setPosition] = useState(() => read() + displayOffset());
-  const last = useRef<{ boundaries: number[]; offset: number; index: number }>(undefined);
+  const last = useRef<{ boundaries: ArrayLike<number>; offset: number; index: number }>(undefined);
   useLayoutEffect(() => {
     if (!enabled) return;
     last.current = undefined;
