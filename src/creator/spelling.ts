@@ -114,6 +114,9 @@ function suggest(dict: EnglishDictionary, text: string) {
   const capacity = Math.ceil(limit / batch) * batch;
   const first: string[] = [];
   const weights = new Map<string, number>();
+  const choices: string[] = [];
+  // Numeric compound forms have no index entry.
+  const allowed = /[0-9]/.test(word) ? undefined : dict.allowed;
   let bonus = 10;
   let collect = true;
   function visit(candidate: string) {
@@ -126,27 +129,29 @@ function suggest(dict: EnglishDictionary, text: string) {
     // towards the search limit and must keep their original positions.
     if (collect && first.length < capacity) first.push(candidate);
     const flags = lookup(dict, candidate);
-    if (flags !== undefined) weights.set(candidate, flags.includes(dict.noSuggest) ? 0 : bonus + 1);
+    if (flags === undefined) return;
+    const eligible = !flags.includes(dict.noSuggest);
+    if (eligible) choices.push(candidate);
+    weights.set(candidate, eligible ? bonus + 1 : 0);
   }
 
   preferredEdits(dict, word, visit);
   bonus = 0;
-  edits(word, dict.letters, visit);
-  if (word === word.toLowerCase() || style === null) {
-    edits(word[0].toUpperCase() + word.slice(1).toLowerCase(), dict.letters, visit);
+  function search(variant: string) {
+    // Once a match or a full batch has been collected, we no longer
+    // need misses in edit order. Prune the remaining case variants.
+    const prune = choices.length || first.length >= capacity;
+    if (prune) collect = false;
+    edits(variant, dict.letters, visit, prune ? allowed : undefined);
   }
-  if (word !== word.toUpperCase()) edits(word.toUpperCase(), dict.letters, visit);
+  search(word);
+  if (word === word.toLowerCase() || style === null) search(word[0].toUpperCase() + word.slice(1).toLowerCase());
+  if (word !== word.toUpperCase()) search(word.toUpperCase());
 
   collect = false;
-  const hits = () => Array.from(weights.keys()).filter(key => weights.get(key));
-  let choices = hits();
-  // Only prune the second pass. First-pass misses determine which edits
-  // are retried. Numeric compounds have no index entry.
-  const allowed = /[0-9]/.test(word) ? undefined : dict.allowed;
   for (let start = 0; !choices.length && start < first.length; start += batch) {
     const end = Math.min(start + batch, first.length);
     for (let i = start; i < end; i++) edits(first[i], dict.letters, visit, allowed);
-    choices = hits();
   }
 
   choices.sort((a, b) => weights.get(b)! - weights.get(a)!
