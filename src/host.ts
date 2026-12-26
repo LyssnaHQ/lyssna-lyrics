@@ -4,7 +4,7 @@ import type { ComponentType, ReactElement, ReactNode } from "react";
 import { checkLocalPlayback, getConnectDevicesApi, isLocalDevice, requireLocalPlayback } from "./spotify-connect";
 import { hosts } from "./host-react";
 import { normalizeIsrc } from "./spotify-track-metadata";
-import { catalogueTrack, isSongUri, localSongTags, spotifySongKey } from "./spotify-song";
+import { catalogueAlbum, catalogueArtist, catalogueId, cataloguePlaylist, catalogueTrack, isSongUri, localSongTags, spotifySongKey } from "./spotify-song";
 import { attachSpotifyTooltip } from "./spotify-tooltip";
 import { createCatalogue } from "./spotify-catalogue";
 
@@ -431,7 +431,7 @@ export function getHost() {
   const analyses = new Map<string, Promise<AudioAnalysis | null>>();
   const currentTrack = () => kit?.Player.state?.item ?? kit?.Player.track ?? spice?.Player.data?.item;
   async function lookupAlbum(uri?: string) {
-    const id = /^spotify:album:([A-Za-z0-9]{22})$/.exec(uri ?? "")?.[1];
+    const id = catalogueAlbum.exec(uri ?? "")?.[1];
     if (!spotifyWeb || !id) return;
     return await spotifyWeb.get(`https://api.spotify.com/v1/albums/${id}`) as CatalogueAlbum | undefined;
   }
@@ -594,7 +594,7 @@ export function getHost() {
       const local = localSongTags(id);
       const artist = track.artists?.[0];
       const artistUri = [artist?.uri, track.metadata?.artist_uri, artist?.id && `spotify:artist:${artist.id}`]
-        .find((uri) => uri && /^spotify:artist:[A-Za-z0-9]{22}$/.test(uri));
+        .find((uri) => uri && catalogueArtist.test(uri));
       const artistLinks = track.artists?.flatMap((artist, index) => artist.name ? [{
         name: artist.name, uri: artist.uri || (artist.id ? `spotify:artist:${artist.id}` : index === 0 ? artistUri : undefined),
       }] : []);
@@ -674,7 +674,7 @@ export function getHost() {
     } : undefined,
     searchTracks,
     async lookupPlaylistCover(uri: string) {
-      const id = /^spotify:playlist:([A-Za-z0-9]{22})$/.exec(uri)?.[1];
+      const id = cataloguePlaylist.exec(uri)?.[1];
       if (!id || !spotifyWeb) return;
       const images = await spotifyWeb.get(`https://api.spotify.com/v1/playlists/${id}/images`) as SpotifyImage[] | undefined;
       return Array.isArray(images) ? images.find(image => typeof image?.url === "string")?.url : undefined;
@@ -702,7 +702,7 @@ export function getHost() {
     lookupTrack,
     lookupTracks,
     async lookupSongwriters(id: string, role?: "lyricist") {
-      if (!/^[A-Za-z0-9]{22}$/.test(id)) return;
+      if (!catalogueId.test(id)) return;
       let cached = trackCredits.get(id);
       if (!cached) {
         const { definitions, request } = graph();

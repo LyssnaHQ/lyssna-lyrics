@@ -13,7 +13,7 @@ import { refreshSubmittedLyrics } from "./lyric-sources";
 import type { AppleOriginal } from "./lyssna/types";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 import { drawLocalArtwork, isLocalArtwork } from "./lyssna/local-artwork";
-import { localSongTags } from "./spotify-song";
+import { catalogueId, localSongTags } from "./spotify-song";
 
 export type SubmissionFeedback = { message: string } & (
   { approved: boolean; error?: false } | { approved: false; error: true }
@@ -101,7 +101,7 @@ export async function submitLyssnaTtml(file: File, track: Track, host: Host, con
   const local = !!localSongTags(track.id);
   const localIsrc = local ? normalizeIsrc(track.isrc) : undefined;
   if (local && !localIsrc) throw new Error("Match the local file to an ISRC before submitting lyrics.");
-  if (!local && !/^[A-Za-z0-9]{22}$/.test(track.id)) throw new Error("Play a Spotify song to submit lyrics to Lyssna.");
+  if (!local && !catalogueId.test(track.id)) throw new Error("Play a Spotify song to submit lyrics to Lyssna.");
   if (!/\.(ttml|xml)$/i.test(file.name)) throw new Error("Choose a TTML or XML lyrics file.");
   if (file.size > 2_000_000) throw new Error("Lyric file exceeds 2 MB.");
 

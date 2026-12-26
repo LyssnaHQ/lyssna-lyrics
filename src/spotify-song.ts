@@ -4,6 +4,12 @@ export function playlistId(input: string) {
   return /^(?:(?:https:\/\/open\.spotify\.com)?\/(?:intl-[^/]+\/)?playlist\/|spotify:playlist:)?([A-Za-z0-9]{22})(?:[/?#]|$)/.exec(input.trim())?.[1];
 }
 
+// Strict catalogue IDs and URIs. Parsing user links is intentionally more permissive.
+export const catalogueId = /^[A-Za-z0-9]{22}$/;
+export const catalogueAlbum = /^spotify:album:([A-Za-z0-9]{22})$/;
+export const catalogueArtist = /^spotify:artist:([A-Za-z0-9]{22})$/;
+export const cataloguePlaylist = /^spotify:playlist:([A-Za-z0-9]{22})$/;
+export const playlistPath = /^\/playlist\/([A-Za-z0-9]{22})(?:[?#]|$)/;
 export const catalogueTrack = /^spotify:track:([A-Za-z0-9]{22})$/;
 const localTrack = /^spotify:local:([^:]*):([^:]*):([^:]*):(\d+)$/;
 

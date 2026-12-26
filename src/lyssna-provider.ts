@@ -1,3 +1,4 @@
+import { catalogueId } from "./spotify-song";
 import { bytesToHex } from "./hex";
 import { deleteIfCurrent, setBounded, trimCache } from "./bounded-cache";
 import { retryAfterMs } from "./retry-after";
@@ -768,7 +769,7 @@ export async function readLyssnaLyrics(track: Track, lookupIsrc: Host["lookupIsr
   { onGimmicks, uncurated = false, appleHint, allowSearch }: {
     onGimmicks?: ReportGimmicks; uncurated?: boolean; appleHint?: AppleHint; allowSearch?: () => boolean;
   } = {}): Promise<Lyrics | null | undefined> {
-  if (!track.local && !/^[A-Za-z0-9]{22}$/.test(track.id)) return;
+  if (!track.local && !catalogueId.test(track.id)) return;
   const isrc = await trackCode(track, lookupIsrc);
   if (track.local && !isrc) {
     if (onGimmicks) void readSeasonalCalendar().then(calendar => { if (calendar) onGimmicks(calendar); });
@@ -786,7 +787,7 @@ export async function readLyssnaLyrics(track: Track, lookupIsrc: Host["lookupIsr
 // Keep the TTML in the bounded response cache and parse only if this song plays.
 export async function preloadLyssnaTrack(track: LookupTrack, lookupIsrc: Host["lookupIsrc"], duration: number,
   uncurated: boolean, current: () => boolean) {
-  if (track.local || !/^[A-Za-z0-9]{22}$/.test(track.id)) return;
+  if (track.local || !catalogueId.test(track.id)) return;
   const isrc = await trackCode(track, lookupIsrc);
   const length = await trackLength(track, duration);
   if (!current() || !validDuration(length)) return;
@@ -808,7 +809,7 @@ export async function preloadLyssnaTrack(track: LookupTrack, lookupIsrc: Host["l
 export async function readLyssnaTrack(track: Track, lookupIsrc: Host["lookupIsrc"], duration: number,
   onGimmicks?: ReportGimmicks):
   Promise<{ community?: Lyrics | null; apple?: Lyrics; appleHint?: AppleHint }> {
-  if (!track.local && !/^[A-Za-z0-9]{22}$/.test(track.id)) return {};
+  if (!track.local && !catalogueId.test(track.id)) return {};
   const isrc = await trackCode(track, lookupIsrc);
   if (track.local && !isrc) {
     if (onGimmicks) void readSeasonalCalendar().then(calendar => { if (calendar) onGimmicks(calendar); });
@@ -896,7 +897,7 @@ export function withoutLinkOffset(lyrics: Lyrics): Lyrics {
 }
 
 export async function markLyssnaInstrumental(track: Track, host: Host) {
-  if (!/^[A-Za-z0-9]{22}$/.test(track.id)) throw new Error("Only Spotify tracks can be marked instrumental.");
+  if (!catalogueId.test(track.id)) throw new Error("Only Spotify tracks can be marked instrumental.");
   const isrc = await trackCode(track, host.lookupIsrc);
   if (!isrc) throw new Error("Spotify doesn’t have an ISRC for this recording.");
   const metadata = await spotifyTrackMetadata(track.id).catch(() => undefined);
@@ -917,7 +918,7 @@ export async function markLyssnaInstrumental(track: Track, host: Host) {
 }
 
 export async function requestLyssnaLyrics(track: Pick<Track, "id">) {
-  if (!/^[A-Za-z0-9]{22}$/.test(track.id)) throw new Error("Only Spotify songs can be requested.");
+  if (!catalogueId.test(track.id)) throw new Error("Only Spotify songs can be requested.");
   const path = `/v1/tracks/spotify/${track.id}/request`;
   const response = hasLyssnaSession() ? await lyssnaAccountRequest(path, {})
     : await lyssnaRequest(path, { body: {}, waitForInstall: true });

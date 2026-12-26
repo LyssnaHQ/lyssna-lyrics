@@ -1,5 +1,5 @@
 import type { Host, Track, TtmlTrack } from "../host";
-import { spotifySongUri } from "../spotify-song";
+import { catalogueId, spotifySongUri } from "../spotify-song";
 import { within } from "./current-lyrics";
 import type { SavedRecording } from "./captured-replay";
 import { downloadRecording, type RecordingFormat } from "./recording-export";
@@ -19,7 +19,7 @@ export async function exportSavedAudio(host: Host, track: Track, recording: Save
 
 function spotifyUrl(uri: string | undefined, type: "track" | "album") {
   const [scheme, kind, id] = (uri ?? "").split(":");
-  return scheme === "spotify" && kind === type && /^[A-Za-z0-9]{22}$/.test(id ?? "")
+  return scheme === "spotify" && kind === type && catalogueId.test(id ?? "")
     ? `https://open.spotify.com/${type}/${id}` : undefined;
 }
 

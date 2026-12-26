@@ -4,7 +4,7 @@ import { startScriptWorker } from "./inline-assets";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "./host-dom";
 import type { Host, Track } from "./host";
-import { spotifySongUri } from "./spotify-song";
+import { catalogueAlbum, spotifySongUri } from "./spotify-song";
 import { cappedFps } from "./lyssna/frame-cap";
 import { lyssnaInstallReady, lyssnaRequest, lyssnaRetryAt } from "./lyssna-api";
 import { fetchSpotifyMedia } from "./spotify-media";
@@ -210,7 +210,7 @@ function coverForUpc(upc: string) {
   return setBounded(covers, upc, entry, 64).value;
 }
 
-const albumId = (uri?: string) => /^spotify:album:([A-Za-z0-9]{22})$/.exec(uri ?? "")?.[1];
+const albumId = (uri?: string) => catalogueAlbum.exec(uri ?? "")?.[1];
 
 export function startMotionArtworkPrefetch(host: Host, enabled: () => boolean) {
   let target: string | undefined;

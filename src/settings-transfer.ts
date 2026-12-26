@@ -3,7 +3,7 @@ import { orderedSources, sourceIds } from "./lyric-sources";
 import { cleanAnimatorValues, cleanSavedPresets } from "./lyssna/animator-tuning";
 import { downloadTransfer, isRecord, parseTransfer, pluginPreferences, standalonePreferences, TRANSFER_LIMIT, type SettingsTransfer } from "./lyssna/transfer-format";
 import { defaults, normalizeAppleAnimatedArtwork, normalizeAppleSyncPreference, normalizeSectionDisplay, type Settings } from "./settings";
-import { isSongUri, spotifySongKey, spotifySongUri } from "./spotify-song";
+import { catalogueId, isSongUri, spotifySongKey, spotifySongUri } from "./spotify-song";
 
 export async function exportSettings(settings: Settings) {
   const offsets = Object.fromEntries(Object.entries(settings.lyric_song_offsets).map(([id, offset]) => [spotifySongUri(id), offset]));
@@ -69,7 +69,7 @@ export function validatePreferences(input: Record<string, unknown>) {
   }
   if (isRecord(patch.lyric_song_offsets)) {
     patch.lyric_song_offsets = Object.fromEntries(Object.entries(patch.lyric_song_offsets).flatMap(([uri, offset]) => {
-      const id = spotifySongKey(uri) ?? /^[A-Za-z0-9]{22}$/.exec(uri)?.[0];
+      const id = spotifySongKey(uri) ?? catalogueId.exec(uri)?.[0];
       return id && typeof offset === "number" && Number.isFinite(offset) && Math.abs(offset) <= 10_000 ? [[id, offset]] : [];
     }));
   }

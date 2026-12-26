@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { LyricHost, Track } from "./host";
 import { lyssnaRequest } from "./lyssna-api";
 import { lyricsChanged } from "./local-lyrics";
-import { localSongTags, spotifySongKey } from "./spotify-song";
+import { catalogueAlbum, catalogueId, localSongTags, spotifySongKey } from "./spotify-song";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 
 const matches = new Map<string, { until: number; result: Promise<string | undefined> }>();
@@ -118,7 +118,7 @@ export async function matchLocalTrackIsrc(track: Track, duration: number, value:
   const input = value.trim();
   const isrc = normalizeIsrc(input);
   const link = /^(?:spotify:|https:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?)(track|album)[:/]([A-Za-z0-9]{22})(?:[?#].*)?$/i.exec(input);
-  const trackId = /^[A-Za-z0-9]{22}$/.test(input) ? input : link?.[1].toLowerCase() === "track" ? link[2] : undefined;
+  const trackId = catalogueId.test(input) ? input : link?.[1].toLowerCase() === "track" ? link[2] : undefined;
   const albumId = link?.[1].toLowerCase() === "album" ? link[2] : undefined;
   if (albumId) {
     const match = await albumTrackIsrc(`spotify:album:${albumId}`, details, host);
@@ -196,7 +196,7 @@ export function localTrackIsrc(track: Track, duration: number, host: LyricHost) 
     const catalogue = await resolveCatalogue(query).catch(() => []);
     const selected = catalogueMatches(catalogue, details!);
     if (selected.some(item => item.isrcs?.length)) return selected.length <= 5 ? sharedRecording(selected) : undefined;
-    if (track.albumUri && /^spotify:album:[A-Za-z0-9]{22}$/.test(track.albumUri)) {
+    if (track.albumUri && catalogueAlbum.test(track.albumUri)) {
       const code = await albumTrackIsrc(track.albumUri, details!, host).catch(() => undefined);
       if (code) return code;
     }

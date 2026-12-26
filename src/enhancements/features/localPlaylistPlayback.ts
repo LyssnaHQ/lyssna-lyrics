@@ -1,3 +1,4 @@
+import { playlistPath } from "../../spotify-song";
 import { localQueue } from "./playlist-queue";
 import { loadPlaylistMatches, type PlaylistApi, type PlaylistItem, type Selection } from "./playlist-matches";
 import { setBounded } from "../../bounded-cache";
@@ -79,7 +80,7 @@ export function startLocalPlaylistPlayback(host: Host) {
   let libraryTile: HTMLElement | undefined;
 
   function playlistUri() {
-    const id = /^\/playlist\/([A-Za-z0-9]{22})(?:[?#]|$)/.exec(host.viewLocation() ?? "")?.[1];
+    const id = playlistPath.exec(host.viewLocation() ?? "")?.[1];
     return id && `spotify:playlist:${id}`;
   }
 

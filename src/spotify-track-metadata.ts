@@ -1,3 +1,4 @@
+import { catalogueId } from "./spotify-song";
 import { bytesToHex } from "./hex";
 import { deleteIfCurrent, setBounded } from "./bounded-cache";
 import type { TtmlTrack } from "./host";
@@ -173,7 +174,7 @@ function normalize(raw: NativeTrack, id: string): TrackMetadata {
 }
 
 export function spotifyTrackMetadata(id: string) {
-  if (!/^[A-Za-z0-9]{22}$/.test(id)) return Promise.resolve(undefined);
+  if (!catalogueId.test(id)) return Promise.resolve(undefined);
   const cached = cache.get(id);
   if (cached) return cached;
   const hex = spotifyHex(id);

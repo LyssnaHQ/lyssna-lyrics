@@ -4,7 +4,7 @@ import { useTrackLyrics } from "./use-track-lyrics";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { ListMusic, Music2, Settings as GearIcon, X } from "lucide-react";
 import { type CanvasInfo, type Host } from "./host";
-import { spotifySongUri } from "./spotify-song";
+import { catalogueAlbum, spotifySongUri } from "./spotify-song";
 import { useArtworkColor } from "./lyssna/artwork-color";
 import { Ambience } from "./lyssna/ambience";
 import { rainbowMode } from "./lyssna/rainbow-text";
@@ -364,7 +364,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
   const albumUri = track?.albumUri;
   const year = track?.year ?? (albumYear?.uri === albumUri ? albumYear?.year : undefined);
   useEffect(() => {
-    if (settings.lyrics_year_position === "off" || track?.year || !albumUri || !/^spotify:album:[A-Za-z0-9]{22}$/.test(albumUri)) return;
+    if (settings.lyrics_year_position === "off" || track?.year || !albumUri || !catalogueAlbum.test(albumUri)) return;
     let live = true;
     void host.releaseYear(albumUri)?.then((year) => {
       if (live && year) setAlbumYear({ uri: albumUri, year });

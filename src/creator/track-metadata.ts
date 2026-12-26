@@ -1,3 +1,4 @@
+import { catalogueAlbum, catalogueArtist } from "../spotify-song";
 import type { Host, Track as SpotifyTrack } from "../host";
 import { within } from "../remote-lyrics";
 import { normalizeIsrc } from "../spotify-track-metadata";
@@ -38,9 +39,9 @@ export async function readCreatorTrackMetadata(host: Host, track: Track): Promis
   const release = { ...song?.album, ...album };
   const fields = new Map<string, (string | number | undefined)[]>([
     ["isrc", [isrc]],
-    ["spotifyAlbumId", [/^spotify:album:([A-Za-z0-9]{22})$/.exec(albumUri ?? "")?.[1]]],
+    ["spotifyAlbumId", [catalogueAlbum.exec(albumUri ?? "")?.[1]]],
     ["spotifyArtistId", (song?.artists ?? spotify.artistLinks ?? []).map(artist =>
-      /^spotify:artist:([A-Za-z0-9]{22})$/.exec(artist.uri ?? "")?.[1])],
+      catalogueArtist.exec(artist.uri ?? "")?.[1])],
     ["albumArtists", release.artists?.map(({ name }) => name) ?? []],
     ["releaseDate", [release.release_date ?? spotify.year]],
     ["trackNumber", [song?.track_number || undefined]],

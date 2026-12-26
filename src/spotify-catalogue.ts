@@ -1,5 +1,5 @@
 import { setBounded } from "./bounded-cache";
-import { catalogueTrack } from "./spotify-song";
+import { catalogueId, catalogueTrack } from "./spotify-song";
 import type { SpotifyGraph, SpotifyHttp, TtmlTrack } from "./host";
 import { retryAfterMs } from "./retry-after";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
@@ -33,7 +33,7 @@ export function createCatalogue(spotifyWeb: SpotifyHttp | undefined, graph: Spot
     if (!status) trackRetryAt = Math.max(trackRetryAt, Date.now() + 15_000);
   }
   async function lookupWebTrack(id: string) {
-    if (!/^[A-Za-z0-9]{22}$/.test(id)) return;
+    if (!catalogueId.test(id)) return;
     const cached = webTracks.get(id);
     if (cached && cached.expires > Date.now()) return cached.result;
     if (Date.now() < trackRetryAt) return;
@@ -82,7 +82,7 @@ export function createCatalogue(spotifyWeb: SpotifyHttp | undefined, graph: Spot
     },
     lookupTrack,
     async lookupTracks(ids: string[]) {
-      if (!spotifyWeb || !ids.length || ids.length > 50 || ids.some(id => !/^[A-Za-z0-9]{22}$/.test(id))) return;
+      if (!spotifyWeb || !ids.length || ids.length > 50 || ids.some(id => !catalogueId.test(id))) return;
       const result = await requestTracks("?ids=" + ids.join(",")) as { tracks?: unknown[] } | undefined;
       if (Array.isArray(result?.tracks) && result.tracks.length === ids.length)
         return result.tracks.map(track => isTtmlTrack(track) ? track : undefined);
@@ -92,7 +92,7 @@ export function createCatalogue(spotifyWeb: SpotifyHttp | undefined, graph: Spot
         ?? normalizeIsrc((await lookupWebTrack(id))?.external_ids?.isrc);
     },
     spotifyLyrics(id: string) {
-      if (!spotifyWeb || !/^[A-Za-z0-9]{22}$/.test(id)) return;
+      if (!spotifyWeb || !catalogueId.test(id)) return;
       return spotifyWeb.get(`https://spclient.wg.spotify.com/color-lyrics/v2/track/${id}?format=json&vocalRemoval=false&market=from_token`);
     },
   };

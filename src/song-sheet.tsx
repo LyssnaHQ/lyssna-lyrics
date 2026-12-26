@@ -1,3 +1,4 @@
+import { catalogueId } from "./spotify-song";
 import { cancelEvent, preventDefault, stopPropagation } from "./listen";
 import { motionPreference } from "./motion-preference";
 import { dismissOnBackdrop } from "./backdrop";
@@ -13,7 +14,6 @@ import type { Lyrics } from "./lyssna/types";
 
 const site = "https://lyssna.org";
 const songIdPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
-const trackIdPattern = /^[A-Za-z0-9]{22}$/;
 const sheetPath = /^\/(?:(?:song|u)\/[^/?#\\]+|me|[a-z0-9._-]{3,24}|[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})\/?$/i;
 
 export function lyssnaSongUrl(songId: string) {
@@ -276,7 +276,7 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
         navigate(visited.current.at(-1)!);
       }
       if (event.data?.type === "lyssna:sheet-play" && typeof event.data.id === "string" &&
-          trackIdPattern.test(event.data.id)) {
+          catalogueId.test(event.data.id)) {
         const host = getHost();
         const id = event.data.id;
         void host.playTrack(`spotify:track:${id}`).then(

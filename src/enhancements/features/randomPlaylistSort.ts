@@ -3,7 +3,7 @@ import { setBounded } from "../../bounded-cache";
 import { stopPropagation } from "../../listen";
 import { readSettingFlag, settingsEvent } from "../../settings";
 import { matchRecordingRows, recordingKey, watchRecordingMatches } from "../../creator/recording-identity";
-import { playlistContentsChanged } from "../../spotify-song";
+import { cataloguePlaylist, playlistContentsChanged, playlistPath } from "../../spotify-song";
 import { recordedTracksByKey, recordingPercent, savedAudioCleared, savedAudioUpdated, type RecordingCoverage, type RecordingUpdate } from "../../creator/captured-replay";
 import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
 import { sortedPlaylistContext, spicetify, spotikit, type Host } from "../../host";
@@ -35,8 +35,6 @@ type PlayerAPI = {
 };
 type SortControl = { sortState?: Sort | null; setSortState(sort: Sort): void };
 
-const playlistUri = /^spotify:playlist:([A-Za-z0-9]{22})$/;
-const playlistPath = /^\/playlist\/([A-Za-z0-9]{22})(?:[?#]|$)/;
 const triggerSelector = 'button[aria-controls^="sortboxlist-"]';
 const randomRow = "data-lyssna-random-option";
 const randomActive = "data-lyssna-random-sort";
@@ -63,7 +61,7 @@ function sortControl(trigger: HTMLElement, playlist: string) {
   for (const props of rowProps(trigger, 75, true)) {
     const value = props.value as (SortControl & { list?: { uri?: string }; playlist?: { metadata?: { uri?: string } } }) | undefined;
     const uri = value?.list?.uri ?? value?.playlist?.metadata?.uri ?? props.uri;
-    if (typeof uri === "string" && playlistUri.test(uri)) {
+    if (typeof uri === "string" && cataloguePlaylist.test(uri)) {
       if (uri !== playlist) return;
       matchesPlaylist = true;
     }
@@ -148,7 +146,7 @@ export function startRandomPlaylistSort(host: Host) {
 
   const enabled = () => getSetting("randomPlaylistSort");
   let recordingEnabled = readSettingFlag("playlist_recording_progress");
-  const custom = (uri: string, query?: Query): query is SortedQuery => playlistUri.test(uri) &&
+  const custom = (uri: string, query?: Query): query is SortedQuery => cataloguePlaylist.test(uri) &&
     ((recordingEnabled && !!query?.sort?.lyssnaRecorded) || (enabled() && Number.isSafeInteger(query?.sort?.lyssnaRandomSeed)));
   type Entry = { coverage: RecordingCoverage; duration?: number };
   let scores: Promise<Map<string, Entry>> | undefined;
@@ -317,7 +315,7 @@ export function startRandomPlaylistSort(host: Host) {
       const { items } = await sortedPage(source.uri, query, "items", readContents, true);
       const { queue, index } = sortedQueue(items, options?.skipTo);
       const { uri, uid } = queue[index];
-      const playlist = playlistUri.exec(source.uri)![1];
+      const playlist = cataloguePlaylist.exec(source.uri)![1];
       await requireLocalPlayback();
       return await play({ uri: `spotify:trackset:Lyssna ${query?.sort?.lyssnaRecorded ? "Recorded" : "Random"} ${playlist} ${crypto.randomUUID()}`, pages: [{ items: queue }] },
         { ...origin, viewURI: source.uri },

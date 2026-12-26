@@ -11,7 +11,7 @@ import { cacheRecordedSongs, clearRecordedSongDetails } from "./recording-store"
 import { savedAudioCleared, type RecordedSongInfo, previousPercent, recordingLabel, recordingPercent, savedAudioUpdated,
   clearRecordedAudio, clearV1RecordedAudio, listRecordedTracks, savedAudioBytes } from "./captured-replay";
 import type { Host } from "../host";
-import { localSongTags, playlistId, spotifySongKey } from "../spotify-song";
+import { catalogueId, localSongTags, playlistId, spotifySongKey } from "../spotify-song";
 import { clearMotionArtworkCache, removeMotionArtworkCache } from "../motion-artwork";
 import { cachedMotionArtworkBytes, listStoredMotionArtwork, motionArtworkBudget, readStoredMotionArtwork } from "../motion-artwork-storage";
 import { stopCreatorCaptures } from "./capture-sessions";
@@ -89,7 +89,7 @@ function StoredDataItem({ host, cache, entry, busy, exportBusy, format, reduceMo
     album?: string; playUri?: string }>();
   const [failedCover, setFailedCover] = useState<string>();
   const [albumId, extension] = entry.key.split(":");
-  const albumUri = cache.id === "cover" && /^[A-Za-z0-9]{22}$/.test(albumId) ? `spotify:album:${albumId}` : undefined;
+  const albumUri = cache.id === "cover" && catalogueId.test(albumId) ? `spotify:album:${albumId}` : undefined;
   const trackId = spotifySongKey(entry.key);
   const local = localSongTags(entry.key);
   useEffect(() => {

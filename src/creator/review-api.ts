@@ -4,7 +4,7 @@ import type { Host, TtmlTrack } from "../host";
 import { hasLyssnaSession } from "../lyssna-account";
 import { lyssnaResponseError } from "../lyssna-api";
 import { normalizeIsrc } from "../spotify-track-metadata";
-import { spotifySongKey } from "../spotify-song";
+import { catalogueId, spotifySongKey } from "../spotify-song";
 export { diffLines, editKinds, type DiffLine, type DiffRow, type EditKind } from "./review-diff";
 
 export type ReviewAction = "approve" | "reject" | "request-changes";
@@ -241,7 +241,7 @@ async function reviewTrack(submission: ReviewTrackSource, host: Host) {
     links?.find(
       (link) =>
         link.platform === "spotify" &&
-        /^[A-Za-z0-9]{22}$/.test(link.external_id),
+        catalogueId.test(link.external_id),
     )?.external_id;
   const source = submission.id && !submission.proposed_links
     ? await reviewSubmission(submission.id).catch(() => submission) : submission;

@@ -1,3 +1,4 @@
+import { catalogueId } from "../spotify-song";
 import { collapseWhitespace } from "../whitespace";
 import { reviewLyrics, reviewSections, type GeniusChanges, type GeniusKind } from "./genius-review";
 export type { GeniusChanges, GeniusKind } from "./genius-review";
@@ -186,7 +187,7 @@ export function metaProblem(key: string, value: string): string | null {
     !/^\d+$/.test(text)
   )
     return "Use digits only.";
-  if (key === "spotifyId" && !/^[A-Za-z0-9]{22}$/.test(text))
+  if (key === "spotifyId" && !catalogueId.test(text))
     return "A Spotify ID is 22 letters and digits.";
   if (key === "qqMusicId" && !/^[A-Za-z0-9]+$/.test(text))
     return "Use letters and digits only.";

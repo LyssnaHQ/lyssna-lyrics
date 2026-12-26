@@ -2,13 +2,12 @@ import { collapseWhitespace } from "./whitespace";
 import type { Host, TtmlTrack, Track } from "./host";
 import { loadLocalLyrics, saveLocalLyrics, type LoadMode } from "./local-lyrics";
 import type { TransferLyrics } from "./lyssna/transfer-format";
-import { spotifySongUri } from "./spotify-song";
+import { catalogueId, spotifySongUri } from "./spotify-song";
 
 export type BulkFile = { filename: string; file: File };
 export type BulkLyric = { filename: string; song: TtmlTrack | null; query: string; error: string | null; invalid?: boolean };
 
 const sizeLimit = 2_000_000;
-const trackId = /^[A-Za-z0-9]{22}$/;
 const amll = "http://www.example.com/ns/amll";
 
 export const importError = (error: unknown) => error instanceof Error ? error.message : "Couldn’t load lyrics.";
@@ -36,12 +35,12 @@ function readTtmlDocument(text: string) {
 
 function spotifyId(value: string) {
   const id = value.trim().split(":").at(-1) ?? "";
-  return trackId.test(id) ? id : undefined;
+  return catalogueId.test(id) ? id : undefined;
 }
 
 function songHint(filename: string, xml?: Document) {
   const stem = filename.replace(/\.[^.]+$/, "");
-  const filenameId = stem.split(/[^a-z0-9]+/i).find((word) => trackId.test(word) && /[a-z]/i.test(word) && /\d/.test(word));
+  const filenameId = stem.split(/[^a-z0-9]+/i).find((word) => catalogueId.test(word) && /[a-z]/i.test(word) && /\d/.test(word));
   const metadata = Array.from(xml?.getElementsByTagNameNS("*", "meta") ?? []);
   const values = (key: string) => metadata.filter((meta) => meta.getAttribute("key") === key)
     .map((meta) => meta.getAttribute("value")?.trim() ?? "").filter(Boolean);
