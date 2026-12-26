@@ -3,7 +3,7 @@ import { bytesToHex } from "../hex";
 import { blurOnEnter, cancelEvent, preventDefault, stopPropagation } from "../listen";
 import { readLocalJson, writeLocalJson } from "../local-storage";
 import { type creatorTimeline, previewTimeline } from "./creator-timeline";
-import { SpectrumWords } from "./spectrum-words";
+import { spectrumAnnotations } from "./spectrum-words";
 import { spectrumLabels } from "./spectrum-labels";
 import { vocalLanes } from "./vocal-lanes";
 import { creatorPreferenceChanged } from "./preference-event";
@@ -681,7 +681,6 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   // used even if the parent supplies a different one before the next move.
   const readingLines = preview?.base ?? lines;
   const shownLines = preview?.edited ?? lines;
-  const ms = (time: number) => (time / 1000) * zoom;
   const viewportBuffer = centered ? 56 : 0;
   const fromMs = ((scroll - viewportBuffer) / zoom) * 1000;
   const toMs = ((scroll + width + viewportBuffer) / zoom) * 1000;
@@ -700,6 +699,20 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     everyLine, wordRgb, romanizationMode, displayedReadings,
   }), [shownTimeline, fromMs, toMs, lanes, cursorLine, cursorUnit, picked,
     everyLine, wordRgb, romanizationMode, displayedReadings]);
+
+  // Audio tiles can arrive independently while the labels stand still.
+  const annotations = useMemo(() => spectrumAnnotations(
+    visibleLines, zoom, plotHeight, romanizationMode, selectedKeys, wordActions,
+  ), [visibleLines, zoom, plotHeight, romanizationMode, selectedKeys, wordActions]);
+  const scaleLabels = useMemo(() => (
+    <div className="ttml-spectrum-scale" style={{ top: RULER }}>
+      {pitch ? NOTES.map((note, index) => (
+        <span key={note} style={{ bottom: `${(index + 0.5) / pitchBands * 100}%` }}>{note}</span>
+      )) : axis.ticks(plotHeight).map((hz) => (
+        <span key={hz} style={{ bottom: `${axis.position(hz) * 100}%` }}>{hz < 1000 ? hz : `${hz / 1000}k`}</span>
+      ))}
+    </div>
+  ), [pitch, axis, plotHeight]);
 
   const resize = (event: React.PointerEvent) => {
     preventDefault(event);
@@ -781,13 +794,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
           onPointerDown={resize}
         />
         <div className="ttml-spectrum-side">
-          <div className="ttml-spectrum-scale" style={{ top: RULER }}>
-            {pitch ? NOTES.map((note, index) => (
-              <span key={note} style={{ bottom: `${(index + 0.5) / pitchBands * 100}%` }}>{note}</span>
-            )) : axis.ticks(plotAreaHeight - RULER).map((hz) => (
-              <span key={hz} style={{ bottom: `${axis.position(hz) * 100}%` }}>{hz < 1000 ? hz : `${hz / 1000}k`}</span>
-            ))}
-          </div>
+          {scaleLabels}
           <label className="ttml-spectrum-gain" title={`Gain ${gainLabel}`}>
             <input
               type="range"
@@ -849,27 +856,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
               }}
             >
               {tileLayer}
-              {visibleLines.map(({ line, lineIndex, span, chosen, rgb }) => (
-                <div
-                  key={lineIndex}
-                  className={`ttml-spectrum-line${chosen ? " chosen" : ""}${line.background ? " background" : ""}`}
-                  style={{
-                    left: ms(span.start),
-                    width: Math.max(1, ms(span.end) - ms(span.start)),
-                    "--ttml-spectrum-voice": rgb,
-                  } as React.CSSProperties}
-                />
-              ))}
-              {visibleLines.map(({ lineIndex, segments }) => (
-                <SpectrumWords
-                  key={lineIndex}
-                  segments={segments}
-                  selectedKeys={selectedKeys}
-                  zoom={zoom}
-                  reading={segments.length && segments[0].rows * 40 <= plotHeight ? romanizationMode : undefined}
-                  actions={wordActions}
-                />
-              ))}
+              {annotations}
               <div
                 ref={playhead}
                 className="ttml-spectrum-playhead"

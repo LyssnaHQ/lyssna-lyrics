@@ -1,7 +1,7 @@
 import { cancelEvent, stopPropagation } from "../listen";
 import { memo, type RefObject } from "react";
 import type { LanguageMode } from "../lyssna/language-mode";
-import type { SpectrumSegment as Segment } from "./spectrum-labels";
+import type { spectrumLabels, SpectrumSegment as Segment } from "./spectrum-labels";
 import { formatTime, type Cursor } from "./ttml-creator-model";
 
 interface WordProps {
@@ -45,7 +45,7 @@ function sameWords(a: WordProps, b: WordProps) {
   return true;
 }
 
-export const SpectrumWords = memo(function SpectrumWords({
+const SpectrumWords = memo(function SpectrumWords({
   segments, selectedKeys, zoom, reading, actions,
 }: WordProps) {
   const ms = (time: number) => (time / 1000) * zoom;
@@ -97,3 +97,38 @@ export const SpectrumWords = memo(function SpectrumWords({
     </div>
   ));
 }, sameWords);
+
+// Background stripes sit below all word handles, including other voices.
+export function spectrumAnnotations(
+  visibleLines: ReturnType<typeof spectrumLabels>,
+  zoom: number,
+  plotHeight: number,
+  romanizationMode: LanguageMode,
+  selectedKeys: WordProps["selectedKeys"],
+  wordActions: WordProps["actions"],
+) {
+  const ms = (time: number) => (time / 1000) * zoom;
+  return <>
+    {visibleLines.map(({ line, lineIndex, span, chosen, rgb }) => (
+      <div
+        key={lineIndex}
+        className={`ttml-spectrum-line${chosen ? " chosen" : ""}${line.background ? " background" : ""}`}
+        style={{
+          left: ms(span.start),
+          width: Math.max(1, ms(span.end) - ms(span.start)),
+          "--ttml-spectrum-voice": rgb,
+        } as React.CSSProperties}
+      />
+    ))}
+    {visibleLines.map(({ lineIndex, segments }) => (
+      <SpectrumWords
+        key={lineIndex}
+        segments={segments}
+        selectedKeys={selectedKeys}
+        zoom={zoom}
+        reading={segments.length && segments[0].rows * 40 <= plotHeight ? romanizationMode : undefined}
+        actions={wordActions}
+      />
+    ))}
+  </>;
+}
