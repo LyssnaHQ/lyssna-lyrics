@@ -8,23 +8,9 @@ import { isReviewerNotification } from "./submission-feedback";
 import { canReview } from "./review-api";
 import { clearPendingReviews, pendingSnapshot, readOpenReviews, watchPendingReviews } from "./pending-reviews";
 import { ignoredReviews } from "./review-ignore";
-import { whatsNewBell } from "../whats-new-topbar";
+import { bellAnchor, topbar } from "../topbar";
 
-const controlsSelector = ".main-globalNav-contentRight, .main-topBar-topbarContentRight";
-const actionRowSelector = ".main-actionButtons";
 const friendsSelector = '[data-restore-focus-key="buddy_feed"], button[aria-label="Friend Activity" i]';
-
-function bellAnchor(bell: Element) {
-  // Keep Spotify's tooltip and focus wrappers intact when placing siblings.
-  const row = bell.closest(actionRowSelector);
-  let anchor = bell.closest("button") ?? bell;
-  if (!row) return anchor.closest("[data-restore-focus-key]") ?? anchor;
-  while (anchor.parentElement && anchor.parentElement !== row) {
-    if (anchor.parentElement.querySelectorAll("button").length > 1) break;
-    anchor = anchor.parentElement;
-  }
-  return anchor;
-}
 
 export function reviewTopbar(host: Host, notifications: LyssnaNotifications, toggle: () => void, close: () => void, restore: () => void) {
   const button = document.createElement("button");
@@ -81,18 +67,18 @@ export function reviewTopbar(host: Host, notifications: LyssnaNotifications, tog
     pressed = open;
     if (button.getAttribute("aria-pressed") !== String(open)) button.setAttribute("aria-pressed", String(open));
     if (!allowed) { button.remove(); reportPlacement("unavailable"); return; }
-    const nav = document.querySelector(controlsSelector);
+    const nav = document.querySelector(topbar.controls);
     const globalNav = document.getElementById("global-nav-bar");
-    const bell = nav?.querySelector(whatsNewBell) ?? globalNav?.querySelector(whatsNewBell);
+    const bell = nav?.querySelector(topbar.bell) ?? globalNav?.querySelector(topbar.bell);
     if (bell) {
-      const anchor = bellAnchor(bell);
+      const anchor = bellAnchor(bell, true);
       if (anchor.nextElementSibling !== button) anchor.after(button);
       reportPlacement("after-bell");
       return;
     }
     const controls = nav ?? globalNav;
     const friends = controls?.querySelector(friendsSelector);
-    const row = controls?.querySelector(actionRowSelector);
+    const row = controls?.querySelector(topbar.actions);
     if (friends) {
       if (friends.previousElementSibling !== button) friends.before(button);
     } else if (row && row.lastElementChild !== button) row.append(button);

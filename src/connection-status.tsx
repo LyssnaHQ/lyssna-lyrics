@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Copy, RefreshCw } from "lucide-react";
+import { topbar } from "./topbar";
 import type { Host } from "./host";
 import { createPortal } from "./host-dom";
 import { hasLyssnaSession, lyssnaAccountRequest, subscribeLyssnaAccount } from "./lyssna-account";
@@ -228,11 +229,11 @@ export function connectionTopbar(host: Host, options: BuildOptions) {
   slot.className = "lyssna-connection-slot";
   const root = host.mount(slot);
   const sync = () => {
-    const nav = document.querySelector(".main-globalNav-contentRight, .main-topBar-topbarContentRight");
+    const nav = document.querySelector(topbar.controls);
     if (!nav) return;
     // Spotify inserts its optional update button before the action row.
     // Re-anchor when it mounts, including after the pill is already visible.
-    const actions = nav.querySelector(".main-actionButtons");
+    const actions = nav.querySelector(topbar.actions);
     if (actions) {
       if (actions.previousElementSibling !== slot) actions.before(slot);
     } else if (slot.parentElement !== nav) nav.prepend(slot);

@@ -1,5 +1,5 @@
 import type { Host } from "../host";
-import { whatsNewBell } from "../whats-new-topbar";
+import { bellAnchor, topbar } from "../topbar";
 import { RecordingMeter, RecordingTrack } from "./recording-meter";
 
 export type ExportTrack = { title: string; artists?: string; cover?: string };
@@ -9,13 +9,9 @@ export function exportProgress(host: Host, controller: AbortController) {
   slot.className = "lyssna-auto-record-slot";
   const root = host.mount(slot);
   function place() {
-    const nav = document.querySelector(".main-globalNav-contentRight, .main-topBar-topbarContentRight, #global-nav-bar");
-    const bell = nav?.querySelector(whatsNewBell);
-    let anchor = bell?.closest("button") ?? bell;
-    const row = anchor?.closest(".main-actionButtons");
-    while (row && anchor?.parentElement && anchor.parentElement !== row && anchor.parentElement.querySelectorAll("button").length === 1)
-      anchor = anchor.parentElement;
-    if (anchor) anchor.before(slot);
+    const nav = document.querySelector(topbar.navigation);
+    const bell = nav?.querySelector(topbar.bell);
+    if (bell) bellAnchor(bell, false).before(slot);
     else (nav ?? document.body).append(slot);
     slot.classList.toggle("floating", !nav);
   }

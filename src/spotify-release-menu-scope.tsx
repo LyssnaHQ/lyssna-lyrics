@@ -1,5 +1,5 @@
 import React, { useMemo, type Context, type ReactNode } from "react";
-import { whatsNewBell } from "./whats-new-topbar";
+import { topbar } from "./topbar";
 
 type Fiber = {
   tag?: number;
@@ -9,7 +9,7 @@ type Fiber = {
 };
 
 function spotifyMenuProviders() {
-  const bell = document.querySelector(whatsNewBell);
+  const bell = document.querySelector(topbar.bell);
   const fields = bell as unknown as Record<string, unknown> | null;
   const key = fields && Object.keys(fields).find(name => name.startsWith("__reactFiber$"));
   const providers: { context: Context<unknown>; value: unknown }[] = [];

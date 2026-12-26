@@ -1,9 +1,6 @@
 import type { Host } from "./host";
 import { releasePage } from "./whats-new-feed";
-
-export const whatsNewBell = `[data-testid="whats-new-feed-button"], button[aria-label="What's New" i], button[aria-label="Notifications" i]`;
-
-const navSelector = ".main-globalNav-contentRight, .main-topBar-topbarContentRight, #global-nav-bar";
+import { findTopbarBell } from "./topbar";
 
 type SpotifyHook = {
   memoizedState?: unknown;
@@ -95,8 +92,7 @@ export function whatsNewTopbar(toggle: () => void, host: Host) {
   const findBell = () => {
     if (bell?.isConnected) return bell;
     restoreBell();
-    const candidate = Array.from(document.querySelectorAll<HTMLElement>(navSelector))
-      .map(nav => nav.querySelector<HTMLElement>(whatsNewBell)).find(Boolean);
+    const candidate = findTopbarBell();
     bell = candidate?.closest("button") ?? candidate?.querySelector("button") ?? candidate ?? undefined;
     originalPressed = bell?.getAttribute("aria-pressed") ?? null;
     originalDescription = bell?.getAttribute("aria-description") ?? null;
