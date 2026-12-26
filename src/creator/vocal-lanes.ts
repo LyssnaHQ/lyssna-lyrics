@@ -1,20 +1,40 @@
 import { upperBound } from "../timeline";
-import { lineSpan, type CreatorLine } from "./ttml-creator-model";
+import { lineSpan, type CreatorLine, type CreatorUnit } from "./ttml-creator-model";
 
 type VocalKind = "main" | "overlap" | "background";
 type VocalLayout = { lane: number; kind: VocalKind; unitLanes?: number[]; rows: number };
 
-type Span = { index: number; start: number; end: number };
+type Range = { start: number; end: number };
+type Span = Range & { index: number };
+type Timing = Range & { first: number; words?: CreatorUnit[] };
+const timings = new WeakMap<CreatorLine, Timing>();
 
-function timedWords(line: CreatorLine) {
-  const words: Span[] = [];
-  line.units.forEach(({ start, end }, index) => {
-    if (start !== undefined && end !== undefined && end > start) words.push({ index, start, end });
-  });
-  if (words.length) return words;
-  const span = lineSpan(line);
-  if (span && span.end > span.start) words.push({ ...span, index: -1 });
-  return words;
+function positive(unit: CreatorUnit): unit is CreatorUnit & Range {
+  return unit.start !== undefined && unit.end !== undefined && unit.end > unit.start;
+}
+
+// Most leads cover one continuous interval. Keep the original units for
+// backing labels and for exact collision checks when there are gaps.
+function timedWords(line: CreatorLine): Timing {
+  let start = Infinity, end = -Infinity, first = Infinity;
+  let words: CreatorUnit[] | undefined;
+  for (const unit of line.units) {
+    if (!positive(unit)) continue;
+    if (end < start) first = unit.start;
+    else if (unit.start > end || unit.end < start) words = line.units;
+    start = Math.min(start, unit.start);
+    end = Math.max(end, unit.end);
+  }
+  if (end < start) {
+    const span = lineSpan(line);
+    if (span && span.end > span.start) {
+      first = start = span.start;
+      end = span.end;
+    }
+  } else if (line.background) words = line.units;
+  const result = { start, end, first, words };
+  timings.set(line, result);
+  return result;
 }
 
 /**
@@ -27,77 +47,76 @@ export function vocalLanes(
   lines: CreatorLine[],
   rowCount = Infinity,
 ): VocalLayout[] {
-  const words = lines.map(timedWords);
   const spans: Span[] = [];
-  const finishes: number[] = [];
-  const bounds = words.map((timed, index) => {
-    let start = Infinity, end = -Infinity;
-    for (const word of timed) {
-      start = Math.min(start, word.start);
-      end = Math.max(end, word.end);
-    }
-    const span = { index, start, end };
-    if (timed.length) spans.push(span);
-    return span;
+  const leads: Span[] = [];
+  const backgrounds: Span[] = [];
+  const lanes = new Array<VocalLayout>(lines.length);
+  const times = lines.map((line, index) => {
+    const timing = timings.get(line) ?? timedWords(line);
+    if (timing.end > timing.start) {
+      const span = { index, start: timing.start, end: timing.end };
+      spans.push(span);
+      (line.background ? backgrounds : leads).push(span);
+    } else lanes[index] = { lane: 0, kind: "main", rows: 1 };
+    return timing;
   });
   spans.sort((a, b) => a.start - b.start);
-  for (const span of spans) finishes.push(Math.max(finishes.at(-1) ?? -Infinity, span.end));
+  const finishes: number[] = [];
+  let latest = -Infinity;
+  for (const span of spans) finishes.push(latest = Math.max(latest, span.end));
+  leads.sort((a, b) => times[a.index].first - times[b.index].first);
 
-  const lanes = lines.map<VocalLayout>(() => ({ lane: 0, kind: "main", rows: 1 }));
-  const leads: number[] = [];
-  const backgrounds: number[] = [];
-  lines.forEach((line, index) => {
-    if (words[index].length) (line.background ? backgrounds : leads).push(index);
-  });
-  leads.sort((a, b) => words[a][0].start - words[b][0].start);
-
-  const clash = (a: number, b: number) => words[a].some(one =>
-    words[b].some(two => one.start < two.end && two.start < one.end));
-
-  // Place leads in first-word order, even when a later word was timed
-  // earlier. Prefix maxima let us skip fully finished passages safely.
-  const placed = new Set<number>();
-  function occupiedLeads(index: number) {
-    const { start, end } = bounds[index];
-    const occupied = new Set<number>();
+  // Only a previously placed lead can occupy a lane. Stamp the array
+  // with the current line index instead of allocating a set per query.
+  const occupied: number[] = [];
+  function markLeads({ index, start, end }: Span) {
+    let highest = 0;
     for (let i = upperBound(finishes, start); i < spans.length && spans[i].start < end; i++) {
       const other = spans[i].index;
-      if (spans[i].end <= start || !placed.has(other)) continue;
-      const lane = lanes[other].lane;
-      if (!occupied.has(lane) && clash(index, other)) occupied.add(lane);
+      const row = lanes[other];
+      if (!row || row.kind === "background" || spans[i].end <= start || occupied[row.lane] === index) continue;
+      if (clash(times[index], times[other])) {
+        occupied[row.lane] = index;
+        highest = Math.max(highest, row.lane);
+      }
     }
-    return occupied;
+    return highest;
   }
-  for (const index of leads) {
-    const occupied = occupiedLeads(index);
+  for (const span of leads) {
+    markLeads(span);
     let lane = 0;
-    while (occupied.has(lane)) lane++;
-    lanes[index] = { lane, kind: lane ? "overlap" : "main", rows: 1 };
-    placed.add(index);
+    while (occupied[lane] === span.index) lane++;
+    lanes[span.index] = { lane, kind: lane ? "overlap" : "main", rows: 1 };
   }
-  const backing = backgrounds.flatMap(index => {
-    let under = 0;
-    for (const lane of occupiedLeads(index)) under = Math.max(under, lane);
-    lanes[index] = { lane: under + 1, kind: "background", unitLanes: [], rows: 1 };
-    return words[index].map(word => ({ ...word, line: index }));
-  }).sort((a, b) => a.start - b.start || a.line - b.line || a.index - b.index);
+  const backing: (Span & { line: number })[] = [];
+  for (const span of backgrounds) {
+    const line = span.index;
+    lanes[line] = { lane: markLeads(span) + 1, kind: "background", unitLanes: [], rows: 1 };
+    const words = times[line].words;
+    if (words) {
+      for (let index = 0; index < words.length; index++) {
+        const unit = words[index];
+        if (positive(unit)) backing.push({ index, start: unit.start, end: unit.end, line });
+      }
+    } else backing.push({ index: -1, start: span.start, end: span.end, line });
+  }
+  backing.sort((a, b) => a.start - b.start || a.line - b.line || a.index - b.index);
   // Work across the entire song so scrolling past an older word's start
   // doesn't move the newer word out from under the pointer.
-  const active = new Map<number, number>();
+  const ends: number[] = [];
+  let top = 0;
   for (const word of backing) {
     const row = lanes[word.line];
-    let lane = row.lane;
-    for (const [occupied, end] of active) {
-      if (end <= word.start) active.delete(occupied);
-      else lane = Math.max(lane, occupied + 1);
-    }
-    // Long chains of partial overlaps can leave free rows above the last
-    // word. Reuse one before pushing a label outside a short spectrogram.
+    // Starts are ordered. Only the highest occupied lane affects stacking,
+    // even when a short viewport forces reuse of a lower lane.
+    while (top && !(ends[top] > word.start)) top--;
+    let lane = Math.max(row.lane, top + 1);
     if (lane >= rowCount) {
       lane = row.lane;
-      while (active.has(lane)) lane++;
+      while (ends[lane] > word.start) lane++;
     }
-    active.set(lane, word.end);
+    ends[lane] = word.end;
+    top = Math.max(lane, top);
     if (word.index < 0) row.lane = lane;
     else (row.unitLanes ??= [])[word.index] = lane;
   }
@@ -105,26 +124,52 @@ export function vocalLanes(
   return lanes;
 }
 
+function intersects(words: CreatorUnit[], range: Range) {
+  for (const word of words)
+    if (positive(word) && word.start < range.end && range.start < word.end) return true;
+  return false;
+}
+
+// The outer intervals already intersect when this is called.
+function clash(a: Timing, b: Timing) {
+  if (!a.words) return !b.words || intersects(b.words, a);
+  if (!b.words) return intersects(a.words, b);
+  for (const word of a.words)
+    if (positive(word) && intersects(b.words, word)) return true;
+  return false;
+}
+
 function compactPassages(spans: Span[], lanes: VocalLayout[]) {
   // Size each overlapping passage independently. Keep the whole vocal line
   // at the same height even when its first or last word scrolls off screen.
   for (let first = 0; first < spans.length;) {
     let end = spans[first].end;
+    if (lanes[spans[first].index].kind === "main" && (first + 1 === spans.length || spans[first + 1].start >= end)) {
+      first++;
+      continue;
+    }
     let next = first;
-    const occupied = new Set<number>();
+    const order: number[] = [];
     while (next < spans.length && spans[next].start < end) {
       const span = spans[next++];
       end = Math.max(end, span.end);
-      const layout = lanes[span.index];
-      if (layout.unitLanes?.length) layout.unitLanes.forEach(lane => occupied.add(lane));
-      else occupied.add(layout.lane);
+      const { unitLanes, lane } = lanes[span.index];
+      if (unitLanes?.length) {
+        for (const unit of unitLanes) if (unit !== undefined) order[unit] = 1;
+      } else order[lane] = 1;
     }
-    const order = [...occupied].sort((a, b) => a - b);
+    // Number occupied lanes in ascending order. Leave gaps in a partial
+    // word timing array intact so the other labels still use the line lane.
+    let rows = 0;
+    for (let i = 0; i < order.length; i++) if (order[i]) order[i] = rows++;
     for (; first < next; first++) {
       const layout = lanes[spans[first].index];
-      layout.rows = order.length;
-      layout.lane = Math.max(0, order.indexOf(layout.lane));
-      if (layout.unitLanes) layout.unitLanes = layout.unitLanes.map(lane => order.indexOf(lane));
+      layout.rows = rows;
+      layout.lane = order[layout.lane] ?? 0;
+      const units = layout.unitLanes;
+      if (units && rows < order.length) {
+        for (let i = 0; i < units.length; i++) if (units[i] !== undefined) units[i] = order[units[i]];
+      }
     }
   }
 }
