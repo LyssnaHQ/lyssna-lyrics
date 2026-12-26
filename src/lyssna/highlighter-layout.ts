@@ -67,32 +67,32 @@ export function measure(root: HTMLElement, spans: readonly HTMLElement[], pieces
   const em = parseFloat(style.fontSize) || 16;
   const rtl = !floating && style.direction === "rtl";
   const rowWidth = rtl ? root.clientWidth : 0;
-  const stretches: Stretch[] = spans.map((span, index) => {
+  const lanes: Lane[] = [];
+  for (let index = 0; index < spans.length; index++) {
+    const span = spans[index];
     const width = span.offsetWidth;
+    if (width < 0.5) continue;
     const left = rtl ? rowWidth - span.offsetLeft - width : span.offsetLeft;
     const right = left + width;
+    const top = span.offsetTop;
+    const bottom = top + span.offsetHeight;
     const duration = pieces[index].end_ms - pieces[index].start_ms;
-    return {
-      index,
-      left,
-      right,
-      top: span.offsetTop,
-      bottom: span.offsetTop + span.offsetHeight,
+    const stretch: Stretch = {
+      index, left, right, top, bottom,
       alpha: inkAlpha(width / em, duration),
       depth: inkDepth(width / em, duration),
     };
-  });
-  const lanes: Lane[] = [];
-  for (const stretch of stretches) {
-    if (stretch.right - stretch.left < 0.5) continue;
-    const lane = lanes.find(
-      (lane) =>
-        Math.abs(lane.top - stretch.top) < (stretch.bottom - stretch.top) / 2,
-    );
+    let lane: Lane | undefined;
+    for (const row of lanes) {
+      if (Math.abs(row.top - top) < (bottom - top) / 2) {
+        lane = row;
+        break;
+      }
+    }
     if (lane) {
-      lane.left = Math.min(lane.left, stretch.left);
-      lane.right = Math.max(lane.right, stretch.right);
-      lane.bottom = Math.max(lane.bottom, stretch.bottom);
+      lane.left = Math.min(lane.left, left);
+      lane.right = Math.max(lane.right, right);
+      lane.bottom = Math.max(lane.bottom, bottom);
       lane.stretches.push(stretch);
     } else lanes.push({ ...stretch, start: 0, stretches: [stretch] });
   }
