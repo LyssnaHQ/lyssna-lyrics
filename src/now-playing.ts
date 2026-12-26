@@ -127,7 +127,7 @@ export function placeNowPlayingPreview(panel: HTMLElement, preview: HTMLElement)
 }
 
 export function nowPlayingArtistCard(host: Host) {
-  let active: { layout: Element; name: HTMLAnchorElement; artistUri: string; parts: Element[]; clear(): void } | undefined;
+  let active: { layout: Element; name: HTMLAnchorElement; pathname: string; artistUri: string; intact(): boolean; clear(): void } | undefined;
   function clear() {
     active?.clear();
     active = undefined;
@@ -176,18 +176,21 @@ export function nowPlayingArtistCard(host: Host) {
       }
       const section = panel.querySelector(":is(.main-nowPlayingView-aboutArtist, .main-nowPlayingView-aboutArtistV2)");
       const name = section?.querySelector<HTMLAnchorElement>('a[href*="/artist/"]');
-      const id = name?.pathname.match(/\/artist\/([A-Za-z0-9]{22})\/?$/)?.[1];
+      const pathname = name?.pathname;
       const details = name?.parentElement;
       const layout = details?.parentElement;
+      const current = active && layout === active.layout && active.name === name && active.intact() ? active : undefined;
+      if (current && current.pathname === pathname) return;
+      const id = pathname?.match(/\/artist\/([A-Za-z0-9]{22})\/?$/)?.[1];
       const artistUri = id && `spotify:artist:${id}`;
-      if (active && layout === active.layout && active.name === name && active.artistUri === artistUri &&
-          active.parts.every((part) => layout.contains(part))) return;
+      if (current && current.artistUri === artistUri) return;
       clear();
 
-      const portrait = details?.previousElementSibling;
-      const stats = Array.from(details?.children ?? []).find((element) => element.matches("div:has(> button)"));
+      if (!name || !pathname || !artistUri || !layout || !details) return;
+      const portrait = details.previousElementSibling;
+      const stats = details.querySelector(":scope > div:has(> button)");
       const bio = stats?.nextElementSibling;
-      if (!name || !artistUri || !layout || !details || !portrait?.querySelector("button") || !stats || !bio) return;
+      if (!stats || !bio || !portrait?.querySelector("button")) return;
 
       const track = host.track();
       const photo = prepared?.artistUri === artistUri ? prepared :
@@ -199,12 +202,19 @@ export function nowPlayingArtistCard(host: Host) {
         [layout, "layout"], [portrait, "portrait"], [details, "details"],
         [name, "name"], [stats, "stats"], [bio, "bio"],
       ] as const;
-      const entry = active = { layout, name, artistUri, parts: parts.map(([element]) => element), clear() {
-        image.remove();
-        for (const [element, part] of parts) element.classList.remove(`lyssna-npv-artist-${part}`);
-      } };
+      const entry = active = {
+        layout, name, pathname, artistUri,
+        intact() {
+          for (const [element] of parts) if (!layout.contains(element)) return false;
+          return true;
+        },
+        clear() {
+          image.remove();
+          for (const [element, part] of parts) element.classList.remove(`lyssna-npv-artist-${part}`);
+        },
+      };
       function show() {
-        if (active !== entry || !layout?.isConnected || !entry.parts.every((part) => layout.contains(part))) return;
+        if (active !== entry || !layout?.isConnected || !entry.intact()) return;
         for (const [element, part] of parts) element.classList.add(`lyssna-npv-artist-${part}`);
         portrait?.append(image);
       }
