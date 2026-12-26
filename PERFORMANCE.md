@@ -221,6 +221,12 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 9639ebb9 | Skip unused picture and text processing | 2,585,106 | 1,333.82 |
 | 959bad76 | Stop Wrapped preloading at the next track | 2,585,253 | 1,333.88 |
 | 9d182891 | Parse bounded Wrapped lists in one pass | 2,585,283 | 1,333.90 |
+| 76c30ee5 | Walk ordered recording gaps once | 2,585,299 | 1,333.92 |
+| fa7693e9 | Skip identical crossfades | 2,585,326 | 1,333.93 |
+| f8b6d300 | Isolate recording tile writes | 2,585,170 | 1,333.89 |
+| e3eca6b7 | Reuse metadata within a recording transaction | 2,585,344 | 1,334.13 |
+| 3e356a5a | Read metadata and tiles from one snapshot | 2,585,430 | 1,334.30 |
+| e360f7c4 | Wait once per recording lookup task | 2,585,499 | 1,334.33 |
 
 ## Clean builds at 6761838c
 
@@ -556,6 +562,13 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **Rankings and cards.** Matched 10,000 rankings against 7040b493, then repeated against fa29c5ae with the final layout. For 2,000 top-five layouts, songs took 6.02 vs 3.57 ms and playlists 3.78 vs 2.20 ms. Matched another 10,000 layouts against 92a53019. Bypass picture grouping below two pictures and stop counting words once density is known. For 1,600 layouts, 36 lines took 15.10 vs 5.70 ms, plain cards 3.73 vs 3.14 ms and genres 1.39 vs 1.27 ms.
 - **Preloading.** Matched upcoming tracks, playlist covers and ranking, first tracks and quiz keys on 2,500 recaps against 9639ebb9. For 9,000 early hits with a later artist pack, 9.95 to 0.20 ms. Direct artist packs varied with warmup order, including 3.41 to 4.17 ms over 4,000 and 7.59 to 6.73 ms over 9,000. Sharing playlist layouts took 9.16 vs 4.39 ms for 1,300 recaps. Reverted a single loop over track starts and previews. It was slower across all four track counts.
 - **Parsing.** Matched 2,509 payloads against 959bad76 including dropped quiz choices and list boundaries. For 75 parses of 30 stories each, plain recaps took 4.30 vs 3.18 ms, quizzes 12.30 vs 9.02 ms, artist cards 41.50 vs 32.33 ms and mixed recaps 16.51 vs 13.14 ms. These measurements exclude Spotify playback, React and network requests.
+
+## Recording writes and lookups
+
+- **Recording gaps.** Walk the sorted saved ranges alongside the gaps, then again alongside the combined gap and silence repairs. Compared minified Vite builds with 12786b34 in Node. Matched 6,500 generated tiles (518,100,000 bytes, 19,896 conflict reports). Over nine trials, 170 writes into 400 small gaps fell from 55.62 to 17.03 ms. Two thousand appends took 10.46 vs 10.43 ms and 250 writes with 50 gaps took 227.66 vs 223.54 ms.
+- **Crossfades.** An exact match still confirms a repair. Skip writing a blend of identical samples. After separating the tile writer from storage and passing numeric endpoints, matched another 6,500 tiles (520,954,800 bytes and 21,917 conflicts) against 12786b34, including silence, near matches and opposing samples. For 300 two-gap updates with buffer resets, 9.76 to 4.60 ms on identical overlaps and 9.52 to 9.31 ms on near matches. Matched splitting and joining 4,000 packet batches against fa7693e9.
+- **Storage.** Compared 6,144 coverage, tile, bounds, location, layout and timing reads against f8b6d300 on simulated IndexedDB stores with mixed versions, seals, sample rates and pending repairs. Selected keys, repairs and results matched. Removed 8,601 metadata requests. Ordinary IDs without repairs used 5 vs 13 for layout and 6 vs 14 for timing. Reading both formats for every query cost 59 extra requests on direct keys with pending repairs, so request just the raw metadata for layout. Timing and layout use a fresh snapshot after a gap repair. Real IndexedDB latency and transaction lifetimes in Spotify remain unmeasured.
+- **Track codes.** A direct await reordered requests in 12 of 800 synthetic cases. Deduplicating promises while retaining resolved entries in each batch matched results and call order against 3e356a5a for 2,000 cases with up to four concurrent callers. Across 17 runs of six 2,000-track batches, 8.85 to 6.41 ms for complete responses and 9.43 to 8.99 ms for partial responses. Fallbacks over 25 batches of 500 tracks took 9.26 vs 9.17 ms after a failed bulk request. Excludes network latency.
 
 ## Follow-up measurements
 
