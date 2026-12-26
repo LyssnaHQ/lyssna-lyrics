@@ -1,0 +1,129 @@
+import { useMemo } from "react";
+import type { MotionArtworkTrack } from "../motion-artwork-storage";
+import { rankedOrder } from "../ranked-order";
+import { localSongTags } from "../spotify-song";
+import { recordingPercent, type RecordedSongInfo, type RecordingCoverage, type RecordingVersion } from "./captured-replay";
+import { recordingKey } from "./recording-identity";
+import type { RecordedPlaylist } from "./stored-export";
+
+export type Entry = { key: string; bytes?: number; version?: RecordingVersion; track?: MotionArtworkTrack;
+  savedAt?: number; usedAt?: number; duration?: number; coverage?: RecordingCoverage };
+
+type Songs = ReadonlyMap<string, RecordedSongInfo | undefined>;
+type Tracks = Map<string, RecordedPlaylist["tracks"][number]>;
+interface ListOptions {
+  entries?: Entry[] | null;
+  playlist?: RecordedPlaylist;
+  songs: Songs;
+  audio: boolean;
+  sort: string;
+  query: string;
+  limit: number;
+  checked: ReadonlySet<string>;
+}
+
+export const timestamp = (item: Entry) => item.savedAt ?? item.usedAt ?? 0;
+const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+function playlistIndex(playlist?: RecordedPlaylist) {
+  const positions = new Map<string, number>();
+  const tracks: Tracks = new Map();
+  for (const track of playlist?.tracks ?? []) {
+    const key = recordingKey(track.uri);
+    // Duplicates use the first position and last copy's metadata.
+    if (!positions.has(key)) positions.set(key, track.position);
+    tracks.set(key, track);
+  }
+  return { positions, tracks };
+}
+
+// Metadata arrives in batches. Keep unchanged rows and their searchable
+// text while a new batch fills in other tracks.
+function rowDetails(tracks: Tracks) {
+  const resolved = new WeakMap<Entry, { song?: RecordedSongInfo; row: Entry }>();
+  const labels = new WeakMap<Entry, string>();
+  function resolve(item: Entry, song?: RecordedSongInfo) {
+    const cached = resolved.get(item);
+    if (cached && cached.song === song) return cached.row;
+    const duration = tracks.get(item.key)?.duration || item.duration || song?.duration || localSongTags(item.key)?.duration;
+    const row = { ...item, duration, track: item.track ?? song };
+    resolved.set(item, { song, row });
+    return row;
+  }
+  function label(item: Entry) {
+    let text = labels.get(item);
+    if (text === undefined) {
+      const local = localSongTags(item.key);
+      const song = item.track ?? tracks.get(item.key);
+      text = fold([item.key, song?.title, song?.artists, song?.album, local?.title, local?.artist, local?.album].join(" "));
+      labels.set(item, text);
+    }
+    return text;
+  }
+  return { resolve, label };
+}
+
+function sortRows(rows: Entry[], sort: string, positions: Map<string, number>) {
+  const sign = sort === "old" || sort === "small" || sort === "partial" ? 1 : -1;
+  return rankedOrder(rows, row => {
+    if (sort === "playlist") return positions.get(row.key);
+    let value: number | undefined;
+    if (sort === "complete" || sort === "partial") {
+      value = row.coverage?.sealed ? 100 : recordingPercent(row.coverage, row.duration || 0, false);
+    } else {
+      value = sort === "size" || sort === "small" ? row.bytes : timestamp(row) || undefined;
+    }
+    return value === undefined ? undefined : sign * value;
+  }).sorted;
+}
+
+// Ordinary browsing only requests visible rows. Count every pending match
+// for search progress, but keep only the next request's keys.
+function pendingDetails(rows: Entry[], songs: Songs, tracks: Tracks, audio: boolean,
+  searching: boolean, needsDuration: boolean, limit: number) {
+  const keys: string[] = [];
+  let pending = 0;
+  let unavailable = false;
+  for (let i = 0; i < rows.length; i++) {
+    if (!searching && (!audio || (!needsDuration && i >= limit))) break;
+    const row = rows[i];
+    if (row.track) continue;
+    if (songs.has(row.key)) {
+      if (searching && !tracks.has(row.key) && !songs.get(row.key)) unavailable = true;
+    } else if (audio && row.key.startsWith("spotify:track:") &&
+      (i < limit || searching || (needsDuration && !row.coverage?.sealed && !row.duration))) {
+      pending++;
+      if (keys.length < 50) keys.push(row.key);
+    }
+  }
+  return { pending, unavailable, batchKeys: keys.join(",") };
+}
+
+export function useStoredList({ entries, playlist, songs, audio, sort, query, limit, checked }: ListOptions) {
+  const { positions, tracks } = useMemo(() => playlistIndex(playlist), [playlist]);
+  const details = useMemo(() => rowDetails(tracks), [tracks]);
+  const needsDuration = sort === "complete" || sort === "partial";
+  const base = useMemo(() => {
+    const rows = (entries ?? []).filter(item => !playlist || positions.has(item.key));
+    return needsDuration ? rows : sortRows(rows, sort, positions);
+  }, [entries, playlist, positions, needsDuration, sort]);
+
+  const ordered = useMemo(() => {
+    const rows = audio ? base.map(item => details.resolve(item, songs.get(item.key))) : base;
+    return needsDuration ? sortRows(rows, sort, positions) : rows;
+  }, [base, audio, songs, details, needsDuration, sort, positions]);
+
+  const searching = !!query.trim();
+  const sorted = useMemo(() => {
+    if (!searching) return ordered;
+    const terms = fold(query.trim()).split(/\s+/);
+    return ordered.filter(item => {
+      const text = details.label(item);
+      return terms.every(term => text.includes(term));
+    });
+  }, [query, searching, ordered, details]);
+  const chosen = useMemo(() => checked.size ? sorted.filter(item => checked.has(item.key)) : [], [sorted, checked]);
+  const pending = useMemo(() => pendingDetails(ordered, songs, tracks, audio, searching, needsDuration, limit),
+    [ordered, songs, tracks, audio, searching, needsDuration, limit]);
+  return { ordered, sorted, chosen, searching, ...pending };
+}

@@ -7,7 +7,8 @@ import { sortedPlaylistContext, spicetify, spotikit, type Host } from "../../hos
 import { getSetting, subscribeSettings } from "../config";
 import { changedTreeMatches, useVisibleEncoreMenuOrder } from "../dom";
 import { rowProps, rowSelector } from "../trackRows";
-import { orderKey, playlistOrder } from "./playlist-order";
+import { rankedOrder } from "../../ranked-order";
+import { orderKey } from "./playlist-order";
 
 type Sort = { field: string; order: string; lyssnaRandomSeed?: number; lyssnaRecorded?: "asc" | "desc"; lyssnaRecordingRevision?: number };
 type Query = { sort?: Sort; offset?: number; limit?: number; [key: string]: unknown };
@@ -255,7 +256,7 @@ export function startRandomPlaylistSort(host: Host) {
           await Promise.race([matching, new Promise<void>(done => window.setTimeout(done, 600))]);
         }
         const sign = direction === "desc" ? -1 : 1;
-        const { sorted, moved } = playlistOrder(result[key], progress
+        const { sorted, moved } = rankedOrder(result[key], progress
           ? item => sign * recordingOrder(progress, item)
           : (item, index) => orderKey(seed, item, index));
         const cached = snapshots.get(cacheKey);
