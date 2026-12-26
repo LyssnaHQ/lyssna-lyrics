@@ -5,17 +5,19 @@ import {
   sectionFrom, sectionName, sectionOf, textOf, textUnits,
 } from "./creator-text";
 export { isSectionLine, runsOn, sectionFrom, sectionName, sectionOf, textOf } from "./creator-text";
-import { hasWordTiming, lineTimingOnly, romanParts, timed } from "./line-timing";
+import { hasWordTiming, lineTimingOnly, timed } from "./line-timing";
 import { setLineTiming } from "./timing-input";
 export {
   adjacentLine, clampCursor, clearTiming, markEnd, markLine, markNext, markStart,
   nextCursor, previousCursor, timingCursor,
 } from "./timing-input";
+import { divided } from "./unit-splits";
+export { adjustSplit, mergeNext, mergeSegments, splitDetails, splitMatching, splitUnit } from "./unit-splits";
 export { romajiSyllables, sameReadings, setUnitRoman, splitReadings } from "./reading-edits";
 export { toLyrics } from "./preview-lyrics";
 export { hasWordRoman, hasWordTiming, lineReading, lineSpan, lineTimingOnly, readingSpaced, romanParts, romanPieces, timed } from "./line-timing";
 import { selectedUnitsByLine } from "./creator-selection";
-import { dropEndComma, inheritOpeningCase, withoutPickedUnits, wordBounds } from "./word-placement";
+import { dropEndComma, inheritOpeningCase, withoutPickedUnits } from "./word-placement";
 export { breakLine, moveSpace, moveWord, moveWords, removeSpaces, toggleJoin, wordBounds } from "./word-placement";
 import { balanceStyles, headerStyles, OWN_WORD, plain, styleVoice, tokenize, unmark, wordOf, type Token } from "./genius-tokens";
 import { alignWords, sameWord } from "./word-alignment";
@@ -1555,66 +1557,6 @@ export function appendWords(
   return lines.map((each, index) => (index === lineIndex ? next : each));
 }
 
-// Plain strings are syllables. Parsed edits can mix syllables and separate words.
-function divided(unit: CreatorUnit, parts: string[] | CreatorUnit[]): CreatorUnit[] {
-  const { start, end } = unit;
-  const total = parts.length;
-  const boundary = (index: number) => {
-    if (index === 0) return start;
-    if (index === total) return end;
-    if (start !== undefined && end !== undefined)
-      return Math.round(start + ((end - start) * index) / total);
-  };
-  return parts.map((part, index) => {
-    const { text, joined } = typeof part === "string" ? { text: part, joined: true } : part;
-    return {
-      text, joined: index ? joined : unit.joined, sungBy: unit.sungBy,
-      ...(!index && unit.explicitSpace && { explicitSpace: true }),
-      start: boundary(index), end: boundary(index + 1),
-    };
-  });
-}
-
-export function splitUnit(
-  lines: CreatorLine[],
-  at: Cursor,
-  parts: string[],
-): CreatorLine[] {
-  const unit = lines[at.line]?.units[at.unit];
-  const kept = parts.filter(Boolean);
-  if (!unit || kept.length < 2) return lines;
-  return lines.map((line, index) =>
-    index === at.line
-      ? {
-          ...line,
-          units: [
-            ...line.units.slice(0, at.unit),
-            ...divided(unit, kept),
-            ...line.units.slice(at.unit + 1),
-          ],
-        }
-      : line,
-  );
-}
-
-export function splitMatching(
-  lines: CreatorLine[],
-  text: string,
-  cut: (unit: CreatorUnit) => string[],
-  ignoreCase: boolean,
-): CreatorLine[] {
-  const same = (other: string) =>
-    ignoreCase ? other.toLowerCase() === text.toLowerCase() : other === text;
-  return lines.map((line) => ({
-    ...line,
-    units: line.units.flatMap((unit) => {
-      if (!same(unit.text)) return [unit];
-      const parts = cut(unit).filter(Boolean);
-      return parts.length > 1 ? divided(unit, parts) : [unit];
-    }),
-  }));
-}
-
 // A single source span can contain several words, including the start or end
 // of a word that continues in another span. Separate them before grouping beats.
 function separateWords(unit: CreatorUnit, learned: LearnedSplits) {
@@ -1761,56 +1703,6 @@ export const insertLineCopies = (lines: CreatorLine[], after: number, copies: re
 
 export const duplicateLine = (lines: CreatorLine[], index: number) =>
   lines[index] ? insertLineCopies(lines, index, [lines[index]], false) : lines;
-
-function mergeUnits(first: CreatorUnit, second: CreatorUnit): CreatorUnit {
-  const firstParts = romanParts(first);
-  const secondParts = romanParts(second);
-  const roman = [...firstParts, ...secondParts].join("|");
-  const romanStarts = [
-    ...firstParts.slice(1).map((_, index) => first.romanStarts?.[index] ?? null),
-    ...(firstParts.length && secondParts.length ? [second.start ?? null] : []),
-    ...secondParts.slice(1).map((_, index) => second.romanStarts?.[index] ?? null),
-  ];
-  return {
-    text: first.text + (second.joined ? "" : " ") + second.text,
-    joined: first.joined,
-    ...(first.explicitSpace && { explicitSpace: true }),
-    ...(roman && { roman }),
-    ...(romanStarts.some((start) => start !== null) && { romanStarts }),
-    ...(roman && first.romanAuto && second.romanAuto && { romanAuto: true }),
-    ...(first.romanSpaced !== undefined && { romanSpaced: first.romanSpaced }),
-    ...((first.start ?? second.start) !== undefined && {
-      start: first.start ?? second.start,
-    }),
-    ...((second.end ?? first.end) !== undefined && {
-      end: second.end ?? first.end,
-    }),
-    ...(first.sungBy && { sungBy: first.sungBy }),
-  };
-}
-
-/** Combines adjacent segments into one timed unit, preserving the lyric text. */
-export function mergeSegments(lines: CreatorLine[], at: Cursor, count: number): CreatorLine[] {
-  const units = lines[at.line]?.units.slice(at.unit, at.unit + count);
-  if (count < 2 || units?.length !== count) return lines;
-  const merged = units.reduce(mergeUnits);
-  return lines.map((each, index) =>
-    index === at.line
-      ? {
-          ...each,
-          units: [
-            ...each.units.slice(0, at.unit),
-            merged,
-            ...each.units.slice(at.unit + count),
-          ],
-        }
-      : each,
-  );
-}
-
-export function mergeNext(lines: CreatorLine[], at: Cursor): CreatorLine[] {
-  return mergeSegments(lines, at, 2);
-}
 
 /** Deletes the picked words and Space blocks in one go. */
 export function deletePicked(
@@ -1970,55 +1862,6 @@ export function moveLines(lines: CreatorLine[], selected: ReadonlySet<number>, b
   }
   if (next.every((line, index) => line === lines[index])) return;
   return { lines: next, order, start, count: moving.length };
-}
-
-export function splitDetails(units: CreatorUnit[], index: number) {
-  const { start, end } = wordBounds(units, index);
-  const pieces = units.slice(start, end);
-  let offset = 0;
-  const cuts = pieces.slice(0, -1).map(piece => offset += Array.from(piece.text).length);
-  return { start, end, pieces, cuts, word: pieces.reduce(mergeUnits) };
-}
-
-export function adjustSplit(lines: CreatorLine[], at: Cursor, offsets: number[]) {
-  const line = lines[at.line];
-  const { start, end, pieces, cuts, word } = splitDetails(line.units, at.unit);
-  const parts = cutAt(word.text, offsets);
-  const adjusted: CreatorUnit[] = [];
-  // Unchanged cuts anchor the surrounding timings. Moving a cut within
-  // a group with the same syllable count only changes its text.
-  let from = 0;
-  let next = 0;
-  for (let i = 0; i < pieces.length; i++) {
-    const stop = parts.length === pieces.length ? i
-      : i === pieces.length - 1 ? parts.length - 1 : offsets.indexOf(cuts[i]);
-    if (stop < 0) continue;
-    const old = pieces.slice(from, i + 1);
-    const texts = parts.slice(next, stop + 1);
-    if (old.length === texts.length) {
-      adjusted.push(...old.map((unit, j) => ({ ...unit, text: texts[j] })));
-    } else {
-      const merged = old.reduce(mergeUnits);
-      const replacement = divided(merged, texts);
-      const readings = romanParts(merged);
-      let first = 0;
-      for (const [j, piece] of replacement.entries()) {
-        const limit = Math.round(readings.length * (j + 1) / replacement.length);
-        if (limit <= first) continue;
-        piece.roman = readings.slice(first, limit).join("|");
-        piece.romanAuto = merged.romanAuto;
-        piece.romanSpaced = first === 0 ? merged.romanSpaced : false;
-        piece.romanStarts = merged.romanStarts?.slice(first, limit - 1);
-        first = limit;
-      }
-      adjusted.push(...replacement);
-    }
-    from = i + 1;
-    next = stop + 1;
-  }
-  return lines.map((item, index) => index === at.line
-    ? { ...item, units: [...line.units.slice(0, start), ...adjusted, ...line.units.slice(end)] }
-    : item);
 }
 
 export function setLineText(
