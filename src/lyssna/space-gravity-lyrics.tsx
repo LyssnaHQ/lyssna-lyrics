@@ -29,32 +29,11 @@ import {
   type Entity, type Role,
 } from "./gravity-timeline";
 import { activeLines, lineClock } from "./lyric-timeline";
-import {
-  adjustRotation,
-  bounceWordsApart,
-  createBody,
-  GRAVITY,
-  hash,
-  lineLayout,
-  random,
-  measure,
-  spawn,
-  staticLayout,
-  step,
-  trackWindow,
-  visibleWordCount,
-  type Body,
-  type Field,
-  type Rect,
-  type WindowMotion,
-} from "./space-gravity";
-import { windowPosition } from "./window-activity";
+import { GRAVITY } from "./space-gravity";
+import { runGravityScene, type GravityBody, type GravityView } from "./gravity-scene";
 import type { Line, Lyrics } from "./types";
 import { HighlighterWords, nextMarkerStarts, type InkFrames } from "./highlighter";
-import { frameDue } from "./frame-cap";
-import { trackGravityStage } from "../gravity-frame";
-import { collideWithVisualiser, type VisualiserFrame } from "./visualiser-frame";
-import { drawLinks } from "./gravity-links";
+import type { VisualiserFrame } from "./visualiser-frame";
 
 /** Groups shown words by their source line, keeping first-seen order. */
 function groupByLine(entities: Entity[]) {
@@ -65,169 +44,6 @@ function groupByLine(entities: Entity[]) {
     groups.set(entity.line, group);
   }
   return [...groups.entries()];
-}
-
-function relative(element: Element | null | undefined, stage: DOMRect) {
-  const rect = element?.getBoundingClientRect();
-  if (!rect || rect.width <= 0 || rect.height <= 0) return undefined;
-  return {
-    left: rect.left - stage.left,
-    top: rect.top - stage.top,
-    right: rect.right - stage.left,
-    bottom: rect.bottom - stage.top,
-  };
-}
-const union = (rects: (Rect | undefined)[]) =>
-  rects.reduce<Rect | undefined>(
-    (all, rect) =>
-      !rect
-        ? all
-        : !all
-          ? rect
-          : {
-              left: Math.min(all.left, rect.left),
-              top: Math.min(all.top, rect.top),
-              right: Math.max(all.right, rect.right),
-              bottom: Math.max(all.bottom, rect.bottom),
-            },
-    undefined,
-  );
-const contains = (outer: Rect | undefined, inner: Rect | undefined) =>
-  !!outer &&
-  !!inner &&
-  outer.left <= inner.left &&
-  outer.top <= inner.top &&
-  outer.right >= inner.right &&
-  outer.bottom >= inner.bottom;
-
-/** Where words may float on this page, as the fork measures it: the whole
- * page above the credits. Over Canvas only the song details and controls
- * block words; otherwise words also drift around the artwork, above it and
- * below the title. Lines start laid out in the lyrics column. */
-type GravityField = Field & { bars?: Rect };
-
-function measureField(stage: HTMLElement, visualiser?: HTMLCanvasElement): GravityField {
-  const box = stage.getBoundingClientRect();
-  const page = stage.closest(".lyrics-page");
-  const bounds = { width: stage.clientWidth, height: stage.clientHeight };
-  const bars = relative(visualiser, box);
-  const canvas =
-    !!page?.matches(".canvas-lyrics:not(.narrow)") &&
-    !page.matches(".no-artwork");
-  const footer = relative(page?.querySelector(".gravity-credits"), box);
-  const column = relative(page?.querySelector(".lyrics-body"), box);
-  const area = { left: 0, top: 0, right: bounds.width, bottom: bounds.height };
-  area.bottom = Math.min(area.bottom, footer?.top ?? area.bottom);
-  const toolbar = relative(page?.querySelector(".lyrics-toolbar"), box);
-  // Title and artists sit together; the full screen controls can be far
-  // from them (over a canvas, title bottom left and controls top left), so
-  // they block on their own rather than as one box across the page.
-  const dock = union(
-    [".lyrics-title", ".lyrics-artists"].map((selector) =>
-      relative(page?.querySelector(selector), box),
-    ),
-  );
-  const controls = relative(
-    page?.querySelector(".lyrics-fullscreen-controls"),
-    box,
-  );
-  const cover = canvas
-    ? undefined
-    : relative(
-        page?.querySelector(".lyrics-media .cover") ??
-          page?.querySelector(".lyrics-media"),
-        box,
-      );
-  return {
-    bounds,
-    bars: bars && box.width && box.height ? {
-      left: bars.left * bounds.width / box.width, right: bars.right * bounds.width / box.width,
-      top: bars.top * bounds.height / box.height, bottom: bars.bottom * bounds.height / box.height,
-    } : undefined,
-    area,
-    layout: column && {
-      ...column,
-      bottom: Math.min(column.bottom, area.bottom),
-    },
-    footer,
-    cover,
-    blockers: [
-      dock,
-      controls,
-      contains(dock, toolbar) ||
-      contains(controls, toolbar) ||
-      contains(cover, toolbar)
-        ? undefined
-        : toolbar,
-    ].filter((rect): rect is Rect => !!rect),
-  };
-}
-
-type GravityBody = Body & { spawned: boolean; entryFrame?: number; previousAngle?: number };
-
-function spawnLines(
-  lines: Map<string, string[]>,
-  bodies: Map<string, GravityBody>,
-  elements: Map<string, HTMLElement>,
-  byKey: ReadonlyMap<string, Entity>,
-  field: GravityField,
-  element: HTMLElement,
-  reduceMotion: boolean,
-  renderFrame: number,
-) {
-  // Each new word starts near its place in its line, laid out across
-  // the play area and centred in it, then drifts from there.
-  // Beside artwork, words start in the lyrics column. Over a canvas
-  // nothing needs dodging, so they start spread across the stage.
-  const spread = !field.cover && !!element.closest(".canvas-lyrics");
-  const area = spread ? field.area! : (field.layout ?? field.area!);
-  const occupied: GravityBody[] = [];
-  for (const [key, body] of bodies)
-    if (body.spawned && elements.has(key)) occupied.push(body);
-  for (const keys of lines.values()) {
-    const members = keys.map((key) => bodies.get(key)!);
-    if (members.every((body) => body.spawned)) continue;
-    const width = area.right - area.left - GRAVITY.edgePadding * 2;
-    const layout = lineLayout(
-      members,
-      width,
-      !!byKey.get(keys[0])?.opposite,
-      spread ? Math.max(...members.map((body) => body.height)) * 1.1 : 0,
-    );
-    // Spread lines each start at their own seeded spot across the
-    // stage, so lines don't all pile up from the middle and get pushed
-    // to one side.
-    const placeX = spread ? random(hash(`${keys[0]}:x`)) * 2 - 1 : 0,
-      placeY = spread ? random(hash(`${keys[0]}:y`)) * 2 - 1 : 0;
-    const edges = layout.places.map((place, index) => [
-      place.x - members[index].width / 2,
-      place.x + members[index].width / 2,
-    ]);
-    const rowWidth =
-      Math.max(...edges.map(([, right]) => right)) -
-      Math.min(...edges.map(([left]) => left));
-    const slackX = Math.max(0, width - rowWidth) / 2,
-      slackY = Math.max(0, area.bottom - area.top - layout.height) / 2;
-    const top =
-      area.top +
-      (area.bottom - area.top - layout.height) / 2 +
-      placeY * slackY * 0.8;
-    members.forEach((body, index) => {
-      body.naturalX =
-        area.left +
-        GRAVITY.edgePadding +
-        layout.places[index].x +
-        placeX * slackX * 0.8;
-      body.naturalY = top + layout.places[index].y;
-    });
-    for (const body of members) {
-      if (body.spawned) continue;
-      spawn(body, occupied, field, reduceMotion);
-      body.spawned = true;
-      body.entryFrame = renderFrame;
-      occupied.push(body);
-    }
-  }
 }
 
 let kept: { signature: string; bodies: Map<string, GravityBody> } | undefined;
@@ -379,13 +195,12 @@ export function SpaceGravityLyrics({
   }, [visible, waitKey]);
   // Each departing batch keeps its own fade, even when more words leave.
   const [leaving, setLeaving] = useState(() => new Map<Entity, number>());
-  const fadeTimers = useRef(new Set<number>());
+  const [fadeTimers] = useState(() => new Set<number>());
   const previous = useRef<{ prepared: typeof prepared; visible: Entity[] }>(undefined);
   useEffect(() => {
-    const timers = fadeTimers.current;
     return () => {
-      for (const timer of timers) window.clearTimeout(timer);
-      timers.clear();
+      for (const timer of fadeTimers) window.clearTimeout(timer);
+      fadeTimers.clear();
     };
   }, [prepared]);
   useEffect(() => {
@@ -399,7 +214,7 @@ export function SpaceGravityLyrics({
     const gone = before.visible.filter((entity) => !now.has(entity));
     if (!gone.length) return;
     const timer = window.setTimeout(() => {
-      fadeTimers.current.delete(timer);
+      fadeTimers.delete(timer);
       setLeaving((current) => {
         // A word that leaves again after a seek belongs to its newer batch.
         const expired = gone.filter((entity) => current.get(entity) === timer);
@@ -409,7 +224,7 @@ export function SpaceGravityLyrics({
         return remaining;
       });
     }, GRAVITY.presenceFadeMs + 40);
-    fadeTimers.current.add(timer);
+    fadeTimers.add(timer);
     setLeaving((current) => {
       const fading = new Map(current);
       for (const entity of gone) fading.set(entity, timer);
@@ -427,36 +242,23 @@ export function SpaceGravityLyrics({
     return groupByLine(shown);
   }, [visible, prepared, leaving, shownKeys, currentLineOnly]);
 
-  const elements = useRef(new Map<string, HTMLElement>());
-  const stageView = useRef<ReturnType<typeof trackGravityStage>>(undefined);
+  const [elements] = useState(() => new Map<string, HTMLElement>());
+  const stageView = useRef<GravityView>(undefined);
   // Words keep their places when the view remounts for the same lyrics,
   // as when a song briefly loses and regains its lyrics.
-  const [restored] = useState(() => {
+  const [bodies] = useState(() => {
     if (kept?.signature !== signature) return new Map<string, GravityBody>();
     for (const body of kept.bodies.values()) body.entryFrame = 0;
     return kept.bodies;
   });
-  const bodies = useRef(restored);
   const fieldOf = useRef(signature);
   const lastTime = useRef(time);
-  const live = useRef({
-    maxRotation, rotationSpeed, bounceWords,
-    shownKeys,
-    prepared,
-    reduceMotion,
-    waitKey,
-    linkWidth,
-    visualiser,
-  });
-  live.current = {
-    maxRotation, rotationSpeed, bounceWords,
-    shownKeys,
-    prepared,
-    reduceMotion,
-    waitKey,
-    linkWidth,
-    visualiser,
+  const settings = {
+    maxRotation, rotationSpeed, bounceWords, shownKeys, prepared,
+    reduceMotion, waitKey, linkWidth, visualiser,
   };
+  const live = useRef(settings);
+  live.current = settings;
   const links = useRef<SVGSVGElement>(null);
   // A stable seek handler, so floating words skip re-rendering.
   const seekTo = useRef(onSeek);
@@ -466,181 +268,39 @@ export function SpaceGravityLyrics({
     // A new song starts every word fresh.
     if (fieldOf.current === signature) return;
     fieldOf.current = signature;
-    bodies.current.clear();
-    refs.current.clear();
+    bodies.clear();
+    refs.clear();
   }, [signature]);
   useEffect(
     () => () => {
-      kept = { signature: fieldOf.current, bodies: bodies.current };
+      kept = { signature: fieldOf.current, bodies };
     },
     [],
   );
   // One stable ref callback per word. An inline callback would be detached
   // and reattached on every render (every frame while playing), and its
   // cleanup would respawn the word each time.
-  const refs = useRef(new Map<string, (element: HTMLElement | null) => void>());
+  const [refs] = useState(() => new Map<string, (element: HTMLElement | null) => void>());
   const refFor = (key: string) => {
-    let callback = refs.current.get(key);
+    let callback = refs.get(key);
     if (!callback) {
       callback = (element) => {
-        const previous = elements.current.get(key);
+        const previous = elements.get(key);
         if (previous === element) return;
         if (previous) stageView.current?.remove(previous);
         if (element) {
-          elements.current.set(key, element);
+          elements.set(key, element);
           stageView.current?.add(element);
-        } else elements.current.delete(key);
+        } else elements.delete(key);
       };
-      refs.current.set(key, callback);
+      refs.set(key, callback);
     }
     return callback;
   };
 
-  useEffect(() => {
-    const element = stage.current;
-    if (!element) return;
-    const frameWindow = element.ownerDocument.defaultView ?? window;
-    const view = stageView.current = trackGravityStage(element);
-    for (const node of elements.current.values()) view.add(node);
-    let frame = 0,
-      renderFrame = 0,
-      last = frameWindow.performance.now(),
-      fieldAt = 0,
-      field: GravityField | undefined,
-      lastCanvas: HTMLCanvasElement | undefined,
-      staticKey = "";
-    const motion: WindowMotion = { vx: 0, vy: 0 };
-    const active: GravityBody[] = [];
-    const exiting: GravityBody[] = [];
-    const tick = (now: number) => {
-      frame = frameWindow.requestAnimationFrame(tick);
-      if (!frameDue(last, now)) return;
-      renderFrame += 1;
-      const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
-      last = now;
-      let measured = false;
-      const visualiser = live.current.visualiser?.current;
-      const canvas = visualiser?.canvas;
-      if (view.takeStageResize() || !field || canvas !== lastCanvas || now - fieldAt > 250) {
-        fieldAt = now;
-        measured = true;
-        lastCanvas = canvas;
-        field = measureField(element, canvas);
-        const next = visibleWordCount(field);
-        setBaselineCount(next);
-      }
-      if (field.bounds.width < 1 || field.bounds.height < 1) return;
-      const { shownKeys, prepared, reduceMotion, waitKey } = live.current;
-      const { byKey } = prepared;
-      let wordResized = false, needsSpawn = false;
-      for (const [key, node] of elements.current) {
-        const size = view.size(node);
-        if (!size?.width || !size.height) continue;
-        let body = bodies.current.get(key);
-        if (!body) {
-          const entity = byKey.get(key);
-          body = {
-            ...createBody(
-              entity?.seed ?? hash(key),
-              entity?.speed ?? 1,
-              entity ? prepared.leads[entity.lead].start : 0,
-              entity?.order ?? -1,
-            ),
-            spawned: false,
-          };
-          bodies.current.set(key, body);
-        }
-        if (!body.spawned && shownKeys.has(key)) needsSpawn = true;
-        if (body.width !== size.width || body.height !== size.height) {
-          measure(body, size.width, size.height);
-          wordResized = true;
-        }
-      }
-      // Moving bodies keep their coordinates between spawns.
-      if (needsSpawn || reduceMotion) {
-        const lines = new Map<string, string[]>();
-        for (const key of shownKeys) {
-          const node = elements.current.get(key);
-          if (!node || !view.size(node)?.width || !bodies.current.has(key)) continue;
-          const line = key === waitKey ? key : String(byKey.get(key)?.line);
-          const group = lines.get(line);
-          if (group) group.push(key);
-          else lines.set(line, [key]);
-        }
-        if (needsSpawn) {
-          spawnLines(lines, bodies.current, elements.current, byKey, field, element, reduceMotion, renderFrame);
-        }
-        if (reduceMotion) {
-          const key = [...lines.values()].flat().join("|");
-          if (key !== staticKey || measured || wordResized) {
-            staticKey = key;
-            staticLayout(
-              [...lines.values()].map((keys) =>
-                keys.map((key) => bodies.current.get(key)!),
-              ),
-              field,
-            );
-          }
-        }
-      }
-      active.length = exiting.length = 0;
-      for (const [key, body] of bodies.current) {
-        // Words that left the screen start fresh when they return.
-        if (!elements.current.has(key)) bodies.current.delete(key);
-        else if (!reduceMotion && body.spawned) (shownKeys.has(key) ? active : exiting).push(body);
-      }
-      if (!reduceMotion) {
-        trackWindow(
-          motion,
-          (frameWindow === window ? windowPosition() : undefined) ?? { x: frameWindow.screenX, y: frameWindow.screenY },
-          dt,
-        );
-        const { maxRotation, rotationSpeed, bounceWords } = live.current;
-        const adjust = maxRotation !== 180 || rotationSpeed !== 1;
-        if (adjust) for (const body of active) body.previousAngle = body.angle;
-        step(active, dt, field, motion, exiting);
-        if (adjust) for (const body of active)
-          adjustRotation(body, body.previousAngle!, maxRotation, rotationSpeed);
-        if (visualiser && field.bars) {
-          for (const body of active) {
-            if (body.entryFrame !== renderFrame) collideWithVisualiser(body, visualiser, field.bars);
-          }
-        }
-        if (bounceWords) bounceWordsApart(active, field);
-      }
-      for (const [key, node] of elements.current) {
-        const body = bodies.current.get(key);
-        if (!body?.spawned) continue;
-        view.move(node, `translate3d(${body.x - body.width / 2}px, ${body.y - body.height / 2}px, 0) rotate(${body.angle}deg) scale(${body.scale})`);
-      }
-      if (links.current)
-        drawLinks(
-          links.current,
-          byKey,
-          bodies.current,
-          elements.current,
-          lastTime.current,
-          live.current.linkWidth,
-          reduceMotion ? undefined : dt,
-        );
-      for (const [key, node] of elements.current) {
-        const body = bodies.current.get(key);
-        if (!body?.spawned) continue;
-        // Shown a frame after placing, so it fades in where it spawned.
-        if (
-          !node.hasAttribute("data-spawned") &&
-          (reduceMotion || (body.entryFrame ?? 0) < renderFrame)
-        )
-          node.setAttribute("data-spawned", "");
-      }
-    };
-    frame = frameWindow.requestAnimationFrame(tick);
-    return () => {
-      frameWindow.cancelAnimationFrame(frame);
-      view.dispose();
-      stageView.current = undefined;
-    };
-  }, []);
+  useEffect(() => runGravityScene({
+    stage, stageView, elements, bodies, live, links, lastTime, setBaselineCount,
+  }), []);
 
   // Let the sung syllables stand out against the words' floating motion.
   const animator = useRef<LyricAnimator>(undefined);
