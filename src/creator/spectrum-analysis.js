@@ -33,6 +33,16 @@ let bassWindow;
 let transientWindow;
 let voiceWindow;
 
+// Keep boundary reads out of the FFT loops, even on recordings shorter
+// than one window. Only analysers that reach an edge need scratch space.
+function paddedChannel(input, start, output) {
+  const from = Math.max(0, start);
+  const to = Math.min(input.length, start + output.length);
+  output.fill(0);
+  if (from < to) output.set(input.subarray(from, to), from - start);
+  return output;
+}
+
 function spectrumBand(window, sampleRate, rows, firstRow, endRow, frequency = spectrumFrequency, sideLevel = 0) {
   const { size, taper, reversed, cosine, sine } = window;
   const real = new Float32Array(size);
@@ -50,8 +60,15 @@ function spectrumBand(window, sampleRate, rows, firstRow, endRow, frequency = sp
     const centred = Math.max(0, (midPower - sidePower) / (midPower + sidePower) || 0);
     return midPower * (sideLevel + (1 - sideLevel) * centred ** 3);
   }
+  let leftEdge, rightEdge;
   return (left, right, center, output, offset, mask) => {
-    const start = center - size / 2;
+    let start = center - size / 2;
+    if (mask === -1 && (start | 0) === start && (start < 0 || start + size > Math.min(left.length, right.length))) {
+      const mono = left === right;
+      left = paddedChannel(left, start, leftEdge ??= new Float32Array(size));
+      right = mono ? left : paddedChannel(right, start, rightEdge ??= new Float32Array(size));
+      start = 0;
+    }
     const stereo = sideLevel !== 0 && left !== right;
     const powerAt = stereo ? voicePower : monoPower;
     // The first butterfly pairs samples half a window apart. Round to
