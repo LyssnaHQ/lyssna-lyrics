@@ -1,16 +1,9 @@
 import { segmentGraphemes } from "../segmentation";
 // English syllable splitting reimplemented from spicylyrics/ttml-tool
 // (AGPL-3.0): its dictionary, a speech-based fallback, and remembered splits.
-import nlpSpeech from "compromise-speech";
+import findCuts from "../../vendor/compromise-speech/index.js";
 import { syllableGuide } from "./syllable-guide";
 
-// syllableSplit already isolates one word. The pinned speech plugin reads
-// term.text and writes term.syllables, so it needs no document tokenizer.
-// Its published types expose compute only as an object.
-type SpeechTerm = { text: string; syllables: string[] };
-const speech = nlpSpeech.compute as {
-  syllables(view: { docs: SpeechTerm[][] }): void;
-};
 const speechOffsets = new Map<string, number[]>();
 const EDGE = /^[\p{P}\p{S}]$/u;
 
@@ -35,19 +28,18 @@ function boundariesFromParts(parts: string[]): number[] {
   return out;
 }
 
+// Only letters and apostrophes reach this fallback. Keep edge punctuation
+// outside rule matching, then map the UTF-16 cuts back onto the original.
 function speechSplit(word: string): string[] {
-  const term: SpeechTerm = { text: word, syllables: [] };
-  speech.syllables({ docs: [[term]] });
-  const { syllables } = term;
-  if (syllables.length <= 1) return [word];
-  // The plugin returns consecutive slices of the original term. Move a
-  // boundary before a trailing apostrophe before merging contractions.
+  const lower = word.toLowerCase().replace(/[’']+$/, "");
+  const prefix = /^[’']+/.exec(lower)?.[0].length ?? 0;
+  const cuts = findCuts(lower.slice(prefix));
+  if (!cuts.length) return [word];
   const merged: string[] = [];
   let start = 0;
-  let offset = 0;
-  for (const syllable of syllables) {
-    offset += syllable.length;
-    const move = offset < word.length && /[’']$/.test(syllable);
+  for (let i = 0; i <= cuts.length; i++) {
+    const offset = i === cuts.length ? word.length : cuts[i] + prefix;
+    const move = offset < word.length && /[’']/.test(word[offset - 1]);
     const end = move ? offset - 1 : offset;
     const part = word.slice(start, end);
     start = end;

@@ -21,8 +21,6 @@
   "dependencies": {
     "@enaium/openh264-kmp": "1.0.1-fixed.2.7.0",
     "@kawarp/core": "1.4.0",
-    "compromise": "14.20.0",
-    "compromise-speech": "0.2.0",
     "country-flag-icons": "1.6.20",
     "dictionary-en": "4.0.0",
     "emojibase-data": "18.0.0",
