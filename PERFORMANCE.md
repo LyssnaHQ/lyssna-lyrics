@@ -387,6 +387,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | ba9ff757 | Reuse the annotation layer and frequency labels | 2,528,365 | 1,335.04 |
 | cb834dfa | Keep the last window of spectrogram word labels | 2,528,879 | 1,335.34 |
 | dddf9dd1 | Share browser constructors in the main bundle | 2,526,885 | 1,335.01 |
+| 305ba06f | Reuse recorded spectrum columns | 2,526,971 | 1,335.05 |
+| d7932633 | Defer live analyser buffers and reuse capture requests | 2,527,042 | 1,335.13 |
+| 67970c0c | Find the footer label boundary with fewer layout reads | 2,527,294 | 1,335.31 |
 
 ## Clean builds at 6761838c
 
@@ -1036,6 +1039,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Scrolling.** Matched 197,664 segments, memo decisions and 100,151 additional line comparisons at viewport edges against ba9ff757. Caching only complete rows missed high zoom. Rescanning every unit slowed the wide view. Kept four time limits per visible row and reused 14,750 of 37,652 generated rows. Across 5,500 scrolls at 50, 200 and 2,000 pixels per second, solo label generation took 48.92 to 6.98, 12.31 to 5.03 and 2.62 to 0.87 ms. At the highest zoom, 4,521 updates kept the entire previous layer. Dense vocals took 184.08 to 56.91 ms. Rebuilding all inputs 4,200 times cost 31.97 to 33.19 ms at the widest zoom, 9.10 to 9.12 and 1.73 to 1.75 ms in the other solo cases.
 - **Bindings.** Normalizing 290 references to 15 constructors reproduced all 75,604 lines of the unminified build. Checked 22,500 simulated calls including shadowed constructors, argument spreads, errors, instance checks and explicit popout globals. Unqualified constructors are assumed stable after initialization. Explicit window references, optional IntersectionObserver and date lookups remain dynamic. Saved 1,994 bytes.
 - **Build.** A clean archive of dddf9dd1 matched the plugin and built both companions. Together the three changes saved 1,375 bytes and added 106 bytes with Node gzip. Module construction across 21 alternating pairs took 52.39 ms for archived master and 36.21 ms here.
+
+## Audio meter and footer layout
+
+- **Recorded meter.** Matched 63,960 simulated sample reads and the corresponding tile requests against 532e8c34, including seeks, invalidation, missing data and rejected requests. Column calculations fell from 37,559 to 17,191. Across 13 alternating pairs, 3,400 reads at 30 Hz took 6.97 vs 4.75 ms. At 50 ms steps the same count took 7.05 vs 7.32 ms. Older 1,000-column tiles without reuse took 5.54 vs 5.55 ms.
+- **Live meter.** Keep the analyser connected and defer 102,408 bytes of float buffers until the first requested frame. Verified with 500 idle ticks and a simulated request. Matched 40,320 reads and 4,445 sampled frames in 5,760 ticks against 305ba06f across six sample rates with and without a worklet. Clock reads fell from 75,567 to 46,971. With fixed mock clocks, 150,000 fresh reads took 14.57 vs 2.26 ms. Expiry uses the request time, removing the second clock sample. Keep the track ID interface for seasonal effects.
+- **Layout.** Matched icon visibility and wrapping against d7932633 over 135,000 simulated footer layouts with varying widths, scales, controls and transport positions. Width reads fell from 2,200,854 to 961,156, and reads after writes from 598,833 to 289,576. This assumes compact buttons are narrower and the transport grid columns fit independently. Counts are proxies for layout work. Check timing and actual widths in Spotify.
+- A clean install at 67970c0c reproduced the plugin and built the 66,061-byte companion and 34,627-byte seasonal asset. Over 21 alternating pairs, Node module parse medians were 55.79 ms for archived master and 38.43 ms here. Full gzip was 1,622,209 vs 1,343,229 bytes. These meter and layout changes cost 409 raw bytes together.
 
 ## Follow-up measurements
 
