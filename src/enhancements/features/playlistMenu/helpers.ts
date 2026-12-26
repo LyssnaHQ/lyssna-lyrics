@@ -86,13 +86,9 @@ const BLOCKED_PLAYLIST_PATTERNS = [
 ];
 
 export function normalizePlaylistMatchText(value: string | null | undefined) {
-  return normalizeText(value)
-    .normalize("NFKD")
-    .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
-    .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
-    .replace(/[`´]/g, "'")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+  const label = normalizeText(value);
+  if (!/[^a-z0-9 ]/.test(label)) return label;
+  return label.normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
 export function logPlaylistLookupFailure(details: PlaylistLookupDebugDetails) {
