@@ -49,6 +49,11 @@ export function inlineAssets() {
         if (result.errors.length) throw new Error(result.errors.map(error => error.message).join("\n"));
         return "export default " + JSON.stringify(result.code) + ";";
       }
+      // Keep lazy JSON imports compact and independent of checkout line endings.
+      if (query === "raw" && path.endsWith(".json")) {
+        const data = JSON.parse(await readFile(path, "utf8"));
+        return "export default " + JSON.stringify(JSON.stringify(data)) + ";";
+      }
       if (query === "shortcodes&raw") return packShortcodes(path);
       if (query === "reading-table") {
         const packed = packAsset(await readingTable());
