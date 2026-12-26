@@ -1,3 +1,4 @@
+import { watchPlaybar } from "../host-layout";
 import { playbarSelectors } from "../playbar-controls";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "../host-dom";
@@ -80,16 +81,16 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
   useLayoutEffect(() => {
     const container = document.createElement("div");
     container.className = "lyssna-auto-record-slot";
-    const place = () => {
+    let attached: boolean | undefined;
+    const observer = watchPlaybar(window, () => {
       const bar = document.querySelector(playbarSelectors.bar);
       const repeat = bar?.querySelector('[data-testid="control-button-repeat"]');
-      if (!repeat) { container.remove(); setSlot(undefined); return; }
-      if (repeat.nextElementSibling !== container) repeat.after(container);
-      setSlot(container);
-    };
-    place();
-    const observer = new MutationObserver(place);
-    observer.observe(document.body, { childList: true, subtree: true });
+      if (!repeat) container.remove();
+      else if (repeat.nextElementSibling !== container) repeat.after(container);
+      if (attached === !!repeat) return;
+      attached = !!repeat;
+      setSlot(attached ? container : undefined);
+    });
     return () => { observer.disconnect(); container.remove(); };
   }, []);
 

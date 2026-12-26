@@ -7,10 +7,22 @@ function containsElement(nodes: NodeList) {
   return false;
 }
 
+function elementsChanged(record: MutationRecord) {
+  return containsElement(record.addedNodes) || containsElement(record.removedNodes);
+}
+
+/** Elapsed time and other text replacements cannot move a playbar slot. */
+export function watchPlaybar(view: Window & typeof globalThis, sync: () => void) {
+  sync();
+  const observer = new view.MutationObserver(records => {
+    if (records.some(elementsChanged)) sync();
+  });
+  observer.observe(view.document.body, { childList: true, subtree: true });
+  return observer;
+}
+
 function affectsLayout(record: MutationRecord) {
-  // Replacing elapsed time or another text node cannot move a mount point.
-  if (record.type === "childList" &&
-      !containsElement(record.addedNodes) && !containsElement(record.removedNodes)) return false;
+  if (record.type === "childList" && !elementsChanged(record)) return false;
   const target = record.target;
   return !(target instanceof Element && target.closest(".lyssna-lyrics-view"));
 }

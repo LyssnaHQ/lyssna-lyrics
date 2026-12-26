@@ -1,3 +1,4 @@
+import { watchPlaybar } from "../host-layout";
 import { useLayoutEffect, useRef, useState } from "react";
 import { playbarSelectors } from "../playbar-controls";
 import creatorCss from "./ttml-creator.css?inline";
@@ -82,7 +83,7 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
       const controls = bar?.querySelector<HTMLElement>(playbarSelectors.transport);
       const center = controls?.closest<HTMLElement>(".main-nowPlayingBar-center, [data-npb-secondary]") ?? controls?.parentElement;
       const fullscreen = document.fullscreenElement;
-      if (!bar || !center || (fullscreen && !fullscreen.contains(bar))) {
+      if (!bar || !center || !controls || (fullscreen && !fullscreen.contains(bar))) {
         observeTransport();
         dock.remove();
         play.remove();
@@ -91,18 +92,14 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
       }
       if (dock.parentElement !== center) center.append(dock);
       observeTransport(bar, center, controls);
-      const nativePlay = controls?.querySelector(playbarSelectors.play);
+      const nativePlay = controls.querySelector(playbarSelectors.play);
       if (nativePlay && nativePlay.previousElementSibling !== play) nativePlay.before(play);
       if (!nativePlay) play.remove();
-      const next = {
-        wave,
-        play: nativePlay ? play : undefined,
-        spectrogram: bar.querySelector<HTMLElement>(".lyssna-editor-spectrogram-slot") ?? undefined,
-        transport: controls ?? undefined,
-      };
-      if (!previous || previous.play !== next.play ||
-        previous.spectrogram !== next.spectrogram || previous.transport !== next.transport) {
-        setSlots(previous = next);
+      const playSlot = nativePlay ? play : undefined;
+      const spectrogram = bar.querySelector<HTMLElement>(".lyssna-editor-spectrogram-slot") ?? undefined;
+      if (!previous || previous.play !== playSlot ||
+          previous.spectrogram !== spectrogram || previous.transport !== controls) {
+        setSlots(previous = { wave, play: playSlot, spectrogram, transport: controls });
       }
     }
 
@@ -113,9 +110,7 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
       event.stopImmediatePropagation();
     }
 
-    sync();
-    const observer = new view.MutationObserver(sync);
-    observer.observe(document.body, { childList: true, subtree: true });
+    const observer = watchPlaybar(view, sync);
     document.addEventListener("fullscreenchange", sync);
     document.addEventListener("click", onSkip, true);
     return () => {
