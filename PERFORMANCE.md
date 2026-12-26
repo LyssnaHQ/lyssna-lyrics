@@ -311,6 +311,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 80c33c13 | Reuse playlist cover buttons and labels | 2,534,687 | 1,331.74 |
 | 65dc0eec | Limit concurrent native metadata reads and retain booleans | 2,534,855 | 1,331.85 |
 | 2f5e082e | Defer sorting hidden playlist folder settings | 2,534,885 | 1,331.88 |
+| 3660ac50 | Isolate Creator saves from playback renders | 2,535,192 | 1,332.05 |
+| 6e63f499 | Streamline selected line controls | 2,535,385 | 1,332.17 |
+| 8e0be7dd | Build only visible Creator actions | 2,535,207 | 1,332.18 |
 
 ## Clean builds at 6761838c
 
@@ -800,6 +803,13 @@ Minified Node probes used simulated menus, hooks and timers. Times in ms are med
 - **Eligibility.** Compared 1,600 generated menus against 80c33c13 including cold, warm and failed lookups. Peak concurrent reads per menu rose from one to four. For 16 timer-backed requests with a 3 ms requested delay, elapsed time fell from 251.11 to 61.94 over seven pairs on Windows. For 120 cold scans of 120 rows, 13.684 to 13.383, and 180 cached scans 7.842 to 6.501. Five-row cold scans rose from 0.432 to 0.467. Retaining completed booleans in place of promises reduced heap growth for 18,000 entries from 1,781,568 to 917,536 bytes over nine pairs after forced GC.
 - **Folder settings.** Derived visibility, filtering, selection and ordering matched 65dc0eec over 3,200 changes. For 120 simulated renders of 350 folders, closed query changes took 0.006 vs 13.50, opening 0.626 vs 25.475, filtering 12.011 vs 19.231 and fresh arrays 16.903 vs 25.387.
 - **Clean build.** Archived 2f5e082e reproduced the 2,534,885-byte bundle with 19 installed packages. Companion 66,312 bytes and event archive 34,461. Full gzip 1,339,720 vs 1,622,209 on archived master. Median Node module construction 29.99 vs 42.45 ms over 21 alternating pairs.
+
+## Creator dialogs and toolbars
+
+- **Saves.** Compared 180 production React 19.3.1 trees including empty lists, versions, older dates, corrupt timestamps, and changes in track and lock status. With simulated shallow prop comparison, 120 updates with unchanged inputs took 2.13 vs 0.052 ms at ten songs and 27.06 vs 0.054 ms at 150 songs. Toggling older saves on every update at 150 songs took 28.49 vs 27.85 ms. The local date is part of the memoized dialog's props, so the next render after midnight refreshes labels. This adds 307 bytes.
+- **Selected lines.** Matched 500 rendered trees and the arguments to 2,500 button actions. A memoized component helped steady updates but slowed 10,000 simulated changes of the shift amount with one selected line from 7.48 to 9.16 ms. Kept a rendering function and checked each flag once without materializing the set. Changing that amount took 7.05 vs 6.50 ms for one selected line and 30.99 vs 6.57 ms for 500. For Select all, constructing a set from array keys took 55.22 vs the previous 36.74 ms at 1,200 lines. A direct loop took 32.86 vs 37.43 ms for 2,000 selections in a separate run.
+- **Hidden actions.** Matched 3,600 lists of visible controls across six layouts with varied shortcut masks. Across 13 alternating pairs, 5,000 preparations of the sampled actions took 4.33 vs 1.59 ms in Sync, 4.48 vs 2.85 in text mode, 4.53 vs 2.10 when locked and 4.21 vs 0.10 in draft preview. Compact mode was similar at 5.28 vs 5.34 ms. All toolbar and dialog figures exclude reconciliation and browser layout.
+- **Clean build.** Archived 8e0be7dd reproduced the 2,535,207-byte bundle. Companion 66,312 bytes, seasonal archive 34,461. Full Node gzip 1,340,001 vs 1,622,209 on archived master. Median module construction 29.75 vs 42.28 ms over 21 alternating pairs.
 
 ## Follow-up measurements
 
