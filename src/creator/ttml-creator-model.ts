@@ -1,3 +1,5 @@
+import { reviewLyrics, reviewSections, type GeniusChanges, type GeniusKind } from "./genius-review";
+export type { GeniusChanges, GeniusKind } from "./genius-review";
 import { runsOn, textOf, textUnits } from "./creator-text";
 export { runsOn, textOf } from "./creator-text";
 import { selectedUnitsByLine } from "./creator-selection";
@@ -1051,33 +1053,6 @@ function geniusVoices(
   });
 }
 
-/** Which half of Genius's help a draft took: sections and who sings
- *  them, or the lyrics' brackets, capitals and missing lines. */
-export type GeniusKind = "sections" | "lyrics";
-
-export interface GeniusChanges {
-  kind: GeniusKind;
-  sections: { line: number; part: string }[];
-  /** Lines that became background vocals. */
-  backgrounds: { line: number; text: string }[];
-  /** Lines each voice other than a section's first sings. */
-  singers: { voice: string; lines: number[] }[];
-  /** Lines with words another voice sings. */
-  mixed: number[];
-  /** Background lines Genius sings as lead. */
-  leads: { line: number; text: string }[];
-  /** Lead lines Genius has all in brackets. */
-  echoes: { line: number; text: string }[];
-  /** What Genius sings that the draft leaves out. */
-  missing: MissingLine[];
-  /** Lines that lost a comma left at their end. */
-  commas: number[];
-  /** Draft lines missing some of what Genius has there. */
-  differs: { line: number; text: string; genius: string; fixable: boolean }[];
-  /** Sections, backing vocals and singers the draft already had. */
-  earlier: { line: number; label: string }[];
-}
-
 /** What Sections or Lyrics fixes from Genius changed, for a look before
  *  keeping it. */
 export function geniusChanges(
@@ -1093,35 +1068,6 @@ export function geniusChanges(
     alignment
       ? geniusDisputes(after, alignment)
       : { leads: [], echoes: [] };
-  // What the draft already had isn't a change: each line's state before,
-  // counted so a repeated chorus line matches once per copy.
-  const had = (key: (line: CreatorLine) => string | undefined) => {
-    const left = new Map<string, number>();
-    for (const line of before) {
-      const each = key(line);
-      if (each !== undefined) left.set(each, (left.get(each) ?? 0) + 1);
-    }
-    return (line: CreatorLine) => {
-      const each = key(line);
-      const count = each === undefined ? 0 : (left.get(each) ?? 0);
-      if (count) left.set(each!, count - 1);
-      return count > 0;
-    };
-  };
-  const hadSection = had((line) =>
-    line.part ? `${textOf(line)}\u0000${line.part}` : undefined,
-  );
-  const hadBackground = had((line) =>
-    line.background ? textOf(line) : undefined,
-  );
-  const hadSinger = had((line) =>
-    line.sungBy ? `${textOf(line)}\u0000${line.sungBy}` : undefined,
-  );
-  const hadMixed = had((line) =>
-    line.units.some((unit) => unit.sungBy)
-      ? line.units.map((unit) => `${unit.text}\u0000${unit.sungBy ?? ""}`).join("\u0001")
-      : undefined,
-  );
   const changes: GeniusChanges = {
     kind,
     sections: [],
@@ -1136,48 +1082,8 @@ export function geniusChanges(
     commas: [],
     earlier: [],
   };
-  const earlier = (line: number, label: string) =>
-    changes.earlier.push({ line, label });
-  const trimmed = new Map<string, number>();
-  for (const line of before) {
-    const text = textOf(line);
-    const bare = text.replace(/[,，、]+$/u, "");
-    if (bare !== text) trimmed.set(bare, (trimmed.get(bare) ?? 0) + 1);
-  }
-  after.forEach((line, index) => {
-    if (lyrics) {
-      if (line.background) {
-        if (!hadBackground(line))
-          changes.backgrounds.push({ line: index, text: textOf(line) });
-        else earlier(index, `(${textOf(line)})`);
-      }
-      const left = trimmed.get(textOf(line)) ?? 0;
-      if (left) {
-        trimmed.set(textOf(line), left - 1);
-        changes.commas.push(index);
-      }
-      return;
-    }
-    if (line.part) {
-      if (!hadSection(line))
-        changes.sections.push({ line: index, part: line.part });
-      else earlier(index, line.part);
-    }
-    if (line.sungBy && hadSinger(line))
-      earlier(index, `Sung by ${line.sungBy}`);
-    else if (line.sungBy) {
-      let group = changes.singers.find((each) => each.voice === line.sungBy);
-      if (!group) {
-        group = { voice: line.sungBy, lines: [] };
-        changes.singers.push(group);
-      }
-      group.lines.push(index);
-    }
-    if (line.units.some((unit) => unit.sungBy)) {
-      if (!hadMixed(line)) changes.mixed.push(index);
-      else earlier(index, "Words sung by another voice");
-    }
-  });
+  if (lyrics) reviewLyrics(before, after, changes);
+  else reviewSections(before, after, changes);
   return changes;
 }
 
