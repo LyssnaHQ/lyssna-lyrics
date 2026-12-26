@@ -850,24 +850,39 @@ export function addMissing(
   lines: CreatorLine[],
   missing: MissingLine[],
 ): CreatorLine[] {
-  const made = (item: MissingLine): CreatorLine => {
-    const voices = sectionVoices(lines, Math.max(item.after, 0));
-    const at = lines[Math.max(item.after, 0)];
-    return {
-      units: parseText(item.text.replace(/[()（）]/g, ""))[0]?.units ?? [],
-      background: item.background,
-      opposite: at?.opposite ?? false,
-      ...(item.voice &&
-        voices.includes(item.voice) &&
-        item.voice !== voices[0] && { sungBy: item.voice }),
-    };
-  };
-  const at = (index: number) =>
-    missing.filter((item) => item.after === index).map(made);
-  return [
-    ...at(-1),
-    ...lines.flatMap((line, index) => [line, ...at(index)]),
-  ].filter((line) => line.units.length);
+  const groups = new Map<number, MissingLine[]>();
+  for (const item of missing) {
+    const group = groups.get(item.after);
+    if (group) group.push(item);
+    else groups.set(item.after, [item]);
+  }
+
+  const result: CreatorLine[] = [];
+  let section = -1;
+  let voices: string[] | undefined;
+  // Items before the first line share its section and side.
+  for (let index = -1; index < lines.length; index++) {
+    const line = lines[Math.max(0, index)];
+    if (line?.part) {
+      section = Math.max(0, index);
+      voices = undefined;
+    }
+    if (index >= 0 && line.units.length) result.push(line);
+    const group = groups.get(index);
+    if (!group) continue;
+    voices ??= sectionVoices(lines, section);
+    for (const { text, background, voice } of group) {
+      const units = parseText(text.replace(/[()（）]/g, ""))[0]?.units;
+      if (!units?.length) continue;
+      result.push({
+        units,
+        background,
+        opposite: line?.opposite ?? false,
+        ...(voice && voice !== voices[0] && voices.includes(voice) && { sungBy: voice }),
+      });
+    }
+  }
+  return result;
 }
 
 /**
