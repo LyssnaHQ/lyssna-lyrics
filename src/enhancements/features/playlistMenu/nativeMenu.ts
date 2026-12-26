@@ -28,89 +28,70 @@ function isTrackUri(value: unknown): value is string {
   return typeof value === "string" && /^spotify:track:[A-Za-z0-9]+$/.test(value);
 }
 
-function collectTrackUriCandidates(
-  value: unknown,
-  candidates: string[][],
-  seen: Set<object>
-) {
-  if (!value || typeof value !== "object") {
-    return;
-  }
-
-  if (seen.has(value)) {
-    return;
-  }
-  seen.add(value);
-
-  if (Array.isArray(value)) {
-    const directTrackUris = value.filter(isTrackUri);
-    if (directTrackUris.length > 0 && directTrackUris.length === value.length) {
-      candidates.push([...new Set(directTrackUris)]);
-      return;
-    }
-
-    for (const item of value) {
-      collectTrackUriCandidates(item, candidates, seen);
-    }
-    return;
-  }
-
-  const record = value as Record<string, unknown>;
-
-  for (const [key, nestedValue] of Object.entries(record)) {
-    if (!nestedValue) {
-      continue;
-    }
-
-    if (
-      Array.isArray(nestedValue) &&
-      ["uris", "selectedUris", "tracks", "trackUris"].includes(key)
-    ) {
-      const directTrackUris = nestedValue.filter(isTrackUri);
-      if (directTrackUris.length > 0) {
-        candidates.push([...new Set(directTrackUris)]);
-        continue;
-      }
-    }
-
-    if (isTrackUri(nestedValue)) {
-      candidates.push([nestedValue]);
-      continue;
-    }
-
-    collectTrackUriCandidates(nestedValue, candidates, seen);
-  }
+function onlyTracks(items: unknown[]): items is string[] {
+  for (const item of items) if (!isTrackUri(item)) return false;
+  return true;
 }
 
+const trackListKeys = ["uris", "selectedUris", "tracks", "trackUris"];
+
 export function getSelectedTrackUrisFromContextMenu(rootMenu: HTMLElement) {
-  const menuHost = rootMenu.closest<HTMLElement>("#context-menu");
-  if (!menuHost) {
-    return [];
+  const host = rootMenu.closest<HTMLElement>("#context-menu");
+  if (!host) return [];
+
+  // The shortest nonempty candidate wins, with discovery order breaking
+  // ties. Nothing later in the React tree can improve a single track.
+  const seen = new Set<object>();
+  let best: string[] = [];
+  function consider(uris: string[]) {
+    const unique = new Set(uris);
+    if (!best.length || unique.size < best.length) best = [...unique];
+    return best.length === 1;
   }
 
-  const trackUriCandidates: string[][] = [];
-  const seen = new Set<object>();
-  const elements = [menuHost, ...menuHost.querySelectorAll<HTMLElement>("*")];
+  function visit(value: unknown): boolean {
+    if (!value || typeof value !== "object" || seen.has(value)) return false;
+    seen.add(value);
+    if (Array.isArray(value)) {
+      if (value.length && onlyTracks(value)) return consider(value);
+      for (const item of value) if (visit(item)) return true;
+      return false;
+    }
 
-  for (const element of elements) {
-    for (const key of Object.keys(element)) {
-      if (!key.startsWith("__reactProps") && !key.startsWith("__reactFiber")) {
-        continue;
+    const record = value as Record<string, unknown>;
+    for (const key of Object.keys(record)) {
+      const nested = record[key];
+      if (isTrackUri(nested)) {
+        best = [nested];
+        return true;
       }
+      if (!nested || typeof nested !== "object") continue;
+      if (Array.isArray(nested) && trackListKeys.includes(key)) {
+        const direct = nested.filter(isTrackUri);
+        if (direct.length) {
+          if (consider(direct)) return true;
+          continue;
+        }
+      }
+      if (visit(nested)) return true;
+    }
+    return false;
+  }
 
-      collectTrackUriCandidates(
-        (element as unknown as Record<string, unknown>)[key],
-        trackUriCandidates,
-        seen
-      );
+  function inspect(element: HTMLElement) {
+    for (const key of Object.keys(element)) {
+      if (!key.startsWith("__reactProps") && !key.startsWith("__reactFiber")) continue;
+      if (visit((element as unknown as Record<string, unknown>)[key])) return true;
+    }
+    return false;
+  }
+
+  if (!inspect(host)) {
+    for (const element of host.querySelectorAll<HTMLElement>("*")) {
+      if (inspect(element)) break;
     }
   }
-
-  const sortedCandidates = trackUriCandidates
-    .filter((candidate) => candidate.length > 0)
-    .sort((left, right) => left.length - right.length);
-
-  return sortedCandidates[0] ?? [];
+  return best;
 }
 
 export function closeContextMenu(rootMenu: HTMLElement) {
