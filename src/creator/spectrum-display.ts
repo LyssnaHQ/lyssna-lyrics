@@ -31,8 +31,10 @@ export function displayRows(rows: number, voice: boolean, scale: Scale) {
   const axis = frequencyAxis(voice, scale);
   const position = voice ? voiceSpectrumFrequencyPosition : spectrumFrequencyPosition;
   const edge = (y: number) => Math.max(0, Math.min(rows, (1 - position(axis.frequency(1 - y / rows))) * rows));
+  let end = edge(0);
   return Array.from({ length: rows }, (_, y) => {
-    const start = edge(y), end = edge(y + 1);
+    const start = end;
+    end = edge(y + 1);
     const center = Math.max(0, Math.min(rows - 1, edge(y + 0.5) - 0.5));
     const first = end - start > 1 ? Math.ceil(start - 0.5) : Math.floor(center);
     const last = end - start > 1 ? Math.min(rows - 1, Math.floor(end - 0.5)) : Math.ceil(center);
@@ -71,14 +73,21 @@ export function paintSpectrum(pixels: Uint32Array, data: Uint16Array, columns: n
   }
   for (let y = 0; y < mapping.length; y++) {
     const { first, last, mix } = mapping[y];
-    const a = first * columns, b = last * columns;
-    for (let x = 0; x < columns; x++) {
-      let level = data[a + x];
-      if (mix < 0) {
-        // Keep narrow peaks when several frequency bands share a pixel.
-        for (let i = a + columns; i <= b; i += columns) level = Math.max(level, data[i + x]);
-      } else if (mix) level = Math.round(level + (data[b + x] - level) * mix);
-      pixels[y * columns + x] = colors[level];
+    const a = first * columns, b = last * columns, output = y * columns;
+    if (a === b || mix === 0) {
+      for (let x = 0; x < columns; x++) pixels[output + x] = colors[data[a + x]];
+    } else if (mix < 0) {
+      // Keep narrow peaks when several frequency bands share a pixel.
+      for (let x = 0; x < columns; x++) {
+        let peak = data[a + x];
+        for (let i = a + columns; i <= b; i += columns) peak = Math.max(peak, data[i + x]);
+        pixels[output + x] = colors[peak];
+      }
+    } else {
+      for (let x = 0; x < columns; x++) {
+        const level = data[a + x];
+        pixels[output + x] = colors[Math.round(level + (data[b + x] - level) * mix)];
+      }
     }
   }
 }
