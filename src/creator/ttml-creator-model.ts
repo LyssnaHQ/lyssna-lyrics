@@ -2,6 +2,8 @@ import { reviewLyrics, reviewSections, type GeniusChanges, type GeniusKind } fro
 export type { GeniusChanges, GeniusKind } from "./genius-review";
 import { runsOn, textOf, textUnits } from "./creator-text";
 export { runsOn, textOf } from "./creator-text";
+import { hasWordRoman, hasWordTiming, lineReading, lineSpan, lineTimingOnly, readingSpaced, romanParts, romanPieces, timed } from "./line-timing";
+export { hasWordRoman, hasWordTiming, lineReading, lineSpan, lineTimingOnly, readingSpaced, romanParts, romanPieces, timed } from "./line-timing";
 import { selectedUnitsByLine } from "./creator-selection";
 import { dropEndComma, inheritOpeningCase, withoutPickedUnits, wordBounds } from "./word-placement";
 export { breakLine, moveSpace, moveWord, moveWords, removeSpaces, toggleJoin, wordBounds } from "./word-placement";
@@ -1580,59 +1582,6 @@ export function romajiSyllables(reading: string): number[] {
   return cuts;
 }
 
-/** The pieces a reading is sung in. */
-export const romanParts = (unit: CreatorUnit) =>
-  !unit.roman ? [] : unit.roman
-    .split("|")
-    .map((part) => part.trim())
-    .filter(Boolean);
-
-/**
- * A timed word's reading piece by piece, each with its own timing. Pieces
- * not yet tapped share the time around them evenly.
- */
-export function romanPieces(unit: CreatorUnit, parsed?: string[]) {
-  if (unit.start === undefined || unit.end === undefined) return [];
-  const parts = parsed ?? romanParts(unit);
-  const texts = parts.length ? parts : [unit.text];
-  const end = Math.max(unit.start, unit.end);
-  const starts: number[] = [unit.start];
-  for (let index = 1; index < texts.length; index++) {
-    const given = unit.romanStarts?.[index - 1];
-    starts.push(
-      typeof given === "number" && given > starts[index - 1] && given < end
-        ? given
-        : NaN,
-    );
-  }
-  for (let index = 1; index < starts.length; index++) {
-    if (!Number.isNaN(starts[index])) continue;
-    let known = index;
-    while (known < starts.length && Number.isNaN(starts[known])) known++;
-    const to = known < starts.length ? starts[known] : end;
-    const step = (to - starts[index - 1]) / (known - index + 1);
-    for (let at = index; at < known; at++)
-      starts[at] = starts[index - 1] + step * (at - index + 1);
-  }
-  return texts.map((text, index) => ({
-    text,
-    start: starts[index],
-    end: index + 1 < starts.length ? starts[index + 1] : end,
-  }));
-}
-
-export const timed = (unit: CreatorUnit) =>
-  unit.start !== undefined && unit.end !== undefined;
-
-export function lineTimingOnly(line: CreatorLine) {
-  const timing = line.lineTiming;
-  if (timing?.end !== undefined && line.units.length && !line.units.every(timed))
-    return { start: timing.start, end: timing.end };
-}
-
-export const hasWordTiming = (line: CreatorLine) =>
-  line.units.some(unit => unit.start !== undefined || unit.end !== undefined);
-
 export function detectLineSync(lines: CreatorLine[]) {
   return lines.some(line => line.units.length && line.lineTiming) && !lines.some(hasWordTiming);
 }
@@ -2709,9 +2658,6 @@ export function setUnitRoman(
   );
 }
 
-export const hasWordRoman = (line: CreatorLine) =>
-  line.units.some((unit) => unit.roman);
-
 export function setLineText(
   lines: CreatorLine[],
   index: number,
@@ -2721,25 +2667,6 @@ export function setLineText(
   return lines.map((line, position) =>
     position === index ? { ...line, [key]: value || undefined } : line,
   );
-}
-
-export function lineSpan(line: CreatorLine, onlyTimed = false) {
-  const lineTiming = lineTimingOnly(line);
-  if (lineTiming) return lineTiming;
-  if (!onlyTimed && line.lineTiming && !hasWordTiming(line))
-    return { start: line.lineTiming.start, end: line.lineTiming.start };
-  let start: number | undefined;
-  let end: number | undefined;
-  let lastStart = -Infinity;
-  for (const unit of line.units) {
-    if (onlyTimed && !timed(unit)) continue;
-    if (unit.start !== undefined) {
-      start = Math.min(start ?? Infinity, unit.start);
-      lastStart = Math.max(lastStart, unit.start);
-    }
-    if (unit.end !== undefined) end = Math.max(end ?? -Infinity, unit.end);
-  }
-  return start === undefined ? null : { start, end: end ?? lastStart };
 }
 
 /** Section labels and their singer assignments alone don't replace live lyrics on close. */
@@ -2863,17 +2790,6 @@ export function formatTime(ms: number): string {
 export const filled = (values: string[]) => [
   ...new Set(values.map((value) => value.trim()).filter(Boolean)),
 ];
-/** Whether a word's reading stands apart from the reading before it. */
-export const readingSpaced = (unit: CreatorUnit, index: number) =>
-  index > 0 && (unit.roman ? (unit.romanSpaced ?? !unit.joined) : !unit.joined);
-
-export function lineReading(line: CreatorLine) {
-  if (!hasWordRoman(line)) return line.romanization ?? "";
-  return line.units.map((unit, index) =>
-    (readingSpaced(unit, index) ? " " : "") + (romanParts(unit).join("") || unit.text),
-  ).join("");
-}
-
 /** The section a line sits in: the nearest section start at or above it. */
 export function sectionStart(lines: CreatorLine[], index: number) {
   for (let at = index; at >= 0; at--) if (lines[at]?.part) return at;
