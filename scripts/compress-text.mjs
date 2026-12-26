@@ -53,17 +53,39 @@ function packGibberish(text) {
   return packPrefixes(Object.entries(dictionary).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0), true);
 }
 
-// One JSON object, split between groups so each compresses separately.
-function jsonSections(assets, groups) {
-  const keys = groups.flat();
-  if (keys.length !== assets.size || new Set(keys).size !== assets.size) throw new Error("Unexpected embedded asset");
-  if (!keys.length) return ["{}"];
-  const sections = groups.filter(group => group.length).map((group, index) => {
-    const entries = group.map(key => [key, assets.get(key)]);
-    return (index ? "," : "{") + JSON.stringify(Object.fromEntries(entries)).slice(1, -1);
-  });
-  sections[sections.length - 1] += "}";
-  return sections;
+// The first slot holds the icons, which are looked up by name. All
+// statically imported assets get an index after sorting, independent
+// of the order in which Vite finishes transforming individual files.
+function assetTable(assets, groups, icons) {
+  const slots = new Map();
+  const sections = ["[" + JSON.stringify(icons)];
+  for (const keys of groups) {
+    if (!keys.length) continue;
+    const values = keys.map(key => {
+      if (slots.has(key) || !assets.has(key)) throw new Error("Unexpected embedded asset " + key);
+      slots.set(key, slots.size + 1);
+      return assets.get(key);
+    });
+    sections.push("," + JSON.stringify(values).slice(1, -1));
+  }
+  if (slots.size !== assets.size) throw new Error("Missing embedded asset");
+  sections[sections.length - 1] += "]";
+  return { sections, slots };
+}
+
+async function iconTable() {
+  const file = new URL("../vendor/lucide-react-1.76.0/icons.json", import.meta.url);
+  const shapes = JSON.parse(await readFile(file, "utf8"));
+  const icons = {};
+  for (const name of Object.keys(shapes).sort()) {
+    const [nodes, ...aliases] = shapes[name];
+    // A plain path only needs its drawing instructions.
+    const packed = nodes.map(([tag, attrs]) =>
+      tag === "path" && typeof attrs.d === "string" && Object.keys(attrs).length === 1
+        ? attrs.d : [tag, attrs]);
+    icons[name] = [packed, ...aliases];
+  }
+  return icons;
 }
 
 // The plugin ships as one ES module. Pack its large text assets together
@@ -75,8 +97,10 @@ export function compressText() {
   const placeholder = "__LYSSNA_COMPRESSED_TEXT__";
   function embed(key, value) {
     assets.set(key, value);
+    // Encode paths as valid identifiers until renderChunk knows every index.
+    const token = "__LYSSNA_SLOT_" + Buffer.from(key).toString("hex") + "__";
     return {
-      code: `import assets from "${moduleId}"; export default assets[${JSON.stringify(key)}];`,
+      code: `import assets from "${moduleId}"; export default assets[${token}];`,
       map: null,
     };
   }
@@ -120,33 +144,30 @@ export function compressText() {
       return embed(id.slice(svg ? assetRoot.length : sourceRoot.length), text);
     },
     async renderChunk(code, chunk) {
-      if (!code.includes(placeholder)) return;
-      // The seasonal module also has styles, but uses its own SVGs.
-      if (chunk.moduleIds.includes(sourceRoot + "icons.ts")) {
-        const file = new URL("../vendor/lucide-react-1.76.0/icons.json", import.meta.url);
-        const shapes = JSON.parse(await readFile(file, "utf8"));
-        for (const [name, [nodes, ...aliases]] of Object.entries(shapes)) {
-          // A plain path only needs its drawing instructions. Keep complete
-          // attributes for other shapes and paths with additional styling.
-          const packed = nodes.map(([tag, attrs]) =>
-            tag === "path" && typeof attrs.d === "string" && Object.keys(attrs).length === 1
-              ? attrs.d : [tag, attrs]);
-          assets.set(name, [packed, ...aliases]);
-        }
+      if (!code.includes(placeholder)) {
+        if (code.includes("__LYSSNA_SLOT_")) throw new Error("Embedded assets must share one chunk");
+        return;
       }
+      // The seasonal module also has styles, but uses its own SVGs.
+      const icons = chunk.moduleIds.includes(sourceRoot + "icons.ts") ? await iconTable() : {};
       // Transform order depends on worker scheduling. Keep builds reproducible.
       // Group similar data within gzip's sliding window. Small stylesheets
-      // benefit most from being adjacent. Keep icon names in lexical order.
+      // benefit most from being adjacent.
       const keys = [...assets.keys()].sort();
       const sheets = keys.filter(key => key.endsWith(".css?inline"));
       sheets.sort((a, b) => assets.get(a).length - assets.get(b).length);
-      const icons = keys.filter(key => Array.isArray(assets.get(key)));
       const scripts = keys.filter(key => key.endsWith("?inline-script"));
       const paths = keys.filter(key => key.endsWith(".paths.json") || /\.svg(?:\?.*)?$/.test(key));
-      const groups = [scripts, icons, sheets, paths];
+      const groups = [scripts, sheets, paths];
       if (assets.has("gibberish")) groups.push(["gibberish"]);
       if (assets.has("shortcodes")) groups.push(["shortcodes"]);
-      const packed = await packAsset(jsonSections(assets, groups));
+      const { sections, slots } = assetTable(assets, groups, icons);
+      code = code.replace(/__LYSSNA_SLOT_([0-9a-f]+)__/g, (_, encoded) => {
+        const key = Buffer.from(encoded, "hex").toString();
+        if (!slots.has(key)) throw new Error("Unknown embedded asset " + key);
+        return String(slots.get(key));
+      });
+      const packed = await packAsset(sections);
       return { code: code.replace(placeholder, packed), map: null };
     },
   };

@@ -11,7 +11,7 @@ type LucideProps = SVGProps<SVGSVGElement> & {
 };
 
 export function packedIcon(name: keyof typeof shapes) {
-  const [nodes, ...aliases] = assets[name] as [LucideIconNode[], ...string[]];
+  const [nodes, ...aliases] = assets[0][name] as [LucideIconNode[], ...string[]];
   return createIcon(name, nodes, aliases);
 }
 
