@@ -1,7 +1,8 @@
 import { forgetExport, pendingExports, savedFile, saveExport, saveFile } from "./export-recovery";
 import { Spicetify } from "../enhancements/compat";
 import { exportProgress, type ExportTrack } from "./export-progress";
-import ExportWorker from "./stored-export-worker?worker&inline";
+import { createEmbeddedWorker } from "../inline-assets";
+import exportSource from "./stored-export-worker.ts?packed-worker";
 import type { ExportRequest } from "./stored-export-worker";
 import type { Host, Track, TtmlTrack } from "../host";
 import { localSongTags, spotifySongKey } from "../spotify-song";
@@ -25,25 +26,47 @@ function clean(text: string) {
 
 // Requests are sequential so a large playlist never queues multiple decoded songs.
 class WorkerFailure extends Error {}
-async function request<T>(worker: Worker, data: ExportRequest, signal?: AbortSignal): Promise<T> {
-  signal?.throwIfAborted();
-  let abort: (() => void) | undefined;
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      abort = () => reject(signal?.reason);
-      signal?.addEventListener("abort", abort, { once: true });
-      worker.onerror = () => reject(new WorkerFailure("Export worker stopped."));
-      worker.onmessageerror = () => reject(new WorkerFailure("Could not read the export result."));
-      worker.onmessage = event => event.data.error ? reject(new Error(event.data.error)) : resolve(event.data.value);
-      worker.postMessage(data);
-    });
-  } finally {
-    if (abort) signal?.removeEventListener("abort", abort);
-    worker.onerror = worker.onmessageerror = worker.onmessage = null;
+class ExportWorker {
+  private worker?: Worker;
+
+  constructor(private signal: AbortSignal) {}
+
+  async request<T>(data: ExportRequest): Promise<T> {
+    const { signal } = this;
+    signal.throwIfAborted();
+    // Cover downloads and skipped recordings never need to start a worker.
+    if (!this.worker) {
+      try {
+        this.worker = await createEmbeddedWorker(exportSource, signal);
+      } catch (error) {
+        signal.throwIfAborted();
+        throw new WorkerFailure("Could not start the export worker.", { cause: error });
+      }
+    }
+    const worker = this.worker;
+    let abort: (() => void) | undefined;
+    try {
+      signal.throwIfAborted();
+      return await new Promise<T>((resolve, reject) => {
+        abort = () => reject(signal.reason);
+        signal.addEventListener("abort", abort, { once: true });
+        worker.onerror = () => reject(new WorkerFailure("Export worker stopped."));
+        worker.onmessageerror = () => reject(new WorkerFailure("Could not read the export result."));
+        worker.onmessage = event => event.data.error ? reject(new Error(event.data.error)) : resolve(event.data.value);
+        worker.postMessage(data);
+      });
+    } finally {
+      if (abort) signal.removeEventListener("abort", abort);
+      worker.onerror = worker.onmessageerror = worker.onmessage = null;
+    }
+  }
+
+  terminate() {
+    this.worker?.terminate();
   }
 }
 
-async function prepare(host: Host, item: Item, format: RecordingFormat | "cover", worker: () => Worker,
+async function prepare(host: Host, item: Item, format: RecordingFormat | "cover", worker: ExportWorker,
   { song, fullOnly = !!song, signal, onSong }: {
     song?: PlaylistSong; fullOnly?: boolean; signal?: AbortSignal; onSong?: (track: TtmlTrack) => void;
   }) {
@@ -63,7 +86,7 @@ async function prepare(host: Host, item: Item, format: RecordingFormat | "cover"
   const playable = item.coverage?.legacy ?? item.coverage;
   if (fullOnly && duration && playable && !playable.sealed && !couldBeComplete(playable.frames, duration, playable.sampleRate)) return;
   const key = fullOnly ? await resolveRecording(item.key, duration) : item.key;
-  const audio = await request<SavedRecording | undefined>(worker(), { action: "read", key, duration }, signal);
+  const audio = await worker.request<SavedRecording | undefined>({ action: "read", key, duration });
   if (!audio || (fullOnly && !audio.full)) return;
   signal?.throwIfAborted();
   const metadata = await readRecordingMetadata(host, {
@@ -110,9 +133,9 @@ async function runJob(host: Host, job: ExportJob, controller: AbortController, r
       await exportSavedAudio(host, track, recording, job.format, writers);
       return { count: 1, skipped: 0, failed: 0 };
     }
-    const worker = new ExportWorker();
+    const worker = new ExportWorker(signal);
     try {
-      const file = await prepare(host, job.items[0], job.format, () => worker, { fullOnly: job.single === "complete", signal });
+      const file = await prepare(host, job.items[0], job.format, worker, { fullOnly: job.single === "complete", signal });
       checkJob(host, job, signal);
       if (!file) throw new Error("Recording unavailable.");
       const dot = file.name.lastIndexOf(".");
@@ -171,11 +194,10 @@ export function exportStored(host: Host, items: Item[], format: ExportJob["forma
 async function archive(host: Host, job: ExportJob, controller: AbortController, persistent: boolean, resume: boolean) {
   const { items, format, playlist } = job;
   const { signal } = controller;
+  const worker = new ExportWorker(signal);
   const progress = exportProgress(host, controller);
   let cache = persistent;
-  let instance: Worker | undefined;
-  const worker = () => instance ??= new ExportWorker();
-  const add = (path: string, blob: Blob, savedAt?: number) => request<void>(worker(), { action: "add", path, blob, savedAt }, signal);
+  const add = (path: string, blob: Blob, savedAt?: number) => worker.request<void>({ action: "add", path, blob, savedAt });
   try {
     const songs = new Map<string, PlaylistSong>();
     for (const song of playlist?.tracks ?? []) if (!songs.has(song.uri)) songs.set(song.uri, song);
@@ -231,9 +253,9 @@ async function archive(host: Host, job: ExportJob, controller: AbortController, 
       await add("playlist.json", new Blob([JSON.stringify({ ...playlist, order: "custom", tracks }, null, 2)]));
     }
     progress.update(null, items.length, items.length);
-    const archive = await request<Blob>(worker(), { action: "finish" }, signal);
+    const archive = await worker.request<Blob>({ action: "finish" });
     checkJob(host, job, signal);
     downloadStoredFile(archive, playlist?.name || (format === "cover" ? "Animated covers" : "Saved audio"), "zip");
     return { count: paths.size, skipped: items.length - paths.size, failed };
-  } finally { instance?.terminate(); progress.close(); }
+  } finally { worker.terminate(); progress.close(); }
 }

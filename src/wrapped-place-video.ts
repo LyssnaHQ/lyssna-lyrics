@@ -1,4 +1,5 @@
-import PlaceDecoder from "./wrapped-place-decoder.worker?worker&inline";
+import { createEmbeddedWorker } from "./inline-assets";
+import decoderSource from "./wrapped-place-decoder.worker.ts?packed-worker";
 
 export type SoftwareScene = {
   canvas: HTMLCanvasElement;
@@ -8,11 +9,11 @@ export type SoftwareScene = {
   onEnd?(): void;
 };
 
-export function playSoftwareScene({ canvas, paused, onTime, onFailure, onEnd }: SoftwareScene, parts: ArrayBuffer[], signal: AbortSignal) {
+export async function playSoftwareScene({ canvas, paused, onTime, onFailure, onEnd }: SoftwareScene, parts: ArrayBuffer[], signal: AbortSignal) {
   const file = new Blob(parts, { type: "video/mp4" });
   const context = canvas.getContext("2d", { alpha: false });
   if (!context || !globalThis.VideoFrame) throw new Error("Software video is unavailable.");
-  const worker = new PlaceDecoder();
+  const worker = await createEmbeddedWorker(decoderSource, signal);
   return new Promise<() => void>((resolve, reject) => {
     let next: VideoFrame | undefined;
     let animation = 0;

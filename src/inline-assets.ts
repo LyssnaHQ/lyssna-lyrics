@@ -21,3 +21,19 @@ export async function importModule<T>(source: Response): Promise<T> {
     URL.revokeObjectURL(url);
   }
 }
+
+export async function createEmbeddedWorker(packed: string, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const bytes = await inflate(packed).arrayBuffer();
+  signal.throwIfAborted();
+  const url = URL.createObjectURL(new Blob([bytes], { type: "text/javascript" }));
+  try {
+    return new Worker(url, { type: "module" });
+  } catch {
+    // Some extension hosts accept data workers but disable blob workers.
+    return new Worker("data:text/javascript;charset=utf-8," + encodeURIComponent(new TextDecoder().decode(bytes)),
+      { type: "module" });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
