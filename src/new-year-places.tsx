@@ -8,9 +8,8 @@ type Box = { x: number; y: number; w: number; h: number };
 function scatter(width: number, height: number, centre: Box, labels: Box[], scale: number) {
   const occupied = [centre];
   let seed = labels.length;
-  function random() {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
+  function nextSeed(value: number) {
+    return (Math.imul(value, 1664525) + 1013904223) >>> 0;
   }
   for (const label of labels) {
     const w = label.w * scale;
@@ -20,8 +19,10 @@ function scatter(width: number, height: number, centre: Box, labels: Box[], scal
     if (roomX < 0 || roomY < 0) return false;
     let best = 0;
     for (let attempt = 0; attempt < 120; attempt++) {
-      const x = h / 2 + random() * roomX;
-      const y = h / 2 + random() * roomY;
+      seed = nextSeed(seed);
+      const x = h / 2 + seed / 4294967296 * roomX;
+      seed = nextSeed(seed);
+      const y = h / 2 + seed / 4294967296 * roomY;
       let clearance = Infinity;
       for (const box of occupied) {
         const gap = Math.max(box.x - x - w, x - box.x - box.w, box.y - y - h, y - box.y - box.h);
