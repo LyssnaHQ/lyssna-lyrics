@@ -1,23 +1,24 @@
 import { upperBound } from "../timeline";
 import { activeLines, lineClock, lyricTimeline, placeGaps } from "./lyric-timeline";
-import { lyricDirection, rightToLeftSong } from "./text-direction";
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { rightToLeftSong } from "./text-direction";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Music2 } from "lucide-react";
 import { LyricAnimator, lyricEntryLead } from "./lyric-animator";
 import { useBlurDiagnostics } from "./blur-diagnostics";
 import { presetOf } from "./animator-tuning";
 import { frameDue } from "./frame-cap";
-import { HighlighterWords, markerColour, nextMarkerStarts, type InkFrames } from "./highlighter";
+import { markerColour, nextMarkerStarts, type InkFrames } from "./highlighter";
 import { LyricCountdown } from "./lyric-countdown";
 import { OverlayScrollbar } from "../overlay-scrollbar";
-import { appleWordTiming, LyricWord } from "./lyric-word";
 import { rainbowMode, watchLyricRows } from "./rainbow-text";
-import { glideScroll, GLIDE_MS, lineBlur, stepScroll, tuneMotion, vocalGap, wordGroups, type ScrollSpring, type VocalGap } from "./lyric-motion";
+import { glideScroll, GLIDE_MS, lineBlur, stepScroll, tuneMotion, vocalGap, type ScrollSpring, type VocalGap } from "./lyric-motion";
 import type { Line, Lyrics } from "./types";
 import { defaults, type Settings } from "../settings";
 import { LyricCredits } from "../credits";
 import type { PositionFrame } from "../playback";
-import { headingArtists, resolveSongVoices, singerInkWeight, type HeadingVoice } from "./voice-colors";
+import { resolveSongVoices } from "./voice-colors";
+import { LyricRow, SectionHeading } from "./lyric-row";
+import { useDistantRows } from "./use-distant-rows";
 
 export function WriterCredits({ names }: { names: string[] }) {
   if (!names.length) return null;
@@ -966,250 +967,6 @@ export function LyricsDisplay({
     </div>
   );
 }
-
-// Every line remains a seek target. Zero means plain text with natural
-// height until the row has been near enough to measure its animated words.
-function useDistantRows(scroll: { current: HTMLDivElement | null }, lyrics: Lyrics, settings: Settings,
-  reflow: { current: ((shift: number) => void) | undefined }, provisional: boolean, enabled: boolean) {
-  const [revision, refresh] = useState(0);
-  const layout = useMemo(() => ({}), [lyrics, enabled, revision, settings.lyric_size, settings.lyric_font,
-    settings.lyrics_font_enabled, settings.lyrics_wide_duet, settings.lyrics_animator, settings.lyrics_simple,
-    settings.lyrics_highlighter]);
-  const [snapshot, setSnapshot] = useState<{ layout: object; heights: Map<number, number> }>();
-  useLayoutEffect(() => {
-    const container = scroll.current;
-    const view = container?.ownerDocument.defaultView;
-    if (!enabled || !container || !view) return;
-    const rows = container.querySelectorAll<HTMLElement>(":scope > .lyric-line");
-    if (rows.length !== lyrics.lines.length) return;
-    const indices = new Map<Element, number>();
-    const heights = new Map<Element, number>();
-    const distant = new Set<Element>();
-    let live = true;
-    const publish = () => {
-      const sizes = new Map<number, number>();
-      for (const row of distant) sizes.set(indices.get(row)!, heights.get(row) ?? 0);
-      setSnapshot({ layout, heights: sizes });
-    };
-    // Leave room for fast scrolling and the marker's first measurement.
-    // Active vocals also stay mounted independently of this window.
-    const visibility = new view.IntersectionObserver(entries => {
-      if (!live) return;
-      for (const entry of entries) {
-        if (entry.isIntersecting) distant.delete(entry.target);
-        else distant.add(entry.target);
-      }
-      publish();
-    }, { root: container, rootMargin: provisional ? "160px 0px" : "320px 0px" });
-    // A resize or font swap invalidates even the heights of hidden lines.
-    // Always keep the first line fully laid out as a font size reference.
-    const invalidate = () => {
-      if (!live) return;
-      live = false;
-      refresh(value => value + 1);
-    };
-    let width: number | undefined;
-    let resizeTimer = 0;
-    const settle = () => {
-      // Keep offscreen placeholders during a drag. Rebuilding both observers
-      // on every width change repeatedly expands the same distant lyrics.
-      view.clearTimeout(resizeTimer);
-      resizeTimer = view.setTimeout(invalidate, 220);
-    };
-    const measure = new view.ResizeObserver(entries => {
-      if (!live) return;
-      let changed = false;
-      let shift = 0;
-      let resized = false;
-      for (const entry of entries) {
-        const row = entry.target;
-        if (row === container) {
-          if (width !== undefined && width !== entry.contentRect.width) settle();
-          width = entry.contentRect.width;
-          continue;
-        }
-        // Only cache natural heights. At fractional zoom a fixed placeholder
-        // can measure slightly shorter on every write, moving the scroll anchor.
-        if ((row as HTMLElement).style.height) continue;
-        const height = entry.borderBoxSize[0]?.blockSize;
-        if (!height || height === heights.get(row)) continue;
-        const previous = heights.get(row);
-        if (row === rows[0] && previous) settle();
-        if (previous && !resizeTimer) {
-          resized = true;
-          if ((row as HTMLElement).offsetTop + height <= container.scrollTop) shift += height - previous;
-        }
-        heights.set(row, height);
-        changed ||= distant.has(row);
-      }
-      if (changed) publish();
-      if (resized && !resizeTimer) reflow.current?.(shift);
-    });
-    measure.observe(container);
-    rows.forEach((row, i) => {
-      indices.set(row, i);
-      measure.observe(row, { box: "border-box" });
-      if (i > 0) visibility.observe(row);
-    });
-    container.ownerDocument.fonts.addEventListener("loadingdone", invalidate);
-    return () => {
-      live = false;
-      view.clearTimeout(resizeTimer);
-      container.ownerDocument.fonts.removeEventListener("loadingdone", invalidate);
-      measure.disconnect();
-      visibility.disconnect();
-    };
-  }, [enabled, layout, lyrics, scroll, provisional, reflow]);
-  return !enabled ? undefined : snapshot?.layout === layout ? snapshot.heights : null;
-}
-
-const SectionHeading = memo(function SectionHeading({ line, blur, voices }: {
-  line: Line; blur: number; voices?: readonly HeadingVoice[];
-}) {
-  return <div className={`lyric-section${line.opposite ? " opposite" : ""}`}
-    dir="auto" style={{ "--blur": `${blur}px` } as CSSProperties}>
-    <span className="rainbow-text">{line.section}{voices?.length ? " · " : ""}</span>
-    {voices?.length ? headingArtists(voices).map(({ before, name, rgb }, index) => <Fragment key={index}>
-      {before && <span className="rainbow-text">{before}</span>}
-      <span className="lyric-section-voice rainbow-text" style={{ "--voice-rgb": rgb } as CSSProperties}>{name}</span>
-    </Fragment>) : null}
-  </div>;
-});
-
-/** One lyric line. Memoised: while a song plays only the lines whose role,
- *  blur or ink changes render again, not every word of every line. */
-const LyricRow = memo(function LyricRow({
-  line,
-  distantHeight,
-  reviewIndex,
-  action,
-  playing,
-  readOnly,
-  past,
-  blur,
-  voiceGlow,
-  voiceRgb,
-  voiceRgbs,
-  synced,
-  highlighter,
-  inkFrames,
-  appleStyle,
-  followingStart,
-  time,
-}: {
-  line: Line;
-  distantHeight?: number;
-  reviewIndex?: number;
-  action: {
-    ref: (element: HTMLElement | null) => void;
-    click: () => void;
-  };
-  playing: boolean;
-  readOnly?: boolean;
-  past: boolean;
-  blur: number;
-  voiceGlow: 1 | "var(--voice-fade)" | undefined;
-  voiceRgb?: string;
-  voiceRgbs?: readonly string[];
-  synced: boolean;
-  highlighter: boolean;
-  inkFrames?: InkFrames;
-  appleStyle: boolean;
-  followingStart?: number;
-  time: number | "live";
-}) {
-  const Element = readOnly ? "div" : "button";
-  const inkWeight = useMemo(() => voiceRgb && singerInkWeight(voiceRgb), [voiceRgb]);
-  return (
-    <Element
-      ref={action.ref}
-      dir={lyricDirection(line.text, line.direction)}
-      className={`lyric-line ${playing ? "active" : ""} ${line.background ? "background-vocal" : ""} ${line.opposite ? "opposite" : ""} ${past ? "past" : ""}`}
-      data-voice-glow={voiceGlow !== undefined || undefined}
-      data-voice-color={voiceRgb ? "" : undefined}
-      data-lyric-distant={distantHeight !== undefined || undefined}
-      style={{
-        height: distantHeight || undefined,
-        boxSizing: "border-box",
-        overflow: distantHeight ? "hidden" : undefined,
-        "--blur": `${blur}px`,
-        "--voice-rgb": voiceRgb,
-        "--voice-ink-weight": inkWeight,
-        "--voice-presence": voiceGlow === 1 ? 1 : undefined,
-      } as CSSProperties}
-      onClick={readOnly ? undefined : action.click}
-      disabled={readOnly ? undefined : !synced && reviewIndex === undefined}
-      aria-disabled={readOnly ? undefined : !synced || undefined}
-      data-line-start={synced ? line.start_ms : undefined}
-      data-line-end={synced ? line.end_ms : undefined}
-      data-review-line={reviewIndex}
-      // Clicking seeks without taking focus, so Space stays with play and
-      // pause.
-      onMouseDown={readOnly ? undefined : (event) => event.preventDefault()}
-    >
-      <span className="lyric-main" style={voiceGlow === "var(--voice-fade)"
-        ? { "--voice-presence": voiceGlow } as CSSProperties : undefined}>
-        {distantHeight !== undefined ? <span className="lyric-plain">{line.text}</span> : highlighter ? (
-          <HighlighterWords line={line} time={time} frames={inkFrames} followingStart={followingStart} appleStyle={appleStyle} />
-        ) : (
-          <LyricWords line={line} appleStyle={appleStyle} voiceRgbs={voiceRgbs} reviewQuotes={reviewIndex !== undefined} />
-        )}
-      </span>
-      {line.reading && (
-        <span className="lyric-romanization sung" dir="auto">
-          {distantHeight !== undefined ? line.reading.text : <LyricWords line={line.reading} appleStyle={appleStyle} />}
-        </span>
-      )}
-      {line.translatedLine && (
-        <span className="lyric-translation sung" dir="auto">
-          {distantHeight !== undefined ? line.translatedLine.text : <LyricWords line={line.translatedLine} appleStyle={appleStyle} />}
-        </span>
-      )}
-    </Element>
-  );
-});
-
-const LyricWords = memo(function LyricWords({ line, appleStyle, reviewQuotes, voiceRgbs }: {
-  line: Line;
-  appleStyle: boolean;
-  reviewQuotes?: boolean;
-  voiceRgbs?: readonly string[];
-}) {
-  const groups = useMemo(() => wordGroups(line.words), [line]);
-  if (!line.words.length)
-    return <span className="lyric-plain">{line.text.split(/(\s+)/u).map((part, index) => part.trim()
-      ? <span className={reviewQuotes ? "review-plain-word" : undefined} key={index}>{part}</span> : part)}</span>;
-  return (
-    <>
-      {groups.flatMap((group, index) => {
-        const appleTiming = appleStyle ? appleWordTiming(group) : undefined;
-        // A long hyphenated run like "no-oh-oh-oh" wraps at its hyphens
-        // instead of moving to a line of its own.
-        const runs: (typeof group)[] = [[]];
-        group.forEach((word, part) => {
-          runs.at(-1)!.push(word);
-          if (part < group.length - 1 && /[-‐]$/u.test(word.text))
-            runs.push([]);
-        });
-        let offset = 0;
-        return runs.map((run, piece) => {
-          const at = offset;
-          offset += run.length;
-          return (
-            <LyricWord
-              key={`${index}-${piece}`}
-              words={run}
-              offset={at}
-              total={group.length}
-              appleTiming={appleTiming}
-              voiceRgbs={voiceRgbs}
-            />
-          );
-        });
-      })}
-    </>
-  );
-});
 
 const SKELETON_WIDTHS = [71, 56, 87, 48, 76, 63, 90, 52, 69, 81, 59, 74];
 /** Placeholder lines where the lyrics will land, while they are fetched. */
