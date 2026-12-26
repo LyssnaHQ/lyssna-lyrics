@@ -4,7 +4,7 @@ import { blurOnEnter, cancelEvent, preventDefault, stopPropagation } from "../li
 import { readLocalJson, writeLocalJson } from "../local-storage";
 import { type creatorTimeline, previewTimeline } from "./creator-timeline";
 import { spectrumAnnotations } from "./spectrum-words";
-import { spectrumLabels } from "./spectrum-labels";
+import { createSpectrumLabels } from "./spectrum-labels";
 import { vocalLanes } from "./vocal-lanes";
 import { creatorPreferenceChanged } from "./preference-event";
 import { Dropdown } from "../dropdown";
@@ -694,12 +694,13 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const lanes = useMemo(() => vocalLanes(shownLines, rowCount), [shownLines, rowCount]);
   const shownTimeline = useMemo(() => previewTimeline(timeline, lines, shownLines), [timeline, lines, shownLines]);
   const { line: cursorLine, unit: cursorUnit } = cursor;
-  const visibleLines = useMemo(() => spectrumLabels({
-    timeline: shownTimeline, fromMs, toMs, lanes, cursorLine, cursorUnit, picked,
+  const labels = useMemo(() => createSpectrumLabels({
+    timeline: shownTimeline, lanes, cursorLine, cursorUnit, picked,
     everyLine, wordRgb, romanizationMode, displayedReadings,
-  }), [shownTimeline, fromMs, toMs, lanes, cursorLine, cursorUnit, picked,
+  }), [shownTimeline, lanes, cursorLine, cursorUnit, picked,
     everyLine, wordRgb, romanizationMode, displayedReadings]);
 
+  const visibleLines = useMemo(() => labels(fromMs, toMs), [labels, fromMs, toMs]);
   // Audio tiles can arrive independently while the labels stand still.
   const annotations = useMemo(() => spectrumAnnotations(
     visibleLines, zoom, plotHeight, romanizationMode, selectedKeys, wordActions,

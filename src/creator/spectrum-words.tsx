@@ -1,7 +1,7 @@
 import { cancelEvent, stopPropagation } from "../listen";
 import { memo, type RefObject } from "react";
 import type { LanguageMode } from "../lyssna/language-mode";
-import type { spectrumLabels, SpectrumSegment as Segment } from "./spectrum-labels";
+import type { SpectrumLine, SpectrumSegment as Segment } from "./spectrum-labels";
 import { formatTime, type Cursor } from "./ttml-creator-model";
 
 interface WordProps {
@@ -34,6 +34,7 @@ function labelTitle({ source, text, start, end }: Segment) {
 function sameWords(a: WordProps, b: WordProps) {
   if (a.actions !== b.actions || a.zoom !== b.zoom ||
       a.reading !== b.reading || a.segments.length !== b.segments.length) return false;
+  if (a.segments === b.segments && a.selectedKeys === b.selectedKeys) return true;
   for (let i = 0; i < a.segments.length; i++) {
     const x = a.segments[i], y = b.segments[i];
     // The key identifies the cursor and distinguishes whole-line labels.
@@ -100,7 +101,7 @@ const SpectrumWords = memo(function SpectrumWords({
 
 // Background stripes sit below all word handles, including other voices.
 export function spectrumAnnotations(
-  visibleLines: ReturnType<typeof spectrumLabels>,
+  visibleLines: SpectrumLine[],
   zoom: number,
   plotHeight: number,
   romanizationMode: LanguageMode,
