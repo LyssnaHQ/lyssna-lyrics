@@ -166,6 +166,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 8b761326 | Match only the needed settings search fields | 2,605,624 | 1,332.86 |
 | 7d17068e | Skip control preparation on inactive tabs | 2,605,754 | 1,332.95 |
 | 4657d6a2 | Extract panel row preparation and restoration | 2,606,015 | 1,332.99 |
+| c12280a5 | Separate the gravity scene from lyric rendering | 2,605,831 | 1,333.10 |
+| 8b08c68c | Reuse measured words between frames | 2,606,019 | 1,333.19 |
+| dec44b59 | Reuse gravity bodies during placement | 2,606,153 | 1,333.25 |
+| 6c547f47 | Wrap rows without intermediate index arrays | 2,606,195 | 1,333.26 |
 
 ## Clean builds at 6761838c
 
@@ -406,6 +410,13 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - Compared the registry and storage behavior with 6917a069. All 120 registrations, 206 lookup keys and 2,520 simulated transitions matched, including channel changes, category visits, dismissals and expiry. For 15,450 submenu lookups the median fell from 25.70 to 0.13 ms. Initializing 500 times took 4.74 vs 6.06 ms. Keeping all 120 entry pairs in memory was faster in that batch but startup ordinarily runs once. Kept the key list alone.
 - Compared 16,800 production React row trees with simulated context plus 25,000 search results. For 24,000 row preparations, no query took 6.45 vs 13.34 ms, two matching terms took 9.52 vs 16.39 ms and a missing term took 2.49 vs 6.69 ms. These calls exclude React reconciliation. The matcher caches only the most recent query and folds each field at most once per call.
 - Compared visible sections, badge ordering, restored rows and click action payloads over 950 generated panel states against 8b761326. On 300 preparations, a single tab fell from 5.93 to 0.46 ms without badges and from 5.95 to 1.59 ms with unread badges. Search across tabs fell from 5.26 to 3.45 ms. Restoring hidden settings fell from 5.58 to 2.68 ms. The paired benchmark isolates row preparation with generated elements and excludes the cost of creating the initial list of settings. Row and panel medians used 19 alternating samples.
+
+## Space Gravity scene
+
+- Separated the stage and animation loop from React. A Vite build replayed identical random inputs and simulated DOM measurements against 5a6e298e. All 4,128 frame snapshots matched, including body states, transform writes, reveal state, baseline counts, SVG paths and styles. The runs cover resizes, delayed observations, removal, reattachment, motion changes, seeks and window movement. They exclude browser layout, React reconciliation and GPU time.
+- For 18 words, 3,000 stationary frames fell from 17.19 to 1.13 ms and 1,000 moving frames from 9.19 to 7.76 ms. With 50 words the corresponding batches of 3,000 and 500 frames fell from 44.30 to 2.54 ms and 15.10 to 13.51 ms. For 600 frames with SVG links, 18 stationary words took 9.67 vs 6.27 ms. Moving links remained near 28 ms. Link animation still runs on every eligible frame.
+- Across 21,600 seeded placements, including dense stages, obstacles, artwork and rotated neighbors, final positions and motion matched 8b08c68c. Reusing a trial object helped. Reusing the word itself and replaying the best blocked position took less space. For 550 batches of 50 stationary words the median fell from 15.63 to 4.95 ms. For 500 batches of 18 moving words it fell from 4.93 to 3.40 ms. The dense case stayed around 68 ms.
+- Row wrapping matched 10,000 layouts against dec44b59. For 5,000 wraps the median fell from 3.54 to 1.87 ms. Timings use 13 alternating sample pairs after four warmups. The combined pass adds 180 bytes.
 
 ## Follow-up measurements
 
