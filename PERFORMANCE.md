@@ -84,6 +84,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | a1f63b51 | Reuse vocal ranges during edits | 2,620,220 | 1,338.43 |
 | aa93126c | Score timing assistance in a seven-slice ring | 2,620,356 | 1,338.52 |
 | e4ca3a95 | Pack player artwork with shared assets | 2,610,641 | 1,338.06 |
+| 5a9324a7 | Reuse unchanged spans during edits | 2,610,714 | 1,338.12 |
+| 77999850 | Index ordered and paired vocals directly | 2,611,053 | 1,338.28 |
+| 62e28c30 | Cache authored end labels | 2,611,052 | 1,338.29 |
+| 35ed267a | Check clipping while converting to PCM | 2,611,198 | 1,338.39 |
 
 ## Clean builds at 6761838c
 
@@ -185,6 +189,14 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Vocal lanes.** Matched 206,845 layouts against d7550965 on 615 drafts including reversed and repeated lines, missing or invalid times and different height limits. Eleven-run medians for 120 single-line edits on 500 lines of 12 words fell from 16.75 to 3.81 ms for ordered leads, 27.07 to 7.64 ms with backing, 31.32 to 10.17 ms for dense lines, 38.08 to 17.46 ms for shuffled lines and 84.08 to 31.32 ms for backing alone. After forced GC the cache added about 27 KiB per draft. Dropped copies of individual words to limit retained memory. A cold batch of 16 ordered drafts fell from 3.36 to 1.75 ms.
 - **Timing assistance.** Matched 54,000 lookups against a1f63b51, including 33,546 hits. Peak typed storage for 39 slices fell from 2,667 to 772 bytes. Eleven-run medians for 750 lookups fell from 7.47 to 4.15 ms for full tiles, 7.33 to 3.91 ms for voice, 6.20 to 3.15 ms with gaps and 6.95 to 3.68 ms for mixed dimensions. Precomputing offsets alone took 4.68 ms for full tiles. Keeping all scores took 4.42 ms.
 - **Player artwork.** All 15 path strings, four Vite SVG URLs and 107 rendered React trees matched aa93126c. The isolated install reproduced the workspace bundle byte for byte. The standalone event build remained 34,493 bytes.
+
+## Timing previews and recording
+
+- **Preview edits.** Matched 63,000 playback and viewport queries against fb99b16a across 10,500 moves and edge edits including detached neighbors, partial timings and changed drafts. Eleven-run medians for 240 edits and window queries fell from 34.57 to 4.17 ms for 500 ordered lines, 49.40 to 12.34 ms shuffled and 204.96 to 17.71 ms for 2,000 ordered lines.
+- **Vocal index.** Matched 1,322,726 entries against 5a9324a7 including ties, invalid timestamps, backing vocals, reversed and shuffled lines. A bounded insertion sort slowed short reversed lists. Checking for adjacent swaps first kept larger rearrangements on the stable native sort. For 300 builds of a 500-line index, medians fell from 5.31 to 3.51 ms ordered, 11.77 to 5.04 ms with backing just before leads, and 26.02 to 25.16 ms shuffled. The 500-line ordered preview benchmark fell again from 4.14 to 2.54 ms.
+- **End labels.** Matched 44,634 values and 720,810 timing boundaries against 77999850. For 300,000 lookups, medians fell from 3.50 to 1.28 ms for complete word timing, 6.55 to 1.22 ms for line timing and 23.26 to 1.24 ms for unfinished words. Excludes React rendering.
+- **Capture.** Matched 21,386,536 converted samples, clipping flags and first-audible indices against 62e28c30 including every signed 24-bit half step, random Float32 bit patterns and silence. Eleven-run medians for 140 batches of 9,600 samples fell from 10.65 to 2.91 ms for unclipped signal, 16.76 to 4.15 ms for opening silence and 3.87 to 2.90 ms for clipped signal after reporting. This measures conversion and detection only.
+- **Minifier.** Three more passes on the e4ca3a95 payload saved zero bytes. Kept the single pass.
 
 ## Follow-up measurements
 
