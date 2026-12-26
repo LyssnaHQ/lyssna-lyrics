@@ -12,6 +12,7 @@
  */
 
 import { isEmphasis, type AnimatedWord } from "./lyric-motion";
+import { buffersFor, pack, unpack, VALUES } from "./space-gravity-buffers";
 import { lyricEngine } from "./lyric-engine";
 import type { Word } from "./types";
 
@@ -60,80 +61,6 @@ export interface Body {
 }
 type Axis = "x" | "y";
 type Exit = "left" | "right" | "top" | "bottom";
-
-const KEYS = [
-  "seed",
-  "lineStart",
-  "order",
-  "x",
-  "y",
-  "vx",
-  "vy",
-  "angle",
-  "spin",
-  "bounces",
-  "speed",
-  "width",
-  "height",
-  "baseRadius",
-  "radius",
-  "scale",
-  "naturalX",
-  "naturalY",
-] as const satisfies readonly (keyof Body)[];
-const VALUES = KEYS.length;
-
-function pack(bodies: Body[], buffer?: Float64Array) {
-  const length = bodies.length * VALUES;
-  const values = buffer?.length === length ? buffer : new Float64Array(length);
-  bodies.forEach((body, index) => {
-    for (let key = 0; key < VALUES; key += 1)
-      values[index * VALUES + key] = body[KEYS[key]];
-  });
-  return values;
-}
-
-/** Writes engine values back in place, keeping any extra view state. */
-function unpack(bodies: Body[], values: ArrayLike<number>, from = 0) {
-  bodies.forEach((body, index) => {
-    for (let key = 0; key < VALUES; key += 1)
-      body[KEYS[key]] = values[from + index * VALUES + key];
-  });
-}
-
-const rectValues = (rect: Rect | undefined) =>
-  rect ? [rect.left, rect.top, rect.right, rect.bottom] : [NaN, NaN, NaN, NaN];
-
-// Each measurement creates a fresh field. The WASM bindings copy these
-// inputs synchronously, so frames between measurements can reuse them.
-interface FrameBuffers {
-  geometry: Float64Array;
-  active?: Float64Array;
-  exiting?: Float64Array;
-}
-
-const frameBuffers = new WeakMap<Field, FrameBuffers>();
-
-function buffersFor(field: Field): FrameBuffers {
-  let buffers = frameBuffers.get(field);
-  if (!buffers) {
-    buffers = { geometry: fieldValues(field) };
-    frameBuffers.set(field, buffers);
-  }
-  return buffers;
-}
-
-function fieldValues(field: Field) {
-  return Float64Array.from([
-    field.bounds.width,
-    field.bounds.height,
-    ...rectValues(field.area),
-    ...rectValues(field.layout),
-    ...rectValues(field.cover),
-    ...rectValues(field.footer),
-    ...(field.blockers ?? []).flatMap(rectValues),
-  ]);
-}
 
 export const GRAVITY = {
   edgePadding: 18,
