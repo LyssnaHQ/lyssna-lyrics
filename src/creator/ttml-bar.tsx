@@ -166,10 +166,9 @@ export function CreatorSpectrogramToggle({ open, id, onToggle }: { open: boolean
   </button>;
 }
 
-export interface BarSpan {
+interface BarSpan {
   start: number;
   end: number;
-  current: boolean;
 }
 
 export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, track, speedControl }: {
@@ -207,37 +206,25 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
     const reach = middle - 4;
     const columns = Math.ceil(width);
     const level = new Float32Array(columns + 1);
-    for (let left = 0; left <= columns; left++) {
-      let loud = 0;
-      if (peaks?.length) {
-        const from = Math.floor((left / width) * peaks.length);
-        const to = Math.max(
-          from + 1,
-          Math.floor(((left + 1) / width) * peaks.length),
-        );
-        for (let index = from; index < to && index < peaks.length; index++)
-          loud = Math.max(loud, peaks[index] / 255);
+    if (peaks?.length) {
+      let from = 0;
+      for (let left = 0; left < columns; left++) {
+        const next = Math.floor(((left + 1) / width) * peaks.length);
+        const to = Math.min(peaks.length, Math.max(from + 1, next));
+        let loud = 0;
+        for (let index = from; index < to; index++) loud = Math.max(loud, peaks[index]);
+        level[left] = loud / 255;
+        from = next;
       }
-      level[left] = loud;
+    }
+    function radius(left: number) {
+      const near = (level[Math.max(0, left - 1)] + level[left] * 2 + level[Math.min(columns, left + 1)]) / 4;
+      return Math.max(0.5, near * reach);
     }
     const path = new Path2D();
     path.moveTo(0, middle);
-    for (let left = 0; left <= columns; left++) {
-      const near =
-        (level[Math.max(0, left - 1)] +
-          level[left] * 2 +
-          level[Math.min(columns, left + 1)]) /
-        4;
-      path.lineTo(left, middle - Math.max(0.5, near * reach));
-    }
-    for (let left = columns; left >= 0; left--) {
-      const near =
-        (level[Math.max(0, left - 1)] +
-          level[left] * 2 +
-          level[Math.min(columns, left + 1)]) /
-        4;
-      path.lineTo(left, middle + Math.max(0.5, near * reach));
-    }
+    for (let left = 0; left <= columns; left++) path.lineTo(left, middle - radius(left));
+    for (let left = columns; left >= 0; left--) path.lineTo(left, middle + radius(left));
     path.closePath();
     return path;
   }, [width, height, peaks]);
@@ -257,7 +244,6 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
     context.fillStyle = "#1ed76066";
     context.fill(envelope);
     for (const line of spans) {
-      if (!line.current) continue;
       const left = x(line.start);
       const right = Math.max(left + 1, x(line.end));
       context.fillStyle = "#1ed76033";

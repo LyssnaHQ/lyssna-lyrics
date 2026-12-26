@@ -2774,7 +2774,7 @@ export function TtmlCreator({
     const selected = [];
     for (const index of indices) {
       const span = rowTiming.spans[index];
-      if (span) selected.push({ start: span.start - heard, end: span.end - heard, current: true });
+      if (span) selected.push({ start: span.start - heard, end: span.end - heard });
     }
     return selected;
   }, [rowTiming, cursor.line, picked, heard]);
