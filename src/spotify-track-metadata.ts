@@ -8,21 +8,27 @@ const decoder = new TextDecoder();
 type TrackMetadata = Partial<TtmlTrack> & { isrcs: string[] };
 const cache = new Map<string, Promise<TrackMetadata | undefined>>();
 
+const canonicalIsrc = /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/;
+
 export function normalizeIsrc(value?: string) {
   if (typeof value !== "string") return;
-  const isrc = value?.trim().replaceAll("-", "").toUpperCase();
-  return isrc && /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(isrc) ? isrc : undefined;
+  if (value.length === 12 && canonicalIsrc.test(value)) return value;
+  const isrc = value.trim().replaceAll("-", "").toUpperCase();
+  if (isrc.length === 12 && canonicalIsrc.test(isrc)) return isrc;
 }
 
+type NativeArtist = { name: string; gid?: string };
+type ExternalId = { type: string; id: string };
+type Alternative = { external_id?: ExternalId[] };
 type NativeTrack = {
   name?: string;
-  artist?: { name: string; gid?: string }[];
+  artist?: NativeArtist[];
   number?: number;
   disc_number?: number;
   duration?: number;
   explicit?: boolean;
-  external_id?: { type: string; id: string }[];
-  alternative?: { external_id?: NativeTrack["external_id"] }[];
+  external_id?: ExternalId[];
+  alternative?: Alternative[];
   album?: {
     name?: string;
     artist?: { name: string }[];
@@ -30,12 +36,14 @@ type NativeTrack = {
     label?: string;
     date?: { year?: number; month?: number; day?: number };
     cover_group?: { image?: { file_id?: string; width?: number; height?: number }[] };
-    external_id?: { type: string; id: string }[];
+    external_id?: ExternalId[];
     copyright?: { type: string; text: string }[];
   };
 };
 
-function* fields(bytes: Uint8Array): Generator<[number, Uint8Array | number]> {
+type Field = Uint8Array | number;
+
+function readFields(bytes: Uint8Array, handlers: Record<number, (field: Field) => void>) {
   let offset = 0;
   function varint() {
     let value = 0;
@@ -48,15 +56,19 @@ function* fields(bytes: Uint8Array): Generator<[number, Uint8Array | number]> {
   }
   while (offset < bytes.length) {
     const tag = varint();
-    const number = tag >>> 3;
+    const visit = handlers[tag >>> 3];
     switch (tag & 7) {
-      case 0: yield [number, varint()]; break;
+      case 0: {
+        const value = varint();
+        visit?.(value);
+        break;
+      }
       case 1: offset += 8; break;
       case 2: {
         const length = varint();
         if (length > bytes.length - offset) throw new Error("Invalid Spotify metadata length.");
         const end = offset + length;
-        yield [number, bytes.subarray(offset, end)];
+        visit?.(bytes.subarray(offset, end));
         offset = end;
         break;
       }
@@ -66,43 +78,59 @@ function* fields(bytes: Uint8Array): Generator<[number, Uint8Array | number]> {
   }
 }
 
-const fieldText = (field: Uint8Array | number | undefined) => field instanceof Uint8Array ? decoder.decode(field) : "";
-const signed = (field: Uint8Array | number) => typeof field === "number" ? (field >>> 1) ^ -(field & 1) : undefined;
+const fieldText = (field: Field | undefined) => field instanceof Uint8Array ? decoder.decode(field) : "";
+const signed = (field: Field) => typeof field === "number" ? (field >>> 1) ^ -(field & 1) : undefined;
+
+// Artist and external ID records both store their data in fields 1 and 2.
+// Keep the last occurrence of each, including when they arrive out of order.
+function readPair(bytes: Uint8Array) {
+  const pair: Field[] = [];
+  readFields(bytes, {
+    1: value => pair[0] = value,
+    2: value => pair[1] = value,
+  });
+  return pair;
+}
 
 function readExternalId(bytes: Uint8Array) {
-  const fieldsByNumber = new Map(fields(bytes));
-  return { type: fieldText(fieldsByNumber.get(1)), id: fieldText(fieldsByNumber.get(2)) };
+  const [type, id] = readPair(bytes);
+  return { type: fieldText(type), id: fieldText(id) };
 }
 
 function fromProtobuf(bytes: Uint8Array): NativeTrack {
-  const track: NativeTrack = { external_id: [], artist: [], alternative: [] };
-  for (const [number, field] of fields(bytes)) {
-    if (number === 2) track.name = fieldText(field);
-    if (number === 4 && field instanceof Uint8Array) {
-      const artist = new Map(fields(field));
-      const gid = artist.get(1);
-      track.artist!.push({ name: fieldText(artist.get(2)), gid: gid instanceof Uint8Array && gid.length === 16
-        ? bytesToHex(gid) : undefined });
-    }
-    if (number === 5) track.number = signed(field);
-    if (number === 6) track.disc_number = signed(field);
-    if (number === 7) track.duration = signed(field);
-    if (number === 9) track.explicit = field === 1;
-    if (number === 10 && field instanceof Uint8Array) {
-      track.external_id!.push(readExternalId(field));
-    }
-    if (number === 13 && field instanceof Uint8Array) {
-      const externalIds = [];
-      for (const [tag, value] of fields(field)) {
-        if (tag === 10 && value instanceof Uint8Array) externalIds.push(readExternalId(value));
-      }
-      track.alternative!.push({ external_id: externalIds });
-    }
-  }
+  const artist: NativeArtist[] = [];
+  const external_id: ExternalId[] = [];
+  const alternative: Alternative[] = [];
+  const track: NativeTrack = { external_id, artist, alternative };
+  readFields(bytes, {
+    2: field => track.name = fieldText(field),
+    4: field => {
+      if (!(field instanceof Uint8Array)) return;
+      const [gid, name] = readPair(field);
+      artist.push({ name: fieldText(name), gid: gid instanceof Uint8Array && gid.length === 16 ? bytesToHex(gid) : undefined });
+    },
+    5: field => track.number = signed(field),
+    6: field => track.disc_number = signed(field),
+    7: field => track.duration = signed(field),
+    9: field => track.explicit = field === 1,
+    10: field => {
+      if (field instanceof Uint8Array) external_id.push(readExternalId(field));
+    },
+    13: field => {
+      if (!(field instanceof Uint8Array)) return;
+      const externalIds: ExternalId[] = [];
+      readFields(field, {
+        10: value => {
+          if (value instanceof Uint8Array) externalIds.push(readExternalId(value));
+        },
+      });
+      alternative.push({ external_id: externalIds });
+    },
+  });
   return track;
 }
 
-function artistMetadata({ name, gid }: NonNullable<NativeTrack["artist"]>[number]) {
+function artistMetadata({ name, gid }: NativeArtist) {
   if (!gid || !/^[a-f0-9]{32}$/i.test(gid)) return { name };
   return { name, uri: "spotify:artist:" + spotifyId(gid) };
 }
@@ -113,19 +141,27 @@ function normalize(raw: NativeTrack, id: string): TrackMetadata {
   const release = date?.year && [date.year, date.month, date.month ? date.day : undefined]
     .filter(Boolean).map((part) => String(part).padStart(2, "0")).join("-");
   const albumId = (type: string) => album?.external_id?.find((entry) => entry.type?.toLowerCase() === type)?.id;
-  const codes = (tracks: Pick<NativeTrack, "external_id">[]) => tracks.flatMap(track =>
-    (track.external_id ?? []).flatMap(({ type, id }) => {
-      const isrc = type?.toLowerCase() === "isrc" && normalizeIsrc(id);
-      return isrc ? [isrc] : [];
-    }),
-  );
-  const primary = codes([raw]);
-  const isrcs = [...new Set([...primary, ...codes(raw.alternative ?? [])])];
+  const codes = new Set<string>();
+  function collectIsrcs(ids?: ExternalId[]) {
+    let first: string | undefined;
+    if (!ids) return;
+    for (const { type, id } of ids) {
+      if (type?.toLowerCase() !== "isrc") continue;
+      const code = normalizeIsrc(id);
+      if (!code) continue;
+      first ??= code;
+      codes.add(code);
+    }
+    return first;
+  }
+  // Alternative recordings are lookup candidates, never the primary ISRC.
+  const primary = collectIsrcs(raw.external_id);
+  if (raw.alternative) for (const alt of raw.alternative) collectIsrcs(alt.external_id);
   return {
     uri: `spotify:track:${id}`, name: raw.name, artists: raw.artist?.filter(({ name }) => !!name).map(artistMetadata),
     duration_ms: raw.duration,
     track_number: raw.number, disc_number: raw.disc_number, explicit: raw.explicit,
-    external_ids: { isrc: primary[0] }, isrcs,
+    external_ids: { isrc: primary }, isrcs: [...codes],
     album: album && {
       name: album.name, album_type: album.type?.toLowerCase(), label: album.label, release_date: release || undefined,
       artists: album.artist?.filter(({ name }) => !!name), copyrights: album.copyright,
