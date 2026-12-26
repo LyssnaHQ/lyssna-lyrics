@@ -35,7 +35,7 @@ function propsFactory([fields, name]) {
     args.push(arg);
     return JSON.stringify(key) + ": " + arg;
   });
-  return `export function ${name}(${args.join(", ")}) { return { ${entries.join(", ")} }; }`;
+  return `export const ${name} = (${args.join(", ")}) => ({ ${entries.join(", ")} });`;
 }
 
 const moduleId = "virtual:lyssna-tags";
@@ -55,12 +55,14 @@ export function shareElements() {
       if (id !== "\0" + moduleId) return;
       return [
         'import { createElement, Fragment } from "react";',
-        `export const ${prefix}fragment = /* @__PURE__ */ createElement.bind(undefined, Fragment, null);`,
+        "const bindBare = type => createElement.bind(undefined, type, null);",
+        `export const ${prefix}fragment = /* @__PURE__ */ bindBare(Fragment);`,
         ...Array.from(bareTags, tag =>
-          `export const ${prefix}bare_${tag} = /* @__PURE__ */ createElement.bind(undefined, "${tag}", null);`),
+          `export const ${prefix}bare_${tag} = /* @__PURE__ */ bindBare("${tag}");`),
         ...Array.from(props, propsFactory),
+        "const bindTag = type => createElement.bind(undefined, type);",
         ...Array.from(tags, tag =>
-          `export const ${prefix}${tag} = /* @__PURE__ */ createElement.bind(undefined, "${tag}");`),
+          `export const ${prefix}${tag} = /* @__PURE__ */ bindTag("${tag}");`),
       ].join("\n");
     },
     transform(code, id) {
