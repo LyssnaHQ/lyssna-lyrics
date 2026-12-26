@@ -206,6 +206,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | c4b0ce20 | Share standard function bindings in the main build | 2,585,707 | 1,333.56 |
 | 2104557e | Prepare spline segments and rest samples with each preset | 2,585,745 | 1,333.64 |
 | 6888e396 | Apply the letter wave only to reached slots | 2,585,817 | 1,333.68 |
+| 905e5db5 | Share translation selection and line normalization | 2,585,876 | 1,333.71 |
+| aed65ebe | Reuse the translation query encoder | 2,585,859 | 1,333.71 |
+| 510c9344 | Reuse spectrogram control elements across viewport updates | 2,585,888 | 1,333.77 |
+| e31d2138 | Reuse creator footer buttons while resizing | 2,585,875 | 1,333.76 |
 
 ## Clean builds at 6761838c
 
@@ -520,6 +524,13 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **Build checks.** Restoring the original names at 2,364 references in unminified output left one difference across 76,106 lines. A constant count of 15 is now calculated at runtime. Keeping that constant folded added 411 bytes. Motion and recording timeline output matched over 37,200 synthetic comparisons. Alternating medians in ms were 304.09 to 307.69 for nine build pairs and 29.85 to 29.80 for 31 Node parse pairs. A clean archive matched the local SHA-256. The events build stayed at 34,456 bytes. Against archived master, full Node gzip was 1,622,209 to 1,342,339 bytes and median module parse over 21 pairs was 43.23 to 30.30 ms at c4b0ce20.
 - **Splines.** Solve in place, prepare segment coefficients during tuning and reuse samples at 0 and 1. An initial equality check changed the sign of zero in an edge case. Using Object.is preserved all 142,300 numeric samples, including nonfinite values and extrapolation. All 46,800 synthetic motion outputs matched across presets and randomized custom settings. In 17 alternating minified Vite pairs, median ms were 4.17 to 2.26 for 2,700 preset builds, 9.29 to 9.11 for 500,000 direct samples, 6.70 to 6.20 for 32,000 letter waves, 3.22 to 1.96 for 45,000 countdowns and 6.88 to 5.87 for 160,000 words.
 - **Held words.** Keep the original floating-point slot boundaries and write resting goals separately. Skipping untouched slots in the wave avoids a second timing scan. Rejected a combined loop that slowed finished words. Matched 51,140 boundary and scratch reuse cases plus 46,800 motion outputs. In 23 alternating pairs of 60,000 calls, active waves of 4, 16 and 32 letters took 6.00 to 6.00, 14.32 to 12.42 and 24.79 to 20.57 ms. Mixed 32-letter playback took 17.91 to 14.37 ms and finished waves took 5.98 to 3.43 ms. These isolate calculation time, excluding Spotify rendering.
+
+## Translation and spectrogram controls
+
+- **Translation selection.** Shared request logic now stops at the playback limit and skips redundant normalization of unchanged draft lines. Review previews still restrict requests to submitted text. Compared whitespace handling over all UTF-16 code units and matched 750 synthetic playback, review and creator results. In 13 alternating pairs with 140 plain lines, 340 preview selections took 8.10 to 3.07 ms, 240 review selections 8.98 to 3.07 ms and 65 creator selection and merge passes 13.67 to 3.89 ms. On mixed punctuation and Unicode the same figures were 8.40 to 8.34, 8.71 to 8.23 and 11.01 to 5.32 ms. One Japanese preview workload was slightly slower at 6.61 to 6.70 ms. A separate precheck for whitespace slowed mixed input and was dropped.
+- **Batching.** Reused one URLSearchParams per request. Matched 971 local URL lists across all UTF-16 code units, malformed input and batch boundaries. In 15 alternating pairs on 250 lines, 170 URL generation passes went from 20.90 to 15.04 ms on plain text and 18.76 to 12.83 ms on Japanese. A manual encoder was faster but added 169 bytes over the first reuse version and duplicated browser rules. No translation service calls.
+- **Controls.** Matched 2,000 generated button layouts, 1,500 changes and 11,119 callback events using production React elements with simulated hook dependency comparison. Compared rendered props with absent and undefined disabled equivalent. In 17 alternating pairs of 15,000 renders, all-changing inputs took 18.62 to 15.75 ms, mixed inputs 18.61 to 8.19 ms and scroll-like changes 18.40 to 6.92 ms. An earlier wrapper still took 21.65 ms on changing inputs. These measure element construction only.
+- **Footer.** Across 700 synthetic attachments and 31,500 resizes including shortcut changes, selector calls fell from 82,530 to 1,267 and the combined button array was eliminated. Icon, wrap and placement results matched. Overflow checks remained at 236,679. Live collection maintenance and browser layout time still need profiling in Spotify.
 
 ## Follow-up measurements
 
