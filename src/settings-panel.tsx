@@ -214,7 +214,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   const account = useSettingsAccount(!tuning);
   const profile = account.signedIn ? account.profile : undefined;
   const admin = profile?.role === "admin";
-  const badges = newYear || admin ? pendingBadges : new Set([...pendingBadges].filter(id => !id.startsWith("lyrics_new_year_")));
+  const badges = newYear || admin || !pendingBadges.size ? pendingBadges : new Set([...pendingBadges].filter(id => !id.startsWith("lyrics_new_year_")));
   const canSnow = settings.lyrics_snowfall;
   const canBurst = settings.lyrics_new_year_fireworks && !settings.reduce_motion;
   const canCelebrate = settings.lyrics_new_year_countdown || canBurst;
@@ -710,6 +710,8 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
       </SettingRow>,
     ]],
   ];
+  const visibleSections: Section[] = [];
+  const restoring = submenu === "hidden";
   const hiddenRows = new Map<string, ReactElement<ComponentProps<typeof SettingRow>>>();
   const unreadByCategory = new Map<Tab, string[]>();
   const badgeMenuFor = (category: Tab) => unreadByCategory.has(category) ? (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -727,43 +729,57 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     if (current) current.push(...unread);
     else unreadByCategory.set(category, unread);
   }
-  if (profile?.id) addCategoryBadges("Account", ["cloud-settings", "submission-playlist", "submission-playlist-order", "submission-playlist-minor", "submission-playlist-schedule"]);
-  if (!creatorSections) {
+  if (badges.size && profile?.id) addCategoryBadges("Account", ["cloud-settings", "submission-playlist", "submission-playlist-order", "submission-playlist-minor", "submission-playlist-schedule"]);
+  if (badges.size && !creatorSections) {
     if (starryNight) addCategoryBadges("Spotify Tweaks", ["starryNightBottomBar"]);
     addCategoryBadges("Seasonal effects", ["seasonal"]);
     addCategoryBadges("Sources", sourceIds.map(id => `source:${id}`));
     addCategoryBadges("Spotify Tweaks", ["hideAccountMenuItem", "restoreOldShareMenu", performanceSettingsEntry, ...submenuBadgeIds(performanceSettingsEntry)]);
   }
   for (const section of sections) {
-    const [category] = section;
+    const [category, , , rows, , menu] = section;
+    const visible = !tuning && (submenu ? menu === submenu : searching || (!menu && category === tab));
+    if (!rows.length || (!visible && !restoring && !badges.size)) continue;
     const canHide = category !== "Tools" && category !== "Advanced" && category !== "Shortcuts";
-    section[3] = section[3].map((row) => {
-      if (!isValidElement(row) || row.type !== SettingRow || row.key === null) return row;
-      const setting = row as ReactElement<ComponentProps<typeof SettingRow>>;
-      const id = String(row.key);
-      addCategoryBadges(category, [id, ...submenuBadgeIds(id)]);
-      if (!canHide || id === "seasonal-preview") return cloneElement(setting, { settingId: id });
-      const effect = quickEffects.find((option) => option.id === id);
-      if (!effect) {
-        if (hidden.has(id)) hiddenRows.set(id, setting);
-        return cloneElement(setting, { hideId: id, settingId: id });
+    const prepared: ReactNode[] = [];
+    for (const row of rows) {
+      if (!isValidElement(row) || row.type !== SettingRow || row.key === null) {
+        if (visible) prepared.push(row);
+        continue;
       }
-      const pins = settings.pinned_lyric_effects;
-      const pinned = pins.includes(id);
-      const title = `${pinned ? "Unpin" : "Pin"} ${effect.label} ${pinned ? "from" : "to"} the lyrics toolbar`;
-      const withPin = cloneElement(setting, {}, <>
-        <button className="icon-button setting-pin" type="button" title={title}
-          aria-label={`Pin ${effect.label} to the lyrics toolbar`} aria-pressed={pinned}
-          onClick={() => change({ pinned_lyric_effects: pinned ? pins.filter((pin) => pin !== id) : [...pins, id] })}>
-          <Pin size={14} />
-        </button>
-        {setting.props.children}
-      </>);
-      if (hidden.has(id)) hiddenRows.set(id, withPin);
-      return cloneElement(withPin, { hideId: id, settingId: id });
-    });
+      let setting = row as ReactElement<ComponentProps<typeof SettingRow>>;
+      const id = String(row.key);
+      if (badges.size) addCategoryBadges(category, [id, ...submenuBadgeIds(id)]);
+      // Inactive tabs contribute badge counts, but need no controls or callbacks.
+      if (!visible && !(restoring && hidden.has(id))) continue;
+      if (!canHide || id === "seasonal-preview") {
+        if (visible) prepared.push(cloneElement(setting, { settingId: id }));
+        continue;
+      }
+      const effect = quickEffects.find(option => option.id === id);
+      if (effect) {
+        const pins = settings.pinned_lyric_effects;
+        const pinned = pins.includes(id);
+        const title = `${pinned ? "Unpin" : "Pin"} ${effect.label} ${pinned ? "from" : "to"} the lyrics toolbar`;
+        setting = cloneElement(setting, {}, <>
+          <button className="icon-button setting-pin" type="button" title={title}
+            aria-label={`Pin ${effect.label} to the lyrics toolbar`} aria-pressed={pinned}
+            onClick={() => change({ pinned_lyric_effects: pinned ? pins.filter((pin) => pin !== id) : [...pins, id] })}>
+            <Pin size={14} />
+          </button>
+          {setting.props.children}
+        </>);
+      }
+      if (restoring) hiddenRows.set(id, setting);
+      else prepared.push(cloneElement(setting, { hideId: id, settingId: id }));
+    }
+    if (visible) {
+      const copy: Section = [...section];
+      copy[3] = prepared;
+      visibleSections.push(copy);
+    }
   }
-  const hiddenSettings = [...hidden].map((id) => {
+  const hiddenSettings = !restoring ? [] : [...hidden].map((id) => {
     const row = hiddenRows.get(id) ?? <SettingRow key={id} label={id.replaceAll("_", " ")} />;
     const label = typeof row.props.label === "string" ? row.props.label : id;
     return cloneElement(row, { settingId: id, labelAction: <button type="button" className="pill outline setting-restore"
@@ -907,7 +923,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
             {!searching && tab === "Account" &&
               <AccountSettings ready={options.lyssnaSignIn === true} host={host} track={track} playlistNotice={playlistNotice}
                 consumeSignInRequest={signInRequested ? consumeSignInRequest : undefined} {...account} />}
-            {sections.filter(section => section[3].length && (submenu ? section[5] === submenu : searching || (!section[5] && section[0] === tab))).map(([key, title, icon, rows, columns, , detail]) => (
+            {visibleSections.map(([key, title, icon, rows, columns, , detail]) => (
               <SettingsSection key={`${key}-${title}`} category={key} title={title} icon={icon} columns={columns} detail={detail}>{rows}</SettingsSection>
             ))}
             {!creatorSections && (searching || tab === "Spotify Tweaks") && <EnhancementsSection notice={report} starryNight={starryNight}
