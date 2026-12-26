@@ -63,6 +63,13 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 19a71c70 | Read engine outputs in place | 2,704,068 | 1,388.64 |
 | 209d2e7a | Write inputs into engine memory | 2,703,907 | 1,388.62 |
 | cf21a64d | Share one TypeScript motion engine across hosts | 2,653,375 | 1,350.67 |
+| 82bb8533 | Share obstacle geometry across words | 2,653,559 | 1,350.74 |
+| ee4084f2 | Select obstacle exits in one pass | 2,653,478 | 1,350.72 |
+| fae7cad5 | Skip distant and losing placement candidates | 2,653,586 | 1,350.77 |
+| c74843f4 | Omit unused PostScript glyph names | 2,641,398 | 1,341.38 |
+| 1099cf9b | Check word timing without string keys | 2,641,408 | 1,341.36 |
+| 6aa4f048 | Reuse timing labels in the creator | 2,641,473 | 1,341.42 |
+| 8659d25d | Preserve observers across line edits | 2,641,588 | 1,341.45 |
 
 ## Clean builds at 6761838c
 
@@ -127,6 +134,16 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Intermediate WebAssembly builds.** Keeping the seven used calls and their required exports reduced the engine from 153,390 to 79,423 bytes. All 1,149,684 compared values matched. Packing fields directly and reading results in place matched 28,060 comparisons, including memory growth at 3,200 bodies. From a07e3f54 to 209d2e7a, 50,000 scroll steps fell from 3.97 to 2.18 ms and 400 frames of 40 bodies fell from 20.78 to 15.65 ms. An isolated install at 209d2e7a reproduced the local module byte for byte and built the 34,598-byte seasonal asset.
 - **Single engine.** The existing TypeScript path performed better even after those changes. Comparing 209d2e7a with cf21a64d over eleven runs, 50,000 scroll steps fell from 2.25 to 0.47 ms. For 8, 40, 75 and 120 bodies the respective frame batches (1,700, 400, 180, 80) took 4.99 to 2.23, 15.55 to 3.38, 23.25 to 3.69 and 24.19 to 3.42 ms. The plugin no longer compiles a duplicate lyric engine on startup. The Rust source remains for reference.
 - **Numerical limits.** The two engines matched exactly on 100,000 scroll positions, velocities and glides each, plus 4,000 blur values. In ordinary 720-frame scenes the largest difference was under 0.00000002. Rounding differences can produce different paths after repeated collisions in cramped layouts. With the real visible word limit, all 981,000 body observations per engine remained finite and inside the stage over 60 scenes of 900 frames. Bounce counts differed (529,555 versus 537,445). Compare motion visually in Spotify, especially in narrow windows.
+- **Obstacle geometry.** Reusing bounds, padded rectangles and the largest free radius matched 8,060 scenes. Over eleven runs the median for 500 frames of 40 bodies fell from 4.41 to 2.74 ms. Choosing the nearest obstacle exit directly matched 15,060 scenes and reduced 400 layouts of 40 words from 2.96 to 1.52 ms. A crowded batch of 200 frames with 12 bodies fell from 2.01 to 1.48 ms.
+- **Placement.** Rejecting distant words before rotation and stopping at a losing score matched 15,180 scenes including sequential spawns. Placing 80 batches of 45 words took 2.62 ms versus 5.31 ms. For 180 placements among 50 packed words the median fell from 14.01 to 8.89 ms.
+
+## Font and editor updates
+
+- **Variable fonts.** Setting the post table format to 3 in Inter and Vazirmatn saved 9,196 WOFF2 bytes. Tables outside post and the head checksum matched byte for byte. Compared 87,234 shaped glyph positions across directions, seven weights and three optical sizes, plus 8,324 raster samples. Kept all 2,898 glyphs. To reproduce from fae7cad5 with fontTools 4.69.1 and Brotli 1.2.0, open each WOFF2 with `TTFont(path, recalcTimestamp=False)`, set `font["post"].formatType = 3.0` and call `font.save(path)`.
+- **Creator highlighting.** Checking times on singing lines produced 4,694,400 identical decisions, including overlaps and partial timing. The median for 6,000 scans of 18 visible rows with 12 units each fell from 63.14 to 6.89 ms across eleven runs. This excludes React and painting.
+- **Time labels.** Compared 20,000 rendered elements using production React. Over 600 updates of 18 rows with 13 pairs of labels each, the median for element preparation fell from 7.56 to 2.16 ms for unchanged rows, 8.17 to 3.04 ms for scrolling and 7.78 to 2.84 ms for edits. Including first-time formatting, cold batches were similar at 28.82 and 28.24 ms. Each editor keeps up to 1,024 start and 1,024 end elements.
+- **Row visibility.** With simulated observers, alternating 500 and 501 lines for 100 cycles reduced queries and observer creations from 100 to one and observe calls from 50,100 to 550. Checked 253 viewport snapshots per version, including node swaps, track changes, shrinking below the windowing threshold and cleanup.
+- **Build check.** At 8659d25d the isolated install produced the same SHA-256 as the working build. The seasonal build stayed at 34,598 bytes. With archived master as the baseline, final modules including notices measured 1,622,209 versus 1,352,042 bytes with Node gzip. Median module construction across 21 alternating runs fell from 42.84 to 30.13 ms. Splitting the editor using a dynamic import increased combined gzip size and emitted separate files. Kept the single module.
 
 ## Follow-up measurements
 
