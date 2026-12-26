@@ -9,19 +9,25 @@ const tags = new Set([
   "dialog", "code", "aside", "time", "b", "article", "details", "summary", "ol",
 ]);
 const prefix = "lyssnaTag_";
-// Only share common, ordered sets of literal props. Each helper creates
+// Share common, ordered sets of JSX props. Each helper creates
 // a fresh object, preserving property order and the original values.
 const props = new Map([
   "className", "size", "size,aria-hidden", "className,role", "className,aria-hidden",
   "className,aria-label", "className,role,aria-label", "key,label,help,keywords",
   "x,y,width,height,rx", "value", "aria-hidden",
+  "type,className,disabled,onClick", "type,disabled,onClick", "type,className,onClick",
+  "type,className,aria-label,onClick", "type,onClick", "type,className,aria-label,title,onClick",
+  "className,aria-label,value,onChange", "label,checked,onChange", "className,aria-label,value,disabled,onChange",
+  "className,style", "className,ref", "key,className", "src,alt,draggable", "className,title", "key,value", "key", "role",
 ].map((fields, i) => [fields, prefix + "props" + i]));
+
+const fixedProps = new Map([["aria-hidden", "true"], ["type", "button"]]);
 
 function propsFactory([fields, name]) {
   const keys = fields.split(",");
   const args = [];
   const entries = keys.map(key => {
-    if (key === "aria-hidden") return '"aria-hidden": "true"';
+    if (fixedProps.has(key)) return JSON.stringify(key) + ": " + JSON.stringify(fixedProps.get(key));
     const arg = "v" + args.length;
     args.push(arg);
     return JSON.stringify(key) + ": " + arg;
@@ -71,13 +77,25 @@ export function shareElements() {
           if (attributes?.type !== "ObjectExpression") return;
           const keys = [], values = [];
           for (const field of attributes.properties) {
-            if (field.type !== "Property" || field.computed || field.value.type !== "Literal") return;
+            if (field.type !== "Property" || field.computed || field.method || field.kind !== "init") return;
             const key = field.key.name ?? field.key.value;
             if (typeof key !== "string" || key.includes(",")) return;
             keys.push(key);
-            if (key === "aria-hidden") {
-              if (field.value.value !== "true") return;
-            } else values.push(code.slice(field.value.start, field.value.end));
+            if (fixedProps.has(key)) {
+              if (field.value.type !== "Literal" || field.value.value !== fixedProps.get(key)) return;
+            } else {
+              // Moving anonymous callbacks into arguments can drop inferred
+              // function names. Limit that to handlers that ignore their names.
+              const kind = field.value.type;
+              if (kind === "FunctionExpression" || kind === "ClassExpression") return;
+              if (kind === "ArrowFunctionExpression" && key !== "onClick" && key !== "onChange" && key !== "ref") return;
+              // Comma expressions depend on their parentheses. Leave nested
+              // JSX to the visitor so substitutions never overlap.
+              if (kind === "SequenceExpression") return;
+              const value = code.slice(field.value.start, field.value.end);
+              if (value.includes("hostElement(")) return;
+              values.push(value);
+            }
           }
           const helper = props.get(keys.join(","));
           if (!helper) return;
