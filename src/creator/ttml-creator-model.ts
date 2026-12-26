@@ -3320,7 +3320,7 @@ export function setSectionSinger(
 }
 
 /** The voices the section around a line names; empty when it names fewer than two. */
-export function sectionVoices(lines: CreatorLine[], index: number): string[] {
+export function sectionVoices(lines: readonly Pick<CreatorLine, "part" | "singer">[], index: number): string[] {
   for (let at = index; at >= 0; at--) {
     const line = lines[at];
     if (line?.part) {

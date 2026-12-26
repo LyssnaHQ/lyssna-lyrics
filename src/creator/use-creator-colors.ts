@@ -16,39 +16,63 @@ function hasMultipleColors(lines: LineVoice[]) {
   return false;
 }
 
+type VoiceRow = Pick<CreatorLine, "part" | "singer" | "voiceColors" | "sungBy" | "background">;
+
+// A timing edit replaces the line object without changing its voices. Keep
+// one snapshot per editor, without retaining old units or whole drafts.
+function createVoiceSelector() {
+  let rows: VoiceRow[] = [];
+  return (lines: CreatorLine[]) => {
+    if (rows.length === lines.length && lines.every((line, index) => {
+      const row = rows[index];
+      return row.part === line.part && row.singer === line.singer && row.sungBy === line.sungBy &&
+        row.voiceColors === line.voiceColors && row.background === line.background;
+    })) return rows;
+    rows = lines.map(({ part, singer, sungBy, voiceColors, background }) =>
+      ({ part, singer, sungBy, voiceColors, background }));
+    return rows;
+  };
+}
+
 export function useCreatorColors(
   lines: CreatorLine[],
   trackUri: string | undefined,
   suggestColors: boolean,
   beginTask: () => () => void,
 ) {
+  const select = useMemo(createVoiceSelector, []);
+  const rows = useMemo(() => select(lines), [select, lines]);
   const sectionSingers = useMemo(() => {
     let voices: string[] = [];
-    return lines.map((line, index) => {
-      if (line.part) voices = sectionVoices(lines, index);
+    return rows.map((line, index) => {
+      if (line.part) voices = sectionVoices(rows, index);
       return voices;
     });
-  }, [lines]);
-  const voices = useMemo(() => suggestColors ? headingVoices(lines) : [], [lines, suggestColors]);
+  }, [rows]);
+  const voices = useMemo(() => suggestColors ? headingVoices(rows) : [], [rows, suggestColors]);
   useVoiceColorFetch(voices, beginTask);
   const { stored, dismissed } = useStoredVoiceColors(trackUri);
-  const withColors = useCallback((draft: CreatorLine[]) => {
+  const withColors = useCallback(<T extends VoiceRow>(draft: T[], names?: string[]) => {
     if (!suggestColors) return draft;
-    const names = draft === lines ? voices : headingVoices(draft);
-    return applyVoicePalette(draft, shownVoicePalette(names, voicePalette(draft), stored, dismissed));
-  }, [suggestColors, lines, voices, stored, dismissed]);
-  const colored = useMemo(() => withColors(lines), [lines, withColors]);
-  const singerColors = useMemo(() => resolveSongVoices(colored.map((line, index) => {
+    const palette = shownVoicePalette(names ?? headingVoices(draft), voicePalette(draft), stored, dismissed);
+    return applyVoicePalette(draft, palette);
+  }, [suggestColors, stored, dismissed]);
+  const painted = useMemo(() => withColors(rows, voices), [rows, voices, withColors]);
+  const colored = useMemo(() => {
+    if (painted === rows) return lines;
+    return lines.map((line, i) => painted[i] === rows[i] ? line : { ...line, voiceColors: painted[i].voiceColors });
+  }, [lines, painted, rows]);
+  const singerColors = useMemo(() => resolveSongVoices(painted.map((line, index) => {
     const voice = sectionSingers[index].indexOf(line.sungBy ?? "");
     return { section: line.part, section_singer: line.singer, voiceColors: line.voiceColors,
       sung_by: voice > 0 ? `voice-${voice + 1}` : undefined };
-  })), [colored, sectionSingers]);
+  })), [painted, sectionSingers]);
   // Count the whole song so a solo section in a duet keeps its singer's color.
   const multipleColors = useMemo(() => hasMultipleColors(singerColors), [singerColors]);
   const wordRgb = useCallback((index: number, singer?: string) => {
     const colors = singerColors[index];
-    if (!colors || (!multipleColors && !lines[index].background)) return;
+    if (!colors || (!multipleColors && !rows[index].background)) return;
     return colors.voiceRgbs?.[sectionSingers[index].indexOf(singer ?? "")] ?? colors.lineRgb;
-  }, [multipleColors, lines, singerColors, sectionSingers]);
+  }, [multipleColors, rows, singerColors, sectionSingers]);
   return { colored, withColors, singerColors, sectionSingers, wordRgb };
 }
