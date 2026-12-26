@@ -77,24 +77,30 @@ function arrangeCities(places: Place[], widths: number[], width: number, gap: nu
 
 // Both containers share a bottom edge. Layout offsets ignore our translations.
 function stackCanvasRows(details: HTMLElement, clock: HTMLElement, available: number) {
-  const split = available < details.offsetWidth;
+  const space = details.offsetWidth;
+  const split = available < space;
   if (split) {
-    details.style.setProperty("--canvas-song-width", (details.offsetWidth - available - 12) + "px");
+    details.style.setProperty("--canvas-song-width", (space - available - 12) + "px");
     details.dataset.besideClock = "";
   }
-  const metadata = split ? [] : Array.from(details.querySelectorAll<HTMLElement>(".lyrics-title, .lyrics-artists"));
-  const countdown = Array.from(clock.querySelectorAll<HTMLElement>(":scope > *"));
-  function measure(node: HTMLElement, song: boolean) {
-    const parent = song ? details : clock;
-    const scale = song ? 1 : Math.min(1, available / Math.max(1, node.offsetWidth));
-    const center = parent.offsetHeight - node.offsetTop - node.offsetHeight / 2;
-    return { node, song, center, scale, width: node.offsetWidth * scale, height: node.offsetHeight * scale };
+  function measure(node: HTMLElement, parentHeight: number, song: boolean) {
+    const { offsetWidth, offsetHeight, offsetTop } = node;
+    const scale = song ? 1 : Math.min(1, available / Math.max(1, offsetWidth));
+    const center = parentHeight - offsetTop - offsetHeight / 2;
+    return { node, song, center, scale, width: offsetWidth * scale, height: offsetHeight * scale };
   }
   // Stack bottom up. Keep the cities and progress bar together as one group.
-  const timer = countdown.reverse().map(node => measure(node, false));
-  const groups = [timer, ...metadata.map(node => [measure(node, true)])];
-  const width = (group: typeof timer) => Math.max(...group.map(row => row.width));
-  const rows = groups.sort((a, b) => width(b) - width(a)).flat();
+  const height = clock.offsetHeight;
+  const rows = Array.from(clock.querySelectorAll<HTMLElement>(":scope > *"), node => measure(node, height, false)).reverse();
+  if (!split) {
+    const songHeight = details.offsetHeight;
+    const clockWidth = Math.max(...rows.map(row => row.width));
+    for (const node of details.querySelectorAll<HTMLElement>(".lyrics-title, .lyrics-artists")) {
+      rows.push(measure(node, songHeight, true));
+    }
+    const width = (row: typeof rows[number]) => row.song ? row.width : clockWidth;
+    rows.sort((a, b) => width(b) - width(a));
+  }
   let bottom = 0;
   for (const [index, row] of rows.entries()) {
     if (index) bottom += row.song && rows[index - 1].song ? 4 : 9;
@@ -130,7 +136,7 @@ export function useCountdownPlacement(docked: boolean, trackId: string, places?:
       const details = album?.querySelector<HTMLElement>(".lyrics-instrumental-details, .lyrics-details");
       delete clock.dataset.dock;
       delete clock.dataset.centred;
-      let available = Math.min(page.clientWidth - 56, page.clientWidth * 0.36);
+      let available: number;
       function fitCities() {
         if (!clock || !places) return;
         const rows = cityRows(clock, places);
@@ -139,33 +145,35 @@ export function useCountdownPlacement(docked: boolean, trackId: string, places?:
           old.rows.every((row, i) => row.scale === rows[i].scale && row.ids.join() === rows[i].ids.join()) ? old : { places, rows });
       }
       if (page.matches(".narrow, .no-artwork")) return;
-      if (!album?.offsetWidth) return fitCities();
+      const albumWidth = album?.offsetWidth;
+      if (!album || !albumWidth) return fitCities();
       const canvas = album.querySelector<HTMLElement>(
         ":scope > .lyrics-canvas-cover",
       );
       let size: number;
       if (page.matches(".canvas-lyrics, .instrumental-canvas") && canvas?.offsetWidth && details?.offsetWidth) {
-        const right = page.classList.contains("artwork-right");
-        const edge = right ? page.clientWidth - details.offsetLeft - details.offsetWidth : details.offsetLeft;
+        const { clientWidth, clientHeight } = page;
+        const { offsetWidth, offsetLeft, offsetTop } = details;
+        const edge = page.classList.contains("artwork-right") ? clientWidth - offsetLeft - offsetWidth : offsetLeft;
         const centred = page.classList.contains("instrumental-canvas");
-        available = centred ? Math.min(details.offsetWidth, page.clientWidth * 0.9) : details.offsetWidth;
+        available = centred ? Math.min(offsetWidth, clientWidth * 0.9) : offsetWidth;
         // Leave room for a separate song column on wide Canvas views.
         if (!centred && available >= 560) available = Math.round(available * 0.56);
+        size = Math.min(available / 5, clientWidth * 0.06, clientHeight * 0.09, 92);
+        const bottom = clientHeight - offsetTop + (centred ? size * 0.42 : -details.offsetHeight);
         if (centred) clock.dataset.centred = "";
-        size = Math.min(available / 5, page.clientWidth * 0.06, page.clientHeight * 0.09, 92);
-        clock.style.setProperty("--clock-edge", (centred ? page.clientWidth / 2 : edge) + "px");
-        const bottom = page.clientHeight - details.offsetTop + (centred ? size * 0.42 : -details.offsetHeight);
+        clock.style.setProperty("--clock-edge", (centred ? clientWidth / 2 : edge) + "px");
         clock.style.setProperty("--clock-bottom", bottom + "px");
         clock.dataset.dock = "canvas";
       } else {
         const bottom = album.offsetTop + album.offsetHeight;
         const room = page.clientHeight - bottom;
         // The clock stands about two and a half digits tall, plus a gap on each side.
-        size = Math.min(album.offsetWidth / 6, room / 3.4, 76);
+        size = Math.min(albumWidth / 6, room / 3.4, 76);
         if (size < 26) return fitCities();
-        available = album.offsetWidth;
+        available = albumWidth;
         clock.style.setProperty("--clock-edge", album.offsetLeft + "px");
-        clock.style.setProperty("--clock-width", album.offsetWidth + "px");
+        clock.style.setProperty("--clock-width", albumWidth + "px");
         clock.style.setProperty(
           "--clock-top",
           bottom + Math.min(size * 0.7, (room - size * 2.5) / 2) + "px",
@@ -176,8 +184,8 @@ export function useCountdownPlacement(docked: boolean, trackId: string, places?:
       // On wide Canvas layouts the percentage is a ceiling.
       const beside = clock.dataset.dock === "canvas" && !clock.hasAttribute("data-centred") && details;
       if (beside && available < beside.offsetWidth) {
-        const time = clock.querySelector<HTMLElement>(".new-year-time");
-        if (time?.offsetWidth) available = Math.min(available, time.offsetWidth);
+        const width = clock.querySelector<HTMLElement>(".new-year-time")?.offsetWidth;
+        if (width) available = Math.min(available, width);
       }
       fitCities();
       if (beside) {
