@@ -27,8 +27,13 @@ const globals = [
   "Uint8Array", "Float32Array", "Float64Array", "Uint16Array", "Uint32Array",
   "Int32Array", "Int16Array", "ArrayBuffer", "DataView",
   "Error", "TypeError", "RangeError", "RegExp", "String", "Number", "Boolean",
-  "Map", "Set", "WeakMap", "WeakSet", "Promise", "Symbol", "Array", "Object",
+  "Map", "Set", "WeakMap", "WeakSet", "WeakRef", "Promise", "Symbol", "Array", "Object",
   "encodeURIComponent", "parseInt", "parseFloat",
+  // Standard constructors from the plugin's own window. Explicit
+  // view.Element and similar popout references keep their own realm.
+  "AbortController", "URLSearchParams", "TextDecoder", "TextEncoder", "DOMParser", "Blob",
+  "CustomEvent", "MouseEvent", "Event", "Element", "HTMLElement", "DOMException",
+  "ResizeObserver", "MutationObserver",
 ];
 
 export function shareBuiltins() {
