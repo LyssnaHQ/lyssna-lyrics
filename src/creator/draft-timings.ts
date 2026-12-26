@@ -31,37 +31,49 @@ function sameBody(a: CreatorLine, b: CreatorLine) {
   return true;
 }
 
-// Re-split only new text. Preserve the timing and reading of untouched
-// segments on either side of an edit, even when words were added or removed.
+function timingKey(text: string) {
+  const normalized = text.normalize("NFC");
+  return normalized.replace(/\p{P}/gu, "").toLowerCase() || normalized;
+}
+
+const sameSegment = (a: CreatorUnit, b: CreatorUnit) =>
+  a.text === b.text || timingKey(a.text) === timingKey(b.text);
+
+// A change in length shifts the suffix. Only inherit its timing and the
+// matching prefix. With equal lengths each position can match independently.
 function editedLine(prior: CreatorLine, line: CreatorLine): CreatorLine {
   const previous = prior.units;
   const next = line.units;
-  const key = (unit: CreatorUnit) => {
-    const text = unit.text.normalize("NFC");
-    return text.replace(/\p{P}/gu, "").toLowerCase() || text;
-  };
-  const before = previous.map(key);
-  const after = next.map(key);
-  let left = 0;
-  let right = 0;
-  const limit = Math.min(previous.length, next.length);
-  while (left < limit && before[left] === after[left]) left++;
-  while (right < limit - left && before.at(-right - 1) === after.at(-right - 1)) right++;
   const offset = previous.length - next.length;
-  const units = next.flatMap((unit, index): CreatorUnit[] => {
-    const inSuffix = index >= next.length - right;
-    const source = inSuffix ? index + offset : index;
-    if ((!offset || index < left || inSuffix) && before[source] === after[index]) {
-      return [{ ...previous[source], text: unit.text, joined: unit.joined }];
+  let prefix = 0;
+  let suffix = 0;
+  if (offset) {
+    const limit = Math.min(previous.length, next.length);
+    while (prefix < limit && sameSegment(previous[prefix], next[prefix])) prefix++;
+    while (suffix < limit - prefix && sameSegment(previous.at(-1 - suffix)!, next.at(-1 - suffix)!)) suffix++;
+  }
+
+  const units: CreatorUnit[] = [];
+  let allMatch = !offset;
+  for (let index = 0; index < next.length; index++) {
+    const unit = next[index];
+    const inSuffix = index >= next.length - suffix;
+    if (offset ? index < prefix || inSuffix : sameSegment(previous[index], unit)) {
+      const source = previous[inSuffix ? index + offset : index];
+      units.push({ ...source, text: unit.text, joined: unit.joined });
+      continue;
     }
+    allMatch = false;
     const parts = textUnits(unit.text, false);
     if (!offset && parts.length > 1) {
-      return divided({ ...previous[index], joined: unit.joined }, parts);
+      divided({ ...previous[index], joined: unit.joined }, parts, units);
+    } else {
+      if (parts.length) parts[0].joined = unit.joined;
+      for (const part of parts) units.push(part);
     }
-    return parts.map((part, i) => i ? part : { ...part, joined: unit.joined });
-  });
-  if (offset > 0 && right === next.length) inheritOpeningCase(previous, units);
-  if (!offset && left === limit) return { ...withoutSection(prior), ...line, units };
+  }
+  if (offset > 0 && suffix === next.length) inheritOpeningCase(previous, units);
+  if (allMatch) return { ...withoutSection(prior), ...line, units };
   const edited = { ...line, units };
   return hasWordTiming(edited) ? { ...edited, sungBy: prior.sungBy, direction: prior.direction } : edited;
 }
