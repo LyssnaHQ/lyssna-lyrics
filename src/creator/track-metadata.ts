@@ -3,7 +3,7 @@ import type { Host, Track as SpotifyTrack } from "../host";
 import { within } from "../remote-lyrics";
 import { copyrightTexts } from "../spotify-album";
 import { normalizeIsrc } from "../spotify-track-metadata";
-import type { MetaEntry, SongMeta } from "./ttml-creator-model";
+import { filled, type MetaEntry, type SongMeta } from "./song-metadata";
 import type { Track } from "./types";
 
 export function creatorTrackMeta(track: Track): SongMeta {
@@ -38,30 +38,33 @@ export async function readCreatorTrackMetadata(host: Host, track: Track): Promis
     normalizeIsrc(spotify.isrc) ?? normalizeIsrc(song?.external_ids?.isrc) ?? within(host.lookupIsrc(track.id), 4500),
   ]);
   const release = { ...song?.album, ...album };
-  const fields = new Map<string, (string | number | undefined)[]>([
-    ["isrc", [isrc]],
-    ["spotifyAlbumId", [catalogueAlbum.exec(albumUri ?? "")?.[1]]],
-    ["spotifyArtistId", (song?.artists ?? spotify.artistLinks ?? []).map(artist =>
-      catalogueArtist.exec(artist.uri ?? "")?.[1])],
-    ["albumArtists", release.artists?.map(({ name }) => name) ?? []],
-    ["releaseDate", [release.release_date ?? spotify.year]],
-    ["trackNumber", [song?.track_number || undefined]],
-    ["discNumber", [song?.disc_number || undefined]],
-    ["trackTotal", [release.total_tracks || undefined]],
-    ["albumType", [release.album_type]],
-    ["genres", release.genres ?? []],
-    ["label", [release.label]],
-    ["upc", [release.external_ids?.upc ?? spotify.albumUpc]],
-    ["ean", [release.external_ids?.ean]],
-    ["copyright", copyrightTexts(release, "C") ?? []],
-    ["phonographicCopyright", copyrightTexts(release, "P") ?? []],
-    ["explicit", [song?.explicit === undefined ? undefined : String(song.explicit)]],
-  ]);
   const spotifyFields: MetaEntry[] = [];
-  for (const [key, raw] of fields) {
-    const values = [...new Set(raw.map((value) => value?.toString().trim()).filter((value): value is string => !!value))];
-    if (values.length) spotifyFields.push({ key, values });
+  function add(key: string, value?: string | number | (string | undefined)[]) {
+    if (Array.isArray(value)) {
+      const values = filled(value);
+      if (values.length) spotifyFields.push({ key, values });
+    } else {
+      const text = value?.toString().trim();
+      if (text) spotifyFields.push({ key, values: [text] });
+    }
   }
+  add("isrc", isrc);
+  add("spotifyAlbumId", catalogueAlbum.exec(albumUri ?? "")?.[1]);
+  add("spotifyArtistId", (song?.artists ?? spotify.artistLinks)?.map(artist =>
+    catalogueArtist.exec(artist.uri ?? "")?.[1]));
+  add("albumArtists", release.artists?.map(({ name }) => name));
+  add("releaseDate", release.release_date ?? spotify.year);
+  add("trackNumber", song?.track_number || undefined);
+  add("discNumber", song?.disc_number || undefined);
+  add("trackTotal", release.total_tracks || undefined);
+  add("albumType", release.album_type);
+  add("genres", release.genres);
+  add("label", release.label);
+  add("upc", release.external_ids?.upc ?? spotify.albumUpc);
+  add("ean", release.external_ids?.ean);
+  add("copyright", copyrightTexts(release, "C"));
+  add("phonographicCopyright", copyrightTexts(release, "P"));
+  add("explicit", song?.explicit === undefined ? undefined : String(song.explicit));
   return {
     name: song?.name || track.name,
     artists: (song?.artists ?? track.artists).map(({ name }) => name).filter(Boolean),

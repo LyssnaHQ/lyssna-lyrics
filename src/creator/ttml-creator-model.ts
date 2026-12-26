@@ -1,4 +1,7 @@
-import { catalogueId } from "../spotify-song";
+export {
+  AUTHOR_KEYS, META_KEYS, RESERVED_META_KEYS, defaultMetadata, filled, metaProblem,
+  songwriterNames, withSongwriters, withTrackMetadata, type MetaEntry, type SongMeta,
+} from "./song-metadata";
 import { collapseWhitespace } from "../whitespace";
 import { reviewLyrics, reviewSections, type GeniusChanges, type GeniusKind } from "./genius-review";
 export type { GeniusChanges, GeniusKind } from "./genius-review";
@@ -98,104 +101,6 @@ export interface Cursor {
   /** Which piece of a split reading is being timed. */
   part?: number;
 }
-export interface SongMeta {
-  name: string;
-  artists: string[];
-  album?: string;
-  spotifyId?: string;
-  durationMs?: number;
-  songwriters?: string[];
-  spotifyFields?: MetaEntry[];
-}
-export interface MetaEntry {
-  key: string;
-  values: string[];
-  cleared?: boolean;
-}
-
-// Key names as the AMLL TTML DB stores them. Songwriters go to
-// iTunesMetadata instead of an amll:meta tag.
-export const META_KEYS = [
-  "musicName",
-  "artists",
-  "isrc",
-  "appleMusicId",
-  "ncmMusicId",
-  "qqMusicId",
-  "ttmlAuthorGithub",
-  "ttmlAuthorGithubLogin",
-] as const;
-export const AUTHOR_KEYS = ["ttmlAuthorGithub", "ttmlAuthorGithubLogin"];
-/** Album and track ID are written separately. Artwork uses the catalogue. */
-export const RESERVED_META_KEYS = ["album", "spotifyId", "coverUrl"];
-
-export function defaultMetadata(
-  meta: SongMeta,
-  author: MetaEntry[] = [],
-): MetaEntry[] {
-  const known: Record<string, string[]> = {
-    musicName: meta.name ? [meta.name] : [],
-    artists: meta.artists,
-  };
-  for (const entry of author)
-    if (AUTHOR_KEYS.includes(entry.key)) known[entry.key] = entry.values;
-  return withTrackMetadata(
-    META_KEYS.map((key) => ({ key, values: [...(known[key] ?? [])] })),
-    meta,
-  );
-}
-
-export function withTrackMetadata(entries: MetaEntry[], meta: SongMeta): MetaEntry[] {
-  const defaults = new Map(meta.spotifyFields?.map((entry) => [entry.key, entry]));
-  if (meta.name) defaults.set("musicName", { key: "musicName", values: [meta.name] });
-  if (meta.artists.length) defaults.set("artists", { key: "artists", values: meta.artists });
-  const populated = entries.map((entry) => {
-    const fallback = defaults.get(entry.key);
-    defaults.delete(entry.key);
-    return fallback && !entry.values.length && !entry.cleared ? fallback : entry;
-  });
-  return withSongwriters([...populated, ...defaults.values()], meta);
-}
-
-/** Fills Songwriter from the song's credits unless the entries already
- *  have one, even an emptied one the person cleared on purpose. */
-export function withSongwriters(
-  entries: MetaEntry[],
-  meta: SongMeta,
-): MetaEntry[] {
-  const names = filled(meta.songwriters ?? []);
-  if (!names.length || entries.some((entry) => entry.key === "songwriters"))
-    return entries;
-  const after = entries.findIndex((entry) => entry.key === "artists") + 1;
-  const at = after > 0 ? after : entries.length;
-  return [
-    ...entries.slice(0, at),
-    { key: "songwriters", values: names },
-    ...entries.slice(at),
-  ];
-}
-
-export function metaProblem(key: string, value: string): string | null {
-  const text = value.trim();
-  if (!text) return null;
-  if (key === "isrc" && !/^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(text))
-    return "An ISRC is 12 characters, like USUM71703861.";
-  if (
-    (key === "appleMusicId" ||
-      key === "ncmMusicId" ||
-      key === "ttmlAuthorGithub") &&
-    !/^\d+$/.test(text)
-  )
-    return "Use digits only.";
-  if (key === "spotifyId" && !catalogueId.test(text))
-    return "A Spotify ID is 22 letters and digits.";
-  if (key === "qqMusicId" && !/^[A-Za-z0-9]+$/.test(text))
-    return "Use letters and digits only.";
-  if (key === "ttmlAuthorGithubLogin" && !/^[A-Za-z0-9-]{1,39}$/.test(text))
-    return "That isn't a GitHub username.";
-  return null;
-}
-
 const words = (text: string) =>
   text.split(/[^\p{L}\p{N}']+/u).map(plain).filter(Boolean);
 const lineWords = (line: CreatorLine) =>
@@ -1598,12 +1503,6 @@ export function lyricsDifferForPreview(before: CreatorLine[], after: CreatorLine
   });
 }
 
-export function songwriterNames(entries: MetaEntry[]) {
-  const writers = entries.filter(entry => entry.key.trim() === "songwriters");
-  // An explicitly cleared field must not pick up provider credits again.
-  return writers.length ? filled(writers.flatMap(entry => entry.values)) : undefined;
-}
-
 export function formatTime(ms: number): string {
   const total = Math.max(0, Math.round(ms));
   const minutes = Math.floor(total / 60000);
@@ -1613,9 +1512,6 @@ export function formatTime(ms: number): string {
   return `${minutes < 10 ? "0" + minutes : minutes}:${seconds < 10 ? "0" + seconds : seconds}.${fraction}`;
 }
 
-export const filled = (values: string[]) => [
-  ...new Set(values.map((value) => value.trim()).filter(Boolean)),
-];
 /**
  * Names the section starting at a line, or starts one there that keeps the
  * singers of the section it splits off from. No name removes the section,
