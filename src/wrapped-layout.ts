@@ -37,9 +37,11 @@ function rankEntries(entries: WrappedEntry[]) {
 
 const RANK = /^#?([1-9]\d?)$/;
 
+const playlistHeading = /^(?:your\s+)?top playlists$/i;
+
 export function wrappedPlaylistStory(story: WrappedStory) {
   return /^top-playlists?(?:-|$)/i.test(story.id) ||
-    story.lines.some(line => /^(?:your\s+)?top playlists$/i.test(line.text));
+    story.lines.some(line => playlistHeading.test(line.text));
 }
 
 /** Pictures named in the text, each with the lines around its name. */
@@ -286,26 +288,34 @@ function storyYears(story: WrappedStory) {
 }
 
 /** Top songs and playlists: each title-sized line starts the next place. */
-function storyRanked(story: WrappedStory) {
-  const ranks = new Map<number, number>();
+function storyRanked(story: WrappedStory, playlists: boolean) {
+  const ranks: number[] = [];
   const lines: WrappedLine[] = [];
-  for (const [at, line] of story.lines.entries()) {
+  const starts: number[] = [];
+  let previousRank = 0;
+  for (const line of story.lines) {
     const rank = RANK.exec(line.text);
-    if (!rank) lines.push(line);
-    else if (story.lines[at + 1]?.size === 17) ranks.set(lines.length, Number(rank[1]));
+    if (rank) {
+      previousRank = Number(rank[1]);
+      continue;
+    }
+    if (line.size === 17 && !(playlists && playlistHeading.test(line.text))) {
+      starts.push(lines.length);
+      ranks.push(previousRank || starts.length);
+    }
+    previousRank = 0;
+    lines.push(line);
   }
-  const playlists = wrappedPlaylistStory(story);
-  const starts = lines.flatMap((line, at) => line.size === 17 &&
-    !(playlists && /^(?:your\s+)?top playlists$/i.test(line.text)) ? [at] : []);
   if (starts.length < (playlists ? 1 : 3)) return null;
-  const songs = new Map(story.songs.map((song) => [song.title, song]));
+  const songs = new Map<string, WrappedSong>();
+  for (const song of story.songs) songs.set(song.title, song);
   const named = pictureUrls(story.pictures);
   const items = starts.map((start, place) => {
     const title = lines[start].text;
     const song = songs.get(title);
     const item: WrappedEntry = {
       title,
-      rank: ranks.get(start) ?? place + 1,
+      rank: ranks[place],
       uri: song?.uri,
       image:
         song?.image ??
@@ -314,7 +324,9 @@ function storyRanked(story: WrappedStory) {
           ? story.pictures[place].url
           : undefined),
     };
-    for (const line of lines.slice(start + 1, starts[place + 1])) {
+    const end = starts[place + 1] ?? lines.length;
+    for (let i = start + 1; i < end; i++) {
+      const line = lines[i];
       if (
         !item.sub &&
         (line.text === song?.artists || line.text.split(/\s+/).length <= 6)
@@ -481,8 +493,9 @@ function storyFacts(lines: WrappedLine[]) {
 export function storyLayout(story: WrappedStory, next?: WrappedStory, rankedArtists: readonly string[] = []) {
   const cards = storyCards(story, rankedArtists);
   if (cards) return { ...emptyLayout, cards };
-  if (wrappedPlaylistStory(story)) {
-    const ranked = storyRanked(story);
+  const playlists = wrappedPlaylistStory(story);
+  if (playlists) {
+    const ranked = storyRanked(story, true);
     if (ranked) return finish(story, { ...emptyLayout, lines: ranked.rest, entries: ranked.items });
   }
   const pack = artistCardPack(story, next);
@@ -513,7 +526,7 @@ export function storyLayout(story: WrappedStory, next?: WrappedStory, rankedArti
       lines: [picks.heading],
       picks: picks.picks,
     });
-  const ranked = storyRanked(story);
+  const ranked = !playlists && storyRanked(story, false);
   if (ranked)
     return finish(story, {
       ...emptyLayout,
