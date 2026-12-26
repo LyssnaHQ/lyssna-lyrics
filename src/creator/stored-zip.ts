@@ -5,11 +5,40 @@ const MAX32 = 0xffffffff;
 const UTF8 = 1 << 11;
 const encoder = new TextEncoder();
 
-const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
+// Slice-by-8 CRC-32. Each successive table advances a byte's contribution
+// through one more zero byte, so eight lookups can run independently.
+const crcTable = new Uint32Array(8 * 256);
+for (let byte = 0; byte < 256; byte++) {
+  let crc = byte;
   for (let bit = 0; bit < 8; bit++)
-    value = (value >>> 1) ^ ((value & 1) ? 0xedb88320 : 0);
-  return value;
-});
+    crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  crcTable[byte] = crc;
+}
+for (let i = 256; i < crcTable.length; i++) {
+  const crc = crcTable[i - 256];
+  crcTable[i] = (crc >>> 8) ^ crcTable[crc & 255];
+}
+
+function updateCrc(crc: number, bytes: Uint8Array) {
+  let i = 0;
+  if (bytes.length >= 8) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    for (; i + 8 <= bytes.length; i += 8) {
+      const first = crc ^ view.getUint32(i, true);
+      const last = view.getUint32(i + 4, true);
+      crc = crcTable[7 * 256 + (first & 255)] ^
+        crcTable[6 * 256 + ((first >>> 8) & 255)] ^
+        crcTable[5 * 256 + ((first >>> 16) & 255)] ^
+        crcTable[4 * 256 + (first >>> 24)] ^
+        crcTable[3 * 256 + (last & 255)] ^
+        crcTable[2 * 256 + ((last >>> 8) & 255)] ^
+        crcTable[256 + ((last >>> 16) & 255)] ^
+        crcTable[last >>> 24];
+    }
+  }
+  for (; i < bytes.length; i++) crc = (crc >>> 8) ^ crcTable[(crc ^ bytes[i]) & 255];
+  return crc;
+}
 
 async function checksum(blob: Blob) {
   const reader = blob.stream().getReader();
@@ -18,8 +47,7 @@ async function checksum(blob: Blob) {
     while (true) {
       const { done, value } = await reader.read();
       if (done) return (crc ^ MAX32) >>> 0;
-      for (let i = 0; i < value.length; i++)
-        crc = (crc >>> 8) ^ crcTable[(crc ^ value[i]) & 255];
+      crc = updateCrc(crc, value);
     }
   } finally {
     reader.releaseLock();
