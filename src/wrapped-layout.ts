@@ -159,6 +159,12 @@ export function rankedArtistCards(story: WrappedStory) {
   return ranked;
 }
 
+function pictureUrls(pictures: WrappedPicture[]) {
+  const urls = new Map<string, string>();
+  for (const { alt, url } of pictures) if (alt) urls.set(alt, url);
+  return urls;
+}
+
 function artistCardPack(story: WrappedStory, reveal?: WrappedStory) {
   if (!reveal || (story.pack?.variant !== "intro" || reveal.pack?.variant !== "reveal") &&
     (story.id !== "artist-cards-1" || reveal.id !== "artist-cards-2")) return;
@@ -166,10 +172,14 @@ function artistCardPack(story: WrappedStory, reveal?: WrappedStory) {
     ...song,
     image: song.image ?? reveal.pictures.find(picture => picture.alt === song.title)?.url,
   }));
+  // Packs usually resolve a card by title. Split only the credits we need.
+  const credits: string[][] = [];
+  const trackFor = (artist: string, title?: string) => songs.find((song, i) =>
+    (title === undefined || song.title === title) &&
+    (credits[i] ??= song.artists.split(/,\s*/)).includes(artist));
   if (reveal.pack?.cards.length) {
     const entries = [...reveal.pack.cards].sort((a, b) => b.rank - a.rank).map((card): WrappedEntry => {
-      const track = songs.find(song => song.title === card.topSong?.title && song.artists.split(/,\s*/).includes(card.name))
-        ?? songs.find(song => song.artists.split(/,\s*/).includes(card.name));
+      const track = (card.topSong && trackFor(card.name, card.topSong.title)) ?? trackFor(card.name);
       return { title: card.name, rank: card.rank, image: card.image, uri: track?.uri, artistCard: card };
     });
     return { entries, packSongs: songs, packArt: {
@@ -185,7 +195,7 @@ function artistCardPack(story: WrappedStory, reveal?: WrappedStory) {
   for (const picture of reveal.pictures) {
     const title = picture.alt;
     if (!title || entries.some(entry => entry.title === title)) continue;
-    const song = songs.find(track => track.artists.split(/,\s*/).includes(title));
+    const song = trackFor(title);
     if (!song) continue;
     const rank = entries.length + 1;
     entries.push({
@@ -202,14 +212,24 @@ function artistCardPack(story: WrappedStory, reveal?: WrappedStory) {
 
 function artistDeck(story: WrappedStory) {
   if (!/artist/i.test(story.id) && !story.lines.some(line => /^your top artists?$/i.test(line.text))) return;
-  const named = new Map(story.pictures.flatMap(picture => picture.alt ? [[picture.alt, picture.url] as const] : []));
-  const songs = [story.audio, ...story.songs].filter(song => song !== undefined);
-  const starts = story.lines.flatMap((line, at) => {
-    const artist = songs.some(song => song.artists.split(/,\s*/).includes(line.text));
-    const ranked = labelledRank(story.lines[at - 1]?.text ?? "");
-    return !artistStat.test(line.text) && (artist || (ranked && named.has(line.text))) ? [at] : [];
-  });
-  if (!starts.length || starts.length > 5) return;
+  const songs = story.audio ? [story.audio, ...story.songs] : story.songs;
+  // A freeform deck can mention each artist many times. Keep the first song.
+  const artists = new Map<string, WrappedSong>();
+  for (const song of songs) {
+    for (const artist of song.artists.split(/,\s*/)) {
+      if (!artists.has(artist)) artists.set(artist, song);
+    }
+  }
+  const named = pictureUrls(story.pictures);
+  const starts: number[] = [];
+  for (let i = 0; i < story.lines.length; i++) {
+    const { text } = story.lines[i];
+    if (!artists.has(text) && !(named.has(text) && labelledRank(story.lines[i - 1]?.text ?? ""))) continue;
+    if (artistStat.test(text)) continue;
+    starts.push(i);
+    if (starts.length > 5) return;
+  }
+  if (!starts.length) return;
   const entries = starts.map((start, index): WrappedEntry => {
     const title = story.lines[start].text;
     const eyebrow = story.lines[start - 1]?.text ?? "";
@@ -229,7 +249,7 @@ function artistDeck(story: WrappedStory) {
       details.push({ label: match[1], value });
       if (/^top song$/i.test(match[1])) topSong = songs.find(song => song.title === value);
     }
-    const song = topSong ?? songs.find(song => song.artists.split(/,\s*/).includes(title));
+    const song = topSong ?? artists.get(title);
     return { title, rank, eyebrow: rank ? eyebrow : undefined, image: named.get(title), uri: song?.uri, details };
   });
   if (!entries.some(entry => entry.details?.length || (entries.length > 1 && entry.image))) return;
@@ -279,11 +299,7 @@ function storyRanked(story: WrappedStory) {
     !(playlists && /^(?:your\s+)?top playlists$/i.test(line.text)) ? [at] : []);
   if (starts.length < (playlists ? 1 : 3)) return null;
   const songs = new Map(story.songs.map((song) => [song.title, song]));
-  const named = new Map(
-    story.pictures.flatMap((picture) =>
-      picture.alt ? [[picture.alt, picture.url] as const] : [],
-    ),
-  );
+  const named = pictureUrls(story.pictures);
   const items = starts.map((start, place) => {
     const title = lines[start].text;
     const song = songs.get(title);
