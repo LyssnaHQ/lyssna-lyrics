@@ -6,6 +6,7 @@ import { attachLineClipboard, shortcutOverlays, shortcutTargets } from "./line-c
 import { problems, progress } from "./timing-progress";
 import { cursorAt, singingUnit } from "./creator-timeline";
 import { createTimePills, renderUnits, rowLayout, useRowTiming } from "./creator-rows";
+import { PlaybackRows, type RowPlayback } from "./playback-rows";
 import { createRowSlots } from "./row-slots";
 import { ESTIMATED_ROW_HEIGHT, useRowWindow } from "./use-row-window";
 import { fileName, toTtml, untimedFormatTtml } from "./ttml-export";
@@ -64,7 +65,7 @@ import {
   X,
 } from "lucide-react";
 import { readHiddenShortcuts, shortcutAvailable, shortcutKey, type Shortcut } from "./creator-shortcuts";
-import { IS_MAC, MODIFIER, useCreatorClock, useCreatorClockState, useCreatorEnvironment, useCreatorMenuDismiss, useCreatorTick } from "./environment";
+import { IS_MAC, MODIFIER, useCreatorClock, useCreatorEnvironment, useCreatorMenuDismiss, useCreatorTick } from "./environment";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logCreatorTiming, type DiagnosticFields } from "../diagnostics";
 import type { CreatorState, Lyrics, PlayerRequest, Track } from "./types";
@@ -2369,17 +2370,7 @@ export function TtmlCreator({
   const wordField = useRef<HTMLInputElement>(null);
   const textRedoField = useRef<HTMLInputElement>(undefined);
   const editable = !draftPreview && !textMode && lines.length > 0 && !previewing;
-  const pendingTap = useRef<number | undefined>(undefined);
-  const { position, showTap } = useCreatorClockState(isPlaying, heard, { enabled: editable, boundaries: rowTiming.boundaries, tapOffset: offset });
-  useLayoutEffect(() => {
-    const input = pendingTap.current;
-    if (input === undefined) return;
-    pendingTap.current = undefined;
-    logCreatorTiming(window, "timing-key-render", {
-      inputAtMs: window.performance.timeOrigin + input,
-      renderDelayMs: window.performance.now() - input, positionMs: position,
-    });
-  }, [lines, position, window]);
+  const playback = useRef<RowPlayback>({});
   useEffect(() => {
     if (!editable || waiting) return;
     return attachLineClipboard({
@@ -2692,8 +2683,8 @@ export function TtmlCreator({
           const at: Cursor = byLine ? { line: cursor.line, unit: 0 } : manual ? cursor : timingCursor(lines, cursor, rawTime);
           const logTap = (timed: CreatorLine[], stampMs: number, next?: Cursor) => {
             if (timed !== lines) {
-              showTap(rawTime);
-              if (timing) pendingTap.current = event.timeStamp;
+              playback.current.showTap?.(rawTime);
+              if (timing) playback.current.pendingTap = event.timeStamp;
             }
             if (!timing) return;
             const unit = timed[at.line]?.units[at.unit];
@@ -2772,7 +2763,6 @@ export function TtmlCreator({
     showSync,
     lineSync,
     here,
-    showTap,
     tap,
     read,
     offset,
@@ -2836,11 +2826,9 @@ export function TtmlCreator({
   // A line picked with the mouse is already in view; scrolling it to the
   // middle would move the word away from the pointer.
   const clickedLine = useRef<number | undefined>(undefined);
-  const shownWord = useRef<(Cursor & { start: number }) | null>(null);
   useLayoutEffect(() => {
     if (draftPreview || previewing) {
       previewReturn.current = "position";
-      shownWord.current = null;
       return;
     }
     if (!previewReturn.current || !editable || !here || !list.current) return;
@@ -2860,7 +2848,7 @@ export function TtmlCreator({
     clickedLine.current = cursor.line;
     centre(cursor.line, true, true);
   }, [draftPreview, previewing, editable, here, lines, read, cursor, centre, rowTiming, syncRoman]);
-  useEffect(() => {
+  const centreCursor = useCallback(() => {
     const alreadyVisible = clickedLine.current === cursor.line;
     clickedLine.current = undefined;
     if (alreadyVisible) return;
@@ -2899,23 +2887,6 @@ export function TtmlCreator({
     return () => window.cancelAnimationFrame(frame);
   }, [lines, cursor, centre, window]);
 
-  // Overlapping lines sing together, including backing vocals.
-  const liveWords = useMemo(() => rowTiming.timeline.singingAt(position), [rowTiming, position]);
-  const { playingLine, followLine } = liveWords;
-  const liveWord = useMemo(() => {
-    const shown = shownWord.current;
-    const found = liveWords.latest;
-    // The clock can step back a few ms; only a real seek lights an earlier word.
-    if (
-      shown &&
-      found &&
-      found.start < shown.start &&
-      shown.start - position < 250
-    )
-      return shown;
-    shownWord.current = found;
-    return found;
-  }, [liveWords, position]);
   const [peaks, setPeaks] = useState<{
     uri: string;
     values: Uint8Array;
@@ -3004,7 +2975,7 @@ export function TtmlCreator({
   // A double-click replays from just before a word, which can start in the
   // line above; the view stays put until playback reaches the word's line.
   const holdLine = useRef<{ line: number; revision: number; uri: string }>(undefined);
-  useEffect(() => {
+  const followPlayback = useCallback((followLine: number) => {
     if (
       followLine < 0 ||
       touringRef.current ||
@@ -3018,7 +2989,7 @@ export function TtmlCreator({
     if (hold && hold.uri === trackUri && hold.revision === seekRevision() && followLine < hold.line) return;
     holdLine.current = undefined;
     centre(followLine);
-  }, [followLine, isPlaying, centre, seekRevision, trackUri]);
+  }, [isPlaying, centre, seekRevision, trackUri, root, window]);
   const toured = useRef(false);
   useEffect(() => {
     if (touring) {
@@ -3027,6 +2998,7 @@ export function TtmlCreator({
     }
     if (!toured.current) return;
     toured.current = false;
+    const followLine = playback.current.followLine ?? -1;
     centre(isPlaying && followLine >= 0 ? followLine : cursor.line);
     // Only the walkthrough closing moves the list here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -4163,7 +4135,10 @@ export function TtmlCreator({
               cancelAnimationFrame(glide.current);
             }}
           >
-            {lines.map((line, lineIndex) => {
+            <PlaybackRows timing={rowTiming} playing={isPlaying} offset={heard} tapOffset={offset}
+              playback={playback} onCursor={centreCursor} onFollow={followPlayback}>
+            {(lineIndex, singing, { position, playingLine, liveWord }) => {
+              const line = lines[lineIndex];
               const colors = singerColors[lineIndex];
               const sectionHeader = line.part && <div className={`ttml-part-row${dropClass(`section:${lineIndex}`)}`}
                 onDragOver={(event) => {
@@ -4207,7 +4182,6 @@ export function TtmlCreator({
                   },
                 } : undefined);
               }
-              const singing = liveWords.singing.has(lineIndex);
               const { span, pillEnd, readings, hasSplitReadings: splitReadings } = rowTiming.rows[lineIndex];
               const voices = sectionSingers[lineIndex];
               const voice = voices.length ? Math.max(0, voices.indexOf(line.sungBy ?? "")) : -1;
@@ -4733,7 +4707,8 @@ export function TtmlCreator({
                 </div>
                 </Fragment>
               );
-            })}
+            }}
+            </PlaybackRows>
           </div>
           {issues.length > 0 && (
             <p className="ttml-issues">{issues.join(" ")}</p>

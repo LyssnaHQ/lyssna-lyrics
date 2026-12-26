@@ -1,0 +1,75 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactElement, type RefObject } from "react";
+import { logCreatorTiming } from "../diagnostics";
+import type { useRowTiming } from "./creator-rows";
+import { useCreatorClockState, useCreatorEnvironment } from "./environment";
+
+type Timing = ReturnType<typeof useRowTiming>;
+type Singing = ReturnType<Timing["timeline"]["singingAt"]>;
+type Frame = {
+  position: number;
+  playingLine: number;
+  liveWord: Singing["latest"];
+};
+
+// Keyboard input and the walkthrough also need the clock of the mounted list.
+export type RowPlayback = {
+  showTap?: (time: number) => void;
+  pendingTap?: number;
+  followLine?: number;
+};
+
+type Props = {
+  timing: Timing;
+  playing: boolean;
+  offset: number;
+  tapOffset: number;
+  playback: RefObject<RowPlayback>;
+  onCursor: () => void;
+  onFollow: (line: number) => void;
+  children: (index: number, singing: boolean, frame: Frame) => ReactElement;
+};
+
+export function PlaybackRows({ timing, playing, offset, tapOffset, playback, onCursor, onFollow, children }: Props) {
+  const { view } = useCreatorEnvironment();
+  const { position, showTap } = useCreatorClockState(playing, offset, { boundaries: timing.boundaries, tapOffset });
+  const { playingLine, followLine, singing, latest } = useMemo(
+    () => timing.timeline.singingAt(position), [timing, position],
+  );
+
+  // Hold the last lit word through small backwards steps in the playback clock.
+  const shown = useRef<Singing["latest"]>(null);
+  const previous = shown.current;
+  const liveWord = previous && latest && latest.start < previous.start && previous.start - position < 250
+    ? previous : latest;
+
+  useLayoutEffect(() => {
+    shown.current = liveWord;
+    const state = playback.current;
+    state.showTap = showTap;
+    state.followLine = followLine;
+    const input = state.pendingTap;
+    if (input === undefined) return;
+    state.pendingTap = undefined;
+    logCreatorTiming(view, "timing-key-render", {
+      inputAtMs: view.performance.timeOrigin + input,
+      renderDelayMs: view.performance.now() - input, positionMs: position,
+    });
+  });
+  useLayoutEffect(() => () => { playback.current = {}; }, [playback]);
+  // If both move in the same commit, let playback take precedence as before.
+  useEffect(onCursor, [onCursor]);
+  useEffect(() => onFollow(followLine), [followLine, onFollow]);
+
+  // Each editor render supplies a new callback with the latest event handlers.
+  // Reuse idle rows only across clock ticks between those renders.
+  const idle = useMemo(() => new Array<ReactElement>(timing.rows.length), [children, timing]);
+  const frame = { position, playingLine, liveWord };
+  return timing.rows.map((row, index) => {
+    const active = singing.has(index);
+    // Reading pieces can have their own bounds outside the line span.
+    const reading = row.hasSplitReadings && position >= row.times[0] && position < row.times[row.times.length - 1];
+    if (active || playingLine === index || liveWord?.line === index || reading)
+      return children(index, active, frame);
+    return idle[index] ??= children(index, false, frame);
+  });
+}
