@@ -182,6 +182,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 8d7efada | Reuse unchanged draft timings | 2,606,714 | 1,333.39 |
 | 6f734124 | Avoid rebuilding unchanged automatic splits | 2,606,851 | 1,333.42 |
 | 8a80eae1 | Skip segmentation for simple graphemes | 2,607,074 | 1,333.47 |
+| f8845f91 | Consolidate Creator shortcuts and clipboard events | 2,606,679 | 1,333.73 |
+| 5529e2fe | Share playbar and sidebar selectors | 2,606,268 | 1,333.62 |
+| 18ba19ea | Skip playbar searches for text-only updates | 2,606,278 | 1,333.62 |
+| 0910a59d | Reuse spectrogram icons and captions | 2,605,295 | 1,333.71 |
 
 ## Clean builds at 6761838c
 
@@ -456,6 +460,12 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Automatic splitting.** In automatic-splits.ts, copy lines only after a split and skip single-unit grouping. All 6,300 generated comparisons matched 8d7efada. For 3,000 units, five passes fell from 9.35 to 8.02 ms mixed, 6.37 to 4.60 ms with learned cuts and 1.11 to 0.16 ms with readings. Thirty Japanese split passes on single kana fell from 243.98 to 0.50 ms. Four mixed-script passes fell from 49.10 to 22.28 ms.
 - **Graphemes.** Keep Intl.Segmenter for complex clusters. Compared all 65,536 UTF-16 units in context plus 12,000 generated sequences for both letters and symbol split results against 6f734124. All matched. With forced collection before each sample, 8,000 letter splits fell from 21.81 to 0.85 ms for accented Latin, 22.02 to 1.03 ms for Greek and 20.09 to 0.95 ms for Cyrillic. ASCII stayed at 0.24 ms. Splitting kana into pieces took 20.73 vs 2.66 ms, Hangul 16.13 vs 1.42 ms and Han 14.31 vs 1.73 ms. An intermediate array slowed complex input in initial trials. Kept streaming for the fallback, which took 9.60 vs 6.79 ms over mixed inputs. These local Vite and Node medians used 13 trial pairs, 29 for the mixed fallback. ICU measurements varied with garbage collection.
 - **Build.** A clean dependency install reproduced the entire 2,607,074-byte plugin. Reusing the new helper in the separate seasonal bundle added 141 compressed bytes, so reverted that part and confirmed 34,456 bytes. The deployed seasonal asset is unchanged.
+
+## Creator controls and playbar
+
+- **Clipboard.** Moved line copy and paste into line-clipboard.ts. Sharing shortcut handling reduced the active clipboard listeners from seven to five. Matched 27,600 simulated Windows and Mac events against fef7e4ae, including repeated keys, release, native paste, fallback, focus loss and cleanup. Median time for 100,000 unrelated keydowns on a Node EventTarget fell from 8.70 to 6.14 ms over 25 alternating sample pairs after warmup.
+- **Playbar.** Compared 23 selector values and 32 generated lookup cases with f8845f91. With both slots mounted, replayed 30,000 synthetic mutation batches against 5529e2fe. Of these, 27,049 changed only text. Slot choices matched, including control replacements. Selector calls including closest fell from 107,201 to 10,495 and state setter calls from 30,308 to 597. These are operation counts on a simplified DOM, not React render counts.
+- **Spectrogram.** Matched toolbar content and click behavior in 2,000 generated states against 18ba19ea. For 10,000 builds of the nine shortcut buttons using production React, median element creation time fell from 13.58 to 12.13 ms over 19 alternating sample pairs after four warmups. This excludes reconciliation and layout. Together these changes saved 1,779 module bytes and increased the Vite gzip estimate by 0.24 kB.
 
 ## Follow-up measurements
 
