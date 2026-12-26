@@ -46,6 +46,13 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 71756c99 | Batch tempo search and rescore candidates | 2,769,531 | 1,429.53 |
 | 1126a0e1 | Share work scheduling for imported audio and spelling | 2,769,581 | 1,429.56 |
 | feb26be5 | Filter recording alignment candidates | 2,769,865 | 1,429.70 |
+| e6df25dc | Repack six Metropolis weights | 2,754,065 | 1,417.34 |
+| af3daa28 | Align lyric words with bitsets | 2,754,521 | 1,417.64 |
+| 9696752d | Share review alignment and tokenize draft units directly | 2,754,715 | 1,417.77 |
+| 672cc6c7 | Index large singer selections and sections | 2,754,746 | 1,417.97 |
+| c1f2cebf | Defer localized section names | 2,754,447 | 1,417.89 |
+| ccbf4433 | Parse single-run words directly | 2,754,657 | 1,418.05 |
+| 4b8c235e | Split review passes and group missing lines | 2,754,896 | 1,418.29 |
 
 ## Clean builds at 6761838c
 
@@ -93,6 +100,13 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Tempo search.** Repeated rotation of individual hits took 250 ms for 4,096 onsets versus 434 ms with direct trigonometry. Batching adjacent rates, trimming the search and checking potential winners directly took 46.83 ms versus 431.30 ms over seven alternating runs. With a tap hint the medians were 6.31 and 14.60 ms. All 720 final lists matched exactly. The largest observed difference across 856,771 preliminary scores was below 0.000000001. This is empirical. The search keeps a 0.0002 margin and falls back to direct scoring for long gaps, uneven grids and weak normalization.
 - **Imported audio.** Across seven runs on 60 s at 48 kHz, fallback timer counts fell from 10 to 1 for tempo preparation, 28 to 1 for 3,600 waveform buckets, and 76 to 13 for 300 voice columns. The median longest uninterrupted batch rose from 0.81 to 2.04 ms for the waveform. With immediate simulated yields, 120 s tempo preparation fell from 10.93 to 5.66 ms. CPU times for spectrum and waveform changed little. All compared buffers matched across eight rates and two channel counts. Rechecked dictionary flags and 468 suggestion lists.
 - **Recording alignment.** All 1,320 results matched across eleven sample rates with silence, noise, repeated signals and partial coverage. For a clean 48 kHz probe, median matching time across nine runs fell from 5.35 to 3.93 ms and one side of a gap from 4.63 to 1.88 ms. Caching the entire filtered search range reached 1.37 ms but used about 180 kB extra per probe. Kept the smaller version.
+- **Fonts.** Expanding the original CFF subroutines before WOFF2 compression saved 11,848 font bytes and 15,800 module bytes. The expanded CFF tables grew by about 62 kB. All 1,908 expanded glyph programs and 11,052 FreeType raster comparisons matched, including widths and bounds at six sizes. Median load across 25 runs for the six fonts was 1.36 ms versus 1.45 ms. Kept all glyphs, names and hints. To reproduce from 97c12d5b, use fontTools 4.69.1 with Brotli 1.2.0. Open each file with `TTFont(path, recalcTimestamp=False)`, call `font["CFF "].cff.desubroutinize()`, then `font.save(path)`. These tools are only needed for repacking.
+- **Word alignment.** A direct one-edit comparison took 4.77 ms versus 120.47 ms for 615 edited words. Reverse bitset LCS with cached matches took 0.36 ms versus 119.95 ms for edits and 0.045 ms versus 123.4 ms for identical input over five runs. Checked 50,000 word pairs, 700 full alignments and 121,300 indexed lists with repeats and ties. A Uint32 implementation was faster for 320 words but took 1.70 ms versus 1.32 ms for 2,000 edited words.
+- **Genius.** Shared styles and alignment across a review. Compared 14,000 multilingual tokenizations, 560 draft transformations and 1,190 section cases. Over eleven runs of 240 generated lines the review median dropped from 10.15 to 5.79 ms, section placement from 9.00 to 7.40 ms and singer fill from 3.29 to 2.07 ms. A separate section scan reduced a 500-line placement without voices from 10.45 to 8.14 ms.
+- **Singer edits.** All 710 changes matched, including object reuse. Over eleven runs on 7,000 units across 500 lines, medians fell from 17.37 to 0.59 ms in one section and 16.85 to 0.76 ms with ten lines per section. A single-line edit took 0.0075 ms versus 0.0066 ms.
+- **Section aliases.** Putting aliases and device logos in the shared archive saved 4,122 bytes but added 1.97 kB gzip. Rejected after comparing 720 archive orders. Kept the logos as supplied. Building the alias map on demand reduced 200 isolated initializations from 5.25 to 0.85 ms. All 8,465 comparisons matched across 32 parts, 490 localized names and additional inputs.
+- **Text import.** All 8,000 random imports and edits and 33,200 single-run splits matched. Compared with c1f2cebf over eleven runs of 360 lines, parsing fell from 11.41 to 1.57 ms for Latin words with punctuation and 12.59 to 7.54 ms across mixed scripts. Reapplying timings in the latter took 9.68 ms versus 24.56 ms.
+- **Change lists.** Separating section review from lyric comparisons cut section comparison from 0.131 to 0.052 ms over eleven runs of 240 lines. Checked 2,640 results. Grouping missing lines matched 1,005 more cases including order and object reuse. Inserting 500 candidates into 500 lines took 0.41 ms versus 1.85 ms, and 2,000 into 5,000 took 1.39 ms versus 19.70 ms.
 
 ## Follow-up measurements
 
