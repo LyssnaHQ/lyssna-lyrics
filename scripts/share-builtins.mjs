@@ -54,7 +54,7 @@ export function shareBuiltins() {
       const alias = `lyssnaHost_${owner}_${name}`;
       const method = `${owner}.${name}`;
       inject[method] = [id, alias];
-      bindings.push(`export function ${alias}(...args) { return globalThis.${method}(...args); }`);
+      bindings.push(`export const ${alias} = (...args) => globalThis.${method}(...args);`);
     }
   }
 
