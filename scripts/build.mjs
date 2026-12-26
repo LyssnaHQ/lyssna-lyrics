@@ -50,7 +50,7 @@ const licenses = [
   "vendor/lucide-react-1.76.0/LICENSE",
   "vendor/country-flag-icons-1.6.20/LICENSE",
   "vendor/emojibase-data-18.0.0/LICENSE",
-  "node_modules/@kawarp/core/LICENSE",
+  "vendor/kawarp-core-1.4.0/LICENSE",
   "vendor/transliteration-2.7.0/LICENSE",
   "vendor/dictionary-en-4.0.0/LICENSE",
   "vendor/nspell-2.1.5/LICENSE",

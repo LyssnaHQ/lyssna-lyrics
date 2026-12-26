@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
-import Kawarp from "@kawarp/core";
+import Kawarp from "../../vendor/kawarp-core-1.4.0";
 import { drawLocalArtwork, isLocalArtwork } from "./local-artwork";
 import {
   ambienceFps,
@@ -68,17 +68,7 @@ export const Ambience = memo(function Ambience({
     const windowActivity = view === window ? openerActivity : () => ({ minimized: page.hidden, focused: page.hasFocus() });
     let engine: Kawarp;
     try {
-      engine = new Kawarp(canvas, {
-        warpIntensity: 1,
-        blurPasses: 8,
-        animationSpeed: 1,
-        saturation,
-        dithering: 0.008,
-        transitionDuration: 500,
-        tintIntensity: 0,
-        scale: 1,
-        highPrecisionOutput: true,
-      });
+      engine = new Kawarp(canvas, saturation);
     } catch {
       // The GPU may still be coming back; try again shortly.
       const retry = setTimeout(() => setGeneration((value) => value + 1), 2000);
@@ -126,13 +116,7 @@ export const Ambience = memo(function Ambience({
       view.cancelAnimationFrame(frame);
       if (disposed) return;
       nextFrame = 0;
-      engine.start();
-      engine.stop();
-      engine.renderFrame();
-      // Kawarp samples video frames only while its own loop runs. Ours paces
-      // the drawing, so the engine is marked playing without that loop.
-      if (following.current && allowed())
-        (engine as unknown as { isPlaying: boolean }).isPlaying = true;
+      engine.restart(!!following.current && allowed());
       if (allowed() || settling()) frame = view.requestAnimationFrame(tick);
     };
     resume.current = (settleMs = 0) => {
