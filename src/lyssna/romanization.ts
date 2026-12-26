@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import fallbackSource from "transliteration/dist/browser/bundle.esm.min.js?gzip";
-import { importModule, inflate, startScriptWorker } from "../inline-assets";
+import fallbackSource from "transliteration/package.json?reading-table";
+import { offlineReader } from "./offline-reader";
+import { inflate, startScriptWorker } from "../inline-assets";
 import asset from "./romanization-asset.json";
 import workerSource from "./romanization-worker.js?inline-script";
 import type { Lyrics, Word } from "./types";
@@ -57,15 +58,13 @@ function requestReadings(request: Request): Promise<RomanizedLine[] | null> {
   });
 }
 
-type Fallback = typeof import("transliteration");
-let pendingFallback: Promise<Fallback> | undefined;
+let pendingFallback: Promise<ReturnType<typeof offlineReader>> | undefined;
 
-// Keep the fallback dictionary offline without parsing it during startup.
-// Concurrent surfaces share the import, and a failed load can retry later.
+// Decompress only if the primary reader fails. All surfaces share one table.
 async function loadFallback() {
   try {
-    pendingFallback ??= importModule<Fallback>(inflate(fallbackSource));
-    const { transliterate } = await pendingFallback;
+    pendingFallback ??= inflate(fallbackSource).arrayBuffer().then(offlineReader);
+    const transliterate = await pendingFallback;
     return (text: string) => needsReading.test(text)
       ? text.replace(/\S(?:[\s\S]*\S)?/u, content => transliterate(content).trim() || content)
       : text;

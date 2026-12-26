@@ -1,0 +1,76 @@
+// Default mappings and spacing rules from transliteration 2.7.0 (MIT).
+// Keep its Han ranges stable across Chromium versions.
+const hanPattern = /[\u2E80-\u2E99\u2E9B-\u2EF3\u2F00-\u2FD5\u3005\u3007\u3021-\u3029\u3038-\u303B\u3400-\u4DBF\u4E00-\u9FFC\uF900-\uFA6D\uFA70-\uFAD9]|\uD81B[\uDFF0\uDFF1]|[\uD840-\uD868\uD86A-\uD86C\uD86F-\uD872\uD874-\uD879\uD880-\uD883][\uDC00-\uDFFF]|\uD869[\uDC00-\uDEDD\uDF00-\uDFFF]|\uD86D[\uDC00-\uDF34\uDF40-\uDFFF]|\uD86E[\uDC00-\uDC1D\uDC20-\uDFFF]|\uD873[\uDC00-\uDEA1\uDEB0-\uDFFF]|\uD87A[\uDC00-\uDFE0]|\uD87E[\uDC00-\uDE1D]|\uD884[\uDC00-\uDF4A]/;
+const separator = /[\s\p{P}]/u;
+const initial = ["g", "gg", "n", "d", "dd", "r", "m", "b", "bb", "s", "ss", "", "j", "jj", "c", "k", "t", "p", "h"];
+const medial = ["a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "weo", "we", "wi", "yu", "eu", "yi", "i"];
+const final = ["", "g", "gg", "gs", "n", "nj", "nh", "d", "l", "lg", "lm", "lb", "ls", "lt", "lp", "lh", "m", "b", "bs", "s", "ss", "ng", "j", "c", "k", "t", "p", "h"];
+
+interface Table {
+  pages: Record<number, (string | null)[]>;
+  terms: string[];
+}
+
+/** Read the compact dictionary created by scripts/reading-table.mjs. */
+export function offlineReader(buffer: ArrayBuffer) {
+  const bytes = new Uint8Array(buffer);
+  const end = bytes.indexOf(10);
+  const { pages, terms }: Table = JSON.parse(new TextDecoder().decode(bytes.subarray(0, end)));
+  const han = new Uint16Array(0xa000 - 0x4e00);
+  let cursor = end + 1;
+  for (let i = 0; i < han.length; i++) {
+    const high = bytes[cursor++];
+    han[i] = high < 240 ? high : 240 + (high - 240) * 256 + bytes[cursor++];
+  }
+  if (cursor !== bytes.length) throw new Error("Invalid reading table");
+
+  function lookup(code: number) {
+    if (code >= 0x4e00 && code < 0xa000) return terms[han[code - 0x4e00]];
+    if (code >= 0xac00 && code <= 0xd7a3) {
+      // Hangul combines 19 initials, 21 medials and 28 finals.
+      const offset = code - 0xac00;
+      return initial[Math.floor(offset / 588)] + medial[Math.floor(offset / 28) % 21] + final[offset % 28];
+    }
+    return pages[code >>> 8]?.[code & 255] ?? "";
+  }
+
+  return function transliterate(text: string) {
+    const spaceWords = hanPattern.test(text);
+    let result = "";
+    let previous = 0;
+    for (const char of text) {
+      const code = char.codePointAt(0)!;
+      const value = code < 128 ? char : lookup(code);
+      if (!value) continue;
+      if (spaceWords) {
+        const kind = classify(char, code);
+        if (needsSpace(previous, kind) && !separator.test(value) && !separator.test(result.slice(-1)))
+          result += " ";
+        previous = kind;
+      }
+      result += value;
+    }
+    return result;
+  };
+}
+
+// A character can be both Latin and numeric (Roman numerals, for example).
+const HAN = 1, LATIN = 2, NUMBER = 4;
+
+function classify(char: string, code: number) {
+  if (code < 128) {
+    if (code >= 48 && code <= 57) return NUMBER;
+    const lower = code | 32;
+    return lower >= 97 && lower <= 122 ? LATIN : 0;
+  }
+  if (code >= 0x4e00 && code <= 0x9ffc) return HAN;
+  return (hanPattern.test(char) ? HAN : 0) |
+    (/\p{Script_Extensions=Latin}/u.test(char) ? LATIN : 0) |
+    (/\p{Number}/u.test(char) ? NUMBER : 0);
+}
+
+function needsSpace(previous: number, current: number) {
+  return (previous & HAN) ||
+    ((previous & LATIN) && (current & (HAN | NUMBER))) ||
+    ((previous & NUMBER) && (current & (HAN | LATIN)));
+}

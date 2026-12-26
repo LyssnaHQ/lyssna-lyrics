@@ -1,3 +1,4 @@
+import { readingTable } from "./reading-table.mjs";
 import { readFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { build, minify } from "vite";
@@ -49,6 +50,10 @@ export function inlineAssets() {
         return "export default " + JSON.stringify(result.code) + ";";
       }
       if (query === "shortcodes&raw") return packShortcodes(path);
+      if (query === "reading-table") {
+        const packed = gzipSync(await readingTable(), { level: 9 }).toString("base64");
+        return `export default "${packed}";`;
+      }
       if (query !== "gzip" && query !== "packed-worker") return;
       const source = query === "gzip" ? await readFile(path) : await bundleWorker(path);
       const packed = gzipSync(source, { level: 9 }).toString("base64");
