@@ -380,18 +380,10 @@ function hostServices() {
   } | undefined;
   if ((!kit && !spice) || !dom) throw new Error("Spotify host is unavailable");
   const spotifyWeb = kit?.Http ?? spice?.CosmosAsync;
-  function graph() {
-    const spiceGraph = spice?.GraphQL;
-    const kitGraph = kit?.GraphQL;
-    return {
-      definitions: kitGraph?.definitions ?? spiceGraph?.Definitions,
-      request: kitGraph?.request?.bind(kitGraph) ?? spiceGraph?.Request?.bind(spiceGraph),
-    };
-  }
-  return { kit, spice, dom, spotifyWeb, graph };
+  return { kit, spice, dom, spotifyWeb };
 }
 
-export type SpotifyGraph = ReturnType<typeof hostServices>["graph"];
+export type SpotifyGraph = () => NonNullable<SpotiKit["GraphQL"]>;
 
 // The companion only reads tracks and lyrics. Keep playback, menus and
 // layout services out of its standalone entry point.
@@ -403,7 +395,15 @@ export type RecordingHost = ReturnType<typeof getLyricHost>;
 export type LyricHost = ReturnType<typeof createCatalogue>;
 
 export function getHost() {
-  const { kit, spice, dom, spotifyWeb, graph } = hostServices();
+  const { kit, spice, dom, spotifyWeb } = hostServices();
+  const graph: SpotifyGraph = () => {
+    const spiceGraph = spice?.GraphQL;
+    const kitGraph = kit?.GraphQL;
+    return {
+      definitions: kitGraph?.definitions ?? spiceGraph?.Definitions,
+      request: kitGraph?.request?.bind(kitGraph) ?? spiceGraph?.Request?.bind(spiceGraph),
+    };
+  };
   const { searchTracks, albumTracks, lookupTrack, lookupTracks, lookupIsrc, spotifyLyrics } = createCatalogue(spotifyWeb, graph);
   const history = () => (kit?.Platform.History ?? spice?.Platform?.History) as SpotifyHistory | undefined;
   const layoutStorage = (kit?.Platform.LocalStorageAPI ?? spice?.Platform?.LocalStorageAPI) as SpotifyLayoutStorage | undefined;
