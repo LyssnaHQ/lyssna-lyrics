@@ -11,11 +11,14 @@ import {
   combineTiles, couldBeComplete, coverage, indexTiles, mergeRanges, recordingEdgeToleranceMs,
   recordingTimeline, unrecordedRanges, v4HeadMs, v4TailMs, type Range, type TileTiming,
 } from "./recording-timeline";
+import {
+  hasVerifiedSeal, legacySampleRate, publicUri, recordingInventory, recordingSealVersion, recordingUri, recordingVersions,
+  type RecordedSongInfo, type RecordingCoverage, type RecordingVersion, type TrackRecording,
+} from "./recording-inventory";
 export { couldBeComplete } from "./recording-timeline";
+export type { RecordedSongInfo, RecordingCoverage, RecordingVersion } from "./recording-inventory";
 
-const legacySampleRate = 48_000;
 const channels = 2;
-const recordingSealVersion = 2;
 const stitchMs = 8;
 
 export type RecordingPass = {
@@ -41,11 +44,6 @@ type Tile = {
   uri: string; index: number; samples: Int16Array<ArrayBuffer> | Uint8Array<ArrayBuffer>; ranges: Range[];
   opus?: Omit<OpusRecording, "bytes">;
 };
-export type RecordedSongInfo = { uri: string; title: string; artists: string; album?: string; cover?: string; duration?: number };
-type TrackRecording = { track?: RecordedSongInfo; uri: string; isrc?: string; frames: number; sampleRate?: number; bytes?: number; savedAt?: number; duration?: number;
-  sealed?: boolean; sealVersion?: number; checkedGaps?: boolean; version?: 2 | 3 | 4 };
-export type RecordingVersion = 1 | 2 | 3 | 4;
-export type RecordingCoverage = { legacy?: RecordingCoverage; version?: RecordingVersion; uri: string; frames: number; sampleRate: number; sealed?: boolean };
 type RecordingEdges = { leadingZeroFrames: number; trailingZeroFrames: number; inspectedFrames: number };
 export type RecordingUpdate = RecordingCoverage & {
   seconds: number[]; duration?: number; missingFrames?: number; edges?: RecordingEdges;
@@ -90,10 +88,8 @@ function openRecording() {
 const tileRange = (uri: string, first = 0, last = Number.MAX_SAFE_INTEGER) => IDBKeyRange.bound([uri, first], [uri, last]);
 // Older builds only read bare Spotify URIs, so they never treat compressed bytes as PCM.
 const opusUri = (uri: string) => `opus:${uri}`;
-const recordingUri = (uri: string) => uri.replace(/^opus:/, "");
 const v3Uri = (uri: string) => "v3:" + uri;
 const upgradeUri = (uri: string) => "v4:" + uri;
-const publicUri = (uri: string) => recordingUri(uri).replace(/^v[34]:/, "");
 
 // Bare keys can contain V1, V2 or V3. A separate V3 key was used for
 // in-progress upgrades and survives after the original is removed.
@@ -124,7 +120,6 @@ async function latestLocation(uri: string) {
 }
 const tileBytes = (tile: Tile) => tile.samples.byteLength +
   (tile.opus ? tile.opus.packetSizes.byteLength + tile.opus.description.byteLength : 0);
-const hasVerifiedSeal = (track: TrackRecording | undefined) => track?.sealed === true && track.sealVersion === recordingSealVersion;
 
 type TileWrite = { offset: number; samples: Int32Array; pass: RecordingPass };
 
@@ -846,14 +841,6 @@ async function trackRecords() {
   return requestResult<TrackRecording[]>(db.transaction("tracks").objectStore("tracks").getAll());
 }
 
-function recordingVersions(records: TrackRecording[]) {
-  const versions = new Map<string, RecordingVersion>();
-  for (const record of records) {
-    if (record.version) versions.set(recordingUri(record.uri), record.version);
-  }
-  return versions;
-}
-
 // Labels live on the same records as the audio, so deleting a recording
 // also removes its cache across PCM, Opus and upgraded timelines.
 export async function clearRecordedSongDetails() {
@@ -905,34 +892,7 @@ export async function cacheRecordingCode(uri: string, isrc: string) {
 }
 
 export async function listRecordedTracks(requireGapCheck = false) {
-  const tracks = new Map<string, { key: string; bytes?: number; savedAt: number; version: RecordingVersion;
-    track?: RecordedSongInfo; isrc?: string; duration?: number; coverage: RecordingCoverage }>();
-  const records = await trackRecords();
-  const versions = recordingVersions(records);
-  // Sum storage across generations, but show progress only for the newest timeline.
-  records.sort((a, b) => (a.version ?? 1) - (b.version ?? 1));
-  for (const record of records) {
-    if (!record.frames) continue;
-    const key = publicUri(record.uri);
-    const previous = tracks.get(key);
-    const version = versions.get(recordingUri(record.uri)) ?? 1;
-    const same = previous?.version === version ? previous : undefined;
-    const legacy = version === 4 ? previous?.coverage.legacy ?? previous?.coverage : undefined;
-    tracks.set(key, {
-      key,
-      bytes: record.bytes === undefined || (previous && previous.bytes === undefined)
-        ? undefined : record.bytes + (previous?.bytes ?? 0),
-      savedAt: Math.max(record.savedAt ?? 0, previous?.savedAt ?? 0),
-      track: record.track ?? previous?.track,
-      isrc: record.isrc ?? previous?.isrc,
-      duration: record.duration || previous?.duration || record.track?.duration,
-      coverage: { uri: key, version, legacy, frames: record.frames + (same?.coverage.frames ?? 0),
-        sampleRate: record.sampleRate ?? legacySampleRate,
-        sealed: (hasVerifiedSeal(record) && (!requireGapCheck || version !== 4 || !!record.checkedGaps)) || !!same?.coverage.sealed },
-      version,
-    });
-  }
-  return [...tracks.values()].sort((a, b) => b.savedAt - a.savedAt);
+  return recordingInventory(await trackRecords(), requireGapCheck);
 }
 
 // Older recordings have coverage but no byte counts. Backfill once and
