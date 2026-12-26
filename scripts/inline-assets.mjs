@@ -29,6 +29,15 @@ export function inlineAssets() {
     enforce: "pre",
     async load(id) {
       const [path, query] = id.split("?");
+      if (query === "raw" && path.endsWith(".glsl")) {
+        // These shaders have no preprocessor directives or block comments.
+        // Keep arithmetic tokens separate, including adjacent minus signs.
+        const source = await readFile(path, "utf8");
+        if (source.includes("#") || source.includes("/*")) return;
+        const compact = source.replace(/\/\/[^\n]*/g, "").replace(/\s+/g, " ")
+          .replace(/ *([(){};,]) */g, "$1").trim();
+        return "export default " + JSON.stringify(compact) + ";";
+      }
       if (query === "inline-script" && path.endsWith(".ts")) {
         return "export default " + JSON.stringify(await bundleWorker(path, "iife")) + ";";
       }

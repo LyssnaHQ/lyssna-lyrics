@@ -1,15 +1,13 @@
 // Adapted from @kawarp/core 1.4.0 by Better Lyrics. See LICENSE.
 import { Surface } from "./surface.js";
-import {
-    VERTEX_SHADER,
-    KAWASE_BLUR_SHADER,
-    BLEND_SHADER,
-    COPY_SHADER,
-    DOMAIN_WARP_SHADER,
-    OUTPUT_SHADER,
-    DOWNSAMPLE_SHADER,
-    SMOOTHING_SHADER
-} from "./shaders.js";
+import VERTEX_SHADER from "./shaders/vertex.glsl?raw";
+import KAWASE_BLUR_SHADER from "./shaders/kawase-blur.glsl?raw";
+import BLEND_SHADER from "./shaders/blend.glsl?raw";
+import COPY_SHADER from "./shaders/copy.glsl?raw";
+import DOMAIN_WARP_SHADER from "./shaders/domain-warp.glsl?raw";
+import OUTPUT_SHADER from "./shaders/output.glsl?raw";
+import DOWNSAMPLE_SHADER from "./shaders/downsample.glsl?raw";
+import SMOOTHING_SHADER from "./shaders/smoothing.glsl?raw";
 
 const BLUR_SIZE = 128;
 const DEFAULT_VIDEO_OPTIONS = {
