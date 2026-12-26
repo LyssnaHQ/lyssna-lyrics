@@ -679,7 +679,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
       {loading && !queue.reviews.length && !queue.publicRows.length && !mine.length && <ReviewSkeleton rows={3} />}
       {reviewer && !!sections.followUps.length && reviewSection("Reviews to Check", sections.followUps)}
       {!!mine.length && <ClipboardSection title="Your Pending Reviews" count={mine.length}>
-        <div className="whats-new-pane">
+        {() => <div className="whats-new-pane">
           <p className="review-empty">Estimates include instrumentals. Reviewers can pick songs out of order.</p>
           <ul className="review-list">{mine.map(row => {
             const item: PendingSubmission = byId.get(row.id) ?? { id: row.id, song_id: row.song_id,
@@ -690,7 +690,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
                 title="Open submission" onClick={() => open(item.id)}><MessageCircle size={16} /></button>
             </QueueRow>;
           })}</ul>
-        </div>
+        </div>}
       </ClipboardSection>}
       {reviewer ? <>
         {reviewSection("Priority", sections.priority)}
@@ -701,11 +701,11 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
             queueItems={sections.changes} replies={sections.replies} />
         </ClipboardSection>}
       </> : <ClipboardSection title="Public Queue" count={publicRows.length}>
-        <div className="whats-new-pane">
+        {() => <div className="whats-new-pane">
           {publicRows.length ? <ul className="review-list">{publicRows.map(item =>
             <QueueRow key={item.id} host={host} item={item} onPlay={play} />)}</ul>
             : !loading && !error && <p className="review-empty">No other submissions waiting.</p>}
-        </div>
+        </div>}
       </ClipboardSection>}
     </>;
   }

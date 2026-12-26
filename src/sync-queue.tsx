@@ -226,7 +226,7 @@ export function SyncQueue({ host, onPlay, acting, active, revision, children }: 
     onClick={() => void change("claims/" + encodeURIComponent(claim.id), "DELETE")}><BookmarkCheck size={17} /></button>;
   return <>
     {!acting && me && me.claims.length > 0 && <ClipboardSection title="My Claims" count={me.claims.length}>
-      <div className="whats-new-pane sync-queue">
+      {() => <div className="whats-new-pane sync-queue">
         {me.claims.map(claim => <div key={claim.id} className="whats-new-controls wanted-claim">
           <div className="whats-new-release-text">
             <span className="whats-new-title">{claim.title}</span>
@@ -235,11 +235,11 @@ export function SyncQueue({ host, onPlay, acting, active, revision, children }: 
         </div>)}
         {me.claim_limit >= 0 && <p className="review-empty">{me.claims.length} of {me.claim_limit} claims used</p>}
         {(error || loadError) && <p role="alert">{error || loadError}</p>}
-      </div>
+      </div>}
     </ClipboardSection>}
     {children}
     <ClipboardSection title="Wanted" collapsed onExpand={setWanted} onRefresh={refresh} refreshing={loading}>
-    <section className="whats-new-pane sync-queue wanted-pane">
+    {() => <section className="whats-new-pane sync-queue wanted-pane">
       <div className="wanted-category">
         <ListFilter size={16} aria-hidden="true" />
         <Dropdown value={filter} aria-label="Wanted category" onChange={choice => {
@@ -285,7 +285,7 @@ export function SyncQueue({ host, onPlay, acting, active, revision, children }: 
       {page && !!page.items.length && <span>{offset + 1}-{offset + page.items.length} of {page.total}</span>}
       <button className="review-icon" aria-label="Next page" disabled={loading || !page || offset + pageSize >= page.total} onClick={() => setOffset(offset + pageSize)}><ChevronRight size={17} /></button>
     </div>}
-    </section>
+    </section>}
     </ClipboardSection>
   </>;
 }

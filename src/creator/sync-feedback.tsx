@@ -330,9 +330,10 @@ export function SyncFeedback({ pendingRows, onDetail, unreadCount, children, foo
   } : undefined;
   const seekFeedback = editable && uri && submitter.head_revision_id ? (ms: number) => void edit(ms) : play;
 
-  const unread = entries.filter(entry => !entry.read);
+  const unread = useMemo(() => entries.filter(entry => !entry.read), [entries]);
   const detailUnread = detailId ? unread.filter(entry => entry.payload?.submission_id === detailId).map(entry => entry.id) : [];
-  const { items, otherSubmissions } = list ? syncHistory(list, entries) : { items: [], otherSubmissions: [] };
+  const { items, otherSubmissions } = useMemo(() => list ? syncHistory(list, entries) : { items: [], otherSubmissions: [] },
+    [list, entries]);
   const isApproval = (entry: LyssnaNotification) => entry.kind === "submission.approved" &&
     notificationFeedbackSection(entry, list) === "approved";
   const canMarkApprovals = hasOlder || unread.some(isApproval);
@@ -466,21 +467,21 @@ export function SyncFeedback({ pendingRows, onDetail, unreadCount, children, foo
           onClick={() => void markRead(() => notifications.acknowledge("all"))}>
           <CheckCheck size={17} aria-hidden="true" /><span>Mark all as read</span>
         </button>}>
-        <div className="whats-new-pane">
+        {() => <div className="whats-new-pane">
           {!actingAs && canMarkApprovals && <div className="review-buttons"><button type="button"
             disabled={acknowledging || loading || loadingOlder}
             onClick={() => void markRead(() => notifications.acknowledgeApprovals(isApproval))}>Mark approvals as read</button></div>}
           {!!unread.length && <ul className="review-list">{unread.map(notificationRow)}</ul>}
           {hasOlder && <div className="review-buttons"><button type="button" disabled={loading || loadingOlder || acknowledging}
             onClick={() => void loadOlder()}>{loadingOlder ? "Loading..." : "Load older unread notifications"}</button></div>}
-        </div>
+        </div>}
       </ClipboardSection>}
       <SyncQueue revision={revision} host={host} active={active} acting={!!actingAs} onPlay={onPlay}>
         {children(list && older.length ? { ...list, owned: new Map([...older.map(item => [item.id, item] as const), ...list.owned]) } : list,
           id => void openDetail(id))}
         {listError && <p className="review-empty" role="alert">{listError}</p>}
         <ClipboardSection title="Your Syncs" count={list && items.length + otherSubmissions.length} collapsed>
-          <div className="whats-new-pane">
+          {() => <div className="whats-new-pane">
             {feedbackSections.map(([section, label]) => {
               const submissions = items.filter(item => item.section === section);
               return submissions.length ? <section key={section} className="whats-new-group" aria-label={label}>
@@ -495,7 +496,7 @@ export function SyncFeedback({ pendingRows, onDetail, unreadCount, children, foo
           <p className="review-empty">Open a submission to check its comments.</p>
           <ul className="review-list">{otherSubmissions.map(feedbackRow)}</ul>
         </details>}
-          </div>
+          </div>}
         </ClipboardSection>
       </SyncQueue>
       {footer}

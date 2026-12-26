@@ -7,7 +7,7 @@ import { ChevronDown, ListFilter, RefreshCw } from "lucide-react";
 export function ClipboardSection({ title, count, collapsed, children, onExpand, onRefresh, refreshing, action }: {
   action?: ReactNode;
   onRefresh?(): void; refreshing?: boolean;
-  title: string; count?: number; collapsed?: boolean; children: ReactNode; onExpand?(value: boolean): void;
+  title: string; count?: number; collapsed?: boolean; children: ReactNode | (() => ReactNode); onExpand?(value: boolean): void;
 }) {
   const key = "lyssna-lyrics.clipboard." + title;
   const [open, setOpen] = useState(() => (tryReadLocal(key) ?? (collapsed ? "0" : "1")) === "1");
@@ -26,7 +26,7 @@ export function ClipboardSection({ title, count, collapsed, children, onExpand, 
         <RefreshCw size={15} />
       </button>}
     </div>
-    {open && children}
+    {open && (typeof children === "function" ? children() : children)}
   </section>;
 }
 
