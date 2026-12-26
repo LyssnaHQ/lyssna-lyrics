@@ -35,13 +35,13 @@ async function loadEngine({ path, sha256 }) {
 self.onmessage = async ({ data: { id, asset, request } }) => {
   try {
     const wasm = await (engine ??= loadEngine(asset));
-    const input = encoder.encode(JSON.stringify(request));
+    const input = encoder.encode(request);
     const offset = wasm.prepare_input(input.length);
     new Uint8Array(wasm.memory.buffer, offset, input.length).set(input);
     const length = wasm.romanize();
     if (!length) throw new Error("Romanization engine rejected the lyrics");
     const result = decoder.decode(new Uint8Array(wasm.memory.buffer, wasm.output_ptr(), length));
-    self.postMessage({ id, lines: JSON.parse(result) });
+    self.postMessage({ id, lines: result });
   } catch {
     self.postMessage({ id, lines: null });
   }

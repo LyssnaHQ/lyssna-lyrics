@@ -32,11 +32,15 @@ function requestReadings(request: Request): Promise<RomanizedLine[] | null> {
     try {
       if (!worker) {
         worker = startScriptWorker(workerSource, "classic");
-        worker.onmessage = ({ data }: MessageEvent<{ id: number; lines: RomanizedLine[] | null }>) => {
+        worker.onmessage = ({ data }: MessageEvent<{ id: number; lines: string | null }>) => {
           if (!data.lines) return closeWorker();
           const complete = pending.get(data.id);
+          try {
+            complete?.(JSON.parse(data.lines));
+          } catch {
+            return closeWorker();
+          }
           pending.delete(data.id);
-          complete?.(data.lines);
           if (!pending.size) {
             clearTimeout(timeout);
             // Finished readings are cached independently of the WASM dictionary.
@@ -50,7 +54,9 @@ function requestReadings(request: Request): Promise<RomanizedLine[] | null> {
       pending.set(id, resolve);
       clearTimeout(timeout);
       timeout = setTimeout(closeWorker, 90_000);
-      worker.postMessage({ id, request, asset });
+      // The WASM interface uses JSON. Pass it through the worker boundary
+      // without structured-cloning every timed word in both directions.
+      worker.postMessage({ id, request: JSON.stringify(request), asset });
     } catch {
       closeWorker();
       resolve(null);
