@@ -78,6 +78,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | ce58f7c8 | Accelerate peak pairs and interpolation | 2,641,523 | 1,340.66 |
 | 5c0c0b08 | Limit export buffers to 1,000 columns | 2,641,857 | 1,340.85 |
 | 236a57b1 | Track recording coverage by output column | 2,641,861 | 1,340.85 |
+| 88266991 | Calculate visualiser contacts without temporary arrays | 2,641,891 | 1,340.89 |
+| 5d4525fc | Encode live visualiser peaks once per bar | 2,641,990 | 1,340.94 |
+| 2de98c8b | Compile JSX directly to host React calls | 2,619,632 | 1,338.19 |
 
 ## Clean builds at 6761838c
 
@@ -167,6 +170,12 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Image export.** Compared 379,658,240 pixels against ce58f7c8 on 1 to 16,385 tiles, with gaps, nonzero starting indices and both scales. Used decoded fixtures and a simulated canvas that copies and clips the image. For 48 tiles, the median across nine runs fell from 120.12 to 29.84 ms. Direct painting of short tracks fixed an initial slowdown on eight sparse tiles (15.66 to 7.05 ms in the final comparison). At 16,384 by 512, level and RGBA staging buffers fell from 48 MiB to 2.93 MiB. This excludes the canvas itself, decoding and PNG encoding. Export now captures the palette and scales at the beginning of the operation.
 - **Recorded coverage.** Compared 188 packed worker responses against 5c0c0b08, including disjoint intervals at column boundaries from 8 to 192 kHz. Reusing the column flags removes a 244,096-byte temporary on a 48 kHz five-second tile, or 292,096 bytes in voice view.
 - **FFT alternatives.** Combining the first two real-input butterflies matched 671,328 floats but took 19.15 versus 18.93 ms for 300 mono columns at 48 kHz. Unrolling the second stage gave no consistent stereo or voice gain. Reordering the later loops slowed 200 columns from 12.68 to 16.75 ms. Kept the original loops.
+
+## Visualiser and JSX
+
+- **Contacts.** Compared position, velocity and spin for 262,144 bodies with 053c321a. All matched. Eleven-run medians for 65,536 bodies fell from 6.42 to 4.67 ms over the full area, 14.42 to 8.83 ms near contacts, 19.74 to 11.11 ms in dense layouts and 16.01 to 6.09 ms at zero angle.
+- **Bars.** Matched 384,000 results against 88266991 across live, stored, legacy, silent, noisy, sweep, invalid and single-bin inputs. Eleven-run medians for 1,000 frames of 512 rows into 48 bars fell from 12.92 to 3.94 ms live, 3.10 to 2.47 ms stored and 0.73 to 0.69 ms legacy, excluding the FFT. Kept separate reads after a combined loop slowed legacy to 1.48 ms and stored to 3.91 ms.
+- **JSX.** Compared normalized compiler output against 5d4525fc for 3,612 calls across 101 files. Four packed strings matched byte for byte. Explicit keys now follow spreads in seven places. Checked 4,680 production React trees with defined keys and 104,580 lyric-row outputs. An undefined key paired with a conflicting spread key differs between compilers, so keep those seven keys defined. An isolated install reproduced the exact plugin digest. The separate event build produced 34,493 bytes.
 
 ## Follow-up measurements
 
