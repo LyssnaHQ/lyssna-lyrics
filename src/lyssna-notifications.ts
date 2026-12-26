@@ -1,3 +1,4 @@
+import { indexById } from "./index-by-id";
 import { createChangeListeners } from "./change-listeners";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { lyssnaInstallReady } from "./lyssna-api";
@@ -66,7 +67,7 @@ export function startLyssnaNotifications() {
       if (!Array.isArray(next)) throw new Error("Lyssna returned an invalid notification list.");
       if (current !== generation) return;
       const page = next as LyssnaNotification[];
-      const entries = before ? [...new Map([...snapshot.entries, ...page].map(entry => [entry.id, entry])).values()] : page;
+      const entries = before ? [...indexById(snapshot.entries, page).values()] : page;
       const loadedUnread = countUnread(entries);
       const unread = hasTotal ? total : loadedUnread;
       const last = page.at(-1)?.id;

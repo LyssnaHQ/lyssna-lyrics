@@ -1,3 +1,4 @@
+import { indexById } from "../index-by-id";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { lyssnaAccountRequest } from "../lyssna-account";
 import type { PendingSubmission } from "../sync-queue";
@@ -78,7 +79,11 @@ export function useOlderPending(rows: (PendingSubmission | ReviewSubmission)[], 
 // The history also contains finished submissions. Exclude them from the
 // public list, retaining track metadata only for the user's own rows.
 export function pendingQueue(rows: PendingSubmission[], history: Map<string, ReviewSubmission> | undefined, older: ReviewSubmission[]) {
-  const owned = history && older.length ? new Map([...older.map(item => [item.id, item] as const), ...history]) : history;
+  let owned = history;
+  if (history && older.length) {
+    owned = indexById(older);
+    for (const [id, item] of history) owned.set(id, item);
+  }
   const mine: ReviewSubmission[] = [];
   const byId = new Map<string, PendingSubmission>();
   if (!owned?.size) return { publicRows: rows, mine, byId };

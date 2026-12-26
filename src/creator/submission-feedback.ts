@@ -1,3 +1,4 @@
+import { indexById } from "../index-by-id";
 import { readLocal, tryWriteLocal } from "../local-storage";
 import { assistRequest } from "../assist-request";
 import { refreshSubmittedLyrics } from "../lyric-sources";
@@ -89,7 +90,7 @@ export async function listSyncFeedback(actingAs?: ActAs): Promise<SyncFeedbackLi
     items: byFeedbackDate(items),
     otherSubmissions: actingAs ? visible.filter(submission => !hasDecisionFeedback(submission)).map(submission =>
       feedbackItem(submission, reviewDecisionLabel(submission.status) ?? (submission.status === "pending" ? "Waiting for review" : "Submission"))) : undefined,
-    owned: new Map(submissions.map(submission => [submission.id, submission])),
+    owned: indexById(submissions),
   };
 }
 
@@ -119,7 +120,7 @@ export function notificationFeedbackSection(notification: LyssnaNotification, li
 }
 
 export function syncHistory(list: SyncFeedbackList, notifications: readonly LyssnaNotification[]) {
-  const items = new Map(list.items.map(item => [item.id, item]));
+  const items = indexById(list.items);
   for (const notification of notifications) {
     if (!notification.kind.startsWith("submission.") || isReviewerNotification(notification)) continue;
     const id = notification.payload?.submission_id;
