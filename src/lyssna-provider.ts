@@ -1,3 +1,4 @@
+import { setBounded, trimCache } from "./bounded-cache";
 import { retryAfterMs } from "./retry-after";
 import type { Host, Track } from "./host";
 import { logDiagnostic } from "./diagnostics";
@@ -115,9 +116,7 @@ export function readLyssnaAppleCredit(songId: string, revisionId: string) {
     if (credited === undefined && appleCredits.get(revisionId) === request) appleCredits.delete(revisionId);
     return credited;
   });
-  appleCredits.set(revisionId, request);
-  if (appleCredits.size > cacheLimit) appleCredits.delete(appleCredits.keys().next().value!);
-  return request;
+  return setBounded(appleCredits, revisionId, request, cacheLimit);
 }
 
 export function readLyssnaPendingAuthor(revisionId: string) {
@@ -128,9 +127,7 @@ export function readLyssnaPendingAuthor(revisionId: string) {
     if (!author && pendingAuthors.get(revisionId) === request) pendingAuthors.delete(revisionId);
     return author;
   });
-  pendingAuthors.set(revisionId, request);
-  if (pendingAuthors.size > cacheLimit) pendingAuthors.delete(pendingAuthors.keys().next().value!);
-  return request;
+  return setBounded(pendingAuthors, revisionId, request, cacheLimit);
 
   async function load(): Promise<LyssnaContributor | undefined> {
     // New pending syncs have an author, but no awarded contribution shares yet.
@@ -152,9 +149,7 @@ export function readLyssnaSongwriters(songId: string) {
   if (cached && cached.expires > Date.now()) return cached.value;
 
   const entry = { expires: Infinity, value: load() };
-  songwriters.set(songId, entry);
-  if (songwriters.size > cacheLimit) songwriters.delete(songwriters.keys().next().value!);
-  return entry.value;
+  return setBounded(songwriters, songId, entry, cacheLimit).value;
 
   async function load() {
     try {
@@ -186,7 +181,7 @@ function remember(path: string, entry: CacheEntry) {
   memory.delete(path);
   memory.set(path, entry);
   trimResponses();
-  if (memory.size > cacheLimit) memory.delete(memory.keys().next().value!);
+  trimCache(memory, cacheLimit);
 }
 
 function diskCache() {
@@ -305,7 +300,7 @@ export function revalidateLyssnaSong(trackId: string, isrc?: string, submitted?:
   for (const [alias, path] of preloadAliases) {
     if (paths.has(path)) preloadAliases.delete(alias);
   }
-  while (refreshes.size > cacheLimit) refreshes.delete(refreshes.keys().next().value!);
+  trimCache(refreshes, cacheLimit);
   if (submitted && uuid.test(submitted.songId) && uuid.test(submitted.revision)) {
     // The playing track can acquire an ISRC or a different rounded duration
     // while the editor is open. Keep the revision across those URL changes.
@@ -324,8 +319,7 @@ export function revalidateLyssnaSong(trackId: string, isrc?: string, submitted?:
       upload.preview ??= submittedView(upload, previous);
     }
     uploads.delete(trackId);
-    uploads.set(trackId, upload);
-    while (uploads.size > hotResponseLimit) uploads.delete(uploads.keys().next().value!);
+    setBounded(uploads, trackId, upload, hotResponseLimit);
     logDiagnostic("lyrics", "submission-refresh", { pending: !!upload.pending, preview: !!upload.preview, paths: paths.size });
   }
 }
@@ -368,8 +362,7 @@ export function applyRecentApproval(lyrics?: Lyrics): Lyrics | undefined {
 }
 
 function coolDown(path: string, retryAfter?: number) {
-  cooling.set(path, Date.now() + Math.max(15_000, retryAfter ?? 0));
-  if (cooling.size > cacheLimit) cooling.delete(cooling.keys().next().value!);
+  setBounded(cooling, path, Date.now() + Math.max(15_000, retryAfter ?? 0), cacheLimit);
 }
 
 export function resumeLyssnaRequests() { cooling.clear(); }
@@ -594,9 +587,8 @@ function read(trackId: string, path: string) {
 async function readTrackPath(trackId: string, path: string) {
   const paths = songPaths.get(trackId) ?? new Set<string>();
   paths.add(path);
-  if (paths.size > 10) paths.delete(paths.values().next().value!);
-  songPaths.set(trackId, paths);
-  if (songPaths.size > cacheLimit) songPaths.delete(songPaths.keys().next().value!);
+  trimCache(paths, 10);
+  setBounded(songPaths, trackId, paths, cacheLimit);
   const previous = recentUpload(trackId);
   const answer = await read(trackId, path);
   // Revalidation can invalidate a lookup in flight. Join its replacement
@@ -624,9 +616,7 @@ async function searchAppleSong(track: Track, duration: number) {
       request.expires = Date.now() + (result ? 30 : 10) * 60_000;
       return result;
     }) };
-    appleSearches.set(url.href, request);
-    if (appleSearches.size > cacheLimit) appleSearches.delete(appleSearches.keys().next().value!);
-    entry = request;
+    entry = setBounded(appleSearches, url.href, request, cacheLimit);
   }
   const results = await entry.result;
   if (!results) return;
@@ -657,8 +647,7 @@ async function trackCode(track: LookupTrack, lookupIsrc: Host["lookupIsrc"]) {
   const isrc = normalizeIsrc(track.isrc) ?? (track.local ? undefined : trackIsrc.get(track.id))
     ?? normalizeIsrc(await lookupIsrc(track.id).catch(() => undefined));
   if (isrc) {
-    trackIsrc.set(track.id, isrc);
-    if (trackIsrc.size > cacheLimit) trackIsrc.delete(trackIsrc.keys().next().value!);
+    setBounded(trackIsrc, track.id, isrc, cacheLimit);
   }
   return isrc;
 }
@@ -801,7 +790,7 @@ export async function preloadLyssnaTrack(track: LookupTrack, lookupIsrc: Host["l
   const length = await trackLength(track, duration);
   if (!current() || !validDuration(length)) return;
   // Two queued songs, each with two duration aliases for both review modes.
-  while (preloadAliases.size > 4) preloadAliases.delete(preloadAliases.keys().next().value!);
+  trimCache(preloadAliases, 4);
   await Promise.all((uncurated ? [false, true] : [false]).map(open => {
     const path = trackLyricsPath(track.id, isrc, open, length);
     const request = readTrackPath(track.id, path);

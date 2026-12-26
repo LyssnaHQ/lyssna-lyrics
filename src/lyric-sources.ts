@@ -1,3 +1,4 @@
+import { setBounded } from "./bounded-cache";
 import { readLocal, writeLocal, removeLocal } from "./local-storage";
 import type { Host, LyricHost, Track } from "./host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "./diagnostics";
@@ -153,8 +154,7 @@ function readCached(trackId: string, id: string, reader: () => Promise<Lyrics | 
   let entries = cache.get(trackId);
   if (!entries) {
     entries = new Map();
-    cache.set(trackId, entries);
-    if (cache.size > 100) cache.delete(cache.keys().next().value!);
+    setBounded(cache, trackId, entries, 100);
   }
   const cached = entries.get(id);
   if (cached && cached.expires > Date.now()) return cached.value;

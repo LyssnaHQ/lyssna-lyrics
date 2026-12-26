@@ -1,3 +1,4 @@
+import { setBounded } from "./bounded-cache";
 import type { TtmlTrack } from "./host";
 import { fetchSpotifyMedia } from "./spotify-media";
 
@@ -156,7 +157,5 @@ export function spotifyTrackMetadata(id: string) {
       }, 60_000);
       return result;
     });
-  cache.set(id, pending);
-  if (cache.size > 128) cache.delete(cache.keys().next().value!);
-  return pending;
+  return setBounded(cache, id, pending, 128);
 }

@@ -1,3 +1,4 @@
+import { setBounded } from "./bounded-cache";
 import { catalogueTrack } from "./spotify-song";
 import type { SpotifyGraph, SpotifyHttp, TtmlTrack } from "./host";
 import { retryAfterMs } from "./retry-after";
@@ -41,9 +42,7 @@ export function createCatalogue(spotifyWeb: SpotifyHttp | undefined, graph: Spot
       entry.expires = Date.now() + (valid ? 30 : 5) * 60_000;
       return valid ? track : undefined;
     }) };
-    webTracks.set(id, entry);
-    if (webTracks.size > 128) webTracks.delete(webTracks.keys().next().value!);
-    return entry.result;
+    return setBounded(webTracks, id, entry, 128).result;
   }
   async function lookupTrack(id: string) {
     const track = await lookupWebTrack(id);

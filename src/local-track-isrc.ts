@@ -1,3 +1,4 @@
+import { setBounded } from "./bounded-cache";
 import { readLocalJson, writeLocalJson } from "./local-storage";
 import { useEffect, useState } from "react";
 import type { LyricHost, Track } from "./host";
@@ -197,9 +198,7 @@ export function localTrackIsrc(track: Track, duration: number, host: LyricHost) 
       return isrc;
     }).catch(() => undefined),
   };
-  matches.set(key, entry);
-  if (matches.size > 96) matches.delete(matches.keys().next().value!);
-  return entry.result;
+  return setBounded(matches, key, entry, 96).result;
 }
 
 export function useLocalTrackIsrc(track: Track | null, duration: number, host: LyricHost, enabled: boolean) {

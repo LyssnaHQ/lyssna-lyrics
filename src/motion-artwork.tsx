@@ -1,3 +1,4 @@
+import { setBounded } from "./bounded-cache";
 import { startScriptWorker } from "./inline-assets";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "./host-dom";
@@ -173,9 +174,7 @@ function albumUpc(album: string) {
     if (value === undefined && upcs.get(album) === result) upcs.delete(album);
     return value;
   });
-  upcs.set(album, result);
-  if (upcs.size > 64) upcs.delete(upcs.keys().next().value!);
-  return result;
+  return setBounded(upcs, album, result, 64);
 }
 
 function appleVideo(value: unknown) {
@@ -203,9 +202,7 @@ function coverForUpc(upc: string) {
       if (entry.expires === Infinity && covers.get(upc) === entry) covers.delete(upc);
     }),
   };
-  covers.set(upc, entry);
-  if (covers.size > 64) covers.delete(covers.keys().next().value!);
-  return entry.value;
+  return setBounded(covers, upc, entry, 64).value;
 }
 
 const albumId = (uri?: string) => /^spotify:album:([A-Za-z0-9]{22})$/.exec(uri ?? "")?.[1];

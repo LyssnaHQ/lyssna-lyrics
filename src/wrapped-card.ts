@@ -1,3 +1,4 @@
+import { setBounded } from "./bounded-cache";
 import type { WrappedCard } from "./wrapped-layout";
 import { wrappedImage } from "./wrapped-data";
 import { within } from "./remote-lyrics";
@@ -35,9 +36,7 @@ function picture(source?: string) {
     if (loadedPictures.get(source) === pending) loadedPictures.delete(source);
     return null;
   });
-  loadedPictures.set(source, pending);
-  if (loadedPictures.size > 24) loadedPictures.delete(loadedPictures.keys().next().value!);
-  return pending;
+  return setBounded(loadedPictures, source, pending, 24);
 }
 
 function fit(context: CanvasRenderingContext2D, text: string, width: number) {

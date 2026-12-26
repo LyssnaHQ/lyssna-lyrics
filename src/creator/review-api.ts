@@ -1,3 +1,4 @@
+import { setBounded } from "../bounded-cache";
 import { assistRequest } from "../assist-request";
 import type { Host, TtmlTrack } from "../host";
 import { hasLyssnaSession } from "../lyssna-account";
@@ -289,8 +290,7 @@ export function reviewTrackInfo(submission: ReviewTrackSource, host: Host) {
     return { uri, isrc, cover: image ?? cover ?? fallbackCover, artistLinks: track?.artists,
       artists: track?.artists?.map(artist => artist.name).join(", ") || artists || fallback?.artists?.join(", ") };
   });
-  reviewTracks.set(key, info);
-  if (reviewTracks.size > 128) reviewTracks.delete(reviewTracks.keys().next().value!);
+  setBounded(reviewTracks, key, info, 128);
   void info.then(track => {
     if ((!track.cover || !track.uri) && reviewTracks.get(key) === info) reviewTracks.delete(key);
   }, () => {

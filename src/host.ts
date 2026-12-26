@@ -1,3 +1,4 @@
+import { setBounded } from "./bounded-cache";
 import { cancelImmediateEvent } from "./listen";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import { checkLocalPlayback, getConnectDevicesApi, isLocalDevice, requireLocalPlayback } from "./spotify-connect";
@@ -494,9 +495,7 @@ export function getHost() {
       if (canvases.get(trackId) === pending) canvases.delete(trackId);
       return undefined;
     });
-    canvases.set(trackId, pending);
-    if (canvases.size > 50) canvases.delete(canvases.keys().next().value!);
-    return pending;
+    return setBounded(canvases, trackId, pending, 50);
   }
   function artistHeader(artistUri: string, trackId: string) {
     const cached = artistHeaders.get(artistUri);
@@ -538,9 +537,7 @@ export function getHost() {
       artistGalleryPhotos.delete(artistUri);
       return undefined;
     });
-    artistGalleryPhotos.set(artistUri, pending);
-    if (artistGalleryPhotos.size > 50) artistGalleryPhotos.delete(artistGalleryPhotos.keys().next().value!);
-    return pending;
+    return setBounded(artistGalleryPhotos, artistUri, pending, 50);
   }
 
   function releaseYear(uri: string) {
@@ -717,9 +714,7 @@ export function getHost() {
             if (trackCredits.get(id) === pending) trackCredits.delete(id);
             return [];
           });
-        trackCredits.set(id, pending);
-        if (trackCredits.size > 96) trackCredits.delete(trackCredits.keys().next().value!);
-        cached = pending;
+        cached = setBounded(trackCredits, id, pending, 96);
       }
       const roles = role === "lyricist" ? /\blyricists?\b/i : /writer|composer|lyricist/i;
       const writers = (await cached).flatMap(({ name, role: creditRole }) =>
@@ -1007,9 +1002,7 @@ export function getHost() {
         segments: data.segments?.map(({ start, duration, pitches, loudness_max, loudness_max_time, loudness_start, loudness_end }) =>
           ({ start, duration, pitches, loudness_max, loudness_max_time, loudness_start, loudness_end })),
       })).catch(() => null);
-      analyses.set(trackId, pending);
-      if (analyses.size > 3) analyses.delete(analyses.keys().next().value!);
-      return pending;
+      return setBounded(analyses, trackId, pending, 3);
     },
     mainView() {
       return document.querySelector<HTMLElement>(".Root__main-view, .main-view-panel, #main-view");

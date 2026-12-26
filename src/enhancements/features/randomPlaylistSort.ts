@@ -1,3 +1,4 @@
+import { setBounded } from "../../bounded-cache";
 import { stopPropagation } from "../../listen";
 import { readSettingFlag, settingsEvent } from "../../settings";
 import { matchRecordingRows, recordingKey, watchRecordingMatches } from "../../creator/recording-identity";
@@ -271,8 +272,7 @@ export function startRandomPlaylistSort(host: Host) {
         throw error;
       });
       entry = { uri, expires: Infinity, pending };
-      snapshots.set(cacheKey, entry);
-      if (snapshots.size > 6) snapshots.delete(snapshots.keys().next().value!);
+      setBounded(snapshots, cacheKey, entry, 6);
     }
     const result = await entry.pending as P;
     const offset = query?.offset ?? 0;

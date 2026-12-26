@@ -1,3 +1,4 @@
+import { setBounded } from "./bounded-cache";
 import type { Track } from "./host";
 import type { Line, Lyrics } from "./lyssna/types";
 import { parseLocalTtml } from "./local-lyrics";
@@ -103,8 +104,7 @@ async function fetchUnison(url: URL, duration: number, signal: AbortSignal): Pro
   } } };
   const etag = response.headers.get("ETag");
   if (etag) {
-    unisonCache.set(key, { etag, lyrics: new WeakRef(lyrics) });
-    if (unisonCache.size > 100) unisonCache.delete(unisonCache.keys().next().value!);
+    setBounded(unisonCache, key, { etag, lyrics: new WeakRef(lyrics) }, 100);
   }
   return lyrics;
 }

@@ -1,3 +1,4 @@
+import { setBounded } from "../bounded-cache";
 const endpoint = "https://translate.googleapis.com/translate_a/single";
 const cache = new Map<string, { expires: number; request: Promise<Map<string, string>> }>();
 let retryAt = 0;
@@ -78,7 +79,5 @@ export function readTranslation(lines: string[], language: string) {
     entry.expires = Date.now() + (result.size ? 30 * 60_000 : 60_000);
     return result;
   }) };
-  cache.set(key, entry);
-  if (cache.size > 32) cache.delete(cache.keys().next().value!);
-  return entry.request;
+  return setBounded(cache, key, entry, 32).request;
 }

@@ -1,3 +1,4 @@
+import { setBounded } from "./bounded-cache";
 import type { Host, Track } from "./host";
 import { enabledSources, readLyricsSelection, songLyricSource } from "./lyric-sources";
 import { vocalGap } from "./lyssna/lyric-motion";
@@ -55,9 +56,7 @@ function loadWrappedLyrics(host: Host, track: Track, duration: number, settings:
       return selection;
     }),
   };
-  cache.set(key, entry);
-  if (cache.size > 128) cache.delete(cache.keys().next().value!);
-  return entry.pending;
+  return setBounded(cache, key, entry, 128).pending;
 }
 
 export async function prepareWrappedLyricCue(host: Host, song: WrappedSong, duration: number,

@@ -1,3 +1,4 @@
+import { setBounded } from "../../bounded-cache";
 import { cancelImmediateEvent } from "../../listen";
 import { changedTreeMatches, someNode } from "../dom";
 import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
@@ -176,8 +177,7 @@ export function startLocalPlaylistPlayback(host: Host) {
       if (cache.get(key)?.pending === pending) cache.delete(key);
       throw error;
     });
-    cache.set(key, { expires: Date.now() + 30_000, pending });
-    if (cache.size > 4) cache.delete(cache.keys().next().value!);
+    setBounded(cache, key, { expires: Date.now() + 30_000, pending }, 4);
     return pending;
   }
 
