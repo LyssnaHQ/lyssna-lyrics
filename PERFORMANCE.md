@@ -227,6 +227,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | e3eca6b7 | Reuse metadata within a recording transaction | 2,585,344 | 1,334.13 |
 | 3e356a5a | Read metadata and tiles from one snapshot | 2,585,430 | 1,334.30 |
 | e360f7c4 | Wait once per recording lookup task | 2,585,499 | 1,334.33 |
+| b51256fc | Share standard constructors and typed arrays | 2,579,459 | 1,331.73 |
+| 116b45b4 | Keep Genius link validation in production | 2,579,683 | 1,331.82 |
 
 ## Clean builds at 6761838c
 
@@ -569,6 +571,12 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **Crossfades.** An exact match still confirms a repair. Skip writing a blend of identical samples. After separating the tile writer from storage and passing numeric endpoints, matched another 6,500 tiles (520,954,800 bytes and 21,917 conflicts) against 12786b34, including silence, near matches and opposing samples. For 300 two-gap updates with buffer resets, 9.76 to 4.60 ms on identical overlaps and 9.52 to 9.31 ms on near matches. Matched splitting and joining 4,000 packet batches against fa7693e9.
 - **Storage.** Compared 6,144 coverage, tile, bounds, location, layout and timing reads against f8b6d300 on simulated IndexedDB stores with mixed versions, seals, sample rates and pending repairs. Selected keys, repairs and results matched. Removed 8,601 metadata requests. Ordinary IDs without repairs used 5 vs 13 for layout and 6 vs 14 for timing. Reading both formats for every query cost 59 extra requests on direct keys with pending repairs, so request just the raw metadata for layout. Timing and layout use a fresh snapshot after a gap repair. Real IndexedDB latency and transaction lifetimes in Spotify remain unmeasured.
 - **Track codes.** A direct await reordered requests in 12 of 800 synthetic cases. Deduplicating promises while retaining resolved entries in each batch matched results and call order against 3e356a5a for 2,000 cases with up to four concurrent callers. Across 17 runs of six 2,000-track batches, 8.85 to 6.41 ms for complete responses and 9.43 to 8.99 ms for partial responses. Fallbacks over 25 batches of 500 tracks took 9.26 vs 9.17 ms after a failed bulk request. Excludes network latency.
+
+## Constructors and Genius links
+
+- **Standard bindings.** Capture 28 additional built-ins at startup in the main bundle. This assumes their global bindings remain stable. Keep host APIs and the clock dynamic. Matched 76,206 unminified lines against a64ce044 after normalizing 1,911 references, purity markers, Error stack syntax and Number.NaN. Repeated the 6,144 storage and 10,000 layout comparisons. Saved 6,040 bytes and reduced Node gzip for the payload from 1,329,831 to 1,327,311 bytes. Vite build medians over nine pairs were 306.09 vs 308.95 ms. Node parse medians were 30.73 vs 31.05 ms over 31 pairs and 35.76 vs 35.81 ms over 71 pairs. No clear timing gain.
+- **Genius validation.** A trial sharing decodeURIComponent revealed the minifier dropped an unused decode call in production. Consume its result and skip URL parsing for simple IDs and canonical links. Matched 12,000 page normalizations and 16,500 inputs against b51256fc in minified Vite builds. Rejected 1,500 malformed encodings previously accepted. Node medians over 15 trials of 30,000 calls went from 63.57 to 1.68 ms for numeric IDs, 8.80 to 1.88 ms for song URLs and 8.39 to 2.56 ms for plain share links. Escaped links took 12.76 vs 12.96 ms and encoded Unicode took 13.23 vs 16.72 ms with validation restored.
+- **Clean build at 116b45b4.** A clean install produced the same SHA-256. Installed 19 packages with 825 files totaling 69,781,418 bytes. Events built to 34,456 bytes and the Beat Saber companion to 79,513 bytes. Including notices, archived master vs this build measured 3,883,072 vs 2,579,683 bytes, 1,622,209 vs 1,340,532 bytes with Node gzip. Median Node module parse across 21 alternating pairs fell from 43.34 to 30.81 ms. This excludes Spotify startup and module evaluation.
 
 ## Follow-up measurements
 
