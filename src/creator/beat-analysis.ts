@@ -1,14 +1,12 @@
 import { MAX_BPM, MIN_BPM, type TapFit, type TempoCandidate } from "./beat-tempo";
+import { createSweep, searchTempoGrid, type Fit, type Score } from "./tempo-search";
 
 export const maximumTempoSeconds = 10 * 60;
 export const minimumTempoMs = 5_000;
 const maximumOnsets = 4_096;
 const tempoWindowMs = 12_000;
-const coarseStep = 0.1;
-const fineStep = 0.01;
 
 type Onset = { at: number; strength: number };
-type Fit = { bpm: number; offsetMs: number; strength: number; score: number };
 type WeightedHit = { at: number; weight: number };
 
 export type TempoAnalysis = {
@@ -48,6 +46,13 @@ function findTempos(onsets: Onset[], hint?: TapFit): TempoCandidate[] {
   const maxPower = windows.reduce((sum, window) => sum + window.weight ** 2, 0) - noise;
   const randomVariation = Math.hypot(...windows.map(window => window.noise));
 
+  const score: Score = (bpm, global, strength, harmonicPower) => {
+    const harmony = Math.sqrt(Math.max(0, harmonicPower - noise) / maxPower);
+    // Prefer common beat rates slightly when half and double tempos fit equally well.
+    const prior = hint ? 1 : 1 / (1 + 0.45 * Math.log2(bpm / 120) ** 2);
+    return (0.75 * strength + 0.25 * global + 0.35 * harmony) * prior;
+  };
+
   // A song can keep the same tempo across edits, recording gaps or a change of phase.
   // Sum the coherence of short windows and remove the energy expected from unrelated onsets.
   function measure(bpm: number): Fit {
@@ -58,7 +63,7 @@ function findTempos(onsets: Onset[], hint?: TapFit): TempoCandidate[] {
     let power = 0;
     let harmonicPower = 0;
     let bestPower = 0;
-    let bestPhase = 0;
+    let bestX = 0, bestY = 0;
     for (const window of windows) {
       let xSum = 0;
       let ySum = 0;
@@ -75,7 +80,8 @@ function findTempos(onsets: Onset[], hint?: TapFit): TempoCandidate[] {
       const windowPower = xSum ** 2 + ySum ** 2;
       if (windowPower - window.noise > bestPower) {
         bestPower = windowPower - window.noise;
-        bestPhase = Math.atan2(ySum, xSum);
+        bestX = xSum;
+        bestY = ySum;
       }
       power += windowPower;
       harmonicPower += harmonicX ** 2 + harmonicY ** 2;
@@ -84,12 +90,9 @@ function findTempos(onsets: Onset[], hint?: TapFit): TempoCandidate[] {
     }
     const global = Math.hypot(real, imaginary) / weight;
     const strength = Math.sqrt(Math.max(0, power - noise) / maxPower);
-    const harmony = Math.sqrt(Math.max(0, harmonicPower - noise) / maxPower);
-    // Prefer common beat rates slightly when half and double tempos fit equally well.
-    const prior = hint ? 1 : 1 / (1 + 0.45 * Math.log2(bpm / 120) ** 2);
-    const phase = global >= strength * 0.8 ? Math.atan2(imaginary, real) : bestPhase;
+    const phase = global >= strength * 0.8 ? Math.atan2(imaginary, real) : Math.atan2(bestY, bestX);
     return { bpm, offsetMs: wrap(onsets[0].at + phase / turn, period), strength,
-      score: (0.75 * strength + 0.25 * global + 0.35 * harmony) * prior };
+      score: score(bpm, global, strength, harmonicPower) };
   }
 
   const tolerance = hint ? Math.min(hint.bpm * 0.02, Math.max(0.5, 3 * hint.errorBpm)) : 0;
@@ -97,25 +100,13 @@ function findTempos(onsets: Onset[], hint?: TapFit): TempoCandidate[] {
   const maximum = hint ? Math.min(MAX_BPM, hint.bpm + tolerance) : MAX_BPM;
   if (!Number.isFinite(minimum) || !Number.isFinite(maximum) || maximum < minimum) return [];
 
-  const coarse: Fit[] = [];
-  for (let bpm = minimum; bpm < maximum; bpm += coarseStep) coarse.push(measure(bpm));
-  coarse.push(measure(maximum));
-  const peaks = coarse.filter((point, index) => point.score >= (coarse[index - 1]?.score ?? 0) &&
-    point.score >= (coarse[index + 1]?.score ?? 0)).sort((a, b) => b.score - a.score);
+  // Use direct scoring for large gaps and weak normalization where the
+  // numerical margin for the sweep may not hold.
+  const sweep = weighted.at(-1)!.at <= maximumTempoSeconds * 1000 && maxPower >= noise
+    ? createSweep(windows, weight, noise, maxPower, score) : undefined;
+  const { refined, refine } = searchTempoGrid(minimum, maximum, measure, sweep);
   // Short clips with few hits need a stronger signal to rule out a chance match.
   const minimumStrength = Math.max(hint ? 0.1 : 0.16, Math.sqrt((hint ? 2 : 3) * randomVariation / maxPower));
-  function refine(point: Fit) {
-    let best = point;
-    for (let delta = -coarseStep; delta <= coarseStep; delta += fineStep) {
-      const bpm = Math.round((point.bpm + delta) * 100) / 100;
-      if (bpm < minimum || bpm > maximum) continue;
-      const candidate = measure(bpm);
-      if (candidate.score > best.score) best = candidate;
-    }
-    return best;
-  }
-  const refined = peaks.slice(0, 16).map(refine).sort((a, b) => b.score - a.score);
-
   const best = refined.find(fit => fit.strength >= minimumStrength)?.score;
   if (!best) return [];
   const result: TempoCandidate[] = [];
