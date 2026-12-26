@@ -59,6 +59,7 @@ export const Ambience = memo(function Ambience({
     // WebGL accepts the scaled canvas directly. No PNG encode/decode pass.
     engine.loadImageElement(drawn.canvas);
     if (current()) setLoadedLocalCover({ source: url, generation });
+    return true;
   }
   useEffect(() => {
     const canvas = surface.current;
@@ -193,7 +194,7 @@ export const Ambience = memo(function Ambience({
       if (cover && panel)
         void loadCover(engine, cover, panel.ownerDocument, () =>
           renderer.current === engine && artwork.current === cover && !following.current)
-          .then(() => resume.current?.(engine.transitionDuration + 100))
+          .then(loaded => { if (loaded) resume.current?.(engine.transitionDuration + 100); })
           .catch(() => {});
     };
     // The panel's own Canvas comes and goes with songs; look for it twice a
@@ -244,17 +245,21 @@ export const Ambience = memo(function Ambience({
     };
   }, [followCanvas, followMotion, generation]);
   useEffect(() => {
-    if (!source || following.current || !surface.current || !renderer.current) return;
+    if (!source || !surface.current || !renderer.current) return;
     let cancelled = false;
     const engine = renderer.current;
+    // stopFollowing can start an image load even if the video was already
+    // playing when this source arrived. Cancel that request on song change too.
+    if (following.current) return () => engine.cancelImage();
     void loadCover(engine, source, surface.current.ownerDocument, () =>
       !cancelled && renderer.current === engine && artwork.current === source && !following.current)
-      .then(() => {
-        if (!cancelled) resume.current?.(engine.transitionDuration + 100);
+      .then(loaded => {
+        if (loaded && !cancelled) resume.current?.(engine.transitionDuration + 100);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
+      engine.cancelImage();
     };
   }, [source, generation]);
   useEffect(() => resume.current?.(), [animate, reduceMotion]);

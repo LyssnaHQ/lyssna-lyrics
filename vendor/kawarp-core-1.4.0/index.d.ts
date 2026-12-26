@@ -3,7 +3,8 @@ export default class Kawarp {
   constructor(canvas: HTMLCanvasElement, saturation: number);
   readonly transitionDuration: number;
   setOptions(options: { warpIntensity: number; animationSpeed: number; saturation: number }): void;
-  loadImage(src: string): Promise<void>;
+  cancelImage(): void;
+  loadImage(src: string): Promise<boolean>;
   loadImageElement(source: HTMLCanvasElement): void;
   loadVideo(video: HTMLVideoElement, options: {
     sampleWidth: number;

@@ -70,11 +70,8 @@ export default class Kawarp extends Surface {
     halfFloatRenderTargets = false;
     // Video source state
     video = null;
-    // An in-flight image load is dropped only when a later loadVideo call has
-    // since put a video frame on screen
-    videoLoadCount = 0;
-    // videoLoadCount of the last video that put a frame on screen
-    shownVideoLoad = 0;
+    // A pending cover serves as the poster until the first video frame.
+    imageRequest = null;
     videoOptions = { ...DEFAULT_VIDEO_OPTIONS };
     videoCallbackId = null;
     videoUploadTexture = null;
@@ -182,38 +179,47 @@ export default class Kawarp extends Surface {
         this._targetAnimationSpeed = Math.max(0, Math.min(16, animationSpeed));
         this._saturation = Math.max(0, Math.min(3, saturation));
     }
-    // Image loading methods
+    cancelImage() {
+        this.imageRequest?.abort();
+        this.imageRequest = null;
+    }
     async loadImage(src) {
-        if (!src)
-            return;
-        const videoLoadsAtStart = this.videoLoadCount;
-        let bitmap = null;
+        this.cancelImage();
+        if (!src || this.disposed) return false;
+        const request = this.imageRequest = new AbortController();
+        const { signal } = request;
+        let bitmap;
         try {
-            const res = await fetch(src, { mode: "cors" });
-            if (res.ok) {
-                const blob = await res.blob();
-                bitmap = await createImageBitmap(blob);
+            try {
+                const res = await fetch(src, { mode: "cors", signal });
+                if (res.ok) {
+                    const blob = await res.blob();
+                    if (signal.aborted) return false;
+                    bitmap = await createImageBitmap(blob);
+                }
+            } catch {
+                // Try the image element when fetch or bitmap decoding fails.
             }
-        }
-        catch {
-            // ignore fetch failure and proceed to image fallback
-        }
-        if (!bitmap) {
-            bitmap = await new Promise((resolve, reject) => {
-                const img = new Image();
-                img.crossOrigin = "anonymous";
-                img.onload = () => resolve(img);
-                img.onerror = () => reject(new Error(`Failed to load image: ${src}`));
-                img.src = src;
-            });
-        }
-        try {
-            if (this.disposed || this.shownVideoLoad > videoLoadsAtStart)
-                return;
-            const poster = !!this.video && this.videoLoadCount !== videoLoadsAtStart;
-            this.loadImageElement(bitmap, poster);
+            if (!bitmap && !signal.aborted) {
+                bitmap = await new Promise((resolve, reject) => {
+                    const img = new Image();
+                    img.crossOrigin = "anonymous";
+                    img.onload = () => resolve(img);
+                    img.onerror = () => reject(new Error(`Failed to load image: ${src}`));
+                    signal.onabort = () => {
+                        img.removeAttribute("src");
+                        resolve(null);
+                    };
+                    img.src = src;
+                });
+            }
+            if (signal.aborted) return false;
+            this.loadImageElement(bitmap, !!this.video);
+            return true;
         } finally {
-            if ("close" in bitmap) bitmap.close();
+            signal.onabort = null;
+            if (this.imageRequest === request) this.imageRequest = null;
+            bitmap?.close?.();
         }
     }
     loadImageElement(source, poster = false) {
@@ -250,7 +256,6 @@ export default class Kawarp extends Surface {
         }
         const isNewVideo = this.video !== video;
         if (isNewVideo) {
-            this.videoLoadCount++;
             this.unloadVideo();
             this.video = video;
             this.videoFrameShown = false;
@@ -425,7 +430,7 @@ export default class Kawarp extends Surface {
         }
         else {
             this.videoFrameShown = true;
-            this.shownVideoLoad = this.videoLoadCount;
+            this.cancelImage();
             this.processNewImage(texture);
             // A stopped instance cannot animate the crossfade, so show the frame outright
             if (!this.isPlaying)
@@ -616,6 +621,7 @@ export default class Kawarp extends Surface {
         if (this.disposed)
             return;
         this.disposed = true;
+        this.cancelImage();
         this.isPlaying = false;
         this.unloadVideo();
         const gl = this.gl;
