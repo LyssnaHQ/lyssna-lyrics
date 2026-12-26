@@ -80,61 +80,84 @@ export function splitAllWords(
   });
 }
 
+function canMerge(word: CreatorUnit[]) {
+  const untimed = word[0].start === undefined;
+  for (let i = 0; i < word.length; i++) {
+    const { start, end } = word[i];
+    if (untimed) {
+      if (start !== undefined || end !== undefined) return false;
+    } else if (start === undefined || end === undefined || (i > 0 && start !== word[i - 1].end)) return false;
+  }
+  return true;
+}
+
+// Edit a private slice. Unchanged words keep their original units.
+function fixWord(word: CreatorUnit[], learned: LearnedSplits) {
+  const original = word[0];
+  const text: string[] = [];
+  for (const unit of word) {
+    if (!unit.text || unit.roman || unit.sungBy !== original.sungBy) return false;
+    text.push(unit.text);
+  }
+  const parts = correctedSplit(text, learned);
+  if (parts === text) return false;
+  if (parts?.length === 1) {
+    // Don't erase pauses or partial timing work.
+    if (!canMerge(word)) return false;
+    word[0] = { ...original, text: parts[0], end: word.at(-1)!.end };
+    word.length = 1;
+    return true;
+  }
+  if (parts) {
+    let changed = false;
+    for (let i = 0; i < parts.length; i++) {
+      if (parts[i] === text[i]) continue;
+      word[i] = { ...word[i], text: parts[i] };
+      changed = true;
+    }
+    return changed;
+  }
+
+  const last = word.length - 1;
+  const previous = word[last - 1];
+  const suffix = word[last];
+  const fix = correctIng(previous, suffix);
+  if (!fix) return false;
+  const { stem, shift, consonant } = fix;
+  word[last - 1] = {
+    ...previous,
+    text: stem,
+    end: previous.end === undefined ? undefined : previous.end - shift,
+  };
+  word[last] = {
+    ...suffix,
+    text: consonant + suffix.text,
+    start: suffix.start === undefined ? undefined : suffix.start - shift,
+  };
+  return true;
+}
+
 export function fixSplits(lines: CreatorLine[], learned: LearnedSplits) {
   let count = 0;
-  const next = lines.map((line) => {
-    let units: CreatorUnit[] | undefined;
-    // Work backwards so rejoining a sound cannot shift later edits.
-    for (let end = line.units.length, first = end; end > 0; end = first) {
-      first = end - 1;
-      while (first > 0 && line.units[first].joined) first--;
-      if (end === first + 1) continue;
-      const word = line.units.slice(first, end);
-      if (word.some(unit => !unit.text || unit.roman || unit.sungBy !== word[0].sungBy)) continue;
-      const parts = correctedSplit(word.map(unit => unit.text), learned);
-      if (parts?.length === 1) {
-        // Don't erase pauses or partial timing work.
-        const untimed = word.every(unit => unit.start === undefined && unit.end === undefined);
-        const continuous = word.every((unit, i) => unit.start !== undefined && unit.end !== undefined
-          && (i === 0 || unit.start === word[i - 1].end));
-        if (!untimed && !continuous) continue;
-        units ??= [...line.units];
-        units.splice(first, word.length, { ...word[0], text: parts[0], end: word.at(-1)!.end });
+  const next = splitLines(lines, units => {
+    let output: CreatorUnit[] | undefined;
+    for (let first = 0, end; first < units.length; first = end) {
+      end = first + 1;
+      while (units[end]?.joined) end++;
+      if (end === first + 1) {
+        output?.push(units[first]);
+        continue;
+      }
+      const word = units.slice(first, end);
+      if (fixWord(word, learned)) {
+        output ??= units.slice(0, first);
         count++;
-        continue;
       }
-      if (parts) {
-        for (const [i, text] of parts.entries()) {
-          if (text === word[i].text) continue;
-          units ??= [...line.units];
-          units[first + i] = { ...word[i], text };
-        }
-        if (parts.some((text, i) => text !== word[i].text)) count++;
-        continue;
-      }
-
-      const index = end - 1;
-      const suffix = line.units[index];
-      const previous = line.units[index - 1];
-      const fix = correctIng(previous, suffix);
-      if (!fix) continue;
-      const { stem, shift, consonant } = fix;
-      units ??= [...line.units];
-      units[index - 1] = {
-        ...previous,
-        text: stem,
-        end: previous.end === undefined ? undefined : previous.end - shift,
-      };
-      units[index] = {
-        ...suffix,
-        text: consonant + suffix.text,
-        start: suffix.start === undefined ? undefined : suffix.start - shift,
-      };
-      count++;
+      if (output) for (const unit of word) output.push(unit);
     }
-    return units ? { ...line, units } : line;
+    return output ?? units;
   });
-  return { lines: count ? next : lines, count };
+  return { lines: next, count };
 }
 
 const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
