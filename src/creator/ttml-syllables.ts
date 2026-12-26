@@ -1,13 +1,16 @@
 import { segmentGraphemes } from "../segmentation";
 // English syllable splitting reimplemented from spicylyrics/ttml-tool
 // (AGPL-3.0): its dictionary, a speech-based fallback, and remembered splits.
-import nlp from "compromise/tokenize";
 import nlpSpeech from "compromise-speech";
 import { syllableGuide } from "./syllable-guide";
-// Most words resolve through the guide or saved splits. Initialize the
-// speech extension only when an unknown word actually needs it.
-const createSpeech = () => nlp.extend(nlpSpeech as never);
-let speech: ReturnType<typeof createSpeech> | undefined;
+
+// syllableSplit already isolates one word. The pinned speech plugin reads
+// term.text and writes term.syllables, so it needs no document tokenizer.
+// Its published types expose compute only as an object.
+type SpeechTerm = { text: string; syllables: string[] };
+const speech = nlpSpeech.compute as {
+  syllables(view: { docs: SpeechTerm[][] }): void;
+};
 const speechOffsets = new Map<string, number[]>();
 const EDGE = /^[\p{P}\p{S}]$/u;
 
@@ -32,8 +35,9 @@ function boundariesFromParts(parts: string[]): number[] {
 }
 
 function speechSplit(word: string): string[] {
-  speech ??= createSpeech();
-  const syllables = (speech(word).syllables() as string[][]).flat();
+  const term: SpeechTerm = { text: word, syllables: [] };
+  speech.syllables({ docs: [[term]] });
+  const { syllables } = term;
   if (syllables.length <= 1) return [word];
   let offset = 0;
   const spans = syllables.map((syllable) => {
