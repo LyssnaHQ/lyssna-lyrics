@@ -194,44 +194,92 @@ export function useClipboardQueue(account: string, reviewer: boolean, active: bo
   return { queue: reviewer === last.current.reviewer ? queue : empty, locks, loading, error, enabled, removePending };
 }
 
-// Keep activity flags and revision keys only. A visible refresh must not refetch every timeline.
-type Activity = { revision?: string; checked: number; mine: boolean; any: boolean };
+// Keep activity flags and revision keys only. The panel fixes the account at mount.
+// A missing flag means no reviewer acted, false means another reviewer, true means us.
+function clipboardActivity() {
+  const checks = new Map<string, { revision?: string; checked: number }>();
+  const flags = new Map<string, boolean>();
+  let changed = false;
+
+  function remove(id: string) {
+    if (flags.delete(id)) changed = true;
+  }
+
+  function record(id: string, mine?: boolean, revision?: string) {
+    checks.set(id, { revision, checked: Date.now() });
+    if (mine === undefined) remove(id);
+    else if (flags.get(id) !== mine) {
+      flags.set(id, mine);
+      changed = true;
+    }
+  }
+
+  function pending(rows: ReviewSubmission[], account: string) {
+    const result: ReviewSubmission[] = [];
+    const now = Date.now();
+    let retained = 0;
+    for (const row of rows) {
+      const entry = checks.get(row.id);
+      if (entry) retained++;
+      if (row.submitter_id === account || flags.get(row.id)) continue;
+      if (!entry || row.head_revision_id !== entry.revision || now - entry.checked > 900_000) result.push(row);
+    }
+    // The open queue is unique by ID. Only allocate a set when rows disappeared.
+    if (retained !== checks.size) {
+      const ids = new Set(rows.map(row => row.id));
+      for (const id of checks.keys()) if (!ids.has(id)) {
+        checks.delete(id);
+        remove(id);
+      }
+    }
+    return result;
+  }
+
+  function flush(publish: (snapshot: Map<string, boolean>) => void) {
+    if (!changed) return;
+    changed = false;
+    publish(new Map(flags));
+  }
+  return { pending, record, flush };
+}
+
 export function useClipboardActivity(rows: ReviewSubmission[], account: string, enabled: boolean) {
-  const cache = useRef(new Map<string, Activity>());
-  const [activity, publish] = useState(new Map<string, Activity>());
+  const [cache] = useState(clipboardActivity);
+  const [activity, publish] = useState(() => new Map<string, boolean>());
   useEffect(() => {
     if (!enabled) return;
-    const ids = new Set(rows.map(row => row.id));
-    for (const id of cache.current.keys()) if (!ids.has(id)) cache.current.delete(id);
-    const pending = rows.filter(row => {
-      if (row.submitter_id === account) return false;
-      const entry = cache.current.get(row.id);
-      return !entry || (!entry.mine && (row.head_revision_id !== entry.revision || Date.now() - entry.checked > 900_000));
-    });
+    const pending = cache.pending(rows, account);
+    cache.flush(publish);
     let live = true;
     let timer: number;
     let failed = false;
+    let offset = 0;
     async function batch() {
-      const group = pending.splice(0, 3);
+      const group = pending.slice(offset, offset + 3);
+      offset += group.length;
       await Promise.all(group.map(async row => {
         try {
           const events = await reviewTimeline(row.id, account);
           if (!live) return;
-          const actions = events.filter(event => event.actor_id && event.actor_id !== row.submitter_id && isReviewerActivity(event));
-          cache.current.set(row.id, { revision: row.head_revision_id, checked: Date.now(),
-            any: !!actions.length, mine: actions.some(event => event.actor_id === account) });
+          let mine: boolean | undefined;
+          for (const event of events) {
+            if (!event.actor_id || event.actor_id === row.submitter_id || !isReviewerActivity(event)) continue;
+            mine = event.actor_id === account;
+            if (mine) break;
+          }
+          cache.record(row.id, mine, row.head_revision_id);
         } catch { failed = true; }
       }));
       if (!live) return;
-      publish(new Map(cache.current));
-      if (!failed && pending.length) timer = window.setTimeout(batch, 3000);
+      cache.flush(publish);
+      if (!failed && offset < pending.length) timer = window.setTimeout(batch, 3000);
     }
     if (pending.length) timer = window.setTimeout(batch, 350);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [rows, account, enabled]);
+  }, [rows, account, enabled, cache]);
   const remember = useCallback((id: string) => {
-    cache.current.set(id, { checked: Date.now(), mine: true, any: true });
-    publish(new Map(cache.current));
-  }, []);
+    cache.record(id, true);
+    cache.flush(publish);
+  }, [cache]);
   return { activity, remember };
 }

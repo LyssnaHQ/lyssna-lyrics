@@ -127,7 +127,7 @@ function ReviewList({ host, active, onPick, historyCache, queueItems, locks, act
   historyCache: ReturnType<typeof useReviewHistory>;
   queueItems?: ReviewSubmission[];
   locks?: Record<string, ReviewLock> | null;
-  activity?: Map<string, { any: boolean }>;
+  activity?: ReadonlyMap<string, boolean>;
 }) {
   const [opening, setOpening] = useState<string>();
   const [openError, setOpenError] = useState<string>();
@@ -298,7 +298,7 @@ function ReviewList({ host, active, onPick, historyCache, queueItems, locks, act
                   <div className="review-pick" aria-busy={opening === item.id}>
                     <button className="review-open" aria-label={`Review ${item.song_title}`} disabled={!!opening} onClick={() => void pick(item)} />
                     <ReviewSongRow host={host} submission={item} ignored={reason} showDecision={history} unreadReply={replies?.has(item.id)}
-                      activity={history ? activityTime(item, historyCache.activity) : 0} interacted={activity?.get(item.id)?.any}
+                      activity={history ? activityTime(item, historyCache.activity) : 0} interacted={activity?.has(item.id)}
                       lock={locks ? locks[item.id] : item.review_lock} />
                   </div>
                   {!history && <button type="button" className="review-more" disabled={!!opening}
@@ -464,7 +464,7 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
     for (const item of queue.reviews) {
       if (!reviewer || item.submitter_id === account) continue;
       const lock = locks ? locks[item.id] : item.review_lock;
-      const started = lock ? lock.user.id === account : activity.get(item.id)?.mine || notified.has(item.id);
+      const started = lock ? lock.user.id === account : activity.get(item.id) || notified.has(item.id);
       if (started && !ignored.has(item.id)) followUps.push(item);
       else (item.priority ? priority : backlog).push(item);
     }
