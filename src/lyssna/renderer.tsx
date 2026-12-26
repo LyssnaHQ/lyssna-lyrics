@@ -1,3 +1,4 @@
+import { useVoiceFade } from "./use-voice-fade";
 import { upperBound } from "../timeline";
 import { activeLines, lineClock, lyricTimeline, placeGaps } from "./lyric-timeline";
 import { rightToLeftSong } from "./text-direction";
@@ -34,7 +35,6 @@ export function WriterCredits({ names }: { names: string[] }) {
 const BROWSE_COOLDOWN_MS = 750;
 const SEEK_JUMP_MS = 1_500;
 const LINE_SEEK_SETTLE_MS = 750;
-const VOICE_FADE_MS = 500;
 // Register in the owning document so the transition also works in Spotify's
 // shadow root and in the separate lyrics popout.
 const glowDocuments = new WeakSet<Document>();
@@ -692,44 +692,11 @@ export function LyricsDisplay({
   const distant = useDistantRows(scroll, lyrics, settings, reflow, provisional,
     lyrics.synced && !captions && !reviewQuotes && (provisional || lyrics.lines.length >= 24));
   const markerStarts = useMemo(() => highlighter ? nextMarkerStarts(lyrics.lines) : undefined, [lyrics.lines, highlighter]);
-  // Only the fading rows need the continuous clock. Keep the list stable
-  // between boundaries, including when two singers finish close together.
   const voiceLead = lyricEntryLead(playing, appleStyle, !!settings.reduce_motion, !!settings.lyrics_simple);
-  const voiceBoundaries = useMemo(() => songVoices && lyrics.synced && !settings.reduce_motion
-    ? ends.flatMap((end, i) => {
-        if (!songVoices[i]?.lineRgb) return [];
-        const line = lyrics.lines[i];
-        const times = [end, end + VOICE_FADE_MS];
-        // Stop the frame fast path before the animator paints its first sweep.
-        if (voiceLead && (line.words.length || highlighter)) times.push(line.start_ms - voiceLead);
-        return times;
-      }).sort((a, b) => a - b)
-    : [], [songVoices, lyrics.synced, lyrics.lines, settings.reduce_motion, ends, voiceLead, highlighter]);
-  const voiceTime = lineClock(voiceBoundaries, lyricTime);
-  const fading = useMemo(() => ends.flatMap((end, i) =>
-    songVoices?.[i]?.lineRgb && voiceTime >= end && voiceTime < end + VOICE_FADE_MS ? [i] : []
-  ), [ends, songVoices, voiceTime]);
-  // Only the main text uses the fading tint. Keep it off translations
-  // and readings, and leave the word springs on the display clock.
-  const lastFade = useRef({ rows: fading, at: -Infinity, time: -Infinity });
-  const paintFade = useCallback((time: number) => {
-    if (!fading.length) return;
-    const last = lastFade.current;
-    const now = performance.now();
-    if (playing && last.rows === fading && time >= last.time && time - last.time < 100 &&
-      now - last.at < 1000 / 30 - 1) return;
-    const entering = last.rows !== fading || last.at === -Infinity;
-    last.rows = fading;
-    last.at = now;
-    last.time = time;
-    for (const i of fading) {
-      const row = lines.current[i];
-      if (!row || (!entering && playing && !row.hasAttribute("data-lyric-near"))) continue;
-      const presence = 1 - (time - ends[i]) / VOICE_FADE_MS;
-      (row.firstElementChild as HTMLElement | null)?.style.setProperty("--voice-fade", presence.toFixed(4));
-    }
-  }, [fading, ends, playing]);
-  useLayoutEffect(() => paintFade(lyricTime), [paintFade, lyricTime]);
+  const { voiceBoundaries, voiceTime, fading, paintFade } = useVoiceFade(
+    lines, lyrics.lines, lyrics.synced && !settings.reduce_motion ? songVoices : undefined,
+    ends, voiceLead, highlighter, playing, lyricTime,
+  );
   // The active countdown installs its clock in a child layout effect.
   useLayoutEffect(() => {
     if (gap) countdown.current?.(followPosition);
