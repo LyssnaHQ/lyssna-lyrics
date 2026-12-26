@@ -300,6 +300,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 128548d9 | Share repeated literal JSX props | 2,535,375 | 1,331.71 |
 | bacba79f | Share dynamic calls for timeouts, session storage and URLs | 2,534,533 | 1,331.57 |
 | bcd8f4c6 | Reuse unchanged line JSON in Creator autosaves | 2,534,777 | 1,331.64 |
+| 95ae0d23 | Share bounded metadata workers across playlist folders | 2,534,481 | 1,331.57 |
+| 712afa98 | Stop reading playlist rows and covers after a match | 2,534,554 | 1,331.59 |
+| 3c891ca6 | Index eligible playlists once per folder | 2,534,498 | 1,331.58 |
+| 618a8653 | Simplify playlist label normalization | 2,534,420 | 1,331.55 |
+| ee8983d2 | Share parsed folder data across menu mutations | 2,534,547 | 1,331.57 |
 
 ## Clean builds at 6761838c
 
@@ -771,6 +776,14 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **Autosave correctness.** Reuse line JSON by object identity under the same immutability assumption as the draft comparison. Compared to bacba79f with 3,100 state changes, 775 write and read pairs, six sparse or malformed inputs and 400 storage quota scenarios including failure and recovery. Matched output and storage logs. Serializing 20 single edits to 300 lines of 12 units visited 319 lines instead of 6,000.
 - **Autosave cost.** Thirteen alternating pairs in Node, simulated storage. Twenty Unicode edits took 24.03 to 2.02 ms. Forty-eight ASCII edits to 160 lines took 18.74 to 1.56 ms. Sixteen edits of 12 lines each with split readings took 27.46 to 3.84 ms. Replacing all 300 lines with readings eight times took 13.23 to 6.45 ms. For 28 fresh 180-line parsed drafts, Unicode fell from 18.05 to 8.95 ms while ASCII rose from 3.95 to 5.02 ms. Re-slicing the newest JSON reduced the extra median heap over baseline from 482,592 to 13,920 bytes with 120 undo snapshots and one saved string retained across seven pairs with explicit GC.
 - **Clean build.** Archived bcd8f4c6 reproduced all 2,534,777 bytes after a clean install. Companion 66,312 bytes, event archive 34,461. Full gzip 1,339,516 vs 1,622,209 bytes on archived master. Median Node module construction 30.35 vs 42.83 ms over 21 alternating pairs.
+
+## Playlist folders and menus
+
+- **Library scans.** Matched 2,400 generated trees vs bcd8f4c6 including request order, names, covers, nested folders, duplicate slugs and metadata errors. Kept the eight-request limit and scoped deduplication to one scan. For 14 scans of 500 folders with two entries apiece, 25.22 to 11.45 ms with immediate promises, 15.41 to 3.61 ms without metadata. Four folders of 500 took 27.33 to 19.79 ms with metadata. For 18 folders of two, one scan with simulated 3 ms timers took 278 to 77 ms median over nine pairs. Peak concurrency increased from two to eight. OS timer granularity affects these values.
+- **Rows and covers.** Matched 500 simulated sidebars and 1,500 library indexes. In a mixed 500-row sidebar, markup reads fell from 500 to 175 and text reads from 219 to 50. Over 70 scans, 20.10 to 6.75 ms. Twenty indexes of 2,000 playlists with three images each took 25.32 to 16.19 ms. Without images, 6.98 to 6.83 ms.
+- **Native folder matches.** Build one map per folder with the first nonempty URI for each eligible name. Matched 4,000 generated cases vs 712afa98, including duplicates, blocked names and missing URIs. Replacing repeated index builds cut 300-row matching from 38.94 to 0.17 ms. Removing redundant punctuation passes and skipping decomposition for plain ASCII labels brought this to 0.057 ms vs 41.64 on a repeat. Compared every Unicode code point in context and 3,000 generated labels. Normalizing 36,000 plain labels took 6.35 to 1.59 ms and mixed Latin and Japanese took 17.78 to 14.78 ms.
+- **Menu updates.** Skip folder selection for unrelated menus. Weakly cache validated storage values. Matched 2,000 stored snapshots and selection changes against 618a8653. Explicit GC reclaimed the index and the next lookup reproduced it. For 100 folders of 25 playlists, 80 warm selections took 25.55 to 0.011 ms, 24 changing values 9.09 to 7.71 ms, 40 fresh equal strings 14.30 to 1.47 ms. Vite and Node medians over 13 alternating pairs unless stated. No live Spotify API, DOM or storage time included.
+- **Clean build.** Archived ee8983d2 reproduced the 2,534,547-byte bundle with 19 installed packages. Companion 66,312 bytes and event archive 34,461. Full gzip 1,339,417 vs 1,622,209 bytes on archived master. Median Node module construction 29.93 vs 43.33 ms over 21 alternating pairs.
 
 ## Follow-up measurements
 
