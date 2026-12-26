@@ -1,3 +1,4 @@
+import type { Line } from "./lyssna/types";
 import { catalogueTrack } from "./spotify-song";
 import { listen } from "./listen";
 import { getLyricHost, type LyricHost, type Track } from "./host";
@@ -15,6 +16,8 @@ type Request = Recording & {
   respond: (result: ReturnType<typeof lookup>) => void;
 };
 
+type CompanionLine = Pick<Line, "start_ms" | "end_ms" | "text" | "background">;
+const maxLines = 2000;
 const requestEvent = "lyssna-lyrics:beatsaber-request";
 let companionHost: LyricHost | undefined;
 
@@ -42,12 +45,22 @@ async function lookup(host: LyricHost, request: Recording) {
   if (!lyrics?.synced || lyrics.instrumental) return;
 
   const offsetMs = settings.lyric_offset_ms + (settings.lyric_song_offsets[track.id] ?? 0);
-  return {
-    uri: request.uri || undefined, isrc, offsetMs,
-    lines: lyrics.lines.filter(line => line.text.trim()).slice(0, 2000).map(line => ({
-      start_ms: line.start_ms, end_ms: line.end_ms, text: line.text.slice(0, 512), background: line.background,
-    })),
-  };
+  const source = lyrics.lines;
+  // Skip leading spacers before reserving the capped response buffer.
+  let i = 0;
+  while (i < source.length && !source[i]?.text.trim()) i++;
+  const lines = new Array<CompanionLine>(Math.min(maxLines, source.length - i));
+  let count = 0;
+  for (; i < source.length && count < maxLines; i++) {
+    const line = source[i];
+    if (!line?.text.trim()) continue;
+    lines[count++] = {
+      start_ms: line.start_ms, end_ms: line.end_ms,
+      text: line.text.slice(0, 512), background: line.background,
+    };
+  }
+  lines.length = count;
+  return { uri: request.uri || undefined, isrc, offsetMs, lines };
 }
 
 export function readBeatSaberLyrics(recording: Recording) {
