@@ -31,7 +31,9 @@ function activePanel(sidebar: HTMLElement | null) {
   // Read Spotify's panel state from its markup even while Review covers the native slot.
   if (!sidebar || sidebar.closest(hiddenPanel)) return;
   if (sidebar.matches(panelSelector)) return sidebar;
-  return Array.from(sidebar.querySelectorAll<HTMLElement>(panelSelector)).find(element => !element.closest(hiddenPanel));
+  for (const panel of sidebar.querySelectorAll<HTMLElement>(panelSelector)) {
+    if (!panel.closest(hiddenPanel)) return panel;
+  }
 }
 
 export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: () => void) {
@@ -117,13 +119,17 @@ export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: 
 }
 
 function findSidebarLayout(main: HTMLElement | null) {
-  for (let item = main; item?.parentElement && item.parentElement !== document.body; item = item.parentElement) {
+  let item = main;
+  while (item) {
     const parent = item.parentElement;
+    if (!parent || parent === document.body) return;
     if (parent.classList.contains("Root__top-container")) return { layout: parent, mainSlot: item };
     const style = getComputedStyle(parent);
-    const areas = style.gridTemplateAreas.split(/[\s"]+/u);
-    if (style.display.includes("grid") && areas.includes("main-view") && areas.includes("right-sidebar"))
-      return { layout: parent, mainSlot: item };
+    if (style.display.includes("grid")) {
+      const areas = style.gridTemplateAreas.split(/[\s"]+/u);
+      if (areas.includes("main-view") && areas.includes("right-sidebar")) return { layout: parent, mainSlot: item };
+    }
+    item = parent;
   }
 }
 
@@ -138,6 +144,16 @@ export function placeReviewSidebar(container: HTMLElement) {
   let childCount = -1;
   let lastPlacement: string | undefined;
   let measureFrame = 0;
+
+  function findNativeSlot(grid: HTMLElement) {
+    const direct = grid.querySelector<HTMLElement>(":scope > .Root__right-sidebar");
+    if (direct) return direct;
+    for (const child of grid.children) {
+      if (!(child instanceof HTMLElement) || child === mainSlot || child === container) continue;
+      if (child.querySelector(".Root__right-sidebar") || getComputedStyle(child).gridRowStart === "right-sidebar") return child;
+    }
+    return null;
+  }
 
   function setSidebar(next: HTMLElement | null) {
     if (sidebar === next) return;
@@ -170,10 +186,7 @@ export function placeReviewSidebar(container: HTMLElement) {
       if (container.parentElement !== target) target.append(container);
       if (layout && (layout.childElementCount !== childCount || (sidebar && sidebar.parentElement !== layout))) {
         childCount = layout.childElementCount;
-        setSidebar(layout.querySelector<HTMLElement>(":scope > .Root__right-sidebar") ??
-          Array.from(layout.children).find((child): child is HTMLElement => child instanceof HTMLElement &&
-            child !== mainSlot && child !== container && (child.querySelector(".Root__right-sidebar") !== null ||
-              getComputedStyle(child).gridRowStart === "right-sidebar")) ?? null);
+        setSidebar(findNativeSlot(layout));
       }
       const native = sidebar ?? document.querySelector<HTMLElement>(".Root__right-sidebar");
       if (!diagnosticLoggingEnabled()) {
