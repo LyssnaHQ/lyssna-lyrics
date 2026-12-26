@@ -141,6 +141,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 07955be0 | Build preview words alongside their readings | 2,607,808 | 1,333.37 |
 | 26aedf69 | Emit single reading words directly | 2,608,023 | 1,333.47 |
 | 5ab49b12 | Share plain readings with TTML export | 2,608,082 | 1,333.54 |
+| f0ea7d7c | Bound direction classification and stop at decisive majorities | 2,608,453 | 1,333.72 |
+| 140a9c36 | Store plain SVG paths as strings | 2,608,266 | 1,333.28 |
+| 7dadca80 | Share icon rendering and simplify class setup | 2,608,285 | 1,333.31 |
 
 ## Clean builds at 6761838c
 
@@ -351,6 +354,11 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Timing.** Compared Vite builds with 892da0d7. Matched preview values, serialized field order, reading text, spans and timing across 13,296 lines with 118,702 units. Also matched 100,000 reading and piece comparisons with blank parts, Unicode, incomplete timings, fractions, invalid starts and nonfinite values. The original algorithm accepts only the increasing prefix of tapped starts. Preserved this behavior after the first invalid tap.
 - **Preview.** Medians of 19 alternating Node trials building six previews of 250 lines with 12 units each. Unsplit readings took 3.15 vs 7.19 ms, split readings 5.78 vs 9.59, mixed 4.60 vs 7.92, line timing 2.89 vs 3.68 and plain words 2.37 vs 2.69. Includes reading the line text. Excludes React rendering.
 - **TTML.** Matched paragraph grouping and 12,335,190 bytes of timed and untimed output for 22,312 generated lines containing 201,758 units. Includes changes in direction, singer overrides, metadata, markup, missing boundaries and empty drafts. In 19 alternating trials with two complete exports per sample, plain words fell from 3.18 to 2.34 ms, single readings from 4.72 to 2.74, split from 7.40 to 4.86 and mixed from 5.79 to 3.65. Mixed readings with XML escapes and several scripts fell from 6.73 to 4.77 ms. Untimed exports stayed within 0.03 ms across eight exports.
+
+## Text direction and SVG setup
+
+- **Direction.** Compared 6,729,675 results with 74dceb27. Included every code point alone and between opposing scripts under all three direction settings, then 15,000 mixed strings with surrogate fragments, punctuation and cache collisions. The 1 KiB cache allocates only after a direction candidate appears. In 25 alternating samples of 3,000 strings of 48 characters, Arabic fell from 4.66 to 0.37 ms, Hebrew from 4.42 to 0.37 ms, mixed from 4.08 to 0.93 ms, Adlam from 5.40 to 0.50 ms and explicit RTL Arabic from 4.57 to 0.07 ms. English and Japanese were within 0.01 ms. A Map and separate pages were slower for common scripts.
+- **Icons.** Vite builds against f0ea7d7c with production React matched all 1,224 SVG trees for 153 exports across eight prop sets. Packed 397 plain paths directly, cutting inflated icon JSON from 27,929 to 21,974 bytes. In 19 alternating trials, 100 parses with key enumeration fell from 10.18 to 5.81 ms. Initializing 15,100 icon components fell from 2.07 to 0.93 ms. For 15,300 renders, default props took 4.68 vs 4.75 ms. Fixed stroke props took 4.93 vs 9.99 ms after also caching their elements on first use. Packing alone raised the fixed stroke cost to 12.73 ms in the first pass. An extra array for aliases increased compressed size with little effect on setup.
 
 ## Follow-up measurements
 
