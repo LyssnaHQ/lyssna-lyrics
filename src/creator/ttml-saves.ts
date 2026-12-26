@@ -42,13 +42,10 @@ export interface DraftVersion {
   assist?: import("./assist").DraftAssist;
 }
 
-export const draftContent = (
-  lines: CreatorLine[],
-  text: string,
-  metadata: MetaEntry[] | undefined,
-) => JSON.stringify({ lines, text, metadata });
+// Creator edits replace changed lines. Keep an index for the latest save,
+// so undo history does not keep every earlier serialization alive.
+let serializedLines = new WeakMap<CreatorLine, string>();
 
-const serializedLines = new WeakMap<CreatorLine, string>();
 function serializedLine(line: CreatorLine) {
   let text = serializedLines.get(line);
   if (text === undefined) {
@@ -56,6 +53,30 @@ function serializedLine(line: CreatorLine) {
     serializedLines.set(line, text);
   }
   return text;
+}
+
+export function draftContent(lines: CreatorLine[], text: string, metadata: MetaEntry[] | undefined) {
+  const prefix = '{"lines":[';
+  let rows = prefix;
+  for (const line of lines) {
+    // Preserve native array serialization for malformed legacy drafts.
+    if (!line || typeof line !== "object") return JSON.stringify({ lines, text, metadata });
+    if (rows.length > prefix.length) rows += ",";
+    rows += serializedLine(line);
+  }
+  // Keep the original flat field order, including optional metadata.
+  const content = rows + "]," + JSON.stringify({ text, metadata }).slice(1);
+  // V8 can share the backing string with the saved draft. Slice all lines
+  // again on each save so an unchanged row never pins an older snapshot.
+  const current = new WeakMap<CreatorLine, string>();
+  let at = prefix.length;
+  for (const line of lines) {
+    const end = at + serializedLine(line).length;
+    current.set(line, content.slice(at, end));
+    at = end + 1;
+  }
+  serializedLines = current;
+  return content;
 }
 
 export function sameDraftLines(left: CreatorLine[], right: CreatorLine[]) {
