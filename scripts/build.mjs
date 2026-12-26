@@ -53,7 +53,7 @@ const licenses = [
   "node_modules/@kawarp/core/LICENSE",
   "vendor/transliteration-2.7.0/LICENSE",
   "vendor/dictionary-en-4.0.0/LICENSE",
-  "node_modules/nspell/license",
+  "vendor/nspell-2.1.5/LICENSE",
   "vendor/openh264-kmp-1.0.1-fixed.2.7.0/LICENSE",
   "vendor/compromise-speech/LICENSE",
   "src/fonts/Inter-OFL.txt",
