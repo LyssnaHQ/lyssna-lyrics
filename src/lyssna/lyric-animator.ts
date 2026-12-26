@@ -470,7 +470,7 @@ export class LyricAnimator {
   }
   #updateWipes(time: number) {
     // During the lead-in the line is visible but still unfilled.
-    const pending = this.#wipes.due(time + 1000, time);
+    const pending = this.#wipes.due(time + 1000, time, true);
     for (const index of pending) {
       const start = this.lyrics.lines[index].start_ms;
       if (time < start - 1000) {

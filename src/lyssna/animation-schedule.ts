@@ -1,3 +1,4 @@
+import { upperBound } from "../timeline";
 import type { Line } from "./types";
 
 /**
@@ -32,22 +33,24 @@ export class AnimationSchedule {
     });
   }
 
-  due(time: number, playbackTime: number) {
+  due(time: number, playbackTime: number, keepFill = false) {
     if (time < this.#time) {
       this.#latestEnd ??= this.#endTimes();
-      let first = this.#cursor;
-      while (first && this.#latestEnd[first - 1] > playbackTime) first--;
-      // Keep pending springs, including tails after a line's end. Revisit
-      // reached rows in start order to restore or clear their inline styles.
-      for (let i = first; i < this.#cursor; i++) this.#pending.add(this.order[i]);
-      while (this.#cursor && this.lines[this.order[this.#cursor - 1]].start_ms > time)
-        this.#cursor--;
+      const first = upperBound(this.#latestEnd, playbackTime);
+      // A completed wipe leaves an inline style to reset on rewind. Word
+      // springs already stay pending until the animator clears their styles.
+      if (keepFill) {
+        for (let i = first; i < this.#cursor; i++) this.#pending.add(this.order[i]);
+      }
+      this.#cursor = first;
+    } else if (!keepFill && this.#latestEnd && this.#latestEnd[this.#cursor] <= playbackTime) {
+      this.#cursor = upperBound(this.#latestEnd, playbackTime);
     }
     this.#time = time;
     while (this.#cursor < this.order.length) {
       const index = this.order[this.#cursor];
       if (this.lines[index].start_ms > time) break;
-      this.#pending.add(index);
+      if (keepFill || playbackTime < this.ends[index]) this.#pending.add(index);
       this.#cursor++;
     }
     return this.#pending;
