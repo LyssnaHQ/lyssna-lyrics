@@ -251,46 +251,54 @@ const BOUNCY_ANIMATOR_VALUES: Readonly<AnimatorValues> = Object.freeze({
 const parameter = (id: AnimatorParameterId) =>
   ANIMATOR_PARAMETERS.find((entry) => entry.id === id)!;
 /** Clamps a typed value to its bounds at four decimals. */
+function clampValue(item: AnimatorParameter, value: number) {
+  return Math.round(Math.min(item.typedMax, Math.max(item.typedMin, value)) * 10_000) / 10_000;
+}
+
 export function animatorValue(id: AnimatorParameterId, value: unknown) {
   const item = parameter(id);
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.round(
-        Math.min(item.typedMax, Math.max(item.typedMin, value)) * 10_000,
-      ) / 10_000
-    : item.defaultValue;
+  return typeof value === "number" && Number.isFinite(value) ? clampValue(item, value) : item.defaultValue;
 }
-/** Known, finite values only. */
+
+// Apply only known, finite values in parameter order. Imports need to
+// distinguish an empty preset from one containing the default values.
+function applyValues(input: unknown, target: Partial<AnimatorValues>) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return;
+  for (const item of ANIMATOR_PARAMETERS) {
+    const value = (input as Record<string, unknown>)[item.id];
+    if (typeof value === "number" && Number.isFinite(value)) target[item.id] = clampValue(item, value);
+  }
+}
+
 export function cleanAnimatorValues(input: unknown): Partial<AnimatorValues> {
-  if (!input || typeof input !== "object" || Array.isArray(input)) return {};
-  return Object.fromEntries(
-    ANIMATOR_PARAMETERS.flatMap((item) => {
-      const value = (input as Record<string, unknown>)[item.id];
-      return typeof value === "number" && Number.isFinite(value)
-        ? [[item.id, animatorValue(item.id, value)]]
-        : [];
-    }),
-  ) as Partial<AnimatorValues>;
+  const values: Partial<AnimatorValues> = {};
+  applyValues(input, values);
+  return values;
 }
+
+function completeValues(input: unknown) {
+  const values = { ...ANIMATOR_DEFAULTS };
+  applyValues(input, values);
+  return values;
+}
+
+function hasPresetName(input: unknown): input is { id: string; name: string; values?: unknown } {
+  const preset = input as Partial<SavedAnimatorPreset> | null;
+  return !!preset && typeof preset === "object" && typeof preset.id === "string" && typeof preset.name === "string";
+}
+
 export function cleanSavedPresets(input: unknown): SavedAnimatorPreset[] {
-  if (!Array.isArray(input)) return [];
-  return input.flatMap((preset) =>
-    preset &&
-    typeof preset === "object" &&
-    typeof preset.id === "string" &&
-    typeof preset.name === "string"
-      ? [
-          {
-            id: preset.id,
-            name: preset.name,
-            values: {
-              ...ANIMATOR_DEFAULTS,
-              ...cleanAnimatorValues(preset.values),
-            },
-          },
-        ]
-      : [],
-  );
+  const presets: SavedAnimatorPreset[] = [];
+  if (Array.isArray(input)) {
+    for (const preset of input) {
+      if (hasPresetName(preset)) {
+        presets.push({ id: preset.id, name: preset.name, values: completeValues(preset.values) });
+      }
+    }
+  }
+  return presets;
 }
+
 export function presetOf(settings: AnimatorSettings = {}): AnimatorPreset {
   const stored: unknown = settings.preset;
   // Preserve the selection saved by the previous Canary build.
@@ -304,10 +312,7 @@ export function animatorValues(
   const preset = presetOf(settings);
   if (preset === "Legacy") return { ...LEGACY_ANIMATOR_VALUES };
   if (preset === "Bouncy") return { ...BOUNCY_ANIMATOR_VALUES };
-  return {
-    ...ANIMATOR_DEFAULTS,
-    ...(preset === "Custom" ? cleanAnimatorValues(settings.custom) : {}),
-  };
+  return preset === "Custom" ? completeValues(settings.custom) : { ...ANIMATOR_DEFAULTS };
 }
 /** Unsung text rests at full size under every preset, as the fork's Lyssna
  *  preset. Upstream rests it at 0.95, but words shrunk toward their own centres open wide
@@ -351,23 +356,12 @@ export function loadPreset(
   settings: AnimatorSettings,
   id: string,
 ): AnimatorSettings {
-  if (id === DEFAULT_PRESET_ID)
-    return {
-      ...settings,
-      preset: "Custom",
-      custom: { ...ANIMATOR_DEFAULTS },
-      selected: id,
-    };
-  const preset = cleanSavedPresets(settings.saved).find(
-    (item) => item.id === id,
-  );
+  if (id === DEFAULT_PRESET_ID) {
+    return { ...settings, preset: "Custom", custom: { ...ANIMATOR_DEFAULTS }, selected: id };
+  }
+  const preset = Array.isArray(settings.saved) && settings.saved.find(item => hasPresetName(item) && item.id === id);
   if (!preset) return settings;
-  return {
-    ...settings,
-    preset: "Custom",
-    custom: { ...ANIMATOR_DEFAULTS, ...cleanAnimatorValues(preset.values) },
-    selected: id,
-  };
+  return { ...settings, preset: "Custom", custom: completeValues(preset.values), selected: id };
 }
 const newId = () =>
   `animator-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -379,13 +373,9 @@ export function savePreset(
   const trimmed = name.trim();
   if (!trimmed) return settings;
   const presets = cleanSavedPresets(settings.saved);
-  const existing = presets.find(
-    (item) => item.name.toLocaleLowerCase() === trimmed.toLocaleLowerCase(),
-  );
-  const values = {
-    ...ANIMATOR_DEFAULTS,
-    ...cleanAnimatorValues(settings.custom),
-  };
+  const key = trimmed.toLocaleLowerCase();
+  const existing = presets.find((item) => item.name.toLocaleLowerCase() === key);
+  const values = completeValues(settings.custom);
   const id = existing?.id ?? newId();
   return {
     ...settings,
@@ -421,7 +411,7 @@ const decodeBase64Url = (value: string) =>
   );
 /** The fork's share code: `SLP1:<name>|v1,v2,…` in parameter order. */
 export function shareCode(name: string, source: unknown): string {
-  const values = { ...ANIMATOR_DEFAULTS, ...cleanAnimatorValues(source) };
+  const values = completeValues(source);
   return `${SHARE_PREFIX}${encodeURIComponent(name.trim() || "Shared Preset")}|${ANIMATOR_PARAMETERS.map(({ id }) => values[id]).join(",")}`;
 }
 /** Imports a share code as a new saved preset and loads it. */
@@ -504,10 +494,7 @@ export function randomize(
   ids: AnimatorParameterId[],
   random = Math.random,
 ): AnimatorSettings {
-  const next = {
-    ...ANIMATOR_DEFAULTS,
-    ...cleanAnimatorValues(settings.custom),
-  };
+  const next = completeValues(settings.custom);
   for (const id of ids) {
     const item = parameter(id);
     const steps = Math.round((item.max - item.min) / item.step);
