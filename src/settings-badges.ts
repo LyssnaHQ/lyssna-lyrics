@@ -106,13 +106,13 @@ const revisions: Record<string, BadgeRevision> = {
   lyrics_rainbow: updated(2),
 };
 
-const registeredIds = Object.keys(revisions);
+const registered = Object.keys(revisions);
 let submenus: Map<string, string[]> | undefined;
 
 export function submenuBadgeIds(entryId: string): readonly string[] {
   if (!submenus) {
     submenus = new Map();
-    for (const id of registeredIds) {
+    for (const id of registered) {
       const parents = revisions[id].parents;
       if (!parents) continue;
       for (const parent of parents) {
@@ -136,18 +136,19 @@ function update(next: BadgeState) {
   window.clearTimeout(expiryTimer);
   const now = Date.now();
   const expires: Record<string, number> = {};
+  let earliest = Infinity;
   const ids = next.pending.filter(id => {
     const deadline = next.expires?.[id];
     if (typeof deadline !== "number" || !Number.isFinite(deadline)) return true;
     if (deadline <= now) return false;
     expires[id] = deadline;
+    earliest = Math.min(earliest, deadline);
     return true;
   });
   state = { ...next, pending: ids, expires };
   pending = new Set(ids);
-  const deadline = Math.min(...Object.values(expires));
-  if (Number.isFinite(deadline)) {
-    expiryTimer = window.setTimeout(() => { if (state) update(state); }, Math.min(badgeLifetime, deadline - now));
+  if (Number.isFinite(earliest)) {
+    expiryTimer = window.setTimeout(() => { if (state) update(state); }, Math.min(badgeLifetime, earliest - now));
   }
   try { localStorage.setItem(storageKey, JSON.stringify(state)); }
   catch { /* Badges still work for the current session. */ }
@@ -163,15 +164,18 @@ export function initializeSettingsBadges(version: string | null | undefined) {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null") as BadgeState | null;
     if (saved?.version && saved.revisions && Array.isArray(saved.pending)) previous = saved;
   } catch { /* Missing or invalid history starts with the available build information. */ }
-  const ids = previous?.version === version ? previous.pending.filter(id => Object.hasOwn(revisions, id))
-    : previous || (lastPublicBuild && lastPublicBuild !== version)
-      ? registeredIds.filter(id => revisions[id].revision > (previous?.revisions[id] ?? 0))
-      : [];
+  const sameBuild = previous?.version === version ? previous : undefined;
+  const upgrading = !sameBuild && (previous || (lastPublicBuild && lastPublicBuild !== version));
+  const ids = sameBuild ? sameBuild.pending.filter(id => Object.hasOwn(revisions, id)) : [];
   // Moving back to an older channel does not make a previously installed revision new again.
-  const installedRevisions = { ...previous?.revisions };
-  for (const id of registeredIds)
-    installedRevisions[id] = Math.max(revisions[id].revision, installedRevisions[id] ?? 0);
-  update({ version, revisions: installedRevisions, pending: ids, expires: previous?.version === version ? previous.expires : undefined });
+  const installed = { ...previous?.revisions };
+  for (const id of registered) {
+    const { revision } = revisions[id];
+    const prior = installed[id] ?? 0;
+    if (upgrading && revision > prior) ids.push(id);
+    installed[id] = Math.max(revision, prior);
+  }
+  update({ version, revisions: installed, pending: ids, expires: sameBuild?.expires });
 }
 
 export const readSettingsBadges = () => pending;
