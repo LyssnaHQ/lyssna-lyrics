@@ -2,7 +2,8 @@ import { reviewLyrics, reviewSections, type GeniusChanges, type GeniusKind } fro
 export type { GeniusChanges, GeniusKind } from "./genius-review";
 import { runsOn, textOf, textUnits } from "./creator-text";
 export { runsOn, textOf } from "./creator-text";
-import { hasWordRoman, hasWordTiming, lineReading, lineSpan, lineTimingOnly, readingSpaced, romanParts, romanPieces, timed } from "./line-timing";
+import { hasWordTiming, lineSpan, lineTimingOnly, romanParts, timed } from "./line-timing";
+export { toLyrics } from "./preview-lyrics";
 export { hasWordRoman, hasWordTiming, lineReading, lineSpan, lineTimingOnly, readingSpaced, romanParts, romanPieces, timed } from "./line-timing";
 import { selectedUnitsByLine } from "./creator-selection";
 import { dropEndComma, inheritOpeningCase, withoutPickedUnits, wordBounds } from "./word-placement";
@@ -22,7 +23,6 @@ import {
   singerList,
   songSection,
   voicesOf,
-  voiceStyle,
   voiceStyleIndex,
   type SongSection,
 } from "./song-parts";
@@ -2702,80 +2702,6 @@ export function songwriterNames(entries: MetaEntry[]) {
   const writers = entries.filter(entry => entry.key.trim() === "songwriters");
   // An explicitly cleared field must not pick up provider credits again.
   return writers.length ? filled(writers.flatMap(entry => entry.values)) : undefined;
-}
-
-export function toLyrics(lines: CreatorLine[], songwriters?: string[]): Lyrics {
-  const shown: Line[] = [];
-  // Background vocals sit with the singer before them, as in the TTML file.
-  let leadOpposite = lines.find(line => !line.background && line.units.length)?.opposite ?? false;
-  let voices: string[] = [];
-  for (const line of lines) {
-    if (line.part) voices = voicesOf(line.singer ?? "");
-    const voiceOf = (name?: string): Word["sung_by"] =>
-      name ? voiceStyle(voices.indexOf(name)) : undefined;
-    const voice = voiceOf(line.sungBy);
-    if (!line.background && line.units.length) leadOpposite = line.opposite;
-    const lineTiming = lineTimingOnly(line);
-    const words: Word[] = [];
-    let gap = false;
-    for (const unit of line.units) {
-      gap ||= !unit.joined;
-      if (lineTiming || unit.start === undefined) continue;
-      const sung_by = voiceOf(unit.sungBy);
-      words.push({
-        start_ms: unit.start,
-        end_ms: Math.max(unit.start, unit.end ?? unit.start),
-        text: gap && words.length ? ` ${unit.text}` : unit.text,
-        ...(sung_by && { sung_by }),
-      });
-      gap = false;
-    }
-    const span = lineSpan(line);
-    if (!span || (!words.length && !lineTiming)) continue;
-    shown.push({
-      start_ms: span.start,
-      end_ms: span.end,
-      text: lineTiming ? textOf(line) : words.map((word) => word.text).join(""),
-      translation: line.translation ?? "",
-      // One reading per word lets the lyrics page sing them word by word.
-      romanization: lineTiming ? lineReading(line) : hasWordRoman(line)
-        ? line.units
-            .filter((unit) => unit.start !== undefined)
-            .map(
-              (unit, index) =>
-                (readingSpaced(unit, index) ? " " : "") +
-                (romanParts(unit).join("") || unit.text),
-            )
-            .join("")
-        : (line.romanization ?? ""),
-      ...(!lineTiming && hasWordRoman(line) && {
-        romanization_words: line.units.filter(timed).flatMap((unit, index) =>
-          romanPieces(unit).map((piece, part) => ({
-            start_ms: piece.start,
-            end_ms: piece.end,
-            text:
-              part === 0 && readingSpaced(unit, index)
-                ? ` ${piece.text}`
-                : piece.text,
-          })),
-        ),
-      }),
-      words,
-      background: line.background,
-      opposite: line.background ? leadOpposite : line.opposite,
-      direction: line.direction,
-      ...(voice && voice !== "first" && { sung_by: voice }),
-      ...(line.part && { section: normalizeSongPart(line.part), section_singer: line.singer, voiceColors: line.voiceColors }),
-    });
-  }
-  return {
-    lines: shown,
-    songwriters,
-    source: "TTML Creator",
-    instrumental: false,
-    synced: true,
-    timing_kind: shown.some((line) => line.words.length) ? "word" : "line",
-  };
 }
 
 export function formatTime(ms: number): string {
