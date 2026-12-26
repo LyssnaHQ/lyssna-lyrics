@@ -132,7 +132,6 @@ import {
   linesFromGenius,
   lyricsDifferForPreview,
   lineSpan,
-  lineTimingOnly,
   adjacentLine,
   detectLineSync,
   hasWordTiming,
@@ -4353,8 +4352,7 @@ export function TtmlCreator({
                 } : undefined);
               }
               const singing = liveWords.singing.has(lineIndex);
-              const span = rowTiming.spans[lineIndex];
-              const { readings, hasSplitReadings: splitReadings } = rowTiming.rows[lineIndex];
+              const { span, pillEnd, readings, hasSplitReadings: splitReadings } = rowTiming.rows[lineIndex];
               const voices = sectionSingers[lineIndex];
               const voice = voices.length ? Math.max(0, voices.indexOf(line.sungBy ?? "")) : -1;
               const wordColor = (singer?: string) => voiceColorStyle(wordRgb(lineIndex, singer));
@@ -4836,8 +4834,7 @@ export function TtmlCreator({
                   {!writing && (
                     <div className="ttml-line-side">
                       {timePill(span?.start)}
-                      {timePill(lineTimingOnly(line) || line.units.some(unit => unit.end !== undefined)
-                        ? span?.end : undefined, true)}
+                      {timePill(pillEnd, true)}
                     </div>
                   )}
                   <div className="ttml-line-tools">

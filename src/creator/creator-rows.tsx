@@ -10,15 +10,22 @@ const noReading = { parts: [] as string[], timings: noTimings };
 
 function readRowTiming(line: CreatorLine) {
   const times = new Set<number>();
+  let hasEnd = false;
   if (line.lineTiming && !line.units.every(timed)) {
     times.add(line.lineTiming.start);
-    if (line.lineTiming.end !== undefined) times.add(line.lineTiming.end);
+    if (line.lineTiming.end !== undefined) {
+      times.add(line.lineTiming.end);
+      hasEnd = true;
+    }
   }
   let hasReadings = false;
   let hasSplitReadings = false;
   const readings = line.units.map(unit => {
     if (unit.start !== undefined) times.add(unit.start);
-    if (unit.end !== undefined) times.add(unit.end);
+    if (unit.end !== undefined) {
+      times.add(unit.end);
+      hasEnd = true;
+    }
     if (!unit.roman) return noReading;
     hasReadings = true;
     const parts = romanParts(unit);
@@ -31,7 +38,10 @@ function readRowTiming(line: CreatorLine) {
     }
     return { parts, timings };
   });
-  return { span: lineSpan(line), readings, times: [...times].sort((a, b) => a - b), hasReadings, hasSplitReadings };
+  const span = lineSpan(line);
+  // An open line uses its last start for layout. Only show authored ends.
+  return { span, pillEnd: hasEnd ? span?.end : undefined, readings,
+    times: [...times].sort((a, b) => a - b), hasReadings, hasSplitReadings };
 }
 
 const timingByLine = new WeakMap<CreatorLine, ReturnType<typeof readRowTiming>>();
