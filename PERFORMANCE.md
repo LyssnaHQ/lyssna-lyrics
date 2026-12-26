@@ -152,6 +152,13 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 1019631f | Iterate prediction inputs by index | 2,606,924 | 1,332.50 |
 | a6b863e0 | Reuse adjacent singer lists within one scan | 2,606,948 | 1,332.50 |
 | 68ffc976 | Skip ends behind the predicted start | 2,606,954 | 1,332.50 |
+| 57582bb9 | Separate plain draft parsing | 2,606,997 | 1,332.58 |
+| 6467982a | Isolate source import and bracket handling | 2,606,997 | 1,332.53 |
+| c4c7a458 | Index generated vocals and candidate leads | 2,607,268 | 1,332.55 |
+| 59c87dcc | Skip expired words during reading assignment | 2,607,333 | 1,332.59 |
+| 83fd4d04 | Assemble imported lines in one pass | 2,607,437 | 1,332.63 |
+| 6af3f5fc | Apply readings to freshly created words | 2,607,497 | 1,332.72 |
+| 3f529e01 | Delay bracket copies and compact punctuation | 2,607,478 | 1,332.73 |
 
 ## Clean builds at 6761838c
 
@@ -379,6 +386,13 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - Compared 11 input and navigation operations on 4,700 frozen synthetic drafts with skipped lines, different voices, incomplete timing, out-of-order taps and reading splits. All 51,700 values and cursor reuse decisions matched 42d983d6. A 150,000-unit line that exceeded the previous argument limit kept the current cursor. An invalid clear request now returns the untouched draft.
 - On a 750-line draft with 12 units per line, 30,000 cursor lookups fell from 11.65 to 3.27 ms on the current line and 14.68 to 4.97 ms for earlier taps. For 3,000 individual edits, start fell from 13.86 to 0.79 ms, end from 14.32 to 0.97 ms and advance from 28.80 to 1.14 ms (4e88512d). Copying arrays directly helped most. Reusing the first copy for the second word brought advance down further from 2.71 ms at 608c17de.
 - For 200 predicted starts at varying positions, medians fell from 10.71 to 6.50 ms with repeated singer lists, 10.10 to 6.95 ms with different lists, 9.80 to 6.22 ms without lists and 19.66 to 14.45 ms with alternating unit singers (68ffc976). All timings are local Node medians over 21 alternating samples from minified Vite builds. They exclude UI rendering. The final tradeoff for this pass is 184 extra bytes.
+
+## Importing lyrics into the creator
+
+- Minified builds of the model before and after the change matched on 17,914 operations, including parsing, restoring generated backing vocals, preserving edited timings and splitting brackets. An additional 66,000 reading assignments covering 957,874 pieces matched the earlier search, including invalid assignments. These comparisons used generated inputs, the actual source-order helper and no browser storage.
+- On 1,500 pairs of distinct lead and backing lines, restoration went from 27.90 to 1.61 ms. With 600 identical lead texts it went from 5.54 to 2.80 ms. The lead search still depends on how many lines have the same normalized text. On a 1,200-line source without generated vocals, skipping the indexes reduced 0.112 ms to 0.008 ms.
+- The first start-only index regressed from 4.43 to 13.35 ms when 500 backing vocals started together. Indexing exact start, end and normalized text and rejecting ambiguous matches brought that case to 0.31 ms against 3.05 ms in the paired run. Identical texts at the same time took 0.17 ms against 3.37 ms.
+- For 500 ten-word lines, import took 0.509 vs 0.476 ms without readings and 1.447 vs 0.823 ms with two pieces per word. The 3,500-word stress line fell from 25.01 to 0.50 ms. The punctuation and bracket fixtures also improved. Times are Node medians of 17 alternating samples against 4d4f0e8f. The import pass added 524 bytes. The clean install reproduced the plugin byte for byte, and the seasonal build remained 34,456 compressed bytes.
 
 ## Follow-up measurements
 
