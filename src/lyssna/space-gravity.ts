@@ -240,37 +240,52 @@ export function spawn(
   const bounds = constraints(field, true);
   const startX = body.naturalX + (rand() * 2 - 1) * body.width * 1.35,
     startY = body.naturalY + (rand() * 2 - 1) * body.height * 1.35;
-  const phase = rand() * Math.PI * 2,
-    area = bounds.area,
-    reach = Math.hypot(area.right - area.left, area.bottom - area.top);
-  let best: Body | undefined;
-  let bestOverlap = Infinity;
-  const attempts = reduced ? 1 : GRAVITY.spawnAttempts;
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
+  const phase = rand() * Math.PI * 2;
+  body.x = startX;
+  body.y = startY;
+  body.angle = 0;
+  // With a single choice there is no need to score overlaps.
+  if (reduced || !occupied.length) return constrainBody(body, bounds);
+
+  // Trials can bounce off obstacles. Start each with the original velocity.
+  const { area } = bounds;
+  const reach = Math.hypot(area.right - area.left, area.bottom - area.top);
+  const { vx, vy, bounces, scale, radius } = body;
+  let bestX = startX, bestY = startY, bestOverlap = Infinity;
+  for (let attempt = 0; attempt < GRAVITY.spawnAttempts; attempt += 1) {
     const distance = (reach * attempt) / (GRAVITY.spawnAttempts - 1),
       angle = phase + attempt * Math.PI * (3 - Math.sqrt(5));
-    const candidate = {
-      ...body,
-      x: startX + Math.cos(angle) * distance,
-      y: startY + Math.sin(angle) * distance,
-      angle: 0,
-    };
-    constrainBody(candidate, bounds);
+    const x = startX + Math.cos(angle) * distance;
+    const y = startY + Math.sin(angle) * distance;
+    body.x = x;
+    body.y = y;
+    constrainBody(body, bounds);
     let overlap = 0;
-    const reachA = (candidate.width + candidate.height) * candidate.scale / 2;
+    const reachA = (body.width + body.height) * body.scale / 2;
     for (const other of occupied) {
-      if (outOfReach(candidate, reachA, other)) continue;
-      overlap += spawnOverlap(candidate, other) ** 2;
+      if (outOfReach(body, reachA, other)) continue;
+      overlap += spawnOverlap(body, other) ** 2;
       // A partial sum already at the best score cannot win a tie.
       if (overlap >= bestOverlap) break;
     }
+    if (overlap === 0) return;
     if (overlap < bestOverlap) {
-      best = candidate;
+      bestX = x;
+      bestY = y;
       bestOverlap = overlap;
     }
-    if (overlap === 0) break;
+    body.vx = vx;
+    body.vy = vy;
+    body.bounces = bounces;
   }
-  Object.assign(body, best ?? { x: startX, y: startY, angle: 0 });
+  // Replay the winning placement to retain only its bounces.
+  body.x = bestX;
+  body.y = bestY;
+  if (bestOverlap < Infinity) constrainBody(body, bounds);
+  else {
+    body.scale = scale;
+    body.radius = radius;
+  }
 }
 
 /** Reduced motion: shown lines sit centred and still, one row each. */
