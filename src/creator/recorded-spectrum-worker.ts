@@ -32,10 +32,14 @@ async function generateTile({ uri, index, columns, rows, voice }: SpectrumReques
   const context = voice ? Math.ceil(sampleRate * VOICE_SPECTRUM_CONTEXT_SECONDS) : 0;
   const padding = SPECTRUM_WINDOW_SIZE / 2 + context;
   const origin = startSecond * sampleRate - padding;
-  const length = (endSecond - startSecond) * sampleRate + padding * 2;
+  const frames = (endSecond - startSecond) * sampleRate;
+  const length = frames + padding * 2;
   const left = new Float32Array(length);
   const right = voice ? new Float32Array(length) : left;
-  const covered = new Uint8Array(length);
+  const filled = new Uint8Array(columns);
+  // Invert the center formula below. Map each recorded frame range to
+  // the columns whose centers it covers, ignoring the window padding.
+  const columnAt = (frame: number) => Math.max(0, Math.ceil((frame - padding) * columns / frames - 0.5));
   for (const tile of tiles) {
     const offset = tile.index * sampleRate - origin;
     const samples = await tilePcm(tile, sampleRate);
@@ -45,24 +49,21 @@ async function generateTile({ uri, index, columns, rows, voice }: SpectrumReques
       const last = Math.min(sampleRate, range.end, length - offset);
       if (voice) copyRecordedStereo(samples, first, last, left, right, offset);
       else mixRecordedMono(samples, first, last, left, offset);
-      if (first < last) covered.fill(1, offset + first, offset + last);
+      if (first < last) filled.fill(AMPLITUDE_COLUMN | MEASURED_COLUMN, columnAt(offset + first), columnAt(offset + last));
     }
   }
 
+  if (!filled.includes(AMPLITUDE_COLUMN | MEASURED_COLUMN)) return;
   const levels = new Uint16Array(columns * rows);
-  const filled = new Uint8Array(columns);
   const amplitudes = new Float32Array(rows);
   const analyse = voice ? createVoiceSpectrumAnalyser(sampleRate, rows) : createSpectrumAnalyser(sampleRate, rows);
-  let hasAudio = false;
   for (let column = 0; column < columns; column++) {
-    const center = padding + Math.floor((column + 0.5) * (length - padding * 2) / columns);
-    if (!covered[center]) continue;
+    if (!filled[column]) continue;
+    const center = padding + Math.floor((column + 0.5) * frames / columns);
     analyse(left, right, center, amplitudes);
     for (let row = 0; row < rows; row++) levels[row * columns + column] = spectrumLevel(amplitudes[row]);
-    filled[column] = AMPLITUDE_COLUMN | MEASURED_COLUMN;
-    hasAudio = true;
   }
-  if (hasAudio) return { uri, index, levels, filled };
+  return { uri, index, levels, filled };
 }
 
 async function generateWaveform({ uri, first, last }: WaveformRequest) {
