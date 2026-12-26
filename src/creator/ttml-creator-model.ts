@@ -334,8 +334,8 @@ export function applySections(
   });
 
   // Section headers lose their styling here; it says which voice is which.
-  const headers = styledHeaders(text);
-  const unstyled = balanceStyles(text)
+  const source = styledSource(text);
+  const unstyled = source.rows
     .map((raw) => (isSectionLine(unmark(raw)) ? unmark(raw) : raw))
     .join("\n");
   // Backing vocals don't line up with the draft's leads, unless they are
@@ -394,14 +394,14 @@ export function applySections(
     const section = parts.get(index);
     return section ? { ...rest, ...(includeSingers ? section : { part: section.part }) } : rest;
   });
-  return includeSingers ? geniusVoices(tagged, text, headers, "sections") : tagged;
+  return includeSingers ? geniusVoices(tagged, source, "sections") : tagged;
 }
 
 /** Keep authored boundaries. Multiple Genius parts can share one draft section. */
 export function fillSectionSingers(lines: CreatorLine[], genius: string,
   artists: readonly { name: string }[], suggest: boolean, primaryShare: number) {
   const text = namedVerses(genius);
-  const { tokensOf, match } = alignGenius(lines, text, styledHeaders(text));
+  const { tokensOf, match } = alignGenius(lines, styledSource(text));
   const merged = [...lines];
   const filled = new Set<number>();
   for (let start = 0; start < lines.length;) {
@@ -460,7 +460,7 @@ export function applyGeniusLyrics(
   genius: string,
 ): CreatorLine[] | undefined {
   const text = namedVerses(genius);
-  const fixed = geniusVoices(lines, text, styledHeaders(text), "lyrics");
+  const fixed = geniusVoices(lines, styledSource(text), "lyrics");
   return JSON.stringify(fixed) === JSON.stringify(lines) ? undefined : fixed;
 }
 
@@ -643,23 +643,23 @@ function bracketRuns(
 }
 
 /** The voices each styled section header sets in italic and in bold. */
-function styledHeaders(text: string) {
+function styledSource(text: string) {
+  const rows = balanceStyles(text);
   const headers = new Map<string, { italic?: string; bold?: string }>();
-  for (const raw of balanceStyles(text)) {
+  for (const raw of rows) {
     const bare = unmark(raw);
     if (!isSectionLine(bare)) continue;
     const singer = sectionOf(bare)?.singer;
     if (singer && !headers.has(singer))
       headers.set(singer, headerStyles(raw, voicesOf(singer)));
   }
-  return headers;
+  return { rows, headers };
 }
 
 /** The draft's words lined up with Genius's, every one, brackets too. */
 function alignGenius(
   lines: CreatorLine[],
-  text: string,
-  headers: Map<string, { italic?: string; bold?: string }>,
+  { rows, headers }: ReturnType<typeof styledSource>,
 ) {
   const theirs: GeniusWord[] = [];
   const groupSize = new Map<number, number>();
@@ -667,7 +667,7 @@ function alignGenius(
   let who: string | undefined;
   let section = 0;
   let sourceLine = -1;
-  for (const raw of balanceStyles(text)) {
+  for (const raw of rows) {
     const bare = unmark(raw).trim();
     if (!bare) continue;
     if (isSectionLine(bare)) {
@@ -705,7 +705,7 @@ function alignGenius(
     theirs.map((word) => word.word),
   ))
     match.set(ours[i], theirs[j]);
-  return { tokensOf, match, groupSize, theirs };
+  return { tokensOf, match, groupSize, theirs, rows };
 }
 
 // Genius translations have no timestamps. Only pair complete lines with a single destination.
@@ -713,7 +713,7 @@ export function fillGeniusTranslations(lines: CreatorLine[], original: string, e
   const verses = (text: string) => text.split(/\r?\n/).map(line => line.trim()).filter(line => line && !isSectionLine(line));
   const translated = verses(english);
   if (!translated.length || translated.length !== verses(original).length) return lines;
-  const { tokensOf, match, theirs } = alignGenius(lines, original, new Map());
+  const { tokensOf, match, theirs } = alignGenius(lines, { rows: balanceStyles(original), headers: new Map() });
   const sizes = new Map<number, number>();
   for (const word of theirs) sizes.set(word.sourceLine, (sizes.get(word.sourceLine) ?? 0) + 1);
   return lines.map((line, index) => {
@@ -868,12 +868,7 @@ function addCharacters(
  * and draft lines missing some of Genius's words or characters
  * ("パレー" where Genius has "パレード").
  */
-function geniusGaps(lines: CreatorLine[], text: string) {
-  const { tokensOf, match, theirs } = alignGenius(
-    lines,
-    text,
-    styledHeaders(text),
-  );
+function geniusGaps(lines: CreatorLine[], { tokensOf, match, theirs, rows }: ReturnType<typeof alignGenius>) {
   const lineOf = new Map<GeniusWord, number>();
   tokensOf.forEach((tokens, index) => {
     for (const token of tokens) {
@@ -885,7 +880,7 @@ function geniusGaps(lines: CreatorLine[], text: string) {
   const differs = new Map<number, string[]>();
   let next = 0;
   let after = -1;
-  for (const raw of balanceStyles(text)) {
+  for (const raw of rows) {
     if (isSectionLine(unmark(raw))) continue;
     // Bracketed parts and the words between them, as Genius sets them.
     const parts: { text: string; background: boolean }[] = [];
@@ -1020,8 +1015,7 @@ export function addMissing(
  * sings outside any bracket, and lead lines it has all in brackets. A
  * draft may set either apart on purpose, so they are only pointed out.
  */
-function geniusDisputes(lines: CreatorLine[], text: string) {
-  const { tokensOf, match } = alignGenius(lines, text, new Map());
+function geniusDisputes(lines: CreatorLine[], { tokensOf, match }: ReturnType<typeof alignGenius>) {
   const first = lines.findIndex((line) => line.units.length);
   const leads: number[] = [];
   const echoes: number[] = [];
@@ -1051,11 +1045,10 @@ function geniusDisputes(lines: CreatorLine[], text: string) {
  */
 function geniusVoices(
   placed: CreatorLine[],
-  text: string,
-  headers: Map<string, { italic?: string; bold?: string }>,
+  source: ReturnType<typeof styledSource>,
   kind: GeniusKind,
 ): CreatorLine[] {
-  const { tokensOf, match, groupSize } = alignGenius(placed, text, headers);
+  const { tokensOf, match, groupSize } = alignGenius(placed, source);
   const sections = kind === "sections";
 
   // Placing sections skips Genius's bracketed words, so a section whose
@@ -1239,9 +1232,10 @@ export function geniusChanges(
 ): GeniusChanges {
   const lyrics = kind === "lyrics";
   const source = lyrics && genius ? namedVerses(genius) : undefined;
+  const alignment = source ? alignGenius(after, styledSource(source)) : undefined;
   const { leads, echoes: bracketed } =
-    source
-      ? geniusDisputes(after, source)
+    alignment
+      ? geniusDisputes(after, alignment)
       : { leads: [], echoes: [] };
   // What the draft already had isn't a change: each line's state before,
   // counted so a repeated chorus line matches once per copy.
@@ -1280,8 +1274,8 @@ export function geniusChanges(
     mixed: [],
     leads: leads.map((line) => ({ line, text: textOf(after[line]) })),
     echoes: bracketed.map((line) => ({ line, text: textOf(after[line]) })),
-    ...(source
-      ? geniusGaps(after, source)
+    ...(alignment
+      ? geniusGaps(after, alignment)
       : { missing: [], differs: [] }),
     commas: [],
     earlier: [],
