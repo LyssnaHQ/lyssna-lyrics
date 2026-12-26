@@ -111,6 +111,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 75578076 | Share splits for one lyric conversion | 2,612,324 | 1,337.13 |
 | 11699dfc | Emit timed parts directly and simplify comma detection | 2,611,944 | 1,337.00 |
 | 1f016f5d | Limit searches to nearby audio boundaries | 2,611,972 | 1,337.02 |
+| f20a3f62 | Reuse the Opus decode plane per tile | 2,611,993 | 1,337.04 |
+| 9b03abf0 | Compact chronological ranges and share tile selection | 2,612,202 | 1,337.24 |
+| c191e38f | Resample stereo packets and mix directly into probes | 2,612,283 | 1,337.38 |
 
 ## Clean builds at 6761838c
 
@@ -260,6 +263,13 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Word splitting.** Vite builds against 58775768 matched 25,200 splits and 18,072 converted lines with and without Intl.Segmenter. Included mixed scripts, punctuation, multiline phrases, extra commas, nonfinite starts, transliterations and Apple word repairs. The first tokenizer alone gave inconsistent Korean timings. Reusing splits within a conversion brought segmenter calls from 899 to 180 on 180 distinct single-token Japanese, Korean or Chinese lines, and to 45 for 45 Japanese lines repeated four times. The cache expires when conversion returns.
 - **Timing.** After 1f016f5d the 21-run median for 180 distinct static lines with simulated audio analysis fell from 2.82 to 0.71 ms for Latin, 5.53 to 1.13 ms for Japanese, 9.43 to 1.98 ms for Korean and 4.84 to 1.00 ms for Chinese. Mixed scripts with punctuation and transliterations took 5.73 ms versus 12.99 ms. Repairing 180 Apple spans of Latin text took 0.17 versus 0.66 ms. All these comparisons use 58775768 as baseline.
 - **Boundary search.** Matched 96,000 queries against 11699dfc, including gaps and duplicate ends. Restricting the search by the maximum possible score improvement and reusing the current segment index cost 28 bytes. In 15 alternating runs of 5,000 queries, one-second windows took 5.18 versus 9.55 ms, three-second windows 8.40 versus 26.23 ms and 12-second windows 8.62 versus 91.43 ms. These are isolated Node measurements.
+
+## Replay conversion and coverage
+
+- **Decode buffers.** Simulated decoder callbacks matched 70,139,796 PCM bytes across 130 variable-length cases against d9ca5773, including empty and clipped outputs. For 50 packets of 960 frames, scratch allocations fell from 50 arrays totaling 192,000 bytes to one 3,840-byte plane. A 19-run median of 50 tiles took 24.56 versus 28.19 ms. Actual WebCodecs decoding remains unmeasured.
+- **Timeline.** Against f20a3f62, matched 194,910 timing tiles across 3,000 layouts and 271,504 selected tiles across 2,500 mixes of raw and compressed recordings. Over 21 runs, 250 passes over 360 contiguous tiles fell from 4.44 to 0.98 ms, fragmented ones from 9.09 to 3.61 ms and shuffled ones from 14.39 to 10.86 ms. This excludes IndexedDB reads.
+- **Resampling.** Matched 103,981,592 bytes from 8,500 packets against 9b03abf0 across ten sample rates, positive and negative offsets, small integers, noise and tones. Interpolating every frame slowed simple integer ratios. Copying exact samples directly recovered the loss. Across 21 runs with ten seconds of 44.1 kHz input converted to 48 kHz, noise fell from 11.13 to 4.03 ms and tones from 4.53 to 4.09 ms. Halving 96 kHz noise took 2.21 versus 4.28 ms. Direct mono writes matched 5,783,005 samples and cut the median for 100 packets from 1.49 to 0.61 ms in 27 runs.
+- **Clean build.** At c191e38f a fresh install of 19 packages produced the same SHA-256 as the working build. Event effects stayed at 34,493 bytes. Including notices, gzip was 1,346,789 bytes versus 1,622,209 for the archived master. In 21 alternating runs the median Node SourceTextModule construction time fell from 43.56 to 30.50 ms. This measures parsing only.
 
 ## Follow-up measurements
 
