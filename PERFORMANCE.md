@@ -175,6 +175,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | c932d127 | Share precise CSS and SVG number formatting | 2,606,800 | 1,333.71 |
 | 78025bf9 | Split SVG URLs and path tables in the text archive | 2,606,548 | 1,333.42 |
 | f31bab37 | Pack and read script pages as bytes | 2,605,958 | 1,333.19 |
+| ec15f0ee | Apply reading edits in one pass | 2,606,097 | 1,333.21 |
+| 55258003 | Merge syllables in one pass | 2,606,239 | 1,333.26 |
+| 749135de | Write split pieces into the target line | 2,606,229 | 1,333.26 |
+| 5fe55036 | Read dictionary offsets directly | 2,606,261 | 1,333.25 |
 
 ## Clean builds at 6761838c
 
@@ -436,6 +440,12 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - The offline table now uses each entry's first byte for a letter or a prefix length. A page header stores its length and the build selects the largest direct range that fits the repeated Han terms. The asset fell from 41,772 to 41,148 base64 bytes and from 52,611 to 43,883 inflated bytes. The complete reader matched 287,144 inputs against 78025bf9. A further 339,968 synthetic lookups covered up to 10,000 repeated terms and page markers.
 - A Latin-1 text decoder slowed 100 setups from 6.55 to 8.27 ms. Keeping numeric offsets into a single byte buffer brought the final comparison to 6.64 vs 5.62 ms. Preparing and accessing every page 14 times took 3.13 vs 2.17 ms. Warm lookups stayed similar. Timings use 19 alternating sample pairs after warmup.
 - Before page access, median retained array buffer and heap deltas per reader were 41,984 and 52,402 bytes before, 59,410 and 22,120 after. With every page loaded the first version retained 17,425 additional buffer bytes. Releasing the packed data at the last decode kept buffers at 52,224 bytes in both builds, with heap deltas within 16 bytes. These are local Node estimates over nine batches of 50 retained readers with forced collection. The clean install reproduced the module and seasonal build.
+
+## Reading and syllable edits
+
+- **Reading edits.** Isolated the split dialog's operations in reading-edits.ts. Reuse the count until the draft or cursor changes. All 12,000 generated comparisons against ea486a41 matched, including original case, Unicode expansion and taps. Over 13 alternating Vite and Node trials on 600 lines of 10 units with 10% matches, median time for 30 counts fell from 5.16 to 3.07 ms, 30 split operations from 14.50 to 4.66 ms and 3,000 individual edits from 4.67 to 0.82 ms. Regex removal slowed counting when every reading matched. Literal replacement with a separator check improved that case from 8.94 to 7.32 ms. These numbers exclude React.
+- **Timing anchors.** Moved manual splitting and merging to unit-splits.ts. Matched 15,000 operations against ec15f0ee. With eight joined units containing two reading pieces each, 131 merges on a 600-line draft took 1.08 vs 0.14 ms. Six merges of 128 units on 20 lines took 3.19 vs 0.07 ms. Writing pieces directly to the target array then reduced 40 bulk splits of 4,800 matching units from 65.56 to 12.17 ms. Repeated the 15,000 comparisons against 55258003 including serialized property order.
+- **Character offsets.** Matched 112,000 generated comparisons against 749135de across dictionary rules, learned offsets, punctuation, surrogate pairs, repeated sounds and invalid offsets. With 30,000 ten-character strings and four cuts, median time fell from 14.44 to 3.82 ms for BMP text and 14.47 to 8.92 ms for mixed text. With 20,000 suggestions against a generated dictionary, 18.54 fell to 13.04 ms. Kept these changes for editing speed at an aggregate cost of 303 bundle bytes and 0.06 kB in Vite gzip.
 
 ## Follow-up measurements
 
