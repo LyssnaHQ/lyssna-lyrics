@@ -13,7 +13,7 @@ function isTtmlTrack(value: unknown): value is TtmlTrack {
 const webTracks = new Map<string, { expires: number; result: Promise<TtmlTrack | undefined> }>();
 let trackRetryAt = 0;
 
-export function createCatalogue(spotifyWeb: SpotifyHttp | undefined, graph: SpotifyGraph) {
+function trackRequests(spotifyWeb: SpotifyHttp | undefined) {
   async function requestTracks(path: string) {
     if (!spotifyWeb || Date.now() < trackRetryAt) return;
     // The host can reject with an HTTP error or resolve with Spotify's error body.
@@ -44,14 +44,34 @@ export function createCatalogue(spotifyWeb: SpotifyHttp | undefined, graph: Spot
     }) };
     return setBounded(webTracks, id, entry, 128).result;
   }
+  return { requestTracks, lookupWebTrack };
+}
+
+// A recording identified by track ID or ISRC needs no search or album APIs.
+export function recordingCatalogue(spotifyWeb: SpotifyHttp | undefined, { lookupWebTrack } = trackRequests(spotifyWeb)) {
+  return {
+    async lookupIsrc(id: string, known?: string) {
+      return normalizeIsrc(known) ?? (await spotifyTrackMetadata(id))?.external_ids?.isrc
+        ?? normalizeIsrc((await lookupWebTrack(id))?.external_ids?.isrc);
+    },
+    spotifyLyrics(id: string) {
+      if (!spotifyWeb || !catalogueId.test(id)) return;
+      return spotifyWeb.get(`https://spclient.wg.spotify.com/color-lyrics/v2/track/${id}?format=json&vocalRemoval=false&market=from_token`);
+    },
+  };
+}
+
+export function createCatalogue(spotifyWeb: SpotifyHttp | undefined, graph: SpotifyGraph) {
+  const requests = trackRequests(spotifyWeb);
   async function lookupTrack(id: string) {
-    const track = await lookupWebTrack(id);
+    const track = await requests.lookupWebTrack(id);
     if (track) return track;
     const native = await spotifyTrackMetadata(id);
     return isTtmlTrack(native) ? native : undefined;
   }
 
   return {
+    ...recordingCatalogue(spotifyWeb, requests),
     async searchTracks(query: string, limit = 6) {
       if (!spotifyWeb) throw new Error("Spotify search is unavailable.");
       const params = new URLSearchParams({ q: query, type: "track", limit: String(limit) });
@@ -83,17 +103,9 @@ export function createCatalogue(spotifyWeb: SpotifyHttp | undefined, graph: Spot
     lookupTrack,
     async lookupTracks(ids: string[]) {
       if (!spotifyWeb || !ids.length || ids.length > 50 || ids.some(id => !catalogueId.test(id))) return;
-      const result = await requestTracks("?ids=" + ids.join(",")) as { tracks?: unknown[] } | undefined;
+      const result = await requests.requestTracks("?ids=" + ids.join(",")) as { tracks?: unknown[] } | undefined;
       if (Array.isArray(result?.tracks) && result.tracks.length === ids.length)
         return result.tracks.map(track => isTtmlTrack(track) ? track : undefined);
-    },
-    async lookupIsrc(id: string, known?: string) {
-      return normalizeIsrc(known) ?? (await spotifyTrackMetadata(id))?.external_ids?.isrc
-        ?? normalizeIsrc((await lookupWebTrack(id))?.external_ids?.isrc);
-    },
-    spotifyLyrics(id: string) {
-      if (!spotifyWeb || !catalogueId.test(id)) return;
-      return spotifyWeb.get(`https://spclient.wg.spotify.com/color-lyrics/v2/track/${id}?format=json&vocalRemoval=false&market=from_token`);
     },
   };
 }

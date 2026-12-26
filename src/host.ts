@@ -6,7 +6,7 @@ import { hosts } from "./host-react";
 import { normalizeIsrc } from "./spotify-track-metadata";
 import { catalogueAlbum, catalogueArtist, catalogueId, cataloguePlaylist, catalogueTrack, isSongUri, localSongTags, spotifySongKey } from "./spotify-song";
 import { attachSpotifyTooltip } from "./spotify-tooltip";
-import { createCatalogue } from "./spotify-catalogue";
+import { createCatalogue, recordingCatalogue } from "./spotify-catalogue";
 
 type Removal = () => void;
 type RepeatMode = "off" | "context" | "track";
@@ -396,11 +396,11 @@ export type SpotifyGraph = ReturnType<typeof hostServices>["graph"];
 // The companion only reads tracks and lyrics. Keep playback, menus and
 // layout services out of its standalone entry point.
 export function getLyricHost() {
-  const { spotifyWeb, graph } = hostServices();
-  return createCatalogue(spotifyWeb, graph);
+  return recordingCatalogue(hostServices().spotifyWeb);
 }
 
-export type LyricHost = ReturnType<typeof getLyricHost>;
+export type RecordingHost = ReturnType<typeof getLyricHost>;
+export type LyricHost = ReturnType<typeof createCatalogue>;
 
 export function getHost() {
   const { kit, spice, dom, spotifyWeb, graph } = hostServices();

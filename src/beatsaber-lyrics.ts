@@ -1,8 +1,8 @@
 import type { Line } from "./lyssna/types";
 import { catalogueTrack } from "./spotify-song";
 import { listen } from "./listen";
-import { getLyricHost, type LyricHost, type Track } from "./host";
-import { enabledSources, readLyricsSelection, songLyricSource } from "./lyric-sources";
+import { getLyricHost, type RecordingHost, type Track } from "./host";
+import { enabledSources, readRecordingLyrics, songLyricSource } from "./lyric-sources";
 import { hasTermsDecision } from "./terms-decision";
 import { readLookupSettings } from "./lyric-lookup-settings";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
@@ -19,9 +19,9 @@ type Request = Recording & {
 type CompanionLine = Pick<Line, "start_ms" | "end_ms" | "text" | "background">;
 const maxLines = 2000;
 const requestEvent = "lyssna-lyrics:beatsaber-request";
-let companionHost: LyricHost | undefined;
+let companionHost: RecordingHost | undefined;
 
-async function lookup(host: LyricHost, request: Recording) {
+async function lookup(host: RecordingHost, request: Recording) {
   const id = catalogueTrack.exec(request.uri ?? "")?.[1];
   const isrc = normalizeIsrc(request.isrc);
   if (!id && !isrc) return;
@@ -34,7 +34,7 @@ async function lookup(host: LyricHost, request: Recording) {
   const duration = metadata?.duration_ms ?? (Number.isFinite(request.durationMs) ? Number(request.durationMs) : 0);
   const settings = readLookupSettings();
   const sources = enabledSources(settings);
-  const { lyrics } = await readLyricsSelection(track, duration, id ? sources : sources.filter(source =>
+  const { lyrics } = await readRecordingLyrics(track, duration, id ? sources : sources.filter(source =>
     source === "lyssna" || source === "apple" || source === "lrcred"), host, {
     preferred: id ? songLyricSource(track) : undefined,
     timedOnly: true,
@@ -67,7 +67,7 @@ export function readBeatSaberLyrics(recording: Recording) {
   return hasTermsDecision("accepted") ? lookup(companionHost ??= getLyricHost(), recording) : Promise.resolve(undefined);
 }
 
-export function startBeatSaberLyrics(host: LyricHost) {
+export function startBeatSaberLyrics(host: RecordingHost) {
   const respond = (event: Event) => {
     const request = (event as CustomEvent<Request>).detail;
     if (typeof request?.respond !== "function") return;

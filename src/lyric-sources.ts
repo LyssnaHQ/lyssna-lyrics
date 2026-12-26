@@ -1,7 +1,7 @@
 import { sourceIds, type LyricSource } from "./lyric-lookup-settings";
 import { setBounded } from "./bounded-cache";
 import { readLocal, writeLocal, removeLocal } from "./local-storage";
-import type { Host, LyricHost, Track } from "./host";
+import type { Host, LyricHost, RecordingHost, Track } from "./host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "./diagnostics";
 import { clearTemporaryLyrics, hasActiveLyricImport, readLocalLyrics, lyricsChanged } from "./local-lyrics";
 import type { Lyrics } from "./lyssna/types";
@@ -200,11 +200,22 @@ export async function readLyrics(track: Track, duration: number, sources: LyricS
   return (await readLyricsSelection(track, duration, sources, host, options)).lyrics;
 }
 
-export async function readLyricsSelection(track: Track, duration: number, sources: LyricSource[], host: LyricHost, {
+type SelectionOptions = ReadOptions & {
+  displayUncurated?: boolean;
+  onProvisionalLyrics?: (lyrics: Lyrics, submitted?: boolean) => void;
+  onGimmicks?: (gimmicks: SongGimmicks) => void;
+  isCurrent?: () => boolean;
+};
+
+export function readLyricsSelection(track: Track, duration: number, sources: LyricSource[], host: LyricHost, options?: SelectionOptions) {
+  return readRecordingLyrics(track, duration, sources, host, options,
+    track.local ? () => localTrackIsrc(track, duration, host) : undefined);
+}
+
+export async function readRecordingLyrics(track: Track, duration: number, sources: LyricSource[], host: RecordingHost, {
   preferred, onUnavailable, previousLyrics, appleSyncPreference, forCaptions, timedOnly = forCaptions, forCreator, allowLrcRedAi = false,
   displayUncurated, onProvisionalLyrics, onGimmicks, isCurrent = () => true, creditsOnly,
-}: ReadOptions & { displayUncurated?: boolean; onProvisionalLyrics?: (lyrics: Lyrics, submitted?: boolean) => void;
-  onGimmicks?: (gimmicks: SongGimmicks) => void; isCurrent?: () => boolean } = {}): Promise<LyricsSelection> {
+}: SelectionOptions = {}, resolveLocal?: () => Promise<string | undefined>): Promise<LyricsSelection> {
   const available = (id: LyricSource) => (!track.local || id !== "spotify") && (!forCreator || id !== "unison");
   sources = sources.filter(available);
   const trace = diagnosticLoggingEnabled() && !!onUnavailable;
@@ -218,8 +229,7 @@ export async function readLyricsSelection(track: Track, duration: number, source
     return keep ? previousLyrics : undefined;
   }
   let isrcLookup: Promise<string | undefined> | undefined;
-  const lookupIsrc: Host["lookupIsrc"] = (id, known) => isrcLookup ??= track.local
-    ? localTrackIsrc(track, duration, host) : host.lookupIsrc(id, known);
+  const lookupIsrc: Host["lookupIsrc"] = (id, known) => isrcLookup ??= resolveLocal ? resolveLocal() : host.lookupIsrc(id, known);
   const appleEnabled = sources.includes("apple");
   const preferApple = appleSyncPreference === "apple";
   const compareSources = appleEnabled && sources.includes("lyssna") &&
