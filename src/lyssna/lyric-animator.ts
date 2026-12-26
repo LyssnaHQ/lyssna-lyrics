@@ -294,7 +294,7 @@ export class LyricAnimator {
     this.#words.reset();
     this.#wipes.reset();
     for (const [index, syllables] of this.#live) this.#release(index, syllables);
-    for (const index of [...this.#wiping.keys()]) this.#wipe(index, undefined);
+    for (const index of this.#wiping.keys()) this.#wipe(index, undefined);
   }
   /** A line without word timing fills top to bottom while it is sung. It
    *  turns active slightly early, so it rests unfilled until it starts. */
@@ -305,8 +305,7 @@ export class LyricAnimator {
       return;
     }
     // Finished lines stay in this list until a seek or song change.
-    if (progress === 1 && this.#wiping.get(index) === "1.0000") return;
-    const value = fixed(1.2 * progress - 0.2, 4);
+    const value = progress === 1 ? "1.0000" : progress === 0 ? "-0.2000" : fixed(1.2 * progress - 0.2, 4);
     if (this.#wiping.get(index) === value) return;
     this.line(index)?.style.setProperty("--line-wipe", value);
     this.#wiping.set(index, value);
