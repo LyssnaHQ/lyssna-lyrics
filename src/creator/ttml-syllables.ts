@@ -1,4 +1,4 @@
-import { segmentGraphemes } from "../segmentation";
+import { graphemeSegments } from "../segmentation";
 // English syllable splitting reimplemented from spicylyrics/ttml-tool
 // (AGPL-3.0): its dictionary, a speech-based fallback, and remembered splits.
 import findCuts from "../../vendor/compromise-speech/index.js";
@@ -384,7 +384,7 @@ const OPENING = /^[([{<「『（【《〈〔｢“‘«‹¿¡]$/u;
 export function symbolPieces(text: string): string[] {
   // These scripts stay in a single run. The listed punctuation can
   // only attach to that run, never start a second one.
-  if (SINGLE_RUN.test(text)) return [text];
+  if (text.length <= 1 || SINGLE_RUN.test(text)) return [text];
   const pieces: string[] = [];
   let run = "";
   let carry = "";
@@ -394,7 +394,8 @@ export function symbolPieces(text: string): string[] {
     run = "";
     carry = "";
   };
-  for (const { segment } of segmentGraphemes(text)) {
+  for (const item of graphemeSegments(text)) {
+    const segment = typeof item === "string" ? item : item.segment;
     if (!LETTER.test(segment)) {
       if (OPENING.test(segment) && !run) carry += segment;
       else if (OPENING.test(segment)) {

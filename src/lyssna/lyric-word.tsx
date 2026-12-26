@@ -1,4 +1,4 @@
-import { segmentGraphemes } from "../segmentation";
+import { splitGraphemes } from "../segmentation";
 import { memo, type CSSProperties } from "react";
 import { isEmphasis, type AnimatedWord } from "./lyric-motion";
 import { singerInkWeight, wordVoiceRgb } from "./voice-colors";
@@ -23,10 +23,7 @@ export function appleWordTiming(group: AnimatedWord[]) {
 const noLetters: readonly string[] = [];
 
 export function animatedLetters(word: AnimatedWord, text: string, appleTiming?: ReturnType<typeof appleWordTiming>) {
-  if (appleTiming?.ripple) {
-    if (/^[a-zA-Z0-9]+$/.test(text)) return text.split("");
-    return Array.from(segmentGraphemes(text), ({ segment }) => segment);
-  }
+  if (appleTiming?.ripple) return splitGraphemes(text);
   return !appleTiming && isEmphasis(word, text) ? Array.from(text) : noLetters;
 }
 
