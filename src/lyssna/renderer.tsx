@@ -1,7 +1,7 @@
 import { preventDefault } from "../listen";
 import { useVoiceFade } from "./use-voice-fade";
 import { upperBound } from "../timeline";
-import { activeLines, lineClock, lyricTimeline, placeGaps } from "./lyric-timeline";
+import { activeLines, lineClock, lyricTimeline, placeGaps, sameLineStarts } from "./lyric-timeline";
 import { rightToLeftSong } from "./text-direction";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Music2 } from "lucide-react";
@@ -63,7 +63,7 @@ export function LyricsDisplay({
   onSeek,
   compact = false,
   captions = false,
-  writers = [],
+  writers,
   upNext,
   syncPrompt,
   reviewQuotes = false,
@@ -141,8 +141,8 @@ export function LyricsDisplay({
     };
   }, [measureFooterSpace, centerShortLyrics, footerMode, lyrics, showSections]);
   const writerNames = lyrics.songwriters?.length ? lyrics.songwriters : writers;
-  const hasScrollingWriters = footerMode === "no_writers" && writerNames.length > 0;
-  const writerCredits = <WriterCredits names={writerNames} />;
+  const hasScrollingWriters = footerMode === "no_writers" && !!writerNames?.length;
+  const writerCredits = useMemo(() => writerNames ? <WriterCredits names={writerNames} /> : null, [writerNames]);
   const footer = useMemo(() => <div className={upNext ? "lyric-credits-row" : undefined}>
     <LyricCredits lyrics={lyrics} expanded>
       {syncPrompt}
@@ -299,6 +299,8 @@ export function LyricsDisplay({
     ?? (captions ? followActive.at(-1) : undefined)
     ?? introLead;
   const backing = useMemo(() => {
+    // Active indices are in display order. Most lines have no later harmony.
+    if (!followActive.length || followActive[followActive.length - 1] <= primary) return;
     const indices = followActive.filter(index => index > primary && lyrics.lines[index].background);
     return indices.length ? indices : undefined;
   }, [followActive, primary, lyrics.lines]);
@@ -346,12 +348,6 @@ export function LyricsDisplay({
     if (positionJumped || cueLine) animator.current?.reset();
     animator.current?.update(lyricTime, playing);
   }, [lyricTime, playing, cueLine, lyrics, settings.reduce_motion, settings.lyrics_simple, settings.lyrics_highlighter, settings.lyrics_rainbow, songVoices, tuning, appleStyle]);
-  // Romanization, translations or a word filter change only the words: the
-  // view stays on the current line instead of sliding to where it rewraps.
-  const timing = useMemo(
-    () => lyrics.lines.map((line) => line.start_ms).join(","),
-    [lyrics],
-  );
   // The first placement, as the page opens or an effect switches, lands on
   // the current line at once rather than sliding up from the top.
   const placed = useRef(false);
@@ -362,20 +358,18 @@ export function LyricsDisplay({
   }, [followCue]);
   const wording = useRef({
     lyrics,
-    timing,
     translations: settings.lyrics_translations,
     showSections,
   });
   useLayoutEffect(() => {
     const before = wording.current;
-    let reworded =
-      before.timing === timing &&
-      (before.lyrics !== lyrics ||
-        before.translations !== settings.lyrics_translations ||
-        before.showSections !== showSections);
+    // A wording-only update can rewrap the same lines. Follow the new
+    // layout immediately, without animating a change of song position.
+    let reworded = before.lyrics !== lyrics
+      ? sameLineStarts(before.lyrics.lines, lyrics.lines)
+      : before.translations !== settings.lyrics_translations || before.showSections !== showSections;
     wording.current = {
       lyrics,
-      timing,
       translations: settings.lyrics_translations,
       showSections,
     };

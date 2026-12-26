@@ -13,6 +13,16 @@ export function lyricTimeline(lines: Line[]) {
   return timeline;
 }
 
+export function sameLineStarts(previous: Line[], next: Line[]) {
+  if (previous === next) return true;
+  if (previous.length !== next.length) return false;
+  for (let i = 0; i < previous.length; i++) {
+    const a = previous[i].start_ms, b = next[i].start_ms;
+    if (a !== b && String(a ?? "") !== String(b ?? "")) return false;
+  }
+  return true;
+}
+
 export function activeLines(lines: Line[], time: number) {
   const { order, starts, latestEnds, ends } = lyricTimeline(lines);
   const active: number[] = [];
