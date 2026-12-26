@@ -30,9 +30,42 @@ function metadata(track: Track, duration: number, tags = localSongTags(track.id)
   return { title, artist, album, key, length, fits };
 }
 
+type Details = NonNullable<ReturnType<typeof metadata>>;
+
 type CatalogueTrack = {
   title?: string; artists?: string[]; album?: string; duration_ms?: number; isrcs?: string[];
 };
+
+// Prefer matches from the same album, but allow a different release when
+// the recording is missing from that album in the catalogue.
+function preferAlbum<T>(items: T[], album: string, matches: (item: T) => boolean) {
+  if (!album) return items;
+  const same = items.filter(matches);
+  return same.length ? same : items;
+}
+
+function catalogueMatches(results: CatalogueTrack[], { fits, album }: Details) {
+  const candidates = results.filter(item => fits(item.title, item.artists, item.duration_ms));
+  return preferAlbum(candidates, album, item => albumName(item.album) === album);
+}
+
+function sharedCode(codes: (string | undefined)[]) {
+  const first = normalizeIsrc(codes[0]);
+  if (!first) return;
+  for (let i = 1; i < codes.length; i++) if (normalizeIsrc(codes[i]) !== first) return;
+  return first;
+}
+
+// Automatic matches require a code for every result, with no conflicting codes.
+function sharedRecording(items: { isrcs?: string[] }[]) {
+  let code: string | undefined;
+  for (const item of items) {
+    const current = item.isrcs && sharedCode(item.isrcs);
+    if (!current || (code && code !== current)) return;
+    code = current;
+  }
+  return code;
+}
 
 async function resolveCatalogue(query: string) {
   const response = await lyssnaRequest(`/v1/tracks/resolve?${new URLSearchParams({ q: query })}`, { waitForInstall: true });
@@ -54,13 +87,10 @@ export async function suggestLocalTrack(track: Track, duration: number): Promise
   const details = metadata(track, duration);
   if (!details) return;
   const results = await resolveCatalogue(`${details.title} ${details.artist}`);
-  const candidates = results.filter(item => details.fits(item.title, item.artists, item.duration_ms));
-  const sameAlbum = details.album ? candidates.filter(candidate => albumName(candidate.album) === details.album) : [];
-  const eligible = sameAlbum.length ? sameAlbum : candidates;
-  const codes = new Set(eligible.flatMap(item => item.isrcs?.length ? item.isrcs.map(normalizeIsrc) : [undefined]));
-  const isrc = codes.values().next().value;
+  const eligible = catalogueMatches(results, details);
+  const isrc = sharedRecording(eligible);
   const first = eligible[0];
-  if (isrc && codes.size === 1 && first?.title && first.artists && first.duration_ms) {
+  if (isrc && first?.title && first.artists && first.duration_ms) {
     return { title: first.title, artists: first.artists, album: first.album, duration: first.duration_ms, isrc };
   }
 }
@@ -95,9 +125,16 @@ export async function matchLocalTrackIsrc(track: Track, duration: number, value:
     if (trackId) return [];
     throw error;
   });
-  const codes = new Set(results.filter(item => details.fits(item.title, item.artists, item.duration_ms))
-    .flatMap(item => (item.isrcs ?? []).map(normalizeIsrc)).filter(Boolean));
-  let match = isrc ? codes.has(isrc) && isrc : codes.size === 1 && [...codes][0];
+  // A manually supplied code can identify one of several eligible recordings.
+  const codes = new Set<string>();
+  for (const item of results) {
+    if (!item.isrcs || !details.fits(item.title, item.artists, item.duration_ms)) continue;
+    for (const value of item.isrcs) {
+      const code = normalizeIsrc(value);
+      if (code) codes.add(code);
+    }
+  }
+  let match = isrc ? codes.has(isrc) && isrc : codes.size === 1 && codes.values().next().value;
   if (!match && trackId && !codes.size) {
     const original = await spotifyTrackMetadata(trackId);
     if (original && details.fits(original.name, original.artists?.map(({ name }) => name), original.duration_ms)) {
@@ -109,15 +146,14 @@ export async function matchLocalTrackIsrc(track: Track, duration: number, value:
   saveLocalTrackMatch(track, details.key, match);
 }
 
-async function albumTrackIsrc(uri: string, details: NonNullable<ReturnType<typeof metadata>>, host: LyricHost) {
+async function albumTrackIsrc(uri: string, details: Details, host: LyricHost) {
   const albumTracks = await host.albumTracks(uri);
   const ids = [...new Set(albumTracks.filter(item =>
     details.fits(item.name, item.artists.map(({ name }) => name), item.duration_ms))
     .map(item => spotifySongKey(item.uri)))];
   if (!ids.length || ids.length > 5 || ids.some(id => !id)) return;
   const codes = await Promise.all(ids.map(id => host.lookupIsrc(id!).catch(() => undefined)));
-  const match = normalizeIsrc(codes[0]);
-  if (match && codes.every(code => normalizeIsrc(code) === match)) return match;
+  return sharedCode(codes);
 }
 
 export function confirmedLocalTrackIsrc(track: Track, duration: number, tags?: ReturnType<typeof localSongTags>) {
@@ -140,32 +176,21 @@ export function localTrackIsrc(track: Track, duration: number, host: LyricHost) 
   const { title, artist, album, key, fits } = details;
   const cached = matches.get(key);
   if (cached && Date.now() < cached.until) return cached.result;
-  function shortlist<T>(candidates: T[], albums: (candidate: T) => (string | undefined)[]) {
-    const sameAlbum = album ? candidates.filter(candidate => albums(candidate).some(name => albumName(name) === album)) : [];
-    return sameAlbum.length ? sameAlbum : candidates;
-  }
-  function uniqueCode(candidates: (string | undefined)[][]) {
-    if (!candidates.length || candidates.length > 5) return;
-    const codes = candidates.flatMap(candidate => candidate.length ? candidate : [undefined]);
-    const isrc = normalizeIsrc(codes[0]);
-    if (isrc && codes.every(code => normalizeIsrc(code) === isrc)) return isrc;
-  }
 
   async function find() {
     const query = `${title} ${artist}`;
     const tracks = await host.searchTracks(query, 10).catch(() => []);
     const candidates = tracks.filter(candidate => fits(candidate.name, candidate.artists.map(({ name }) => name), candidate.duration_ms));
     if (candidates.length) {
-      const selected = shortlist(candidates, candidate => [candidate.album?.name]);
+      const selected = preferAlbum(candidates, album, candidate => albumName(candidate.album?.name) === album);
       if (selected.length > 5) return;
-      const codes = await Promise.all(selected.map(async candidate =>
-        [await host.lookupIsrc(spotifySongKey(candidate.uri)!, candidate.external_ids?.isrc).catch(() => undefined)]));
-      if (codes.some(candidate => candidate[0])) return uniqueCode(codes);
+      const codes = await Promise.all(selected.map(candidate =>
+        host.lookupIsrc(spotifySongKey(candidate.uri)!, candidate.external_ids?.isrc).catch(() => undefined)));
+      if (codes.some(Boolean)) return sharedCode(codes);
     }
-    const catalogue = (await resolveCatalogue(query).catch(() => []))
-      .filter(item => fits(item.title, item.artists, item.duration_ms));
-    const selected = shortlist(catalogue, item => [item.album]);
-    if (selected.some(item => item.isrcs?.length)) return uniqueCode(selected.map(item => item.isrcs ?? []));
+    const catalogue = await resolveCatalogue(query).catch(() => []);
+    const selected = catalogueMatches(catalogue, details!);
+    if (selected.some(item => item.isrcs?.length)) return selected.length <= 5 ? sharedRecording(selected) : undefined;
     if (track.albumUri && /^spotify:album:[A-Za-z0-9]{22}$/.test(track.albumUri)) {
       const code = await albumTrackIsrc(track.albumUri, details!, host).catch(() => undefined);
       if (code) return code;
@@ -189,8 +214,9 @@ export function localTrackIsrc(track: Track, duration: number, host: LyricHost) 
     };
     const recordings = (data.recordings ?? []).filter(item => fits(item.title,
       item["artist-credit"]?.flatMap(credit => [credit.name, credit.artist?.name]), item.length));
-    return uniqueCode(shortlist(recordings, item => item.releases?.map(release => release.title) ?? [])
-      .map(item => item.isrcs ?? []));
+    const releases = preferAlbum(recordings, album, item =>
+      !!item.releases?.some(release => albumName(release.title) === album));
+    if (releases.length <= 5) return sharedRecording(releases);
   }
   const entry = {
     until: Date.now() + 60_000,
