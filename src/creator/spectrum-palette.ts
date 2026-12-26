@@ -45,28 +45,26 @@ const styles = {
   heat: DEFAULT_STOPS,
 };
 
-function hsl(hue: number, saturation: number, light: number) {
-  const chroma = (1 - Math.abs(2 * light - 1)) * saturation;
-  const sector = (((hue % 360) + 360) % 360) / 60;
-  const second = chroma * (1 - Math.abs((sector % 2) - 1));
-  const [r, g, b] = [
-    [chroma, second, 0],
-    [second, chroma, 0],
-    [0, chroma, second],
-    [0, second, chroma],
-    [second, 0, chroma],
-    [chroma, 0, second],
-  ][Math.min(5, Math.floor(sector))];
-  const base = light - chroma / 2;
-  return [r, g, b].map((part) => Math.round((part + base) * 255));
-}
+// Aegisub's colour schemes, also available in AMLL's TTML tool.
+function legacyColor(table: Uint8ClampedArray, at: number, palette: Palette, level: number) {
+  if (palette === "gray") {
+    table[at] = table[at + 1] = table[at + 2] = level * 255;
+    return;
+  }
 
-// Aegisub's colour schemes, which AMLL's TTML tool also offers.
-function legacyColor(palette: Palette, level: number) {
-  if (palette === "gray") return [level * 255, level * 255, level * 255];
-  if (palette === "green") return hsl(120, 1, Math.min(1, (200 * level) / 255));
-  const hue = ((((-128 * level + 191) % 256) + 256) % 256) * (360 / 255);
-  return hsl(hue, Math.min(255, 128 * level + 127) / 255, level);
+  // HSL to RGB, with the hue measured in twelfths of a turn.
+  const green = palette === "green";
+  const hue = green ? 4 : (191 - 128 * level) * (12 / 255);
+  const light = green ? (200 * level) / 255 : level;
+  const saturation = green ? 1 : (128 * level + 127) / 255;
+  const amplitude = saturation * Math.min(light, 1 - light);
+  function channel(offset: number) {
+    const k = (offset + hue) % 12;
+    return Math.round(255 * (light - amplitude * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+  }
+  table[at] = channel(0);
+  table[at + 1] = channel(8);
+  table[at + 2] = channel(4);
 }
 
 export function paletteTable(palette: Palette, custom = DEFAULT_STOPS) {
@@ -79,8 +77,10 @@ export function paletteTable(palette: Palette, custom = DEFAULT_STOPS) {
   let right = 0;
   for (let index = 0; index < 256; index++) {
     const level = index / 255;
+    const at = index * 4;
+    table[at + 3] = 255;
     if (!sorted) {
-      table.set([...legacyColor(palette, level), 255], index * 4);
+      legacyColor(table, at, palette, level);
       continue;
     }
     while (right < sorted.length - 1 && sorted[right].position <= level) right++;
@@ -88,16 +88,17 @@ export function paletteTable(palette: Palette, custom = DEFAULT_STOPS) {
     const low = sorted[Math.max(0, right - 1)];
     const spread = high.position - low.position;
     const mix = spread > 0 ? Math.max(0, Math.min(1, (level - low.position) / spread)) : 1;
-    const rgb = low.channels.map((channel, channelIndex) => channel + mix * (high.channels[channelIndex] - channel));
-    table.set([...rgb, 255], index * 4);
+    for (let c = 0; c < 3; c++) {
+      const start = low.channels[c];
+      table[at + c] = start + mix * (high.channels[c] - start);
+    }
   }
   return table;
 }
 
-export function paletteStops(palette: Palette, custom: ColorStop[]): ColorStop[] {
+export function paletteStops(palette: Palette, custom: ColorStop[], table: Uint8ClampedArray): ColorStop[] {
   if (palette === "custom") return custom;
   if (palette in styles) return styles[palette as keyof typeof styles];
-  const table = paletteTable(palette);
   return [0, 64, 128, 191, 255].map(index => ({
     position: index / 255,
     color: "#" + bytesToHex(table.subarray(index * 4, index * 4 + 3)),

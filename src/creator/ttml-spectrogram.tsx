@@ -529,7 +529,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const table = useMemo(() => paletteTable(palette, customStops), [palette, customStops]);
   const colors = useMemo(() => displayPalette(table, gain, pitch ? "linear" : volumeScale),
     [table, gain, pitch, volumeScale]);
-  const paletteRamp = useMemo(() => paletteGradient(paletteStops(palette, customStops)), [palette, customStops]);
+  const paletteRamp = useMemo(() => paletteGradient(paletteStops(palette, customStops, table)), [palette, customStops, table]);
 
   function updateColorStop(index: number, patch: Partial<ColorStop>) {
     setCustomStops(customStops.map((stop, at) => at === index ? { ...stop, ...patch } : stop));
@@ -1069,7 +1069,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
                     <button type="button" onClick={() => setCustomStops(DEFAULT_STOPS)}>Reset</button>
                   </div>
                 </> : <button type="button" onClick={() => {
-                  setCustomStops(paletteStops(palette, customStops));
+                  setCustomStops(paletteStops(palette, customStops, table));
                   setPalette("custom");
                 }}>Customize this palette</button>}
               </div>
