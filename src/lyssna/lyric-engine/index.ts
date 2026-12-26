@@ -1,11 +1,13 @@
 import * as bindings from "./lyric_engine.js";
-import { WASM } from "./wasm";
+import packed from "./lyric_engine.wasm?gzip";
+import { inflate } from "../../inline-assets";
 
 // Lyssna Desktop's lyric engine at 679211d. Spotify's extension hosts can
 // deny WebAssembly, so the existing JavaScript path remains available.
-export const lyricEngine = (() => {
+export const lyricEngine = await (async () => {
   try {
-    bindings.initSync({ module: Uint8Array.from(atob(WASM), character => character.charCodeAt(0)) });
+    const module = await WebAssembly.compile(await inflate(packed).arrayBuffer());
+    bindings.initSync({ module });
     return bindings;
   } catch { return undefined; }
 })();
