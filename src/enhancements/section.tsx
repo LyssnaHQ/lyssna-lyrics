@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useContext, useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Gauge, ListMusic, Menu, PanelsTopLeft, Share2, type LucideIcon } from "lucide-react";
 import { getSettings, getCachedPlaylistFolders, hasStandalonePerformanceAdviser, setSetting, subscribeSettings,
   type EnhancementKey, type PerformanceKey, type PlaylistFolderEntry } from "./config";
@@ -59,6 +59,8 @@ export function PerformanceSettings() {
   </div>;
 }
 
+const folderKeywords = "Spotify Tweaks playlists playlist folders add to playlist scan refresh library";
+
 export default function EnhancementsSection({ notice, managePerformance, starryNight }: { notice: ReportFeedback; managePerformance: ReactNode; starryNight: boolean }) {
   const settings = useSyncExternalStore(subscribeSettings, getSettings);
   const [folders, setFolders] = useState<PlaylistFolderEntry[]>(getCachedPlaylistFolders);
@@ -67,11 +69,16 @@ export default function EnhancementsSection({ notice, managePerformance, starryN
   const [foldersOpen, setFoldersOpen] = useState(false);
   const folderPanelId = useId();
   const query = useContext(SettingsQuery).trim();
-  const folderKeywords = "Spotify Tweaks playlists playlist folders add to playlist scan refresh library";
-  const folderNames = folders.map(folder => folder.path || folder.label);
-  const visibleFolders = folders.filter(folder => matchesSetting(query, folderKeywords, folder.path || folder.label))
-    .sort((a, b) => (a.path || a.label).localeCompare(b.path || b.label));
+  const folderSearch = useMemo(() =>
+    `${folderKeywords} ${folders.map(folder => folder.path || folder.label).join(" ")}`, [folders]);
+  const visibleFolders = useMemo(() => {
+    if (!foldersOpen) return [];
+    const filtered = matchesSetting(query, folderKeywords) ? folders.slice() :
+      folders.filter(folder => matchesSetting(query, folderKeywords, folder.path || folder.label));
+    return filtered.sort((a, b) => (a.path || a.label).localeCompare(b.path || b.label));
+  }, [folders, foldersOpen, query]);
   const showFolders = foldersOpen && (matchesSetting(query, folderKeywords) || visibleFolders.length > 0);
+  const selectedFolders = showFolders && new Set(settings.playlistOverrideFolderIds);
   const owner = externalEnhancementOwner();
   function change<Key extends EnhancementKey>(key: Key, value: ReturnType<typeof getSettings>[Key]) {
     setSetting(key, value);
@@ -118,18 +125,18 @@ export default function EnhancementsSection({ notice, managePerformance, starryN
           onChange={value => change("overridePlaylistFolderBehavior", value)} />
       </SettingRow>
       <SettingRow settingId="playlistOverrideFolderIds" label="Playlist folders" help={`${settings.playlistOverrideFolderIds.length} selected. Scans at startup and every 6 hours.`}
-        keywords={`${folderKeywords} ${folderNames.join(" ")}`}>
+        keywords={folderSearch}>
         <button className="pill outline" type="button" aria-expanded={showFolders} aria-controls={showFolders ? folderPanelId : undefined}
           onClick={() => setFoldersOpen(!foldersOpen)}>{showFolders ? "Close folders" : "Choose folders"}</button>
       </SettingRow>
-      {showFolders && <div className="settings-folder-list" id={folderPanelId}>
+      {selectedFolders && <div className="settings-folder-list" id={folderPanelId}>
         <div className="lyrics-settings-group" role="group" aria-label="Choose playlist folders">
-          <SettingRow label="Refresh folders" keywords={`${folderKeywords} ${folderNames.join(" ")}`}>
+          <SettingRow label="Refresh folders" keywords={folderSearch}>
             <button className="pill outline" type="button" disabled={scanning} onClick={() => void scan()}>{scanning ? "Scanning…" : "Scan library"}</button>
           </SettingRow>
           {visibleFolders.map(folder => <SettingRow key={folder.id} label={folder.path || folder.label} keywords={folderKeywords}>
-            <Toggle label={folder.path || folder.label} checked={settings.playlistOverrideFolderIds.includes(folder.id)} onChange={enabled => {
-              const selected = new Set(settings.playlistOverrideFolderIds);
+            <Toggle label={folder.path || folder.label} checked={selectedFolders.has(folder.id)} onChange={enabled => {
+              const selected = new Set(selectedFolders);
               if (enabled) selected.add(folder.id); else selected.delete(folder.id);
               change("playlistOverrideFolderIds", [...selected]);
             }} />
