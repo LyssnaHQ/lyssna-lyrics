@@ -702,6 +702,8 @@ export function SpaceGravityLyrics({
       lastCanvas: HTMLCanvasElement | undefined,
       staticKey = "";
     const motion: WindowMotion = { vx: 0, vy: 0 };
+    const active: GravityBody[] = [];
+    const exiting: GravityBody[] = [];
     const tick = (now: number) => {
       frame = frameWindow.requestAnimationFrame(tick);
       if (!frameDue(last, now)) return;
@@ -726,9 +728,9 @@ export function SpaceGravityLyrics({
       for (const [key, node] of elements.current) {
         const size = view.size(node);
         if (!size?.width || !size.height) continue;
-        const entity = byKey.get(key);
         let body = bodies.current.get(key);
         if (!body) {
+          const entity = byKey.get(key);
           body = {
             ...createBody(
               entity?.seed ?? hash(key),
@@ -773,11 +775,11 @@ export function SpaceGravityLyrics({
           }
         }
       }
-      const active: GravityBody[] = [],
-        exiting: GravityBody[] = [];
+      active.length = exiting.length = 0;
       for (const [key, body] of bodies.current) {
-        if (!body.spawned || !elements.current.has(key)) continue;
-        (shownKeys.has(key) ? active : exiting).push(body);
+        // Words that left the screen start fresh when they return.
+        if (!elements.current.has(key)) bodies.current.delete(key);
+        else if (!reduceMotion && body.spawned) (shownKeys.has(key) ? active : exiting).push(body);
       }
       if (!reduceMotion) {
         trackWindow(
@@ -798,9 +800,6 @@ export function SpaceGravityLyrics({
         }
         if (bounceWords) bounceWordsApart(active, field);
       }
-      // Words that left the screen start fresh when they return.
-      for (const key of bodies.current.keys())
-        if (!elements.current.has(key)) bodies.current.delete(key);
       for (const [key, node] of elements.current) {
         const body = bodies.current.get(key);
         if (!body?.spawned) continue;

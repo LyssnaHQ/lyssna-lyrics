@@ -83,8 +83,9 @@ const KEYS = [
 ] as const satisfies readonly (keyof Body)[];
 const VALUES = KEYS.length;
 
-function pack(bodies: Body[]) {
-  const values = new Float64Array(bodies.length * VALUES);
+function pack(bodies: Body[], buffer?: Float64Array) {
+  const length = bodies.length * VALUES;
+  const values = buffer?.length === length ? buffer : new Float64Array(length);
   bodies.forEach((body, index) => {
     for (let key = 0; key < VALUES; key += 1)
       values[index * VALUES + key] = body[KEYS[key]];
@@ -102,6 +103,25 @@ function unpack(bodies: Body[], values: ArrayLike<number>, from = 0) {
 
 const rectValues = (rect: Rect | undefined) =>
   rect ? [rect.left, rect.top, rect.right, rect.bottom] : [NaN, NaN, NaN, NaN];
+
+// Each measurement creates a fresh field. The WASM bindings copy these
+// inputs synchronously, so frames between measurements can reuse them.
+interface FrameBuffers {
+  geometry: Float64Array;
+  active?: Float64Array;
+  exiting?: Float64Array;
+}
+
+const frameBuffers = new WeakMap<Field, FrameBuffers>();
+
+function buffersFor(field: Field): FrameBuffers {
+  let buffers = frameBuffers.get(field);
+  if (!buffers) {
+    buffers = { geometry: fieldValues(field) };
+    frameBuffers.set(field, buffers);
+  }
+  return buffers;
+}
 
 function fieldValues(field: Field) {
   return Float64Array.from([
@@ -482,7 +502,10 @@ export function step(
   exiting: Body[] = [],
 ) {
   if (lyricEngine) {
-    const values = lyricEngine.stepBodies(pack(bodies), dt, fieldValues(field), window.vx, window.vy, pack(exiting));
+    const buffers = buffersFor(field);
+    buffers.active = pack(bodies, buffers.active);
+    buffers.exiting = pack(exiting, buffers.exiting);
+    const values = lyricEngine.stepBodies(buffers.active, dt, buffers.geometry, window.vx, window.vy, buffers.exiting);
     unpack(bodies, values);
     unpack(exiting, values, bodies.length * VALUES);
     return;
@@ -647,7 +670,7 @@ export function spawn(
   // around the artwork later but never appear there.
   if (field.cover && field.layout) field = { ...field, area: field.layout };
   if (lyricEngine) {
-    unpack([body], lyricEngine.spawnBody(pack([body]), pack(occupied), fieldValues(field), reduced, rand(), rand(), rand()));
+    unpack([body], lyricEngine.spawnBody(pack([body]), pack(occupied), buffersFor(field).geometry, reduced, rand(), rand(), rand()));
     return;
   }
   const startX = body.naturalX + (rand() * 2 - 1) * body.width * 1.35,
@@ -685,7 +708,7 @@ export function spawn(
 export function staticLayout(lines: Body[][], field: Field) {
   if (lyricEngine) {
     const bodies = lines.flat();
-    unpack(bodies, lyricEngine.staticLayout(pack(bodies), Uint32Array.from(lines, line => line.length), fieldValues(field)));
+    unpack(bodies, lyricEngine.staticLayout(pack(bodies), Uint32Array.from(lines, line => line.length), buffersFor(field).geometry));
     return;
   }
   const { width, height } = field.bounds;
