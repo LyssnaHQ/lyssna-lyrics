@@ -15,7 +15,10 @@ const moduleId = "virtual:lyssna-tags";
 export function shareElements() {
   return {
     name: "lyssna-share-elements",
-    apply: "build",
+    // The small seasonal bundle grows after compression with these helpers.
+    apply(config, { command }) {
+      return command === "build" && config.build?.lib?.entry === "src/plugin.tsx";
+    },
     enforce: "post",
     resolveId(id) {
       if (id === moduleId) return "\0" + id;
