@@ -270,16 +270,16 @@ export function applySections(
 ): CreatorLine[] | undefined {
   const text = namedVerses(genius);
   const ours: string[] = [];
-  const lineOf: number[] = [];
-  const firstWord = new Map<number, number>();
+  const leadOf: number[] = [];
+  const firstWord: number[] = [];
   const leads: number[] = [];
   lines.forEach((line, index) => {
     if (line.background) return;
     leads.push(index);
-    firstWord.set(index, ours.length);
+    firstWord.push(ours.length);
     for (const word of lineWords(line)) {
       ours.push(word);
-      lineOf.push(index);
+      leadOf.push(leads.length - 1);
     }
   });
 
@@ -291,30 +291,31 @@ export function applySections(
   // Backing vocals don't line up with the draft's leads, unless they are
   // all a section has: Genius writes an intro of ad-libs as "(Giga)".
   const parsed = parseText(geniusBackgrounds(unstyled));
-  const isLead = (line: CreatorLine) =>
-    !line.background && lineWords(line).length > 0;
-  const sectionHasLead = (index: number) => {
-    let from = index;
-    while (from > 0 && !sectionFrom(parsed[from])) from--;
-    let to = index + 1;
-    while (to < parsed.length && !sectionFrom(parsed[to])) to++;
-    return parsed.slice(from, to).some(isLead);
-  };
   const theirs: string[] = [];
   const lineStart: number[] = [];
   const sections: { section: SongSection; from: number; to: number }[] = [];
   let pending: SongSection | undefined;
-  for (const [index, line] of parsed.entries()) {
-    pending = sectionFrom(line) ?? pending;
-    if (line.background && sectionHasLead(index)) continue;
-    const found = lineWords(line);
-    if (!found.length) continue;
-    if (pending)
-      sections.push({ section: pending, from: theirs.length, to: 0 });
-    pending = undefined;
-    for (const _ of found) lineStart.push(theirs.length);
-    theirs.push(...found);
-    if (sections.length) sections[sections.length - 1].to = theirs.length;
+  const leadWords = parsed.map(line => line.background ? undefined : lineWords(line));
+  for (let start = 0; start < parsed.length;) {
+    pending = sectionFrom(parsed[start]) ?? pending;
+    // Check the section once, including lead words after an opening ad-lib.
+    let hasLead = !!leadWords[start]?.length;
+    let end = start + 1;
+    while (end < parsed.length && !parsed[end].part) {
+      hasLead ||= !!leadWords[end]?.length;
+      end++;
+    }
+    for (let i = start; i < end; i++) {
+      if (hasLead && parsed[i].background) continue;
+      const found = leadWords[i] ?? lineWords(parsed[i]);
+      if (!found.length) continue;
+      if (pending) sections.push({ section: pending, from: theirs.length, to: 0 });
+      pending = undefined;
+      for (const _ of found) lineStart.push(theirs.length);
+      theirs.push(...found);
+      if (sections.length) sections[sections.length - 1].to = theirs.length;
+    }
+    start = end;
   }
 
   const pairs = alignWords(ours, theirs);
@@ -331,9 +332,9 @@ export function applySections(
       before < 0 ? 0 : pairs.get(before)! + 1,
       pairs.get(j)! - (j - lineStart[j]),
     );
-    const lead = leads.indexOf(lineOf[word]);
-    const start = firstWord.get(leads[lead])!;
-    const end = firstWord.get(leads[lead + 1]) ?? ours.length;
+    const lead = leadOf[word];
+    const start = firstWord[lead];
+    const end = firstWord[lead + 1] ?? ours.length;
     const at = word - start <= (end - start) / 2 ? lead : lead + 1;
     if (at < leads.length && !parts.has(leads[at]))
       parts.set(leads[at], section);
@@ -905,34 +906,37 @@ function geniusVoices(
   const { tokensOf, match, groupSize } = alignGenius(placed, source);
   const sections = kind === "sections";
 
-  // Placing sections skips Genius's bracketed words, so a section whose
-  // first lines the draft sings from them ("Waking something ancient")
-  // started late. It moves back over lead lines Genius has in it.
-  const sectionOfLine = tokensOf.map(
-    (tokens) =>
-      tokens.map((token) => match.get(token)).find(Boolean)?.section,
-  );
-  const tagged = [...placed];
-  tagged.forEach((line, index) => {
-    const at = sectionOfLine[index];
-    if (!sections || !line.part || at === undefined) return;
-    let start = index;
-    for (let before = index - 1; before >= 0; before--) {
-      if (tagged[before].part) break;
-      if (tagged[before].background) continue;
-      if (sectionOfLine[before] !== at) break;
-      start = before;
-    }
-    if (start === index) return;
-    const { part, singer, ...rest } = line;
-    tagged[index] = rest;
-    tagged[start] = {
-      ...tagged[start],
-      part,
-      ...(singer !== undefined && { singer }),
-    };
-  });
+  const tagged = sections ? [...placed] : placed;
+  if (sections) {
+    // Placing sections skips Genius's bracketed words, so a section whose
+    // first lines the draft sings from them ("Waking something ancient")
+    // started late. It moves back over lead lines Genius has in it.
+    const sectionOfLine = tokensOf.map(
+      (tokens) =>
+        tokens.map((token) => match.get(token)).find(Boolean)?.section,
+    );
+    tagged.forEach((line, index) => {
+      const at = sectionOfLine[index];
+      if (!line.part || at === undefined) return;
+      let start = index;
+      for (let before = index - 1; before >= 0; before--) {
+        if (tagged[before].part) break;
+        if (tagged[before].background) continue;
+        if (sectionOfLine[before] !== at) break;
+        start = before;
+      }
+      if (start === index) return;
+      const { part, singer, ...rest } = line;
+      tagged[index] = rest;
+      tagged[start] = {
+        ...tagged[start],
+        part,
+        ...(singer !== undefined && { singer }),
+      };
+    });
+  }
 
+  let voices: string[] = [];
   const voicedLines = tagged.map((unpunctuated, index) => {
     if (!sections) {
       // Genius ends a line where a draft split it after a comma ("廻れ、").
@@ -952,7 +956,7 @@ function geniusVoices(
         : original;
     }
     const line = unpunctuated;
-    const voices = sectionVoices(tagged, index);
+    if (line.part) voices = sectionVoices(tagged, index);
     if (voices.length < 2) return line;
     let lineVoice: string | undefined;
     const unitVoices = new Map<number, string>();
@@ -979,6 +983,7 @@ function geniusVoices(
 
   if (sections) return voicedLines;
   return voicedLines.flatMap((line, index) => {
+    if (line.part) voices = sectionVoices(voicedLines, index);
     const runs = bracketRuns(line, tokensOf[index], match, groupSize);
     if (!runs.length) return [line];
     // A background line Genius brackets only part of holds a lead too
@@ -1025,7 +1030,6 @@ function geniusVoices(
       true,
     );
     if (split.length === 1 && !split[0].background) return [line];
-    const voices = sectionVoices(voicedLines, index);
     const own = line.sungBy ?? voices[0];
     return split.map((part) => {
       const units = dropEndComma(part.units);
