@@ -41,16 +41,30 @@ function cacheAliases() {
   if (cacheTimer !== undefined) return;
   cacheTimer = setTimeout(() => {
     cacheTimer = undefined;
-    const aliases = new Map<string, string>();
+    const visited = new Set<string>();
+    const aliases: [string, string][] = [];
     for (const key of stored.keys()) {
       const code = codes.get(key);
-      if (code) for (const uri of releases.get(code) ?? []) if (!stored.has(uri)) aliases.set(uri, code);
+      if (!code) continue;
+      const group = releases.get(code);
+      if (!group || group.size < 2) continue;
+      // A pair with any aliases has just one stored key.
+      if (group.size > 2) {
+        if (visited.has(code)) continue;
+        visited.add(code);
+      }
+      for (const uri of group) if (!stored.has(uri)) aliases.push([uri, code]);
     }
     try {
-      if (aliases.size) localStorage.setItem(aliasCache, JSON.stringify([...aliases].slice(-512)));
+      if (aliases.length) localStorage.setItem(aliasCache, JSON.stringify(aliases.slice(-512)));
       else localStorage.removeItem(aliasCache);
     } catch { /* Storage may be full. */ }
   }, 500);
+}
+
+function hasRecording(group: Set<string>) {
+  for (const key of group) if (stored.has(key)) return true;
+  return false;
 }
 
 function remember(uri: string, code: string) {
@@ -69,7 +83,7 @@ function remember(uri: string, code: string) {
     record.isrc = code;
     void persist?.(uri, code).catch(() => {});
   }
-  if (previous || (group.size > 1 && [...group].some(key => stored.has(key)))) {
+  if (previous || (group.size > 1 && (record || hasRecording(group)))) {
     cacheAliases();
     matches.dispatchEvent(new Event("change"));
   }

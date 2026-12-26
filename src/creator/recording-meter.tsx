@@ -98,7 +98,6 @@ export function RecordingDetails({ view, track, capture, percent, isLegacy, lega
   const [seeking, setSeeking] = useState(false);
   const [error, setError] = useState("");
   const { status, skipComplete, retryMissing } = useSyncExternalStore(capture.subscribe, capture.state);
-  const shared = track && recordingAliases(recordingKey(track.uri)).length > 1;
   const complete = percent === 100;
   async function exportRecording() {
     setExporting(true);
@@ -113,7 +112,7 @@ export function RecordingDetails({ view, track, capture, percent, isLegacy, lega
       {track && <>
         <RecordingTrack {...track} key={track.uri} page={view.document} />
         <RecordingProgress id={`${id}-progress`} percent={percent} legacyPercent={legacyPercent} />
-        {!!percent && shared && <p>Releases with the same ISRC share this recording. Deleting it affects all of them.</p>}
+        {!!percent && recordingAliases(recordingKey(track.uri)).length > 1 && <p>Releases with the same ISRC share this recording. Deleting it affects all of them.</p>}
       </>}
       {message && <p role="status">{message}</p>}
       <div className="ttml-recording-actions">
