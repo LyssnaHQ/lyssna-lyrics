@@ -14,7 +14,7 @@ import { spotifySongUri } from "./spotify-song";
 import { cappedFps } from "./lyssna/frame-cap";
 import { estimateBars, lyricAccents } from "./visualiser-estimate";
 import type { Lyrics } from "./lyssna/types";
-import { preceding } from "./playback";
+import { preceding } from "./timeline";
 
 export function placeholderArtwork(page: Document = document) {
   const canvas = page.createElement("canvas");

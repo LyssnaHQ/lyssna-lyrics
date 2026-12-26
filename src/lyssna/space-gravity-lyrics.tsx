@@ -24,7 +24,7 @@ import { presetOf } from "./animator-tuning";
 import { LyricWord } from "./lyric-word";
 import { alignRainbowText, rainbowMode } from "./rainbow-text";
 import { LyricCountdown } from "./lyric-countdown";
-import { activeLines } from "./renderer";
+import { activeLines } from "./lyric-timeline";
 import {
   adjustRotation,
   bounceWordsApart,

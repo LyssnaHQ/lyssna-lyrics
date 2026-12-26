@@ -1,3 +1,4 @@
+import { preceding } from "../timeline";
 import type { Word, Line } from "./types";
 import { lyricEngine } from "./lyric-engine";
 import {
@@ -206,10 +207,8 @@ export function vocalGaps(lines: Line[]): VocalGap[] {
 }
 
 export function vocalGap(lines: Line[], time: number) {
-  for (const gap of vocalGaps(lines)) {
-    if (time < gap.start) break;
-    if (time < gap.end) return gap;
-  }
+  const gap = preceding(vocalGaps(lines), time);
+  return gap && time < gap.end ? gap : undefined;
 }
 
 /** After a restart or long seek, lyrics slide to the new line over this long

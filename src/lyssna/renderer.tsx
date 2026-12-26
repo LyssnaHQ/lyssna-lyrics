@@ -1,3 +1,4 @@
+import { activeLines, lineClock, lyricTimeline, placeGaps } from "./lyric-timeline";
 import { lyricDirection, rightToLeftSong } from "./text-direction";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Music2 } from "lucide-react";
@@ -10,37 +11,12 @@ import { LyricCountdown } from "./lyric-countdown";
 import { OverlayScrollbar } from "../overlay-scrollbar";
 import { appleWordTiming, LyricWord } from "./lyric-word";
 import { rainbowMode, watchLyricRows } from "./rainbow-text";
-import { engineLines, glideScroll, GLIDE_MS, lineBlur, stepScroll, tuneMotion, vocalEnd, vocalGap, vocalGaps, wordGroups, type ScrollSpring, type VocalGap } from "./lyric-motion";
-import type { Line, Lyrics, Word } from "./types";
+import { glideScroll, GLIDE_MS, lineBlur, stepScroll, tuneMotion, vocalGap, wordGroups, type ScrollSpring, type VocalGap } from "./lyric-motion";
+import type { Line, Lyrics } from "./types";
 import { defaults, type Settings } from "../settings";
 import { LyricCredits } from "../credits";
 import type { PositionFrame } from "../playback";
 import { headingArtists, resolveSongVoices, singerInkWeight, type HeadingVoice } from "./voice-colors";
-
-export function activeLines(
-  lines: { start_ms: number; end_ms: number; words?: Word[] }[],
-  time: number,
-): number[] {
-  const engine = engineLines(lines);
-  if (engine) return Array.from(engine.activeLines(time));
-  return lines.flatMap((line, index) =>
-    line.start_ms <= time && time < vocalEnd(line)
-      ? [index]
-      : [],
-  );
-}
-/**
- * Whether the last lead line sits on the right, so credits can follow the
- * last singer. Duet lines sit right unless the sides are mirrored by Flip
- * duet sides or Right align lyrics.
- */
-export function endsOnRight(
-  lines: { background: boolean; opposite: boolean }[],
-  mirrored: boolean,
-): boolean {
-  const last = lines.filter((line) => !line.background).at(-1);
-  return !!last && last.opposite !== mirrored;
-}
 
 export function WriterCredits({ names }: { names: string[] }) {
   if (!names.length) return null;
@@ -71,18 +47,6 @@ function registerPlaybackGlow(doc: Document) {
     if ((error as Error).name !== "InvalidModificationError") throw error;
   }
   glowDocuments.add(doc);
-}
-
-// Line classes and scroll targets only change at vocal boundaries. Keep
-// the continuous clock for the animator, highlighter, dots and voice fades.
-function lineClock(boundaries: number[], time: number) {
-  let low = 0, high = boundaries.length;
-  while (low < high) {
-    const mid = (low + high) >>> 1;
-    if (boundaries[mid] <= time) low = mid + 1;
-    else high = mid;
-  }
-  return boundaries[low - 1] ?? -Infinity;
 }
 
 export function LyricsDisplay({
@@ -303,47 +267,27 @@ export function LyricsDisplay({
     scrollClock.current = { lyrics, position: followPosition, time: followTime };
   }, [lyrics, followPosition, followTime]);
   const rightToLeft = useMemo(() => rightToLeftSong(lyrics.lines), [lyrics.lines]);
-  const { ends, boundaries, lastEnd, hasDuet } = useMemo(() => {
-    const ends = lyrics.lines.map(vocalEnd);
-    // The intro countdown starts at zero, before the first vocal boundary.
-    const boundaries = lyrics.lines.flatMap((line, i) => [line.start_ms, line.end_ms, ends[i]]);
-    boundaries.push(0);
-    boundaries.sort((a, b) => a - b);
-    return { ends, boundaries, lastEnd: Math.max(...ends), hasDuet: lyrics.lines.some(line => line.opposite) };
-  }, [lyrics.lines]);
+  const { ends, boundaries, lastEnd, hasDuet, introLead, lastLead, leadAt } =
+    useMemo(() => lyricTimeline(lyrics.lines), [lyrics.lines]);
+  const creditsRight = lastLead && lyrics.lines[lastLead.index].opposite !==
+    !!(settings.lyrics_flip_duet || settings.lyrics_right_align);
   const scrollBoundary = lineClock(boundaries, scrollTime);
   const followBoundary = lineClock(boundaries, followPosition);
   const gap = useMemo(() => lyrics.synced && selected === undefined
     ? vocalGap(lyrics.lines, followBoundary) : undefined, [lyrics, selected, followBoundary]);
-  const scrollGap = !placingCue && gap && lyrics.lines.some((line) => !line.background && line.start_ms === gap.end) ? gap : undefined;
-  const { gapsAfterLine, gapsBeforeHeading } = useMemo(() => {
-    const sectionStarts = new Map<number, number>();
-    if (showSections) lyrics.lines.forEach((line, index) => {
-      if (line.section && !sectionStarts.has(line.start_ms)) sectionStarts.set(line.start_ms, index);
-    });
-    const gapsAfterLine = new Map<number, VocalGap>();
-    const gapsBeforeHeading = new Map<number, VocalGap>();
-    for (const item of vocalGaps(lyrics.lines)) {
-      const heading = sectionStarts.get(item.end);
-      // The opening countdown sits above the first section heading.
-      if (item.after === -1 || heading === undefined) gapsAfterLine.set(item.after, item);
-      else gapsBeforeHeading.set(heading, item);
-    }
-    return { gapsAfterLine, gapsBeforeHeading };
-  }, [lyrics.lines, showSections]);
+  const scrollGap = !placingCue && gap && leadAt(gap.end)?.start === gap.end ? gap : undefined;
+  const { gapsAfterLine, gapsBeforeHeading } = useMemo(
+    () => placeGaps(lyrics.lines, showSections), [lyrics.lines, showSections]);
   const active = useMemo(() => activeLines(lyrics.lines, scrollBoundary), [lyrics.lines, scrollBoundary]);
   // Keep the lead as the visual focus even when scrolling towards a backing vocal.
   const leadBoundary = lineClock(boundaries, followTime);
-  const latestLead = useMemo(() => lyrics.lines.reduce<number | undefined>((latest, line, index) => {
-    if (line.background || line.start_ms > leadBoundary) return latest;
-    return latest === undefined || line.start_ms >= lyrics.lines[latest].start_ms ? index : latest;
-  }, undefined), [lyrics.lines, leadBoundary]);
+  const latestLead = leadAt(leadBoundary)?.index;
   const cueLineIndex = placingCue ? active.findLast(index => !lyrics.lines[index].background) ?? active.at(-1) : undefined;
   const followActive = useMemo(() => holdScroll ? activeLines(lyrics.lines, leadBoundary) : active,
     [holdScroll, lyrics.lines, leadBoundary, active]);
   const primary = selected ?? cueLineIndex ?? latestLead
     ?? (captions ? followActive.at(-1) : undefined)
-    ?? Math.max(0, lyrics.lines.findIndex((line) => !line.background));
+    ?? introLead;
   const backing = useMemo(() => {
     const indices = followActive.filter(index => index > primary && lyrics.lines[index].background);
     return indices.length ? indices : undefined;
@@ -899,7 +843,7 @@ export function LyricsDisplay({
     );
   return (
     <div
-      className={`lyrics-display ${compact ? "compact" : ""} ${footerMode !== "off" ? "has-pinned-footer" : ""} ${!lyrics.synced ? "static-lyrics" : ""} ${settings.reduce_motion ? "reduce-motion" : ""} ${settings.lyrics_simple ? "simple-lyrics" : ""} ${settings.lyrics_right_align ? "lyrics-right" : ""} ${!!settings.lyrics_flip_duet !== rightToLeft ? "lyrics-flip-duet" : ""} ${settings.lyrics_wide_duet === false ? "" : "lyrics-wide-duet"} ${lyrics.synced && settings.lyrics_line_hover ? "lyrics-line-hover" : ""} ${hasDuet ? "has-duet" : ""} ${settings.lyrics_minimal && !compact ? "minimal" : ""} ${highlighter ? "highlighter" : ""} ${settings.lyrics_keep_overlaps !== false ? "keep-overlaps" : ""} ${lyrics.synced && lyrics.lines.length && lyricTime >= lastEnd ? "all-sung" : ""} ${settings.lyrics_credits_follow && endsOnRight(lyrics.lines, !!(settings.lyrics_flip_duet || settings.lyrics_right_align)) ? "credits-right" : ""}`}
+      className={`lyrics-display ${compact ? "compact" : ""} ${footerMode !== "off" ? "has-pinned-footer" : ""} ${!lyrics.synced ? "static-lyrics" : ""} ${settings.reduce_motion ? "reduce-motion" : ""} ${settings.lyrics_simple ? "simple-lyrics" : ""} ${settings.lyrics_right_align ? "lyrics-right" : ""} ${!!settings.lyrics_flip_duet !== rightToLeft ? "lyrics-flip-duet" : ""} ${settings.lyrics_wide_duet === false ? "" : "lyrics-wide-duet"} ${lyrics.synced && settings.lyrics_line_hover ? "lyrics-line-hover" : ""} ${hasDuet ? "has-duet" : ""} ${settings.lyrics_minimal && !compact ? "minimal" : ""} ${highlighter ? "highlighter" : ""} ${settings.lyrics_keep_overlaps !== false ? "keep-overlaps" : ""} ${lyrics.synced && lyrics.lines.length && lyricTime >= lastEnd ? "all-sung" : ""} ${settings.lyrics_credits_follow && creditsRight ? "credits-right" : ""}`}
       data-following={following}
       data-animator={preset}
       data-apple-style={appleStyle || undefined}

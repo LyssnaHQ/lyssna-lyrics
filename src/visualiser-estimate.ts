@@ -1,6 +1,6 @@
 import type { AudioSegment, Host } from "./host";
 import type { Lyrics } from "./lyssna/types";
-import { preceding } from "./playback";
+import { preceding } from "./timeline";
 
 type Analysis = Awaited<ReturnType<Host["analysis"]>>;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));

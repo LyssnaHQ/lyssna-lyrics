@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Host } from "./host";
 import { cappedFps } from "./lyssna/frame-cap";
-import { preceding } from "./playback";
+import { preceding } from "./timeline";
 import type { WrappedAudioMeter } from "./wrapped-audio-levels";
 
 const bands = 24;

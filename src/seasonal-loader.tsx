@@ -5,7 +5,7 @@ import { LyricAnimator } from "./lyssna/lyric-animator";
 import { useNewYear } from "./new-year";
 import { effectVolume, lowerNewYearMusic } from "./new-year-volume";
 import { assetLoader } from "./optional-assets";
-import { preceding } from "./playback";
+import { preceding } from "./timeline";
 import asset from "./seasonal-asset.json";
 
 export const seasonalRuntime = { cappedFps, frameDue, LyricAnimator, preceding, effectVolume, lowerNewYearMusic };
