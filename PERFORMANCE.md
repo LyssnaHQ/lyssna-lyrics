@@ -305,6 +305,12 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 3c891ca6 | Index eligible playlists once per folder | 2,534,498 | 1,331.58 |
 | 618a8653 | Simplify playlist label normalization | 2,534,420 | 1,331.55 |
 | ee8983d2 | Share parsed folder data across menu mutations | 2,534,547 | 1,331.57 |
+| ed464dff | Stop React menu traversal at the first single track | 2,534,688 | 1,331.63 |
+| 67e34df8 | Inspect playlist roots before reading descendants | 2,534,693 | 1,331.69 |
+| 12784be2 | Reuse menu rows for URI and label lookups | 2,534,663 | 1,331.73 |
+| 80c33c13 | Reuse playlist cover buttons and labels | 2,534,687 | 1,331.74 |
+| 65dc0eec | Limit concurrent native metadata reads and retain booleans | 2,534,855 | 1,331.85 |
+| 2f5e082e | Defer sorting hidden playlist folder settings | 2,534,885 | 1,331.88 |
 
 ## Clean builds at 6761838c
 
@@ -784,6 +790,16 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **Native folder matches.** Build one map per folder with the first nonempty URI for each eligible name. Matched 4,000 generated cases vs 712afa98, including duplicates, blocked names and missing URIs. Replacing repeated index builds cut 300-row matching from 38.94 to 0.17 ms. Removing redundant punctuation passes and skipping decomposition for plain ASCII labels brought this to 0.057 ms vs 41.64 on a repeat. Compared every Unicode code point in context and 3,000 generated labels. Normalizing 36,000 plain labels took 6.35 to 1.59 ms and mixed Latin and Japanese took 17.78 to 14.78 ms.
 - **Menu updates.** Skip folder selection for unrelated menus. Weakly cache validated storage values. Matched 2,000 stored snapshots and selection changes against 618a8653. Explicit GC reclaimed the index and the next lookup reproduced it. For 100 folders of 25 playlists, 80 warm selections took 25.55 to 0.011 ms, 24 changing values 9.09 to 7.71 ms, 40 fresh equal strings 14.30 to 1.47 ms. Vite and Node medians over 13 alternating pairs unless stated. No live Spotify API, DOM or storage time included.
 - **Clean build.** Archived ee8983d2 reproduced the 2,534,547-byte bundle with 19 installed packages. Companion 66,312 bytes and event archive 34,461. Full gzip 1,339,417 vs 1,622,209 bytes on archived master. Median Node module construction 29.93 vs 43.33 ms over 21 alternating pairs.
+
+## Native playlist menus and settings
+
+Minified Node probes used simulated menus, hooks and timers. Times in ms are medians of 13 alternating pairs unless specified. These are isolated costs, excluding Spotify, browser layout and network timings.
+
+- **React data.** Track selection and playlist URI matched ee8983d2 on 10,500 generated trees including cycles, sparse arrays and shared objects. For 100 lookups over 160 descendants, a single track at the root went from 9.153 to 0.010, mixed hits 6.594 to 5.855, late hits 5.185 to 4.568, misses 5.209 to 4.610. For 16,000 direct playlist links in attributes, 1.714 to 1.016. For 800 descendant hits, 5.686 to 4.113. Props assumed stable within each scan.
+- **Actions and covers.** The selected row and button matched 67e34df8 for 3,200 generated menus. Rejected combining label and URI scans with a generator because late hits grew from 2.597 to 7.595. Reusing rows across two passes took 0.261 vs 0.724 for 350 early URI hits on 100-row Encore menus, 2.273 vs 2.621 late, 6.617 vs 7.581 missing. Matched 5,556 cover assignments across 1,800 menus against 12784be2. For 250 passes of 120 legacy rows, selector calls per pass fell from 1,082 to 603 and elapsed time from 11.581 to 9.032. Mixed Encore calls fell from 681 to 449, time 8.066 to 6.238.
+- **Eligibility.** Compared 1,600 generated menus against 80c33c13 including cold, warm and failed lookups. Peak concurrent reads per menu rose from one to four. For 16 timer-backed requests with a 3 ms requested delay, elapsed time fell from 251.11 to 61.94 over seven pairs on Windows. For 120 cold scans of 120 rows, 13.684 to 13.383, and 180 cached scans 7.842 to 6.501. Five-row cold scans rose from 0.432 to 0.467. Retaining completed booleans in place of promises reduced heap growth for 18,000 entries from 1,781,568 to 917,536 bytes over nine pairs after forced GC.
+- **Folder settings.** Derived visibility, filtering, selection and ordering matched 65dc0eec over 3,200 changes. For 120 simulated renders of 350 folders, closed query changes took 0.006 vs 13.50, opening 0.626 vs 25.475, filtering 12.011 vs 19.231 and fresh arrays 16.903 vs 25.387.
+- **Clean build.** Archived 2f5e082e reproduced the 2,534,885-byte bundle with 19 installed packages. Companion 66,312 bytes and event archive 34,461. Full gzip 1,339,720 vs 1,622,209 on archived master. Median Node module construction 29.99 vs 42.45 ms over 21 alternating pairs.
 
 ## Follow-up measurements
 
