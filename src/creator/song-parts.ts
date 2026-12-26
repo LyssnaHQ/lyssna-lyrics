@@ -79,14 +79,13 @@ export function bareSongPart(line: string): string | undefined {
 }
 
 /** "Kanye West, Kanye West & JAY-Z" as each artist once, in order. */
-export const artistNames = (singer: string) => [
-  ...new Set(
-    singer
-      .split(/\s*(?:,|&|\band\b)\s*/i)
-      .map((name) => name.trim())
-      .filter(Boolean),
-  ),
-];
+export function artistNames(singer: string) {
+  if (!/[,&]|\band\b/i.test(singer)) {
+    const name = singer.trim();
+    return name ? [name] : [];
+  }
+  return [...new Set(singer.split(/\s*(?:,|&|\band\b)\s*/i).map(name => name.trim()).filter(Boolean))];
+}
 
 // In "A & B, C, D & E" only the last ampersand separates voices.
 // A trailing comma closes an explicit group, including a lone shared voice.

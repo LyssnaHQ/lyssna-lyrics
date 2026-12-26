@@ -4,8 +4,9 @@ export const LYSSNA_NS = "https://lyssna.org/ns/ttml";
 export const validVoiceColor = (color: string) => /^#[0-9a-f]{6}$/i.test(color);
 
 export function voiceKey(voice: string): string {
-  const names = artistNames(voice).map(name => name.toLowerCase()).sort();
-  return names.length ? names.join(" & ") : voice.trim().toLowerCase();
+  const names = artistNames(voice);
+  if (names.length < 2) return (names[0] ?? voice.trim()).toLowerCase();
+  return names.map(name => name.toLowerCase()).sort().join(" & ");
 }
 
 export type VoiceColors = Record<string, string>;

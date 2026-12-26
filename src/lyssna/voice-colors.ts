@@ -121,14 +121,6 @@ export interface LineVoice {
   headingVoices?: readonly HeadingVoice[];
 }
 
-function headingParts(singer: string): { name: string; before: string }[] {
-  const voices = voicesOf(singer);
-  return voices.map((name, index) => ({
-    name,
-    before: singerSeparator(index, voices.length),
-  }));
-}
-
 export function wordVoiceRgb(
   word: Pick<Word, "sung_by">,
   voiceRgbs?: readonly string[],
@@ -179,31 +171,29 @@ export function resolveSongVoices(lines: readonly (Pick<Line, "section" | "secti
     return rgb;
   };
 
+  // Repeated section headings share the same names, separators and colors.
+  const headings = new Map<string, HeadingVoice[]>();
   for (const line of lines) {
-    if (!line.section || !line.section_singer?.trim()) continue;
-    for (const voice of voicesOf(line.section_singer)) colorOf(voice);
+    if (!line.section || !line.section_singer || headings.has(line.section_singer)) continue;
+    const names = voicesOf(line.section_singer);
+    if (names.length) headings.set(line.section_singer, names.map((name, i) => ({
+      name, rgb: colorOf(name), before: singerSeparator(i, names.length),
+    })));
   }
 
   // A single named singer needs no automatic tint. Keep the heading and
   // explicit TTML colors, but skip line color fades for ordinary solo songs.
   const solo = soloIndex === 1 && groupIndex === 0 && !overrides.has(palette.keys().next().value!);
+  if (solo) {
+    for (const voices of headings.values()) for (const voice of voices) voice.rgb = "255 255 255";
+  }
   let currentRgbs: readonly string[] | undefined;
 
   return lines.map((line) => {
     let headingVoices: HeadingVoice[] | undefined;
     if (line.section) {
-      const singer = line.section_singer?.trim() ?? "";
-      const parts = headingParts(singer);
-      if (parts.length) {
-        headingVoices = parts.map((part) => ({
-          name: part.name,
-          rgb: solo ? "255 255 255" : colorOf(part.name),
-          before: part.before,
-        }));
-        currentRgbs = solo ? undefined : headingVoices.map((voice) => voice.rgb);
-      } else {
-        currentRgbs = undefined;
-      }
+      headingVoices = headings.get(line.section_singer ?? "");
+      currentRgbs = solo ? undefined : headingVoices?.map(voice => voice.rgb);
     }
     const voiceIndex = voiceStyleIndex(line.sung_by) ?? 0;
     const lineRgb = currentRgbs
