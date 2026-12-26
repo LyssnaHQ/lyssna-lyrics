@@ -69,6 +69,28 @@ function artistPackTrack(layout?: ReturnType<typeof storyLayout>) {
   return layout?.packSongs?.find(song => song.uri === layout.entries[0]?.uri) ?? layout?.packSongs?.[0];
 }
 
+function upcomingTrack(stories: WrappedStory[], index: number, current?: WrappedSong) {
+  for (let at = index + 1; at < stories.length; at++) {
+    const item = stories[at];
+    let song = wrappedStorySong(item);
+    if (!song && (item.pack?.variant === "intro" || item.id === "artist-cards-1"))
+      song = artistPackTrack(storyLayout(item, stories[at + 1]));
+    if (song && (song.uri !== current?.uri || song.preview !== current?.preview)) return song;
+  }
+}
+
+function playlistInfo(stories: WrappedStory[]) {
+  const playlists = new Map<string, string | undefined>();
+  let playlistRanking: { id: string; entries: WrappedEntry[] } | undefined;
+  for (const item of stories) {
+    if (!wrappedPlaylistStory(item)) continue;
+    const { entries } = storyLayout(item);
+    if (entries.length) playlistRanking ??= { id: item.id, entries };
+    for (const entry of entries) playlists.set(entry.title, entry.image);
+  }
+  return { playlists, playlistRanking };
+}
+
 async function listeningPlaceTracks(host: Host, story: WrappedStory) {
   const layout = storyLayout(story);
   if (layout.songs.length >= 2) return layout.songs.slice(0, 2);
@@ -93,11 +115,15 @@ async function listeningPlaceTracks(host: Host, story: WrappedStory) {
   return tracks.filter(track => track !== undefined);
 }
 
-function rememberedListeningAge(account: string | undefined, stories: WrappedStory[], story?: WrappedStory) {
+function rememberedListeningAge(account: string | undefined, stories: WrappedStory[], firstSoundtrack: number, story?: WrappedStory) {
   const quiz = story?.quiz;
   if (!account || !story || !quiz || !/^listening-age(?:-|$)/i.test(story.id)) return;
-  const year = stories.flatMap(item => item.lines).find(line => /\bfirst song you played in 20\d\d\b/i.test(line.text))?.text;
-  const firstSong = stories.map(wrappedStorySong).find(song => song)?.uri;
+  let year: string | undefined;
+  for (const item of stories) {
+    year = item.lines.find(line => /\bfirst song you played in 20\d\d\b/i.test(line.text))?.text;
+    if (year) break;
+  }
+  const firstSong = firstSoundtrack < 0 ? undefined : wrappedStorySong(stories[firstSoundtrack])?.uri;
   const recap = JSON.stringify([story.id, year, firstSong, quiz.before, quiz.after, quiz.answer, quiz.choices.map(choice => choice.text)]);
   const key = `lyssna-lyrics.wrapped-listening-age.${encodeURIComponent(account)}`;
   let answer: number | undefined;
@@ -147,18 +173,13 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const mediaLevels = useRef<WrappedAudioLevels>(undefined);
   const showingArtistVideo = useRef(false);
   const stories = useMemo(() => recap ? [...recap.stories, thanksStory] : [], [recap]);
-  const playlistRanking = useMemo(() => {
-    for (const candidate of stories.filter(wrappedPlaylistStory)) {
-      const entries = storyLayout(candidate).entries;
-      if (entries.length) return { id: candidate.id, entries };
-    }
-  }, [stories]);
+  const { playlists, playlistRanking } = useMemo(() => playlistInfo(stories), [stories]);
   const preloadedLyrics = useMemo<WrappedLyricCache>(() => new Map(), [host]);
   const places = useMemo(() => countdownPlaces(stories), [stories]);
   const summary = useMemo(() => summaryContext(recap?.stories ?? []), [recap]);
   const campaign2026 = useMemo(() => stories.some(item =>
     item.texture?.startsWith("https://campaigns-service.spotifycdn.com/wrapped-2026/")), [stories]);
-  const firstSoundtrack = useMemo(() => stories.findIndex(item => !!wrappedStorySong(item)), [stories]);
+  const firstSoundtrack = useMemo(() => stories.findIndex(item => item.audio || item.songs.length), [stories]);
   const intro = !recap;
   const current = stories[index];
   const finale = current === thanksStory;
@@ -184,7 +205,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   }, [story, next, placeSongs, summary.artists, playlistRanking, editedPlaylists]);
   const openingSong = index < firstSoundtrack ? wrappedStorySong(stories[firstSoundtrack]) : undefined;
   const firstYearSong = layout?.years[0]?.song;
-  const rememberedAge = useMemo(() => rememberedListeningAge(account, stories, current), [account, stories, current]);
+  const rememberedAge = useMemo(() => rememberedListeningAge(account, stories, firstSoundtrack, current), [account, stories, firstSoundtrack, current]);
   const answered = chosenAnswer ?? rememberedAge?.answer ?? null;
   const listeningAge = !!story?.quiz && /^listening-age(?:-|$)/i.test(story.id);
   const revealQuiz = listeningAge && answered !== null ? story.quiz : undefined;
@@ -221,8 +242,8 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   const nextCanvasTrack = useMemo(() => {
     const secondPlaceId = spotifySongKey(placeSongs?.[1]?.uri);
     if (!selection && secondPlaceId && secondPlaceId !== canvasTrack) return secondPlaceId;
-    for (const next of stories.slice(Math.max(0, index + 1))) {
-      const id = spotifySongKey(wrappedStorySong(next)?.uri);
+    for (let at = index + 1; at < stories.length; at++) {
+      const id = spotifySongKey(wrappedStorySong(stories[at])?.uri);
       if (id && id !== canvasTrack) return id;
     }
   }, [stories, index, canvasTrack, placeSongs, selection]);
@@ -348,8 +369,6 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
 
   useEffect(() => {
     let live = true;
-    const playlists = new Map(stories.filter(wrappedPlaylistStory).flatMap(item =>
-      storyLayout(item).entries.map(entry => [entry.title, entry.image] as const)));
     void Promise.all([...playlists].map(async ([title, cover]) => {
       const uri = await lookupPlaylistUriByName(title);
       if (!uri || !live) return;
@@ -359,7 +378,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
       if (live) setPlaylistCovers(new Map(covers.filter(cover => cover !== undefined)));
     }).catch(() => {});
     return () => { live = false; };
-  }, [stories, host]);
+  }, [playlists, host]);
 
   useEffect(() => {
     if (!playlistRanking) return;
@@ -422,14 +441,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
   useEffect(() => {
     if (suspended || !music || !current || finale) return;
     const player = playback.current;
-    const upcoming = upcomingAgeSong ?? stories.slice(index + 1).map((item, offset) => {
-      const song = wrappedStorySong(item);
-      if (song) return song;
-      if (item.pack?.variant === "intro" || item.id === "artist-cards-1") {
-        return artistPackTrack(storyLayout(item, stories[index + offset + 2]));
-      }
-    })
-      .find(song => song && (song.uri !== soundtrack?.uri || song.preview !== soundtrack?.preview));
+    const upcoming = upcomingAgeSong ?? upcomingTrack(stories, index, soundtrack);
     if (!upcoming) return;
     const controller = new AbortController();
     if (upcomingAgeSong) {

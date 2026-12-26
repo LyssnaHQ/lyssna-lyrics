@@ -108,7 +108,7 @@ function song(value: unknown): WrappedSong | undefined {
   };
 }
 
-export function wrappedStorySong(story: WrappedStory) {
+export function wrappedStorySong(story: WrappedStory): WrappedSong | undefined {
   return story.audio ?? story.songs.find(track => track.startMs !== undefined) ?? story.songs.find(track => track.preview) ?? story.songs[0];
 }
 
