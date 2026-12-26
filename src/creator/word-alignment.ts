@@ -1,3 +1,5 @@
+import { suffixChoices } from "./sequence-alignment";
+
 // Genius spellings can differ by one insertion, deletion or substitution.
 // Compare UTF-16 code units just as the draft's edit distance did.
 export function sameWord(a: string, b: string) {
@@ -56,31 +58,14 @@ export function alignWords(ours: string[], theirs: string[]) {
   while (i < ours.length && j < theirs.length && sameWord(ours[i], theirs[j])) pairs.set(j++, i++);
   if (i === ours.length || j === theirs.length) return pairs;
 
-  // Bit-parallel LCS over reversed words. A set bit means including this draft
-  // position increases the best suffix length by one. Subtracting the shifted
-  // previous row selects the first match that can advance each subsequence.
-  const matches = matchMasks(ours, i);
-  const rows = new Array<bigint>(theirs.length);
-  let previous = 0n;
-  for (let source = theirs.length - 1; source >= j; source--) {
-    const mask = matches(theirs[source]);
-    if (mask) {
-      const choices = previous | mask;
-      const shifted = (previous << 1n) | 1n;
-      previous = choices & ~(choices - shifted);
-    }
-    rows[source] = previous;
-  }
+  const skipSource = suffixChoices(ours.length, theirs, j, matchMasks(ours, i));
 
   // Prefer a match, then skip a draft word on ties. This order selects the
   // same occurrences when lyrics contain repeated lines.
   while (i < ours.length && j < theirs.length) {
     if (sameWord(ours[i], theirs[j])) pairs.set(j++, i++);
-    else {
-      const bit = 1n << BigInt(ours.length - 1 - i);
-      if (rows[j] & bit) j++;
-      else i++;
-    }
+    else if (skipSource(i, j)) j++;
+    else i++;
   }
   return pairs;
 }
