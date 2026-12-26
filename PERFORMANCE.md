@@ -334,6 +334,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | e8875fc9 | Rotate diagnostic buffers and reuse timing fields | 2,526,230 | 1,332.28 |
 | d390905f | Reduce background polling and drawing buffer resets | 2,526,068 | 1,332.28 |
 | 4ea9aa97 | Track active Highlighter fills | 2,526,315 | 1,332.37 |
+| 32929a76 | Isolate review history and reuse queue filters | 2,526,414 | 1,332.49 |
+| 74313665 | Index API responses without temporary key pairs | 2,526,419 | 1,332.46 |
+| c1c31dcc | Count notifications while applying read receipts | 2,526,460 | 1,332.49 |
+| 0453552b | Defer queue sorting until the clipboard opens | 2,526,535 | 1,332.53 |
+| be9896e0 | Preserve unchanged queue and lock state on close | 2,526,671 | 1,332.61 |
 
 ## Clean builds at 6761838c
 
@@ -868,6 +873,17 @@ Minified Node probes used simulated menus, hooks and timers. Times in ms are med
 - **Logging.** The 98 optional diagnostic calls skip constructing arguments when disabled. The companion shrank from 66,421 to 66,053 bytes. A separate forwarding function saved only six bytes in that build. With logging enabled, reuse the filtered timing fields and overwrite the oldest entry in each full buffer. Export still sorts by sequence. Against 998f8e03, matched the exported records, drops and callback traces in 30,000 simulated operations and a further 100,000 with inherited, invalid and missing properties. The first run reduced playback reads from 1,687 to 813. Median times across 17 alternating pairs for 450,000 disabled timing and status calls were 5.62 to 3.54 ms and 4.79 to 4.15 ms. For 14,000 enabled calls the medians went from 11.80 to 8.90 ms and 8.88 to 8.22 ms.
 - **Ambience.** Matched simulated frame scheduling, engine draws, dimensions and video selection across two runs of 384,000 events each including popouts, motion preferences, hidden windows, video failures and crossfade settling. In the run with settling, focus reads dropped from 60,571 to zero, visibility reads from 151,874 to 63,746, canvas dimension writes from 28,904 to 22,753 and selector calls from 12,601 to 12,343. Excludes browser and GPU costs.
 - **Ink.** Matched 2,593,409 style and attribute writes on 566,400 simulated frames with seeks, overlapping or unordered syllables and infinity endpoints. Layer attribute reads fell from 2,577,159 to 97,652. Kept ordinary arrays after typed storage and mapping slowed initial setup. Across 15 alternating pairs of 80,000 frames, fills with 10, 20 and 50 pieces went from 5.86 to 3.59, 8.91 to 3.62 and 17.91 to 3.61 ms. One piece was flat at 2.95 to 2.98 ms. Twenty paused pieces took 5.93 to 0.80 ms and random seeks 17.59 to 16.31 ms. Creating 12,000 groups of 20 and drawing their first frame took 12.12 to 9.58 ms. The two small arrays per row cost memory and the change added 247 bytes.
+
+## Clipboard, history and notifications
+
+Local minified Vite and Node comparisons used simulated events and in-memory responses. Times exclude network requests and React reconciliation.
+
+- **Review filters.** Matched 3,500 activity snapshots, 7,000 section updates and 14,000 filter results. With a lightweight memo cache, median time over 15 alternating pairs for 1,500 lock updates fell from 2.63 to 1.03 ms with 60 reviews and 21.07 to 9.55 ms with 500. For 500 entries, 500 activity scans took 17.75 to 15.29 ms and 3,500 repeated filters took 13.85 to 0.06 ms. Fresh filters over 1,800 batches of 500 took 7.14 to 4.66 ms.
+- **Page indexing.** Matched map order, object identity, duplicate handling and pending results across 4,200 inputs. Over 17 alternating pairs, 1,200 index builds of 200 rows took 4.64 to 3.31 ms. Merging 200 and 50 rows 960 times took 4.90 to 3.20 ms.
+- **Notifications.** Compared with 32929a76 including the indexing change. Matched 8,000 snapshots in 800 sessions covering paging, account switches, overlapping refreshes, failures and partial or full read receipts. Across 17 alternating pairs with 200 entries, 8,000 counts took 2.42 to 0.98 ms, 3,000 partial receipts 6.44 to 3.97 ms and 3,000 full receipts 4.84 to 4.18 ms.
+- **Pending reviews.** Matched counts, titles, priority and date ordering, overlapping pages and invalidation in 360 simulated sessions with 164,604 inputs. Toolbar render calls fell from 3,240 to 1,440. Across 13 alternating pairs, 80 uncached refreshes of 200 rows took 15.83 to 0.31 ms for counts alone and 15.84 to 3.25 ms including sorting on open. For 16 batches of 1,000 these took 18.38 to 0.25 and 17.95 to 3.62 ms. Over 15 pairs, 8,000 counts of 200 rows took 11.73 to 6.21 ms.
+- **Close events.** Matched queue contents and lock state on 4,000 inputs. Preserved the queue on 2,011 misses and lock state on 2,079 additional events. The refresh and close notifications still run. Across 15 alternating pairs with 200 rows, 8,000 removals took 6.01 to 1.74 ms and misses 4.86 to 1.65 ms. With 20 locks, 12,000 missing releases took 0.59 to 0.22 ms. Present releases were slightly slower at 3.61 to 3.69 ms.
+- **Clean archive.** At be9896e0 a fresh install produced an identical main module, a 66,053 byte companion and 34,461 byte compressed seasonal module. Whole-file gzip measured 1,340,751 bytes against 1,622,209 for archived master. Median Node module construction over 21 alternating pairs took 30.31 vs 43.42 ms.
 
 ## Follow-up measurements
 
