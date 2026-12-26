@@ -1,3 +1,4 @@
+import { cancelImmediateEvent } from "../../listen";
 import { playbarSelectors } from "../../playbar-controls";
 import { changedTreeMatches, findElement } from "../dom";
 import { Spicetify, type PlaybarButton } from "../compat";
@@ -323,8 +324,7 @@ function onQueueClick(event: MouseEvent) {
   const toggle = findNativeNowPlayingToggle();
   if (!toggle) return;
 
-  event.preventDefault();
-  event.stopImmediatePropagation();
+  cancelImmediateEvent(event);
   // Native Queue close restores the previous panel. Two synchronous NPV toggles
   // instead move Queue to Now Playing, then Disabled, before the browser paints.
   toggle.click();

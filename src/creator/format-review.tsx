@@ -1,3 +1,4 @@
+import { preventDefault, stopPropagation } from "../listen";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, LoaderCircle, ChevronDown, ExternalLink, LocateFixed, Send, X } from "lucide-react";
 import { uploadNotice, uploadTerms, type useUploadReview } from "../first-upload-notice";
@@ -248,7 +249,7 @@ export function FormatReview({ uploadCheck, credit, syncComparison, run, invalid
       aria-label={onConfirm ? "Review before submitting" : "Check formatting"}
       style={anchor ? { top: `clamp(8px, ${anchor.bottom + 6}px, 30vh - 8px)`,
         left: `clamp(8px, ${anchor.left + anchor.width / 2}px - var(--panel-width) / 2, 100% - var(--panel-width) - 8px)` } : undefined}
-      onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
+      onKeyDown={event => { if (event.key === "Escape") { stopPropagation(event); onClose(); } }}>
       {onConfirm ? <header>
         <span className="ttml-meta-icon"><Send size={18} /></span>
         <div className="submit-check-title">
@@ -405,7 +406,7 @@ function FormatIssueRow({
             <form
               className="format-dispute"
               onSubmit={(event) => {
-                event.preventDefault();
+                preventDefault(event);
                 onDispute(draft);
                 setArguing(false);
               }}

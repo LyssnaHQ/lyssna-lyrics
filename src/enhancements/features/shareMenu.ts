@@ -1,3 +1,4 @@
+import { cancelEvent, cancelImmediateEvent } from "../../listen";
 import { catalogueTrack } from "../../spotify-song";
 import type { Host } from "../../host";
 import { kit, Spicetify } from "../compat";
@@ -141,8 +142,7 @@ function forwardEmbed(event: Event) {
   const native = menu && nativeShareItem(menuItems(menu));
   if (!native) return;
   // Keep the menu mounted until Spotify has rendered its native Embed action.
-  event.preventDefault();
-  event.stopImmediatePropagation();
+  cancelImmediateEvent(event);
   if (openingEmbed.has(button)) return;
   openingEmbed.add(button);
   void openEmbed(native).finally(() => openingEmbed.delete(button));
@@ -192,8 +192,7 @@ function syncMenu(menu: HTMLElement) {
       const copy = copyItem(menuItems(menu));
       const action = copy && getMenuRowAction(copy);
       if (!action) return;
-      event.preventDefault();
-      event.stopPropagation();
+      cancelEvent(event);
       if (menuActionLabel(action) === normalizeText(playlistLabel)) action.click();
       else openEncoreSubmenu(action);
     }, true);

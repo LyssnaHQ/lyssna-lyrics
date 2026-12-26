@@ -1,3 +1,4 @@
+import { cancelEvent } from "../listen";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AudioLines, ChevronDown, ChevronUp, Gauge, Headphones, Pause, Play, Square } from "lucide-react";
 import { useSpotifyTooltip } from "../spotify-tooltip";
@@ -351,8 +352,7 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
           }}
           onKeyDown={(event) => {
             if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-            event.preventDefault();
-            event.stopPropagation();
+            cancelEvent(event);
             onSeek(read() + (event.key === "ArrowLeft" ? -3000 : 3000));
           }}
         >

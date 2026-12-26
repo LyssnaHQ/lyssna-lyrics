@@ -1,3 +1,4 @@
+import { stopPropagation } from "./listen";
 import { useEffect, useState, useId, useLayoutEffect, useRef, type CSSProperties } from "react";
 import { BookOpen, Send, X } from "lucide-react";
 import { accountChanged } from "./lyssna-account";
@@ -64,7 +65,7 @@ export function useFirstUploadNotice(style: CSSProperties, glass: boolean) {
     className={`dialog load-ttml lyssna-first-upload${glass ? " liquid-glass" : ""}`}
     aria-labelledby={titleId} aria-describedby={noticeId}
     onClose={(event) => finish(event.currentTarget.returnValue === "upload")}
-    onKeyDown={(event) => event.stopPropagation()}>
+    onKeyDown={stopPropagation}>
     <header className="load-ttml-head">
       <h2 id={titleId}>Before you upload to Lyssna</h2>
       <button className="icon-button" type="button" aria-label="Close" onClick={() => dialog.current?.close("cancel")}>

@@ -1,3 +1,4 @@
+import { preventDefault } from "../../listen";
 import { startScriptWorker } from "../../inline-assets";
 import inputSource from "./dj-voice-input.js?inline-script";
 import workerSource from "./dj-voice-worker.js?inline-script";
@@ -39,7 +40,7 @@ function runWorker(worker: Worker, signal: AbortSignal, samples?: Float32Array<A
       if (data.error) reject(failure());
       else resolve(data);
     };
-    worker.onerror = event => { event.preventDefault(); fail(failure()); };
+    worker.onerror = event => { preventDefault(event); fail(failure()); };
     signal.addEventListener("abort", abort, { once: true });
     worker.postMessage(samples ?? null, samples ? [samples.buffer] : []);
   });

@@ -1,3 +1,4 @@
+import { cancelEvent } from "./listen";
 import type { Host } from "./host";
 import { releasePage } from "./whats-new-feed";
 import { findTopbarBell } from "./topbar";
@@ -104,8 +105,7 @@ export function whatsNewTopbar(toggle: () => void, host: Host) {
     const target = event.composedPath()[0];
     const button = findBell();
     if (!(target instanceof Node) || !button?.contains(target)) return;
-    event.preventDefault();
-    event.stopPropagation();
+    cancelEvent(event);
     toggle();
   };
   window.addEventListener("click", chooseBell, true);

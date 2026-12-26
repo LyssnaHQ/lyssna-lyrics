@@ -1,3 +1,4 @@
+import { cancelEvent, preventDefault, stopPropagation } from "../listen";
 import { progress } from "./timing-progress";
 import { toTtml } from "./ttml-export";
 import { ReviewSkeleton } from "../review-skeleton";
@@ -425,7 +426,7 @@ function ReviewList({ host, active, onPick, historyCache, queueItems, locks, act
           }}
           onKeyDown={event => {
             if (event.key !== "Escape") return;
-            event.stopPropagation();
+            stopPropagation(event);
             event.currentTarget.hidePopover();
           }}>
           {ignored.has(options.item.id) ? (
@@ -1229,8 +1230,7 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
     delete event.currentTarget.dataset.quoteOver;
     const quote = event.dataTransfer.getData(reviewQuoteType);
     if (!quote) return;
-    event.preventDefault();
-    event.stopPropagation();
+    cancelEvent(event);
     appendQuote(quote);
   };
 
@@ -1470,7 +1470,7 @@ function ReviewDetail({ onParticipation, account, host, editor, active, submissi
           {...noteInput.props}
           onDragOver={(event) => {
             if (!event.dataTransfer.types.includes(reviewQuoteType)) return;
-            event.preventDefault();
+            preventDefault(event);
             event.dataTransfer.dropEffect = "copy";
             event.currentTarget.dataset.quoteOver = "";
           }}

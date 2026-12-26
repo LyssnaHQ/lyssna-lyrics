@@ -1,5 +1,5 @@
 import { readLocalJson, writeLocalJson } from "./local-storage";
-import { listen } from "./listen";
+import { cancelEvent, cancelImmediateEvent, listen, preventDefault, stopPropagation } from "./listen";
 import { createIcon } from "./icon";
 import { previewSeason, useNewYear } from "./new-year";
 import { Dropdown } from "./dropdown";
@@ -313,8 +313,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     function onEscape(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
       if (event.composedPath().some(node => (node as Element).matches?.('[role="combobox"][aria-expanded="true"]'))) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
+      cancelImmediateEvent(event);
       back();
     }
     return listen(view, "keydown", onEscape, true);
@@ -713,8 +712,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   ];
   const unreadByCategory = new Map<Tab, string[]>();
   const badgeMenuFor = (category: Tab) => unreadByCategory.has(category) ? (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.preventDefault();
-    event.stopPropagation();
+    cancelEvent(event);
     const trigger = event.currentTarget;
     const { left, bottom } = trigger.getBoundingClientRect();
     const hasPointer = event.clientX !== 0 || event.clientY !== 0;
@@ -817,7 +815,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
             else if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
             else if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
             else return;
-            event.preventDefault();
+            preventDefault(event);
             select(tabs[next][0]);
             tabButtons.current[next]?.focus();
           }}><Icon size={16} aria-hidden="true" />{label}</button>)}
@@ -832,8 +830,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
         }}
         onKeyDown={(event) => {
           if (event.key !== "Escape") return;
-          event.preventDefault();
-          event.stopPropagation();
+          cancelEvent(event);
           closeBadgeMenu();
         }}>
         <button type="button" className="lyssna-quick-choice" role="menuitem" onClick={() => {
@@ -941,7 +938,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
           </div>
           {selectHiddenBuild && showChannels && (
             <form className="lyssna-build-key-form" aria-label="Add hidden build key" onSubmit={(event) => {
-              event.preventDefault();
+              preventDefault(event);
               addHiddenBuild();
             }}>
               <input type="password" autoComplete="off" aria-label="Hidden build key" placeholder="Paste hidden build key"
@@ -966,7 +963,7 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
   </div>;
   return tuning ? content : <dialog ref={modal} className="lyssna-settings-dialog" aria-labelledby={titleId}
     onCancel={(event) => {
-      event.preventDefault();
+      preventDefault(event);
       if (channelsPopover.current?.matches(":popover-open")) setShowChannels(false);
       else if (submenu) back();
       else close();
@@ -974,9 +971,9 @@ export function SettingsPanel({ host, settings, change, close, options, track, v
     <dialog ref={resetDialog} style={fonts} className={`dialog load-ttml settings-reset-dialog${settings.liquid_glass ? " liquid-glass" : ""}`}
       aria-labelledby={resetTitle} aria-describedby={resetDescription}
       onCancel={(event) => {
-        event.stopPropagation();
-        if (resetQueued) event.preventDefault();
-      }} onKeyDown={(event) => event.stopPropagation()}>
+        stopPropagation(event);
+        if (resetQueued) preventDefault(event);
+      }} onKeyDown={stopPropagation}>
       <header className="load-ttml-head"><h2 id={resetTitle}>Reset Lyssna Lyrics?</h2></header>
       <div className="load-ttml-body">
         <div className="settings-reset-copy" id={resetDescription}>

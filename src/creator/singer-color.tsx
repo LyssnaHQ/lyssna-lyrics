@@ -1,3 +1,4 @@
+import { preventDefault } from "../listen";
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Check, Pipette, RotateCcw, X } from "lucide-react";
 import { useCreatorEnvironment } from "./environment";
@@ -130,7 +131,7 @@ export function SingerColor({ name, color, automatic, suggestion, suggested, art
           onFocus={event => event.currentTarget.select()} onBlur={() => setDraft(undefined)}
           onKeyDown={event => {
             if (event.key === "Enter") {
-              event.preventDefault();
+              preventDefault(event);
               event.currentTarget.blur();
             }
           }}

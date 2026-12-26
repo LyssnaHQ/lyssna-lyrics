@@ -1,4 +1,4 @@
-import { listen } from "../listen";
+import { listen, preventDefault } from "../listen";
 import { newsDate } from "../news-date";
 import { ReviewSkeleton } from "../review-skeleton";
 import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -57,7 +57,7 @@ function ReviewerNote({ body, reviewerId, knownReviewer, seek }: {
       {reviewer && url && <a className="whats-new-reviewer-profile" href={url} target="_blank" rel="noopener noreferrer"
         aria-haspopup={open ? "dialog" : undefined} onClick={event => {
           if (!open || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-          event.preventDefault();
+          preventDefault(event);
           open(url);
         }}>
         <span className="whats-new-reviewer-avatar" aria-hidden="true">
@@ -101,7 +101,7 @@ function FeedbackReply({ host, submission, onSent }: { host: Host; submission: R
   }
 
   return <div className="whats-new-feedback-reply">
-    <form className="review-reply" onSubmit={event => { event.preventDefault(); void send(); }}>
+    <form className="review-reply" onSubmit={event => { preventDefault(event); void send(); }}>
       <textarea aria-label="Reply to the reviewer" placeholder="Reply to the reviewer…" maxLength={4000} rows={2}
         value={draft} readOnly={sending} {...replyInput.props} />
       {replyInput.menu}

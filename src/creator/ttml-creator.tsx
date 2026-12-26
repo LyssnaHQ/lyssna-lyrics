@@ -1,6 +1,6 @@
 import { tryReadLocal } from "../local-storage";
 import { downloadBlob } from "../download";
-import { captureKeys, listen } from "../listen";
+import { cancelEvent, cancelImmediateEvent, captureKeys, listen, preventDefault, stopPropagation } from "../listen";
 import { indexSelection, selectedLineIndexes, selectRange } from "./creator-selection";
 import { attachLineClipboard, shortcutOverlays, shortcutTargets } from "./line-clipboard";
 import { problems, progress } from "./timing-progress";
@@ -1086,7 +1086,7 @@ export function TtmlCreator({
             <input autoFocus disabled={linkBusy || linkEditor.locked} value={linkEditor.value} placeholder="https://genius.com/..."
               onChange={event => setLinkEditor({ ...linkEditor, value: event.target.value })}
               onKeyDown={event => {
-                if (event.key === "Enter") { event.preventDefault(); void changeLink(linkEditor.value); }
+                if (event.key === "Enter") { preventDefault(event); void changeLink(linkEditor.value); }
               }} />
           </label>
           <small>{linkEditor.description}</small>
@@ -1349,13 +1349,13 @@ export function TtmlCreator({
   };
   const [replacing, setReplacing] = useState<Cursor | null>(null);
   const openMenu = (event: ReactMouseEvent, at: Cursor) => {
-    event.preventDefault();
+    preventDefault(event);
     setCursor(at);
     setMenu({ x: event.clientX, y: event.clientY, at });
   };
   const openLineMenu = (event: ReactMouseEvent, line: number) => {
     if (event.defaultPrevented) return;
-    event.preventDefault();
+    preventDefault(event);
     setCursor(clampCursor(lines, { line, unit: 0 }));
     setMenu({
       x: event.clientX,
@@ -1426,7 +1426,7 @@ export function TtmlCreator({
     root.querySelector<HTMLButtonElement>(`[data-section-start="${index}"]`)?.focus({ preventScroll: true });
   };
   const pickLine = (event: ReactMouseEvent<HTMLButtonElement>, index: number) => {
-    event.stopPropagation();
+    stopPropagation(event);
     if (event.detail > 0) event.currentTarget.closest<HTMLElement>(".ttml-line")?.focus({ preventScroll: true });
     if (event.shiftKey || event.ctrlKey || event.metaKey) {
       pick(index, event.shiftKey);
@@ -1686,9 +1686,9 @@ export function TtmlCreator({
     scroll.frame = requestAnimationFrame(step);
   };
   const startDrag = (event: ReactDragEvent, next: Drag) => {
-    event.stopPropagation();
+    stopPropagation(event);
     if (lockText.current) {
-      event.preventDefault();
+      preventDefault(event);
       return;
     }
     event.dataTransfer.effectAllowed = "move";
@@ -1742,14 +1742,12 @@ export function TtmlCreator({
     );
   };
   const over = (event: ReactDragEvent, key: string) => {
-    event.preventDefault();
-    event.stopPropagation();
+    cancelEvent(event);
     event.dataTransfer.dropEffect = "move";
     setDrop(key);
   };
   const finishDrop = (event: ReactDragEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
+    cancelEvent(event);
     endDrag();
   };
   const land = (event: ReactDragEvent, next: CreatorLine[]) => {
@@ -2314,7 +2312,7 @@ export function TtmlCreator({
   }, []);
   const mergeSelectedWords = useCallback((event: ReactMouseEvent, at: Cursor) => {
     if (!event.shiftKey || event.button !== 0) return false;
-    event.preventDefault();
+    preventDefault(event);
     const before = shiftClickSelection.current;
     shiftClickSelection.current = undefined;
     const selected = before?.lines === lines && before.at.line === at.line && before.at.unit === at.unit
@@ -2353,8 +2351,7 @@ export function TtmlCreator({
       const { selectionStart, selectionEnd } = field;
       if (selectionStart === null || selectionEnd === null) return;
 
-      event.preventDefault();
-      event.stopImmediatePropagation();
+      cancelImmediateEvent(event);
       const dash = "\u2014";
       // Native text insertion preserves the field's undo history.
       if (document.execCommand?.("insertText", false, dash)) return;
@@ -2390,7 +2387,7 @@ export function TtmlCreator({
       if (release && press !== undefined) {
         pressed.delete(keyId);
         lastTextHistory = undefined;
-        if (press === "draft") event.preventDefault();
+        if (press === "draft") preventDefault(event);
         if (press !== "outside") event.stopImmediatePropagation();
         return;
       }
@@ -2421,7 +2418,7 @@ export function TtmlCreator({
       if (destination === "outside") return;
       event.stopImmediatePropagation();
       if (destination === "text") return;
-      event.preventDefault();
+      preventDefault(event);
 
       // Spotify can dispatch only keyup for a shortcut. The paired keyup above never executes it again.
       if (action === "select-all") {
@@ -2470,8 +2467,7 @@ export function TtmlCreator({
   // to timing.
   const leaveField = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Enter" && event.key !== "Escape") return;
-    event.preventDefault();
-    event.stopPropagation();
+    cancelEvent(event);
     if (event.key === "Escape")
       event.currentTarget.value = event.currentTarget.defaultValue;
     event.currentTarget.blur();
@@ -2495,8 +2491,7 @@ export function TtmlCreator({
         const handled = pressed.get(keyId);
         pressed.delete(keyId);
         if (handled) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
+          cancelImmediateEvent(event);
         }
         return;
       }
@@ -2518,8 +2513,7 @@ export function TtmlCreator({
         !event.altKey &&
         event.key.toLowerCase() === "s"
       ) {
-        event.preventDefault();
-        event.stopPropagation();
+        cancelEvent(event);
         saveNow.current();
         return;
       }
@@ -2549,8 +2543,7 @@ export function TtmlCreator({
       let handled = true;
       if (lockText.current && (deleteKey || (erase && (ctrl || pickedLines.size || writingRef.current)) ||
           (ctrl && key === "e") || event.key === "F2")) {
-        event.preventDefault();
-        event.stopPropagation();
+        cancelEvent(event);
         return;
       }
       const deleteSelection = () => {
@@ -2713,11 +2706,11 @@ export function TtmlCreator({
       }
 
       if (handled) {
-        event.preventDefault();
+        preventDefault(event);
         if (timingKey) {
           if (!release && !event.repeat) pressed.set(keyId, true);
           event.stopImmediatePropagation();
-        } else event.stopPropagation();
+        } else stopPropagation(event);
       }
     };
     return captureKeys(window, onKey, clearPressed);
@@ -3161,13 +3154,11 @@ export function TtmlCreator({
       !!event.dataTransfer?.types.includes("Files");
     const over = (event: DragEvent) => {
       if (!carriesFile(event)) return;
-      event.preventDefault();
-      event.stopPropagation();
+      cancelEvent(event);
     };
     const drop = (event: DragEvent) => {
       if (!carriesFile(event)) return;
-      event.preventDefault();
-      event.stopPropagation();
+      cancelEvent(event);
       const file = event.dataTransfer?.files[0];
       if (file) void importRef.current(file);
     };
@@ -3380,7 +3371,7 @@ export function TtmlCreator({
         className="ttml-dialog ttml-saves"
         role="dialog"
         aria-label="TTML saves"
-        onClick={(event) => event.stopPropagation()}
+        onClick={stopPropagation}
       >
         <header>
           <h3>Saves</h3>
@@ -4125,7 +4116,7 @@ export function TtmlCreator({
                     if (event.ctrlKey || event.metaKey || event.shiftKey) selectSection(lineIndex);
                     else editSection(lineIndex);
                   }} onContextMenu={(event) => {
-                    event.preventDefault();
+                    preventDefault(event);
                     setMenu({ x: event.clientX, y: event.clientY, at: { line: lineIndex, unit: 0 }, kind: "section" });
                   }}>
                   {normalizeSongPart(line.part)}
@@ -4174,7 +4165,7 @@ export function TtmlCreator({
                       !line.units.length &&
                       lines.length > 1
                     ) {
-                      event.preventDefault();
+                      preventDefault(event);
                       const next = removeLine(lines, lineIndex);
                       setStructure(next);
                       setCursor(
@@ -4186,8 +4177,7 @@ export function TtmlCreator({
                       return;
                     }
                     if (event.key !== "Enter") return;
-                    event.preventDefault();
-                    event.stopPropagation();
+                    cancelEvent(event);
                     const next = appendWords(
                       lines,
                       lineIndex,
@@ -4204,7 +4194,7 @@ export function TtmlCreator({
                 title={`Select line. Shift-click to select a range. ${MODIFIER}-click to add or remove it.`}
                 draggable={!textLocked} onDragStart={event => dragLines(event, lineIndex)}
                 onMouseDown={event => {
-                  if (event.shiftKey || event.ctrlKey || event.metaKey) event.preventDefault();
+                  if (event.shiftKey || event.ctrlKey || event.metaKey) preventDefault(event);
                 }}
                 onClick={event => pickLine(event, lineIndex)} />;
               return (
@@ -4329,13 +4319,13 @@ export function TtmlCreator({
                                         commitWord(at, value);
                                     }}
                                     onKeyDown={(event) => {
-                                      event.stopPropagation();
+                                      stopPropagation(event);
                                       if (event.key === "Escape") {
-                                        event.preventDefault();
+                                        preventDefault(event);
                                         event.currentTarget.value = unit.text;
                                         event.currentTarget.blur();
                                       } else if (event.key === "Enter") {
-                                        event.preventDefault();
+                                        preventDefault(event);
                                         event.currentTarget.blur();
                                       }
                                     }}
@@ -4503,7 +4493,7 @@ export function TtmlCreator({
                             const active = (!!span && position >= span.start && position < span.end) ||
                               (selected && (cursor.part ?? 0) === index);
                             return <span key={index} className={active ? "active" : undefined} onClick={(event) => {
-                              event.stopPropagation();
+                              stopPropagation(event);
                               if (clickWord(event, at)) return;
                               selectTimingWord({ ...at, part: index });
                             }}>{part}</span>;
@@ -4540,13 +4530,13 @@ export function TtmlCreator({
                                   else commitWord(at, value);
                                 }}
                                 onKeyDown={(event) => {
-                                  event.stopPropagation();
+                                  stopPropagation(event);
                                   if (event.key === "Escape") {
-                                    event.preventDefault();
+                                    preventDefault(event);
                                     event.currentTarget.value = inputText;
                                     event.currentTarget.blur();
                                   } else if (event.key === "Enter") {
-                                    event.preventDefault();
+                                    preventDefault(event);
                                     event.currentTarget.blur();
                                   }
                                 }}
@@ -4769,8 +4759,8 @@ export function TtmlCreator({
         </div>
       </div>}
       {sectionEdit && <div className="ttml-dialog-backdrop" {...dismissOnBackdrop(() => setSectionEdit(undefined))}>
-        <form className="ttml-dialog ttml-section-edit" aria-label="Edit song section" onClick={(event) => event.stopPropagation()} onSubmit={(event) => {
-          event.preventDefault();
+        <form className="ttml-dialog ttml-section-edit" aria-label="Edit song section" onClick={stopPropagation} onSubmit={(event) => {
+          preventDefault(event);
           const pending = new FormData(event.currentTarget).get("newSinger");
           const singers = [...sectionEdit.singers, ...voicesOf(String(pending ?? "")).map(name => ({ name }))];
           const colors = new Map(sectionEdit.colors);

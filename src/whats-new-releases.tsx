@@ -1,3 +1,4 @@
+import { cancelEvent } from "./listen";
 import { newsDate } from "./news-date";
 import { cloneElement, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { CircleCheck, CirclePlus, Disc3, Play, RefreshCw, X } from "lucide-react";
@@ -72,8 +73,7 @@ function ReleaseFallbackMenu({ row, initial, label, actions }: {
   }, [position]);
   return cloneElement(row, {
     onContextMenu: event => {
-      event.preventDefault();
-      event.stopPropagation();
+      cancelEvent(event);
       if (event.target instanceof Node && menu.current?.contains(event.target)) return;
       setPosition(menuPosition(event));
     },

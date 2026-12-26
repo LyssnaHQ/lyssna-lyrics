@@ -1,3 +1,4 @@
+import { preventDefault } from "./listen";
 import { useEffect, useRef, useState } from "react";
 import { FeedbackNotice } from "./feedback-notice";
 import { beginLyssnaHandoff, beginLyssnaSignIn, finishLyssnaHandoff, finishLyssnaSignIn, lyssnaSignInUrl,
@@ -109,7 +110,7 @@ export function LyssnaSignIn({ signup = false, reconnect, consumeSignInRequest }
       {phase === "starting" ? "Preparing sign-in…" : !reconnect ? "Sign in" : "sync" in reconnect ? "Connect sync" : "Connect staff access"}
     </button>)}
     {url && <form className="lyssna-account-form" onSubmit={event => {
-      event.preventDefault();
+      preventDefault(event);
       if (manual && code.trim()) void run("connecting", async signal => {
         await finishLyssnaSignIn(manual, code, signal);
         if (!signal.aborted) cancel();

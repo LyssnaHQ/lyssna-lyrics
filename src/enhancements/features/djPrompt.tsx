@@ -1,3 +1,4 @@
+import { cancelEvent, preventDefault, stopPropagation } from "../../listen";
 import { dismissOnBackdrop } from "../../backdrop";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
@@ -99,9 +100,9 @@ function DJPrompt({ host, target, close, submit }: {
 
   return <dialog ref={dialog} className="lyssna-dj-prompt" aria-labelledby={title} aria-describedby={help}
     onClose={() => { voiceCapture.current?.abort(); close(); }}
-    onKeyDown={(event) => event.stopPropagation()}
+    onKeyDown={stopPropagation}
     {...dismissOnBackdrop(() => dialog.current?.close())}>
-    <form onSubmit={(event) => { event.preventDefault(); send(text); }}>
+    <form onSubmit={(event) => { preventDefault(event); send(text); }}>
       <header>
         <img src={DJ_COVER} alt="" width={44} height={44} />
         <div>
@@ -200,8 +201,7 @@ export function startDJPromptController(host: Host) {
     if (!target.closest(djButton) && !inDJPanel) return;
     const session = host.djPromptSession();
     if (!session) return;
-    event.preventDefault();
-    event.stopPropagation();
+    cancelEvent(event);
     open({ session });
   }, true);
 

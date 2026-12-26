@@ -1,3 +1,4 @@
+import { cancelEvent } from "../listen";
 export function someNode(nodes: NodeList, accept: (node: Node) => boolean) {
   for (let i = 0; i < nodes.length; i++) {
     if (accept(nodes[i])) return true;
@@ -109,8 +110,7 @@ export function useVisibleEncoreMenuOrder(menu: HTMLElement, active = () => true
     if (event.key === "End") next = rows.length - 1;
     else if (event.key === "ArrowDown") next = (index + 1) % rows.length;
     else if (event.key === "ArrowUp") next = (index < 0 ? rows.length - 1 : index - 1 + rows.length) % rows.length;
-    event.preventDefault();
-    event.stopPropagation();
+    cancelEvent(event);
     rows[next].focus();
   }, true);
 }

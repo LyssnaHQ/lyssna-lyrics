@@ -1,3 +1,4 @@
+import { preventDefault } from "./listen";
 import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "./host-dom";
 
@@ -124,7 +125,7 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
       position();
     };
     const wheel = (event: WheelEvent) => {
-      event.preventDefault();
+      preventDefault(event);
       browse?.();
       const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node.clientHeight : 1;
       node.scrollTop += event.deltaY * scale;
@@ -145,7 +146,7 @@ export const OverlayScrollbar = memo(function OverlayScrollbar({ scroll, label, 
       const thumbTop = node.scrollTop / extent * travel;
       const withinThumb = event.clientY - bounds.top - thumbTop;
       const grabOffset = withinThumb >= 0 && withinThumb <= visibleThumb ? withinThumb : visibleThumb / 2;
-      event.preventDefault();
+      preventDefault(event);
       rail.focus({ preventScroll: true });
       rail.setPointerCapture(event.pointerId);
       drag = { pointerId: event.pointerId, top: bounds.top, travel, grabOffset };

@@ -1,6 +1,6 @@
 import { tryReadLocal, tryWriteLocal } from "./local-storage";
 import { motionPreference } from "./motion-preference";
-import { listen } from "./listen";
+import { listen, stopPropagation } from "./listen";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ListFilter, RefreshCw } from "lucide-react";
 
@@ -41,7 +41,7 @@ export function JumpMenu() {
     return listen(document, "pointerdown", close, true);
   }, []);
   return <details className="clipboard-jump" ref={menu} onKeyDown={event => {
-    if (event.key === "Escape") { event.stopPropagation(); event.currentTarget.open = false; }
+    if (event.key === "Escape") { stopPropagation(event); event.currentTarget.open = false; }
   }} onToggle={event => {
     const element = event.currentTarget;
     if (element.open) setTargets(Array.from(element.closest(".review-panel")!.querySelectorAll<HTMLElement>("[data-clipboard]")));

@@ -1,4 +1,4 @@
-import { listen } from "../listen";
+import { cancelEvent, listen, preventDefault, stopPropagation } from "../listen";
 import { Dropdown } from "../dropdown";
 import { useEffect, useId, useRef, useState } from "react";
 import { Download, ImageDown, Music2, Play, Trash2, Search, ListMusic, X } from "lucide-react";
@@ -143,8 +143,7 @@ function StoredDataItem({ host, cache, entry, busy, exportBusy, format, reduceMo
       aria-pressed={checked} aria-disabled={busy} aria-label={`Select ${title}`}
       onKeyDown={event => {
         if (busy || (event.key !== " " && event.key !== "Enter")) return;
-        event.preventDefault();
-        event.stopPropagation();
+        cancelEvent(event);
         if (!event.repeat) check(event);
       }}>
       <div className="stored-data-title">
@@ -481,8 +480,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
       onKeyDown={event => {
         if (busy || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "a" ||
             (event.target as Element).closest("input, [role=combobox]")) return;
-        event.preventDefault();
-        event.stopPropagation();
+        cancelEvent(event);
         selectAll(true);
       }}>
       <div className="stored-data-heading">
@@ -514,7 +512,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
         {playlistProgress && showPlaylist && selected.id === "audio" && <div className="stored-data-toolbar">
           <input type="text" aria-label="Spotify playlist link" placeholder="Paste a Spotify playlist link" value={link}
             disabled={!!busy} onChange={event => { resetPlaylist(); setLink(event.target.value); }}
-            onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void filterPlaylist(); } }} />
+            onKeyDown={event => { if (event.key === "Enter") { preventDefault(event); void filterPlaylist(); } }} />
           <button type="button" className="pill outline" disabled={!!busy || loading} onClick={() => void filterPlaylist()}>
             {loading ? "Loading..." : "View playlist"}</button>
           {playlist && <button type="button" className="pill outline" disabled={!!busy} onClick={resetPlaylist}>Show all</button>}
@@ -552,7 +550,7 @@ export function StoredDataSettings({ host, notice, reduceMotion, removeRecording
     </section>}
     <dialog ref={confirm} className="dialog load-ttml settings-reset-dialog" onClose={() => setDeletion(undefined)}
       aria-labelledby={confirmTitle} aria-describedby={confirmDescription}
-      onCancel={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+      onCancel={stopPropagation} onKeyDown={stopPropagation}>
       <header className="load-ttml-head"><h2 id={confirmTitle}>{deletion?.details ? "Clear recording details?" : deletion?.items ? "Delete selected items?" :
         deletion?.v1 ? "Clear v1 recordings?" : `Clear all ${deletion?.row.label.toLowerCase()}?`}</h2></header>
       <div className="load-ttml-body">

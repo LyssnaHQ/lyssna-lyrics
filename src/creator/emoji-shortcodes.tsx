@@ -1,3 +1,4 @@
+import { cancelEvent, preventDefault } from "../listen";
 import { useId, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import shortcodes from "../../vendor/emojibase-data-18.0.0/shortcodes.txt?raw&shortcodes";
 import { prefixTable } from "../prefix-table";
@@ -62,14 +63,13 @@ export function useEmojiShortcodes(change: (value: string) => void, send?: () =>
   function onKeyDown(event: KeyboardEvent<Field>) {
     if (event.nativeEvent.isComposing) return;
     if (match && ["ArrowUp", "ArrowDown", "Escape", "Enter", "Tab"].includes(event.key)) {
-      event.preventDefault();
-      event.stopPropagation();
+      cancelEvent(event);
       const { active, names, start, end } = match;
       if (event.key === "Escape") setMatch(undefined);
       else if (event.key === "Enter" || event.key === "Tab") insert(names[active], start, end);
       else setMatch({ ...match, active: (active + (event.key === "ArrowUp" ? -1 : 1) + names.length) % names.length });
     } else if (event.key === "Enter" && send) {
-      event.preventDefault();
+      preventDefault(event);
       send();
     }
   }
@@ -87,7 +87,7 @@ export function useEmojiShortcodes(change: (value: string) => void, send?: () =>
     },
     menu: match && <ul ref={panel} id={id} className="review-emoji" role="listbox" aria-label="Emoji" popover="manual">
       {match.names.map((name, index) => <li key={name} id={`${id}-${index}`} role="option"
-        aria-selected={index === match.active} onPointerDown={event => event.preventDefault()}
+        aria-selected={index === match.active} onPointerDown={preventDefault}
         onClick={() => insert(name, match.start, match.end)}>
         <span>{emojiNames(name).get(name)}</span>:{name}:
       </li>)}

@@ -1,3 +1,4 @@
+import { preventDefault } from "./listen";
 import { ReviewSkeleton } from "./review-skeleton";
 import { ClipboardSection } from "./clipboard-section";
 import { Dropdown } from "./dropdown";
@@ -88,7 +89,7 @@ export function QueueRow({ host, item, children, position, onPlay }: {
         return <Fragment key={index}>{index > 0 && ", "}
           <a href={path ?? search} onClick={async event => {
             if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
+            preventDefault(event);
             const track = !path && source && !fallback ? await reviewTrackInfo(source, host).catch(() => undefined) : fallback;
             if (row.current) host.navigate(path ?? artistPath(track?.artistLinks, name, index) ?? search);
           }}>{name}</a>
@@ -248,7 +249,7 @@ export function SyncQueue({ host, onPlay, acting, active, revision, children }: 
         </Dropdown>
       </div>
     {!acting && <form className="wanted-link" onSubmit={event => {
-      event.preventDefault();
+      preventDefault(event);
       void submitLink("ask");
     }}>
       <Link2 size={16} aria-hidden="true" />

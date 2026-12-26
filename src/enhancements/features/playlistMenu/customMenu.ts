@@ -1,3 +1,4 @@
+import { cancelEvent } from "../../../listen";
 import { getPlaylistImageFromGraphQL, getPlaylistImageSource, readyPlaylistCover } from "../../playlist-artwork";
 import { playlistMenuCover } from "../../playlistFolders";
 import { Spicetify } from "../../compat";
@@ -388,8 +389,7 @@ function renderCustomMenu(state: CustomMenuState) {
     const button = getMenuItemButton(row);
     if (button) {
       const triggerAction = (event: Event) => {
-        event.preventDefault();
-        event.stopPropagation();
+        cancelEvent(event);
 
         const now = Date.now();
         const lastTriggeredAt = Number(button.dataset.spotifyPlusTriggeredAt ?? "0");

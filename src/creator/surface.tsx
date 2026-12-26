@@ -1,5 +1,5 @@
 import { tryReadLocal } from "../local-storage";
-import { captureKeys, listen } from "../listen";
+import { captureKeys, listen, preventDefault, stopPropagation } from "../listen";
 import { playbackIsLocal, useLocalDevice } from "../spotify-connect";
 import { diagnosticLoggingEnabled, logCreatorTiming } from "../diagnostics";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
@@ -131,8 +131,8 @@ function AutomationPrompt({ glass, choose }: { glass: boolean; choose: (allowed:
   };
   return <dialog ref={dialog} className={`dialog load-ttml creator-start${glass ? " liquid-glass" : ""}`}
     aria-labelledby="creator-start-title" aria-describedby="creator-start-copy"
-    onKeyDown={event => event.stopPropagation()}
-    onCancel={event => { event.preventDefault(); choose(false); }}>
+    onKeyDown={stopPropagation}
+    onCancel={event => { preventDefault(event); choose(false); }}>
     <header className="load-ttml-head">
       <Wand2 size={19} aria-hidden="true" />
       <h2 id="creator-start-title">Run Auto fetch?</h2>
@@ -873,7 +873,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
 
       event.stopImmediatePropagation();
       if (typing) return;
-      event.preventDefault();
+      preventDefault(event);
       if (toggleNow) spacePlayback.current(event.timeStamp);
     }
 

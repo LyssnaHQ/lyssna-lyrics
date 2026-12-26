@@ -1,3 +1,4 @@
+import { cancelEvent, preventDefault } from "../../listen";
 import { rowSelector, spotifyTrackRow } from "../trackRows";
 import { isElementVisible, menuSelectors } from "../dom";
 
@@ -37,7 +38,7 @@ export function startUnavailableTrackMenu(actions: CopyAction[]) {
     previousMenus = new Map(visibleMenus().map(menu => [menu, menu.firstElementChild]));
     // Give Spotify's menu first chance to open. This prevents the browser's
     // default menu from covering the track actions when Spotify has no rows.
-    event.preventDefault();
+    preventDefault(event);
     const { clientX, clientY } = event;
     pending = window.setTimeout(() => {
       if (nativeOpened() || !target.row.isConnected) return;
@@ -86,15 +87,13 @@ export function startUnavailableTrackMenu(actions: CopyAction[]) {
       menu.addEventListener("keydown", event => {
         if (event.key === "Tab") { dismiss(); return; }
         if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
+          cancelEvent(event);
           dismiss();
           target.row.closest<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
           return;
         }
         if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-        event.preventDefault();
-        event.stopPropagation();
+        cancelEvent(event);
         const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
         const step = event.key === "ArrowDown" ? 1 : -1;
         buttons[(index + step + buttons.length) % buttons.length]?.focus();

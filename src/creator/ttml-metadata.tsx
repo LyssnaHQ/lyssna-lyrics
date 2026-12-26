@@ -1,3 +1,4 @@
+import { stopPropagation } from "../listen";
 import { dismissOnBackdrop } from "../backdrop";
 import { useRef, useState } from "react";
 import { useCreatorMenuDismiss } from "./environment";
@@ -204,7 +205,7 @@ export function MetadataDialog({
         className="ttml-dialog ttml-metadata"
         role="dialog"
         aria-label="Song metadata"
-        onClick={(event) => event.stopPropagation()}
+        onClick={stopPropagation}
         onKeyDown={(event) => event.key === "Escape" && onClose()}
       >
         <header>

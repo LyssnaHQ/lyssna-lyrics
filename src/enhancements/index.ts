@@ -1,3 +1,4 @@
+import { preventDefault } from "../listen";
 import { getSettings, hasLegacyLoader, hasStandaloneSpotifyPlus, SETTINGS_CHANGED_EVENT } from "./config";
 import type { Host } from "../host";
 import { startProfileMenuController } from "./features/profileMenu";
@@ -25,7 +26,7 @@ function reloadSpotify(event: KeyboardEvent) {
       event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
   const target = event.composedPath()[0];
   if (target instanceof Element && target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
-  event.preventDefault();
+  preventDefault(event);
   window.location.reload();
 }
 

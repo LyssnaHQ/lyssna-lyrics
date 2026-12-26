@@ -1,3 +1,4 @@
+import { cancelEvent, stopPropagation } from "../listen";
 import { memo, type RefObject } from "react";
 import type { LanguageMode } from "../lyssna/language-mode";
 import type { SpectrumSegment as Segment } from "./spectrum-labels";
@@ -63,7 +64,7 @@ export const SpectrumWords = memo(function SpectrumWords({
       }
       title={labelTitle(segment)}
       onPointerDown={(event) => {
-        event.stopPropagation();
+        stopPropagation(event);
         if (segment.whole || (!event.shiftKey && !event.ctrlKey && !event.metaKey)) actions.current.onCursor(segment.at);
         actions.current.grab(event, segment, "move");
       }}
@@ -74,8 +75,7 @@ export const SpectrumWords = memo(function SpectrumWords({
         if (!segment.whole && !actions.current.dragMoved.current) actions.current.onMergeWords(event, segment.at);
       }}
       onContextMenu={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
+        cancelEvent(event);
         actions.current.onWordContextMenu(event, segment.at);
       }}
     >

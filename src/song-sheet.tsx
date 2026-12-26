@@ -1,3 +1,4 @@
+import { cancelEvent, preventDefault, stopPropagation } from "./listen";
 import { motionPreference } from "./motion-preference";
 import { dismissOnBackdrop } from "./backdrop";
 import { createContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
@@ -29,7 +30,7 @@ type SheetTarget = string | UnisonProfile;
 export function openCreditSheet(event: MouseEvent<HTMLAnchorElement>, open: ((target: SheetTarget) => void) | null,
   target: SheetTarget = event.currentTarget.href) {
   if (!open || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
+  preventDefault(event);
   open(target);
 }
 
@@ -117,11 +118,11 @@ function UnisonProfileSheet({ profile, onClose }: { profile: UnisonProfile; onCl
   }
 
   return <dialog ref={dialog} className="lyssna-song-sheet lyssna-unison-profile-sheet" aria-labelledby={title}
-    onCancel={(event) => { event.preventDefault(); onClose(); }}
+    onCancel={(event) => { preventDefault(event); onClose(); }}
     {...dismissOnBackdrop(onClose)}
     onKeyDown={(event) => {
-      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); }
-      else if (event.key === "F11") event.stopPropagation();
+      if (event.key === "Escape") { cancelEvent(event); onClose(); }
+      else if (event.key === "F11") stopPropagation(event);
     }}>
     <div className="lyssna-song-sheet-content lyssna-unison-profile-content">
       {backdrop && <img key={backdrop} className="lyssna-unison-profile-banner" src={backdrop} alt=""
@@ -322,8 +323,8 @@ function SongSheet({ url, onClose }: { url: string; onClose: () => void }) {
 
   return <div ref={dialog} className="lyssna-song-sheet" role="dialog" popover="manual" aria-label={`Lyssna ${pageName}`}
     onKeyDown={event => {
-      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); }
-      else if (event.key === "F11") event.stopPropagation();
+      if (event.key === "Escape") { cancelEvent(event); onClose(); }
+      else if (event.key === "F11") stopPropagation(event);
     }}>
     <div className="lyssna-song-sheet-scrim" aria-hidden="true" onClick={onClose} />
     <div className="lyssna-song-sheet-content">

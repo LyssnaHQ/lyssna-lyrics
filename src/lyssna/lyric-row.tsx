@@ -1,3 +1,4 @@
+import { preventDefault } from "../listen";
 import { lyricDirection } from "./text-direction";
 import { Fragment, memo, useMemo, type CSSProperties } from "react";
 import { HighlighterWords, type InkFrames } from "./highlighter";
@@ -88,7 +89,7 @@ export const LyricRow = memo(function LyricRow({
       data-review-line={reviewIndex}
       // Clicking seeks without taking focus, so Space stays with play and
       // pause.
-      onMouseDown={readOnly ? undefined : (event) => event.preventDefault()}
+      onMouseDown={readOnly ? undefined : preventDefault}
     >
       <span className="lyric-main" style={voiceGlow === "var(--voice-fade)"
         ? { "--voice-presence": voiceGlow } as CSSProperties : undefined}>

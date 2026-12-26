@@ -1,3 +1,4 @@
+import { preventDefault, stopPropagation } from "./listen";
 import { readLocal, writeLocal } from "./local-storage";
 import { motionPreference } from "./motion-preference";
 import { hasTermsDecision, saveTermsDecision } from "./terms-decision";
@@ -181,8 +182,8 @@ function ReleaseDialog({ title, className, content, primary, secondary, secondar
   }
   const stagger = (index: number) => ({ "--release-step": index }) as CSSProperties;
   return <dialog ref={dialog} className={className ? `release-dialog ${className}` : "release-dialog"} aria-labelledby={titleId}
-    onKeyDown={(event) => event.stopPropagation()}
-    onCancel={(event) => { event.preventDefault(); leave(dismiss); }}
+    onKeyDown={stopPropagation}
+    onCancel={(event) => { preventDefault(event); leave(dismiss); }}
     onPointerDown={(event) => { startedOutside.current = outside(event); }}
     onClick={(event) => { if (startedOutside.current && outside(event)) leave(dismiss); }}>
     <header style={stagger(0)}>

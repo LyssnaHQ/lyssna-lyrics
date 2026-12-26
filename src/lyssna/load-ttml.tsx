@@ -1,3 +1,4 @@
+import { preventDefault, stopPropagation } from "../listen";
 import { Dropdown } from "../dropdown";
 import { dismissOnBackdrop } from "../backdrop";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
@@ -92,7 +93,7 @@ function RecordingMatch({ track, duration, isrc, host, busy, act }: {
   return <section className="load-ttml-match" aria-label="Match local recording">
     <strong>Match local recording</strong>
     <form className="load-ttml-isrc" onSubmit={event => {
-      event.preventDefault();
+      preventDefault(event);
       if (busy || !input.trim()) return;
       act(async () => {
         const result = await matchLocalTrackIsrc(track, duration, input, host);
@@ -238,7 +239,7 @@ export function LoadTtml({
         role="dialog"
         aria-modal="true"
         aria-label={TITLES[view]}
-        onClick={(event) => event.stopPropagation()}
+        onClick={stopPropagation}
       >
         <header className="load-ttml-head">
           <h2>{TITLES[view]}</h2>

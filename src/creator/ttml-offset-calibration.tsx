@@ -1,3 +1,4 @@
+import { cancelEvent, preventDefault } from "../listen";
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { diagnosticLoggingEnabled, logCreatorTiming } from "../diagnostics";
 import { useCreatorEnvironment } from "./environment";
@@ -272,20 +273,19 @@ export function OffsetCalibration({ nextKey, currentOffset, onStart, onApply, on
   const actionLabel = complete ? (unchanged ? "Done" : "Apply offset")
     : running ? "Tap" : phase.kind === "starting" ? "Starting..." : startLabel;
   return <dialog ref={dialog} className="ttml-dialog ttml-calibration" aria-labelledby={title} aria-describedby={description}
-    onCancel={event => { event.preventDefault(); onClose(); }}
+    onCancel={event => { preventDefault(event); onClose(); }}
     onKeyDown={event => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
       const key = event.key.toLowerCase();
       if (complete && event.target === dialog.current && (key === " " || key === "enter")) {
-        event.preventDefault();
+        preventDefault(event);
         return;
       }
       const onPrimary = event.target === action.current;
       const startWithSpace = phase.kind === "ready" && onPrimary && key === " ";
       const tapWithKey = running && (key === nextKey || (onPrimary && (key === " " || key === "enter")));
       if (!startWithSpace && !tapWithKey) return;
-      event.preventDefault();
-      event.stopPropagation();
+      cancelEvent(event);
       if (event.repeat) return;
       if (startWithSpace) void start();
       else tap(event.timeStamp);

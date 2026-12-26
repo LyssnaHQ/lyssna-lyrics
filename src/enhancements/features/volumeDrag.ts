@@ -1,3 +1,4 @@
+import { cancelImmediateEvent } from "../../listen";
 import { playbackIsLocal, watchLocalPlayback } from "../../spotify-connect";
 import { spicetify, type Host } from "../../host";
 import { lyssnaPerformanceEnabled, subscribeSettings } from "../config";
@@ -29,8 +30,7 @@ export function startVolumeDragController(host: Host) {
     if (!rect.width || !rect.height) return;
     try { slider.setPointerCapture(event.pointerId); }
     catch { return; }
-    event.preventDefault();
-    event.stopImmediatePropagation();
+    cancelImmediateEvent(event);
     clearPreview?.();
 
     const listeners = new AbortController();

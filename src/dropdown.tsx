@@ -1,4 +1,4 @@
-import { listen } from "./listen";
+import { cancelEvent, listen, preventDefault, stopPropagation } from "./listen";
 import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { useAnchoredPopover } from "./anchored-popover";
@@ -80,15 +80,14 @@ export function Dropdown({ value, onChange, children, className = "", disabled, 
         const index = choices.findIndex(item => item.label.toLowerCase().startsWith(query));
         if (index !== -1) setActive(index);
       } else return;
-      event.preventDefault();
-      event.stopPropagation();
+      cancelEvent(event);
     }}>
     <span className="lyssna-dropdown-value">{selected?.label}</span>
     <ChevronDown size={14} aria-hidden="true" />
     {open && <span ref={list} id={id} popover="manual" role="listbox" aria-label={aria["aria-label"]}
-      className="lyssna-dropdown-list" onPointerDown={event => event.preventDefault()}
-      onToggle={event => event.stopPropagation()}
-      onClick={event => event.stopPropagation()}>
+      className="lyssna-dropdown-list" onPointerDown={preventDefault}
+      onToggle={stopPropagation}
+      onClick={stopPropagation}>
       {choices.map((item, i) => <span key={item.id} id={`${id}-${i}`} role="option"
         aria-selected={active === i} title={item.title ?? item.label}
         onClick={() => choose(item.id)}>{item.label}</span>)}

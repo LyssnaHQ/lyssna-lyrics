@@ -1,3 +1,4 @@
+import { preventDefault } from "../listen";
 import { playbarSelectors } from "../playbar-controls";
 import { IS_MAC, MODIFIER, useCreatorEnvironment } from "./environment";
 import {
@@ -244,8 +245,7 @@ function visible(target: Element | null, width: number, height: number) {
 }
 // Tour buttons never take focus, so Space and Enter keep reaching the
 // creator's shortcuts.
-const keepFocus = (event: { preventDefault: () => void }) =>
-  event.preventDefault();
+const keepFocus = preventDefault;
 
 export function TtmlTour({
   keys,

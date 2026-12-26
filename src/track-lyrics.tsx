@@ -1,3 +1,4 @@
+import { cancelEvent } from "./listen";
 import { useTrackLyrics } from "./use-track-lyrics";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from "react";
 import { FilePenLine, MessagesSquare, MicVocal } from "lucide-react";
@@ -259,8 +260,7 @@ export function TrackLyrics({ track, host, playing, settings, compact = false, v
     const openQuoteMenu = onReviewQuote && ((event: MouseEvent<HTMLElement>) => {
       const target = reviewQuoteTarget(event, rendered);
       if (!target) return;
-      event.preventDefault();
-      event.stopPropagation();
+      cancelEvent(event);
       setQuoteTarget(target);
     });
     return <div ref={lyricSizeSample} style={{ display: "contents" }} onContextMenu={openQuoteMenu}>

@@ -1,3 +1,4 @@
+import { stopPropagation } from "../listen";
 import { tryReadLocal, tryWriteLocal } from "../local-storage";
 import type { Host } from "../host";
 import { checkLocalPlayback, playbackIsLocal, watchLocalPlayback } from "../spotify-connect";
@@ -77,7 +78,7 @@ export function watchOutputGuard(host: Host, view: Window, busy: () => boolean) 
       mount.remove();
       prompt = undefined;
     };
-    dialog.onkeydown = event => event.stopPropagation();
+    dialog.onkeydown = stopPropagation;
     dialog.onclose = async () => {
       remove();
       if (dialog.returnValue !== "switch") {

@@ -1,3 +1,4 @@
+import { stopPropagation } from "../../listen";
 import { readSettingFlag, settingsEvent } from "../../settings";
 import { matchRecordingRows, recordingKey, watchRecordingMatches } from "../../creator/recording-identity";
 import { playlistContentsChanged } from "../../spotify-song";
@@ -373,7 +374,7 @@ export function startRandomPlaylistSort(host: Host) {
       button.className = "main-trackList-rowImagePlayButton";
       button.setAttribute(playbackButton, "");
       button.addEventListener("click", event => {
-        event.stopPropagation();
+        stopPropagation(event);
         const currentPlaylist = sortedPlaylistContext.exec(host.playbackContextUri() ?? "")?.[1];
         const currentUid = host.playbackItemUid();
         if (currentPlaylist && currentUid && matchesPlaylistItem(row, `spotify:playlist:${currentPlaylist}`, currentUid)) host.toggle();
@@ -441,7 +442,7 @@ export function startRandomPlaylistSort(host: Host) {
         syncRecordedArrow(column, button, state?.lyssnaRecorded);
         button.disabled = !sort;
         button.onclick = event => {
-          event.stopPropagation();
+          stopPropagation(event);
           chooseSort(current, uri, true, false);
         };
       }

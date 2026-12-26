@@ -1,3 +1,4 @@
+import { preventDefault } from "./listen";
 import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cataloguePath, type Host, type Track } from "./host";
 import type { Settings } from "./settings";
@@ -27,7 +28,7 @@ export function CatalogueLink({ host, uri, className, children }: {
 }) {
   const href = cataloguePath(uri);
   return href ? <a className={className} href={href} onClick={(event) => {
-    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && host.navigate(href)) event.preventDefault();
+    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && host.navigate(href)) preventDefault(event);
   }}>{children}</a> : <>{children}</>;
 }
 

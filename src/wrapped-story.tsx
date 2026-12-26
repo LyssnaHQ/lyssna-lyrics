@@ -1,3 +1,4 @@
+import { cancelEvent, preventDefault, stopPropagation } from "./listen";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { ArrowUpRight, Check, Download, Music2, Play, Plus } from "lucide-react";
 import type { Host } from "./host";
@@ -200,7 +201,7 @@ export function StoryContent({
                       ? "now"
                       : undefined
                   }
-                  onClick={action ? event => { event.stopPropagation(); action(); } : undefined}
+                  onClick={action ? event => { stopPropagation(event); action(); } : undefined}
                   data-featured={albumRanking && at === 0 && entry.rank === 1 ? "" : undefined}
                   data-playable={action ? "" : undefined}
                   tabIndex={action ? 0 : undefined}
@@ -209,8 +210,7 @@ export function StoryContent({
                   aria-current={uri && uri === playingUri ? "true" : undefined}
                   onKeyDown={action ? event => {
                     if (event.key !== "Enter" && event.key !== " ") return;
-                    event.preventDefault();
-                    event.stopPropagation();
+                    cancelEvent(event);
                     action();
                   } : undefined}
                   title={label}
@@ -738,8 +738,8 @@ function SummaryCards({
       onKeyDown={event => {
         const direction = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
         if (!direction || event.currentTarget.scrollWidth <= event.currentTarget.clientWidth) return;
-        event.stopPropagation();
-        event.preventDefault();
+        stopPropagation(event);
+        preventDefault(event);
         event.currentTarget.scrollBy({ left: direction * event.currentTarget.clientWidth, behavior: "smooth" });
       }}>
       {cards.map((card, at) => {

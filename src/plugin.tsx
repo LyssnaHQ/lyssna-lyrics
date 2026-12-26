@@ -1,3 +1,4 @@
+import { cancelImmediateEvent } from "./listen";
 import { readLocal, tryWriteLocal } from "./local-storage";
 import { getHost, type Host, type Root } from "./host";
 import { startBeatSaberLyrics } from "./beatsaber-lyrics";
@@ -775,8 +776,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     if (close || closeProfileSettings || switchingLyricsView || document.fullscreenElement ||
       !isFullscreenShortcut(event) || !readSettingFlag("fullscreen_f_shortcut") ||
       document.querySelector(".lyssna-wrapped-host:not(.lyssna-wrapped-suspended)")) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
+    cancelImmediateEvent(event);
     void open("display");
   };
   document.addEventListener("keydown", openFullscreenShortcut);

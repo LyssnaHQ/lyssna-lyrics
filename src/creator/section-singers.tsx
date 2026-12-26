@@ -1,3 +1,4 @@
+import { cancelEvent, preventDefault, stopPropagation } from "../listen";
 import { Fragment, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { cachedLyssnaProfile, subscribeLyssnaAccount } from "../lyssna-account";
 import { readActAs, subscribeActAs } from "../lyssna-act-as";
@@ -147,14 +148,13 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, ur
     <div className="ttml-singer-list" onDragEnd={end}
       onDragOver={event => {
         if (drag === undefined) return;
-        event.preventDefault();
+        preventDefault(event);
         event.dataTransfer.dropEffect = "move";
         if (event.target === event.currentTarget) setDrop(boxes.length);
       }}
       onDrop={event => {
         if (drag === undefined) return;
-        event.preventDefault();
-        event.stopPropagation();
+        cancelEvent(event);
         move(drag, drop ?? boxes.length);
         end();
       }}>
@@ -178,7 +178,7 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, ur
             <button type="button" draggable className="ttml-singer-grip"
               aria-label={`Move ${name}`} title="Drag to reorder or use the left and right arrow keys"
               onDragStart={event => {
-                event.stopPropagation();
+                stopPropagation(event);
                 event.dataTransfer.effectAllowed = "move";
                 event.dataTransfer.setData("application/x-lyssna-singer", String(id));
                 event.dataTransfer.setDragImage(event.currentTarget.parentElement!, 12, 14);
@@ -186,7 +186,7 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, ur
               }}
               onKeyDown={event => {
                 if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-                event.preventDefault();
+                preventDefault(event);
                 move(index, event.key === "ArrowLeft" ? Math.max(0, index - 1) : index + 2);
               }}><GripVertical size={14} /></button>
             <button type="button" className="ttml-singer-swatch" aria-label={`Color for ${name}`}
@@ -214,7 +214,7 @@ export function SectionSingers({ boxes, lines, sectionIndex, artists, colors, ur
           onPaste={event => {
             const text = event.clipboardData.getData("text/plain");
             if (event.currentTarget.value || !/[,\n&]/.test(text)) return;
-            event.preventDefault();
+            preventDefault(event);
             add(voicesOf(text.replace(/\r?\n/g, ", ")));
           }} />
       </div>

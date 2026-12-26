@@ -1,3 +1,4 @@
+import { preventDefault } from "../listen";
 import { useVoiceFade } from "./use-voice-fade";
 import { upperBound } from "../timeline";
 import { activeLines, lineClock, lyricTimeline, placeGaps } from "./lyric-timeline";
@@ -852,7 +853,7 @@ export function LyricsDisplay({
             className="follow-lyrics"
             title="Return to current lyric"
             aria-label="Return to current lyric"
-            onMouseDown={(event) => event.preventDefault()}
+            onMouseDown={preventDefault}
             onClick={() => setFollowing(true)}
           >
             {returnDirection === "up" ? (

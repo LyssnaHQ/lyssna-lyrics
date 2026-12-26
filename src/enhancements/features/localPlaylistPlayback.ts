@@ -1,3 +1,4 @@
+import { cancelImmediateEvent } from "../../listen";
 import { changedTreeMatches, someNode } from "../dom";
 import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
 import { spicetify, spotikit, type Host, type Track } from "../../host";
@@ -351,8 +352,7 @@ export function startLocalPlaylistPlayback(host: Host) {
     const element = event.target;
     if (!(element instanceof Element)) return;
     if (event.type === "click" && header && element.closest(headerButton) === header.button && activePlaylist() === playlistUri()) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
+      cancelImmediateEvent(event);
       host.toggle();
       return;
     }
@@ -371,8 +371,7 @@ export function startLocalPlaylistPlayback(host: Host) {
     const { data } = context;
     const selected = rowItem(rendered, data.tracks);
     if (!selected || !data.replacements.has(selected)) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
+    cancelImmediateEvent(event);
     if (row.hasAttribute(rowAccent) && activePlaylist() === uri) {
       host.toggle();
       return;

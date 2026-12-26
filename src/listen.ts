@@ -27,3 +27,23 @@ export function captureKeys(view: Window, onKey: (event: KeyboardEvent) => void,
     view.removeEventListener("blur", reset);
   };
 }
+
+// Accept both native events and React's synthetic events.
+export function preventDefault(event: Pick<Event, "preventDefault">) {
+  event.preventDefault();
+}
+
+export function stopPropagation(event: Pick<Event, "stopPropagation">) {
+  event.stopPropagation();
+}
+
+export function cancelEvent(event: Pick<Event, "preventDefault" | "stopPropagation">) {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+// Host shortcuts may also have listeners on the same target.
+export function cancelImmediateEvent(event: Event) {
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}

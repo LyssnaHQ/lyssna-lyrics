@@ -1,3 +1,4 @@
+import { cancelEvent, preventDefault } from "./listen";
 import { useId, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { useAnchoredPopover } from "./anchored-popover";
@@ -72,24 +73,23 @@ export function SuggestionInput({ view, label, value, selected = value, options,
       }} onKeyDown={event => {
         if (event.nativeEvent.isComposing) return;
         if (onCommitText && (event.key === "," || (event.key === "Enter" && highlighted === undefined))) {
-          event.preventDefault();
+          preventDefault(event);
           commit(value, onCommitText);
         } else if (event.key === "Escape" && (open || query !== undefined)) {
-          event.preventDefault();
-          event.stopPropagation();
+          cancelEvent(event);
           close();
           onFinish?.();
         } else if (event.key === "Enter" && (open || query !== undefined)) {
           if (highlighted !== undefined) {
-            event.preventDefault();
+            preventDefault(event);
             commit(highlighted);
           } else {
-            if (onFinish) event.preventDefault();
+            if (onFinish) preventDefault(event);
             close();
             onFinish?.(query);
           }
         } else if (matches.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-          event.preventDefault();
+          preventDefault(event);
           const next = event.key === "ArrowDown" ? (active + 1) % matches.length
             : active <= 0 ? matches.length - 1 : active - 1;
           setOpen(true);
@@ -98,13 +98,13 @@ export function SuggestionInput({ view, label, value, selected = value, options,
       }} />
     {!adding && <button type="button" tabIndex={-1} disabled={disabled}
       aria-label={`${expanded ? "Hide" : "Show"} ${label.toLowerCase()} suggestions`}
-      onPointerDown={event => event.preventDefault()} onClick={() => { input.current?.focus(); setOpen(!open); setActive(-1); }}>
+      onPointerDown={preventDefault} onClick={() => { input.current?.focus(); setOpen(!open); setActive(-1); }}>
       <ChevronDown size={16} aria-hidden="true" />
     </button>}
     <ul className="lyssna-suggestion-options" ref={list} id={id} popover={openOnFocus ? "manual" : "auto"} role="listbox" aria-label={`${label} suggestions`}
       onToggle={event => { if (!openOnFocus && event.newState === "closed" && !list.current?.matches(":popover-open")) setOpen(false); }}>
       {matches.map((option, index) => <li key={option} id={`${id}-${index}`} role="option" aria-selected={option === selected}
-        data-active={index === active || undefined} onPointerDown={event => event.preventDefault()} onClick={() => commit(option)}>
+        data-active={index === active || undefined} onPointerDown={preventDefault} onClick={() => commit(option)}>
         <span>{option}</span>{option === selected && <Check size={14} aria-hidden="true" />}
       </li>)}
     </ul>

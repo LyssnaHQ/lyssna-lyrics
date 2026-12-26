@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 import type { Host } from "../host";
-import { captureKeys } from "../listen";
+import { cancelImmediateEvent, captureKeys } from "../listen";
 import { selectedLineIndexes } from "./creator-selection";
 import { textOf } from "./creator-text";
 import { parseText } from "./draft-timings";
@@ -69,8 +69,7 @@ export function attachLineClipboard({
     if (!text) return;
     // Spotify's desktop client may consume the press and deliver only the release.
     copiedOnPress = !released;
-    event.preventDefault();
-    event.stopImmediatePropagation();
+    cancelImmediateEvent(event);
     copiedLines.current = { text, lines: selected };
     void host.copyText(text, window).then(
       () => notify("Lyrics copied."),
@@ -96,8 +95,7 @@ export function attachLineClipboard({
     const after = pasteDestination();
     const copied = copiedLines.current;
     if (after === undefined || !copied) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
+    cancelImmediateEvent(event);
     pasteShortcut = "fallback";
     insertCopiedLines(after, copied.lines);
   };
@@ -105,8 +103,7 @@ export function attachLineClipboard({
     if (!canUseLineClipboard(event)) return;
     if (pasteShortcut === "fallback") {
       pasteShortcut = undefined;
-      event.preventDefault();
-      event.stopImmediatePropagation();
+      cancelImmediateEvent(event);
       return;
     }
     const text = event.clipboardData?.getData("text/plain").replace(/\r\n?/g, "\n");
@@ -115,8 +112,7 @@ export function attachLineClipboard({
     const copies = copied?.text === text ? copied.lines : parseText(text, { bareSections: true });
     const after = pasteDestination();
     if (after === undefined || !copies.length) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
+    cancelImmediateEvent(event);
     pasteShortcut = "pasted";
     insertCopiedLines(after, copies);
   };

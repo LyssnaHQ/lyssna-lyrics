@@ -1,3 +1,4 @@
+import { stopPropagation } from "../listen";
 import shareAudioDiagram from "../../assets/share-spotify-audio.webp?inline";
 import { lyssnaLogo } from "../host";
 import { noticeSurface } from "../notice-surface";
@@ -94,8 +95,8 @@ export function confirmRecordingVolume(view: Window, desktop: boolean, canRememb
   view.addEventListener("pagehide", cancel, { once: true });
   for (const popup of [dialog, warning]) {
     popup.addEventListener("close", cancel, { once: true });
-    popup.addEventListener("cancel", (event) => event.stopPropagation());
-    popup.addEventListener("keydown", (event) => event.stopPropagation());
+    popup.addEventListener("cancel", stopPropagation);
+    popup.addEventListener("keydown", stopPropagation);
     popup.querySelector("[data-cancel]")?.addEventListener("click", cancel);
   }
   const warn = () => {

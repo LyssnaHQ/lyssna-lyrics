@@ -1,5 +1,5 @@
 import { readLocalJson, writeLocalJson } from "../local-storage";
-import { listen } from "../listen";
+import { listen, preventDefault, stopPropagation } from "../listen";
 import { creatorPreferenceChanged } from "./preference-event";
 import { dismissOnBackdrop } from "../backdrop";
 import { useCreatorEnvironment, useCreatorMenuDismiss } from "./environment";
@@ -81,7 +81,7 @@ export function WordMenu({
                 ? { label: action.label, trigger: event.currentTarget, focus: false } : undefined)}
               onKeyDown={event => {
                 if (!action.submenu || event.key !== "ArrowRight") return;
-                event.preventDefault();
+                preventDefault(event);
                 setOpen({ label: action.label, trigger: event.currentTarget, focus: true });
               }}
               onClick={event => {
@@ -105,7 +105,7 @@ export function WordMenu({
     {open && choices && <div ref={submenu} className="song-menu popover ttml-menu" role="menu"
       aria-label={open.label} onKeyDown={event => {
         if (event.key !== "ArrowLeft") return;
-        event.preventDefault();
+        preventDefault(event);
         open.trigger.focus({ preventScroll: true });
         setOpen(undefined);
       }}>
@@ -167,7 +167,7 @@ function useDialogEscape(onClose: () => void) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        event.stopPropagation();
+        stopPropagation(event);
         onClose();
       }
     };
@@ -204,9 +204,9 @@ export function ReplaceDialog({
         className="ttml-dialog"
         role="dialog"
         aria-label="Replace word"
-        onClick={(event) => event.stopPropagation()}
+        onClick={stopPropagation}
         onSubmit={(event) => {
-          event.preventDefault();
+          preventDefault(event);
           confirm();
         }}
       >
@@ -418,7 +418,7 @@ export function SplitDialog({
         className="ttml-dialog ttml-word-split"
         role="dialog"
         aria-label={canShare && shared ? "Shared syllable dictionary" : adjust ? "Adjust split" : "Split word"}
-        onClick={(event) => event.stopPropagation()}
+        onClick={stopPropagation}
       >
         {canShare && shared?.account === moderator ? <SharedSplit account={moderator} word={sharedKey} initial={shared.cuts}
           onBack={() => setShared(undefined)} onSaved={() => {
@@ -553,7 +553,7 @@ export function ReadingSplitDialog({
         className="ttml-dialog"
         role="dialog"
         aria-label="Split reading"
-        onClick={(event) => event.stopPropagation()}
+        onClick={stopPropagation}
       >
         <h3>Split reading of {word}</h3>
         <p className="ttml-dialog-note">

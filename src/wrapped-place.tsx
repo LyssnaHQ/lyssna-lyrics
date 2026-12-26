@@ -1,3 +1,4 @@
+import { cancelEvent, stopPropagation } from "./listen";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Mouse, Music2, Play } from "lucide-react";
 import type { WrappedStory } from "./wrapped-data";
@@ -91,7 +92,7 @@ export function WrappedPlaceScene({ story, entries, playingUri, panorama, backgr
     onPointerDown={event => {
       if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;
       allowClick.current = false;
-      event.stopPropagation();
+      stopPropagation(event);
       gesture.current = { id: event.pointerId, origin: { x: event.clientX, y: event.clientY }, camera: look.current, moving: false };
     }} onPointerMove={event => {
       const drag = gesture.current;
@@ -111,19 +112,15 @@ export function WrappedPlaceScene({ story, entries, playingUri, panorama, backgr
     onPointerLeave={event => { if (!gesture.current?.moving) end(event); }}
     onClickCapture={event => {
       if (event.detail === 0) return;
-      if (!allowClick.current) event.stopPropagation();
+      if (!allowClick.current) stopPropagation(event);
       allowClick.current = false;
-    }} onContextMenu={event => {
-      event.preventDefault();
-      event.stopPropagation();
-    }} onKeyDown={event => {
+    }} onContextMenu={cancelEvent} onKeyDown={event => {
       const offsets: Record<string, Look> = {
         ArrowLeft: { x: .2, y: 0 }, ArrowRight: { x: -.2, y: 0 }, ArrowUp: { x: 0, y: .2 }, ArrowDown: { x: 0, y: -.2 },
       };
       const offset = offsets[event.key];
       if (!offset) return;
-      event.preventDefault();
-      event.stopPropagation();
+      cancelEvent(event);
       moveCamera(look.current.x + offset.x, look.current.y + offset.y);
       setExplored(true);
     }}>
@@ -211,8 +208,7 @@ export function WrappedPlaceTracks({ entries, playingUri, onPlay, style }: {
   return <section className="wrapped-place-tracks" aria-label="Listening place songs" data-playable="" style={style}
     onKeyDown={event => {
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-      event.preventDefault();
-      event.stopPropagation();
+      cancelEvent(event);
       pick(index + (event.key === "ArrowRight" ? 1 : -1));
     }}>
     <div className="wrapped-place-window" onPointerDown={start} onPointerMove={move}
@@ -221,7 +217,7 @@ export function WrappedPlaceTracks({ entries, playingUri, onPlay, style }: {
       onClickCapture={event => {
         if (!suppressClick.current || event.detail === 0) return;
         suppressClick.current = false;
-        event.stopPropagation();
+        stopPropagation(event);
       }}>
       <div className="wrapped-place-strip" style={{ "--place-index": index } as CSSProperties}>
         {entries.map((entry, at) => <button type="button" key={`${entry.title}:${at}`} className="wrapped-place-song"

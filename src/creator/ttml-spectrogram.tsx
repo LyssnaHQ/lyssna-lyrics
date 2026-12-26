@@ -1,3 +1,4 @@
+import { cancelEvent, preventDefault, stopPropagation } from "../listen";
 import { readLocalJson, writeLocalJson } from "../local-storage";
 import { type creatorTimeline, previewTimeline } from "./creator-timeline";
 import { SpectrumWords } from "./spectrum-words";
@@ -361,10 +362,10 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     const wheel = (event: WheelEvent) => {
       const zooming = event.ctrlKey || (IS_MAC && event.metaKey);
       if (!zooming && !event.composedPath().includes(element)) return;
-      event.preventDefault();
+      preventDefault(event);
       if (zooming) {
         // Keep the gesture local so it doesn't reach Spotify's window zoom handler.
-        event.stopPropagation();
+        stopPropagation(event);
         const delta = event.deltaY;
         if (!delta) return;
         const scale = IS_MAC && event.deltaMode === 0
@@ -650,7 +651,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   };
   const scrub = (event: React.PointerEvent) => {
     if (event.button !== 0) return;
-    event.preventDefault();
+    preventDefault(event);
     const up = (done: PointerEvent) => {
       window.removeEventListener("pointerup", up);
       const position = timeAt(done.clientX) - offset;
@@ -662,7 +663,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
 
   const startRulerDrag = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (event.button !== 0 || rulerDrag.current) return;
-    event.preventDefault();
+    preventDefault(event);
     event.currentTarget.setPointerCapture(event.pointerId);
     rulerDrag.current = { pointerId: event.pointerId, startX: event.clientX };
     clearHover();
@@ -700,8 +701,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     start: number; end: number;
   }, edge: Drag["edge"]) => {
     if (event.button !== 0) return;
-    event.preventDefault();
-    event.stopPropagation();
+    cancelEvent(event);
     const from = edge === "end" ? end : start;
     clearHover();
     dragMoved.current = false;
@@ -802,7 +802,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     everyLine, wordRgb, romanizationMode, displayedReadings]);
 
   const resize = (event: React.PointerEvent) => {
-    event.preventDefault();
+    preventDefault(event);
     const startY = event.clientY;
     const startHeight = spectrum.current?.offsetHeight ?? height;
     let next = startHeight;
@@ -919,7 +919,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
           }}
           onPointerLeave={clearHover}
           onContextMenu={(event) => {
-            event.preventDefault();
+            preventDefault(event);
             if (canCapture && (event.button === 2 || (IS_MAC && event.ctrlKey))) {
               onPlayFrom(timeAt(event.clientX) - offset);
             }

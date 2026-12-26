@@ -1,3 +1,4 @@
+import { cancelEvent, stopPropagation } from "../listen";
 import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { ClipboardPaste, Copy, Scissors, SpellCheck } from "lucide-react";
 import { buildSpelling } from "./spelling";
@@ -67,8 +68,7 @@ export function useReviewField(host: Host, change: (value: string) => void, send
     if (event.shiftKey || field.readOnly || field.disabled) return;
     const match = correctionAt(field);
     if (!match) return;
-    event.preventDefault();
-    event.stopPropagation();
+    cancelEvent(event);
     field.setSelectionRange(match.start, match.end);
     const rect = field.getBoundingClientRect();
     const keyboard = !event.clientX && !event.clientY;
@@ -124,13 +124,12 @@ export function useReviewField(host: Host, change: (value: string) => void, send
         }}
         onKeyDown={event => {
           if (event.key === "Escape") {
-            event.stopPropagation();
+            stopPropagation(event);
             event.currentTarget.hidePopover();
             return;
           }
           if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-          event.preventDefault();
-          event.stopPropagation();
+          cancelEvent(event);
           const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
           const index = buttons.findIndex(button => button === event.target);
           buttons[(index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length].focus();

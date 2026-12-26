@@ -1,5 +1,5 @@
 import { readLocalJson, writeLocalJson } from "../local-storage";
-import { listen } from "../listen";
+import { cancelEvent, listen } from "../listen";
 import { creatorPreferenceChanged } from "./preference-event";
 import { Dropdown } from "../dropdown";
 import { automationBadge, creatorAutomations, readAutomationStart, saveAutomationStart, type Automation, type AutomationStart } from "./automations";
@@ -280,8 +280,7 @@ export function CreatorSettingsDialog({
   useEffect(() => {
     if (!listening) return;
     const onKey = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
+      cancelEvent(event);
       const key = event.key.toLowerCase();
       if (key === "escape") return setListening(null);
       if (RESERVED.has(key) || event.ctrlKey || event.altKey || event.metaKey)

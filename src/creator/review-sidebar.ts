@@ -1,3 +1,4 @@
+import { cancelEvent, preventDefault } from "../listen";
 import { readLocal, writeLocal } from "../local-storage";
 import type { Host } from "../host";
 import { diagnosticLoggingEnabled, logDiagnostic } from "../diagnostics";
@@ -84,8 +85,7 @@ export function watchNativeSidebar(readPanel: Host["rightSidebarPanel"], close: 
     // If this toggle already owns the hidden native slot, reveal it without toggling it off.
     const revealCurrent = !!panel && (coverOpensCurrentPanel || button.matches('[aria-pressed="true"], [data-active="true"]'));
     if (revealCurrent) {
-      event.preventDefault();
-      event.stopPropagation();
+      cancelEvent(event);
     }
     if (logging) logDiagnostic("review", "native-control", {
       control, active: reviewPanelKind(native), result: revealCurrent ? "reveal-current" : "yield",
@@ -281,7 +281,7 @@ export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string, spoti
 
   handle.addEventListener("pointerdown", event => {
     if (event.button !== 0 || !event.isPrimary || drag) return;
-    event.preventDefault();
+    preventDefault(event);
     handle.setPointerCapture(event.pointerId);
     handle.focus({ preventScroll: true });
     drag = { pointerId: event.pointerId, startX: event.clientX, startWidth: width, direction: direction(), preferred };
@@ -316,8 +316,7 @@ export function resizeReviewSidebar(sidebar: HTMLElement, panelId: string, spoti
       case "End": next = max; break;
       default: return;
     }
-    event.preventDefault();
-    event.stopPropagation();
+    cancelEvent(event);
     if (change(next)) save();
   });
   window.addEventListener("resize", syncWidth);

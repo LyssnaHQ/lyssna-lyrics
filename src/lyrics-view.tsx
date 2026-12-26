@@ -1,5 +1,5 @@
 import { motionPreference } from "./motion-preference";
-import { listen } from "./listen";
+import { cancelImmediateEvent, listen } from "./listen";
 import { useTrackLyrics } from "./use-track-lyrics";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { ListMusic, Music2, Settings as GearIcon, X } from "lucide-react";
@@ -636,8 +636,7 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
         (node as Element).matches?.('[role="combobox"][aria-expanded="true"]'))) return;
       if (parent.querySelector(".lyssna-song-sheet:is(:popover-open, :modal), .lyssna-build-channels:popover-open") ||
         (event.key === "Escape" && parent.querySelector(".lyssna-review-quote-menu:popover-open"))) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
+      cancelImmediateEvent(event);
       if (shownQuickPicker && event.key === "Escape") closeQuickPicker();
       else if (showTtml) closeTtml();
       else if (showSettings) closeSettings();

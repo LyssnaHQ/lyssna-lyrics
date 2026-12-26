@@ -1,4 +1,4 @@
-import { listen } from "../listen";
+import { cancelImmediateEvent, listen } from "../listen";
 import { Dropdown } from "../dropdown";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
@@ -373,8 +373,7 @@ export function AnimatorPanel({
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
+      cancelImmediateEvent(event);
       onClose();
     };
     return listen(view.document, "keydown", closeOnEscape, true);

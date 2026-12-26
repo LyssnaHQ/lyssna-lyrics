@@ -1,3 +1,4 @@
+import { stopPropagation } from "../../listen";
 import type { Host } from "../../host";
 import { noticeSurface } from "../../notice-surface";
 import { isSongUri } from "../../spotify-song";
@@ -28,7 +29,7 @@ function confirmDeletion(title: string | undefined, remove: () => void) {
     </div></form>`;
   dialog.querySelector("p")!.textContent =
     `This permanently deletes saved audio for ${title ? `"${title}"` : "this song"} from this device, including audio shared by other releases with the same ISRC.`;
-  dialog.onkeydown = event => event.stopPropagation();
+  dialog.onkeydown = stopPropagation;
   dialog.onclose = () => {
     mount.remove();
     if (dialog.returnValue === "delete") remove();

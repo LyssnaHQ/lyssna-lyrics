@@ -1,3 +1,4 @@
+import { preventDefault } from "../listen";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Check,
@@ -78,7 +79,7 @@ function MatchStep({
       <form
         className="bulk-ttml-find"
         onSubmit={(event) => {
-          event.preventDefault();
+          preventDefault(event);
           find(query);
         }}
       >

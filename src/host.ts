@@ -1,3 +1,4 @@
+import { cancelImmediateEvent } from "./listen";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import { checkLocalPlayback, getConnectDevicesApi, isLocalDevice, requireLocalPlayback } from "./spotify-connect";
 import { hosts } from "./host-react";
@@ -815,7 +816,7 @@ export function getHost() {
           bar.setAttribute("aria-disabled", "true");
           const removeTooltip = attachSpotifyTooltip(bar, label);
           const listeners = new AbortController();
-          const block = (event: Event) => { event.preventDefault(); event.stopImmediatePropagation(); };
+          const block = (event: Event) => { cancelImmediateEvent(event); };
           const options = { capture: true, signal: listeners.signal };
           for (const event of ["pointerdown", "click", "wheel"]) bar.addEventListener(event, block, options);
           const children = new Set<HTMLElement>();

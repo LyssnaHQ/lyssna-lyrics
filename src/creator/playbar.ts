@@ -1,3 +1,4 @@
+import { cancelImmediateEvent } from "../listen";
 import { watchPlaybar } from "../host-layout";
 import { useLayoutEffect, useRef, useState } from "react";
 import { playbarSelectors } from "../playbar-controls";
@@ -106,8 +107,7 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
     function onSkip(event: MouseEvent) {
       const edge = creatorSongEdge(view, event.composedPath()[0]);
       if (!edge || !seek.current(edge)) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
+      cancelImmediateEvent(event);
     }
 
     const observer = watchPlaybar(view, sync);

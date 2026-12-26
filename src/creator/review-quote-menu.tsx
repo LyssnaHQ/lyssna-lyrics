@@ -1,3 +1,4 @@
+import { stopPropagation } from "../listen";
 import { useLayoutEffect, useRef, type MouseEvent } from "react";
 import { ClipboardCopy, Copy, MessageSquare, MessageSquareText } from "lucide-react";
 import { wordGroups } from "../lyssna/word-groups";
@@ -87,7 +88,7 @@ export function ReviewQuoteMenu({ target, view, close, onQuote, onCopy }: {
       }}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
-        event.stopPropagation();
+        stopPropagation(event);
         menu.current?.hidePopover();
       }}>
       {actions.map(({ label, icon: Icon, quote, run }) => (

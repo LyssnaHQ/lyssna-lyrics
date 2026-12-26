@@ -1,3 +1,4 @@
+import { cancelImmediateEvent } from "../listen";
 import { readLocal, writeLocalJson } from "../local-storage";
 const orderKey = "lyssna:playlist-column-order";
 
@@ -59,8 +60,7 @@ export function playlistColumnOrder(grid: HTMLElement, header: HTMLElement) {
   let suppress = false;
   header.addEventListener("click", event => {
     if (!suppress) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
+    cancelImmediateEvent(event);
   }, { capture: true, signal });
   header.addEventListener("pointerdown", event => {
     if (event.button !== 0 || !event.isPrimary || !(event.target instanceof Element) ||

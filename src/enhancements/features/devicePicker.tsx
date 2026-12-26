@@ -1,3 +1,4 @@
+import { cancelEvent } from "../../listen";
 import { Spicetify } from "../compat";
 import type { Host, Root } from "../../host";
 import { getConnectDevicesApi, isLocalDevice, transferPlayback, type ConnectDevice } from "../../spotify-connect";
@@ -189,8 +190,7 @@ function createManagedButton(sourceButton: HTMLElement, host: Host) {
     hideManagedTooltip();
   });
   button.addEventListener("click", (event) => {
-    event.preventDefault();
-    event.stopPropagation();
+    cancelEvent(event);
     hideManagedTooltip();
     void openDevicePicker(button, host);
   });
@@ -411,8 +411,7 @@ function onDocumentClick(event: MouseEvent, host: Host) {
     : null;
 
   if (button) {
-    event.preventDefault();
-    event.stopPropagation();
+    cancelEvent(event);
     void openDevicePicker(button, host);
     return;
   }
@@ -425,8 +424,7 @@ function onDocumentClick(event: MouseEvent, host: Host) {
     : null;
 
   if (managedButton) {
-    event.preventDefault();
-    event.stopPropagation();
+    cancelEvent(event);
     void openDevicePicker(managedButton, host);
     return;
   }

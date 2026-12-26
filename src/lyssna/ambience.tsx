@@ -1,3 +1,4 @@
+import { preventDefault } from "../listen";
 import { motionPreference } from "../motion-preference";
 import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
 import Kawarp from "../../vendor/kawarp-core-1.4.0";
@@ -78,7 +79,7 @@ export const Ambience = memo(function Ambience({
     }
     renderer.current = engine;
     const lost = (event: Event) => {
-      event.preventDefault();
+      preventDefault(event);
       setGeneration((value) => value + 1);
     };
     canvas.addEventListener("webglcontextlost", lost);

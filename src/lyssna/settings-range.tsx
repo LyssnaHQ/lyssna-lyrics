@@ -1,3 +1,4 @@
+import { preventDefault } from "../listen";
 import { useState, type CSSProperties } from "react";
 
 export function SliderReset({ label, disabled, onClick }: {
@@ -49,10 +50,10 @@ export function SettingsRange({ label, value, min, max, step = 1, unit = "", sig
         value={typed ?? display} onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => setTyped(event.currentTarget.value)} onBlur={commit} onKeyDown={(event) => {
           if (event.key === "Enter") {
-            event.preventDefault();
+            preventDefault(event);
             event.currentTarget.blur();
           } else if (event.key === "Escape" && typed !== undefined) {
-            event.preventDefault();
+            preventDefault(event);
             setTyped(undefined);
           }
         }} />

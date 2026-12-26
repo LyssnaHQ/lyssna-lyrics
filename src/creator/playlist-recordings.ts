@@ -1,3 +1,4 @@
+import { cancelEvent, stopPropagation } from "../listen";
 import { readLocal, writeLocal } from "../local-storage";
 import { createElement } from "react";
 import { PlaylistExportMenu } from "./playlist-export-menu";
@@ -84,7 +85,7 @@ export function startPlaylistRecordings(host: Host) {
     const direction = () => getComputedStyle(column).direction === "rtl" ? 1 : -1;
     divider.onpointerdown = event => {
       if (event.button !== 0 || !event.isPrimary) return;
-      event.stopPropagation();
+      stopPropagation(event);
       divider.setPointerCapture(event.pointerId);
       const start = width, sign = direction();
       divider.onpointermove = move => {
@@ -98,8 +99,7 @@ export function startPlaylistRecordings(host: Host) {
     divider.ondblclick = () => resize(112, true);
     divider.onkeydown = event => {
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-      event.preventDefault();
-      event.stopPropagation();
+      cancelEvent(event);
       resize(width + direction() * (event.key === "ArrowLeft" ? -8 : 8), true);
     };
     function detachColumn() {

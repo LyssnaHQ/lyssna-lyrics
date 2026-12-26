@@ -1,3 +1,4 @@
+import { cancelEvent, preventDefault } from "./listen";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { ChevronLeft, ChevronRight, Disc3, MicVocal, Play, RotateCw, UserRound } from "lucide-react";
 import { IS_MAC } from "./creator/environment";
@@ -88,15 +89,13 @@ export function WrappedDeck({ kind, entries, songs, pack, packArt, style, onPick
   function keys(event: KeyboardEvent<HTMLElement>) {
     if (stacked) {
       if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ") || !stack.current) return;
-      event.preventDefault();
-      event.stopPropagation();
+      cancelEvent(event);
       if (!event.repeat) dismissCard(stack.current, 0, -70);
       return;
     }
     const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: entries.length - 1 }[event.key];
     if (next === undefined) return;
-    event.preventDefault();
-    event.stopPropagation();
+    cancelEvent(event);
     choose(next);
   }
 
@@ -313,7 +312,7 @@ function ArtistPackCard({ entry, flipped, border, onFlip }: {
     const label = backFace ? "Show portrait" : "Show stats";
     return <button type="button" className="wrapped-artist-flip" ref={backFace ? backFlip : frontFlip}
       tabIndex={flipped === backFace ? 0 : -1} aria-label={`${label} for ${entry.title}`} title={label}
-      onPointerDown={event => event.preventDefault()} onClick={event => {
+      onPointerDown={preventDefault} onClick={event => {
         moveFocus.current = event.detail === 0;
         if (!moveFocus.current) event.currentTarget.blur();
         onFlip();

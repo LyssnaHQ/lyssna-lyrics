@@ -1,3 +1,4 @@
+import { cancelEvent } from "./listen";
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { ArrowUpDown, Ban, CaseLower, CaseSensitive, CaseUpper, ChartNoAxesColumn, Check, ChevronDown, History, Replace, Rows2, Shuffle, SlidersHorizontal, Sparkles, Sun, Type } from "lucide-react";
 import { useAnchoredPopover } from "./anchored-popover";
@@ -66,8 +67,7 @@ function moveChoiceFocus(event: KeyboardEvent<HTMLDivElement>, preventScroll = t
   const buttons = Array.from(currentTarget.querySelectorAll("button"));
   const index = buttons.findIndex((button) => button === target);
   if (index < 0) return;
-  event.preventDefault();
-  event.stopPropagation();
+  cancelEvent(event);
   const next = key === "Home" ? 0 : key === "End" ? buttons.length - 1
     : (index + (key === "ArrowLeft" || key === "ArrowUp" ? -1 : 1) + buttons.length) % buttons.length;
   buttons[next]?.focus({ preventScroll });

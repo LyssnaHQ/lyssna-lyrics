@@ -1,3 +1,4 @@
+import { cancelEvent, preventDefault } from "./listen";
 import { readLocalJson, writeLocalJson } from "./local-storage";
 import { motionPreference } from "./motion-preference";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
@@ -497,8 +498,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     else if (waitingForAnswer && /^[1-9]$/.test(event.key) && Number(event.key) <= (story?.quiz?.choices.length ?? 0)) {
       answerQuiz(Number(event.key) - 1);
     } else return;
-    event.preventDefault();
-    event.stopPropagation();
+    cancelEvent(event);
   }
 
   function press(event: PointerEvent<HTMLElement>) {
@@ -528,8 +528,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     if (!story || event.defaultPrevented || !(event.target instanceof Element)) return;
     if (event.target.closest(direction < 0 ? ignoreSecondaryNavigation : ignoreNavigation)) return;
     if (direction > 0 && IS_MAC && event.ctrlKey) return;
-    event.preventDefault();
-    event.stopPropagation();
+    cancelEvent(event);
     if (direction < 0) step(-1);
     else if (!held) advance();
   }
@@ -556,7 +555,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
     data-place-scene={placeScene || undefined} data-caption-room={reserveCaptions || undefined} style={storyStyle} onKeyDown={keys}
     onPointerDown={press} onPointerUp={release} onPointerLeave={cancelPress} onPointerCancel={cancelPress}
     onClick={event => clickStory(event, 1)} onContextMenu={event => {
-      if (intro) event.preventDefault();
+      if (intro) preventDefault(event);
       else clickStory(event, -1);
     }}>
     <div className="wrapped-backdrop" aria-hidden="true">
@@ -578,8 +577,7 @@ function WrappedView({ host, account, renderCaptions, nowPlayingOpen, suspended,
         if (!direction) return;
         const next = index + direction;
         if (next < 0 || next >= stories.length) return;
-        event.preventDefault();
-        event.stopPropagation();
+        cancelEvent(event);
         event.currentTarget.querySelectorAll("button")[next]?.focus();
         jump(next);
       }}>
