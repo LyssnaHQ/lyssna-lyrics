@@ -65,10 +65,13 @@ function text(value: unknown, limit = 500) {
 
 function select<T>(items: unknown, limit: number, read: (item: unknown) => T | undefined): T[] {
   if (!Array.isArray(items)) return [];
-  return items.slice(0, limit).flatMap((item) => {
-    const value = read(item);
-    return value === undefined ? [] : [value];
-  });
+  const result: T[] = [];
+  const end = Math.min(items.length, limit);
+  for (let i = 0; i < end; i++) {
+    const value = read(items[i]);
+    if (value !== undefined) result.push(value);
+  }
+  return result;
 }
 
 const color = (value: unknown) =>
@@ -162,6 +165,7 @@ function spotifyMediaUrl(value: unknown) {
 }
 
 function storyVideo(value: unknown, scene = false): WrappedVideo | undefined {
+  if (!value) return;
   const media = record(value);
   const manifest = typeof media.url === "string" ? URL.parse(media.url) : undefined;
   const manifestId = manifest?.origin === "https://spclient.wg.spotify.com" && !manifest.username && !manifest.password
@@ -187,6 +191,7 @@ function packColour(value: unknown) {
 }
 
 function storyPack(value: unknown, artistCards: unknown): WrappedStory["pack"] {
+  if (!value && !Array.isArray(artistCards)) return;
   const pack = record(value);
   const art = {
     wrapper: packPicture(pack.wrapper_image), title: packPicture(pack.title_image), light: packPicture(pack.opening_light),
@@ -233,18 +238,18 @@ function storyQuiz(value: unknown): WrappedQuiz | undefined {
   if (!Array.isArray(quiz.choices)) return;
   const originalAnswer = integer(quiz.answer);
   let answer: number | undefined;
-  const choices = quiz.choices.slice(0, 12).flatMap((item, index) => {
-    const choice = record(item);
+  const choices: WrappedQuiz["choices"] = [];
+  for (let i = 0; i < quiz.choices.length && i < 12; i++) {
+    const choice = record(quiz.choices[i]);
     const name = text(choice.text);
-    if (!name) return [];
-    return [{ text: name, detail: text(choice.detail) || undefined, image: wrappedImage(choice.image),
-      uri: spotifyTrack(choice.uri) ? choice.uri : undefined, index }];
-  });
+    if (!name) continue;
+    if (i === originalAnswer) answer = choices.length;
+    choices.push({ text: name, detail: text(choice.detail) || undefined, image: wrappedImage(choice.image),
+      uri: spotifyTrack(choice.uri) ? choice.uri : undefined });
+  }
   if (!choices.length) return;
-  const found = choices.findIndex(choice => choice.index === originalAnswer);
-  if (found >= 0) answer = found;
   const revealSong = record(quiz.reveal_song);
-  return { choices: choices.map(({ index, ...choice }) => choice), answer,
+  return { choices, answer,
     right: lines(quiz.right), wrong: lines(quiz.wrong), reveal: lines(quiz.reveal),
     revealSong: song({ ...revealSong, preview: revealSong.preview ?? quiz.reveal_audio_url }),
     before: integer(quiz.before), after: integer(quiz.after) };
@@ -287,7 +292,8 @@ function listeningMinutesTiers(story: WrappedStory): WrappedStory {
   const header = story.lines[label];
   if (!header?.boxed) return story;
   let end = label + 1;
-  for (const line of story.lines.slice(end)) {
+  while (end < story.lines.length) {
+    const line = story.lines[end];
     if (line.boxed !== header.boxed || line.size !== header.size ||
         /\p{N}/u.test(line.text) || line.text.split(/\s+/).length > 5) break;
     end++;
