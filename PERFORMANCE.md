@@ -246,6 +246,8 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 6dcdca19 | Skip intermediate arrays while sizing lines | 2,576,315 | 1,331.97 |
 | 6d09c6a2 | Bind repeated JSX tag names once at build time | 2,561,859 | 1,331.17 |
 | 6c4a5e22 | Parse animator presets directly and share the byte decoder | 2,561,839 | 1,331.17 |
+| 9d5dbbf3 | Isolate the Creator row clock and reuse idle rows | 2,562,397 | 1,331.48 |
+| ec34fafd | Compare Genius timing sequences without flat arrays | 2,562,607 | 1,331.59 |
 
 ## Clean builds at 6761838c
 
@@ -618,6 +620,11 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **JSX.** Vite binds 38 repeated HTML and SVG names to the host's createElement, leaving the props and children in place. Reversing the edits restored 2,422 calls across 96 transformed files byte for byte. Matched 200 generated production React 19.3.1 trees, including spread props, keys, refs, empty elements, fragments and arrays. Across 21 alternating pairs, 50,000 small trees took 13.48 vs 13.64 ms and 1,600 larger trees 14.57 vs 14.78 ms. This saves 14,456 bytes with no measured rendering gain. Syntax traversal added about 130 ms to a warm Vite build (323 to 454 ms, nine pairs). A separate parser took about as long. Rejected string aliases, which increased gzip size, and a faster text substitution that could rewrite strings in source.
 - **Preset import.** Compared against 6d09c6a2 using 5,510 generated codes, of which 2,783 were valid. Matched settings, duplicate names and validation errors with both native and fallback decoding, ignoring randomized IDs. Across 13 alternating pairs, 16,000 current imports took 40.91 vs 24.51 ms and 1,800 legacy imports took 36.43 vs 5.66 ms (36.67 vs 6.06 with the fallback). For 55 large legacy imports, 100.73 vs 3.10 ms.
 - **Rebuild.** A clean archive install at 6c4a5e22 reproduced the plugin byte for byte. The events build produced 34,521 bytes. Full plugin including notices measured 1,339,640 gzip bytes vs 1,622,209 for archived master. Node module construction took 90.77 vs 59.20 ms for master and branch in this run (21 alternating pairs). Absolute times vary with machine load. This excludes evaluation and Spotify startup.
+
+## Creator row clock and Genius alignment
+
+- **Row work.** Isolated the compiled Creator row JSX with production React 19.3.1, simulated hook dependencies and a controlled clock. Compared against be12b351. Matched serialized elements and follow targets over 51,840 row visits, 1,440 ticks and 124 editor refreshes, including seeks, overlapping words, split readings, partial timings, empty rows and reversed units. Checked replacement handlers on each refresh and simulated the order of cursor and follow effects. Of those row visits, 48,102 reused the previous element. Thirteen alternating pairs of 120 ticks took 13.14 vs 1.22 ms for 18 lines, 14.97 vs 1.56 ms for 120 lines with windowing, and 15.91 vs 1.77 ms with split readings. Refreshing callbacks every ten ticks took 12.76 vs 2.98 ms. Refreshing every tick varied from slightly slower to slightly faster. The first pass always rebuilt rows with split readings. Checking their timing bounds addressed this. These figures exclude React reconciliation, scheduling and actual scrolling. Verify playback following, keyboard taps and walkthrough transitions in Spotify.
+- **Genius.** Extracted the alignment request from the editor. Compared with 9d5dbbf3 on 1,300 simulated requests and 2,600 seed comparisons, matching request serialization, returned data, voice colors and local fallback decisions. No live requests. Across 13 alternating pairs, preparing and accepting 95 drafts of 40 lines took 8.18 vs 6.87 ms and 11 drafts of 320 lines took 8.90 vs 7.05 ms. Rejecting a retimed first word took 4.46 vs 3.47 and 4.80 vs 3.53 ms respectively. Checking 4,000 nearly unchanged 320-line seeds took 33.33 vs 2.71 ms. Rejected Object.assign for unit fields because it slowed the same small draft batch from 8.59 to 9.07 ms.
 
 ## Follow-up measurements
 
