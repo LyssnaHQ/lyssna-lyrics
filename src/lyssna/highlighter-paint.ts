@@ -135,22 +135,32 @@ function movingOutline(sections: InkSection[], left: number, top: number, tall: 
   }
   const width = Math.max(full, tip.x) - x;
   const height = bottom - y;
-  const point = (px: number, py: number) => `${fixed(px - x, 2)} ${fixed(py - y, 2)}`;
   const startRadius = Math.min(0.14 * em, ((edges[1] ?? tip).x - first.x) / 2, (first.bottom - first.top) / 2);
   const endRadius = Math.min(0.14 * em, (tip.x - (edges.at(-2) ?? first).x) / 2, (tip.bottom - tip.top) / 2);
   let upper = "";
   let lower = "";
   for (let i = 1; i < edges.length - 1; i++) {
-    const above = edges[i];
-    const below = edges[edges.length - 1 - i];
-    upper += "L" + point(above.x, above.top);
-    lower += "L" + point(below.x, below.bottom);
+    const edge = edges[i];
+    const line = "L" + fixed(edge.x - x, 2) + " ";
+    upper += line + fixed(edge.top - y, 2);
+    lower = line + fixed(edge.bottom - y, 2) + lower;
   }
-  const open = `M${point(first.x + startRadius, first.top)}`;
-  const turn = `L${point(tip.x - endRadius, tip.top)}Q${point(tip.x, tip.top)} ${point(tip.x, tip.top + endRadius)}`
-    + `L${point(tip.x, tip.bottom - endRadius)}Q${point(tip.x, tip.bottom)} ${point(tip.x - endRadius, tip.bottom)}`;
-  const close = `L${point(first.x + startRadius, first.bottom)}Q${point(first.x, first.bottom)} ${point(first.x, first.bottom - startRadius)}`
-    + `L${point(first.x, first.top + startRadius)}Q${point(first.x, first.top)} ${point(first.x + startRadius, first.top)}Z`;
+
+  // Traverse the tip downwards and the start upwards to close the outline.
+  function cap(edge: InkEdge, radius: number, direction: 1 | -1) {
+    const outer = fixed(edge.x - x, 2);
+    const inner = fixed(edge.x - direction * radius - x, 2);
+    const a = direction === 1 ? edge.top : edge.bottom;
+    const b = direction === 1 ? edge.bottom : edge.top;
+    const from = fixed(a - y, 2), to = fixed(b - y, 2);
+    return "L" + inner + " " + from + "Q" + outer + " " + from + " "
+      + outer + " " + fixed(a + direction * radius - y, 2)
+      + "L" + outer + " " + fixed(b - direction * radius - y, 2)
+      + "Q" + outer + " " + to + " " + inner + " " + to;
+  }
+  const open = "M" + fixed(first.x + startRadius - x, 2) + " " + fixed(first.top - y, 2);
+  const turn = cap(tip, endRadius, 1);
+  const close = cap(first, startRadius, -1) + "Z";
   return { x, y, width, height, tip, clip: `path("${open}${upper}${turn}${lower}${close}")` };
 }
 

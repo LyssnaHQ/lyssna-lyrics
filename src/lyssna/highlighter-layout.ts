@@ -47,6 +47,7 @@ export interface Stretch extends Box {
 export interface Lane extends Box {
   start: number;
   stretches: Stretch[];
+  shade?: { offset: number; time: number; css: string };
   mask?: { offset: number; from: number; until: number; css: string };
 }
 
@@ -134,9 +135,10 @@ export function pathAt(layout: Layout, pieces: Piece[], time: number) {
 function gradient(stops: [number, number][]) {
   stops.sort((a, b) => a[0] - b[0]);
   if (stops.length === 1) stops.push([stops[0][0] + 1, stops[0][1]]);
-  return `linear-gradient(90deg, ${stops
-    .map(([x, alpha]) => `rgb(0 0 0 / ${fixed(alpha, 3)}) ${fixed(x, 1)}px`)
-    .join(", ")})`;
+  let css = "linear-gradient(90deg";
+  for (const [x, alpha] of stops)
+    css += ", rgb(0 0 0 / " + fixed(alpha, 3) + ") " + fixed(x, 1) + "px";
+  return css + ")";
 }
 
 /** The ink along one row, as a mask in that row's own pixels: each
@@ -199,6 +201,8 @@ export function laneShade(
   em: number,
   time: number,
 ) {
+  const cached = lane.shade;
+  if (cached && cached.offset === offset && cached.time === time) return cached.css;
   const stops: [number, number][] = [];
   for (const stretch of lane.stretches) {
     const piece = pieces[stretch.index];
@@ -218,8 +222,9 @@ export function laneShade(
       );
     }
   }
-  if (!stops.length) return "none";
-  return gradient(stops);
+  const css = stops.length ? gradient(stops) : "none";
+  lane.shade = { offset, time, css };
+  return css;
 }
 
 /** The felt tip's edges never run quite straight: a gently wavering band
