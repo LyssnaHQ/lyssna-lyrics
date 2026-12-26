@@ -1,3 +1,4 @@
+import { requestResult, transactionDone } from "../indexed-db";
 import { localDate } from "../local-date";
 import { readLocal, tryReadLocal, tryWriteLocal } from "../local-storage";
 import { isPacked, packText, unpackText } from "./pack-text";
@@ -167,14 +168,6 @@ export function newVersionDue(
   return leaving || last === undefined || now - last >= VERSION_INTERVAL_MS;
 }
 
-/** Ids of versions past the newest `limit`. */
-function staleVersions(versions: DraftVersion[], limit = VERSION_LIMIT) {
-  return [...versions]
-    .sort((a, b) => b.savedAt - a.savedAt)
-    .slice(limit)
-    .flatMap((version) => (version.id === undefined ? [] : [version.id]));
-}
-
 const saveTime = localDate({ hour: "numeric", minute: "2-digit" });
 const saveDay = localDate({ day: "numeric", month: "short" });
 const saveDate = localDate({ day: "numeric", month: "short", year: "numeric" });
@@ -206,47 +199,41 @@ function openVersions() {
   }));
 }
 
-function done(transaction: IDBTransaction) {
-  return new Promise<void>((resolve, reject) => {
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = transaction.onabort = () => reject(transaction.error);
-  });
+async function readVersions<T>(query: (index: IDBIndex) => IDBRequest<T>) {
+  const db = await openVersions();
+  return requestResult(query(db.transaction("versions").objectStore("versions").index("uri")));
 }
 
 export async function listVersions(uri: string): Promise<DraftVersion[]> {
-  const db = await openVersions();
-  const versions = await new Promise<DraftVersion[]>((resolve, reject) => {
-    const request = db
-      .transaction("versions")
-      .objectStore("versions")
-      .index("uri")
-      .getAll(uri);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
+  const versions = await readVersions(index => index.getAll(uri));
   return versions.sort((a, b) => b.savedAt - a.savedAt);
+}
+
+async function removeVersions(ids: IDBValidKey[]) {
+  if (!ids.length) return;
+  const db = await openVersions();
+  const transaction = db.transaction("versions", "readwrite");
+  const store = transaction.objectStore("versions");
+  for (const id of ids) store.delete(id);
+  await transactionDone(transaction);
 }
 
 export async function addVersion(version: DraftVersion) {
   const db = await openVersions();
   const transaction = db.transaction("versions", "readwrite");
-  transaction.objectStore("versions").add(version);
-  await done(transaction);
-  const stale = staleVersions(await listVersions(version.uri));
-  if (!stale.length) return;
-  const pruning = db.transaction("versions", "readwrite");
-  for (const id of stale) pruning.objectStore("versions").delete(id);
-  await done(pruning);
+  const store = transaction.objectStore("versions");
+  store.add(version);
+  // Count after the insert in the same transaction. Only load full drafts
+  // when pruning, since insertion order need not match the saved timestamps.
+  const count = store.index("uri").count(version.uri);
+  await transactionDone(transaction);
+  if (count.result <= VERSION_LIMIT) return;
+  const versions = await listVersions(version.uri);
+  await removeVersions(versions.slice(VERSION_LIMIT).flatMap(({ id }) => id === undefined ? [] : [id]));
 }
 
 export async function deleteSaves(uri: string) {
   if (!writeDraft(uri, null)) throw new Error("Could not remove the saved draft.");
-  const versions = await listVersions(uri).catch(() => []);
-  if (!versions.length) return;
-  const db = await openVersions();
-  const transaction = db.transaction("versions", "readwrite");
-  for (const version of versions)
-    if (version.id !== undefined)
-      transaction.objectStore("versions").delete(version.id);
-  await done(transaction);
+  const ids = await readVersions(index => index.getAllKeys(uri)).catch(() => []);
+  await removeVersions(ids);
 }
