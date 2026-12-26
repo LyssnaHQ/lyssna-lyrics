@@ -17,37 +17,54 @@ function cityRows(clock: HTMLElement, places: Place[]): CityRow[] {
   });
 
   if (places.some((_, i) => !widths[i])) return [];
+  return arrangeCities(places, widths, width, gap);
+}
+
+function arrangeCities(places: Place[], widths: number[], width: number, gap: number) {
   const rows: CityRow[] = [];
   const shown = places.map(() => 0);
   const ids = places.map((_, i) => i);
   // Give long names first choice of a short companion. Allow repeated
   // countries when a time zone has only one flag or other flags won't fit.
   ids.sort((a, b) => widths[a] - widths[b]);
-  for (const first of [...ids].reverse()) {
+  for (let i = ids.length - 1; i >= 0; i--) {
+    const first = ids[i];
     if (shown[first]) continue;
     const group = [first];
     const flags = new Set([places[first].Flag]);
     let used = widths[first];
-    while (true) {
+    const candidates = ids.filter(id => id !== first);
+    while (candidates.length) {
       const room = width / 0.82 - used - gap;
-      const candidates = ids.filter(i => !group.includes(i) && widths[i] <= room);
-      if (!candidates.length) break;
-      // Reserve space for as many shorter names as still fit. A longer
-      // companion can only replace one if it preserves that count.
+      // Reserve space for as many short names as possible. A longer name
+      // can replace the last one only if it preserves that count.
       let spare = room;
       let count = 0;
       for (const id of candidates) {
-        if (widths[id] > spare) break;
+        if (!(widths[id] <= spare)) break;
         spare -= widths[id] + gap;
         count++;
       }
-      const limit = widths[candidates[count - 1]] + spare + gap;
-      const distance = (i: number) => Math.abs(width - used - gap - widths[i]);
-      const choices = candidates.filter((id, index) => index < count || widths[id] <= limit);
-      choices.sort((a, b) =>
-        Number(flags.has(places[a].Flag)) - Number(flags.has(places[b].Flag)) ||
-        shown[a] - shown[b] || distance(a) - distance(b));
-      const next = choices[0];
+      if (!count) break;
+      const limit = Math.min(room, widths[candidates[count - 1]] + spare + gap);
+      // Candidates stay in width order. Keep the first on a tie.
+      let best = 0;
+      let repeat = flags.has(places[candidates[0]].Flag);
+      const target = width - used - gap;
+      for (let j = 1; j < candidates.length; j++) {
+        const id = candidates[j];
+        if (j >= count && widths[id] > limit) break;
+        const previous = candidates[best];
+        const seen = flags.has(places[id].Flag);
+        const order = Number(seen) - Number(repeat) || shown[id] - shown[previous] ||
+          Math.abs(target - widths[id]) - Math.abs(target - widths[previous]);
+        if (order < 0) {
+          best = j;
+          repeat = seen;
+        }
+      }
+      const next = candidates[best];
+      candidates.splice(best, 1);
       group.push(next);
       flags.add(places[next].Flag);
       used += gap + widths[next];
