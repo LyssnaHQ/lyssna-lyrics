@@ -292,6 +292,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 9a61418d | Keep GraphQL setup in the full Spotify host | 2,539,827 | 1,331.18 |
 | 9a754a97 | Reuse decimal suffixes for SVG coordinates | 2,539,905 | 1,331.21 |
 | bfb4b63d | Reuse unchanged reduced-motion trail geometry | 2,540,293 | 1,331.35 |
+| 951fdcc3 | Reuse hundredths for CSS and SVG | 2,540,361 | 1,331.36 |
+| ae0416d9 | Share outline coordinates and reuse paused shading | 2,540,460 | 1,331.40 |
+| 1b77245f | Keep Highlighter geometry and styles until a pen or syllable moves | 2,541,050 | 1,331.68 |
+| fe5f2548 | Build timed marker pieces directly | 2,541,029 | 1,331.71 |
+| aeafd4a1 | Group rows while reading syllable dimensions | 2,540,996 | 1,331.71 |
 
 ## Clean builds at 6761838c
 
@@ -747,6 +752,14 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **Coordinates.** Matched 2,310,050 native toFixed results across one to five places including adjacent floats, invalid inputs and overflow. Over 21 pairs, 105,000 one-place coordinates took 2.70 to 2.16 ms. Other precisions varied by under 0.10 ms. A 32,768-slot lazy coordinate cache took extra space and ran slower on most moving scenes than ten reusable suffixes. Against 9a61418d, 600 simulated frames took 17.11 to 15.77 ms for 40 moving words, 5.23 to 4.60 ms for 40 static, 20.34 to 19.37 ms for 45 close together and 25.79 to 24.96 ms for 50 moving quickly. Matched 105,596 SVG changes over 8,400 frames.
 - **Reduced motion.** Cache a pair of projected poses per drawn link only while motion is reduced. Width, trim and removal still update independently. Matched the same sequence against 9a754a97 plus 97,532 changes over 8,400 more frames with anchor edits, resizes, angle and motion switches. Across 15 pairs of 600 frames, 40 static words took 4.70 to 2.18 ms and 45 closely spaced static words took 7.67 to 4.05 ms. Moving results were mixed at 15.70 to 16.04, 19.58 to 19.38 and 25.05 to 24.50 ms. Dropped extra spring distance shortcuts with inconsistent gains. These measurements use simulated SVG writes and exclude browser rendering.
 - **Clean build.** Archived bfb4b63d reproduced the working bundle byte for byte. Events remained 34,461 bytes. Full Node gzip 1,339,260 vs 1,622,209 on archived master. Median module construction 30.54 vs 43.40 ms across 21 alternating pairs.
+
+## Highlighter painting and setup
+
+- **Precision.** The formatter matched toFixed for 1,225,040 values across 1 to 5 places, including midpoint neighbors. For 64,000 coordinates at two places, 17-pair median fell from 2.35 to 1.93 ms. Keep 100 small suffix strings.
+- **Painting.** Compared Vite-minified modules to ccfbd7e4 in Node with simulated elements. Matched final styles, classes, children and floating anchors across 10,500 frames including RTL text, motion, resizes, reordered playback and seed changes. Style assignments fell from 165,225 to 75,084 and class toggles from 16,667 to 2,988. Another 21,000 frames with zero widths, resets and motion changes matched. Dropped a slower generic CSS setter and kept typed comparisons. The layer owns its generated spans and uses the existing per-syllable motion invalidation.
+- **Frame cost.** Thirteen alternating pairs of 1,200 frames, median ms. One floating piece 1.72 to 1.05, 12 plain 4.81 to 3.76, 24 in three rows 8.32 to 6.08, 14 moving in two rows 15.60 to 9.01, 18 paused 6.51 to 0.27, five floating with motion 7.52 to 5.83. No browser layout or GPU time included. Accepted a 757-byte increase for painting and formatting.
+- **Line setup.** Matched 45,038 timing comparisons and 500 arrays of next starts, including mixed vocals, Unicode whitespace and early handoffs. Over 7,200 lines of 16 pieces, timed 6.71 to 4.03 ms, untimed 9.67 to 7.41 ms. Across 2,500 simulated layouts, matched all rows and reduced offsetTop reads from 113,306 to 50,816. A find callback slowed long lines. Direct row search took 4.37 vs 4.89 ms for 5,000 layouts of 24 spans.
+- **Clean build.** Archived aeafd4a1 reproduced the bundle with 19 installed packages. Companion 66,312 bytes, event archive 34,461. Full gzip 1,339,636 bytes vs 1,622,209 for archived master. Median Node module construction 31.71 vs 45.18 ms over 21 alternating pairs.
 
 ## Follow-up measurements
 
