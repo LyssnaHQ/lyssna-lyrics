@@ -239,6 +239,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 630e2866 | Generate related slider definitions together | 2,575,697 | 1,331.57 |
 | c7328653 | Merge settings without an intermediate copy | 2,576,003 | 1,331.68 |
 | a205e554 | Read direct flags without full normalization | 2,576,089 | 1,331.66 |
+| 7d91b9a9 | Stop counting Wrapped words at display limits | 2,576,119 | 1,331.84 |
+| 9455738d | Skip duplicate Wrapped counter updates | 2,576,251 | 1,331.87 |
+| ce8f699a | Reuse story layout metadata | 2,576,237 | 1,331.72 |
+| f99f873f | Bound card artwork and reuse download data | 2,576,328 | 1,331.97 |
+| 6dcdca19 | Skip intermediate arrays while sizing lines | 2,576,315 | 1,331.97 |
 
 ## Clean builds at 6761838c
 
@@ -599,6 +604,12 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **Tuning.** Matched 54,000 results against 5984ae8a, including imports of both code formats, invalid settings, duplicate IDs, order and serialized values. All 11 parameter definitions and defaults matched after grouping related sliders. For 2,500 loads, medians fell from 11.14 to 0.62 ms with three presets and 120.11 to 1.00 ms with 40. For 9,000 custom playback settings, 10.10 to 1.91 ms. Reading 300 full settings objects with 40 presets took 26.40 vs 14.23 ms. Nine pairs for loading, 13 for the other timings.
 - **Settings.** Compared 9,500 settings records per change including migrations, unknown fields, property order, denied access and malformed data. Removing legacy keys from the parsed source slowed 900 typical reads from 11.53 to 19.58 ms. Instead overlay defaults once, preserve unknown data properties and keep legacy fields separate. Over 13 pairs against 630e2866, 900 typical reads fell from 10.96 to 8.77 ms, large records from 23.74 to 20.25 ms and small partial records rose from 0.85 to 1.02 ms. Using the direct path for seven unmodified flags then brought 900 typical flag reads from 8.73 to 4.25 ms and missing records from 0.49 to 0.03 ms.
 - **Clean build at a205e554.** The archived branch built to the same SHA-256 after a clean install. The companion measured 78,697 bytes and events 34,456 bytes. With notices, archived master vs branch measured 3,883,072 vs 2,576,089 bytes, 1,622,209 vs 1,340,350 bytes using Node gzip and 44.04 vs 30.61 ms for median Node module parsing over 21 alternating pairs.
+
+## Wrapped story rendering
+
+- **Words.** Minified Vite builds in Node matched 9,800 generated layouts, durations and title checks against 779f8d45. Compared counting and title checks across all UTF-16 code units in context. Scanning ASCII by hand helped short Latin lines but lost on mixed scripts. Using a bounded whitespace regex, medians over 13 alternating pairs of 2,600 durations fell from 5.36 to 2.88 ms with seven story and three reveal lines, and from 52.67 to 2.76 ms at 30 and nine. For 1,300 layouts, 5.19 to 4.17 ms and 15.70 to 12.33 ms respectively.
+- **Counters.** Compared 1,808 simulated animations, including delays, interruptions and reduced motion. All 196,239 frame callbacks matched in display value, tier, color, duration and completion. At 60 Hz a count from 28 to 31 triggered 3 state changes vs 84 and a six-tier count to 123,456 triggered 262 vs 410. At 120 Hz, 3 vs 169 and 517 vs 819. The frame clock stays active during pauses. Counts use mock hooks, excluding React scheduling and browser paint.
+- **Stories.** Compared with 9455738d. Matched 6,800 layouts, serialized component trees and download card data, plus 226 groups of summaries. Across 13 alternating pairs, generating 4,500 large card descriptions fell from 6.42 to 0.58 ms, rankings from 3.57 to 0.55 ms. Generating 1,600 large trees and card descriptions took 17.37 vs 11.19 ms. This excludes image loading, canvas encoding and React reconciliation. Setup now collects the hero and playlist flag once. Initial rankings took 9.99 vs 10.09 ms per 2,600 layouts after removing the intermediate sizing array. The mixed 6,800-layout batch took 24.30 vs 24.16 ms. Changing spread order, Object.assign and explicit copies showed no consistent gain.
 
 ## Follow-up measurements
 
