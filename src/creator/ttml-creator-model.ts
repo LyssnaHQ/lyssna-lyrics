@@ -1,3 +1,4 @@
+import { selectedUnitsByLine } from "./creator-selection";
 import { balanceStyles, headerStyles, OWN_WORD, plain, styleVoice, tokenize, unmark, wordOf, type Token } from "./genius-tokens";
 import { alignWords, sameWord } from "./word-alignment";
 import { lyricDirection } from "../lyssna/text-direction";
@@ -3555,19 +3556,31 @@ export function unitVoice(lines: CreatorLine[], at: Cursor) {
   return sungBy ? voices.indexOf(sungBy) : -1;
 }
 
+// Read a section's voices once, on its first selected line.
+function applyVoice(
+  lines: CreatorLine[],
+  chosen: Set<number> | Map<number, Set<number>>,
+  voice: string,
+  edit: (line: CreatorLine, index: number, first: string) => CreatorLine,
+) {
+  let voices: string[] | undefined;
+  return lines.map((line, index) => {
+    if (line.part) voices = undefined;
+    if (!chosen.has(index)) return line;
+    voices ??= sectionVoices(lines, index);
+    return voices.includes(voice) ? edit(line, index, voices[0]) : line;
+  });
+}
+
 /** Sets who sings each of these lines; the first voice clears it. */
 export function setLineVoice(
   lines: CreatorLine[],
   indexes: Iterable<number>,
   voice: string,
 ): CreatorLine[] {
-  const chosen = new Set(indexes);
-  return lines.map((line, index) => {
-    if (!chosen.has(index)) return line;
-    const voices = sectionVoices(lines, index);
-    if (!voices.includes(voice)) return line;
-    const { sungBy: _, ...rest } = line;
-    return voice === voices[0] ? rest : { ...rest, sungBy: voice };
+  return applyVoice(lines, new Set(indexes), voice, (line, _, first) => {
+    const { sungBy, ...rest } = line;
+    return voice === first ? rest : { ...rest, sungBy: voice };
   });
 }
 
@@ -3577,16 +3590,14 @@ export function setUnitVoice(
   cursors: Cursor[],
   voice: string,
 ): CreatorLine[] {
-  return lines.map((line, index) => {
-    const here = cursors.filter((at) => at.line === index);
-    if (!here.length) return line;
-    const voices = sectionVoices(lines, index);
-    if (!voices.includes(voice)) return line;
-    const lineVoice = line.sungBy ?? voices[0];
+  const chosen = selectedUnitsByLine(cursors);
+  return applyVoice(lines, chosen, voice, (line, index, first) => {
+    const here = chosen.get(index)!;
+    const lineVoice = line.sungBy ?? first;
     return {
       ...line,
       units: line.units.map((unit, at) => {
-        if (!here.some((cursor) => cursor.unit === at)) return unit;
+        if (!here.has(at)) return unit;
         const { sungBy: _, ...rest } = unit;
         return voice === lineVoice ? rest : { ...rest, sungBy: voice };
       }),

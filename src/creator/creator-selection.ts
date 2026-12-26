@@ -2,8 +2,7 @@ import type { CreatorLine, Cursor } from "./ttml-creator-model";
 
 // A selection covers syllables, regardless of which reading part is active.
 // Keep the ordered arrays for edits and index them once for row rendering.
-export function indexSelection(selection: readonly Cursor[]) {
-  if (!selection.length) return () => false;
+export function selectedUnitsByLine(selection: readonly Cursor[]) {
   const byLine = new Map<number, Set<number>>();
   for (const { line, unit } of selection) {
     let units = byLine.get(line);
@@ -13,6 +12,12 @@ export function indexSelection(selection: readonly Cursor[]) {
     }
     units.add(unit);
   }
+  return byLine;
+}
+
+export function indexSelection(selection: readonly Cursor[]) {
+  if (!selection.length) return () => false;
+  const byLine = selectedUnitsByLine(selection);
   return ({ line, unit }: Cursor) => byLine.get(line)?.has(unit) ?? false;
 }
 
