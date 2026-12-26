@@ -1,4 +1,4 @@
-import { wordGroups, type AnimatedWord } from "./lyric-motion";
+import { vocalEnd, wordGroups, type AnimatedWord } from "./lyric-motion";
 import { GRAVITY, gravityPieces, hash, speedMultiplier, wordWindow } from "./space-gravity";
 import type { Lyrics } from "./types";
 
@@ -59,6 +59,7 @@ export function prepareGravity(lyrics: Lyrics) {
     // for the current line fade and the link to the next backing vocal.
     boundaries.add(line.start_ms);
     boundaries.add(line.end_ms);
+    boundaries.add(vocalEnd(line));
     boundaries.add(line.start_ms - GRAVITY.presenceFadeMs);
     if (line.background) boundaries.add(line.start_ms - MAX_LINK_TRAVEL_MS - LINK_LEAD_MS);
     const pieces = wordGroups(line.words).flatMap(gravityPieces).filter((piece) => piece.text);

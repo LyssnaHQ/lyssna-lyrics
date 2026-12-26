@@ -550,6 +550,8 @@ export function SpaceGravityLyrics({
   const [baselineCount, setBaselineCount] = useState<number>(GRAVITY.minVisibleWords);
   const count = Math.round(baselineCount * wordDensity / 100);
   const boundary = lineClock(prepared.boundaries, time);
+  const annotationLines = useMemo(() => hasAnnotations ? activeLines(lyrics.lines, boundary) : [],
+    [hasAnnotations, lyrics.lines, boundary]);
   const anchor = useMemo(() => gravityAnchor(prepared, boundary), [prepared, boundary]);
   const anchorLine = anchor.line;
   const visible = useMemo(() => visibleGravity(prepared, boundary, count, currentLineOnly, anchor),
@@ -938,7 +940,7 @@ export function SpaceGravityLyrics({
         )}
       </div>
       <div className="gravity-credits">
-        {hasAnnotations && activeLines(lyrics.lines, time).flatMap(index => {
+        {annotationLines.flatMap(index => {
           const { reading, translatedLine } = lyrics.lines[index];
           return [reading, translatedLine].map((line, kind) => line && <GravityAnnotation key={`${index}:${kind}`} line={line} time={time} />);
         })}

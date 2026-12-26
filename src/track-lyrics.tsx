@@ -54,8 +54,10 @@ export function WrappedCaptions({ host, uri, preloadedLyrics }: { host: Host; ur
 function WrappedLyricLines({ host, lyrics, playing, offset, settings }: {
   host: Host; lyrics: Lyrics; playing: boolean; offset: number; settings: Settings;
 }) {
-  const time = usePosition(host, playing) + offset;
-  return <LyricsDisplay lyrics={lyrics} positionMs={time} playing={playing} settings={settings} compact captions />;
+  const frameConsumer = useRef<((position: number) => boolean) | undefined>(undefined);
+  const time = usePosition(host, playing, window, host.position, 0, frameConsumer) + offset;
+  return <LyricsDisplay lyrics={lyrics} positionMs={time} playing={playing} settings={settings}
+    frameConsumer={frameConsumer} offset={offset} compact captions />;
 }
 
 function useRenderedLyrics(lyrics: Lyrics | undefined, trackId: string | undefined, duration: number, settings: Settings,
