@@ -1,0 +1,38 @@
+import type { CreatorLine, Cursor } from "./ttml-creator-model";
+
+// A selection covers syllables, regardless of which reading part is active.
+// Keep the ordered arrays for edits and index them once for row rendering.
+export function indexSelection(selection: readonly Cursor[]) {
+  if (!selection.length) return () => false;
+  const byLine = new Map<number, Set<number>>();
+  for (const { line, unit } of selection) {
+    let units = byLine.get(line);
+    if (!units) {
+      units = new Set();
+      byLine.set(line, units);
+    }
+    units.add(unit);
+  }
+  return ({ line, unit }: Cursor) => byLine.get(line)?.has(unit) ?? false;
+}
+
+export function selectRange(lines: CreatorLine[], from: Cursor, to: Cursor) {
+  const forward = from.line < to.line || (from.line === to.line && from.unit <= to.unit);
+  const first = forward ? from : to;
+  const last = forward ? to : from;
+  const words: Cursor[] = [];
+  const spaces: Cursor[] = [];
+  for (let line = first.line; line <= last.line; line++) {
+    const units = lines[line]?.units;
+    if (!units) continue;
+    const start = line === first.line ? Math.max(0, first.unit) : 0;
+    const end = line === last.line ? Math.min(units.length, last.unit + 1) : units.length;
+    for (let unit = start; unit < end; unit++) {
+      const at = { line, unit };
+      // A gap belongs to the following syllable. Leave the leading gap out.
+      if (words.length && unit > 0 && !units[unit].joined) spaces.push(at);
+      words.push(at);
+    }
+  }
+  return { words, spaces };
+}

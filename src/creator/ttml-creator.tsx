@@ -1,3 +1,4 @@
+import { indexSelection, selectRange } from "./creator-selection";
 import { problems, progress } from "./timing-progress";
 import { cursorAt } from "./creator-timeline";
 import { renderUnits, rowLayout, useRowTiming } from "./creator-rows";
@@ -1252,18 +1253,13 @@ export function TtmlCreator({
     setGroup(previous => previous.length ? [] : previous);
     setSpaces(previous => previous.length ? [] : previous);
   }, [lines]);
-  // Picks are single syllables, so one syllable of a word can be picked
-  // without the rest.
-  const inGroup = useCallback((at: Cursor) =>
-    group.some((each) => each.line === at.line && each.unit === at.unit), [group]);
-  const selectedWordGaps = (at: Cursor) => {
+  const inGroup = useMemo(() => indexSelection(group), [group]);
+  const isSpace = useMemo(() => indexSelection(spaces), [spaces]);
+  function selectedWordGaps(at: Cursor) {
     if (group.length < 2 || !inGroup(at)) return [];
-    const selected = new Set(group.map(({ line, unit }) => `${line}:${unit}`));
     return group.filter(({ line, unit }) => unit > 0 && lines[line]?.units[unit]?.joined === false &&
-      selected.has(`${line}:${unit - 1}`));
-  };
-  const isSpace = (at: Cursor) =>
-    spaces.some((each) => each.line === at.line && each.unit === at.unit);
+      inGroup({ line, unit: unit - 1 }));
+  }
   const pickSpace = (event: ReactMouseEvent, at: Cursor) => {
     if (picked.size) return;
     if (event.shiftKey || event.ctrlKey || event.metaKey)
@@ -1278,44 +1274,23 @@ export function TtmlCreator({
     setGroup([]);
   };
   const pickWord = useCallback((at: Cursor, range: boolean) => {
-    const start = at;
-    const base = group.length ? group : [cursor];
     if (range) {
-      const from = cursor;
-      const [first, last] =
-        from.line < start.line ||
-        (from.line === start.line && from.unit <= start.unit)
-          ? [from, start]
-          : [start, from];
-      const picked: Cursor[] = [];
-      for (let line = first.line; line <= last.line; line++)
-        lines[line]?.units.forEach((unit, index) => {
-          if (line === first.line && index < first.unit) return;
-          if (line === last.line && index > last.unit) return;
-          picked.push({ line, unit: index });
-        });
-      setGroup(picked);
-      setSpaces(
-        picked
-          .slice(1)
-          .filter(
-            (at) => at.unit > 0 && !lines[at.line]?.units[at.unit]?.joined,
-          ),
-      );
+      const selection = selectRange(lines, cursor, at);
+      setGroup(selection.words);
+      setSpaces(selection.spaces);
       return;
     }
-    const has = base.some(
-      (each) => each.line === start.line && each.unit === start.unit,
-    );
+    const base = group.length ? group : [cursor];
+    const has = group.length ? inGroup(at) : cursor.line === at.line && cursor.unit === at.unit;
     setGroup(
       has
         ? base.filter(
-            (each) => each.line !== start.line || each.unit !== start.unit,
+            (each) => each.line !== at.line || each.unit !== at.unit,
           )
-        : [...base, start],
+        : [...base, at],
     );
     setCursor(at);
-  }, [cursor, group, lines]);
+  }, [cursor, group, lines, inGroup]);
   const pickModifiedWord = useCallback((event: ReactMouseEvent, at: Cursor) => {
     if (!event.shiftKey && !event.ctrlKey && !event.metaKey) return false;
     if (event.shiftKey && event.detail === 2) return true;
@@ -2033,12 +2008,7 @@ export function TtmlCreator({
       { icon: TimerOff, label: "Clear word timing", run: () => setLines(clearTiming(lines, at)) },
     ], ...(joins.length ? [joins] : []), insertActions(at.line), ...commentActions(at.line, at.unit)];
     const suggestion = suggestSplit(unit.text, learned, unit);
-    const chosen =
-      group.length > 1 &&
-      group.some((each) => each.line === at.line && each.unit === at.unit);
-    const firstChosen = Math.min(
-      ...group.filter((each) => each.line === at.line).map((each) => each.unit),
-    );
+    const chosen = group.length > 1 && inGroup(at);
     return [
       [
         ...moveToPlayhead(at.line),
@@ -2065,7 +2035,7 @@ export function TtmlCreator({
       [
         {
           icon: CornerDownLeft, label: "Move following words to new line",
-          disabled: (chosen ? firstChosen : at.unit) === 0,
+          disabled: chosen ? inGroup({ line: at.line, unit: 0 }) : at.unit === 0,
           run: () => restructure(breakLine(lines, at, false, group)),
         },
         {
