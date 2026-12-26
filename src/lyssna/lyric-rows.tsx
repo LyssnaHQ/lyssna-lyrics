@@ -29,7 +29,7 @@ interface Layout {
 }
 
 interface Playback {
-  distant: Map<number, number> | null | undefined;
+  distant: readonly (number | undefined)[] | null | undefined;
   provisional: boolean;
   rowTime: number;
   scrollBoundary: number;
@@ -89,7 +89,7 @@ export function createLyricRows({
         // first row is also the reference for font and layout changes.
         const measured = distant === null
           ? index > 0 && distance > (provisional ? 4 : 8) ? 0 : undefined
-          : distant?.get(index);
+          : distant?.[index];
         const past = !playing && scrollBoundary >= end;
         // NPV uses the same focus transition at 1/1.6 of the page's text size.
         const blur = !lyrics.synced || captions || playing ? 0 : lineBlur(distance) * (compact ? 0.625 : 1);

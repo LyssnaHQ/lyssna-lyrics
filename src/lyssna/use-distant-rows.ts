@@ -10,7 +10,7 @@ export function useDistantRows(scroll: { current: HTMLDivElement | null }, lyric
   const layout = useMemo(() => ({}), [lyrics, enabled, revision, settings.lyric_size, settings.lyric_font,
     settings.lyrics_font_enabled, settings.lyrics_wide_duet, settings.lyrics_animator, settings.lyrics_simple,
     settings.lyrics_highlighter]);
-  const [snapshot, setSnapshot] = useState<{ layout: object; heights: Map<number, number> }>();
+  const [snapshot, setSnapshot] = useState<{ layout: object; heights: readonly (number | undefined)[] }>();
   useLayoutEffect(() => {
     const container = scroll.current;
     const view = container?.ownerDocument.defaultView;
@@ -18,22 +18,28 @@ export function useDistantRows(scroll: { current: HTMLDivElement | null }, lyric
     const rows = container.querySelectorAll<HTMLElement>(":scope > .lyric-line");
     if (rows.length !== lyrics.lines.length) return;
     const indices = new Map<Element, number>();
-    const heights = new Map<Element, number>();
-    const distant = new Map<number, number>();
+    const heights = new Array<number | undefined>(rows.length);
+    const distant = new Array<number | undefined>(rows.length);
+    let published = false;
     let live = true;
     const publish = () => {
-      setSnapshot({ layout, heights: new Map(distant) });
+      published = true;
+      setSnapshot({ layout, heights: distant.slice() });
     };
     // Leave room for fast scrolling and the marker's first measurement.
     // Active vocals also stay mounted independently of this window.
     const visibility = new view.IntersectionObserver(entries => {
       if (!live) return;
+      // Publish even an empty first window to retire provisional rows.
+      let changed = !published;
       for (const entry of entries) {
         const index = indices.get(entry.target)!;
-        if (entry.isIntersecting) distant.delete(index);
-        else distant.set(index, heights.get(entry.target) ?? 0);
+        const next = entry.isIntersecting ? undefined : heights[index] ?? 0;
+        if (distant[index] === next) continue;
+        distant[index] = next;
+        changed = true;
       }
-      publish();
+      if (changed) publish();
     }, { root: container, rootMargin: provisional ? "160px 0px" : "320px 0px" });
     // A resize or font swap invalidates even the heights of hidden lines.
     // Always keep the first line fully laid out as a font size reference.
@@ -66,17 +72,17 @@ export function useDistantRows(scroll: { current: HTMLDivElement | null }, lyric
         // can measure slightly shorter on every write, moving the scroll anchor.
         if ((row as HTMLElement).style.height) continue;
         const height = entry.borderBoxSize[0]?.blockSize;
-        if (!height || height === heights.get(row)) continue;
-        const previous = heights.get(row);
+        const index = indices.get(row)!;
+        const previous = heights[index];
+        if (!height || height === previous) continue;
         if (row === rows[0] && previous) settle();
         if (previous && !resizeTimer) {
           resized = true;
           if ((row as HTMLElement).offsetTop + height <= container.scrollTop) shift += height - previous;
         }
-        heights.set(row, height);
-        const index = indices.get(row)!;
-        if (distant.has(index)) {
-          distant.set(index, height);
+        heights[index] = height;
+        if (distant[index] !== undefined) {
+          distant[index] = height;
           changed = true;
         }
       }
