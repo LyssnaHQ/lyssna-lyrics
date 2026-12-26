@@ -302,7 +302,9 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const rulerDrag = useRef<RulerDrag>(undefined);
   const rulerTip = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
-  const painted = useRef<{ x: number; readout: number; position: number; time: number; revision: number }>(undefined);
+  type PlayheadFrame = { x: number; shown: number; readout: number; position: number; time: number; revision: number };
+  const painted = useRef<PlayheadFrame>(undefined);
+  const lastTick = useRef<PlayheadFrame>(undefined);
   const hoverLine = useRef<HTMLDivElement>(null);
   const hoverTip = useRef<HTMLDivElement>(null);
   const hoverPoint = useRef<{ x: number; y: number }>(undefined);
@@ -325,7 +327,8 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       setZoom(nextZoom);
     }
     const left = clampScroll(nextScroll, nextZoom);
-    target.current = { zoom: nextZoom, scroll: left };
+    target.current.zoom = nextZoom;
+    target.current.scroll = left;
     if (content.current) content.current.style.transform = `translate3d(${-left}px, 0, 0)`;
     drawRuler.current?.(left);
     drawBeats.current?.(left);
@@ -413,7 +416,6 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     updateViewport(zoom, left);
   }, [canCapture, centered, width, duration, read, offset]);
 
-  const last = useRef<{ shown: number; revision: number }>(undefined);
   // Scrolling away while the song plays holds the view for a while before
   // following the playhead again.
   const browsed = useRef(savedView.spectrum ? performance.now() : -Infinity);
@@ -434,7 +436,9 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
         playing, seekRevision: revision,
       });
     }
-    painted.current = { x, readout, position, time, revision };
+    const frame = { x, shown, readout, position, time, revision };
+    painted.current = frame;
+    return frame;
   };
   useCreatorTick(playing, true, raw => {
     const shown = rulerDrag.current?.position ?? displayPosition(raw);
@@ -443,19 +447,18 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
       const left = clampScroll(shown * nextZoom / 1000 - width / 2, nextZoom);
       if (Math.abs(left - target.current.scroll) >= 0.25) updateViewport(nextZoom, left, true);
     }
-    paintPosition(shown);
+    // Drag and layout paints update the marker between playback ticks.
+    const previous = lastTick.current;
+    const frame = lastTick.current = paintPosition(shown);
     if (centered && hoverPoint.current) paintHover();
-    const revision = seekRevision();
-    const previous = last.current;
-    const jumped = previous && (revision !== previous.revision || Math.abs(shown - previous.shown) > 1000);
-    last.current = { shown, revision };
     if (!width || !canCapture || drag || rulerDrag.current || centered) return;
-    const x = (shown / 1000) * target.current.zoom;
-    const view = target.current.scroll;
-    const outside = x < view || x > view + width - 24;
-    const resting = performance.now() - browsed.current >= FOLLOW_AFTER_MS;
-    if (outside && (jumped || (follow && playing && resting)))
-      updateViewport(target.current.zoom, x - width * 0.1);
+    const { zoom, scroll } = target.current;
+    const x = (shown / 1000) * zoom;
+    const outside = x < scroll || x > scroll + width - 24;
+    if (!outside) return;
+    const jumped = previous && (frame.revision !== previous.revision || Math.abs(shown - previous.shown) > 1000);
+    if (jumped || (follow && playing && performance.now() - browsed.current >= FOLLOW_AFTER_MS))
+      updateViewport(zoom, x - width * 0.1);
   }, 0);
 
   const tileMs = localAudio ? AUDIO_TILE_MS : LIVE_TILE_MS;
