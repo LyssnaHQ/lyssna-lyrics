@@ -26,19 +26,15 @@ function isEnabled() {
   return getSettings().restoreOldDevicePicker;
 }
 
-function isConnectSidebar(element: Element) {
-  return element.matches(CONNECT_SIDEBAR_SELECTOR);
-}
-
 function hideConnectSidebar() {
-  const sidebars = Array.from(document.querySelectorAll<HTMLElement>(CONNECT_SIDEBAR_SELECTOR));
+  const sidebars = document.querySelectorAll<HTMLElement>(CONNECT_SIDEBAR_SELECTOR);
   for (const sidebar of sidebars) {
     sidebar.style.display = "none";
   }
 }
 
 function showConnectSidebar() {
-  const sidebars = Array.from(document.querySelectorAll<HTMLElement>(CONNECT_SIDEBAR_SELECTOR));
+  const sidebars = document.querySelectorAll<HTMLElement>(CONNECT_SIDEBAR_SELECTOR);
   for (const sidebar of sidebars) {
     if (sidebar.style.display === "none") {
       sidebar.style.display = "";
@@ -220,12 +216,8 @@ function installManagedButton(sourceButton: HTMLElement, host: Host) {
 }
 
 function installManagedButtons(root: ParentNode, host: Host) {
-  const sourceButtons = Array.from(
-    root.querySelectorAll<HTMLElement>(CONNECT_BUTTON_SELECTOR)
-  ).filter((button) => !button.matches(CONNECT_PROXY_SELECTOR));
-
-  for (const sourceButton of sourceButtons) {
-    installManagedButton(sourceButton, host);
+  for (const button of root.querySelectorAll<HTMLElement>(CONNECT_BUTTON_SELECTOR)) {
+    if (!button.matches(CONNECT_PROXY_SELECTOR)) installManagedButton(button, host);
   }
 }
 
@@ -284,10 +276,12 @@ export function closeDevicePicker() {
   popupButton = null;
 }
 
-function syncDevicePickerMode(host: Host) {
+function syncDevicePickerMode(host: Host, observer: MutationObserver) {
+  observer.disconnect();
   if (isEnabled()) {
     hideConnectSidebar();
     installManagedButtons(document, host);
+    observer.observe(document.body, { childList: true, subtree: true });
     return;
   }
 
@@ -454,37 +448,31 @@ function onWindowChanged() {
 }
 
 export function startDevicePickerController(host: Host) {
-  syncDevicePickerMode(host);
-
   const observer = new MutationObserver((mutations) => {
+    let sidebarAdded = false;
+    let tooltipAdded = false;
     for (const mutation of mutations) {
+      if (!mutation.addedNodes.length) continue;
       if (mutation.target instanceof Element && mutation.target.closest(".lyssna-lyrics-view, #LyssnaLyricsPage, #SpicyLyricsPage")) continue;
       for (const node of mutation.addedNodes) {
         if (!(node instanceof Element)) continue;
-        if (isEnabled() && (isConnectSidebar(node) || node.querySelector(CONNECT_SIDEBAR_SELECTOR))) {
-          hideConnectSidebar();
+        sidebarAdded ||= node.matches(CONNECT_SIDEBAR_SELECTOR) ||
+          !!(node.firstElementChild && node.querySelector(CONNECT_SIDEBAR_SELECTOR));
+        if (node instanceof HTMLElement && node.matches(CONNECT_BUTTON_SELECTOR) && !node.matches(CONNECT_PROXY_SELECTOR)) {
+          installManagedButton(node, host);
         }
-        if (isEnabled()) {
-          if (node instanceof HTMLElement && node.matches(CONNECT_BUTTON_SELECTOR) && !node.matches(CONNECT_PROXY_SELECTOR)) {
-            installManagedButton(node, host);
-          }
-
-          if (node.querySelector(CONNECT_BUTTON_SELECTOR)) {
-            installManagedButtons(node, host);
-          }
-        }
-        if (popupRoot && (isConnectTooltipRoot(node) || node.querySelector("[data-tippy-root]"))) {
-          hideConnectTooltips();
-        }
+        if (node.firstElementChild) installManagedButtons(node, host);
+        if (popupRoot) tooltipAdded ||= isConnectTooltipRoot(node) || !!node.querySelector("[data-tippy-root]");
       }
     }
-
+    if (sidebarAdded) hideConnectSidebar();
+    if (tooltipAdded) hideConnectTooltips();
     if (popupRoot && popupButton && !popupButton.isConnected) {
       closeDevicePicker();
     }
   });
 
-  observer.observe(document.body, { childList: true, subtree: true });
+  syncDevicePickerMode(host, observer);
 
   document.addEventListener("click", event => onDocumentClick(event, host), true);
   document.addEventListener("keydown", onDocumentKeydown, true);
@@ -493,6 +481,6 @@ export function startDevicePickerController(host: Host) {
   window.addEventListener(SETTINGS_CHANGED_EVENT, (event) => {
     const key = (event as CustomEvent<{ key?: string }>).detail?.key;
     if (key && key !== "restoreOldDevicePicker") return;
-    syncDevicePickerMode(host);
+    syncDevicePickerMode(host, observer);
   });
 }
