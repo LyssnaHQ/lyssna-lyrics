@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Host } from "./host";
+import { setTimeLabel } from "./time-label";
 import { clock, watchPosition } from "./playback";
 
 type SeekState = {
@@ -63,7 +64,7 @@ export function useSeekBar(host: Host, playing: boolean, view: Window, read = ho
       const seconds = Math.floor(shown / 1000);
       if (seconds !== second) {
         second = seconds;
-        label.textContent = clock(shown);
+        setTimeLabel(label, clock(shown));
       }
     };
     return () => { state.paint = undefined; };

@@ -1,3 +1,4 @@
+import { setTimeLabel } from "../time-label";
 import { bytesToHex } from "../hex";
 import { blurOnEnter, cancelEvent, preventDefault, stopPropagation } from "../listen";
 import { readLocalJson, writeLocalJson } from "../local-storage";
@@ -683,7 +684,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     if (rulerTip.current) {
       rulerTip.current.hidden = false;
       rulerTip.current.style.left = `${position / 1000 * zoom - target.current.scroll}px`;
-      rulerTip.current.textContent = formatTime(Math.round(position));
+      setTimeLabel(rulerTip.current, formatTime(position));
     }
     active.audio?.preview(Math.max(0, position - offset));
   };
@@ -847,7 +848,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     if (line.hidden) line.hidden = tip.hidden = false;
     line.style.transform = `translate3d(${left + x}px, 0, 0)`;
     tip.style.translate = `${x}px`;
-    if (tip.textContent !== text) tip.textContent = text;
+    setTimeLabel(tip, text);
   }
   function clearHover() {
     hoverPoint.current = undefined;

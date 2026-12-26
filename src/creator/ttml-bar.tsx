@@ -1,4 +1,5 @@
 import { artistLabel } from "../spotify-song";
+import { setTimeLabel } from "../time-label";
 import { cancelEvent } from "../listen";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AudioLines, ChevronDown, ChevronUp, Gauge, Headphones, Pause, Play, Square } from "lucide-react";
@@ -269,8 +270,8 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
     if (previous?.readout !== readout) {
       wave.current?.setAttribute("aria-valuenow", String(readout));
       const formatted = formatTime(readout);
-      if (time.current) time.current.textContent = formatted.slice(0, -4);
-      if (millis.current) millis.current.textContent = formatted.slice(-4);
+      setTimeLabel(time.current, formatted.slice(0, -4));
+      setTimeLabel(millis.current, formatted.slice(-4));
     }
     if (!playing && previous && !drag.current && (previous.playing || previous.readout !== readout)) {
       logCreatorTiming?.(window, previous.playing ? "pause-marker" : "paused-position", {
@@ -288,7 +289,7 @@ export function TtmlBar({ playing, duration, peaks, spans, onSeek, recording, tr
     if (x === undefined || position === undefined) return;
     hover.current.style.transform = `translate3d(${x}px, 0, 0)`;
     hover.current.style.setProperty("--hover-offset", `${Math.max(-x, Math.min(4, width - x - 84))}px`);
-    hoverLabel.current.textContent = formatTime(position);
+    setTimeLabel(hoverLabel.current, formatTime(position));
   }
 
   const timeAt = (clientX: number) => {
