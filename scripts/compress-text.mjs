@@ -31,15 +31,24 @@ function packGibberish(text) {
 // so the browser needs only one decompression stream during module import.
 export function compressText() {
   const assets = new Map();
-  let sourceRoot;
+  let sourceRoot, assetRoot;
   const moduleId = "virtual:lyssna-assets";
   const placeholder = "__LYSSNA_COMPRESSED_TEXT__";
+  function embed(key, value) {
+    assets.set(key, value);
+    return {
+      code: `import assets from "${moduleId}"; export default assets[${JSON.stringify(key)}];`,
+      map: null,
+    };
+  }
+
   return {
     name: "lyssna-compressed-text",
     apply: "build",
     enforce: "post",
     configResolved(config) {
       sourceRoot = config.root + "/src/";
+      assetRoot = config.root + "/assets/";
     },
     resolveId(id) {
       if (id === moduleId) return "\0" + id;
@@ -49,28 +58,27 @@ export function compressText() {
       return `import { inflate } from "/src/inline-assets.ts";
         export default await inflate("${placeholder}").json();`;
     },
-    transform(code, id) {
+    async transform(code, id) {
+      // Keep the SVG URLs Vite generated. Path collections are default
+      // JSON imports so TypeScript can check every shape name.
+      if (id.startsWith(sourceRoot) && id.endsWith(".paths.json"))
+        return embed(id.slice(sourceRoot.length), JSON.parse(await readFile(id, "utf8")));
+      const svg = id.startsWith(assetRoot) && code.startsWith('export default "data:image/svg+xml,');
       // Vite already minified the CSS and resolved its URLs. Leave small
       // sheets, embedded WOFF2 fonts and unresolved assets alone.
       const stylesheet = id.startsWith(sourceRoot) && id.endsWith(".css?inline");
       const shortcodes = id.endsWith("?raw&shortcodes");
       const gibberish = id.endsWith("?raw&gibberish");
       const script = id.startsWith(sourceRoot) && id.endsWith("?inline-script");
-      if (!stylesheet && !shortcodes && !gibberish && !script) return;
+      if (!svg && !stylesheet && !shortcodes && !gibberish && !script) return;
       if (stylesheet && (code.length < 1024 || code.includes("data:font/") || code.includes("__VITE_ASSET__"))) return;
       const match = /^export default (".*");?$/s.exec(code.trim());
       if (!match && !stylesheet) throw new Error("Could not read asset " + id);
       if (!match) return;
-      const key = shortcodes ? "shortcodes" : gibberish ? "gibberish" : id.slice(sourceRoot.length);
       const text = JSON.parse(match[1]);
-      if (shortcodes) assets.set(key, packPrefixes(text.trimEnd().split(/\r?\n/).map(row => row.split(" "))));
-      else if (gibberish) assets.set(key, packGibberish(text));
-      else assets.set(key, text);
-      return {
-        code: `import assets from "${moduleId}";
-          export default assets[${JSON.stringify(key)}];`,
-        map: null,
-      };
+      if (shortcodes) return embed("shortcodes", packPrefixes(text.trimEnd().split(/\r?\n/).map(row => row.split(" "))));
+      if (gibberish) return embed("gibberish", packGibberish(text));
+      return embed(id.slice(svg ? assetRoot.length : sourceRoot.length), text);
     },
     async renderChunk(code, chunk) {
       if (!code.includes(placeholder)) return;
@@ -88,7 +96,8 @@ export function compressText() {
       sheets.sort((a, b) => assets.get(a).length - assets.get(b).length);
       const icons = keys.filter(key => Array.isArray(assets.get(key)));
       const scripts = keys.filter(key => key.endsWith("?inline-script"));
-      const order = [...sheets, ...icons, ...scripts];
+      const paths = keys.filter(key => key.endsWith(".paths.json") || /\.svg(?:\?.*)?$/.test(key));
+      const order = [...sheets, ...icons, ...paths, ...scripts];
       if (assets.has("gibberish")) order.unshift("gibberish");
       if (assets.has("shortcodes")) order.push("shortcodes");
       if (order.length !== keys.length) throw new Error("Unexpected embedded asset");

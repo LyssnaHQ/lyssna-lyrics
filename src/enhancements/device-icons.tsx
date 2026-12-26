@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { ANDROID, APPLE, LINUX, PLAYSTATION } from "./device-logos";
+// Logo paths from Simple Icons 13.21.0 (CC0 1.0), 24×24 viewBox.
+import logos from "./device.paths.json";
 
 export type DeviceKind =
   | "computer"
@@ -24,10 +25,10 @@ const WINDOWS =
 
 const LOGOS: Partial<Record<Platform, string>> = {
   windows: WINDOWS,
-  mac: APPLE,
-  playstation: PLAYSTATION,
-  linux: LINUX,
-  android: ANDROID,
+  mac: logos.APPLE,
+  playstation: logos.PLAYSTATION,
+  linux: logos.LINUX,
+  android: logos.ANDROID,
 };
 
 function Logo({
