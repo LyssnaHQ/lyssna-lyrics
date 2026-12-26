@@ -1,5 +1,5 @@
 import { rowSelector, spotifyTrackRow } from "../trackRows";
-import { isElementVisible, rootMenuSelector } from "../dom";
+import { isElementVisible, menuSelectors } from "../dom";
 
 type CopyAction = { label: string; copy(uri: string): void; enabled(uri: string): boolean };
 
@@ -9,7 +9,7 @@ function unavailableTrack(target: Element) {
   if (track && track.unavailable) return track;
 }
 
-const visibleMenus = () => Array.from(document.querySelectorAll<HTMLElement>(rootMenuSelector)).filter(isElementVisible);
+const visibleMenus = () => Array.from(document.querySelectorAll<HTMLElement>(menuSelectors.root)).filter(isElementVisible);
 
 export function startUnavailableTrackMenu(actions: CopyAction[]) {
   let close: (() => void) | undefined;

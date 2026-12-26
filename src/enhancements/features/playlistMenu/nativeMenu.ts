@@ -1,5 +1,5 @@
 import { Spicetify } from "../../compat";
-import { encoreMenuRow, getEncoreSubmenu, normalizeText, openEncoreSubmenu } from "../../dom";
+import { menuSelectors, getEncoreSubmenu, normalizeText, openEncoreSubmenu } from "../../dom";
 import {
   ACTION_MATCH_MAX_ATTEMPTS,
   ACTION_MATCH_RETRY_DELAY_MS,
@@ -268,7 +268,7 @@ export function getNestedPopup(parentItem: HTMLElement | null | undefined) {
     return null;
   }
 
-  if (parentItem.matches(encoreMenuRow)) {
+  if (parentItem.matches(menuSelectors.row)) {
     const popupMenu = getEncoreSubmenu(parentItem);
     const popupRoot = popupMenu?.closest<HTMLElement>("[data-trigger='ContextMenuSubmenu'], [data-encore-id='popover']");
     return popupMenu && popupRoot ? { popupMenu, popupRoot } : null;
@@ -326,7 +326,7 @@ export async function ensureNestedPopupReady(parentItem: HTMLElement, button: HT
     return existingPopup;
   }
 
-  const encore = button.matches(encoreMenuRow);
+  const encore = button.matches(menuSelectors.row);
   for (let attempt = 0; attempt <= FOLDER_OPEN_MAX_ATTEMPTS; attempt += 1) {
     if (!isConnectedElement(parentItem) || !isConnectedElement(button)) {
       return null;

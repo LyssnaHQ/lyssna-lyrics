@@ -2,7 +2,7 @@ import { getPlaylistImageFromGraphQL, getPlaylistImageSource, readyPlaylistCover
 import { playlistMenuCover } from "../../playlistFolders";
 import { Spicetify } from "../../compat";
 import { getSetting, type PlaylistFolderEntry } from "../../config";
-import { encoreMenu, encoreMenuRow, useVisibleEncoreMenuOrder } from "../../dom";
+import { menuSelectors, useVisibleEncoreMenuOrder } from "../../dom";
 import {
   ACTION_TRIGGER_DEBOUNCE_MS,
   CUSTOM_CONTAINER_CLASS,
@@ -89,7 +89,7 @@ function buildMenuNodes(state: CustomMenuState) {
   const dividerTemplate = getFirstDividerTemplate(state.sourceContainer);
   const fallbackTemplate = newPlaylistRow?.cloneNode(true) as HTMLElement | undefined;
   fallbackTemplate
-    ?.querySelector(fallbackTemplate.matches(encoreMenuRow)
+    ?.querySelector(fallbackTemplate.matches(menuSelectors.row)
       ? ":scope > div > [data-encore-id='icon']"
       : ":scope > [role='menuitem'] > div:has([data-encore-id='icon'])")
     ?.remove();
@@ -154,7 +154,7 @@ function insertPlaylistImage(row: HTMLElement, source: string | HTMLCanvasElemen
   if (!button) return;
   const label = [...button.children].find(child =>
     child.querySelector(".main-contextMenu-menuItemLabel, [data-encore-id='text'], [data-encore-id='type']"));
-  const encore = button.matches(encoreMenuRow);
+  const encore = button.matches(menuSelectors.row);
   const leading = encore ? label?.previousElementSibling : null;
 
   const imageSlot = document.createElement("div");
@@ -305,7 +305,7 @@ async function triggerNativeAction(state: CustomMenuState, node: ActionMenuNode)
   }
 
   const playlistApi = Spicetify.Platform?.PlaylistAPI;
-  if (!state.rootMenu.matches(encoreMenu) && node.playlistUri && playlistApi?.add) {
+  if (!state.rootMenu.matches(menuSelectors.encore) && node.playlistUri && playlistApi?.add) {
     const selectedTrackUris = getSelectedTrackUrisFromContextMenu(state.rootMenu);
     if (selectedTrackUris.length > 0) {
       try {
@@ -374,7 +374,7 @@ async function triggerNativeAction(state: CustomMenuState, node: ActionMenuNode)
 
 function renderCustomMenu(state: CustomMenuState) {
   clearCustomContainer(state);
-  const encore = state.rootMenu.matches(encoreMenu);
+  const encore = state.rootMenu.matches(menuSelectors.encore);
 
   for (const node of state.nodes) {
     if (node.kind === "divider") {
@@ -545,7 +545,7 @@ export function ensureCustomMenuState(rootMenu: HTMLElement, folders: PlaylistFo
   }
 
   const sourceContainer = getMenuContentContainer(rootMenu);
-  const encore = rootMenu.matches(encoreMenu);
+  const encore = rootMenu.matches(menuSelectors.encore);
   if (encore && sourceContainer === rootMenu) return null;
   const folderSources = folders.map((folder) => getFolderSource(folder));
 

@@ -1,5 +1,5 @@
 import { getSettings, SETTINGS_CHANGED_EVENT, type EnhancementKey } from "../config";
-import { getMenuRowAction, menuActionLabel, normalizeText, rootMenuSelector, toggleElementDisplay, useVisibleEncoreMenuOrder } from "../dom";
+import { getMenuRowAction, menuActionLabel, normalizeText, menuSelectors, toggleElementDisplay, useVisibleEncoreMenuOrder } from "../dom";
 import { observeMenus } from "../observeMenus";
 
 const items = new Map<string, EnhancementKey>([
@@ -29,7 +29,7 @@ function apply() {
   const hidingEntries = settings.hideYourUpdatesSection || [...items.values()].some(key => settings[key] === true);
   document.documentElement.classList.toggle("ll-enhancements-profile-cleanup", hidingEntries);
 
-  for (const menu of document.querySelectorAll<HTMLElement>(`#context-menu [role='menu'], ${rootMenuSelector}`)) {
+  for (const menu of document.querySelectorAll<HTMLElement>(menuSelectors.profile)) {
     const children = [...menu.children] as HTMLElement[];
     const rows = children.map(row => ({
       row,

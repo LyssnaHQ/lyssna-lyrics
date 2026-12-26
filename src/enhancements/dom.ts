@@ -24,12 +24,33 @@ export function isElementVisible(element: HTMLElement) {
   return !!(element.offsetParent || element.getClientRects().length);
 }
 
-export const encoreMenu = "[data-encore-id='menu'][role='menu']";
-export const encoreMenuRow = "[data-encore-id='menuRow']";
-export const rootMenuSelector = `[role='menu'][data-depth='0'], ${encoreMenu}:not([data-depth], [data-trigger='ContextMenuSubmenu'] *)`;
+const encoreMenu = "[data-encore-id='menu'][role='menu']";
+const encoreRow = "[data-encore-id='menuRow']";
+const rootMenu = `[role='menu'][data-depth='0'], ${encoreMenu}:not([data-depth], [data-trigger='ContextMenuSubmenu'] *)`;
+
+export const menuSelectors = {
+  encore: encoreMenu,
+  row: encoreRow,
+  root: rootMenu,
+  section: `${encoreMenu}, [data-encore-id='menuSection']`,
+  profile: `#context-menu [role='menu'], ${rootMenu}`,
+  action: `${encoreRow}, button, [role='menuitem']`,
+  embed: `:is([role='dialog'], [role='menu'][data-depth]:not([data-depth='0'])) :is(button, a, ${encoreRow})`,
+} as const;
+
+export function findElement<T extends HTMLElement = HTMLElement>(
+  root: ParentNode | undefined, selector: string, accept: (node: T) => boolean,
+) {
+  if (!root) return;
+  const nodes = root.querySelectorAll<T>(selector);
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    if (accept(node)) return node;
+  }
+}
 
 export function getMenuRowAction(row: HTMLElement) {
-  return row.matches(encoreMenuRow) ? row : row.querySelector<HTMLElement>(
+  return row.matches(menuSelectors.row) ? row : row.querySelector<HTMLElement>(
     ":scope > :is(.main-contextMenu-menuItemButton, button, a, [role='menuitem'], [role='menuitemcheckbox'])"
   );
 }
@@ -44,15 +65,15 @@ export function getEncoreSubmenuTrigger(menu: HTMLElement) {
   const label = menu.getAttribute("aria-labelledby") ??
     menu.closest("[data-trigger='ContextMenuSubmenu']")?.getAttribute("aria-labelledby");
   const trigger = label && menu.ownerDocument.getElementById(label);
-  return trigger instanceof HTMLElement && trigger.matches(encoreMenuRow) ? trigger : null;
+  return trigger instanceof HTMLElement && trigger.matches(menuSelectors.row) ? trigger : null;
 }
 
 export function getEncoreSubmenu(trigger: HTMLElement) {
   const id = trigger.getAttribute("aria-controls");
   const controlled = id && trigger.ownerDocument.getElementById(id);
-  if (controlled instanceof HTMLElement && controlled.matches(encoreMenu)) return controlled;
-  return [...trigger.ownerDocument.querySelectorAll<HTMLElement>(encoreMenu)]
-    .find(menu => getEncoreSubmenuTrigger(menu) === trigger && isElementVisible(menu));
+  if (controlled instanceof HTMLElement && controlled.matches(menuSelectors.encore)) return controlled;
+  return findElement(trigger.ownerDocument, menuSelectors.encore,
+    menu => getEncoreSubmenuTrigger(menu) === trigger && isElementVisible(menu));
 }
 
 export function openEncoreSubmenu(trigger: HTMLElement, focus = true) {
@@ -64,7 +85,7 @@ export function openEncoreSubmenu(trigger: HTMLElement, focus = true) {
 // React Aria's collection order does not follow DOM moves or hidden rows.
 const encoreNavigation = new WeakSet<HTMLElement>();
 export function useVisibleEncoreMenuOrder(menu: HTMLElement, active = () => true) {
-  if (!menu.matches(encoreMenu) || encoreNavigation.has(menu)) return;
+  if (!menu.matches(menuSelectors.encore) || encoreNavigation.has(menu)) return;
   encoreNavigation.add(menu);
   menu.addEventListener("keydown", event => {
     if (!active() || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) ||

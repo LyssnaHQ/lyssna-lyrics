@@ -1,4 +1,4 @@
-import { encoreMenu, encoreMenuRow, getMenuRowAction, menuActionLabel, normalizeText } from "../../dom";
+import { menuSelectors, getMenuRowAction, menuActionLabel, normalizeText } from "../../dom";
 
 export const CUSTOM_ROOT_CLASS = "spotify-plus-custom-playlist-root";
 export const CUSTOM_SOURCE_CLASS = "spotify-plus-custom-playlist-source";
@@ -119,7 +119,7 @@ export function getMenuDepth(menu: HTMLElement) {
 }
 
 export function getMenuContentContainer(menu: HTMLElement) {
-  if (menu.matches(encoreMenu)) {
+  if (menu.matches(menuSelectors.encore)) {
     return menu.querySelector<HTMLElement>(":scope > [data-encore-id='menuSection']") ?? menu;
   }
   return menu.querySelector<HTMLElement>(":scope > div") ?? menu;
@@ -134,8 +134,8 @@ export function getMenuItemButton(item: HTMLElement) {
 
 export function getMenuItems(scope: ParentNode) {
   if (scope instanceof HTMLElement &&
-      scope.matches(`${encoreMenu}, [data-encore-id='menuSection']`)) {
-    return getMenuChildren(getMenuContentContainer(scope)).filter(row => row.matches(encoreMenuRow));
+      scope.matches(menuSelectors.section)) {
+    return getMenuChildren(getMenuContentContainer(scope)).filter(row => row.matches(menuSelectors.row));
   }
   return Array.from(
     scope.querySelectorAll<HTMLElement>(".main-contextMenu-menuItem, [role='presentation']")

@@ -2,8 +2,8 @@ import type { Host } from "../../host";
 import { kit, Spicetify } from "../compat";
 import { getSetting, SETTINGS_CHANGED_EVENT } from "../config";
 import {
-  encoreMenu, encoreMenuRow, getEncoreSubmenu, getEncoreSubmenuTrigger, getMenuRowAction, isElementVisible,
-  menuActionLabel, normalizeText, openEncoreSubmenu, rootMenuSelector, toggleElementDisplay, useVisibleEncoreMenuOrder,
+  findElement, menuSelectors, getEncoreSubmenu, getEncoreSubmenuTrigger, getMenuRowAction, isElementVisible,
+  menuActionLabel, normalizeText, openEncoreSubmenu, toggleElementDisplay, useVisibleEncoreMenuOrder,
 } from "../dom";
 import { observeMenus } from "../observeMenus";
 import { createContextMenuItem, createContextMenuSubMenu, resetMenuContext } from "./contextMenu";
@@ -75,8 +75,7 @@ function itemLabel(item: HTMLElement) {
 }
 
 function rootMenu() {
-  return Array.from(document.querySelectorAll<HTMLElement>(rootMenuSelector))
-    .find(menu => isElementVisible(menu) && nativeShareItem(menuItems(menu)));
+  return findElement(document, menuSelectors.root, menu => isElementVisible(menu) && !!nativeShareItem(menuItems(menu)));
 }
 
 function menuItems(menu: HTMLElement) {
@@ -91,7 +90,7 @@ function nativeShareItem(items: HTMLElement[]) {
 async function openEmbed(native?: HTMLElement) {
   const button = native && getMenuRowAction(native);
   if (native && button) {
-    const encore = button.matches(encoreMenuRow);
+    const encore = button.matches(menuSelectors.row);
     const submenu = button.hasAttribute("aria-expanded") || button.getAttribute("aria-haspopup") === "menu";
     if (submenu && button.getAttribute("aria-expanded") !== "true") {
       if (encore) openEncoreSubmenu(button, false);
@@ -111,11 +110,9 @@ async function openEmbed(native?: HTMLElement) {
     let clicked = !submenu;
     while (button.isConnected && Date.now() < deadline) {
       const embed = encore && submenu
-        ? [...(getEncoreSubmenu(button)?.querySelectorAll<HTMLElement>(encoreMenuRow) ?? [])].find(matches)
-        : Array.from(native.querySelectorAll<HTMLElement>("[role='menu'] :is(button, a)")).find(matches)
-        ?? Array.from(document.querySelectorAll<HTMLElement>(
-          `:is([role='dialog'], [role='menu'][data-depth]:not([data-depth='0'])) :is(button, a, ${encoreMenuRow})`
-        )).find((element) => isElementVisible(element) && matches(element));
+        ? findElement(getEncoreSubmenu(button), menuSelectors.row, matches)
+        : findElement(native, "[role='menu'] :is(button, a)", matches)
+        ?? findElement(document, menuSelectors.embed, element => isElementVisible(element) && matches(element));
       if (embed) {
         embed.click();
         return;
@@ -135,11 +132,11 @@ async function openEmbed(native?: HTMLElement) {
 
 function forwardEmbed(event: Event) {
   if (event instanceof KeyboardEvent && (event.key !== "Enter" && event.key !== " ")) return;
-  const button = event.target instanceof Element && event.target.closest<HTMLElement>(`${encoreMenuRow}, button, [role='menuitem']`);
+  const button = event.target instanceof Element && event.target.closest<HTMLElement>(menuSelectors.action);
   if (!button || menuActionLabel(button) !== normalizeText(customEmbedLabel)) return;
   const submenu = button.closest<HTMLElement>("[role='menu']");
-  const menu = (submenu && getEncoreSubmenuTrigger(submenu)?.closest<HTMLElement>(rootMenuSelector)) ??
-    button.closest<HTMLElement>(rootMenuSelector) ?? rootMenu();
+  const menu = (submenu && getEncoreSubmenuTrigger(submenu)?.closest<HTMLElement>(menuSelectors.root)) ??
+    button.closest<HTMLElement>(menuSelectors.root) ?? rootMenu();
   const native = menu && nativeShareItem(menuItems(menu));
   if (!native) return;
   // Keep the menu mounted until Spotify has rendered its native Embed action.
@@ -185,7 +182,7 @@ function syncMenu(menu: HTMLElement) {
     toggleElementDisplay(native, refined);
   }
   if (refined || copy) useVisibleEncoreMenuOrder(menu);
-  if (menu.matches(encoreMenu) && native && !menu.dataset.lyssnaShareShortcut) {
+  if (menu.matches(menuSelectors.encore) && native && !menu.dataset.lyssnaShareShortcut) {
     menu.dataset.lyssnaShareShortcut = "true";
     menu.addEventListener("keydown", event => {
       const hidden = menu.querySelector<HTMLElement>(`:scope > [${nativeShareAttribute}]`);
@@ -203,7 +200,7 @@ function syncMenu(menu: HTMLElement) {
 }
 
 function syncMenus() {
-  for (const menu of document.querySelectorAll<HTMLElement>(rootMenuSelector)) {
+  for (const menu of document.querySelectorAll<HTMLElement>(menuSelectors.root)) {
     if (isElementVisible(menu)) syncMenu(menu);
   }
 }

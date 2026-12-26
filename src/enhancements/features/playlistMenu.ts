@@ -4,7 +4,7 @@ import {
   getSettings,
   type PlaylistFolderEntry,
 } from "../config";
-import { encoreMenu, getEncoreSubmenuTrigger, isElementVisible } from "../dom";
+import { menuSelectors, getEncoreSubmenuTrigger, isElementVisible } from "../dom";
 import { observeMenus } from "../observeMenus";
 import { lookupPlaylistUriByName, playlistMenuEntries } from "../playlistFolders";
 import { clearReadyCovers, readyPlaylistCover, warmPlaylistCover } from "../playlist-artwork";
@@ -91,7 +91,7 @@ function isEncorePlaylistSubmenu(menu: HTMLElement) {
   let trigger = getEncoreSubmenuTrigger(menu);
   while (trigger) {
     if (normalizePlaylistMatchText(getItemLabel(trigger)) === "add to playlist") return true;
-    const parent = trigger.closest<HTMLElement>(encoreMenu);
+    const parent = trigger.closest<HTMLElement>(menuSelectors.encore);
     if (!parent || parent === menu) break;
     trigger = getEncoreSubmenuTrigger(parent);
   }
@@ -121,7 +121,7 @@ function syncNativePlaylistCoverArt(rootMenus: HTMLElement[]) {
 
       const uri = getPlaylistUriFromRow(row);
       if (uri) addPlaylistImage(row, uri);
-      else if (menu.matches(encoreMenu)) {
+      else if (menu.matches(menuSelectors.encore)) {
         const label = getItemLabel(row);
         const pending = lookupPlaylistUriByName(label);
         void pending.then(found => {
@@ -142,7 +142,7 @@ function applyPlaylistMenuCleanup() {
   const playlistMenus = menus.filter(menu =>
     rootMenus.includes(menu) || (isElementVisible(menu) && isEncorePlaylistSubmenu(menu)));
   for (const menu of playlistMenus) {
-    if (menu.matches(encoreMenu)) menu.setAttribute("data-lyssna-playlist-menu", "");
+    if (menu.matches(menuSelectors.encore)) menu.setAttribute("data-lyssna-playlist-menu", "");
   }
   syncNativePlaylistCoverArt(playlistMenus);
 
@@ -156,7 +156,7 @@ function applyPlaylistMenuCleanup() {
   cleanupDetachedStates(rootMenus);
 
   for (const menu of rootMenus) {
-    if (menu.matches(encoreMenu) && !folders.some(folder => folder.playlists.length)) {
+    if (menu.matches(menuSelectors.encore) && !folders.some(folder => folder.playlists.length)) {
       releaseCustomMenuState(menu);
       continue;
     }
