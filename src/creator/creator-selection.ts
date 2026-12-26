@@ -1,5 +1,10 @@
 import type { CreatorLine, Cursor } from "./ttml-creator-model";
 
+export function selectedLineIndexes(lines: CreatorLine[], picked: ReadonlySet<number>, active: number) {
+  const indexes = [...picked].filter((index) => lines[index]).sort((a, b) => a - b);
+  return indexes.length ? indexes : lines[active] ? [active] : [];
+}
+
 // A selection covers syllables, regardless of which reading part is active.
 // Keep the ordered arrays for edits and index them once for row rendering.
 export function selectedUnitsByLine(selection: readonly Cursor[]) {

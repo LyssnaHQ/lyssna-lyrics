@@ -1,6 +1,7 @@
 import { downloadBlob } from "../download";
-import { listen } from "../listen";
-import { indexSelection, selectRange } from "./creator-selection";
+import { captureKeys, listen } from "../listen";
+import { indexSelection, selectedLineIndexes, selectRange } from "./creator-selection";
+import { attachLineClipboard, shortcutOverlays, shortcutTargets } from "./line-clipboard";
 import { problems, progress } from "./timing-progress";
 import { cursorAt, singingUnit } from "./creator-timeline";
 import { createTimePills, renderUnits, rowLayout, useRowTiming } from "./creator-rows";
@@ -319,15 +320,6 @@ const SHOW_FIX_SPLITS_KEY = "lyssna.ttml-show-fix-ing-splits";
 type Tab = "write" | "sync" | "preview";
 const HISTORY_LIMIT = 200;
 const WAVEFORM_BUCKETS = 2400;
-const shortcutFields = "input, textarea, select, [role='combobox'], [contenteditable]:not([contenteditable='false'])";
-const editShortcutOverlays = ".lyrics-settings-backdrop, .ttml-recording-popover, .review-panel, .review-resize-handle";
-const shortcutOverlays = `${editShortcutOverlays}, .ttml-spectrum-menu`;
-
-function selectedLineIndexes(lines: CreatorLine[], picked: ReadonlySet<number>, active: number) {
-  const indexes = [...picked].filter((index) => lines[index]).sort((a, b) => a - b);
-  return indexes.length ? indexes : lines[active] ? [active] : [];
-}
-
 const VOICE_CLASS = ["", " sung-second", " sung-third"];
 const WORD_VOICE_CLASS = [" sung-first", " sung-second", " sung-third"];
 const voiceColorStyle = (rgb?: string) => rgb ? { "--ttml-voice-rgb": rgb } as CSSProperties : undefined;
@@ -2287,7 +2279,7 @@ export function TtmlCreator({
     manualTimingCursor.current = undefined;
     const tree = root.getRootNode() as Document | ShadowRoot;
     const active = tree.activeElement;
-    if (active instanceof window.HTMLElement && root.contains(active) && active.matches(shortcutFields)) {
+    if (active instanceof window.HTMLElement && root.contains(active) && active.matches(shortcutTargets.fields)) {
       active.blur();
     }
     const selection = (tree as { getSelection?(): Selection | null }).getSelection?.() ?? window.getSelection();
@@ -2404,115 +2396,9 @@ export function TtmlCreator({
   }, [lines, position, window]);
   useEffect(() => {
     if (!editable || waiting) return;
-    let copiedOnPress = false;
-    let pasteShortcut: "pressed" | "pasted" | "fallback" | undefined;
-    const resetClipboardKeys = () => {
-      copiedOnPress = false;
-      pasteShortcut = undefined;
-    };
-    const isClipboardShortcut = (event: KeyboardEvent) =>
-      (IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) &&
-      !event.shiftKey && !event.altKey && !event.isComposing;
-    const canUseLineClipboard = (event: Event) => {
-      const target = event.composedPath()[0];
-      return target instanceof window.Element && root.contains(target) &&
-        !target.closest(`${shortcutFields}, ${shortcutOverlays}`) &&
-        !root.querySelector(".ttml-menu, .ttml-dialog");
-    };
-    const pasteDestination = () => {
-      const lastPicked = pickedFrom.current;
-      const index = pickedRef.current.has(lastPicked) ? lastPicked : stateRef.current.cursor.line;
-      return linesRef.current[index] ? index : undefined;
-    };
-    const onCopyKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "c") return;
-      const released = event.type === "keyup";
-      if (released && copiedOnPress) {
-        copiedOnPress = false;
-        return;
-      }
-      if (!isClipboardShortcut(event) || event.repeat) return;
-      if (!canUseLineClipboard(event)) return;
-      const tree = root.getRootNode() as Node & { getSelection?(): Selection | null };
-      const selection = tree.getSelection?.() ?? window.getSelection();
-      if (selection?.toString()) return;
-
-      const { cursor } = stateRef.current;
-      const lines = linesRef.current;
-      const selected = selectedLineIndexes(lines, pickedRef.current, cursor.line).map(index => lines[index]);
-      const text = selected.map(textOf).join("\n");
-      if (!text) return;
-      // Spotify's desktop client may consume the press and deliver only the release.
-      copiedOnPress = !released;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      copiedLines.current = { text, lines: selected };
-      void host.copyText(text, window).then(
-        () => notify("Lyrics copied."),
-        () => notify("Lyrics copied within Creator."),
-      );
-    };
-    const onPasteKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "v") return;
-      if (event.type === "keydown") {
-        if (event.repeat || !isClipboardShortcut(event) || !canUseLineClipboard(event)) return;
-        pasteShortcut = "pressed";
-        // Leave the browser's native paste available while blocking Spotify's shortcut handlers.
-        event.stopImmediatePropagation();
-        return;
-      }
-      const press = pasteShortcut;
-      pasteShortcut = undefined;
-      if (press === "pasted") {
-        event.stopImmediatePropagation();
-        return;
-      }
-      if (press !== "pressed" && !isClipboardShortcut(event)) return;
-      if (!canUseLineClipboard(event)) return;
-      const after = pasteDestination();
-      const copied = copiedLines.current;
-      if (after === undefined || !copied) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      pasteShortcut = "fallback";
-      insertCopiedLines(after, copied.lines);
-    };
-    const onPaste = (event: ClipboardEvent) => {
-      if (!canUseLineClipboard(event)) return;
-      if (pasteShortcut === "fallback") {
-        pasteShortcut = undefined;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        return;
-      }
-      const text = event.clipboardData?.getData("text/plain").replace(/\r\n?/g, "\n");
-      if (!text) return;
-      const copied = copiedLines.current;
-      const copies = copied?.text === text ? copied.lines : parseText(text, { bareSections: true });
-      const after = pasteDestination();
-      if (after === undefined || !copies.length) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      pasteShortcut = "pasted";
-      insertCopiedLines(after, copies);
-    };
-    const resetPasteAfterClick = () => { if (pasteShortcut === "fallback" || pasteShortcut === "pasted") pasteShortcut = undefined; };
-    window.addEventListener("keydown", onCopyKey, true);
-    window.addEventListener("keyup", onCopyKey, true);
-    window.addEventListener("keydown", onPasteKey, true);
-    window.addEventListener("keyup", onPasteKey, true);
-    window.addEventListener("paste", onPaste, true);
-    window.addEventListener("pointerdown", resetPasteAfterClick, true);
-    window.addEventListener("blur", resetClipboardKeys);
-    return () => {
-      window.removeEventListener("keydown", onCopyKey, true);
-      window.removeEventListener("keyup", onCopyKey, true);
-      window.removeEventListener("keydown", onPasteKey, true);
-      window.removeEventListener("keyup", onPasteKey, true);
-      window.removeEventListener("paste", onPaste, true);
-      window.removeEventListener("pointerdown", resetPasteAfterClick, true);
-      window.removeEventListener("blur", resetClipboardKeys);
-    };
+    return attachLineClipboard({
+      window, root, host, notify, insertCopiedLines, copiedLines, linesRef, pickedFrom, pickedRef, stateRef,
+    });
   }, [editable, waiting, host, insertCopiedLines, notify, root, window]);
   useLayoutEffect(() => {
     const insertEmDash = (event: KeyboardEvent) => {
@@ -2583,7 +2469,7 @@ export function TtmlCreator({
       const inEditor = target instanceof window.Element &&
         (path.includes(root) || target === document.body || target === document.documentElement ||
           path.some(node => node instanceof window.Element && node.matches(creatorPlaybarSelector))) &&
-        !target.closest(editShortcutOverlays) &&
+        !target.closest(shortcutTargets.dialogs) &&
         !root.querySelector(".ttml-dialog, .lyrics-settings-backdrop");
       const native = target instanceof window.HTMLTextAreaElement ||
         (target instanceof window.HTMLElement && target.isContentEditable) ||
@@ -2618,15 +2504,11 @@ export function TtmlCreator({
     };
     root.addEventListener("input", rememberTextUndo, true);
     root.addEventListener("focusout", clearTextUndo);
-    window.addEventListener("keydown", onEditShortcut, true);
-    window.addEventListener("keyup", onEditShortcut, true);
-    window.addEventListener("blur", clearPressed);
+    const removeKeys = captureKeys(window, onEditShortcut, clearPressed);
     return () => {
       root.removeEventListener("input", rememberTextUndo, true);
       root.removeEventListener("focusout", clearTextUndo);
-      window.removeEventListener("keydown", onEditShortcut, true);
-      window.removeEventListener("keyup", onEditShortcut, true);
-      window.removeEventListener("blur", clearPressed);
+      removeKeys();
     };
   }, [track, draftPreview, textMode, previewing, waiting, root, window, document, undo, redo, selectAllLines]);
   useEffect(() => {
@@ -2702,7 +2584,7 @@ export function TtmlCreator({
       }
       // Shortcuts take Cmd on macOS, where Ctrl is no modifier of ours.
       if (
-        target.closest(shortcutFields) ||
+        target.closest(shortcutTargets.fields) ||
         event.altKey ||
         (IS_MAC ? event.ctrlKey : event.metaKey)
       ) {
@@ -2897,14 +2779,7 @@ export function TtmlCreator({
         } else event.stopPropagation();
       }
     };
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("keyup", onKey, true);
-    window.addEventListener("blur", clearPressed);
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("keyup", onKey, true);
-      window.removeEventListener("blur", clearPressed);
-    };
+    return captureKeys(window, onKey, clearPressed);
   }, [
     editable,
     waiting,
@@ -4284,7 +4159,7 @@ export function TtmlCreator({
             onClick={(event) => {
               if (
                 (event.target as Element).closest(
-                  `.ttml-unit, .ttml-chip, .ttml-space, ${shortcutFields}`,
+                  `.ttml-unit, .ttml-chip, .ttml-space, ${shortcutTargets.fields}`,
                 )
               )
                 return;
@@ -4421,7 +4296,7 @@ export function TtmlCreator({
                   onPointerDown={(event) => {
                     event.currentTarget.draggable = !textLocked && !(
                       event.target as Element
-                    ).closest(`button, ${shortcutFields}`);
+                    ).closest(`button, ${shortcutTargets.fields}`);
                   }}
                   onDragStart={(event) =>
                     event.target === event.currentTarget &&

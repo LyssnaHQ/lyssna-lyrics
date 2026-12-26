@@ -15,3 +15,15 @@ export function listen(target: EventTarget, type: string, listener: EventListene
   target.addEventListener(type, listener, options);
   return () => target.removeEventListener(type, listener, options);
 }
+
+/** Spotify may deliver a shortcut on release alone. Clear held keys on blur. */
+export function captureKeys(view: Window, onKey: (event: KeyboardEvent) => void, reset: () => void) {
+  view.addEventListener("keydown", onKey, true);
+  view.addEventListener("keyup", onKey, true);
+  view.addEventListener("blur", reset);
+  return () => {
+    view.removeEventListener("keydown", onKey, true);
+    view.removeEventListener("keyup", onKey, true);
+    view.removeEventListener("blur", reset);
+  };
+}

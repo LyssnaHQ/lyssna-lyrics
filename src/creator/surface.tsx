@@ -1,4 +1,4 @@
-import { listen } from "../listen";
+import { captureKeys, listen } from "../listen";
 import { playbackIsLocal, useLocalDevice } from "../spotify-connect";
 import { diagnosticLoggingEnabled, logCreatorTiming } from "../diagnostics";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
@@ -880,14 +880,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
     }
 
     const resetSpace = () => { spaceDown = false; };
-    view.addEventListener("keydown", onSpace, true);
-    view.addEventListener("keyup", onSpace, true);
-    view.addEventListener("blur", resetSpace);
-    return () => {
-      view.removeEventListener("keydown", onSpace, true);
-      view.removeEventListener("keyup", onSpace, true);
-      view.removeEventListener("blur", resetSpace);
-    };
+    return captureKeys(view, onSpace, resetSpace);
   }, [audioForSong, previewing, waiting, view]);
 
   const playClip = useCallback(async (uri: string, from: number, end: number) => {
