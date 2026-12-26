@@ -7,13 +7,22 @@ import { syllableGuide } from "./syllable-guide";
 const speechOffsets = new Map<string, number[]>();
 const EDGE = /^[\p{P}\p{S}]$/u;
 
+// String indexes already count code points when there are no surrogate pairs.
+function characters(text: string) {
+  return /[\uD800-\uDBFF]/.test(text) ? Array.from(text) : text;
+}
+
+function span(chars: string | string[], start: number, end?: number) {
+  return typeof chars === "string" ? chars.slice(start, end) : chars.slice(start, end).join("");
+}
+
 function core(text: string) {
-  const chars = Array.from(text);
+  const chars = characters(text);
   let start = 0;
   let end = chars.length;
   while (start < end && EDGE.test(chars[start])) start++;
   while (end > start && EDGE.test(chars[end - 1])) end--;
-  return { chars, start, end, word: chars.slice(start, end).join("") };
+  return { chars, start, end, word: span(chars, start, end) };
 }
 
 /** Character offsets inside `text` where its syllables meet. */
@@ -22,7 +31,7 @@ function boundariesFromParts(parts: string[]): number[] {
   let at = 0;
   for (let i = 0; i + 1 < parts.length; i++) {
     const part = parts[i];
-    at += /[\uD800-\uDBFF]/.test(part) ? Array.from(part).length : part.length;
+    at += characters(part).length;
     out.push(at);
   }
   return out;
@@ -54,10 +63,10 @@ function speechSplit(word: string): string[] {
 // Only normalize shared dictionary keys. Apply the cuts to the original lyrics.
 export const normalizeApostrophes = (word: string) => word.replace(/[\u2018\u2019]/g, "'");
 
-function dictionarySplit(word: string): string[] | null {
+function dictionaryCuts(word: string): number[] | null {
   const key = normalizeApostrophes(word.toLowerCase());
   const { dictionary, single_sound, fallbacks } = syllableGuide();
-  if (single_sound.test(key)) return [word];
+  if (single_sound.test(key)) return [];
   let entry = dictionary[key];
   if (entry === undefined) {
     for (const { suffix, replace } of fallbacks) {
@@ -68,17 +77,15 @@ function dictionarySplit(word: string): string[] | null {
   }
   if (entry === undefined) return null;
   const lengths = typeof entry === "number" ? [entry] : entry;
-  const chars = Array.from(word);
-  const parts: string[] = [];
-  let start = 0;
+  const size = characters(word).length;
+  const cuts: number[] = [];
+  let offset = 0;
   for (const length of lengths) {
-    const end = start + length;
-    if (end <= start || end >= chars.length) break;
-    parts.push(chars.slice(start, end).join(""));
-    start = end;
+    if (length <= 0 || offset + length >= size) break;
+    offset += length;
+    cuts.push(offset);
   }
-  parts.push(chars.slice(start).join(""));
-  return parts.filter(Boolean);
+  return cuts;
 }
 
 export type LearnedSplits = Record<string, number[]>;
@@ -119,10 +126,9 @@ function speechCorrection(text: string, word: string, start: number, parts: stri
 export function correctedSplit(parts: string[], learned: LearnedSplits): string[] | undefined {
   const text = parts.join("");
   const { word, start, end } = core(text);
-  const saved = learned[learnedKey(text)];
+  const saved = learned[normalizedKey(word)];
   if (!Array.isArray(saved) && syllableGuide().single_sound.test(word)) return [text];
-  const known = Array.isArray(saved) ? undefined : dictionarySplit(word);
-  const rule = known ? boundariesFromParts(known) : saved;
+  const rule = Array.isArray(saved) ? saved : dictionaryCuts(word);
   if (!Array.isArray(rule)) return speechCorrection(text, word, start, parts);
   if (rule.some((at, i) => !Number.isInteger(at) || at <= (rule[i - 1] ?? 0) || at >= end - start)) return parts;
   const cuts = rule.map(at => start + at);
@@ -259,9 +265,9 @@ function initialCuts(word: string): number[] | undefined {
   const guide = syllableGuide();
   if (!letters.length || letters.length > guide.initials_max_letters) return;
   if (letters.length > 1) {
-    const known = dictionarySplit(letters);
+    const known = dictionaryCuts(letters);
     if (known) {
-      if (known.length !== letters.length) return;
+      if (known.length + 1 !== letters.length) return;
     } else if (!guide.consonant_initials.test(letters) || guide.not_initials.test(letters)) {
       return;
     }
@@ -272,8 +278,8 @@ function initialCuts(word: string): number[] | undefined {
 
 function syllableSplit(word: string) {
   if (!/[a-z]/i.test(word)) return [];
-  const known = dictionarySplit(word);
-  if (known) return boundariesFromParts(known);
+  const known = dictionaryCuts(word);
+  if (known) return known;
   if (/[A-Z\d.]/.test(word)) {
     const initials = initialCuts(word);
     if (initials) return initials;
@@ -298,7 +304,7 @@ function hyphenSplit(word: string) {
   for (const part of word.split("-")) {
     if (at) out.push(at);
     out.push(...syllableSplit(part).map((inside) => inside + at));
-    at += Array.from(part).length + 1;
+    at += characters(part).length + 1;
   }
   return out;
 }
@@ -320,31 +326,40 @@ export function repeatedPieces(text: string): string[] {
   const pieces = parts.map((part, index) =>
     index < parts.length - 1 ? `${part}-` : part,
   );
-  pieces[0] = chars.slice(0, start).join("") + pieces[0];
-  pieces[pieces.length - 1] += chars.slice(end).join("");
+  pieces[0] = span(chars, 0, start) + pieces[0];
+  pieces[pieces.length - 1] += span(chars, end);
   return pieces;
 }
 
 /** `text` cut at the given character offsets. */
 export function cutAt(text: string, offsets: number[]): string[] {
-  const chars = Array.from(text);
-  const sorted = [...new Set(offsets)]
-    .filter((at) => at > 0 && at < chars.length)
-    .sort((a, b) => a - b);
+  if (!offsets.length) return [text];
+  const chars = characters(text);
+  // Suggested cuts are already ordered. Only sort a copy for unordered input.
+  let cuts = offsets;
+  for (let i = 1; i < cuts.length; i++) {
+    if (!(cuts[i] >= cuts[i - 1])) {
+      cuts = offsets.filter(at => at > 0 && at < chars.length).sort((a, b) => a - b);
+      break;
+    }
+  }
   const parts: string[] = [];
   let start = 0;
-  for (const end of [...sorted, chars.length]) {
-    parts.push(chars.slice(start, end).join(""));
-    start = end;
+  for (const end of cuts) {
+    if (end > start && end < chars.length) {
+      parts.push(span(chars, start, end));
+      start = end;
+    }
   }
+  parts.push(span(chars, start));
   return parts;
 }
 
 /** Offsets relative to the word core, so "Hello?" and "hello" share a rule. */
 export function learnFrom(text: string, offsets: number[]) {
-  const { start, end } = core(text);
+  const { start, end, word } = core(text);
   return {
-    key: learnedKey(text),
+    key: normalizedKey(word),
     offsets: offsets
       .map((at) => at - start)
       .filter((at) => at > 0 && at < end - start)
