@@ -157,8 +157,9 @@ export function compressText() {
       const sheets = keys.filter(key => key.endsWith(".css?inline"));
       sheets.sort((a, b) => assets.get(a).length - assets.get(b).length);
       const scripts = keys.filter(key => key.endsWith("?inline-script"));
-      const paths = keys.filter(key => key.endsWith(".paths.json") || /\.svg(?:\?.*)?$/.test(key));
-      const groups = [scripts, sheets, paths];
+      const images = keys.filter(key => /\.svg(?:\?.*)?$/.test(key));
+      const paths = keys.filter(key => key.endsWith(".paths.json"));
+      const groups = [scripts, sheets, images, paths];
       if (assets.has("gibberish")) groups.push(["gibberish"]);
       if (assets.has("shortcodes")) groups.push(["shortcodes"]);
       const { sections, slots } = assetTable(assets, groups, icons);
