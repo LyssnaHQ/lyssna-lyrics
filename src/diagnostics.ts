@@ -42,7 +42,9 @@ export function setDiagnosticLogging(enabled: boolean) {
 
 function plainFields(fields: DiagnosticFields): DiagnosticFields {
   const result: DiagnosticFields = {};
-  for (const [key, value] of Object.entries(fields)) {
+  for (const key in fields) {
+    if (!Object.hasOwn(fields, key)) continue;
+    const value = fields[key];
     if (value === null || typeof value === "string" || typeof value === "boolean" ||
       (typeof value === "number" && Number.isFinite(value))) result[key] = value;
   }
@@ -51,17 +53,21 @@ function plainFields(fields: DiagnosticFields): DiagnosticFields {
 
 // Only pass fixed labels, flags and measurements. Keep raw keys, DOM text and identifiers out.
 function recordDiagnostic(area: Area, event: string, details: DiagnosticFields = {}) {
+  appendDiagnostic(area, event, plainFields(details));
+}
+
+function appendDiagnostic(area: Area, event: string, details: DiagnosticFields) {
   const buffer = entries[area];
-  if (buffer.length === limit) {
-    buffer.shift();
-    dropped[area]++;
-  }
-  buffer.push({ sequence: ++sequence, time: new Date().toISOString(), area, event, details: plainFields(details) });
+  const entry = { sequence: ++sequence, time: new Date().toISOString(), area, event, details };
+  // Exports sort by sequence, so overwriting the oldest slot is sufficient.
+  if (buffer.length < limit) buffer.push(entry);
+  else buffer[dropped[area]++ % limit] = entry;
 }
 
 function recordCreatorTiming(view: Window, event: string, details: DiagnosticFields) {
-  const entry = { ...plainFields(details), timestampMs: view.performance.timeOrigin + view.performance.now() };
-  recordDiagnostic("creator", event, entry);
+  const entry = plainFields(details);
+  entry.timestampMs = view.performance.timeOrigin + view.performance.now();
+  appendDiagnostic("creator", event, Number.isFinite(entry.timestampMs) ? entry : plainFields(entry));
   // A local DevTools session can install this binding while collecting Windows audio timing.
   const sink = (view as Window & { __lyssnaCreatorTiming?: (entry: string) => void }).__lyssnaCreatorTiming;
   if (typeof sink === "function") {
