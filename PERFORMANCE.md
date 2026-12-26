@@ -377,6 +377,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 998e54b5 | Reuse decoded tiles and avoid redundant eviction scans | 2,528,490 | 1,334.55 |
 | 4c010c41 | Extract tile loading and reuse the visible layer | 2,528,767 | 1,334.51 |
 | 70092495 | Track pending spectrum reads by index | 2,528,825 | 1,334.54 |
+| acdece7f | Reuse lead order and sort backing vocals in smaller groups | 2,529,164 | 1,334.70 |
+| e37aa414 | Compact generated browser call wrappers | 2,528,782 | 1,334.71 |
+| 5012f77a | Share JSX tag binding and shorten prop factories | 2,527,926 | 1,334.78 |
 
 ## Clean builds at 6761838c
 
@@ -1005,6 +1008,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Viewport.** Compared 16,500 simulated updates with afa069ba including scrolls, zoom, resolutions, recording changes, missing reads, failures and cancellation. Matched requests, cleanup, geometry and tile data. Reused 40,137 of 54,184 React elements. Across 17 alternating pairs of 2,400 updates in 28-pixel steps, local audio took 9.07 vs 3.58 ms, pitch 5.27 vs 1.47 ms, live 3.01 vs 1.40 ms, fallback resolution 17.21 vs 2.78 ms and missing tiles 22.79 vs 6.03 ms. The last change alone took 5.88 vs 5.07 ms for missing tiles. Uses production React element creation with simulated hooks. Excludes reconciliation, decoding and painting.
 - **Rejected packaging changes.** Combining tag and props helpers for 18 layouts saved 1,769 bytes and 357 gzip bytes but constructing 3,700 large synthetic React trees took 6.85 vs 7.52 ms. A fixed argument count across eight layouts saved 946 bytes but added 289 gzip bytes. Additional fixed or CSS-aligned deflate boundaries saved at most 24 base64 bytes.
 - **Build.** Clean 70092495 reproduced the module byte for byte and compiled the companion and seasonal builds. With notices the module took 1,342,467 bytes in Node gzip. Node module construction across 21 alternating pairs took 54.67 ms on archived master and 38.38 ms here.
+
+## Vocal ordering and generated helpers
+
+- **Lanes.** Matched 450,660 row layouts on 6,000 generated drafts against 7260f5a8, including equal starts, reversed words, repeated lines and missing timings. Reuse a frozen layout for solo rows. Cache one more field per line for the last start of an ordered run. A first pass that sorted all backing words when any starts crossed slowed shuffled backing vocals from 78.15 to 89.08 ms. Sorting only overlapping groups also lets the common case skip one record per word.
+- **Edits.** In 13 alternating pairs on warm minified Vite builds, 86 single-row variants of a 500-line draft with 12 words per line took 0.54 vs 0.41 ms solo, 6.43 vs 5.64 ms with backing, 22.17 vs 21.40 ms dense and 18.67 vs 15.82 ms backing alone. Shuffled leads fell from 10.63 to 6.56 ms, shuffled backing from 76.32 to 41.79 ms. Includes layout calculation only.
+- **Wrappers.** Reversing 27 arrow helpers reproduced the previous minified JavaScript. Matched 12,150 simulated host calls with varying receivers, arities and errors. Calling injected methods by their unqualified names made the helpers recurse. Kept globalThis. All 76 JSX helpers matched 12,920 comparisons with the rest of the unminified module unchanged. Across 21 alternating pairs, 3,700 synthetic production React trees took 7.74 vs 7.70 ms. These two changes saved 1,238 bytes raw. Tag and props helpers alone added 15 bytes in Node gzip.
+- **Build.** Clean 5012f77a reproduced the plugin byte for byte and built both companion artifacts. With notices, Node gzip grew 162 bytes to 1,342,629 since 70092495. Module construction took 51.07 ms on archived master and 35.64 ms here across 21 alternating pairs.
 
 ## Follow-up measurements
 
