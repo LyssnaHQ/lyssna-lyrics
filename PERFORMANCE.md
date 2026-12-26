@@ -99,6 +99,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 26423669 | Reuse draft readings during drag previews | 2,613,405 | 1,339.47 |
 | c8456213 | Share common CSS between views | 2,612,257 | 1,338.66 |
 | 33ed84c0 | Align deflate blocks with asset groups | 2,610,065 | 1,335.93 |
+| 00aa8477 | Score imported readings with bit vectors | 2,610,572 | 1,336.32 |
+| aa2cf27a | Index lowercase letters per import | 2,610,615 | 1,336.35 |
+| 8e619008 | Bound the search by the best distance | 2,610,637 | 1,336.39 |
+| 1b992492 | Reuse repeated lines and adjacent pairs | 2,610,990 | 1,336.56 |
+| 090f7bb5 | Score short readings in one block | 2,611,239 | 1,336.72 |
 
 ## Clean builds at 6761838c
 
@@ -228,6 +233,13 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Vocal layout.** Compared 206,845 layouts with 98e0fd0f, including tied words, missing timings, repeated lines and reversed drafts. Eleven-run medians for 120 single-row edits in 500 lines of 12 words fell from 3.85 to 0.79 ms for solo leads, 7.41 to 5.15 ms with backing, 9.95 to 7.80 ms for dense lines, 17.20 to 16.81 ms shuffled and 31.40 to 27.94 ms for backing only. Filtering a second lead index slightly slowed shuffled edits.
 - **Reading visibility.** Compared 31,500 decisions in three romanization modes with 77d03f32, including a new draft during the drag. Simulated the memo dependencies with the bundled edit functions. Across 11 runs with readings off and no authored readings, 240 edits plus visibility checks fell from 7.49 to 0.10 ms for 500 lines and 26.07 to 0.27 ms for 2,000. This excludes React rendering.
 - **Assets.** Reassembling the shared CSS reproduced all 182 earlier entries. Compared 720 group orders before splitting gzip blocks by content. Keeping the same sliding window across blocks saved another 1,188 module bytes for grouped content and 1,004 for the reading table. Median group packing time over 21 runs was 10.66 ms versus 10.84 ms. Verified all 186 entries in Node, both worker sources, all 56,075 reading bytes and identical code outside the payloads against c8456213. An isolated install and build reproduced the entire 33ed84c0 module by SHA-256. The separate event build remained 34,493 bytes.
+
+## Romanization imports
+
+- **Alignment.** Compared edit distance and every boundary with b67c59d0 for 128,772 short binary pairs and 9,984 varied pairs up to 385 pattern letters. Also checked random score limits. Original tie order is diagonal, up, then left. The winner's trace uses two bits per cell with padding to 32 pattern rows. A 64 by 128 alignment needs 2,048 trace bytes versus 16,770 matrix bytes per candidate, excluding letter masks and scratch storage. The new path only constructs a trace for a winning candidate.
+- **End to end.** Matched 27,593 generated words including repeated lines and changed syllable splits, plus 3,762 lines with punctuation, Unicode case expansion, astral characters and pairs of adjacent lines. Nine-run median import times from b67c59d0 to 090f7bb5 for 65 lines of 18 letters fell from 18.26 to 0.48 ms with exact matches and 18.65 to 1.02 ms with near matches. For 120 lines of 32 letters with near matches, the median fell from 171.78 to 5.01 ms. For 70 lines of 64 letters with unrelated text it fell from 215.29 to 7.36 ms. These runs exclude network requests and the initial romanization engine.
+- **Repeated lines.** Against 8e619008, for 120 lines of 32 letters with 30 distinct lines, median time fell from 8.35 to 0.85 ms. Rebuilding the paired strings' offsets initially slowed unique drafts. Reusing single-line letter arrays and locating characters only for winners brought that case from 9.29 to 9.11 ms. A block-first loop for all lengths slowed 64-letter cases from 7.58 to 8.88 ms. Kept the column-first search for long patterns.
+- **Offline table.** Raising the single-byte cutoff from 240 to 254 only saved 24 module bytes and limited the number of distinct readings. Kept the wider range.
 
 ## Follow-up measurements
 
