@@ -61,13 +61,31 @@ export const HiddenSettings = createContext<{
   hide: (id: string) => void;
 }>({ allow: false, buttons: false, hidden: new Set(), hide: () => {} });
 
+// Every setting in the panel uses the same query during a render.
+let lastQuery = "";
+let terms: string[] = [];
+
 export function matchesSetting(
   query: string,
   ...texts: (string | undefined)[]
 ) {
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const haystack = texts.join(" ").toLowerCase();
-  return terms.every(term => haystack.includes(term));
+  if (query !== lastQuery) {
+    lastQuery = query;
+    terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  }
+  if (!terms.length) return true;
+  // A query term never contains whitespace, so it must fit in one field.
+  let folded = 0;
+  return terms.every(term => {
+    for (let i = 0; i < texts.length; i++) {
+      if (i === folded) {
+        texts[i] = texts[i]?.toLowerCase();
+        folded++;
+      }
+      if (texts[i]?.includes(term)) return true;
+    }
+    return false;
+  });
 }
 
 export function SettingRow({
@@ -98,11 +116,12 @@ export function SettingRow({
   const query = useContext(SettingsQuery);
   const location = useContext(SettingLocation);
   const hiding = useContext(HiddenSettings);
-  const text = [label, help].filter(
-    (part): part is string => typeof part === "string",
-  );
-  if (!matchesSetting(query, ...text, keywords, location)) return null;
   if (hideId && hiding.allow && hiding.hidden.has(hideId)) return null;
+  if (query && !matchesSetting(query,
+    typeof label === "string" ? label : undefined,
+    typeof help === "string" ? help : undefined,
+    keywords, location,
+  )) return null;
   if (tile) return <div className="setting-row setting-tile">
     {children}
     {settingId && <SettingBadge id={settingId} name={typeof label === "string" ? label : undefined} />}
