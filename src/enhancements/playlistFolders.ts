@@ -48,6 +48,14 @@ type MenuIndex = {
 let menuIndex: { expires: number; value: Promise<MenuIndex | undefined> } | undefined;
 let lastMenuIndex: MenuIndex | undefined;
 
+function firstCover(images: unknown) {
+  if (!Array.isArray(images)) return;
+  for (const image of images) {
+    const source = wrappedImage(image?.url ?? image);
+    if (source) return source;
+  }
+}
+
 async function readMenuIndex(): Promise<MenuIndex> {
   const names = new Map<string, string | null>();
   const covers = new Map<string, string | undefined>();
@@ -59,11 +67,12 @@ async function readMenuIndex(): Promise<MenuIndex> {
     const uri = readString(node.uri);
     if (/^spotify:playlist:[A-Za-z0-9]+$/.test(uri)) {
       const label = extractName(node).toLowerCase();
-      if (label) names.set(label, names.has(label) && names.get(label) !== uri ? null : uri);
+      if (label) {
+        const previous = names.get(label);
+        names.set(label, previous === undefined || previous === uri ? uri : null);
+      }
       if (node.canAdd !== false && !covers.has(uri)) {
-        const images = Array.isArray(node.images) ? node.images : [];
-        const source = images.map(image => wrappedImage(image?.url ?? image)).find(Boolean);
-        covers.set(uri, source);
+        covers.set(uri, firstCover(node.images));
       }
     }
     const children = collectChildren(node);
@@ -203,72 +212,43 @@ async function scanPlaylistFoldersFromApi(): Promise<PlaylistFolderEntry[] | nul
 }
 
 function getTextFromRow(row: HTMLElement) {
-  const texts = Array.from(row.querySelectorAll<HTMLElement>("span, div, a, button"))
-    .map((element) => collapseWhitespace(element.textContent))
-    .filter(Boolean);
+  for (const element of row.querySelectorAll("span, div, a, button")) {
+    const text = collapseWhitespace(element.textContent);
+    if (text.length > 1) return text;
+  }
+  return "";
+}
 
-  return texts.find((text) => text.length > 1) ?? "";
+function looksLikeFolderRow(row: HTMLElement, label: string | null) {
+  return row.hasAttribute("aria-expanded") ||
+    label?.includes("folder") ||
+    row.getAttribute("data-testid")?.includes("folder") ||
+    String(row.className).includes("folder") ||
+    row.querySelector('[aria-label*="folder" i], [data-testid*="folder" i]') !== null ||
+    row.outerHTML.slice(0, 300).includes("folder");
 }
 
 function scanPlaylistFoldersFromSidebar(): PlaylistFolderEntry[] {
-  const roots = Array.from(
-    document.querySelectorAll<HTMLElement>(
-      [
-        '[aria-label*="Your Library" i]',
-        '[data-testid*="library" i]',
-        'nav[aria-label]',
-        ".main-yourLibraryX-libraryRootlist",
-        ".main-yourLibraryX-entryPoints",
-      ].join(",")
-    )
+  const roots = document.querySelectorAll<HTMLElement>(
+    '[aria-label*="Your Library" i],[data-testid*="library" i],nav[aria-label],' +
+    '.main-yourLibraryX-libraryRootlist,.main-yourLibraryX-entryPoints'
   );
-
   const uniqueFolders = new Map<string, PlaylistFolderEntry>();
-
   for (const root of roots) {
-    const rows = Array.from(
-      root.querySelectorAll<HTMLElement>(
-        [
-          '[role="treeitem"]',
-          '[role="button"]',
-          "button",
-          "a",
-          '[data-testid*="folder" i]',
-          '[aria-expanded]',
-        ].join(",")
-      )
+    const rows = root.querySelectorAll<HTMLElement>(
+      '[role="treeitem"],[role="button"],button,a,[data-testid*="folder" i],[aria-expanded]'
     );
-
     for (const row of rows) {
-      const name =
-        collapseWhitespace(row.getAttribute("aria-label")) ||
+      const label = row.getAttribute("aria-label");
+      const name = collapseWhitespace(label) ||
         collapseWhitespace(row.getAttribute("title")) ||
         getTextFromRow(row);
+      if (!name || !looksLikeFolderRow(row, label)) continue;
 
-      if (!name) continue;
-
-      const blob = collapseWhitespace(
-        [
-          row.getAttribute("aria-label"),
-          row.getAttribute("data-testid"),
-          row.className,
-          row.outerHTML.slice(0, 300),
-        ].join(" ")
-      );
-
-      const looksFolderish =
-        blob.includes("folder") ||
-        row.hasAttribute("aria-expanded") ||
-        row.querySelector('[aria-label*="folder" i], [data-testid*="folder" i]') !== null;
-
-      if (!looksFolderish) continue;
-
-      const id = slugify(name);
-      if (uniqueFolders.has(id)) continue;
-      uniqueFolders.set(id, toFolderEntry(name, name));
+      const folder = toFolderEntry(name, name);
+      if (!uniqueFolders.has(folder.id)) uniqueFolders.set(folder.id, folder);
     }
   }
-
   return Array.from(uniqueFolders.values());
 }
 
