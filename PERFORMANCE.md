@@ -325,6 +325,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 521f834d | Build clipboard rows on expansion and reuse feedback summaries | 2,529,510 | 1,332.57 |
 | fca25e17 | Sort reviews and feedback with one timestamp per row | 2,529,500 | 1,332.59 |
 | 0f6b5e5b | Index track metadata for owned pending submissions only | 2,529,681 | 1,332.65 |
+| 123ab124 | Reuse ink colors at CSS precision | 2,529,794 | 1,332.71 |
+| ba73db19 | Share ink rotation across anchors and outlines | 2,529,892 | 1,332.75 |
+| 149ecde6 | Consolidate focus handling | 2,528,792 | 1,332.53 |
+| a207a9c8 | Share subscriptions across 13 stores and components | 2,528,362 | 1,332.50 |
+| ef2af1d2 | Bind empty props for common JSX tags and fragments | 2,526,039 | 1,332.26 |
 
 ## Clean builds at 6761838c
 
@@ -844,6 +849,15 @@ Minified Node probes used simulated menus, hooks and timers. Times in ms are med
 - **Clipboard.** Matched 400 simulated views of six sections and 4,784 sampled actions against 01f1663c. Across 15 pairs of 20 renders with a 200-row queue and 200 feedback rows, repeated closed views took 13.19 vs 0.05 ms at 521f834d, open took 13.50 vs 5.82 ms. With fresh notification arrays, open views took 13.01 vs 13.10 ms. Repeating after fca25e17 reduced those to 12.93 vs 7.81 ms, closed 12.96 vs 1.91 ms. Timings exclude React reconciliation, network and browser layout.
 - **History.** Matched 3,000 generated feedback lists, summaries and filtered review histories each against 521f834d, including ties, invalid dates and acting as another user. For 25 sorts of 1,200 reviews the 15-pair median fell from 72.74 to 7.98 ms shuffled and 7.33 to 4.79 ms presorted. For 60 summaries of 200 submissions with 100 notifications, 5.48 to 3.34 ms shuffled and 3.82 to 3.13 ms presorted.
 - **Queue.** Matched partitioning, order, pending track resolution and object identities across 6,000 generated queues against fca25e17. In one 2,000-row sample with 200 history records the lookup kept 66 rows and 100 rebuilds took 8.70 vs 4.05 ms. Including 50 older records it kept 76 and took 10.94 vs 6.01 ms. For 2,500 rebuilds of a 50-row sample with 40 history records, 3.80 vs 1.54 ms. All 15-pair medians exclude reuse on subsequent renders.
+
+## Ink colors, anchors and shared helpers
+
+- **Colors**. Cache lazily by CSS alpha precision, at most 1,001 strings for valid inputs. All 104,000 values matched the former rounding, including floats around midpoints. In 13 alternating pairs of 1,200 simulated frames the medians for 12 and 24 pieces went from 3.70 to 3.12 ms and 6.35 to 5.22 ms. Moving 14 pieces took 8.56 to 8.00 ms. Paused frames were flat at 0.27 to 0.28 ms. A general formatting replacement slowed four-place formatting from 4.49 to 4.59 ms on 120,000 calls, so only the ink colors changed.
+- **Rotation**. In 15 pairs, 50,000 two-piece floating anchor placements went from 8.38 to 3.37 ms with unchanged motion, 31.11 to 25.73 ms with changing motion and 9.84 to 7.31 ms with changing seeds. Creating 10,000 layouts went from 6.07 to 5.24 ms. Dropped a WeakMap cache and stored endpoints after each slowed fresh layouts. Compared with fd5ec4c6, styles and anchors matched across 10,500 frames. A further 21,000 frames including zero widths, motion and resets matched all 203,548 style writes and 8,059 class changes.
+- **Focus**. Checked all 47 conversions across 27 files and 6,000 simulated calls including missing and throwing targets. A million direct calls took 7.41 to 7.44 ms and first-button calls 12.57 to 12.79 ms. Kept for the 1,100 bytes saved and shared behavior.
+- **Subscriptions**. Traces matched for 200,000 simulated operations including duplicate subscriptions, deletion and addition during dispatch, clears, exceptions and nested notifications. In 17 pairs, 400,000 notifications to one or three listeners went from 9.10 to 7.35 ms and 14.00 to 9.93 ms. For 70,000 notifications to 10 or 100 listeners the medians went from 6.22 to 3.43 ms and 50.25 to 25.76 ms.
+- **JSX**. Reversing 492 calls in 74 files reproduced the previous transformations exactly. Checked 2,000 synthetic React 19.3.1 trees including fragments, multiple children and callbacks. Median time for 10,000 groups of tags was similar at 1.99 to 1.96 ms in 25 alternating pairs. Saved 2,323 bytes.
+- **Clean build**. A fresh archive at ef2af1d2 reproduced the main file byte for byte. Beat Saber compiled to 66,421 bytes and the compressed seasonal asset to 34,461. Including notices, archived master and this build measured 1,622,209 and 1,340,340 bytes with Node gzip. Median Node module construction took 43.20 and 30.47 ms over 21 pairs. These are isolated measurements without Spotify, browser layout or GPU paint.
 
 ## Follow-up measurements
 
