@@ -15,8 +15,6 @@ import {
   lineBlur,
   tuneMotion,
   vocalGap,
-  wordGroups,
-  type AnimatedWord,
 } from "./lyric-motion";
 import type { AnimatorSettings } from "./animator-tuning";
 import { LyricAnimator } from "./lyric-animator";
@@ -24,24 +22,25 @@ import { presetOf } from "./animator-tuning";
 import { LyricWord } from "./lyric-word";
 import { alignRainbowText, rainbowMode } from "./rainbow-text";
 import { LyricCountdown } from "./lyric-countdown";
-import { activeLines } from "./lyric-timeline";
+import {
+  gravityAnchor, gravityRole, prepareGravity, visibleGravity,
+  LINK_LEAD_MS, MAX_LINK_TRAVEL_MS, type Entity, type Role,
+} from "./gravity-timeline";
+import { activeLines, lineClock } from "./lyric-timeline";
 import {
   adjustRotation,
   bounceWordsApart,
   createBody,
   GRAVITY,
-  gravityPieces,
   hash,
   lineLayout,
   random,
   measure,
   spawn,
-  speedMultiplier,
   staticLayout,
   step,
   trackWindow,
   visibleWordCount,
-  wordWindow,
   type Body,
   type Field,
   type Rect,
@@ -55,41 +54,6 @@ import { trackGravityStage } from "../gravity-frame";
 import { collideWithVisualiser, type VisualiserFrame } from "./visualiser-frame";
 import { cubicCommand, GravityLinkTrail, interpolatePoint } from "./gravity-link-trail";
 
-const LINK_LEAD_MS = 28;
-const MAX_LINK_TRAVEL_MS = 680;
-
-interface Entity {
-  key: string;
-  text: string;
-  /** Source line index, and the syllables to animate like normal lyrics. */
-  line: number;
-  words: AnimatedWord[];
-  nextWordStart?: number;
-  previous?: Entity;
-  phraseStart: number;
-  phraseEnd: number;
-  start: number;
-  end: number;
-  /** Lead line ordinal this word belongs to (backing vocals use their parent). */
-  lead: number;
-  /** Position within its line, for the spawn layout. */
-  slot: number;
-  slots: number;
-  phraseOffset: number;
-  /** Index across all lead words, or -1 for backing vocals. */
-  index: number;
-  background: boolean;
-  opposite: boolean;
-  seed: number;
-  speed: number;
-}
-interface LeadLine {
-  start: number;
-  end: number;
-  first: number;
-  count: number;
-}
-
 /** Groups shown words by their source line, keeping first-seen order. */
 function groupByLine(entities: Entity[]) {
   const groups = new Map<number, Entity[]>();
@@ -99,147 +63,6 @@ function groupByLine(entities: Entity[]) {
     groups.set(entity.line, group);
   }
   return [...groups.entries()];
-}
-
-/** Splits lyrics into floating word entities grouped by lead line. */
-export function prepareGravity(lyrics: Lyrics) {
-  const entities: Entity[] = [];
-  const leads: LeadLine[] = [];
-  let previousLead: Entity | undefined;
-  let total = 0;
-  for (const [lineIndex, line] of lyrics.lines.entries()) {
-    if (!line.words.length) continue;
-    if (!line.background || !leads.length)
-      leads.push({
-        start: line.start_ms,
-        end: line.end_ms,
-        first: total,
-        count: 0,
-      });
-    const lead = leads.length - 1;
-    const pieces = wordGroups(line.words).flatMap(gravityPieces).filter((piece) => piece.text);
-    const speed = speedMultiplier(line.words.map((word) => word.start_ms));
-    let previousInPhrase: Entity | undefined;
-    let phraseOffset = 0;
-    for (const [slot, piece] of pieces.entries()) {
-      const { text } = piece;
-      const background = line.background;
-      // A trailing space inside a rotated word's paint box draws a dotted
-      // hairline past its last letter; floating words need no spacing.
-      const words = piece.words.map((word, index, all) =>
-        index === all.length - 1
-          ? { ...word, text: word.text.trimEnd() }
-          : word,
-      );
-      const entity: Entity = {
-        key: `${lineIndex}:${slot}`,
-        text,
-        line: lineIndex,
-        words,
-        nextWordStart: pieces[slot + 1]?.start,
-        previous: background ? previousInPhrase : previousLead,
-        phraseStart: line.start_ms,
-        phraseEnd: line.end_ms,
-        start: piece.start,
-        end: piece.end,
-        lead,
-        slot,
-        slots: pieces.length,
-        phraseOffset,
-        index: background ? -1 : total,
-        background,
-        opposite: line.opposite,
-        seed: hash(`${line.start_ms}:${line.end_ms}:${text}:${slot}`),
-        speed,
-      };
-      entities.push(entity);
-      phraseOffset += Array.from(text).length + 1;
-      previousInPhrase = entity;
-      if (!background) {
-        previousLead = entity;
-        total += 1;
-        leads[lead].count += 1;
-      }
-    }
-  }
-  const finalEnd = entities
-    .filter((entity) => !entity.background)
-    .reduce((end, entity) => Math.max(end, entity.end), -Infinity);
-  return { entities, leads, total, finalEnd };
-}
-
-type Role = "current" | "next" | "previous";
-export function gravityRole(
-  entity: Entity,
-  lead: LeadLine,
-  time: number,
-  finalEnd: number,
-): Role {
-  if (entity.background)
-    return time < entity.start
-      ? "next"
-      : time < entity.end
-        ? "current"
-        : "previous";
-  if (time >= finalEnd) return "previous";
-  if (time >= lead.start && time < lead.end) return "current";
-  return time < lead.start ? "next" : "previous";
-}
-
-/** Lead line and word the window centres on: the one sung or coming next. */
-export function gravityAnchor(
-  prepared: ReturnType<typeof prepareGravity>,
-  time: number,
-) {
-  const { leads, entities } = prepared;
-  if (!leads.length) return { line: -1, word: Number.NaN };
-  let line = leads.findIndex((lead) => time < lead.end);
-  if (line < 0) line = leads.length - 1;
-  const words = entities.filter(
-    (entity) => entity.lead === line && !entity.background,
-  );
-  const word =
-    words.find((entity) => time >= entity.start && time < entity.end) ??
-    words.find((entity) => time < entity.start) ??
-    words.at(-1);
-  return { line, word: word?.index ?? Number.NaN };
-}
-
-/** Words to show: a window around the sung word plus its line and backing. */
-export function visibleGravity(
-  prepared: ReturnType<typeof prepareGravity>,
-  time: number,
-  count: number,
-  currentLineOnly = false,
-) {
-  if (currentLineOnly) {
-    // Keep simultaneous lead vocals and let longer backing phrases finish.
-    return prepared.entities.filter(entity => {
-      const lead = prepared.leads[entity.lead];
-      return (lead.start <= time + GRAVITY.presenceFadeMs && time < lead.end) ||
-        (entity.background && entity.phraseStart <= time && time < entity.phraseEnd);
-    });
-  }
-  const anchor = gravityAnchor(prepared, time);
-  const range = wordWindow(anchor.word, prepared.total, count);
-  const lines = new Set<number>();
-  if (anchor.line >= 0) lines.add(anchor.line);
-  for (const entity of prepared.entities)
-    if (
-      range &&
-      !entity.background &&
-      entity.index >= range.first &&
-      entity.index <= range.last
-    )
-      lines.add(entity.lead);
-  return prepared.entities.filter(
-    (entity) =>
-      (entity.background &&
-        (lines.has(entity.lead) ||
-          (entity.phraseStart <= time + MAX_LINK_TRAVEL_MS + LINK_LEAD_MS && time < entity.phraseEnd))) ||
-      entity.lead === anchor.line ||
-      (!!range && entity.index >= range.first && entity.index <= range.last),
-  );
 }
 
 function relative(element: Element | null | undefined, stage: DOMRect) {
@@ -644,7 +467,7 @@ export function SpaceGravityLyrics({
   // The same lyrics can arrive again (cached, then fetched) when a song
   // comes back; only new words start the field over.
   const rightToLeft = useMemo(() => rightToLeftSong(lyrics.lines), [lyrics.lines]);
-  const signature = useMemo(() => JSON.stringify(lyrics.lines), [lyrics]);
+  const signature = useMemo(() => JSON.stringify(lyrics.lines), [lyrics.lines]);
   const hasAnnotations = useMemo(() => lyrics.lines.some(line => line.reading || line.translatedLine), [lyrics.lines]);
   const prepared = useMemo(
     () => prepareGravity(lyrics),
@@ -661,8 +484,16 @@ export function SpaceGravityLyrics({
   // Lead words that fit the free play area; measured by the frame loop.
   const [baselineCount, setBaselineCount] = useState<number>(GRAVITY.minVisibleWords);
   const count = Math.round(baselineCount * wordDensity / 100);
-  const visible = visibleGravity(prepared, time, count, currentLineOnly);
-  const visibleKeys = visible.map((entity) => entity.key).join("|");
+  const boundary = lineClock(prepared.boundaries, time);
+  const anchor = useMemo(() => gravityAnchor(prepared, boundary), [prepared, boundary]);
+  const anchorLine = anchor.line;
+  const visible = useMemo(() => visibleGravity(prepared, boundary, count, currentLineOnly, anchor),
+    [prepared, boundary, count, currentLineOnly, anchor]);
+  const shownKeys = useMemo(() => {
+    const keys = new Set(visible.map(entity => entity.key));
+    if (waitKey) keys.add(waitKey);
+    return keys;
+  }, [visible, waitKey]);
   // Each departing batch keeps its own fade, even when more words leave.
   const [leaving, setLeaving] = useState(() => new Map<Entity, number>());
   const fadeTimers = useRef(new Set<number>());
@@ -701,16 +532,13 @@ export function SpaceGravityLyrics({
       for (const entity of gone) fading.set(entity, timer);
       return fading;
     });
-    // visibleKeys captures every change to the visible set.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prepared, visibleKeys]);
-  const anchorLine = gravityAnchor(prepared, time).line;
+  }, [prepared, visible]);
   // Keep departing nodes mounted until the fade timer takes ownership.
   const shown = [...visible];
   if (previous.current?.prepared === prepared) {
-    for (const entity of leaving.keys()) if (!visible.includes(entity)) shown.push(entity);
+    for (const entity of leaving.keys()) if (!shownKeys.has(entity.key)) shown.push(entity);
     if (currentLineOnly) for (const entity of previous.current.visible)
-      if (!leaving.has(entity) && !visible.includes(entity)) shown.push(entity);
+      if (!leaving.has(entity) && !shownKeys.has(entity.key)) shown.push(entity);
   }
 
   const elements = useRef(new Map<string, HTMLElement>());
@@ -726,7 +554,7 @@ export function SpaceGravityLyrics({
   const fieldOf = useRef(signature);
   const live = useRef({
     maxRotation, rotationSpeed, bounceWords,
-    visible,
+    shownKeys,
     prepared,
     reduceMotion,
     waitKey,
@@ -736,7 +564,7 @@ export function SpaceGravityLyrics({
   });
   live.current = {
     maxRotation, rotationSpeed, bounceWords,
-    visible,
+    shownKeys,
     prepared,
     reduceMotion,
     waitKey,
@@ -795,9 +623,7 @@ export function SpaceGravityLyrics({
       fieldAt = 0,
       field: GravityField | undefined,
       lastCanvas: HTMLCanvasElement | undefined,
-      staticKey = "",
-      indexed: typeof prepared | undefined,
-      byKey = new Map<string, Entity>();
+      staticKey = "";
     const motion: WindowMotion = { vx: 0, vy: 0 };
     const tick = (now: number) => {
       frame = frameWindow.requestAnimationFrame(tick);
@@ -817,13 +643,8 @@ export function SpaceGravityLyrics({
         setBaselineCount(next);
       }
       if (field.bounds.width < 1 || field.bounds.height < 1) return;
-      const { visible, prepared, reduceMotion, waitKey } = live.current;
-      if (indexed !== prepared) {
-        indexed = prepared;
-        byKey = new Map(prepared.entities.map((item) => [item.key, item]));
-      }
-      const shownKeys = new Set(visible.map((entity) => entity.key));
-      if (waitKey) shownKeys.add(waitKey);
+      const { shownKeys, prepared, reduceMotion, waitKey } = live.current;
+      const { byKey } = prepared;
       let wordResized = false;
       for (const [key, node] of elements.current) {
         const size = view.size(node);
@@ -836,7 +657,7 @@ export function SpaceGravityLyrics({
               entity?.seed ?? hash(key),
               entity?.speed ?? 1,
               entity ? prepared.leads[entity.lead].start : 0,
-              entity ? prepared.entities.indexOf(entity) : -1,
+              entity?.order ?? -1,
             ),
             spawned: false,
           };
@@ -1054,7 +875,7 @@ export function SpaceGravityLyrics({
               {entities.map((entity) => {
                 const lead = prepared.leads[entity.lead];
                 const role = gravityRole(entity, lead, time, prepared.finalEnd);
-                const exiting = !visible.includes(entity);
+                const exiting = !shownKeys.has(entity.key);
                 return (
                   <GravityWord
                     key={entity.key}
