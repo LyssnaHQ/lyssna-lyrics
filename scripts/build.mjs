@@ -48,7 +48,7 @@ const notices = readFileSync("THIRD_PARTY_NOTICES.md", "utf8");
 // alongside the vendored sources so a build needn't install the assets.
 const licenses = [
   "node_modules/lucide-react/LICENSE",
-  "node_modules/country-flag-icons/LICENSE",
+  "vendor/country-flag-icons-1.6.20/LICENSE",
   "node_modules/@kawarp/core/LICENSE",
   "node_modules/transliteration/LICENSE.txt",
   "vendor/dictionary-en-4.0.0/LICENSE",
