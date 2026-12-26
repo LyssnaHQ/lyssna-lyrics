@@ -1,3 +1,4 @@
+import { createIcon } from "./icon";
 import { previewSeason, useNewYear } from "./new-year";
 import { Dropdown } from "./dropdown";
 import { dismissOnBackdrop } from "./backdrop";
@@ -6,7 +7,7 @@ import {
   Activity, AlignLeft, AppWindow, Archive, AudioLines, BadgeInfo, ChevronLeft, ChevronUp, FileText, Film,
   FlaskConical, Gauge, Hammer, HardDrive, Highlighter, Image, Keyboard, Languages, LayoutTemplate, ListFilter, ListMusic, ListOrdered,
   Maximize, Orbit, Palette, PanelRight, PanelsTopLeft, PenLine, Pin, RefreshCw, RotateCcw, Search, Settings2,
-  SlidersHorizontal, Snowflake, Sparkles, Timer, Trash2, Type, UserRound, WandSparkles, Wrench, X, createLucideIcon, type LucideIcon,
+  SlidersHorizontal, Snowflake, Sparkles, Timer, Trash2, Type, UserRound, WandSparkles, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import EnhancementsSection, { PerformanceSettings, performanceSettingsEntry } from "./enhancements/section";
 import { getSettings as readSpotifyTweaks, useStarryNightInstalled } from "./enhancements/config";
@@ -50,7 +51,7 @@ export type BuildOptions = {
   showLoading?: () => () => void;
 };
 
-const Firework = createLucideIcon("Firework", [
+const Firework = createIcon("firework", [
   ["path", { d: "M12 22v-8m0-8V2M9 7 6 4m9 3 3-3M8 10Q4 8 2 11m14-1q4-2 6 1M9 13q-3 1-3 4m9-4q3 1 3 4", key: "burst" }],
   ["path", { d: "M12 10h.01M2 6h.01M22 6h.01M2 16h.01M22 16h.01", key: "sparks" }],
 ]);

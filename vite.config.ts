@@ -1,3 +1,4 @@
+import { compactIcons } from "./scripts/icons.mjs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { inlineAssets } from "./scripts/inline-assets.mjs";
@@ -6,7 +7,7 @@ import { compressText } from "./scripts/compress-text.mjs";
 const source = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 
 export default defineConfig({
-  plugins: [compressText(), inlineAssets()],
+  plugins: [compactIcons(), compressText(), inlineAssets()],
   resolve: {
     alias: [
       { find: /^react\/jsx-runtime$/, replacement: source("./src/host-jsx.ts") },

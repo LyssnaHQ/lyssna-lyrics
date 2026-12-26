@@ -1,3 +1,4 @@
+import { packIcons } from "./icons.mjs";
 import { gzipSync } from "node:zlib";
 
 // The plugin ships as one ES module. Pack its large text assets together
@@ -39,8 +40,9 @@ export function compressText() {
         map: null,
       };
     },
-    renderChunk(code) {
+    async renderChunk(code) {
       if (!code.includes(placeholder)) return;
+      code = await packIcons(code, assets);
       // Transform order depends on worker scheduling. Keep builds reproducible.
       const sorted = Object.fromEntries([...assets.keys()].sort().map(key => [key, assets.get(key)]));
       const packed = gzipSync(JSON.stringify(sorted), { level: 9 }).toString("base64");
