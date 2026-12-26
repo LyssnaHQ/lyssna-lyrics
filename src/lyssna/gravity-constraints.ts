@@ -203,13 +203,40 @@ function solve(body: Body, hit: Hits, limit: Rect, obstacles: Rect[], footer: Re
   return false;
 }
 
-/** Keep the word clear of artwork and controls. Only drop the margins
- * when the padded constraints still leave the word inside an obstacle. */
-export function constrainBody(body: Body, bounds: Constraints) {
+// Between collisions most words need neither a solver nor bounce state.
+// Use the full padding here. Narrow gaps fall through to adaptive limits.
+function clearOfEdges(body: Body, bounds: Constraints) {
+  const { x, y, radius } = body;
+  const { area, footer, padded } = bounds;
+  const pad = GRAVITY.edgePadding;
+  if (x < area.left + pad + radius || x > area.right - pad - radius ||
+      y < area.top + pad + radius || y > area.bottom - pad - radius) return false;
+  if (intersects(body, footer)) return false;
+  for (const rect of padded) if (intersects(body, rect)) return false;
+  return true;
+}
+
+function fit(body: Body, bounds: Constraints) {
   body.scale = Math.min(1, bounds.radius / body.baseRadius);
   body.radius = body.baseRadius * body.scale;
-  const hit = { x: false, y: false };
+}
+
+export function constrainBody(body: Body, bounds: Constraints) {
+  fit(body, bounds);
+  if (!clearOfEdges(body, bounds)) resolveContact(body, bounds, limits(body, bounds.area, GRAVITY.edgePadding));
+}
+
+// The spiral search changes position but keeps the same word and stage.
+export function placementSolver(body: Body, bounds: Constraints) {
+  fit(body, bounds);
   const padded = limits(body, bounds.area, GRAVITY.edgePadding);
+  return () => resolveContact(body, bounds, padded);
+}
+
+/** Keep the word clear of artwork and controls. Only drop the margins
+ * when the padded constraints still leave the word inside an obstacle. */
+function resolveContact(body: Body, bounds: Constraints, padded: Rect) {
+  const hit = { x: false, y: false };
   if (solve(body, hit, padded, bounds.padded, bounds.footer, padded)) return;
   if (!bounds.hard.some(rect => intersects(body, rect))) {
     clampToArea(body, padded, hit);

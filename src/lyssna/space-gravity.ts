@@ -14,7 +14,7 @@
 import { isEmphasis, type AnimatedWord } from "./lyric-motion";
 import type { Word } from "./types";
 import { GRAVITY, hash, random, type Body, type Field, type Rect } from "./gravity-body";
-import { constrainBody, constraints, playArea } from "./gravity-constraints";
+import { constrainBody, constraints, placementSolver, playArea } from "./gravity-constraints";
 
 export * from "./gravity-body";
 export { constrain, intersects } from "./gravity-constraints";
@@ -271,6 +271,8 @@ export function spawn(
   const { area } = bounds;
   const reach = Math.hypot(area.right - area.left, area.bottom - area.top);
   const { vx, vy, bounces, scale, radius } = body;
+  const constrainTrial = placementSolver(body, bounds);
+  const reachA = (body.width + body.height) * body.scale / 2;
   let bestX = startX, bestY = startY, bestOverlap = Infinity;
   for (let attempt = 0; attempt < GRAVITY.spawnAttempts; attempt += 1) {
     const distance = (reach * attempt) / (GRAVITY.spawnAttempts - 1),
@@ -279,9 +281,8 @@ export function spawn(
     const y = startY + Math.sin(angle) * distance;
     body.x = x;
     body.y = y;
-    constrainBody(body, bounds);
+    constrainTrial();
     let overlap = 0;
-    const reachA = (body.width + body.height) * body.scale / 2;
     for (const other of occupied) {
       if (outOfReach(body, reachA, other)) continue;
       overlap += spawnOverlap(body, other) ** 2;
@@ -301,7 +302,7 @@ export function spawn(
   // Replay the winning placement to retain only its bounces.
   body.x = bestX;
   body.y = bestY;
-  if (bestOverlap < Infinity) constrainBody(body, bounds);
+  if (bestOverlap < Infinity) constrainTrial();
   else {
     body.scale = scale;
     body.radius = radius;
