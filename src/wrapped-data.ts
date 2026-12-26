@@ -1,3 +1,4 @@
+import { catalogueTrack } from "./spotify-song";
 const wrappedPayloadLimit = 1024 * 1024;
 
 export type WrappedSong = { uri: string; title: string; artists: string; image?: string; preview?: string; startMs?: number };
@@ -72,7 +73,7 @@ function select<T>(items: unknown, limit: number, read: (item: unknown) => T | u
 
 const color = (value: unknown) =>
   typeof value === "string" && /^#(?:[\da-f]{6}|[\da-f]{8})$/i.test(value) ? value : undefined;
-const spotifyTrack = (value: unknown): value is string => typeof value === "string" && /^spotify:track:[A-Za-z0-9]{22}$/.test(value);
+const spotifyTrack = (value: unknown): value is string => typeof value === "string" && catalogueTrack.test(value);
 const integer = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 
 export function wrappedImage(value: unknown, texture = false) {

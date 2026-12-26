@@ -3,7 +3,7 @@ import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
 import { spicetify, spotikit, type Host, type Track } from "../../host";
 import { lyricsChanged } from "../../local-lyrics";
 import { confirmedLocalTrackIsrc, recordingName } from "../../local-track-isrc";
-import { localSongTags, spotifySongKey } from "../../spotify-song";
+import { catalogueTrack, localSongTags, spotifySongKey } from "../../spotify-song";
 import { normalizeIsrc } from "../../spotify-track-metadata";
 import { findRowProps, rowSelector, spotifyTrackRow } from "../trackRows";
 
@@ -36,7 +36,6 @@ type PlaylistRow = NonNullable<ReturnType<typeof spotifyTrackRow>>;
 type Selection = { tracks: PlaylistItem[]; replacements: Map<PlaylistItem, LocalFile> };
 type Session = { uri: string; playlist: string; originalByUid: Map<string, PlaylistItem>; selection: Selection };
 
-const track = /^spotify:track:[A-Za-z0-9]{22}$/;
 const control = "[data-lyssna-local-play]";
 const rowAccent = "data-lyssna-current-local-playlist-row";
 const headerAccent = "data-lyssna-local-playlist-playing";
@@ -146,7 +145,7 @@ export function startLocalPlaylistPlayback(host: Host) {
       else byName.set(name, [file]);
     }
     const candidates = tracks.filter(item => item.isPlayable === false && !item.isBanned && !item.is19PlusOnly &&
-      track.test(item.uri) && byName.has(recordingName(item.name)));
+      catalogueTrack.test(item.uri) && byName.has(recordingName(item.name)));
     const codes = new Map<string, Promise<string | undefined>>();
     for (let index = 0; index < candidates.length && !listeners.signal.aborted; index += 4) {
       await Promise.all(candidates.slice(index, index + 4).map(async item => {

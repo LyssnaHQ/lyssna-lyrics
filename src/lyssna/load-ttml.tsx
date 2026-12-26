@@ -10,7 +10,7 @@ import type { Settings } from "../settings";
 import { hasLyssnaSession, subscribeLyssnaAccount } from "../lyssna-account";
 import { importError, type BulkFile, type BulkLyric } from "../ttml-import";
 import type { TransferLyrics } from "./transfer-format";
-import { spotifySongKey } from "../spotify-song";
+import { isSongUri } from "../spotify-song";
 import {
   BookOpen,
   Files,
@@ -441,7 +441,7 @@ export function LoadTtml({
                         <button
                           aria-label={`Play ${name}`}
                           title="Play"
-                          disabled={busy || !spotifySongKey(item.uri)}
+                          disabled={busy || !isSongUri(item.uri)}
                           onClick={() => act(() => onPlay(item.uri))}
                         >
                           <Play size={14} fill="currentColor" />

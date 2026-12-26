@@ -1,10 +1,11 @@
+import { catalogueTrack } from "./spotify-song";
 import type { SpotifyGraph, SpotifyHttp, TtmlTrack } from "./host";
 import { retryAfterMs } from "./retry-after";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 
 function isTtmlTrack(value: unknown): value is TtmlTrack {
   const track = value as Partial<TtmlTrack> | null;
-  return !!track && typeof track.uri === "string" && /^spotify:track:[A-Za-z0-9]{22}$/.test(track.uri) &&
+  return !!track && typeof track.uri === "string" && catalogueTrack.test(track.uri) &&
     typeof track.name === "string" && Array.isArray(track.artists);
 }
 
@@ -72,7 +73,7 @@ export function createCatalogue(spotifyWeb: SpotifyHttp | undefined, graph: Spot
         const page = result.data?.albumUnion?.tracksV2;
         if (!Array.isArray(page?.items)) throw new Error("Spotify couldn’t read the tracks on this album.");
         for (const { track } of page.items) {
-          if (!track?.uri || !track.name || !/^spotify:track:[A-Za-z0-9]{22}$/.test(track.uri)) continue;
+          if (!track?.uri || !track.name || !catalogueTrack.test(track.uri)) continue;
           const artists = track.artists?.items?.flatMap(({ profile }) => profile?.name ? [{ name: profile.name }] : []) ?? [];
           tracks.push({ uri: track.uri, name: track.name, artists, duration_ms: track.duration?.totalMilliseconds });
         }

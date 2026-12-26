@@ -1,3 +1,4 @@
+import { catalogueTrack } from "./spotify-song";
 import { listen } from "./listen";
 import { getLyricHost, type LyricHost, type Track } from "./host";
 import { enabledSources, readLyricsSelection, songLyricSource } from "./lyric-sources";
@@ -18,7 +19,7 @@ const requestEvent = "lyssna-lyrics:beatsaber-request";
 let companionHost: LyricHost | undefined;
 
 async function lookup(host: LyricHost, request: Recording) {
-  const id = /^spotify:track:([A-Za-z0-9]{22})$/.exec(request.uri ?? "")?.[1];
+  const id = catalogueTrack.exec(request.uri ?? "")?.[1];
   const isrc = normalizeIsrc(request.isrc);
   if (!id && !isrc) return;
 

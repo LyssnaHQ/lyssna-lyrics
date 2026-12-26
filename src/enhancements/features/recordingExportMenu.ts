@@ -1,6 +1,6 @@
 import type { Host } from "../../host";
 import { noticeSurface } from "../../notice-surface";
-import { spotifySongKey } from "../../spotify-song";
+import { isSongUri } from "../../spotify-song";
 import { recordingKey } from "../../creator/recording-identity";
 import { couldBeComplete, isRecordingComplete, listRecordedTracks, savedAudioCleared, savedAudioUpdated,
   type RecordingUpdate } from "../../creator/captured-replay";
@@ -68,21 +68,21 @@ export function startRecordingExportMenu(host: Host, removeRecording: (uri: stri
     const tracks = await listRecordedTracks();
     if (cleared) return;
     for (const { key, duration, coverage, track } of tracks) {
-      if (deleted?.has(key) || !spotifySongKey(key)) continue;
+      if (deleted?.has(key) || !isSongUri(key)) continue;
       saved.set(key, track?.title);
       if (coverage.sealed) complete.set(key, duration);
     }
     // Some older recordings predate the verified completion flag.
     for (const { key, duration, coverage } of tracks) {
       if (cleared) return;
-      if (coverage.sealed || !duration || !spotifySongKey(key) ||
+      if (coverage.sealed || !duration || !isSongUri(key) ||
           !couldBeComplete(coverage.frames, duration, coverage.sampleRate)) continue;
       if (await isRecordingComplete(key, duration).catch(() => false) && !cleared && !deleted?.has(key)) complete.set(key, duration);
     }
   }
   window.addEventListener(savedAudioUpdated, event => {
     const { uri, sealed, duration } = (event as CustomEvent<RecordingUpdate>).detail;
-    if (!spotifySongKey(uri)) return;
+    if (!isSongUri(uri)) return;
     if (!saved.has(uri)) saved.set(uri, undefined);
     if (sealed) complete.set(uri, duration);
     else complete.delete(uri);

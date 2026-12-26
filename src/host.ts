@@ -2,7 +2,7 @@ import type { ComponentType, ReactElement, ReactNode } from "react";
 import { checkLocalPlayback, getConnectDevicesApi, isLocalDevice, requireLocalPlayback } from "./spotify-connect";
 import { hosts } from "./host-react";
 import { normalizeIsrc } from "./spotify-track-metadata";
-import { localSongTags, spotifySongKey } from "./spotify-song";
+import { catalogueTrack, isSongUri, localSongTags, spotifySongKey } from "./spotify-song";
 import { attachSpotifyTooltip } from "./spotify-tooltip";
 import { createCatalogue } from "./spotify-catalogue";
 
@@ -694,7 +694,7 @@ export function getHost() {
       if (!Array.isArray(items)) throw new Error("Spotify desktop search is unavailable.");
       return items.flatMap(({ item }) => {
         const track = item?.data;
-        if (!track?.name || !track.uri || !spotifySongKey(track.uri)) return [];
+        if (!track?.name || !track.uri || !isSongUri(track.uri)) return [];
         const artists = track.artists?.items?.flatMap(({ profile }) => profile?.name ? [{ name: profile.name }] : []) ?? [];
         const images = track.albumOfTrack?.coverArt?.sources?.flatMap(source => source.url ? [{ url: source.url }] : []);
         return [{ uri: track.uri, name: track.name, artists, album: { images } }];
@@ -734,7 +734,7 @@ export function getHost() {
         const album = result?.data?.albumUnion;
         if (album?.name) {
           const track = album.tracksV2?.items?.find(({ track }) =>
-            track?.name && spotifySongKey(track.uri) && track.playability?.playable !== false)?.track;
+            track?.name && isSongUri(track.uri) && track.playability?.playable !== false)?.track;
           const artists = (track?.artists ?? album.artists)?.items?.flatMap(({ profile }) => profile?.name ? [{ name: profile.name }] : []);
           const cover = album.coverArt?.sources?.findLast(({ url }) => url)?.url;
           return { title: album.name, artists, cover: cover && artwork(cover),
@@ -743,7 +743,7 @@ export function getHost() {
       }
       const album = await lookupAlbum(uri);
       if (album?.name) {
-        const track = album.tracks?.items?.find(({ uri, name, is_playable }) => name && spotifySongKey(uri) && is_playable !== false);
+        const track = album.tracks?.items?.find(({ uri, name, is_playable }) => name && isSongUri(uri) && is_playable !== false);
         return { title: album.name, artists: track?.artists ?? album.artists,
           cover: album.images?.findLast(({ url }) => url)?.url, track };
       }
@@ -962,7 +962,7 @@ export function getHost() {
       const queued = spice?.Queue?.nextTracks?.[index];
       const item = playerState()?.nextItems?.[index] ?? queued?.contextTrack;
       const uri = item?.uri ?? queued?.uri;
-      const id = uri?.match(/^spotify:track:([a-zA-Z0-9]{22})$/)?.[1];
+      const id = uri?.match(catalogueTrack)?.[1];
       if (!id) return;
       return { id, isrc: normalizeIsrc(item?.metadata?.isrc), duration: Number(item?.metadata?.duration) || 0 };
     },

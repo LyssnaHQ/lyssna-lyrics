@@ -3,7 +3,7 @@ import { shortcutGroups } from "./creator/creator-shortcuts";
 import { KEY_ACTIONS } from "./creator/key-actions";
 import { isRecord, type SettingsRecord } from "./lyssna/transfer-format";
 import { defaults, readSettings, saveSettings, type Settings } from "./settings";
-import { spotifySongKey, spotifySongUri } from "./spotify-song";
+import { isSongUri, spotifySongKey, spotifySongUri } from "./spotify-song";
 
 // Explicit allowlist. New preferences stay local until the API supports them.
 const shared = [
@@ -73,7 +73,7 @@ function pluginValues(settings: Settings): SettingsRecord {
   for (const key of shared) values[wireName(key)] = settings[key];
   values.lyric_song_offsets = Object.fromEntries(Object.entries(settings.lyric_song_offsets)
     .map(([key, offset]) => [spotifySongUri(key), offset] as const)
-    .filter(([uri]) => spotifySongKey(uri) && uri.length <= 512));
+    .filter(([uri]) => isSongUri(uri) && uri.length <= 512));
   return values;
 }
 
@@ -112,7 +112,7 @@ export function supportedPreferences(cloud: SettingsRecord): SettingsRecord {
   }
   if (isRecord(cloud.lyric_song_offsets)) {
     result.lyric_song_offsets = Object.fromEntries(Object.entries(cloud.lyric_song_offsets)
-      .filter(([uri]) => spotifySongKey(uri)));
+      .filter(([uri]) => isSongUri(uri)));
   }
   if (isRecord(cloud.lyrics_animator)) {
     result.lyrics_animator = Object.fromEntries(Object.entries(cloud.lyrics_animator)
@@ -185,7 +185,7 @@ export function applyPreferences(cloud: SettingsRecord) {
       }));
       for (const [id, offset] of Object.entries(current.lyric_song_offsets)) {
         const uri = spotifySongUri(id);
-        if (!spotifySongKey(uri) || uri.length > 512) next.lyric_song_offsets[id] = offset;
+        if (!isSongUri(uri) || uri.length > 512) next.lyric_song_offsets[id] = offset;
       }
     } else Object.assign(next, { [key]: value });
   }

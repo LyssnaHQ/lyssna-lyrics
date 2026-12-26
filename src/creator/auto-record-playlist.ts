@@ -1,6 +1,6 @@
 import { isDJPlaylist, sortedPlaylistContext, type Host } from "../host";
 import { playbackIsLocal } from "../spotify-connect";
-import { spotifySongKey, spotifySongUri } from "../spotify-song";
+import { isSongUri, spotifySongUri } from "../spotify-song";
 import { logDiagnostic } from "../diagnostics";
 import { listRecordedTracks } from "./captured-replay";
 import { readRecordedPlaylist } from "./playlist-library";
@@ -45,7 +45,7 @@ export function autoRecordPlaylist(host: Host, sync: () => void) {
     target.savedDuringCheck.clear();
     try {
       const playlist = await readRecordedPlaylist(target.id, target.controller.signal);
-      const songs = new Set(playlist.tracks.map(track => track.uri).filter(uri => spotifySongKey(uri)));
+      const songs = new Set(playlist.tracks.map(track => track.uri).filter(uri => isSongUri(uri)));
       const recordings = await listRecordedTracks(true);
       if (run !== target) return;
       target.songs = songs;

@@ -3,7 +3,7 @@ import { orderedSources, sourceIds } from "./lyric-sources";
 import { cleanAnimatorValues, cleanSavedPresets } from "./lyssna/animator-tuning";
 import { downloadTransfer, isRecord, parseTransfer, pluginPreferences, standalonePreferences, TRANSFER_LIMIT, type SettingsTransfer } from "./lyssna/transfer-format";
 import { defaults, normalizeAppleAnimatedArtwork, normalizeAppleSyncPreference, normalizeSectionDisplay, type Settings } from "./settings";
-import { spotifySongKey, spotifySongUri } from "./spotify-song";
+import { isSongUri, spotifySongKey, spotifySongUri } from "./spotify-song";
 
 export async function exportSettings(settings: Settings) {
   const offsets = Object.fromEntries(Object.entries(settings.lyric_song_offsets).map(([id, offset]) => [spotifySongUri(id), offset]));
@@ -88,7 +88,7 @@ export async function importSettings(file: File) {
   if (file.size > TRANSFER_LIMIT) throw new Error("Settings files must be under 100 MB.");
   const transfer = parseTransfer(await file.text());
   const patch = validatePreferences(standalonePreferences(transfer));
-  const ttml = transfer.lyrics.filter((entry) => entry.kind !== "json" && spotifySongKey(entry.uri));
+  const ttml = transfer.lyrics.filter((entry) => entry.kind !== "json" && isSongUri(entry.uri));
   if (ttml.length) await saveLocalLyrics(ttml);
   return { patch, skipped: transfer.lyrics.length - ttml.length };
 }

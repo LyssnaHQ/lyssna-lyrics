@@ -1,3 +1,4 @@
+import { catalogueTrack } from "../spotify-song";
 import { listen } from "../listen";
 import { upperBound } from "../timeline";
 import type { Host } from "../host";
@@ -5,7 +6,6 @@ import { normalizeIsrc } from "../spotify-track-metadata";
 
 type Song = { uri: string; duration?: number; isrc?: string; title?: string };
 type Stored = { key: string; duration?: number; isrc?: string; track?: { title: string }; coverage: { sealed?: boolean; frames: number } };
-const catalog = /^spotify:track:([A-Za-z0-9]{22})$/;
 const stored = new Map<string, Stored>();
 const unindexed = new Set<string>();
 let backfill: Promise<void> | undefined;
@@ -103,7 +103,7 @@ export function indexRecording(item: Stored) {
       cacheAliases();
       matches.dispatchEvent(new Event("change"));
     }
-  } else if (catalog.test(key)) unindexed.add(key);
+  } else if (catalogueTrack.test(key)) unindexed.add(key);
 }
 
 export function forgetRecording(uri?: string) {
@@ -129,7 +129,7 @@ async function ready() {
     try {
       const aliases = JSON.parse(localStorage.getItem(aliasCache) ?? "[]");
       for (const [uri, code] of aliases) {
-        if (catalog.test(uri) && typeof code === "string" && normalizeIsrc(code) === code &&
+        if (catalogueTrack.test(uri) && typeof code === "string" && normalizeIsrc(code) === code &&
             releases.has(code) && !codes.has(uri)) remember(uri, code);
       }
     } catch { /* Resolve missing codes through Spotify. */ }
@@ -159,7 +159,7 @@ async function lookup(source: Host, uris: string[]) {
 
 async function identify(keys: string[], signal?: AbortSignal) {
   if (!host) return;
-  const missing = [...new Set(keys)].filter(uri => catalog.test(uri) && !codes.has(uri));
+  const missing = [...new Set(keys)].filter(uri => catalogueTrack.test(uri) && !codes.has(uri));
   for (let start = 0; start < missing.length && !signal?.aborted;) {
     const batch = missing.slice(start, start + (Date.now() < singlesUntil ? 4 : 50));
     start += batch.length;
@@ -263,13 +263,13 @@ export async function matchRecordingRows(songs: Song[], signal?: AbortSignal) {
   if (signal?.aborted) return;
   for (const song of songs) {
     const code = normalizeIsrc(song.isrc);
-    if (code && catalog.test(song.uri)) remember(song.uri, code);
+    if (code && catalogueTrack.test(song.uri)) remember(song.uri, code);
   }
   if (!stored.size) return;
   const rows = songs.filter(song => (unindexed.size > 0 || !codes.has(song.uri)) &&
-    catalog.test(song.uri) && !stored.get(recordingKey(song.uri))?.coverage.sealed);
+    catalogueTrack.test(song.uri) && !stored.get(recordingKey(song.uri))?.coverage.sealed);
   if (!rows.length) return;
-  const records = [...stored.values()].filter(item => catalog.test(item.key));
+  const records = [...stored.values()].filter(item => catalogueTrack.test(item.key));
   if (!records.length) return;
 
   const titles: string[] = [], first: string[] = [], rest: string[] = [];
@@ -289,7 +289,7 @@ export async function matchRecordingRows(songs: Song[], signal?: AbortSignal) {
 }
 
 export async function resolveRecording(uri: string, duration?: number) {
-  if (!host || !catalog.test(uri)) return uri;
+  if (!host || !catalogueTrack.test(uri)) return uri;
   await ready();
   const key = recordingKey(uri);
   if (stored.get(key)?.coverage.sealed) {

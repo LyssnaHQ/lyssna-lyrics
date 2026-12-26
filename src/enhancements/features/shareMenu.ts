@@ -1,3 +1,4 @@
+import { catalogueTrack } from "../../spotify-song";
 import type { Host } from "../../host";
 import { kit, Spicetify } from "../compat";
 import { getSetting, SETTINGS_CHANGED_EVENT } from "../config";
@@ -56,7 +57,7 @@ function shareTarget(uris: string[]) {
 }
 
 function trackId(uris: string[]) {
-  return uris.length === 1 ? /^spotify:track:([A-Za-z0-9]{22})$/.exec(uris[0])?.[1] : undefined;
+  return uris.length === 1 ? catalogueTrack.exec(uris[0])?.[1] : undefined;
 }
 
 async function copyText(value: string, notice: string) {

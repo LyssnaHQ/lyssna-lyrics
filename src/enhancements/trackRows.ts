@@ -1,7 +1,7 @@
+import { catalogueTrack } from "../spotify-song";
 type Fiber = { memoizedProps?: Record<string, unknown>; return?: Fiber; alternate?: Fiber; stateNode?: { current?: Fiber } };
 export const rowSelector = ".main-trackList-trackListRow, [data-testid='tracklist-row']";
 const unavailableSelector = "[aria-disabled='true'], [data-disabled], .main-trackList-trackListRow--disabled, .uWhqNrxEmH2qfzeRF1d2";
-const trackUri = /^spotify:track:[A-Za-z0-9]{22}$/;
 
 // React uses the same property name across rows from one renderer.
 let fiberKey: string | undefined;
@@ -42,8 +42,8 @@ export function spotifyTrackRow(row: HTMLElement, committed = false) {
   for (const props of rowProps(row, 8, committed)) {
     const item = props.item as { uri?: string; uid?: string } | undefined;
     const candidate = props.uri ?? item?.uri;
-    if (typeof candidate !== "string" || !trackUri.test(candidate)) continue;
-    if (uri && trackUri.test(uri) && uri !== candidate) break;
+    if (typeof candidate !== "string" || !catalogueTrack.test(candidate)) continue;
+    if (uri && catalogueTrack.test(uri) && uri !== candidate) break;
     uri = candidate;
     const rowUid = props.uid ?? item?.uid;
     if (typeof rowUid === "string") uid ??= rowUid;
@@ -56,5 +56,5 @@ export function spotifyTrackRow(row: HTMLElement, committed = false) {
     const link = row.querySelector<HTMLAnchorElement>("a[href^='/track/']");
     uri = link?.pathname.match(/^\/track\/([A-Za-z0-9]{22})$/)?.[0].replace("/track/", "spotify:track:");
   }
-  if (uri && trackUri.test(uri)) return { row, uri, uid, context, index, unavailable, restricted };
+  if (uri && catalogueTrack.test(uri)) return { row, uri, uid, context, index, unavailable, restricted };
 }

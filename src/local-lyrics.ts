@@ -4,7 +4,7 @@ import type { TransferLyrics } from "./lyssna/transfer-format";
 import { fromLrc } from "./lrc";
 import { normalizeSongPart, voicesOf, voiceStyle } from "./creator/song-parts";
 import { colorsForSection, LYSSNA_NS as lyssnaNamespace, validVoiceColor, voiceKey } from "./creator/voice-palette";
-import { spotifySongKey, spotifySongUri } from "./spotify-song";
+import { isSongUri, spotifySongUri } from "./spotify-song";
 
 export const lyricsChanged = "lyssna-lyrics:lyrics";
 export type LoadMode = "persistent" | "temporary" | "session";
@@ -395,14 +395,14 @@ export function hasTemporaryTtml(trackId?: string) {
 }
 
 function validateImport(entry: TransferLyrics) {
-  if (!spotifySongKey(entry.uri) || new TextEncoder().encode(entry.text).length > 2_000_000) {
+  if (!isSongUri(entry.uri) || new TextEncoder().encode(entry.text).length > 2_000_000) {
     throw new Error("Choose a TTML or LRC file under 2 MB for a Spotify track.");
   }
   readImport(entry, 0);
 }
 
 const notify = (uris: string[]) => window.dispatchEvent(new CustomEvent(lyricsChanged, {
-  detail: uris.map(spotifySongKey),
+  detail: uris.map(isSongUri),
 }));
 
 export function clearTemporaryLyrics(trackId?: string) {
