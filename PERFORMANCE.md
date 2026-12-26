@@ -53,6 +53,16 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | c1f2cebf | Defer localized section names | 2,754,447 | 1,417.89 |
 | ccbf4433 | Parse single-run words directly | 2,754,657 | 1,418.05 |
 | 4b8c235e | Split review passes and group missing lines | 2,754,896 | 1,418.29 |
+| 120376b5 | Reuse review word counts and voices | 2,755,004 | 1,418.35 |
+| e22e1c90 | Skip settled Simple and Apple frames | 2,755,319 | 1,418.47 |
+| 5e0622c0 | Allocate motion state on demand | 2,755,448 | 1,418.57 |
+| 6560fed4 | Cache letter wave falloff | 2,755,468 | 1,418.61 |
+| a07e3f54 | Bound rewind work by vocal end times | 2,755,801 | 1,418.74 |
+| 40c49f0a | Trim the WebAssembly engine and bindings | 2,703,760 | 1,388.90 |
+| 5a430d61 | Pack body fields directly | 2,704,047 | 1,388.94 |
+| 19a71c70 | Read engine outputs in place | 2,704,068 | 1,388.64 |
+| 209d2e7a | Write inputs into engine memory | 2,703,907 | 1,388.62 |
+| cf21a64d | Share one TypeScript motion engine across hosts | 2,653,375 | 1,350.67 |
 
 ## Clean builds at 6761838c
 
@@ -107,6 +117,16 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Section aliases.** Putting aliases and device logos in the shared archive saved 4,122 bytes but added 1.97 kB gzip. Rejected after comparing 720 archive orders. Kept the logos as supplied. Building the alias map on demand reduced 200 isolated initializations from 5.25 to 0.85 ms. All 8,465 comparisons matched across 32 parts, 490 localized names and additional inputs.
 - **Text import.** All 8,000 random imports and edits and 33,200 single-run splits matched. Compared with c1f2cebf over eleven runs of 360 lines, parsing fell from 11.41 to 1.57 ms for Latin words with punctuation and 12.59 to 7.54 ms across mixed scripts. Reapplying timings in the latter took 9.68 ms versus 24.56 ms.
 - **Change lists.** Separating section review from lyric comparisons cut section comparison from 0.131 to 0.052 ms over eleven runs of 240 lines. Checked 2,640 results. Grouping missing lines matched 1,005 more cases including order and object reuse. Inserting 500 candidates into 500 lines took 0.41 ms versus 1.85 ms, and 2,000 into 5,000 took 1.39 ms versus 19.70 ms.
+- **Review metadata.** Reusing word counts and singer selections matched 7,840 transformations, including nested and malformed brackets. The 240-line review median over eleven runs fell from 5.14 to 4.08 ms. Translation fell from 2.06 to 1.76 ms.
+
+## Motion and gravity
+
+- **Settled layers.** A simulated DOM recorded 768,916 matching style and attribute writes in 44,640 frames. The rescheduling decisions also matched across 36 configurations, including seeks, pauses and overlaps. Median time for 1,500 frames over nine runs fell from 6.48 to 2.23 ms for 18 simple syllables per line, 6.70 to 2.92 ms for 12 mixed Apple syllables and 27.25 to 14.39 ms for 18 held Apple syllables.
+- **Spring allocation.** Ten animators with two 32-syllable lines of 16 letters each retained 7.45 to 3.41 MB for Apple, 8.12 to 1.90 MB for Simple and 7.54 to 1.67 MB with reduced motion. Default motion rose from 9.94 to 10.02 MB. These are seven-run median Node heap deltas after forced collection. Replacing maps with plain objects slowed setup, so the code creates maps on demand. Median time for 150 mixed setups fell from 4.18 to 3.43 ms for Apple and 3.95 to 3.31 ms for Simple.
+- **Letter falloff and seeks.** Reusing distance weights matched 53,040 goals. Across nine runs of 50,000 calls on 16 letters, the median fell from 13.00 to 8.86 ms. The rewind index preserved another 199,469 writes in 4,200 frames. On 2,000 lines, 540 small rewinds fell from 43.45 to 2.62 ms, large rewinds from 31.90 to 29.84 ms and forward playback from 1.84 to 1.80 ms.
+- **Intermediate WebAssembly builds.** Keeping the seven used calls and their required exports reduced the engine from 153,390 to 79,423 bytes. All 1,149,684 compared values matched. Packing fields directly and reading results in place matched 28,060 comparisons, including memory growth at 3,200 bodies. From a07e3f54 to 209d2e7a, 50,000 scroll steps fell from 3.97 to 2.18 ms and 400 frames of 40 bodies fell from 20.78 to 15.65 ms. An isolated install at 209d2e7a reproduced the local module byte for byte and built the 34,598-byte seasonal asset.
+- **Single engine.** The existing TypeScript path performed better even after those changes. Comparing 209d2e7a with cf21a64d over eleven runs, 50,000 scroll steps fell from 2.25 to 0.47 ms. For 8, 40, 75 and 120 bodies the respective frame batches (1,700, 400, 180, 80) took 4.99 to 2.23, 15.55 to 3.38, 23.25 to 3.69 and 24.19 to 3.42 ms. The plugin no longer compiles a duplicate lyric engine on startup. The Rust source remains for reference.
+- **Numerical limits.** The two engines matched exactly on 100,000 scroll positions, velocities and glides each, plus 4,000 blur values. In ordinary 720-frame scenes the largest difference was under 0.00000002. Rounding differences can produce different paths after repeated collisions in cramped layouts. With the real visible word limit, all 981,000 body observations per engine remained finite and inside the stage over 60 scenes of 900 frames. Bounce counts differed (529,555 versus 537,445). Compare motion visually in Spotify, especially in narrow windows.
 
 ## Follow-up measurements
 
