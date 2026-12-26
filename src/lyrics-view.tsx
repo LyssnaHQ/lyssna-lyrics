@@ -25,7 +25,7 @@ import { useWinter } from "./new-year";
 import { TrackMetadata } from "./track-metadata";
 import { usePlayback } from "./playback";
 import { LyricsPopout } from "./popout";
-import { nativePlayPauseButton, playbarSelector } from "./playbar-controls";
+import { playbarSelectors } from "./playbar-controls";
 import { quickEffects, QuickEffectPicker, SongSourcePicker, type QuickEffectChoice } from "./quick-effects";
 import { DJ_COVER, DJInterlude } from "./dj-interlude";
 import { type FullscreenMode } from "./view-session";
@@ -219,8 +219,8 @@ export function LyricsView({ host, options, close, parent, view = window, fullsc
     let play: HTMLElement | undefined;
     let frame = 0;
     const align = () => {
-      const playbar = view.document.querySelector(playbarSelector);
-      const button = playbar?.querySelector<HTMLElement>(nativePlayPauseButton) ?? undefined;
+      const playbar = view.document.querySelector(playbarSelectors.bar);
+      const button = playbar?.querySelector<HTMLElement>(playbarSelectors.play) ?? undefined;
       if (play !== button) {
         resize.disconnect();
         resize.observe(page);

@@ -1,3 +1,4 @@
+import { playbarSelectors } from "../playbar-controls";
 import { IS_MAC, MODIFIER, useCreatorEnvironment } from "./environment";
 import {
   type ReactNode,
@@ -303,8 +304,8 @@ export function TtmlTour({
         : null);
       let cardBottom: number | undefined;
       if (step.abovePlaybar) {
-        const playbar = document.querySelector('[data-testid="now-playing-bar"], .Root__now-playing-bar');
-        const controls = playbar?.querySelector('[data-testid="player-controls"], .player-controls');
+        const playbar = document.querySelector(playbarSelectors.bar);
+        const controls = playbar?.querySelector(playbarSelectors.transport);
         // The floating transport can extend above the playbar itself.
         cardBottom = Math.min(
           rect ? rect.top - SPOT_PADDING : height,

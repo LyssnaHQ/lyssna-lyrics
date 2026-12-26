@@ -4,7 +4,7 @@ import { useSpotifyTooltip } from "../spotify-tooltip";
 import { logCreatorTiming } from "../diagnostics";
 import { useAnchoredPopover } from "../anchored-popover";
 import { useCreatorEnvironment, useCreatorTick, type RecordingStatus } from "./environment";
-import { creatorPlaybarSelector } from "./playbar";
+import { playbarSelectors } from "../playbar-controls";
 import { RecordingDetails } from "./recording-meter";
 import { formatTime } from "./ttml-creator-model";
 import type { Shortcut } from "./creator-shortcuts";
@@ -72,7 +72,7 @@ export function CreatorAudioFooter({ uri, canLoadAudio, transport, children, sho
     const spectrumTools = tools.current;
     if (!row || !audioTools) return;
     const creator = row.closest<HTMLElement>(".ttml-creator");
-    const playbar = transport?.closest(creatorPlaybarSelector);
+    const playbar = transport?.closest(playbarSelectors.bar);
 
     const fit = () => {
       const bounds = row.getBoundingClientRect();

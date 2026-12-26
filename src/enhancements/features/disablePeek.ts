@@ -1,30 +1,29 @@
+import { playbarSelectors } from "../../playbar-controls";
 import { changedTreeMatches } from "../dom";
 import { Spicetify, type PlaybarButton } from "../compat";
 import { SETTINGS_CHANGED_EVENT, getSettings } from "../config";
 
-const EXTRA_CONTROLS_SELECTOR = ".main-nowPlayingBar-extraControls";
-const PLAYBAR_SELECTOR = '[data-testid="now-playing-bar"], .Root__now-playing-bar';
-const LYRICS_BUTTON_SELECTOR = 'button[data-testid="lyrics-button"]';
-const QUEUE_BUTTON_SELECTOR = 'button[data-testid="control-button-queue"]';
-const PLAYBAR_ANCHOR_SELECTOR =
-  `${LYRICS_BUTTON_SELECTOR}, ${QUEUE_BUTTON_SELECTOR}, button[data-testid="pip-toggle-button"], button[data-testid="fullscreen-mode-button"]`;
-const PROXY_SELECTOR = 'button[data-spotify-plus-disable-peek="true"]';
-const MAIN_VIEW_SELECTOR = '#main-view, .Root__main-view';
-const NOW_PLAYING_VIEW_SELECTOR =
-  'aside[aria-label="Now playing view" i], aside.NowPlayingView, aside:has([data-testid="NPV_Panel_OpenDiv"])';
-const PANEL_SELECTOR = `#Desktop_PanelContainer_Id, ${NOW_PLAYING_VIEW_SELECTOR}`;
-const PEEK_CONTENT_SELECTOR = '.Root__right-sidebar-peekContent, [aria-hidden], [inert], [hidden]';
-const SHOW_BUTTON_SELECTOR =
-  'button.Root__right-sidebar-overlayButton, button[aria-label="Show Now Playing view" i]';
-const PANEL_CLOSE_BUTTON_SELECTOR = '[data-testid="PanelHeader_CloseButton"] button';
+const PLAYBAR_ANCHOR_SELECTOR = [
+  playbarSelectors.lyrics, playbarSelectors.queue, playbarSelectors.pip, playbarSelectors.fullscreen,
+].join(", ");
+const sidebarSelectors = {
+  proxy: 'button[data-spotify-plus-disable-peek="true"]',
+  main: "#main-view, .Root__main-view",
+  view: 'aside[aria-label="Now playing view" i], aside.NowPlayingView, aside:has([data-testid="NPV_Panel_OpenDiv"])',
+  content: ".Root__right-sidebar-peekContent, [aria-hidden], [inert], [hidden]",
+  show: 'button.Root__right-sidebar-overlayButton, button[aria-label="Show Now Playing view" i]',
+  close: '[data-testid="PanelHeader_CloseButton"] button',
+  lyrics: ".lyssna-lyrics-view, #LyssnaLyricsPage, #SpicyLyricsPage",
+} as const;
+const PANEL_SELECTOR = `#Desktop_PanelContainer_Id, ${sidebarSelectors.view}`;
 const HIDE_BUTTON_SELECTOR =
-  `button.main-nowPlayingView-headerCloseButton, button[aria-label="Hide Now Playing view" i], ${PANEL_CLOSE_BUTTON_SELECTOR}`;
-const NATIVE_NPV_BUTTON_SELECTOR = `button[data-testid="control-button-npv"]:not(${PROXY_SELECTOR})`;
+  `button.main-nowPlayingView-headerCloseButton, button[aria-label="Hide Now Playing view" i], ${sidebarSelectors.close}`;
+const NATIVE_NPV_BUTTON_SELECTOR = `button[data-testid="control-button-npv"]:not(${sidebarSelectors.proxy})`;
 const NATIVE_PLAYBAR_BUTTON_SELECTOR =
   `${NATIVE_NPV_BUTTON_SELECTOR}, button[data-testid="cover-art-button"]`;
 const STRUCTURAL_SELECTOR =
-  `${PANEL_SELECTOR}, ${PLAYBAR_SELECTOR}, ${PLAYBAR_ANCHOR_SELECTOR}, ${EXTRA_CONTROLS_SELECTOR}, ${MAIN_VIEW_SELECTOR}, ${SHOW_BUTTON_SELECTOR}`;
-const LYRICS_VIEW_SELECTOR = ".lyssna-lyrics-view, #LyssnaLyricsPage, #SpicyLyricsPage";
+  `${PANEL_SELECTOR}, ${playbarSelectors.bar}, ${PLAYBAR_ANCHOR_SELECTOR}, ${playbarSelectors.extra}, ${sidebarSelectors.main}, ${sidebarSelectors.show}`;
+const IGNORED_SELECTOR = `${sidebarSelectors.proxy}, ${sidebarSelectors.lyrics}`;
 const ACTIVE_CLASSES = ["main-genericButton-buttonActive", "main-genericButton-buttonActiveDot"];
 const ENABLED_CLASS = "spotify-plus-disable-peek";
 const BUTTON_WAIT_TIMEOUT = 1200;
@@ -61,7 +60,7 @@ function findSidebar() {
   const mappedSidebar = panel.closest<HTMLElement>('.Root__right-sidebar');
   if (mappedSidebar) return mappedSidebar;
 
-  const mainView = document.querySelector<HTMLElement>(MAIN_VIEW_SELECTOR);
+  const mainView = document.querySelector<HTMLElement>(sidebarSelectors.main);
   let ancestor: HTMLElement | null = panel;
   while (ancestor && ancestor !== document.body) {
     // The sidebar and main view share the layout parent, even when classes change.
@@ -72,16 +71,16 @@ function findSidebar() {
   }
 
   // A detached layout can still expose the peek content and its show button.
-  const content = panel.closest<HTMLElement>(PEEK_CONTENT_SELECTOR);
+  const content = panel.closest<HTMLElement>(sidebarSelectors.content);
   const wrapper = content?.parentElement;
-  return wrapper?.querySelector(SHOW_BUTTON_SELECTOR) && !wrapper.contains(mainView)
+  return wrapper?.querySelector(sidebarSelectors.show) && !wrapper.contains(mainView)
     ? wrapper
     : null;
 }
 
 function findPeekContent(sidebar: HTMLElement) {
   const panel = sidebar.querySelector<HTMLElement>(PANEL_SELECTOR);
-  const content = panel?.closest<HTMLElement>(PEEK_CONTENT_SELECTOR);
+  const content = panel?.closest<HTMLElement>(sidebarSelectors.content);
   return content && sidebar.contains(content) && content !== sidebar ? content : null;
 }
 
@@ -98,7 +97,7 @@ function isPeekHidden(sidebar: HTMLElement) {
 }
 
 function isQueueOpen() {
-  return [...document.querySelectorAll<HTMLButtonElement>(QUEUE_BUTTON_SELECTOR)].some(
+  return [...document.querySelectorAll<HTMLButtonElement>(playbarSelectors.queue)].some(
     (button) => button.getAttribute("aria-pressed") === "true" || button.dataset.active === "true"
   );
 }
@@ -109,7 +108,7 @@ function isNowPlayingOpen() {
 }
 
 function findOpenNowPlayingView() {
-  return [...document.querySelectorAll<HTMLElement>(NOW_PLAYING_VIEW_SELECTOR)].find(
+  return [...document.querySelectorAll<HTMLElement>(sidebarSelectors.view)].find(
     (view) =>
       !view.closest('[aria-hidden="true"], [inert], [hidden], .Root__right-sidebar-collapsed')
   );
@@ -141,14 +140,14 @@ function isNativeButtonAvailable(button: HTMLButtonElement) {
 }
 
 function findNativePlaybarNowPlayingToggle() {
-  const playbar = document.querySelector<HTMLElement>(PLAYBAR_SELECTOR);
+  const playbar = document.querySelector<HTMLElement>(playbarSelectors.bar);
   return [...(playbar ?? document).querySelectorAll<HTMLButtonElement>(NATIVE_PLAYBAR_BUTTON_SELECTOR)]
     .find(isNativeButtonAvailable);
 }
 
 function findNativeNowPlayingToggle() {
   const sidebar = findSidebar();
-  const candidates = [...(sidebar ?? document).querySelectorAll<HTMLButtonElement>(SHOW_BUTTON_SELECTOR)];
+  const candidates = [...(sidebar ?? document).querySelectorAll<HTMLButtonElement>(sidebarSelectors.show)];
   if (sidebar) {
     const content = findPeekContent(sidebar);
     // The overlay is the only button outside the panel; its label is localized.
@@ -270,7 +269,7 @@ function closeNativeRightPanel(readPanel: () => string | undefined) {
   }
 
   const sidebar = findSidebar();
-  const close = sidebar && [...sidebar.querySelectorAll<HTMLButtonElement>(PANEL_CLOSE_BUTTON_SELECTOR)]
+  const close = sidebar && [...sidebar.querySelectorAll<HTMLButtonElement>(sidebarSelectors.close)]
     .find(isNativeButtonAvailable);
   if (!active && !isQueueOpen() && !close) return;
 
@@ -307,8 +306,8 @@ function onQueueClick(event: MouseEvent) {
   const button = event.target.closest<HTMLButtonElement>('button');
   if (!button || !isNativeButtonAvailable(button)) return;
   const queueOpen = isQueueOpen();
-  const queueButton = button.matches(QUEUE_BUTTON_SELECTOR);
-  const queueCloseButton = queueOpen && button.matches(PANEL_CLOSE_BUTTON_SELECTOR) &&
+  const queueButton = button.matches(playbarSelectors.queue);
+  const queueCloseButton = queueOpen && button.matches(sidebarSelectors.close) &&
     findSidebar()?.contains(button);
   if (!queueButton && !queueCloseButton) return;
 
@@ -326,7 +325,7 @@ function onQueueClick(event: MouseEvent) {
   toggle.click();
   (findNativeNowPlayingToggle() ?? toggle).click();
   if (event.detail > 0) button.blur();
-  else document.querySelector<HTMLButtonElement>(QUEUE_BUTTON_SELECTOR)?.focus({ preventScroll: true });
+  else document.querySelector<HTMLButtonElement>(playbarSelectors.queue)?.focus({ preventScroll: true });
   scheduleSync();
 }
 
@@ -411,10 +410,10 @@ function observeControls(container: HTMLElement | null) {
 function syncProxyButton() {
   if (!proxyButton) return;
 
-  const playbar = document.querySelector<HTMLElement>(PLAYBAR_SELECTOR);
-  const mappedControls = document.querySelector<HTMLElement>(EXTRA_CONTROLS_SELECTOR);
+  const playbar = document.querySelector<HTMLElement>(playbarSelectors.bar);
+  const mappedControls = document.querySelector<HTMLElement>(playbarSelectors.extra);
   const root = mappedControls ?? playbar ?? document;
-  const nativeButton = root.querySelector<HTMLButtonElement>(LYRICS_BUTTON_SELECTOR) ??
+  const nativeButton = root.querySelector<HTMLButtonElement>(playbarSelectors.lyrics) ??
     root.querySelector<HTMLButtonElement>(PLAYBAR_ANCHOR_SELECTOR);
   if (!nativeButton?.parentElement) {
     observeControls(null);
@@ -422,7 +421,7 @@ function syncProxyButton() {
   }
 
   let extraControls = mappedControls ?? nativeButton.parentElement;
-  if (!mappedControls && !nativeButton.matches(LYRICS_BUTTON_SELECTOR)) {
+  if (!mappedControls && !nativeButton.matches(playbarSelectors.lyrics)) {
     // Queue can have a drop-target wrapper. Find its shared control group.
     let parent: HTMLElement | null = extraControls;
     while (parent && parent !== playbar && parent !== document.body) {
@@ -478,7 +477,7 @@ function observeSidebar() {
 
   sidebarObserver = new MutationObserver((mutations) => {
     const relevant = mutations.some((mutation) => {
-      if (mutation.target instanceof Element && mutation.target.closest(LYRICS_VIEW_SELECTOR)) return false;
+      if (mutation.target instanceof Element && mutation.target.closest(sidebarSelectors.lyrics)) return false;
       if (mutation.type === "attributes") {
         return (
           mutation.target === sidebar ||
@@ -515,10 +514,10 @@ function startBodyObserver() {
     }
 
     const relevant = mutations.some((mutation) => {
-      if (mutation.target instanceof Element && mutation.target.closest(`${PROXY_SELECTOR}, ${LYRICS_VIEW_SELECTOR}`)) {
+      if (mutation.target instanceof Element && mutation.target.closest(IGNORED_SELECTOR)) {
         return false;
       }
-      return changedTreeMatches(mutation, STRUCTURAL_SELECTOR, PROXY_SELECTOR);
+      return changedTreeMatches(mutation, STRUCTURAL_SELECTOR, sidebarSelectors.proxy);
     });
 
     if (relevant) scheduleSync();

@@ -9,7 +9,7 @@ import { Ambience } from "./lyssna/ambience";
 import { IS_MAC } from "./creator/environment";
 import { lyricsChanged } from "./local-lyrics";
 import { MotionArtwork, useAlbumMotionArtwork } from "./motion-artwork";
-import { playbarSelector } from "./playbar-controls";
+import { playbarSelectors } from "./playbar-controls";
 import { usePlayback } from "./playback";
 import { readSettings, settingsEvent } from "./settings";
 import { SongSheetScope } from "./song-sheet";
@@ -849,7 +849,7 @@ export function startWrapped(host: Host, renderCaptions: RenderCaptions, onOpen:
   }
 
   function syncResumePosition() {
-    const bar = document.querySelector(playbarSelector);
+    const bar = document.querySelector(playbarSelectors.bar);
     if (resumePlaybar !== bar) {
       resumeSize.disconnect();
       resumePlaybar = bar;

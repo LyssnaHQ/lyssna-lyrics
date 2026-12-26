@@ -197,7 +197,8 @@ import { creatorRomanizationKey, sameCreatorText, useCreatorRomanization } from 
 import { useCreatorColors } from "./use-creator-colors";
 import { MetadataDialog } from "./ttml-metadata";
 import { CreatorAudioFooter, CreatorPlay, CreatorSpectrogramToggle, CreatorSpeed, TtmlBar } from "./ttml-bar";
-import { creatorPlaybarSelector, type CreatorPlaybarSlots } from "./playbar";
+import { playbarSelectors } from "../playbar-controls";
+import type { CreatorPlaybarSlots } from "./playbar";
 import { TtmlSpectrogram } from "./ttml-spectrogram";
 import { readSpotifyBeat, snapTime, type Beat } from "./beat-tempo";
 import { minimumTempoMs } from "./beat-analysis";
@@ -2468,7 +2469,7 @@ export function TtmlCreator({
       lastTextHistory = undefined;
       const inEditor = target instanceof window.Element &&
         (path.includes(root) || target === document.body || target === document.documentElement ||
-          path.some(node => node instanceof window.Element && node.matches(creatorPlaybarSelector))) &&
+          path.some(node => node instanceof window.Element && node.matches(playbarSelectors.bar))) &&
         !target.closest(shortcutTargets.dialogs) &&
         !root.querySelector(".ttml-dialog, .lyrics-settings-backdrop");
       const native = target instanceof window.HTMLTextAreaElement ||

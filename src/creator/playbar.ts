@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { nativePlayPauseButton } from "../playbar-controls";
+import { playbarSelectors } from "../playbar-controls";
 import creatorCss from "./ttml-creator.css?inline";
 import { meterStyles } from "../plugin-styles";
 import dropdownCss from "../dropdown.css?inline";
@@ -11,7 +11,6 @@ export type CreatorPlaybarSlots = {
   transport?: HTMLElement;
 };
 
-export const creatorPlaybarSelector = '[data-testid="now-playing-bar"], .Root__now-playing-bar';
 const previousSelector = '[data-testid="control-button-skip-back"]';
 const nextSelector = '[data-testid="control-button-skip-forward"]';
 type SongEdge = "start" | "end";
@@ -19,7 +18,7 @@ type SongEdge = "start" | "end";
 export function creatorSongEdge(view: Window & typeof globalThis, target: EventTarget | undefined): SongEdge | undefined {
   if (!(target instanceof view.Element)) return;
   const button = target.closest(`button:is(${previousSelector}, ${nextSelector})`);
-  if (button?.closest(creatorPlaybarSelector)) return button.matches(previousSelector) ? "start" : "end";
+  if (button?.closest(playbarSelectors.bar)) return button.matches(previousSelector) ? "start" : "end";
 }
 
 export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolean, reduceMotion: boolean,
@@ -79,8 +78,8 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
     }
 
     function sync() {
-      const bar = document.querySelector<HTMLElement>(creatorPlaybarSelector);
-      const controls = bar?.querySelector<HTMLElement>('[data-testid="player-controls"], .player-controls');
+      const bar = document.querySelector<HTMLElement>(playbarSelectors.bar);
+      const controls = bar?.querySelector<HTMLElement>(playbarSelectors.transport);
       const center = controls?.closest<HTMLElement>(".main-nowPlayingBar-center, [data-npb-secondary]") ?? controls?.parentElement;
       const fullscreen = document.fullscreenElement;
       if (!bar || !center || (fullscreen && !fullscreen.contains(bar))) {
@@ -92,7 +91,7 @@ export function useCreatorPlaybar(view: Window & typeof globalThis, open: boolea
       }
       if (dock.parentElement !== center) center.append(dock);
       observeTransport(bar, center, controls);
-      const nativePlay = controls?.querySelector(nativePlayPauseButton);
+      const nativePlay = controls?.querySelector(playbarSelectors.play);
       if (nativePlay && nativePlay.previousElementSibling !== play) nativePlay.before(play);
       if (!nativePlay) play.remove();
       const next = {

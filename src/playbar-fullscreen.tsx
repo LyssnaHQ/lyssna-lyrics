@@ -2,7 +2,7 @@ import type { Host } from "./host";
 import type { ReactNode } from "react";
 import { FilePenLine } from "lucide-react";
 import { CinemaIcon, FullScreenIcon, PopoutIcon } from "./lyssna/toolbar-icons";
-import { nativeFullscreenButton, playbarSelector } from "./playbar-controls";
+import { playbarSelectors } from "./playbar-controls";
 import { attachSpotifyTooltip } from "./spotify-tooltip";
 
 function viewButton(host: Host, label: string, icon: ReactNode, onClick: (event: MouseEvent) => void) {
@@ -48,15 +48,15 @@ export function playbarViewButtons(host: Host, onFullscreen: (event: MouseEvent)
       const legacy = document.getElementById("LyssnaLyrics_FullscreenButton");
       if (legacy) button.remove();
       else if (controls) {
-        const native = controls.querySelector(nativeFullscreenButton)
-          ?? controls.closest(playbarSelector)?.querySelector(nativeFullscreenButton);
+        const native = controls.querySelector(playbarSelectors.fullscreen)
+          ?? controls.closest(playbarSelectors.bar)?.querySelector(playbarSelectors.fullscreen);
         if (native && native.nextElementSibling !== button) native.after(button);
         else if (!native && button.parentElement !== controls) controls.append(button);
       }
       const anchor = legacy ?? button;
       // Keep the hidden native fullscreen button adjacent to its replacement.
       const previous = anchor.previousElementSibling;
-      const before = previous instanceof HTMLElement && previous.matches(nativeFullscreenButton) ? previous : anchor;
+      const before = previous instanceof HTMLElement && previous.matches(playbarSelectors.fullscreen) ? previous : anchor;
       placeBefore(creator.button, before, showCreator);
       if (controls && showCreator && creatorActive) {
         if (spectrogram.parentElement !== controls) controls.prepend(spectrogram);

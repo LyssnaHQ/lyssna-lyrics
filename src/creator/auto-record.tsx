@@ -1,3 +1,4 @@
+import { playbarSelectors } from "../playbar-controls";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "../host-dom";
 import { AudioLines, Square, X } from "lucide-react";
@@ -80,7 +81,7 @@ function PlaybarRecordingMeter({ host, capture, message, start, stop, playback, 
     const container = document.createElement("div");
     container.className = "lyssna-auto-record-slot";
     const place = () => {
-      const bar = document.querySelector('[data-testid="now-playing-bar"], .Root__now-playing-bar');
+      const bar = document.querySelector(playbarSelectors.bar);
       const repeat = bar?.querySelector('[data-testid="control-button-repeat"]');
       if (!repeat) { container.remove(); setSlot(undefined); return; }
       if (repeat.nextElementSibling !== container) repeat.after(container);
