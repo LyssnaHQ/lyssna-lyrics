@@ -229,6 +229,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | e360f7c4 | Wait once per recording lookup task | 2,585,499 | 1,334.33 |
 | b51256fc | Share standard constructors and typed arrays | 2,579,459 | 1,331.73 |
 | 116b45b4 | Keep Genius link validation in production | 2,579,683 | 1,331.82 |
+| 8c6b5304 | Select replay clips without sorting | 2,579,741 | 1,331.80 |
+| 35302719 | Only merge legacy gaps during clip selection | 2,579,927 | 1,331.95 |
+| 6b8e5850 | Share recording metadata storage | 2,579,793 | 1,332.04 |
+| 4dfada86 | Batch stored recording codes | 2,580,011 | 1,332.18 |
 
 ## Clean builds at 6761838c
 
@@ -577,6 +581,11 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **Standard bindings.** Capture 28 additional built-ins at startup in the main bundle. This assumes their global bindings remain stable. Keep host APIs and the clock dynamic. Matched 76,206 unminified lines against a64ce044 after normalizing 1,911 references, purity markers, Error stack syntax and Number.NaN. Repeated the 6,144 storage and 10,000 layout comparisons. Saved 6,040 bytes and reduced Node gzip for the payload from 1,329,831 to 1,327,311 bytes. Vite build medians over nine pairs were 306.09 vs 308.95 ms. Node parse medians were 30.73 vs 31.05 ms over 31 pairs and 35.76 vs 35.81 ms over 71 pairs. No clear timing gain.
 - **Genius validation.** A trial sharing decodeURIComponent revealed the minifier dropped an unused decode call in production. Consume its result and skip URL parsing for simple IDs and canonical links. Matched 12,000 page normalizations and 16,500 inputs against b51256fc in minified Vite builds. Rejected 1,500 malformed encodings previously accepted. Node medians over 15 trials of 30,000 calls went from 63.57 to 1.68 ms for numeric IDs, 8.80 to 1.88 ms for song URLs and 8.39 to 2.56 ms for plain share links. Escaped links took 12.76 vs 12.96 ms and encoded Unicode took 13.23 vs 16.72 ms with validation restored.
 - **Clean build at 116b45b4.** A clean install produced the same SHA-256. Installed 19 packages with 825 files totaling 69,781,418 bytes. Events built to 34,456 bytes and the Beat Saber companion to 79,513 bytes. Including notices, archived master vs this build measured 3,883,072 vs 2,579,683 bytes, 1,622,209 vs 1,340,532 bytes with Node gzip. Median Node module parse across 21 alternating pairs fell from 43.34 to 30.81 ms. This excludes Spotify startup and module evaluation.
+
+## Replay clips and metadata
+
+- **Replay.** The initial linear search matched 25,003 selections. For 12,710 selections among 100 segments, the median fell from 33.58 to 3.43 ms. Tried merging two ordered lists in the tile writer. Dropped it after 198 extra bytes and mixed timings, including 37.48 to 39.34 ms for 200 repair writes. Instead, bridge legacy gaps while selecting a clip and stop when candidates get farther away. Check completeness on the original timeline. Matched 10,000 timing results and 60,000 replay selections against 48bc6092 in minified Vite builds. Over 13 alternating trials of 2,400 fragmented 240-tile tracks, timings fell from 18.81 to 8.78 ms on legacy recordings and 8.93 to 8.71 ms on V4. Selections including layout took 28.74 vs 9.72 ms for legacy, 31.63 vs 11.99 ms for V4. Continuous recordings took 6.37 vs 6.40 ms and 6.20 vs 6.22 ms.
+- **Metadata.** Share missing-field writes across track labels and recording codes. Across 1,400 simulated store updates, records, 345,320 reads and 175,262 writes matched 35302719. Grouping calls to the batch API brought total transactions from 40,889 to 4,800. In a separate 1,850 comparisons against 6b8e5850 with up to four concurrent callers, matched request order, saved code order, key selection and indexed state. Persistence calls fell from 262,736 to 110,073 with at most 50 changes each. Over 17 alternating trials of ten 2,000-row playlists with supplied codes, medians fell from 10.67 to 7.71 ms. Fifteen 500-row bulk lookups took 6.58 vs 6.40 ms for complete responses, 9.57 vs 8.02 ms partial and 9.25 vs 9.13 ms falling back to singles. Node timings use a stub writer and omit IndexedDB and network latency. Batched changes share a transaction, including rollback on a failed write.
 
 ## Follow-up measurements
 
