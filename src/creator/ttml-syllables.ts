@@ -3,7 +3,11 @@
 import nlp from "compromise/tokenize";
 import nlpSpeech from "compromise-speech";
 import { syllableGuide } from "./syllable-guide";
-const speech = nlp.extend(nlpSpeech as never);
+// Most words resolve through the guide or saved splits. Initialize the
+// speech extension only when an unknown word actually needs it.
+const createSpeech = () => nlp.extend(nlpSpeech as never);
+let speech: ReturnType<typeof createSpeech> | undefined;
+const speechOffsets = new Map<string, number[]>();
 const EDGE = /^[\p{P}\p{S}]$/u;
 
 function core(text: string) {
@@ -27,6 +31,7 @@ function boundariesFromParts(parts: string[]): number[] {
 }
 
 function speechSplit(word: string): string[] {
+  speech ??= createSpeech();
   const syllables = (speech(word).syllables() as string[][]).flat();
   if (syllables.length <= 1) return [word];
   let offset = 0;
@@ -105,8 +110,8 @@ export function readLearnedSplits(): LearnedSplits {
   }
 }
 
-export const learnedKey = (text: string) =>
-  core(text).word.normalize("NFC").toLowerCase();
+const normalizedKey = (word: string) => word.normalize("NFC").toLowerCase();
+export const learnedKey = (text: string) => normalizedKey(core(text).word);
 
 // Speech guesses are weaker than saved or dictionary splits. Only take
 // consonants back onto a vowel-led syllable when the suggested beats agree.
@@ -219,7 +224,7 @@ export function suggestSplit(text: string, learned: LearnedSplits, timing?: Timi
   if (pieceLimit(timing) < 2) return [];
   const { start, end, word } = core(text);
   if (!word) return [];
-  const remembered = learned[learnedKey(text)];
+  const remembered = learned[normalizedKey(word)];
   const inner = Array.isArray(remembered)
     ? remembered.filter((at) => at > 0 && at < end - start)
     : HYPHENATED.test(word)
@@ -291,7 +296,17 @@ function syllableSplit(word: string) {
     const initials = initialCuts(word);
     if (initials) return initials;
   }
-  return /^[\p{L}’']+$/u.test(word) ? boundariesFromParts(speechSplit(word)) : [];
+  if (!/^[\p{L}’']+$/u.test(word)) return [];
+  // Cache only the speech fallback. Guide updates and learned cuts always
+  // take precedence, and callers map these offsets to the original text.
+  const saved = speechOffsets.get(word);
+  if (saved) return saved;
+  const offsets = boundariesFromParts(speechSplit(word));
+  if (word.length <= 64) {
+    if (speechOffsets.size >= 1024) speechOffsets.clear();
+    speechOffsets.set(word, offsets);
+  }
+  return offsets;
 }
 
 /** After each hyphen, then within each part, so "twen-ty-one" falls out. */

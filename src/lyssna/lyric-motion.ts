@@ -18,11 +18,20 @@ type TimedLine = Pick<Line, "start_ms" | "end_ms"> & Partial<Pick<Line, "words" 
 const songs = new WeakMap<TimedLine[], NonNullable<ReturnType<typeof parseLines>>>();
 function parseLines(lines: TimedLine[]) {
   if (!lyricEngine) return;
-  const packed = lines.flatMap(line => [
-    line.start_ms, line.end_ms, line.opposite === undefined ? -1 : Number(line.opposite),
-    Number(!!line.background), line.words?.length ?? 0, ...(line.words ?? []).map(word => word.end_ms),
-  ]);
-  return new lyricEngine.LyricLines(Float64Array.from(packed));
+  // Each line has five header fields followed by one end time per word.
+  let length = lines.length * 5;
+  for (const line of lines) length += line.words?.length ?? 0;
+  const packed = new Float64Array(length);
+  let offset = 0;
+  for (const line of lines) {
+    packed[offset++] = line.start_ms;
+    packed[offset++] = line.end_ms;
+    packed[offset++] = line.opposite === undefined ? -1 : Number(line.opposite);
+    packed[offset++] = Number(!!line.background);
+    packed[offset++] = line.words?.length ?? 0;
+    if (line.words) for (const word of line.words) packed[offset++] = word.end_ms;
+  }
+  return new lyricEngine.LyricLines(packed);
 }
 
 export function engineLines(lines: TimedLine[]) {
