@@ -344,6 +344,7 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 8f729a4f | Share album covers and export metadata | 2,526,414 | 1,332.59 |
 | d123a0ea | Isolate song metadata and streamline field collection | 2,526,576 | 1,332.63 |
 | b1d208c1 | Share menu placement and avoid duplicate scroll work | 2,525,893 | 1,332.46 |
+| e391afd1 | Reuse seasonal dates and keep local time dynamic | 2,525,919 | 1,332.45 |
 
 ## Clean builds at 6761838c
 
@@ -898,6 +899,16 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Creator metadata.** Matched 22,800 field, writer and merge outputs with duplicates and cleared fields. Across 15 alternating pairs, collecting 3,500 sets of Spotify fields took 9.50 to 3.40 ms, 8,500 merges 2.82 to 2.06 ms and 22,000 songwriter lists 7.41 to 3.26 ms. Kept the separate single-value path after wrapping scalars in arrays cost 0.37 ms on 5,000 empty tracks. Extracted the metadata rules into `creator/song-metadata.ts` with the existing exports available from the editor model.
 - **Menus.** Matched 22,000 simulated context menu openings and 5,500 anchor scenarios with zoom, clipping, delayed close events and focus. In a model with document and shadow root scrolls, placement callbacks on scroll fell from 33,268 to 27,636, offset width reads from 92,967 to 55,136 and dataset assignments from 64,121 to 9,989. Browser layout and event delivery still need host validation.
 - **Clean archive.** Reproduced the b1d208c1 module byte for byte. Whole-file gzip was 1,340,476 bytes. Node module construction took 30.70 ms vs 43.07 ms for archived master over 21 alternating pairs. Companion and seasonal builds remained 66,053 and 34,461 bytes respectively.
+
+## Countdown layout and calendar dates
+
+- **Deployment.** The main plugin uses the previously published seasonal module pinned to master. The following four seasonal revisions describe separately compiled source. They do not change that asset or the keyed plugin's countdown graphics.
+- **City rows (de774cff).** The width-ordered candidate list now needs one stable selection per companion. Matched 4,412 layouts including 38 schedule groups with 447 labels using simulated widths. Across 15 alternating pairs, 3,648 group layouts took 55.61 to 13.97 ms. With 30 labels, 650 layouts took 44.37 to 8.80 ms. A version using toSpliced took 25.90 ms on the group workload. Kept the filtered list.
+- **Canvas stacking (40965b77).** Matched placement and cleanup through 12,000 simulated layout passes over 2,000 scenarios. Geometry reads fell from 201,702 to 123,108. Median time across 15 pairs of 6,000 standalone stack passes took 5.86 to 5.51 ms excluding browser layout.
+- **Measurement reuse (9c759f8e).** State dispatches dropped from 10,410 to 6,940 with the same 4,185 resulting changes. Over 13 alternating pairs of 500 passes, steady layouts with 5, 15 and 55 city names took 0.75 to 0.39, 2.17 to 0.33 and 19.46 to 0.46 ms. Continuously changing widths took 0.71 to 0.68, 1.86 to 1.92 and 21.26 to 21.71 ms.
+- **Finale (d1ff4531).** Kept the random state local to the placement loop. Matched scales and coordinates on 1,800 scenes. Across 17 alternating pairs, 450 five-label layouts took 2.72 to 1.02 ms, 100 with 18 labels took 5.70 to 4.09 ms and 12 with 55 labels took 8.71 to 7.60 ms. Indexed iteration and separate axis comparisons did not consistently improve timings.
+- **Calendar (e391afd1).** Matched 14,400 simulated inputs across six time zones with invalid dates, preview states, daylight-saving transitions and calendar refreshes. Cache only the UTC limits for the lifetime of an immutable calendar event. Across 15 alternating pairs, 5,000 parses took 8.27 to 4.77 ms and 7,000 refresh calculations 7.42 to 4.97 ms. With hook stubs, 15,000 active calculations took 11.43 to 5.27 ms and 20,000 outside the season took 8.74 to 1.48 ms. The no-event case was flat at 1.38 ms. An earlier string-keyed cache cost another 43 bytes.
+- **Clean archive.** Reproduced the e391afd1 plugin byte for byte, 1,340,464 bytes with whole-file gzip. Companion measured 66,031 bytes and seasonal output 34,610 compressed bytes, up 149. Node module construction over 21 alternating pairs took 30.28 ms vs 42.90 on archived master.
 
 ## Follow-up measurements
 
