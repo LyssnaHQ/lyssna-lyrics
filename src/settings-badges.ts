@@ -1,3 +1,4 @@
+import { createChangeListeners } from "./change-listeners";
 import { readLocal, readLocalJson, writeLocalJson } from "./local-storage";
 import { shortcutBadge, shortcutGroups } from "./creator/creator-shortcuts";
 import { automationBadge, creatorAutomations } from "./creator/automations";
@@ -128,7 +129,7 @@ export function submenuBadgeIds(entryId: string): readonly string[] {
 
 type BadgeState = { version: string; revisions: Record<string, number>; pending: string[]; expires?: Record<string, number> };
 
-const subscribers = new Set<() => void>();
+const subscribers = createChangeListeners();
 let state: BadgeState | undefined;
 let pending: ReadonlySet<string> = new Set();
 let expiryTimer: number | undefined;
@@ -153,7 +154,7 @@ function update(next: BadgeState) {
   }
   try { writeLocalJson(storageKey, state); }
   catch { /* Badges still work for the current session. */ }
-  subscribers.forEach(listener => listener());
+  subscribers.notify();
 }
 
 export function initializeSettingsBadges(version: string | null | undefined) {
@@ -183,10 +184,7 @@ export const readSettingsBadges = () => pending;
 export const settingsBadgeLabel = (id: string) => revisions[id]?.label ?? "New";
 export const settingsBadgeExpiry = (id: string) => state?.expires?.[id];
 
-export function subscribeSettingsBadges(listener: () => void) {
-  subscribers.add(listener);
-  return () => { subscribers.delete(listener); };
-}
+export const subscribeSettingsBadges = subscribers.subscribe;
 
 export function dismissSettingsBadges(ids: Iterable<string>) {
   if (!state) return;

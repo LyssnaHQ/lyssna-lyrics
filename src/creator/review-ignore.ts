@@ -1,3 +1,4 @@
+import { createChangeListeners } from "../change-listeners";
 import { readLocalJson, writeLocalJson } from "../local-storage";
 export const ignoreReasons = [
   "Don't know the language",
@@ -9,7 +10,7 @@ export const ignoreReasons = [
 type IgnoreReason = (typeof ignoreReasons)[number] | "Ignored";
 
 const key = "lyssna-lyrics.review-ignored";
-const listeners = new Set<() => void>();
+const listeners = createChangeListeners();
 
 function load() {
   try {
@@ -27,14 +28,11 @@ function save(next: Map<string, IgnoreReason>) {
   ignored = next;
   try { writeLocalJson(key, Object.fromEntries(ignored)); }
   catch { /* Keep the list for this session when storage is unavailable. */ }
-  listeners.forEach(listener => listener());
+  listeners.notify();
 }
 
 export const ignoredReviews = {
-  subscribe(listener: () => void) {
-    listeners.add(listener);
-    return () => { listeners.delete(listener); };
-  },
+  subscribe: listeners.subscribe,
   all: () => ignored as ReadonlyMap<string, IgnoreReason>,
   ignore(id: string, reason: IgnoreReason = "Ignored") {
     save(new Map(ignored).set(id, reason));

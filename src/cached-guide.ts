@@ -1,3 +1,4 @@
+import { createChangeListeners } from "./change-listeners";
 import { readLocal, writeLocalJson } from "./local-storage";
 export function cachedGuide<Guide extends { version: string }, Active extends { version: string; etag?: string }>(
   key: string, fallback: () => Active, compile: (guide: Guide, etag?: string) => Active,
@@ -21,11 +22,7 @@ export function cachedGuide<Guide extends { version: string }, Active extends { 
   let pending = false;
   let retryAt = 0;
 
-  const listeners = new Set<() => void>();
-  function subscribe(listener: () => void) {
-    listeners.add(listener);
-    return () => { listeners.delete(listener); };
-  }
+  const { subscribe, notify } = createChangeListeners();
 
   // An empty version requests the initial download. Cached guides wait
   // for an API version change before fetching again.
@@ -40,7 +37,7 @@ export function cachedGuide<Guide extends { version: string }, Active extends { 
       if (wanted !== version && guide.version !== wanted) return;
       const etag = response.headers.get("ETag") ?? undefined;
       active = compile(guide, etag);
-      listeners.forEach(listener => listener());
+      notify();
       try { writeLocalJson(key, { guide, etag }); } catch { /* Session only. */ }
     }).catch(() => {}).finally(() => {
       pending = false;

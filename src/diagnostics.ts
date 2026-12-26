@@ -1,3 +1,4 @@
+import { createChangeListeners } from "./change-listeners";
 import { downloadStoredFile } from "./download";
 import { diagnosticEnvironment } from "./diagnostic-environment";
 
@@ -23,19 +24,16 @@ export function registerDiagnosticSampler(sample: () => void) {
   return () => { exportSamplers.delete(sample); };
 }
 
-const subscribers = new Set<() => void>();
+const subscribers = createChangeListeners();
 
 export const diagnosticLoggingEnabled = () => logging;
 
-export function subscribeDiagnosticLogging(listener: () => void) {
-  subscribers.add(listener);
-  return () => { subscribers.delete(listener); };
-}
+export const subscribeDiagnosticLogging = subscribers.subscribe;
 
 export function setDiagnosticLogging(enabled: boolean) {
   if (logging === enabled) return;
   logging = enabled;
-  subscribers.forEach(listener => listener());
+  subscribers.notify();
 }
 
 function plainFields(fields: DiagnosticFields): DiagnosticFields {

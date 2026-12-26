@@ -1,3 +1,4 @@
+import { createChangeListeners } from "../change-listeners";
 import { tryReadLocal } from "../local-storage";
 import { captureKeys, listen, preventDefault, stopPropagation } from "../listen";
 import { playbackIsLocal, useLocalDevice } from "../spotify-connect";
@@ -196,12 +197,7 @@ function CreatorSession({ host, view: owner, settings, close, reviewEditor, prev
   const audioElement = useRef<HTMLAudioElement>(null);
   const editorVolume = useRef<ReturnType<typeof createEditorAudioVolume>>(undefined);
   const initializedAudio = useRef<EditorAudio>(undefined);
-  const positionListeners = useMemo(() => new Set<() => void>(), []);
-  const watchPosition = useCallback((listener: () => void) => {
-    positionListeners.add(listener);
-    return () => { positionListeners.delete(listener); };
-  }, [positionListeners]);
-  const updatePosition = useCallback(() => positionListeners.forEach(listener => listener()), [positionListeners]);
+  const { subscribe: watchPosition, notify: updatePosition } = useMemo(createChangeListeners, []);
   const returningToSpotify = useRef(false);
   const picker = useRef<HTMLInputElement>(null);
   const openAudio = useCallback(() => picker.current?.click(), []);

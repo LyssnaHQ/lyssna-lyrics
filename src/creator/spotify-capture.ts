@@ -1,3 +1,4 @@
+import { createChangeListeners } from "../change-listeners";
 import { encodeCapture, firstAudibleSample } from "./recording-pcm";
 import { queueCaptureBatch, type ReplayBatch } from "./capture-batches";
 import { dropoutLimits } from "./recording-alignment";
@@ -86,7 +87,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
   configureRecordingMatches(host, listRecordedTracks, cacheRecordingCodes);
   const desktop = view.location.hostname === "xpui.app.spotify.com";
   const sharePrompt = desktop ? "Choose the Spotify window and enable window audio." : "Choose this Spotify tab and enable tab audio.";
-  const listeners = new Set<() => void>();
+  const listeners = createChangeListeners();
   let state: CaptureState = { status: "idle", message: "", skipComplete: false, retryMissing: readSettingFlag("recording_retry_missing") };
   let session: { stop(message?: string): Promise<void> } | undefined;
   let stoppingSession: Promise<void> | undefined;
@@ -114,7 +115,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
 
   function publish(next: CaptureState) {
     state = next;
-    listeners.forEach((listener) => listener());
+    listeners.notify();
   }
 
   function setStatus(status: CaptureStatus) { publish({ ...state, status }); }
@@ -1109,10 +1110,7 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
       spectrumRequestedAt = view.performance.now();
       if (spectrumAt && spectrumTrack === spotifySongUri(trackId) && view.performance.now() - spectrumAt < 180) return spectrum;
     },
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
+    subscribe: listeners.subscribe,
     sharePrompt,
     recordings,
   };

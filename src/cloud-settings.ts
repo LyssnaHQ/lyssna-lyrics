@@ -1,3 +1,4 @@
+import { createChangeListeners } from "./change-listeners";
 import { readLocal, removeLocal, writeLocalJson } from "./local-storage";
 import { useSyncExternalStore } from "react";
 import { applyPreferences, cloudDefaults, localPreferences, preparePatch, supportedPreferences } from "./cloud-preferences";
@@ -30,17 +31,13 @@ function pairing(): Pairing | undefined {
   } catch { /* A damaged pairing requires a new opt-in. */ }
 }
 
-const listeners = new Set<() => void>();
-function subscribe(update: () => void) {
-  listeners.add(update);
-  return () => { listeners.delete(update); };
-}
+const { subscribe, notify } = createChangeListeners();
 type Source = "device" | "cloud";
 type Choose = (source: Source) => void;
 let status = { account: pairing()?.account, message: "", busy: false, needsAccess: false, choose: undefined as Choose | undefined };
 function report(message: string, busy = false, needsAccess = false, choose?: Choose) {
   status = { account: pairing()?.account, message, busy, needsAccess, choose };
-  listeners.forEach(update => update());
+  notify();
 }
 export function useCloudSettings() {
   return useSyncExternalStore(subscribe, () => status);

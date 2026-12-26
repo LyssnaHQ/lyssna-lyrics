@@ -1,3 +1,4 @@
+import { createChangeListeners } from "./change-listeners";
 import { cachedLyssnaProfile, hasLyssnaSession, lyssnaAccountRequest, readLyssnaProfile, subscribeLyssnaAccount } from "./lyssna-account";
 import { lyssnaInstallReady } from "./lyssna-api";
 import { readActAs, subscribeActAs, withActAs } from "./lyssna-act-as";
@@ -29,12 +30,12 @@ export function startLyssnaNotifications() {
   let generation = 0;
   let disposed = false;
   let inFlight: Promise<void> | undefined;
-  const listeners = new Set<() => void>();
+  const listeners = createChangeListeners();
 
   const publish = (next: NotificationSnapshot) => {
     if (snapshot === next) return;
     snapshot = next;
-    listeners.forEach(listener => listener());
+    listeners.notify();
   };
 
   async function loadPage(before?: string, force = false) {
@@ -143,10 +144,7 @@ export function startLyssnaNotifications() {
   refreshVisible();
   return {
     snapshot: () => snapshot,
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
+    subscribe: listeners.subscribe,
     refresh,
     loadOlder,
     acknowledge,

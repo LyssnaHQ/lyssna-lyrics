@@ -1,3 +1,4 @@
+import { createChangeListeners } from "../change-listeners";
 import { cappedFps } from "./frame-cap";
 
 /** Whether the desktop window is minimized or focused, as reported by Rust. */
@@ -7,7 +8,7 @@ export interface WindowActivity {
 }
 
 let current: WindowActivity = { minimized: false, focused: true };
-const listeners = new Set<() => void>();
+const listeners = createChangeListeners();
 
 export const windowActivity = () => current;
 
@@ -15,15 +16,10 @@ export function setWindowActivity(next: WindowActivity) {
   if (next.minimized === current.minimized && next.focused === current.focused)
     return;
   current = { minimized: next.minimized, focused: next.focused };
-  listeners.forEach((listener) => listener());
+  listeners.notify();
 }
 
-export function onWindowActivity(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
+export const onWindowActivity = listeners.subscribe;
 
 /** Visible windows use the same frame rate whether or not they have focus. */
 export const ambienceFps = (activity: WindowActivity) =>

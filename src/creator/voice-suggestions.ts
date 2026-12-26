@@ -1,3 +1,4 @@
+import { createChangeListeners } from "../change-listeners";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { lyssnaRequest } from "../lyssna-api";
 import { cachedLyssnaProfile, lyssnaAccountRequest } from "../lyssna-account";
@@ -28,14 +29,10 @@ let state = {
 const asked = new Set<string>();
 // A late Genius or palette response must not undo a reviewer's change.
 const changedHere = new Set<string>();
-const listeners = new Set<() => void>();
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-};
+const { subscribe, notify } = createChangeListeners();
 const update = (next: Partial<typeof state>) => {
   state = { ...state, ...next };
-  listeners.forEach((listener) => listener());
+  notify();
 };
 
 export function learnVoiceColors(answer?: VoiceColorAnswer | null) {

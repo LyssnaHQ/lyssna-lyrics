@@ -1,3 +1,4 @@
+import { createChangeListeners } from "./change-listeners";
 import { deleteIfCurrent } from "./bounded-cache";
 import type { Host } from "./host";
 import { waitForPlayer } from "./playback";
@@ -14,12 +15,9 @@ const pendingCloses = new WeakMap<Host, Promise<void>>();
 
 export type WrappedCue = { trackId: string; positionMs: number; requestedAt: number };
 const playbackCues = new WeakMap<Host, WrappedCue>();
-const cueListeners = new Set<() => void>();
+const cueListeners = createChangeListeners();
 
-export function subscribeWrappedCue(listener: () => void) {
-  cueListeners.add(listener);
-  return () => { cueListeners.delete(listener); };
-}
+export const subscribeWrappedCue = cueListeners.subscribe;
 
 export function currentWrappedCue(host: Host, trackId: string) {
   const cue = playbackCues.get(host);
@@ -29,7 +27,7 @@ export function currentWrappedCue(host: Host, trackId: string) {
 function setWrappedCue(host: Host, cue?: WrappedCue) {
   if (cue) playbackCues.set(host, cue);
   else if (!playbackCues.delete(host)) return;
-  cueListeners.forEach(listener => listener());
+  cueListeners.notify();
 }
 
 function fallbackPosition(uri: string, durationMs: number) {

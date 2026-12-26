@@ -1,3 +1,4 @@
+import { createChangeListeners } from "../change-listeners";
 import { useSyncExternalStore } from "react";
 import { preserveLocalTtmlBounds, replaceLocalTtmlWords } from "../local-lyrics";
 import type { ReviewSubmission } from "./review-api";
@@ -135,13 +136,9 @@ export function createReviewEditor() {
   let draft: ReviewDraft | undefined;
   let songDraftPreview: SongDraftPreview | undefined;
   let quoteContext: ReviewQuoteContext | undefined;
-  const listeners = new Set<() => void>();
-  const update = () => listeners.forEach(listener => listener());
+  const { subscribe, notify: update } = createChangeListeners();
   return {
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
+    subscribe,
     request: () => request,
     draft: () => draft,
     songDraftPreview: () => songDraftPreview,

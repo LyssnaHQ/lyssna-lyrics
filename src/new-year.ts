@@ -1,17 +1,13 @@
+import { createChangeListeners } from "./change-listeners";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { knownCalendar, localGimmickTime, seasonSpan, type SongGimmicks } from "./lyssna-gimmicks";
 import { cachedLyssnaProfile, lyssnaSessionIdentity, subscribeLyssnaAccount } from "./lyssna-account";
 import { readSeasonalCalendar, seasonalRefreshTime } from "./lyssna-provider";
 
-const listeners = new Set<() => void>();
+const { subscribe, notify } = createChangeListeners();
 type Preview = "snow" | "countdown" | "hour" | "half" | "midnight" | "fireworks";
 let preview: { mode: Preview; midnight: number; utc?: number } | undefined;
 let stopWatching: (() => void) | undefined;
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-}
 
 function setPreview(mode?: Preview, lead = 12_000) {
   stopWatching?.();
@@ -25,7 +21,7 @@ function setPreview(mode?: Preview, lead = 12_000) {
     const utc = now.getTime() + lead + (mode === "hour" ? 9 : 10.5) * 3_600_000;
     preview = { mode, midnight: utc, utc };
   } else preview = { mode, midnight: now.getTime() + (mode === "midnight" ? lead : 0) };
-  listeners.forEach(listener => listener());
+  notify();
 }
 
 export function previewSeason(mode?: Preview) {
