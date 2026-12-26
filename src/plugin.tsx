@@ -25,7 +25,7 @@ import { startPlaylistRecordings } from "./creator/playlist-recordings";
 import { startLocalPlaylistPlayback } from "./enhancements/features/localPlaylistPlayback";
 import { closeSpotifyRightSidebar } from "./enhancements/features/disablePeek";
 import { closeDevicePicker } from "./enhancements/features/devicePicker";
-import { lyssnaPerformanceEnabled, subscribeSettings } from "./enhancements/config";
+import { watchHostLayout } from "./host-layout";
 import { startVolumeDragController } from "./enhancements/features/volumeDrag";
 import { startPerformanceAdviser } from "./enhancements/features/performanceAdviser";
 import { deferMarketplaceCatalog } from "./enhancements/features/marketplaceCatalog";
@@ -954,28 +954,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     sidebarArtwork.sync(panel, sidebarCover);
     syncSpotifyMotion?.(panel);
   }
-  let groupHostUpdates = lyssnaPerformanceEnabled();
-  let hostSyncFrame = 0;
-  const stopHostUpdateSettings = subscribeSettings(() => {
-    groupHostUpdates = lyssnaPerformanceEnabled();
-    if (!groupHostUpdates && hostSyncFrame) {
-      window.cancelAnimationFrame(hostSyncFrame);
-      hostSyncFrame = 0;
-      syncHost();
-    }
-  });
-  const observer = new MutationObserver((records) => {
-    if (!groupHostUpdates) return syncHost();
-    if (hostSyncFrame || records.every(({ target }) =>
-      target instanceof Element && target.closest(".lyssna-lyrics-view"))) return;
-    hostSyncFrame = window.requestAnimationFrame(() => {
-      hostSyncFrame = 0;
-      syncHost();
-    });
-  });
-  // Closing and reopening Peek can change only the sidebar marker, with
-  // no child list mutation to trigger teardown or remount the preview.
-  observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ["data-spotify-plus-peek-hidden"] });
+  const stopHostUpdates = watchHostLayout(syncHost);
   let stopCreatorRepeatRecovery: (() => void) | undefined;
   function recoverPlayback() {
     stopCreatorRepeatRecovery?.();
@@ -1001,10 +980,8 @@ function startPlugin(host: Host, options: BuildOptions) {
       stopCreatorRepeatRecovery?.();
       capture.disposeOutputGuard();
       stopReleaseNotices();
-      observer.disconnect();
+      stopHostUpdates();
       wrapped.dispose();
-      window.cancelAnimationFrame(hostSyncFrame);
-      stopHostUpdateSettings();
       stopPerformanceAdviser();
       stopVolumeDrag();
       stopLocalPlaylistPlayback();
