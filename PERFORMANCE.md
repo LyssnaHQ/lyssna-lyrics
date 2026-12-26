@@ -320,6 +320,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 48482714 | Reuse bass rolloff and index lyric accents by time | 2,535,260 | 1,332.29 |
 | d497d69f | Share button and input props in the main bundle | 2,528,896 | 1,332.28 |
 | 861465d2 | Skip unchanged visualiser paints and reuse contrast levels | 2,529,252 | 1,332.44 |
+| 07c0f0d3 | Scan only new event stream fragments | 2,529,318 | 1,332.48 |
+| 01f1663c | Reuse parsed cloud baselines across account checks | 2,529,427 | 1,332.56 |
+| 521f834d | Build clipboard rows on expansion and reuse feedback summaries | 2,529,510 | 1,332.57 |
+| fca25e17 | Sort reviews and feedback with one timestamp per row | 2,529,500 | 1,332.59 |
+| 0f6b5e5b | Index track metadata for owned pending submissions only | 2,529,681 | 1,332.65 |
 
 ## Clean builds at 6761838c
 
@@ -831,6 +836,14 @@ Minified Node probes used simulated menus, hooks and timers. Times in ms are med
 - **JSX.** Shared another 395 ordered prop sets in 71 files, saving 6,364 bytes raw and 27 in Node gzip. Reversed those substitutions against 7313c5eb and checked argument source, order, property names and fresh objects. Matched 1,800 simulated production React trees including effects during argument evaluation, callback results, nested JSX, keys, spreads and refs. Anonymous handlers passed to helpers can lose their inferred function names in debugging. The 136 inline arrows affected are click, change and ref callbacks. The application does not use their names. Across 25 alternating pairs, 8,000 dynamic trees took 5.58 vs 5.54 ms. Nine warm build pairs took 448 vs 439 ms. Median module construction across 31 pairs took 29.05 vs 29.17 ms. No rendering or startup speed claim.
 - **Visualiser.** Matched painted paths, color, rise and height arrays across 80,000 simulated steps including changing device pixel ratios, hidden pages, missing samples and variable frame times. An integer position buffer lost negative zero at 37 pixels wide. Float32 preserved it. For sustained input in the first 4,000 steps, fills fell from 1,273 to 244, changing input from 1,271 to 1,267. Across 13 pairs of 15,000 callbacks at a simulated 120 Hz, the changing case took 19.81 vs 14.28 ms, constant input 15.23 vs 5.15, silence 5.84 vs 1.01, quiet input 19.02 vs 12.27 and alternating bursts 11.07 vs 4.09. A first pass without the contrast table slowed bursts. The final version adds a lazy 1 KiB table and 384 bytes of geometry per instance. These measurements use a stand-in canvas and exclude GPU work.
 - **Clean build.** Archived 861465d2 produced identical bytes to the working build. Companion 66,312 bytes, events 34,461. Full Node gzip 1,340,254 vs 1,622,209 on archived master. Median module construction 30.38 vs 43.71 ms across 21 alternating pairs.
+
+## Account events and clipboard
+
+- **Event streams.** Matched 1,108 dispatches across 2,100 generated streams against 38ffdfae with CRLF, multibyte text, malformed input, split lines and partial events. Checked abort, thrown callbacks, errors and reader release. Over 15 alternating minified Vite/Node pairs, 12,000 events in 32,000-byte chunks took 4.80 vs 3.44 ms. For 3,500 events in 70-byte chunks, 2.18 vs 1.93 ms. With 24 fields of 8,192 bytes in 128-byte chunks, 0.76 vs 0.31 ms. A 256,000-byte line arriving 256 bytes at a time fell from 19.94 to 0.32 ms.
+- **Cloud settings.** Against 07c0f0d3, matched 6,000 simulated reads including account swaps, invalid values and storage failures. Six account checks still read storage six times. For unchanged values JSON parses fell from six to one. Explicit GC reclaimed the weakly cached snapshot. Over 15 pairs of 150 six-read batches changing revision each time, 110 settings took 3.85 vs 0.72 ms, adding 100 offsets took 6.98 vs 1.24 ms. Ten batches with 2,000 offsets took 12.30 vs 1.97 ms.
+- **Clipboard.** Matched 400 simulated views of six sections and 4,784 sampled actions against 01f1663c. Across 15 pairs of 20 renders with a 200-row queue and 200 feedback rows, repeated closed views took 13.19 vs 0.05 ms at 521f834d, open took 13.50 vs 5.82 ms. With fresh notification arrays, open views took 13.01 vs 13.10 ms. Repeating after fca25e17 reduced those to 12.93 vs 7.81 ms, closed 12.96 vs 1.91 ms. Timings exclude React reconciliation, network and browser layout.
+- **History.** Matched 3,000 generated feedback lists, summaries and filtered review histories each against 521f834d, including ties, invalid dates and acting as another user. For 25 sorts of 1,200 reviews the 15-pair median fell from 72.74 to 7.98 ms shuffled and 7.33 to 4.79 ms presorted. For 60 summaries of 200 submissions with 100 notifications, 5.48 to 3.34 ms shuffled and 3.82 to 3.13 ms presorted.
+- **Queue.** Matched partitioning, order, pending track resolution and object identities across 6,000 generated queues against fca25e17. In one 2,000-row sample with 200 history records the lookup kept 66 rows and 100 rebuilds took 8.70 vs 4.05 ms. Including 50 older records it kept 76 and took 10.94 vs 6.01 ms. For 2,500 rebuilds of a 50-row sample with 40 history records, 3.80 vs 1.54 ms. All 15-pair medians exclude reuse on subsequent renders.
 
 ## Follow-up measurements
 
