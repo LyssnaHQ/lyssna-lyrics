@@ -20,7 +20,8 @@ import type { Shortcut } from "./creator-shortcuts";
 import { audioGainCenter as AUDIO_GAIN_CENTER, displayPalette, frequencyAxis,
   pitchScaleKey, volumeScaleKey, validScale, type Scale } from "./spectrum-display";
 import { createTilePainter, SpectrumTile } from "./spectrum-tile";
-import { gridStep, snapTime, type Beat } from "./beat-tempo";
+import { snapTime, type Beat } from "./beat-tempo";
+import { createBeatGrid, createTimeRuler, RULER } from "./spectrum-guides";
 import { useBeatMetronome } from "./beat-metronome";
 import { BeatControls } from "./ttml-beat-controls";
 import { CreatorAudioFooter } from "./ttml-bar";
@@ -41,6 +42,8 @@ import {
   panUnit,
 } from "./ttml-creator-model";
 
+export { rulerStep } from "./spectrum-guides";
+
 const AUDIO_TILE_MS = 1250;
 const FOLLOW_AFTER_MS = 5000;
 const DETAIL = [256, 512, 1024, 2048];
@@ -48,7 +51,6 @@ const FALLBACK_DETAIL = DETAIL.toReversed();
 const ROWS = 384;
 const SPOTIFY_DETAIL = 512;
 const AUDIO_GAIN_EXPONENT = 4;
-const RULER = 30;
 const SNAP_PX = 7;
 const MIN_ZOOM = 50;
 const MAX_ZOOM = 10000;
@@ -59,14 +61,6 @@ export function noteName(hz: number) {
   if (hz < 8) return "";
   const midi = Math.round(69 + 12 * Math.log2(hz / 440));
   return `${NOTES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
-}
-
-export function rulerStep(zoom: number) {
-  return (
-    [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 15000, 30000].find(
-      (ms) => (ms / 1000) * zoom >= 90,
-    ) ?? 60000
-  );
 }
 
 const tiles = new Map<string, Uint16Array>();
@@ -576,25 +570,11 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     }
     const context = backing?.getContext("2d") ?? output;
     context.setTransform(scale, 0, 0, scale, 0, 0);
-    context.clearRect(0, 0, width, RULER);
-    const step = rulerStep(zoom);
-    const minor = step / 5;
-    context.font = "10px system-ui, sans-serif";
-    context.textBaseline = "top";
+    const paint = createTimeRuler(context, zoom, width, duration);
+    // Direct drawing can leave a scaled transform when switching to the backing canvas.
+    if (context !== output) output.resetTransform();
     drawRuler.current = left => {
-      context.clearRect(0, 0, width, RULER);
-      const from = Math.max(0, Math.floor(((left / zoom) * 1000) / minor) * minor);
-      const to = Math.min(duration, ((left + width) / zoom) * 1000);
-      for (let ms = from; ms <= to; ms += minor) {
-        const x = Math.round((ms / 1000) * zoom - left) + 0.5;
-        const major = Math.abs(ms / step - Math.round(ms / step)) < 1e-6;
-        context.fillStyle = major ? "#ffffff8c" : "#ffffff40";
-        context.fillRect(x, major ? RULER - 12 : RULER - 5, 1, major ? 12 : 5);
-        if (major) {
-          context.fillStyle = "#ffffffb3";
-          context.fillText(formatTime(Math.round(ms)), x + 3, 8);
-        }
-      }
+      paint(left);
       if (backing && context !== output) {
         output.clearRect(0, 0, deviceWidth, deviceHeight);
         output.drawImage(backing, 0, 0);
@@ -613,19 +593,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
     canvas.width = Math.ceil(width * scale);
     canvas.height = Math.ceil(height * scale);
     context.setTransform(scale, 0, 0, scale, 0, 0);
-    const step = gridStep(drawnBeat, divide);
-    const anchor = drawnBeat.offsetMs + offset;
-    const stride = step * zoom / 1000 >= 10 ? 1 : step * divide * zoom / 1000 >= 10 ? divide : divide * 4;
-    drawBeats.current = left => {
-      context.clearRect(0, 0, width, height);
-      const first = Math.max(0, left * 1000 / zoom);
-      const end = Math.min(duration, (left + width) * 1000 / zoom);
-      for (let index = Math.ceil((first - anchor) / (step * stride)) * stride; anchor + index * step <= end; index += stride) {
-        const x = Math.round((anchor + index * step) * zoom / 1000 - left);
-        context.fillStyle = index % (divide * 4) === 0 ? "#ffe4a780" : index % divide === 0 ? "#ffe4a74a" : "#ffe4a725";
-        context.fillRect(x, 0, 1, height);
-      }
-    };
+    drawBeats.current = createBeatGrid(context, zoom, width, duration, height, drawnBeat, divide, offset);
     drawBeats.current(target.current.scroll);
     return () => { drawBeats.current = undefined; };
   }, [divide, drawnBeat, duration, offset, plotAreaHeight, width, window, zoom, pixelRatio]);
