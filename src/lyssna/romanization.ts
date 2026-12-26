@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import fallbackSource from "transliteration/dist/browser/bundle.esm.min.js?gzip";
-import { importModule, inflate } from "../inline-assets";
+import { importModule, inflate, startScriptWorker } from "../inline-assets";
 import asset from "./romanization-asset.json";
 import workerSource from "./romanization-worker.js?inline-script";
 import type { Lyrics, Word } from "./types";
@@ -30,9 +30,7 @@ function requestReadings(request: Request): Promise<RomanizedLine[] | null> {
   return new Promise(resolve => {
     try {
       if (!worker) {
-        const url = URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" }));
-        try { worker = new Worker(url); }
-        finally { URL.revokeObjectURL(url); }
+        worker = startScriptWorker(workerSource, "classic");
         worker.onmessage = ({ data }: MessageEvent<{ id: number; lines: RomanizedLine[] | null }>) => {
           if (!data.lines) return closeWorker();
           const complete = pending.get(data.id);

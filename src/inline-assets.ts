@@ -26,13 +26,17 @@ export async function createEmbeddedWorker(packed: string, signal: AbortSignal) 
   signal.throwIfAborted();
   const bytes = await inflate(packed).arrayBuffer();
   signal.throwIfAborted();
-  const url = URL.createObjectURL(new Blob([bytes], { type: "text/javascript" }));
+  return startScriptWorker(bytes);
+}
+
+export function startScriptWorker(source: ArrayBuffer | string, type: WorkerType = "module") {
+  const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
   try {
-    return new Worker(url, { type: "module" });
+    return new Worker(url, { type });
   } catch {
     // Some extension hosts accept data workers but disable blob workers.
-    return new Worker("data:text/javascript;charset=utf-8," + encodeURIComponent(new TextDecoder().decode(bytes)),
-      { type: "module" });
+    const text = typeof source === "string" ? source : new TextDecoder().decode(source);
+    return new Worker("data:text/javascript;charset=utf-8," + encodeURIComponent(text), { type });
   } finally {
     URL.revokeObjectURL(url);
   }

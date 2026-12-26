@@ -17,7 +17,8 @@ function createWorkerLane() {
     next.onmessage = ({ data }: MessageEvent<RecordedAudioResponse>) => {
       jobs.get(data.id)?.(data, data.error ? new Error("Could not analyze audio.") : undefined);
     };
-    next.onerror = () => {
+    next.onerror = next.onmessageerror = () => {
+      if (worker !== next) return;
       worker = undefined;
       next.terminate();
       for (const finish of jobs.values()) finish(undefined, new Error("The audio analysis worker stopped."));

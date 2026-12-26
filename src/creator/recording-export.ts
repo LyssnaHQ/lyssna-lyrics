@@ -1,3 +1,4 @@
+import { startScriptWorker } from "../inline-assets";
 import workerSource from "./recording-export-worker.js?inline-script";
 import type { RecordingMetadata } from "./recording-metadata";
 import { id3Tag, tagWav } from "./recording-tags";
@@ -14,10 +15,7 @@ export function recordingExportEnabled() {
 
 function encode(wav: Blob, format: Exclude<RecordingFormat, "wav">, metadata: RecordingMetadata) {
   return new Promise<Blob>((resolve, reject) => {
-    const script = URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" }));
-    let worker: Worker;
-    try { worker = new Worker(script, { type: "module" }); }
-    finally { URL.revokeObjectURL(script); }
+    const worker = startScriptWorker(workerSource);
     const timeout = window.setTimeout(() => finish(), 60_000);
     function finish(data?: Uint8Array<ArrayBuffer> | null) {
       window.clearTimeout(timeout);

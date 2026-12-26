@@ -1,3 +1,4 @@
+import { startScriptWorker } from "./inline-assets";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "./host-dom";
 import type { Host, Track } from "./host";
@@ -92,11 +93,9 @@ async function downloadCover(source: string, signal: AbortSignal, update: (progr
 function convertCover(input: ArrayBuffer, signal: AbortSignal, update: (progress: number) => void) {
   return new Promise<Blob | undefined>((resolve) => {
     if (signal.aborted) { resolve(undefined); return; }
-    const script = URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" }));
     let worker: Worker;
-    try { worker = new Worker(script, { type: "module" }); }
+    try { worker = startScriptWorker(workerSource); }
     catch { resolve(undefined); return; }
-    finally { URL.revokeObjectURL(script); }
 
     const cancel = () => finish();
     function finish(blob?: Blob) {

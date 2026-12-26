@@ -1,3 +1,4 @@
+import { startScriptWorker } from "../../inline-assets";
 import inputSource from "./dj-voice-input.js?inline-script";
 import workerSource from "./dj-voice-worker.js?inline-script";
 
@@ -111,9 +112,7 @@ export async function recognizeDJPrompt(cancelled: AbortSignal, stage: (stage: D
   };
   signal.addEventListener("abort", closeMicrophone, { once: true });
   try {
-    const url = scriptURL(workerSource);
-    try { worker = new Worker(url, { type: "module" }); }
-    finally { URL.revokeObjectURL(url); }
+    worker = startScriptWorker(workerSource);
     const microphone = navigator.mediaDevices.getUserMedia({
       audio: { channelCount: { ideal: 1 }, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     }).then(acquired => {
