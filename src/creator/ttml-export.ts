@@ -76,28 +76,34 @@ export function untimedFormatTtml(lines: CreatorLine[]) {
 export function ttmlParagraphs(lines: CreatorLine[]) {
   type Paragraph = {
     lead?: CreatorLine;
-    backgrounds: CreatorLine[];
+    backgrounds: { line: CreatorLine; start: number; end: number }[];
+    begin: number;
+    finish: number;
     section?: SongSection;
   };
   const paragraphs: Paragraph[] = [];
-  const timing = new Map<CreatorLine, NonNullable<ReturnType<typeof lineSpan>>>();
   let section: SongSection | undefined;
   let wordTimed = false;
   for (const line of lines) {
     section = sectionFrom(line) ?? section;
     const span = lineSpan(line, true);
     if (!span) continue;
-    timing.set(line, span);
     wordTimed ||= !lineTimingOnly(line);
-    const last = paragraphs.at(-1);
-    const leadTiming = last?.lead && lineTimingOnly(last.lead);
-    const fitsLead = !leadTiming || (span.start >= leadTiming.start && span.end <= leadTiming.end);
-    if (line.background && last && !section && fitsLead) last.backgrounds.push(line);
-    else if (line.background) paragraphs.push({ backgrounds: [line], section });
-    else paragraphs.push({ lead: line, backgrounds: [], section });
+    const { start, end } = span;
+    if (line.background) {
+      const last = paragraphs.at(-1);
+      const leadTiming = last?.lead && lineTimingOnly(last.lead);
+      const fitsLead = !leadTiming || (start >= leadTiming.start && end <= leadTiming.end);
+      const background = { line, start, end };
+      if (last && !section && fitsLead) {
+        last.backgrounds.push(background);
+        last.begin = Math.min(last.begin, start);
+        last.finish = Math.max(last.finish, end);
+      } else paragraphs.push({ backgrounds: [background], section, begin: start, finish: end });
+    } else paragraphs.push({ lead: line, backgrounds: [], section, begin: start, finish: end });
     section = undefined;
   }
-  return { paragraphs, wordTimed, timing };
+  return { paragraphs, wordTimed };
 }
 
 /** Apple-style TTML with line timing or authored word spans. */
@@ -106,7 +112,7 @@ export function toTtml(
   meta: SongMeta,
   entries: MetaEntry[] = defaultMetadata(meta),
 ): string {
-  const { paragraphs, wordTimed, timing: spansByLine } = ttmlParagraphs(lines);
+  const { paragraphs, wordTimed } = ttmlParagraphs(lines);
   let voices: string[] = [];
   const opposite = lines.some((line) => line.opposite);
   let end = 0;
@@ -118,15 +124,8 @@ export function toTtml(
     ps: string[];
   }[] = [];
   paragraphs.forEach((paragraph, index) => {
-    const first = paragraph.lead ?? paragraph.backgrounds[0];
-    const firstSpan = spansByLine.get(first)!;
-    let begin = firstSpan.start;
-    let finish = firstSpan.end;
-    for (const background of paragraph.backgrounds) {
-      const span = spansByLine.get(background)!;
-      begin = Math.min(begin, span.start);
-      finish = Math.max(finish, span.end);
-    }
+    const first = paragraph.lead ?? paragraph.backgrounds[0].line;
+    const { begin, finish } = paragraph;
     end = Math.max(end, finish);
     if (paragraph.section)
       voices = paragraph.section.singer ? voicesOf(paragraph.section.singer) : [];
@@ -148,14 +147,12 @@ export function toTtml(
         `<text for="L${index + 1}">${spans(paragraph.lead, true)}</text>`,
       );
     const lead = paragraph.lead ? lineText(paragraph.lead, lineVoice) + extras(paragraph.lead) : "";
-    const backgrounds = paragraph.backgrounds
-      .map((line) => {
-        const span = spansByLine.get(line)!;
-        const voice = voiceForLine(line);
-        const override = voice && voice !== lineVoice ? ` lyssna:voice="${escape(voice)}"` : "";
-        return `<span ttm:role="x-bg"${directionAttribute(line)} begin="${formatTime(span.start)}" end="${formatTime(span.end)}"${override}>${lineText(line, voice)}</span>`;
-      })
-      .join("");
+    let backgrounds = "";
+    for (const { line, start, end } of paragraph.backgrounds) {
+      const voice = voiceForLine(line);
+      const override = voice && voice !== lineVoice ? ` lyssna:voice="${escape(voice)}"` : "";
+      backgrounds += `<span ttm:role="x-bg"${directionAttribute(line)} begin="${formatTime(start)}" end="${formatTime(end)}"${override}>${lineText(line, voice)}</span>`;
+    }
     const p = `<p${directionAttribute(first)} begin="${formatTime(begin)}" end="${formatTime(finish)}" ttm:agent="${agent}"${lineVoice ? ` lyssna:voice="${escape(lineVoice)}"` : ""} itunes:key="L${index + 1}">${lead}${backgrounds}</p>`;
     const last = sections.at(-1);
     if (!last || paragraph.section)

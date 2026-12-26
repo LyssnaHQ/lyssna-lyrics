@@ -111,7 +111,7 @@ export function formatTargets(lines: CreatorLine[], report: FormatReport, untime
     if (timedOnly && bg >= 0) {
       const { lead, backgrounds } = paragraphs[source.index];
       for (let i = -1; i < bg; i++) {
-        const row = i < 0 ? lead : backgrounds[i];
+        const row = i < 0 ? lead : backgrounds[i]?.line;
         if (row && !lineTimingOnly(row)) {
           for (const unit of row.units) if (timed(unit)) baseSpan++;
         }
@@ -138,7 +138,7 @@ export function formatTargets(lines: CreatorLine[], report: FormatReport, untime
     const { text } = source;
     const bg = issue.background
       ? source.background?.findIndex(range => issue.start >= range.start && issue.end <= range.end) ?? -1 : -1;
-    const line = untimed ? lines[source.index] : issue.background ? paragraph.backgrounds[bg] : paragraph.lead;
+    const line = untimed ? lines[source.index] : issue.background ? paragraph.backgrounds[bg]?.line : paragraph.lead;
     if (!line || (issue.background && bg < 0)) return { text };
     const index = indices.get(line)!;
     if (previous?.source !== source || previous.bg !== bg || previous.line !== line)
