@@ -6,7 +6,11 @@ import { inflate } from "../../inline-assets";
 // deny WebAssembly, so the existing JavaScript path remains available.
 export const lyricEngine = await (async () => {
   try {
-    const module = await WebAssembly.compile(await inflate(packed).arrayBuffer());
+    const source = inflate(packed);
+    source.headers.set("Content-Type", "application/wasm");
+    const module = WebAssembly.compileStreaming
+      ? await WebAssembly.compileStreaming(source)
+      : await WebAssembly.compile(await source.arrayBuffer());
     bindings.initSync({ module });
     return bindings;
   } catch { return undefined; }
