@@ -56,11 +56,14 @@ export function compressText() {
         map: null,
       };
     },
-    async renderChunk(code) {
+    async renderChunk(code, chunk) {
       if (!code.includes(placeholder)) return;
-      const iconsFile = new URL("../vendor/lucide-react-1.76.0/icons.json", import.meta.url);
-      const shapes = JSON.parse(await readFile(iconsFile, "utf8"));
-      for (const [name, icon] of Object.entries(shapes)) assets.set(name, icon);
+      // The seasonal module also has styles, but uses its own SVGs.
+      if (chunk.moduleIds.includes(sourceRoot + "icons.ts")) {
+        const file = new URL("../vendor/lucide-react-1.76.0/icons.json", import.meta.url);
+        const shapes = JSON.parse(await readFile(file, "utf8"));
+        for (const [name, icon] of Object.entries(shapes)) assets.set(name, icon);
+      }
       // Transform order depends on worker scheduling. Keep builds reproducible.
       // Group similar data within gzip's sliding window. Small stylesheets
       // benefit most from being adjacent. Keep icon names in lexical order.
