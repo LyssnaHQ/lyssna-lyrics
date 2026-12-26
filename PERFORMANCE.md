@@ -380,6 +380,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | acdece7f | Reuse lead order and sort backing vocals in smaller groups | 2,529,164 | 1,334.70 |
 | e37aa414 | Compact generated browser call wrappers | 2,528,782 | 1,334.71 |
 | 5012f77a | Share JSX tag binding and shorten prop factories | 2,527,926 | 1,334.78 |
+| fc6c6ecb | Reuse countdown elements and credits in scroll effects | 2,528,009 | 1,334.81 |
+| 96e4171e | Separate scroll geometry and reduce layout reads | 2,528,162 | 1,334.89 |
+| 7b525152 | Compare line starts directly and reuse writer credits | 2,528,341 | 1,334.98 |
+| 0d66dcce | Walk active lines once and index countdowns by row | 2,528,260 | 1,334.99 |
 
 ## Clean builds at 6761838c
 
@@ -1015,6 +1019,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Edits.** In 13 alternating pairs on warm minified Vite builds, 86 single-row variants of a 500-line draft with 12 words per line took 0.54 vs 0.41 ms solo, 6.43 vs 5.64 ms with backing, 22.17 vs 21.40 ms dense and 18.67 vs 15.82 ms backing alone. Shuffled leads fell from 10.63 to 6.56 ms, shuffled backing from 76.32 to 41.79 ms. Includes layout calculation only.
 - **Wrappers.** Reversing 27 arrow helpers reproduced the previous minified JavaScript. Matched 12,150 simulated host calls with varying receivers, arities and errors. Calling injected methods by their unqualified names made the helpers recurse. Kept globalThis. All 76 JSX helpers matched 12,920 comparisons with the rest of the unminified module unchanged. Across 21 alternating pairs, 3,700 synthetic production React trees took 7.74 vs 7.70 ms. These two changes saved 1,238 bytes raw. Tag and props helpers alone added 15 bytes in Node gzip.
 - **Build.** Clean 5012f77a reproduced the plugin byte for byte and built both companion artifacts. With notices, Node gzip grew 162 bytes to 1,342,629 since 70092495. Module construction took 51.07 ms on archived master and 35.64 ms here across 21 alternating pairs.
+
+## Lyric scroll and row updates
+
+- **Scroll.** Against e0973cd1, targets, sticky placement and observed rows matched through 46,245 measurements in 12,000 simulated layouts. These included changes in height after spacer writes. Height reads fell from 192,485 to 109,711, offsets from 416,625 to 289,581 and credit style reads from 23,245 to 12,101. In 20 longer simulations of 150 targets and three measurements per target, countdown and footer selector calls fell from 12,000 to 20. These are DOM call counts, not browser timings.
+- **Line updates.** Timing comparisons and backing selections matched for 16,000 synthetic cases. With 120 lines, 4,000 rewording checks took 5.83 to 1.60 ms and changes on the first line took 5.74 to 0.09 ms. Existing line arrays and writer lists are treated as immutable.
+- **Rows.** The minified renderer with production React matched 93,611 row trees and reused 32,941 fragments on both builds. Across 2,200 updates with 600 lines, the median fell from 58.63 to 48.11 ms for solo vocals and 83.51 to 67.77 ms with singer colors, gaps and highlighting. At 140 lines, the same cases took 15.58 to 13.04 and 17.87 to 17.27 ms. These measurements exclude React reconciliation and paint.
+- **Build.** Clean 0d66dcce matched the local bundle and built both companions. The four changes cost 334 bytes including notices and 310 bytes with Node gzip. Module construction took 54.02 ms on archived master and 37.80 ms here across 21 alternating pairs.
 
 ## Follow-up measurements
 
