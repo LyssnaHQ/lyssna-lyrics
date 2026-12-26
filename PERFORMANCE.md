@@ -394,6 +394,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 5b02fbe4 | Write completed recording metadata once | 2,527,068 | 1,335.44 |
 | f6934e55 | Isolate recording reads and skip incompatible Opus tiles | 2,527,180 | 1,335.59 |
 | 9d196081 | Assemble recorded clips in one pass | 2,527,333 | 1,335.64 |
+| 6a8336a5 | Index Creator key bindings and filter unrelated shortcuts | 2,527,493 | 1,335.72 |
+| 33c22c1a | Share Creator scroll targets and viewport measurements | 2,527,358 | 1,335.81 |
+| a2227eb4 | Mark live rows and index split readings | 2,527,522 | 1,335.88 |
 
 ## Clean builds at 6761838c
 
@@ -1057,6 +1060,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Reads.** Moved tile access out of captured replay so the analysis worker can use the recording store directly. Across 4,200 simulated databases with mixed generations, missing metadata and varying sample rates, matched tiles, bounds, playback layouts and timing against 5b02fbe4. Bulk requests fell from 16,800 to 14,373 and records returned from 16,202 to 14,107. Keep checking compressed tiles when they can determine the format or contribute audio.
 - **Clips.** Matched 22,000 selections including 104,290 parts against f6934e55. The database provides a single tile per second after format resolution. Use that index directly and check for gaps before allocating audio. Vite and Node medians over 15 alternating pairs for 37,500 four-second selections went from 2.79 to 1.78 ms, 834 three-minute selections from 13.06 to 1.70 ms and 250 ten-minute selections from 37.70 to 1.88 ms. Shuffled format groups took 38.40 vs 1.90 ms at ten minutes. No IndexedDB, codec or playback timings. The four changes together added 39 raw and 142 full gzip bytes.
 - **Rejected variants.** Expanding JSX factories to 34 more layouts saved 2,376 raw bytes but added 232 Node gzip bytes. Draft serialization variants matched 3,500 JSON edits and six malformed cases. Keeping per-line JSON instead of reslicing retained 963,968 vs 494,600 heap bytes with 120 undo snapshots. Reusing rows for unchanged timing arrays retained 977,872 vs 495,976 bytes on text-only edits. Replacing those strings with offsets brought it to 497,320 bytes and 28 text changes to 1.07 vs 2.66 ms but slowed 35 timing edits from 3.66 to 4.79 ms and 24 Unicode loads from 6.79 to 8.51 ms. Kept existing autosave.
+
+## Creator input and playback
+
+- **Shortcuts.** Moved key actions and preferences out of the editor. Matched loading, rebinding and 184,800 lookups across 8,400 simulated saved maps against 01678692, including malformed entries and conflicts. Matched 103,230 outputs from 243,651 simulated Windows and Mac key events including compositions, repeats, release-only actions, modifiers and RTL. DOM lookups fell from 398,272 to 129,458. In 15 alternating pairs of 120,000 events with stubbed edits, timing keys took 21.36 vs 14.13 ms, unrelated keys 29.46 vs 3.59 ms, mixed navigation and clearing 26.30 vs 10.81 ms, and bound movement 22.49 vs 8.21 ms.
+- **Scrolling.** Compared 64,000 simulated calls with 6a8336a5, matching focus options, scroll positions and cancelled frames across missing elements, fractional scales, reduced motion, clipped words and interrupted glides. Selector calls fell from 125,526 to 72,544, and geometry reads from 129,494 to 113,916. These counts do not measure browser layout cost.
+- **Playback.** Sorting a list of watched indices slowed 12,500 all-split updates from 34.89 to 98.88 ms. Instead copy the cached row array, mark live slots, then fill holes and live rows in document order. Matched 1,131,090 row results including 1,063,774 reused elements and 42,436 child calls against 33c22c1a. Across 13 alternating pairs in Vite and Node, 12,500 warm frames took 3.66 vs 1.43 ms with 28 rows, 17.43 vs 4.53 ms with 150 and 106.71 vs 25.87 ms with 700. With all 200 rows split the batch took 35.24 vs 14.54 ms. At 300 rows with overlapping vocals it took 59.65 vs 12.98 ms. Cold calls for 571 drafts of 700 rows took 9.05 vs 4.81 ms. Measures row selection with simulated clock data and stubbed children, excluding React reconciliation and the initial timing index.
+- These three changes added 189 raw bytes together. The companion built at 66,061 bytes.
 
 ## Follow-up measurements
 
