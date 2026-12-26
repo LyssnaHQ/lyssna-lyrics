@@ -374,6 +374,9 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 063d1aa0 | Update playback text nodes in place | 2,528,341 | 1,334.46 |
 | 3d43adab | Share the spectrogram frame with follow scrolling | 2,528,328 | 1,334.47 |
 | 06106f8c | Move ruler and beat painting out of the component and reuse labels | 2,528,525 | 1,334.51 |
+| 998e54b5 | Reuse decoded tiles and avoid redundant eviction scans | 2,528,490 | 1,334.55 |
+| 4c010c41 | Extract tile loading and reuse the visible layer | 2,528,767 | 1,334.51 |
+| 70092495 | Track pending spectrum reads by index | 2,528,825 | 1,334.54 |
 
 ## Clean builds at 6761838c
 
@@ -995,6 +998,13 @@ Local minified Vite and Node comparisons used simulated events and in-memory res
 - **Scrolling.** Matched 140,000 simulated frames including jumps, layout paints, dragging, manual pans and centered playback. In 36,000 frames the seek revision reads halved from 72,000 to 36,000. With standard follow scrolling the two clock reads per tick fell from 72,000 to 36,027 total. Node timing varied between runs.
 - **Guides.** Matched 2,143,778 drawing commands across 29,400 ruler and beat grid pairs. Fill style assignments fell from 2,143,778 to 1,052,128 and label formats from 267,592 to 69,511. The label cache holds at most one viewport plus two slots. Over 15 pairs, 5,000 scrolls at 200 pixels per second took 10.10 vs 4.98 ms for the ruler and 8.54 vs 6.48 ms for the beat grid. Verified identity scaling on 200 switches to offscreen drawing at ten display scales. Previously the direct drawing scale could also apply to the backing image.
 - **Scope.** These are simulated DOM, canvas and clock measurements. Browser painting, layout and GPU costs remain unmeasured. Clean 06106f8c reproduced the plugin and both companion builds compiled. With notices, Node gzip measured 1,342,381 bytes. Over 21 pairs, median module construction was 42.87 ms on archived master and 30.22 ms here.
+
+## Spectrogram tiles and packaging
+
+- **Cache.** Matched retained entries and iteration order on 70,000 generated cache changes, including missing data and more than 32 visible tiles. In 13 alternating minified Vite and Node pairs, 5,000 changes with four visible tiles took 4.41 vs 0.22 ms. With 40 visible, 4.84 vs 0.31 ms.
+- **Viewport.** Compared 16,500 simulated updates with afa069ba including scrolls, zoom, resolutions, recording changes, missing reads, failures and cancellation. Matched requests, cleanup, geometry and tile data. Reused 40,137 of 54,184 React elements. Across 17 alternating pairs of 2,400 updates in 28-pixel steps, local audio took 9.07 vs 3.58 ms, pitch 5.27 vs 1.47 ms, live 3.01 vs 1.40 ms, fallback resolution 17.21 vs 2.78 ms and missing tiles 22.79 vs 6.03 ms. The last change alone took 5.88 vs 5.07 ms for missing tiles. Uses production React element creation with simulated hooks. Excludes reconciliation, decoding and painting.
+- **Rejected packaging changes.** Combining tag and props helpers for 18 layouts saved 1,769 bytes and 357 gzip bytes but constructing 3,700 large synthetic React trees took 6.85 vs 7.52 ms. A fixed argument count across eight layouts saved 946 bytes but added 289 gzip bytes. Additional fixed or CSS-aligned deflate boundaries saved at most 24 base64 bytes.
+- **Build.** Clean 70092495 reproduced the module byte for byte and compiled the companion and seasonal builds. With notices the module took 1,342,467 bytes in Node gzip. Node module construction across 21 alternating pairs took 54.67 ms on archived master and 38.38 ms here.
 
 ## Follow-up measurements
 
