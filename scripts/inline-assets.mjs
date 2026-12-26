@@ -5,14 +5,14 @@ import { build, minify } from "vite";
 
 // Compile the worker independently so it stays out of the main execution
 // context. The plugin loader only downloads a single file.
-async function bundleWorker(entry) {
+async function bundleWorker(entry, format = "es") {
   const [result] = await build({
     configFile: false,
     logLevel: "warn",
     build: {
       target: "chrome120",
       write: false,
-      lib: { entry, formats: ["es"] },
+      lib: { entry, formats: [format], name: "LyssnaWorker" },
       rolldownOptions: { output: { codeSplitting: false, minify: true, comments: false } },
     },
   });
@@ -29,6 +29,9 @@ export function inlineAssets() {
     enforce: "pre",
     async load(id) {
       const [path, query] = id.split("?");
+      if (query === "inline-script" && path.endsWith(".ts")) {
+        return "export default " + JSON.stringify(await bundleWorker(path, "iife")) + ";";
+      }
       // Plain worklets and workers already run standalone. Keep runtime
       // imports intact and minify the script before embedding it as text.
       if (query === "inline-script") {

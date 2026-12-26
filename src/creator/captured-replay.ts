@@ -368,7 +368,7 @@ async function matchReplayPass(uri: string, packets: ReplayPacket[]) {
   const first = Math.max(0, Math.floor(firstPacket.startFrame / firstPacket.sampleRate - recordingSearchMs / 1000));
   const last = Math.floor((lastPacket.startFrame + lastPacket.samples.length / channels) / lastPacket.sampleRate + recordingSearchMs / 1000);
   if (last < first) return;
-  const { sampleRate, tiles } = await readRecordedTiles(uri, first, last);
+  const { sampleRate, tiles } = await readRecordedTilesByKey(await resolveRecording(uri), first, last);
   if (!tiles.length) return;
 
   const reference = new Float32Array((last - first + 1) * sampleRate);
@@ -874,8 +874,8 @@ export async function recordedCoverage(requested: string, latest = false): Promi
     sampleRate: compact?.sampleRate ?? raw?.sampleRate ?? legacySampleRate, sealed: hasVerifiedSeal(raw) || hasVerifiedSeal(compact) };
 }
 
-export async function readRecordedTiles(uri: string, first: number, last: number) {
-  uri = await resolveRecording(uri);
+// The main thread resolves aliases before sending a storage URI to a worker.
+export async function readRecordedTilesByKey(uri: string, first: number, last: number) {
   const db = await openRecording();
   const transaction = db.transaction(["tracks", "tiles"]);
   const tracks = transaction.objectStore("tracks");
@@ -896,7 +896,7 @@ export async function readRecordedTiles(uri: string, first: number, last: number
 }
 
 export async function readRecordedClip(context: AudioContext, uri: string, fromMs: number, toMs: number, current: () => boolean) {
-  const { version, sampleRate, tiles } = await readRecordedTiles(uri, Math.floor(fromMs / 1000), Math.floor(toMs / 1000));
+  const { version, sampleRate, tiles } = await readRecordedTilesByKey(await resolveRecording(uri), Math.floor(fromMs / 1000), Math.floor(toMs / 1000));
   if (!tiles.length || !current()) return;
   const first = Math.round(fromMs * sampleRate / 1000);
   const end = Math.round(toMs * sampleRate / 1000);
@@ -923,7 +923,10 @@ export async function readRecordedClip(context: AudioContext, uri: string, fromM
 }
 
 export async function recordedTileBounds(uri: string) {
-  uri = await resolveRecording(uri);
+  return recordedTileBoundsByKey(await resolveRecording(uri));
+}
+
+export async function recordedTileBoundsByKey(uri: string) {
   const db = await openRecording();
   const tx = db.transaction(["tracks", "tiles"]);
   uri = await storageKey(tx.objectStore("tracks"), uri);

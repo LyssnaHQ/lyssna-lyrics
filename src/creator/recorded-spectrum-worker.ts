@@ -1,5 +1,5 @@
 import { copyRecordedStereo, mixRecordedMono, recordedFrames, recordedPeak } from "./recording-pcm";
-import { readRecordedTiles, recordedTileBounds } from "./captured-replay";
+import { readRecordedTilesByKey, recordedTileBoundsByKey } from "./captured-replay";
 import { decodeRecordingOpus } from "./recording-opus";
 import { createSpectrumAnalyser, createVoiceSpectrumAnalyser, spectrumLevel, SPECTRUM_WINDOW_SIZE,
   VOICE_SPECTRUM_CONTEXT_SECONDS } from "./spectrum-analysis.js";
@@ -15,7 +15,7 @@ type TempoRequest = { kind: "tempo"; uri: string; duration: number; hint?: TapFi
 export type RecordedAudioRequest = SpectrumRequest | WaveformRequest | TempoRequest;
 export type WaveformTile = { index: number; peaks: Uint16Array };
 export type RecordedAudioResponse = { id: number; tile?: LiveTile; waveform?: WaveformTile[]; tempo?: TempoAnalysis; error?: true };
-type RecordedTile = Awaited<ReturnType<typeof readRecordedTiles>>["tiles"][number];
+type RecordedTile = Awaited<ReturnType<typeof readRecordedTilesByKey>>["tiles"][number];
 
 function tilePcm(tile: RecordedTile, sampleRate: number) {
   return tile.opus
@@ -26,7 +26,7 @@ function tilePcm(tile: RecordedTile, sampleRate: number) {
 async function generateTile({ uri, index, columns, rows, voice }: SpectrumRequest): Promise<LiveTile | undefined> {
   const startSecond = index * LIVE_TILE_MS / 1000;
   const endSecond = startSecond + LIVE_TILE_MS / 1000;
-  const { sampleRate, tiles } = await readRecordedTiles(uri, Math.max(0, startSecond - 1), endSecond);
+  const { sampleRate, tiles } = await readRecordedTilesByKey(uri, Math.max(0, startSecond - 1), endSecond);
   if (!tiles.length) return;
 
   const context = voice ? Math.ceil(sampleRate * VOICE_SPECTRUM_CONTEXT_SECONDS) : 0;
@@ -66,7 +66,7 @@ async function generateTile({ uri, index, columns, rows, voice }: SpectrumReques
 }
 
 async function generateWaveform({ uri, first, last }: WaveformRequest) {
-  const { sampleRate, tiles } = await readRecordedTiles(uri, first, last);
+  const { sampleRate, tiles } = await readRecordedTilesByKey(uri, first, last);
   const waveform: WaveformTile[] = [];
   for (const tile of tiles) {
     const samples = await tilePcm(tile, sampleRate);
@@ -103,12 +103,12 @@ async function findTempos({ uri, duration, hint, audio }: TempoRequest, signal: 
   }
   let analyser: ReturnType<typeof createBeatAnalyser> | undefined;
   let unreadableTiles = 0;
-  const bounds = await recordedTileBounds(uri);
+  const bounds = await recordedTileBoundsByKey(uri);
   if (!bounds) return emptyTempoAnalysis;
   const end = Math.min(bounds.last + 1, duration > 0 ? Math.ceil(duration / 1000) : Infinity, bounds.first + maximumTempoSeconds);
   for (let second = bounds.first; second < end; second += 12) {
     signal.throwIfAborted();
-    const { sampleRate, tiles } = await readRecordedTiles(uri, second, Math.min(second + 11, end - 1));
+    const { sampleRate, tiles } = await readRecordedTilesByKey(uri, second, Math.min(second + 11, end - 1));
     if (!tiles.length) continue;
     analyser ??= createBeatAnalyser(sampleRate);
     const mono = new Float32Array(sampleRate);

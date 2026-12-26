@@ -1,4 +1,5 @@
-import SpectrumWorker from "./recorded-spectrum-worker?worker&inline";
+import { startScriptWorker } from "../inline-assets";
+import workerSource from "./recorded-spectrum-worker.ts?inline-script";
 import { resolveRecording } from "./recording-identity";
 import type { RecordedAudioRequest, RecordedAudioResponse } from "./recorded-spectrum-worker";
 import type { TapFit } from "./beat-tempo";
@@ -13,7 +14,7 @@ function createWorkerLane() {
   let sequence = 0;
 
   function startWorker() {
-    const next = new SpectrumWorker();
+    const next = startScriptWorker(workerSource, "classic");
     next.onmessage = ({ data }: MessageEvent<RecordedAudioResponse>) => {
       jobs.get(data.id)?.(data, data.error ? new Error("Could not analyze audio.") : undefined);
     };

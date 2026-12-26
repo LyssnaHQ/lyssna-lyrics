@@ -55,10 +55,11 @@ export function compressText() {
       const stylesheet = id.startsWith(sourceRoot) && id.endsWith(".css?inline");
       const shortcodes = id.endsWith("?raw&shortcodes");
       const gibberish = id.endsWith("?raw&gibberish");
-      if (!stylesheet && !shortcodes && !gibberish) return;
+      const script = id.startsWith(sourceRoot) && id.endsWith("?inline-script");
+      if (!stylesheet && !shortcodes && !gibberish && !script) return;
       if (stylesheet && (code.length < 1024 || code.includes("data:font/") || code.includes("__VITE_ASSET__"))) return;
       const match = /^export default (".*");?$/s.exec(code.trim());
-      if (!match && !stylesheet) throw new Error("Could not read dictionary " + id);
+      if (!match && !stylesheet) throw new Error("Could not read asset " + id);
       if (!match) return;
       const key = shortcodes ? "shortcodes" : gibberish ? "gibberish" : id.slice(sourceRoot.length);
       const text = JSON.parse(match[1]);
@@ -86,7 +87,8 @@ export function compressText() {
       const sheets = keys.filter(key => key.endsWith(".css?inline"));
       sheets.sort((a, b) => assets.get(a).length - assets.get(b).length);
       const icons = keys.filter(key => Array.isArray(assets.get(key)));
-      const order = [...sheets, ...icons];
+      const scripts = keys.filter(key => key.endsWith("?inline-script"));
+      const order = [...sheets, ...icons, ...scripts];
       if (assets.has("gibberish")) order.unshift("gibberish");
       if (assets.has("shortcodes")) order.push("shortcodes");
       if (order.length !== keys.length) throw new Error("Unexpected embedded asset");
