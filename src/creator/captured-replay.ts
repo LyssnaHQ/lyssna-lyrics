@@ -169,7 +169,7 @@ function joinTileWrites(writes: TileWrite[]) {
   return joined;
 }
 
-function compareOverlap(packed: Uint8Array, write: TileWrite, { start, end }: Range) {
+function compareOverlap(packed: Uint8Array, write: TileWrite, { start, end }: Range, forBlend = false) {
   const first = start * channels;
   const last = end * channels;
   const offset = write.offset * channels;
@@ -182,6 +182,8 @@ function compareOverlap(packed: Uint8Array, write: TileWrite, { start, end }: Ra
     savedEnergy += saved ** 2;
     incomingEnergy += incoming ** 2;
   }
+  // Equal samples confirm a repair but need no crossfade.
+  if (forBlend && error === 0) return;
   const floor = (last - first) * 4096 ** 2;
   const energy = savedEnergy + incomingEnergy;
   if (energy > floor && error <= 0.1 * energy) return "match";
@@ -190,7 +192,7 @@ function compareOverlap(packed: Uint8Array, write: TileWrite, { start, end }: Ra
 }
 
 function blendOverlap(packed: Uint8Array, write: TileWrite, { start, end }: Range, towardIncoming: boolean) {
-  if (compareOverlap(packed, write, { start, end }) !== "match") return;
+  if (compareOverlap(packed, write, { start, end }, true) !== "match") return;
   const offset = write.offset * channels;
   for (let frame = start; frame < end; frame++) {
     const progress = (frame - start + 1) / (end - start + 1);
