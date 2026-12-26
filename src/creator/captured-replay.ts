@@ -305,6 +305,17 @@ function repairableSilence(packed: Uint8Array, write: TileWrite, ranges: Range[]
 function writeRecordingTile(packed: Uint8Array, tile: Tile, write: TileWrite, sampleRate: number) {
   const { offset, samples } = write;
   const end = offset + samples.length / channels;
+  // Normal playback appends to sorted, disjoint ranges. Only revisits
+  // need to inspect old samples for dropouts or conflicting takes.
+  const tail = tile.ranges.at(-1);
+  if (!tail || offset >= tail.end) {
+    if (end <= offset) return false;
+    writePcm24(packed, offset * channels * pcm24Bytes, samples);
+    if (tail?.end === offset) tail.end = end;
+    else tile.ranges.push({ start: offset, end });
+    return true;
+  }
+
   const fadeFrames = Math.round(sampleRate * stitchMs / 1000);
   const minimumOverlap = Math.ceil(fadeFrames / 2);
   // A hard cut between conflicting takes can repeat or skip audio. Leave
