@@ -14,22 +14,23 @@ export const voiceSpectrumFrequency = (position) => (voiceLow + melBase) * voice
 export const voiceSpectrumFrequencyPosition = (hz) => Math.log((hz + melBase) / (voiceLow + melBase)) / Math.log(voiceRatio);
 
 function spectrumWindow(size) {
-  const taper = Float32Array.from({ length: size }, (_, i) => 0.5 * (1 - Math.cos(2 * Math.PI * i / (size - 1))));
-  const reversed = Uint16Array.from({ length: size }, (_, index) => {
-    let value = 0;
-    for (let bit = 1; bit < size; bit *= 2) {
-      value = (value << 1) | (index & 1);
-      index >>= 1;
-    }
-    return value;
-  });
-  const cosine = Float32Array.from({ length: size / 2 }, (_, i) => Math.cos(-2 * Math.PI * i / size));
-  const sine = Float32Array.from({ length: size / 2 }, (_, i) => Math.sin(-2 * Math.PI * i / size));
+  const taper = new Float32Array(size);
+  const reversed = new Uint16Array(size);
+  const cosine = new Float32Array(size / 2);
+  const sine = new Float32Array(size / 2);
+  for (let i = 0; i < size; i++) {
+    taper[i] = 0.5 * (1 - Math.cos(2 * Math.PI * i / (size - 1)));
+    reversed[i] = (reversed[i >> 1] >> 1) | (i & 1 ? size / 2 : 0);
+  }
+  for (let i = 0; i < size / 2; i++) {
+    cosine[i] = Math.cos(-2 * Math.PI * i / size);
+    sine[i] = Math.sin(-2 * Math.PI * i / size);
+  }
   return { size, taper, reversed, cosine, sine };
 }
 
-const bassWindow = spectrumWindow(SPECTRUM_WINDOW_SIZE);
-const transientWindow = spectrumWindow(1024);
+let bassWindow;
+let transientWindow;
 let voiceWindow;
 
 function spectrumBand(window, sampleRate, rows, firstRow, endRow, frequency = spectrumFrequency, sideLevel = 0) {
@@ -38,6 +39,8 @@ function spectrumBand(window, sampleRate, rows, firstRow, endRow, frequency = sp
   const imaginary = new Float32Array(size);
   const edges = Float32Array.from({ length: endRow - firstRow + 1 }, (_, edge) =>
     Math.min(size / 2 - 1, frequency(1 - (firstRow + edge) / rows) * size / sampleRate));
+  // Include the next bin for sub-bin interpolation at the top edge.
+  const binCount = Math.floor(edges[0]) + 2;
   const monoPower = (bin) => real[bin] ** 2 + imaginary[bin] ** 2;
   function voicePower(bin) {
     // Recover the mid and side spectra from one complex transform.
@@ -67,11 +70,15 @@ function spectrumBand(window, sampleRate, rows, firstRow, endRow, frequency = sp
         real[reversed[i]] = ((left[at] ?? 0) + (right[at] ?? 0)) * taper[i] / 2;
       }
     }
+    // Later stages combine matching indices from adjacent blocks. Once
+    // the block is wider than the requested band, higher indices cannot
+    // contribute. Stereo separation also reads the mirrored frequencies.
     for (let width = 2; width <= size; width *= 2) {
-      const half = width / 2;
+      const half = width >> 1;
       const stride = size / width;
+      const limit = stereo ? half : Math.min(half, binCount);
       for (let block = 0; block < size; block += width) {
-        for (let i = 0; i < half; i++) {
+        for (let i = 0; i < limit; i++) {
           const a = block + i;
           const b = a + half;
           const c = cosine[i * stride];
@@ -103,6 +110,8 @@ function spectrumBand(window, sampleRate, rows, firstRow, endRow, frequency = sp
 }
 
 export function createSpectrumAnalyser(sampleRate, rows) {
+  bassWindow ??= spectrumWindow(SPECTRUM_WINDOW_SIZE);
+  transientWindow ??= spectrumWindow(1024);
   const split = Math.ceil((1 - spectrumFrequencyPosition(600)) * rows);
   const bass = spectrumBand(bassWindow, sampleRate, rows, split, rows);
   const transients = spectrumBand(transientWindow, sampleRate, rows, 0, split);
@@ -114,6 +123,7 @@ export function createSpectrumAnalyser(sampleRate, rows) {
 
 export function createVoiceSpectrumAnalyser(sampleRate, rows) {
   voiceWindow ??= spectrumWindow(2048);
+  transientWindow ??= spectrumWindow(1024);
   const longStart = Math.floor((1 - voiceSpectrumFrequencyPosition(1800)) * rows);
   const shortEnd = Math.ceil((1 - voiceSpectrumFrequencyPosition(900)) * rows);
   const long = spectrumBand(voiceWindow, sampleRate, rows, longStart, rows, voiceSpectrumFrequency, 0.12);
