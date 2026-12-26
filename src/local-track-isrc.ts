@@ -9,7 +9,13 @@ import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 
 const matches = new Map<string, { until: number; result: Promise<string | undefined> }>();
 export function recordingName(name?: string) {
-  return (name ?? "").normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+  if (!name) return "";
+  // ASCII is already in NFKC. Normalize before trimming because some
+  // compatibility characters decompose to whitespace.
+  if (/[^\x00-\x7f]/.test(name)) name = name.normalize("NFKC");
+  name = name.trim();
+  if (/[^\S ]| {2}/.test(name)) name = name.replace(/\s+/g, " ");
+  return name.toLowerCase();
 }
 const albumName = (name?: string) => recordingName(name).replace(/\s+-\s+(single|ep)$/, "");
 const matchStorageKey = (trackId: string) => `lyssna-lyrics.local-isrc:${trackId}`;

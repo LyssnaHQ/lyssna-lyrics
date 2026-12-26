@@ -1,22 +1,13 @@
-import { localQueue, type PlaylistTrack } from "./playlist-queue";
+import { localQueue } from "./playlist-queue";
+import { loadPlaylistMatches, type PlaylistApi, type PlaylistItem, type Selection } from "./playlist-matches";
 import { setBounded } from "../../bounded-cache";
 import { cancelImmediateEvent } from "../../listen";
 import { changedTreeMatches, someNode } from "../dom";
 import { playbackIsLocal, requireLocalPlayback } from "../../spotify-connect";
-import { spicetify, spotikit, type Host, type Track } from "../../host";
+import { spicetify, spotikit, type Host } from "../../host";
 import { lyricsChanged } from "../../local-lyrics";
-import { confirmedLocalTrackIsrc, recordingName } from "../../local-track-isrc";
-import { catalogueTrack, localSongTags, spotifySongKey } from "../../spotify-song";
-import { normalizeIsrc } from "../../spotify-track-metadata";
 import { findRowProps, rowSelector, spotifyTrackRow } from "../trackRows";
 
-type PlaylistItem = PlaylistTrack & {
-  uri: string;
-  name?: string;
-  album?: { name?: string };
-  artists?: { name: string }[];
-  duration?: { milliseconds?: number };
-};
 type PlaybackItem = Pick<PlaylistItem, "uri" | "uid" | "metadata">;
 type Player = {
   _state?: { item?: PlaybackItem };
@@ -26,12 +17,7 @@ type Player = {
     options: { skipTo: { uri: string; uid?: string; index: number }; shuffle: boolean; repeat: number },
   ): Promise<unknown>;
 };
-type PlaylistApi = {
-  getContents(uri: string, query: Record<string, unknown>): Promise<{ items: PlaylistItem[]; totalLength: number }>;
-};
-type LocalFile = { uri: string; isrc: string; name: string; artist: string; duration: number; metadata: Record<string, string> };
 type PlaylistRow = NonNullable<ReturnType<typeof spotifyTrackRow>>;
-type Selection = { tracks: PlaylistItem[]; replacements: Map<PlaylistItem, LocalFile> };
 type Session = { uri: string; playlist: string; originalByUid: Map<string, PlaylistItem>; selection: Selection };
 
 const control = "[data-lyssna-local-play]";
@@ -73,25 +59,6 @@ function rowItem(row: PlaylistRow, items: PlaylistItem[]) {
   return byUri.get(row.uri);
 }
 
-function localFiles(tracks: PlaylistItem[]): LocalFile[] {
-  const files: LocalFile[] = [];
-  for (const item of tracks) {
-    if (item.isPlayable === false || item.isBanned || item.is19PlusOnly) continue;
-    const tags = localSongTags(item.uri);
-    if (!tags) continue;
-    const name = item.name || tags.title;
-    const artist = item.artists?.[0]?.name || tags.artist;
-    const duration = item.duration?.milliseconds || tags.duration;
-    const song: Track = { id: item.uri, local: true, title: name, artist, artists: artist,
-      album: item.album?.name || tags.album, cover: "", isrc: item.metadata?.isrc };
-    const isrc = confirmedLocalTrackIsrc(song, duration, tags);
-    if (!isrc) continue;
-    files.push({ uri: item.uri, name, artist, duration, isrc,
-      metadata: { ...item.metadata, is_local: "true", title: name, artist_name: artist, album_title: tags.album, duration: String(duration) } });
-  }
-  return files;
-}
-
 export function startLocalPlaylistPlayback(host: Host) {
   const spice = spicetify();
   const platform = spotikit()?.Platform ?? spice?.Platform;
@@ -125,52 +92,10 @@ export function startLocalPlaylistPlayback(host: Host) {
     return rows;
   }
 
-  async function load(uri: string, query: ReturnType<typeof viewQuery>): Promise<Selection> {
-    const library = localFiles(await files!.getTracks());
-    const tracks: PlaylistItem[] = [];
-    const replacements = new Map<PlaylistItem, LocalFile>();
-    if (!library.length) return { tracks, replacements };
-    while (!listeners.signal.aborted) {
-      const page = await playlists!.getContents(uri, { ...query, offset: tracks.length, limit: 150 });
-      tracks.push(...page.items);
-      if (!page.items.length || tracks.length >= page.totalLength) break;
-    }
-
-    const byName = new Map<string, LocalFile[]>();
-    for (const file of library) {
-      const name = recordingName(file.name);
-      const sameName = byName.get(name);
-      if (sameName) sameName.push(file);
-      else byName.set(name, [file]);
-    }
-    const candidates = tracks.filter(item => item.isPlayable === false && !item.isBanned && !item.is19PlusOnly &&
-      catalogueTrack.test(item.uri) && byName.has(recordingName(item.name)));
-    const codes = new Map<string, Promise<string | undefined>>();
-    for (let index = 0; index < candidates.length && !listeners.signal.aborted; index += 4) {
-      await Promise.all(candidates.slice(index, index + 4).map(async item => {
-        const matches = byName.get(recordingName(item.name))!.filter(file =>
-          item.artists?.some(artist => recordingName(artist.name) === recordingName(file.artist)) &&
-          file.duration > 0 && item.duration?.milliseconds &&
-          Math.abs(item.duration.milliseconds - file.duration) <= 2_000);
-        if (!matches.length) return;
-        const id = spotifySongKey(item.uri)!;
-        let lookup = codes.get(id);
-        if (!lookup) {
-          lookup = host.lookupIsrc(id, item.metadata?.isrc).catch(() => undefined);
-          codes.set(id, lookup);
-        }
-        const isrc = normalizeIsrc(await lookup);
-        const exact = matches.filter(file => file.isrc === isrc);
-        if (exact.length === 1) replacements.set(item, exact[0]);
-      }));
-    }
-    return { tracks, replacements };
-  }
-
   function read(uri: string, query: ReturnType<typeof viewQuery>, key: string) {
     const cached = cache.get(key);
     if (cached && cached.expires > Date.now()) return cached.pending;
-    const pending = load(uri, query).catch(error => {
+    const pending = loadPlaylistMatches(host, files!, playlists!, listeners.signal, uri, query).catch(error => {
       if (cache.get(key)?.pending === pending) cache.delete(key);
       throw error;
     });
