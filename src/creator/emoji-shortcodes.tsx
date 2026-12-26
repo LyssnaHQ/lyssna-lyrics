@@ -1,35 +1,26 @@
 import { useId, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
-import shortcodes from "emojibase-data/en/shortcodes/iamcal.json?shortcodes&raw";
+import shortcodes from "../../vendor/emojibase-data-18.0.0/shortcodes.txt?raw&shortcodes";
 import { useAnchoredPopover } from "../anchored-popover";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 type Match = { start: number; end: number; names: string[]; active: number };
 
-let emoji: { names: Map<string, string>; prefixes: Map<string, string[]> } | undefined;
-function emojiIndex() {
-  if (emoji) return emoji;
-  const names = new Map<string, string>([
-    ["heart", "❤️"], ["rofl", "🤣"], ["roflmao", "🤣"], ["thinking", "🤔"],
-    ["slight_smile", "🙂"], ["rolling_eyes", "🙄"], ["hugging", "🤗"],
-    ["clown", "🤡"], ["face_holding_back_tears", "🥹"], ["salute", "🫡"],
-  ]);
-  for (const row of shortcodes.split("\n")) {
-    const [glyph, ...aliases] = row.split(" ");
-    for (const name of aliases) {
-      if (!names.has(name)) names.set(name, glyph);
-    }
+// Only expand the requested prefix. The shared table has already resolved
+// duplicates and preserved the original English iamcal and local aliases.
+const groups = new Map<string, Map<string, string>>();
+const empty = new Map<string, string>();
+function emojiNames(key: string) {
+  const prefix = key.slice(0, 2);
+  const packed = shortcodes[prefix];
+  if (!packed) return empty;
+  let names = groups.get(prefix);
+  if (!names) {
+    const words = packed.split(" ");
+    names = new Map();
+    for (let i = 0; i < words.length; i += 2) names.set(prefix + words[i], words[i + 1]);
+    groups.set(prefix, names);
   }
-  // Autocomplete starts with two characters. Preserve alias priority
-  // within each prefix so an exact match can still go first.
-  const prefixes = new Map<string, string[]>();
-  for (const name of names.keys()) {
-    const prefix = name.slice(0, 2);
-    const group = prefixes.get(prefix);
-    if (group) group.push(name);
-    else prefixes.set(prefix, [name]);
-  }
-  emoji = { names, prefixes };
-  return emoji;
+  return names;
 }
 
 export function useEmojiShortcodes(change: (value: string) => void, send?: () => void) {
@@ -44,7 +35,7 @@ export function useEmojiShortcodes(change: (value: string) => void, send?: () =>
 
   function insert(name: string, start: number, end: number) {
     const input = field.current;
-    const glyph = emojiIndex().names.get(name);
+    const glyph = emojiNames(name).get(name);
     if (!input || !glyph) return;
     setMatch(undefined);
     if (input.maxLength >= 0 && input.value.length - (end - start) + glyph.length > input.maxLength) {
@@ -64,11 +55,11 @@ export function useEmojiShortcodes(change: (value: string) => void, send?: () =>
     if (token) {
       const key = token[1].toLowerCase();
       const start = end - token[0].length;
-      if (token[2] && emojiIndex().names.has(key)) return insert(key, start, end);
+      if (token[2] && emojiNames(key).has(key)) return insert(key, start, end);
       if (!token[2] && key.length >= 2 && !/^\d+$/.test(key)) {
-        const { names, prefixes } = emojiIndex();
+        const names = emojiNames(key);
         const choices = names.has(key) ? [key] : [];
-        for (const name of prefixes.get(key.slice(0, 2)) ?? []) {
+        for (const name of names.keys()) {
           if (name !== key && name.startsWith(key)) choices.push(name);
           if (choices.length >= 5) break;
         }
@@ -113,7 +104,7 @@ export function useEmojiShortcodes(change: (value: string) => void, send?: () =>
       {match.names.map((name, index) => <li key={name} id={`${id}-${index}`} role="option"
         aria-selected={index === match.active} onPointerDown={event => event.preventDefault()}
         onClick={() => insert(name, match.start, match.end)}>
-        <span>{emojiIndex().names.get(name)}</span>:{name}:
+        <span>{emojiNames(name).get(name)}</span>:{name}:
       </li>)}
     </ul>,
   };

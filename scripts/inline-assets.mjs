@@ -23,19 +23,6 @@ async function bundleWorker(entry) {
   return chunk.code;
 }
 
-// Keep source order for autocomplete. Resolve multi-codepoint sequences once
-// at build time and defer constructing the lookup map until the first use.
-async function packShortcodes(path) {
-  const codes = JSON.parse(await readFile(path, "utf8"));
-  const rows = Object.entries(codes).map(([hex, aliases]) => {
-    const glyph = String.fromCodePoint(...hex.split("-").map(code => parseInt(code, 16)));
-    const names = [aliases].flat();
-    if (names.some(name => /\s/.test(name))) throw new Error("Unexpected whitespace in shortcode");
-    return [glyph, ...names].join(" ");
-  });
-  return 'export default ' + JSON.stringify(rows.join("\n")) + ';';
-}
-
 export function inlineAssets() {
   return {
     name: "lyssna-inline-assets",
@@ -54,7 +41,6 @@ export function inlineAssets() {
         const data = JSON.parse(await readFile(path, "utf8"));
         return "export default " + JSON.stringify(JSON.stringify(data)) + ";";
       }
-      if (query === "shortcodes&raw") return packShortcodes(path);
       if (query === "reading-table") {
         const packed = packAsset(await readingTable());
         return `export default "${packed}";`;

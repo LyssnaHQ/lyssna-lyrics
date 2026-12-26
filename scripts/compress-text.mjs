@@ -1,6 +1,20 @@
 import { packIcons } from "./icons.mjs";
 import { packAsset } from "./pack-asset.mjs";
 
+// Autocomplete starts at two characters. Store the prefix once per group
+// and keep the original alias priority within each group.
+function packShortcodes(text) {
+  const groups = new Map();
+  for (const row of text.trimEnd().split(/\r?\n/)) {
+    const [name, glyph, extra] = row.split(" ");
+    if (!name || !glyph || extra !== undefined) throw new Error("Invalid emoji shortcode row");
+    const prefix = name.slice(0, 2);
+    if (!groups.has(prefix)) groups.set(prefix, []);
+    groups.get(prefix).push(name.slice(2), glyph);
+  }
+  return Object.fromEntries([...groups].map(([prefix, words]) => [prefix, words.join(" ")]));
+}
+
 // The plugin ships as one ES module. Pack its large text assets together
 // so the browser needs only one decompression stream during module import.
 export function compressText() {
@@ -27,13 +41,15 @@ export function compressText() {
       // Vite already minified the CSS and resolved its URLs. Leave small
       // sheets, embedded WOFF2 fonts and unresolved assets alone.
       const stylesheet = id.startsWith(sourceRoot) && id.endsWith(".css?inline");
-      const shortcodes = id.endsWith("?shortcodes&raw");
+      const shortcodes = id.endsWith("?raw&shortcodes");
       if (!stylesheet && !shortcodes) return;
-      if (code.length < 1024 || code.includes("data:font/") || code.includes("__VITE_ASSET__")) return;
+      if (stylesheet && (code.length < 1024 || code.includes("data:font/") || code.includes("__VITE_ASSET__"))) return;
       const match = /^export default (".*");?$/s.exec(code.trim());
+      if (!match && shortcodes) throw new Error("Could not read the emoji shortcode table");
       if (!match) return;
-      const key = shortcodes ? id.split("/node_modules/").at(-1) : id.slice(sourceRoot.length);
-      assets.set(key, JSON.parse(match[1]));
+      const key = shortcodes ? "shortcodes" : id.slice(sourceRoot.length);
+      const text = JSON.parse(match[1]);
+      assets.set(key, shortcodes ? packShortcodes(text) : text);
       return {
         code: `import assets from "${moduleId}";
           export default assets[${JSON.stringify(key)}];`,
@@ -50,7 +66,7 @@ export function compressText() {
       const sheets = keys.filter(key => key.endsWith(".css?inline"));
       sheets.sort((a, b) => assets.get(a).length - assets.get(b).length);
       const icons = keys.filter(key => Array.isArray(assets.get(key)));
-      const rows = keys.filter(key => key.endsWith("?shortcodes&raw"));
+      const rows = keys.filter(key => key === "shortcodes");
       const order = [...sheets, ...icons, ...rows];
       if (order.length !== keys.length) throw new Error("Unexpected embedded asset");
       const sorted = Object.fromEntries(order.map(key => [key, assets.get(key)]));

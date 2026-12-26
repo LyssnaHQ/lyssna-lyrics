@@ -49,6 +49,7 @@ const notices = readFileSync("THIRD_PARTY_NOTICES.md", "utf8");
 const licenses = [
   "node_modules/lucide-react/LICENSE",
   "vendor/country-flag-icons-1.6.20/LICENSE",
+  "vendor/emojibase-data-18.0.0/LICENSE",
   "node_modules/@kawarp/core/LICENSE",
   "node_modules/transliteration/LICENSE.txt",
   "vendor/dictionary-en-4.0.0/LICENSE",
