@@ -1,4 +1,4 @@
-import { setBounded, trimCache } from "./bounded-cache";
+import { deleteIfCurrent, setBounded, trimCache } from "./bounded-cache";
 import { retryAfterMs } from "./retry-after";
 import type { Host, Track } from "./host";
 import { logDiagnostic } from "./diagnostics";
@@ -113,7 +113,7 @@ export function readLyssnaAppleCredit(songId: string, revisionId: string) {
     }
     return false;
   })().catch(() => undefined).then(credited => {
-    if (credited === undefined && appleCredits.get(revisionId) === request) appleCredits.delete(revisionId);
+    if (credited === undefined) deleteIfCurrent(appleCredits, revisionId, request);
     return credited;
   });
   return setBounded(appleCredits, revisionId, request, cacheLimit);
@@ -124,7 +124,7 @@ export function readLyssnaPendingAuthor(revisionId: string) {
   const cached = pendingAuthors.get(revisionId);
   if (cached) return cached;
   const request = load().catch(() => undefined).then(author => {
-    if (!author && pendingAuthors.get(revisionId) === request) pendingAuthors.delete(revisionId);
+    if (!author) deleteIfCurrent(pendingAuthors, revisionId, request);
     return author;
   });
   return setBounded(pendingAuthors, revisionId, request, cacheLimit);
@@ -578,7 +578,7 @@ function read(trackId: string, path: string) {
   const refresh = refreshes.delete(path);
   const request: Promise<LookupResult | undefined> = lookupRefreshed(trackId, path, () =>
     cacheGeneration === generation && pending.get(path) === request && lyssnaSessionIdentity() === account, refresh, upload).finally(() => {
-    if (pending.get(path) === request) pending.delete(path);
+    deleteIfCurrent(pending, path, request);
   });
   pending.set(path, request);
   return request;

@@ -1,4 +1,4 @@
-import { setBounded } from "./bounded-cache";
+import { deleteIfCurrent, setBounded } from "./bounded-cache";
 import { cancelImmediateEvent } from "./listen";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import { checkLocalPlayback, getConnectDevicesApi, isLocalDevice, requireLocalPlayback } from "./spotify-connect";
@@ -492,7 +492,7 @@ export function getHost() {
       if (!result.data?.trackUnion) throw new Error("Canvas lookup returned no track");
       return result.data.trackUnion.canvas ?? null;
     }).catch(() => {
-      if (canvases.get(trackId) === pending) canvases.delete(trackId);
+      deleteIfCurrent(canvases, trackId, pending);
       return undefined;
     });
     return setBounded(canvases, trackId, pending, 50);
@@ -534,7 +534,7 @@ export function getHost() {
       if (aboutPhoto) return aboutPhoto;
       if (npv && trackId) return firstGalleryImage(await request(npv, npvArtistVariables(artistUri, trackId)));
     })().catch(() => {
-      artistGalleryPhotos.delete(artistUri);
+      deleteIfCurrent(artistGalleryPhotos, artistUri, pending);
       return undefined;
     });
     return setBounded(artistGalleryPhotos, artistUri, pending, 50);
@@ -711,7 +711,7 @@ export function getHost() {
         const pending = request(definition, { trackUri: `spotify:track:${id}`, contributorsLimit: 100, contributorsOffset: 0 })
           .then(result => result.data?.trackUnion?.creditsTrait?.contributors?.items ?? [])
           .catch(() => {
-            if (trackCredits.get(id) === pending) trackCredits.delete(id);
+            deleteIfCurrent(trackCredits, id, pending);
             return [];
           });
         cached = setBounded(trackCredits, id, pending, 96);

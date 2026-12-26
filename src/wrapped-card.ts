@@ -1,4 +1,4 @@
-import { setBounded } from "./bounded-cache";
+import { deleteIfCurrent, setBounded } from "./bounded-cache";
 import type { WrappedCard } from "./wrapped-layout";
 import { wrappedImage } from "./wrapped-data";
 import { within } from "./remote-lyrics";
@@ -33,7 +33,7 @@ function picture(source?: string) {
   image.crossOrigin = "anonymous";
   image.src = source;
   const pending = image.decode().then(() => image, () => {
-    if (loadedPictures.get(source) === pending) loadedPictures.delete(source);
+    deleteIfCurrent(loadedPictures, source, pending);
     return null;
   });
   return setBounded(loadedPictures, source, pending, 24);

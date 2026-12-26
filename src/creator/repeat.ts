@@ -1,3 +1,4 @@
+import { deleteIfCurrent } from "../bounded-cache";
 import { checkLocalPlayback, playbackIsLocal, useLocalDevice } from "../spotify-connect";
 import { useEffect } from "react";
 import type { Host, Track } from "../host";
@@ -58,7 +59,7 @@ export function startCreatorRepeatRecovery(host: Host) {
   }).catch(() => {
     // Preserve the saved mode if Spotify rejects the recovery.
   }).finally(() => {
-    if (pendingRestores.get(host) === restored) pendingRestores.delete(host);
+    deleteIfCurrent(pendingRestores, host, restored);
   });
   pendingRestores.set(host, restored);
 
@@ -194,7 +195,7 @@ export function useCreatorRepeat(host: Host, notify: (message: string, error?: b
         if (ownsSession()) await restoreContext?.();
       }).catch(() => {}).finally(() => {
         if (ownsSession()) sessions.delete(host);
-        if (pendingRestores.get(host) === restored) pendingRestores.delete(host);
+        deleteIfCurrent(pendingRestores, host, restored);
       });
       pendingRestores.set(host, restored);
     };

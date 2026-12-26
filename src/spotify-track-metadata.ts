@@ -1,4 +1,4 @@
-import { setBounded } from "./bounded-cache";
+import { deleteIfCurrent, setBounded } from "./bounded-cache";
 import type { TtmlTrack } from "./host";
 import { fetchSpotifyMedia } from "./spotify-media";
 
@@ -153,7 +153,7 @@ export function spotifyTrackMetadata(id: string) {
     }).catch(() => undefined).then((result) => {
       // ISRC, duration and alternate recording lookups can all miss in one pass.
       if (!result) window.setTimeout(() => {
-        if (cache.get(id) === pending) cache.delete(id);
+        deleteIfCurrent(cache, id, pending);
       }, 60_000);
       return result;
     });

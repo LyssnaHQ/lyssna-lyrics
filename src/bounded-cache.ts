@@ -10,3 +10,8 @@ export function setBounded<K, V>(cache: Map<K, V>, key: K, value: V, limit: numb
   if (cache.size > limit) cache.delete(cache.keys().next().value!);
   return value;
 }
+
+// A request can finish after its key has been evicted and reused.
+export function deleteIfCurrent<K, V>(cache: Pick<Map<K, V>, "get" | "delete">, key: K, expected: V) {
+  if (cache.get(key) === expected) cache.delete(key);
+}

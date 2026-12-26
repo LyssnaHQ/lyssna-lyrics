@@ -1,4 +1,4 @@
-import { setBounded } from "./bounded-cache";
+import { deleteIfCurrent, setBounded } from "./bounded-cache";
 import { startScriptWorker } from "./inline-assets";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "./host-dom";
@@ -136,12 +136,12 @@ function startCoverLoad(key: string, source: string, format: "mp4" | "webm", tra
       // Bridge concurrent lookups until IndexedDB commits. Active players
       // own their object URLs, so a saved cover no longer needs a RAM copy.
       void saveMotionArtwork(key, blob, track).then(() => {
-        if (recentCovers.get(key) === blob) recentCovers.delete(key);
+        deleteIfCurrent(recentCovers, key, blob);
       }).catch(() => {});
       return blob;
     }).finally(() => {
       window.clearTimeout(timeout);
-      if (loads.get(key) === load) loads.delete(key);
+      deleteIfCurrent(loads, key, load);
     });
   const load: CoverLoad = { result, cancel: () => abort.abort(), users: 0, listeners: new Set() };
   loads.set(key, load);
@@ -171,7 +171,7 @@ function albumUpc(album: string) {
       .map((item) => normalizeUpc(item.id)).find(Boolean) ?? null;
   }
   const result = lookup().catch(() => undefined).then((value) => {
-    if (value === undefined && upcs.get(album) === result) upcs.delete(album);
+    if (value === undefined) deleteIfCurrent(upcs, album, result);
     return value;
   });
   return setBounded(upcs, album, result, 64);
@@ -199,7 +199,7 @@ function coverForUpc(upc: string) {
       }
       return video;
     }).catch(() => undefined).finally(() => {
-      if (entry.expires === Infinity && covers.get(upc) === entry) covers.delete(upc);
+      if (entry.expires === Infinity) deleteIfCurrent(covers, upc, entry);
     }),
   };
   return setBounded(covers, upc, entry, 64).value;

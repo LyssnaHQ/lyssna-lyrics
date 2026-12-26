@@ -1,3 +1,4 @@
+import { deleteIfCurrent } from "../bounded-cache";
 import { Spicetify } from "./compat";
 
 const playlistImageCache = new Map<string, Promise<string | null>>();
@@ -65,7 +66,7 @@ export function getPlaylistImageFromGraphQL(uri: string) {
     : Promise.resolve(null);
   playlistImageCache.set(uri, pending);
   void pending.then(image => {
-    if (!image && playlistImageCache.get(uri) === pending) playlistImageCache.delete(uri);
+    if (!image) deleteIfCurrent(playlistImageCache, uri, pending);
   });
   return pending;
 }

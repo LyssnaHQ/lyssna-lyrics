@@ -1,3 +1,4 @@
+import { deleteIfCurrent } from "./bounded-cache";
 import type { Host } from "./host";
 import { waitForPlayer } from "./playback";
 import { within } from "./remote-lyrics";
@@ -290,7 +291,7 @@ export function createWrappedPlayback(host: Host, onPlayback: (uri?: string) => 
       const closing = pending;
       pendingCloses.set(host, closing);
       void closing.finally(() => {
-        if (pendingCloses.get(host) === closing) pendingCloses.delete(host);
+        deleteIfCurrent(pendingCloses, host, closing);
       });
     },
   };

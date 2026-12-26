@@ -1,4 +1,4 @@
-import { setBounded } from "../bounded-cache";
+import { deleteIfCurrent, setBounded } from "../bounded-cache";
 import { assistRequest } from "../assist-request";
 import type { Host, TtmlTrack } from "../host";
 import { hasLyssnaSession } from "../lyssna-account";
@@ -292,9 +292,9 @@ export function reviewTrackInfo(submission: ReviewTrackSource, host: Host) {
   });
   setBounded(reviewTracks, key, info, 128);
   void info.then(track => {
-    if ((!track.cover || !track.uri) && reviewTracks.get(key) === info) reviewTracks.delete(key);
+    if (!track.cover || !track.uri) deleteIfCurrent(reviewTracks, key, info);
   }, () => {
-    if (reviewTracks.get(key) === info) reviewTracks.delete(key);
+    deleteIfCurrent(reviewTracks, key, info);
   });
   return info;
 }
