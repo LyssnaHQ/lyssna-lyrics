@@ -102,6 +102,7 @@ async function findTempos({ uri, duration, hint, audio }: TempoRequest, signal: 
     return analyser.find(hint);
   }
   let analyser: ReturnType<typeof createBeatAnalyser> | undefined;
+  let mono: Float32Array | undefined;
   let unreadableTiles = 0;
   const bounds = await recordedTileBoundsByKey(uri);
   if (!bounds) return emptyTempoAnalysis;
@@ -111,7 +112,9 @@ async function findTempos({ uri, duration, hint, audio }: TempoRequest, signal: 
     const { sampleRate, tiles } = await readRecordedTilesByKey(uri, second, Math.min(second + 11, end - 1));
     if (!tiles.length) continue;
     analyser ??= createBeatAnalyser(sampleRate);
-    const mono = new Float32Array(sampleRate);
+    // The analyser consumes each range synchronously. Refill the same
+    // second of scratch audio across database batches at this rate.
+    if (mono?.length !== sampleRate) mono = new Float32Array(sampleRate);
     for (const tile of tiles.sort((a, b) => a.index - b.index)) {
       signal.throwIfAborted();
       const pcm = await tilePcm(tile, sampleRate);
@@ -120,8 +123,9 @@ async function findTempos({ uri, duration, hint, audio }: TempoRequest, signal: 
       for (const range of tile.ranges) {
         const start = Math.max(0, range.start);
         const end = Math.min(frames, range.end);
+        if (start >= end) continue;
         mixRecordedMono(pcm, start, end, mono);
-        analyser.add(mono.subarray(start, end), tile.index * sampleRate + start);
+        analyser.add(start === 0 && end === mono.length ? mono : mono.subarray(start, end), tile.index * sampleRate + start);
       }
     }
   }
