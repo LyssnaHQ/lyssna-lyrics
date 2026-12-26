@@ -69,7 +69,9 @@ function motionArtworkFormat(view: Window) {
     typeof WebAssembly === "object") return "webm";
 }
 
-async function downloadCover(source: string, signal: AbortSignal, update: (progress: number) => void) {
+async function downloadCover(
+  source: string, format: "mp4" | "webm", signal: AbortSignal, update: (progress: number) => void,
+) {
   const response = await fetch(source, { signal, credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" });
   const total = Number(response.headers.get("Content-Length"));
   if (!response.body) return;
@@ -81,15 +83,36 @@ async function downloadCover(source: string, signal: AbortSignal, update: (progr
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
+      // The MP4 box type can straddle chunks. Reject an invalid response
+      // before buffering the rest or allocating a Blob just to read its header.
+      if (size < 8) {
+        for (let i = Math.max(4 - size, 0); i < value.length && size + i < 8; i++) {
+          if (value[i] !== "ftyp".charCodeAt(size + i - 4)) {
+            await reader.cancel();
+            return;
+          }
+        }
+      }
       size += value.byteLength;
       if (size > maxInputBytes) { await reader.cancel(); return; }
       chunks.push(value);
-      if (total > 0) update(Math.min(99, Math.floor(100 * size / total)));
+      if (total > 0) {
+        const progress = Math.min(99, Math.floor(100 * size / total));
+        update(format === "mp4" ? progress : Math.floor(progress / 4));
+      }
     }
   } finally { reader.releaseLock(); }
-  const blob = new Blob(chunks, { type: "video/mp4" });
-  const header = new Uint8Array(await blob.slice(4, 8).arrayBuffer());
-  if (String.fromCharCode(...header) === "ftyp") return blob;
+  if (size < 8 || signal.aborted) return;
+  if (format === "mp4") return new Blob(chunks, { type: "video/mp4" });
+
+  // The conversion worker takes ownership of this buffer.
+  const input = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    input.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return convertCover(input.buffer, signal, update);
 }
 
 function convertCover(input: ArrayBuffer, signal: AbortSignal, update: (progress: number) => void) {
@@ -127,11 +150,8 @@ function startCoverLoad(key: string, source: string, format: "mp4" | "webm", tra
     load.progress = progress;
     load.listeners.forEach((listener) => listener(progress));
   }
-  const result = downloadCover(source, abort.signal, (progress) => update(format === "mp4" ? progress : Math.floor(progress / 4)))
-    .then(async (mp4) => {
-      if (!mp4 || format === "mp4") return mp4;
-      return convertCover(await mp4.arrayBuffer(), abort.signal, update);
-    }).catch(() => undefined).then((blob) => {
+  const result = downloadCover(source, format, abort.signal, update)
+    .catch(() => undefined).then((blob) => {
       if (loads.get(key) !== load || !blob) return;
       rememberCover(key, blob);
       // Bridge concurrent lookups until IndexedDB commits. Active players
