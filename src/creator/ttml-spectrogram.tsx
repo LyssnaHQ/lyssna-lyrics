@@ -1,3 +1,4 @@
+import { creatorTimeline } from "./creator-timeline";
 import { vocalLanes } from "./vocal-lanes";
 import { creatorPreferenceChanged } from "./preference-event";
 import { Dropdown } from "../dropdown";
@@ -28,7 +29,6 @@ import {
   type CreatorLine,
   type Cursor,
   formatTime,
-  lineSpan,
   moveEdge,
   moveLineTiming,
   panUnit,
@@ -140,6 +140,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   timingAssistance,
   playing,
   lines,
+  timeline,
   wordRgb,
   romanizationMode,
   displayedReadings,
@@ -170,6 +171,7 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   timingAssistance: TimingAssistance;
   playing: boolean;
   lines: CreatorLine[];
+  timeline: ReturnType<typeof creatorTimeline>;
   wordRgb: (line: number, singer?: string) => string | undefined;
   romanizationMode: LanguageMode;
   displayedReadings?: string[][];
@@ -745,11 +747,11 @@ export const TtmlSpectrogram = memo(function TtmlSpectrogram({
   const plotHeight = plotAreaHeight - RULER;
   const rowCount = Math.floor(plotHeight / (hasReadings ? 40 : 26));
   const lanes = useMemo(() => vocalLanes(shownLines, rowCount), [shownLines, rowCount]);
-  const spans = useMemo(() => shownLines.map(line => lineSpan(line)), [shownLines]);
-  const visibleLines = shownLines.flatMap((line, lineIndex) => {
+  const shownTimeline = useMemo(() => preview ? creatorTimeline(preview) : timeline, [preview, timeline]);
+  const windowLines = useMemo(() => shownTimeline.inWindow(fromMs, toMs), [shownTimeline, fromMs, toMs]);
+  const visibleLines = windowLines.flatMap(({ line, lineIndex, span }) => {
     const chosen = lineIndex === cursor.line || picked.has(lineIndex);
-    const span = everyLine || chosen ? spans[lineIndex] : null;
-    return span && span.end >= fromMs && span.start <= toMs
+    return everyLine || chosen
       ? [{ line, lineIndex, span, chosen, rgb: line.background ? undefined : wordRgb(lineIndex) }]
       : [];
   });

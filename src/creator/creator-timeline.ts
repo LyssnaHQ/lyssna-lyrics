@@ -50,7 +50,18 @@ export function creatorTimeline(lines: CreatorLine[], spans = lines.map(line => 
       followLine: leads[last] >= 0 ? leads[last] : previous,
     };
   }
-  return { singingAt };
+  // Include both viewport edges so words remain draggable at the boundary.
+  // The spectrogram draws overlapping labels in document order.
+  function inWindow(from: number, to: number) {
+    const visible: { line: CreatorLine; lineIndex: number; span: NonNullable<typeof spans[number]> }[] = [];
+    for (let i = upperBound(starts, to) - 1; i >= 0 && ends[i] >= from; i--) {
+      const lineIndex = order[i];
+      const span = spans[lineIndex]!;
+      if (span.end >= from) visible.push({ line: lines[lineIndex], lineIndex, span });
+    }
+    return visible.sort((a, b) => a.lineIndex - b.lineIndex);
+  }
+  return { singingAt, inWindow };
 }
 
 export function cursorAt(lines: CreatorLine[], ms: number, timeline = creatorTimeline(lines)): Cursor {

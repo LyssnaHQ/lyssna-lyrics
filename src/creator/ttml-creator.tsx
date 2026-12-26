@@ -5215,6 +5215,7 @@ export function TtmlCreator({
       )}
       {barSlot && (spectrumOpen ? (
         <TtmlSpectrogram
+          timeline={rowTiming.timeline}
           showShortcut={showShortcut}
           key={track.uri}
           id={spectrogramId}
