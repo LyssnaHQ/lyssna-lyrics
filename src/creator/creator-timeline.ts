@@ -44,15 +44,21 @@ export function creatorTimeline(lines: CreatorLine[], spans = lines.map(line => 
   // Include both viewport edges so words remain draggable at the boundary.
   // The spectrogram draws overlapping labels in document order.
   function inWindow(from: number, to: number) {
-    const visible: { line: CreatorLine; lineIndex: number; span: NonNullable<typeof spans[number]> }[] = [];
-    for (let i = upperBound(starts, to) - 1; i >= 0 && latestEnds[i] >= from; i--) {
-      const lineIndex = order[i];
-      const span = spans[lineIndex]!;
-      if (span.end >= from) visible.push({ line: lines[lineIndex], lineIndex, span });
+    const visible: number[] = [];
+    const limit = upperBound(starts, to);
+    let first = limit;
+    while (first > 0 && latestEnds[first - 1] >= from) first--;
+    let ordered = true;
+    for (let i = first; i < limit; i++) {
+      const index = order[i];
+      if (spans[index]!.end >= from) {
+        if (visible.length && index < visible[visible.length - 1]) ordered = false;
+        visible.push(index);
+      }
     }
-    return visible.sort((a, b) => a.lineIndex - b.lineIndex);
+    return ordered ? visible : visible.sort((a, b) => a - b);
   }
-  return { singingAt, inWindow, spans };
+  return { singingAt, inWindow, spans, lines };
 }
 
 // Dragging replaces only the edited rows. Check each identity in case a

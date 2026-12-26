@@ -33,19 +33,21 @@ export function spectrumLabels({
   const visibleLines = [];
   const segments = [];
   const replace = romanizationMode === "replace";
-  for (const { line, lineIndex, span } of timeline.inWindow(fromMs, toMs)) {
+  for (const lineIndex of timeline.inWindow(fromMs, toMs)) {
     const current = lineIndex === cursorLine;
     const chosen = current || picked.has(lineIndex);
     if (!everyLine && !chosen) continue;
+    const line = timeline.lines[lineIndex];
+    const span = timeline.spans[lineIndex]!;
     const rgb = line.background ? undefined : wordRgb(lineIndex);
     visibleLines.push({ line, lineIndex, span, chosen, rgb });
     const readings = displayedReadings?.[lineIndex];
-    const layout = lanes[lineIndex];
+    const { kind, rows, lane, unitLanes } = lanes[lineIndex];
     if (!line.units.some(timed)) {
       if (span.end <= span.start) continue;
       const roman = lineReading(line, readings);
       segments.push({
-        key: lineIndex + ":line", rgb, ...layout,
+        key: lineIndex + ":line", rgb, kind, rows, lane,
         at: { line: lineIndex, unit: 0 },
         text: replace && roman ? roman : textOf(line),
         start: span.start, end: span.end,
@@ -61,8 +63,7 @@ export function spectrumLabels({
       segments.push({
         key: lineIndex + ":" + index,
         rgb: !line.background && unit.sungBy ? wordRgb(lineIndex, unit.sungBy) : rgb,
-        ...layout,
-        lane: layout.unitLanes?.[index] ?? layout.lane,
+        kind, rows, lane: unitLanes?.[index] ?? lane,
         at: { line: lineIndex, unit: index },
         text: replace ? readings?.[index] || unit.text : unit.text,
         start, end,
