@@ -230,6 +230,11 @@ export function runGravityScene({
   const motion: WindowMotion = { vx: 0, vy: 0 };
   const active: GravityBody[] = [];
   const exiting: GravityBody[] = [];
+  let lastShown: ReadonlySet<string> | undefined;
+  let wasStatic = false;
+  let bodyCount = 0;
+  let revealing = false;
+
   const tick = (now: number) => {
     frame = frameWindow.requestAnimationFrame(tick);
     if (!frameDue(last, now)) return;
@@ -250,62 +255,73 @@ export function runGravityScene({
     if (field.bounds.width < 1 || field.bounds.height < 1) return;
     const { shownKeys, prepared, reduceMotion, waitKey } = live.current;
     const { byKey } = prepared;
-    let wordResized = false, needsSpawn = false;
-    for (const [key, node] of elements) {
-      const size = view.size(node);
-      if (!size?.width || !size.height) continue;
-      let body = bodies.get(key);
-      if (!body) {
-        const entity = byKey.get(key);
-        body = {
-          ...createBody(
-            entity?.seed ?? hash(key),
-            entity?.speed ?? 1,
-            entity ? prepared.leads[entity.lead].start : 0,
-            entity?.order ?? -1,
-          ),
-          spawned: false,
-        };
-        bodies.set(key, body);
-      }
-      if (!body.spawned && shownKeys.has(key)) needsSpawn = true;
-      if (body.width !== size.width || body.height !== size.height) {
-        measure(body, size.width, size.height);
-        wordResized = true;
-      }
-    }
-    // Moving bodies keep their coordinates between spawns.
-    if (needsSpawn || reduceMotion) {
-      const lines = new Map<string, string[]>();
-      for (const key of shownKeys) {
-        const node = elements.get(key);
-        if (!node || !view.size(node)?.width || !bodies.has(key)) continue;
-        const line = key === waitKey ? key : String(byKey.get(key)?.line);
-        const group = lines.get(line);
-        if (group) group.push(key);
-        else lines.set(line, [key]);
-      }
-      if (needsSpawn) {
-        spawnLines(lines, bodies, elements, byKey, field, element, reduceMotion, renderFrame);
-      }
-      if (reduceMotion) {
-        const key = [...lines.values()].flat().join("|");
-        if (key !== staticKey || measured || wordResized) {
-          staticKey = key;
-          staticLayout(
-            [...lines.values()].map((keys) =>
-              keys.map((key) => bodies.get(key)!),
+    // React replaces shownKeys on a visibility change. ResizeObserver and
+    // word refs report the remaining changes to the measured word set.
+    const changed = view.takeWordChanges() || shownKeys !== lastShown ||
+      reduceMotion !== wasStatic || bodies.size !== bodyCount;
+    const layout = changed || (reduceMotion && measured);
+    if (layout) {
+      lastShown = shownKeys;
+      wasStatic = reduceMotion;
+      revealing = true;
+      let wordResized = false, needsSpawn = false;
+      for (const [key, node] of elements) {
+        const size = view.size(node);
+        if (!size?.width || !size.height) continue;
+        let body = bodies.get(key);
+        if (!body) {
+          const entity = byKey.get(key);
+          body = {
+            ...createBody(
+              entity?.seed ?? hash(key),
+              entity?.speed ?? 1,
+              entity ? prepared.leads[entity.lead].start : 0,
+              entity?.order ?? -1,
             ),
-            field,
-          );
+            spawned: false,
+          };
+          bodies.set(key, body);
+        }
+        if (!body.spawned && shownKeys.has(key)) needsSpawn = true;
+        if (body.width !== size.width || body.height !== size.height) {
+          measure(body, size.width, size.height);
+          wordResized = true;
         }
       }
-    }
-    active.length = exiting.length = 0;
-    for (const [key, body] of bodies) {
-      // Words that left the screen start fresh when they return.
-      if (!elements.has(key)) bodies.delete(key);
-      else if (!reduceMotion && body.spawned) (shownKeys.has(key) ? active : exiting).push(body);
+      // Moving bodies keep their coordinates between spawns.
+      if (needsSpawn || reduceMotion) {
+        const lines = new Map<string, string[]>();
+        for (const key of shownKeys) {
+          const node = elements.get(key);
+          if (!node || !view.size(node)?.width || !bodies.has(key)) continue;
+          const line = key === waitKey ? key : String(byKey.get(key)?.line);
+          const group = lines.get(line);
+          if (group) group.push(key);
+          else lines.set(line, [key]);
+        }
+        if (needsSpawn) {
+          spawnLines(lines, bodies, elements, byKey, field, element, reduceMotion, renderFrame);
+        }
+        if (reduceMotion) {
+          const key = [...lines.values()].flat().join("|");
+          if (key !== staticKey || measured || wordResized) {
+            staticKey = key;
+            staticLayout(
+              [...lines.values()].map((keys) =>
+                keys.map((key) => bodies.get(key)!),
+              ),
+              field,
+            );
+          }
+        }
+      }
+      active.length = exiting.length = 0;
+      for (const [key, body] of bodies) {
+        // Words that left the screen start fresh when they return.
+        if (!elements.has(key)) bodies.delete(key);
+        else if (!reduceMotion && body.spawned) (shownKeys.has(key) ? active : exiting).push(body);
+      }
+      bodyCount = bodies.size;
     }
     if (!reduceMotion) {
       trackWindow(
@@ -326,10 +342,12 @@ export function runGravityScene({
       }
       if (bounceWords) bounceWordsApart(active, field);
     }
-    for (const [key, node] of elements) {
-      const body = bodies.get(key);
-      if (!body?.spawned) continue;
-      view.move(node, `translate3d(${body.x - body.width / 2}px, ${body.y - body.height / 2}px, 0) rotate(${body.angle}deg) scale(${body.scale})`);
+    if (!reduceMotion || layout) {
+      for (const [key, node] of elements) {
+        const body = bodies.get(key);
+        if (!body?.spawned) continue;
+        view.move(node, `translate3d(${body.x - body.width / 2}px, ${body.y - body.height / 2}px, 0) rotate(${body.angle}deg) scale(${body.scale})`);
+      }
     }
     if (links.current)
       drawLinks(
@@ -341,15 +359,16 @@ export function runGravityScene({
         live.current.linkWidth,
         reduceMotion ? undefined : dt,
       );
-    for (const [key, node] of elements) {
-      const body = bodies.get(key);
-      if (!body?.spawned) continue;
-      // Shown a frame after placing, so it fades in where it spawned.
-      if (
-        !node.hasAttribute("data-spawned") &&
-        (reduceMotion || (body.entryFrame ?? 0) < renderFrame)
-      )
-        node.setAttribute("data-spawned", "");
+    if (revealing) {
+      revealing = false;
+      for (const [key, node] of elements) {
+        const body = bodies.get(key);
+        if (!body?.spawned || node.hasAttribute("data-spawned")) continue;
+        // Wait one frame so a moving word fades in where it spawned.
+        if (reduceMotion || (body.entryFrame ?? 0) < renderFrame)
+          node.setAttribute("data-spawned", "");
+        else revealing = true;
+      }
     }
   };
   frame = frameWindow.requestAnimationFrame(tick);
