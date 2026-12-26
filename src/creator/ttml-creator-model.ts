@@ -1,3 +1,4 @@
+import { balanceStyles, headerStyles, OWN_WORD, plain, styleVoice, tokenize, unmark, wordOf, type Token } from "./genius-tokens";
 import { alignWords, sameWord } from "./word-alignment";
 import { lyricDirection } from "../lyssna/text-direction";
 import type { Line, Lyrics, Word } from "./types";
@@ -245,8 +246,6 @@ const emptySection = (section: SongSection): CreatorLine =>
 const withoutSection = ({ part: _part, singer: _singer, ...line }: CreatorLine): CreatorLine => line;
 export const isSectionLine = (text: string) => /^\[[^\]]*\]$/.test(text.trim());
 
-const plain = (text: string) =>
-  text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 const words = (text: string) =>
   text.split(/[^\p{L}\p{N}']+/u).map(plain).filter(Boolean);
 const lineWords = (line: CreatorLine) =>
@@ -255,55 +254,6 @@ const lineWords = (line: CreatorLine) =>
       .map((unit, index) => (index && !unit.joined ? " " : "") + unit.text)
       .join(""),
   );
-
-// Lyssna marks Genius's italic and bold with these when asked to.
-const STYLE_MARKS: Record<string, [style: number, opens: boolean]> = {
-  "\uE000": [1, true],
-  "\uE001": [1, false],
-  "\uE002": [2, true],
-  "\uE003": [2, false],
-};
-const unmark = (text: string) => text.replace(/[\uE000-\uE003]/g, "");
-
-/** Styled text with each line reopening the styles still running into it. */
-function balanceStyles(text: string): string[] {
-  const on = new Set<number>();
-  return text.split(/\r?\n/).map((line) => {
-    const open = [...on].map((style) => (style === 1 ? "\uE000" : "\uE002"));
-    for (const char of line) {
-      const mark = STYLE_MARKS[char];
-      if (mark) mark[1] ? on.add(mark[0]) : on.delete(mark[0]);
-    }
-    return open.join("") + line;
-  });
-}
-
-/**
- * Who sings a word in Genius's style: plain is the section's first voice;
- * italic and bold are whoever its header sets in that style, else the
- * second and third voice.
- */
-function styleVoice(
-  style: number,
-  voices: string[],
-  styled?: { italic?: string; bold?: string },
-) {
-  if (voices.length < 2) return;
-  if (style === 1) return styled?.italic ?? voices[1];
-  if (style === 2) return styled?.bold ?? voices[2];
-  return voices[0];
-}
-
-/** The voices a styled header line sets in italic and in bold. */
-function headerStyles(raw: string, voices: string[]) {
-  const named = (open: string, close: string) => {
-    const spans = [...raw.matchAll(new RegExp(`${open}([^${close}]*)${close}`, "g"))]
-      .map((match) => match[1].replace(/^[\s,&]+|[\s,&\]]+$/g, ""))
-      .filter(Boolean);
-    return voices.find((voice) => spans.includes(voice));
-  };
-  return { italic: named("\uE000", "\uE001"), bold: named("\uE002", "\uE003") };
-}
 
 /**
  * Puts the sections named in `text` ("[Chorus]" lines, as Genius writes
@@ -486,94 +436,6 @@ function namedVerses(text: string) {
   );
 }
 
-interface Token {
-  word: string;
-  /** As written. */
-  text: string;
-  /** 0 plain, 1 italic, 2 bold. */
-  style: number;
-  /** The bracketed run it sits in, or -1. */
-  group: number;
-  units: number[];
-}
-
-// Kana and kanji have no spaces, and Genius and a draft break them into
-// words differently, so each is matched on its own.
-const OWN_WORD = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}]/u;
-const WORD_CHAR = /[\p{L}\p{N}\p{M}'’]/u;
-// Genius swaps some Latin letters in its lyrics for Cyrillic twins.
-const TWINS: Record<string, string> = {
-  а: "a",
-  е: "e",
-  о: "o",
-  р: "p",
-  с: "c",
-  у: "y",
-  х: "x",
-  і: "i",
-  ј: "j",
-  ѕ: "s",
-  ԁ: "d",
-  ӏ: "l",
-};
-const wordOf = (text: string) => {
-  const word = plain(text);
-  return /[a-z]/.test(word)
-    ? word.replace(/[аеорсухіјѕԁӏ]/g, (twin) => TWINS[twin])
-    : word;
-};
-
-function tokenize(
-  chars: [char: string, unit: number][],
-  count: { groups: number },
-): Token[] {
-  const tokens: Token[] = [];
-  let italic = false;
-  let bold = false;
-  let depth = 0;
-  let group = -1;
-  let current = "";
-  let style = 0;
-  let inGroup = -1;
-  let units: number[] = [];
-  const end = () => {
-    const word = wordOf(current);
-    if (word) tokens.push({ word, text: current, style, group: inGroup, units });
-    current = "";
-    units = [];
-  };
-  for (const [char, unit] of chars) {
-    if (WORD_CHAR.test(char)) {
-      const own = OWN_WORD.test(char);
-      if (own) end();
-      if (!current) {
-        style = bold ? 2 : italic ? 1 : 0;
-        inGroup = depth > 0 ? group : -1;
-      }
-      current += char;
-      if (unit >= 0 && units[units.length - 1] !== unit) units.push(unit);
-      if (own) end();
-      continue;
-    }
-    end();
-    if (char === "(" || char === "（") {
-      if (depth++ === 0) group = count.groups++;
-    } else if (char === ")" || char === "）") depth = Math.max(0, depth - 1);
-    const mark = STYLE_MARKS[char];
-    if (mark?.[0] === 1) italic = mark[1];
-    else if (mark) bold = mark[1];
-  }
-  end();
-  return tokens;
-}
-
-const unitChars = (line: CreatorLine) =>
-  line.units.flatMap((unit, index) =>
-    [...((index && !unit.joined ? " " : "") + unit.text)].map(
-      (char): [string, number] => [char, index],
-    ),
-  );
-
 type GeniusWord = {
   sourceLine: number;
   word: string;
@@ -678,10 +540,7 @@ function alignGenius(
     sourceLine++;
     const voices = voicesOf(who ?? "");
     const styled = headers.get(who ?? "");
-    for (const [at, token] of tokenize(
-      [...raw].map((char): [string, number] => [char, -1]),
-      count,
-    ).entries()) {
+    for (const [at, token] of tokenize(raw, count).entries()) {
       theirs.push({
         sourceLine,
         word: token.word,
@@ -695,9 +554,7 @@ function alignGenius(
         groupSize.set(token.group, (groupSize.get(token.group) ?? 0) + 1);
     }
   }
-  const tokensOf = lines.map((line) =>
-    tokenize(unitChars(line), { groups: 0 }),
-  );
+  const tokensOf = lines.map(line => tokenize(line));
   const ours = tokensOf.flat();
   const match = new Map<Token, GeniusWord>();
   for (const [j, i] of alignWords(
@@ -906,10 +763,7 @@ function geniusGaps(lines: CreatorLine[], { tokensOf, match, theirs, rows }: Ret
     }
     end(depth > 0);
     for (const each of parts) {
-      const words = tokenize(
-        [...each.text].map((char): [string, number] => [char, -1]),
-        { groups: 0 },
-      ).length;
+      const words = tokenize(each.text).length;
       const own = theirs.slice(next, next + words);
       next += words;
       if (!own.length) continue;
