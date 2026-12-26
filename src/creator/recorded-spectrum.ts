@@ -1,3 +1,4 @@
+import { workSlice } from "./work-slice";
 import { startScriptWorker } from "../inline-assets";
 import workerSource from "./recorded-spectrum-worker.ts?inline-script";
 import { resolveRecording } from "./recording-identity";
@@ -96,14 +97,19 @@ export async function findCreatorTempos(uri: string, duration: number, buffer: A
     const mono = new Float32Array(Math.floor(Math.min(buffer.length / stride, maximumTempoSeconds * sampleRate)));
     const left = buffer.getChannelData(0);
     const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : left;
-    for (let index = 0; index < mono.length; index++) {
-      let sum = 0;
-      for (let frame = index * stride; frame < (index + 1) * stride; frame++) sum += left[frame] + right[frame];
-      mono[index] = sum / (2 * stride);
-      if (index % 65_536 === 65_535) {
-        signal.throwIfAborted();
-        await new Promise(resolve => setTimeout(resolve, 0));
+    const yieldIfBusy = workSlice(2);
+    for (let start = 0; start < mono.length; start += 32_768) {
+      signal.throwIfAborted();
+      const end = Math.min(mono.length, start + 32_768);
+      let frame = start * stride;
+      for (let index = start; index < end; index++) {
+        let sum = 0;
+        const next = frame + stride;
+        for (; frame < next; frame++) sum += left[frame] + right[frame];
+        mono[index] = sum / (2 * stride);
       }
+      const pause = yieldIfBusy();
+      if (pause) await pause;
     }
     audio = { mono, sampleRate };
   }

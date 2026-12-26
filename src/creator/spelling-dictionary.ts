@@ -1,3 +1,4 @@
+import { workSlice } from "./work-slice";
 import { letterIndex } from "./spelling-letters";
 
 // English subset of nspell 2.1.5. See vendor/nspell-2.1.5/LICENSE.
@@ -44,11 +45,6 @@ function parseRules(source: string) {
   return { rules, compounds, parts, letters, replacements, conversions, noSuggest, onlyCompound, minCompound };
 }
 
-function yieldForInput() {
-  const scheduler = (globalThis as { scheduler?: { yield?(): Promise<void> } }).scheduler;
-  return scheduler?.yield?.() ?? new Promise<void>(resolve => setTimeout(resolve, 0));
-}
-
 export async function readDictionary(source: string, words: string) {
   const { rules, compounds, parts, ...settings } = parseRules(source);
   // Store flags together. An empty string is a valid inflection with no flags.
@@ -73,7 +69,7 @@ export async function readDictionary(source: string, words: string) {
   }
 
   let start = words.indexOf("\n") + 1;
-  let deadline = performance.now() + 4;
+  const yieldIfBusy = workSlice(4);
   let checkpoint = start + 4096;
   while (start < words.length) {
     const newline = words.indexOf("\n", start);
@@ -93,10 +89,8 @@ export async function readDictionary(source: string, words: string) {
     }
     if (start >= checkpoint) {
       checkpoint = start + 4096;
-      if (performance.now() >= deadline) {
-        await yieldForInput();
-        deadline = performance.now() + 4;
-      }
+      const pause = yieldIfBusy();
+      if (pause) await pause;
     }
   }
 

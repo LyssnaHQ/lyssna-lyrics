@@ -1,3 +1,4 @@
+import { workSlice, yieldForInput } from "./work-slice";
 import type { Host } from "../host";
 import { spotifySongKey } from "../spotify-song";
 import { createSpectrumAnalyser, createVoiceSpectrumAnalyser, spectrumLevel } from "./spectrum-analysis.js";
@@ -11,6 +12,7 @@ export async function creatorWaveform(host: Host, uri: string, buckets: number, 
     const peaks = new Uint16Array(buckets);
     const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
     const frames = buffer.length / buckets;
+    const yieldIfBusy = workSlice(2);
     for (let index = 0; index < buckets; index++) {
       let peak = 0;
       const first = Math.floor(index * frames);
@@ -19,7 +21,10 @@ export async function creatorWaveform(host: Host, uri: string, buckets: number, 
         for (let at = first; at < last; at++) peak = Math.max(peak, Math.abs(channel[at]));
       }
       peaks[index] = encodeWaveformPeak(peak);
-      if (index % 128 === 127) await new Promise((resolve) => setTimeout(resolve, 0));
+      if (index % 16 === 15) {
+        const pause = yieldIfBusy();
+        if (pause) await pause;
+      }
     }
     return displayWaveformPeaks(peaks);
   }
@@ -69,7 +74,8 @@ export async function creatorSpectrum(buffer: AudioBuffer, fromMs: number, toMs:
   const left = buffer.getChannelData(0);
   const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : left;
   const output = new Uint16Array(columns * rows);
-  if (voice) await new Promise(resolve => setTimeout(resolve, 0));
+  if (voice) await yieldForInput();
+  const yieldIfBusy = workSlice(2);
   signal.throwIfAborted();
   const analyse = voice ? createVoiceSpectrumAnalyser(buffer.sampleRate, rows) : createSpectrumAnalyser(buffer.sampleRate, rows);
   const amplitudes = new Float32Array(rows);
@@ -79,7 +85,8 @@ export async function creatorSpectrum(buffer: AudioBuffer, fromMs: number, toMs:
     const sample = Math.round(time * buffer.sampleRate / 1000);
     analyse(left, right, sample, amplitudes);
     for (let row = 0; row < rows; row++) output[row * columns + column] = spectrumLevel(amplitudes[row]);
-    if ((column + 1) % (voice ? 4 : 12) === 0) await new Promise(resolve => setTimeout(resolve, 0));
+    const pause = yieldIfBusy();
+    if (pause) await pause;
   }
   return output;
 }
