@@ -1,3 +1,4 @@
+import { upperBound } from "../timeline";
 import type { Host } from "../host";
 import { normalizeIsrc } from "../spotify-track-metadata";
 
@@ -180,9 +181,42 @@ export function recordingAliases(key: string) {
 
 // Duration and title prioritize metadata requests for unindexed releases.
 // They never establish a match.
+const durationToleranceMs = 2_000;
 function candidate(song: Song, item: Stored) {
-  return !song.duration || !item.duration || Math.abs(song.duration - item.duration) <= 2000 ||
+  return !song.duration || !item.duration || Math.abs(song.duration - item.duration) <= durationToleranceMs ||
     (!!song.title && song.title === item.track?.title);
+}
+
+// Build each index only when the opposite list has an unindexed entry.
+// Missing durations remain candidates. For a known duration, only the
+// nearest length on either side can affect priority.
+function lookupPriority<T extends { duration?: number }>(items: T[], titleOf: (item: T) => string | undefined) {
+  const titles = new Set<string>();
+  for (const item of items) {
+    const title = titleOf(item);
+    if (title) titles.add(title);
+  }
+  let lengths: Float64Array | undefined;
+  return (title?: string, duration?: number) => {
+    if (title && titles.has(title)) return 0;
+    if (!duration) return 1;
+    lengths ??= sortedDurations(items);
+    if (!lengths.length) return 1;
+    const next = upperBound(lengths, duration);
+    return (next > 0 && duration - lengths[next - 1] <= durationToleranceMs) ||
+      (next < lengths.length && lengths[next] - duration <= durationToleranceMs) ? 1 : 2;
+  };
+}
+
+// A single unknown length makes every duration eligible.
+function sortedDurations(items: { duration?: number }[]) {
+  const lengths = new Float64Array(items.length);
+  for (let i = 0; i < items.length; i++) {
+    const duration = items[i].duration;
+    if (!duration) return lengths.subarray(0, 0);
+    lengths[i] = duration;
+  }
+  return lengths.sort();
 }
 
 export async function matchRecordingRows(songs: Song[], signal?: AbortSignal) {
@@ -193,16 +227,25 @@ export async function matchRecordingRows(songs: Song[], signal?: AbortSignal) {
     if (code && catalog.test(song.uri)) remember(song.uri, code);
   }
   if (!stored.size) return;
+  const rows = songs.filter(song => (unindexed.size > 0 || !codes.has(song.uri)) &&
+    catalog.test(song.uri) && !stored.get(recordingKey(song.uri))?.coverage.sealed);
+  if (!rows.length) return;
   const records = [...stored.values()].filter(item => catalog.test(item.key));
-  const rows = songs.filter(song => catalog.test(song.uri) && !stored.get(recordingKey(song.uri))?.coverage.sealed);
-  if (!rows.length || !records.length) return;
-  const rowTitles = new Set(rows.map(song => song.title).filter(Boolean));
-  const recordedTitles = new Set(records.map(item => item.track?.title).filter(Boolean));
+  if (!records.length) return;
+
   const titles: string[] = [], first: string[] = [], rest: string[] = [];
-  for (const item of records) if (!codes.has(item.key))
-    (rowTitles.has(item.track?.title) ? titles : rows.some(song => candidate(song, item)) ? first : rest).push(item.key);
-  for (const song of rows) if (!codes.has(song.uri))
-    (recordedTitles.has(song.title) ? titles : records.some(item => candidate(song, item)) ? first : rest).push(song.uri);
+  const groups = [titles, first, rest];
+  let rowPriority, recordingPriority;
+  for (const item of records) {
+    if (codes.has(item.key)) continue;
+    rowPriority ??= lookupPriority(rows, song => song.title);
+    groups[rowPriority(item.track?.title, item.duration)].push(item.key);
+  }
+  for (const song of rows) {
+    if (codes.has(song.uri)) continue;
+    recordingPriority ??= lookupPriority(records, item => item.track?.title);
+    groups[recordingPriority(song.title, song.duration)].push(song.uri);
+  }
   await identify([...titles, ...first, ...rest], signal);
 }
 

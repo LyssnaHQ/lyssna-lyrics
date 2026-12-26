@@ -1,5 +1,5 @@
 /** Index just past all entries at or before time, including ties. */
-export function upperBound(entries: readonly number[], time: number) {
+export function upperBound(entries: ArrayLike<number>, time: number) {
   let low = 0;
   let high = entries.length;
   while (low < high) {
