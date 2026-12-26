@@ -1,4 +1,4 @@
-import { pcm24Scale } from "./pcm24";
+import { quantizePcm24 } from "./pcm24";
 export const opusSampleRate = 48_000;
 const channels = 2;
 const packetDuration = 20_000;
@@ -23,7 +23,7 @@ export async function decodeRecordingOpus(recording: OpusRecording, frames: numb
           audio.copyTo(plane, { planeIndex: channel, frameCount: count, format: "f32-planar" });
           for (let frame = 0; frame < count; frame++) {
             const offset = ((written + frame) * channels + channel) * 3;
-            const sample = Math.max(-pcm24Scale, Math.min(pcm24Scale - 1, Math.round(plane[frame] * pcm24Scale)));
+            const sample = quantizePcm24(plane[frame]);
             pcm[offset] = sample;
             pcm[offset + 1] = sample >> 8;
             pcm[offset + 2] = sample >> 16;

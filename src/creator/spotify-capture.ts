@@ -1,3 +1,4 @@
+import { encodeCapture, firstAudibleSample } from "./recording-pcm";
 import { pcm24Scale } from "./pcm24";
 import { checkLocalPlayback, localPlaybackMessage, playbackIsLocal, watchLocalPlayback } from "../spotify-connect";
 import type { Host } from "../host";
@@ -53,14 +54,6 @@ const maxGapRetries = 3;
 const maxTrackRetries = 12;
 const retryCooldownMs = 5000;
 const minimumVideo = { width: { max: 16 }, height: { max: 16 }, frameRate: { max: 1 } };
-
-function encodeCapture(samples: Float32Array) {
-  const pcm = new Int32Array(samples.length);
-  for (let i = 0; i < samples.length; i++) {
-    pcm[i] = Math.max(-pcm24Scale, Math.min(pcm24Scale - 1, Math.round(samples[i] * pcm24Scale)));
-  }
-  return pcm;
-}
 
 // A shared stream can deliver exact stereo zeros without a timestamp gap.
 // Ignore only abrupt, short dropouts. Keep fades, rests and the song edges.
@@ -728,16 +721,16 @@ export function createSpotifyCapture(host: Host, view: Window & typeof globalThi
           window.pending.shift();
           if (last <= start) continue;
           const input = batch.samples.subarray((start - batch.firstFrame) * 2, (last - batch.firstFrame) * 2);
-          if (!clippingReported && input.some(value => Math.abs(value) > 1)) {
+          const { samples, clipped } = encodeCapture(input);
+          if (!clippingReported && clipped) {
             clippingReported = true;
             logDiagnostic("creator", "capture-v4-clipping", { sampleRate, positionMs: (start + window.origin) * 1000 / sampleRate });
           }
-          const samples = encodeCapture(input);
           const packet: ReplayPacket = { uri: window.uri, duration: window.duration, startFrame: start + window.origin,
             sampleRate, samples, pass: window.pass,
             suspect: batch.suspect && start + window.origin > 0 && last < endFrame(window, window.origin) };
           if (!window.heard) {
-            const audible = samples.findIndex((sample) => Math.abs(sample) >= 512);
+            const audible = firstAudibleSample(samples);
             if (audible < 0) {
               window.leading.push(packet);
               if (window.leading.length > silentPlaybackLimitMs / 100) window.leading.shift();

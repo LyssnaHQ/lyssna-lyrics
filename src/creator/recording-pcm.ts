@@ -1,4 +1,23 @@
-import { pcm24, pcm24Scale } from "./pcm24";
+import { pcm24, pcm24Scale, quantizePcm24 } from "./pcm24";
+
+// Report clipping from the input, before the integer conversion clamps it.
+export function encodeCapture(input: Float32Array) {
+  const samples = new Int32Array(input.length);
+  let clipped = false;
+  for (let i = 0; i < input.length; i++) {
+    const value = input[i];
+    if (Math.abs(value) > 1) clipped = true;
+    samples[i] = quantizePcm24(value);
+  }
+  return { samples, clipped };
+}
+
+export function firstAudibleSample(samples: Int32Array) {
+  for (let i = 0; i < samples.length; i++) {
+    if (Math.abs(samples[i]) >= 512) return i;
+  }
+  return -1;
+}
 
 // Legacy tiles hold signed 16-bit samples. Current tiles pack each stereo
 // frame into six bytes. Select the decoder once per contiguous range.
