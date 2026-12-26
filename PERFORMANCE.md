@@ -136,6 +136,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 98ea4a5d | Omit singleton reading IDs and scan pages once | 2,607,339 | 1,333.17 |
 | 44a4be6a | Cache offline spacing classes by page | 2,607,499 | 1,333.25 |
 | 1473e7f3 | Reuse Hangul initials and vowels | 2,607,519 | 1,333.25 |
+| 977269eb | Isolate line timing and single readings | 2,607,686 | 1,333.41 |
+| c977fd17 | Parse split readings and interpolate missing starts | 2,607,617 | 1,333.37 |
+| 07955be0 | Build preview words alongside their readings | 2,607,808 | 1,333.37 |
+| 26aedf69 | Emit single reading words directly | 2,608,023 | 1,333.47 |
+| 5ab49b12 | Share plain readings with TTML export | 2,608,082 | 1,333.54 |
 
 ## Clean builds at 6761838c
 
@@ -340,6 +345,12 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Dictionary.** Compared with 57e7eca9 in Vite builds. The encoded asset fell from 46,292 to 41,860 bytes and inflated data from 56,075 to 52,611 bytes. Reusing up to seven leading characters per script page beat transposing the strings and splitting their characters into columns. The reader now decodes each page on its first use in one pass. Separating common and extended indices allowed the 255 readings that occur only once to use a single marker each.
 - **Correctness.** All 287,144 comparisons matched. Each BMP code unit was used alone and in three combinations with Han, Latin letters, digits and punctuation, plus 25,000 generated strings including unpaired surrogates. The build checks the alphabet of the dense Han table before the runtime skips punctuation checks. Cached Unicode classifications use 256 bytes per touched page outside ASCII, dense Han and Hangul, plus array overhead.
 - **Medians.** In 31 alternating trials with the table already inflated, constructing 100 readers took 6.64 vs 7.02 ms. Ten setups using all pages took 2.18 vs 2.38 ms. Splitting on nulls and then recovering prefixes took 3.04 vs 2.46 ms in the first experiment. With 2,000 warm 24-character strings, Han fell from 1.51 to 0.57 ms, kana with Han from 2.09 to 0.82 ms, Hangul from 1.25 to 1.00 ms and a mix of scripts from 2.17 to 1.07 ms. Caching whole Hangul syllables ran faster but could retain 11,172 strings. Kept the smaller cache of up to 399 prefixes. These figures cover only the offline fallback.
+
+## Creator previews and TTML
+
+- **Timing.** Compared Vite builds with 892da0d7. Matched preview values, serialized field order, reading text, spans and timing across 13,296 lines with 118,702 units. Also matched 100,000 reading and piece comparisons with blank parts, Unicode, incomplete timings, fractions, invalid starts and nonfinite values. The original algorithm accepts only the increasing prefix of tapped starts. Preserved this behavior after the first invalid tap.
+- **Preview.** Medians of 19 alternating Node trials building six previews of 250 lines with 12 units each. Unsplit readings took 3.15 vs 7.19 ms, split readings 5.78 vs 9.59, mixed 4.60 vs 7.92, line timing 2.89 vs 3.68 and plain words 2.37 vs 2.69. Includes reading the line text. Excludes React rendering.
+- **TTML.** Matched paragraph grouping and 12,335,190 bytes of timed and untimed output for 22,312 generated lines containing 201,758 units. Includes changes in direction, singer overrides, metadata, markup, missing boundaries and empty drafts. In 19 alternating trials with two complete exports per sample, plain words fell from 3.18 to 2.34 ms, single readings from 4.72 to 2.74, split from 7.40 to 4.86 and mixed from 5.79 to 3.65. Mixed readings with XML escapes and several scripts fell from 6.73 to 4.77 ms. Untimed exports stayed within 0.03 ms across eight exports.
 
 ## Follow-up measurements
 
