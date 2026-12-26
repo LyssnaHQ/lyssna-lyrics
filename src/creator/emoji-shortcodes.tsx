@@ -5,8 +5,8 @@ import { useAnchoredPopover } from "../anchored-popover";
 type Field = HTMLInputElement | HTMLTextAreaElement;
 type Match = { start: number; end: number; names: string[]; active: number };
 
-let emoji: Map<string, string> | undefined;
-function emojiNames() {
+let emoji: { names: Map<string, string>; prefixes: Map<string, string[]> } | undefined;
+function emojiIndex() {
   if (emoji) return emoji;
   const names = new Map<string, string>([
     ["heart", "❤️"], ["rofl", "🤣"], ["roflmao", "🤣"], ["thinking", "🤔"],
@@ -19,8 +19,17 @@ function emojiNames() {
       if (!names.has(name)) names.set(name, glyph);
     }
   }
-  emoji = names;
-  return names;
+  // Autocomplete starts with two characters. Preserve alias priority
+  // within each prefix so an exact match can still go first.
+  const prefixes = new Map<string, string[]>();
+  for (const name of names.keys()) {
+    const prefix = name.slice(0, 2);
+    const group = prefixes.get(prefix);
+    if (group) group.push(name);
+    else prefixes.set(prefix, [name]);
+  }
+  emoji = { names, prefixes };
+  return emoji;
 }
 
 export function useEmojiShortcodes(change: (value: string) => void, send?: () => void) {
@@ -35,7 +44,7 @@ export function useEmojiShortcodes(change: (value: string) => void, send?: () =>
 
   function insert(name: string, start: number, end: number) {
     const input = field.current;
-    const glyph = emojiNames().get(name);
+    const glyph = emojiIndex().names.get(name);
     if (!input || !glyph) return;
     setMatch(undefined);
     if (input.maxLength >= 0 && input.value.length - (end - start) + glyph.length > input.maxLength) {
@@ -55,11 +64,11 @@ export function useEmojiShortcodes(change: (value: string) => void, send?: () =>
     if (token) {
       const key = token[1].toLowerCase();
       const start = end - token[0].length;
-      const names = emojiNames();
-      if (token[2] && names.has(key)) return insert(key, start, end);
+      if (token[2] && emojiIndex().names.has(key)) return insert(key, start, end);
       if (!token[2] && key.length >= 2 && !/^\d+$/.test(key)) {
+        const { names, prefixes } = emojiIndex();
         const choices = names.has(key) ? [key] : [];
-        for (const name of names.keys()) {
+        for (const name of prefixes.get(key.slice(0, 2)) ?? []) {
           if (name !== key && name.startsWith(key)) choices.push(name);
           if (choices.length >= 5) break;
         }
@@ -104,7 +113,7 @@ export function useEmojiShortcodes(change: (value: string) => void, send?: () =>
       {match.names.map((name, index) => <li key={name} id={`${id}-${index}`} role="option"
         aria-selected={index === match.active} onPointerDown={event => event.preventDefault()}
         onClick={() => insert(name, match.start, match.end)}>
-        <span>{emojiNames().get(name)}</span>:{name}:
+        <span>{emojiIndex().names.get(name)}</span>:{name}:
       </li>)}
     </ul>,
   };
