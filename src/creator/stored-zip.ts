@@ -56,36 +56,40 @@ async function checksum(blob: Blob) {
 
 // All ZIP records use little-endian fields. Only metadata goes through JS.
 class RecordWriter {
-  private offset = 0;
-  private view: DataView<ArrayBuffer>;
+  #offset = 0;
+  readonly #view: DataView<ArrayBuffer>;
 
   constructor(length: number) {
-    this.view = new DataView(new ArrayBuffer(length));
+    this.#view = new DataView(new ArrayBuffer(length));
+  }
+
+  u8(value: number) {
+    this.#view.setUint8(this.#offset++, value);
   }
 
   u16(value: number) {
-    this.view.setUint16(this.offset, value, true);
-    this.offset += 2;
+    this.#view.setUint16(this.#offset, value, true);
+    this.#offset += 2;
   }
 
   u32(value: number) {
-    this.view.setUint32(this.offset, value, true);
-    this.offset += 4;
+    this.#view.setUint32(this.#offset, value, true);
+    this.#offset += 4;
   }
 
   u64(value: number) {
-    this.view.setBigUint64(this.offset, BigInt(value), true);
-    this.offset += 8;
+    this.#view.setBigUint64(this.#offset, BigInt(value), true);
+    this.#offset += 8;
   }
 
   bytes(value: Uint8Array) {
-    new Uint8Array(this.view.buffer, this.offset, value.length).set(value);
-    this.offset += value.length;
+    new Uint8Array(this.#view.buffer, this.#offset, value.length).set(value);
+    this.#offset += value.length;
   }
 
   finish() {
-    if (this.offset !== this.view.byteLength) throw new Error("Invalid ZIP record length.");
-    return this.view.buffer;
+    if (this.#offset !== this.#view.byteLength) throw new Error("Invalid ZIP record length.");
+    return this.#view.buffer;
   }
 }
 
@@ -130,7 +134,7 @@ function header({ name, size, crc, date, offset }: Entry, central: boolean) {
   }
   record.u16(0x5455); // Extended timestamp, UTC modification time
   record.u16(5);
-  record.bytes(Uint8Array.of(1));
+  record.u8(1);
   record.u32(Math.floor(date.getTime() / 1000));
   return record.finish();
 }
@@ -166,24 +170,24 @@ function endOfDirectory(count: number, size: number, offset: number) {
 }
 
 export class StoredZip {
-  private files: BlobPart[] = [];
-  private directory: ArrayBuffer[] = [];
-  private offset = 0;
+  readonly #files: BlobPart[] = [];
+  readonly #directory: ArrayBuffer[] = [];
+  #offset = 0;
 
   async add(path: string, blob: Blob, savedAt?: number) {
     const name = encoder.encode(path);
     if (name.length > MAX16) throw new Error("Export filename too long.");
     const date = savedAt ? new Date(savedAt) : new Date();
-    const entry = { name, size: blob.size, crc: await checksum(blob), date, offset: this.offset };
+    const entry = { name, size: blob.size, crc: await checksum(blob), date, offset: this.#offset };
     const local = header(entry, false);
-    this.directory.push(header(entry, true));
-    this.files.push(local, blob);
-    this.offset += local.byteLength + blob.size;
+    this.#directory.push(header(entry, true));
+    this.#files.push(local, blob);
+    this.#offset += local.byteLength + blob.size;
   }
 
   close() {
-    const size = this.directory.reduce((sum, record) => sum + record.byteLength, 0);
-    const end = endOfDirectory(this.directory.length, size, this.offset);
-    return new Blob([...this.files, ...this.directory, end], { type: "application/zip" });
+    const size = this.#directory.reduce((sum, record) => sum + record.byteLength, 0);
+    const end = endOfDirectory(this.#directory.length, size, this.#offset);
+    return new Blob([...this.#files, ...this.#directory, end], { type: "application/zip" });
   }
 }
