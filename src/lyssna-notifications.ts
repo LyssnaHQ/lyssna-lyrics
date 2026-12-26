@@ -21,7 +21,18 @@ type NotificationSnapshot = {
 const empty: NotificationSnapshot = { entries: [], unread: 0 };
 const refreshInterval = 5 * 60_000;
 const minimumRefreshAge = 30_000;
-const countUnread = (entries: readonly LyssnaNotification[]) => entries.filter(entry => !entry.read).length;
+
+function countUnread(entries: readonly LyssnaNotification[]) {
+  let count = 0;
+  for (const entry of entries) if (!entry.read) count++;
+  return count;
+}
+
+function unreadIds(entries: readonly LyssnaNotification[], matches: (entry: LyssnaNotification) => boolean) {
+  const ids: string[] = [];
+  for (const entry of entries) if (!entry.read && matches(entry)) ids.push(entry.id);
+  return ids;
+}
 
 export function startLyssnaNotifications() {
   let snapshot = empty;
@@ -84,7 +95,7 @@ export function startLyssnaNotifications() {
     if (disposed || !owner || actingAs || readActAs() || cachedLyssnaProfile()?.id !== owner) return;
     // Only an explicit "all" can send the API's account-wide empty list.
     const selected = ids === "all" ? undefined : new Set(ids);
-    const unread = selected ? snapshot.entries.filter(entry => !entry.read && selected.has(entry.id)).map(entry => entry.id) : [];
+    const unread = selected ? unreadIds(snapshot.entries, entry => selected.has(entry.id)) : [];
     if (selected ? !unread.length : !snapshot.unread && !countUnread(snapshot.entries)) return;
     const response = await lyssnaAccountRequest("/v1/me/notifications/read", { ids: unread }, undefined, owner);
     if (!response?.ok) throw new Error("Couldn’t mark the notifications as read. Try again.");
@@ -93,9 +104,19 @@ export function startLyssnaNotifications() {
     inFlight = undefined;
     changedAt = Date.now();
     const read = ids === "all" ? undefined : new Set(unread);
-    const entries = snapshot.entries.map(entry => !entry.read && (!read || read.has(entry.id)) ? { ...entry, read: true } : entry);
-    const remaining = countUnread(entries);
-    const total = ids === "all" ? 0 : Math.max(remaining, snapshot.unread - (countUnread(snapshot.entries) - remaining));
+    // The snapshot may have changed during the request. Apply the confirmed
+    // IDs to the latest page and count only newly read entries.
+    let remaining = 0, changed = 0;
+    const entries = snapshot.entries.map(entry => {
+      if (entry.read) return entry;
+      if (read && !read.has(entry.id)) {
+        remaining++;
+        return entry;
+      }
+      changed++;
+      return { ...entry, read: true };
+    });
+    const total = ids === "all" ? 0 : Math.max(remaining, snapshot.unread - changed);
     publish({ entries, unread: total, before: total > remaining ? snapshot.before : undefined });
   }
 
@@ -114,7 +135,7 @@ export function startLyssnaNotifications() {
       await loadOlder();
       if (snapshot.before === before) return;
     }
-    if (current === generation) await acknowledge(snapshot.entries.filter(entry => !entry.read && isApproved(entry)).map(entry => entry.id));
+    if (current === generation) await acknowledge(unreadIds(snapshot.entries, isApproved));
   }
   const refreshVisible = () => { if (!document.hidden) void refresh().catch(() => {}); };
   const reset = () => {
