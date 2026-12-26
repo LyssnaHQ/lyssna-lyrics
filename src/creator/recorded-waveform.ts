@@ -4,6 +4,25 @@ import { readRecordedWaveform } from "./recorded-spectrum";
 import { recordedAudioSaved } from "./spotify-capture";
 import { displayWaveformPeaks } from "./waveform-peaks";
 
+function updatePeaks(peaks: Uint16Array, tiles: Map<number, Uint16Array>, bucketsPerSecond: number,
+  firstSecond: number, lastSecond: number) {
+  // A replacement can lower a peak. Rebuild complete buckets, including
+  // neighboring tiles that overlap either edge of the changed interval.
+  const from = Math.floor(firstSecond * bucketsPerSecond);
+  const to = Math.min(peaks.length, Math.ceil((lastSecond + 1) * bucketsPerSecond));
+  peaks.fill(0, from, to);
+  for (const [second, values] of tiles) {
+    if (second * bucketsPerSecond >= to || (second + 1) * bucketsPerSecond <= from) continue;
+    for (let bin = 0; bin < values.length; bin++) {
+      const peak = values[bin];
+      if (!peak) continue;
+      const first = Math.floor((second + bin / values.length) * bucketsPerSecond);
+      const last = Math.min(peaks.length, Math.ceil((second + (bin + 1) / values.length) * bucketsPerSecond));
+      for (let index = first; index < last; index++) peaks[index] = Math.max(peaks[index], peak);
+    }
+  }
+}
+
 export function useRecordedWaveform(uri: string | undefined, duration: number | undefined, buckets: number) {
   const [waveform, setWaveform] = useState<{ uri: string; duration: number; buckets: number; peaks: Uint8Array }>();
   useEffect(() => {
@@ -16,27 +35,24 @@ export function useRecordedWaveform(uri: string | undefined, duration: number | 
     let generation = 0;
     let reading = false;
 
-    const publish = () => {
-      if (controller.signal.aborted) return;
-      if (!tiles.size) { setWaveform(undefined); return; }
-      const peaks = new Uint16Array(buckets);
-      const bucketsPerSecond = buckets * 1000 / duration;
-      for (const [second, values] of tiles) {
-        for (let bin = 0; bin < values.length; bin++) {
-          const peak = values[bin];
-          if (!peak) continue;
-          const first = Math.floor((second + bin / values.length) * bucketsPerSecond);
-          const last = Math.min(buckets, Math.ceil((second + (bin + 1) / values.length) * bucketsPerSecond));
-          for (let index = first; index < last; index++) peaks[index] = Math.max(peaks[index], peak);
-        }
+    const bucketsPerSecond = buckets * 1000 / duration;
+    let peaks: Uint16Array | undefined;
+    const publish = (from: number, to: number) => {
+      if (!tiles.size) {
+        peaks = undefined;
+        setWaveform(undefined);
+        return;
       }
+      peaks ??= new Uint16Array(buckets);
+      updatePeaks(peaks, tiles, bucketsPerSecond, from, to);
       setWaveform({ uri, duration, buckets, peaks: displayWaveformPeaks(peaks) });
     };
 
     const refresh = async () => {
       if (reading) return;
       reading = true;
-      let changed = false;
+      let changedFrom = Infinity;
+      let changedTo = -1;
       try {
         for (let first = pending.values().next().value; first !== undefined && !controller.signal.aborted;
           first = pending.values().next().value) {
@@ -50,11 +66,12 @@ export function useRecordedWaveform(uri: string | undefined, duration: number | 
           if (!result || attempt !== generation) continue;
           for (let second = first; second <= last; second++) tiles.delete(second);
           for (const tile of result) tiles.set(tile.index, tile.peaks);
-          changed = true;
+          changedFrom = Math.min(changedFrom, first);
+          changedTo = Math.max(changedTo, last);
         }
       } finally {
         reading = false;
-        if (changed) publish();
+        if (changedFrom <= changedTo && !controller.signal.aborted) publish(changedFrom, changedTo);
       }
     };
     const saved = (event: Event) => {
@@ -69,7 +86,8 @@ export function useRecordedWaveform(uri: string | undefined, duration: number | 
       generation++;
       pending.clear();
       tiles.clear();
-      publish();
+      peaks = undefined;
+      setWaveform(undefined);
     };
     // The recorder publishes on the main window even when the editor is popped out.
     window.addEventListener(recordedAudioSaved, saved);
