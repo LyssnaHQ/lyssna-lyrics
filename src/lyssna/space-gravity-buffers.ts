@@ -2,12 +2,9 @@ import type { Body, Field, Rect } from "./space-gravity";
 
 // The desktop engine uses this exact f64 sequence for every body.
 // Direct property access keeps the frame loop independent of string lookups.
-const VALUES = 18;
+export const VALUES = 18;
 
-export function pack(bodies: Body[], buffer?: Float64Array) {
-  const length = bodies.length * VALUES;
-  const values = buffer?.length === length ? buffer : new Float64Array(length);
-  let at = 0;
+export function pack(bodies: Body[], values: Float64Array, at: number) {
   for (const body of bodies) {
     values[at++] = body.seed;
     values[at++] = body.lineStart;
@@ -28,11 +25,10 @@ export function pack(bodies: Body[], buffer?: Float64Array) {
     values[at++] = body.naturalX;
     values[at++] = body.naturalY;
   }
-  return values;
 }
 
 /** Update bodies in place, preserving extra view state. */
-export function unpack(bodies: Body[], values: ArrayLike<number>, at = 0) {
+export function unpack(bodies: Body[], values: Float64Array, at: number) {
   for (const body of bodies) {
     body.seed = values[at++];
     body.lineStart = values[at++];
@@ -58,27 +54,13 @@ export function unpack(bodies: Body[], values: ArrayLike<number>, at = 0) {
 const rectValues = (rect: Rect | undefined) =>
   rect ? [rect.left, rect.top, rect.right, rect.bottom] : [NaN, NaN, NaN, NaN];
 
-// Each measurement creates a fresh field. The WASM bindings copy these
-// inputs synchronously, so frames between measurements can reuse them.
-interface FrameBuffers {
-  geometry: Float64Array;
-  active?: Float64Array;
-  exiting?: Float64Array;
-}
+// Each measurement creates a new field. Keep only its geometry between frames.
+const geometry = new WeakMap<Field, Float64Array>();
 
-const frameBuffers = new WeakMap<Field, FrameBuffers>();
-
-export function buffersFor(field: Field): FrameBuffers {
-  let buffers = frameBuffers.get(field);
-  if (!buffers) {
-    buffers = { geometry: fieldValues(field) };
-    frameBuffers.set(field, buffers);
-  }
-  return buffers;
-}
-
-function fieldValues(field: Field) {
-  return Float64Array.from([
+export function fieldValues(field: Field) {
+  const cached = geometry.get(field);
+  if (cached) return cached;
+  const values = Float64Array.from([
     field.bounds.width,
     field.bounds.height,
     ...rectValues(field.area),
@@ -87,4 +69,6 @@ function fieldValues(field: Field) {
     ...rectValues(field.footer),
     ...(field.blockers ?? []).flatMap(rectValues),
   ]);
+  geometry.set(field, values);
+  return values;
 }

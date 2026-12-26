@@ -1,6 +1,6 @@
 import type { ScrollSpring } from "../lyric-motion";
 import type { Body, Field } from "../space-gravity";
-import { buffersFor, pack, unpack } from "../space-gravity-buffers";
+import { fieldValues, pack, unpack, VALUES } from "../space-gravity-buffers";
 
 // Numeric subset of Lyssna Desktop's wasm-bindgen interface (679211d).
 // Regenerate the companion binary with scripts/trim-lyric-engine.mjs.
@@ -44,16 +44,27 @@ export function bindEngine(module: WebAssembly.Module) {
 
   // Rust takes ownership of input vectors. Allocation or a call into Rust
   // can grow memory, detaching every previous view.
+  function heap() {
+    if (!floats.byteLength) floats = new Float64Array(memory.buffer);
+    return floats;
+  }
+
   function copy(values: Float64Array) {
     const ptr = allocate(values.byteLength, 8) >>> 0;
-    if (!floats.byteLength) floats = new Float64Array(memory.buffer);
-    floats.set(values, ptr / 8);
+    heap().set(values, ptr / 8);
     return ptr;
   }
 
-  function copySizes(values: Uint32Array) {
-    const ptr = allocate(values.byteLength, 4) >>> 0;
-    new Uint32Array(memory.buffer, ptr, values.length).set(values);
+  function copyBodies(bodies: Body[]) {
+    const ptr = allocate(bodies.length * VALUES * 8, 8) >>> 0;
+    pack(bodies, heap(), ptr / 8);
+    return ptr;
+  }
+
+  function copySizes(lines: Body[][]) {
+    const ptr = allocate(lines.length * 4, 4) >>> 0;
+    const sizes = new Uint32Array(memory.buffer, ptr, lines.length);
+    for (let i = 0; i < lines.length; i++) sizes[i] = lines[i].length;
     return ptr;
   }
 
@@ -68,8 +79,7 @@ export function bindEngine(module: WebAssembly.Module) {
       const ptr = view.getUint32(out, true);
       const length = view.getUint32(out + 4, true);
       try {
-        if (!floats.byteLength) floats = new Float64Array(memory.buffer);
-        read(floats, ptr / 8);
+        read(heap(), ptr / 8);
       } finally {
         free(ptr, length * 8, 8);
       }
@@ -90,30 +100,27 @@ export function bindEngine(module: WebAssembly.Module) {
         });
     },
     stepBodies(bodies: Body[], dt: number, field: Field, vx: number, vy: number, exiting: Body[]) {
-      const buffers = buffersFor(field);
-      const active = buffers.active = pack(bodies, buffers.active);
-      const leaving = buffers.exiting = pack(exiting, buffers.exiting);
-      const geometry = buffers.geometry;
-      vector(out => engine.stepBodies(out, copy(active), active.length, dt,
-        copy(geometry), geometry.length, vx, vy, copy(leaving), leaving.length),
+      const geometry = fieldValues(field);
+      const active = bodies.length * VALUES;
+      vector(out => engine.stepBodies(out, copyBodies(bodies), active, dt,
+        copy(geometry), geometry.length, vx, vy, copyBodies(exiting), exiting.length * VALUES),
         (values, at) => {
           unpack(bodies, values, at);
-          unpack(exiting, values, at + active.length);
+          unpack(exiting, values, at + active);
         });
     },
     spawnBody(body: Body, occupied: Body[], field: Field,
       reduced: boolean, across: number, down: number, phase: number) {
       const single = [body];
-      const input = pack(single), others = pack(occupied), geometry = buffersFor(field).geometry;
-      vector(out => engine.spawnBody(out, copy(input), input.length, copy(others), others.length,
+      const geometry = fieldValues(field);
+      vector(out => engine.spawnBody(out, copyBodies(single), VALUES, copyBodies(occupied), occupied.length * VALUES,
         copy(geometry), geometry.length, reduced, across, down, phase),
         (values, at) => unpack(single, values, at));
     },
     staticLayout(lines: Body[][], field: Field) {
       const bodies = lines.flat();
-      const sizes = Uint32Array.from(lines, line => line.length);
-      const input = pack(bodies), geometry = buffersFor(field).geometry;
-      vector(out => engine.staticLayout(out, copy(input), input.length, copySizes(sizes), sizes.length,
+      const geometry = fieldValues(field);
+      vector(out => engine.staticLayout(out, copyBodies(bodies), bodies.length * VALUES, copySizes(lines), lines.length,
         copy(geometry), geometry.length),
         (values, at) => unpack(bodies, values, at));
     },
