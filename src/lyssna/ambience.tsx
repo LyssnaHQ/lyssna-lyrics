@@ -3,12 +3,9 @@ import { motionPreference } from "../motion-preference";
 import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
 import Kawarp from "../../vendor/kawarp-core-1.4.0";
 import { drawLocalArtwork, isLocalArtwork } from "./local-artwork";
-import {
-  ambienceFps,
-  ambienceSize,
-  onWindowActivity,
-  windowActivity as openerActivity,
-} from "./window-activity";
+import { cappedFps } from "./frame-cap";
+import { onWindowActivity, windowActivity } from "./window-activity";
+
 export const Ambience = memo(function Ambience({
   image,
   reduceMotion = false,
@@ -46,8 +43,8 @@ export const Ambience = memo(function Ambience({
     resume = useRef<((settleMs?: number) => void) | null>(null),
     following = useRef<HTMLVideoElement | null>(null),
     artwork = useRef(source),
-    motion = useRef({ animate, reduceMotion });
-  motion.current = { animate, reduceMotion };
+    motion = useRef(false);
+  motion.current = animate && !reduceMotion;
   // A GPU reset, as a game can cause, loses the canvas's WebGL context and
   // leaves a flat colour. Each loss swaps in a fresh canvas and renderer.
   const [generation, setGeneration] = useState(0);
@@ -68,7 +65,7 @@ export const Ambience = memo(function Ambience({
     if (!canvas) return;
     const page = canvas.ownerDocument;
     const view = page.defaultView ?? window;
-    const windowActivity = view === window ? openerActivity : () => ({ minimized: page.hidden, focused: page.hasFocus() });
+    const opener = view === window;
     let engine: Kawarp;
     try {
       engine = new Kawarp(canvas, saturation);
@@ -90,25 +87,16 @@ export const Ambience = memo(function Ambience({
       settle = 0,
       visible = true,
       disposed = false;
-    const reduced = motionPreference(view),
-      allowed = () =>
-        !disposed &&
-        visible &&
-        !page.hidden &&
-        ambienceFps(windowActivity()) > 0 &&
-        motion.current.animate &&
-        !motion.current.reduceMotion &&
-        !reduced.matches;
-    const settling = () =>
-      !disposed &&
-      visible &&
-      !page.hidden &&
-      !windowActivity().minimized &&
-      performance.now() < settle;
+    const reduced = motionPreference(view);
+    // A popout follows its own visibility. Only Spotify's main window
+    // receives separate minimize events. Focus does not change the cap.
+    const drawable = () => !disposed && visible && !page.hidden && (!opener || !windowActivity().minimized);
+    const animating = () => motion.current && !reduced.matches;
+    const running = () => drawable() && (animating() || performance.now() < settle);
     const tick = (time: number) => {
-      if (!allowed() && !settling()) return;
+      if (!running()) return;
       if (time >= nextFrame - 1) {
-        const interval = 1000 / Math.max(1, ambienceFps(windowActivity()));
+        const interval = 1000 / cappedFps(60);
         engine.renderFrame();
         // Keep the cadence on high-refresh displays without drawing missed frames.
         nextFrame = (time - nextFrame < interval ? nextFrame : time) + interval;
@@ -119,8 +107,8 @@ export const Ambience = memo(function Ambience({
       view.cancelAnimationFrame(frame);
       if (disposed) return;
       nextFrame = 0;
-      engine.restart(!!following.current && allowed());
-      if (allowed() || settling()) frame = view.requestAnimationFrame(tick);
+      engine.restart(!!following.current && drawable() && animating());
+      if (running()) frame = view.requestAnimationFrame(tick);
     };
     resume.current = (settleMs = 0) => {
       settle = Math.max(settle, performance.now() + settleMs);
@@ -128,7 +116,8 @@ export const Ambience = memo(function Ambience({
     };
     const resize = () => {
       const box = canvas.getBoundingClientRect(),
-        longest = ambienceSize(windowActivity()),
+        minimized = opener ? windowActivity().minimized : page.hidden,
+        longest = minimized ? 320 : 640,
         scale = Math.min(
           1,
           longest / Math.max(1, box.width),
@@ -136,11 +125,11 @@ export const Ambience = memo(function Ambience({
         ),
         width = Math.max(1, Math.round(box.width * scale)),
         height = Math.max(1, Math.round(box.height * scale));
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
-        engine.resize();
-      }
+      const resizeWidth = canvas.width !== width;
+      const resizeHeight = canvas.height !== height;
+      if (resizeWidth) canvas.width = width;
+      if (resizeHeight) canvas.height = height;
+      if (resizeWidth || resizeHeight) engine.resize();
       restart();
     };
     const sizes = new ResizeObserver(resize);
@@ -153,8 +142,8 @@ export const Ambience = memo(function Ambience({
     observer.observe(canvas);
     page.addEventListener("visibilitychange", restart);
     // Release canvas space when the Spotify window is hidden.
-    const stopActivity = view === window ? onWindowActivity(resize) : undefined;
-    if (view !== window) {
+    const stopActivity = opener ? onWindowActivity(resize) : undefined;
+    if (!opener) {
       view.addEventListener("focus", resize);
       view.addEventListener("blur", resize);
     }
@@ -204,13 +193,15 @@ export const Ambience = memo(function Ambience({
     // this ambience's panel is searched, so the lyrics page's Canvas never
     // tints Now Playing.
     const panel = surface.current?.parentElement?.parentElement;
+    const usable = (video?: HTMLVideoElement | null) =>
+      video && !failed.has(video) && (video === following.current ||
+        (!video.seeking && video.readyState >= video.HAVE_CURRENT_DATA)) ? video : undefined;
     const look = () => {
       const canvasVideo = typeof followCanvas === "function"
         ? followCanvas()
         : followCanvas ? panel?.querySelector<HTMLVideoElement>("video[data-canvas-video]") : undefined;
-      const motionVideo = followMotion ? panel?.querySelector<HTMLVideoElement>("video[data-motion-cover]") : undefined;
-      const video = [canvasVideo, motionVideo].find(candidate => candidate && !failed.has(candidate) &&
-        (candidate === following.current || (!candidate.seeking && candidate.readyState >= candidate.HAVE_CURRENT_DATA)));
+      const video = usable(canvasVideo) ??
+        (followMotion ? usable(panel?.querySelector<HTMLVideoElement>("video[data-motion-cover]")) : undefined);
       if (!video) return stopFollowing();
       if (video === following.current) return;
       following.current = video;

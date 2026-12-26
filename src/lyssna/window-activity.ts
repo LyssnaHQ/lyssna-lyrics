@@ -1,5 +1,4 @@
 import { createChangeListeners } from "../change-listeners";
-import { cappedFps } from "./frame-cap";
 
 /** Whether the desktop window is minimized or focused, as reported by Rust. */
 export interface WindowActivity {
@@ -20,16 +19,6 @@ export function setWindowActivity(next: WindowActivity) {
 }
 
 export const onWindowActivity = listeners.subscribe;
-
-/** Visible windows use the same frame rate whether or not they have focus. */
-export const ambienceFps = (activity: WindowActivity) =>
-  activity.minimized ? 0 : cappedFps(60);
-
-/**
- * Longest side of the ambience canvas, in pixels.
- */
-export const ambienceSize = (activity: WindowActivity) =>
-  activity.minimized ? 320 : 640;
 
 /** Latest window position in CSS pixels, as reported by Rust when moved. */
 let position: { x: number; y: number } | undefined;
