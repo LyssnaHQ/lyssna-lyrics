@@ -1,7 +1,10 @@
 import { reviewLyrics, reviewSections, type GeniusChanges, type GeniusKind } from "./genius-review";
 export type { GeniusChanges, GeniusKind } from "./genius-review";
-import { runsOn, textOf, textUnits } from "./creator-text";
-export { runsOn, textOf } from "./creator-text";
+import {
+  emptySection, isSectionLine, OPPOSITE_PREFIX, parseDraft, runsOn,
+  sectionFrom, sectionName, sectionOf, textOf, textUnits,
+} from "./creator-text";
+export { isSectionLine, runsOn, sectionFrom, sectionName, sectionOf, textOf } from "./creator-text";
 import { hasWordTiming, lineSpan, lineTimingOnly, romanParts, timed } from "./line-timing";
 import { setLineTiming } from "./timing-input";
 export {
@@ -22,13 +25,11 @@ import { ttmlLinesInSourceOrder } from "../local-lyrics";
 import { correctIng, correctedSplit, cutAt, learnedKey, refineBeats, suggestSplit, symbolPieces, type LearnedSplits } from "./ttml-syllables";
 import {
   artistNames,
-  bareSongPart,
   normalizeSongPart,
   sectionEnd,
   sectionLabel,
   sectionStart,
   singerList,
-  songSection,
   voicesOf,
   voiceStyleIndex,
   type SongSection,
@@ -190,8 +191,6 @@ export function metaProblem(key: string, value: string): string | null {
   return null;
 }
 
-const OPPOSITE_PREFIX = "v2:";
-
 /**
  * Genius brackets backing vocals inside the line they echo, with ";"
  * between separate ones. Each bracketed part moves to a background line of
@@ -242,27 +241,7 @@ export function geniusBackgrounds(text: string): string {
     .join("\n");
 }
 
-/**
- * The Genius section a "[Chorus]" style line names, in any language Genius
- * writes them: "[Verse 2: Someone]" names a Verse, "[Refrão]" a Chorus.
- * Undefined for "[]" and names Genius doesn't use; such lines are still
- * never lyrics.
- */
-export function sectionName(text: string): string | undefined {
-  return sectionOf(text)?.part;
-}
-export function sectionOf(text: string): SongSection | undefined {
-  const match = /^\[([^\]]*)\]$/.exec(text.trim());
-  return match ? songSection(match[1]) : undefined;
-}
-export const sectionFrom = (line: CreatorLine): SongSection | undefined =>
-  line.part
-    ? { part: normalizeSongPart(line.part), ...(line.singer && { singer: line.singer }) }
-    : undefined;
-const emptySection = (section: SongSection): CreatorLine =>
-  ({ units: [], background: false, opposite: false, ...section });
 const withoutSection = ({ part: _part, singer: _singer, ...line }: CreatorLine): CreatorLine => line;
-export const isSectionLine = (text: string) => /^\[[^\]]*\]$/.test(text.trim());
 
 const words = (text: string) =>
   text.split(/[^\p{L}\p{N}']+/u).map(plain).filter(Boolean);
@@ -1128,18 +1107,6 @@ export function unknownSections(text: string): string[] {
     );
 }
 
-/** Whether one pair of brackets holds the whole text: "(a) b (c)" is two. */
-function enclosed(text: string) {
-  if (!text.startsWith("(") || !text.endsWith(")")) return false;
-  let depth = 0;
-  for (let at = 0; at < text.length; at++) {
-    if (text[at] === "(") depth++;
-    else if (text[at] === ")" && --depth === 0 && at < text.length - 1)
-      return false;
-  }
-  return true;
-}
-
 /**
  * Plain text to lines. One lyric line per text line; `|` splits a word into
  * syllables; a line wrapped in parentheses is a background vocal; a `v2:`
@@ -1149,36 +1116,7 @@ export function parseText(text: string, { bareSections = false, previous }: {
   bareSections?: boolean;
   previous?: CreatorLine[];
 } = {}): CreatorLine[] {
-  const lines: CreatorLine[] = [];
-  const rows = text.split(/\r?\n/);
-  const lastContent = bareSections ? rows.findLastIndex((line) => !!line.trim()) : -1;
-  let section: SongSection | undefined;
-  for (const [index, raw] of rows.entries()) {
-    const bracketed = isSectionLine(raw);
-    const part = index < lastContent ? bareSongPart(raw) : undefined;
-    if (bracketed || part) {
-      if (section) lines.push(emptySection(section));
-      section = part ? { part } : sectionOf(raw);
-      continue;
-    }
-    let body = raw.trim();
-    let opposite = false;
-    if (body.toLowerCase().startsWith(OPPOSITE_PREFIX)) {
-      opposite = true;
-      body = body.slice(OPPOSITE_PREFIX.length).trim();
-    }
-    let background = false;
-    if (body.length > 2 && enclosed(body)) {
-      background = true;
-      body = body.slice(1, -1).trim();
-    }
-    const units = textUnits(body, !!previous?.length);
-    if (units.length) {
-      lines.push({ units, background, opposite, ...section });
-      section = undefined;
-    }
-  }
-  if (section) lines.push(emptySection(section));
+  const lines = parseDraft(text, bareSections, !!previous?.length);
   return previous?.length ? keepTimings(previous, lines) : lines;
 }
 
