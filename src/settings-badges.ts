@@ -106,8 +106,23 @@ const revisions: Record<string, BadgeRevision> = {
   lyrics_rainbow: updated(2),
 };
 
-export function submenuBadgeIds(entryId: string) {
-  return Object.keys(revisions).filter(id => revisions[id].parents?.includes(entryId));
+const registeredIds = Object.keys(revisions);
+let submenus: Map<string, string[]> | undefined;
+
+export function submenuBadgeIds(entryId: string): readonly string[] {
+  if (!submenus) {
+    submenus = new Map();
+    for (const id of registeredIds) {
+      const parents = revisions[id].parents;
+      if (!parents) continue;
+      for (const parent of parents) {
+        const children = submenus.get(parent);
+        if (children) children.push(id);
+        else submenus.set(parent, [id]);
+      }
+    }
+  }
+  return submenus.get(entryId) ?? [];
 }
 
 type BadgeState = { version: string; revisions: Record<string, number>; pending: string[]; expires?: Record<string, number> };
@@ -150,13 +165,12 @@ export function initializeSettingsBadges(version: string | null | undefined) {
   } catch { /* Missing or invalid history starts with the available build information. */ }
   const ids = previous?.version === version ? previous.pending.filter(id => Object.hasOwn(revisions, id))
     : previous || (lastPublicBuild && lastPublicBuild !== version)
-      ? Object.keys(revisions).filter(id => revisions[id].revision > (previous?.revisions[id] ?? 0))
+      ? registeredIds.filter(id => revisions[id].revision > (previous?.revisions[id] ?? 0))
       : [];
   // Moving back to an older channel does not make a previously installed revision new again.
   const installedRevisions = { ...previous?.revisions };
-  for (const [id, { revision }] of Object.entries(revisions)) {
-    installedRevisions[id] = Math.max(revision, installedRevisions[id] ?? 0);
-  }
+  for (const id of registeredIds)
+    installedRevisions[id] = Math.max(revisions[id].revision, installedRevisions[id] ?? 0);
   update({ version, revisions: installedRevisions, pending: ids, expires: previous?.version === version ? previous.expires : undefined });
 }
 
