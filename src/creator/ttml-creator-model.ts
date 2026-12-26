@@ -513,7 +513,7 @@ function bracketRuns(
 /** The voices each styled section header sets in italic and in bold. */
 function styledSource(text: string) {
   const rows = balanceStyles(text);
-  const headers = new Map<string, { italic?: string; bold?: string }>();
+  const headers = new Map<string, ReturnType<typeof headerStyles>>();
   for (const raw of rows) {
     const bare = unmark(raw);
     if (!isSectionLine(bare)) continue;
@@ -532,21 +532,24 @@ function alignGenius(
   const theirs: GeniusWord[] = [];
   const groupSize = new Map<number, number>();
   const count = { groups: 0 };
-  let who: string | undefined;
+  const lyrics: { raw: string; size: number }[] = [];
   let section = 0;
-  let sourceLine = -1;
+  let voices: string[] = [];
+  let styled: ReturnType<typeof headerStyles> | undefined;
   for (const raw of rows) {
     const bare = unmark(raw).trim();
     if (!bare) continue;
     if (isSectionLine(bare)) {
-      who = sectionOf(bare)?.singer;
+      const who = sectionOf(bare)?.singer ?? "";
+      voices = voicesOf(who);
+      styled = headers.get(who);
       section++;
       continue;
     }
-    sourceLine++;
-    const voices = voicesOf(who ?? "");
-    const styled = headers.get(who ?? "");
-    for (const [at, token] of tokenize(raw, count).entries()) {
+    const tokens = tokenize(raw, count);
+    const sourceLine = lyrics.length;
+    lyrics.push({ raw, size: tokens.length });
+    for (const [at, token] of tokens.entries()) {
       theirs.push({
         sourceLine,
         word: token.word,
@@ -568,7 +571,7 @@ function alignGenius(
     theirs.map((word) => word.word),
   ))
     match.set(ours[i], theirs[j]);
-  return { tokensOf, match, groupSize, theirs, rows };
+  return { tokensOf, match, groupSize, theirs, lyrics };
 }
 
 // Genius translations have no timestamps. Only pair complete lines with a single destination.
@@ -576,14 +579,12 @@ export function fillGeniusTranslations(lines: CreatorLine[], original: string, e
   const verses = (text: string) => text.split(/\r?\n/).map(line => line.trim()).filter(line => line && !isSectionLine(line));
   const translated = verses(english);
   if (!translated.length || translated.length !== verses(original).length) return lines;
-  const { tokensOf, match, theirs } = alignGenius(lines, { rows: balanceStyles(original), headers: new Map() });
-  const sizes = new Map<number, number>();
-  for (const word of theirs) sizes.set(word.sourceLine, (sizes.get(word.sourceLine) ?? 0) + 1);
+  const { tokensOf, match, lyrics } = alignGenius(lines, { rows: balanceStyles(original), headers: new Map() });
   return lines.map((line, index) => {
     const tokens = tokensOf[index];
     if (!tokens.length || line.translation?.trim()) return line;
     const source = match.get(tokens[0])?.sourceLine;
-    if (source === undefined || sizes.get(source) !== tokens.length ||
+    if (source === undefined || lyrics[source].size !== tokens.length ||
         !tokens.every(token => match.get(token)?.sourceLine === source && match.get(token)?.word === token.word)) return line;
     return { ...line, translation: translated[source] };
   });
@@ -726,12 +727,35 @@ function addCharacters(
   };
 }
 
+function vocalParts(raw: string) {
+  if (!/[(（]/.test(raw)) return [{ text: raw, background: false }];
+  // Bracketed parts and the words between them, as Genius sets them.
+  const parts: { text: string; background: boolean }[] = [];
+  let depth = 0;
+  let start = 0;
+  function end(at: number, background: boolean) {
+    const text = raw.slice(start, at);
+    if (text.trim()) parts.push({ text, background });
+    start = at + 1;
+  }
+  for (let i = 0; i < raw.length; i++) {
+    const char = raw[i];
+    if (char === "(" || char === "（") {
+      if (depth++ === 0) end(i, false);
+    } else if ((char === ")" || char === "）") && depth > 0) {
+      if (--depth === 0) end(i, true);
+    }
+  }
+  end(raw.length, depth > 0);
+  return parts;
+}
+
 /**
  * Where Genius and the draft part ways: Genius parts the draft leaves out,
  * and draft lines missing some of Genius's words or characters
  * ("パレー" where Genius has "パレード").
  */
-function geniusGaps(lines: CreatorLine[], { tokensOf, match, theirs, rows }: ReturnType<typeof alignGenius>) {
+function geniusGaps(lines: CreatorLine[], { tokensOf, match, theirs, lyrics }: ReturnType<typeof alignGenius>) {
   const lineOf = new Map<GeniusWord, number>();
   tokensOf.forEach((tokens, index) => {
     for (const token of tokens) {
@@ -743,37 +767,22 @@ function geniusGaps(lines: CreatorLine[], { tokensOf, match, theirs, rows }: Ret
   const differs = new Map<number, string[]>();
   let next = 0;
   let after = -1;
-  for (const raw of rows) {
-    if (isSectionLine(unmark(raw))) continue;
-    // Bracketed parts and the words between them, as Genius sets them.
-    const parts: { text: string; background: boolean }[] = [];
-    let depth = 0;
-    let part = "";
-    const end = (background: boolean) => {
-      if (part.trim()) parts.push({ text: part, background });
-      part = "";
-    };
-    for (const char of raw) {
-      if (char === "(" || char === "（") {
-        if (depth++ === 0) {
-          end(false);
-          continue;
-        }
-      } else if ((char === ")" || char === "）") && depth > 0) {
-        if (--depth === 0) {
-          end(true);
-          continue;
-        }
-      }
-      part += char;
-    }
-    end(depth > 0);
+  for (const { raw, size } of lyrics) {
+    if (!size) continue;
+    const parts = vocalParts(raw);
     for (const each of parts) {
-      const words = tokenize(each.text).length;
+      const words = parts.length === 1 ? size : tokenize(each.text).length;
       const own = theirs.slice(next, next + words);
       next += words;
       if (!own.length) continue;
-      const kept = own.filter((word) => lineOf.has(word));
+      let first = lines.length, last = -1, kept = 0;
+      for (const word of own) {
+        const line = lineOf.get(word);
+        if (line === undefined) continue;
+        first = Math.min(first, line);
+        last = Math.max(last, line);
+        kept++;
+      }
       // A backing line comes after its lead in the draft even where Genius
       // brackets it first, so the in-order match can miss it; its words in
       // a line nearby mean it's there.
@@ -795,7 +804,7 @@ function geniusGaps(lines: CreatorLine[], { tokensOf, match, theirs, rows }: Ret
         .trim()
         .replace(/^[,，、\s]+|[,，、\s]+$/gu, "")
         .replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
-      if (kept.length * 4 < own.length && !nearby()) {
+      if (kept * 4 < own.length && !nearby()) {
         if (bare)
           missing.push({
             after,
@@ -803,30 +812,24 @@ function geniusGaps(lines: CreatorLine[], { tokensOf, match, theirs, rows }: Ret
             background: each.background,
             voice: own[0].voice,
           });
-      } else if (kept.length) {
-        // Words of it that no draft line around its own has.
-        const at = kept.map((word) => lineOf.get(word)!);
-        const near = tokensOf
-          .slice(Math.max(0, Math.min(...at) - 1), Math.max(...at) + 2)
-          .flat()
-          .map((token) => token.word);
-        const lost = own.filter((word) => {
-          const found = near.findIndex((each) => looseWord(each, word.word));
-          if (found >= 0) near.splice(found, 1);
-          return found < 0;
-        });
-        if (lost.length && bare) {
-          const line = Math.min(...at);
-          differs.set(line, [
-            ...(differs.get(line) ?? []),
-            each.background ? `(${bare})` : bare,
-          ]);
+      } else if (kept && bare) {
+        // Consume each nearby occurrence at most once, in draft order.
+        const near: string[] = [];
+        for (let i = Math.max(0, first - 1); i <= last + 1 && i < tokensOf.length; i++)
+          for (const token of tokensOf[i]) near.push(token.word);
+        for (const word of own) {
+          const found = near.findIndex(each => looseWord(each, word.word));
+          if (found >= 0) {
+            near.splice(found, 1);
+            continue;
+          }
+          const parts = differs.get(first) ?? [];
+          parts.push(each.background ? `(${bare})` : bare);
+          differs.set(first, parts);
+          break;
         }
       }
-      for (const word of own) {
-        const line = lineOf.get(word);
-        if (line !== undefined) after = Math.max(after, line);
-      }
+      after = Math.max(after, last);
     }
   }
   return {
