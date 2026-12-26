@@ -62,18 +62,7 @@ import { trackLyssnaListens } from "./lyssna-plays";
 import { startMotionArtworkPrefetch } from "./motion-artwork";
 import { acceptedTerms, startReleaseNotices, startTermsConsent } from "./release-notices";
 import { initializeSettingsBadges } from "./settings-badges";
-import fontCss from "./fonts/fonts.css?inline";
-import sheetFonts from "./fonts/sheet-fonts.css?inline";
-import desktopCss from "./lyssna/lyrics.css?inline";
-import settingsCss from "./lyssna/settings.css?inline";
-import ttmlCss from "./lyssna/load-ttml.css?inline";
-import reviewCss from "./creator/review.css?inline";
-import whatsNewCss from "./whats-new.css?inline";
-import viewCss from "./view.css?inline";
-import dropdownCss from "./dropdown.css?inline";
-import meterCss from "./creator/recording-meter.css?inline";
-import scrollbars from "./scrollbars.css?inline";
-import windowDragCss from "./window-drag.css?inline";
+import { installStyles, sidebarStyles } from "./plugin-styles";
 import { useLiveSettings } from "./use-live-settings";
 import { WrappedCaptions } from "./track-lyrics";
 import { NowPlayingCard, NowPlayingBackdrop, spotifyMotionCovers } from "./now-playing-card";
@@ -147,9 +136,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   const stopSubmissionPlaylist = startSubmissionPlaylist(host, notifications);
   importPluginPreferences();
   const stopCloudSettings = startCloudSettings();
-  const stylesheet = document.createElement("style");
-  stylesheet.textContent = `${fontCss}\n${sheetFonts}\n${desktopCss}\n${settingsCss}\n${ttmlCss}\n${meterCss}\n${viewCss}\n${scrollbars}\n${windowDragCss}\n${dropdownCss}`;
-  document.head.append(stylesheet);
+  const styles = installStyles(document);
   const syncPausedSeekbar = () => document.documentElement.classList.toggle("lyssna-playback-paused", host.paused());
   const stopPausedSeekbar = host.watchControls(syncPausedSeekbar);
   syncPausedSeekbar();
@@ -383,7 +370,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       if (disposed) { view.close(); return; }
       detached?.dismiss();
       try {
-        view.document.head.append(stylesheet.cloneNode(true));
+        installStyles(view.document);
         view.document.documentElement.toggleAttribute(popupGlassAttribute, !!readSettings().liquid_glass);
         copySpotifyFonts(view.document);
         const parent = view.document.createElement("div");
@@ -503,12 +490,10 @@ function startPlugin(host: Host, options: BuildOptions) {
       container.className = "lyssna-review-sidebar";
       container.setAttribute("data-scroll-size-contained", "");
       const shadow = container.attachShadow({ mode: "open" });
-      const style = document.createElement("style");
-      style.textContent = `${reviewCss}\n${whatsNewCss}\n${scrollbars}\n${dropdownCss}`;
       const panel = document.createElement("div");
       panel.className = "review-sidebar-content";
       panel.id = `lyssna-${kind}-content`;
-      shadow.append(style, panel);
+      shadow.append(sidebarStyles(), panel);
       mounted = panels[kind] = { container, shadow, root: host.mount(panel), panelId: panel.id };
     }
     const { container, shadow, panelId } = mounted;
@@ -677,7 +662,7 @@ function startPlugin(host: Host, options: BuildOptions) {
     shadowHost.className = "lyssna-lyrics-view lyssna-lyrics-host";
     // Spotify's scrollbar observer excludes mutations inside shadow roots.
     const shadow = shadowHost.attachShadow({ mode: "open" });
-    shadow.append(stylesheet.cloneNode(true), parent);
+    shadow.append(styles.lyrics(), parent);
     (main ?? document.body).append(shadowHost);
     const root = host.mount(parent);
     const dismiss = (forget = true) => {
@@ -769,7 +754,7 @@ function startPlugin(host: Host, options: BuildOptions) {
   } catch (error) {
     button?.remove();
     disposeRuntimeSettings();
-    stylesheet.remove();
+    styles.remove();
     throw error;
   }
   const viewButtons = playbarButtons = playbarViewButtons(host,
@@ -1025,7 +1010,7 @@ function startPlugin(host: Host, options: BuildOptions) {
       document.removeEventListener("visibilitychange", updateActivity);
       window.removeEventListener("focus", updateActivity);
       window.removeEventListener("blur", updateActivity);
-      stylesheet.remove();
+      styles.remove();
     },
     open: () => { if (!close) void open(); },
   };
