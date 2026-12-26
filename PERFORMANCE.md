@@ -210,6 +210,12 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | aed65ebe | Reuse the translation query encoder | 2,585,859 | 1,333.71 |
 | 510c9344 | Reuse spectrogram control elements across viewport updates | 2,585,888 | 1,333.77 |
 | e31d2138 | Reuse creator footer buttons while resizing | 2,585,875 | 1,333.76 |
+| 4f2075e3 | Process eight bytes per ZIP checksum step | 2,586,071 | 1,333.95 |
+| c8d75dae | Write ZIP timestamp flags directly | 2,586,055 | 1,333.93 |
+| b18630e7 | Use native private animation state | 2,585,330 | 1,333.79 |
+| 619db432 | Seek past completed word animations | 2,585,344 | 1,333.80 |
+| 77828e33 | Reuse the line fill endpoints | 2,585,328 | 1,333.80 |
+| c167c85a | Queue only unfinished line fills | 2,585,315 | 1,333.79 |
 
 ## Clean builds at 6761838c
 
@@ -531,6 +537,13 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **Batching.** Reused one URLSearchParams per request. Matched 971 local URL lists across all UTF-16 code units, malformed input and batch boundaries. In 15 alternating pairs on 250 lines, 170 URL generation passes went from 20.90 to 15.04 ms on plain text and 18.76 to 12.83 ms on Japanese. A manual encoder was faster but added 169 bytes over the first reuse version and duplicated browser rules. No translation service calls.
 - **Controls.** Matched 2,000 generated button layouts, 1,500 changes and 11,119 callback events using production React elements with simulated hook dependency comparison. Compared rendered props with absent and undefined disabled equivalent. In 17 alternating pairs of 15,000 renders, all-changing inputs took 18.62 to 15.75 ms, mixed inputs 18.61 to 8.19 ms and scroll-like changes 18.40 to 6.92 ms. An earlier wrapper still took 21.65 ms on changing inputs. These measure element construction only.
 - **Footer.** Across 700 synthetic attachments and 31,500 resizes including shortcut changes, selector calls fell from 82,530 to 1,267 and the combined button array was eliminated. Icon, wrap and placement results matched. Overflow checks remained at 236,679. Live collection maintenance and browser layout time still need profiling in Spotify.
+
+## Stored ZIP exports and seeking
+
+- **Archive checksums.** Compared minified builds to 6851fe17 in Node. The slice-by-8 CRC lookup uses 7 KiB more per export worker. Five 1 MiB Blob checksums fell from 8.50 to 3.65 ms and one 16 MiB Blob from 27.23 to 11.43 ms over 11 runs. Four-byte slices took longer on the large input. Sixteen and 32 did not justify their larger tables. Compared 5,000 irregularly chunked inputs with Node CRC-32, including unaligned views. Both implementations released the reader on failure. Matched 735 ZIP and ZIP64 records plus a complete 301-file, 4,672,341-byte archive. Writing timestamp flags directly brought 19,600 headers from 8.11 to 7.51 ms. Subclassing DataView and skipping zero fields each added 12 bytes.
+- **Animation state.** Native private fields saved 725 bytes. Matched 150,528 spring states, 7,000 trail paths and 7,000 countdown frames against c8d75dae. Small differences in spring timings varied across runs and execution order. No speedup attributed to private fields.
+- **Seeking.** Compared the final scheduler and animator against c8d75dae. Matched 169,851 simulated DOM writes and scheduling decisions plus 1,191,159 in a second run with irregular overlaps, clock jumps, missing ends and zero durations. Reuse the cumulative end index on seeks, leave active springs queued until settled and paint completed fills immediately. A separate fill loop cost 202 bytes. Sharing cursor advancement reduced size.
+- **Frame costs.** Eleven-run Node medians with mocked elements, excluding browser layout and paint. For 200 long seeks across 900 mounted line fills, 13.74 to 5.93 ms. For 1,600 normal frames, 7.68 to 7.48 ms. With 2,000 unmounted rows isolating scheduling, 540 long seeks fell from 39.23 to 0.07 ms for word timing, 180 mixed seeks from 18.07 to 3.09 ms and 110 fill seeks from 16.07 to 5.85 ms. Forward scheduling took 0.44 vs 0.45 ms over 8,000 frames.
 
 ## Follow-up measurements
 
