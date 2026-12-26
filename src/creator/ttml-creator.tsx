@@ -95,7 +95,8 @@ import { OffsetCalibration } from "./ttml-offset-calibration";
 import { normalizeSongPart, songPartKey, voicesOf } from "./song-parts";
 import { boxColor, SectionSingerHeading, SectionSingers, type SingerBox } from "./section-singers";
 import { applyVoicePalette, voiceKey, voicePalette } from "./voice-palette";
-import { dismissSuggestions, learnVoiceColors, type VoiceColorAnswer } from "./voice-suggestions";
+import { dismissSuggestions } from "./voice-suggestions";
+import { alignGeniusLyrics, matchesSectionSeed } from "./genius-alignment";
 import { dismissOnBackdrop } from "../backdrop";
 import { SuggestionInput } from "../suggestion-input";
 import {
@@ -108,7 +109,6 @@ import {
   defaultMetadata,
   withTrackMetadata,
   songwriterNames,
-  applyGeniusLyrics,
   fillGeniusTranslations,
   applySections,
   fillSectionSingers,
@@ -193,7 +193,7 @@ import {
   unknownSections,
 } from "./ttml-creator-model";
 import { romanizeLyrics } from "../lyssna/romanization";
-import { hasLyssnaSession, lyssnaAccountRequest } from "../lyssna-account";
+import { hasLyssnaSession } from "../lyssna-account";
 import type { LanguageMode } from "../lyssna/language-mode";
 import { creatorRomanizationKey, sameCreatorText, useCreatorRomanization } from "./romanization-view";
 import { useCreatorColors } from "./use-creator-colors";
@@ -268,46 +268,10 @@ import {
 } from "./ttml-word-menu";
 
 const MIN_SPEED = 0.25;
-const IGNORED_GENIUS = "lyssna.ttml-ignored-genius";
-
-function matchesSectionSeed(before: CreatorLine[], after: CreatorLine[]) {
-  return before === after || (sameCreatorText(before, after) && after.every((line, i) => {
-    const original = before[i];
-    return line.background === original.background && line.opposite === original.opposite &&
-      line.sungBy === original.sungBy && line.voiceColors === original.voiceColors &&
-      line.units.every((unit, j) => unit.sungBy === original.units[j].sungBy);
-  }));
-}
-
-async function alignGeniusLyrics(lines: CreatorLine[], genius: string) {
-  // Remote alignment expects complete ranges. Keep an in-progress line tap local.
-  if (!hasLyssnaSession() || lines.some(line => line.lineTiming && line.lineTiming.end === undefined))
-    return applyGeniusLyrics(lines, genius);
-  const response = await lyssnaAccountRequest("/v1/genius/align", {
-    mode: "lyrics", genius_text: genius,
-    lines: lines.map(({ units, sungBy, lineTiming, ...line }) => ({
-      ...line, sung_by: sungBy, line_timing: lineTiming,
-      units: units.map(({ sungBy, explicitSpace, ...unit }) => ({ ...unit, sung_by: sungBy, explicit_space: explicitSpace })),
-    })),
-  });
-  if (!response?.ok) return applyGeniusLyrics(lines, genius);
-  type Unit = CreatorLine["units"][number] & { sung_by?: string; explicit_space?: boolean };
-  type Line = Omit<CreatorLine, "units"> & { units: Unit[]; sung_by?: string; line_timing?: CreatorLine["lineTiming"] };
-  const proposal: { changed: boolean; lines: Line[]; voice_colors?: VoiceColorAnswer } = await response.json();
-  learnVoiceColors(proposal.voice_colors);
-  if (!proposal.changed) return;
-  const original = lines.flatMap(line => line.units);
-  const proposed = proposal.lines.flatMap(line => line.units);
-  if (!proposal.lines.length || original.length !== proposed.length || original.some((unit, i) =>
-    unit.start !== proposed[i].start || unit.end !== proposed[i].end)) return applyGeniusLyrics(lines, genius);
-  return proposal.lines.map(({ units, sung_by, line_timing, ...line }) => ({
-    ...line, background: !!line.background, opposite: !!line.opposite, sungBy: sung_by, lineTiming: line_timing,
-    units: units.map(({ sung_by, explicit_space, ...unit }) => ({ ...unit, sungBy: sung_by, explicitSpace: explicit_space })),
-  }));
-}
 const MAX_SPEED = 1.5;
 const clampSpeed = (value: number) =>
   Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.round(value * 20) / 20));
+const IGNORED_GENIUS = "lyssna.ttml-ignored-genius";
 const AUTO_SPLIT_KEY = "lyssna.ttml-auto-split-new-drafts";
 const SPECTROGRAM_KEY = "lyssna.ttml-spectrogram";
 const SYNC_ROMAN_KEY = "lyssna.ttml-sync-roman";
@@ -1071,7 +1035,7 @@ export function TtmlCreator({
         const before = current.current.lines;
         if (!before.length) return;
         const changed = kind === "sections" ? applySections(before, found) :
-          await alignGeniusLyrics(before, found).catch(() => applyGeniusLyrics(before, found));
+          await alignGeniusLyrics(before, found);
         if (current.current.uri !== uri || lockText.current || current.current.lines !== before) return;
         if (kind === "sections" && !changed) {
           notify("Genius has no sections that match these lines.", true);
