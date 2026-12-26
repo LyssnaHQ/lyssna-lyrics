@@ -1,3 +1,4 @@
+import { dateAndTime } from "../local-date";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { lyssnaProfileUrl, openCreditSheet, SongSheetContext } from "../song-sheet";
 import { UserRound } from "lucide-react";
@@ -25,7 +26,6 @@ type Message = {
 };
 
 type Uploads = ReturnType<typeof reviewVersions>;
-const messageTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const messageOrder = (at?: string) => at ? Date.parse(at) || 0 : 0;
 const profilePicture = (url?: string | null) => url?.startsWith("https://") ? url : undefined;
 
@@ -114,7 +114,7 @@ export function ReviewThread({ comments, notes, uploads, submission, failed, sen
             <div className="review-thread-byline">
               <strong><ReviewUsername username={username} fallback={decision ? "Reviewer" : undefined} /></strong>
               {upload && <span className="review-decision-label">{upload}</span>}
-              {Number.isFinite(millis) && <time className="review-meta" dateTime={at}>{messageTime.format(millis)}</time>}
+              {Number.isFinite(millis) && <time className="review-meta" dateTime={at}>{dateAndTime(millis)}</time>}
               {decision && <span className="review-decision-label" data-decision={decision}>{reviewDecisionLabel(decision) ?? "Review note"}</span>}
             </div>
             {body && <p><TimestampText body={body} seek={seek} links policy={linkPolicy} /></p>}

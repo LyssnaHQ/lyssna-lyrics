@@ -1,3 +1,4 @@
+import { dateAndTime } from "./local-date";
 import { preventDefault } from "./listen";
 import { ReviewSkeleton } from "./review-skeleton";
 import { ClipboardSection } from "./clipboard-section";
@@ -26,7 +27,6 @@ type Queue = {
 export type PendingSubmission = Pick<Item, "title" | "artists" | "spotify_id" | "cover_url"> & {
   id: string; song_id: string; submitted_at: string;
 };
-const submittedDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const pools = ["Requested", "No Apple timing", "Apple line sync", "Apple word sync", "Marked high quality"];
 const pageSize = 30;
 
@@ -99,7 +99,7 @@ export function QueueRow({ host, item, children, position, onPlay }: {
         {position === "blocked" ? "Waiting on your changes" : `Estimated #${position} in queue`}
       </strong>}
       {"submitted_at" in item ? Number.isFinite(submitted) && <small>
-        Submitted <time dateTime={item.submitted_at}>{submittedDate.format(submitted)}</time>
+        Submitted <time dateTime={item.submitted_at}>{dateAndTime(submitted)}</time>
       </small> : <small>{item.requests > 0 && `${item.requests} request${item.requests === 1 ? "" : "s"} · `}
         {item.listeners} listener{item.listeners === 1 ? "" : "s"}</small>}
       {status && <small className="wanted-status">{status}</small>}

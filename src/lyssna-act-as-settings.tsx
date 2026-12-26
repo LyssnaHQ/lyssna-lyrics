@@ -1,3 +1,4 @@
+import { localDate } from "./local-date";
 import { useEffect, useRef, useState } from "react";
 import { FeedbackNotice, type Feedback } from "./feedback-notice";
 import { clearActAs, readActAs, setActAs, subscribeActAs, type ActAs } from "./lyssna-act-as";
@@ -6,7 +7,7 @@ import { SettingRow } from "./lyssna/setting-row";
 
 type Match = { id: string; username: string };
 
-const clock = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
+const clock = localDate({ timeStyle: "short" });
 
 /** Finds accounts by name (any part of it) or by user ID; reserved accounts come first. */
 async function findAccounts(query: string): Promise<Match[]> {
@@ -55,7 +56,7 @@ export function ActAsSettings() {
   return <SettingRow label={active ? `Acting as ${active.username}` : "Act as another user"}
     keywords="admin upload as reserved account act as impersonate user uuid">
     {active ? <button type="button" className="pill outline" onClick={clearActAs}
-      title={`Acting as ${active.username} until ${clock.format(active.until)}.`}>Stop acting as {active.username}</button>
+      title={`Acting as ${active.username} until ${clock(active.until)}.`}>Stop acting as {active.username}</button>
     : <div className="lyssna-account-form lyssna-act-as-form">
       <input type="text" aria-label="Account name or user ID" placeholder="Name or user ID" autoComplete="off"
         spellCheck={false} maxLength={80} value={query} onChange={(event) => setQuery(event.target.value)} />

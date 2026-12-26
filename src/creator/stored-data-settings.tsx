@@ -1,3 +1,4 @@
+import { dateAndTime } from "../local-date";
 import { cancelEvent, listen, preventDefault, stopPropagation } from "../listen";
 import { Dropdown } from "../dropdown";
 import { useEffect, useId, useRef, useState } from "react";
@@ -21,12 +22,13 @@ import { exportSpectrogram } from "./spectrogram-export";
 import { within } from "./current-lyrics";
 import { FeedbackNotice, type ReportFeedback } from "../feedback-notice";
 
+const megabyteFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 function formatBytes(bytes: number | null | undefined) {
   if (bytes === undefined) return "Calculating…";
   if (bytes === null) return "Size unavailable";
   const megabytes = bytes / 1_000_000;
-  if (megabytes > 0 && megabytes < 0.1) return `<${(0.1).toLocaleString()} MB`;
-  return `${megabytes.toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`;
+  if (megabytes > 0 && megabytes < 0.1) return `<${megabyteFormat.format(0.1)} MB`;
+  return `${megabyteFormat.format(megabytes)} MB`;
 }
 
 const rows = [
@@ -37,7 +39,6 @@ const rows = [
 type Cache = (typeof rows)[number];
 type CacheId = Cache["id"];
 const pageSize = 24;
-const dateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 type Deletion = { row: Cache; details?: boolean; items?: Entry[]; v1?: boolean; title?: string };
 
 function StoredMotionThumbnail({ entryKey, reduceMotion }: { entryKey: string; reduceMotion: boolean }) {
@@ -155,7 +156,7 @@ function StoredDataItem({ host, cache, entry, busy, exportBusy, format, reduceMo
         {fileDetails && <span className="stored-data-file-details">{fileDetails}</span>}
       </small>}
       {timestamp(entry) > 0 && <small className="stored-data-meta">
-        {cache.id === "audio" ? "Recorded" : "Last used"} {dateLabel.format(timestamp(entry))}
+        {cache.id === "audio" ? "Recorded" : "Last used"} {dateAndTime(timestamp(entry))}
       </small>}
     </div>
     <div className="load-ttml-row-actions stored-data-actions">

@@ -1,3 +1,4 @@
+import { localDate } from "../local-date";
 import { readLocal, tryReadLocal, tryWriteLocal } from "../local-storage";
 import { isPacked, packText, unpackText } from "./pack-text";
 import type { CreatorLine, MetaEntry } from "./ttml-creator-model";
@@ -174,16 +175,19 @@ function staleVersions(versions: DraftVersion[], limit = VERSION_LIMIT) {
     .flatMap((version) => (version.id === undefined ? [] : [version.id]));
 }
 
+const saveTime = localDate({ hour: "numeric", minute: "2-digit" });
+const saveDay = localDate({ day: "numeric", month: "short" });
+const saveDate = localDate({ day: "numeric", month: "short", year: "numeric" });
+
 export function savedLabel(savedAt: number, now = Date.now()) {
   const date = new Date(savedAt);
-  const today = new Date(now).toDateString() === date.toDateString();
-  const time = date.toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  return today
-    ? time
-    : `${date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: date.getFullYear() === new Date(now).getFullYear() ? undefined : "numeric" })}, ${time}`;
+  const today = new Date(now);
+  // Intl.format throws on corrupt timestamps. Preserve the old Date labels.
+  if (!Number.isFinite(date.getTime())) return Number.isFinite(today.getTime()) ? `${date}, ${date}` : String(date);
+  const time = saveTime(date);
+  const sameYear = date.getFullYear() === today.getFullYear();
+  if (sameYear && date.getMonth() === today.getMonth() && date.getDate() === today.getDate()) return time;
+  return `${sameYear ? saveDay(date) : saveDate(date)}, ${time}`;
 }
 
 let database: Promise<IDBDatabase> | undefined;
