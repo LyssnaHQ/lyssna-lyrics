@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const WINDOWED_DRAFT_LINES = 24;
 export const ESTIMATED_ROW_HEIGHT = 72;
@@ -13,15 +13,28 @@ export function useRowWindow(window: Window & typeof globalThis, editable: boole
   }, []);
   const windowRows = editable && count >= WINDOWED_DRAFT_LINES && typeof window.IntersectionObserver !== "undefined";
   const [nearRows, setNearRows] = useState<ReadonlySet<number>>(() => new Set());
+  // A count change alone keeps the viewport and all surviving DOM nodes.
+  // MutationObserver already handles inserted and removed cards.
+  const near = useMemo(() => new Set<number>(), [windowRows, uri, lineList, window]);
+  useEffect(() => {
+    let changed = false;
+    for (const index of near) {
+      if (index >= count) {
+        near.delete(index);
+        changed = true;
+      }
+    }
+    if (changed) setNearRows(new Set(near));
+  }, [near, count]);
   const rowHeights = useRef(new Map<number, number>());
   useEffect(() => {
     rowHeights.current.clear();
   }, [uri, windowRows]);
   useEffect(() => {
     if (!windowRows || !lineList) return;
-    const near = new Set<number>();
+    let active = true;
     const observer = new window.IntersectionObserver((entries) => {
-      if (!lineList.isConnected) return;
+      if (!active || !lineList.isConnected) return;
       let changed = false;
       for (const { target, boundingClientRect, isIntersecting } of entries) {
         if (target.parentElement !== lineList) continue;
@@ -46,10 +59,11 @@ export function useRowWindow(window: Window & typeof globalThis, editable: boole
         }
       }
     });
+    near.clear();
     setNearRows(previous => previous.size ? new Set() : previous);
     lineList.querySelectorAll(":scope > [data-line]").forEach(row => observer.observe(row));
     changes.observe(lineList, { childList: true });
-    return () => { changes.disconnect(); observer.disconnect(); };
-  }, [windowRows, count, uri, lineList, window]);
+    return () => { active = false; changes.disconnect(); observer.disconnect(); };
+  }, [windowRows, near, lineList, window]);
   return { list, attachLineList, windowRows, nearRows, rowHeights };
 }

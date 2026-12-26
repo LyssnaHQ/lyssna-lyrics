@@ -2936,7 +2936,7 @@ export function TtmlCreator({
 
   const { list, attachLineList, windowRows, nearRows, rowHeights } =
     useRowWindow(window, editable, track?.uri, lines.length);
-  const rowSlot = useMemo(createRowSlots, [windowRows, trackUri, lines.length]);
+  const rowSlot = useMemo(createRowSlots, [windowRows, trackUri]);
   const glide = useRef(0);
   const reduceMotion = !!state.settings.reduce_motion;
   const centre = useCallback(
