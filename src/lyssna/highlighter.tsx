@@ -1,5 +1,5 @@
 import { fixed } from "./motion-format";
-import { highlighterPieces, inkAt } from "./highlighter-timing";
+import { highlighterPieces, inkAt, type Piece } from "./highlighter-timing";
 import { measure, pathAt, type Layout } from "./highlighter-layout";
 import { highlighterAnchors, paint, setFloatingAnchors } from "./highlighter-paint";
 import {
@@ -72,6 +72,39 @@ function cancelBatched(key: object) {
     cancelAnimationFrame(flushing);
     flushing = 0;
   }
+}
+
+function pieceFill(spans: HTMLElement[], pieces: Piece[]) {
+  const fills = new Array<number | undefined>(spans.length);
+  const layers = new Array<boolean>(spans.length);
+  let ordered = true;
+  for (let i = 0; i < spans.length; i++) {
+    if (i && !(pieces[i].start_ms >= pieces[i - 1].start_ms)) ordered = false;
+    layers[i] = spans[i].hasAttribute("data-sync-layer");
+  }
+  let previous = NaN;
+  let first = 0;
+  return (position: number) => {
+    // Finished pieces stay complete until a seek. Later pieces can overlap.
+    if (position === previous) return;
+    const forward = position > previous;
+    if (!forward) first = 0;
+    previous = position;
+    for (let i = first; i < spans.length; i++) {
+      const piece = pieces[i];
+      // Initialize all spans once, then stop at the first untouched syllable.
+      if (forward && ordered && position <= piece.start_ms) break;
+      const value = inkAt(piece, position, piece.sungEnd ?? piece.end_ms);
+      if (i === first && value === 1) first++;
+      if (fills[i] === value) continue;
+      // Only an early handoff needs a continuous fill alongside the marker.
+      if (fills[i] === undefined || (fills[i] === 1) !== (value === 1))
+        spans[i].toggleAttribute("data-ink-complete", value === 1);
+      if (layers[i])
+        spans[i].style.setProperty("--sync-ink", fixed(value * 100, 2) + "%");
+      fills[i] = value;
+    }
+  };
 }
 
 export type InkFrames = Set<(time: number) => void>;
@@ -174,20 +207,7 @@ export const HighlighterWords = memo(function HighlighterWords({
       if (motions) for (const record of records) motions.delete(record.target);
       if (latest.current !== -Infinity) step();
     });
-    const fills = new Float64Array(spans.length).fill(-1);
-    fill.current = position => {
-      for (let i = 0; i < spans.length; i++) {
-        const piece = pieces[i];
-        const value = inkAt(piece, position, piece.sungEnd ?? piece.end_ms);
-        if (fills[i] === value) continue;
-        // Only an early handoff needs a continuous fill alongside the marker.
-        if (fills[i] < 0 || (fills[i] === 1) !== (value === 1))
-          spans[i].toggleAttribute("data-ink-complete", value === 1);
-        if (spans[i].hasAttribute("data-sync-layer"))
-          spans[i].style.setProperty("--sync-ink", fixed(value * 100, 2) + "%");
-        fills[i] = value;
-      }
-    };
+    fill.current = pieceFill(spans, pieces);
     for (const piece of spans) {
       moving.observe(piece, { attributes: true, attributeFilter: ["style"] });
     }
