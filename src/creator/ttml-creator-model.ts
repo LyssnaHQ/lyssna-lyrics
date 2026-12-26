@@ -1,3 +1,4 @@
+import { alignWords, sameWord } from "./word-alignment";
 import { lyricDirection } from "../lyssna/text-direction";
 import type { Line, Lyrics, Word } from "./types";
 import type { VoiceColors } from "./voice-palette";
@@ -254,50 +255,6 @@ const lineWords = (line: CreatorLine) =>
       .map((unit, index) => (index && !unit.joined ? " " : "") + unit.text)
       .join(""),
   );
-
-function edits(a: string, b: string) {
-  let row = Array.from({ length: b.length + 1 }, (_, index) => index);
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= b.length; j++)
-      next[j] = Math.min(
-        row[j] + 1,
-        next[j - 1] + 1,
-        row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
-      );
-    row = next;
-  }
-  return row[b.length];
-}
-
-// Spellings drift between Genius and a draft ("walkin'" against "walking"),
-// so longer words a letter apart still match.
-const sameWord = (a: string, b: string) =>
-  a === b || (Math.min(a.length, b.length) >= 4 && edits(a, b) <= 1);
-
-/** Word positions the two lists share, in order, as many as fit (longest common subsequence). */
-function alignWords(ours: string[], theirs: string[]) {
-  const width = theirs.length + 1;
-  const best = new Uint16Array((ours.length + 1) * width);
-  for (let i = ours.length - 1; i >= 0; i--)
-    for (let j = theirs.length - 1; j >= 0; j--)
-      best[i * width + j] = sameWord(ours[i], theirs[j])
-        ? best[(i + 1) * width + j + 1] + 1
-        : Math.max(best[(i + 1) * width + j], best[i * width + j + 1]);
-  const pairs = new Map<number, number>();
-  let i = 0;
-  let j = 0;
-  while (i < ours.length && j < theirs.length) {
-    if (
-      sameWord(ours[i], theirs[j]) &&
-      best[i * width + j] === best[(i + 1) * width + j + 1] + 1
-    )
-      pairs.set(j++, i++);
-    else if (best[(i + 1) * width + j] >= best[i * width + j + 1]) i++;
-    else j++;
-  }
-  return pairs;
-}
 
 // Lyssna marks Genius's italic and bold with these when asked to.
 const STYLE_MARKS: Record<string, [style: number, opens: boolean]> = {
