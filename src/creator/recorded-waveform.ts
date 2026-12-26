@@ -1,8 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { CreatorEnvironmentValue } from "./environment";
+import type { Track } from "./types";
 import { recordedTileBounds, savedAudioCleared, type RecordingUpdate } from "./captured-replay";
 import { readRecordedWaveform } from "./recorded-spectrum";
 import { recordedAudioSaved } from "./spotify-capture";
 import { displayWaveformPeaks } from "./waveform-peaks";
+
+const buckets = 2400;
 
 function updatePeaks(peaks: Uint16Array, tiles: Map<number, Uint16Array>, bucketsPerSecond: number,
   firstSecond: number, lastSecond: number) {
@@ -23,8 +27,8 @@ function updatePeaks(peaks: Uint16Array, tiles: Map<number, Uint16Array>, bucket
   }
 }
 
-export function useRecordedWaveform(uri: string | undefined, duration: number | undefined, buckets: number) {
-  const [waveform, setWaveform] = useState<{ uri: string; duration: number; buckets: number; peaks: Uint8Array }>();
+function useRecordedWaveform(uri: string | undefined, duration: number | undefined) {
+  const [waveform, setWaveform] = useState<{ uri: string; duration: number; peaks: Uint8Array }>();
   useEffect(() => {
     setWaveform(undefined);
     if (!uri || !duration || duration <= 0) return;
@@ -45,7 +49,7 @@ export function useRecordedWaveform(uri: string | undefined, duration: number | 
       }
       peaks ??= new Uint16Array(buckets);
       updatePeaks(peaks, tiles, bucketsPerSecond, from, to);
-      setWaveform({ uri, duration, buckets, peaks: displayWaveformPeaks(peaks) });
+      setWaveform({ uri, duration, peaks: displayWaveformPeaks(peaks) });
     };
 
     const refresh = async () => {
@@ -102,6 +106,36 @@ export function useRecordedWaveform(uri: string | undefined, duration: number | 
       window.removeEventListener(recordedAudioSaved, saved);
       window.removeEventListener(savedAudioCleared, cleared);
     };
-  }, [uri, duration, buckets]);
-  return waveform?.uri === uri && waveform?.duration === duration && waveform?.buckets === buckets ? waveform.peaks : undefined;
+  }, [uri, duration]);
+  return waveform?.uri === uri && waveform?.duration === duration ? waveform?.peaks : undefined;
+}
+
+// Zero means the recorder has no data for that bucket. Keep captured silence.
+function fillMissingPeaks(recorded?: Uint8Array, fallback?: Uint8Array) {
+  if (!recorded) return fallback ?? null;
+  if (!fallback?.length || !recorded.includes(0)) return recorded;
+  const merged = recorded.slice();
+  const length = Math.min(merged.length, fallback.length);
+  for (let i = 0; i < length; i++) {
+    if (!merged[i]) merged[i] = fallback[i];
+  }
+  return merged;
+}
+
+export function useCreatorWaveform(slot: HTMLElement | null | undefined, track: Track | undefined,
+  { waveform, spectrumAudioUri }: CreatorEnvironmentValue) {
+  const uri = track?.uri;
+  const [fallback, setFallback] = useState<{ uri: string; values: Uint8Array }>();
+  const recorded = useRecordedWaveform(slot && uri !== spectrumAudioUri ? uri : undefined, track?.duration_ms);
+  useEffect(() => {
+    if (!slot || !uri) return;
+    let current = true;
+    waveform(uri, buckets)
+      .then(values => { if (current) setFallback({ uri, values }); })
+      .catch(() => {});
+    return () => { current = false; };
+  }, [slot, uri, waveform]);
+
+  return useMemo(() => fillMissingPeaks(recorded, fallback && fallback.uri === uri ? fallback.values : undefined),
+    [recorded, fallback, uri]);
 }

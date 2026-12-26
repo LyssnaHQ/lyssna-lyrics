@@ -205,7 +205,7 @@ import { readSpotifyBeat, snapTime, type Beat } from "./beat-tempo";
 import { minimumTempoMs } from "./beat-analysis";
 import { autoDetectBpmKey, maximumBeatOffset, readTimingView, saveTimingView } from "./ttml-timing-view";
 import { readTimingAssistance, timingAssistanceKey, type TimingAssistance } from "./timing-assistance";
-import { useRecordedWaveform } from "./recorded-waveform";
+import { useCreatorWaveform } from "./recorded-waveform";
 import { createPortal } from "../host-dom";
 import type { RenderCreatorSettings } from "../settings-panel";
 import {
@@ -287,7 +287,6 @@ const WORD_ROMAN_KEY = "lyssna.ttml-word-roman";
 const SHOW_FIX_SPLITS_KEY = "lyssna.ttml-show-fix-ing-splits";
 type Tab = "write" | "sync" | "preview";
 const HISTORY_LIMIT = 200;
-const WAVEFORM_BUCKETS = 2400;
 const VOICE_CLASS = ["", " sung-second", " sung-third"];
 const WORD_VOICE_CLASS = [" sung-first", " sung-second", " sung-third"];
 const voiceColorStyle = (rgb?: string) => rgb ? { "--ttml-voice-rgb": rgb } as CSSProperties : undefined;
@@ -398,8 +397,9 @@ export function TtmlCreator({
   localIsrc?: string;
   draftPreview?: boolean;
 }) {
-  const { root, portal, view: window, editorScale, waveform, spectrumAudioUri, spectrumKey, recordedAudioMs, findTempos, playClip, recording,
-    replayAvailable, replayCaptured, read: readTime, seekRevision } = useCreatorEnvironment();
+  const environment = useCreatorEnvironment();
+  const { root, portal, view: window, editorScale, spectrumAudioUri, spectrumKey, recordedAudioMs, findTempos, playClip, recording,
+    replayAvailable, replayCaptured, read: readTime, seekRevision } = environment;
   const document = window.document;
   const focused = () => (root.getRootNode() as Document | ShadowRoot).activeElement;
   const playing = state.playback.item;
@@ -2754,15 +2754,7 @@ export function TtmlCreator({
     return () => window.cancelAnimationFrame(frame);
   }, [lines, cursor, centre, window]);
 
-  const [peaks, setPeaks] = useState<{
-    uri: string;
-    values: Uint8Array;
-  } | null>(null);
-  const recordedPeaks = useRecordedWaveform(barSlot && trackUri !== spectrumAudioUri ? trackUri : undefined, track?.duration_ms, WAVEFORM_BUCKETS);
-  const waveformPeaks = useMemo(() => {
-    const fallback = peaks && peaks.uri === trackUri ? peaks.values : undefined;
-    return recordedPeaks?.map((peak, index) => peak || fallback?.[index] || 0) ?? fallback ?? null;
-  }, [peaks, recordedPeaks, trackUri]);
+  const waveformPeaks = useCreatorWaveform(barSlot, track, environment);
   const [spectrogram, setSpectrogram] = useState(
     () => tryReadLocal(SPECTROGRAM_KEY) === "1",
   );
@@ -2774,16 +2766,6 @@ export function TtmlCreator({
     setSpectrogram(on);
     saveCreatorPreference(SPECTROGRAM_KEY, on ? "1" : null);
   };
-  useEffect(() => {
-    if (!barSlot || !trackUri) return;
-    let current = true;
-    waveform(trackUri, WAVEFORM_BUCKETS)
-      .then((values) => { if (current) setPeaks({ uri: trackUri, values }); })
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
-  }, [barSlot, trackUri, waveform]);
   const barSpans = useMemo(() => {
     // Preserve drawing order without visiting every unselected row.
     const indices = [...picked];
