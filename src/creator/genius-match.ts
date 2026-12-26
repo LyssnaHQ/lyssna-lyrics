@@ -34,6 +34,10 @@ async function checkResponse(response?: Response) {
 }
 
 function page(input: string) {
+  // Simple share links already have an encoded path. Leave URL normalization
+  // (including Unicode, dot segments and nonstandard ports) to the browser.
+  const slug = /^https?:\/\/(?:www\.)?genius\.com(\/[a-z0-9_%~-]+-lyrics)\/?(?:[?#]|$)/i.exec(input)?.[1];
+  if (slug) return "https://genius.com" + slug;
   try {
     const url = new URL(input);
     if (!/^(?:www\.)?genius\.com$/i.test(url.hostname) || !/^https?:$/.test(url.protocol) ||
@@ -76,12 +80,14 @@ export function geniusMatch(track: Track, isrc?: string) {
   function parseLink(input: string) {
     const value = input.trim();
     const id = /^(?:https?:\/\/(?:www\.)?genius\.com\/songs\/)?([1-9]\d{0,14})\/?$/i.exec(value)?.[1];
+    if (id) return { id: Number(id) };
     const url = page(value);
-    if (!id && !url) throw new Error("Paste a Genius lyrics URL or numeric song ID.");
-    if (url) {
-      try { decodeURIComponent(url); } catch { throw new Error("Invalid Genius URL."); }
-    }
-    return id ? { id: Number(id) } : { url };
+    if (!url) throw new Error("Paste a Genius lyrics URL or numeric song ID.");
+    // Use the result so the production compiler retains the decoding check.
+    try {
+      if (!url.includes("%") || decodeURIComponent(url)) return { url };
+    } catch { /* Malformed percent encoding. */ }
+    throw new Error("Invalid Genius URL.");
   }
 
   const path = isrc && "/v1/genius/matches/" + encodeURIComponent(isrc);
