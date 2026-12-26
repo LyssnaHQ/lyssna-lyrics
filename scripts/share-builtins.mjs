@@ -9,10 +9,23 @@ const builtins = {
   JSON: "stringify parse",
 };
 
+const globals = [
+  "Uint8Array", "Float32Array", "Float64Array", "Uint16Array", "Uint32Array",
+  "Int32Array", "Int16Array", "ArrayBuffer", "DataView",
+  "Error", "TypeError", "RangeError", "RegExp", "String", "Number", "Boolean",
+  "Map", "Set", "WeakMap", "WeakSet", "Promise", "Symbol", "Array", "Object",
+  "encodeURIComponent", "parseInt", "parseFloat",
+];
+
 export function shareBuiltins() {
   const id = "virtual:lyssna-builtins";
   const inject = {};
-  const bindings = [];
+  const aliases = globals.map(name => {
+    const alias = `lyssna${name}`;
+    inject[name] = [id, alias];
+    return `${name}: ${alias}`;
+  });
+  const bindings = [`export const { ${aliases.join(", ")} } = globalThis;`];
   for (const [owner, names] of Object.entries(builtins)) {
     const members = names.split(" ").map(name => {
       const alias = `lyssna${owner}_${name}`;
