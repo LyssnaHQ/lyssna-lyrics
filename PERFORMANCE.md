@@ -276,6 +276,11 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 10b8054f | Prepare Creator sync fields on first use | 2,545,262 | 1,330.81 |
 | 2e8e7dd3 | Bound temporary UTF-8 buffers during byte checks | 2,545,409 | 1,330.97 |
 | 6012e0be | Check decoded backup keys after parsing ordinary files | 2,545,667 | 1,331.10 |
+| 4762566a | Share class-only JSX props literals | 2,540,911 | 1,331.11 |
+| d2b8017c | Share Space Gravity damping and window impulses | 2,541,000 | 1,331.11 |
+| 3b03682d | Simplify axis-aligned placement and obstacle checks | 2,541,115 | 1,331.18 |
+| b241f654 | Skip clear contacts and reuse placement limits | 2,541,472 | 1,331.26 |
+| 16b9cda0 | Keep JSX helpers out of the seasonal effects build | 2,541,472 | 1,331.26 |
 
 ## Clean builds at 6761838c
 
@@ -707,6 +712,13 @@ Local Node medians from minified Vite output, 13 alternating pairs after warmup.
 - **Byte limits.** Matched 80,330 UTF-8 size decisions against full encoding, including unpaired surrogates and multibyte boundaries. Fast bounds avoid encoding typical replies and songs. For ambiguous lengths use up to 64 KiB of output space, retaining 4 KiB for feedback. With 11 alternating pairs, 20,000 short checks fell from 5.96 to 0.12 ms and a 100 MiB ASCII string from 12.69 to 5.15 ms. Allocating a new buffer per long reply slowed 7,000 checks to 8.73 ms. With reuse these took 7.85 vs 0.64 ms.
 - **Backup parser.** Compared 5,024 imports including malformed and escaped keys, duplicates, lyrics and size boundaries. A recursive check alone changed accepted nesting depth, so fall back to the original reviver for deeply nested documents. Matched 72 more cases up to 10,000 levels including rejection errors. Compared with 10b8054f over 13 pairs, both changes together took 6.33 vs 2.23 ms for 600 small files, 10.04 vs 5.36 ms for six files with 4,000 offsets, 8.79 vs 2.78 ms for three with 1,800 lyrics and 8.66 vs 3.74 ms for one with 450 long lyrics. Excludes disk and database writes.
 - **Clean build.** Matched SHA-256 at 6012e0be, companion 71,093 bytes, events 34,521. Compared with archived master, full gzip measured 1,339,224 vs 1,622,209 bytes and Node module construction 38.96 vs 55.11 ms across 21 alternating pairs. This checkpoint added 128 raw bytes and 164 compressed bytes relative to d7ee3fdc.
+
+## JSX literals and Space Gravity collisions
+
+- **JSX.** Sharing 19 object layouts saved 10,999 raw bytes but added 176 bytes in Node gzip. Kept only literal class names on intrinsic elements. Reversing these 554 calls in 68 of the 96 transformed files reproduced the inputs from 27cb6407 exactly. The plugin shrank by 4,756 bytes. Node gzip on the payload dropped by 89 bytes and Vite's gzip estimate rose by 0.01 kB. Production React 19.3.1 matched 600 synthetic trees including other props, children, spreads, refs, keys and nested elements. Across 25 alternating pairs 40,000 small trees took 5.01 vs 4.80 ms and 1,250 large trees 16.04 vs 14.94 ms. This covers element construction only. Nine warm build pairs took 538.62 vs 525.21 ms and 31 parse pairs 39.75 vs 39.34 ms. No assumption of a startup improvement.
+- **Physics.** Shared damping, avoided combined word arrays during window movement and skipped precise speed calculations below the threshold. Matched 390,000 word states over 11,000 frames. Rejected an early horizontal rejection on soft separation for mixed timing. Reworking all four overlap projections slowed rotated scenes, especially with a local function per pair (38 to 49 ms range in dense layouts). Kept the original rotations, using a shortcut only for axis-aligned placement. Matched 120,000 pair results including normals, 13,867 placements, 404,900 states and 40,000 corner distances against d2b8017c. The first solver shortcut slowed dense placement slightly. Reusing the fitted bounds across spiral trials recovered the cost.
+- **Combined timings.** Compared with 4762566a on 13,941 placements, 371,400 word states across 11,000 frames and 54,000 obstacle configurations including narrow and hidden stages. All matched. Across 13 alternating Vite/Node pairs, median ms for 620 frames with 40 words fell from 3.39 to 2.23, 7.81 to 5.22 with window motion and 6.03 to 4.87 with word collisions. For 150 frames with 100 words in open space, 3.32 fell to 2.27 and 6.14 to 5.00 with collisions. For 42 dense batches of 40 placements, 29.49 fell to 20.31, or 37.86 to 34.12 beside rotated words. These are physics timings without layout or painting.
+- **Clean builds.** The seasonal entry grew to 34,542 compressed bytes so restricted JSX sharing to the main bundle, bringing it to 34,461 bytes. Left the deployed seasonal asset unchanged. The companion stayed at 71,093 bytes. Clean archive builds of b241f654 and 16b9cda0 reproduced the same main plugin. Full Node gzip 1,339,288 vs 1,622,209 bytes on archived master. Node module construction 30.18 vs 42.02 ms across 21 alternating pairs.
 
 ## Follow-up measurements
 
