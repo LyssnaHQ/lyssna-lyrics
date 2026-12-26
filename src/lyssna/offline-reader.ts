@@ -44,15 +44,19 @@ export function offlineReader(buffer: ArrayBuffer) {
     const spaceWords = hanPattern.test(text);
     let result = "";
     let previous = 0;
-    for (const char of text) {
-      const code = char.codePointAt(0)!;
-      const value = code < 128 ? char : lookup(code);
+    let last = "";
+    // The dictionary only has BMP entries. Unmapped surrogate code units
+    // produce no output, while hanPattern still detects astral Han above.
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      const value = code < 128 ? text[i] : lookup(code);
       if (!value) continue;
       if (spaceWords) {
-        const kind = classify(char, code);
-        if (needsSpace(previous, kind) && !separator.test(value) && !separator.test(result.slice(-1)))
+        const kind = classify(code);
+        if (needsSpace(previous, kind) && !separator.test(value) && !separator.test(last.slice(-1)))
           result += " ";
         previous = kind;
+        last = value;
       }
       result += value;
     }
@@ -63,13 +67,14 @@ export function offlineReader(buffer: ArrayBuffer) {
 // A character can be both Latin and numeric (Roman numerals, for example).
 const HAN = 1, LATIN = 2, NUMBER = 4;
 
-function classify(char: string, code: number) {
+function classify(code: number) {
   if (code < 128) {
     if (code >= 48 && code <= 57) return NUMBER;
     const lower = code | 32;
     return lower >= 97 && lower <= 122 ? LATIN : 0;
   }
   if (code >= 0x4e00 && code <= 0x9ffc) return HAN;
+  const char = String.fromCharCode(code);
   return (hanPattern.test(char) ? HAN : 0) |
     (/\p{Script_Extensions=Latin}/u.test(char) ? LATIN : 0) |
     (/\p{Number}/u.test(char) ? NUMBER : 0);

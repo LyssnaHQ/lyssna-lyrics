@@ -129,8 +129,17 @@ const cache = [new WeakMap<Lyrics, Promise<Lyrics>>(), new WeakMap<Lyrics, Promi
 const readings = new WeakMap<Lyrics, Lyrics>();
 const letters = (text: string) => text.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 const mostlyLatin = (text: string) => {
-  const characters = text.match(/\p{L}/gu) ?? [];
-  return characters.length > 0 && characters.filter(character => /\p{Script=Latin}/u.test(character)).length / characters.length >= 0.9;
+  if (!/[^\x00-\x7f]/.test(text)) return /[A-Za-z]/.test(text);
+  if (!/\p{Script=Latin}/u.test(text)) return false;
+  const letters = text.match(/\p{L}/gu);
+  if (!letters) return false;
+  // Up to ten percent of the letters may belong to another script.
+  const allowed = Math.floor(letters.length / 10);
+  let other = 0;
+  for (const letter of letters) {
+    if (!/\p{Script=Latin}/u.test(letter) && ++other > allowed) return false;
+  }
+  return true;
 };
 
 function withReadings(lyrics: Lyrics, romanized: Lyrics) {
