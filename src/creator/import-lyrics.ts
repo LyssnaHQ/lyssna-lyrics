@@ -70,17 +70,7 @@ export function fromLyrics(lyrics: Lyrics, {
       }
     }
     if (!units.length) continue;
-    const pieces = authored ? piecesByUnit(units, line.romanization_words) : undefined;
-    let perWord = !!pieces;
-    if (pieces) {
-      for (let i = 0; i < units.length; i++) units[i] = withPieces(units[i], pieces[i]);
-    } else if (authored && units.length > 1 && line.romanization) {
-      const readings = line.romanization.trim().split(/\s+/);
-      if (readings.length === units.length) {
-        perWord = true;
-        for (let i = 0; i < units.length; i++) units[i].roman ??= readings[i];
-      }
-    }
+    const perWord = authored && applyReadings(units, line);
     const sungBy = voiceFor(line.sung_by);
     const lead: CreatorLine = {
       direction: line.direction,
@@ -275,8 +265,8 @@ export function bracketsToBackground(lines: CreatorLine[]): CreatorLine[] {
 }
 
 /** Each timed reading piece in the word it starts in; undefined when one fits none. */
-function piecesByUnit(units: CreatorUnit[], pieces: Word[] = []) {
-  if (!pieces.length) return;
+function piecesByUnit(units: CreatorUnit[], pieces?: Word[]) {
+  if (!pieces?.length) return;
   const owned = units.map((): Word[] => []);
   let first = 0;
   let previous = -Infinity;
@@ -299,16 +289,37 @@ function piecesByUnit(units: CreatorUnit[], pieces: Word[] = []) {
   return owned;
 }
 
-function withPieces(unit: CreatorUnit, pieces: Word[]): CreatorUnit {
-  const texts = pieces.map((piece) => piece.text.trim()).filter(Boolean);
+/** Imported units are private to the new draft until fromLyrics returns. */
+function applyReadings(units: CreatorUnit[], line: Line) {
+  const pieces = piecesByUnit(units, line.romanization_words);
+  if (pieces) {
+    for (let i = 0; i < units.length; i++) applyPieces(units[i], pieces[i]);
+    return true;
+  }
+  if (units.length < 2 || !line.romanization) return false;
+  const readings = line.romanization.trim().split(/\s+/);
+  if (readings.length !== units.length) return false;
+  for (let i = 0; i < units.length; i++) units[i].roman ??= readings[i];
+  return true;
+}
+
+function applyPieces(unit: CreatorUnit, pieces: Word[]) {
+  let roman = "";
+  let count = 0;
+  for (const piece of pieces) {
+    const text = piece.text.trim();
+    if (!text) continue;
+    if (count) roman += "|";
+    roman += text;
+    count++;
+  }
   // A Latin word the transliteration left out comes back as itself.
-  if (!texts.length || (texts.length === 1 && texts[0] === unit.text)) return unit;
-  return {
-    ...unit,
-    roman: texts.join("|"),
-    romanSpaced: /^\s/.test(pieces[0].text),
-    ...(pieces.length > 1 && {
-      romanStarts: pieces.slice(1).map((piece) => piece.start_ms),
-    }),
-  };
+  if (!count || (count === 1 && roman === unit.text)) return;
+  unit.roman = roman;
+  unit.romanSpaced = /^\s/.test(pieces[0].text);
+  if (pieces.length > 1) {
+    const starts: number[] = [];
+    for (let i = 1; i < pieces.length; i++) starts.push(pieces[i].start_ms);
+    unit.romanStarts = starts;
+  }
 }
