@@ -197,6 +197,12 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 52c58780 | Scan mutation lists without spreading them | 2,604,919 | 1,333.94 |
 | 2fdc8cf8 | Resolve each recording group once | 2,605,123 | 1,334.03 |
 | 19350fc0 | Collect recorded playlist files in one pass | 2,605,172 | 1,334.05 |
+| 3d3b9c40 | Skip unused playlist diagnostics and legacy scans | 2,605,372 | 1,334.12 |
+| 5dd2b95b | Group recording inventory by storage generation | 2,605,683 | 1,334.18 |
+| c9301e30 | Skip redundant recording alias scans | 2,605,867 | 1,334.23 |
+| e57b9d61 | Share Spotify URI validation | 2,605,626 | 1,334.22 |
+| 9df8577c | Separate playlist identity from playback checks | 2,605,830 | 1,334.26 |
+| fd81390c | Reuse the recording index for playlist lookups | 2,605,833 | 1,334.22 |
 
 ## Clean builds at 6761838c
 
@@ -494,6 +500,16 @@ Local minified Vite and Node medians after four warmups. Together these changes 
 - **Playlist observers.** Compared 4,000 mutation decisions against d1875556. Node reads fell from 8,885 to 4,496. Replaying 30,000 batches on arrays took 1.95 vs 1.46 ms for the local playback observer and 1.14 vs 0.92 ms for the recording column. Rechecked 30,000 playbar batches after sharing the node scan. Counts stayed identical.
 - **Recording identity.** Matched 135,000 lookups across 15,000 writes, reassignments and deletions against 52c58780, including event and storage snapshots. Keeping a Map of winners slowed 14,000 six-release updates from 2.45 to 4.28 ms. Keeping only the last group took 2.35 vs 2.45 ms, while 90,000 repeated lookups fell from 3.52 to 1.64 ms and 24,000 alias lists from 5.60 to 1.34 ms. For groups of 125, 400 lists fell from 27.97 to 0.35 ms. The largest update case took 10.17 vs 10.90 ms. A single release needed 3.12 vs 1.39 ms for 90,000 alias lists.
 - **Playlist export.** Compared 1,500 saved file lists against 2fdc8cf8. On 4,000 tracks with 120 unique URIs, 100 passes took 4.46 vs 1.81 ms. With 4,000 distinct recorded tracks, 20 passes fell from 10.68 to 8.91 ms. Empty libraries skip the scan. All timings in this section are local Node medians from minified Vite builds with 13 alternating pairs after warmup.
+
+## Recording libraries and playlist rows
+
+Local Node medians from minified Vite output, 13 alternating pairs after warmup. These measurements omit IndexedDB, network, browser layout and React rendering.
+
+- **Playlist library.** Matched 7,500 generated count, retry and logging results, 155 paginated reads and 8,000 possible legacy candidates against f5b769bf. For 20 passes over 5,000 tracks and 1,000 recordings using lookup maps, default summaries fell from 12.17 to 1.65 ms, fully indexed from 10.77 to 4.35 ms, retries from 11.55 to 1.50 ms and logging from 11.63 to 7.91 ms. For 65 passes over current recordings, legacy checks fell from 8.14 to 0.12 ms, avoiding all 5,000 key lookups per pass. Mixed versions took 8.05 vs 5.86 ms.
+- **Inventory.** Checked 8,000 inventory builds against 3d3b9c40 with both gap policies, including metadata references, timeline coverage, version maps and future numeric versions. Sorting only the generation groups preserves input order within each group. Ten passes over 4,000 records fell from 12.00 to 8.02 ms for V4, 7.78 to 5.75 ms for V1, 17.75 to 8.21 ms for V3 Opus, 15.30 to 10.86 ms mixed and 16.37 to 11.08 ms with irregular prefixes and future versions. A fixed four-pass version dropped unknown generations. Repeated dynamic scans saved 102 bytes but took 11.69 ms on the irregular input. A clean install at 5dd2b95b reproduced the working bundle and built the 34,456-byte events archive.
+- **Aliases.** Repeated 135,000 lookups across 15,000 changes against 5dd2b95b with event and storage comparisons. Avoid visiting a large release group once per stored sibling. Tracking visited pairs slowed 15 flushes of 4,000 fully stored entries from 1.63 to 2.05 ms. Skipping that bookkeeping for pairs took 2.18 vs 1.94 ms in the final run, singletons 1.69 vs 0.99 ms and groups of 100 with 20 stored siblings 10.23 vs 1.09 ms. The recording warning only requests aliases inside an open popover with saved progress.
+- **Track identification.** Checked 10,000 URI inputs against c9301e30. For 80 passes over 5,000 URIs, boolean validation took 21.15 vs 16.77 ms for catalogue tracks and 17.04 vs 14.08 ms for mixed inputs. Matched 72,000 simulated row lookups against e57b9d61, including React alternates, conflicting tracks, missing data and link fallback. Playback still made 169 availability selector calls on 90 rows. Playlist labels made zero. Across 45,000 reads with mocked selectors, playback took 20.14 vs 5.57 ms, committed playlist rows 25.85 vs 9.46 ms and other playlist rows 23.10 vs 7.41 ms.
+- **Keyed reads.** Rechecked 8,000 ordered lists and maps plus 4,000 playlist coverage sets against 9df8577c. Exports, progress sorting and Auto Record can read the inventory map directly. Keep recent-first order for registration, storage and legacy verification. For ten passes over 4,000 records, keyed V4 reads fell from 9.78 to 4.37 ms, V1 from 7.07 to 1.72 ms and mixed from 12.05 to 6.91 ms. Including Auto Record set construction over 5,000 tracks with identity lookups, V4 took 12.54 vs 9.23 ms and mixed 14.94 vs 11.41 ms.
 
 ## Follow-up measurements
 
