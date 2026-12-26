@@ -73,16 +73,14 @@ function patch(
   at: Cursor,
   change: Partial<CreatorUnit>,
 ): CreatorLine[] {
-  return lines.map((line, index) =>
-    index === at.line
-      ? {
-          ...line,
-          units: line.units.map((unit, position) =>
-            position === at.unit ? { ...unit, ...change } : unit,
-          ),
-        }
-      : line,
-  );
+  const line = lines[at.line];
+  const unit = line?.units[at.unit];
+  if (!unit) return lines;
+  const next = lines.slice();
+  const units = line.units.slice();
+  units[at.unit] = { ...unit, ...change };
+  next[at.line] = { ...line, units };
+  return next;
 }
 
 /** Sets when piece `part` of a split reading starts. */
