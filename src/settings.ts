@@ -1,23 +1,21 @@
-import { readLocal, readLocalJson, writeLocalJson } from "./local-storage";
+import { readLocal, writeLocalJson } from "./local-storage";
+import { applySourcePreferences, offsetDefaults, sourceDefaults } from "./lyric-lookup-settings";
+import { readSettingsRecord, settingsKey, type StoredSettings } from "./settings-record";
 import { cleanAnimatorValues, cleanSavedPresets, type AnimatorSettings } from "./lyssna/animator-tuning";
 import type { WordFilter } from "./lyssna/word-filter";
+
+export { normalizeAppleSyncPreference, type AppleSyncPreference } from "./lyric-lookup-settings";
 
 export const spotifyMix = "Spotify Mix";
 export const maxBackgroundBrightness = 150;
 export const gravityDensityRange: [number, number, number] = [50, 150, 1];
 export const maxSavedAudioGainDb = 24;
-export type AppleSyncPreference = "off" | "community" | "apple";
 export type AppleAnimatedArtwork = "off" | "canvas" | "cover";
 export type SectionDisplay = "off" | "colors" | "on";
 
 export function normalizeSectionDisplay(value: unknown): SectionDisplay | undefined {
   if (value === "off" || value === "colors" || value === "on") return value;
   if (typeof value === "boolean") return value ? "on" : "off";
-}
-
-export function normalizeAppleSyncPreference(value: unknown, legacy: unknown): AppleSyncPreference | undefined {
-  if (value === "off" || value === "community" || value === "apple") return value;
-  if (typeof legacy === "boolean") return legacy ? "apple" : "off";
 }
 
 export function normalizeAppleAnimatedArtwork(value: unknown, legacy: unknown): AppleAnimatedArtwork | undefined {
@@ -33,8 +31,7 @@ export const defaults = {
   font_history: [] as string[],
   lyric_size: 36,
   lyric_font: "",
-  lyric_offset_ms: 0,
-  lyric_song_offsets: {} as Record<string, number>,
+  ...offsetDefaults,
   reduce_motion: false,
   cover_animation: true,
   canvas_lyrics: true,
@@ -132,11 +129,7 @@ export const defaults = {
   npv_ambience: true,
   lyrics_cache_button: true,
   lyrics_cache_action: "song" as "song" | "reload" | "all",
-  lyrics_source_order: ["local", "lyssna", "apple", "unison", "spotify", "lrcred", "lrclib"] as string[],
-  lyrics_sources_disabled: ["unison", "lrclib"] as string[],
-  lrcred_allow_ai_syncs: false,
-  lyrics_display_uncurated: false,
-  lyrics_apple_sync_preference: "off" as AppleSyncPreference,
+  ...sourceDefaults,
   settings_remember_place: true,
   connection_status: false,
   fullscreen_remember_state: false,
@@ -152,24 +145,7 @@ export function escapeDestination(settings: Settings) {
   return settings.lyrics_escape_exits ? "fully" : settings.lyrics_escape_to_cinema ? "cinema" : "fullscreen";
 }
 
-const key = "lyssna-lyrics.settings.v1";
 export const settingsEvent = "lyssna-lyrics:settings";
-type StoredSettings = Partial<Settings> & {
-  auto_record_skip_complete?: boolean;
-  lyrics_sections?: boolean;
-  theme?: unknown;
-  saved_audio_trim_db?: unknown;
-  legacy_preferences_migrated?: boolean;
-  desktop_animator_default_applied?: boolean;
-  animated_covers_default_applied?: boolean;
-  animated_covers?: boolean;
-  lrcred_default_applied?: boolean;
-  romanization_pin_default_applied?: boolean;
-  lyrics_credit_lyssna?: boolean;
-  lyrics_prefer_apple?: boolean;
-  lyrics_prefer_apple_word_sync?: boolean;
-  sync_other_plugin_preferences?: boolean;
-};
 
 // These stored fields guide migrations but are never live settings.
 const legacyFields: Record<Exclude<keyof StoredSettings, keyof Settings>, true> = {
@@ -202,18 +178,13 @@ function mergeSettings(saved: StoredSettings) {
   return settings;
 }
 
-function readRecord() {
-  const saved = readLocalJson(key) as StoredSettings | null;
-  return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
-}
-
 export function legacyPreferencesMigrated() {
-  try { return readRecord().legacy_preferences_migrated === true; }
+  try { return readSettingsRecord().legacy_preferences_migrated === true; }
   catch { return false; }
 }
 
 export function hasSavedSettings() {
-  return readLocal(key) !== null;
+  return readLocal(settingsKey) !== null;
 }
 
 // Only flags that pass through readSettings without normalization belong here.
@@ -222,7 +193,7 @@ type DirectFlag = "liquid_glass" | "reduce_motion" | "lyrics_hide_npv" | "fullsc
 
 export function readSettingFlag(flag: DirectFlag) {
   try {
-    const saved = readRecord();
+    const saved = readSettingsRecord();
     if (Object.hasOwn(saved, flag)) return saved[flag]!;
   } catch { /* Use the same defaults as readSettings. */ }
   return defaults[flag];
@@ -230,7 +201,7 @@ export function readSettingFlag(flag: DirectFlag) {
 
 export function readSettings(): Settings {
   try {
-    const saved = readRecord();
+    const saved = readSettingsRecord();
     const settings = mergeSettings(saved);
     // Snowfall used to control all seasonal effects.
     settings.lyrics_new_year_countdown = saved.lyrics_new_year_countdown ?? settings.lyrics_snowfall;
@@ -247,19 +218,10 @@ export function readSettings(): Settings {
     }
     settings.lyrics_section_display = normalizeSectionDisplay(saved.lyrics_section_display) ??
       normalizeSectionDisplay(saved.lyrics_sections) ?? defaults.lyrics_section_display;
-    settings.lyrics_apple_sync_preference = normalizeAppleSyncPreference(saved.lyrics_apple_sync_preference, saved.lyrics_prefer_apple_word_sync)
-      ?? defaults.lyrics_apple_sync_preference;
+    applySourcePreferences(settings, saved);
     // Older builds saved Off by default until they tracked a deliberate choice.
     settings.apple_animated_artwork = normalizeAppleAnimatedArtwork(saved.apple_animated_artwork,
       saved.animated_covers_default_applied ? saved.animated_covers : undefined) ?? defaults.apple_animated_artwork;
-    const disabled = Array.isArray(saved.lyrics_sources_disabled) ? saved.lyrics_sources_disabled : defaults.lyrics_sources_disabled;
-    if (!saved.lrcred_default_applied && disabled.length === 3 && ["lrcred", "lrclib", "netease"].every(id => disabled.includes(id))) {
-      settings.lyrics_sources_disabled = defaults.lyrics_sources_disabled;
-    } else {
-      settings.lyrics_sources_disabled = disabled.filter(id => id !== "netease");
-    }
-    settings.lyrics_source_order = Array.isArray(saved.lyrics_source_order)
-      ? saved.lyrics_source_order.filter(id => id !== "netease") : defaults.lyrics_source_order;
     settings.lyrics_font_enabled = saved.lyrics_font_enabled ?? settings.custom_fonts_enabled;
     const yearPosition = saved.lyrics_year_position;
     if (yearPosition !== "off" && yearPosition !== "left" && yearPosition !== "right") {
@@ -294,7 +256,7 @@ export function readSettings(): Settings {
 
 export function restoreDesktopAnimatorDefault() {
   let saved: StoredSettings;
-  try { saved = readRecord(); }
+  try { saved = readSettingsRecord(); }
   catch { return; }
   if (!saved.legacy_preferences_migrated || saved.desktop_animator_default_applied ||
       saved.sync_other_plugin_preferences || saved.lyrics_animator?.preset !== "Legacy") return;
@@ -303,7 +265,7 @@ export function restoreDesktopAnimatorDefault() {
 }
 
 export function saveSettings(settings: Settings, migrated = legacyPreferencesMigrated()) {
-  writeLocalJson(key, {
+  writeLocalJson(settingsKey, {
     ...settings, legacy_preferences_migrated: migrated, desktop_animator_default_applied: true,
     animated_covers_default_applied: true, lrcred_default_applied: true,
     romanization_pin_default_applied: true,

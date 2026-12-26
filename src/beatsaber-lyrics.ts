@@ -3,7 +3,7 @@ import { listen } from "./listen";
 import { getLyricHost, type LyricHost, type Track } from "./host";
 import { enabledSources, readLyricsSelection, songLyricSource } from "./lyric-sources";
 import { hasTermsDecision } from "./terms-decision";
-import { readSettings } from "./settings";
+import { readLookupSettings } from "./lyric-lookup-settings";
 import { normalizeIsrc, spotifyTrackMetadata } from "./spotify-track-metadata";
 
 type Recording = {
@@ -29,7 +29,7 @@ async function lookup(host: LyricHost, request: Recording) {
     album: metadata?.album?.name, cover: "", isrc: isrc ?? metadata?.external_ids?.isrc,
   } : { id: `spotify:local:::${isrc}`, title: "", artists: "", cover: "", local: true, isrc };
   const duration = metadata?.duration_ms ?? (Number.isFinite(request.durationMs) ? Number(request.durationMs) : 0);
-  const settings = readSettings();
+  const settings = readLookupSettings();
   const sources = enabledSources(settings);
   const { lyrics } = await readLyricsSelection(track, duration, id ? sources : sources.filter(source =>
     source === "lyssna" || source === "apple" || source === "lrcred"), host, {
