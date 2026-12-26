@@ -22,7 +22,8 @@ export function useRecordedWaveform(uri: string | undefined, duration: number | 
       const peaks = new Uint16Array(buckets);
       const bucketsPerSecond = buckets * 1000 / duration;
       for (const [second, values] of tiles) {
-        for (const [bin, peak] of values.entries()) {
+        for (let bin = 0; bin < values.length; bin++) {
+          const peak = values[bin];
           if (!peak) continue;
           const first = Math.floor((second + bin / values.length) * bucketsPerSecond);
           const last = Math.min(buckets, Math.ceil((second + (bin + 1) / values.length) * bucketsPerSecond));
@@ -40,10 +41,9 @@ export function useRecordedWaveform(uri: string | undefined, duration: number | 
         for (let first = pending.values().next().value; first !== undefined && !controller.signal.aborted;
           first = pending.values().next().value) {
           let last = first;
-          for (const second of pending) {
-            if (second < first || second >= first + 16) continue;
-            pending.delete(second);
-            last = Math.max(last, second);
+          // Worker requests span at most 16 seconds. Leave the rest of the queue untouched.
+          for (let second = first; second < first + 16 && pending.size; second++) {
+            if (pending.delete(second)) last = second;
           }
           const attempt = generation;
           const result = await readRecordedWaveform(uri, first, last, controller.signal).catch(() => undefined);
