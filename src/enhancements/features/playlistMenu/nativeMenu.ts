@@ -28,6 +28,16 @@ function isTrackUri(value: unknown): value is string {
   return typeof value === "string" && /^spotify:track:[A-Za-z0-9]+$/.test(value);
 }
 
+function findInMenu<T>(root: HTMLElement, inspect: (element: HTMLElement) => T | null) {
+  const direct = inspect(root);
+  if (direct !== null) return direct;
+  for (const child of root.querySelectorAll<HTMLElement>("*")) {
+    const match = inspect(child);
+    if (match !== null) return match;
+  }
+  return null;
+}
+
 function onlyTracks(items: unknown[]): items is string[] {
   for (const item of items) if (!isTrackUri(item)) return false;
   return true;
@@ -78,20 +88,13 @@ export function getSelectedTrackUrisFromContextMenu(rootMenu: HTMLElement) {
     return false;
   }
 
-  function inspect(element: HTMLElement) {
+  return findInMenu(host, element => {
     for (const key of Object.keys(element)) {
       if (!key.startsWith("__reactProps") && !key.startsWith("__reactFiber")) continue;
-      if (visit((element as unknown as Record<string, unknown>)[key])) return true;
+      if (visit((element as unknown as Record<string, unknown>)[key])) return best;
     }
-    return false;
-  }
-
-  if (!inspect(host)) {
-    for (const element of host.querySelectorAll<HTMLElement>("*")) {
-      if (inspect(element)) break;
-    }
-  }
-  return best;
+    return null;
+  }) ?? best;
 }
 
 export function closeContextMenu(rootMenu: HTMLElement) {
@@ -146,63 +149,43 @@ export async function getPlaylistTrackUriSet(playlistUri: string) {
   return pending;
 }
 
-function findPlaylistUriInValue(value: unknown, seen = new Set<object>()): string | null {
-  if (typeof value === "string" && value.includes("spotify:playlist:")) {
-    const match = value.match(/spotify:playlist:[A-Za-z0-9]+/);
-    return match?.[0] ?? null;
-  }
+function playlistUriInText(text: string | null) {
+  return text?.match(/spotify:playlist:[A-Za-z0-9]+/)?.[0] ?? null;
+}
 
-  if (!value || typeof value !== "object" || seen.has(value)) {
-    return null;
-  }
+function findPlaylistUriInValue(value: unknown, seen: Set<object>): string | null {
+  if (typeof value === "string") return playlistUriInText(value);
+  if (!value || typeof value !== "object" || seen.has(value)) return null;
   seen.add(value);
-
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      const uri = findPlaylistUriInValue(item, seen);
-      if (uri) return uri;
-    }
-    return null;
-  }
-
-  for (const nestedValue of Object.values(value as Record<string, unknown>)) {
-    const uri = findPlaylistUriInValue(nestedValue, seen);
+  const values = Array.isArray(value) ? value : Object.values(value);
+  for (const nested of values) {
+    const uri = findPlaylistUriInValue(nested, seen);
     if (uri) return uri;
   }
-
   return null;
 }
 
 export function getPlaylistUriFromRow(row: HTMLElement | null | undefined): string | null {
-  if (!row || typeof row.querySelectorAll !== "function") {
-    return null;
-  }
+  if (!row || typeof row.querySelectorAll !== "function") return null;
 
-  const candidates = [row, ...row.querySelectorAll<HTMLElement>("*")];
-
-  for (const element of candidates) {
-    for (const attributeName of element.getAttributeNames()) {
-      const attributeValue = element.getAttribute(attributeName);
-      const uri = findPlaylistUriInValue(attributeValue);
+  let seen: Set<object> | undefined;
+  return findInMenu(row, element => {
+    for (const name of element.getAttributeNames()) {
+      const uri = playlistUriInText(element.getAttribute(name));
       if (uri) return uri;
     }
-
     for (const value of Object.values(element.dataset)) {
-      const uri = findPlaylistUriInValue(value);
+      const uri = playlistUriInText(value ?? null);
       if (uri) return uri;
     }
-
     for (const key of Object.keys(element)) {
-      if (!key.startsWith("__reactProps")) {
-        continue;
-      }
-
-      const uri = findPlaylistUriInValue((element as unknown as Record<string, unknown>)[key]);
+      if (!key.startsWith("__reactProps")) continue;
+      const props = (element as unknown as Record<string, unknown>)[key];
+      const uri = findPlaylistUriInValue(props, seen ??= new Set());
       if (uri) return uri;
     }
-  }
-
-  return null;
+    return null;
+  });
 }
 
 async function isEligiblePlaylistUri(uri: string | null) {
