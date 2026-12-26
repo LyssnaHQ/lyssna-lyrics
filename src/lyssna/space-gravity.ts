@@ -288,13 +288,17 @@ export function spawn(
   }
 }
 
+export function lineHeight(line: Body[]) {
+  let height = -Infinity;
+  for (const body of line) height = Math.max(height, body.height);
+  return height;
+}
+
 /** Reduced motion: shown lines sit centred and still, one row each. */
 export function staticLayout(lines: Body[][], field: Field) {
   const bounds = constraints(field);
   const { width, height } = field.bounds;
-  const heights = lines.map((line) =>
-    Math.max(...line.map((body) => body.height)),
-  );
+  const heights = lines.map(lineHeight);
   const total =
     heights.reduce((sum, value) => sum + value, 0) +
     Math.max(0, lines.length - 1) * 12;
@@ -363,33 +367,27 @@ export function lineLayout(
   /** Space between words and rows; spread lines are also centred. */
   gap = 0,
 ) {
-  const rows: { items: number[]; width: number; height: number }[] = [];
-  sizes.forEach((size, index) => {
-    const row = rows.at(-1);
-    if (row && row.width + gap + size.width <= width) {
-      row.items.push(index);
-      row.width += gap + size.width;
-      row.height = Math.max(row.height, size.height);
-    } else
-      rows.push({ items: [index], width: size.width, height: size.height });
-  });
   const places: { x: number; y: number }[] = [];
   let top = 0;
-  for (const [number, row] of rows.entries()) {
-    if (number) top += gap;
-    let x = opposite
-      ? Math.max(0, width - row.width)
-      : gap
-        ? Math.max(0, (width - row.width) / 2)
-        : 0;
-    for (const index of row.items) {
-      places[index] = {
-        x: x + sizes[index].width / 2,
-        y: top + sizes[index].height / 2,
-      };
-      x += sizes[index].width + gap;
+  for (let start = 0; start < sizes.length;) {
+    let end = start + 1;
+    let { width: rowWidth, height } = sizes[start];
+    while (end < sizes.length && rowWidth + gap + sizes[end].width <= width) {
+      rowWidth += gap + sizes[end].width;
+      height = Math.max(height, sizes[end].height);
+      end++;
     }
-    top += row.height;
+    if (start) top += gap;
+    let x = opposite
+      ? Math.max(0, width - rowWidth)
+      : gap ? Math.max(0, (width - rowWidth) / 2) : 0;
+    for (let i = start; i < end; i++) {
+      const size = sizes[i];
+      places.push({ x: x + size.width / 2, y: top + size.height / 2 });
+      x += size.width + gap;
+    }
+    top += height;
+    start = end;
   }
   return { places, height: top };
 }
