@@ -59,12 +59,24 @@ const header = [notices.trim(), ...licenses].join("\n\n").split(/\r?\n/).map((li
 const bundle = `${header}\n${readFileSync(payload, "utf8")}`;
 console.log(`Bundle including notices: ${Buffer.byteLength(bundle)} bytes`);
 if (hiddenBuild) {
-  const key = randomBytes(24).toString("base64url");
+  const keyFile = process.env.LYSSNA_HIDDEN_KEY_FILE;
+  const key = keyFile === undefined
+    ? randomBytes(24).toString("base64url")
+    : readFileSync(keyFile, "utf8").trim();
+  if (!/^[A-Za-z0-9_-]{32}$/.test(key)) throw new Error("Invalid hidden build key.");
   const folder = join(host, "builds", "hidden", key);
-  mkdirSync(folder, { recursive: true });
+  if (keyFile === undefined) {
+    mkdirSync(folder, { recursive: true });
+  } else {
+    const release = join(folder, "release.json");
+    if (!existsSync(release) || JSON.parse(readFileSync(release, "utf8")).protocol !== 1) {
+      throw new Error("No existing hidden build matches the supplied key.");
+    }
+  }
   write(join(folder, filename), bundle);
   write(join(folder, "release.json"), JSON.stringify({ protocol: 1, version }) + "\n");
-  console.log(`Hidden build ${version} access key: ${key}`);
+  if (keyFile !== undefined) console.log(`Updated hidden build ${version}`);
+  else console.log(`Hidden build ${version} access key: ${key}`);
 } else {
   const stableCatalog = JSON.parse(readFileSync(channelsFile, "utf8"));
   if (stableCatalog.protocol !== 1) throw new Error(`Invalid manifest at ${channelsFile}`);
