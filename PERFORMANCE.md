@@ -132,6 +132,10 @@ Use `npm run build` to compare the final module including license notices. Vite'
 | 062e1f4b | Separate file downloads from recording exports | 2,611,304 | 1,336.12 |
 | 1b17bb93 | Reuse unchanged creator lines during edits | 2,611,462 | 1,336.18 |
 | 97f9cdc2 | Track moved line openings and avoid spread limits | 2,611,508 | 1,336.16 |
+| f411a81d | Share adjacent prefixes in offline scripts | 2,607,667 | 1,333.50 |
+| 98ea4a5d | Omit singleton reading IDs and scan pages once | 2,607,339 | 1,333.17 |
+| 44a4be6a | Cache offline spacing classes by page | 2,607,499 | 1,333.25 |
+| 1473e7f3 | Reuse Hangul initials and vowels | 2,607,519 | 1,333.25 |
 
 ## Clean builds at 6761838c
 
@@ -330,6 +334,12 @@ The archived branch built the same module SHA-256 as the working checkout. The a
 - **Word placement.** Compared Vite builds with 992a52ef in Node. Matched all 20,800 generated operations on frozen inputs, covering 1,459,888 resulting units, punctuation, case, sections, empty lines, repeated selections and invalid gaps. Selecting 150,000 units on one line caused RangeError in both move and split. Both now preserve the original timing sequence and produce a line of 150,000 units.
 - **Selection size.** Medians of 15 alternating trials with five edits each on a 500-line, 7,000-unit draft. For 4,645 words and 3,652 gaps, moving words fell from 47.04 to 3.48 ms, breaking onto a fresh line from 46.60 to 3.38 ms, removing gaps from 7.47 to 1.05 ms and deleting the combined selection from 9.95 to 2.95 ms. With two selected words, moving fell from 1.27 to 0.64 ms and breaking from 1.00 to 0.58 ms. Breaking kept 499 line references instead of zero. Moving a single whole word stayed at 0.048 ms. Excludes rendering and undo history.
 - **Clean build.** Verified a matching SHA-256 after a fresh install at 97f9cdc2. The event build remained 34,493 bytes. Node gzip including notices was 1,345,032 bytes vs 1,622,209 on archived master. In 21 alternating samples, median Node SourceTextModule construction fell from 42.11 to 29.80 ms.
+
+## Smaller and faster offline readings
+
+- **Dictionary.** Compared with 57e7eca9 in Vite builds. The encoded asset fell from 46,292 to 41,860 bytes and inflated data from 56,075 to 52,611 bytes. Reusing up to seven leading characters per script page beat transposing the strings and splitting their characters into columns. The reader now decodes each page on its first use in one pass. Separating common and extended indices allowed the 255 readings that occur only once to use a single marker each.
+- **Correctness.** All 287,144 comparisons matched. Each BMP code unit was used alone and in three combinations with Han, Latin letters, digits and punctuation, plus 25,000 generated strings including unpaired surrogates. The build checks the alphabet of the dense Han table before the runtime skips punctuation checks. Cached Unicode classifications use 256 bytes per touched page outside ASCII, dense Han and Hangul, plus array overhead.
+- **Medians.** In 31 alternating trials with the table already inflated, constructing 100 readers took 6.64 vs 7.02 ms. Ten setups using all pages took 2.18 vs 2.38 ms. Splitting on nulls and then recovering prefixes took 3.04 vs 2.46 ms in the first experiment. With 2,000 warm 24-character strings, Han fell from 1.51 to 0.57 ms, kana with Han from 2.09 to 0.82 ms, Hangul from 1.25 to 1.00 ms and a mix of scripts from 2.17 to 1.07 ms. Caching whole Hangul syllables ran faster but could retain 11,172 strings. Kept the smaller cache of up to 399 prefixes. These figures cover only the offline fallback.
 
 ## Follow-up measurements
 
