@@ -69,17 +69,21 @@ export function lineClock(boundaries: number[], time: number) {
 }
 
 export function placeGaps(lines: Line[], showSections: boolean) {
+  const gaps = vocalGaps(lines);
+  if (!gaps.length) return;
   const sectionStarts = new Map<number, number>();
   if (showSections) lines.forEach((line, index) => {
     if (line.section && !sectionStarts.has(line.start_ms)) sectionStarts.set(line.start_ms, index);
   });
-  const gapsAfterLine = new Map<number, VocalGap>();
-  const gapsBeforeHeading = new Map<number, VocalGap>();
-  for (const item of vocalGaps(lines)) {
+  let intro: VocalGap | undefined;
+  const after: VocalGap[] = [];
+  const before: VocalGap[] = [];
+  for (const item of gaps) {
     const heading = sectionStarts.get(item.end);
     // The opening countdown sits above the first section heading.
-    if (item.after === -1 || heading === undefined) gapsAfterLine.set(item.after, item);
-    else gapsBeforeHeading.set(heading, item);
+    if (item.after === -1) intro = item;
+    else if (heading === undefined) after[item.after] = item;
+    else before[heading] = item;
   }
-  return { gapsAfterLine, gapsBeforeHeading };
+  return { intro, after, before };
 }

@@ -279,15 +279,15 @@ export function LyricsDisplay({
     ? vocalGap(lyrics.lines, followBoundary) : undefined, [lyrics, selected, followBoundary]);
   const gapLead = !placingCue && gap ? leadAt(gap.end) : undefined;
   const scrollGap = gapLead !== undefined && lyrics.lines[gapLead].start_ms === gap?.end ? gap : undefined;
-  const { gapsAfterLine, gapsBeforeHeading } = useMemo(
+  const gaps = useMemo(
     () => placeGaps(lyrics.lines, showSections), [lyrics.lines, showSections]);
   // A countdown stays mounted while hidden. Its row only changes when
   // the gap layout changes or the lyrics view itself is replaced.
   const countdownRows = useRef<NodeListOf<Element> | undefined>(undefined);
   useLayoutEffect(() => {
-    countdownRows.current = lyrics.synced && (gapsAfterLine.size || gapsBeforeHeading.size)
+    countdownRows.current = lyrics.synced && gaps
       ? scroll.current?.querySelectorAll(".lyric-wait") : undefined;
-  }, [lyrics.synced, lyrics.instrumental, gapsAfterLine, gapsBeforeHeading]);
+  }, [lyrics.synced, lyrics.instrumental, gaps]);
   const active = useMemo(() => activeLines(lyrics.lines, scrollBoundary), [lyrics.lines, scrollBoundary]);
   // Keep the lead as the visual focus even when scrolling towards a backing vocal.
   const leadBoundary = holdScroll ? lineClock(boundaries, followTime) : scrollBoundary;
@@ -642,7 +642,7 @@ export function LyricsDisplay({
   // The active countdown installs its clock in a child layout effect.
   useLayoutEffect(() => {
     if (gap) countdown.current?.(followPosition);
-  }, [gap, followPosition, settings.reduce_motion, gapsAfterLine, gapsBeforeHeading]);
+  }, [gap, followPosition, settings.reduce_motion, gaps]);
   // Keep a periodic React tick for the queue, credits and transport.
   useLayoutEffect(() => {
     if (!frameConsumer || !playing || !lyrics.synced || !following ||
@@ -669,10 +669,10 @@ export function LyricsDisplay({
   const rowTime = !holdScroll && !cueLine ? followBoundary : lineClock(boundaries, lyricTime);
   const gapStart = gap?.start;
   const renderRows = useMemo(() => createLyricRows({
-    lyrics, ends, gapsAfterLine, gapsBeforeHeading, waiting, countdown, rightToLeft,
+    lyrics, ends, gaps, waiting, countdown, rightToLeft,
     reduceMotion: settings.reduce_motion, songVoices, captions, compact, showSections, reviewQuotes,
     lineActions, highlighter, inkFrames, appleStyle, markerStarts,
-  }), [lyrics, ends, gapsAfterLine, gapsBeforeHeading, rightToLeft, settings.reduce_motion, songVoices,
+  }), [lyrics, ends, gaps, rightToLeft, settings.reduce_motion, songVoices,
     captions, compact, showSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts]);
   const rows = useMemo(() => renderRows({
     distant, provisional, rowTime, scrollBoundary, active, primary, gapStart, voiceLead, voiceTime, fading,

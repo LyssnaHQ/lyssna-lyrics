@@ -1,4 +1,5 @@
 import { Fragment, type ComponentProps, type ReactElement, type RefObject } from "react";
+import type { placeGaps } from "./lyric-timeline";
 import type { Lyrics } from "./types";
 import type { LineVoice } from "./voice-colors";
 import { LyricCountdown, type CountdownClock } from "./lyric-countdown";
@@ -10,8 +11,7 @@ type RowProps = ComponentProps<typeof LyricRow>;
 interface Layout {
   lyrics: Lyrics;
   ends: number[];
-  gapsAfterLine: Map<number, VocalGap>;
-  gapsBeforeHeading: Map<number, VocalGap>;
+  gaps: ReturnType<typeof placeGaps>;
   waiting: RefObject<HTMLDivElement | null>;
   countdown: CountdownClock;
   rightToLeft: boolean;
@@ -50,7 +50,7 @@ interface CachedRow {
 /** A new renderer owns each layout. Keep just the latest fragment per line,
  * including headings and countdowns, so unchanged rows skip reconciliation. */
 export function createLyricRows({
-  lyrics, ends, gapsAfterLine, gapsBeforeHeading, waiting, countdown, rightToLeft, reduceMotion, songVoices,
+  lyrics, ends, gaps, waiting, countdown, rightToLeft, reduceMotion, songVoices,
   captions, compact, showSections, reviewQuotes, lineActions, highlighter, inkFrames, appleStyle, markerStarts,
 }: Layout) {
   const rows: CachedRow[] = [];
@@ -72,8 +72,10 @@ export function createLyricRows({
         />
       );
     };
+    // activeLines returns indices in display order, including overlaps.
+    let cursor = 0;
     return <>
-      {waitingDots(gapsAfterLine.get(-1))}
+      {waitingDots(gaps?.intro)}
       {lyrics.lines.map((line, index) => {
         const end = ends[index];
         const sung = rowTime >= line.start_ms && rowTime < end;
@@ -82,8 +84,10 @@ export function createLyricRows({
         const voiceActive = !!voice?.lineRgb && sung;
         const entering = !!voice?.lineRgb && voiceLead > 0 && (line.words.length > 0 || highlighter) &&
           voiceTime >= line.start_ms - voiceLead && rowTime < line.start_ms;
-        const voiceGlow = voiceActive || entering ? 1 : fading.includes(index) ? "var(--voice-fade)" : undefined;
-        const playing = active.includes(index) || voiceActive;
+        const voiceGlow = voiceActive || entering ? 1 : fading.length && fading.includes(index) ? "var(--voice-fade)" : undefined;
+        const current = active[cursor] === index;
+        if (current) cursor++;
+        const playing = current || voiceActive;
         const distance = Math.abs(index - primary);
         // Until visibility is known, build only the opening window. The
         // first row is also the reference for font and layout changes.
@@ -96,8 +100,8 @@ export function createLyricRows({
         const distantHeight = !playing && !sung && distance > 2 && !voiceGlow ? measured : undefined;
         // The pen finishes at the singer's pace even after the next line takes over.
         const time = !highlighter ? 0 : playing || sung ? "live" : rowTime >= line.start_ms ? Infinity : -Infinity;
-        const before = gapsBeforeHeading.get(index);
-        const after = gapsAfterLine.get(index);
+        const before = gaps?.before[index];
+        const after = gaps?.after[index];
         const dots = before?.start === gapStart || after?.start === gapStart ? gapStart : undefined;
         const cached = rows[index];
         const last = cached?.props;
