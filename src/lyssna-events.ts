@@ -15,26 +15,35 @@ async function readEvents(body: ReadableStream<Uint8Array>, on: (event: string, 
   const reader = body.getReader();
   const decoder = new TextDecoder();
 
-  let buffer = "";
+  let pending = "";
   let event = "";
   let data = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done || signal.aborted) return;
-    buffer += decoder.decode(value, { stream: true });
-    let end: number;
-    while ((end = buffer.indexOf("\n")) >= 0) {
-      const line = buffer.slice(0, end).replace(/\r$/, "");
-      buffer = buffer.slice(end + 1);
-      if (!line) {
-        if (event) {
-          try { on(event, JSON.parse(data)); }
-          catch { /* a malformed event is skipped */ }
-        }
-        event = data = "";
-      } else if (line.startsWith("event:")) event = line.slice(6).trim();
-      else if (line.startsWith("data:")) data += (data ? "\n" : "") + line.slice(5).trimStart();
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done || signal.aborted) return;
+      // Scan only the new bytes. A long line can span many network chunks.
+      const chunk = decoder.decode(value, { stream: true });
+      let start = 0;
+      let end: number;
+      while ((end = chunk.indexOf("\n", start)) >= 0) {
+        const raw = pending + chunk.slice(start, end);
+        pending = "";
+        start = end + 1;
+        const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+        if (!line) {
+          if (event) {
+            try { on(event, JSON.parse(data)); }
+            catch { /* a malformed event is skipped */ }
+          }
+          event = data = "";
+        } else if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) data += (data ? "\n" : "") + line.slice(5).trimStart();
+      }
+      pending += chunk.slice(start);
     }
+  } finally {
+    reader.releaseLock();
   }
 }
 
