@@ -3,14 +3,14 @@ type GimmickState = { fits: boolean; starts: string; ends: string; countdown_to?
 export type SongGimmicks = { winter?: GimmickState; new_year?: GimmickState };
 
 export function localGimmickTime(value: string) {
-  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(value) ? new Date(value).getTime() : NaN;
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(value) ? Date.parse(value) : NaN;
 }
 
 function gimmick(value: unknown): GimmickState | undefined {
   if (!value || typeof value !== "object") return;
   const { fits, starts, ends, countdown_to } = value as Partial<GimmickState>;
   if (typeof fits !== "boolean" || typeof starts !== "string" || typeof ends !== "string" ||
-      !Number.isFinite(localGimmickTime(starts)) || !(localGimmickTime(ends) > localGimmickTime(starts))) return;
+      !(localGimmickTime(ends) > localGimmickTime(starts))) return;
   return { fits, starts, ends, countdown_to: typeof countdown_to === "string" && Number.isFinite(localGimmickTime(countdown_to))
     ? countdown_to : undefined };
 }
@@ -24,10 +24,20 @@ export function parseSongGimmicks(value: unknown): SongGimmicks | undefined {
 }
 
 const hour = 3_600_000;
+type SeasonDates = Readonly<Pick<GimmickState, "starts" | "ends">>;
+
+// Calendar refreshes replace the event. Only cache its global UTC window,
+// since the listener's local time zone can change between renders.
+const spans = new WeakMap<SeasonDates, { from: number; until: number }>();
 
 /** When a season is on anywhere on Earth, from UTC+14 to UTC-12. */
-export function seasonSpan({ starts, ends }: { starts: string; ends: string }) {
-  return { from: Date.parse(starts + "Z") - 14 * hour, until: Date.parse(ends + "Z") + 12 * hour };
+export function seasonSpan(event: SeasonDates) {
+  let span = spans.get(event);
+  if (!span) {
+    span = { from: Date.parse(event.starts + "Z") - 14 * hour, until: Date.parse(event.ends + "Z") + 12 * hour };
+    spans.set(event, span);
+  }
+  return span;
 }
 
 const calendarKey = "lyssna-seasonal-calendar";

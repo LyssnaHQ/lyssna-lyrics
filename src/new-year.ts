@@ -7,6 +7,7 @@ import { readSeasonalCalendar, seasonalRefreshTime } from "./lyssna-provider";
 const { subscribe, notify } = createChangeListeners();
 type Preview = "snow" | "countdown" | "hour" | "half" | "midnight" | "fireworks";
 let preview: { mode: Preview; midnight: number; utc?: number } | undefined;
+const getPreview = () => preview;
 let stopWatching: (() => void) | undefined;
 
 function setPreview(mode?: Preview, lead = 12_000) {
@@ -49,7 +50,7 @@ export function applyWinterStatus(trackId: string, fits: boolean | null) {
 }
 
 export function useWinter(view: Window, enabled: boolean, allSongs: boolean, trackId?: string, song?: SongGimmicks["winter"]) {
-  const simulated = useSyncExternalStore(subscribe, () => preview);
+  const simulated = useSyncExternalStore(subscribe, getPreview);
   // Keep the confirmed change for this play even if a lyrics cache still has the old flag.
   const [saved, setSaved] = useState<{ trackId: string; fits: boolean }>();
   useEffect(() => {
@@ -104,7 +105,7 @@ function useSeasonalCalendar(view: Window, enabled: boolean) {
 }
 
 export function useNewYear(view: Window, enabled = true) {
-  const simulated = useSyncExternalStore(subscribe, () => preview);
+  const simulated = useSyncExternalStore(subscribe, getPreview);
   const event = useSeasonalCalendar(view, enabled && !simulated)?.new_year;
   const [, update] = useState(0);
   const countdown = event?.fits ? event.countdown_to : undefined;

@@ -683,11 +683,10 @@ export function readSeasonalCalendar() {
       const event = calendar?.new_year;
       if (event) {
         const now = Date.now();
-        if (localGimmickTime(event.starts) > now + 86_400_000) refresh = now + 3_600_000;
-        for (const date of [event.starts, event.ends]) {
-          for (const edge of [localGimmickTime(date), Date.parse(date + "Z")]) {
-            if (edge > now) refresh = Math.min(refresh, edge);
-          }
+        const start = localGimmickTime(event.starts);
+        if (start > now + 86_400_000) refresh = now + 3_600_000;
+        for (const edge of [start, localGimmickTime(event.ends), Date.parse(event.starts + "Z"), Date.parse(event.ends + "Z")]) {
+          if (edge > now) refresh = Math.min(refresh, edge);
         }
       }
       rememberCalendar(calendar);
