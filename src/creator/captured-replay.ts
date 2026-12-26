@@ -1,5 +1,5 @@
-import { copyRecordedStereo, mixRecordedMono } from "./recording-pcm";
-import { packLegacyPcm, pcm24, pcm24Bytes, pcm24Scale, writePcm24 } from "./pcm24";
+import { copyRecordedStereo, mixRecordedMono, replayMono, resampleReplay } from "./recording-pcm";
+import { packLegacyPcm, pcm24, pcm24Bytes, writePcm24 } from "./pcm24";
 import { requestResult, transactionDone } from "../indexed-db";
 import type { DiagnosticFields } from "../diagnostics";
 import { forgetRecording, indexRecording, recordingCode, recordingKey, resolveRecording } from "./recording-identity";
@@ -146,34 +146,6 @@ function writeTiles(packets: ReplayPacket[], framesPerTile: number) {
     }
   }
   return changes;
-}
-
-function resampleReplay(packet: ReplayPacket, sampleRate: number): ReplayPacket {
-  if (sampleRate === packet.sampleRate) return packet;
-  const ratio = sampleRate / packet.sampleRate;
-  const frames = packet.samples.length / channels;
-  const startFrame = Math.round(packet.startFrame * ratio);
-  const endFrame = Math.round((packet.startFrame + frames) * ratio);
-  const samples = new Int32Array((endFrame - startFrame) * channels);
-  for (let index = 0; index < endFrame - startFrame; index++) {
-    const source = Math.max(0, Math.min(frames - 1, (startFrame + index) / ratio - packet.startFrame));
-    const first = Math.floor(source);
-    const next = Math.min(frames - 1, first + 1);
-    for (let channel = 0; channel < channels; channel++) {
-      const before = packet.samples[first * channels + channel];
-      const after = packet.samples[next * channels + channel];
-      samples[index * channels + channel] = Math.round(before + (after - before) * (source - first));
-    }
-  }
-  return { ...packet, sampleRate, startFrame, samples };
-}
-
-function replayMono(samples: Int32Array, frames: number) {
-  const mono = new Float32Array(frames);
-  for (let frame = 0; frame < frames; frame++) {
-    mono[frame] = (samples[frame * channels] + samples[frame * channels + 1]) / (2 * pcm24Scale);
-  }
-  return mono;
 }
 
 function joinTileWrites(writes: TileWrite[]) {
@@ -484,7 +456,7 @@ async function inspectGap(store: IDBObjectStore, key: string, rate: number, dura
   if (!left || !right) return 0;
   const reference = new Float32Array(endOf(check.probes.at(-1)!) - first);
   for (const packet of check.probes)
-    reference.set(replayMono(packet.samples, packet.samples.length / channels), packet.startFrame - first);
+    replayMono(packet.samples, packet.samples.length / channels, reference, packet.startFrame - first);
   const after = shoulderOffset(mono24(right), reference, check.end - first, radius, rate);
   const saved = mono24(left);
   let fillStart = check.start;
