@@ -1,3 +1,4 @@
+import { licenseHeader } from "./license-notices.mjs";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -43,28 +44,7 @@ execFileSync(process.execPath, ["node_modules/typescript/bin/tsc"], { stdio: "in
 await build({ build: { outDir: join(output, "bundle") } });
 
 const payload = join(output, "bundle", "plugin.mjs");
-const notices = readFileSync("THIRD_PARTY_NOTICES.md", "utf8");
-// Optional assets are loaded by pinned URL and digest. Keep their notices
-// alongside the vendored sources so a build needn't install the assets.
-const licenses = [
-  "vendor/lucide-react-1.76.0/LICENSE",
-  "vendor/country-flag-icons-1.6.20/LICENSE",
-  "vendor/emojibase-data-18.0.0/LICENSE",
-  "vendor/kawarp-core-1.4.0/LICENSE",
-  "vendor/transliteration-2.7.0/LICENSE",
-  "vendor/dictionary-en-4.0.0/LICENSE",
-  "vendor/nspell-2.1.5/LICENSE",
-  "vendor/openh264-kmp-1.0.1-fixed.2.7.0/LICENSE",
-  "vendor/compromise-speech/LICENSE",
-  "src/fonts/Inter-OFL.txt",
-  "src/fonts/Vazirmatn-OFL.txt",
-  "src/fonts/Metropolis-Unlicense.txt",
-  "src/fonts/Adobe-Blank-OFL.txt",
-  "crates/wrapped-audio/THIRD_PARTY_LICENSES.txt",
-].map(path => readFileSync(path, "utf8").trim());
-// Use line comments so a third-party notice can contain a literal block-comment terminator.
-const header = [notices.trim(), ...licenses].join("\n\n").split(/\r?\n/).map((line) => `// ${line}`).join("\n");
-const bundle = `${header}\n${readFileSync(payload, "utf8")}`;
+const bundle = `${licenseHeader()}\n${readFileSync(payload, "utf8")}`;
 console.log(`Bundle including notices: ${Buffer.byteLength(bundle)} bytes`);
 if (hiddenBuild) {
   const keyFile = process.env.LYSSNA_HIDDEN_KEY_FILE;
