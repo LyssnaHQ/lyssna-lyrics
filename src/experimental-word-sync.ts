@@ -1,5 +1,7 @@
 // Timing engine from Lyssna Lyrics Legacy, revision c3e02aa. Authored by iPixelGalaxy.
 import type { Line, Word } from "./lyssna/types";
+import { splitWords } from "./word-segmentation";
+export { getCjkSegmentationLocale } from "./word-segmentation";
 
 export type TimeInterval = { start: number; duration: number };
 export type AudioAnalysisData = {
@@ -7,13 +9,6 @@ export type AudioAnalysisData = {
   beats: TimeInterval[];
   segments: (TimeInterval & { loudness_max: number; loudness_end?: number; loudness_start?: number })[];
 };
-
-export function getCjkSegmentationLocale(text: string): "ja" | "ko" | "zh" {
-  if (/\p{Script=Hangul}/u.test(text)) return "ko";
-  if (/\p{Script=Hiragana}|\p{Script=Katakana}/u.test(text)) return "ja";
-  return "zh";
-}
-
 
 type LineLyricsEntry = {
   Type?: "Vocal" | string;
@@ -72,11 +67,6 @@ type Segment = {
   phrase?: GeneratedBackground;
 };
 
-type WordUnit = {
-  text: string;
-  isPartOfWord: boolean;
-};
-
 type PreparedStaticLine = {
   line: StaticLyricsEntry;
   blankLinesBefore: number;
@@ -90,10 +80,6 @@ const BRACKET_PAIRS: ReadonlyMap<string, string> = new Map([
   ["(", ")"], ["[", "]"], ["{", "}"], ["（", "）"], ["【", "】"],
 ]);
 const SUSPICIOUS_LINE_END_EPSILON = 0.05;
-const CJK_CHARACTER_REGEX = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
-const HANGUL_ONLY_REGEX = /^\p{Script=Hangul}+$/u;
-const wordSegmenters = new Map<string, Intl.Segmenter>();
-
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
@@ -201,82 +187,6 @@ function withPhraseComma(text: string) {
 
 function lowercaseInitial(text: string) {
   return text.replace(/^./u, initial => initial.toLowerCase());
-}
-
-function splitTokenIntoWordUnits(token: string): WordUnit[] {
-  const normalized = token.trim();
-  if (!normalized) return [];
-
-  const parts = normalized.split("-");
-  if (parts.length === 1) {
-    return [
-      {
-        text: normalized,
-        isPartOfWord: false,
-      },
-    ];
-  }
-
-  const units: WordUnit[] = [];
-
-  parts.forEach((part, index) => {
-    const piece = part.trim();
-    if (!piece) return;
-
-    units.push({
-      text: index < parts.length - 1 ? `${piece}-` : piece,
-      isPartOfWord: index < parts.length - 1,
-    });
-  });
-
-  return units.length > 0
-    ? units
-    : [
-        {
-          text: normalized,
-          isPartOfWord: false,
-        },
-      ];
-}
-
-function splitConnectedCjkToken(token: string, splitHangulGraphemes: boolean): WordUnit[] {
-  if (!CJK_CHARACTER_REGEX.test(token)) return splitTokenIntoWordUnits(token);
-
-  const locale = getCjkSegmentationLocale(token);
-  let segmenter = wordSegmenters.get(locale);
-  if (!segmenter && typeof Intl.Segmenter === "function") {
-    segmenter = new Intl.Segmenter(locale, { granularity: "word" });
-    wordSegmenters.set(locale, segmenter);
-  }
-  const segments = segmenter
-    ? Array.from(
-        segmenter.segment(token),
-        ({ segment }) => segment
-      )
-    : Array.from(token);
-  const units = segments.flatMap((segment) =>
-    splitHangulGraphemes && HANGUL_ONLY_REGEX.test(segment) ? Array.from(segment) : [segment]
-  ).filter(Boolean);
-
-  return units.map((text, index) => ({
-    text,
-    isPartOfWord: index < units.length - 1,
-  }));
-}
-
-function splitWords(text: string, splitConnectedCjk = true): WordUnit[] {
-  const normalized = normalizeText(text);
-  if (!normalized) return [];
-
-  const hasWhitespace = /\s/.test(normalized);
-  return normalized
-    .split(/\s+/)
-    .flatMap((token) =>
-      splitConnectedCjk
-        ? splitConnectedCjkToken(token, !hasWhitespace)
-        : splitTokenIntoWordUnits(token)
-    )
-    .filter((unit) => !!unit.text);
 }
 
 function splitWordTexts(text: string, splitConnectedCjk = true): string[] {
