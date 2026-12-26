@@ -4,7 +4,7 @@ import {
     VERTEX_SHADER,
     KAWASE_BLUR_SHADER,
     BLEND_SHADER,
-    TINT_SHADER,
+    COPY_SHADER,
     DOMAIN_WARP_SHADER,
     OUTPUT_SHADER,
     DOWNSAMPLE_SHADER,
@@ -34,7 +34,7 @@ export default class Kawarp extends Surface {
     // Shader programs
     blurProgram;
     blendProgram;
-    tintProgram;
+    copyProgram;
     warpProgram;
     outputProgram;
     // Buffers
@@ -65,8 +65,6 @@ export default class Kawarp extends Surface {
     _animationSpeed = 1;
     _targetAnimationSpeed = 1;
     _saturation;
-    _tintColor = [0, 0, 0];
-    _tintIntensity = 0;
     _dithering = 0.008;
     _scale = 1;
     hasImage = false;
@@ -138,7 +136,7 @@ export default class Kawarp extends Surface {
         // Create shader programs
         this.blurProgram = this.createProgram(VERTEX_SHADER, KAWASE_BLUR_SHADER);
         this.blendProgram = this.createProgram(VERTEX_SHADER, BLEND_SHADER);
-        this.tintProgram = this.createProgram(VERTEX_SHADER, TINT_SHADER);
+        this.copyProgram = this.createProgram(VERTEX_SHADER, COPY_SHADER);
         this.warpProgram = this.createProgram(VERTEX_SHADER, DOMAIN_WARP_SHADER);
         this.outputProgram = this.createProgram(VERTEX_SHADER, OUTPUT_SHADER);
         // Cache attribute locations (same for all programs since they use same vertex shader)
@@ -163,11 +161,7 @@ export default class Kawarp extends Surface {
                 time: gl.getUniformLocation(this.warpProgram, "u_time"),
                 intensity: gl.getUniformLocation(this.warpProgram, "u_intensity"),
             },
-            tint: {
-                texture: gl.getUniformLocation(this.tintProgram, "u_texture"),
-                tintColor: gl.getUniformLocation(this.tintProgram, "u_tintColor"),
-                tintIntensity: gl.getUniformLocation(this.tintProgram, "u_tintIntensity"),
-            },
+            copy: gl.getUniformLocation(this.copyProgram, "u_texture"),
             output: {
                 texture: gl.getUniformLocation(this.outputProgram, "u_texture"),
                 saturation: gl.getUniformLocation(this.outputProgram, "u_saturation"),
@@ -588,7 +582,7 @@ export default class Kawarp extends Surface {
         this.releaseRetainedVideoFrame();
         if (!this.hasImage) {
             this.blurSourceInto(this.nextAlbumFBO);
-            this.blurSourceInto(this.currentAlbumFBO);
+            // The first transition swaps next into current before reading it.
             this.hasImage = true;
             this.isTransitioning = false;
             return;
@@ -600,45 +594,33 @@ export default class Kawarp extends Surface {
         this.isTransitioning = true;
         this.transitionStartTime = performance.now();
     }
-    /**
-     * Blur the source texture into the target FBO (with tint applied before blur)
-     */
+    // Resample once to a square before applying the eight Kawase passes.
     blurSourceInto(targetFBO) {
         const gl = this.gl;
-        // Step 1: Apply tint to source texture → blurFBO1
-        gl.useProgram(this.tintProgram);
+        gl.useProgram(this.copyProgram);
         this.setupAttributes();
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.blurFBO1.framebuffer);
         gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.activeSourceTexture);
-        gl.uniform1i(this.uniforms.tint.texture, 0);
-        gl.uniform3fv(this.uniforms.tint.tintColor, this._tintColor);
-        gl.uniform1f(this.uniforms.tint.tintIntensity, this._tintIntensity);
+        gl.uniform1i(this.uniforms.copy, 0);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
-        // Step 2: Kawase blur passes on the tinted texture
+
         gl.useProgram(this.blurProgram);
         this.setupAttributes();
         gl.uniform2f(this.uniforms.blur.resolution, BLUR_SIZE, BLUR_SIZE);
         gl.uniform1i(this.uniforms.blur.texture, 0);
-        let readFBO = this.blurFBO1;
-        let writeFBO = this.blurFBO2;
+        let source = this.blurFBO1;
         for (let i = 0; i < this._blurPasses; i++) {
-            gl.bindFramebuffer(gl.FRAMEBUFFER, writeFBO.framebuffer);
-            gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
-            gl.bindTexture(gl.TEXTURE_2D, readFBO.texture);
+            // Write the last pass directly into the album texture.
+            const target = i === this._blurPasses - 1 ? targetFBO
+                : i % 2 ? this.blurFBO1 : this.blurFBO2;
+            gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+            gl.bindTexture(gl.TEXTURE_2D, source.texture);
             gl.uniform1f(this.uniforms.blur.offset, i + 0.5);
             gl.drawArrays(gl.TRIANGLES, 0, 6);
-            const swap = readFBO;
-            readFBO = writeFBO;
-            writeFBO = swap;
+            source = target;
         }
-        // Step 3: Copy final blur result to target FBO
-        gl.bindFramebuffer(gl.FRAMEBUFFER, targetFBO.framebuffer);
-        gl.viewport(0, 0, BLUR_SIZE, BLUR_SIZE);
-        gl.bindTexture(gl.TEXTURE_2D, readFBO.texture);
-        gl.uniform1f(this.uniforms.blur.offset, 0.0);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
     resize() {
         const width = Math.max(1, this.canvas.width);
@@ -694,7 +676,7 @@ export default class Kawarp extends Surface {
         }
         gl.deleteProgram(this.blurProgram);
         gl.deleteProgram(this.blendProgram);
-        gl.deleteProgram(this.tintProgram);
+        gl.deleteProgram(this.copyProgram);
         gl.deleteProgram(this.warpProgram);
         gl.deleteProgram(this.outputProgram);
         gl.deleteBuffer(this.positionBuffer);
