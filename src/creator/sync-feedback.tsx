@@ -5,7 +5,7 @@ import { ReviewSkeleton } from "../review-skeleton";
 import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check, CheckCheck, ExternalLink, FilePenLine, Play, RefreshCw, UserRound } from "lucide-react";
 import type { Host } from "../host";
-import { useOlderPending } from "./clipboard-queue";
+import { pendingQueue, useOlderPending, type PendingQueue } from "./clipboard-queue";
 import { SyncQueue, type PendingSubmission } from "../sync-queue";
 import { ClipboardSection } from "../clipboard-section";
 import { useReviewField } from "./review-field";
@@ -125,12 +125,13 @@ function FeedbackCover({ host, submission, submissionId, songId }: {
   </div>;
 }
 
-export function SyncFeedback({ pendingRows, onDetail, unreadCount, children, footer, revision, host, active, actingAs, notifications, entries, hasOlder, onEdit, onReview, onPlay, resetScroll }: {
+export function SyncFeedback({ publicRows, pendingRows, onDetail, unreadCount, children, footer, revision, host, active, actingAs, notifications, entries, hasOlder, onEdit, onReview, onPlay, resetScroll }: {
   host: Host; active: boolean; actingAs?: ActAs; notifications: LyssnaNotifications; entries: readonly LyssnaNotification[];
+  publicRows: PendingSubmission[];
   pendingRows: PendingSubmission[] | ReviewSubmission[];
   onDetail(open: boolean): void; unreadCount: number;
   hasOlder: boolean; revision: number; footer: ReactNode;
-  children(list: SyncFeedbackList | undefined, open: (id: string) => void): ReactNode;
+  children(queue: PendingQueue, open: (id: string) => void): ReactNode;
   onReview(id: string, signal: AbortSignal): Promise<void>;
   onEdit(open: ReviewOpen): void; onPlay(uri: string, ms?: number): Promise<void>; resetScroll(): void;
 }) {
@@ -237,7 +238,8 @@ export function SyncFeedback({ pendingRows, onDetail, unreadCount, children, foo
     setAcknowledging(false);
   }), []);
 
-  const hasPending = !!older.length || !!list && [...list.owned.values()].some(row => row.status === "pending");
+  const queue = useMemo(() => pendingQueue(publicRows, list?.owned, older), [publicRows, list, older]);
+  const hasPending = !!older.length || !!queue.mine.length;
   const publicHead = pendingRows.at(-1)?.id;
   const lastPublicHead = useRef<string>(undefined);
   useEffect(() => {
@@ -477,8 +479,7 @@ export function SyncFeedback({ pendingRows, onDetail, unreadCount, children, foo
         </div>}
       </ClipboardSection>}
       <SyncQueue revision={revision} host={host} active={active} acting={!!actingAs} onPlay={onPlay}>
-        {children(list && older.length ? { ...list, owned: new Map([...older.map(item => [item.id, item] as const), ...list.owned]) } : list,
-          id => void openDetail(id))}
+        {children(queue, id => void openDetail(id))}
         {listError && <p className="review-empty" role="alert">{listError}</p>}
         <ClipboardSection title="Your Syncs" count={list && items.length + otherSubmissions.length} collapsed>
           {() => <div className="whats-new-pane">

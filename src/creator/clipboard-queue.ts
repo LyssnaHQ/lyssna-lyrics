@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { lyssnaAccountRequest } from "../lyssna-account";
 import type { PendingSubmission } from "../sync-queue";
 import { isReviewerActivity, reviewTimeline, type ReviewSubmission } from "./review-api";
@@ -71,8 +71,31 @@ export function useOlderPending(rows: (PendingSubmission | ReviewSubmission)[], 
     if (pending.length) timer = window.setTimeout(resolve, 500);
     return () => { live = false; window.clearTimeout(timer); };
   }, [account, rows, history, enabled]);
-  return older.filter(item => item.submitter_id === account && rows.some(row => row.id === item.id));
+  return useMemo(() => older.filter(item => item.submitter_id === account && rows.some(row => row.id === item.id)),
+    [older, account, rows]);
 }
+
+// The history also contains finished submissions. Exclude them from the
+// public list, retaining track metadata only for the user's own rows.
+export function pendingQueue(rows: PendingSubmission[], history: Map<string, ReviewSubmission> | undefined, older: ReviewSubmission[]) {
+  const owned = history && older.length ? new Map([...older.map(item => [item.id, item] as const), ...history]) : history;
+  const mine: ReviewSubmission[] = [];
+  const byId = new Map<string, PendingSubmission>();
+  if (!owned?.size) return { publicRows: rows, mine, byId };
+
+  const publicRows: PendingSubmission[] = [];
+  for (const row of rows) {
+    const item = owned.get(row.id);
+    if (!item) publicRows.push(row);
+    else if (item.status === "pending") byId.set(row.id, row);
+  }
+  for (const row of owned.values()) if (row.status === "pending") mine.push(row);
+  mine.sort((a, b) => (a.queue_position ?? Infinity) - (b.queue_position ?? Infinity) ||
+    Date.parse(a.submitted_at) - Date.parse(b.submitted_at));
+  return { publicRows, mine, byId };
+}
+
+export type PendingQueue = ReturnType<typeof pendingQueue>;
 
 export function useClipboardQueue(account: string, reviewer: boolean, active: boolean, revision: number, latestNotification?: string) {
   const [queue, setQueue] = useState(empty);

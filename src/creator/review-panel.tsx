@@ -5,8 +5,8 @@ import { ReviewSkeleton } from "../review-skeleton";
 import { ClipboardSection, JumpMenu } from "../clipboard-section";
 import { QueueRow, type PendingSubmission } from "../sync-queue";
 import { SyncFeedback } from "./sync-feedback";
-import { isReviewerNotification, newestFirst, type SyncFeedbackList } from "./submission-feedback";
-import { useClipboardActivity, useClipboardQueue } from "./clipboard-queue";
+import { isReviewerNotification, newestFirst } from "./submission-feedback";
+import { useClipboardActivity, useClipboardQueue, type PendingQueue } from "./clipboard-queue";
 import { assistHints } from "./assist";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import {
@@ -666,14 +666,8 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
     </ClipboardSection>;
   }
 
-  function queueSections(list: SyncFeedbackList | undefined, open: (id: string) => void) {
+  function queueSections({ publicRows, mine, byId }: PendingQueue, open: (id: string) => void) {
     if (actingAs) return null;
-    const owned = list?.owned ?? new Map<string, ReviewSubmission>();
-    const publicRows = queue.publicRows.filter(item => !owned.has(item.id));
-    const byId = new Map(queue.publicRows.map(row => [row.id, row]));
-    const mine = [...owned.values()].filter(item => item.status === "pending")
-      .sort((a, b) => (a.queue_position ?? Infinity) - (b.queue_position ?? Infinity) ||
-        Date.parse(a.submitted_at) - Date.parse(b.submitted_at));
     const play = (uri: string) => void onFeedbackPlay(uri).catch(error => host.notifyError(String(error)));
     return <>
       {staff && needsAccess && <p className="review-empty">Choose Connect staff access in Account to see reviewer sections.</p>}
@@ -725,7 +719,8 @@ export function ReviewPanel({ host, editor, notifications, active, preview, noti
             disabled={loading} aria-busy={loading} onClick={onRefresh}><RefreshCw size={15} /></button>}
           <button className="review-icon" title="Close" aria-label="Close clipboard" onClick={onClose}><X size={17} /></button>
         </header>
-        <SyncFeedback pendingRows={enabled ? (reviewer ? queue.reviews : queue.publicRows) : noPublicRows} key={actingAs?.id ?? "self"} host={host} active={listActive} actingAs={actingAs}
+        <SyncFeedback publicRows={queue.publicRows}
+          pendingRows={enabled ? (reviewer ? queue.reviews : queue.publicRows) : noPublicRows} key={actingAs?.id ?? "self"} host={host} active={listActive} actingAs={actingAs}
           notifications={notifications} entries={entries} hasOlder={!!before} unreadCount={unread} revision={revision}
           onDetail={setFeedbackOpen} onEdit={onOpen} onReview={onFeedbackReview} onPlay={onFeedbackPlay} resetScroll={resetScroll}
           footer={<>
