@@ -1,3 +1,4 @@
+import { vocalLanes } from "./vocal-lanes";
 import { creatorPreferenceChanged } from "./preference-event";
 import { Dropdown } from "../dropdown";
 import { diagnosticLoggingEnabled, logCreatorTiming } from "../diagnostics";
@@ -52,111 +53,6 @@ export function noteName(hz: number) {
   if (hz < 8) return "";
   const midi = Math.round(69 + 12 * Math.log2(hz / 440));
   return `${NOTES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
-}
-
-export type VocalKind = "main" | "overlap" | "background";
-type VocalLayout = { lane: number; kind: VocalKind; unitLanes?: number[]; rows: number };
-
-/**
- * Header rows for each line's words: lead vocals share the top row, a lead
- * line whose words are sung over another's drops to the next free row, and
- * background words stack in start order below those leads. Only timed words
- * count toward overlap unless the line has no individual word timings.
- */
-export function vocalLanes(
-  lines: CreatorLine[],
-  rowCount = Infinity,
-): VocalLayout[] {
-  const words = lines.map((line) => {
-    const timed = line.units.flatMap((unit, index) =>
-      unit.start !== undefined &&
-      unit.end !== undefined &&
-      unit.end > unit.start
-        ? [{ start: unit.start, end: unit.end, index }]
-        : [],
-    );
-    const span = timed.length ? null : lineSpan(line);
-    return span && span.end > span.start ? [{ ...span, index: -1 }] : timed;
-  });
-  const clash = (a: number, b: number) =>
-    words[a].some((one) =>
-      words[b].some((two) => one.start < two.end && two.start < one.end),
-    );
-  const lanes = lines.map<VocalLayout>(() => ({ lane: 0, kind: "main", rows: 1 }));
-  const order = (background: boolean) =>
-    lines
-      .map((line, index) => index)
-      .filter(
-        (index) =>
-          lines[index].background === background && words[index].length,
-      )
-      .sort((a, b) => words[a][0].start - words[b][0].start);
-  const place = (rows: number[][], index: number, from: number) => {
-    let lane = from;
-    while (rows[lane]?.some((other) => clash(index, other))) lane++;
-    (rows[lane] ??= []).push(index);
-    return lane;
-  };
-  const leads = order(false);
-  const leadRows: number[][] = [];
-  for (const index of leads) {
-    const lane = place(leadRows, index, 0);
-    lanes[index] = { lane, kind: lane ? "overlap" : "main", rows: 1 };
-  }
-  const backing = order(true).flatMap(index => {
-    const under = leads
-      .filter((other) => clash(index, other))
-      .reduce((deepest, other) => Math.max(deepest, lanes[other].lane), 0);
-    lanes[index] = { lane: under + 1, kind: "background", unitLanes: [], rows: 1 };
-    return words[index].map(word => ({ ...word, line: index }));
-  }).sort((a, b) => a.start - b.start || a.line - b.line || a.index - b.index);
-  // Work across the entire song so scrolling past an older word's start
-  // doesn't move the newer word out from under the pointer.
-  const active = new Map<number, number>();
-  for (const word of backing) {
-    const row = lanes[word.line];
-    let lane = row.lane;
-    for (const [occupied, end] of active) {
-      if (end <= word.start) active.delete(occupied);
-      else lane = Math.max(lane, occupied + 1);
-    }
-    // Long chains of partial overlaps can leave free rows above the last
-    // word. Reuse one before pushing a label outside a short spectrogram.
-    if (lane >= rowCount) {
-      lane = row.lane;
-      while (active.has(lane)) lane++;
-    }
-    active.set(lane, word.end);
-    if (word.index < 0) row.lane = lane;
-    else (row.unitLanes ??= [])[word.index] = lane;
-  }
-  // Size each overlapping passage independently. Keep the whole vocal line
-  // at the same height even when its first or last word scrolls off screen.
-  const spans = words.flatMap((timed, index) => timed.length ? [{
-    index,
-    start: Math.min(...timed.map(word => word.start)),
-    end: Math.max(...timed.map(word => word.end)),
-  }] : []).sort((a, b) => a.start - b.start);
-  for (let first = 0; first < spans.length;) {
-    let end = spans[first].end;
-    let next = first;
-    const occupied = new Set<number>();
-    while (next < spans.length && spans[next].start < end) {
-      const span = spans[next++];
-      end = Math.max(end, span.end);
-      const layout = lanes[span.index];
-      if (layout.unitLanes?.length) layout.unitLanes.forEach(lane => occupied.add(lane));
-      else occupied.add(layout.lane);
-    }
-    const order = [...occupied].sort((a, b) => a - b);
-    for (; first < next; first++) {
-      const layout = lanes[spans[first].index];
-      layout.rows = order.length;
-      layout.lane = Math.max(0, order.indexOf(layout.lane));
-      if (layout.unitLanes) layout.unitLanes = layout.unitLanes.map(lane => order.indexOf(lane));
-    }
-  }
-  return lanes;
 }
 
 export function rulerStep(zoom: number) {
