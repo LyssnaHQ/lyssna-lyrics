@@ -3,7 +3,7 @@
 // The first row stays zero, so any prefix of the candidate can be skipped.
 function readingDistance(pattern: number[]) {
   const blocks = Math.ceil(pattern.length / 32);
-  const finalBit = 1 << ((pattern.length - 1) & 31);
+  const finalShift = (pattern.length - 1) & 31;
   const masks: Int32Array[] = [];
   for (let i = 0; i < pattern.length; i++) {
     const bits = masks[pattern[i]] ??= new Int32Array(blocks);
@@ -12,13 +12,15 @@ function readingDistance(pattern: number[]) {
   const positive = new Int32Array(blocks);
   const negative = new Int32Array(blocks);
 
-  function distance(letters: number[], trace?: Int32Array) {
+  function distance(letters: number[], limit = pattern.length, trace?: Int32Array) {
     positive.fill(-1);
     negative.fill(0);
     let score = pattern.length;
-    let lowest = score;
+    let lowest = limit;
     let end = 0;
     for (let column = 0; column < letters.length; column++) {
+      // Each remaining letter can reduce the distance by at most one.
+      if (score - lowest >= letters.length - column) break;
       const matches = masks[letters[column]];
       let carry = 0;
       for (let block = 0; block < blocks; block++) {
@@ -43,8 +45,8 @@ function readingDistance(pattern: number[]) {
           trace[at + 1] = positive[block];
         }
         // The change in the last row becomes the next block's first row.
-        const last = block === blocks - 1 ? finalBit : 1 << 31;
-        carry = Number(!!(plus & last)) - Number(!!(minus & last));
+        const shift = block === blocks - 1 ? finalShift : 31;
+        carry = ((plus >>> shift) & 1) - ((minus >>> shift) & 1);
       }
       score += carry;
       if (score < lowest) {
@@ -60,7 +62,7 @@ function readingDistance(pattern: number[]) {
   // Walk diagonally before up before left to preserve tied boundaries.
   function positions(letters: number[]) {
     const trace = new Int32Array(letters.length * blocks * 2);
-    let column = distance(letters, trace);
+    let column = distance(letters, pattern.length, trace);
     const at = new Array<number>(pattern.length + 1);
     let row = pattern.length;
     at[row] = column;
@@ -89,7 +91,7 @@ export function closestReading<T extends { letters: number[] }>(ours: number[], 
   const { distance, positions } = readingDistance(ours);
   for (const candidate of candidates) {
     if (ours.length - candidate.letters.length >= limit) continue;
-    const cost = distance(candidate.letters);
+    const cost = distance(candidate.letters, limit);
     if (cost >= limit) continue;
     best = candidate;
     limit = cost;
